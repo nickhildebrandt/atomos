@@ -922,21 +922,3 @@ msgstr "Апанель аҭагылазаашьа"
 
 msgid "Current clock panel."
 msgstr "асааҭ иактиву апанель."
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr ""
-
-msgid "Window maximized"
-msgstr "Аԥенџьыр иамоуп иреиҳау ашәагаа"
-
-msgid "Whether the window is maximized."
-msgstr "Иаҭахума аԥенџьыр иреиҳау ашәагаа амазар."

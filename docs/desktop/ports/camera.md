@@ -274,8 +274,8 @@ for a phone image.
 | `microphone` | `(ss)`: a source's name, empty for the sound server's default, and its description, shown while it is not connected | the port's, as the Sound Recorder's |
 | `picture-format` | enum `jpeg`, `png`; `jpeg` | upstream's |
 
-and the kit's `window-width`, `window-height` and `window-maximized`.
-Upstream's `enable-hardware-encoding` is not taken, and a video has no
+The window's size is the compositor's, which keeps every window's place
+and size (R23.13, decision 0361). Upstream's `enable-hardware-encoding` is not taken, and a video has no
 format setting: the graphics processor encodes wherever it can, the
 machine's best encoder taken by itself (decision 0330). A camera's
 resolution and frame rate chosen in the preferences hold while the window
@@ -538,4 +538,4 @@ left as upstream has it until it is decided. Issues are
 | Bottom sheet | QR code's sheet with Copy and Open | the same, Open only for a web link | §10.1, 10 |
 | Help (R23.11) | none | F1 opens `desktop/camera` | new |
 | About (R23.12) | from the metainfo, with release notes | the kit's dialog | |
-| Window state (R23.13) | `window-width`, `window-height`, `is-maximized` | the kit's keys | |
+| Window state (R23.13) | `window-width`, `window-height`, `is-maximized` | none of the app's: the compositor keeps every window's place and size (decision 0361) | |

@@ -55,12 +55,23 @@ app's Help opens, and **the browser** it opens in, offline.
   the session; of it, the session has the bus's socket alone, bound in
   read-only at `/run/atomos-desktop/bus` by the account's id
   (`BindReadOnlyPaths=`), which the compositor's privileged interfaces are
-  served on (decision 0219). The session's unit is a step of its own, which
-  reads the account database: it is written once the account is made.
+  served on (decision 0219). Of the person's home, which the baseline
+  hides too, the session has one directory alone, writable: the
+  compositor's state, `~/.local/state/atomos-compositor`, bound in at
+  `/run/atomos-desktop/state` and named on its command line (`--state`),
+  where it keeps the places of the person's windows (decision 0361). The
+  image's home holds that directory and the two it is in, the person's
+  and closed (0700), as the account module leaves what is in a home to
+  the module that knows it; a home a mount holds is given them at every
+  start by the storage module's rules of homes, as its top is. The
+  session starts once the home is mounted (`RequiresMountsFor=`). The session's unit is a step of its
+  own, which reads the account database: it is written once the account
+  is made.
   **How the compositor is told where the session is:** by systemd's own
   interfaces and its command line, never by the session's variables. The
   unit starts `/usr/lib/atomos/atomos-compositor --bus
-  unix:path=/run/atomos-desktop/bus` itself, no wrapper in front of it: the
+  unix:path=/run/atomos-desktop/bus --state /run/atomos-desktop/state`
+  itself, no wrapper in front of it: the
   bus's address is an argument the module writes, from the one path the
   socket is bound at. Its runtime directory is the unit's own,
   `/run/atomos-desktop` (`RuntimeDirectory=`, mode 0700, the person's),

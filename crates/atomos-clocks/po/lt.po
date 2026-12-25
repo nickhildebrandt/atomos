@@ -939,21 +939,3 @@ msgstr "Skydelio būsena"
 
 msgid "Current clock panel."
 msgstr "Dabartinis laikrodžio skydelis."
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr ""
-
-msgid "Window maximized"
-msgstr "Langas išdidintas"
-
-msgid "Whether the window is maximized."
-msgstr "Ar langas išdidintas."

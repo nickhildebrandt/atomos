@@ -60,12 +60,6 @@
 	The colour of the line of what the network sent, as CSS writes a colour.	new in the port: the rulebook's R8.1 gives every key of the schema a description, and upstream's schema has none for this key
 	The colour of the line of what the disks read, as CSS writes a colour.	new in the port: the rulebook's R8.1 gives every key of the schema a description, and upstream's schema has none for this key
 	The colour of the line of what the disks wrote, as CSS writes a colour.	new in the port: the rulebook's R8.1 gives every key of the schema a description, and upstream's schema has none for this key
-	Window width	the kit's window-state keys' summary or description in the schema (the rulebook, R23.13), in place of upstream's
-	The width of the main window when it was last closed, not maximised; -1 where it was never closed.	the kit's window-state keys' summary or description in the schema (the rulebook, R23.13), in place of upstream's
-	Window height	the kit's window-state keys' summary or description in the schema (the rulebook, R23.13), in place of upstream's
-	The height of the main window when it was last closed, not maximised; -1 where it was never closed.	the kit's window-state keys' summary or description in the schema (the rulebook, R23.13), in place of upstream's
-	Window maximized	the kit's window-state keys' summary or description in the schema (the rulebook, R23.13), in place of upstream's
-	Whether the main window was maximised when it was last closed.	the kit's window-state keys' summary or description in the schema (the rulebook, R23.13), in place of upstream's
 	The columns the list of processes shows, in the order shown, each by its word: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority.	new in the port: the rulebook's R8.1 gives every key of the schema a description, and upstream's schema has none for this key
 	The columns' widths	new in the port: the summary of a key new in the port, the widths of the columns a person resized, which upstream kept in one key a column
 	The width in pixels of each column a person resized, by its word, written when the window closes; a column not named takes the width its content asks.	new in the port: the rulebook's R8.1 gives every key of the schema a description, and upstream's schema has none for this key

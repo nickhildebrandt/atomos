@@ -53,9 +53,3 @@ shortcut window	Keyboard Shortcuts	new in the port: the shortcuts dialog's row o
 	Whether the terminal's bell flashes the header bar.	the settings schema's summaries and descriptions are the port's: upstream's keys had none
 	Software flow control	the settings schema's summaries and descriptions are the port's: upstream's keys had none
 	Whether Ctrl+S and Ctrl+Q stop and resume a terminal's output (XON/XOFF), rather than reaching the programs in it.	the settings schema's summaries and descriptions are the port's: upstream's keys had none
-	Window width	the settings schema's window state, the kit's keys (the rulebook, R23.13); upstream's last-window-size and last-window-maximised had no texts
-	The width of the last window when it was closed, not maximised; -1 where none was closed.	the settings schema's window state, the kit's keys (the rulebook, R23.13); upstream's last-window-size and last-window-maximised had no texts
-	Window height	the settings schema's window state, the kit's keys (the rulebook, R23.13); upstream's last-window-size and last-window-maximised had no texts
-	The height of the last window when it was closed, not maximised; -1 where none was closed.	the settings schema's window state, the kit's keys (the rulebook, R23.13); upstream's last-window-size and last-window-maximised had no texts
-	Window maximized	the settings schema's window state, the kit's keys (the rulebook, R23.13); upstream's last-window-size and last-window-maximised had no texts
-	Whether the last window was maximised when it was closed.	the settings schema's window state, the kit's keys (the rulebook, R23.13); upstream's last-window-size and last-window-maximised had no texts

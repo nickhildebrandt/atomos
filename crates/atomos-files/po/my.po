@@ -830,21 +830,3 @@ msgstr ""
 
 msgid "If set to true, the sidebar is shown in new windows."
 msgstr ""
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the main window, kept when it closes."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the main window, kept when it closes."
-msgstr ""
-
-msgid "Whether the navigation window should be maximized"
-msgstr "မူအရ လမ်းညွှန်ဝင်းဒိုးကို အကျယ်ဆုံးထားသင့်၊ မထားသင့်"
-
-msgid "Whether the navigation window should be maximized by default."
-msgstr "လမ်းညွှန်ဝင်းဒိုးကို မူအရ အကျယ်ဆုံးဖြစ်အောင် လုပ်၊ မလုပ်။"

@@ -2,9 +2,9 @@
 
 //! The kit on a headless display: an app made of a program, its actions and
 //! their keys, its primary menu, its help, its about and shortcuts dialogs,
-//! its windows' state, its stylesheet, its settings and its translations,
-//! each as a person and a screen reader meet them; and GTK's own warning
-//! said in a program's journal through the kit's writer.
+//! its stylesheet, its settings and its translations, each as a person and a
+//! screen reader meet them; and GTK's own warning said in a program's
+//! journal through the kit's writer.
 
 mod common;
 #[path = "common/language.rs"]
@@ -20,7 +20,7 @@ use std::process::ExitCode;
 use adw::prelude::*;
 use atomos_desktop_kit::program::{self, Keyboard, Library, Licence, Origin, Program, Source};
 use atomos_desktop_kit::shortcuts::Shortcut;
-use atomos_desktop_kit::{about, help, layout, menu, settings, toast, translation, window_state};
+use atomos_desktop_kit::{about, help, layout, menu, settings, toast, translation};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::{accessibility, keys, picture, translations};
 use atomos_gettext::Message;
@@ -194,14 +194,6 @@ fn main() -> ExitCode {
         Test::new(
             "quitting_closes_every_window_through_its_close_request",
             quitting,
-        ),
-        Test::new(
-            "a_window_s_size_is_remembered_when_it_closes",
-            window_remembered,
-        ),
-        Test::new(
-            "a_schema_without_a_window_s_keys_is_refused",
-            window_unremembered,
         ),
         Test::new("the_breakpoints_are_three_named_widths", widths),
         Test::new(
@@ -1096,66 +1088,6 @@ fn quitting() {
     // A window that refuses to close keeps itself, and the application.
     assert!(refusing.is_visible());
     refusing.destroy();
-}
-
-fn window_remembered() {
-    let settings = settings::open("de.ts13.atomos.KitTest")
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let first = gtk::Window::builder()
-        .default_width(400)
-        .default_height(300)
-        .build();
-    window_state::remember(&first, &settings)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    // Never written, the window keeps its own size.
-    assert_eq!(first.default_size(), (400, 300));
-    first.set_default_size(520, 410);
-    picture::presented(&first).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    first.close();
-    assert_eq!(
-        (
-            settings.int(window_state::WIDTH),
-            settings.int(window_state::HEIGHT),
-            settings.boolean(window_state::MAXIMIZED)
-        ),
-        (520, 410, false)
-    );
-    settings
-        .set_boolean(window_state::MAXIMIZED, true)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let second = gtk::Window::new();
-    window_state::remember(&second, &settings)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert_eq!(second.default_size(), (520, 410));
-    picture::presented(&second).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert!(
-        until(|| second.is_maximized()),
-        "a window remembered maximised is maximised"
-    );
-    second.destroy();
-    for key in [
-        window_state::WIDTH,
-        window_state::HEIGHT,
-        window_state::MAXIMIZED,
-    ] {
-        settings.reset(key);
-    }
-}
-
-fn window_unremembered() {
-    let settings = gio::Settings::with_path(
-        "de.ts13.atomos.KitTest.Relocatable",
-        "/de/ts13/atomos/KitTest/Relocatable/",
-    );
-    let window = gtk::Window::new();
-    let error = window_state::remember(&window, &settings)
-        .map(|()| "remembered")
-        .expect_err("the schema has no window keys");
-    assert_eq!(
-        atomos_error::said(&error),
-        "the settings schema de.ts13.atomos.KitTest.Relocatable has no key window-width, which a window's state is kept in"
-    );
-    window.destroy();
 }
 
 fn widths() {

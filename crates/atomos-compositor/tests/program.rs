@@ -81,8 +81,8 @@ fn an_unknown_argument_is_refused_with_the_known_ones() {
     assert_eq!(
         said,
         "<3>unknown argument \"--fullscreen\"; known: --headless, --device PATH, --bus ADDRESS, \
-         --session-target UNIT, --administrator-key CHORD, --blank-after SECONDS, \
-         --login-socket PATH, --kiosk, --greeter PATH, --drawing PATH\n"
+         --session-target UNIT, --state DIRECTORY, --administrator-key CHORD, \
+         --blank-after SECONDS, --login-socket PATH, --kiosk, --greeter PATH, --drawing PATH\n"
     );
 }
 
@@ -631,6 +631,28 @@ fn asked_to_stop_it_tells_systemd_it_stops_as_it_told_it_was_ready() {
     let (succeeded, said, _runtime) = stopped(program);
     assert!(succeeded, "{said}");
     assert_eq!(systemd_was_told(&systemd), "STOPPING=1");
+}
+
+#[test]
+fn the_state_directory_s_record_is_read_as_it_starts_and_one_unread_is_set_aside() {
+    // Decision 0361: `--state` names the directory the windows' layouts
+    // are kept in, read before any client. A record of another shape is
+    // set aside and said, and the program serves.
+    let state = tempfile::tempdir().expect("a state directory");
+    std::fs::write(state.path().join("windows.json"), b"{}").expect("written");
+    let program = started_on(&[OsStr::new("--state"), state.path().as_os_str()], &[]);
+    let before = program.before.clone();
+    let (succeeded, said, _runtime) = stopped(program);
+    assert!(succeeded, "{said}");
+    let all = format!("{before}{said}");
+    assert!(
+        all.contains("<4>the windows open as new ones: the record of their layouts"),
+        "{all}"
+    );
+    assert_eq!(
+        std::fs::read(state.path().join("windows.json.unreadable")).expect("set aside"),
+        b"{}"
+    );
 }
 
 #[test]

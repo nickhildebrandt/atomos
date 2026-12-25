@@ -10,7 +10,7 @@
 use std::time::Duration;
 
 use adw::prelude::*;
-use atomos_desktop_kit::{shortcuts, window_state};
+use atomos_desktop_kit::shortcuts;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::typing;
 use atomos_places::Coordinates;
@@ -47,7 +47,6 @@ pub(crate) fn behaviour_tests() -> Vec<Test> {
         test("the_current_location_follows_its_setting", location),
         test("the_keys_open_the_search_and_refresh", keys_pressed),
         test("the_view_is_kept", view_kept),
-        test("the_window_s_size_and_state_are_kept", size_kept),
         test("the_shortcuts_dialog_lists_every_key_set", shortcuts_dialog),
         test("every_view_of_the_schema_is_a_page", enumerations),
         test("a_closed_window_is_freed_and_its_fetch_ended", closed),
@@ -543,28 +542,6 @@ fn view_kept() {
     let stack: adw::ViewStack = part(&window, "forecast_stack");
     assert_eq!(stack.visible_child_name().as_deref(), Some("daily"));
     window.destroy();
-}
-
-/// The window opens at its template's size, and the kit writes its size as
-/// it closes, for the next window.
-fn size_kept() {
-    fake().answer(Answer::CURRENT, Answer::CURRENT);
-    let settings = in_oslo("hourly");
-    let window = window_with(&settings);
-    assert_eq!(window.default_size(), (1050, 650));
-    window.set_default_size(720, 520);
-    window.close();
-    settled();
-    assert_eq!(
-        (
-            settings.int(window_state::WIDTH),
-            settings.int(window_state::HEIGHT)
-        ),
-        (720, 520)
-    );
-    let next = window_with(&settings);
-    assert_eq!(next.default_size(), (720, 520));
-    next.destroy();
 }
 
 /// The shortcuts dialog shows every key of the table, each action's keys

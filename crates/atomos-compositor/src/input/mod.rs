@@ -301,6 +301,9 @@ impl Input {
     /// Hands `event` to whom it is for, on `desktop`; returns what the
     /// session is asked to do, where a key asks it.
     pub fn handle(&mut self, event: Event, desktop: &mut Desktop) -> Option<Request> {
+        if let Event::Key { pressed: true, .. } | Event::Button { pressed: true, .. } = event {
+            desktop.person_pressed();
+        }
         match event {
             Event::Key {
                 time_us,

@@ -2,11 +2,12 @@
 
 //! A login session on one of the machine's consoles, as a service's unit
 //! runs in it (Q-109): what the session is, how its program meets the
-//! screen ([`Screen`]), and what its confinement holds of the machine --
-//! its devices, in a mount namespace of its own (Q-154), and, for a
-//! compositor, how Mesa draws in it ([`MESA_ENVIRONMENT`]); and the
-//! person's bus a unit of the person's session is shown ([`PersonBus`]), a
-//! session's or not.
+//! screen ([`Screen`]), the directory of the person's it keeps its state
+//! in ([`PersonState`]), and what its confinement holds of the machine --
+//! its devices and that directory, in a mount namespace of its own
+//! (Q-154), and, for a compositor, how Mesa draws in it
+//! ([`MESA_ENVIRONMENT`]); and the person's bus a unit of the person's
+//! session is shown ([`PersonBus`]), a session's or not.
 
 use std::fmt::Write as _;
 
@@ -27,6 +28,9 @@ pub struct Session {
     /// What draws on the screen, and so what of the seat's devices its
     /// `/dev` holds.
     pub screen: Screen,
+    /// The directory of the person's the program keeps its state in:
+    /// `None` for one that keeps nothing past its run.
+    pub state: Option<PersonState>,
 }
 
 /// The person's session bus in a unit's confinement
@@ -43,6 +47,20 @@ pub struct Session {
 pub struct PersonBus {
     /// The person's user id, whose runtime directory the socket is in.
     pub uid: u32,
+    /// Where the program finds it.
+    pub at: String,
+}
+
+/// A directory of the person's own that a session's program keeps its
+/// state in, past its run and the machine's: under the person's home --
+/// which `ProtectHome` hides, every other file of the person's with it --
+/// bound in writable at a path of the unit's own, and nothing else of the
+/// home (`BindPaths=`). Left out where it is not there as the session
+/// starts: the program then keeps nothing, and says so.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PersonState {
+    /// The directory, where it is in the person's home.
+    pub from: String,
     /// Where the program finds it.
     pub at: String,
 }
@@ -138,8 +156,8 @@ pub(super) fn session_and_bus_confined(
 }
 
 /// What a session's confinement holds of the machine (`session`): its
-/// devices, and, for a compositor, how Mesa draws in it
-/// ([`MESA_ENVIRONMENT`]).
+/// devices, the person's state where it is given, and, for a compositor,
+/// how Mesa draws in it ([`MESA_ENVIRONMENT`]).
 fn session_confined(out: &mut String, session: &Session) {
     // A session's console is the one device it opens itself: the screen and
     // the input are handed over by logind, opened by logind, and need no
@@ -170,6 +188,9 @@ fn session_confined(out: &mut String, session: &Session) {
             }
         }
         Screen::Text => {}
+    }
+    if let Some(state) = &session.state {
+        let _ = writeln!(out, "BindPaths=-{}:{}", state.from, state.at);
     }
 }
 

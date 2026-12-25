@@ -607,21 +607,3 @@ msgstr ""
 
 msgid "The forecast shown last, hourly or daily."
 msgstr ""
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the main window."
-msgstr "Vindusbredde."
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the main window."
-msgstr "Vindushøyde."
-
-msgid "Window maximized"
-msgstr "Maksimering"
-
-msgid "Whether or not the window is maximized."
-msgstr "Hvis denne innstillingen er på, er vinduet maksimert."

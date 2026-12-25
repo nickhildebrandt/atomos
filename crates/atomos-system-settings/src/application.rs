@@ -22,7 +22,7 @@ use std::path::Path;
 
 use adw::prelude::*;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
-use atomos_desktop_kit::{journal, settings, translation, window_state};
+use atomos_desktop_kit::{journal, settings, translation};
 use atomos_journal::Priority;
 use atomos_system_settings_model::keyboard;
 use atomos_system_settings_model::panel::{ALL, Panel};
@@ -210,10 +210,9 @@ fn commanded(
     glib::ExitCode::SUCCESS
 }
 
-/// The window, made where none is open: at the panel shown last, its size
-/// the one it last closed in, with the Settings' own settings and the
-/// desktop's interface settings, whose clock format the Date & Time page
-/// chooses -- both installed with the desktop.
+/// The window, made where none is open: at the panel shown last, with the
+/// Settings' own settings and the desktop's interface settings, whose clock
+/// format the Date & Time page chooses -- both installed with the desktop.
 ///
 /// # Errors
 ///
@@ -225,7 +224,6 @@ fn window(application: &adw::Application, sources: &Sources) -> Result<Window, s
     let own = settings::open(SCHEMA)?;
     let interface = settings::open(DESKTOP_INTERFACE)?;
     let window = Window::new(application, &own, &interface, sources.clone());
-    crate::settings::remembered(window_state::remember(&window, &own));
     // Upstream opens at Wi-Fi where no panel was shown before; here at the
     // first panel that shows the machine, Network where it answers.
     match Panel::named(&own.string(settings_keys::LAST_PANEL)) {

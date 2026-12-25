@@ -10,10 +10,9 @@
 
 use atomos_text_editor_model::session::{
     DRAFTS_DIRECTORY, Draft, DraftId, Drafts, Encoding, Error, FILE_NAME, Full, History, Item,
-    LARGEST_FILE, LARGEST_WINDOW, LONGEST_ENCODING, LONGEST_LANGUAGE, LONGEST_TITLE, LONGEST_URI,
-    Language, LanguageId, MOST_DRAFTS, MOST_PAGES, MOST_RECENTS, MOST_WINDOWS, Malformed, Page,
-    Position, Recent, Selection, Size, SpellingLanguage, State, Title, Uri, Window,
-    frequent_languages, read,
+    LARGEST_FILE, LONGEST_ENCODING, LONGEST_LANGUAGE, LONGEST_TITLE, LONGEST_URI, Language,
+    LanguageId, MOST_DRAFTS, MOST_PAGES, MOST_RECENTS, MOST_WINDOWS, Malformed, Page, Position,
+    Recent, Selection, SpellingLanguage, State, Title, Uri, Window, frequent_languages, read,
 };
 use proptest::prelude::*;
 use serde_json::{Value, json};
@@ -40,11 +39,6 @@ fn uri(name: &str) -> Uri {
     word(&format!("file:///home/ann/{name}"))
 }
 
-/// A size the test knows fits.
-fn size(width: u32, height: u32) -> Size {
-    Size::new(width, height).unwrap_or_else(|| panic!("{width} by {height} fits"))
-}
-
 /// A page of a file, or of a draft alone.
 fn page(name: Option<&str>, draft: u64, active: bool) -> Page {
     Page {
@@ -60,8 +54,6 @@ fn page(name: Option<&str>, draft: u64, active: bool) -> Page {
 /// A window of pages.
 fn window(pages: Vec<Page>, active: bool) -> Window {
     Window {
-        size: Some(size(800, 600)),
-        maximised: false,
         active,
         folder: None,
         pages,
@@ -102,8 +94,6 @@ fn full_session() -> State {
     State {
         windows: vec![
             Window {
-                size: None,
-                maximised: true,
                 active: false,
                 folder: Some(uri("project")),
                 pages: vec![Page {
@@ -126,7 +116,6 @@ fn full_session() -> State {
                 true,
             ),
         ],
-        default_window_size: Some(size(LARGEST_WINDOW, 1)),
         drafts,
         history,
         shutdown: true,
@@ -363,36 +352,6 @@ mod words {
     }
 }
 
-mod sizes {
-    use super::{LARGEST_WINDOW, Size, State, json, read_value, refusal, size, written_value};
-
-    #[test]
-    fn a_size_holds_sides_from_one_to_the_largest() {
-        assert_eq!(Size::new(0, 600), None);
-        assert_eq!(Size::new(800, 0), None);
-        assert_eq!(Size::new(LARGEST_WINDOW + 1, 600), None);
-        assert_eq!(Size::new(800, LARGEST_WINDOW + 1), None);
-        let fits = size(LARGEST_WINDOW, 1);
-        assert_eq!((fits.width(), fits.height()), (LARGEST_WINDOW, 1));
-    }
-
-    #[test]
-    fn a_size_read_beyond_the_bounds_is_refused() {
-        let mut value = written_value(&State::default());
-        value["default_window_size"] = json!({ "width": 9000, "height": 600 });
-        let said = atomos_error::said(&refusal(&value));
-        assert!(
-            said.contains("a window of 9000 by 600 pixels has a side outside 1 to 8000"),
-            "{said}"
-        );
-        value["default_window_size"] = json!({ "width": 900, "height": 600, "depth": 1 });
-        assert!(
-            read_value(&value).is_err(),
-            "an unknown field of a size is refused"
-        );
-    }
-}
-
 mod reading_and_writing {
     use super::{
         DRAFTS_DIRECTORY, Error, FILE_NAME, LARGEST_FILE, State, Value, full_session, json, read,
@@ -422,20 +381,8 @@ mod reading_and_writing {
                 .cloned()
                 .collect()
         };
-        assert_eq!(
-            keys(&value),
-            [
-                "default_window_size",
-                "drafts",
-                "history",
-                "shutdown",
-                "windows"
-            ]
-        );
-        assert_eq!(
-            value["default_window_size"],
-            json!({ "width": 8000, "height": 1 })
-        );
+        assert_eq!(keys(&value), ["drafts", "history", "shutdown", "windows"]);
+        assert_eq!(keys(&value["windows"][0]), ["active", "folder", "pages"]);
         let page = &value["windows"][0]["pages"][0];
         assert_eq!(
             keys(page),
@@ -453,8 +400,6 @@ mod reading_and_writing {
             page["selection"]["insert"],
             json!({ "line": 3, "column": 4 })
         );
-        assert_eq!(value["windows"][0]["size"], Value::Null);
-        assert_eq!(value["windows"][0]["maximised"], json!(true));
         assert_eq!(
             value["drafts"][1]["uri"],
             json!("file:///home/ann/notes.md")
@@ -914,7 +859,7 @@ mod bounds_and_meaning {
 }
 
 mod restoring {
-    use super::{State, Window, full_session, page, size, uri, window};
+    use super::{State, Window, full_session, page, uri, window};
 
     #[test]
     fn a_session_is_restored_with_the_window_in_front_last() {
@@ -931,10 +876,6 @@ mod restoring {
             restoration.windows,
             vec![&reordered.windows[1], &reordered.windows[0]]
         );
-        assert_eq!(
-            restoration.default_window_size,
-            reordered.default_window_size
-        );
     }
 
     #[test]
@@ -942,7 +883,6 @@ mod restoring {
         let state = full_session();
         let restoration = state.restoration(false);
         assert_eq!(restoration.windows, Vec::<&Window>::new());
-        assert_eq!(restoration.default_window_size, state.default_window_size);
     }
 
     #[test]
@@ -950,29 +890,6 @@ mod restoring {
         let mut state = full_session();
         state.shutdown = false;
         assert_eq!(state.restoration(false).windows.len(), 2);
-    }
-
-    #[test]
-    fn a_window_without_pages_gives_new_windows_its_size() {
-        let mut state = full_session();
-        let mut empty = window(Vec::new(), false);
-        empty.size = Some(size(1234, 567));
-        state.windows.insert(0, empty);
-        let mut sizeless = window(Vec::new(), false);
-        sizeless.size = None;
-        let restoration = state.restoration(true);
-        assert_eq!(
-            restoration.windows.len(),
-            2,
-            "the window without pages is not opened"
-        );
-        assert_eq!(restoration.default_window_size, Some(size(1234, 567)));
-        state.windows.push(sizeless);
-        assert_eq!(
-            state.restoration(true).default_window_size,
-            None,
-            "the last such window's"
-        );
     }
 
     #[test]
@@ -993,7 +910,7 @@ mod restoring {
     }
 
     /// A window with a folder and no pages is restored, in its place in
-    /// front where it was, and gives new windows no size (requirement:
+    /// front where it was (requirement:
     /// the folder is part of the window's session, M12.22; technique:
     /// partition of windows by pages and folder; oracle: the restoration's
     /// specification in `State::restoration`).
@@ -1001,7 +918,6 @@ mod restoring {
     fn a_window_with_a_folder_and_no_pages_is_restored() {
         let mut folder_only = window(Vec::new(), true);
         folder_only.folder = Some(uri("project"));
-        folder_only.size = Some(size(1234, 567));
         let state = State {
             windows: vec![folder_only, window(vec![page(None, 2, true)], false)],
             ..State::default()
@@ -1012,7 +928,6 @@ mod restoring {
             vec![&state.windows[1], &state.windows[0]],
             "the window in front opens last"
         );
-        assert_eq!(restoration.default_window_size, state.default_window_size);
     }
 
     #[test]
@@ -1485,20 +1400,11 @@ fn any_page(draft: u64) -> impl Strategy<Value = Page> {
         })
 }
 
-/// A size, or none.
-fn any_size() -> impl Strategy<Value = Option<Size>> {
-    proptest::option::of(
-        (1..=LARGEST_WINDOW, 1..=LARGEST_WINDOW).prop_map(|(width, height)| size(width, height)),
-    )
-}
-
 /// A session within every bound and meaning: unique drafts of pages, one
 /// window in front at most and one page shown in each at most.
 fn any_state() -> impl Strategy<Value = State> {
     let windows = proptest::collection::vec(
         (
-            any_size(),
-            any::<bool>(),
             proptest::collection::vec(0u64..1, 0..4),
             any::<Option<usize>>(),
         ),
@@ -1525,63 +1431,57 @@ fn any_state() -> impl Strategy<Value = State> {
         windows,
         drafts,
         visits,
-        any_size(),
         any::<bool>(),
         any::<Option<usize>>(),
         any_page(0),
     )
-        .prop_map(
-            |(windows, drafts, visits, default_window_size, shutdown, front, template)| {
-                let mut number = 0;
-                let mut state = State {
-                    default_window_size,
-                    shutdown,
-                    ..State::default()
+        .prop_map(|(windows, drafts, visits, shutdown, front, template)| {
+            let mut number = 0;
+            let mut state = State {
+                shutdown,
+                ..State::default()
+            };
+            for (index, (pages, shown)) in windows.into_iter().enumerate() {
+                let mut opened = Window {
+                    active: front.is_some_and(|front| front % 4 == index),
+                    folder: (index % 2 == 1).then(|| uri(&format!("folder-{index}"))),
+                    pages: Vec::new(),
                 };
-                for (index, (size, maximised, pages, shown)) in windows.into_iter().enumerate() {
-                    let mut opened = Window {
-                        size,
-                        maximised,
-                        active: front.is_some_and(|front| front % 4 == index),
-                        folder: (index % 2 == 1).then(|| uri(&format!("folder-{index}"))),
-                        pages: Vec::new(),
-                    };
-                    for _ in pages {
-                        number += 1;
-                        opened.pages.push(Page {
-                            draft: draft_id(number),
-                            ..template.clone()
-                        });
-                    }
-                    let count = opened.pages.len();
-                    if let Some(shown) = shown.filter(|_| count > 0) {
-                        opened.pages[shown % count].active = true;
-                    }
-                    state.windows.push(opened);
-                }
-                for (title, uri, stashed) in drafts {
+                for _ in pages {
                     number += 1;
-                    let listed = Draft {
-                        id: draft_id(number),
-                        title: title.map(|text| word(&text)),
-                        uri,
-                        stashed,
-                    };
-                    state
-                        .drafts
-                        .stash(listed)
-                        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+                    opened.pages.push(Page {
+                        draft: draft_id(number),
+                        ..template.clone()
+                    });
                 }
-                for (visited, at, cursor, language) in visits {
-                    state.history.visit(&visited, at);
-                    if let Some(cursor) = cursor {
-                        state.history.remember_cursor(&visited, cursor);
-                    }
-                    state.history.remember_language(&visited, language);
+                let count = opened.pages.len();
+                if let Some(shown) = shown.filter(|_| count > 0) {
+                    opened.pages[shown % count].active = true;
                 }
+                state.windows.push(opened);
+            }
+            for (title, uri, stashed) in drafts {
+                number += 1;
+                let listed = Draft {
+                    id: draft_id(number),
+                    title: title.map(|text| word(&text)),
+                    uri,
+                    stashed,
+                };
                 state
-            },
-        )
+                    .drafts
+                    .stash(listed)
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            }
+            for (visited, at, cursor, language) in visits {
+                state.history.visit(&visited, at);
+                if let Some(cursor) = cursor {
+                    state.history.remember_cursor(&visited, cursor);
+                }
+                state.history.remember_language(&visited, language);
+            }
+            state
+        })
 }
 
 /// Whether a text is a draft identifier's canonical form, said plainly.

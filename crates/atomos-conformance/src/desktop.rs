@@ -25,6 +25,10 @@
 //!   say is an entry of the program's journal from the first message on
 //!   (decision 0256). A crate that names GTK only for its tests is no
 //!   program on GTK.
+//! - **The rulebook's R23.13**: the compositor alone keeps a window's
+//!   place, size and state (decision 0361): no app's settings schema --
+//!   a `crates/<app>/data/*.gschema.xml` -- holds a key of its window's
+//!   size ([`SIZE_KEYS`]), GNOME's names for them.
 
 use crate::{Case, Class, Finding, Rule, Set, Tree, syntax, workspace};
 
@@ -43,6 +47,12 @@ const ON_GTK: [&str; 2] = ["gtk4", "libadwaita"];
 
 /// The call a program on GTK makes first in `main`, by its path's words.
 const INSTALL: [&str; 4] = ["atomos_desktop_kit", "journal", "library", "install"];
+/// The rulebook's R23.13.
+const WINDOW_STATE: &str = "R23.13";
+
+/// The keys GNOME's apps keep their window's size in, which the compositor
+/// keeps of every window now.
+const SIZE_KEYS: [&str; 3] = ["window-width", "window-height", "window-maximized"];
 
 /// The kit, whose apps the rule finds by their dependency on it.
 const KIT: &str = "atomos-desktop-kit";
@@ -337,6 +347,46 @@ fn shipped(tree: &Tree) -> Vec<Finding> {
                 ),
             )),
             Some(_) => {}
+        }
+    }
+    findings
+}
+
+/// Whether `path` is an app's settings schema: a
+/// `crates/<app>/data/<name>.gschema.xml`.
+fn is_schema(path: &str) -> bool {
+    path.strip_prefix("crates/")
+        .and_then(|rest| rest.split_once("/data/"))
+        .is_some_and(|(app, file)| {
+            !app.contains('/') && !file.contains('/') && file.ends_with(".gschema.xml")
+        })
+}
+
+/// Every key of an app's settings schema that keeps its window's size.
+fn window_state(tree: &Tree) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    for (path, bytes) in tree.under(&["crates/"]).filter(|(path, _)| is_schema(path)) {
+        let text = String::from_utf8_lossy(bytes);
+        for (number, line) in text.lines().enumerate() {
+            for key in SIZE_KEYS {
+                let Some(column) = line.find(&format!("name=\"{key}\"")) else {
+                    continue;
+                };
+                if !line.contains("<key") {
+                    continue;
+                }
+                findings.push(Finding {
+                    path: path.to_owned(),
+                    line: number + 1,
+                    column: column + 1,
+                    rule: WINDOW_STATE,
+                    message: format!(
+                        "the key {key} keeps the app's window's size in its settings, which the \
+                         compositor keeps of every window (decision 0361): take the key out, and \
+                         let the window open at its default size"
+                    ),
+                });
+            }
         }
     }
     findings
@@ -641,9 +691,53 @@ pub(crate) const SHIPPED_RULE: Rule = Rule {
     }],
 };
 
+/// The rulebook's R23.13.
+pub(crate) const WINDOW_STATE_RULE: Rule = Rule {
+    id: WINDOW_STATE,
+    paragraph: WINDOW_STATE,
+    holds: "no app's settings schema keeps its window's size: the compositor keeps every \
+            window's place, size and state",
+    // Positive (decision 0279): every key of each app's schema matched to
+    // the keys the compositor alone keeps.
+    class: Class::Positive,
+    set: Set::Lint,
+    places: &["crates/"],
+    check: window_state,
+    breakers: &[Case {
+        name: "an app's schema keeping its window's width, height and maximised state",
+        files: &[(
+            "crates/atomos-alpha/data/de.ts13.atomos.Alpha.gschema.xml",
+            "<schemalist>\n  <schema id=\"de.ts13.atomos.Alpha\">\n    \
+             <key name=\"window-width\" type=\"i\"><default>800</default></key>\n    \
+             <key name=\"window-height\" type=\"i\"><default>600</default></key>\n    \
+             <key name=\"window-maximized\" type=\"b\"><default>false</default></key>\n  \
+             </schema>\n</schemalist>\n",
+        )],
+        links: &[],
+    }],
+    passers: &[Case {
+        name: "an app's schema of other keys, one naming the window's size in its summary, and \
+               a test's fixture",
+        files: &[
+            (
+                "crates/atomos-alpha/data/de.ts13.atomos.Alpha.gschema.xml",
+                "<schemalist>\n  <schema id=\"de.ts13.atomos.Alpha\">\n    \
+                 <key name=\"sort-order\" type=\"s\"><default>'name'</default>\n      \
+                 <summary>Not the name=\"window-width\" the compositor keeps</summary></key>\n  \
+                 </schema>\n</schemalist>\n",
+            ),
+            (
+                "crates/atomos-alpha/tests/fixtures/settings/old.gschema.xml",
+                "<key name=\"window-width\" type=\"i\"/>\n",
+            ),
+        ],
+        links: &[],
+    }],
+};
+
 #[cfg(test)]
 mod tests {
-    use super::{CONFORMANCE_RULE, INSTALLED_RULE, Rule, SHIPPED_RULE};
+    use super::{CONFORMANCE_RULE, INSTALLED_RULE, Rule, SHIPPED_RULE, WINDOW_STATE_RULE};
 
     /// Verifies: REQ-CI-48. Technique: partition. Oracle: specification.
     /// What the rules admit passes: an app on the kit that makes the call,
@@ -651,7 +745,12 @@ mod tests {
     /// why runs across its lines to the document's end.
     #[test]
     fn what_the_rules_admit_passes_a_sentence_read_across_its_lines() {
-        for rule in [&CONFORMANCE_RULE, &SHIPPED_RULE, &INSTALLED_RULE] {
+        for rule in [
+            &CONFORMANCE_RULE,
+            &SHIPPED_RULE,
+            &INSTALLED_RULE,
+            &WINDOW_STATE_RULE,
+        ] {
             for case in rule.passers {
                 let found = (rule.check)(&case.tree());
                 assert!(found.is_empty(), "{}: {found:?}", case.name);
@@ -761,5 +860,33 @@ mod tests {
             "{said:#?}"
         );
         assert!(said[3].ends_with("(R13.4)"), "{said:#?}");
+    }
+
+    /// Verifies: REQ-CI-48. Technique: partition. Oracle: specification
+    /// (the desktop's rulebook, R23.13; decision 0361).
+    /// Each key of a window's size in an app's schema is named where it
+    /// stands; a summary that names one, and a test's fixture, are not.
+    #[test]
+    fn each_key_of_a_window_s_size_in_an_app_s_schema_is_named() {
+        let schema = "crates/atomos-alpha/data/de.ts13.atomos.Alpha.gschema.xml";
+        let remedy = "which the compositor keeps of every window (decision 0361): take the key \
+                      out, and let the window open at its default size (R23.13)";
+        assert_eq!(
+            said(&WINDOW_STATE_RULE, 0),
+            [
+                format!(
+                    "{schema}:3:10: the key window-width keeps the app's window's size in its \
+                     settings, {remedy}"
+                ),
+                format!(
+                    "{schema}:4:10: the key window-height keeps the app's window's size in its \
+                     settings, {remedy}"
+                ),
+                format!(
+                    "{schema}:5:10: the key window-maximized keeps the app's window's size in its \
+                     settings, {remedy}"
+                ),
+            ]
+        );
     }
 }

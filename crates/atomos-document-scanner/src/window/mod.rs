@@ -26,7 +26,7 @@ use std::path::{Path, PathBuf};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_desktop_kit::inhibit::{Inhibitor, Reason};
-use atomos_desktop_kit::{journal, window_state};
+use atomos_desktop_kit::journal;
 use atomos_document_scanner_model::advice::{self, Advice};
 use atomos_document_scanner_model::book::Every;
 use atomos_document_scanner_model::draft;
@@ -1292,16 +1292,4 @@ fn identifier() -> [u8; 16] {
         chunk.copy_from_slice(&glib::random_int().to_le_bytes());
     }
     identifier
-}
-
-/// Gives `window` the size it last closed in, as the kit keeps it; says
-/// in the journal where the schema lacks the keys.
-pub fn remembered(window: &Window, settings: &gio::Settings) {
-    if let Err(error) = window_state::remember(window, settings) {
-        journal::failed(
-            Priority::Warning,
-            "the window's size is not remembered",
-            &error,
-        );
-    }
 }

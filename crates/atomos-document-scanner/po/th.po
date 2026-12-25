@@ -692,21 +692,3 @@ msgstr "ค่าคุณภาพที่จะใช้ในการบี
 
 msgid "Quality value to use for JPEG compression."
 msgstr "ค่าคุณภาพที่จะใช้ในการบีบอัดเป็น JPEG"
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
-
-msgid "Window maximized"
-msgstr ""
-
-msgid "Whether the main window was maximised when it was last closed."
-msgstr ""

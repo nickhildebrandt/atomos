@@ -602,6 +602,13 @@ pub fn uid(rootfs: &Rootfs, name: &str) -> Option<u32> {
     identity(&read(rootfs, PASSWD), Database::Passwd, name)
 }
 
+/// The id of the group of the account `name` in the image, its own and
+/// named after it: `None` where it has none.
+#[must_use]
+pub fn gid(rootfs: &Rootfs, name: &str) -> Option<u32> {
+    identity(&read(rootfs, GROUP), Database::Group, name)
+}
+
 /// The own id of the first entry of `database` in `file` named `name`.
 fn identity(file: &str, database: Database, name: &str) -> Option<u32> {
     database

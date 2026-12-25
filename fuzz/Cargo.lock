@@ -334,6 +334,8 @@ dependencies = [
  "atomos-wayland-protocols",
  "hex",
  "input",
+ "serde",
+ "serde_json",
  "thiserror",
  "wayland-server",
  "xcursor",

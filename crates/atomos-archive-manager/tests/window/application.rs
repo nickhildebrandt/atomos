@@ -19,7 +19,6 @@ use atomos_archive_manager::new_archive::NewArchive;
 use atomos_archive_manager::settings::keys as setting;
 use atomos_archive_manager::window::Window;
 use atomos_archive_manager_model::register::Partial;
-use atomos_desktop_kit::window_state;
 use atomos_desktop_testkit::activation;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::main_loop::until_unsettled;
@@ -736,9 +735,12 @@ fn quit() {
     let application = registered();
     let first = window();
     first.present();
-    first.set_default_size(700, 500);
     let second = window();
     second.present();
+    // Both windows hold the schema's name column width; a value written
+    // now is overwritten by theirs as they close.
+    let settings = first.settings();
+    let _ = settings.set_int(setting::NAME_COLUMN_WIDTH, 1);
     // Dialogs over a window, one over the other, go with it.
     application.activate_action("shortcuts", None);
     let _: adw::Dialog = dialog(&second);
@@ -748,7 +750,7 @@ fn quit() {
     until("every window is closed", || {
         windows(&application).is_empty()
     });
-    assert_eq!(first.settings().int(window_state::WIDTH), 700);
+    assert_eq!(settings.int(setting::NAME_COLUMN_WIDTH), 250);
 }
 
 /// The folders members were opened into by a process that ended, and the

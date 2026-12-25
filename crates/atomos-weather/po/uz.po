@@ -595,21 +595,3 @@ msgstr ""
 
 msgid "The forecast shown last, hourly or daily."
 msgstr ""
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the main window."
-msgstr "Asosiy oyna uzunligi."
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the main window."
-msgstr "Asosiy oyna balandligi."
-
-msgid "Window maximized"
-msgstr "Kattalashgan oyna"
-
-msgid "Whether or not the window is maximized."
-msgstr "Oyna kattalashtiriladimi yoki yo’qmi."

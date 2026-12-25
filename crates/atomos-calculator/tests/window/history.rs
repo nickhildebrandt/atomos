@@ -516,9 +516,6 @@ pub(crate) fn pictures() {
 /// oldest first, drawn at the wide size.
 fn with_tape(tape: &[(String, String)]) -> Window {
     let kept = KeptWindow {
-        width: WIDE.0,
-        height: WIDE.1,
-        maximised: false,
         selected: 0,
         sheets: vec![Worksheet {
             calculations: tape

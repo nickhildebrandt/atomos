@@ -53,7 +53,10 @@
 //! (`interfaces`), which comes after the screen; and once it serves, as its
 //! session's display server, a desktop's starts on that bus the session's
 //! target `--session-target UNIT` names, which comes after the bus
-//! (`starting`). A desktop's keeps whether its session is locked in its
+//! (`starting`). `--state DIRECTORY`, after them, names the person's state
+//! directory, where it keeps each window's last layout and gives it back
+//! (`restoration`, decision 0361); without it, the layouts are kept for the
+//! run alone. A desktop's keeps whether its session is locked in its
 //! unit's file descriptor store, and one that comes back after a crash
 //! starts locked where the session was locked (`lock_record`). It says
 //! its entries through atomos-journal (`journal`, decision 0256): by
@@ -141,6 +144,9 @@ struct Asked {
     /// The session's target it starts on the session's bus once it serves,
     /// where the command line names one.
     session_target: Option<String>,
+    /// The person's state directory the windows' layouts are kept in,
+    /// `--state`; `None` where they are kept for the run alone.
+    state: Option<PathBuf>,
 }
 
 /// Why the compositor did not start or stopped.
@@ -149,8 +155,8 @@ enum Error {
     /// An argument it does not know.
     #[error(
         "unknown argument {0:?}; known: --headless, --device PATH, --bus ADDRESS, \
-         --session-target UNIT, --administrator-key CHORD, --blank-after SECONDS, \
-         --login-socket PATH, --kiosk, --greeter PATH, --drawing PATH"
+         --session-target UNIT, --state DIRECTORY, --administrator-key CHORD, \
+         --blank-after SECONDS, --login-socket PATH, --kiosk, --greeter PATH, --drawing PATH"
     )]
     Unknown(String),
     /// `--device` without the path after it.
@@ -171,6 +177,12 @@ enum Error {
          compositor of the session the login opens does"
     )]
     GreeterSessionTarget,
+    /// `--state` without the directory after it.
+    #[error("--state needs the directory the windows' layouts are kept in")]
+    NoStateDirectory,
+    /// `--state` with a directory that is not absolute.
+    #[error("--state needs an absolute path, not {0:?}")]
+    RelativeStateDirectory(PathBuf),
     /// No runtime directory named.
     #[error(
         "no runtime directory: RUNTIME_DIRECTORY, which systemd sets to the directory of the \
@@ -394,6 +406,7 @@ fn run() -> Result<u8, Error> {
         profile,
         locations: asked.locations,
         session_target: asked.session_target,
+        state: asked.state,
         firmware: None,
         record,
     };
@@ -466,6 +479,8 @@ struct Serving {
     /// The session's target it starts once it serves, where the command
     /// line named one.
     session_target: Option<String>,
+    /// Where the windows' layouts are kept, where the command line named it.
+    state: Option<PathBuf>,
     /// The directory of the firmware's BGRT, for a screen the firmware or
     /// another session handed over: a DRM device's (decision 0269).
     firmware: Option<PathBuf>,
@@ -494,6 +509,7 @@ fn serve<S: session::Screen + 'static>(
         profile,
         locations,
         session_target,
+        state,
         firmware,
         record,
     } = serving;
@@ -515,6 +531,11 @@ fn serve<S: session::Screen + 'static>(
     // back to a session left locked starts locked.
     if let Some(record) = record {
         keep_lock(&mut session, record);
+    }
+    // Before any client: each window is given back its layout from its
+    // first configure (decision 0361).
+    if let Some(directory) = &state {
+        session.keep_layouts_in(directory);
     }
     let (priority, line) = session.serve_dmabuf();
     say(priority, &line);
@@ -797,13 +818,31 @@ impl Preceding {
     }
 }
 
+/// The state directory `--state` names next among `arguments`, if it
+/// does: an absolute path.
+fn state_asked(
+    arguments: &mut std::iter::Peekable<impl Iterator<Item = String>>,
+) -> Result<Option<PathBuf>, Error> {
+    if arguments
+        .next_if(|argument| argument == "--state")
+        .is_none()
+    {
+        return Ok(None);
+    }
+    let directory = PathBuf::from(arguments.next().ok_or(Error::NoStateDirectory)?);
+    if !directory.is_absolute() {
+        return Err(Error::RelativeStateDirectory(directory));
+    }
+    Ok(Some(directory))
+}
+
 /// What the compositor was asked: by the command line's `arguments`, the
 /// screen first, where they name one; then the session's bus, where they
 /// name one, and the session's target after it, where they name one -- a
-/// desktop's alone; then a kiosk's or a greeter's options, each once, where
-/// they name them; then the kiosk or the greeter, where they name one; by
-/// systemd, the unit's `runtime` directory (`$RUNTIME_DIRECTORY`), which it
-/// needs.
+/// desktop's alone; then the state directory, where they name one; then a
+/// kiosk's or a greeter's options, each once, where they name them; then
+/// the kiosk or the greeter, where they name one; by systemd, the unit's
+/// `runtime` directory (`$RUNTIME_DIRECTORY`), which it needs.
 fn asked(
     arguments: impl Iterator<Item = String>,
     runtime: Option<OsString>,
@@ -837,6 +876,7 @@ fn asked(
     } else {
         None
     };
+    let state = state_asked(&mut arguments)?;
     let mut kiosk = Kiosk::default();
     let mut login = None;
     let mut options = Vec::new();
@@ -901,6 +941,7 @@ fn asked(
             bus,
         },
         session_target,
+        state,
     })
 }
 
@@ -925,6 +966,7 @@ fn unread(argument: &str) -> Error {
         "--device",
         "--bus",
         "--session-target",
+        "--state",
         "--kiosk",
         "--greeter",
     ];
@@ -979,6 +1021,7 @@ mod tests {
             profile: Profile::Desktop,
             locations: located(None),
             session_target: None,
+            state: None,
         }
     }
 
@@ -1016,6 +1059,7 @@ mod tests {
                     profile,
                     locations: located(Some(bus)),
                     session_target: None,
+                    state: None,
                 }),
                 "{arguments:?}"
             );
@@ -1049,6 +1093,7 @@ mod tests {
                 profile: Profile::Desktop,
                 locations: located(Some(bus)),
                 session_target: Some(target.to_owned()),
+                state: None,
             })
         );
         for (arguments, said) in [
@@ -1155,8 +1200,60 @@ mod tests {
             (
                 &["--window"][..],
                 "unknown argument \"--window\"; known: --headless, --device PATH, --bus ADDRESS, \
-                 --session-target UNIT, --administrator-key CHORD, --blank-after SECONDS, \
-                 --login-socket PATH, --kiosk, --greeter PATH, --drawing PATH",
+                 --session-target UNIT, --state DIRECTORY, --administrator-key CHORD, \
+                 --blank-after SECONDS, --login-socket PATH, --kiosk, --greeter PATH, \
+                 --drawing PATH",
+            ),
+        ] {
+            assert_eq!(refused(arguments), said, "{arguments:?}");
+        }
+    }
+
+    #[test]
+    fn the_state_directory_follows_the_bus_and_its_target_and_is_absolute() {
+        let bus = "unix:path=/run/atomos-desktop/bus";
+        assert_eq!(
+            read(&[
+                "--headless",
+                "--bus",
+                bus,
+                "--state",
+                "/run/atomos-desktop/state"
+            ])
+            .ok(),
+            Some(Asked {
+                screen: Screen::Headless,
+                profile: Profile::Desktop,
+                locations: located(Some(bus)),
+                session_target: None,
+                state: Some(PathBuf::from("/run/atomos-desktop/state")),
+            })
+        );
+        assert_eq!(
+            read(&[
+                "--bus",
+                bus,
+                "--session-target",
+                "atomos-desktop.target",
+                "--state",
+                "/srv/state"
+            ])
+            .ok()
+            .and_then(|asked| asked.state),
+            Some(PathBuf::from("/srv/state"))
+        );
+        for (arguments, said) in [
+            (
+                &["--state"][..],
+                "--state needs the directory the windows' layouts are kept in",
+            ),
+            (
+                &["--state", "state"][..],
+                "--state needs an absolute path, not \"state\"",
+            ),
+            (
+                &["--state", "/srv/state", "--bus", bus][..],
+                "unexpected argument \"--bus\"",
             ),
         ] {
             assert_eq!(refused(arguments), said, "{arguments:?}");
@@ -1183,6 +1280,7 @@ mod tests {
                 }),
                 locations: located(None),
                 session_target: None,
+                state: None,
             })
         );
         // Without a screen named, and without the kiosk's options.
@@ -1193,6 +1291,7 @@ mod tests {
                 profile: Profile::Kiosk(Kiosk::default()),
                 locations: located(None),
                 session_target: None,
+                state: None,
             })
         );
     }
@@ -1261,6 +1360,7 @@ mod tests {
                 },
                 locations: located(None),
                 session_target: None,
+                state: None,
             })
         );
     }

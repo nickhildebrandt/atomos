@@ -505,7 +505,10 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // folders, chosen in Files's context menu, opens the folder in the
     // Console (decision 0329).
     // Its boot's journal holds nothing at `err` or worse, and its running
-    // sound stack said nothing at `warning` or worse (M22.420).
+    // sound stack said nothing at `warning` or worse (M22.420). Last, after
+    // the compositor killed comes back with every app, it is killed once
+    // more with a window tiled to the left, which comes back tiled
+    // (decision 0361).
     // And through all of it no process killed for its memory, the memory's
     // pressure read out (Q-229, measurement 0193). Before the hostile
     // clients, ada logs out with every app open and is logged in again
@@ -537,32 +540,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     let first_app = acceptance::desktop::first_app_frame(&machine, powered_on, after);
     println!("the compositor served {after:?} after the kernel started");
     println!("the first app's window: {first_app:?} after power-on");
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
-    // linux-dmabuf served at version 5, naming the device the compositor
-    // draws on: bochs-drm's card0, 226:0, which has no render node -- so
-    // Mesa's Wayland platform in each app finds none to draw on, starts
-    // again in software and draws into shared memory, and every app draws
-    // as before (`every_app_draws`).
-    let dmabuf = dmabuf_line(&said);
-    assert!(
-        dmabuf.starts_with("DMA-BUF buffers are served (zwp_linux_dmabuf_v1 version 5): ")
-            && dmabuf.ends_with(" formats and modifiers, sampled on the DRM device 226:0"),
-        "{dmabuf}"
-    );
-    // Its frames are timed by their buffers' fences (M22.241): read at each
-    // flip, the end of each frame's drawing is the frame clock's.
-    timed_by_fences(&said);
-    it_handed_over(&said);
-    // A machine with a session for people never carries the kiosk's login
-    // (M22.15): its unit is no unit systemd knows, held by the machine itself.
-    let no_kiosk = reported(&said)
-        .into_iter()
-        .find(|line| line.starts_with("TESTD ok desktop:no-kiosk "))
-        .unwrap_or_else(|| panic!("desktop:no-kiosk was not held:\n{}", tail(&said)));
-    println!("{no_kiosk}");
-    the_manual_and_its_browser_answered(&said);
-    every_claim_it_makes_about_itself(&said, &[], 30);
-    nothing_failed_to_start(&said);
+    its_first_boot_holds_what_it_claims(&machine);
     acceptance::journal::the_boot_said_no_error_and_its_sound_stack_no_warning(
         port,
         &at.join("keys/ssh-root"),
@@ -638,6 +616,13 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
         port,
         (&key, &root),
     );
+    // After every claim on the session: the windows outlive a crash of the
+    // compositor, and the crash leaves its unit's failure in the journal.
+    acceptance::desktop_logout::the_windows_outlive_the_compositor_s_crash(
+        &machine,
+        port,
+        (&key, &root),
+    );
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
@@ -649,6 +634,43 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
         &at,
         (&[], &[]),
     );
+}
+
+/// What `a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws`'s
+/// machine says of its first boot, held: DMA-BUF served, frames timed by
+/// their fences, the screen handed over, no kiosk's login, the manual and
+/// its browser, every claim it makes about itself, nothing failed to start.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn its_first_boot_holds_what_it_claims(machine: &Machine) {
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    // linux-dmabuf served at version 5, naming the device the compositor
+    // draws on: bochs-drm's card0, 226:0, which has no render node -- so
+    // Mesa's Wayland platform in each app finds none to draw on, starts
+    // again in software and draws into shared memory, and every app draws
+    // as before (`every_app_draws`).
+    let dmabuf = dmabuf_line(&said);
+    assert!(
+        dmabuf.starts_with("DMA-BUF buffers are served (zwp_linux_dmabuf_v1 version 5): ")
+            && dmabuf.ends_with(" formats and modifiers, sampled on the DRM device 226:0"),
+        "{dmabuf}"
+    );
+    // Its frames are timed by their buffers' fences (M22.241): read at each
+    // flip, the end of each frame's drawing is the frame clock's.
+    timed_by_fences(&said);
+    it_handed_over(&said);
+    // A machine with a session for people never carries the kiosk's login
+    // (M22.15): its unit is no unit systemd knows, held by the machine itself.
+    let no_kiosk = reported(&said)
+        .into_iter()
+        .find(|line| line.starts_with("TESTD ok desktop:no-kiosk "))
+        .unwrap_or_else(|| panic!("desktop:no-kiosk was not held:\n{}", tail(&said)));
+    println!("{no_kiosk}");
+    the_manual_and_its_browser_answered(&said);
+    every_claim_it_makes_about_itself(&said, &[], 30);
+    nothing_failed_to_start(&said);
 }
 
 /// The shell of her first session (D-20261222-2030): each component a

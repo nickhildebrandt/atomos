@@ -651,16 +651,30 @@ fn found(config: &Config) -> Option<Step> {
                 ),
             );
     }
-    // A person's home a mount holds is theirs at every start.
+    // A person's home a mount holds is theirs at every start -- and holds
+    // what the image's home of the desktop's person holds: the directory
+    // of the compositor's state, and those it is in, the person's and
+    // closed (`desktop::STATE_IN_HOME`, decision 0361).
     let homes = config.mounted_homes();
     if !homes.is_empty() {
         step = step.writes(Place::path(HOMES_OWNED));
     }
+    let desktop_person = config
+        .desktop
+        .as_ref()
+        .and_then(|desktop| desktop.value.users.first())
+        .map(|person| person.value.as_str());
     for (mount, user) in homes {
-        step = step.with(
-            format!("{OWNED}{}", mount.path.value),
-            format!("{0} {0} 700", user.name.value),
-        );
+        let owned = format!("{0} {0} 700", user.name.value);
+        step = step.with(format!("{OWNED}{}", mount.path.value), owned.clone());
+        if desktop_person == Some(user.name.value.as_str()) {
+            for directory in crate::desktop::STATE_IN_HOME {
+                step = step.with(
+                    format!("{OWNED}{}/{directory}", mount.path.value),
+                    owned.clone(),
+                );
+            }
+        }
     }
     Some(step)
 }

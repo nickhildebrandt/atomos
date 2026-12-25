@@ -430,21 +430,3 @@ msgstr "사진 형식"
 
 msgid "Whether to save pictures as png or jpeg"
 msgstr "사진을 png 또는 jpeg로 저장할 지 여부"
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
-
-msgid "Window maximized"
-msgstr ""
-
-msgid "Whether the main window was maximised when it was last closed."
-msgstr ""

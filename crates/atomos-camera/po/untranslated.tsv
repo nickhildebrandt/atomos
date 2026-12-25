@@ -62,9 +62,3 @@ shortcut window	Open Last Capture	new in the port: the shortcuts dialog's row of
 	Whether a camera facing the person is shown as in a mirror. Pictures and videos are saved as the camera sees.	the settings schema's key new in the port (decision 0266)
 	Microphone	the settings schema's key new in the port (decision 0266)
 	The sound server's name of the source a video's sound records from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone.	the settings schema's key new in the port (decision 0266), as the Sound Recorder's
-	Window width	the settings schema's window state, the kit's keys (the rulebook, R23.13); upstream's window-width, window-height and window-maximized say other things
-	The width of the main window when it was last closed, not maximised; -1 where it was never closed.	the settings schema's window state, the kit's keys (the rulebook, R23.13); upstream's window-width, window-height and window-maximized say other things
-	Window height	the settings schema's window state, the kit's keys (the rulebook, R23.13); upstream's window-width, window-height and window-maximized say other things
-	The height of the main window when it was last closed, not maximised; -1 where it was never closed.	the settings schema's window state, the kit's keys (the rulebook, R23.13); upstream's window-width, window-height and window-maximized say other things
-	Window maximized	the settings schema's window state, the kit's keys (the rulebook, R23.13); upstream's window-width, window-height and window-maximized say other things
-	Whether the main window was maximised when it was last closed.	the settings schema's window state, the kit's keys (the rulebook, R23.13); upstream's window-width, window-height and window-maximized say other things

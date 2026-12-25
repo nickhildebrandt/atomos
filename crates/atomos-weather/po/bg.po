@@ -610,21 +610,3 @@ msgstr ""
 
 msgid "The forecast shown last, hourly or daily."
 msgstr ""
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the main window."
-msgstr "Широчината на основния прозорец."
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the main window."
-msgstr "Височината на основния прозорец."
-
-msgid "Window maximized"
-msgstr "Максимизиран прозорец"
-
-msgid "Whether or not the window is maximized."
-msgstr "Дали прозорецът е максимизиран."

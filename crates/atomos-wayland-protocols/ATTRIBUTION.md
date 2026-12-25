@@ -82,6 +82,11 @@ one `protocols/pins.yaml` names, and an update whose XML changes a
   2023 Valve Corporation.
 - `protocols/tearing-control-v1.xml`, from wayland-protocols: Copyright
   © 2021 Xaver Hugl.
+- `protocols/xdg-toplevel-tag-v1.xml`, from wayland-protocols: Copyright
+  © 2024 Xaver Hugl.
+- `protocols/xdg-session-management-v1.xml`, from wayland-protocols:
+  Copyright 2018 Mike Blumenkrantz, 2018 Samsung Electronics Co., Ltd,
+  2018 Red Hat Inc.
 
 The input method's two protocols come from wlroots, whose `protocol/`
 directory carries them and no release of wayland or wayland-protocols

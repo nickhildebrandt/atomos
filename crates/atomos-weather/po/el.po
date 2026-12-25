@@ -613,21 +613,3 @@ msgstr ""
 
 msgid "The forecast shown last, hourly or daily."
 msgstr ""
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the main window."
-msgstr "Το πλάτος του κύριου παραθύρου."
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the main window."
-msgstr "Το ύψος του κύριου παραθύρου."
-
-msgid "Window maximized"
-msgstr "Παράθυρο μεγιστοποιημένο"
-
-msgid "Whether or not the window is maximized."
-msgstr "Εάν το παράθυρο έχει μεγιστοποιηθεί ή όχι."

@@ -235,10 +235,11 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
         // The compositor itself, told the bus's address, the socket bound
         // in where PAM's is hidden, and the session's target it starts
         // there once it serves; its runtime directory systemd names to it
-        // (`RuntimeDirectory=` below).
+        // (`RuntimeDirectory=` below). And where it keeps the places of the
+        // person's windows.
         &format!(
             "ExecStart={compositor} --bus unix:path=/run/atomos-desktop/bus --session-target \
-             atomos-desktop.target\n"
+             atomos-desktop.target --state /run/atomos-desktop/state\n"
         ),
         // PAM's runtime directory and bus, hidden here, taken out again once
         // PAM has set them.
@@ -247,6 +248,10 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
         // account's id: what the compositor's privileged interfaces are
         // served on (decision 0219).
         &format!("BindReadOnlyPaths=-/run/user/{uid}/bus:/run/atomos-desktop/bus\n"),
+        // Of the person's home, the directory of the compositor's state
+        // alone (decision 0361), once the home is mounted.
+        "BindPaths=-/home/ada/.local/state/atomos-compositor:/run/atomos-desktop/state\n",
+        "RequiresMountsFor=/home/ada\n",
         "RuntimeDirectory=atomos-desktop\n",
         "RuntimeDirectoryMode=0700\n",
         "Restart=always\n",
@@ -309,6 +314,21 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
         assert!(!unit.contains(absent), "{absent:?} in {unit}");
     }
     assert!(image.exists("/etc/systemd/system/multi-user.target.wants/atomos-desktop.service"));
+    // That directory, and those it is in, in the image's home: the
+    // person's, closed, as the home is.
+    let gid = atomos_modules::account::gid(&image, "ada").expect("ada's group");
+    for directory in [
+        "/home/ada/.local",
+        "/home/ada/.local/state",
+        "/home/ada/.local/state/atomos-compositor",
+    ] {
+        let entry = image.entry(directory).expect(directory);
+        assert_eq!(
+            (entry.mode, entry.owner),
+            (0o700, atomos_modulekit::rootfs::Owner::user(uid, gid)),
+            "{directory}"
+        );
+    }
     let pam = text(&image, "/etc/pam.d/atomos-desktop");
     assert!(
         pam.ends_with(
@@ -472,7 +492,7 @@ fn every_app_of_the_kit_starts_in_the_person_s_service_manager_once_the_composit
     // session's display server (roadmap M0.203): its unit tells it which.
     let session = text(&image, "/etc/systemd/system/atomos-desktop.service");
     assert!(
-        session.contains(" --session-target atomos-desktop.target\n"),
+        session.contains(" --session-target atomos-desktop.target "),
         "{session}"
     );
     let target = text(&image, "/usr/lib/systemd/user/atomos-desktop.target");
@@ -828,6 +848,34 @@ fn the_session_s_unit_waits_for_its_person_s_account_and_without_one_is_refused(
          made before its session"
     );
     assert!(!image.exists("/etc/systemd/system/atomos-desktop.service"));
+    // ada's account there, and a file where the directory of the
+    // compositor's state goes in her home: refused, saying where.
+    for (path, line) in [
+        ("/etc/passwd", "ada:x:1000:1000::/home/ada:/bin/bash\n"),
+        ("/etc/group", "ada:x:1000:\n"),
+    ] {
+        let lines = format!("{}{line}", text(&image, path));
+        image.write(path, lines.as_bytes(), 0o644).expect("written");
+    }
+    image
+        .write("/home/ada/.local", b"", 0o644)
+        .expect("written");
+    let refused = atomos_modules::desktop::Desktop
+        .run(
+            opened,
+            &mut Build {
+                image: &mut image,
+                sources: &common::nothing_to_read(),
+                sandbox: &atomos_modulekit::sandbox::Refusing,
+                written: &atomos_modulekit::written::Written::default(),
+            },
+        )
+        .expect_err("a file in the directory's place");
+    assert!(
+        atomos_error::said(&refused).contains("making /home/ada/.local"),
+        "{}",
+        atomos_error::said(&refused)
+    );
 }
 
 #[test]

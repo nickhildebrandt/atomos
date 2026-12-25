@@ -136,7 +136,7 @@ The port keeps one JSON file, `session.json`, under
 (`application::data_directory`), read and written by the model's `session`
 module with bounded sizes:
 
-- the windows with their size, whether maximised and in front, and their
+- the windows, whether in front, the folder each pane shows, and their
   pages (file URI, draft identifier, the document's character set, the
   language a person chose, the selection, which page is shown);
 - the drafts: identifier, title, the URI of the file they belong to, when
@@ -157,8 +157,8 @@ without a display (`session::tests`, on the GSettings memory backend and the
 schema of `tests/fixtures/settings`). Of each open window it knows a
 `session::WindowState`: the window's documents in their order (a
 `gtk::MapListModel` over the tab view's pages, as a `gio::ListModel` of
-documents), the one shown, its size, and whether it is maximised and in
-front, all bound to the window (R4.3); the session follows each window's
+documents), the one shown, and whether it is in front, all bound to the
+window (R4.3); the session follows each window's
 documents, refilling the open popover as they change and writing when one
 leaves. What it decides for the windows it returns as values: the windows of
 the session file to restore (`Session::restoration`), the documents restored
@@ -1042,8 +1042,8 @@ departs from upstream.
     "remember recent files" is off.
 49. **F** leaks. Port: Rust ownership (by construction).
 50. **F** an empty restored window can overwrite the default size with 0.
-    Port: sizes are bounded to 1-8000 pixels (`session::Size::new`), and a
-    maximised window does not set the default (`Session::window_closed`).
+    Port: the session keeps no size at all; the compositor keeps every
+    window's place and size (R23.13, decision 0361).
 
 ### 11.3 Search
 
@@ -1346,4 +1346,4 @@ release (R23.14).
 | Preferences (R23.10) | the style scheme previews, the font, the editor's behaviour and view | the font and the editor's behaviour and view; the sample of the page follows the desktop's scheme | Fixed: the schemes, the recolouring and the grid are gone (section 9) |
 | Help (R23.11) | Help left the menu in 2025; F1 opens the GNOME manual in Yelp | F1 and the menu's Help open the manual's page `desktop/text-editor`, installed with atomos, offline | Fixed |
 | About (R23.12) | upstream's dialog, with diagnostic data | the kit's dialog: Nick Hildebrandt, upstream's developers, designers and documenters, upstream's copyright and GPL-3.0-or-later beside the port's, GtkSourceView among the libraries | Fixed |
-| Window state (R23.13) | each window's size and maximised state in the session | the same, in the session file, with the folder its pane shows | The session restores several windows, each with its size: one mechanism, written into R23.13, rather than the kit's single window state |
+| Window state (R23.13) | each window's size and maximised state in the session | the session file keeps each window's pages and the folder its pane shows; its place, size and maximised state are the compositor's, which keeps every window's (decision 0361) | Fixed: one place for every app's windows |

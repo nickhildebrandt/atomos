@@ -16,9 +16,9 @@
 //! What upstream did not: quitting closes the window through its close
 //! request, as the kit's `app.quit` closes every app's, and so finishes a
 //! recording in progress and carries out the deletions still pending,
-//! rather than ending the process under them; the window's size is
-//! remembered; and the microphone's stream is described to the sound server
-//! by the element's own properties, not by the environment.
+//! rather than ending the process under them; and the microphone's stream
+//! is described to the sound server by the element's own properties, not
+//! by the environment.
 
 use std::cell::RefCell;
 use std::ops::ControlFlow;
@@ -36,7 +36,7 @@ use crate::messages::{self, DOMAIN, translated};
 use crate::places::Places;
 use crate::preferences;
 use crate::settings::{self as recorder_settings, SCHEMA};
-use crate::window::{self, Window};
+use crate::window::Window;
 
 /// The Sound Recorder.
 pub static PROGRAM: Program = Program {
@@ -149,9 +149,8 @@ fn local_options(options: &glib::VariantDict, launch: &Launch) -> ControlFlow<gl
     ControlFlow::Continue(())
 }
 
-/// The window, shown again where it is open; made in the size it last
-/// closed in, shown and its list read after its first frame where it is
-/// not.
+/// The window, shown again where it is open; made, shown and its list
+/// read after its first frame where it is not.
 fn activated(application: &adw::Application, launch: &Launch) {
     if let Some(window) = application.active_window() {
         window.present();
@@ -160,7 +159,6 @@ fn activated(application: &adw::Application, launch: &Launch) {
     if let Some(settings) = launch.borrow().as_ref() {
         let places = Places::of_user(recorder_settings::recordings_folder(settings));
         let window = Window::new(application, settings, &places, devices::SESSION);
-        window::remembered(&window, settings);
         window.present();
         glib::idle_add_local_once(glib::clone!(
             #[weak]

@@ -8,8 +8,8 @@ mod common;
 
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::systemd::{
-    self, Device, MESA_ENVIRONMENT, Network, PersonBus, PersonsOwn, RENDER_NODES, Recovery,
-    Restart, Screen, Service, Session, User,
+    self, Device, MESA_ENVIRONMENT, Network, PersonBus, PersonState, PersonsOwn, RENDER_NODES,
+    Recovery, Restart, Screen, Service, Session, User,
 };
 use atomos_programs::{HomeBase, HomePlace};
 
@@ -23,6 +23,7 @@ fn on_the_screen() -> Service {
             pam: "atomos-kiosk".to_owned(),
             console: 1,
             screen: Screen::NodesFromLogind,
+            state: None,
         }),
         ..plain()
     }
@@ -80,6 +81,7 @@ fn a_session_on_a_console_is_the_console_s_and_logind_s() {
             pam: "atomos-kiosk".to_owned(),
             console: 1,
             screen: Screen::Text,
+            state: None,
         }),
         ..on_the_screen()
     }));
@@ -95,6 +97,7 @@ fn a_session_on_a_console_is_the_console_s_and_logind_s() {
                 pam: "atomos-desktop".to_owned(),
                 console: 1,
                 screen,
+                state: None,
             }),
             ..on_the_screen()
         })
@@ -146,6 +149,7 @@ fn a_compositor_s_confinement_says_how_mesa_draws_in_it() {
                 pam: "atomos-kiosk".to_owned(),
                 console: 1,
                 screen,
+                state: None,
             }),
             environment: [("XDG_SESSION_TYPE".to_owned(), "wayland".to_owned())].into(),
             ..on_the_screen()
@@ -190,6 +194,7 @@ fn a_session_that_cannot_be_said_is_refused() {
                     pam: "../login".to_owned(),
                     console: 1,
                     screen: Screen::NodesFromLogind,
+                    state: None,
                 }),
                 ..on_the_screen()
             },
@@ -201,6 +206,7 @@ fn a_session_that_cannot_be_said_is_refused() {
                     pam: String::new(),
                     console: 1,
                     screen: Screen::NodesFromLogind,
+                    state: None,
                 }),
                 ..on_the_screen()
             },
@@ -212,6 +218,7 @@ fn a_session_that_cannot_be_said_is_refused() {
                     pam: "kiosk".to_owned(),
                     console: 0,
                     screen: Screen::NodesFromLogind,
+                    state: None,
                 }),
                 ..on_the_screen()
             },
@@ -223,6 +230,7 @@ fn a_session_that_cannot_be_said_is_refused() {
                     pam: "kiosk".to_owned(),
                     console: 64,
                     screen: Screen::NodesFromLogind,
+                    state: None,
                 }),
                 ..on_the_screen()
             },
@@ -323,6 +331,31 @@ fn a_unit_of_a_person_s_session_runs_in_the_slice_it_names() {
         ..plain()
     });
     assert_eq!(directives(&unit)["Slice"], "user-1000.slice");
+}
+
+#[test]
+fn a_session_with_the_person_s_state_has_that_directory_alone_of_the_home() {
+    let unit = unit_of(&Service {
+        session: Some(Session {
+            pam: "atomos-desktop".to_owned(),
+            console: 1,
+            screen: Screen::Text,
+            state: Some(PersonState {
+                from: "/home/ada/.local/state/atomos-compositor".to_owned(),
+                at: "/run/atomos-desktop/state".to_owned(),
+            }),
+        }),
+        ..on_the_screen()
+    });
+    // Writable, and left out where it is not there; the rest of the home
+    // stays hidden.
+    assert!(
+        unit.contains(
+            "BindPaths=-/home/ada/.local/state/atomos-compositor:/run/atomos-desktop/state\n"
+        ),
+        "{unit}"
+    );
+    assert_eq!(directives(&unit)["ProtectHome"], "yes");
 }
 
 #[test]

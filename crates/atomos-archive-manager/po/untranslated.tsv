@@ -68,9 +68,3 @@ shortcut window	Show or hide hidden files	new in the port: the shortcuts dialog'
 	zstd archives (.tar.zst)	new in the port: the metainfo names the Zstandard archives the engine reads
 	Show hidden files	new in the port: the summary of the schema's show-hidden key, which upstream does not have
 	Whether to list the files and folders whose names start with a dot.	new in the port: the description of the schema's show-hidden key, which upstream does not have
-	Window width	new in the port: the summary of the window's width, which the kit keeps (the rulebook, R23.13); upstream's key had none
-	The width the main window had when it was last closed, not maximized; -1 leaves the window its own.	new in the port: the description of the window's width, which the kit keeps (the rulebook, R23.13); upstream's key had none
-	Window height	new in the port: the summary of the window's height, which the kit keeps (the rulebook, R23.13); upstream's key had none
-	The height the main window had when it was last closed, not maximized; -1 leaves the window its own.	new in the port: the description of the window's height, which the kit keeps (the rulebook, R23.13); upstream's key had none
-	Window maximized	new in the port: the summary of whether the window was maximized, which the kit keeps (the rulebook, R23.13); upstream had no such key
-	Whether the main window was maximized when it was last closed.	new in the port: the description of whether the window was maximized, which the kit keeps (the rulebook, R23.13); upstream had no such key

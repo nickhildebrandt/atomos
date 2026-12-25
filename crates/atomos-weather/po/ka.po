@@ -604,21 +604,3 @@ msgstr ""
 
 msgid "The forecast shown last, hourly or daily."
 msgstr ""
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the main window."
-msgstr "მთავარი ფანჯრის სიგანე."
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the main window."
-msgstr "მთავარი ფანჯრის სიმაღლე."
-
-msgid "Window maximized"
-msgstr "გადიდებული ფანჯარა"
-
-msgid "Whether or not the window is maximized."
-msgstr "არის თუ არა ფანჯარა გადიდებული."

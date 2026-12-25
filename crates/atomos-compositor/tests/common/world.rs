@@ -39,9 +39,13 @@ use atomos_wayland_protocols::text_input::client::{zwp_text_input_manager_v3, zw
 use atomos_wayland_protocols::virtual_keyboard::client::{
     zwp_virtual_keyboard_manager_v1, zwp_virtual_keyboard_v1,
 };
+use atomos_wayland_protocols::xdg_session_management::client::{
+    xdg_session_manager_v1, xdg_session_v1, xdg_toplevel_session_v1,
+};
 use atomos_wayland_protocols::xdg_shell::client::{
     xdg_popup, xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base,
 };
+use atomos_wayland_protocols::xdg_toplevel_tag::client::xdg_toplevel_tag_manager_v1;
 use wayland_client::protocol::{
     wl_buffer, wl_callback, wl_compositor, wl_keyboard, wl_output, wl_pointer, wl_region,
     wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_subcompositor, wl_subsurface, wl_surface,
@@ -195,6 +199,11 @@ pub(crate) struct Told {
     /// The pings told, in order: the `xdg_wm_base` asking and the serial,
     /// for a silent client to answer late.
     pub(crate) pings: Vec<(xdg_wm_base::XdgWmBase, u32)>,
+    /// What the sessions of xdg-session-management and their windows were
+    /// told, a line an event, in order: `created <id>`, `restored`,
+    /// `replaced`, `window restored <protocol id>`; and `configure` for
+    /// each toplevel configure, so that the order of the two is read.
+    pub(crate) sessions: Vec<String>,
 }
 
 /// What a presentation feedback was told.
@@ -1171,6 +1180,7 @@ impl Dispatch<xdg_toplevel::XdgToplevel, ()> for Told {
                 told.activated
                     .push((toplevel.id().protocol_id(), activated));
                 told.toplevel.push((width, height, states));
+                told.sessions.push("configure".to_owned());
             }
             xdg_toplevel::Event::ConfigureBounds { width, height } => {
                 told.bounds = Some((width, height));
@@ -1391,6 +1401,40 @@ pub(crate) fn near(one: [u8; 4], other: [u8; 4]) -> bool {
 }
 
 delegate_noop!(Told: zwp_text_input_manager_v3::ZwpTextInputManagerV3);
+delegate_noop!(Told: xdg_toplevel_tag_manager_v1::XdgToplevelTagManagerV1);
+delegate_noop!(Told: xdg_session_manager_v1::XdgSessionManagerV1);
+
+impl Dispatch<xdg_session_v1::XdgSessionV1, ()> for Told {
+    fn event(
+        told: &mut Self,
+        _session: &xdg_session_v1::XdgSessionV1,
+        event: xdg_session_v1::Event,
+        (): &(),
+        _connection: &Connection,
+        _handle: &QueueHandle<Self>,
+    ) {
+        told.sessions.push(match event {
+            xdg_session_v1::Event::Created { session_id } => format!("created {session_id}"),
+            xdg_session_v1::Event::Restored => "restored".to_owned(),
+            xdg_session_v1::Event::Replaced => "replaced".to_owned(),
+        });
+    }
+}
+
+impl Dispatch<xdg_toplevel_session_v1::XdgToplevelSessionV1, ()> for Told {
+    fn event(
+        told: &mut Self,
+        object: &xdg_toplevel_session_v1::XdgToplevelSessionV1,
+        event: xdg_toplevel_session_v1::Event,
+        (): &(),
+        _connection: &Connection,
+        _handle: &QueueHandle<Self>,
+    ) {
+        let xdg_toplevel_session_v1::Event::Restored = event;
+        told.sessions
+            .push(format!("window restored {}", object.id().protocol_id()));
+    }
+}
 delegate_noop!(Told: zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1);
 delegate_noop!(Told: zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1);
 delegate_noop!(Told: zwp_input_method_manager_v2::ZwpInputMethodManagerV2);

@@ -17,7 +17,7 @@ use atomos_palette::BACKGROUND;
 use atomos_testkit::qemu::Machine;
 use atomos_testkit::screen::Picture;
 
-use super::desktop::{SCREEN, SLACK, as_ada, first_screen_that, settled};
+use super::desktop::{PARKED, SCREEN, SLACK, as_ada, first_screen_that, settled};
 use super::login::logged_in_as;
 
 /// Where the Calculator, alone on the screen as its reference shows it,
@@ -89,6 +89,28 @@ fn the_menu_after_a_drag(machine: &Machine, before: &Picture) {
         "READ the Calculator's menu opened by a click on its button after the drag: {} pixels differ",
         clicked.differing(&moved, SLACK).unwrap_or_default()
     );
+    // The menu closed, and the window taken back where a first start puts
+    // it, the pointer let rest off it: every app comes back where it was
+    // closed (decision 0361), and the steps after this one start it where a
+    // first start does.
+    machine
+        .press(&["esc"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let _closed = first_screen_that(machine, "the menu closed after the drag", |now| {
+        changed(&clicked, now)
+    });
+    let mut qmp = machine.monitor().expect("QMP");
+    atomos_testkit::screen::drag(
+        &mut qmp,
+        shifted(CALCULATOR_HEADER),
+        CALCULATOR_HEADER,
+        SCREEN,
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    atomos_testkit::screen::point(&mut qmp, PARKED, SCREEN)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    drop(qmp);
+    let _ = settled(machine, "the Calculator taken back");
 }
 
 /// Verifies: R23.2. Technique: scenario. Oracle: observation. Escape: ESC-4.
@@ -148,9 +170,6 @@ pub(crate) fn a_menu_opened_by_its_key_leaves_its_window_taking_clicks(
         });
     }
     the_menu_after_a_drag(machine, &before);
-    machine
-        .press(&["esc"])
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let refused = refused_grabs(port, root);
     println!(
         "READ the compositor's lines of a refused popup grab: {} before the menus, {} after",

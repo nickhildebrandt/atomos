@@ -929,21 +929,3 @@ msgstr "Κατάσταση πίνακα"
 
 msgid "Current clock panel."
 msgstr "Τρέχουσα κατάσταση πίνακα."
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr ""
-
-msgid "Window maximized"
-msgstr "Μεγιστοποιημένο παράθυρο"
-
-msgid "Whether the window is maximized."
-msgstr "Αν το παράθυρο είναι μεγιστοποιημένο."

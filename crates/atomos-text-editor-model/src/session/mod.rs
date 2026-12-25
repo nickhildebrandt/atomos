@@ -22,11 +22,8 @@
 //! ```json
 //! {
 //!   "shutdown": true,
-//!   "default_window_size": { "width": 900, "height": 700 },
 //!   "windows": [
 //!     {
-//!       "size": { "width": 900, "height": 700 },
-//!       "maximised": false,
 //!       "active": true,
 //!       "folder": "file:///home/ada/project",
 //!       "pages": [
@@ -79,8 +76,8 @@
 //! [`MOST_WINDOWS`] windows, [`MOST_PAGES`] pages in all of them,
 //! [`MOST_DRAFTS`] drafts and [`MOST_RECENTS`] documents of the history;
 //! each word is bounded by its type ([`LONGEST_URI`], [`LONGEST_TITLE`],
-//! [`LONGEST_ENCODING`], [`LONGEST_LANGUAGE`]) and a window's size by
-//! [`LARGEST_WINDOW`]. [`LARGEST_FILE`] is computed from those, so that
+//! [`LONGEST_ENCODING`], [`LONGEST_LANGUAGE`]). [`LARGEST_FILE`] is
+//! computed from those, so that
 //! every session [`State::json`] writes is one [`read`] reads.
 //!
 //! # What is decided here
@@ -108,7 +105,7 @@ pub use identifiers::{
     DraftId, Encoding, LONGEST_ENCODING, LONGEST_LANGUAGE, LONGEST_TITLE, LONGEST_URI, Language,
     LanguageId, Malformed, SpellingLanguage, Title, Uri,
 };
-pub use windows::{LARGEST_WINDOW, Page, Position, Selection, Size, Window};
+pub use windows::{Page, Position, Selection, Window};
 
 /// The session's file name in the program's data directory.
 pub const FILE_NAME: &str = "session.json";
@@ -251,9 +248,6 @@ pub enum Error {
 pub struct State {
     /// The windows, in the order they were opened.
     pub windows: Vec<Window>,
-    /// The size a new window is given, where one is known: the size of the
-    /// last window closed.
-    pub default_window_size: Option<Size>,
     /// The drafts the open popover offers to reopen.
     pub drafts: Drafts,
     /// The documents the person opened.
@@ -264,11 +258,10 @@ pub struct State {
     pub shutdown: bool,
 }
 
-/// What a start restores of a session: which windows to open, in which
-/// order, and the size a new window is given.
+/// What a start restores of a session: which windows to open, and in
+/// which order.
 ///
-/// The program opens each window at its size, maximised where it was, and
-/// in it each page whose file exists or which has no file, raising the
+/// The program opens each window, and in it each page whose file exists or which has no file, raising the
 /// page [`Window::active_page`] names. A window none of whose pages could be
 /// opened is given a new draft, as is a start that restores no window.
 /// Upstream gave the new draft only to the first such window -- it asked
@@ -281,8 +274,6 @@ pub struct Restoration<'a> {
     /// Upstream wrote which window was in front (src/editor-session.c:227)
     /// and never read it.
     pub windows: Vec<&'a Window>,
-    /// The size a new window is given.
-    pub default_window_size: Option<Size>,
 }
 
 /// An entry of the open popover's list.
@@ -342,7 +333,6 @@ pub fn read(bytes: &[u8]) -> Result<State, Error> {
     check_windows(&written.windows)?;
     Ok(State {
         windows: written.windows,
-        default_window_size: written.default_window_size,
         drafts: Drafts::of(written.drafts)?,
         history: History::of(written.history)?,
         shutdown: written.shutdown,
@@ -356,8 +346,6 @@ pub fn read(bytes: &[u8]) -> Result<State, Error> {
 struct Written {
     /// Whether the program ended as it should.
     shutdown: bool,
-    /// The size a new window is given.
-    default_window_size: Option<Size>,
     /// The windows.
     windows: Vec<Window>,
     /// The drafts.
@@ -371,8 +359,6 @@ struct Written {
 struct Writing<'a> {
     /// Whether the program ended as it should.
     shutdown: bool,
-    /// The size a new window is given.
-    default_window_size: Option<Size>,
     /// The windows.
     windows: &'a [Window],
     /// The drafts.
@@ -437,7 +423,6 @@ impl State {
         check_windows(&self.windows)?;
         let writing = Writing {
             shutdown: self.shutdown,
-            default_window_size: self.default_window_size,
             windows: &self.windows,
             drafts: self.drafts.as_slice(),
             history: self.history.as_slice(),
@@ -468,35 +453,27 @@ impl State {
     /// What a start restores: the windows, where the person's setting says
     /// to restore the session (`restore-session`) or the program did not
     /// end as it should, which a session always restores, so that the
-    /// drafts of a crash are found again (src/editor-session.c:1808); and
-    /// the size a new window is given, which a window without pages sets,
-    /// as upstream's did, since such a window held nothing but an empty
-    /// draft (src/editor-session.c:1870). A window with a folder and no
-    /// pages holds its folder, and is restored.
+    /// drafts of a crash are found again (src/editor-session.c:1808). A
+    /// window without pages held nothing but an empty draft
+    /// (src/editor-session.c:1870) and is not restored; one with a folder
+    /// and no pages holds its folder, and is.
     #[must_use]
     pub fn restoration(&self, restore_session: bool) -> Restoration<'_> {
         if !restore_session && self.shutdown {
             return Restoration {
                 windows: Vec::new(),
-                default_window_size: self.default_window_size,
             };
         }
-        let (mut windows, pageless): (Vec<&Window>, Vec<&Window>) = self
+        let mut windows: Vec<&Window> = self
             .windows
             .iter()
-            .partition(|window| !window.pages.is_empty() || window.folder.is_some());
+            .filter(|window| !window.pages.is_empty() || window.folder.is_some())
+            .collect();
         if let Some(front) = windows.iter().position(|window| window.active) {
             let window = windows.remove(front);
             windows.push(window);
         }
-        let default_window_size = match pageless.last() {
-            Some(window) => window.size,
-            None => self.default_window_size,
-        };
-        Restoration {
-            windows,
-            default_window_size,
-        }
+        Restoration { windows }
     }
 
     /// The files of the drafts directory no draft of the session needs,

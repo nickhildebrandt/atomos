@@ -126,17 +126,29 @@ pub(crate) fn text_passes_between_two_apps(machine: &Machine, port: u16, key: &P
         held,
         "the selected answer dragged and dropped",
     );
+    // The Text Editor closed where it was moved: the next step opens a file
+    // in it, and it comes back there (decision 0361, `text-editor-opened`).
     as_ada(
         port,
         key,
         &format!("systemctl --user stop {TEXT_EDITOR} && {RESTORE_STATE}"),
         "the Text Editor could not be stopped",
     );
-    // The pointer parked again where the arranged apps left it, off the
-    // windows the steps after draw and compare.
-    point(&mut monitor(machine), PARKED, SCREEN)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let _ = settled(machine, "the Text Editor gone");
+    // The last step on the arranged apps: each taken back by its header bar
+    // to where a first start puts it, the Calculator above first, and the
+    // pointer parked off the windows the steps after draw and compare --
+    // every app comes back where it was closed (decision 0361), and the
+    // steps after this one start them where a first start does.
+    let mut qmp = monitor(machine);
+    for (from, to) in [((916, 276), (540, 236)), ((200, 78), (320, 78))] {
+        drag(&mut qmp, from, to, SCREEN)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    }
+    point(&mut qmp, PARKED, SCREEN)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    drop(qmp);
+    let _ = settled(machine, "the two apps taken back");
 }
 
 /// The answer, still selected in the Calculator, dragged to the Text

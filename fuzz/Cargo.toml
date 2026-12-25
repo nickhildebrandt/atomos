@@ -1267,6 +1267,18 @@ name = "drive_session_lock"
 path = "targets/drive_session_lock.rs"
 
 [[bin]]
+name = "drive_session_management"
+path = "targets/drive_session_management.rs"
+
+[[bin]]
+name = "drive_toplevel_tag"
+path = "targets/drive_toplevel_tag.rs"
+
+[[bin]]
+name = "read_window_layouts"
+path = "targets/read_window_layouts.rs"
+
+[[bin]]
 name = "drive_selections"
 path = "targets/drive_selections.rs"
 

@@ -833,21 +833,3 @@ msgstr ""
 
 msgid "If set to true, the sidebar is shown in new windows."
 msgstr ""
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the main window, kept when it closes."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the main window, kept when it closes."
-msgstr ""
-
-msgid "Whether the navigation window should be maximized"
-msgstr "찾아보기 창을 최대화할지 여부"
-
-msgid "Whether the navigation window should be maximized by default."
-msgstr "찾아보기 창을 기본으로 최대화할지 여부."

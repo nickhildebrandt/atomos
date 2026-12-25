@@ -97,7 +97,7 @@ pub use sealing::{
 };
 pub use serving::Serving;
 pub use session::{
-    MESA_ENVIRONMENT, PersonBus, RENDER_NODES, SOFTWARE_RASTERISER, Screen, Session,
+    MESA_ENVIRONMENT, PersonBus, PersonState, RENDER_NODES, SOFTWARE_RASTERISER, Screen, Session,
 };
 pub use sockets::{Framing, Listening};
 pub use targets::{Target, target};

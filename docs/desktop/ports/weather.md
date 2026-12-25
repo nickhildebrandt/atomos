@@ -102,8 +102,8 @@ The service's interface:
 `de.ts13.atomos.Weather`: `places` (`as`, place identifiers),
 `automatic-location` (`b`, default true), `shown` (`s`, the identifier
 shown last, empty for the current location: gw#430), `view` (`s`,
-`hourly` or `daily`: gw#231, gw#314), and the kit's `window-width`,
-`window-height`, `window-maximized`. Upstream's `locations` (`av` of
+`hourly` or `daily`: gw#231, gw#314); the window's place and size are
+the compositor's (R23.13, decision 0361). Upstream's `locations` (`av` of
 serialised GWeather locations, at most ten) goes, and with it the loose
 matching on reading back (F9).
 
