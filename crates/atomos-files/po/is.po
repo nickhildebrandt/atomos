@@ -91,7 +91,7 @@ msgstr "Sýna _faldar skrár"
 msgid "_Open"
 msgstr "_Opna"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr "Opna í nýjum _flipa"
 
 msgid "Open in New _Window"
@@ -118,7 +118,7 @@ msgstr "_Eyða endanlega"
 msgid "_Star"
 msgstr ""
 
-msgid "Un_star"
+msgid "_Unstar"
 msgstr ""
 
 msgid "_Earlier Versions"

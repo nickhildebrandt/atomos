@@ -23,6 +23,9 @@ fn exercise(data: &[u8]) {
                 .all(|message| !message.translated() || message.plural.is_some())
         );
         let _ = catalogue.plural_forms();
+        if let Some(Ok(rule)) = catalogue.plural_rule() {
+            assert_eq!(catalogue.plural_forms(), Some(rule.forms()));
+        }
         let again = atomos_gettext::read(&catalogue.po());
         assert_eq!(
             again.as_ref(),
