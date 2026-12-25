@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! How a view sorts its entries: `nautilus_file_compare_for_sort` of
-//! `src/nautilus-file.c` in GNOME Files 52, and the key GLib's
-//! `g_utf8_collate_key_for_filename` makes of a name.
+//! `src/nautilus-file.c` in GNOME Files 52, its names in the desktop's one
+//! order of names.
 //!
 //! A sort is by one [`SortKey`]; equal entries are ordered by name, and two
 //! names that read alike by their bytes, so that the order is total and
@@ -11,27 +11,25 @@
 //! turned; a sort by size or type puts folders first of itself, and that
 //! turns with the rest, as upstream's does.
 //!
-//! A name sorts as a person reads it ([`NameKey`]): numbers by their value
-//! -- `file2` before `file10` --, a dot before any other character, so that
-//! `event.c` and `event.h` stand together before `eventgenerator.c`, and
-//! the text between by its letters with case and accents weighed only where
-//! the letters are alike, lower case first. A name that starts with `.` or
-//! `#` sorts after every other (upstream's `SORT_LAST_CHAR1` and `2`).
-//!
-//! GLib collates the text between with the C library's collation of the
-//! person's language (`strxfrm`); here it is collated by its letters --
-//! compatibility-decomposed (NFKD), combining marks set aside for the
-//! second level, lowered -- in the order of their code points, the same in
-//! every language. Upstream sorts folders by size by the number of items
-//! each holds, which the model does not count: folders sort among
-//! themselves by name there.
+//! A name sorts by the desktop's one order of names
+//! ([`atomos_matching::compare_names`], decision 0205): numbers by their
+//! value -- `file2` before `file10` --, a dot before any other character,
+//! so that `event.c` and `event.h` stand together before
+//! `eventgenerator.c`, and the letters by the one folding, accents, case
+//! and leading zeros weighed only where the letters are alike, lower case
+//! first -- the order GLib's `g_utf8_collate_key_for_filename` gives,
+//! save that GLib weighs the letters by the C library's collation of the
+//! person's language, where the one order is the same in every language.
+//! A name that starts with `.` or `#` sorts after every other (upstream's
+//! `SORT_LAST_CHAR1` and `2`). Upstream sorts folders by size by the
+//! number of items each holds, which the model does not count: folders
+//! sort among themselves by name there.
 
 use std::cmp::Ordering;
 use std::fmt;
 use std::str::FromStr;
 
-use unicode_normalization::UnicodeNormalization as _;
-use unicode_normalization::char::is_combining_mark;
+use atomos_matching::{NameKey, compare_names};
 
 /// What a view is sorted by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -129,7 +127,7 @@ pub fn compare(
         SortKey::Type => by_type(a, b),
         SortKey::Modified => a.modified.cmp(&b.modified),
     }
-    .then_with(|| compare_names(a.name, b.name))
+    .then_with(|| by_name(a.name, b.name))
     .then_with(|| b.folder.cmp(&a.folder))
     .then_with(|| a.size.cmp(&b.size))
     .then_with(|| a.modified.cmp(&b.modified))
@@ -165,110 +163,10 @@ fn by_type(a: &Sorted<'_>, b: &Sorted<'_>) -> Ordering {
         .then_with(|| NameKey::of(a.kind).cmp(&NameKey::of(b.kind)))
 }
 
-/// How two names stand as a person reads them: a name that starts with
-/// `.` or `#` after every other, then by their [`NameKey`]s, then by their
-/// bytes. Equal only for equal names.
-#[must_use]
-pub fn compare_names(a: &str, b: &str) -> Ordering {
+/// How two names stand in a view: a name that starts with `.` or `#`
+/// after every other, then in the one order of names. Equal only for
+/// equal names.
+fn by_name(a: &str, b: &str) -> Ordering {
     let last = |name: &str| name.starts_with(['.', '#']);
-    last(a)
-        .cmp(&last(b))
-        .then_with(|| NameKey::of(a).cmp(&NameKey::of(b)))
-        .then_with(|| a.cmp(b))
-}
-
-/// What a name sorts by, made once where a view compares a name often:
-/// its parts -- text, numbers and dots -- and then the leading zeros of
-/// its numbers (GLib's `g_utf8_collate_key_for_filename`). Two names may
-/// have equal keys; [`compare_names`] then orders them by their bytes.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct NameKey {
-    /// The name's parts, in order.
-    parts: Vec<Part>,
-    /// How many leading zeros each number of the name had, in order.
-    zeros: Vec<usize>,
-}
-
-/// A part of a name. The order of the variants is the order of the parts
-/// at one place in two names: a name that ends there first, then a dot,
-/// then a number, then text (GLib's sentinels `\1\1\1\1` and `\1\1\1\2`,
-/// which sort before every byte of text).
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-enum Part {
-    /// A full stop.
-    Dot,
-    /// A run of ASCII digits, by its value: its count of digits without
-    /// leading zeros, then those digits; zero is one digit.
-    Number {
-        /// How many digits the value has.
-        length: usize,
-        /// The digits, without leading zeros.
-        digits: String,
-    },
-    /// A run of anything else.
-    Text {
-        /// The letters, decomposed, without combining marks, lowered.
-        letters: String,
-        /// The same with their combining marks.
-        accented: String,
-        /// For each letter, whether it was upper case.
-        upper: Vec<bool>,
-    },
-}
-
-impl NameKey {
-    /// The key of `name`.
-    #[must_use]
-    pub fn of(name: &str) -> Self {
-        let mut parts = Vec::new();
-        let mut zeros = Vec::new();
-        let mut rest = name;
-        while let Some(first) = rest.chars().next() {
-            if first == '.' {
-                parts.push(Part::Dot);
-                rest = &rest[1..];
-            } else if first.is_ascii_digit() {
-                let end = rest
-                    .find(|character: char| !character.is_ascii_digit())
-                    .unwrap_or(rest.len());
-                let run = &rest[..end];
-                let digits = match run.trim_start_matches('0') {
-                    "" => "0",
-                    digits => digits,
-                };
-                zeros.push(run.len() - digits.len());
-                parts.push(Part::Number {
-                    length: digits.len(),
-                    digits: digits.to_owned(),
-                });
-                rest = &rest[end..];
-            } else {
-                let end = rest
-                    .find(|character: char| character == '.' || character.is_ascii_digit())
-                    .unwrap_or(rest.len());
-                parts.push(text(&rest[..end]));
-                rest = &rest[end..];
-            }
-        }
-        Self { parts, zeros }
-    }
-}
-
-/// The part a run of text is.
-fn text(run: &str) -> Part {
-    let mut letters = String::new();
-    let mut accented = String::new();
-    let mut upper = Vec::new();
-    for character in run.nfkd() {
-        accented.extend(character.to_lowercase());
-        if !is_combining_mark(character) {
-            letters.extend(character.to_lowercase());
-            upper.push(character.is_uppercase());
-        }
-    }
-    Part::Text {
-        letters,
-        accented,
-        upper,
-    }
+    last(a).cmp(&last(b)).then_with(|| compare_names(a, b))
 }

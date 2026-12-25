@@ -14,6 +14,11 @@
 //! reason, which its binding defeated: the dialog following the document
 //! persisted a guessed language too).
 //!
+//! The other languages are listed by their names in the desktop's one
+//! order of names ([`atomos_matching::compare_names`], decision 0205),
+//! where upstream took GtkSourceView's order, its language's collation;
+//! two of one name stay in GtkSourceView's order, the sort being stable.
+//!
 //! Pressing Enter in the search chooses the first row shown, the languages
 //! last chosen included (upstream looked only in the other group, so that a
 //! search matching only a recent language chose nothing).
@@ -90,19 +95,20 @@ impl LanguageDialog {
         };
         imp.group.set_title(&title);
         imp.list_box.append(&Row::new(None));
-        for identifier in manager.language_ids() {
-            if seen
-                .iter()
-                .any(|known| known.as_str() == identifier.as_str())
-            {
-                continue;
-            }
-            if let Some(language) = manager
-                .language(&identifier)
-                .filter(|language| !language.is_hidden())
-            {
-                imp.list_box.append(&Row::new(Some(&language)));
-            }
+        let mut others: Vec<sourceview5::Language> = manager
+            .language_ids()
+            .iter()
+            .filter(|identifier| {
+                !seen
+                    .iter()
+                    .any(|known| known.as_str() == identifier.as_str())
+            })
+            .filter_map(|identifier| manager.language(identifier))
+            .filter(|language| !language.is_hidden())
+            .collect();
+        others.sort_by(|one, other| atomos_matching::compare_names(&one.name(), &other.name()));
+        for language in &others {
+            imp.list_box.append(&Row::new(Some(language)));
         }
     }
 
