@@ -45,6 +45,11 @@
 //!   [`CONSOLES`], and `atomos test` copies there its machines' consoles,
 //!   passed or failed --, numbered in that order and named by its path in
 //!   the workspace, `/` written `-`.
+//! - `claims`: every answer its machines' test daemons and probers said
+//!   of a claim, on any of those consoles -- what was asked, the raw answer
+//!   or its length and digest, the verdict and when -- a line each, in the
+//!   one form of an answer's line ([`claims`]), so that a test that passed
+//!   is read back claim by claim; an empty file where nothing answered.
 //! - `left-out`, where anything was: a line for each file the record does
 //!   not keep, and why, and a line where it found no console at all.
 //!
@@ -108,6 +113,8 @@ use atomos_output::timeline::{Outcome, Timed, Timeline};
 use atomos_secret_patterns::withheld;
 use atomos_syscall_process::replacement;
 
+use crate::claims;
+
 /// What the CI's driver names the directory of its run's records in, where
 /// a test's record is kept as the run's evidence: the one place the driver,
 /// its judge and the effect stage all take it from (atomos-ci's `run`).
@@ -137,8 +144,12 @@ const PROGRAMS: &str = "programs";
 /// programs keep their machines' consoles in, `<n>` for the `n`th.
 const KEPT_CONSOLES: &str = "consoles";
 
-/// What the record does not keep, and why.
-const LEFT_OUT: &str = "left-out";
+/// What the record does not keep, and why: a line each.
+pub const LEFT_OUT: &str = "left-out";
+
+/// How the line a kept console holds where the record cut it begins: what
+/// stands before it is the console's head, what after it its tail.
+pub const CONSOLE_CUT: &str = "[the record leaves out ";
 
 /// Where records outside a run are kept, in the test program's profile.
 const ALONE: &str = "qemu-records";
@@ -235,6 +246,8 @@ pub struct Bounds {
     pub head: u64,
     /// The most kept of a console's end.
     pub tail: u64,
+    /// The most a record's `claims` hold, within its room ([`claims`]).
+    pub claims: u64,
 }
 
 impl Bounds {
@@ -248,11 +261,16 @@ impl Bounds {
     /// Fifteen mebibytes of a console's end: where a machine that hung, or
     /// a test that failed, stopped.
     pub const TAIL: u64 = 15 << 20;
+    /// Two mebibytes of a test's claims: a round of 400 claims is about
+    /// 150 kilobytes of answers, and a test that boots a dozen machines and
+    /// asks each several rounds stays within it.
+    pub const CLAIMS: u64 = 2 << 20;
     /// The bounds every record is held to.
     pub const KEPT: Self = Self {
         record: Self::RECORD,
         head: Self::HEAD,
         tail: Self::TAIL,
+        claims: Self::CLAIMS,
     };
 }
 
@@ -294,7 +312,7 @@ pub enum Unkept {
 }
 
 /// A failure at `path`, as an [`Unkept`].
-fn at(path: &Path) -> impl FnOnce(std::io::Error) -> Unkept + '_ {
+pub(crate) fn at(path: &Path) -> impl FnOnce(std::io::Error) -> Unkept + '_ {
     |source| Unkept::File {
         path: path.to_owned(),
         source,
@@ -604,6 +622,18 @@ impl Recording {
             // machines left none where the harness looks.
             room.left_out.push(NO_CONSOLE.to_owned());
         }
+        // The claims its machines answered, kept first: what a test that
+        // passed is read back by (roadmap M0.268) -- within the run's room
+        // where the test is one of a run's.
+        let run = claims::run_of(&self.record);
+        let answered = claims::kept(
+            &claims::numbered(&found),
+            &self.record,
+            self.bounds.claims.min(room.left),
+            run.as_deref().map(|run| (run, claims::RUN)),
+        )?;
+        room.left = room.left.saturating_sub(answered.bytes);
+        room.left_out.extend(answered.left_out);
         for (number, console) in found.iter().enumerate() {
             let inside = console.strip_prefix(&self.workspace).unwrap_or(console);
             let name = format!("{}-{}.gz", number + 1, inside.display()).replace('/', "-");
@@ -653,16 +683,15 @@ impl Room {
         Ok(())
     }
 
-    /// The console at `console` kept at `into`: cut to its bounds, every
-    /// secret withheld, compressed -- where there is room for it.
+    /// The console at `console` kept at `into`: every secret withheld, cut
+    /// to its bounds, compressed -- where there is room for it.
     fn console(&mut self, console: &Path, into: &Path, bounds: Bounds) -> Result<(), Unkept> {
-        if !console.exists() {
+        let Some(text) = redacted(console)? else {
             self.left_out
                 .push(format!("{}: not there\n", console.display()));
             return Ok(());
-        }
-        let text = cut(console, bounds)?;
-        let kept = withheld("serial.log", text.as_bytes());
+        };
+        let kept = cut(&text, bounds);
         let mut compressed = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
         compressed.write_all(kept.as_bytes()).map_err(at(into))?;
         let compressed = compressed.finish().map_err(at(into))?;
@@ -681,49 +710,57 @@ impl Room {
     }
 }
 
-/// The text of the console at `path`, whole when it is no longer than
-/// `bounds`' head and tail together, else its
-/// first whole lines within the head and its last within the tail, a line
-/// between saying how much was left out. Bytes that are no UTF-8 are read
-/// as U+FFFD, as a console a firmware wrote on may hold.
-fn cut(path: &Path, bounds: Bounds) -> Result<String, Unkept> {
-    let mut file = std::fs::File::open(path).map_err(at(path))?;
-    let size = file.metadata().map_err(at(path))?.len();
-    let mut read = |from: u64, length: u64| -> Result<Vec<u8>, Unkept> {
-        let mut bytes = Vec::new();
-        file.seek(std::io::SeekFrom::Start(from))
-            .map_err(at(path))?;
-        (&mut file)
-            .take(length)
-            .read_to_end(&mut bytes)
-            .map_err(at(path))?;
-        Ok(bytes)
-    };
-    if size <= bounds.head + bounds.tail {
-        return Ok(String::from_utf8_lossy(&read(0, size)?).into_owned());
+/// The console at `path` as a record keeps it: its whole text, every secret
+/// withheld by the one redaction of evidence, once -- what both the kept
+/// console and its `claims` are taken from, so that the two agree and a
+/// secret the console's text names is withheld in both. Bytes that are no
+/// UTF-8 are read as U+FFFD, as a console a firmware wrote on may hold.
+/// None where there is no console.
+///
+/// # Errors
+///
+/// A console that could not be read.
+pub(crate) fn redacted(path: &Path) -> Result<Option<String>, Unkept> {
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(Some(withheld("serial.log", &bytes))),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(at(path)(error)),
     }
-    let head = read(0, bounds.head)?;
-    let head = head
+}
+
+/// `text`, a console's, whole when it is no longer than `bounds`' head and
+/// tail together, else its first whole lines within the head and its last
+/// within the tail, a line between -- [`CONSOLE_CUT`] -- saying how much
+/// was left out.
+fn cut(text: &str, bounds: Bounds) -> String {
+    let size = text.len();
+    let (head_bound, tail_bound) = (
+        usize::try_from(bounds.head).unwrap_or(usize::MAX),
+        usize::try_from(bounds.tail).unwrap_or(usize::MAX),
+    );
+    if size <= head_bound.saturating_add(tail_bound) {
+        return text.to_owned();
+    }
+    let bytes = text.as_bytes();
+    // Each end at a line's end: a newline is one byte of UTF-8, never inside
+    // a character.
+    let head = bytes[..head_bound]
         .iter()
         .rposition(|byte| *byte == b'\n')
-        .map_or(&head[..0], |last| &head[..=last]);
+        .map_or("", |last| &text[..=last]);
     // A byte more than the tail, the one before it: where that is a line's
     // end, the tail's first line is whole.
-    let tail = read(size - bounds.tail - 1, bounds.tail + 1)?;
-    let tail = tail
+    let from = size - tail_bound - 1;
+    let tail = bytes[from..]
         .iter()
         .position(|byte| *byte == b'\n')
-        .map_or(&tail[tail.len()..], |first| &tail[first + 1..]);
-    let kept = u64::try_from(head.len() + tail.len()).unwrap_or(size);
-    let left = size.saturating_sub(kept);
-    Ok(format!(
-        "{}[the record leaves out {left} bytes of this console here: it keeps a console's \
-         first {} and its last {} bytes, in whole lines]\n{}",
-        String::from_utf8_lossy(head),
-        bounds.head,
-        bounds.tail,
-        String::from_utf8_lossy(tail)
-    ))
+        .map_or("", |first| &text[from + first + 1..]);
+    let left = size - head.len() - tail.len();
+    format!(
+        "{head}{CONSOLE_CUT}{left} bytes of this console here: it keeps a console's first {} \
+         and its last {} bytes, in whole lines]\n{tail}",
+        bounds.head, bounds.tail
+    )
 }
 
 /// The consoles in the workspace `workspace` that no machine of the harness
@@ -899,6 +936,7 @@ fn begin_timed(
     match before {
         // Its last case failed: kept beside this one.
         Some(true) => {
+            claims::given_back(&aside, claims::run_of(&aside).as_deref())?;
             removed(&aside)?;
             replacement::moved(
                 replacement::Name::path(record),
@@ -909,8 +947,13 @@ fn begin_timed(
         }
         Some(false) => {}
         // The first of this process: what an earlier one set aside goes.
-        None => removed(&aside)?,
+        None => {
+            claims::given_back(&aside, claims::run_of(&aside).as_deref())?;
+            removed(&aside)?;
+        }
     }
+    // What the record taken away kept of its run's room is the run's again.
+    claims::given_back(record, claims::run_of(record).as_deref())?;
     removed(record)?;
     let recording = Recording::begun(test, workspace, record, (bounds, clock))?;
     RECORDING.with(|open| *open.borrow_mut() = Some(recording));
@@ -1693,6 +1736,7 @@ mod tests {
             record: 2600,
             head: 40,
             tail: 3000,
+            claims: 0,
         };
         begin_in("evidence::bounded", &workspace, &record, bounds).expect("begun");
         // Four hundred lines of 21 bytes: the first whole within the head,
@@ -1786,6 +1830,32 @@ mod tests {
             })
             .collect();
         assert_eq!(kept.len(), 2, "{kept:?}");
+    }
+
+    #[test]
+    fn a_test_that_passed_keeps_every_answer_its_machines_said_and_one_that_failed_too() {
+        // Technique: a passing and a failing run of one test, each with an
+        // answer on a console of the workspace -- as `atomos test` keeps
+        // one there -- and lines that are no answer. Oracle: the record's
+        // `claims` (roadmap M0.268): every answer, as its writer writes it,
+        // numbered by its console, whatever the test's outcome.
+        let held = "TESTD ok system:hostname/live [hostname:4]\t\ttook=1\t\
+                    kind=file-equals\tasked=/etc/hostname\\tgw\traw=gw\tat=1798134594123";
+        for passed in [true, false] {
+            let (_directory, workspace, record) = places();
+            begin_in("evidence::answered", &workspace, &record, Bounds::KEPT).expect("begun");
+            std::fs::write(
+                workspace.join("serial.log"),
+                format!("Welcome to gw!\n[  3.1] atomos-testd[431]: {held}\r\nTESTD round 2\n"),
+            )
+            .expect("written");
+            end(passed).expect("kept");
+            assert_eq!(
+                std::fs::read_to_string(record.join(crate::claims::CLAIMS)).expect("kept"),
+                format!("1\t{held}\n"),
+                "passed: {passed}"
+            );
+        }
     }
 
     #[test]
@@ -2173,5 +2243,26 @@ mod tests {
         );
         end(true).expect("the first kept");
         assert!(first.join("timeline.json").is_file());
+    }
+
+    #[test]
+    fn a_machine_s_console_that_cannot_be_read_is_said_as_the_record_ends() {
+        // Technique: fault injection, a directory where a machine's console
+        // is. Oracle: §6a, nothing silent: the record's end is an error
+        // naming the console and the system's reason, not claims that
+        // leave its answers out.
+        let (directory, workspace, record) = places();
+        let serial = directory.path().join("machine.serial.log");
+        std::fs::create_dir(&serial).expect("a directory in its place");
+        begin_in("evidence::unreadable", &workspace, &record, Bounds::KEPT).expect("begun");
+        drop(started(&serial, directory.path()));
+        let unread = end(true).expect_err("a directory is no console");
+        assert_eq!(
+            atomos_error::said(&unread),
+            format!(
+                "the test's record could not be kept: {}: Is a directory (os error 21)",
+                serial.display()
+            )
+        );
     }
 }

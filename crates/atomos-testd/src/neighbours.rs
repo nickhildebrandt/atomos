@@ -75,7 +75,7 @@ fn asked(client: Result<Client, String>, link: &str, network: &str, told: bool) 
         })
         .collect();
     match (on_the_link.contains(&description.as_str()), told) {
-        (true, true) | (false, false) => Answer::Ok,
+        (true, true) | (false, false) => Answer::Ok(crate::answer::value(on_the_link.join(","))),
         (false, true) => Answer::Failed(format!(
             "{link} holds no neighbour that says it is {description:?}: {on_the_link:?}"
         )),
