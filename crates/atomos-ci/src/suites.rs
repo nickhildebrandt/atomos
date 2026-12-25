@@ -689,8 +689,8 @@ pub enum Error {
 ///
 /// Cargo could not be asked, refused, or answered out of its form.
 pub fn asked(root: &Path, cargo: &Program, crates: &Tree) -> Result<Inventory, Error> {
-    let workspace = metadata::asked(root, "the workspace", cargo)?;
-    let fuzz = metadata::asked(&root.join("fuzz"), "the fuzz targets", cargo)?;
+    let workspace = metadata::asked(root, "the workspace", cargo, None)?;
+    let fuzz = metadata::asked(&root.join("fuzz"), "the fuzz targets", cargo, None)?;
     let source = |path: &str| crates.file(path).map(<[u8]>::to_vec);
     let within = atomos_conformance::target_gates::within_targets(crates);
     Ok(Inventory::read(&workspace, &fuzz, root, &source, &within))
