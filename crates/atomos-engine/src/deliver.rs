@@ -1722,6 +1722,10 @@ mod tests {
     /// Verifies: REQ-ENGINE-4, REQ-ENGINE-5. Technique: partition. Oracle:
     /// specification.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn a_file_is_found_through_links_dots_and_a_second_name_and_a_loop_is_refused() {
         let mut image = Rootfs::new();
         image
@@ -1837,14 +1841,28 @@ mod tests {
         }
     }
 
-    /// An image's units: `(path, contents)`, each a file of root's.
+    /// An image's units: `(path, contents)`, each a file of root's, laid as
+    /// a package lays its units.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn image(units: &[(&str, &str)]) -> Rootfs {
         let mut image = Rootfs::new();
-        for (path, contents) in units {
-            image
-                .put(path, Entry::file(*contents, 0o644))
-                .expect("a unit's path");
-        }
+        image
+            .undergo(
+                &[],
+                units
+                    .iter()
+                    .map(|(path, contents)| {
+                        (
+                            path.trim_start_matches('/').to_owned(),
+                            Entry::file(*contents, 0o644),
+                        )
+                    })
+                    .collect(),
+            )
+            .expect("a unit's path");
         image
     }
 

@@ -113,11 +113,6 @@ const CLUSTER: &str = "cluster";
 /// `ucf`, until the time service took its place (decision 0207).
 const PROCPS: &str = "procps";
 
-/// What a masked generator's link points at, in [`GENERATORS`]: a link there
-/// to `/dev/null` by a generator's name keeps that one from running, as
-/// `systemd.generator(7)` says a generator is disabled.
-const MASKED: &str = "/dev/null";
-
 /// The module.
 #[derive(Debug)]
 pub struct Hardening;
@@ -271,10 +266,8 @@ impl Legacy for Hardening {
             },
         )?;
 
-        for (link, why) in masked() {
-            image.link(&link, MASKED).map_err(|source| {
-                Error::tree(ID, format!("masking {link}, which {why}"), source)
-            })?;
+        for masked in MASKED_GENERATORS {
+            systemd::mask_generator(image, ID, *masked)?;
         }
         // What the machine takes from outside its image (decision 0337).
         for (unit, _) in MASKED_UNITS {

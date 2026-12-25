@@ -339,6 +339,10 @@ fn kept_places(kept: &Path) -> Result<Vec<std::ffi::OsString>, Error> {
 /// What came back of a build -- `gone` and `left` as the sandbox's tree
 /// reader read them -- as one tree; refused as unreadable, as the
 /// sandbox's other read-backs are, where it makes none.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "what a recipe's build left -- a package's tree, which reaches an image only by the package manager -- goes into its tree as that filesystem has it, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn kept_of(work: &Path, gone: &[String], left: Vec<(String, Entry)>) -> Result<Rootfs, Error> {
     let mut kept = Rootfs::new();
     kept.undergo(gone, left)

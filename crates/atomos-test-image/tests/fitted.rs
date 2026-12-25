@@ -2143,6 +2143,10 @@ fn a_test_image_of_an_image_built_to_count_keeps_the_record_its_line_names() {
 
 /// Verifies: REQ-CI-620. Technique: partition. Oracle: specification.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays a layer's units in a tree of their own to read them as systemd does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn of_a_test_s_layer_s_units_only_setup_s_stand_in_and_the_journal_s_have_a_mount_namespace() {
     // A measured image's share is opened by the build, which never sees the
     // units a test's layer adds after it: the daemon's and its access
@@ -2165,7 +2169,7 @@ fn of_a_test_s_layer_s_units_only_setup_s_stand_in_and_the_journal_s_have_a_moun
     )
     .expect("a test image");
     let layer = entries_of(&layer_of(&shipped, &tested));
-    let mut units = Rootfs::new();
+    let mut units = Rootfs::payload();
     let mut laid = Vec::new();
     for (path, content) in &layer {
         if let Some(at) = path.strip_prefix(deliver::TEST_LAYER)

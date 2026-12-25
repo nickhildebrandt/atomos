@@ -34,10 +34,9 @@
 
 use atomos_composition::Resource;
 use atomos_composition::resource::{Content, File, Mode, Owner};
-use atomos_config::schema::UNIT_DIRECTORIES;
 use atomos_modulekit::declare::{Base, Declarations, Framing};
 use atomos_modulekit::module::{Error, Module, ModuleId};
-use atomos_modulekit::rootfs::Rootfs;
+use atomos_modulekit::rootfs::{Entry, Rootfs};
 use atomos_objects::{Name, NormalPath};
 
 /// The mode every system file has.
@@ -140,16 +139,15 @@ pub struct SystemFile {
 /// The interface other modules call (§5a): typed, and with no argument for
 /// anything this module decides.
 ///
-/// A file in a directory systemd reads units from is not one of these: it is
-/// a unit or a unit's drop-in, which only the unit builder renders and writes
-/// (`install_unit`).
+/// A file in one of systemd's directories is not one of these: it is a unit
+/// or a unit's drop-in, which only the unit builder renders and writes
+/// (`install_unit`), and the tree refuses it to every other writer.
 ///
 /// # Errors
 ///
-/// [`Error::Unsupported`] for a path in a unit directory, and [`Error::Tree`]
-/// naming the path.
+/// [`Error::Tree`] naming the path: for one in systemd's directories, the
+/// tree's [`atomos_modulekit::rootfs::Error::UnitDirectory`].
 pub fn install(rootfs: &mut Rootfs, file: &SystemFile) -> Result<(), Error> {
-    not_a_unit(&file.path, &file.because)?;
     put(rootfs, file, headed(file))
 }
 
@@ -158,9 +156,10 @@ pub fn install(rootfs: &mut Rootfs, file: &SystemFile) -> Result<(), Error> {
 ///
 /// The third argument is what makes it that one module's. A
 /// [`Builder`](crate::systemd::Builder) has a field private to the unit
-/// module, so nothing else can make one, and a unit in an image is the unit
-/// builder's typed record rendered or it is not written at all: there is no
-/// constructor of raw unit text anywhere else.
+/// module, so nothing else can make one, and it holds the tree's grant to
+/// place a unit, noted in the tree's record of units
+/// ([`Rootfs::placed_units`]): a unit in an image is the unit builder's
+/// typed record rendered or it is not written at all.
 ///
 /// # Errors
 ///
@@ -168,9 +167,15 @@ pub fn install(rootfs: &mut Rootfs, file: &SystemFile) -> Result<(), Error> {
 pub(crate) fn install_unit(
     rootfs: &mut Rootfs,
     file: &SystemFile,
-    _: crate::systemd::Builder,
+    builder: crate::systemd::Builder,
 ) -> Result<(), Error> {
-    put(rootfs, file, headed(file))
+    rootfs
+        .place_unit(
+            &file.path,
+            Entry::file(ended(headed(file)), u32::from(MODE)),
+            builder.grant(),
+        )
+        .map_err(|source| Error::tree(ID, format!("writing {}", file.path), source))
 }
 
 /// The two lines every file of these starts with that can carry a comment.
@@ -182,32 +187,6 @@ fn headed(file: &SystemFile) -> String {
     );
     contents.push_str(&file.contents);
     contents
-}
-
-/// Refuse `path` in a directory systemd reads units from, `because` the
-/// caller's reason: a file there is a unit or a drop-in, and a link there
-/// enables or masks one -- systemd loads what it points at as a unit.
-fn not_a_unit(path: &str, because: &str) -> Result<(), Error> {
-    if in_a_unit_directory(path) {
-        return Err(Error::Unsupported {
-            module: ID,
-            problem: format!(
-                "{path} is in a directory systemd reads units from, and a unit is written by the \
-                 unit builder alone ({}): {because}",
-                crate::systemd::ID,
-            ),
-        });
-    }
-    Ok(())
-}
-
-/// Whether `path` is in, or is, a directory systemd reads units from.
-pub(crate) fn in_a_unit_directory(path: &str) -> bool {
-    let path = path.trim_start_matches('/');
-    UNIT_DIRECTORIES.iter().any(|directory| {
-        path.strip_prefix(directory.trim_start_matches('/'))
-            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-    })
 }
 
 /// Write a file whose whole content **is** one value, or is in a format that
@@ -225,21 +204,25 @@ pub(crate) fn in_a_unit_directory(path: &str) -> bool {
 ///
 /// # Errors
 ///
-/// [`Error::Unsupported`] for a path in a unit directory, as [`install`]
-/// refuses it, and [`Error::Tree`] naming the path.
+/// [`Error::Tree`] naming the path, for one in systemd's directories as
+/// [`install`] refuses it.
 pub fn install_value(rootfs: &mut Rootfs, file: &SystemFile) -> Result<(), Error> {
-    not_a_unit(&file.path, &file.because)?;
     put(rootfs, file, file.contents.clone())
 }
 
-/// The half the two share: one mode, one owner, one newline at the end.
-fn put(rootfs: &mut Rootfs, file: &SystemFile, mut contents: String) -> Result<(), Error> {
+/// The half the writers share: one mode, one owner, one newline at the end.
+fn put(rootfs: &mut Rootfs, file: &SystemFile, contents: String) -> Result<(), Error> {
+    rootfs
+        .write(&file.path, &ended(contents), u32::from(MODE))
+        .map_err(|source| Error::tree(ID, format!("writing {}", file.path), source))
+}
+
+/// `contents` ending in one newline, as bytes.
+fn ended(mut contents: String) -> Vec<u8> {
     if !contents.ends_with('\n') {
         contents.push('\n');
     }
-    rootfs
-        .write(&file.path, contents.as_bytes(), u32::from(MODE))
-        .map_err(|source| Error::tree(ID, format!("writing {}", file.path), source))
+    contents.into_bytes()
 }
 
 /// A system fact expressed as a symbolic link.
@@ -266,10 +249,9 @@ pub struct SystemLink {
 ///
 /// # Errors
 ///
-/// [`Error::Unsupported`] for a link in a unit directory, as [`install`]
-/// refuses a file there, and [`Error::Tree`] naming the path.
+/// [`Error::Tree`] naming the path, for a link in systemd's directories as
+/// [`install`] refuses a file there.
 pub fn link(rootfs: &mut Rootfs, link: &SystemLink) -> Result<(), Error> {
-    not_a_unit(&link.path, &link.because)?;
     rootfs
         .link(&link.path, &link.target)
         .map_err(|source| Error::tree(ID, format!("linking {}", link.path), source))
@@ -280,13 +262,17 @@ pub fn link(rootfs: &mut Rootfs, link: &SystemLink) -> Result<(), Error> {
 ///
 /// # Errors
 ///
-/// [`Error::Unsupported`] for a link in a unit directory, as [`link`]
-/// refuses it, and [`Error::Tree`] naming the path, if the tree refuses
-/// taking away what is there or putting the link in its place.
+/// [`Error::Tree`] naming the path, if the tree refuses taking away what is
+/// there or putting the link in its place -- for a link in or above
+/// systemd's directories, before anything is taken away
+/// ([`Rootfs::admits`]).
 pub fn replace(rootfs: &mut Rootfs, link: &SystemLink) -> Result<(), Error> {
-    not_a_unit(&link.path, &link.because)?;
     rootfs
-        .remove(&link.path)
+        .admits(
+            &link.path,
+            &atomos_modulekit::rootfs::Content::Symlink(link.target.clone()),
+        )
+        .and_then(|()| rootfs.remove(&link.path))
         .and_then(|_| rootfs.link(&link.path, &link.target))
         .map_err(|source| Error::tree(ID, format!("linking {}", link.path), source))
 }

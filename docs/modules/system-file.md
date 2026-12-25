@@ -21,21 +21,28 @@ What it decides, for every file it writes:
   are replaced on the next build — so somebody finding the file on a running
   machine knows that editing it is pointless and what to edit instead.
 - **A newline at the end**, added when the contents lack one.
-- **No unit.** A path in a directory systemd reads units from
-  (`atomos_config::schema::UNIT_DIRECTORIES`: `/etc/systemd/system`, its
+- **No unit.** A path in one of systemd's directories -- one it reads units
+  from (`atomos_config::schema::UNIT_DIRECTORIES`: `/etc/systemd/system`, its
   `.control` and `.attached` siblings, `/usr/lib`, `/lib` and
   `/usr/local/lib`'s `systemd/system`, and the system-wide directories of a
-  person's manager) is refused by `install`, `install_value`, `link` and
-  `replace`, naming the path, the unit module and the reason given. A file
-  there is a unit or a unit's drop-in, and a link there enables or masks
-  one -- systemd loads what it points at as a unit -- which only the
-  [unit module](systemd-unit.md) renders:
+  person's manager), runs generators from
+  (`atomos_config::schema::GENERATOR_DIRECTORIES`), reads presets from
+  (`PRESET_DIRECTORIES`) or runs programs from at shutdown or around sleep
+  (`SHUTDOWN_AND_SLEEP_DIRECTORIES`) -- or above one, `/usr/local/lib/systemd`
+  -- is refused by `install`, `install_value`, `link` and `replace`, naming
+  the path: the image's tree itself refuses it to every writer
+  ([the module kit's `Rootfs`](../../crates/atomos-modulekit/src/rootfs.rs),
+  `Error::UnitDirectory`), and `replace` asks the tree (`Rootfs::admits`)
+  before it takes anything away. A file there is a unit or a unit's drop-in, and a link there
+  enables or masks one -- systemd loads what it points at as a unit -- or
+  runs a generator, which only the [unit module](systemd-unit.md) renders:
   it writes through `install_unit`, the same header and the same
   conventions, and that function takes a `systemd::Builder`, a value whose
-  one field is private to the unit module, so no other code can call it. A
-  unit in an image is the unit module's typed record rendered, or it is not
-  written; the oracle that holds the built images to that is the unit
-  module's ([its tests](systemd-unit.md#tests)).
+  one field is private to the unit module and holds the tree's one grant
+  to place a unit, so no other code can call it. A unit in an image is the
+  unit module's typed record rendered, or it is not written; the oracle
+  that holds the built images to that is the unit module's
+  ([its tests](systemd-unit.md#tests)).
 
 ## Parameters
 
