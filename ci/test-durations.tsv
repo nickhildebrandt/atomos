@@ -27,9 +27,9 @@ crates/atomos-catalogue/src/runtime/evaluate.rs	Duration::from_secs(10)	the wind
 crates/atomos-catalogue/src/runtime/evaluate.rs	Duration::from_nanos(1)	a window shorter than a microsecond, which makes no share
 crates/atomos-catalogue/src/runtime/evaluate.rs	Duration::from_secs(61)	a stall longer than its minute's window, which is no share
 crates/atomos-cli/src/testing/building.rs	Duration::from_hours(24)	a day, the age a kept run is set to and the clock is moved by
-crates/atomos-cli/src/testing/record/mod.rs	Duration::from_millis(1500)	a moment after the epoch, which a record's milliseconds say
-crates/atomos-cli/src/testing/record/mod.rs	Duration::from_secs(1)	a moment before the epoch, which a record's milliseconds say as none
-crates/atomos-cli/src/testing/record/mod.rs	Duration::from_secs(30)	how long a claim's break took, which its line says after took=
+crates/atomos-cli/src/testing/record/tests.rs	Duration::from_millis(1500)	a moment after the epoch, which a record's milliseconds say
+crates/atomos-cli/src/testing/record/tests.rs	Duration::from_secs(1)	a moment before the epoch, which a record's milliseconds say as none
+crates/atomos-cli/src/testing/record/tests.rs	Duration::from_secs(30)	how long a claim's break took, which its line says after took=
 crates/atomos-cli/src/testing/report.rs	Duration::from_millis(4021)	how long a claim's break took, which its line says after took=
 crates/atomos-cli/src/testing/report.rs	Duration::from_millis(12)	how long a claim's break took, which its line says after took=
 crates/atomos-cli/src/testing/switch.rs	Duration::from_millis(300)	until: 2027-01-31	row: M0.162	a window: no frame is to arrive within it
@@ -171,9 +171,10 @@ crates/atomos-reactor/tests/serving.rs	Duration::from_millis(200)	a deadline -- 
 crates/atomos-reactor/tests/serving.rs	Duration::from_millis(300)	a connection's lifetime, which the reactor closes it at before its idle deadline
 crates/atomos-reactor/tests/serving.rs	Duration::from_secs(600)	a deadline far past the test's end, so that only what the test proves ends the connection
 crates/atomos-syscall/src/time.rs	Duration::from_millis(1)	the processor time a worker spins for until another thread sees its clock run; the test's subject
-crates/atomos-testd/src/answer/mod.rs	Duration::from_millis(7)	how long asking a claim took, which its line says
-crates/atomos-testd/src/answer/mod.rs	Duration::from_secs(1)	a limit handed to the code under test
-crates/atomos-testd/src/answer/mod.rs	Duration::from_secs(10)	until: 2027-01-31	row: M0.162	the claim: a command past its limit is stopped within it
+crates/atomos-testd/src/answer/tests.rs	Duration::from_millis(2)	how long asking a claim took, which its line says
+crates/atomos-testd/src/answer/tests.rs	Duration::from_millis(7)	how long asking a claim took, which its line says
+crates/atomos-testd/src/answer/tests.rs	Duration::from_secs(1)	a limit handed to the code under test
+crates/atomos-testd/src/answer/tests.rs	Duration::from_secs(10)	until: 2027-01-31	row: M0.162	the claim: a command past its limit is stopped within it
 crates/atomos-test-world/src/patience.rs	Duration::from_secs(130)	a value the code under test answers
 crates/atomos-test-world/src/patience.rs	Duration::from_secs(310)	a value the code under test answers
 crates/atomos-test-world/src/patience.rs	Duration::from_secs(612)	a value the code under test answers: a command timeout(1) kills twenty seconds after its 582, given both

@@ -8,7 +8,7 @@ use std::net::Ipv4Addr;
 use std::time::Duration;
 
 use super::{ARRIVING, PATIENCE, run};
-use crate::answer::{Answer, output_within};
+use crate::answer::{Answer, output_within, value};
 
 /// The address `name` is answered with by the router of the network in
 /// `namespace` -- its provider, whose resolver answers the machines on it by
@@ -229,7 +229,11 @@ fn judged(
             "{name} is answered with {given} at {resolver} from {network}, and not as \
              authenticated"
         )),
-        (true, true) | (false, false) => Answer::Ok,
+        (true, true) | (false, false) => Answer::Ok(value(if answer.authenticated {
+            format!("{given}, authenticated")
+        } else {
+            given
+        })),
         (true, false) => Answer::compared(
             false,
             format!(
@@ -253,7 +257,7 @@ mod tests {
     use std::net::Ipv4Addr;
 
     use super::{Dug, dug, judged};
-    use crate::answer::Answer;
+    use crate::answer::{Answer, value};
 
     #[test]
     fn a_name_is_judged_by_its_addresses_either_way_with_both_values() {
@@ -270,11 +274,11 @@ mod tests {
         let one = dug("NOERROR", true, &[[192, 0, 2, 1]]);
         assert_eq!(
             judged(at, (Some("192.0.2.1"), true, true), &one),
-            Answer::Ok
+            Answer::Ok(value("192.0.2.1, authenticated"))
         );
         assert_eq!(
             judged(at, (None, false, false), &dug("NXDOMAIN", false, &[])),
-            Answer::Ok
+            Answer::Ok(value("NXDOMAIN and no address"))
         );
         assert_eq!(
             judged(

@@ -790,7 +790,9 @@ fn answered(asking: Asking<'_>, asked: &Logged, logged: bool) -> Answer {
     if let Some(entry) = entries.iter().find(|entry| asked.is(entry)) {
         let line = entry.get("MESSAGE").map_or_default(message);
         return if logged {
-            Answer::Ok
+            // The line found -- content, which may hold a secret beside
+            // what was sought.
+            Answer::Ok(crate::answer::content(line))
         } else {
             Answer::Failed(format!(
                 "{} logged a line {what}: {}",
@@ -833,7 +835,11 @@ fn answered(asking: Asking<'_>, asked: &Logged, logged: bool) -> Answer {
         Err(why) => return unread(why),
     };
     match (logged, unattributed.first()) {
-        (false, None) => Answer::Ok,
+        // That none was among what was read.
+        (false, None) => Answer::Ok(crate::answer::value(format!(
+            "no line {what} of {}",
+            crate::answer::counted(entries.len(), "line", "lines")
+        ))),
         (true, None) => Answer::Failed(format!(
             "{} logged no line {what} since the machine started, of {} line(s)",
             asked.unit,
@@ -1702,7 +1708,7 @@ pub(crate) mod tests {
     /// a message, one of bytes that are no UTF-8 too.
     #[test]
     fn a_unit_s_line_is_found_by_its_severity_identifier_and_text() {
-        let holds = |fields: &[&str]| of_entries(fields, true) == Answer::Ok;
+        let holds = |fields: &[&str]| matches!(of_entries(fields, true), Answer::Ok(_));
         assert!(holds(&["readings.service", "err", "-"]), "the line at err");
         assert!(
             holds(&["readings.service", "warning", "-"]),
@@ -1744,7 +1750,9 @@ pub(crate) mod tests {
     fn turned_round_no_such_line_holds_and_each_failure_says_what_it_found() {
         assert_eq!(
             of_entries(&["readings.service", "crit", "-"], false),
-            Answer::Ok
+            Answer::Ok(crate::answer::value(
+                "no line at crit or more severe of 3 lines"
+            ))
         );
         assert_eq!(
             of_entries(&["readings.service", "err", "-"], false),
@@ -1854,10 +1862,18 @@ pub(crate) mod tests {
         );
         // `other.service`'s line at crit is its unit's: none of no unit is.
         let crit = Logged::of(&["readings.service", "crit", "-"]).expect("fields");
-        assert_eq!(answered(asking(&journalctl), &crit, false), Answer::Ok);
+        assert_eq!(
+            answered(asking(&journalctl), &crit, false),
+            Answer::Ok(crate::answer::value(
+                "no line at crit or more severe of 3 lines"
+            ))
+        );
         // A line of the unit's own is the answer, whatever else came.
         let gone = Logged::of(&["readings.service", "err", "-"]).expect("fields");
-        assert_eq!(answered(asking(&journalctl), &gone, true), Answer::Ok);
+        assert_eq!(
+            answered(asking(&journalctl), &gone, true),
+            Answer::Ok(crate::answer::content("readings: \u{fffd} failed"))
+        );
     }
 
     /// The unit's lines of [`ENTRIES`] as `journalctl --unit` shows them,
@@ -1992,7 +2008,13 @@ pub(crate) mod tests {
         );
         assert_eq!(asked, "show readings.service --property=User --value\n");
         for name in ["root", "nobody-here", ""] {
-            assert_eq!(user(name).0, Answer::Ok, "{name:?}");
+            assert_eq!(
+                user(name).0,
+                Answer::Ok(crate::answer::value(
+                    "no line at err or more severe of 2 lines"
+                )),
+                "{name:?}"
+            );
         }
         // The user named, the accounts unread: not known, said.
         let (_named, naming) = counting("systemctl", "echo readings");
@@ -2247,7 +2269,9 @@ pub(crate) mod tests {
         let fields = ["readings.service", "err", "-"];
         assert_eq!(
             super::about_by(asking(&journalctl), "journal", &fields),
-            Some(Answer::Ok)
+            Some(Answer::Ok(crate::answer::content(
+                "readings: \u{fffd} failed"
+            )))
         );
         assert!(matches!(
             super::about_by(asking(&journalctl), "journal-not", &fields),
@@ -2354,7 +2378,13 @@ pub(crate) mod tests {
         let asked = |kind: &str, fields: &[&str]| {
             let mut words = vec![unit.as_str()];
             words.extend(fields);
-            let answer = format!("{:?}", super::about_by(asking(journalctl), kind, &words));
+            // A claim that held is said as held: what it keeps as its
+            // evidence (the line's digest, what was read) is no question
+            // here.
+            let answer = match super::about_by(asking(journalctl), kind, &words) {
+                Some(Answer::Ok(_)) => "Some(Ok)".to_owned(),
+                other => format!("{other:?}"),
+            };
             step(&format!("{kind} {fields:?} answered"));
             answer
         };
