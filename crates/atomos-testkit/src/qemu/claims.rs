@@ -51,8 +51,9 @@ impl ClaimsTold {
 
 impl Machine {
     /// Waits within a boot's time until the machine has told the claims it
-    /// runs at boot, its daemon's summary said, and answers what it said by then:
-    /// what a test holds before it acts on the machine's session.
+    /// runs at boot, its daemon's summary said, and answers what it said by then,
+    /// the round whole: what a test holds before it acts on the machine's
+    /// session.
     ///
     /// # Panics
     ///
@@ -63,9 +64,25 @@ impl Machine {
     #[must_use]
     #[track_caller]
     pub fn claims_told(&self) -> ClaimsTold {
-        told_or_failed(self.try_waiting_for(Timeout::Boot.duration(), |said| {
-            plain(said).contains(CLAIMS_TOLD)
-        }))
+        let patience = Timeout::Boot.duration();
+        // The round whole ([`Machine::answered`]): lines its console lost
+        // are said again on its daemon's line, and where no summary reached
+        // the console, the round is asked for there -- a summary it says
+        // there is as told as one on the console.
+        let waited = match self.try_waiting_for(patience, |said| plain(said).contains(CLAIMS_TOLD))
+        {
+            Ok(said) => Ok(self.whole(said, patience)),
+            Err(unheard) if self.asked.is_some() => {
+                let said = self.whole(unheard.said.clone(), patience);
+                if plain(&said).contains(CLAIMS_TOLD) {
+                    Ok(said)
+                } else {
+                    Err(unheard)
+                }
+            }
+            Err(unheard) => Err(unheard),
+        };
+        told_or_failed(waited)
     }
 }
 

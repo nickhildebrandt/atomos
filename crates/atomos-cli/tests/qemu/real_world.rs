@@ -87,7 +87,7 @@ fn a_router_asks_the_real_quad9_over_tls() {
         &at,
         &the_router(&at, &own, user_network(), &in_the_real_world),
     );
-    let said = plain(&router.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = plain(&router.answered(Timeout::Boot.duration()));
     assert!(
         said.contains("TESTD summary"),
         "the router did not answer for itself:\n{}",

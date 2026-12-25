@@ -25,8 +25,8 @@ use super::qemu::Running;
 use super::record::Listening;
 use super::report::Answer;
 use super::telling::{
-    Asking, Counting, answer_told, answered_by_the_machines, answers_of, asked_once, last_said,
-    operators_step,
+    Asking, Counting, answer_told, answered_by_the_machines, answers_of, asked_once, last_round,
+    last_said, operators_step,
 };
 use super::{
     ANSWERING, ASKED_INSIDE, ASKED_OUTSIDE, Beside, Besides, Boot, Carried, Ends, FLOODS,
@@ -949,8 +949,8 @@ pub(super) fn asked_by_both(
     let mut running = route.run(starting, || image.start(run, run))?;
     let image_said = route.run(answering, || {
         let mut telling = answers_of(output, Speaker::Machine, (&counting, listening));
-        last_said(
-            &mut running,
+        last_round(
+            (&mut running, output),
             display,
             "the summary of its answers",
             carried.answering(),

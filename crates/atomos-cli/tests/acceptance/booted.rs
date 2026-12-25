@@ -360,12 +360,13 @@ fn every_failure_the_summary_counts_is_read() {
 
 #[test]
 #[should_panic(
-    expected = "the daemon's summary says 1 claim(s) failed, and 0 failed line(s) were read \
-                before it: the console lost lines"
+    expected = "lines were lost on the console: its round's summary counts 1 answered, 1 \
+                failed, 0 elsewhere, 0 unbuilt, and 1 of its 2 lines reached it"
 )]
 fn a_failed_line_the_console_lost_is_a_failure() {
     // The breaker: the one failed line taken out, as a flush of the
-    // console's queue takes it.
+    // console's queue takes it. The round held to its summary
+    // ([`reported`]) says it lost first.
     let lost = FAILED_ONCE
         .lines()
         .filter(|line| !line.contains("TESTD failed "))
@@ -677,7 +678,20 @@ pub(crate) fn pool_disks(at: &std::path::Path, pool: &str, disks: u32) -> Vec<st
 /// journal's copy comes back with the time and the program's name in front of
 /// it. Which of the two a line arrived as is not something this test has an
 /// opinion about.
+///
+/// Its last round held to its summary (`atomos_test_world::round`): where
+/// the console threw lines of it away, that is what fails, never that a
+/// claim was not answered -- the machine's `answered` hears such a round
+/// again on the daemon's line, where it has one.
 pub(crate) fn reported(said: &str) -> Vec<&str> {
+    if let Some(tally) = atomos_test_world::round::last(said) {
+        assert!(
+            tally.lost() == 0,
+            "{}: {tally}\n{}",
+            atomos_test_world::round::LOST,
+            tail(said)
+        );
+    }
     said.lines()
         .filter_map(|line| line.find("TESTD ").map(|at| &line[at..]))
         .collect()

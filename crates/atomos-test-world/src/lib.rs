@@ -46,7 +46,9 @@
 //!
 //! What the test daemon says of each claim, inside the machine and as the
 //! prober, is a line `atomos test` reads its record of the run from; that
-//! line is held here too ([`answer`]).
+//! line is held here too ([`answer`]), and so is the summary that ends each
+//! round of them, which a reader counts the round's lines against
+//! ([`round`]).
 //!
 //! ## A service's coverage
 //!
@@ -87,6 +89,7 @@ pub mod clock;
 pub mod coverage;
 pub mod handed;
 pub mod patience;
+pub mod round;
 pub mod selection;
 
 /// A kind of line the world holds.

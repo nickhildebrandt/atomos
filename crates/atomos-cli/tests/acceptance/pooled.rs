@@ -95,7 +95,7 @@ fn pooled_booted(
     started: (Option<&machine::Moment>, &[machine::Credential]),
 ) -> (Machine, u16, PathBuf, String) {
     let (machine, port) = started_in(at, workspace, own, shape, started);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = plain(&machine.answered(Timeout::Boot.duration()));
     let root = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &root);
     (machine, port, root, said)

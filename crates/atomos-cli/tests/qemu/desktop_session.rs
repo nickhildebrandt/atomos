@@ -1202,7 +1202,7 @@ fn a_person_s_earlier_versions_are_read_from_her_home_s_snapshots_and_restored_i
 
     let at = workspace();
     let (machine, port, key, root) = a_desktop_whose_home_is_a_dataset(&at);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = plain(&machine.answered(Timeout::Boot.duration()));
     it_handed_over(&said);
     every_claim_it_makes_about_itself(&said, &[], 30);
     the_session_s_apps_run(&machine, port, &key);

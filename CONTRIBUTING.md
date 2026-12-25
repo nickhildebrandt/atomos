@@ -3008,7 +3008,9 @@ inherited from the workspace, each by the crate it is:
   `atomos-netlink`, the one reading of netlink (decision 0312). A
   simulation's failing seed is named with the commit the test was built
   from, as every program says it: `atomos-version` (decision 0068, roadmap
-  M0.139). It is never linked
+  M0.139). It holds a round of the test daemon's answers to its summary by
+  `atomos-test-world`, the one definition the daemon writes it by (rule
+  28). It is never linked
   the other way: no crate depends on it but as a development dependency,
   except `atomos-desktop-testkit`, a harness built on it for the timeouts
   every test of atomos waits by, itself a development dependency alone
