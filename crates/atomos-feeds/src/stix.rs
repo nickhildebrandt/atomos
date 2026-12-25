@@ -550,7 +550,16 @@ pub fn timestamp(text: &str) -> Option<u64> {
     if hour > 23 || minute > 59 || second > 60 {
         return None;
     }
-    let days = atomos_https::days_since_1970(digits(0..4)?, digits(5..7)?, digits(8..10)?)?;
+    let date = jiff::civil::Date::new(
+        i16::try_from(digits(0..4)?).ok()?,
+        i8::try_from(digits(5..7)?).ok()?,
+        i8::try_from(digits(8..10)?).ok()?,
+    )
+    .ok()?;
+    // Days counted by jiff's calendar (decision 0107) -- between two dates,
+    // so that 9999-12-31 is one -- a leap second's `:60` the next minute's
+    // first; none before 1970.
+    let days = u64::try_from((date - jiff::civil::date(1970, 1, 1)).get_days()).ok()?;
     Some(days * 86_400 + hour * 3600 + minute * 60 + second)
 }
 
@@ -1050,7 +1059,15 @@ mod tests {
             timestamp("2016-02-29T23:59:60.123456Z"),
             Some(1_456_790_400)
         );
+        // The leap days the rules of 4, 100 and 400 make, and the last
+        // second the calendar holds.
+        assert_eq!(timestamp("2000-02-29T00:00:00Z"), Some(951_782_400));
+        assert_eq!(timestamp("2024-02-29T12:00:00Z"), Some(1_709_208_000));
+        assert_eq!(timestamp("9999-12-31T23:59:59Z"), Some(253_402_300_799));
         for text in [
+            "1969-12-31T23:59:59Z",
+            "1900-02-29T00:00:00Z",
+            "2100-02-29T00:00:00Z",
             "2026-12-23T00:00:00",
             "2026-12-23T00:00:00+01:00",
             "2026-12-23 00:00:00Z",

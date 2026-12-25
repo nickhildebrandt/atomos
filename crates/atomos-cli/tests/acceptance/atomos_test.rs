@@ -184,7 +184,7 @@ pub(crate) fn shared_with_every_test(cache: &Path) {
     // builds one (atomos_engine::store::RECIPES_SERVED_ONLY). A store of the
     // test's own (carried's, two machines each compiling OpenZFS) is built
     // into as a person's is.
-    let linked = std::fs::read_link(cache.join(atomos_engine::store::RECIPES))
+    let linked = std::fs::read_link(cache.join(atomos_cache::places::RECIPES))
         .is_ok_and(|target| target == recipes);
     if linked {
         std::fs::write(cache.join(atomos_engine::store::RECIPES_SERVED_ONLY), b"")
@@ -432,7 +432,7 @@ pub(crate) fn the_test_image_is_kept_for_the_image_placed(cache: &Path, placed: 
     // the cache carries (Q-080).
     let testd = std::fs::read(super::building::shipped("atomos-testd")).expect("the daemon");
     let name = atomos_test_image::kept_as(uki, &testd, false);
-    let directory = cache.join(atomos_engine::store::TESTS);
+    let directory = cache.join(atomos_cache::places::TESTS);
     assert_eq!(
         names_in(&directory),
         [name.as_str()],
@@ -449,12 +449,12 @@ pub(crate) fn the_test_image_is_kept_for_the_image_placed(cache: &Path, placed: 
     );
     // The bill `atomos cache show` reads: what each place keeps, and what
     // each root reaches.
-    let survey = atomos_engine::store::domain(cache)
+    let survey = atomos_cache::places::domain(cache)
         .survey(&atomos_cache::collection::Policy::reached(None));
     let images = survey
         .places
         .iter()
-        .find(|(place, _)| *place == atomos_engine::store::TESTS)
+        .find(|(place, _)| *place == atomos_cache::places::TESTS)
         .map(|(_, standing)| *standing)
         .expect("the test images' place");
     assert_eq!(

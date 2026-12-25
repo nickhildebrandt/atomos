@@ -320,6 +320,10 @@ fn a_stop_ends_a_handshake_over_a_bare_socket_on_either_side() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test of the transport under ureq's own read of a body, beneath the one bounded read (CONTRIBUTING.md §5d rule 38)"
+)]
 fn a_stop_ends_no_handshake_over_an_uninterrupted_socket_on_either_side() {
     let _alone = alone();
     let (server, client) = server_and_client();
@@ -409,6 +413,10 @@ fn a_stop_ends_no_handshake_over_an_uninterrupted_socket_on_either_side() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test of the transport under ureq's own read of a body, beneath the one bounded read (CONTRIBUTING.md §5d rule 38)"
+)]
 fn many_fetches_at_once_are_all_made_while_the_process_is_stopped_over_and_over() {
     /// How many fetches are made at once.
     const FETCHES: usize = 32;

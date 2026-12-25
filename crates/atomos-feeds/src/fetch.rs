@@ -147,11 +147,10 @@ pub fn fetched(
         },
         reached: true,
     };
-    let failed = |error: ureq::Error| refused(atomos_error::said(&error));
     // An error before any answer is the way's, never the publisher's.
     let unreached = |error: ureq::Error| Error {
         reached: false,
-        ..failed(error)
+        ..refused(atomos_error::said(&error))
     };
     let mut request = agent.get(url);
     // A version withdrawn holds nothing to compare with: it is fetched whole.
@@ -162,25 +161,22 @@ pub fn fetched(
             request = request.header("If-Modified-Since", modified);
         }
     }
-    let mut answer = request.call().map_err(unreached)?;
-    let said = |header: &str| {
-        answer
-            .headers()
-            .get(header)
-            .and_then(|value| value.to_str().ok())
-            .map(str::to_owned)
-    };
-    match answer.status().as_u16() {
+    let answer = atomos_https::call(request, atomos_https::Bound::new(HEAVIEST, WHOLE))
+        .map_err(unreached)?;
+    let said = |header: &str| answer.header(header).map(str::to_owned);
+    match answer.status() {
         200 => {
             let (tag, modified) = (
                 kept::validator(said("etag").as_deref()),
                 kept::validator(said("last-modified").as_deref()),
             );
-            let body = answer.body_mut().with_config().limit(HEAVIEST);
+            let body = answer
+                .read()
+                .map_err(|why| refused(atomos_error::said(&why)))?;
             let text = match feed.format() {
-                Format::Countries => unpacked(&body.read_to_vec().map_err(failed)?)
-                    .map_err(|why| refused(why.to_string()))?,
-                _ => body.read_to_string().map_err(failed)?,
+                Format::Countries => unpacked(&body).map_err(|why| refused(why.to_string()))?,
+                _ => String::from_utf8(body)
+                    .map_err(|_| refused("the publisher sent no UTF-8 text".to_owned()))?,
             };
             Ok(Answer::Version {
                 text,
@@ -262,34 +258,35 @@ pub fn page(
         why,
         reached: true,
     };
-    let mut answer = agent
-        .get(collection.objects(continued))
-        .header("Accept", collection::MEDIA_TYPE)
-        .header("Authorization", authorization)
-        .config()
-        .timeout_global(Some(within))
-        .build()
-        .call()
-        .map_err(|error| Error {
-            reached: false,
-            ..refused(atomos_error::said(&error))
-        })?;
-    match answer.status().as_u16() {
+    let answer = atomos_https::call(
+        agent
+            .get(collection.objects(continued))
+            .header("Accept", collection::MEDIA_TYPE)
+            .header("Authorization", authorization)
+            .config()
+            .timeout_global(Some(within))
+            .build(),
+        atomos_https::Bound::new(collection::HEAVIEST_PAGE, within),
+    )
+    .map_err(|error| Error {
+        reached: false,
+        ..refused(atomos_error::said(&error))
+    })?;
+    match answer.status() {
         200 => {
             let added_last = answer
-                .headers()
-                .get("x-taxii-date-added-last")
-                .and_then(|value| value.to_str().ok())
+                .header("x-taxii-date-added-last")
                 .filter(|moment| {
                     moment.len() <= LONGEST_MOMENT && crate::stix::timestamp(moment).is_some()
                 })
                 .map(str::to_owned);
             let text = answer
-                .body_mut()
-                .with_config()
-                .limit(collection::HEAVIEST_PAGE)
-                .read_to_string()
-                .map_err(|error| refused(atomos_error::said(&error)))?;
+                .read()
+                .map_err(|error| refused(atomos_error::said(&error)))
+                .and_then(|body| {
+                    String::from_utf8(body)
+                        .map_err(|_| refused("the server sent no UTF-8 text".to_owned()))
+                })?;
             Ok(Paged::Page { text, added_last })
         }
         404 => Ok(Paged::Absent),
@@ -297,11 +294,7 @@ pub fn page(
             "the server refused the collection's credentials ({status})"
         ))),
         429 | 503 => Ok(Paged::Waiting(until(
-            answer
-                .headers()
-                .get("retry-after")
-                .and_then(|value| value.to_str().ok())
-                .map(str::to_owned),
+            answer.header("retry-after").map(str::to_owned),
             now,
         ))),
         status => Err(refused(format!("the server answered {status}"))),
@@ -598,6 +591,36 @@ mod tests {
             )
             .expect_err("refused")
             .reached
+        );
+    }
+
+    #[test]
+    fn a_version_cut_short_is_refused_as_the_publisher_s() {
+        let published = Published::start();
+        published.publish(
+            "/list.txt",
+            Document {
+                body: b"203.0.113.1\n203.0.113.2\n".to_vec(),
+                cut: true,
+                ..Document::default()
+            },
+        );
+        let error = fetched(
+            &agent(&published),
+            Feed::Feodo,
+            &published.url("/list.txt"),
+            "",
+            None,
+            0,
+        )
+        .expect_err("refused");
+        // The answer came, and ended before the length it said: the read's
+        // own word for it, under the version's address.
+        assert!(error.reached, "{}", atomos_error::said(&error));
+        assert!(
+            atomos_error::said(&error).contains("cut short"),
+            "{}",
+            atomos_error::said(&error)
         );
     }
 

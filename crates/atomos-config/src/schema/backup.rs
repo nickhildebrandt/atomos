@@ -28,6 +28,7 @@ use std::num::NonZeroU64;
 use std::str::FromStr;
 
 use atomos_yaml::Spanned;
+use jiff::civil::Date;
 use serde::Deserialize;
 
 use super::at;
@@ -439,18 +440,15 @@ fn is_dated(bytes: &[u8]) -> bool {
             .fold(0_u32, |number, digit| number * 10 + u32::from(digit - b'0'))
     };
     let year = number(&bytes[..4]);
-    if year < FIRST_YEAR {
-        return false;
-    }
-    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
-    let days = match number(&bytes[4..6]) {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 if leap => 29,
-        2 => 28,
-        _ => 0,
-    };
-    (1..=days).contains(&number(&bytes[6..8]))
+    // A day the one calendar has (decision 0107): jiff's, not a month table
+    // of this file's.
+    let calendar = i16::try_from(year)
+        .ok()
+        .zip(i8::try_from(number(&bytes[4..6])).ok())
+        .zip(i8::try_from(number(&bytes[6..8])).ok())
+        .is_some_and(|((year, month), day)| Date::new(year, month, day).is_ok());
+    year >= FIRST_YEAR
+        && calendar
         && number(&bytes[9..11]) < 24
         && number(&bytes[11..13]) < 60
         && number(&bytes[13..15]) < 60

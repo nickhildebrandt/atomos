@@ -36,7 +36,7 @@ pub(crate) fn command(what: &Kept, output: &Output) -> Result<(), Error> {
             let root = suited(cache.as_ref(), false)?;
             output.summary(&shown(
                 &root,
-                &atomos_engine::store::domain(&root).survey(&Policy::reached(None)),
+                &atomos_cache::places::domain(&root).survey(&Policy::reached(None)),
             ));
         }
         Kept::Prune {
@@ -46,7 +46,7 @@ pub(crate) fn command(what: &Kept, output: &Output) -> Result<(), Error> {
         } => {
             let root = suited(cache.as_ref(), rehearsal.dry_run)?;
             let policy = Policy::reached(operator_cap(*cache_size)?);
-            let domain = atomos_engine::store::domain(&root);
+            let domain = atomos_cache::places::domain(&root);
             if rehearsal.dry_run {
                 let rehearsed = domain.rehearsed(&policy);
                 output.summary(&collected_in(
@@ -62,7 +62,7 @@ pub(crate) fn command(what: &Kept, output: &Output) -> Result<(), Error> {
         }
         Kept::Clean { cache } => {
             let root = suited(cache.as_ref(), false)?;
-            let collected = atomos_engine::store::domain(&root).collect(&Policy::emptied());
+            let collected = atomos_cache::places::domain(&root).collect(&Policy::emptied());
             output.summary(&collected_in(&root, collected.as_ref(), "Cache cleaned"));
         }
         Kept::Keep { file, cache } => {
@@ -518,7 +518,7 @@ impl Commanding {
             let began = self
                 .caps
                 .any()
-                .then(|| atomos_engine::store::domain(&self.root).collect(&self.caps.policy()))
+                .then(|| atomos_cache::places::domain(&self.root).collect(&self.caps.policy()))
                 .flatten();
             *opened = Some(Opened { lease, began });
         }
@@ -537,7 +537,7 @@ impl Commanding {
             .into_inner()
             .unwrap_or_else(std::sync::PoisonError::into_inner)?;
         drop(lease);
-        let ended = atomos_engine::store::domain(&root).collect(&caps.policy());
+        let ended = atomos_cache::places::domain(&root).collect(&caps.policy());
         tidied(&root);
         let collected = match (began, ended) {
             (Some(began), Some(ended)) => Some(began.then(ended)),

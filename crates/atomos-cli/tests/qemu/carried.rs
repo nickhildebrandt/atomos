@@ -25,7 +25,7 @@ fn carried_by(at: &Path) -> Carried {
 /// build: the acceptance tests otherwise share one across a run, where the
 /// first build of a pool compiles OpenZFS for every other.
 fn recipes_of_its_own(at: &Path) -> PathBuf {
-    let recipes = at.join("cache").join(atomos_engine::store::RECIPES);
+    let recipes = at.join("cache").join(atomos_cache::places::RECIPES);
     std::fs::create_dir_all(&recipes).expect("a store of recipe results");
     recipes
 }

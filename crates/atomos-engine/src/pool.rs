@@ -25,6 +25,7 @@ use std::fs::File;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+use atomos_cache::places::POOL_ENDING;
 use atomos_oci::fetch::Wanted;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
@@ -32,10 +33,6 @@ use crate::upstream::Unfetched;
 
 /// The directory, inside the package cache, the pool is.
 pub const DIRECTORY: &str = "pool";
-
-/// What a pool's file ends with, and the only files of it that count towards
-/// the cache's ceiling (Q-213).
-pub const ENDING: &str = ".deb";
 
 /// Why a package could not be handed over.
 #[derive(Debug, thiserror::Error)]
@@ -208,7 +205,7 @@ pub fn wanted(packages: &[Package], directory: &Path, need: u32) -> Vec<Wanted> 
             sources: vec![package.url.clone()],
             sha256: package.sha256.clone(),
             size: package.size,
-            into: directory.join(format!("{}{ENDING}", package.sha256)),
+            into: directory.join(format!("{}{POOL_ENDING}", package.sha256)),
             need,
         })
         .collect()
@@ -304,8 +301,8 @@ fn nameable(package: &Package) -> bool {
             .bytes()
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
         && !package.file.contains('/')
-        && package.file.len() > ENDING.len()
-        && package.file.ends_with(ENDING)
+        && package.file.len() > POOL_ENDING.len()
+        && package.file.ends_with(POOL_ENDING)
         && !package.file.starts_with('.')
 }
 
@@ -383,7 +380,9 @@ mod tests {
     use std::path::Path;
     use std::sync::Mutex;
 
-    use super::{DIRECTORY, ENDING, Error, Handed, Package, Pool, clone, hand};
+    use atomos_cache::places::POOL_ENDING;
+
+    use super::{DIRECTORY, Error, Handed, Package, Pool, clone, hand};
     use crate::manifest::digest;
     use crate::upstream::Unfetched;
 
@@ -461,7 +460,7 @@ mod tests {
                 kept: 0
             }
         );
-        let kept = pool.join(format!("{}{ENDING}", libc.sha256));
+        let kept = pool.join(format!("{}{POOL_ENDING}", libc.sha256));
         assert_eq!(std::fs::read(&kept).expect("kept"), b"a library");
         let given = archives.join("libc6_1_amd64.deb");
         assert_eq!(std::fs::read(&given).expect("handed over"), b"a library");
@@ -517,7 +516,7 @@ mod tests {
         std::fs::create_dir_all(&pool).expect("the pool");
         std::fs::create_dir(&archives).expect("apt's archives");
         let libc = package("libc6", b"a library");
-        let kept = pool.join(format!("{}{ENDING}", libc.sha256));
+        let kept = pool.join(format!("{}{POOL_ENDING}", libc.sha256));
         let archive = Archive::serving(&[(&libc, b"a library")]);
         let download = |url: &str, size: u64| archive.download(url, size);
         // As large and other bytes, then shorter: each fetched again.
@@ -592,7 +591,8 @@ mod tests {
                 bytes
             );
             assert_eq!(
-                &std::fs::read(pool.join(format!("{}{ENDING}", package.sha256))).expect("kept"),
+                &std::fs::read(pool.join(format!("{}{POOL_ENDING}", package.sha256)))
+                    .expect("kept"),
                 bytes
             );
         }
@@ -626,7 +626,11 @@ mod tests {
             "{said:?}"
         );
         assert!(said.to_string().contains("is not the file the index"));
-        assert!(!pool.join(format!("{}{ENDING}", forged.sha256)).exists());
+        assert!(
+            !pool
+                .join(format!("{}{POOL_ENDING}", forged.sha256))
+                .exists()
+        );
         assert!(!archives.join(&forged.file).exists());
         let said = refused(std::slice::from_ref(&missing));
         assert!(
@@ -778,7 +782,7 @@ mod tests {
             .expect_err("refused");
         std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700))
             .expect("open again");
-        let kept = closed.join(format!("{}{ENDING}", good.sha256));
+        let kept = closed.join(format!("{}{POOL_ENDING}", good.sha256));
         assert!(
             atomos_error::said(&said).contains(&kept.display().to_string()),
             "{said:?}"

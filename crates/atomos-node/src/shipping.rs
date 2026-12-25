@@ -162,11 +162,12 @@ pub fn draw() -> f64 {
 /// what came of it.
 #[must_use]
 pub fn sent(agent: &ureq::Agent, url: &str, body: &[u8], now: u64) -> Outcome {
-    let answered = agent
-        .post(url)
-        .header("Content-Type", otlp::CONTENT_TYPE)
-        .send(body);
-    let mut answer = match answered {
+    let answered = atomos_https::send(
+        agent.post(url).header("Content-Type", otlp::CONTENT_TYPE),
+        body,
+        ANSWER,
+    );
+    let answer = match answered {
         Ok(answer) => answer,
         Err(error) => {
             return Outcome::Later {
@@ -175,22 +176,12 @@ pub fn sent(agent: &ureq::Agent, url: &str, body: &[u8], now: u64) -> Outcome {
             };
         }
     };
-    let status = answer.status().as_u16();
-    let header = |name: &str| {
-        answer
-            .headers()
-            .get(name)
-            .and_then(|value| value.to_str().ok())
-            .map(str::to_owned)
-    };
+    let status = answer.status();
+    let header = |name: &str| answer.header(name).map(str::to_owned);
     let (retry_after, content_type) = (header("retry-after"), header("content-type"));
-    // What a receiver says back is small; more is not read.
-    let body = answer
-        .body_mut()
-        .with_config()
-        .limit(ANSWER)
-        .read_to_vec()
-        .unwrap_or_default();
+    // What a receiver says back is small; an answer longer, or one that
+    // does not arrive whole, is judged by its status alone.
+    let body = answer.read().unwrap_or_default();
     judged(
         status,
         (&body, content_type.as_deref()),
@@ -199,8 +190,9 @@ pub fn sent(agent: &ureq::Agent, url: &str, body: &[u8], now: u64) -> Outcome {
     )
 }
 
-/// The most of a receiver's answer read.
-const ANSWER: u64 = 64 << 10;
+/// The most of a receiver's answer read, in the minute a batch is given
+/// ([`configuration`]).
+const ANSWER: atomos_https::Bound = atomos_https::Bound::new(64 << 10, Duration::from_secs(60));
 
 /// What every agent the shipper sends with is configured with: HTTPS
 /// alone, a status an answer read here, and each batch given a minute.

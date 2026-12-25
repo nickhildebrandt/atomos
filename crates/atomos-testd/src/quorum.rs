@@ -401,24 +401,23 @@ impl Reached {
 }
 
 /// Whether `answer` is a connection refused: nothing listens there.
-fn refused(answer: &Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> bool {
+fn refused<T>(answer: &Result<T, ureq::Error>) -> bool {
     matches!(answer, Err(ureq::Error::Io(error)) if error.kind() == std::io::ErrorKind::ConnectionRefused)
 }
 
-/// What `answer` holds, where it is etcd's `200`: its body, read up to
-/// `longest`.
-fn body(
-    answer: Result<ureq::http::Response<ureq::Body>, ureq::Error>,
-    longest: u64,
-) -> Result<String, String> {
-    let mut answer = answer.map_err(|error| said(&error))?;
-    let status = answer.status().as_u16();
-    let body = answer
-        .body_mut()
-        .with_config()
-        .limit(longest)
-        .read_to_string()
-        .map_err(|error| said(&error))?;
+/// The bound of an answer's body of at most `longest` bytes: arrived
+/// within the time the whole answer is given.
+const fn within(longest: u64) -> atomos_https::Bound {
+    atomos_https::Bound::new(longest, ANSWERED_WITHIN)
+}
+
+/// What `answer` holds, where it is etcd's `200`: its body, read within the
+/// bound it was asked with, as text.
+fn body(answer: Result<atomos_https::Answer, ureq::Error>) -> Result<String, String> {
+    let answer = answer.map_err(|error| said(&error))?;
+    let status = answer.status();
+    let body = answer.read().map_err(|unread| said(&unread))?;
+    let body = String::from_utf8(body).map_err(|_| "the answer is no UTF-8 text".to_owned())?;
     if status == 200 {
         Ok(body)
     } else {
@@ -430,11 +429,13 @@ impl Etcd for Reached {
     /// Its member list, by etcd's JSON gateway (`etcdctl member list`'s
     /// question): `POST /v3/cluster/member/list`.
     fn members(&self) -> Result<Option<Members>, String> {
-        let answer = self
-            .agent
-            .post(format!("{}/v3/cluster/member/list", self.client))
-            .header("Content-Type", "application/json")
-            .send("{}");
+        let answer = atomos_https::send(
+            self.agent
+                .post(format!("{}/v3/cluster/member/list", self.client))
+                .header("Content-Type", "application/json"),
+            "{}",
+            within(etcd::LONGEST),
+        );
         if refused(&answer) {
             // Down only where its client port refuses too.
             return if refused(&self.agent.get(&self.port).call()) {
@@ -446,17 +447,16 @@ impl Etcd for Reached {
                 ))
             };
         }
-        body(answer, etcd::LONGEST)
-            .and_then(|body| etcd::read(&body).map(Some).map_err(|error| said(&error)))
+        body(answer).and_then(|body| etcd::read(&body).map(Some).map_err(|error| said(&error)))
     }
 
     /// The other members its raft streams reach, from its metrics:
     /// `GET /metrics`, `etcd_network_active_peers`.
     fn reached(&self) -> Result<BTreeSet<u64>, String> {
-        body(
-            self.agent.get(format!("{}/metrics", self.client)).call(),
-            etcd::LONGEST_METRICS,
-        )
+        body(atomos_https::call(
+            self.agent.get(format!("{}/metrics", self.client)),
+            within(etcd::LONGEST_METRICS),
+        ))
         .map(|metrics| etcd::active(&metrics))
     }
 }
@@ -1058,7 +1058,7 @@ mod tests {
                 .expect("a client of etcd");
             assert_eq!(
                 garbled.reached(),
-                Err("io: stream did not contain valid UTF-8".to_owned())
+                Err("the answer is no UTF-8 text".to_owned())
             );
             // This server's etcd taking no connection at either port: none,
             // its voter down.

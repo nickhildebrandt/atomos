@@ -170,11 +170,21 @@ method	ureq::agent	-	where-depended	an agent is atomos-https's: atomos_https::ag
 method	ureq::Agent::new_with_defaults	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
 method	ureq::Agent::new_with_config	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
 method	ureq::Agent::with_parts	crates/atomos-https/src/lib.rs,crates/atomos-https/src/link.rs,crates/atomos-https/src/tcp.rs	where-depended	an agent is made by atomos-https alone, over its own TCP step (CONTRIBUTING.md §5d rule 38)
-method	ureq::Agent::config	crates/atomos-escl/src/client.rs,crates/atomos-feeds/src/fetch.rs,crates/atomos-https/src/lib.rs,crates/atomos-https/tests/link.rs,crates/atomos-oci/src/client/mod.rs,crates/atomos-oci/src/fetch/transfer.rs	where-depended	an agent's configuration is atomos-https's: a copy of it would make an agent of ureq's own (CONTRIBUTING.md §5d rule 38)
+method	ureq::Agent::config	crates/atomos-escl/src/client.rs,crates/atomos-feeds/src/fetch.rs,crates/atomos-https/src/lib.rs,crates/atomos-https/tests/link.rs,crates/atomos-oci/src/fetch/transfer.rs	where-depended	an agent's configuration is atomos-https's: a copy of it would make an agent of ureq's own (CONTRIBUTING.md §5d rule 38)
 method	ureq::config::Config::new_agent	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
 method	ureq::config::Config::builder	crates/atomos-https/src/tcp.rs	where-depended	a configuration is begun with ureq::Agent::config_builder and finished by atomos-https (CONTRIBUTING.md §5d rule 38)
-method	ureq::config::ConfigBuilder::build	crates/atomos-escl/src/client.rs,crates/atomos-feeds/src/fetch.rs,crates/atomos-forecasts/src/fetch.rs,crates/atomos-https/src/lib.rs,crates/atomos-https/src/tcp.rs,crates/atomos-https/tests/link.rs,crates/atomos-ipp/src/client.rs,crates/atomos-oci/src/client/mod.rs,crates/atomos-oci/src/fetch/transfer.rs	where-depended	a configuration is finished by atomos-https, which takes no proxy (CONTRIBUTING.md §5d rule 38)
+method	ureq::config::ConfigBuilder::build	crates/atomos-escl/src/client.rs,crates/atomos-feeds/src/fetch.rs,crates/atomos-forecasts/src/fetch.rs,crates/atomos-https/src/body.rs,crates/atomos-https/src/lib.rs,crates/atomos-https/src/tcp.rs,crates/atomos-https/tests/link.rs,crates/atomos-ipp/src/client.rs,crates/atomos-oci/src/fetch/transfer.rs	where-depended	a configuration is finished by atomos-https, which takes no proxy (CONTRIBUTING.md §5d rule 38)
 method	ureq::RequestExt::with_default_agent	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
+# And an answer's body is read by atomos-https's one bounded read alone,
+# within the size and the time its caller states; ureq's own reads of a
+# body stay in it -- its reader, under the bound -- and in its own tests of
+# its transport, each read the tests make granted to the file that makes it.
+method	ureq::Body::as_reader	crates/atomos-https/tests/link.rs	where-depended	an answer's body is read within the bound its caller states: atomos_https::Answer (CONTRIBUTING.md §5d rule 38)
+method	ureq::Body::into_reader	crates/atomos-https/src/body.rs	where-depended	an answer's body is read within the bound its caller states: atomos_https::Answer (CONTRIBUTING.md §5d rule 38)
+method	ureq::Body::read_to_string	crates/atomos-https/src/lib.rs,crates/atomos-https/src/tcp.rs,crates/atomos-https/tests/interrupted.rs	where-depended	an answer's body is read within the bound its caller states: atomos_https::Answer (CONTRIBUTING.md §5d rule 38)
+method	ureq::Body::read_to_vec	crates/atomos-https/tests/link.rs	where-depended	an answer's body is read within the bound its caller states: atomos_https::Answer (CONTRIBUTING.md §5d rule 38)
+method	ureq::Body::with_config	-	where-depended	an answer's body is read within the bound its caller states: atomos_https::Answer (CONTRIBUTING.md §5d rule 38)
+method	ureq::Body::into_with_config	-	where-depended	an answer's body is read within the bound its caller states: atomos_https::Answer (CONTRIBUTING.md §5d rule 38)
 # The desktop's rulebook, R23.15 (decision 0209): what a person's work
 # holds off is held by the kit's one inhibitor, which lets go on drop.
 method	gtk4::prelude::GtkApplicationExt::inhibit	crates/atomos-desktop-kit/src/inhibit.rs	where-depended	an app holds the session off by atomos_desktop_kit::inhibit::Inhibitor, let go on its drop (the desktop's rulebook, R23.15)

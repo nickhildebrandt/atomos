@@ -625,33 +625,18 @@ fn held(
     Ok(())
 }
 
-/// `seconds` since the epoch, as RFC 3339 writes a moment in UTC:
-/// `1970-01-01T00:00:00Z`. The civil date from the days, as Howard
-/// Hinnant's `civil_from_days` derives it for the proleptic Gregorian
-/// calendar.
+/// `seconds` since the epoch, as RFC 3339 writes a moment in UTC, in
+/// whole seconds: `1970-01-01T00:00:00Z`. A moment beyond the calendar's
+/// last, 9999-12-30T22:00:00Z, is written as that last, as a clock before
+/// the epoch is read as the epoch (`build::now`).
 #[must_use]
 pub fn rfc3339(seconds: u64) -> String {
-    let days = seconds / 86_400;
-    let rest = seconds % 86_400;
-    let shifted = days + 719_468;
-    let era = shifted / 146_097;
-    let of_era = shifted % 146_097;
-    let year_of_era = (of_era - of_era / 1_460 + of_era / 36_524 - of_era / 146_096) / 365;
-    let day_of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let month_index = (5 * day_of_year + 2) / 153;
-    let day = day_of_year - (153 * month_index + 2) / 5 + 1;
-    let month = if month_index < 10 {
-        month_index + 3
-    } else {
-        month_index - 9
-    };
-    let year = year_of_era + era * 400 + u64::from(month <= 2);
-    format!(
-        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
-        rest / 3_600,
-        rest % 3_600 / 60,
-        rest % 60
-    )
+    let moment = i64::try_from(seconds)
+        .ok()
+        .and_then(|seconds| jiff::Timestamp::from_second(seconds).ok())
+        .unwrap_or(jiff::Timestamp::MAX);
+    // No fraction of a second: jiff writes the date, the time and `Z`.
+    format!("{moment:.0}")
 }
 
 #[cfg(test)]
@@ -978,21 +963,31 @@ mod tests {
         );
     }
 
+    /// Boundary: the epoch, the leap days of the rules of 4 and 400 and
+    /// the day a century's rule of 100 ends February on, the turn of a
+    /// year, the last second the calendar holds and the seconds beyond it,
+    /// held at that last; the oracle is `date -u -d @<seconds>`.
     #[test]
     fn a_moment_is_written_as_rfc_3339_in_utc_at_the_calendar_s_edges() {
-        // Boundary values: the epoch, a leap day, the turn of a century and
-        // of a year, from dates `date -u -d @<seconds>` gives.
         assert_eq!(rfc3339(0), "1970-01-01T00:00:00Z");
         assert_eq!(rfc3339(951_782_400), "2000-02-29T00:00:00Z");
+        assert_eq!(rfc3339(1_709_208_000), "2024-02-29T12:00:00Z");
         assert_eq!(rfc3339(4_107_542_399), "2100-02-28T23:59:59Z");
+        assert_eq!(rfc3339(4_107_542_400), "2100-03-01T00:00:00Z");
         assert_eq!(rfc3339(1_798_761_599), "2026-12-31T23:59:59Z");
         assert_eq!(rfc3339(1_798_761_600), "2027-01-01T00:00:00Z");
+        assert_eq!(rfc3339(253_402_207_200), "9999-12-30T22:00:00Z");
+        assert_eq!(rfc3339(253_402_207_201), "9999-12-30T22:00:00Z");
+        assert_eq!(rfc3339(u64::MAX), "9999-12-30T22:00:00Z");
     }
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Property (metamorphic) over every second from the epoch to the
+        /// calendar's last: each is written in the one width, and before the
+        /// next.
         #[test]
-        fn a_moment_written_moves_on_by_a_second_as_its_seconds_do(seconds in 0u64..253_402_300_799) {
+        fn a_moment_written_moves_on_by_a_second_as_its_seconds_do(seconds in 0u64..253_402_207_200) {
             // Metamorphic: the next second is the same day's next second,
             // or the next day's first.
             let (now, next) = (rfc3339(seconds), rfc3339(seconds + 1));

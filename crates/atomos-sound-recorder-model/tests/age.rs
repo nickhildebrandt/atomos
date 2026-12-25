@@ -74,56 +74,8 @@ fn an_age_is_said_in_the_listed_messages() {
     assert_eq!(Age::Years(2).text().and_then(|text| text.count), Some(2));
 }
 
-#[test]
-fn a_date_s_number_counts_the_days_from_1970() {
-    for (date, number) in [
-        ((1970, 1, 1), 0),
-        ((1969, 12, 31), -1),
-        ((2000, 2, 29), 11_016),
-        ((2000, 3, 1), 11_017),
-        ((1900, 3, 1), -25_508),
-        ((2026, 12, 20), 20_807),
-        ((1, 1, 1), -719_162),
-    ] {
-        let (year, month, day) = date;
-        assert_eq!(age::day_number(year, month, day), number, "{date:?}");
-    }
-}
-
-/// The days of `month` in `year`, by the Gregorian rule, for the test's
-/// own walk through the calendar.
-fn days_in(year: i32, month: u32) -> u32 {
-    let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
-    match month {
-        2 if leap => 29,
-        2 => 28,
-        4 | 6 | 9 | 11 => 30,
-        _ => 31,
-    }
-}
-
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
-    #[test]
-    fn the_next_date_is_the_next_number(
-        year in -100_000_i32..100_000,
-        month in 1_u32..=12,
-        day in 1_u32..=31,
-    ) {
-        let day = day.min(days_in(year, month));
-        let next = if day < days_in(year, month) {
-            (year, month, day + 1)
-        } else if month < 12 {
-            (year, month + 1, 1)
-        } else {
-            (year + 1, 1, 1)
-        };
-        prop_assert_eq!(
-            age::day_number(next.0, next.1, next.2),
-            age::day_number(year, month, day) + 1
-        );
-    }
-
     #[test]
     fn an_older_recording_is_never_younger(earlier in any::<i64>(), later in any::<i64>()) {
         let (young, old) = if earlier <= later { (earlier, later) } else { (later, earlier) };

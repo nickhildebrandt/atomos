@@ -31,7 +31,8 @@
 //! registers it as its root ([`roots`]), anchored at the record it wrote.
 //! At the end of every build what no root reaches goes, and under a cap
 //! what has gone longest unused goes after it ([`collection`]) -- never
-//! what a running build holds ([`lease`]). The rule is reachability, the
+//! what a running build holds ([`lease`]) -- in every place of the one
+//! table of them ([`places`]). The rule is reachability, the
 //! owner's (2026-12-15): Nix's garbage collector and its roots, not a size
 //! and the oldest first.
 //!
@@ -66,6 +67,7 @@ use crate::usage::Usage;
 pub mod arriving;
 pub mod collection;
 pub mod lease;
+pub mod places;
 pub mod roots;
 pub mod usage;
 

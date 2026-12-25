@@ -246,6 +246,16 @@ fn a_document_that_cannot_be_used_is_refused_and_said() {
         scanner.capabilities(&endless()),
         Err(Error::Oversized)
     ));
+    // A document of 1 MiB itself is read whole, and is no capabilities.
+    let longest = simulator::Scanner::start(
+        Device::lide_400().with_capabilities(&vec![b' '; 1024 * 1024]),
+        Faults::default(),
+    )
+    .expect("a scanner");
+    assert!(matches!(
+        client(&longest, Quirks::default()).capabilities(&endless()),
+        Err(Error::Malformed(_))
+    ));
     let elsewhere = Scanner::new(agent(), &format!("{}/elsewhere", simulated.base()));
     assert!(matches!(
         elsewhere.status(&endless()),
@@ -980,7 +990,7 @@ fn every_error_says_what_went_wrong() {
         ),
         (
             Error::Oversized,
-            "the scanner's document is longer than 1 MiB",
+            "the scanner's answer is longer than it may be",
         ),
         (
             Error::Condition(Condition::Down),

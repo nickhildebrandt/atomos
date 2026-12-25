@@ -16,6 +16,11 @@ use atomos_secret::SecretString;
 
 use crate::lookup::{self, Answer, LARGEST_ANSWER};
 
+/// The bound an answer is read within: [`LARGEST_ANSWER`] bytes, in the time
+/// a whole lookup is given ([`crate::program::LOOKUP`]).
+const ANSWER: atomos_https::Bound =
+    atomos_https::Bound::new(LARGEST_ANSWER, crate::program::LOOKUP);
+
 /// What a lookup could not do.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -44,7 +49,7 @@ pub enum Error {
         host: String,
         /// Why.
         #[source]
-        why: atomos_https::Failure,
+        why: atomos_https::Unread,
     },
     /// The answer is none the protocol has.
     #[error("{host}'s answer")]
@@ -104,13 +109,15 @@ impl Asker {
     /// another status than its answer's, or answered what is none.
     pub fn ask(&self, body: &[u8]) -> Result<Answer, Error> {
         let host = || self.host.clone();
-        let answered = self
-            .agent
-            .post(self.url.expose_secret())
-            .header("User-Agent", crate::USER_AGENT)
-            .content_type("application/json")
-            .send(body);
-        let mut answer = match answered {
+        let answered = atomos_https::send(
+            self.agent
+                .post(self.url.expose_secret())
+                .header("User-Agent", crate::USER_AGENT)
+                .content_type("application/json"),
+            body,
+            ANSWER,
+        );
+        let answer = match answered {
             Ok(answer) => answer,
             // The Geolocation API answers "not found" with 404, and that is
             // an answer.
@@ -129,14 +136,8 @@ impl Asker {
             }
         };
         let body = answer
-            .body_mut()
-            .with_config()
-            .limit(LARGEST_ANSWER)
-            .read_to_vec()
-            .map_err(|why| Error::Unread {
-                host: host(),
-                why: why.into(),
-            })?;
+            .read()
+            .map_err(|why| Error::Unread { host: host(), why })?;
         lookup::read(&body).map_err(|why| Error::Answer { host: host(), why })
     }
 }

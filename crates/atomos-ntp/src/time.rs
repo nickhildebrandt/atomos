@@ -62,29 +62,16 @@ const UNIX_EPOCH: i64 = 2_208_988_800;
 /// The seconds of an era: 2^32.
 const ERA: i64 = 1 << 32;
 
-/// The seconds of a day, as UTC counts them: a leap second is the kernel's
-/// to insert, and no day of the count's is longer.
-const DAY: i64 = 86_400;
-
 /// Whether `unix_seconds` -- seconds since 1970, by UTC -- falls on the last
 /// day of a month: the only day whose end a leap second may be inserted or
-/// deleted at (ITU-R TF.460-6, section 2.1; RFC 5905 section 7.3).
+/// deleted at (ITU-R TF.460-6, section 2.1; RFC 5905 section 7.3). A moment
+/// beyond the calendar's years, -9999 to 9999, is on no such day.
 #[must_use]
-pub const fn last_day_of_a_month(unix_seconds: i64) -> bool {
-    let tomorrow = unix_seconds.div_euclid(DAY) + 1;
-    day_of_the_month(tomorrow) == 1
-}
-
-/// The day of the month of the day `days` after 1970-01-01, in the
-/// proleptic Gregorian calendar (H. Hinnant's `civil_from_days`).
-const fn day_of_the_month(days: i64) -> i64 {
-    let shifted = days + 719_468;
-    let era = shifted.div_euclid(146_097);
-    let of_era = shifted - era * 146_097;
-    let year_of_era = (of_era - of_era / 1_460 + of_era / 36_524 - of_era / 146_096) / 365;
-    let day_of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let month_index = (5 * day_of_year + 2) / 153;
-    day_of_year - (153 * month_index + 2) / 5 + 1
+pub fn last_day_of_a_month(unix_seconds: i64) -> bool {
+    jiff::Timestamp::from_second(unix_seconds).is_ok_and(|moment| {
+        let day = jiff::tz::Offset::UTC.to_datetime(moment).date();
+        day == day.last_of_month()
+    })
 }
 
 /// A moment as NTP writes it: seconds since the start of its era in the
@@ -619,11 +606,18 @@ pub(crate) mod tests {
         }
     }
 
+    /// Boundary: the days around the ends of months that ended with a leap
+    /// second, the leap days of the rules of 4, 100 and 400, the epoch, the
+    /// first and last second of a day, the last month's end of the
+    /// calendar's years and the seconds beyond them; the oracle is the days
+    /// GNU `date -u` counts to each date.
     #[test]
     fn the_last_day_of_each_month_is_told_from_every_other() {
+        // The seconds of a day, as UTC counts them.
+        const DAY: i64 = 86_400;
         // 2016-12-31 and 2015-06-30 ended with leap seconds; 2024-02-29 is
         // a leap year's last day of February, 2023-02-28 another year's.
-        let day = |year_days: i64| year_days * super::DAY + 43_200;
+        let day = |year_days: i64| year_days * DAY + 43_200;
         let at = |days: i64| super::last_day_of_a_month(day(days));
         // Days since 1970: 2016-12-31 is 17_166, 2015-06-30 is 16_616.
         assert!(at(17_166));
@@ -635,12 +629,28 @@ pub(crate) mod tests {
         assert!(!at(19_781));
         assert!(at(19_782));
         assert!(at(19_416));
+        // 2000 is a leap year by the rule of 400: 2000-02-28 is 11_015,
+        // 2000-02-29 11_016. 1900 and 2100 are none by the rule of 100:
+        // 1900-02-28 is -25_509, 2100-02-28 47_540.
+        assert!(!at(11_015));
+        assert!(at(11_016));
+        assert!(at(-25_509));
+        assert!(!at(-25_510));
+        assert!(at(47_540));
+        assert!(!at(47_539));
         // Every second of the day counts, the last as the first.
-        assert!(super::last_day_of_a_month(17_166 * super::DAY));
-        assert!(super::last_day_of_a_month(17_167 * super::DAY - 1));
-        assert!(!super::last_day_of_a_month(17_167 * super::DAY));
-        // Before 1970, as the calendar runs on: 1969-12-31.
+        assert!(super::last_day_of_a_month(17_166 * DAY));
+        assert!(super::last_day_of_a_month(17_167 * DAY - 1));
+        assert!(!super::last_day_of_a_month(17_167 * DAY));
+        // Before 1970, as the calendar runs on: 1969-12-31, and 1970-01-01
+        // after it is none.
         assert!(super::last_day_of_a_month(-1));
+        assert!(!super::last_day_of_a_month(0));
+        // 9999-11-30 is 2_932_865, the last month's end the calendar
+        // holds whole; beyond its years no day is a month's last.
+        assert!(at(2_932_865));
+        assert!(!super::last_day_of_a_month(i64::MAX));
+        assert!(!super::last_day_of_a_month(i64::MIN));
     }
 
     #[test]

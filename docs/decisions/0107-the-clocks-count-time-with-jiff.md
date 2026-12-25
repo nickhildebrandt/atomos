@@ -1,8 +1,10 @@
 # 0107 -- The Clocks count time with jiff, over the system's tz database
 
-**Date:** 2026-12-18 · **Status:** proposed (the block's: the port of GNOME
-Clocks 51.0, within the owner's decision of 2026-12-18 that the GNOME desktop
-is rewritten in Rust) · **Paragraphs:** §3, §4 ·
+**Date:** 2026-12-18 · **Status:** proposed; amended 2026-12-25 (below:
+atomos's one time home, roadmap M3.239), its acceptance asked of the owner
+as [Q-700](../QUESTIONS.md)
+-- first the block's: the port of GNOME Clocks 51.0, within the owner's
+decision of 2026-12-18 that the GNOME desktop is rewritten in Rust · **Paragraphs:** §3, §4, §5a ·
 [porting specification](../desktop/ports/clocks.md)
 
 ## Context
@@ -78,3 +80,78 @@ in (`tzdb-bundle-always` and `tzdb-bundle-platform` stay off).
   (R3.1), so that it is tested and fuzzed without GLib.
 - **A reader of `TZif` of our own**: jiff's is maintained, tested against
   the database's own tests and widely used; §4 takes it.
+
+## Amendment of 2026-12-25: atomos's one time home
+
+The decision chose jiff for the Clocks' engine; by 2026-12-25 jiff was a
+dependency of seventeen crates, and the civil calendar -- Howard Hinnant's
+days-from-civil and civil-from-days, a table of month lengths and the rules
+of leap years -- was written by hand in fourteen more files of twelve crates
+(the weather review's finding 8; archreview-r1 A13, r3, r64 R64-13): the
+HTTPS client's HTTP date and its public `days_since_1970`, the threat
+feeds', the forecasts' and the CI's release provenance, the vault's
+administrator days, the NTP library's leap-second months, the manual's
+`security.txt` expiry, the archive manager's clock, the sound recorder's
+and the text editor's ages of a file, and three of the configuration's
+tests -- and, found by the review of the block that amended this, four
+month tables more: the configuration's backup moment, the conformance
+check's debt days, the bill of materials' RFC 3339 dates and the QEMU
+machine's clock.
+
+**jiff is atomos's one time home** (§5a: one implementation, never a copy).
+Every civil date, every count of days between dates or since 1970, every
+moment turned into its date and back, is jiff's -- `civil::Date`,
+`civil::DateTime`, `Timestamp`, and `tz::Offset::UTC`, which needs no time
+zone database -- and no crate of atomos writes calendar arithmetic of its
+own. A reader of a format that writes a date (an HTTP date, a STIX
+timestamp, MET Norway's moments, a month in a file's name) reads its fields
+by its own grammar and hands them to jiff; it counts no day itself. A
+test may keep an oracle of its own that counts a day at a time, which is
+no copy of the algorithm it holds the code to.
+
+- **Why jiff and no time crate of atomos's:** a leaf of atomos's own would
+  be the same arithmetic again, owned by nobody upstream; jiff is the
+  calendar the Clocks already trust (§4's criteria above), pure Rust, and
+  needs no feature beyond those this decision enables -- `std` for its
+  types, the tz features unused by a crate that names no zone. What it
+  costs a program is measured, below. `atomos-syscall`, the other home the brief
+  named, is the kernel's interface (§5) and holds no calendar.
+- **Where it cannot go:** nowhere today. Every crate that counted a day
+  by hand links jiff now, and the direction table (§5) names it in each
+  row that lists a crate's libraries. `atomos-engine`'s `moment` and
+  `atomos-ci`'s hardware record keep their hand copies until the blocks
+  that own those files move them (02-enginemoment's handed rewrite of
+  `moment.rs`, 02-sharedleaves' item 4), which build on this home.
+- **The HTTP date** is read once, in `atomos-https` (`http_date`, all
+  three forms of RFC 9110 section 5.6.7, and `imf_fixdate`, the one form
+  a sender must write, which `atomos-scan` reads a `Last-Modified` with,
+  decision 0147); jiff's RFC 2822 reader, which took numeric offsets an
+  HTTP date never has, reads none.
+- **Dates are counted as dates:** a reader that turns a date into seconds
+  since 1970 counts the days between it and 1970-01-01 (`Date - Date`),
+  never through an instant, since jiff's last instant, 9999-12-30T22:00Z,
+  ends a day before its calendar so that every offset holds it, and
+  9999-12-31 is a date every reader here takes.
+- **What changed at the edges:** where a moment is made an instant -- a
+  release's provenance, the archive manager's clock -- one past jiff's
+  last is held there or is none, where the hand copies wrote a five-digit
+  year no reader takes; a `security.txt` expiry past 9999 is held at its
+  last day; `atomos_ntp::time::last_day_of_a_month` is no `const fn`,
+  since jiff's calendar is not.
+- **What it costs, measured** (2026-12-25, release builds of the
+  workspace's profile on a build VM, base develop 46b25c9926 against the
+  amended tree; symbols attributed by an unstripped build of the same):
+  `atomos-dyndns` 1,675,400 to 1,689,216 bytes (+13.5 KiB, no jiff
+  symbol linked: its gain is the bounded body read); `atomos-location`
+  1,253,504 to 1,265,080 (+11.3 KiB, no jiff); `atomos-time`, which
+  linked jiff before, 1,096,080 to 1,095,000 (-1.1 KiB); `atomos-node`,
+  which reads one HTTP date (a `Retry-After`), 1,031,448 to 1,264,952
+  (+228 KiB: 109 KiB of jiff's own symbols -- `Date - Date`'s span
+  arithmetic and `Offset::UTC`'s conversion of an instant -- and its
+  tables, the bounded read's 13 KiB the rest). Each is below 300 KiB, the
+  bound set for a program that needs one HTTP date, so no reading of
+  its own is kept for one.
+- **No wrapper of its own:** a caller that has a date from another library
+  (GLib's `ymd`, the sound recorder's and the text editor's ages) makes it
+  a jiff `Date` where it uses it and subtracts; no function of atomos's
+  stands between it and jiff.

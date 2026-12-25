@@ -407,6 +407,39 @@ fn an_answer_that_is_no_ipp_another_request_s_or_cut_off_is_said_by_what_it_is()
 }
 
 #[test]
+fn an_answer_as_long_as_the_longest_is_read_and_one_byte_longer_is_refused() {
+    // Boundary: the client's bound, and a byte past it. The printer's
+    // description, filled after its attributes with the document an answer
+    // may carry.
+    let longest = usize::try_from(LONGEST_ANSWER).expect("a length");
+    let described = |length: usize| {
+        let simulated = simulated(
+            Device::office(),
+            Faults {
+                filled_to: Some(length),
+                ..Faults::default()
+            },
+        );
+        confirmed(&simulated).describe("person")
+    };
+    let described_whole = described(longest).map_err(|error| atomos_error::said(&error));
+    assert_eq!(
+        described_whole.map(|description| description.name),
+        Ok("Office".to_owned())
+    );
+    let error = described(longest + 1).expect_err("too long");
+    assert!(
+        matches!(error, Error::Oversized),
+        "{}",
+        atomos_error::said(&error)
+    );
+    assert_eq!(
+        atomos_error::said(&error),
+        "the printer's answer is longer than 4 MiB"
+    );
+}
+
+#[test]
 fn a_printer_that_never_answers_is_given_up_within_the_bound() {
     let simulated = simulated(
         Device::office(),
