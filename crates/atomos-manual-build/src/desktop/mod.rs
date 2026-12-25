@@ -1039,6 +1039,7 @@ pub(crate) mod tests {
         opens: &[],
         carried: true,
         tested_on_machines: false,
+        plane: false,
         profile: "release",
     };
 
