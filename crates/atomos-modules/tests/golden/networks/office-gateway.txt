@@ -72,11 +72,13 @@ taken gw01.lan.office.example.com
     # program protects it, and stops whenever it does not (decision 0086).
     "interfaces-config": {
         "interfaces": [ "private" ],
-        # An interface there without its address yet -- its appearing started
-        # Kea, before NetworkManager gave it the address -- has no socket
-        # opened on it: tried again every five seconds, for as long as Kea runs.
-        "service-sockets-max-retries": 4294967295,
-        "service-sockets-retry-wait-time": 5000
+        # Its sockets opened once, as it starts, and never tried again: a Kea
+        # that tries again looks for interfaces anew and opens one made since
+        # as its own -- another network's VLAN, whose Kea then finds its port
+        # held. Where its interface has no address yet -- its appearing started
+        # Kea, before NetworkManager gave it the address -- it ends, failing,
+        # and its unit starts it again.
+        "service-sockets-require-all": true, "service-sockets-max-retries": 0
     },
     # The leases, in a file of this network's own in Kea's state directory,
     # kept across a restart.
@@ -232,8 +234,8 @@ Slice=base-network.slice
 ExecStart=/usr/sbin/kea-dhcp4 -c /etc/kea/kea-dhcp4-private.conf
 Restart=on-failure
 RestartSec=1s
-RestartSteps=6
-RestartMaxDelaySec=1min
+RestartSteps=2
+RestartMaxDelaySec=5s
 User=_kea
 Group=_kea
 Environment=KEA_LOCKFILE_DIR=none

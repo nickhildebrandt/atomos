@@ -1416,6 +1416,18 @@ pub fn kea_configuration(network: &str) -> String {
     format!("/etc/kea/kea-dhcp4-{network}.conf")
 }
 
+/// How the configuration of a network's Kea has it open its sockets, a
+/// line of [`kea_configuration`]'s file: once, as it starts, on the
+/// interfaces it names, all of them or it ends failing -- and never again
+/// while it runs. Kea 2.6.3 looks for interfaces anew at every retry of
+/// its sockets and opens one that appeared since as its own
+/// (`CfgIface::openSocketsForFamily`, fixed by ISC in 3.0.3 and 3.1.5,
+/// its change 2440): a network's Kea that retried took a VLAN made after it
+/// started, and the VLAN's own Kea found its port held (keavlan,
+/// 2026-12-24). The breaker that brings that back holds its edit to it.
+pub const KEA_SOCKETS: &str =
+    "\"service-sockets-require-all\": true, \"service-sockets-max-retries\": 0";
+
 /// How the interface list of the configuration of the Kea of `network`
 /// reads, as [`kea_configuration`]'s file writes it: the breakers that
 /// change it hold their edit to it.
