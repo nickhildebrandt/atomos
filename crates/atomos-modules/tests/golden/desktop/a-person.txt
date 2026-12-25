@@ -1193,6 +1193,31 @@ UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT
 
 [Install]
 WantedBy=graphical-session.target
+== /usr/lib/systemd/user/atomos-console-host.service  file, 0644, 0:0
+# Written by atomos: atomos-console-host.service, a unit of ada's service manager.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Shells of the Console
+ConditionUser=ada
+
+[Service]
+Type=dbus
+BusName=de.ts13.atomos.ConsoleHost
+ExecStart=/usr/lib/atomos/atomos-console-host
+NoNewPrivileges=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT
+RestrictAddressFamilies=AF_UNIX
+MemoryDenyWriteExecute=yes
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+RestrictNamespaces=yes
+UMask=0077
+KeyringMode=private
 == /usr/lib/systemd/user/atomos-desktop.target  file, 0644, 0:0
 # Written by atomos: atomos-desktop.target, a unit of ada's service manager.
 # Changes here are replaced on the next build; change the configuration instead.
