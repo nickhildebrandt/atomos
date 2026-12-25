@@ -695,9 +695,14 @@ fn held(
 
     // The last moment at which "this is what will ship" is a true statement:
     // every step has run, the vault is in, and nothing has been packed yet.
-    progress::stage(watching, at.audit, || {
-        audit::fit_to_ship(&assembled.rootfs).map_err(Error::from)
+    // The journal's rule beside it, which tells a service of a package the
+    // person alone added rather than refusing it (CONTRIBUTING section 12d).
+    let unlogged = progress::stage(watching, at.audit, || {
+        audit::fit_to_ship(&assembled.rootfs)?;
+        let asked = audit::Asked::of(config, &assembled.plan);
+        audit::every_service_logs_to_the_journal(&assembled.rootfs, &asked).map_err(Error::from)
     })?;
+    assembled.warnings.extend(unlogged);
 
     // What else is needed of the tree, taken before it is packed and let go.
     let packing = std::time::Instant::now();

@@ -387,7 +387,7 @@ pub(super) const SPECIFIERS: &str = "aAbBCdDEfgGhHiIjJlLmMnNopPqsStTuUvVwWyY%";
 /// # Errors
 ///
 /// A specifier systemd does not know, or a `%` that ends the word.
-pub(super) fn specified(word: &str, unit: &Unit) -> Result<String, Error> {
+pub(crate) fn specified(word: &str, unit: &Unit) -> Result<String, Error> {
     let mut resolved = String::new();
     let mut characters = word.chars();
     while let Some(character) = characters.next() {
