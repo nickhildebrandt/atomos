@@ -146,7 +146,7 @@ fn a_program_that_needs_a_library_no_source_provides_is_named_with_it() {
         .named(NEEDED, "libnorecipe.so.1")
         .named(NEEDED, "libssl.so.3")
         .named(NEEDED, "libgtk-4.so.1");
-    let read = atomos_image::elf::read(&program.bytes()).expect("an ELF program");
+    let read = atomos_elf::read(&program.bytes()).expect("an ELF program");
     let list = list();
     assert_eq!(
         list.unprovided(read.needed.iter().map(String::as_str)),

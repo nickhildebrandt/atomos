@@ -2251,7 +2251,7 @@ fn a_file_from_within_the_release_is_taken_however_written() {
 /// not read for these protections zeroed and the section headers dropped;
 /// readelf said the same of each skeleton as of its binary (M24.2's
 /// evidence build). Oracle: the System V gABI's definitions, read by
-/// `atomos_image::elf::hardening`. CET's two features are not asserted:
+/// `atomos_elf::hardening`. CET's two features are not asserted:
 /// Debian's `crti.o`, `crtn.o` and `libc_nonshared.a` carry no property
 /// note, and the linker gives a library only the features every object of
 /// it has -- M24.5's glibc is built with them.
@@ -2280,7 +2280,7 @@ fn each_recipe_s_outputs_are_linked_hardened() {
                 .join(file),
         )
         .expect("the fixture");
-        let hardening = atomos_image::elf::hardening(&bytes).expect("an ELF file");
+        let hardening = atomos_elf::hardening(&bytes).expect("an ELF file");
         assert!(hardening.position_independent, "{file}: PIE");
         assert!(hardening.relro, "{file}: RELRO");
         assert!(hardening.bind_now, "{file}: BIND_NOW");
@@ -2289,7 +2289,7 @@ fn each_recipe_s_outputs_are_linked_hardened() {
             "{file}: no executable stack"
         );
         // The program names its loader; a library none.
-        let loaded = atomos_image::elf::read(&bytes).expect("an ELF file");
+        let loaded = atomos_elf::read(&bytes).expect("an ELF file");
         assert_eq!(loaded.interpreter.is_some(), program, "{file}");
     }
 }
@@ -2303,14 +2303,14 @@ fn each_recipe_s_outputs_are_linked_hardened() {
 /// real outputs, both loadkeys of the plan's build on atomos-build12
 /// (2026-12-26), kept as header skeletons: one in a build root without
 /// libbz2, one on the host as it is. Oracle: the UAPI group's ELF dlopen
-/// metadata, read by `atomos_image::elf::dlopen`, as `readelf -n` printed it
+/// metadata, read by `atomos_elf::dlopen`, as `readelf -n` printed it
 /// for each binary.
 #[test]
 fn kbd_s_programs_load_no_library_by_dlopen() {
     let outputs = std::path::Path::new(HERE).join("tests/fixtures/outputs");
     let read = |file: &str| {
         let bytes = std::fs::read(outputs.join(file)).expect("the fixture");
-        atomos_image::elf::dlopen(&bytes).expect("its notes")
+        atomos_elf::dlopen(&bytes).expect("its notes")
     };
     assert_eq!(read("loadkeys"), []);
     let host = read("loadkeys-host-libbz2");

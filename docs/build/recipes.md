@@ -878,7 +878,7 @@ digests. Its **output digest** is of all of it: what a `run` input and a
 check are keyed by, and the result's SHA-256 the [release
 index](#the-release-index-and-the-date-of-a-base) names. Its **interface
 digest** is of all of it but the code of its shared libraries, of each of
-which its interface to a linker instead (`atomos_image::elf::interface`,
+which its interface to a linker instead (`atomos_elf::interface`,
 the one ELF reader): its own name, the libraries it needs and where it
 looks for them, the versions it defines and requires, every symbol it
 defines with its version, type, binding and visibility -- and of every
@@ -907,7 +907,7 @@ GCC 14 and Rust standing in for M24.5's toolchain: all three build, OpenSSL's
 is there. That build came before the owner chose Clang as
 the default compiler (2026-12-24), so its plans set no `CC`; the plans now
 name Clang, and they run again on M24.5's toolchain by the line's run
-(`atomos_engine::line`, M24.4) once its grounds are laid. Read back by `atomos_image::elf::hardening`, held to readelf:
+(`atomos_engine::line`, M24.4) once its grounds are laid. Read back by `atomos_elf::hardening`, held to readelf:
 
 | Output | PIE | RELRO | BIND_NOW | Stack not executable | CET (IBT, SHSTK) |
 | --- | --- | --- | --- | --- | --- |

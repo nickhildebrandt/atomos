@@ -46,7 +46,7 @@
 //! from the first list of the base -- and [`RecipeList::unprovided`] names
 //! each such library; the effect stage holds every program of atomos's that
 //! ships to it, each program's `DT_NEEDED` read by the one reader of ELF
-//! (`atomos_image::elf`).
+//! (`atomos_elf`).
 //!
 //! **A planned or a replaced library counts as provided, until the base is
 //! laid** (the coordinator's ruling of 2026-12-27 on M24.8): the list says

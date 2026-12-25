@@ -153,7 +153,7 @@ constraints its recipe cites:
   `libgcc_s`.
 - **Nothing of the environment.** `atomos_engine::contamination` holds
   every file the toolchain makes to the line's own, positively, by the
-  one reader of ELF (`atomos_image::elf`): its interpreter is the psABI's
+  one reader of ELF (`atomos_elf`): its interpreter is the psABI's
   `/lib64/ld-linux-x86-64.so.2` -- or, for glibc's own programs and
   `libc.so.6`, the same loader where glibc installs it,
   `/usr/lib/ld-linux-x86-64.so.2` (`Makeconfig:581`) -- each library it needs is one the line

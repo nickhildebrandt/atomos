@@ -289,8 +289,8 @@ impl fmt::Display for Described<'_> {
 #[cfg(test)]
 mod tests {
     use super::{Copied, Exported, Imported, Interface, copied_alignment, interface};
-    use crate::elf::symbols::tests::{glibc_requirements, zlib, zlib_definitions};
-    use crate::elf::{Binding, Error, Kind, Symbol, Version, Visibility};
+    use crate::symbols::tests::{glibc_requirements, zlib, zlib_definitions};
+    use crate::{Binding, Error, Kind, Symbol, Version, Visibility};
 
     /// A version as the fixture names it.
     fn version(name: &str, hidden: bool, weak: bool) -> Version {
@@ -366,7 +366,7 @@ mod tests {
     /// digest holds it whole.
     #[test]
     fn a_library_whose_section_headers_place_a_table_elsewhere_is_refused() {
-        use crate::elf::dynamic::{
+        use crate::dynamic::{
             DT_STRSZ, DT_STRTAB, DT_SYMTAB, DT_VERDEF, DT_VERNEED, DT_VERSYM, Dynamic, PT_DYNAMIC,
             program_headers,
         };
@@ -379,7 +379,7 @@ mod tests {
         let segment = (headers.iter())
             .find(|header| header.kind == PT_DYNAMIC)
             .expect("its dynamic segment");
-        let entries = crate::elf::symbols::count(&dynamic).expect("counted") * 24;
+        let entries = crate::symbols::count(&dynamic).expect("counted") * 24;
         let agreeing: Vec<Section> = vec![
             (0, 0, 0, 0, 0),
             (11, value(DT_SYMTAB), 0, entries, 2),
