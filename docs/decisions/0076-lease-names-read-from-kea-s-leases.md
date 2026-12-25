@@ -5,7 +5,9 @@ builder, as the answer to the review of roadmap M5.4; amended the same day
 by the coordinator, secure by default: names nobody can take, and every
 lease's name in its network's own subdomain; amended 2026-12-17 by the
 builder (stage 3's long run): told again at a reload of Unbound's, never on
-a clock · **Amended by:**
+a clock; amended 2026-12-25 (leasenames): a program of atomos's own in
+Rust over atomos's own client of Unbound, its retelling ordered after
+Unbound's reload by systemd · **Amended by:**
 [0128](0128-a-router-pair-shares-its-leases-through-kea.md) (2026-12-20): on
 a member of a router pair, each network's Kea loads ISC's High Availability
 hook and its lease commands, and speaks to its partner's alone ·
@@ -152,6 +154,46 @@ itself.**
   which the interface's device upholds, it starts again after the unit
   when an interface it serves is added again (measured: Kea answers nobody
   on an interface made after its start; decision 0086).
+- **Amended 2026-12-25** (leasenames, roadmap M4.73; decision 0313's
+  departure for the names ended): the reader is `atomos-lease-names`, a
+  program of atomos's own in Rust, in three parts -- its source of leases
+  (Kea's files today, by atomos-ingress's one reader of them, each lease
+  whole; the Network Manager's model's served leases once atomos serves
+  DHCP itself, M21.21), its policy (the rules above, a pure function), and
+  what tells Unbound -- in place of the shell daemon over `awk`, `sort`,
+  `comm`, `tail -F` and a FIFO. It tells Unbound over the control socket by
+  atomos's own client (`local_datas`, `local_datas_remove`), only what
+  changed; it wakes when a Kea writes its state directory (inotify, across
+  the cleanup's renames) and when the first lease it read ends, and at
+  nothing else. **The ten seconds are gone**: at a reload of Unbound's,
+  systemd sends the reader `SIGHUP` once Unbound's own reload is done
+  (`Type=notify-reload`, ordered after Unbound), and the reload is done
+  once it told every name again (`RELOADING=1`, then `READY=1`). That
+  reload is a job of its own, queued once Unbound's is done, and
+  `systemctl reload unbound` returns when Unbound's job ends: for one round
+  of the reader -- the time it takes to tell every name, no clock -- a
+  question finds the names gone, and once systemd's job queue is empty they
+  are all answered again (a claim asks it on every booted router). A reload
+  past systemd (`unbound-control reload`) is propagated to nobody: the
+  names stay gone until the reader's next start or reload, which is why
+  `unbound-control` is to leave the image (decision 0313's departure). A
+  telling Unbound does not take ends the reader, which systemd starts again
+  after a wait that grows (`Restart=on-failure`), started after Unbound is
+  ready: no loop of its own. Each refusal is the catalogue's message
+  `lease-name-refused` (decision 0256), its name, card, address and reason
+  in fields of their own. Confined to `AF_UNIX` alone (the client reaches
+  the socket by its path and lists no address) and 4 tasks. **A lease zone
+  Unbound reads (`auth-zone` with `zonefile:`, told by `auth_zone_reload`)
+  was weighed and not taken**, measured against Debian's Unbound (the
+  oracle `a_zone_unbound_reads_beneath_a_local_zone_is_never_answered`):
+  Unbound answers its local zones before an authority zone, and the network's subdomain is a static local zone, as is
+  every RFC 1918 reverse zone of Unbound's defaults (RFC 6303), so each
+  would have to be undone per network and per /24; the aliases of a project
+  machine on DHCP are names under the instance's domain, where no zone of
+  the reader's may be; a reverse zone of a network not on an octet boundary
+  is either up to 128 zones of /24 or one wider than the network; and the
+  file would be one Unbound reads that a service writes, which this
+  decision refuses above.
 
 ## Alternatives
 
@@ -189,6 +231,15 @@ itself.**
 - A name appears in the time the reader takes to see Kea's line -- within
   a second in the oracle -- and a reload leaves names unanswered for ten
   seconds at most, usually not at all. An idle reader runs nothing.
+  *(Amended 2026-12-25: after a reload of Unbound's through systemd, the
+  names are gone for one round of the reader and answered again once
+  systemd's job queue is empty -- no clock; idle, the reader is never
+  woken.)*
+- *(Added 2026-12-25)* A held name is the lease's by its address and its
+  client's card together: another client given the address holds nothing.
+  What the reader told lives in its state directory, rebuilt at every start
+  of the machine (decision 0094), so after a reboot a contested name goes to
+  the first to ask, as before.
 - The reader holds the control socket, which is more than records: it is
   trusted code of atomos's own, reading a file whose every field it
   validates, confined as above. A flaw in it is a flaw of atomos's, tested by

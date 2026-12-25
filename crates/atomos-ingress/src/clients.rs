@@ -32,7 +32,7 @@
 //! [`loader::source`]: crate::xdp::loader::source
 
 use std::collections::BTreeSet;
-use std::os::fd::{AsFd as _, OwnedFd};
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -360,6 +360,32 @@ impl Inotify {
     }
 }
 
+impl Inotify {
+    /// What Kea wrote drained, whatever it was -- the next round reads
+    /// every file again: the events are drained, not read, until none is
+    /// left -- and the directory watched from now on where it was made
+    /// meanwhile. Called once the descriptor ([`AsFd`]) is readable.
+    ///
+    /// # Errors
+    ///
+    /// Where the kernel does not watch the directory made meanwhile.
+    pub fn drained(&mut self) -> Result<(), std::io::Error> {
+        let mut drained = [0_u8; 4096];
+        while atomos_syscall::io::read(self.descriptor.as_fd(), &mut drained)
+            .is_ok_and(|read| read > 0)
+        {}
+        self.watched().map(drop)
+    }
+}
+
+/// The descriptor readable once Kea wrote something: what a program that
+/// waits for more than Kea polls beside its own (`atomos-lease-names`).
+impl AsFd for Inotify {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.descriptor.as_fd()
+    }
+}
+
 impl Watch for Inotify {
     fn wait(&mut self, longest: Option<Duration>) -> Result<(), std::io::Error> {
         use atomos_syscall::event::{PollFd, PollFlags, poll};
@@ -367,14 +393,7 @@ impl Watch for Inotify {
         let timeout = longest.map(Timespec::from);
         let mut watched = [PollFd::new(&self.descriptor, PollFlags::IN)];
         poll(&mut watched, timeout.as_ref())?;
-        // Whatever it was, the next round reads every file again: the
-        // events are drained, not read, until none is left.
-        let mut drained = [0_u8; 4096];
-        while atomos_syscall::io::read(self.descriptor.as_fd(), &mut drained)
-            .is_ok_and(|read| read > 0)
-        {}
-        // Made meanwhile: watched from now on.
-        self.watched().map(drop)
+        self.drained()
     }
 }
 

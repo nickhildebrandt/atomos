@@ -1175,7 +1175,6 @@ fn a_server_asked_for_what_the_check_step_refuses_says_so_and_writes_nothing() {
     // it would not read: a network that is no interface's name, and a subnet
     // that is no network.
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::rootfs::Owner;
 
     let mut image = common::image();
     let sandbox = common::sandboxes::Recording::default();
@@ -1217,28 +1216,6 @@ fn a_server_asked_for_what_the_check_step_refuses_says_so_and_writes_nothing() {
         !image.exists(&atomos_config::expectations::kea_subnet_file("lan")),
         "and nothing was written for it"
     );
-
-    // And the program that names the leases, refused where something else
-    // stands, says which file: a server whose leases are named by nothing is
-    // one whose names nobody answers.
-    let mut image = common::image();
-    image
-        .directory(atomos_modules::kea::PROGRAM, 0o755, Owner::ROOT)
-        .expect("something else is there");
-    let mut build = Build {
-        image: &mut image,
-        sources: &Sources::new("/nonexistent"),
-        sandbox: &sandbox,
-        written: &atomos_modulekit::written::Written::default(),
-    };
-    let Err(error) = atomos_modules::kea::hand_out(&mut build, &["lan".to_owned()], &[]) else {
-        panic!("a directory where the program goes is not that program");
-    };
-    assert!(
-        atomos_error::said(&error).contains(atomos_modules::kea::PROGRAM),
-        "{}",
-        atomos_error::said(&error)
-    );
 }
 
 #[test]
@@ -1266,33 +1243,12 @@ const NAMING: &str = "/etc/systemd/system/atomos-lease-names.service";
 #[test]
 fn the_leases_are_named_by_a_service_of_their_own_and_kea_tells_nobody() {
     // Decision 0076: Kea runs no program and reaches nothing of Unbound's;
-    // what its leases are named is read from its file by a service of its
-    // own, as a user of its own, in Kea's group to read the file and in
-    // Unbound's to reach its control socket, and nothing else.
+    // what its leases are named is read from its files by a service of its
+    // own, atomos-lease-names, as a user of its own, in Kea's group to read
+    // the files and in Unbound's to reach its control socket, and nothing
+    // else -- reloaded by systemd once Unbound's reload is done, and done
+    // once it told Unbound every name again (`Type=notify-reload`).
     let image = common::build_on(PROJECT, GATEWAY, &Nothing);
-    let program = text(&image, atomos_modules::kea::PROGRAM);
-    assert!(program.starts_with("#!/bin/sh\n"), "{program}");
-    for place in ["@LEASES@", "@NAMES@", "@TTL@"] {
-        assert!(
-            !program.contains(place),
-            "{place} left unfilled:\n{program}"
-        );
-    }
-    for line in [
-        "\nleases='/var/lib/kea/kea-leases4-private.csv'\n",
-        "\nnames=/etc/atomos/lease-names\n",
-        "\nttl=300\n",
-    ] {
-        assert!(program.contains(line), "{line:?} in:\n{program}");
-    }
-    assert_eq!(
-        image
-            .entry(atomos_modules::kea::PROGRAM)
-            .expect("there")
-            .mode
-            & 0o777,
-        0o755
-    );
     let kea = text(&image, "/etc/kea/kea-dhcp4-private.conf");
     assert!(!kea.contains("hooks-libraries"), "{kea}");
     assert!(kea.contains("\"ddns-send-updates\": false,"), "{kea}");
@@ -1300,23 +1256,21 @@ fn the_leases_are_named_by_a_service_of_their_own_and_kea_tells_nobody() {
         !image.exists("/etc/systemd/system/kea-dhcp4-server.service.d/20-atomos-names.conf"),
         "Kea is in no group of Unbound's"
     );
-
     let unit = text(&image, NAMING);
     for line in [
         "\nBindsTo=unbound.service\n",
         "\nAfter=unbound.service\n",
-        "\nExecStart=/usr/lib/atomos/lease-names\n",
-        // Reloaded with the resolver, which forgets what it was told at a
-        // reload: told again, and nothing told while nothing changed.
+        "\nType=notify-reload\n",
+        "\nExecStart=/usr/lib/atomos/atomos-lease-names private\n",
         "\nReloadPropagatedFrom=unbound.service\n",
-        "\nExecReload=/usr/lib/atomos/lease-names again\n",
-        "\nRuntimeDirectory=atomos-lease-names\n",
         "\nDynamicUser=yes\n",
         "\nSupplementaryGroups=_kea unbound\n",
         "\nStateDirectory=atomos-lease-names\n",
         "\nPrivateNetwork=yes\n",
-        "\nRestrictAddressFamilies=AF_UNIX AF_NETLINK\n",
+        "\nRestrictAddressFamilies=AF_UNIX\n",
+        "\nRestart=on-failure\n",
         "\nMemoryMax=64M\n",
+        "\nTasksMax=4\n",
         "\nWantedBy=unbound.service\n",
     ] {
         assert!(unit.contains(line), "{line:?} in:\n{unit}");
@@ -1325,6 +1279,20 @@ fn the_leases_are_named_by_a_service_of_their_own_and_kea_tells_nobody() {
         image.exists("/etc/systemd/system/unbound.service.wants/atomos-lease-names.service"),
         "started with the resolver"
     );
+    // The program, carried where a machine hands addresses out alone.
+    let registry = atomos_modules::registry()
+        .unwrap_or_else(|error| panic!("it registers: {}", atomos_error::said(&error)));
+    let carried = |config: &atomos_config::schema::Config| {
+        registry
+            .runs(config)
+            .iter()
+            .any(|runs| runs.program.name == atomos_programs::LEASE_NAMES.name)
+    };
+    assert!(carried(&common::on(PROJECT, GATEWAY)));
+    assert!(!carried(&common::on(
+        "networks:\n  - name: office\n    internet: none\n",
+        "networks:\n  - network: office\n",
+    )));
 }
 
 #[test]
@@ -1755,6 +1723,7 @@ fn kea_reads_every_file_this_build_writes_for_it() {
 /// it, and the naming service still running would see what it is to find
 /// when it starts again.
 fn serving_router_script(image: &Rootfs, at: &std::path::Path) -> String {
+    lease_names_laid(at);
     let unbound = confined(image, UNBOUND_UNIT, &at.join("unbound.bpf"));
     let kea = confined(
         image,
@@ -1770,10 +1739,9 @@ start() {{ {unbound} unbound -d >/run/unbound.log 2>&1 & unbound=$!; i=0; until 
 status >/dev/null 2>&1; do i=$((i + 1)); [ $i -lt 100 ] || {{ cat /run/unbound.log; exit 1; }}; \
 sleep 0.1; done; }}
 stop() {{ unbound-control stop >/dev/null && {{ wait $unbound || :; }}; }}
-name() {{ setsid {naming} env STATE_DIRECTORY=/var/lib/names RUNTIME_DIRECTORY=/run/names \
-/usr/lib/atomos/lease-names >>/run/names.log 2>&1 & naming=$!; }}
-renamed() {{ {naming} env STATE_DIRECTORY=/var/lib/names RUNTIME_DIRECTORY=/run/names \
-/usr/lib/atomos/lease-names again; }}
+name() {{ setsid {naming} env STATE_DIRECTORY=/var/lib/names {program} lan >>/run/names.log 2>&1 \
+& naming=$!; }}
+renamed() {{ kill -s HUP $(cat /proc/$naming/task/$naming/children); }}
 unname() {{ kill -s TERM -- -$naming; wait $naming || :; }}
 client() {{ nsenter -t $client -n \"$@\"; }}
 lease() {{ client ip address flush dev client && client ip link set client address $1 && client \
@@ -1790,7 +1758,7 @@ until_asked() {{ i=0; while [ \"$(asked $2)\" != \"$3\" ] && [ $i -lt 200 ]; do 
 sleep 0.1; done; echo \"$1=$(asked $2)\"; }}
 held() {{ if unbound-control list_local_data | grep -q \"$2\"; then echo \"$1=held\"; else echo \
 \"$1=none\"; fi; }}
-mount -t tmpfs tmpfs /run && mkdir -p /run/unbound /run/kea/lan /run/names
+mount -t tmpfs tmpfs /run && mkdir -p /run/unbound /run/kea/lan
 printf '#!/bin/sh\\n[ \"$1\" = bound ] && ip address replace \"$ip/$mask\" dev \"$interface\"\\nexit 0\\n' \
 > /run/bound && chmod 755 /run/bound
 mount -t tmpfs tmpfs /var/lib && mkdir -p /var/lib/kea /var/lib/names
@@ -1812,7 +1780,8 @@ echo 'kea: ended before it was restarted'; cat /run/kea.log; exit 1; }}; kill $o
 wait $kea || :; rm -f /run/kea/lan/*.pid; dhcp; }}
 start
 dhcp
-sleep 1 && name"
+sleep 1 && name",
+        program = atomos_programs::LEASE_NAMES.path,
     )
 }
 
@@ -1882,7 +1851,7 @@ fn a_client_s_lease_is_named_as_kea_hands_it_out() {
          unname && release 02:00:00:00:00:0a desk && released 192.168.10.100 && name\n\
          until_asked released desk.lan.office.example.com ''\n\
          until_asked unaliased desk.office.example.com ''\n\
-         echo \"refusals=$(grep -c '^<4>refused' /run/names.log)\"\n\
+         echo \"refusals=$(grep -c '^<4>\\[lease-name-refused\\] refused' /run/names.log)\"\n\
          unbound-control stop >/dev/null; unname; kill $client",
         serving_router_script(&built.image, at)
     );
@@ -1919,6 +1888,26 @@ fn a_client_s_lease_is_named_as_kea_hands_it_out() {
         ],
         "{said}"
     );
+}
+
+/// The program that names the leases, `atomos-lease-names`, laid in `at`
+/// where the image carries it: built from this checkout as the oracle
+/// starts (`atomos_testkit::workspace`).
+fn lease_names_laid(at: &std::path::Path) {
+    let built = atomos_testkit::workspace::program(
+        atomos_programs::LEASE_NAMES.package,
+        atomos_programs::LEASE_NAMES.name,
+        std::path::Path::new(env!("CARGO_TARGET_TMPDIR")),
+    );
+    let laid = at.join(atomos_programs::LEASE_NAMES.path.trim_start_matches('/'));
+    std::fs::create_dir_all(laid.parent().expect("beneath the root")).expect("a directory");
+    std::fs::copy(&built, &laid).unwrap_or_else(|error| {
+        panic!(
+            "{} is the program cargo built: {}",
+            built.display(),
+            atomos_error::said(&error)
+        )
+    });
 }
 
 /// What a script of [`serving_router_script`]'s runs last to keep its
@@ -2152,161 +2141,233 @@ fn hostile_leases(card: &str) -> String {
     leases
 }
 
-/// When the service that names the leases tells Unbound: at its start and
-/// for the line of Kea's it starts on, then for nothing while nothing
-/// changes -- longer than the ten seconds it told everything again before,
-/// eight programs started each time (the long run at ea0d39c0) -- and at a
-/// reload of Unbound's, which systemd hands on to it as its own: at once,
-/// and once more [`atomos_modules::kea::RETOLD`] seconds later, by when
-/// Unbound has read its configuration again and forgotten the first.
-#[test]
-#[ignore = "an oracle: needs the pinned awk, sort, comm, tail and bwrap, and unshare, and the mechanism stage runs it"]
-fn the_names_are_told_again_at_a_reload_of_unbound_s_and_never_while_nothing_changes() {
+/// A resolver that records every command it is told and answers as Unbound
+/// answers one it takes whole -- `added <n> datas`, `removed <n> datas` --
+/// judged as atomos's client judges Unbound's answer: for
+/// [`the_names_of_leases_written_by_anybody_are_held_to_what_a_lease_may_be_named`].
+#[derive(Debug, Default)]
+struct Recorded(Vec<atomos_unbound_control::command::Command>);
+
+impl atomos_lease_names::sink::Resolver for Recorded {
+    fn tell(
+        &mut self,
+        command: &atomos_unbound_control::command::Command,
+    ) -> Result<atomos_unbound_control::reply::Reply, atomos_unbound_control::Error> {
+        use atomos_unbound_control::command::{Command, judged};
+
+        self.0.push(command.clone());
+        let answer = match command {
+            Command::LocalDatas(records) => format!("added {} datas\n", records.len()),
+            Command::LocalDatasRemove(names) => format!("removed {} datas\n", names.len()),
+            Command::AuthZoneReload(_) => "ok\n".to_owned(),
+        };
+        let reply = atomos_unbound_control::reply::read(answer.as_bytes())
+            .unwrap_or_else(|error| panic!("{answer:?}: {}", atomos_error::said(&error)));
+        Ok(judged(command, reply))
+    }
+}
+
+/// systemd, as what the program told it: for
+/// [`the_names_of_leases_written_by_anybody_are_held_to_what_a_lease_may_be_named`].
+#[derive(Debug, Default)]
+struct Unwatched(Vec<String>);
+
+impl atomos_journal::notify::Supervisor for Unwatched {
+    fn tell(&mut self, state: &str) {
+        self.0.push(state.to_owned());
+    }
+
+    fn watchdog(&self) -> Option<std::time::Duration> {
+        None
+    }
+}
+
+/// The program's wait, as a round of the service ends: the first time,
+/// Kea's lease file `file` written again with `leases` -- as Kea writes it
+/// whole at its cleanup -- and the program woken for the leases; then the
+/// end, as systemd stops it. For
+/// [`the_names_of_leases_written_by_anybody_are_held_to_what_a_lease_may_be_named`].
+#[derive(Debug)]
+struct Rewritten {
+    file: std::path::PathBuf,
+    leases: String,
+    woken: usize,
+}
+
+impl atomos_lease_names::program::Wait for Rewritten {
+    fn wait(
+        &mut self,
+        _: &dyn atomos_lease_names::source::Source,
+        _: Option<std::time::Duration>,
+    ) -> Result<atomos_lease_names::program::Woken, std::io::Error> {
+        use atomos_lease_names::program::Woken;
+
+        self.woken += 1;
+        if self.woken > 1 {
+            return Ok(Woken::Stop);
+        }
+        std::fs::write(&self.file, &self.leases)?;
+        Ok(Woken::Leases)
+    }
+}
+
+/// The program's places laid out in `at` for
+/// [`the_names_of_leases_written_by_anybody_are_held_to_what_a_lease_may_be_named`]:
+/// Kea's state directory, empty; the neighbouring router's file of names of
+/// `lan` as its image has it; and the program's state directory, holding
+/// what it told before it was started again -- the scanner's name, held by
+/// the later of its two leases, from `card`.
+fn hostile_machine(at: &std::path::Path, card: &str) -> atomos_lease_names::program::Context {
     let built = common::built_assembled(common::neighbouring_router());
-    let temporary = scratch("atomos-retold-");
-    let at = temporary.path();
-    laid_out(&built.image, &["etc/atomos/", "usr/lib/atomos/"], at);
-    std::fs::write(at.join("leases.csv"), hostile_leases("02:00:00:00:00:01")).expect("written");
-    atomos_testkit::executable::write(
-        at.join("unbound-control"),
-        "#!/bin/sh\n[ \"$1\" = local_datas ] && echo told >> /run/told; cat > /dev/null\n",
-        0o755,
-    );
-    let naming = confined(&built.image, NAMING, &at.join("naming.bpf"));
-    let retold = atomos_modules::kea::RETOLD;
-    let script = format!(
-        "mount -t tmpfs tmpfs /run && mount --bind {at}/unbound-control /usr/sbin/unbound-control \
-         && mount -t tmpfs tmpfs /var/lib && mkdir -p /var/lib/kea /var/lib/names /run/names && \
-         cp {at}/leases.csv /var/lib/kea/kea-leases4-lan.csv && \
-         told() {{ echo \"$1=$(grep -c told /run/told)\"; }} && \
-         named() {{ {naming} env STATE_DIRECTORY=/var/lib/names RUNTIME_DIRECTORY=/run/names \
-         /usr/lib/atomos/lease-names \"$@\"; }} && \
-         {{ named 2> /dev/null & }} && sleep 2 && told started && sleep {idle} && told idle && \
-         named again && sleep 1 && told reloaded && sleep {retold} && told again && \
-         sleep {idle} && told after",
-        at = at.display(),
-        idle = retold + 2,
-    );
-    let (ran, said) = contained(&[at], &script);
-    let counts: Vec<&str> = said.lines().filter(|line| line.contains('=')).collect();
-    assert!(ran, "{said}");
-    // Two at the start: its own reading, and the line of Kea's `tail`
-    // starts on; none while nothing changes; one at the reload, one more
-    // after it, and none after that.
-    assert_eq!(
-        counts,
-        ["started=2", "idle=2", "reloaded=3", "again=4", "after=4"],
-        "{said}"
-    );
+    let context = atomos_lease_names::program::Context {
+        names: at.join("names"),
+        kea: at.join("kea"),
+        state: at.join("state"),
+        socket: at.join("control"),
+    };
+    for made in [&context.names, &context.kea, &context.state] {
+        std::fs::create_dir(made)
+            .unwrap_or_else(|error| panic!("{}: {}", made.display(), atomos_error::said(&error)));
+    }
+    std::fs::write(
+        atomos_lease_names::names::file(&context.names, "lan"),
+        text(
+            &built.image,
+            &atomos_config::expectations::lease_names_file("lan"),
+        ),
+    )
+    .unwrap_or_else(|error| panic!("the network's names: {}", atomos_error::said(&error)));
+    let held = atomos_lease_names::policy::Named {
+        holders: std::collections::BTreeMap::from([(
+            "scanner.lan.office.example.com".parse().expect("a name"),
+            atomos_lease_names::policy::Holder {
+                address: std::net::Ipv4Addr::new(192, 168, 10, 105),
+                hardware: atomos_ingress::xdp::leases::hardware(card),
+            },
+        )]),
+        ..atomos_lease_names::policy::Named::default()
+    };
+    std::fs::write(
+        context.state.join(atomos_lease_names::told::FILE),
+        atomos_lease_names::told::written(&held),
+    )
+    .unwrap_or_else(|error| panic!("what it told: {}", atomos_error::said(&error)));
+    context
 }
 
 /// What the service that names the leases tells Unbound of a file of
-/// leases written by anybody -- Kea, or what took Kea over -- read by the
-/// program as the image has it with Unbound's control program stood in for
-/// by one that writes down what it is told: everything but a lease Kea
-/// still holds, under its network's domain, at an address of its network,
-/// and named by one label, refused; a name never given, a name published, a
-/// machine of the project's name from another card, and a name another
-/// lease holds, refused and said once, with the card; the first given, or
-/// the one that held it before, keeping a name; and what is told, said in
-/// nothing but the grammar of a record.
+/// leases written by anybody -- Kea, or what took Kea over -- read twice by
+/// the program's rounds, on Kea's own lease file followed as Kea's state
+/// directory is watched, and on the network's file of names as the image
+/// has it: everything but a lease Kea still holds, under its network's
+/// domain, at an address of its network, and named by one label, refused;
+/// a name never given, a name published, a machine of the project's name
+/// from another card, and a name another lease holds, refused and said
+/// once, with the card; the first given, or the one that held it before,
+/// keeping a name; and what is told, said in nothing but the grammar of a
+/// record.
 #[test]
-#[ignore = "an oracle: needs the pinned awk, sort, comm, tail and bwrap, and unshare, and the mechanism stage runs it"]
 fn the_names_of_leases_written_by_anybody_are_held_to_what_a_lease_may_be_named() {
-    let built = common::built_assembled(common::neighbouring_router());
-    let temporary = scratch("atomos-hostile-");
-    let at = temporary.path();
-    laid_out(&built.image, &["etc/atomos/", "usr/lib/atomos/"], at);
+    // Requirement: decision 0076 -- a name is told the resolver only as the
+    // policy gives it, each refusal said to the journal once for as long as
+    // it stands, and nothing told again that the resolver holds. Technique:
+    // the program's rounds (`program::run`) on a hostile lease file, with
+    // the real source of Kea's files, the image's file of names and its
+    // own state directory, the resolver, systemd and the wait stood in for:
+    // two readings of the file, the second after Kea wrote it again.
+    // Oracle: the records of each name the file may give, written out by
+    // hand, and each refusal's text, the catalogue's message once.
     let card = "02:00:00:00:00:01";
-    std::fs::write(at.join("leases.csv"), hostile_leases(card)).expect("written");
-    // Unbound's control program, standing in: what it is told, written down.
-    atomos_testkit::executable::write(
-        at.join("unbound-control"),
-        "#!/bin/sh\necho \"$1\" >> /run/told; cat >> /run/told; echo end >> /run/told\n",
-        0o755,
+    let temporary = scratch("atomos-hostile-");
+    let context = hostile_machine(temporary.path(), card);
+    let networks = ["lan".to_owned()];
+    let file = atomos_ingress::xdp::leases::of(&context.kea, "lan");
+    let leases = hostile_leases(card);
+    std::fs::write(&file, &leases)
+        .unwrap_or_else(|error| panic!("Kea's leases: {}", atomos_error::said(&error)));
+    let mut source = atomos_lease_names::source::kea::Kea::on(&context.kea, &networks)
+        .unwrap_or_else(|error| panic!("Kea's directory: {}", atomos_error::said(&error)));
+    let mut resolver = Recorded::default();
+    let mut supervisor = Unwatched::default();
+    let mut wait = Rewritten {
+        file,
+        leases,
+        woken: 0,
+    };
+    let mut journal = Vec::new();
+    let ended = atomos_lease_names::program::run(
+        &context,
+        &networks,
+        (&mut source, &mut resolver, &mut supervisor, &mut wait),
+        &mut journal,
+        None,
     );
-    let naming = confined(&built.image, NAMING, &at.join("naming.bpf"));
-    let script = format!(
-        "mount -t tmpfs tmpfs /run && mount --bind {at}/unbound-control /usr/sbin/unbound-control && mount -t tmpfs tmpfs /var/lib && \
-         mkdir -p /var/lib/kea /var/lib/names /run/names && cp {at}/leases.csv /var/lib/kea/kea-leases4-lan.csv \
-         && echo 'scanner.lan.office.example.com. 300 IN A 192.168.10.105' > \
-         /var/lib/names/answered && ({naming} env STATE_DIRECTORY=/var/lib/names \
-         RUNTIME_DIRECTORY=/run/names timeout 3 /usr/lib/atomos/lease-names 2> /run/refused || true) && cat /run/told && echo said && cat \
-         /run/refused",
-        at = at.display()
-    );
-    let (ran, said) = contained(&[at], &script);
-    assert!(ran, "{said}");
-    let told: Vec<&str> = said
-        .split("local_datas\n")
-        .nth(1)
-        .and_then(|rest| rest.split("\nend").next())
-        .expect("told the names once at least")
-        .lines()
+    let said = String::from_utf8_lossy(&journal);
+    assert_eq!(ended, 0, "{said}");
+    assert_eq!(wait.woken, 2, "woken for the leases, then stopped: {said}");
+    assert_eq!(supervisor.0, ["READY=1", "READY=1"], "{said}");
+    // Told once, whole, at the first reading -- the scanner's name too,
+    // though the resolver held it, as one started anew holds nothing; the
+    // second reading changed nothing, and told nothing. Each name's records
+    // in DNSSEC's canonical order of names.
+    let told: Vec<Vec<String>> = resolver
+        .0
+        .iter()
+        .map(|command| match command {
+            atomos_unbound_control::command::Command::LocalDatas(records) => records
+                .iter()
+                .map(atomos_unbound_control::command::record_line)
+                .collect(),
+            other => panic!("only names added: {other:?}"),
+        })
         .collect();
     assert_eq!(
         told,
-        [
+        [[
             "100.10.168.192.in-addr.arpa. 300 IN PTR desk.lan.office.example.com.",
             "101.10.168.192.in-addr.arpa. 300 IN PTR laptop.lan.office.example.com.",
             "102.10.168.192.in-addr.arpa. 300 IN PTR printer.lan.office.example.com.",
             "105.10.168.192.in-addr.arpa. 300 IN PTR scanner.lan.office.example.com.",
-            "desk.lan.office.example.com. 300 IN A 192.168.10.100",
             "desk.office.example.com. 300 IN A 192.168.10.100",
+            "desk.lan.office.example.com. 300 IN A 192.168.10.100",
             "laptop.lan.office.example.com. 300 IN A 192.168.10.101",
             "printer.lan.office.example.com. 300 IN A 192.168.10.102",
             "scanner.lan.office.example.com. 300 IN A 192.168.10.105",
-        ],
+        ]],
         "{said}"
     );
-    // Each refusal said once at the journal's warning, though the leases
-    // were read twice: what was validated, the card as `-` where it is none.
+    // Each refusal said once at the journal's warning, as the catalogue's
+    // message, though the leases were read twice: what was validated, the
+    // card as `-` where it is none.
+    let refused: Vec<&str> = said
+        .lines()
+        .filter(|line| line.contains("[lease-name-refused]"))
+        .collect();
     let machine = "the name of a machine of the project, bound to another hardware address or \
                    to none";
-    let refused: Vec<&str> = said
-        .split("\nsaid\n")
-        .nth(1)
-        .expect("the refusals")
-        .lines()
-        .collect();
-    assert_eq!(
-        refused,
-        [
-            format!("<4>refused desk.lan.office.example.com to - at 192.168.10.126: {machine}"),
-            format!(
-                "<4>refused desk.lan.office.example.com to {card} at 192.168.10.109: {machine}"
-            ),
-            format!(
-                "<4>refused files.lan.office.example.com to {card} at 192.168.10.111: a name the \
-                 network publishes already"
-            ),
-            format!(
-                "<4>refused gw.lan.office.example.com to {card} at 192.168.10.110: a name the \
-                 network publishes already"
-            ),
-            format!(
-                "<4>refused isatap.lan.office.example.com to {card} at 192.168.10.107: a name no \
-                 client is given"
-            ),
-            format!(
-                "<4>refused localhost.lan.office.example.com to {card} at 192.168.10.108: a name \
-                 no client is given"
-            ),
-            format!(
-                "<4>refused printer.lan.office.example.com to {card} at 192.168.10.103: held by \
-                 another lease while it lasts"
-            ),
-            format!(
-                "<4>refused scanner.lan.office.example.com to {card} at 192.168.10.104: held by \
-                 another lease while it lasts"
-            ),
-            format!(
-                "<4>refused wpad.lan.office.example.com to {card} at 192.168.10.106: a name no \
-                 client is given"
-            ),
-        ],
-        "{said}"
-    );
+    let published = "a name the network publishes already";
+    let never = "a name no client is given";
+    let held = "held by another lease while it lasts";
+    let expected: Vec<String> = [
+        ("desk", "-", 126, machine),
+        ("desk", card, 109, machine),
+        ("files", card, 111, published),
+        ("gw", card, 110, published),
+        ("isatap", card, 107, never),
+        ("localhost", card, 108, never),
+        ("printer", card, 103, held),
+        ("scanner", card, 104, held),
+        ("wpad", card, 106, never),
+    ]
+    .iter()
+    .map(|(label, card, host, why)| {
+        format!(
+            "<4>[lease-name-refused] refused {label}.lan.office.example.com to {card} at \
+             192.168.10.{host}: {why}"
+        )
+    })
+    .collect();
+    assert_eq!(refused, expected, "{said}");
 }
 
 /// The resolvers asked over TLS (`dns.tls_name`, M5.4), by Unbound itself on what

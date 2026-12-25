@@ -1,0 +1,463 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `atomos-lease-names <network>...`: the service that names the leases of
+//! the networks it is given (decision 0076), for ever, as its unit runs it.
+//!
+//! Each round takes in what the [`Source`] changed, reads each network's
+//! file of names, names the leases ([`policy::named`]), says each refusal
+//! not said before, tells the resolver what changed ([`sink::tell`]) and
+//! keeps what it told ([`told`]); then it waits until the source has more,
+//! the first lease served ends, or systemd says a word:
+//!
+//! - `SIGHUP`, its reload (`Type=notify-reload`): the resolver read its
+//!   configuration again and forgot what it was told. It says
+//!   `RELOADING=1`, tells the resolver everything, and says `READY=1` --
+//!   systemd runs the reload once the resolver's own is done, and waits for
+//!   the names told before it counts the reload done;
+//! - `SIGTERM`: it ends, 0.
+//!
+//! It is ready (`READY=1`) once the resolver was told every name the first
+//! time. A resolver that does not take what it is told, and a source that
+//! can no longer be followed, end it with 1 -- systemd starts it again
+//! after a wait that grows: its unit is ordered after the resolver's, so a
+//! resolver not answering is not waited out here.
+
+use std::collections::BTreeMap;
+use std::io::Write as _;
+use std::os::fd::{AsFd as _, OwnedFd};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use atomos_error::said;
+use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::message::LEASE_NAME_REFUSED;
+use atomos_journal::notify::Supervisor;
+use atomos_journal::{Journal, Priority};
+use atomos_syscall_process::replacement::{self, Attributes, Existing};
+
+use crate::names::{self, Names};
+use crate::policy::{self, Named, Refusal};
+use crate::sink::{self, Resolver, Unbound};
+use crate::source::kea::Kea;
+use crate::source::{Served, Source};
+use crate::told;
+
+/// The field a refusal's name is in.
+const NAME: FieldName = FieldName::new("ATOMOS_LEASE_NAME");
+
+/// The field the hardware address that asked is in.
+const HARDWARE: FieldName = FieldName::new("ATOMOS_HARDWARE");
+
+/// The field the address leased is in.
+const ADDRESS: FieldName = FieldName::new("ATOMOS_ADDRESS");
+
+/// The field why is in.
+const REASON: FieldName = FieldName::new("ATOMOS_REASON");
+
+/// Where the program finds what it reads and keeps what it told.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Context {
+    /// The networks' files of names ([`names::DIRECTORY`]).
+    pub names: PathBuf,
+    /// Kea's state directory, where each network's Kea keeps its leases.
+    pub kea: PathBuf,
+    /// Its own state directory, which systemd makes and names
+    /// (`STATE_DIRECTORY`).
+    pub state: PathBuf,
+    /// The resolver's control socket.
+    pub socket: PathBuf,
+}
+
+impl Context {
+    /// As the machine lays it out, its state directory where its unit names
+    /// it: none where it names none.
+    #[must_use]
+    pub fn of_the_machine() -> Option<Self> {
+        Some(Self {
+            names: PathBuf::from(names::DIRECTORY),
+            kea: PathBuf::from(atomos_ingress::xdp::leases::STATE),
+            state: PathBuf::from(std::env::var_os("STATE_DIRECTORY")?),
+            socket: PathBuf::from(atomos_unbound_control::SOCKET),
+        })
+    }
+}
+
+/// What woke a round.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Woken {
+    /// The source may have changes, or a lease served ended by its time.
+    Leases,
+    /// `SIGHUP`: the resolver forgot what it was told.
+    Reload,
+    /// `SIGTERM`: the end.
+    Stop,
+}
+
+/// What a round waits on: the source's descriptor and systemd's signals,
+/// or a test's script.
+pub trait Wait {
+    /// Back once `source` may have changes, `longest` has passed where
+    /// there is one, or a signal came -- what woke it.
+    ///
+    /// # Errors
+    ///
+    /// Where the waiting itself failed.
+    fn wait(
+        &mut self,
+        source: &dyn Source,
+        longest: Option<Duration>,
+    ) -> Result<Woken, std::io::Error>;
+}
+
+/// systemd's two words, `SIGHUP` and `SIGTERM`, read from a signalfd:
+/// blocked in the calling thread and so in every thread it starts after --
+/// the program makes this before it starts any -- and readable from the
+/// moment they come.
+#[derive(Debug)]
+pub struct Signals {
+    descriptor: OwnedFd,
+}
+
+impl Signals {
+    /// The two signals blocked, and a signalfd they are read from.
+    ///
+    /// # Errors
+    ///
+    /// What the C library or the kernel answered.
+    pub fn blocked() -> Result<Self, std::io::Error> {
+        use atomos_syscall::signal::{
+            Masking, SignalSet, SignalfdFlags, pthread_sigmask, signalfd,
+        };
+        use atomos_syscall_process::process::Signal;
+        let set = SignalSet::empty().with(Signal::HUP)?.with(Signal::TERM)?;
+        pthread_sigmask(Masking::Block, set)?;
+        Ok(Self {
+            descriptor: signalfd(set, SignalfdFlags::NONBLOCK | SignalfdFlags::CLOEXEC)?,
+        })
+    }
+}
+
+impl Wait for Signals {
+    fn wait(
+        &mut self,
+        source: &dyn Source,
+        longest: Option<Duration>,
+    ) -> Result<Woken, std::io::Error> {
+        use atomos_syscall::event::{PollFd, PollFlags, poll};
+        use atomos_syscall::signal::signalfd_read;
+        use atomos_syscall::time::Timespec;
+        use atomos_syscall_process::process::Signal;
+        let timeout = longest.map(Timespec::from);
+        let descriptor = source.descriptor();
+        let mut watched = [
+            PollFd::new(&self.descriptor, PollFlags::IN),
+            PollFd::new(&descriptor, PollFlags::IN),
+        ];
+        poll(&mut watched, timeout.as_ref())?;
+        if watched[0].revents().contains(PollFlags::IN) {
+            // A stop before a reload, where both are pending.
+            let mut woken = Woken::Leases;
+            while let Ok(signal) = signalfd_read(self.descriptor.as_fd()) {
+                woken = match (woken, signal) {
+                    (_, Signal::TERM) | (Woken::Stop, _) => Woken::Stop,
+                    _ => Woken::Reload,
+                };
+            }
+            return Ok(woken);
+        }
+        Ok(Woken::Leases)
+    }
+}
+
+/// What the program works with: where the leases come from, what tells
+/// it, systemd, and what a round waits on.
+pub type Parts<'a> = (
+    &'a mut dyn Source,
+    &'a mut dyn Resolver,
+    &'a mut dyn Supervisor,
+    &'a mut dyn Wait,
+);
+
+/// The leases of `networks` named, round after round, until `SIGTERM` (0),
+/// or until the source or the resolver fails (1) -- or for `rounds`, a
+/// test's.
+pub fn run(
+    context: &Context,
+    networks: &[String],
+    (source, resolver, supervisor, wait): Parts<'_>,
+    journal: &mut dyn Journal,
+    rounds: Option<u64>,
+) -> u8 {
+    let kept = context.state.join(told::FILE);
+    let mut told = match std::fs::read_to_string(&kept) {
+        Ok(text) => told::read(&text).unwrap_or_else(|error| {
+            say(
+                journal,
+                Priority::Warning,
+                &format!(
+                    "what it told before, {}, is taken for nothing: {}",
+                    kept.display(),
+                    said(&error)
+                ),
+            );
+            Named::default()
+        }),
+        Err(_) => Named::default(),
+    };
+    // What the resolver may hold of the program's: what it was told, or
+    // nothing, where it started anew. Told whole at the first round.
+    let mut answered = sink::records(&told);
+    let mut whole = true;
+    let mut ready = false;
+    let mut served = Served::default();
+    let mut unread: BTreeMap<String, String> = BTreeMap::new();
+    let mut round = 0_u64;
+    loop {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_secs());
+        match source.changes(now) {
+            Ok(changes) => served.apply(changes),
+            Err(error) => {
+                say(
+                    journal,
+                    Priority::Error,
+                    &format!("the leases can no longer be followed: {}", said(&error)),
+                );
+                return 1;
+            }
+        }
+        let networks = read(context, networks, &mut unread, journal);
+        let named = policy::named(&networks, served.leases.values(), &told.holders);
+        for refusal in named.refusals.difference(&told.refusals) {
+            refused(journal, refusal);
+        }
+        let wanted = sink::records(&named);
+        if let Err(error) = sink::tell(resolver, &answered, &wanted, whole) {
+            say(journal, Priority::Error, &said(&error));
+            return 1;
+        }
+        answered = wanted;
+        whole = false;
+        if named != told {
+            if let Err(error) = kept_as(&kept, &told::written(&named)) {
+                say(
+                    journal,
+                    Priority::Warning,
+                    &format!(
+                        "what it told is not kept in {}, and is forgotten at its next start: {}",
+                        kept.display(),
+                        said(&error)
+                    ),
+                );
+            }
+            told = named;
+        }
+        if !ready {
+            say(
+                journal,
+                Priority::Info,
+                &format!(
+                    "the resolver answers the {} names of the leases",
+                    told.holders.len()
+                ),
+            );
+            ready = true;
+        }
+        supervisor.tell("READY=1");
+        round += 1;
+        if rounds.is_some_and(|rounds| round >= rounds) {
+            return 0;
+        }
+        let longest = source
+            .due()
+            .map(|due| Duration::from_secs(due.saturating_sub(now)));
+        match wait.wait(&*source, longest) {
+            Ok(Woken::Leases) => {}
+            Ok(Woken::Reload) => {
+                supervisor.tell(&reloading());
+                whole = true;
+            }
+            Ok(Woken::Stop) => return 0,
+            Err(error) => {
+                say(
+                    journal,
+                    Priority::Error,
+                    &format!("the leases cannot be waited for: {}", said(&error)),
+                );
+                return 1;
+            }
+        }
+    }
+}
+
+/// What systemd is told as a reload begins: `RELOADING=1`, and the
+/// monotonic clock's time, by which it tells this reload from an earlier
+/// one's (`sd_notify(3)`, `Type=notify-reload`).
+fn reloading() -> String {
+    let now = atomos_syscall::time::clock_gettime(atomos_syscall::time::ClockId::Monotonic).map_or(
+        0,
+        |now| {
+            u64::try_from(now.tv_sec).unwrap_or(0) * 1_000_000
+                + u64::try_from(now.tv_nsec).unwrap_or(0) / 1_000
+        },
+    );
+    format!("RELOADING=1\nMONOTONIC_USEC={now}")
+}
+
+/// Each network of `networks`' file of names in `context`, read; one that
+/// does not read is said once for as long as it does not, with why, in
+/// `unread`, and names no lease.
+fn read(
+    context: &Context,
+    networks: &[String],
+    unread: &mut BTreeMap<String, String>,
+    journal: &mut dyn Journal,
+) -> Vec<Names> {
+    let mut out = Vec::new();
+    for network in networks {
+        let file = names::file(&context.names, network);
+        let read = std::fs::read_to_string(&file)
+            .map_err(|error| said(&error))
+            .and_then(|text| names::read(&text).map_err(|error| said(&error)));
+        match read {
+            Ok(names) => {
+                unread.remove(network);
+                out.push(names);
+            }
+            Err(why) => {
+                if unread.get(network) != Some(&why) {
+                    say(
+                        journal,
+                        Priority::Error,
+                        &format!(
+                            "the leases on {network} are named nothing: {} does not read: {why}",
+                            file.display()
+                        ),
+                    );
+                    unread.insert(network.clone(), why);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// `refusal` said, at warning, as the catalogue's message.
+fn refused(journal: &mut dyn Journal, refusal: &Refusal) {
+    let name = refusal.name.to_string();
+    let hardware = refusal
+        .hardware
+        .as_ref()
+        .map_or_else(|| "-".to_owned(), atomos_ingress::xdp::leases::written);
+    let address = refusal.address.to_string();
+    let text = refusal.to_string();
+    let fields = [
+        (NAME, name.as_str()),
+        (HARDWARE, hardware.as_str()),
+        (ADDRESS, address.as_str()),
+        (REASON, refusal.reason.word()),
+    ];
+    journal.record(
+        &Entry::new(Priority::Warning, &text)
+            .of(&LEASE_NAME_REFUSED)
+            .with(&fields),
+    );
+}
+
+/// `text` said at `priority`.
+#[track_caller]
+fn say(journal: &mut dyn Journal, priority: Priority, text: &str) {
+    journal.record(&Entry::new(priority, text));
+}
+
+/// `text` kept as `place`, the service's own: replaced the one way (§5d
+/// rule 52), written beside it, synced and named over it, so that a reader
+/// finds the whole of the old or of the new.
+fn kept_as(place: &Path, text: &str) -> Result<(), std::io::Error> {
+    replacement::replace(
+        place,
+        Attributes::mode(0o600),
+        Existing::Replaced,
+        |mut file| file.write_all(text.as_bytes()),
+    )
+}
+
+/// `atomos-lease-names <network>...` in `context`: [`run`] on the networks
+/// `words` names, its leases from each network's Kea's files ([`Kea`]),
+/// told to Unbound at its control socket, woken by systemd's signals and
+/// telling it how it is -- for ever, or for a test's `rounds`. 2 where it
+/// was asked wrongly, 1 where it cannot watch or wait.
+pub fn serve(
+    words: &[String],
+    context: &Context,
+    journal: &mut dyn Journal,
+    rounds: Option<u64>,
+) -> u8 {
+    let mut networks: Vec<String> = Vec::new();
+    for word in words {
+        if !network(word) || networks.contains(word) {
+            say(
+                journal,
+                Priority::Error,
+                &format!(
+                    "{word:?} is no network to name the leases of, or one named twice: {USAGE}"
+                ),
+            );
+            return 2;
+        }
+        networks.push(word.clone());
+    }
+    if networks.is_empty() {
+        say(journal, Priority::Error, USAGE);
+        return 2;
+    }
+    let waited = Signals::blocked()
+        .and_then(|signals| Kea::on(&context.kea, &networks).map(|source| (signals, source)));
+    let (mut signals, mut source) = match waited {
+        Ok(both) => both,
+        Err(error) => {
+            say(
+                journal,
+                Priority::Error,
+                &format!(
+                    "Kea's leases in {} and systemd's signals cannot be waited for: {}",
+                    context.kea.display(),
+                    said(&error)
+                ),
+            );
+            return 1;
+        }
+    };
+    run(
+        context,
+        &networks,
+        (
+            &mut source,
+            &mut Unbound {
+                socket: context.socket.clone(),
+            },
+            &mut atomos_journal::notify::Systemd::of_the_process(),
+            &mut signals,
+        ),
+        journal,
+        rounds,
+    )
+}
+
+/// How the program is started.
+pub const USAGE: &str = "usage: atomos-lease-names <network>...";
+
+/// Whether `network` is a network's name the program takes: what the
+/// check step lets a network be called, an interface's name.
+#[must_use]
+pub fn network(network: &str) -> bool {
+    !network.is_empty()
+        && network.len() <= 15
+        && network
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+}
+
+#[cfg(test)]
+mod tests;

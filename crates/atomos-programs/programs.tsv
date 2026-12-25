@@ -25,6 +25,7 @@ atomos-hotplug	atomos-hotplug	usr/lib/atomos	release	none
 atomos-ingress	atomos-ingress	usr/lib/atomos	release	beside
 atomos-init	atomos-init	usr/lib/atomos	release	beside
 atomos-keyring	atomos-keyring	usr/lib/atomos	release	beside
+atomos-lease-names	atomos-lease-names	usr/lib/atomos	release	beside
 atomos-location	atomos-location	usr/lib/atomos	release	none
 atomos-login	atomos-login	usr/lib/atomos	release	none
 atomos-network-manager	atomos-network-manager	usr/lib/atomos	release	none

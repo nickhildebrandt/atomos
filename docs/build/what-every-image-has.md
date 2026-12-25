@@ -147,6 +147,10 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
   that load the program the `ingress` module compiled, attach it in front
   of the network stack, tell it the clients that hold a lease, and judge
   at every boot whether each network is protected and served (decision 0086).
+- **`atomos-lease-names`**, as `/usr/lib/atomos/atomos-lease-names`, where
+  the machine hands addresses out: the service that reads Kea's leases,
+  holds each to what a lease on its network may be named, and tells the
+  resolver the names over its control socket (decision 0076).
 
 ## What a block brings beyond its fields
 

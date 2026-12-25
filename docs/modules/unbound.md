@@ -267,7 +267,12 @@ writes `/etc/systemd/system/unbound.service` from the module's one description
   read again 30 times of 30. That order is a race Unbound has won, not one
   it promises -- the program can end before systemd reads the notification
   -- so what is told Unbound after its configuration is told it again after
-  every reload: the names of the leases are. A configuration that does not
+  every reload: the names of the leases are, by `atomos-lease-names`'s own
+  reload, a job systemd queues once Unbound's is done and counts done once
+  every name was told again ([kea](kea.md#the-names-of-the-leases)) --
+  after `systemctl reload unbound` returns, the names are gone for that
+  one round, and answered again once systemd's job queue is empty; a
+  reload past systemd (`unbound-control reload`) is propagated to nobody. A configuration that does not
   parse refuses the reload, and Unbound answers on with the one it
   has. `Type=notify-reload` is not used: Unbound 1.26.3 says `RELOADING=1`
   without the `MONOTONIC_USEC=` systemd matches it to its signal by, and
@@ -338,9 +343,9 @@ use at run time, beside Q-402's rule that such things leave an image.
 
 **AppArmor.** Debian ships a profile for Unbound, which images do not load
 yet ([M4.9](../planning/roadmap.md)); when they do, it has to let
-`unbound-control`, run by the service that names the leases, and the loader
-of the DNS threat feeds, which speaks the control protocol itself
-(decision 0313), reach the socket, and Unbound read the feeds' zones,
+the service that names the leases and the loader of the DNS threat feeds,
+each speaking the control protocol by atomos's own client (decision 0313),
+reach the socket, and Unbound read the feeds' zones,
 `/var/lib/atomos-feeds/*.rpz`.
 
 ## Cut to atomos
@@ -475,7 +480,7 @@ Breakers that tell the resolver something write
 Unbound; the mend removes it and reloads again. A reload returns once Unbound
 has read its configuration again ([below](#hardening)). A reload forgets the leases'
 names Unbound was told, and the service that reads Kea's leases tells them
-again within ten seconds.
+again in its own reload, which systemd runs once Unbound's is done.
 
 A name of the project's other machines (`networks:answers/<network>/<name>`)
 is broken where its record is answered from: the network's view, which a

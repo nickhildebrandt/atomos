@@ -176,8 +176,8 @@ pub struct Service {
     /// How long it may go without telling systemd it is alive
     /// (`WatchdogSec=`), as systemd reads a span: past it, systemd takes it
     /// for hung, kills it and starts it again as [`Service::restart`] says.
-    /// For a [`Kind::Notify`] service alone, which says it is alive over the
-    /// same socket it says it is ready on.
+    /// For a [`Kind::Notify`] or [`Kind::NotifyReload`] service alone, which
+    /// says it is alive over the same socket it says it is ready on.
     pub watchdog: Option<String>,
     /// How many descriptors systemd keeps for it across a restart, in its
     /// file descriptor store (`FileDescriptorStoreMax=`): what the program
@@ -653,6 +653,12 @@ pub enum Kind {
     /// render node, open until the session's compositor has the card --
     /// let go as soon as that one has ended for good, however it ended.
     Holding,
+    /// As `Notify`, and reloaded by systemd's `SIGHUP` (`Type=notify-reload`):
+    /// it says `RELOADING=1` with the monotonic clock's time as it begins
+    /// and `READY=1` once done, and the reload is done only then -- no
+    /// program run for it, and nothing ordered after the reload that runs
+    /// before it is over. For a service whose reload is its own work.
+    NotifyReload,
     /// It is up once the program systemd started has handed itself to a
     /// child and exited (`Type=forking`): a daemon's own way of saying it is
     /// ready, for one with no other -- `ssh-agent`, which binds its socket
@@ -1683,6 +1689,7 @@ impl Kind {
             Self::Exec => "exec",
             Self::Oneshot | Self::Standing | Self::Held => "oneshot",
             Self::Notify | Self::Holding => "notify",
+            Self::NotifyReload => "notify-reload",
             Self::Forking => "forking",
         }
     }
@@ -2147,7 +2154,9 @@ fn limited(out: &mut String, limits: &Limits, kind: Kind) {
         // long as the other's need, and only its start is bounded.
         let directive = match kind {
             Kind::Oneshot | Kind::Standing | Kind::Held | Kind::Holding => "TimeoutStartSec",
-            Kind::Simple | Kind::Exec | Kind::Notify | Kind::Forking => "RuntimeMaxSec",
+            Kind::Simple | Kind::Exec | Kind::Notify | Kind::NotifyReload | Kind::Forking => {
+                "RuntimeMaxSec"
+            }
         };
         let _ = writeln!(out, "{directive}={time}");
     }

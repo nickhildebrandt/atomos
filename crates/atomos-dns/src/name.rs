@@ -21,6 +21,7 @@
 use std::cmp::Ordering;
 use std::fmt;
 use std::hash::{Hash, Hasher};
+use std::net::Ipv4Addr;
 use std::str::FromStr;
 
 use crate::{Error, Fault};
@@ -85,6 +86,25 @@ impl Name {
     /// As [`Name::from_labels`].
     pub fn below(label: &[u8], parent: &Self) -> Result<Self, Error> {
         Self::from_labels(std::iter::once(label).chain(parent.labels()))
+    }
+
+    /// The name `address` is asked by in the reverse tree (RFC 1035 section
+    /// 3.5): its four bytes in decimal, the last first, under
+    /// `in-addr.arpa` -- within every bound of a name by construction.
+    #[must_use]
+    pub fn reverse(address: Ipv4Addr) -> Self {
+        let mut wire = Vec::with_capacity(30);
+        for octet in address.octets().into_iter().rev() {
+            let digits = octet.to_string();
+            wire.push(match octet {
+                0..=9 => 1,
+                10..=99 => 2,
+                100..=u8::MAX => 3,
+            });
+            wire.extend_from_slice(digits.as_bytes());
+        }
+        wire.extend_from_slice(b"\x07in-addr\x04arpa\x00");
+        Self { wire }
     }
 
     /// Its labels, the leftmost first.
@@ -429,7 +449,22 @@ pub fn read(input: &[u8], at: usize, origin: usize) -> Result<(Name, usize), Err
 
 #[cfg(test)]
 mod tests {
+    use std::net::Ipv4Addr;
+
     use super::{Labels, Name};
+
+    #[test]
+    fn an_address_is_named_in_the_reverse_tree_its_last_byte_first() {
+        for (address, name) in [
+            (Ipv4Addr::new(192, 168, 10, 7), "7.10.168.192.in-addr.arpa"),
+            (Ipv4Addr::UNSPECIFIED, "0.0.0.0.in-addr.arpa"),
+            (Ipv4Addr::new(255, 99, 100, 9), "9.100.99.255.in-addr.arpa"),
+        ] {
+            let reversed = Name::reverse(address);
+            assert_eq!(reversed.to_string(), name);
+            assert_eq!(Some(reversed), name.parse::<Name>().ok());
+        }
+    }
 
     #[test]
     fn a_name_s_labels_end_where_its_wire_does() {

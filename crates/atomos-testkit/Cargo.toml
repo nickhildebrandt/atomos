@@ -29,6 +29,11 @@ atomos-archive = { workspace = true }
 # run (roadmap M22.39), its loop on a thread of the test's process -- the
 # broker a test meets is the broker atomos ships (the owner, 2026-12-22).
 atomos-bus = { workspace = true }
+# What of a caller's environment a build never inherits, the release's one
+# list, held to by a program of the workspace a test builds (the workspace
+# module): a leaf, which the CI's driver reads it from too, since the driver
+# may not link the harness (§5d rule 3).
+atomos-cargo = { workspace = true }
 # The TLS of the HTTPS publisher a scan's tests fetch their feeds from: a
 # server as the policy's server profile says one speaks, under a certificate
 # of its own -- chosen there and nowhere else (decision 0074).
