@@ -20,6 +20,11 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 
+use atomos_journal::message::Message;
+use atomos_journal::message::realtime::{
+    REALTIME_CALLER_AWAY, REALTIME_CALLER_NOT_ENTITLED, REALTIME_GRANTED, REALTIME_STARVATION,
+};
+use atomos_testkit::held_journald::{exported, field};
 use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
@@ -38,6 +43,18 @@ const ROUND_ROBIN: u32 = 2;
 
 /// The grant's own unit.
 const GRANT: &str = "atomos-realtime.service";
+
+/// The fields of the grant's entries the tests read, and nothing
+/// written as binary: what `journalctl --output-fields` is asked for, so
+/// that a field the journal adds of its own, as `_SELINUX_CONTEXT`, which
+/// it may write as binary, is not exported.
+const GRANT_S_FIELDS: &str = "MESSAGE_ID,ATOMOS_REALTIME_PROCESS,ATOMOS_REALTIME_USER,\
+                              ATOMOS_REALTIME_ASKER,ATOMOS_REALTIME_THREAD,\
+                              ATOMOS_REALTIME_PRIORITY";
+
+/// One entry of the journal, as `journalctl -o export` writes it: each
+/// field's name and value, in order ([`exported`]).
+type Fields = Vec<(String, String)>;
 
 /// A desktop session's machine, booted, its person `ada` at its screen.
 pub(crate) struct Seated {
@@ -81,23 +98,34 @@ impl Seated {
         ))
     }
 
-    /// The first line of the grant's journal that `matches`, after the
-    /// program's name it starts with, waited for within
-    /// [`Timeout::Answer`].
-    fn said(&self, matches: impl Fn(&str) -> bool) -> String {
+    /// The grant's entries of this boot that are instances of `message`, by
+    /// its `MESSAGE_ID` (decision 0256: an entry is matched by its identity,
+    /// never by its prose).
+    fn entries(&self, message: &Message) -> Vec<Fields> {
+        let id = message.id();
+        exported(&self.as_root(&format!(
+            "journalctl -b -q --no-pager -o export --output-fields={GRANT_S_FIELDS} \
+             -u {GRANT} MESSAGE_ID={id} || true"
+        )))
+    }
+
+    /// The first of the grant's entries of `message` that `matches`,
+    /// waited for within [`Timeout::Answer`].
+    fn said(&self, message: &Message, matches: impl Fn(&Fields) -> bool) -> Fields {
         let until = Instant::now() + Timeout::Answer.duration();
         loop {
-            let journal = self.journal();
-            if let Some(line) = journal
-                .lines()
-                .filter_map(|line| line.strip_prefix("atomos-realtime: "))
-                .find(|line| matches(line))
+            if let Some(entry) = self
+                .entries(message)
+                .into_iter()
+                .find(|entry| matches(entry))
             {
-                return line.to_owned();
+                return entry;
             }
             assert!(
                 Instant::now() < until,
-                "no such line of the grant's:\n{journal}"
+                "no such entry of the grant's ({}):\n{}",
+                message.name,
+                self.journal()
             );
             #[expect(
                 clippy::disallowed_methods,
@@ -334,11 +362,13 @@ pub(crate) fn the_sound_server_s_data_thread_runs_realtime(seated: &Seated) {
             .trim()
             .parse()
             .expect("a process");
-        let granted = seated.said(|line| {
-            line.starts_with("granted SCHED_RR at priority ")
-                && line.ends_with(&format!("of process {pid}, the sound server of user {uid}"))
+        let process = pid.to_string();
+        let granted = seated.said(&REALTIME_GRANTED, |entry| {
+            field(entry, "ATOMOS_REALTIME_PROCESS") == Some(process.as_str())
+                && field(entry, "ATOMOS_REALTIME_USER") == Some(uid.as_str())
+                && field(entry, "ATOMOS_REALTIME_ASKER") == Some("sound-server")
         });
-        println!("{READ}: the grant's word to {unit}\n{granted}");
+        println!("{READ}: the grant's word to {unit}\n{granted:?}");
         let (_, threads, readout) = threads_of(seated, unit);
         let realtime: Vec<&Thread> = threads
             .iter()
@@ -356,15 +386,16 @@ pub(crate) fn the_sound_server_s_data_thread_runs_realtime(seated: &Seated) {
             assert!((1..=20).contains(&data.priority), "{readout}");
             assert!(data.name.starts_with("data-loop"), "{readout}");
         }
-        let journal = seated.journal();
+        // The grant said so of that very thread, at that priority.
+        let grants = seated.entries(&REALTIME_GRANTED);
         assert!(
-            realtime
-                .iter()
-                .any(|data| journal.lines().any(|line| line.contains(&format!(
-                    "priority {} to thread {} of process {pid},",
-                    data.priority, data.tid
-                )))),
-            "{journal}\n{readout}"
+            realtime.iter().any(|data| grants.iter().any(|entry| {
+                field(entry, "ATOMOS_REALTIME_PROCESS") == Some(process.as_str())
+                    && field(entry, "ATOMOS_REALTIME_THREAD") == Some(data.tid.to_string().as_str())
+                    && field(entry, "ATOMOS_REALTIME_PRIORITY")
+                        == Some(data.priority.to_string().as_str())
+            })),
+            "{grants:?}\n{readout}"
         );
         let limits = seated.as_root(&format!("grep 'Max realtime timeout' /proc/{pid}/limits"));
         println!("{READ}: {unit}'s realtime limit\n{limits}");
@@ -380,13 +411,12 @@ pub(crate) fn the_sound_server_s_data_thread_runs_realtime(seated: &Seated) {
         .trim()
         .parse()
         .expect("a process");
-    let refused = seated.said(|line| {
-        line.starts_with("refused realtime scheduling to thread ")
-            && line.contains(&format!(
-                "process {wireplumber} of user {uid} is neither the compositor"
-            ))
+    let wireplumber = wireplumber.to_string();
+    let refused = seated.said(&REALTIME_CALLER_NOT_ENTITLED, |entry| {
+        field(entry, "ATOMOS_REALTIME_PROCESS") == Some(wireplumber.as_str())
+            && field(entry, "ATOMOS_REALTIME_USER") == Some(uid.as_str())
     });
-    println!("{READ}: the grant's word to WirePlumber\n{refused}");
+    println!("{READ}: the grant's word to WirePlumber\n{refused:?}");
 }
 
 /// A process of ada's own that is not the sound server -- `busctl`, run by
@@ -410,19 +440,11 @@ pub(crate) fn whoever_else_asks_is_refused(seated: &Seated) {
             .unwrap_or_else(|| panic!("{said}"));
         assert_ne!(status, "0", "{who} was granted:\n{said}");
         assert!(said.contains("policy: SCHED_OTHER"), "{said}");
-        let refused = seated.said(|line| {
-            line.starts_with(&format!(
-                "refused realtime scheduling to thread {tid} of user "
-            ))
+        // Refused as neither the compositor nor the sound server.
+        let refused = seated.said(&REALTIME_CALLER_NOT_ENTITLED, |entry| {
+            field(entry, "ATOMOS_REALTIME_THREAD") == Some(tid)
         });
-        println!("{READ}: the grant's word\n{refused}");
-        assert!(
-            refused.contains(
-                "is neither the compositor of a session at a seat's screen nor that \
-                              person's sound server"
-            ),
-            "{refused}"
-        );
+        println!("{READ}: the grant's word\n{refused:?}");
     }
 }
 
@@ -524,17 +546,13 @@ pub(crate) fn a_person_at_no_screen_is_granted_nothing(seated: &Seated) {
         )]
         std::thread::sleep(Duration::from_secs(1));
     };
-    let refused = seated.said(|line| {
-        line.starts_with(&format!(
-            "refused realtime scheduling to thread {} of user {uid}: ",
-            data.tid
-        ))
+    // Refused as at no seat's screen.
+    let thread = data.tid.to_string();
+    let refused = seated.said(&REALTIME_CALLER_AWAY, |entry| {
+        field(entry, "ATOMOS_REALTIME_THREAD") == Some(thread.as_str())
+            && field(entry, "ATOMOS_REALTIME_USER") == Some(uid.as_str())
     });
-    println!("{READ}: the grant's word\n{refused}");
-    assert!(
-        refused.ends_with(&format!(": user {uid} is at no seat's screen")),
-        "{refused}"
-    );
+    println!("{READ}: the grant's word\n{refused:?}");
     assert!(
         threads.iter().all(|thread| thread.policy == OTHER),
         "{readout}"
@@ -542,7 +560,8 @@ pub(crate) fn a_person_at_no_screen_is_granted_nothing(seated: &Seated) {
     // Through the whole claim, the canary was never found starved.
     let journal = seated.journal();
     println!("{READ}: the grant's journal\n{journal}");
-    assert!(!journal.contains("the canary went unheard"), "{journal}");
+    let starved = seated.entries(&REALTIME_STARVATION);
+    assert!(starved.is_empty(), "{starved:?}\n{journal}");
 }
 
 #[cfg(test)]

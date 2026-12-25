@@ -116,7 +116,6 @@ const PORTED: &[(&str, &str, &str, &str)] = &[
     ),
     ("lint", "check_text_methods", "rules", "C-NAMES-3"),
     ("lint", "check_shared_helpers", "rules", "C-HELPERS-1"),
-    ("lint", "check_shared_helpers", "rules", "C-HELPERS-2"),
     ("lint", "check_shared_helpers", "rules", "C-HELPERS-3"),
     ("lint", "check_shared_helpers", "rules", "C-HELPERS-4"),
     ("lint", "check_shared_helpers", "rules", "C-HELPERS-5"),

@@ -17,7 +17,7 @@ use atomos_desktop_testkit::session::{Answer, Inhibition, Request, Services};
 use atomos_desktop_testkit::{accessibility, display, picture, translations};
 use atomos_journal::Priority;
 use atomos_journal::entry::Entry;
-use atomos_journal::message::ENTRIES_LEFT_OUT;
+use atomos_journal::message::journal::ENTRIES_LEFT_OUT;
 use atomos_testkit::timeout::Timeout;
 use gtk::{gio, glib};
 
@@ -214,9 +214,11 @@ fn journalled() {
     let (waiting, heard) = std::sync::mpsc::channel();
     let worker = std::thread::spawn(move || {
         if heard.recv_timeout(Timeout::Answer.duration()).is_ok() {
-            atomos_journal::record(
-                &Entry::new(Priority::Notice, "said by a worker").of(&ENTRIES_LEFT_OUT),
-            );
+            atomos_journal::record(&Entry::new(
+                Priority::Notice,
+                &ENTRIES_LEFT_OUT,
+                "said by a worker",
+            ));
         }
     });
     // Dispatched by the wait itself, which then blocks in its poll.

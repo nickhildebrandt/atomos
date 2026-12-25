@@ -23,12 +23,15 @@ use std::process::ExitCode;
 use atomos_hotplug::kernel::Kernel;
 use atomos_hotplug::program;
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the service says its journal lines on its standard error, which journald reads (CONTRIBUTING.md §6b, §5d rule 27)"
-)]
 fn main() -> ExitCode {
     let words: Vec<String> = std::env::args().skip(1).collect();
+    // `open`, and words it does not take, end right after their one line:
+    // journald learns a datagram's unit from its sender's /proc, which an
+    // ended process no longer has, and a stream's as it is opened (decision
+    // 0256). The service's own lines go by the native protocol.
+    if words.first().is_none_or(|word| word != "serve") {
+        let _ = atomos_journal::keep_the_stream();
+    }
     // Which atomos made it, its one argument `--version` (decision 0068).
     if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
         return ExitCode::from(status);
@@ -40,6 +43,6 @@ fn main() -> ExitCode {
         Path::new("/"),
         Kernel::open,
         notify.as_deref(),
-        &mut std::io::stderr().lock(),
+        &mut atomos_journal::Process,
     ))
 }

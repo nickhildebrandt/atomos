@@ -284,8 +284,9 @@ atomos-frametrace = { workspace = true }
 # which engine of a driver draws: whether the desktop's processes drew on a
 # GPU, in the desktop's memory budgets (measurement 0186).
 atomos-hardware-harness = { workspace = true }
-# The catalogue's identifier of the keyring's start entry, which the long
-# run asks of the router's journal (REQ-VAULT-147).
+# The journal's catalogue of messages, by whose identities the QEMU tests
+# find a program's entries in a booted machine's journal and read their
+# fields, never their words (decision 0256).
 atomos-journal = { workspace = true }
 # The login daemon's sessions held against a real session's records read
 # from a booted kiosk (the DQ-3 spike).

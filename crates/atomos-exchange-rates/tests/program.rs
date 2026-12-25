@@ -34,8 +34,9 @@ fn a_run_other_than_fetch_or_answer_is_refused_with_its_usage() {
         assert_eq!(status, Some(2), "{arguments:?}");
         assert_eq!(
             said,
-            "<3>atomos-exchange-rates: usage: atomos-exchange-rates fetch | answer (its units run \
-             it: the timer fetch, the socket answer with a connection on standard input)\n",
+            "<3>[exchange-rates-started-wrongly] usage: atomos-exchange-rates fetch | answer (its \
+             units run it: the timer fetch, the socket answer with a connection on standard \
+             input)\n",
             "{arguments:?}"
         );
     }
@@ -70,7 +71,8 @@ fn each_run_says_what_it_lacks() {
     assert_eq!(status, Some(0));
     assert!(
         said.starts_with(
-            "<7>atomos-exchange-rates: the connection was ended: the connection's socket failed: "
+            "<7>[exchange-rates-connection-ended] the connection was ended: the connection's \
+             socket failed: "
         ),
         "{said}"
     );

@@ -1228,12 +1228,12 @@ fn a_policy_handed_again_is_what_the_next_request_meets() -> Result<(), Failed> 
 
 /// How many whole lines of `text` -- each with its end -- say that the bus
 /// refused a connection of `unit` the name `name`: each its priority, the
-/// connection with its unit, and what it was told.
+/// message's name, the connection with its unit, and what it was told.
 fn refusals_said(text: &str, unit: &str, name: ReverseDomainName) -> usize {
     text.split_inclusive('\n')
         .filter(|line| {
             line.ends_with('\n')
-                && line.starts_with("<5>the bus refused :1.")
+                && line.starts_with("<5>[bus-call-refused] the bus refused :1.")
                 && line.contains(&format!(" (unit {unit}, user "))
                 && line.contains(&format!("may not own the name {}:", name.word()))
         })

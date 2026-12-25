@@ -170,7 +170,7 @@ impl atomos_journal::Journal for Kept {
     fn record(&mut self, entry: &atomos_journal::entry::Entry<'_>) {
         self.0
             .borrow_mut()
-            .push(format!("{}{}", entry.priority, entry.message));
+            .push(format!("<{}>{}", entry.priority.level(), entry.message));
     }
 }
 

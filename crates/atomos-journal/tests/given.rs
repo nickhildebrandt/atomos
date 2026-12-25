@@ -8,7 +8,7 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use atomos_journal::entry::Entry;
-use atomos_journal::message::ENTRIES_LEFT_OUT;
+use atomos_journal::message::journal::ENTRIES_LEFT_OUT;
 use atomos_journal::{Journal, Priority, Process, keep_the_stream, record, say, say_to};
 
 /// Each entry said to it: its priority, its message and its identity.
@@ -37,15 +37,19 @@ impl Journal for Given {
 fn the_process_s_journal_says_to_the_place_given_before_its_first_entry_and_only_then() {
     let given = Given::default();
     assert!(say_to(given.clone()), "given first, the place is taken");
-    say(Priority::Warning, "said");
-    record(&Entry::new(Priority::Notice, "recorded").of(&ENTRIES_LEFT_OUT));
-    Process.record(&Entry::new(Priority::Info, "handed through"));
+    say(Priority::Warning, &ENTRIES_LEFT_OUT, "said");
+    record(&Entry::new(Priority::Notice, &ENTRIES_LEFT_OUT, "recorded"));
+    Process.record(&Entry::new(
+        Priority::Info,
+        &ENTRIES_LEFT_OUT,
+        "handed through",
+    ));
     assert!(
         !say_to(Given::default()),
         "the process's journal is made once"
     );
     assert!(!keep_the_stream(), "and keeps its place");
-    say(Priority::Error, "said after");
+    say(Priority::Error, &ENTRIES_LEFT_OUT, "said after");
     let lines = given
         .0
         .lock()
@@ -54,14 +58,26 @@ fn the_process_s_journal_says_to_the_place_given_before_its_first_entry_and_only
     assert_eq!(
         lines,
         [
-            (Priority::Warning, "said".to_owned(), None),
+            (
+                Priority::Warning,
+                "said".to_owned(),
+                Some("entries-left-out")
+            ),
             (
                 Priority::Notice,
                 "recorded".to_owned(),
                 Some("entries-left-out")
             ),
-            (Priority::Info, "handed through".to_owned(), None),
-            (Priority::Error, "said after".to_owned(), None),
+            (
+                Priority::Info,
+                "handed through".to_owned(),
+                Some("entries-left-out")
+            ),
+            (
+                Priority::Error,
+                "said after".to_owned(),
+                Some("entries-left-out")
+            ),
         ]
     );
 }

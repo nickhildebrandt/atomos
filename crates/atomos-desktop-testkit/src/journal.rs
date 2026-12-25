@@ -296,8 +296,9 @@ fn missed(sought: Sought<'_>, wait: Option<Missed>, recorded: &[Recorded]) -> St
 
 #[cfg(test)]
 mod tests {
-    use atomos_journal::entry::{Entry, FieldName};
-    use atomos_journal::message::{ENTRIES_LEFT_OUT, HARDWARE_CLAIM};
+    use atomos_journal::entry::{Entry, FieldName, LibraryPlace};
+    use atomos_journal::message::hardware_harness::HARDWARE_CLAIM;
+    use atomos_journal::message::journal::ENTRIES_LEFT_OUT;
     use atomos_journal::{Journal as _, Priority};
     use atomos_testkit::timeout::Timeout;
 
@@ -309,20 +310,28 @@ mod tests {
 
     const UNIT: FieldName = FieldName::new("UNIT");
 
-    /// Two entries: a failure the kit said, and an identified one with a
-    /// field of its own.
+    /// Two entries: a failure the kit said, an entry of no message placed
+    /// at this file, and an identified one with a field of its own.
     fn two() -> (Recorded, Recorded) {
         let own = [(UNIT, "a.service")];
-        let failure = Recorded::of(&Entry::new(
+        let failure = Recorded::of(&Entry::library(
             Priority::Warning,
             "the cache could not be written: Permission denied (os error 13)",
+            here(),
         ));
-        let identified = Recorded::of(
-            &Entry::new(Priority::Notice, "3 left out")
-                .of(&ENTRIES_LEFT_OUT)
-                .with(&own),
-        );
+        let identified =
+            Recorded::of(&Entry::new(Priority::Notice, &ENTRIES_LEFT_OUT, "3 left out").with(&own));
         (failure, identified)
+    }
+
+    /// This file's place, for an entry of no message: what an entry the
+    /// process says through no catalogue's message carries.
+    fn here() -> LibraryPlace<'static> {
+        LibraryPlace {
+            file: Some(file!()),
+            line: Some(line!()),
+            function: None,
+        }
     }
 
     /// What is kept of `entries`, none of them found yet.
@@ -389,8 +398,16 @@ mod tests {
     fn the_harness_s_place_records_each_entry_echoes_it_and_a_test_begins_with_none() {
         let mut keeping = Keeping { echo: Vec::new() };
         began();
-        keeping.record(&Entry::new(Priority::Error, "the disk is full: no space"));
-        keeping.record(&Entry::new(Priority::Error, "the disk is full: still"));
+        keeping.record(&Entry::library(
+            Priority::Error,
+            "the disk is full: no space",
+            here(),
+        ));
+        keeping.record(&Entry::library(
+            Priority::Error,
+            "the disk is full: still",
+            here(),
+        ));
         assert_eq!(
             keeping.echo,
             b"<3>the disk is full: no space\n<3>the disk is full: still\n"

@@ -209,7 +209,7 @@ use atomos_config::requirements::{
     Measured, NFTABLES, THE_REST, UPDATER,
 };
 use atomos_hardware::level::BASELINE;
-use atomos_journal::message::KEYRING_PERIODS;
+use atomos_journal::message::keyring::KEYRING_PERIODS;
 use atomos_qemu::machine::{self, Card, Display, Handed, Processor};
 use atomos_testkit::qemu::{
     self, Machine, booted_from, card, credential, described, enclosing, plain, user_network,

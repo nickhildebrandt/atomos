@@ -16,6 +16,10 @@ use std::process::{Child, Stdio};
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_dbus::value::Value;
+use atomos_journal::message::Message;
+use atomos_journal::message::realtime::{
+    REALTIME_CALLER_NOT_ENTITLED, REALTIME_SERVICE_FAILED, REALTIME_UNGUARDED,
+};
 use atomos_realtime::service::{INTERFACE, NAME, PATH};
 use atomos_testkit::timeout::Timeout;
 
@@ -103,36 +107,47 @@ fn the_program_serves_its_bus_and_refuses_whoever_may_not_ask() {
         refused,
         (
             "org.freedesktop.DBus.Error.AccessDenied".to_owned(),
-            neither.clone()
+            neither
         )
     );
     // A second program finds the name taken.
     let second = started(&bus.address, &directory.path().join("nobody"));
+    let (code, said) = ended_saying(second);
+    assert_eq!(code, Some(1), "{said}");
     assert_eq!(
-        ended_saying(second),
-        (
-            Some(1),
-            "<3>atomos-realtime: org.freedesktop.RealtimeKit1 is owned by another process\n"
-                .to_owned()
-        )
+        heads(&said),
+        [said_as(3, &REALTIME_SERVICE_FAILED)],
+        "{said}"
     );
     bus.stop();
     let (code, said) = ended_saying(program);
     assert_eq!(code, Some(0), "{said}");
     // Without CAP_SYS_NICE, as a test runs, the canary is not set to
     // the top of ordinary scheduling, and the service says that it grants
-    // nothing; who asks is judged first all the same.
+    // nothing; who asks is judged first all the same. The bus's end is
+    // systemd's to say.
     assert_eq!(
-        said,
-        format!(
-            "<3>atomos-realtime: no thread is granted while nothing guards against starvation: \
-             the canary could not be set to nice -20: {}\n\
-             <5>atomos-realtime: refused realtime scheduling to thread {} of user {uid}: \
-             {neither}\n<6>atomos-realtime: the system bus ended\n",
-            std::io::Error::from_raw_os_error(atomos_syscall_process::Errno::ACCESS.raw_os_error()),
-            thread.as_raw_nonzero().get()
-        )
+        heads(&said),
+        [
+            said_as(3, &REALTIME_UNGUARDED),
+            said_as(5, &REALTIME_CALLER_NOT_ENTITLED)
+        ],
+        "{said}"
     );
+}
+
+/// The head of each line `said` -- standard error, no journal's stream:
+/// each entry's priority and its message's name.
+fn heads(said: &str) -> Vec<&str> {
+    said.lines()
+        .map(|line| line.split_once("] ").map_or(line, |(head, _)| head))
+        .collect()
+}
+
+/// The head of a line of `message` at the priority `level`, as
+/// [`heads`] reads it.
+fn said_as(level: u8, message: &Message) -> String {
+    format!("<{level}>[{}", message.name)
 }
 
 #[test]
@@ -144,8 +159,9 @@ fn the_program_without_its_bus_says_so_and_ends() {
     );
     let (code, said) = ended_saying(program);
     assert_eq!(code, Some(1), "{said}");
-    assert!(
-        said.starts_with("<3>atomos-realtime: the system bus failed: "),
+    assert_eq!(
+        heads(&said),
+        [said_as(3, &REALTIME_SERVICE_FAILED)],
         "{said}"
     );
 }

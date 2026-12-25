@@ -8,7 +8,7 @@ use atomos_access::record::{Error, FIELDS, LONGEST, Mediator, Record, Source, re
 use atomos_access::verdict::Grade;
 use atomos_journal::Journal;
 use atomos_journal::entry::Entry;
-use atomos_journal::message::ACCESS_DECISION;
+use atomos_journal::message::access::ACCESS_DECISION;
 use proptest::prelude::*;
 
 /// The authority, as a reader is told it.

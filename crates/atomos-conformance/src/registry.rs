@@ -50,7 +50,11 @@ use crate::{CHANGE_RULES, RULES};
 /// one fixed stack, which the owner table's refusals, its rule over each
 /// target's `main` and the replay of `hold_the_fixed_stack` hold
 /// (C-FUZZ-1), and every reader's recursion counted against a named bound,
-/// which each reader's tests at its bound and one past it hold (C-DEPTH-1).
+/// which each reader's tests at its bound and one past it hold (C-DEPTH-1);
+/// and §5d rule 27's, a journal entry an instance of a message of the
+/// journal's catalogue (C-HELPERS-2), which atomos-journal's types and
+/// Clippy's `disallowed-methods` hold by construction (decision 0256 as
+/// amended 2026-12-25).
 pub(crate) const STATED: &[&str] = &[
     "C-COMPOSITION-1",
     "C-COMPOSITION-2",
@@ -68,6 +72,7 @@ pub(crate) const STATED: &[&str] = &[
     "C-DOCS-4",
     "C-FUZZ-1",
     "C-DEPTH-1",
+    "C-HELPERS-2",
 ];
 
 /// The ids of the registry: the rules over one tree, the rules over a

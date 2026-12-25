@@ -18,12 +18,20 @@ use std::time::{Duration, Instant};
 use atomos_dbus::connection::Connection;
 use atomos_dbus::message::{Flags, Message};
 use atomos_dbus::value::Value;
+use atomos_journal::entry::FieldName;
+use atomos_journal::message::realtime::{
+    REALTIME_CALLER_AWAY, REALTIME_CALLS_LIMITED, REALTIME_GRANTED, REALTIME_REFUSED,
+    REALTIME_STARVATION, REALTIME_UNGUARDED,
+};
+use atomos_journal::{Priority, Recorded, Recording};
 use atomos_peer::{Roots, group_of};
 use atomos_realtime::caller::SOUND_SERVER;
 use atomos_realtime::canary::{CHEEP, Watch};
 use atomos_realtime::grant::{ORDINARY, granted};
 use atomos_realtime::held::Threads;
-use atomos_realtime::service::{self, Bounds, INTERFACE, NAME, PATH, Settings};
+use atomos_realtime::service::{
+    self, ASKER, Bounds, INTERFACE, NAME, PATH, PRIORITY, PROCESS, Settings, THREAD, USER,
+};
 use atomos_syscall::process::{PidfdFlags, sched_getaffinity, sched_setaffinity};
 use atomos_syscall_process::process::Pid;
 use atomos_testkit::peers::{own_uid, written};
@@ -159,7 +167,7 @@ fn served(
     machine: &Machine,
     kept: &Kept,
     driven: impl FnOnce(&mut Bus),
-) -> (Result<(), service::Error>, String) {
+) -> (Result<(), service::Error>, Recording) {
     served_within(bus, connection, machine, kept, Served::default(), driven)
 }
 
@@ -172,7 +180,7 @@ fn served_within(
     kept: &Kept,
     served: Served,
     driven: impl FnOnce(&mut Bus),
-) -> (Result<(), service::Error>, String) {
+) -> (Result<(), service::Error>, Recording) {
     std::thread::scope(|scope| {
         let (ready, readied) = mpsc::channel();
         let serving = scope.spawn(move || {
@@ -186,11 +194,11 @@ fn served_within(
                 watch: served.watch,
                 clock: served.clock,
             };
-            let mut journal = Vec::new();
+            let mut journal = Recording::default();
             let ended = service::serve(&mut connection, &settings, &mut journal, || {
                 let _ = ready.send(());
             });
-            (ended, String::from_utf8(journal).expect("text"))
+            (ended, journal)
         });
         // Its name is its own before it is asked anything.
         let _ = readied.recv_timeout(Timeout::Start.duration());
@@ -202,6 +210,50 @@ fn served_within(
         }
         ended
     })
+}
+
+/// The values of the field `name` of `entry`, in order.
+fn values(entry: &Recorded, name: &FieldName) -> Vec<String> {
+    entry
+        .fields
+        .iter()
+        .filter(|(field, _)| field == name.word())
+        .map(|(_, value)| value.clone())
+        .collect()
+}
+
+/// Each entry `journal` holds: its message's name, its priority, and the
+/// values of each of `fields` it carries, in order (decision 0256: a test
+/// matches an identity and its data, never prose).
+fn entries(
+    journal: &Recording,
+    fields: &[FieldName],
+) -> Vec<(&'static str, Priority, Vec<String>)> {
+    journal
+        .entries
+        .iter()
+        .map(|entry| {
+            (
+                entry.message.map_or("-", |message| message.name),
+                entry.priority,
+                fields.iter().flat_map(|name| values(entry, name)).collect(),
+            )
+        })
+        .collect()
+}
+
+/// An entry as [`entries`] reads it: `message`'s name at `priority`, with
+/// `values`.
+fn entry(
+    message: &atomos_journal::message::Message,
+    priority: Priority,
+    values: &[&dyn ToString],
+) -> (&'static str, Priority, Vec<String>) {
+    (
+        message.name,
+        priority,
+        values.iter().map(|value| value.to_string()).collect(),
+    )
 }
 
 /// A call of the service's interface.
@@ -309,7 +361,7 @@ fn the_service_says_its_bounds_and_no_other_property() {
         );
     });
     assert!(ended.is_ok(), "{ended:?}");
-    assert_eq!(journal, "");
+    assert_eq!(journal, Recording::default());
     assert_eq!(kept.asked(), Vec::new());
 }
 
@@ -369,12 +421,8 @@ fn the_service_says_itself_and_answers_nothing_but_its_methods() {
     });
     assert!(ended.is_ok(), "{ended:?}");
     assert_eq!(
-        journal,
-        format!(
-            "<5>atomos-realtime: refused user {}: a raised nice level is not granted: realtime \
-             scheduling alone is\n",
-            own_uid()
-        )
+        entries(&journal, &[USER, THREAD]),
+        [entry(&REALTIME_REFUSED, Priority::Notice, &[&own_uid()])]
     );
     assert_eq!(kept.asked(), Vec::new());
 }
@@ -419,14 +467,14 @@ fn the_sound_server_s_thread_is_granted_and_said() {
     });
     assert!(ended.is_ok(), "{ended:?}");
     assert_eq!(kept.asked(), [(thread, granted(20)), (thread, granted(1))]);
+    let fields = [USER, THREAD, PROCESS, PRIORITY, ASKER];
     assert_eq!(
-        journal,
-        format!(
-            "<6>atomos-realtime: granted SCHED_RR at priority 20 to thread {thread} of process \
-             {pid}, the sound server of user {uid}\n\
-             <6>atomos-realtime: granted SCHED_RR at priority 1 to thread {thread} of process \
-             {pid}, the sound server of user {uid}\n"
-        )
+        entries(&journal, &fields),
+        [20, 1].map(|priority| entry(
+            &REALTIME_GRANTED,
+            Priority::Info,
+            &[&uid, &thread, &pid, &priority, &"sound-server"]
+        ))
     );
     drop(sender);
     handle.join().expect("ended");
@@ -483,27 +531,24 @@ fn a_call_not_granted_is_refused_and_said() {
     });
     assert!(ended.is_ok(), "{ended:?}");
     assert_eq!(kept.asked(), Vec::new());
-    let refused = |thread: u64, why: &str| {
-        format!(
-            "<5>atomos-realtime: refused realtime scheduling to thread {thread} of user {uid}: \
-             {why}\n"
-        )
-    };
-    let expected = [
-        refused(numbered, "priority 21 is outside 1 to 20"),
-        refused(0, "0 is no thread's number"),
-        refused(
-            numbered,
-            &format!("the call names process 1, not the caller's own, {pid}"),
-        ),
-        format!(
-            "<5>atomos-realtime: refused realtime scheduling to user {uid}: the call's arguments \
-             are \"(ti)\", not (tu) or (ttu)\n"
-        ),
-        refused(numbered, &format!("user {uid} is at no seat's screen")),
-    ]
-    .concat();
-    assert_eq!(journal, expected);
+    // Each refused, of the user, the thread asked for and the caller's
+    // process; the arguments that do not read name no thread; the person
+    // away from the screen is said apart.
+    let refused = |thread: u64| entry(&REALTIME_REFUSED, Priority::Notice, &[&uid, &thread, &pid]);
+    assert_eq!(
+        entries(&journal, &[USER, THREAD, PROCESS]),
+        [
+            refused(numbered),
+            refused(0),
+            refused(numbered),
+            entry(&REALTIME_REFUSED, Priority::Notice, &[&uid]),
+            entry(
+                &REALTIME_CALLER_AWAY,
+                Priority::Notice,
+                &[&uid, &numbered, &pid]
+            ),
+        ]
+    );
     drop(sender);
     handle.join().expect("ended");
 }
@@ -530,16 +575,17 @@ fn a_user_asking_past_the_limit_is_refused_and_said_once() {
     });
     assert!(ended.is_ok(), "{ended:?}");
     assert_eq!(kept.asked().len(), 25);
-    let said: Vec<&str> = journal
-        .lines()
-        .filter(|line| line.contains("until the window ends"))
+    // Twenty-five granted, then the limit said once, of the user.
+    assert_eq!(journal.of(&REALTIME_GRANTED).len(), 25, "{journal:?}");
+    let limited: Vec<_> = entries(&journal, &[USER])
+        .into_iter()
+        .filter(|(name, ..)| *name == REALTIME_CALLS_LIMITED.name)
         .collect();
     assert_eq!(
-        said,
-        [format!(
-            "<5>atomos-realtime: refused realtime scheduling until the window ends: {past}"
-        )]
+        limited,
+        [entry(&REALTIME_CALLS_LIMITED, Priority::Notice, &[&uid])]
     );
+    assert_eq!(journal.entries.len(), 26, "{journal:?}");
     drop(sender);
     handle.join().expect("ended");
 }
@@ -606,16 +652,13 @@ fn callers_gone_before_they_are_asked_about_are_refused_and_said_within_the_boun
         },
     );
     assert!(ended.is_ok(), "{ended:?}");
-    let said: Vec<&str> = journal.lines().collect();
-    assert_eq!(said.len(), 2, "{journal}");
-    assert!(
-        said[0].starts_with("<5>atomos-realtime: refused a caller the bus could not tell: "),
-        "{journal}"
-    );
+    // Of no user: the bus could not tell who they were.
     assert_eq!(
-        said[1],
-        "<5>atomos-realtime: refused callers the bus could not tell more than 1 times within 20 \
-         s: not said again until the window ends"
+        entries(&journal, &[USER, THREAD]),
+        [
+            entry(&REALTIME_REFUSED, Priority::Notice, &[]),
+            entry(&REALTIME_CALLS_LIMITED, Priority::Notice, &[]),
+        ]
     );
     assert_eq!(kept.asked(), Vec::new());
 }
@@ -638,7 +681,7 @@ fn a_second_service_finds_the_name_taken_and_a_signal_is_passed_over() {
             clock: Instant::now,
         };
         let mut second = bus.connect();
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         let taken = service::serve(&mut second, &settings, &mut journal, || {
             panic!("a second service is never ready")
         });
@@ -661,7 +704,7 @@ fn a_second_service_finds_the_name_taken_and_a_signal_is_passed_over() {
         );
     });
     assert!(ended.is_ok(), "{ended:?}");
-    assert_eq!(journal, "");
+    assert_eq!(journal, Recording::default());
 }
 
 #[test]
@@ -681,7 +724,7 @@ fn the_system_bus_lets_the_policy_s_account_own_the_name_and_anybody_call_it() {
         ),
         "{ended:?}"
     );
-    assert_eq!(journal, "");
+    assert_eq!(journal, Recording::default());
     // With the policy the image carries, its account the test's own: the
     // name is the service's, and a caller is answered.
     let mut bus = Bus::as_the_system(Some(&service::policy(&own_uid().to_string())));
@@ -697,7 +740,7 @@ fn the_system_bus_lets_the_policy_s_account_own_the_name_and_anybody_call_it() {
         );
     });
     assert!(ended.is_ok(), "{ended:?}");
-    assert_eq!(journal, "");
+    assert_eq!(journal, Recording::default());
     assert_eq!(kept.asked(), Vec::new());
 }
 
@@ -729,13 +772,19 @@ fn the_compositor_is_granted_its_kms_thread_s_priority_and_no_more() {
     assert!(ended.is_ok(), "{ended:?}");
     assert_eq!(kept.asked(), [(thread, granted(1))]);
     assert_eq!(
-        journal,
-        format!(
-            "<5>atomos-realtime: refused realtime scheduling to thread {thread} of user {uid}: \
-             the compositor of session c1 is granted priority 1 at most, not 2\n\
-             <6>atomos-realtime: granted SCHED_RR at priority 1 to thread {thread} of process \
-             {pid}, the compositor of session c1 of user {uid}\n"
-        )
+        entries(&journal, &[USER, THREAD, PROCESS, PRIORITY, ASKER]),
+        [
+            entry(
+                &REALTIME_REFUSED,
+                Priority::Notice,
+                &[&uid, &numbered, &pid]
+            ),
+            entry(
+                &REALTIME_GRANTED,
+                Priority::Info,
+                &[&uid, &numbered, &pid, &1, &"compositor"]
+            ),
+        ]
     );
     drop(sender);
     handle.join().expect("ended");
@@ -813,12 +862,12 @@ fn a_user_holding_the_most_threads_is_refused_another_until_one_ends() {
             (second, granted(4))
         ]
     );
-    assert!(
-        journal.contains(&format!(
-            "<5>atomos-realtime: refused realtime scheduling to thread {second} of user {uid}: \
-             {full}\n"
-        )),
-        "{journal}"
+    assert_eq!(
+        entries(&journal, &[USER, THREAD])
+            .into_iter()
+            .filter(|(name, ..)| *name == REALTIME_REFUSED.name)
+            .collect::<Vec<_>>(),
+        [entry(&REALTIME_REFUSED, Priority::Notice, &[&uid, &second])]
     );
     drop(second_sender);
     second_handle.join().expect("ended");
@@ -861,11 +910,8 @@ fn what_an_error_repeats_of_a_call_is_cut_to_its_first_characters() {
     });
     assert!(ended.is_ok(), "{ended:?}");
     assert_eq!(
-        journal,
-        format!(
-            "<5>atomos-realtime: refused realtime scheduling to user {uid}: the call's arguments \
-             are {cut}, not (tu) or (ttu)\n"
-        )
+        entries(&journal, &[USER, THREAD]),
+        [entry(&REALTIME_REFUSED, Priority::Notice, &[&uid])]
     );
     assert_eq!(kept.asked(), Vec::new());
 }
@@ -902,11 +948,11 @@ fn nothing_is_granted_while_the_canary_cannot_be_scheduled_as_it_must_be() {
     });
     assert!(ended.is_ok(), "{ended:?}");
     assert_eq!(
-        journal,
-        format!(
-            "<3>atomos-realtime: {unguarded}\n<5>atomos-realtime: refused realtime scheduling to \
-             thread {thread} of user {uid}: {unguarded}\n"
-        )
+        entries(&journal, &[USER, THREAD]),
+        [
+            entry(&REALTIME_UNGUARDED, Priority::Error, &[]),
+            entry(&REALTIME_REFUSED, Priority::Notice, &[&uid, &thread]),
+        ]
     );
     assert_eq!(kept.asked(), Vec::new());
     drop(sender);
@@ -1006,33 +1052,26 @@ fn demoted_within(kept: &Kept, count: usize) {
     }
 }
 
-/// That `journal` says the demotion once, each of `threads` of `uid`
-/// named, and last the refusal that followed it.
-fn said_once(journal: &str, threads: &[i32], uid: u32) {
-    let said: Vec<&str> = journal
-        .lines()
-        .filter(|line| line.starts_with("<4>"))
-        .collect();
-    assert_eq!(said.len(), 1, "{journal}");
-    assert!(
-        said[0].starts_with("<4>atomos-realtime: the canary went unheard for ")
-            && said[0].ends_with("; realtime scheduling is refused for 300 s"),
-        "{journal}"
-    );
-    for thread in threads {
-        assert!(
-            said[0].contains(&format!("thread {thread} of user {uid}")),
-            "{thread}: {journal}"
-        );
-    }
-    let last = journal.lines().last().unwrap_or_default();
-    assert!(
-        last.starts_with(&format!(
-            "<5>atomos-realtime: refused realtime scheduling to thread {} of user {uid}: realtime \
-             scheduling is refused for ",
-            threads[0]
+/// That `journal` says the demotion once, each of `threads` named, and
+/// last the refusal of `uid`'s first thread that followed it.
+fn said_once(journal: &Recording, threads: &[i32], uid: u32) {
+    let said = journal.of(&REALTIME_STARVATION);
+    assert_eq!(said.len(), 1, "{journal:?}");
+    assert_eq!(said[0].priority, Priority::Warning);
+    let mut named = values(said[0], &THREAD);
+    named.sort_unstable();
+    let mut wanted: Vec<String> = threads.iter().map(ToString::to_string).collect();
+    wanted.sort_unstable();
+    assert_eq!(named, wanted, "{journal:?}");
+    let last = entries(journal, &[USER, THREAD]).pop();
+    assert_eq!(
+        last,
+        Some(entry(
+            &REALTIME_REFUSED,
+            Priority::Notice,
+            &[&uid, &threads[0]]
         )),
-        "{journal}"
+        "{journal:?}"
     );
 }
 
@@ -1308,13 +1347,13 @@ fn the_canary_and_its_watchdog_wake_only_while_a_thread_is_held() {
     *WOKEN.lock().expect("the wakes") = None;
     assert!(ended.is_ok(), "{ended:?}");
     assert_eq!(kept.asked(), [(held, granted(20))]);
+    let fields = [USER, THREAD, PROCESS, PRIORITY, ASKER];
     assert_eq!(
-        journal,
-        format!(
-            "<6>atomos-realtime: granted SCHED_RR at priority 20 to thread {held} of process {}, \
-             the sound server of user {}\n",
-            std::process::id(),
-            own_uid()
-        )
+        entries(&journal, &fields),
+        [entry(
+            &REALTIME_GRANTED,
+            Priority::Info,
+            &[&own_uid(), &held, &std::process::id(), &20, &"sound-server"]
+        )]
     );
 }

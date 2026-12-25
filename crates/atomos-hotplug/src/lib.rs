@@ -20,15 +20,3 @@ pub mod opening;
 pub mod presence;
 pub mod program;
 pub mod service;
-
-use std::fmt::Display;
-use std::io::Write;
-
-use atomos_journal::Priority;
-
-/// Says `text` to `journal` at `priority`: the one place the program writes
-/// a line (§5d rule 27).
-pub fn say(journal: &mut dyn Write, priority: Priority, text: impl Display) {
-    // A journal that cannot be written to has nobody to tell.
-    let _ = writeln!(journal, "{priority}atomos-hotplug: {text}");
-}
