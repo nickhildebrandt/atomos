@@ -466,13 +466,15 @@ fn breaker(breaker: &Breaker) -> Result<atomos_doc_model::Breaker, Error> {
             "a breaker",
         )?),
         // A breaker that takes this server's voter breaks by the module's
-        // own means as well: the voter is when the daemon may, not how.
-        Breaker::Commands { .. } | Breaker::TakesAVoter(Guarded::Commands { .. }) => {
-            atomos_doc_model::Breaker::Commands(text(
-                "the module's own commands make it untrue and true again",
-                "a breaker",
-            )?)
-        }
+        // own means as well: the voter is when the daemon may, not how; and
+        // so does one whose break is a refusal it declares (roadmap M4.97):
+        // the refusal is what the daemon wants of it, not how.
+        Breaker::Commands { .. }
+        | Breaker::TakesAVoter(Guarded::Commands { .. })
+        | Breaker::Refusing { .. } => atomos_doc_model::Breaker::Commands(text(
+            "the module's own commands make it untrue and true again",
+            "a breaker",
+        )?),
         // The module's own breaker too, by units rather than commands.
         Breaker::Stopped(_) | Breaker::TakesAVoter(Guarded::Stopped(_)) => {
             atomos_doc_model::Breaker::Commands(text(
