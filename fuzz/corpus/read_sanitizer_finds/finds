@@ -1,0 +1,4 @@
+# kind: exceptions
+# columns:	sanitizer	kind	place	code	unit	seen	revision	says
+address	heap-use-after-free	crates/atomos-syscall/src/lib.rs:12	rust	atomos-syscall	2026-12-25	46b25c9926	heap-use-after-free crates/atomos-syscall/src/lib.rs:12:5 in atomos_syscall::f
+thread	data race	libcrypto.so.3	foreign	atomos-openssl	2026-12-25	46b25c9926	data race (libcrypto.so.3+0x1a2b3c)
