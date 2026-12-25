@@ -77,6 +77,7 @@ fn dates() -> Dates {
     }
 }
 
+/// Verifies: REQ-TIME-136, REQ-TIME-150, REQ-TIME-194. Technique: scenario. Oracle: relation.
 #[test]
 fn a_key_exchange_agrees_the_keys_the_server_draws_too() {
     let server =
@@ -117,6 +118,7 @@ fn a_key_exchange_agrees_the_keys_the_server_draws_too() {
     );
 }
 
+/// Verifies: REQ-TIME-194. Technique: partition. Oracle: specification.
 #[test]
 fn the_server_and_port_an_answer_names_are_where_the_time_is_asked() {
     let server =
@@ -135,6 +137,7 @@ fn the_server_and_port_an_answer_names_are_where_the_time_is_asked() {
     assert_eq!((agreed.server.as_str(), agreed.port), ("ntp.example", 1123));
 }
 
+/// Verifies: REQ-TIME-136, REQ-TIME-129. Technique: fault-injection, partition. Oracle: specification.
 #[test]
 fn a_server_that_agrees_no_protocol_or_proves_another_name_is_refused() {
     let server = Server::self_certified_speaking("localhost", None).expect("a server");
@@ -175,6 +178,71 @@ fn a_server_that_agrees_no_protocol_or_proves_another_name_is_refused() {
     assert!(serving.join().expect("ended").is_none());
 }
 
+/// Verifies: REQ-TIME-129. Technique: decision-table. Oracle: specification.
+///
+/// Conditions of a key exchange, the server speaking `ntske/1` and
+/// answering in full: T, its certificate is one the client trusts (here
+/// the one it was made trusting; otherwise another self-certified
+/// server's); N, the certificate proves the name the exchange asks for
+/// (`localhost`; otherwise `elsewhere.example` is asked). Outcomes: keys
+/// and cookies agreed, the time then asked with them; or `Error::Tls`, no
+/// key and no cookie, so nothing to ask the time with.
+///
+/// | row | T | N | outcome |
+/// |   1 | T | T | agreed  |
+/// |   2 | F | T | refused |
+/// |   3 | T | F | refused |
+/// |   4 | F | F | refused |
+///
+/// MC/DC: T decides alone by rows 1 and 2, N by rows 1 and 3; row 4
+/// completes the table. A third condition of the row, who added the
+/// server -- the build's list, a network's router (`nearby`), the owner --
+/// cannot decide alone by construction: the synchroniser asks every
+/// server's key exchange by its name alone (`synchronise::exchanged`,
+/// calling this `exchange`), with one client and no word of where the name
+/// came from.
+#[test]
+fn a_key_exchange_is_agreed_only_with_a_trusted_certificate_that_proves_the_name() {
+    for (row, trusted, proving, agreed) in [
+        (1, true, true, true),
+        (2, false, true, false),
+        (3, true, false, false),
+        (4, false, false, false),
+    ] {
+        let server =
+            Server::self_certified_speaking("localhost", Some(NTS_PROTOCOL)).expect("a server");
+        let other = Server::self_certified_speaking("localhost", Some(NTS_PROTOCOL))
+            .expect("another server");
+        let trusting = if trusted { &server } else { &other };
+        let client = NtsClient::trusting_only(trusting.certificate().as_bytes()).expect("a client");
+        let name = if proving {
+            "localhost"
+        } else {
+            "elsewhere.example"
+        };
+        let (address, serving) = served(server, agreeing(None, None));
+        let result = exchange(&client, name, address, dates(), Timeout::Answer.duration());
+        let drawn = serving.join().expect("the server ends");
+        match result {
+            Ok(exchanged) => {
+                assert!(agreed, "row {row}: agreed");
+                assert_eq!(exchanged.cookies.len(), 2, "row {row}");
+                assert!(drawn.is_some(), "row {row}");
+            }
+            Err(error) => {
+                assert!(!agreed, "row {row}: {}", atomos_error::said(&error));
+                assert!(
+                    matches!(error, Error::Tls(_)),
+                    "row {row}: {}",
+                    atomos_error::said(&error)
+                );
+                assert!(drawn.is_none(), "row {row}");
+            }
+        }
+    }
+}
+
+/// Verifies: REQ-TIME-251. Technique: fault-injection. Oracle: specification.
 #[test]
 fn no_server_listening_is_said_as_no_connection() {
     // A port held bound and never listening refuses (§5d rule 37).
@@ -233,6 +301,7 @@ impl Write for Trickle {
     }
 }
 
+/// Verifies: REQ-TIME-238. Technique: fault-injection. Oracle: specification.
 #[test]
 fn an_answer_is_read_to_its_end_however_it_trickles_in() {
     let mut whole = agreeing(None, None);
@@ -249,6 +318,7 @@ fn an_answer_is_read_to_its_end_however_it_trickles_in() {
     assert_eq!(stream.at, agreeing(None, None).len());
 }
 
+/// Verifies: REQ-TIME-148. Technique: partition, fault-injection. Oracle: specification.
 #[test]
 fn an_answer_cut_short_or_refused_is_said_as_such() {
     let mut cut = Trickle {
@@ -290,6 +360,7 @@ impl Write for Whole {
     }
 }
 
+/// Verifies: REQ-TIME-148. Technique: syntax. Oracle: specification.
 #[test]
 fn bytes_after_the_end_of_the_answer_make_it_none() {
     let mut whole = Whole(std::io::Cursor::new(agreeing(None, None)));
@@ -324,6 +395,7 @@ impl Write for Broken {
     }
 }
 
+/// Verifies: REQ-TIME-251. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_request_that_cannot_be_sent_is_said_as_the_connection_failing() {
     let error = exchanged(&mut Broken).expect_err("broken");
@@ -337,6 +409,7 @@ fn a_request_that_cannot_be_sent_is_said_as_the_connection_failing() {
     assert!(Broken.flush().is_ok());
 }
 
+/// Verifies: REQ-TIME-129. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_connection_that_closes_is_no_server() {
     let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port");

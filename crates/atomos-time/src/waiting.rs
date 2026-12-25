@@ -233,6 +233,7 @@ mod tests {
         woken
     }
 
+    /// Verifies: REQ-TIME-41, REQ-TIME-164. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_marker_made_after_the_watch_wakes_the_waiter_once() {
         let root = tempfile::tempdir().expect("a directory");
@@ -246,6 +247,7 @@ mod tests {
         assert!(!watched.woken(Duration::ZERO).expect("asked"));
     }
 
+    /// Verifies: REQ-TIME-164. Technique: scenario, state-transition. Oracle: specification.
     #[test]
     fn a_directory_made_after_the_watch_and_made_again_is_watched_as_it_comes() {
         // The time service not started yet, then started, stopped -- its
@@ -264,6 +266,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-42. Technique: state-transition. Oracle: specification.
     #[test]
     fn the_word_that_nothing_can_set_the_clock_is_read_and_withdrawn() {
         let root = tempfile::tempdir().expect("a directory");
@@ -279,6 +282,7 @@ mod tests {
         assert!(watched.settable());
     }
 
+    /// Verifies: REQ-TIME-41. Technique: state-transition. Oracle: specification.
     #[test]
     fn the_clock_set_or_the_timer_run_out_wakes_the_waiter_and_arms_it_again() {
         // A timer that ran out already stands for the clock set: both are
@@ -307,6 +311,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-41, REQ-TIME-200. Technique: partition. Oracle: specification.
     #[test]
     fn a_timer_with_nothing_to_read_is_armed_again_as_one_cancelled() {
         // The kernel answers a cancelled timer's read (`ECANCELED`, the
@@ -320,6 +325,7 @@ mod tests {
         assert!(!watched.woken(Duration::ZERO).expect("asked"));
     }
 
+    /// Verifies: REQ-TIME-200. Technique: fault-injection. Oracle: specification.
     #[test]
     fn nothing_is_watched_where_the_runtime_directory_s_parent_is_not() {
         let root = tempfile::tempdir().expect("a directory");
