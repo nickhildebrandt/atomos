@@ -149,6 +149,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-166. Technique: partition. Oracle: specification.
     #[test]
     fn a_cross_timestamp_is_taken_as_it_is() {
         let read = reading(
@@ -171,6 +172,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-166. Technique: partition. Oracle: specification.
     #[test]
     fn without_one_the_narrowest_window_is_taken_at_its_middle() {
         let read = reading(
@@ -200,6 +202,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-166. Technique: fault-injection, partition. Oracle: specification.
     #[test]
     fn a_clock_that_answers_neither_or_nothing_is_said_so() {
         assert_eq!(
@@ -223,6 +226,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-132. Technique: fault-injection. Oracle: observation.
     #[test]
     fn a_device_that_is_no_ptp_clock_answers_neither_request() {
         let null = Hypervisor::open(Path::new("/dev/null")).expect("opened");
@@ -230,6 +234,7 @@ mod tests {
         assert!(Hypervisor::open(Path::new("/nonexistent/ptp_kvm")).is_err());
     }
 
+    /// Verifies: REQ-TIME-196. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_device_is_opened_once_it_is_there_and_kept_open() {
         let mut missing = Device::at(Path::new("/nonexistent/ptp_kvm"));

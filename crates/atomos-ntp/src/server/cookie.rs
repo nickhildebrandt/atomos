@@ -385,6 +385,7 @@ mod tests {
         other.open(&[1; 16], b"", &sealed).is_ok()
     }
 
+    /// Verifies: REQ-TIME-60, REQ-TIME-155, REQ-TIME-212. Technique: partition. Oracle: specification.
     #[test]
     fn a_cookie_opens_to_the_session_it_was_sealed_from() {
         let set = KeySet::new(Instant::now(), ROTATED_EVERY).expect("a set");
@@ -420,6 +421,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-150. Technique: partition. Oracle: specification.
     #[test]
     fn a_session_is_drawn_c2s_first_each_key_its_algorithm_s_length() {
         for algorithm in [Algorithm::SivCmac256, Algorithm::SivCmac512] {
@@ -440,6 +442,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-156. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_session_is_none_where_either_key_could_not_be_drawn() {
         for failing in [Direction::ClientToServer, Direction::ServerToClient] {
@@ -454,6 +457,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-60, REQ-TIME-154, REQ-TIME-153. Technique: state-transition, boundary. Oracle: specification.
     #[test]
     fn a_cookie_opens_for_seven_rotations_and_not_the_eighth() {
         let start = Instant::now();
@@ -496,6 +500,7 @@ mod tests {
         assert!(format!("{set:?}").starts_with("KeySet { newest: "));
     }
 
+    /// Verifies: REQ-TIME-61, REQ-TIME-108. Technique: partition. Oracle: specification.
     #[test]
     fn a_tampered_cookie_another_server_s_and_a_short_one_are_refused() {
         let set = KeySet::new(Instant::now(), ROTATED_EVERY).expect("a set");
@@ -529,6 +534,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-61. Technique: syntax. Oracle: specification.
     #[test]
     fn a_seal_that_holds_no_session_opens_to_none() {
         // Sealed as a cookie is, under the set's own key, around plaintext
@@ -554,6 +560,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-TIME-61. Technique: property. Oracle: invariant.
         #[test]
         fn any_bytes_open_to_nothing_but_a_session_of_the_server_s(
             bytes in proptest::collection::vec(any::<u8>(), 0..200),
@@ -562,6 +569,7 @@ mod tests {
             prop_assert!(set.open(&bytes).is_err());
         }
 
+        /// Verifies: REQ-TIME-60. Technique: property. Oracle: relation.
         #[test]
         fn every_session_reads_back_from_its_cookie(client: [u8; 32], server: [u8; 32]) {
             let set = KeySet::new(Instant::now(), ROTATED_EVERY).expect("a set");
