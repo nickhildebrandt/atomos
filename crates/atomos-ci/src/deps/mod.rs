@@ -78,7 +78,7 @@ const GRAPH_PLACES: &[&str] = &[
     "Cargo.lock",
     "fuzz/Cargo.toml",
     "LICENSES/GPL-3.0-or-later.txt",
-    ":(glob)crates/*/ATTRIBUTION.md",
+    ":(glob)crates/**/ATTRIBUTION.md",
     ":(glob)**/.cargo/config",
     ":(glob)**/.cargo/config.toml",
     ":(glob)**/rust-toolchain",
@@ -357,8 +357,14 @@ fn unexported(mut log: File, error: &Unexported) -> Outcome {
     Outcome::Failed(why)
 }
 
-/// The places of the index the shipped programs are read from.
-const SHIPPED_PLACES: &[&str] = &[":(glob)crates/*/Cargo.toml", ":(glob)crates/*/src/main.rs"];
+/// The places of the index the shipped programs are read from: every
+/// manifest and program root under `crates/`, at any depth, since a crate
+/// lies under its place after the move; [`shipped::programs`] keeps the
+/// crates' own.
+const SHIPPED_PLACES: &[&str] = &[
+    ":(glob)crates/**/Cargo.toml",
+    ":(glob)crates/**/src/main.rs",
+];
 
 /// What a job says: its findings, failed, and its notes.
 #[derive(Debug, Default)]
@@ -477,11 +483,14 @@ fn boundary(tree: &Tree, root: &Path, graphs: &[(&str, Metadata)], said: &mut Sa
     if graphs.is_empty() {
         return;
     }
+    // Each crate's attribution, directly in its directory, flat or under
+    // its place.
     let attributed: BTreeSet<String> = tree
         .under(&["crates/"])
-        .filter_map(|(path, _)| path.strip_suffix("/ATTRIBUTION.md"))
-        .map(|directory| {
-            root.join(directory)
+        .filter_map(|(path, _)| atomos_conformance::domains::in_crate(path))
+        .filter(|krate| krate.within == "ATTRIBUTION.md")
+        .map(|krate| {
+            root.join(krate.directory)
                 .join("Cargo.toml")
                 .to_string_lossy()
                 .into_owned()

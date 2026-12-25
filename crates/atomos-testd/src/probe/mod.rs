@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The prober: the daemon on the machine at the other end of every wire
-//! (Q-144, [the prober](../../../docs/planning/the-prober.md)).
+//! (Q-144, [the prober](../../../../docs/planning/the-prober.md)).
 //!
 //! A machine cannot say whether a port of its own answers *from a network*,
 //! or whether traffic crosses between two: those are questions asked from

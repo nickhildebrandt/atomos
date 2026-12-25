@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use atomos_conformance::Tree;
+use atomos_conformance::{Tree, pathspec};
 
 use crate::process::{self, Program};
 
@@ -239,11 +239,56 @@ pub(crate) fn listed(
     places: &[&str],
     git: Git<'_>,
 ) -> Result<Vec<u8>, Error> {
-    let said = asked_of(root, &arguments(revision, places), None, git)?;
-    Ok(match revision {
-        Some(_) => staged_form(&said),
-        None => said,
+    if revision.is_none() {
+        return asked_of(root, &arguments(revision, places), None, git);
+    }
+    // `ls-tree` takes no pathspec magic: a glob's folder before its first
+    // pattern is asked, and the entries its pattern takes kept.
+    let asked: Vec<&str> = places.iter().map(|place| glob_folder(place)).collect();
+    let said = staged_form(&asked_of(root, &arguments(revision, &asked), None, git)?);
+    Ok(if asked == places {
+        said
+    } else {
+        named_by(&said, places)
     })
+}
+
+/// The place Git's `ls-tree` is asked for `place`: a glob's folders before
+/// its first pattern -- the whole tree where it begins with one -- and
+/// every other place as written.
+fn glob_folder(place: &str) -> &str {
+    let Some(pattern) = place.strip_prefix(":(glob)") else {
+        return place;
+    };
+    let mut end = 0;
+    for name in pattern.split_inclusive('/') {
+        if name.contains(['*', '?']) || !name.ends_with('/') {
+            break;
+        }
+        end += name.len();
+    }
+    &pattern[..end]
+}
+
+/// The entries of `listed`, in the form of `ls-files --stage -z`, whose
+/// paths a place of `places` names ([`pathspec::named`]).
+fn named_by(listed: &[u8], places: &[&str]) -> Vec<u8> {
+    let mut kept = Vec::with_capacity(listed.len());
+    for entry in listed
+        .split(|byte| *byte == 0)
+        .filter(|entry| !entry.is_empty())
+    {
+        let path = entry
+            .iter()
+            .position(|byte| *byte == b'\t')
+            .map_or(&[][..], |tab| &entry[tab + 1..]);
+        let path = String::from_utf8_lossy(path);
+        if places.iter().any(|place| pathspec::named(&path, place)) {
+            kept.extend_from_slice(entry);
+            kept.push(0);
+        }
+    }
+    kept
 }
 
 /// `said`, `ls-tree -z`'s entries -- each a mode, a type and an object
@@ -274,7 +319,7 @@ fn staged_form(said: &[u8]) -> Vec<u8> {
 
 /// Whether the symbolic links of the tree `revision` names, or of the index
 /// where it names none, hide nothing from `places`, `listed` Git's answer
-/// for them: no link stands above a path a place names ([`beneath`]), and,
+/// for them: no link stands above a path a place names ([`pathspec::beneath`]), and,
 /// where `named` too, no place names a link. Git's pathspecs list no link
 /// above what they name -- a link is no directory to it, and nothing
 /// beneath one is in the index -- while Cargo, the compiler and the tools
@@ -303,7 +348,7 @@ fn unhidden(
             links(&all, &every)?
                 .into_iter()
                 .filter(|link| !shown.contains(link))
-                .filter(|link| places.iter().any(|place| beneath(link, place))),
+                .filter(|link| places.iter().any(|place| pathspec::beneath(link, place))),
         );
     }
     refused.sort();
@@ -312,92 +357,6 @@ fn unhidden(
     } else {
         Err(Error::Linked(refused))
     }
-}
-
-/// One step of a pathspec's path: a name, or a glob's pattern for one, or
-/// any number of them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Step<'a> {
-    /// A name as written.
-    Name(&'a str),
-    /// A pattern of `*` and `?` for one name.
-    Pattern(&'a str),
-    /// `**`: none, one or more names.
-    Any,
-}
-
-/// Whether `pattern` -- of `*`, any run of bytes, and `?`, any one, the rest
-/// as written -- takes all of `name`.
-fn matches(pattern: &[u8], name: &[u8]) -> bool {
-    match pattern.split_first() {
-        None => name.is_empty(),
-        Some((b'*', rest)) => (0..=name.len()).any(|at| matches(rest, &name[at..])),
-        Some((&byte, rest)) => name
-            .split_first()
-            .is_some_and(|(&first, after)| (byte == b'?' || byte == first) && matches(rest, after)),
-    }
-}
-
-/// The steps of `place`, a pathspec of those the driver writes: a path,
-/// which names itself and everything beneath it, or `:(glob)` and a
-/// pattern; none where it is of any other form, which may name anything.
-fn steps(place: &str) -> Option<Vec<Step<'_>>> {
-    // A bracket expression or an escape is no form the driver writes.
-    if place.contains(['[', '\\']) {
-        return None;
-    }
-    if let Some(pattern) = place.strip_prefix(":(glob)") {
-        return Some(
-            pattern
-                .split('/')
-                .filter(|name| !name.is_empty())
-                .map(|name| match name {
-                    "**" => Step::Any,
-                    name if name.contains(['*', '?']) => Step::Pattern(name),
-                    name => Step::Name(name),
-                })
-                .collect(),
-        );
-    }
-    // Any other magic; or a wildcard, which Git matches across `/` in a
-    // pathspec without magic.
-    if place.starts_with(':') || place.contains(['*', '?']) {
-        return None;
-    }
-    Some(
-        place
-            .split('/')
-            .filter(|name| !name.is_empty())
-            .map(Step::Name)
-            .chain([Step::Any])
-            .collect(),
-    )
-}
-
-/// Whether `place` may name a path beneath `link`, a path from the root:
-/// whether its steps take every name of `link` and may take one more. A
-/// place of a form [`steps`] does not read may name anything.
-fn beneath(link: &str, place: &str) -> bool {
-    fn after(steps: &[Step<'_>], names: &[&str]) -> bool {
-        match (steps.split_first(), names.split_first()) {
-            // Every name of the link taken, and a step left for one more.
-            (Some(_), None) => true,
-            (None, _) => false,
-            (Some((Step::Any, rest)), Some((_, below))) => {
-                after(rest, names) || after(steps, below)
-            }
-            (Some((Step::Name(written), rest)), Some((name, below))) => {
-                written == name && after(rest, below)
-            }
-            (Some((Step::Pattern(pattern), rest)), Some((name, below))) => {
-                matches(pattern.as_bytes(), name.as_bytes()) && after(rest, below)
-            }
-        }
-    }
-    steps(place).is_none_or(|steps| {
-        let names: Vec<&str> = link.split('/').collect();
-        after(&steps, &names)
-    })
 }
 
 /// The regular files and the symbolic links of the tree `revision` names,
@@ -1323,6 +1282,23 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-24, REQ-CI-384. Technique: partition -- a glob at any
+    /// depth, one that begins with its pattern, one that names a file, a path. Oracle:
+    /// specification -- `ls-tree` takes no pathspec magic (gitglossary(7),
+    /// "pathspec"): a glob's folders before its first pattern are asked.
+    #[test]
+    fn a_glob_is_asked_of_a_commit_by_its_folders_before_its_pattern() {
+        for (place, asked) in [
+            (":(glob)crates/**/Cargo.toml", "crates/"),
+            (":(glob)crates/*/atomos-*", "crates/"),
+            (":(glob)**/*.rs", ""),
+            (":(glob)a/b", "a/"),
+            ("ci/", "ci/"),
+        ] {
+            assert_eq!(super::glob_folder(place), asked, "{place}");
+        }
+    }
+
     /// Verifies: REQ-CI-29. Technique: partition. Oracle: specification.
     /// A commit's tree is read as that commit holds it -- never as the index
     /// or the work tree holds it since -- every file for the empty place,
@@ -1353,6 +1329,10 @@ mod tests {
         std::fs::create_dir_all(root.join("crates/x/src")).expect("made");
         std::fs::write(root.join("crates/x/src/lib.rs"), "committed").expect("written");
         std::fs::write(root.join("other.rs"), "elsewhere").expect("written");
+        std::fs::write(root.join("crates/x/Cargo.toml"), "x").expect("written");
+        std::fs::create_dir_all(root.join("crates/a/b")).expect("made");
+        std::fs::write(root.join("crates/a/b/Cargo.toml"), "b").expect("written");
+        std::fs::write(root.join("crates/a/Cargo.toml.orig"), "not").expect("written");
         git(&["add", "."]);
         git(&["commit", "-q", "--no-verify", "-m", "chore: the stack"]);
         std::fs::write(root.join("crates/x/src/lib.rs"), "staged after").expect("written");
@@ -1360,11 +1340,28 @@ mod tests {
         let named = super::committed(root, "HEAD", &["crates/"]).expect("read");
         assert_eq!(
             named.under(&["crates/", "other.rs"]).collect::<Vec<_>>(),
-            [("crates/x/src/lib.rs", &b"committed"[..])]
+            [
+                ("crates/a/Cargo.toml.orig", &b"not"[..]),
+                ("crates/a/b/Cargo.toml", &b"b"[..]),
+                ("crates/x/Cargo.toml", &b"x"[..]),
+                ("crates/x/src/lib.rs", &b"committed"[..])
+            ]
+        );
+        // A glob, which `ls-tree` takes no pathspec magic for: the files
+        // its pattern takes whole, at any depth, and those of the other
+        // places beside it.
+        let globbed = super::committed(root, "HEAD", &[":(glob)crates/**/Cargo.toml", "other.rs"])
+            .expect("read");
+        assert_eq!(
+            globbed
+                .under(&[""])
+                .map(|(path, _)| path)
+                .collect::<Vec<_>>(),
+            ["crates/a/b/Cargo.toml", "crates/x/Cargo.toml", "other.rs"]
         );
         assert_eq!(
             super::committed(root, "HEAD", &[""]).expect("read").len(),
-            2
+            5
         );
         assert!(super::committed(root, "no-such-revision", &[""]).is_err());
     }
@@ -1455,43 +1452,6 @@ mod tests {
                 Err(Error::Linked(found)) => assert_eq!(found, links),
                 other => panic!("{places:?}: {:?}", other.map(|_| ())),
             }
-        }
-    }
-
-    /// Verifies: REQ-DEP-1. Technique: equivalence partitioning over the
-    /// pathspecs the driver writes -- a literal path, which names itself and
-    /// everything beneath it; a glob's `**`, any number of names, its `*`
-    /// and `?` within one; a form it does not write -- and over where the
-    /// link stands to what each names: above it, at it, beside it. Oracle:
-    /// specification -- Git's pathspecs (gitglossary(7), "pathspec"), the
-    /// link above a path the place could name.
-    #[test]
-    fn a_place_names_a_path_beneath_a_link_as_git_s_pathspecs_would() {
-        for (link, place, expected) in [
-            ("ci", "ci/deny-shipped.toml", true),
-            ("ci", "deny.toml", false),
-            ("crates", "crates/", true),
-            ("crates/a", "crates/", true),
-            ("crates/a/src", "crates/a/src/main.rs", true),
-            ("docs", "crates/", false),
-            (".cargo", ":(glob)**/.cargo/config.toml", true),
-            ("a/b/.cargo", ":(glob)**/.cargo/config.toml", true),
-            ("x", ":(glob)**/*.rs", true),
-            ("crates", ":(glob)crates/*/Cargo.toml", true),
-            ("crates/a", ":(glob)crates/*/Cargo.toml", true),
-            ("crates/a/Cargo.toml", ":(glob)crates/*/Cargo.toml", false),
-            ("crates/a/src", ":(glob)crates/*/Cargo.toml", false),
-            ("docs/a", ":(glob)crates/*/Cargo.toml", false),
-            ("crates/a-b", ":(glob)crates/a?b/x", true),
-            ("crates/ab", ":(glob)crates/a?b/x", false),
-            ("crates/abc", ":(glob)crates/a*c/x", true),
-            ("crates/abd", ":(glob)crates/a*c/x", false),
-            // Forms the driver does not write may name any path.
-            ("docs", ":(glob)crates/[ab]/x", true),
-            ("docs", ":(literal)crates", true),
-            ("docs", "crates/*.rs", true),
-        ] {
-            assert_eq!(super::beneath(link, place), expected, "{link} {place}");
         }
     }
 

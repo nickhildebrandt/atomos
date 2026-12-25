@@ -58,10 +58,12 @@ const HARNESS: &[u8] = b"atomos_desktop_testkit::harness";
 fn harnessed(tree: &Tree) -> Vec<String> {
     let mut places = Vec::new();
     for (path, bytes) in tree.under(PLACES) {
-        let Some((krate, target)) = path
-            .strip_prefix("crates/")
-            .and_then(|rest| rest.split_once("/tests/"))
-        else {
+        let Some((krate, target)) = crate::domains::in_crate(path).and_then(|krate| {
+            krate
+                .within
+                .strip_prefix("tests/")
+                .map(|target| (krate.directory, target))
+        }) else {
             continue;
         };
         let Some(name) = target.strip_suffix(".rs") else {
@@ -71,8 +73,8 @@ fn harnessed(tree: &Tree) -> Vec<String> {
             continue;
         }
         places.push(path.to_owned());
-        places.push(format!("crates/{krate}/tests/{name}/"));
-        places.push(format!("crates/{krate}/tests/common/"));
+        places.push(format!("{krate}/tests/{name}/"));
+        places.push(format!("{krate}/tests/common/"));
     }
     places
 }

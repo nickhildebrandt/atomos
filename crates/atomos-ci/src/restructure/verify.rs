@@ -14,6 +14,7 @@ use super::map::Map;
 use super::structure::{self, LOCKS};
 use super::tests_modules;
 use super::text::{self, Form};
+use super::tree::Tree;
 
 /// A check's outcome.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -114,8 +115,12 @@ fn unchanged(restructured: &Restructured) -> Check {
 /// known they cannot -- each said with its reason: the root's members,
 /// listed back in the order of their paths; the declarations the move
 /// removes; a folder that held a leaf module alone, joined back as the
-/// leaf; and a line that said a moved path or name already, which the
-/// inverse reads as moved, in those of its tokens alone.
+/// leaf, its relative paths written from the leaf's place; a module whose
+/// tests were in a file of their own before the move, which T leaves and
+/// its inverse writes into the module as it writes every one -- given back
+/// as the inverse gives back the tree before, and read so for what else
+/// differs in it; and a line that said a moved path or name already, which
+/// the inverse reads as moved, in those of its tokens alone.
 fn inverse(restructured: &Restructured) -> Check {
     let mut returned = restructured.after.clone();
     if restructured.steps.structure {
@@ -125,26 +130,15 @@ fn inverse(restructured: &Restructured) -> Check {
         returned = tests_modules::joined(&returned).0;
     }
     let before = &restructured.before;
-    // A folder that held its leaf module alone comes back as the leaf, and
-    // so does every path that names its `mod.rs`.
-    let leaves: Vec<&str> = before
-        .paths()
-        .filter(|path| {
-            path.strip_suffix("/mod.rs").is_some_and(|folder| {
-                returned.get(path).is_none() && returned.get(&format!("{folder}.rs")).is_some()
-            })
-        })
-        .collect();
+    // The modules whose tests were in a file of their own already, as the
+    // inverse joins them in the tree before.
+    let joined_before = restructured
+        .steps
+        .tests
+        .then(|| tests_modules::joined(before).0);
     let identity = Map::default();
     let reader = text::Rewriter::new(&identity, before);
-    let news: Vec<&str> = restructured
-        .structure
-        .moves()
-        .map(|(_, after)| after)
-        .chain(restructured.structure.renames().map(|(_, after)| after))
-        .chain(restructured.tests.moves().map(|(_, after)| after))
-        .chain(leaves.iter().copied())
-        .collect();
+    let news = news(restructured, &returned);
     let mut wrong = Vec::new();
     let mut allowed = Vec::new();
     let paths: BTreeSet<&str> = before.paths().chain(returned.paths()).collect();
@@ -153,6 +147,22 @@ fn inverse(restructured: &Restructured) -> Check {
         if was == is {
             continue;
         }
+        if joined_before
+            .as_ref()
+            .is_some_and(|joined| joined.get(path) == is)
+        {
+            allowed.push(format!(
+                "{path}: a module's tests in a file of their own before the move, which the inverse writes into the module"
+            ));
+            continue;
+        }
+        // A module whose tests were in a file of their own is read as the
+        // inverse writes it, joined, for what else differs in it.
+        let was = joined_before
+            .as_ref()
+            .and_then(|joined| joined.get(path))
+            .filter(|_| was.is_some())
+            .or(was);
         let (was_text, is_text) = (
             was.and_then(|entry| entry.text()),
             is.and_then(|entry| entry.text()),
@@ -167,7 +177,7 @@ fn inverse(restructured: &Restructured) -> Check {
             .strip_suffix("/mod.rs")
             .map(|folder| format!("{folder}.rs"))
             && is.is_none()
-            && returned.get(&leaf) == was
+            && joined_as_leaf(before, &returned, &reader, path, &leaf)
         {
             allowed.push(format!(
                 "{path}: a folder that held its leaf module alone, joined back as {leaf}"
@@ -176,7 +186,13 @@ fn inverse(restructured: &Restructured) -> Check {
         }
         if text::extended(path, "rs")
             && was.is_none()
-            && before.get(&format!("{}/mod.rs", path.trim_end_matches(".rs"))) == is
+            && joined_as_leaf(
+                before,
+                &returned,
+                &reader,
+                &format!("{}/mod.rs", path.trim_end_matches(".rs")),
+                path,
+            )
         {
             continue;
         }
@@ -271,6 +287,48 @@ fn known(
                 .all(|(at, token)| !reader.names(&was[..*at], token, path))
     });
     dead.then_some("a path that named nothing before the move (a dead link), which reads from the deeper place as the live one the inverse gives back")
+}
+
+/// The paths the move made, which a line of the tree before may have said
+/// already: where the structure moved and renamed, where T moved, and the
+/// folders' modules the inverse, `returned`, joins back as their leaves --
+/// a folder that held its leaf module alone comes back as the leaf, and so
+/// does every path that names its `mod.rs`.
+fn news<'a>(restructured: &'a Restructured, returned: &Tree) -> Vec<&'a str> {
+    let leaves = restructured.before.paths().filter(|path| {
+        path.strip_suffix("/mod.rs").is_some_and(|folder| {
+            returned.get(path).is_none() && returned.get(&format!("{folder}.rs")).is_some()
+        })
+    });
+    restructured
+        .structure
+        .moves()
+        .map(|(_, after)| after)
+        .chain(restructured.structure.renames().map(|(_, after)| after))
+        .chain(restructured.tests.moves().map(|(_, after)| after))
+        .chain(leaves)
+        .collect()
+}
+
+/// Whether `leaf`, as the inverse gives it back, is the folder's module
+/// `module` of the tree `before` joined back as its leaf: the same, or with
+/// its relative paths written from the leaf's place, as the inverse writes
+/// them.
+fn joined_as_leaf(
+    before: &Tree,
+    returned: &Tree,
+    reader: &text::Rewriter<'_>,
+    module: &str,
+    leaf: &str,
+) -> bool {
+    returned.get(leaf).is_some_and(|given| {
+        before.get(module) == Some(given)
+            || given.text().is_some_and(|text| {
+                before
+                    .text(module)
+                    .is_some_and(|was| reader.rewrite(was, module, leaf) == text)
+            })
+    })
 }
 
 /// Whether the line `is` differs from `was` in nothing but tokens of `was`
@@ -384,6 +442,7 @@ mod tests {
             tests: Map::default(),
             structure: map,
             left: Vec::new(),
+            climbs: Vec::new(),
             steps: Steps {
                 structure: false,
                 tests: false,
@@ -393,6 +452,65 @@ mod tests {
             .into_iter()
             .map(|check| (check.name, check.held, check.found))
             .collect()
+    }
+
+    /// Verifies: REQ-CI-597. Technique: partition. Oracle: specification
+    /// -- T moves an inline module alone, and its inverse writes every
+    /// module's tests back into the module. A module whose tests were in a
+    /// file of their own before the move is left by T and joined by the
+    /// inverse, as it is joined in the tree before: V3 names it and holds,
+    /// and reads it so for what else differs in it -- here a test that
+    /// names the folder T makes; a folder that held its leaf module alone
+    /// is joined back as the leaf, its link written from there; while the
+    /// module T moved comes back exactly.
+    #[test]
+    fn a_module_whose_tests_were_in_a_file_of_their_own_is_named_and_holds() {
+        let before = tree(&[
+            ("crates/a/Cargo.toml", "[package]\nname = \"a\"\n"),
+            (
+                "crates/a/src/lib.rs",
+                "// SPDX-License-Identifier: Apache-2.0\n\n//! A.\n\nmod b;\nmod c;\n\n#[cfg(test)]\nmod tests;\n",
+            ),
+            (
+                "crates/a/src/tests.rs",
+                "// SPDX-License-Identifier: Apache-2.0\n\n//! The tests of a.\n\n#[test]\nfn it() {\n    let _ = \"crates/a/src/b/mod.rs\";\n}\n",
+            ),
+            (
+                "crates/a/src/b.rs",
+                "// SPDX-License-Identifier: Apache-2.0\n\n//! B.\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn it() {}\n}\n",
+            ),
+            (
+                "crates/a/src/c/mod.rs",
+                "// SPDX-License-Identifier: Apache-2.0\n\n//! C, said in [x](../../../../docs/x.md).\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn it() {}\n}\n",
+            ),
+            ("docs/x.md", "x"),
+        ]);
+        let restructured = crate::restructure::restructured(
+            before,
+            Steps {
+                structure: false,
+                tests: true,
+            },
+        )
+        .unwrap_or_else(|refused| panic!("{}", atomos_error::said(&refused)));
+        assert!(restructured.after.get("crates/a/src/b/tests.rs").is_some());
+        let verdicts: Vec<(&str, bool, Vec<String>)> = checked(&restructured)
+            .into_iter()
+            .map(|check| (check.name, check.held, check.found))
+            .collect();
+        let named = "a module's tests in a file of their own before the move, which the inverse writes into the module";
+        assert_eq!(
+            verdicts[2],
+            (
+                "V3",
+                true,
+                vec![
+                    "crates/a/src/c/mod.rs: a folder that held its leaf module alone, joined back as crates/a/src/c.rs".to_owned(),
+                    "crates/a/src/lib.rs: a line said a moved path or name before the move, which the inverse reads as moved".to_owned(),
+                    format!("crates/a/src/tests.rs: {named}"),
+                ]
+            )
+        );
     }
 
     /// Verifies: REQ-CI-597. Technique: partition. Oracle: specification.
@@ -424,6 +542,7 @@ mod tests {
             tests: Map::default(),
             structure: map,
             left: Vec::new(),
+            climbs: Vec::new(),
             steps: Steps {
                 structure: true,
                 tests: false,
@@ -466,6 +585,7 @@ mod tests {
                     BTreeMap::new(),
                 ),
                 left: Vec::new(),
+                climbs: Vec::new(),
                 steps: Steps {
                     structure: true,
                     tests: false,

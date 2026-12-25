@@ -279,13 +279,12 @@ fn read_marks(
 }
 
 /// Whether the file at `path` is a test's as a whole: a crate's `tests/`,
-/// or a test kit's -- a crate whose directory's name ends in `testkit`.
+/// or a test kit's -- a crate whose folder's name ends in `testkit`
+/// ([`crate::domains::in_crate`]).
 fn is_tests(path: &str) -> bool {
-    let mut parts = path.split('/');
-    let (Some("crates"), Some(crate_directory)) = (parts.next(), parts.next()) else {
-        return false;
-    };
-    crate_directory.ends_with("testkit") || parts.next() == Some("tests")
+    crate::domains::in_crate(path).is_some_and(|krate| {
+        krate.folder.ends_with("testkit") || krate.within.starts_with("tests/")
+    })
 }
 
 /// Whether `haystack` holds `needle`.
@@ -1053,6 +1052,15 @@ mod tests {
             ("crates/tests/src/lib.rs", false),
             ("crates", false),
             ("fuzz/tests/t.rs", false),
+            // After the move, each crate under its place.
+            ("crates/foundation/atomos-a/tests/t.rs", true),
+            ("crates/test/atomos-testkit/src/run.rs", true),
+            (
+                "crates/desktop/libraries/atomos-desktop-testkit/src/harness.rs",
+                true,
+            ),
+            ("crates/desktop/apps/tests/atomos-a/src/lib.rs", false),
+            ("crates/foundation/atomos-a/src/lib.rs", false),
         ] {
             assert_eq!(is_tests(path), is, "{path}");
         }

@@ -54,6 +54,9 @@ fn read(path: &Path) -> Manifest {
 struct Declared {
     name: String,
     package: String,
+    /// Its crate's directory from the workspace's root, as the workspace's
+    /// `members` names it.
+    directory: String,
     role: Role,
     identifier: Option<String>,
     data: Vec<Datum>,
@@ -79,7 +82,12 @@ const FACTS: [&str; 9] = [
 
 /// The program `package` declares, of its one binary `name`, or none for a
 /// program of the build host; or why its declaration is refused.
-fn declared(package: &str, name: &str, manifest: &Manifest) -> Result<Option<Declared>, String> {
+fn declared(
+    package: &str,
+    directory: &str,
+    name: &str,
+    manifest: &Manifest,
+) -> Result<Option<Declared>, String> {
     let facts = &manifest.program;
     if let Some(key) = facts.keys().find(|key| !FACTS.contains(&key.as_str())) {
         return Err(format!("{package} declares `{key}`, no fact of a program"));
@@ -165,6 +173,7 @@ fn declared(package: &str, name: &str, manifest: &Manifest) -> Result<Option<Dec
     held_together(Declared {
         name: name.to_owned(),
         package: package.to_owned(),
+        directory: directory.to_owned(),
         role,
         identifier: text("identifier")?,
         data,
@@ -218,7 +227,8 @@ fn derived(root: &Path) -> Result<BTreeMap<String, Declared>, String> {
             [] if manifest.program.is_empty() => {}
             [] => return Err(format!("{package} declares a program and builds none")),
             [name] => {
-                if let Some(declared) = declared(&package, name, &manifest)? {
+                let member = member.to_string_lossy();
+                if let Some(declared) = declared(&package, &member, name, &manifest)? {
                     programs.insert(name.clone(), declared);
                 }
             }
@@ -277,7 +287,7 @@ fn written(programs: &BTreeMap<String, Declared>) -> String {
             .collect();
         let _ = write!(
             text,
-            "\n/// `{name}`, built by `crates/{package}`.\n\
+            "\n/// `{name}`, built by `{directory}`.\n\
              pub const {constant}: Program = Program {{\n    \
              name: {name:?},\n    package: {package:?},\n    role: Role::{role},\n    \
              path: {path:?},\n    identifier: {identifier},\n    \
@@ -286,6 +296,7 @@ fn written(programs: &BTreeMap<String, Declared>) -> String {
              tested_on_machines: {tested_on_machines},\n    profile: {profile:?},\n}};\n",
             name = declared.name,
             package = declared.package,
+            directory = declared.directory,
             constant = constant(&declared.name),
             path = declared.role.path(&declared.name),
             desktop = declared.desktop,
@@ -691,16 +702,26 @@ fn a_program_is_found_by_its_name() {
 /// own files.
 #[test]
 fn every_kind_of_data_a_program_declares_is_in_its_crate() {
-    let crates = root().join("crates");
+    // Each program's crate's directory, as the table is derived from the
+    // workspace: flat, or under its place after the repository's move
+    // (roadmap M3.82).
+    let root = root();
+    let declared = derived(&root).unwrap_or_else(|why| panic!("{why}"));
     for program in PROGRAMS {
-        let data = crates.join(program.package).join("data");
+        let crate_directory = root.join(
+            &declared
+                .get(program.name)
+                .unwrap_or_else(|| panic!("{} is a program the workspace declares", program.name))
+                .directory,
+        );
+        let data = crate_directory.join("data");
         let identifier = program.identifier.unwrap_or_default();
         for kind in program.data {
             let source = match kind {
                 Datum::Entry => data.join(format!("{identifier}.desktop.in")),
                 Datum::Icons => data.join("icons/hicolor"),
                 Datum::Schema => data.join(format!("{identifier}.gschema.xml")),
-                Datum::Catalogue => crates.join(program.package).join("po/LINGUAS"),
+                Datum::Catalogue => crate_directory.join("po/LINGUAS"),
                 Datum::Activation => data.join(format!("{identifier}.service")),
             };
             assert!(

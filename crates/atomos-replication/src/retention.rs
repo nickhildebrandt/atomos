@@ -10,7 +10,7 @@
 //! the window a machine keeps its own snapshots for -- a fact of the
 //! backup's, `atomos_config::schema::backup::LOCAL_KEEP_DAYS`, which the
 //! caller passes and this crate never states a second time
-//! ([`backup`](../../../../docs/modules/backup.md)); the continuity table
+//! ([`backup`](../../../docs/modules/backup.md)); the continuity table
 //! offers it as "data damaged".
 //!
 //! The grid's buckets are fixed to the clock, not to the snapshots -- a

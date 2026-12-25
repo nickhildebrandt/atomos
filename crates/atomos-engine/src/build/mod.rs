@@ -10,7 +10,7 @@
 //! the order they go in.
 //!
 //! **The tree is data** from the registry to the image
-//! ([decision 0010](../../../docs/decisions/0010-the-tree-is-data.md)): modules
+//! ([decision 0010](../../../../docs/decisions/0010-the-tree-is-data.md)): modules
 //! write into it, not onto a disk. Two things put it on a disk, both on
 //! purpose — the sandbox, for the programs that need a filesystem (§15.5), and
 //! the cache, which keeps what the steps did. The caller hands in something to

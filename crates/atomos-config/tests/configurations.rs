@@ -141,13 +141,10 @@ fn every_configuration_the_repository_keeps_passes_the_check() {
     configurations(&here.join("../../examples"), &mut found);
     // The reference project, every field written (M3.8).
     configurations(&here.join("../../docs/schema/reference"), &mut found);
-    for crate_directory in std::fs::read_dir(here.join("../../crates"))
-        .expect("the crates are there")
-        .flatten()
-    {
+    for crate_directory in common::crate_directories() {
         // What two crates' tests read is the data of the crate that owns
         // it (§5d rule 7): atomos-cli's machines, and the prober's image.
-        configurations(&crate_directory.path().join("data"), &mut found);
+        configurations(&crate_directory.join("data"), &mut found);
     }
     found.sort();
     assert!(
@@ -737,16 +734,15 @@ fn module_item(line: &str) -> Option<ModuleItem<'_>> {
     Some(name.map_or(ModuleItem::Unread, ModuleItem::Declared))
 }
 
-/// The Rust files the booting tests of the crates under `crates` compile,
-/// sorted, and every line among them that holds a configuration, as
-/// `<file>:<line>`.
-fn booting_configurations(crates: &Path) -> Result<(Vec<PathBuf>, Vec<String>), String> {
+/// The Rust files the booting tests of the crates in `crate_directories`
+/// compile, sorted, and every line among them that holds a configuration,
+/// as `<file>:<line>`.
+fn booting_configurations(
+    crate_directories: &[PathBuf],
+) -> Result<(Vec<PathBuf>, Vec<String>), String> {
     let mut found = Vec::new();
-    for crate_directory in std::fs::read_dir(crates)
-        .expect("the crates are there")
-        .flatten()
-    {
-        booting(&crate_directory.path().join("tests"), &mut found)?;
+    for crate_directory in crate_directories {
+        booting(&crate_directory.join("tests"), &mut found)?;
     }
     found.sort();
     found.dedup();
@@ -765,6 +761,15 @@ fn booting_configurations(crates: &Path) -> Result<(Vec<PathBuf>, Vec<String>), 
     Ok((read, inline))
 }
 
+/// Each directory in `crates`: a test's crates, side by side.
+fn side_by_side(crates: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(crates)
+        .expect("the crates are there")
+        .flatten()
+        .map(|entry| entry.path())
+        .collect()
+}
+
 /// Whether a line of Rust source holds a configuration's `target:` line: at
 /// the start of a line of a string written over several, or after an
 /// escaped line break or a quote in one written on one.
@@ -778,8 +783,7 @@ fn every_configuration_a_booting_test_builds_is_a_file_the_check_reads() {
     // the check's reach above: refused by coherence, it is found only when
     // the slowest tier builds it. So every one is a file of a crate's
     // `data/`, which the check reads, and a booting test includes it.
-    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let (read, inline) = booting_configurations(&here.join("../../crates"))
+    let (read, inline) = booting_configurations(&common::crate_directories())
         .unwrap_or_else(|why| panic!("a booting test's module is out of reach: {why}"));
     println!("the booting tests compile {} files, all read", read.len());
     // The targets' own files, a module by its bare name, and modules a
@@ -844,7 +848,8 @@ fn a_configuration_written_in_a_booting_test_s_module_a_path_names_is_found() {
             "const A: &str = \"name: a\\ntarget: vm\\n\";\n",
         ),
     ]);
-    let (read, inline) = booting_configurations(crates.path()).expect("every module read");
+    let (read, inline) =
+        booting_configurations(&side_by_side(crates.path())).expect("every module read");
     let moved = crates.path().join("x/tests/qemu/moved.rs");
     // A directory sorts before a file whose name begins with it.
     assert_eq!(read, [moved.clone(), crates.path().join("x/tests/qemu.rs")]);
@@ -866,7 +871,8 @@ fn a_configuration_in_a_module_a_path_with_a_comment_names_is_found() {
             "const A: &str = \"name: a\\ntarget: vm\\n\";\n",
         ),
     ]);
-    let (read, inline) = booting_configurations(crates.path()).expect("every module read");
+    let (read, inline) =
+        booting_configurations(&side_by_side(crates.path())).expect("every module read");
     let vault = crates.path().join("x/tests/qemu/vault.rs");
     assert_eq!(read, [vault.clone(), crates.path().join("x/tests/qemu.rs")]);
     assert_eq!(inline, [format!("{}:1", vault.display())]);
@@ -914,7 +920,8 @@ fn a_booting_test_s_modules_are_found_where_rustc_finds_them() {
         ("x/tests/qemu/stray.rs", ""),
         ("y/src/lib.rs", ""),
     ]);
-    let (read, inline) = booting_configurations(crates.path()).expect("every module read");
+    let (read, inline) =
+        booting_configurations(&side_by_side(crates.path())).expect("every module read");
     let expected: Vec<PathBuf> = [
         "x/tests/after.rs",
         "x/tests/common/mod.rs",
@@ -945,7 +952,7 @@ fn a_module_a_booting_test_names_and_no_file_holds_is_an_error_at_its_line() {
         "x/tests/qemu.rs",
         &format!("{BOOTING}#[path = \"qemu/gone.rs\"]\nmod gone;\n"),
     )]);
-    let why = booting_configurations(crates.path()).expect_err("an unread module");
+    let why = booting_configurations(&side_by_side(crates.path())).expect_err("an unread module");
     let gone = crates.path().join("x/tests/qemu/gone.rs");
     assert!(
         why.starts_with(&format!(
@@ -958,7 +965,7 @@ fn a_module_a_booting_test_names_and_no_file_holds_is_an_error_at_its_line() {
 
     // By its bare name, the last place rustc looks is the one named.
     let crates = crates_holding(&[("x/tests/qemu.rs", &format!("{BOOTING}mod gone;\n"))]);
-    let why = booting_configurations(crates.path()).expect_err("an unread module");
+    let why = booting_configurations(&side_by_side(crates.path())).expect_err("an unread module");
     assert!(
         why.starts_with(&format!(
             "{}:2: `mod gone;` names {}, which cannot be read: ",
@@ -978,7 +985,7 @@ fn a_module_item_of_a_booting_test_in_a_form_not_read_is_an_error_at_its_line() 
         ),
         ("x/tests/floor.rs", "target: vm\n"),
     ]);
-    let why = booting_configurations(crates.path()).expect_err("a module not read");
+    let why = booting_configurations(&side_by_side(crates.path())).expect_err("a module not read");
     assert_eq!(
         why,
         format!(
@@ -1003,7 +1010,8 @@ fn a_path_attribute_of_a_booting_test_in_a_form_not_read_is_an_error_at_its_line
             ("x/tests/qemu/x.rs", "target: vm\n"),
             ("x/tests/x.rs", ""),
         ]);
-        let why = booting_configurations(crates.path()).expect_err("a path not read");
+        let why =
+            booting_configurations(&side_by_side(crates.path())).expect_err("a path not read");
         assert_eq!(
             why,
             format!(
@@ -1020,7 +1028,8 @@ fn a_path_attribute_of_a_booting_test_on_no_module_is_an_error_at_its_item() {
         "x/tests/qemu.rs",
         &format!("{BOOTING}#[path = \"qemu/x.rs\"]\nfn x() {{}}\n"),
     )]);
-    let why = booting_configurations(crates.path()).expect_err("a path on no module");
+    let why =
+        booting_configurations(&side_by_side(crates.path())).expect_err("a path on no module");
     assert_eq!(
         why,
         format!(
@@ -1037,7 +1046,7 @@ fn an_attribute_of_a_booting_test_left_open_is_an_error_at_its_line() {
         ("x/tests/qemu.rs", &format!("{BOOTING}#[expect(\nmod a;\n")),
         ("x/tests/a.rs", ""),
     ]);
-    let why = booting_configurations(crates.path()).expect_err("an open attribute");
+    let why = booting_configurations(&side_by_side(crates.path())).expect_err("an open attribute");
     assert_eq!(
         why,
         format!(
@@ -1051,7 +1060,7 @@ fn an_attribute_of_a_booting_test_left_open_is_an_error_at_its_line() {
         "x/tests/qemu.rs",
         &format!("{BOOTING}#[expect(\n    dead_code,\n"),
     )]);
-    let why = booting_configurations(crates.path()).expect_err("an open attribute");
+    let why = booting_configurations(&side_by_side(crates.path())).expect_err("an open attribute");
     assert_eq!(
         why,
         format!(
@@ -1118,7 +1127,8 @@ fn a_module_declared_inside_a_block_of_a_booting_test_is_an_error_at_its_line() 
         ),
         ("x/tests/tests/inner.rs", "target: vm\n"),
     ]);
-    let why = booting_configurations(crates.path()).expect_err("a module not followed");
+    let why =
+        booting_configurations(&side_by_side(crates.path())).expect_err("a module not followed");
     assert_eq!(
         why,
         format!(

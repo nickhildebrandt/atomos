@@ -44,7 +44,7 @@
 //! version closed while the minimum is ahead: the first start of a machine
 //! and a start after both indices were taken away look the same to a TPM.
 //!
-//! [decision 0078]: ../../../docs/decisions/0078-the-tpm-anchored-minimum-version.md
+//! [decision 0078]: ../../../../docs/decisions/0078-the-tpm-anchored-minimum-version.md
 
 use atomos_cryptography::digest::sha256;
 

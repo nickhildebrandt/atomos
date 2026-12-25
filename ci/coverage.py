@@ -5,9 +5,9 @@ Read from an lcov export of the fixed tests' run -- and in the release tier
 of the machines' run beside it, which only adds the lines it reached, and of
 each run's processes that ended inside a call, set apart and exported alone,
 which add the lines they counted (`cargo xtask conservation`,
-atomos_ci::conservation): each
-crate's own source
-file -- crates/<crate>/src/... -- its lines inside an item marked
+atomos_ci::conservation): each crate's own source file -- in the src/ of
+its directory, crates/<crate>/ or, after the repository's move,
+crates/<place>/<crate>/ -- its lines inside an item marked
 #[cfg(test)] aside, which are what measures the code rather than the code,
 and so a module's unit tests in a file of their own, a `tests.rs` its
 parent module declares `#[cfg(test)] mod tests;` (roadmap M3.83).
@@ -266,10 +266,19 @@ FIXED = [
 # and a part of the line. A FAIL it says that is not named here is wrong too.
 # `x.rs` holds lines 1 to 3, the host's export reaches 2 of them;
 # `z.rs` is a file no program of the host's export holds.
-SOURCES = {"crates/a/src/x.rs": "fn a() {\n    b();\n}\n", "crates/a/src/y.rs": "fn c() {}\n",
-           "crates/a/src/z.rs": "fn d() {}\n"}
+# Crate a lies in crates/ itself and b in its domain's folder, as the
+# repository's move (M3.82) lays every crate; c's file outside its src/, and
+# the domain's own file, are no crate's source.
+SOURCES = {"crates/a/Cargo.toml": "[package]\n", "crates/a/src/x.rs": "fn a() {\n    b();\n}\n",
+           "crates/a/src/y.rs": "fn c() {}\n", "crates/a/src/z.rs": "fn d() {}\n",
+           "crates/foundation/b/Cargo.toml": "[package]\n", "crates/foundation/b/src/v.rs": "fn e() {}\n",
+           "crates/foundation/c/Cargo.toml": "[package]\n", "crates/foundation/c/tests/t.rs": "fn f() {}\n",
+           "crates/foundation/src/w.rs": "fn g() {}\n"}
 HOST = "SF:{root}crates/a/src/x.rs\nDA:1,1\nDA:2,0\nDA:3,1\nend_of_record\n" \
-    "SF:{root}crates/a/src/y.rs\nDA:1,1\nend_of_record\n"
+    "SF:{root}crates/a/src/y.rs\nDA:1,1\nend_of_record\n" \
+    "SF:{root}crates/foundation/b/src/v.rs\nDA:1,1\nend_of_record\n" \
+    "SF:{root}crates/foundation/c/tests/t.rs\nDA:1,0\nend_of_record\n" \
+    "SF:{root}crates/foundation/src/w.rs\nDA:1,0\nend_of_record\n"
 # The machines reach line 2, and a line and a file the host's export does
 # not hold, which are no line to count.
 REACHED = "SF:{root}crates/a/src/x.rs\nDA:2,4\nDA:9,1\nend_of_record\n" \
@@ -388,7 +397,8 @@ def checked():
         if whole != WHOLE:
             wrong.append(f"FAIL\tthe unit tests' own files are found wrong: {sorted(whole)} where {sorted(WHOLE)}")
         got = joined(":".join(reports), root)
-        if got != {X: {1: True, 2: True, 3: True}, "crates/a/src/y.rs": {1: True}}:
+        if got != {X: {1: True, 2: True, 3: True}, "crates/a/src/y.rs": {1: True},
+                   "crates/foundation/b/src/v.rs": {1: True}}:
             wrong.append(f"FAIL\tthe machines' export is joined wrong: {got}")
         with open(f"{root}below.info", "w", encoding="utf-8") as out:
             out.write(SUMMED_BELOW_ZERO.format(root=root))
@@ -487,6 +497,20 @@ def listed(path, says):
 GENERATED = "crates/atomos-wayland-protocols/src/generated/"
 
 
+def in_source(root, path):
+    """Whether `path`, under the root, is a file of its crate's `src/`: the
+    crate's directory the outermost under crates/ that holds a Cargo.toml,
+    wherever under crates/ it lies -- `crates/<name>`, or its domain's
+    folder after the repository's move (roadmap M3.81, M3.82)."""
+    parts = path.split("/")
+    if parts[0] != "crates":
+        return False
+    for depth in range(2, len(parts)):
+        if os.path.isfile(root + "/".join(parts[:depth]) + "/Cargo.toml"):
+            return len(parts) > depth + 1 and parts[depth] == "src"
+    return False
+
+
 def lines_of(lcov_path, root, marking):
     """Each crate's own source file in one lcov export, by its path under the
     root: whether each of its lines outside a test item was reached --
@@ -497,9 +521,8 @@ def lines_of(lcov_path, root, marking):
         if line.startswith("SF:"):
             path = line[3:].strip()
             relative = path[len(root):] if path.startswith(root) else ""
-            parts = relative.split("/")
             current = relative if (
-                len(parts) > 3 and parts[0] == "crates" and parts[2] == "src"
+                in_source(root, relative)
                 and not relative.startswith(GENERATED) and not test_module(root, relative)
             ) else None
             marked, unended = in_tests(root + current) if current else (set(), [])

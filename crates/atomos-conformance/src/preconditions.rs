@@ -59,12 +59,10 @@ const PLACES: &[&str] = &["crates/", UNPINNED];
 /// with its last day and the roadmap row whose work pins it.
 const UNPINNED: &str = "ci/unpinned-preconditions.tsv";
 
-/// The crate a path is in: `crates/<name>/`.
+/// The crate a path is in, by its folder's name: `crates/<name>/`, or
+/// `crates/<place>/<name>/` after the move ([`crate::domains::in_crate`]).
 fn crate_of(path: &str) -> Option<&str> {
-    path.strip_prefix("crates/")?
-        .split_once('/')
-        .map(|(name, _)| name)
-        .filter(|name| !name.is_empty())
+    crate::domains::in_crate(path).map(|krate| krate.folder)
 }
 
 /// Whether `path` is of a crate's `raw` module: `src/raw.rs`, or a file
@@ -367,9 +365,9 @@ fn reads_rust(tree: &Tree, path: &str) -> bool {
     std::path::Path::new(path)
         .extension()
         .is_some_and(|extension| extension == "rs")
-        && crate_of(path).is_some_and(|name| {
-            tree.holds_under(&format!("crates/{name}/src/raw.rs"))
-                || tree.holds_under(&format!("crates/{name}/src/raw/"))
+        && crate::domains::in_crate(path).is_some_and(|krate| {
+            tree.holds_under(&format!("{}/src/raw.rs", krate.directory))
+                || tree.holds_under(&format!("{}/src/raw/", krate.directory))
         })
 }
 
@@ -769,6 +767,17 @@ mod tests {
         assert!(!is_raw("crates/atomos-a/tests/raw.rs"));
         assert!(!is_raw("fuzz/src/raw.rs"));
         assert_eq!(crate_of("crates/atomos-a/src/raw.rs"), Some("atomos-a"));
+        // After the move, under its place.
+        assert!(is_raw("crates/foundation/atomos-a/src/raw/net/message.rs"));
+        assert!(!is_raw("crates/foundation/atomos-a/tests/raw.rs"));
+        assert_eq!(
+            crate_of("crates/foundation/atomos-a/src/raw.rs"),
+            Some("atomos-a")
+        );
+        assert_eq!(
+            crate_of("crates/desktop/apps/clocks/atomos-a/src/raw.rs"),
+            Some("atomos-a")
+        );
         assert_eq!(crate_of("crates//raw.rs"), None);
         assert_eq!(crate_of("fuzz/raw.rs"), None);
     }

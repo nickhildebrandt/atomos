@@ -96,6 +96,9 @@ pub struct Restructured {
     pub structure: Map,
     /// The test modules T left, each with why.
     pub left: Vec<Left>,
+    /// Each climb that names nothing the tree holds, rewritten
+    /// root-relative: T's, then S's.
+    pub climbs: Vec<text::Climb>,
     /// The steps taken.
     pub steps: Steps,
 }
@@ -121,6 +124,23 @@ pub fn restructured(before: Tree, steps: Steps) -> Result<Restructured, map::Ref
     } else {
         split.clone()
     };
+    // Read in the tree before the move, so that each is said by the file
+    // and line a person reads before it: one T's map rewrites and S's too
+    // is said once, as S writes what T left of it.
+    let mut climbs: Vec<text::Climb> = text::climbs(&before, &tests)
+        .into_iter()
+        .map(|climb| text::Climb {
+            after: text::relocated(&structure, &climb.after),
+            ..climb
+        })
+        .collect();
+    for climb in text::climbs(&before, &structure) {
+        if !climbs.iter().any(|said| {
+            (&said.path, said.line, &said.before) == (&climb.path, climb.line, &climb.before)
+        }) {
+            climbs.push(climb);
+        }
+    }
     Ok(Restructured {
         before,
         split,
@@ -128,6 +148,7 @@ pub fn restructured(before: Tree, steps: Steps) -> Result<Restructured, map::Ref
         tests,
         structure,
         left,
+        climbs,
         steps,
     })
 }
@@ -414,6 +435,12 @@ pub fn carried_out(command: &Command, here: &Path, output: &Output) -> Result<bo
                     worktree.display()
                 ));
             }
+            if !carried.climbs.is_empty() {
+                output.note(&format!(
+                    "{} climbing path(s) the branch brought rewritten root-relative, each said with its commit above: read each before the branch lands",
+                    carried.climbs.len()
+                ));
+            }
             Ok(true)
         }
     }
@@ -524,6 +551,11 @@ fn said(restructured: &Restructured, output: &Output) -> bool {
     for left in &restructured.left {
         output.relayed(format!("  left  {left}"));
     }
+    let (count, each) = climbs_said(&restructured.climbs);
+    output.note(&count);
+    for climb in &each {
+        output.relayed(climb);
+    }
     let mut held = true;
     for check in verify::checked(restructured) {
         held &= check.held;
@@ -543,6 +575,22 @@ fn said(restructured: &Restructured, output: &Output) -> bool {
     held
 }
 
+/// What the move says of the climbs it rewrote root-relative
+/// ([`text::Climb`]): their count, then each with its file, line, and the
+/// token before and after, for a person to read before the move.
+fn climbs_said(climbs: &[text::Climb]) -> (String, Vec<String>) {
+    (
+        format!(
+            "{} climbing path(s) naming nothing the tree holds rewritten root-relative: read each before the move",
+            climbs.len()
+        ),
+        climbs
+            .iter()
+            .map(|climb| format!("  climb  {climb}"))
+            .collect(),
+    )
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use std::path::Path;
@@ -550,7 +598,10 @@ pub(crate) mod tests {
 
     use atomos_output::Output;
 
-    use super::{Command, Error, Steps, Usage, carried_out, carry, exited, read_command};
+    use super::tree::{Entry, Tree};
+    use super::{
+        Command, Error, Steps, Usage, carried_out, carry, climbs_said, exited, read_command,
+    };
 
     /// The files of a workspace of three members, each declaring its place,
     /// one renamed, with a lock, tests inline, a leaf folder and a dead
@@ -630,6 +681,69 @@ pub(crate) mod tests {
         tests: true,
     };
 
+    /// Verifies: REQ-CI-597. Technique: scenario. Oracle: specification.
+    /// The move rewrites a climb that names nothing the tree holds as the
+    /// root-relative path it holds, and says it and how many there are,
+    /// with its file and line; a climb that resolves is not said.
+    #[test]
+    fn the_move_says_each_climb_it_rewrote_root_relative() {
+        let mut tree: Tree = WORKSPACE
+            .iter()
+            .map(|(path, text)| ((*path).to_owned(), Entry::file(text.as_bytes())))
+            .collect();
+        tree.insert(
+            "ci/x.sh",
+            Entry::file(
+                "set -eu\ncat ../crates/atomos-alpha/nothing\ncat ../docs/x.md\ncat ../../crates/atomos-alpha/proptest-regressions/lib.txt\n",
+            ),
+        );
+        // A regressions file both maps move: T's beside its tests, S's with
+        // its crate. A climb naming it is read by both, and said once.
+        tree.insert(
+            "crates/atomos-alpha/proptest-regressions/lib.txt",
+            Entry::file("cc 00\n"),
+        );
+        // One in an inline test module, which T writes into a file of its
+        // own: said by the file and line it has before the move.
+        let lib = "crates/atomos-alpha/src/lib.rs";
+        let text = tree.text(lib).expect("alpha's library").replace(
+            "        assert_eq!(one(), 1);\n",
+            "        assert_eq!(one(), 1);\n        let _ = \"../crates/atomos-gamma/nothing\";\n",
+        );
+        assert!(text.contains("atomos-gamma/nothing"), "{text}");
+        tree.insert(lib, Entry::file(text));
+        let restructured = super::restructured(tree, BOTH).expect("moved");
+        assert_eq!(
+            restructured.after.text("ci/x.sh"),
+            Some(
+                "set -eu\ncat ../crates/foundation/atomos-alpha/nothing\ncat ../docs/x.md\ncat ../../crates/foundation/atomos-alpha/proptest-regressions/tests.txt\n"
+            )
+        );
+        assert!(
+            restructured
+                .after
+                .text("crates/foundation/atomos-alpha/src/tests.rs")
+                .is_some_and(|tests| tests.contains("\"../crates/cli/atomos-gamma/nothing\"")),
+            "{:?}",
+            restructured
+                .after
+                .text("crates/foundation/atomos-alpha/src/tests.rs")
+        );
+        let (count, each) = climbs_said(&restructured.climbs);
+        assert_eq!(
+            count,
+            "3 climbing path(s) naming nothing the tree holds rewritten root-relative: read each before the move"
+        );
+        assert_eq!(
+            each,
+            [
+                "  climb  ci/x.sh:4: ../../crates/atomos-alpha/proptest-regressions/lib.txt -> ../../crates/foundation/atomos-alpha/proptest-regressions/tests.txt",
+                "  climb  ci/x.sh:2: ../crates/atomos-alpha/nothing -> ../crates/foundation/atomos-alpha/nothing",
+                "  climb  crates/atomos-alpha/src/lib.rs:22: ../crates/atomos-gamma/nothing -> ../crates/cli/atomos-gamma/nothing",
+            ]
+        );
+    }
+
     /// Verifies: REQ-CI-597, REQ-CI-598. Technique: scenario. Oracle: specification.
     /// The move planned, written into a new directory, refused into one
     /// that is there, and written into its checkout only where the
@@ -639,6 +753,11 @@ pub(crate) mod tests {
         let output = Output::new(false);
         let root = tempfile::tempdir().expect("a directory");
         written(root.path(), WORKSPACE);
+        // A climb naming nothing, said by the plan and written root-relative.
+        written(
+            root.path(),
+            &[("ci/x.sh", "set -eu\ncat ../crates/atomos-alpha/nothing\n")],
+        );
         assert!(carried_out(&Command::Plan(BOTH), root.path(), &output).expect("planned"));
         for alone in [
             Steps {
@@ -664,6 +783,10 @@ pub(crate) mod tests {
         ] {
             assert!(into.join(made).is_file(), "{made}");
         }
+        assert_eq!(
+            std::fs::read_to_string(into.join("ci/x.sh")).expect("read"),
+            "set -eu\ncat ../crates/foundation/atomos-alpha/nothing\n"
+        );
         assert!(matches!(
             carried_out(&apply, root.path(), &output),
             Err(Error::Occupied(_))
@@ -736,16 +859,20 @@ pub(crate) mod tests {
         ));
         let root = tempfile::tempdir().expect("a directory");
         written(root.path(), WORKSPACE);
-        // A path that climbs to a moved crate and names nothing in it: left,
-        // and so the flat path stays (V13).
+        // A program beside its crate's library keeps its tests. The library
+        // names `src/twig/mod.rs` before T makes it, for the leaf `twig.rs`
+        // whose tests T moves: the inverse reads the name as the leaf joined
+        // back, and so cannot give the line back (V3).
         written(
             root.path(),
             &[
-                ("ci/x.sh", "cat ../crates/atomos-alpha/nothing\n"),
-                // A program beside its crate's library keeps its tests.
                 (
                     "crates/atomos-gamma/src/lib.rs",
-                    "// SPDX-License-Identifier: Apache-2.0\n\n//! Gamma's library.\n",
+                    "// SPDX-License-Identifier: Apache-2.0\n\n//! Gamma's library.\n\nmod twig;\n\n/// Where the twig would be, were it a folder.\n#[must_use]\npub fn twig() -> &'static str {\n    \"src/twig/mod.rs\"\n}\n",
+                ),
+                (
+                    "crates/atomos-gamma/src/twig.rs",
+                    "// SPDX-License-Identifier: Apache-2.0\n\n//! A twig.\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn it_grows() {}\n}\n",
                 ),
             ],
         );

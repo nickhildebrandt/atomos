@@ -16,6 +16,17 @@ M12.69
 (Q-417): the power service's interface it reads, now `de.ts13.atomos.Power` -- built from atomos's one namespace, `de.ts13.atomos`, and
 the former name read nowhere (decision 0082).
 
+**Amended 2026-12-24** (block moveprepare, roadmap M3.81; the coordinator's
+ruling C1 of 2026-12-23 on block movedomain's report): the crate this record
+names `atomos-settingsd`, the settings daemon, is named
+`atomos-settings-daemon` from the repository's move (roadmap M3.82), as its
+manifest's `renamed` declares (CONTRIBUTING §5d rule 2), so that its path
+changes once: its folder and its name say the product it is a part of, as
+the standards' rule of names asks, and the move writes the new name wherever
+the tree says the old one -- its package, its program and what names it.
+Until the move it is `atomos-settingsd`; this record keeps the name it was
+written with.
+
 ## Context
 
 GNOME's session is kept by gnome-settings-daemon: one process per plugin on

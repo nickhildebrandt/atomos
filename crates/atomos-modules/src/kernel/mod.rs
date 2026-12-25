@@ -21,7 +21,7 @@
 //!
 //! Installing a kernel on Debian pulls `initramfs-tools`, whose hook builds an
 //! initramfs for that kernel. This system's initramfs is
-//! [built by atomos](../../../docs/output/initramfs.md) and lives inside the
+//! [built by atomos](../../../../docs/output/initramfs.md) and lives inside the
 //! UKI, so the distribution's would be thirty-six megabytes nothing ever
 //! reads.
 //!

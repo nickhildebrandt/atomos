@@ -43,8 +43,9 @@ use std::path::{Path, PathBuf};
 
 use atomos_output::Output;
 
+use super::text::Climb;
 use super::tree::{Entry, Kind, Tree};
-use super::{Restructured, Steps, map, verify};
+use super::{Restructured, Steps, climbs_said, map, verify};
 use crate::repository::{self, Git};
 
 /// Where the carried branches are written: `refs/carried/<branch>`.
@@ -93,6 +94,9 @@ pub struct Carried {
     /// The worktree whose staged work is the last commit, where there was
     /// any.
     pub staged: Option<PathBuf>,
+    /// Each climb a step brought that names nothing the tree holds,
+    /// rewritten root-relative and said, with the step that brought it.
+    pub climbs: Vec<(String, Climb)>,
 }
 
 /// Why a branch could not be carried.
@@ -492,6 +496,41 @@ fn differing(before: &Tree, after: &Tree) -> BTreeSet<String> {
     paths
 }
 
+/// The climbs of a step, `step`, that none of its parents' climbs,
+/// `parents`, hold: each by its file and its text before and after -- its
+/// line aside, which the step's lines above it may move -- counted, so that
+/// a climb written once more beside one a parent holds is the step's, and
+/// one a merge takes from either side is that side's.
+fn brought(step: Vec<Climb>, parents: &[&[Climb]]) -> Vec<Climb> {
+    let key = |climb: &Climb| {
+        (
+            climb.path.clone(),
+            climb.before.clone(),
+            climb.after.clone(),
+        )
+    };
+    let mut held: HashMap<(String, String, String), usize> = HashMap::new();
+    for parent in parents {
+        let mut counted: HashMap<(String, String, String), usize> = HashMap::new();
+        for climb in *parent {
+            *counted.entry(key(climb)).or_default() += 1;
+        }
+        for (climb, count) in counted {
+            let most = held.entry(climb).or_default();
+            *most = (*most).max(count);
+        }
+    }
+    step.into_iter()
+        .filter(|climb| match held.get_mut(&key(climb)) {
+            Some(count) if *count > 0 => {
+                *count -= 1;
+                false
+            }
+            _ => true,
+        })
+        .collect()
+}
+
 /// `tree` moved by `steps`, where every check of the move holds.
 fn moved(tree: Tree, steps: Steps, named: &str) -> Result<Restructured, Error> {
     let restructured = super::restructured(tree, steps).map_err(|source| Error::Map {
@@ -673,6 +712,9 @@ struct Laying<'a> {
     own: BTreeSet<String>,
     /// What `directory` and `index` hold now.
     on_disk: Tree,
+    /// The climbs ([`Climb`]) the move of the base rewrote: what a step
+    /// whose parent is the base holds already.
+    base_climbs: Vec<Climb>,
 }
 
 impl<'a> Laying<'a> {
@@ -690,6 +732,7 @@ impl<'a> Laying<'a> {
         // The move of the base, formatted: what the move's commit holds
         // where the program alone made it.
         let restructured = moved(base, steps, base_commit)?;
+        let base_climbs = restructured.climbs.clone();
         let base_moved = restructured.after;
         base_moved.write(&directory, &Tree::new())?;
         let base_formatted = formatted(&directory, base_moved.clone(), base_commit)?;
@@ -714,6 +757,7 @@ impl<'a> Laying<'a> {
             index,
             base_moved,
             on_disk: moved.clone(),
+            base_climbs,
             moved,
             own,
         })
@@ -721,9 +765,11 @@ impl<'a> Laying<'a> {
 
     /// The move of `tree`, the tree of the step `named`, less the move of
     /// the base, laid onto the move's commit and formatted: its tree's
-    /// object.
-    fn laid(&mut self, tree: Tree, named: &str) -> Result<String, Error> {
-        let branch = moved(tree, self.steps, named)?.after;
+    /// object, and every climb its move rewrote.
+    fn laid(&mut self, tree: Tree, named: &str) -> Result<(String, Vec<Climb>), Error> {
+        let restructured = moved(tree, self.steps, named)?;
+        let climbs = restructured.climbs;
+        let branch = restructured.after;
         let changed = differing(&self.base_moved, &branch);
         let both: Vec<String> = changed.intersection(&self.own).cloned().collect();
         if !both.is_empty() {
@@ -750,12 +796,8 @@ impl<'a> Laying<'a> {
             &result,
         )?;
         self.on_disk = result;
-        Ok(line(&git(
-            self.root,
-            &["write-tree"],
-            None,
-            Some(&self.index),
-        )?))
+        let tree = line(&git(self.root, &["write-tree"], None, Some(&self.index))?);
+        Ok((tree, climbs))
     }
 }
 
@@ -803,6 +845,7 @@ pub fn carried(
     let mut last = moved_commit.clone();
     let mut commits = Vec::new();
     let mut staged_in = None;
+    let mut climbing = Climbing::new(laying.base_climbs.clone());
     for step in steps {
         let named = step.name();
         let (tree, mut original, parents) = match &step {
@@ -830,7 +873,7 @@ pub fn carried(
                 (objects.tree(listed, &named)?, original, vec![last.clone()])
             }
         };
-        let tree = laying.laid(tree, &named)?;
+        let (tree, every) = laying.laid(tree, &named)?;
         let object = recommitted(&original, &tree, &parents);
         let arguments = ["hash-object", "-t", "commit", "-w", "--stdin"];
         let commit = line(&git(root, &arguments, Some(object), None)?);
@@ -843,6 +886,7 @@ pub fn carried(
             "  {named} carried as {commit}: {}",
             String::from_utf8_lossy(subject)
         ));
+        climbing.step(&step, &named, every, output);
         if let Step::Commit { commit: before, .. } = &step {
             carried.insert(before.clone(), commit.clone());
         }
@@ -856,7 +900,64 @@ pub fn carried(
         head: last,
         commits,
         staged: staged_in,
+        climbs: climbing.said,
     })
+}
+
+/// The climbs ([`Climb`]) of a carry's steps: each commit's, by the commit
+/// before it was carried, so that a step's are held to its parents' -- the
+/// base's for a parent from before the move -- and those it brings said.
+struct Climbing {
+    /// The base's.
+    base: Vec<Climb>,
+    /// Each commit's carried so far.
+    of: HashMap<String, Vec<Climb>>,
+    /// The last commit carried, the staged work's parent.
+    last: Option<String>,
+    /// Those the steps brought, each with its step's name.
+    said: Vec<(String, Climb)>,
+}
+
+impl Climbing {
+    /// The climbs of a carry of a branch whose base holds `base`.
+    fn new(base: Vec<Climb>) -> Self {
+        Self {
+            base,
+            of: HashMap::new(),
+            last: None,
+            said: Vec::new(),
+        }
+    }
+
+    /// `every` climb of the step `step`, named `named`: those it brings
+    /// said to `output` and kept, and all of them held for its children.
+    fn step(&mut self, step: &Step, named: &str, every: Vec<Climb>, output: &Output) {
+        let parents: Vec<&String> = match step {
+            Step::Commit { parents, .. } => parents.iter().collect(),
+            Step::Staged { .. } => self.last.iter().collect(),
+        };
+        let mut held: Vec<&[Climb]> = parents
+            .iter()
+            .map(|parent| self.of.get(*parent).map_or(&self.base[..], Vec::as_slice))
+            .collect();
+        if held.is_empty() {
+            held.push(&self.base[..]);
+        }
+        let climbs = brought(every.clone(), &held);
+        if !climbs.is_empty() {
+            let (count, each) = climbs_said(&climbs);
+            output.note(&format!("{named}: {count}"));
+            for climb in &each {
+                output.relayed(climb);
+            }
+        }
+        self.said
+            .extend(climbs.into_iter().map(|climb| (named.to_owned(), climb)));
+        if let Step::Commit { commit, .. } = step {
+            self.of.insert(commit.clone(), every);
+            self.last = Some(commit.clone());
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1397,12 +1498,104 @@ mod tests {
         assert_eq!(git(&root, &["for-each-ref", "refs/carried/"]), "");
     }
 
+    /// Verifies: REQ-CI-597, REQ-CI-624. Technique: scenario. Oracle:
+    /// specification. A climb a branch brings that names nothing the tree
+    /// holds but a moved crate's folder is carried as the root-relative
+    /// path it holds, and said with the commit that brought it; one the
+    /// base holds already is the move's commit's, and is not said again.
+    #[test]
+    fn a_climb_a_branch_brings_is_carried_root_relative_and_said() {
+        let repository = Repository::new();
+        let root = repository.root();
+        let scratch = repository.scratch();
+        let output = Output::new(false);
+        let climbing = repository.lane("climbing", &repository.base);
+        written(
+            &climbing,
+            &[("ci/x.sh", "set -eu\ncat ../crates/atomos-alpha/nothing\n")],
+        );
+        committed(&climbing, "climbing");
+        let made =
+            carried(&root, &repository.request("climbing"), &scratch, &output).expect("carried");
+        assert_eq!(
+            repository.tree(&made.head).text("ci/x.sh"),
+            Some("set -eu\ncat ../crates/foundation/atomos-alpha/nothing\n")
+        );
+        let said: Vec<String> = made
+            .climbs
+            .iter()
+            .map(|(step, climb)| format!("{} {climb}", step == &made.commits[0].0))
+            .collect();
+        assert_eq!(
+            said,
+            [
+                "true ci/x.sh:2: ../crates/atomos-alpha/nothing -> ../crates/foundation/atomos-alpha/nothing"
+            ]
+        );
+        // The task's command carries it as well, and says its climbs.
+        git(&root, &["update-ref", "-d", "refs/carried/climbing"]);
+        assert!(
+            carried_out(
+                &Command::Carry(repository.request("climbing")),
+                &climbing,
+                &output
+            )
+            .expect("carried by the command")
+        );
+        assert_eq!(
+            git(&root, &["rev-parse", "refs/carried/climbing"]),
+            made.head
+        );
+        // Work staged on a branch with no commit of its own brings its
+        // climb against the move's commit alone.
+        let staging = repository.lane("staging", &repository.base);
+        written(
+            &staging,
+            &[("ci/y.sh", "set -eu\ncat ../crates/atomos-gamma/nothing\n")],
+        );
+        git(&staging, &["add", "-A"]);
+        let staged =
+            carried(&root, &repository.request("staging"), &scratch, &output).expect("staged");
+        assert_eq!(staged.commits.len(), 1);
+        let said: Vec<String> = staged
+            .climbs
+            .iter()
+            .map(|(step, climb)| format!("{} {climb}", step == &staged.commits[0].0))
+            .collect();
+        assert_eq!(
+            said,
+            [
+                "true ci/y.sh:2: ../crates/atomos-gamma/nothing -> ../crates/cli/atomos-gamma/nothing"
+            ]
+        );
+        // The branch's next commit keeps the climb, and brings none.
+        written(&climbing, &[("docs/z.md", "Apart.\n")]);
+        let side = committed(&climbing, "apart");
+        let again = carried(&root, &repository.request("climbing"), &scratch, &output)
+            .expect("carried again");
+        assert_eq!(again.commits.len(), 2);
+        let steps: Vec<&str> = again.climbs.iter().map(|(step, _)| step.as_str()).collect();
+        assert_eq!(steps, [again.commits[0].0.as_str()]);
+        // A merge whose first parent holds no climb takes it from its other
+        // side, which brought it: the merge brings none.
+        git(&climbing, &["checkout", "-q", "--detach", &repository.base]);
+        written(&climbing, &[("docs/b.md", "Beside.\n")]);
+        committed(&climbing, "beside");
+        git(&climbing, &["merge", "-q", "--no-edit", &side]);
+        let merge = git(&climbing, &["rev-parse", "HEAD"]);
+        let merged = carried(&root, &repository.request(&merge), &scratch, &output)
+            .expect("the merge carried");
+        assert_eq!(merged.commits.len(), 4);
+        assert_eq!(merged.climbs.len(), 1, "{:?}", merged.climbs);
+        assert_ne!(merged.climbs[0].0, merge);
+    }
+
     /// Verifies: REQ-CI-624. Technique: fault-injection. Oracle:
     /// specification -- each refusal names why, and no ref is written.
-    /// A crate that declares no place; a path the move cannot rewrite; a
-    /// source rustfmt cannot read; a submodule; and a path the move's
-    /// commit changed by hand that the branch changes too: each refused,
-    /// and a branch apart from the hand's edit carried with it kept.
+    /// A crate that declares no place; a commit whose move fails a check;
+    /// a source rustfmt cannot read; a submodule; and a path the move's commit changed by hand that the
+    /// branch changes too: each refused, and a branch apart from the hand's
+    /// edit carried with it kept.
     #[test]
     fn a_branch_is_refused_where_its_move_cannot_be_exact() {
         let repository = Repository::new();
@@ -1426,18 +1619,37 @@ mod tests {
             carry(&repository.request("undeclared")),
             Err(Error::Map { .. })
         ));
-        // A climb that names nothing in a moved crate stays flat (V13).
-        let climbing = repository.lane("climbing", &repository.base);
+        // A library that names `src/twig/mod.rs` before T makes it, for
+        // the leaf `twig.rs` whose tests T moves: the inverse reads the name
+        // as the leaf joined back and cannot give the line back, so V3
+        // fails and the commit is refused by its name.
+        let unchecked = repository.lane("unchecked", &repository.base);
         written(
-            &climbing,
-            &[("ci/x.sh", "cat ../crates/atomos-alpha/nothing\n")],
+            &unchecked,
+            &[
+                (
+                    "crates/atomos-gamma/src/lib.rs",
+                    "// SPDX-License-Identifier: Apache-2.0\n\n//! Gamma's library.\n\nmod twig;\n\n/// Where the twig would be, were it a folder.\n#[must_use]\npub fn twig() -> &'static str {\n    \"src/twig/mod.rs\"\n}\n",
+                ),
+                (
+                    "crates/atomos-gamma/src/twig.rs",
+                    "// SPDX-License-Identifier: Apache-2.0\n\n//! A twig.\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn it_grows() {}\n}\n",
+                ),
+            ],
         );
-        committed(&climbing, "climbing");
-        let refused = carry(&repository.request("climbing"));
-        assert!(
-            matches!(&refused, Err(Error::Checks { failed, .. }) if failed.iter().any(|check| check.starts_with("V13"))),
-            "{refused:?}"
-        );
+        let twig = committed(&unchecked, "a twig");
+        match carry(&repository.request("unchecked")) {
+            Err(Error::Checks { tree, failed }) => {
+                assert_eq!(tree, twig);
+                assert_eq!(failed.len(), 1, "{failed:?}");
+                assert!(
+                    failed[0].starts_with("V3 ")
+                        && failed[0].contains("crates/atomos-gamma/src/lib.rs:"),
+                    "{failed:?}"
+                );
+            }
+            other => panic!("{other:?}"),
+        }
         // A source rustfmt cannot read.
         let broken = repository.lane("broken", &repository.base);
         written(

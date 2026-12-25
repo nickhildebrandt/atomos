@@ -279,20 +279,26 @@ fn said(files: &[&str]) -> String {
     }
 }
 
+/// The names the crates' tests define, each by its crate -- its folder's
+/// name and its directory -- and itself, with the files of the crate's tests
+/// that define it, each with its first place there.
+type Names<'a> = BTreeMap<((&'a str, &'a str), String), BTreeMap<&'a str, Place>>;
+
 /// Every place in `tree` that breaks the rule.
 fn check(tree: &Tree) -> Vec<Finding> {
     let (listed, mut findings) = Listed::read(tree, LIST, 2, ID, FORM);
     let (files, unreadable) = sources(tree, ID, |path| within_tests(path).is_some());
     findings.extend(unreadable);
     let mut manifests: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
-    // Each crate's name, by the files of its tests that define it, each
-    // with its first place there.
-    let mut names: BTreeMap<(&str, String), BTreeMap<&str, Place>> = BTreeMap::new();
+    // Each crate's name, by the crate -- its folder's name and its
+    // directory -- and the files of its tests that define it, each with its
+    // first place there.
+    let mut names: Names<'_> = BTreeMap::new();
     for (path, tokens) in files {
-        let crate_name = crate_of(path);
+        let (directory, crate_name) = crate_of(path);
         let inside = within_tests(path).unwrap_or_default();
-        let unharnessed = manifests.entry(crate_name).or_insert_with(|| {
-            let path = format!("{CRATES}{crate_name}/Cargo.toml");
+        let unharnessed = manifests.entry(directory).or_insert_with(|| {
+            let path = format!("{directory}/Cargo.toml");
             if tree.file(&path).is_none() {
                 return BTreeSet::new();
             }
@@ -311,14 +317,14 @@ fn check(tree: &Tree) -> Vec<Finding> {
                 continue;
             }
             names
-                .entry((crate_name, name))
+                .entry(((crate_name, directory), name))
                 .or_default()
                 .entry(inside)
                 .or_insert(at);
         }
     }
     let mut excepted: Vec<Vec<String>> = Vec::new();
-    for ((crate_name, name), files) in &names {
+    for (((crate_name, directory), name), files) in &names {
         let Some((second, (line, column))) = files.iter().nth(1) else {
             continue;
         };
@@ -328,7 +334,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
         }
         let all: Vec<&str> = files.keys().copied().collect();
         findings.push(Finding {
-            path: format!("{CRATES}{crate_name}/tests/{second}"),
+            path: format!("{directory}/tests/{second}"),
             line: *line,
             column: *column,
             rule: ID,

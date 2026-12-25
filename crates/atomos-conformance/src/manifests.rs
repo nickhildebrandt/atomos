@@ -11,11 +11,12 @@
 //! spelling the format allows -- and the table of §5 as CONTRIBUTING.md
 //! writes it, a row of one shape ([`row`]). A member is what the root
 //! manifest's `[workspace] members` names, a `*` in it one directory's
-//! name; a crate is a directory under `crates/` holding a `Cargo.toml`.
+//! name; a crate is a directory under `crates/` holding a `Cargo.toml`,
+//! flat or under its place ([`crate::domains::in_crate`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::domains::crate_name;
+use crate::domains::{crate_name, in_crate, is_crate_manifest};
 use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The root manifest.
@@ -126,19 +127,25 @@ fn rows(section: &str, first: usize) -> Rows<'_> {
     (rows, shapeless)
 }
 
-/// Whether `path` is a crate's manifest under `crates/`: one directory
-/// down, as Cargo's own place for a member.
-fn is_crate_manifest(path: &str) -> bool {
-    path.strip_prefix("crates/")
-        .and_then(|rest| rest.strip_suffix("/Cargo.toml"))
-        .is_some_and(|directory| !directory.is_empty() && !directory.contains('/'))
-}
-
-/// Every crate's manifest under `crates/`, in the order of their paths.
+/// Every crate's manifest under `crates/`, in the order of their paths:
+/// each directly in a crate's directory ([`is_crate_manifest`]).
 pub(crate) fn crate_manifests(tree: &Tree) -> Vec<&str> {
     tree.under(&["crates/"])
         .map(|(path, _)| path)
         .filter(|path| is_crate_manifest(path))
+        .collect()
+}
+
+/// Every crate's directory in `tree`, by its folder's name -- its
+/// package's -- as its manifest, directly in it, says it is there
+/// ([`crate::domains::is_crate_manifest`]): `crates/<name>` before the
+/// move, `crates/<place>/<name>` after it.
+#[must_use]
+pub fn crate_directories(tree: &Tree) -> BTreeMap<&str, &str> {
+    crate_manifests(tree)
+        .into_iter()
+        .filter_map(in_crate)
+        .map(|krate| (krate.folder, krate.directory))
         .collect()
 }
 
@@ -1524,10 +1531,53 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        DEPENDENCY_RECORDS, MANIFEST_SHAPE, WORKSPACE_VERSIONS, compatibility, headers, matches,
-        names, row, versions,
+        DEPENDENCY_RECORDS, MANIFEST_SHAPE, WORKSPACE_VERSIONS, compatibility, crate_directories,
+        crate_manifests, headers, matches, names, row, versions,
     };
     use crate::Tree;
+
+    /// Verifies: roadmap M3.82. Technique: partition (a flat crate, a
+    /// crate under a flat domain, under a group of crates and under a
+    /// component; a fixture's manifest under a crate's tests; a manifest
+    /// outside the crates). Oracle: specification (a crate's manifest is
+    /// directly in its directory, which is its place and its folder).
+    /// The crates' manifests and directories are read alike before the
+    /// move and after it, a fixture's manifest no crate's.
+    #[test]
+    fn the_crates_are_found_by_their_manifests_in_either_tree() {
+        let mut tree = Tree::new();
+        for path in [
+            "Cargo.toml",
+            "crates/atomos-a/Cargo.toml",
+            "crates/atomos-a/tests/fixtures/x/Cargo.toml",
+            "crates/foundation/atomos-b/Cargo.toml",
+            "crates/desktop/libraries/atomos-c/Cargo.toml",
+            "crates/desktop/apps/clocks/atomos-d/Cargo.toml",
+            "crates/desktop/apps/clocks/atomos-d/src/lib.rs",
+            "fuzz/Cargo.toml",
+        ] {
+            tree.insert(path, "");
+        }
+        assert_eq!(
+            crate_manifests(&tree),
+            [
+                "crates/atomos-a/Cargo.toml",
+                "crates/desktop/apps/clocks/atomos-d/Cargo.toml",
+                "crates/desktop/libraries/atomos-c/Cargo.toml",
+                "crates/foundation/atomos-b/Cargo.toml",
+            ]
+        );
+        let directories: Vec<(&str, &str)> = crate_directories(&tree).into_iter().collect();
+        assert_eq!(
+            directories,
+            [
+                ("atomos-a", "crates/atomos-a"),
+                ("atomos-b", "crates/foundation/atomos-b"),
+                ("atomos-c", "crates/desktop/libraries/atomos-c"),
+                ("atomos-d", "crates/desktop/apps/clocks/atomos-d"),
+            ]
+        );
+    }
 
     #[test]
     fn a_manifest_that_is_no_toml_is_one_finding_of_section_five() {

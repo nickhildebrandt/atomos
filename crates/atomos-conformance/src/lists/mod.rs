@@ -62,6 +62,11 @@ const ROADMAP: &str = "docs/planning/roadmap.md";
 
 /// The owner's questions, whose settled answers are the owner's grants.
 pub(crate) const QUESTIONS: &str = "docs/QUESTIONS.md";
+/// The members' manifests, at any depth, and nothing else of `crates/`:
+/// the place the lists' rule over the change reads them from, as a pathspec
+/// (every file of every crate would be read twice otherwise, from the base
+/// and from the index).
+pub(crate) const MANIFESTS: &str = ":(glob)crates/**/Cargo.toml";
 
 /// How many days ahead a debt's last day may be: about a quarter of a year
 /// (the owner's condition of 2026-12-22, a temporary exception goes soon).
@@ -137,7 +142,9 @@ pub(crate) const BASE: ChangeRule = ChangeRule {
             by a grant and a crate's figure rises only by the owner's grant: a question settled \
             on the base that names the list and that the base's list cites nowhere",
     class: Class::Budget,
-    places: &["ci/", QUESTIONS],
+    // The manifests too: a crate's figure is one crate's by its name, which
+    // its manifest may declare it changes with the move.
+    places: &["ci/", QUESTIONS, "Cargo.toml", MANIFESTS],
     check: held_against_base,
     breakers: cases::BASE_BREAKERS,
     passers: cases::BASE_PASSERS,
@@ -481,12 +488,43 @@ fn is_breach(kind: Kind, held: bool, row: &Row) -> bool {
     row.is_debt() || (kind == Kind::Exceptions && held)
 }
 
-/// The crate a path counts to: `crates/<name>`, or its first part.
+/// The crate a path counts to: its crate's directory, `crates/<name>` or
+/// `crates/<place>/<name>` ([`crate::domains::in_crate`]), or its first
+/// part where it is in no crate.
 fn crate_of(path: &str) -> String {
-    match path.strip_prefix("crates/") {
-        Some(rest) => format!("crates/{}", rest.split('/').next().unwrap_or_default()),
-        None => path.split('/').next().unwrap_or_default().to_owned(),
-    }
+    crate::domains::in_crate(path).map_or_else(
+        || path.split('/').next().unwrap_or_default().to_owned(),
+        |krate| krate.directory.to_owned(),
+    )
+}
+
+/// The new name of every member that a `renamed` declaration of `trees`
+/// gives one, by its name now ([`crate::domains::Declared`]).
+fn renames(trees: [&Tree; 2]) -> BTreeMap<String, String> {
+    trees
+        .into_iter()
+        .flat_map(|tree| crate::domains::declared(tree).0)
+        .filter_map(|declared| {
+            let renamed = declared.declaration.renamed?;
+            Some((declared.package, renamed))
+        })
+        .collect()
+}
+
+/// The crate `path` counts to, one on both sides of the repository's move
+/// (roadmap M3.82): a crate's by its name -- its folder's, or the name a
+/// `renamed` declaration of either tree gives it ([`renames`]) -- wherever
+/// it lies; anything else as [`crate_of`] says it.
+fn crate_named(path: &str, renames: &BTreeMap<String, String>) -> String {
+    crate::domains::in_crate(path).map_or_else(
+        || crate_of(path),
+        |krate| {
+            renames
+                .get(krate.folder)
+                .cloned()
+                .unwrap_or_else(|| krate.folder.to_owned())
+        },
+    )
 }
 
 /// Every place of the change that breaks [`BASE`]. A base that declares no
@@ -517,7 +555,8 @@ fn held_against_base(change: &Change) -> Vec<Finding> {
         findings.extend(found);
         granted.insert(path, granted_rises(read, before, &grants));
     }
-    findings.extend(figures_risen(&base, &now, &granted));
+    let renames = renames([&change.base, &change.tree]);
+    findings.extend(figures_risen(&base, &now, &granted, &renames));
     findings
 }
 
@@ -904,16 +943,22 @@ struct Sum<'a> {
     granted: u64,
     /// The first row of the crate on the change's tree: its list and line.
     first: Option<(&'a str, usize)>,
+    /// The crate as the change's tree has it ([`crate_of`]).
+    shown: String,
 }
 
 /// The findings of every crate whose figure rose against the base by more
 /// than its rows granted in the change raised it (`granted`, each row's
 /// rise by its line, by list). A subject a base's list excepted whole in a unit (`# whole:`)
 /// and now counted in it is narrowed, not risen: it counts to neither sum.
+/// A crate is the same on the base and the change by its name, `renames`
+/// the new names the trees declare ([`crate_named`]): across the move's
+/// own commit too.
 fn figures_risen(
     base: &BTreeMap<String, Read>,
     now: &BTreeMap<String, Read>,
     granted: &BTreeMap<&str, BTreeMap<usize, u64>>,
+    renames: &BTreeMap<String, String>,
 ) -> Vec<Finding> {
     let mut whole: BTreeSet<(&str, &str)> = BTreeSet::new();
     for (path, read) in base {
@@ -936,8 +981,9 @@ fn figures_risen(
                 continue;
             }
             let sum = sums
-                .entry((unit.clone(), crate_of(&row.first)))
+                .entry((unit.clone(), crate_named(&row.first, renames)))
                 .or_default();
+            sum.shown = crate_of(&row.first);
             sum.head = sum.head.saturating_add(*figure);
             sum.first.get_or_insert((path.as_str(), row.line));
             if let Some(rise) = granted
@@ -952,7 +998,7 @@ fn figures_risen(
         for row in &read.rows {
             if let Some((unit, figure)) = &row.figure {
                 let sum = sums
-                    .entry((unit.clone(), crate_of(&row.first)))
+                    .entry((unit.clone(), crate_named(&row.first, renames)))
                     .or_default();
                 sum.base = sum.base.saturating_add(*figure);
             }
@@ -960,8 +1006,9 @@ fn figures_risen(
     }
     sums.iter()
         .filter(|(_, sum)| sum.head > sum.base.saturating_add(sum.granted))
-        .filter_map(|((unit, krate), sum)| {
+        .filter_map(|((unit, _), sum)| {
             let (path, line) = sum.first?;
+            let krate = &sum.shown;
             Some(finding(
                 BASE_ID,
                 path,
@@ -1021,7 +1068,7 @@ pub fn ending(tree: &Tree, today: Day) -> Vec<String> {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{BASE, ROWS, crate_of, ending};
+    use super::{BASE, ROWS, crate_named, crate_of, ending};
     use crate::{Change, Day, Pair, Tree};
 
     /// An exception list of figures, one row a debt for each of `rows`: its
@@ -1132,8 +1179,36 @@ mod tests {
     fn a_figure_counts_to_its_crate() {
         assert_eq!(crate_of("crates/atomos-a/src/x.rs"), "crates/atomos-a");
         assert_eq!(crate_of("crates/atomos-a"), "crates/atomos-a");
+        // After the move, the crate under its place.
+        assert_eq!(
+            crate_of("crates/foundation/atomos-a/src/x.rs"),
+            "crates/foundation/atomos-a"
+        );
+        assert_eq!(
+            crate_of("crates/desktop/apps/clocks/atomos-a/tests/x.rs"),
+            "crates/desktop/apps/clocks/atomos-a"
+        );
         assert_eq!(crate_of("fuzz/targets/x.rs"), "fuzz");
         assert_eq!(crate_of("x"), "x");
+    }
+
+    /// Partition: a crate is one by its name on both sides of the move --
+    /// flat, placed, and renamed by a declaration -- and anything else by
+    /// its first part.
+    /// Verifies: C-LISTS-2
+    #[test]
+    fn a_figure_counts_to_its_crate_by_its_name_across_the_move() {
+        let renames: std::collections::BTreeMap<String, String> =
+            [("atomos-a".to_owned(), "atomos-alpha".to_owned())].into();
+        for (path, named) in [
+            ("crates/atomos-b/src/x.rs", "atomos-b"),
+            ("crates/foundation/atomos-b/src/x.rs", "atomos-b"),
+            ("crates/atomos-a/src/x.rs", "atomos-alpha"),
+            ("crates/foundation/atomos-alpha/src/x.rs", "atomos-alpha"),
+            ("fuzz/targets/x.rs", "fuzz"),
+        ] {
+            assert_eq!(crate_named(path, &renames), named, "{path}");
+        }
     }
 
     /// The rules' messages say what to do, whole: the oracle is CONTRIBUTING

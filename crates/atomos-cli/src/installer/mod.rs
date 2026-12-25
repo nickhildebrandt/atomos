@@ -33,7 +33,7 @@
 //! enough, named -- its name, maker, model, size, serial -- and confirmed by
 //! typing its name, or with `--yes=<name>`, before the first byte.
 //!
-//! [decision 0133]: ../../../docs/decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md
+//! [decision 0133]: ../../../../docs/decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md
 
 use std::path::{Path, PathBuf};
 

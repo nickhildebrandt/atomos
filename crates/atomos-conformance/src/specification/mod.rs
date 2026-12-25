@@ -611,9 +611,11 @@ pub(crate) struct Area {
 const RULEBOOK_IDS: &str = "`R<section>.<rule>`";
 
 /// What is wrong with the ids, the page and the crates of the area `code`
-/// in a row of the table of areas: each finding's column and message.
+/// in a row of the table of areas, the tree's crates by their folders'
+/// names `folders`: each finding's column and message.
 fn area_row(
     tree: &Tree,
+    folders: &BTreeSet<&str>,
     code: &str,
     ids: Cell<'_>,
     page: Cell<'_>,
@@ -653,7 +655,7 @@ fn area_row(
         let real = if name.contains('/') {
             tree.holds(name)
         } else {
-            tree.holds(&format!("crates/{name}/"))
+            folders.contains(name)
         };
         if !real {
             wrong.push((
@@ -681,6 +683,14 @@ pub(crate) fn areas(tree: &Tree, rule: &'static str) -> (BTreeMap<String, Area>,
         message,
     };
     let all = tables(&text);
+    // Each crate of the tree, by its folder's name: `crates/<name>/`, or
+    // `crates/<place>/<name>/` after the move.
+    let folders: BTreeSet<&str> = tree
+        .under(&["crates/"])
+        .filter_map(|(path, _)| crate::domains::in_crate(path))
+        .filter(|krate| !krate.within.is_empty())
+        .map(|krate| krate.folder)
+        .collect();
     let Some(table) = all.iter().find(|table| table.is(&AREAS_HEADER)) else {
         findings.push(found(
             0,
@@ -706,7 +716,7 @@ pub(crate) fn areas(tree: &Tree, rule: &'static str) -> (BTreeMap<String, Area>,
             ));
             continue;
         }
-        let (page, wrong) = area_row(tree, code.text, ids, page, crates);
+        let (page, wrong) = area_row(tree, &folders, code.text, ids, page, crates);
         for (column, message) in wrong {
             findings.push(found(row.line, column, message));
         }

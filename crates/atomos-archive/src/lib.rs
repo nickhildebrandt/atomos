@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The archive formats atomos reads and writes itself ([decision
-//! 0135](../../docs/decisions/0135-tar-and-zip-are-atomos-s-own.md)): tar
+//! 0135](../../../docs/decisions/0135-tar-and-zip-are-atomos-s-own.md)): tar
 //! and ZIP, and the `ar` around a Debian package and a static library, for
 //! every crate that meets one -- a container image's
 //! layers and a Debian package's `data.tar` (`atomos-oci`,

@@ -1726,10 +1726,9 @@ fn check_causes(tree: &Tree) -> Vec<Finding> {
     };
     let mut secret = 0;
     for (path, _) in tree.under(PLACES) {
-        let Some(name) = path
-            .strip_prefix(CRATES)
-            .and_then(|rest| rest.strip_suffix("/Cargo.toml"))
-            .filter(|name| !name.contains('/'))
+        let Some(directory) = crate::domains::in_crate(path)
+            .filter(|krate| krate.within == "Cargo.toml")
+            .map(|krate| krate.directory)
         else {
             continue;
         };
@@ -1740,7 +1739,7 @@ fn check_causes(tree: &Tree) -> Vec<Finding> {
                 continue;
             }
         };
-        let sources = format!("{CRATES}{name}/src/");
+        let sources = format!("{directory}/src/");
         let within = [sources.as_str()];
         let files: Vec<(&str, &[u8])> = tree
             .under(&within)
