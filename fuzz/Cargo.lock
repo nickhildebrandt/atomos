@@ -752,6 +752,7 @@ dependencies = [
  "atomos-reflect",
  "atomos-replication",
  "atomos-revision",
+ "atomos-rollout",
  "atomos-ruleset",
  "atomos-scan",
  "atomos-scand",
@@ -1534,6 +1535,16 @@ dependencies = [
 name = "atomos-revision"
 version = "0.1.0"
 dependencies = [
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-rollout"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-update",
+ "hex",
  "thiserror",
 ]
 

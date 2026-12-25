@@ -229,6 +229,7 @@ entered by the block that adds it.
 | [0313](../decisions/0313-unbound-s-control-spoken-by-atomos-s-own-client.md) | - | in force | REQ-UNBOUND-1, REQ-UNBOUND-2, REQ-UNBOUND-3, REQ-UNBOUND-4, REQ-UNBOUND-5 |
 | [0318](../decisions/0318-one-build-for-every-image.md) | - | in force | REQ-BUILD-1, REQ-BUILD-2, REQ-BUILD-3, REQ-BUILD-4, REQ-BUILD-5 |
 | [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md) | - | in force | REQ-NAMESPACE-1, REQ-NAMESPACE-2, REQ-NAMESPACE-3, REQ-NAMESPACE-4, REQ-NAMESPACE-5, REQ-NAMESPACE-6 |
+| [0359](../decisions/0359-the-wave-plan-as-data.md) | - | in force | REQ-UPDATE-215, REQ-UPDATE-216, REQ-UPDATE-217, REQ-UPDATE-224, REQ-UPDATE-225 |
 
 ## Settled questions
 
@@ -616,9 +617,9 @@ entered by the block that adds it.
 | Q-380 | - | in force | owed: CONFIG, FLEET |
 | Q-381 | amended by Q-620 | in force | REQ-SIGN-117 |
 | Q-382 | - | superseded by Q-491 | none: carried by 0057 |
-| Q-383 | - | in force | REQ-SIGN-97, REQ-SIGN-98, REQ-UPDATE-22, REQ-UPDATE-53, REQ-UPDATE-54, REQ-UPDATE-56, REQ-UPDATE-74, REQ-UPDATE-78, REQ-UPDATE-153, REQ-VAULT-122 |
+| Q-383 | - | in force | REQ-SIGN-97, REQ-SIGN-98, REQ-UPDATE-22, REQ-UPDATE-53, REQ-UPDATE-54, REQ-UPDATE-56, REQ-UPDATE-74, REQ-UPDATE-78, REQ-UPDATE-153, REQ-UPDATE-216, REQ-VAULT-122 |
 | Q-384 | amended by [0082](../decisions/0082-no-compatibility-before-1-0.md) | in force | REQ-PERM-144, REQ-VAULT-178, REQ-VAULT-179, REQ-VAULT-180, REQ-VAULT-209, REQ-VAULT-210, REQ-VAULT-211, REQ-VAULT-213, REQ-VAULT-214, REQ-VAULT-216, REQ-VAULT-217 |
-| Q-385 | - | in force | REQ-UPDATE-151; owed: FLEET |
+| Q-385 | - | in force | REQ-UPDATE-151, REQ-UPDATE-215; owed: FLEET |
 | Q-386 | amended by Q-438 | in force | none: carried by 0058 |
 | Q-387 | amended 2026-12-20 | in force | none: carried by 0058 |
 | Q-388 | - | in force | owed: OBSERVE |
@@ -1604,7 +1605,7 @@ entered by the block that adds it.
 | M9.17 | amended 2026-12-16 | in force | owed: FLEET |
 | M9.18 | - | in force | owed: FLEET |
 | M9.19 | amended 2026-12-20 | in force | REQ-UPDATE-22, REQ-UPDATE-53, REQ-UPDATE-54, REQ-UPDATE-56, REQ-UPDATE-57, REQ-UPDATE-67, REQ-UPDATE-68, REQ-UPDATE-78, REQ-UPDATE-83, REQ-VAULT-122 |
-| M9.20 | amended 2026-12-20 | in force | REQ-UPDATE-151; owed: FLEET |
+| M9.20 | amended 2026-12-25 | in force | REQ-UPDATE-151, REQ-UPDATE-215, REQ-UPDATE-217, REQ-UPDATE-224; owed: FLEET |
 | M9.21 | amended 2026-12-16 | superseded by Q-491 | owed: FLEET |
 | M9.22 | amended 2026-12-20 | in force | REQ-FIREWALL-192, REQ-UPDATE-145; owed: FLEET |
 | M9.23 | amended 2026-12-20 | in force | owed: FLEET, CLUSTER |
@@ -1647,8 +1648,8 @@ entered by the block that adds it.
 | M9.60 | - | in force | REQ-UPDATE-155; owed: FLEET |
 | M9.61 | - | in force | owed: IMAGE, FLEET |
 | M9.62 | - | in force | REQ-SIGN-151, REQ-UPDATE-156 |
-| M9.63 | - | in force | REQ-UPDATE-154; owed: CONFIG |
-| M9.64 | - | in force | REQ-UPDATE-152, REQ-UPDATE-153; owed: FLEET |
+| M9.63 | - | in force | REQ-UPDATE-154, REQ-UPDATE-225; owed: CONFIG |
+| M9.64 | amended 2026-12-25 | in force | REQ-UPDATE-152, REQ-UPDATE-153, REQ-UPDATE-216, REQ-UPDATE-225; owed: FLEET |
 | M9.65 | - | in force | REQ-UPDATE-50, REQ-UPDATE-51, REQ-UPDATE-52 |
 | M9.66 | - | in force | REQ-UPDATE-157; owed: FLEET |
 | M9.67 | - | in force | REQ-SIGN-76, REQ-VAULT-123; owed: FLEET |
@@ -1965,7 +1966,7 @@ entered by the block that adds it.
 | M16.4 | amended 2026-12-20 | in force | REQ-UPDATE-182 |
 | M16.5 | amended 2026-12-20 | in force | owed: CLUSTER |
 | M16.6 | amended 2026-12-20 | in force | owed: FLEET |
-| M16.7 | amended 2026-12-20 | in force | REQ-UPDATE-173, REQ-UPDATE-174, REQ-UPDATE-175; owed: CLUSTER |
+| M16.7 | amended 2026-12-20 | in force | REQ-UPDATE-173, REQ-UPDATE-174, REQ-UPDATE-175, REQ-UPDATE-224; owed: CLUSTER |
 | M16.8 | amended 2026-12-22 | in force | owed: CLUSTER |
 | M16.9 | amended 2026-12-21 | in force | owed: CLUSTER |
 | M16.10 | amended 2026-12-20 | in force | REQ-UPDATE-176 |
@@ -2374,6 +2375,7 @@ entered by the block that adds it.
 | CONTRIBUTING §11c "A VLAN id is a property of the network, not of the wiring" | - | in force | owed: CONFIG, NET, INSTALL |
 | CONTRIBUTING §11d | - | in force | REQ-FIREWALL-31, REQ-FIREWALL-32, REQ-FIREWALL-33, REQ-FIREWALL-43; owed: MODULE, CONFIG |
 | CONTRIBUTING §11d "The boundary" | - | in force | owed: CONFIG, MODULE |
+| CONTRIBUTING §11e | - | in force | REQ-UPDATE-216; owed: OBSERVE |
 | CONTRIBUTING §12 | - | in force | REQ-BOOT-46, REQ-BOOT-55, REQ-FIREWALL-7, REQ-FIREWALL-8, REQ-FIREWALL-15, REQ-FIREWALL-16, REQ-FIREWALL-17, REQ-FIREWALL-26, REQ-FIREWALL-27, REQ-FIREWALL-45, REQ-FIREWALL-124, REQ-PERM-16, REQ-PERM-19, REQ-PERM-39, REQ-PERM-52, REQ-PERM-53; owed: SEC, CONFIG |
 | CONTRIBUTING §12 "Everything is closed, and single things are opened" | - | in force | REQ-FIREWALL-7, REQ-FIREWALL-8, REQ-FIREWALL-17, REQ-FIREWALL-45, REQ-FIREWALL-168; owed: SEC |
 | CONTRIBUTING §12 "Forbidden, or warned" | - | in force | REQ-LOGIN-90, REQ-LOGIN-129, REQ-LOGIN-133, REQ-PERM-16, REQ-PERM-19; owed: SEC, CRYPTO, NET |

@@ -2352,6 +2352,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-rollout"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-update",
+ "hex",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-ruleset"
 version = "0.1.0"
 dependencies = [
