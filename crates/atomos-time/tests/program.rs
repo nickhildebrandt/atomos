@@ -33,6 +33,7 @@ fn context(directory: &std::path::Path) -> Context {
     }
 }
 
+/// Verifies: REQ-TIME-37, REQ-TIME-176. Technique: partition. Oracle: specification.
 #[test]
 fn a_written_configuration_is_checked_as_the_service_reads_it() {
     let directory = workspace();
@@ -91,6 +92,7 @@ fn a_written_configuration_is_checked_as_the_service_reads_it() {
     );
 }
 
+/// Verifies: REQ-TIME-176, REQ-TIME-183. Technique: fault-injection, partition. Oracle: specification.
 #[test]
 fn a_configuration_missing_or_wrong_is_refused_with_its_cause() {
     let directory = workspace();
@@ -116,6 +118,7 @@ fn a_configuration_missing_or_wrong_is_refused_with_its_cause() {
     );
 }
 
+/// Verifies: REQ-TIME-37. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_public_suffix_list_missing_or_none_is_refused_with_its_cause() {
     // Without the list no operator can be told, and the check says so.
@@ -144,6 +147,7 @@ fn a_public_suffix_list_missing_or_none_is_refused_with_its_cause() {
     );
 }
 
+/// Verifies: REQ-TIME-249. Technique: partition. Oracle: specification.
 #[test]
 fn the_status_is_printed_whole_or_its_absence_said() {
     let directory = workspace();
@@ -210,6 +214,7 @@ impl std::io::Write for Full {
     }
 }
 
+/// Verifies: REQ-TIME-249. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_status_that_cannot_be_printed_fails() {
     let directory = workspace();
@@ -300,6 +305,7 @@ fn asked(client: &OwnedFd, request: &[u8]) -> Option<Reply> {
     (put > 0).then(|| Reply::read(&reply[..put]).expect("a reply"))
 }
 
+/// Verifies: REQ-TIME-26, REQ-TIME-29, REQ-TIME-160, REQ-TIME-82. Technique: partition, scenario. Oracle: specification.
 #[test]
 fn the_steerer_answers_its_socket_s_owner_and_holds_the_bounds() {
     let directory = workspace();
@@ -374,6 +380,7 @@ fn the_steerer_answers_its_socket_s_owner_and_holds_the_bounds() {
     );
 }
 
+/// Verifies: REQ-TIME-26. Technique: partition. Oracle: specification.
 #[test]
 fn the_steerer_closes_a_stranger_s_connection_unanswered() {
     let directory = workspace();
@@ -405,6 +412,116 @@ fn the_steerer_closes_a_stranger_s_connection_unanswered() {
     assert!(said.contains("not the socket's owner"), "{said}");
 }
 
+/// Verifies: REQ-TIME-26. Technique: decision-table. Oracle: specification.
+///
+/// Conditions: A, the file at the steerer's socket path is the socket
+/// itself -- not a link to it, not a file put in its place -- so that its
+/// owner is named; B, the caller `atomos-peer` names is that owner.
+/// Outcomes: the request answered and made; the connection closed
+/// unanswered; no connection taken at all, the steerer ending with
+/// `is no socket` said.
+///
+/// | row | A          | B     | outcome           |
+/// |   1 | the socket | owner | answered          |
+/// |   2 | the socket | other | closed unanswered |
+/// |   3 | a link     | owner | none taken        |
+/// |   4 | a file     | owner | none taken        |
+///
+/// MC/DC: A decides alone by rows 1 and 3 (and 1 and 4), B by rows 1 and
+/// 2. B has no value where A is false: no owner is named to compare the
+/// caller with, by construction. A third condition, the caller not named
+/// by `atomos-peer` (`User::of` failing), cannot decide alone: it fails
+/// only for a descriptor that is no socket, and `accept` hands sockets
+/// alone. The test runs as one account, so row 2 hands the steerer an
+/// owner other than the socket's, as `steer_handed` hands it the one
+/// `owner` reads; rows 1, 3 and 4 run `steer_handed` whole. Each row's
+/// request is queued, and the listener shut, before the steerer runs: it
+/// takes what is queued and ends, with no thread and no wait.
+#[test]
+fn the_steerer_answers_the_owner_of_the_socket_at_its_path_alone() {
+    #[derive(Debug, Clone, Copy)]
+    enum Place {
+        Socket,
+        Link,
+        File,
+    }
+    #[derive(Debug, PartialEq, Eq)]
+    enum Outcome {
+        Answered,
+        ClosedUnanswered,
+        NoneTaken,
+    }
+    let model = || Model {
+        wall: 1_800_000_000 * NANOSECONDS,
+        changes: Vec::new(),
+    };
+    for (row, place, caller_is_owner, expected) in [
+        (1, Place::Socket, true, Outcome::Answered),
+        (2, Place::Socket, false, Outcome::ClosedUnanswered),
+        (3, Place::Link, true, Outcome::NoneTaken),
+        (4, Place::File, true, Outcome::NoneTaken),
+    ] {
+        let directory = workspace();
+        let mut context = context(directory.path());
+        let configuration = Configuration {
+            servers: Vec::new(),
+            hypervisor: None,
+            epoch: 1_700_000_000,
+        };
+        std::fs::write(&context.configuration, configuration.written()).expect("written");
+        let bound = directory.path().join("bound");
+        std::fs::create_dir(&bound).expect("a directory");
+        let (listener, opened) = listening(&bound);
+        match place {
+            Place::Socket => context.socket = bound.join("steer"),
+            Place::Link => {
+                std::os::unix::fs::symlink(bound.join("steer"), &context.socket).expect("a link");
+            }
+            Place::File => std::fs::write(&context.socket, "").expect("a file"),
+        }
+        let client = connected(&opened);
+        send(&client, &Request::Release.written()).expect("sent");
+        atomos_syscall::net::shutdown(&client, atomos_syscall::net::Shutdown::Write)
+            .expect("the caller's end");
+        atomos_syscall::net::shutdown(&listener, atomos_syscall::net::Shutdown::Both)
+            .expect("shut");
+        let mut journal = Vec::new();
+        let ended = if caller_is_owner {
+            program::steer_handed(&context, Ok(listener), model(), &mut journal)
+        } else {
+            let owner = program::owner(&context.socket).expect("the owner");
+            let mut steerer = Steerer::new(model(), Bounds::of_the_image(configuration.epoch));
+            let ended =
+                program::steer(&listener, owner.wrapping_add(1), &mut steerer, &mut journal);
+            assert_eq!(steerer.kernel().changes, [], "row {row}");
+            ended
+        };
+        let mut reply = [0_u8; 32];
+        let answer = recv(&client, &mut reply, RecvFlags::DONTWAIT)
+            .ok()
+            .filter(|(put, _)| *put > 0)
+            .map(|(put, _)| Reply::read(&reply[..put]).expect("a reply"));
+        let said = String::from_utf8(journal).expect("text");
+        let outcome = match (
+            answer,
+            said.contains("not the socket's owner"),
+            said.contains("is no socket"),
+        ) {
+            (Some(Reply::Applied(_)), false, false) => Some(Outcome::Answered),
+            (None, true, false) => Some(Outcome::ClosedUnanswered),
+            (None, false, true) => Some(Outcome::NoneTaken),
+            _ => None,
+        };
+        assert_eq!(
+            outcome,
+            Some(expected),
+            "row {row}, {place:?}: {answer:?} {said}"
+        );
+        assert_eq!(ended, ExitCode::FAILURE, "row {row}");
+    }
+}
+
+/// Verifies: REQ-TIME-190. Technique: fault-injection. Oracle: specification.
 #[test]
 fn the_owner_of_a_socket_that_is_not_there_cannot_be_named() {
     let directory = workspace();
@@ -416,6 +533,7 @@ fn the_owner_of_a_socket_that_is_not_there_cannot_be_named() {
     );
 }
 
+/// Verifies: REQ-TIME-190. Technique: fault-injection, partition. Oracle: specification.
 #[test]
 fn a_link_or_a_file_in_the_socket_s_place_names_no_owner() {
     // The directory is the synchronising account's: what it puts in the
@@ -439,6 +557,7 @@ fn a_link_or_a_file_in_the_socket_s_place_names_no_owner() {
     assert!(program::owner(&socket).is_ok());
 }
 
+/// Verifies: REQ-TIME-53, REQ-TIME-165, REQ-TIME-172, REQ-TIME-45. Technique: partition. Oracle: specification.
 #[test]
 fn the_machine_s_places_are_those_its_units_name() {
     let context = Context::of_the_machine();
@@ -456,6 +575,7 @@ fn the_machine_s_places_are_those_its_units_name() {
     );
 }
 
+/// Verifies: REQ-TIME-26, REQ-TIME-27, REQ-TIME-190. Technique: fault-injection, scenario. Oracle: specification.
 #[test]
 fn the_steerer_takes_its_one_socket_and_the_configuration_s_epoch() {
     let directory = workspace();
