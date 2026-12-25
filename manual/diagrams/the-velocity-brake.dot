@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // The velocity brake (manual/src/concepts/the-velocity-brake.md, decision
-// 0097): where an act is counted, what the count and the act's consent
-// decide, and the one way a block is released -- an approval of every act,
-// signed by administrators or the recovery key, never time.
+// 0097): where an act is counted, what the count, the actor's rights and
+// the act's consent decide, and the one way a block is released or an alert
+// closed -- an approval of every act, signed by administrators or the
+// recovery key, never time.
 
 digraph "How the velocity brake decides an act" {
     subgraph cluster_administrators {
@@ -19,14 +20,15 @@ digraph "How the velocity brake decides an act" {
         label="The executor, where the act takes effect";
         class="atomos";
         acts [label="The acts it makes\nclass, administrator, weight, objects"];
-        consent [label="Wanting people whatever the count\nan administrator added or removed,\na limit raised"];
+        consent [label="Especially critical, whatever the count\nfour eyes where several administrators are trusted:\na version, an administrator added or changed,\na limit raised"];
         clocks [label="Time elapsed\nthe least of wall clock, boot clock, TPM clock"];
         ledger [label="The ledger\neach line chained to the one before", class="store"];
         count [label="Counted per administrator and project-wide\nfor each class, over the last hour and day,\nagainst the lower of the running and declared limits", class="check"];
         passed [label="Below half a limit\nexecuted", class="good"];
         alerted [label="Half a limit or more\nexecuted, and said as a warning"];
-        blocked [label="Past a limit\nnot executed, blocked\nat every pass until approved"];
-        approved [label="Approved, naming every act\nexecuted, and counted", class="good"];
+        exceeded [label="Past a limit, by an owner (full)\nexecuted, said, alerted to every other administrator\nopen until a second acknowledges it", class="accent"];
+        blocked [label="Past a limit, by anyone else,\nor wanting four eyes\nnot executed, blocked\nat every pass until approved"];
+        approved [label="Approved, naming every act\nexecuted and counted, or acknowledged", class="good"];
     }
 
     release -> acts [label="the update"];
@@ -37,11 +39,14 @@ digraph "How the velocity brake decides an act" {
     clocks -> count;
     count -> passed;
     count -> alerted;
-    count -> blocked;
+    count -> exceeded [label="full rights"];
+    count -> blocked [label="scoped rights,\nservices, devices"];
     passed -> ledger [label="recorded"];
     alerted -> ledger [label="recorded"];
     blocked -> ledger [label="recorded"];
+    exceeded -> ledger [label="recorded, open"];
     blocked -> approve [label="the journal says how"];
+    exceeded -> approve [label="to acknowledge"];
     approve -> second [label="several administrators"];
     approve -> approved [label="one administrator"];
     approve -> recovery [label="a second administrator\nfor a project of one"];
