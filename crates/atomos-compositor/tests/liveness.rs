@@ -338,7 +338,14 @@ fn the_person_waits_for_an_application_or_ends_it_through_the_pidfd_its_connecti
         process: Some(Arc::into_inner(pidfd).expect("the one pidfd")),
     });
     let mut app = world.guest_on(near);
-    let _window = world.as_guest(&mut app, application);
+    // Named by its title, where it set no identifier: quoted, as a title is
+    // the app's own words.
+    let _window = world.as_guest(&mut app, |world| {
+        let window = application(world);
+        window.toplevel.set_title(common::wire("Notes"));
+        world.pump();
+        window
+    });
     app.told.silent = true;
     let (mut dialog, _dialog_window, shell) = close_dialog(&mut world);
     let number = world
@@ -373,9 +380,7 @@ fn the_person_waits_for_an_application_or_ends_it_through_the_pidfd_its_connecti
         liveness_said(&mut world),
         [(
             Priority::Info,
-            format!(
-                "the person waits for an app without a name (window {number}): it is asked again"
-            )
+            format!("the person waits for \"Notes\" (window {number}): it is asked again")
         )]
     );
     // Waited for, it is not ended: the dialog no longer names it.
@@ -410,7 +415,7 @@ fn the_person_waits_for_an_application_or_ends_it_through_the_pidfd_its_connecti
         [(
             Priority::Notice,
             format!(
-                "the person ended an app without a name (window {number}): SIGKILL sent through \
+                "the person ended \"Notes\" (window {number}): SIGKILL sent through \
                  the pidfd of its process, and its connection closed"
             )
         )]

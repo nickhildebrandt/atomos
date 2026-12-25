@@ -700,9 +700,16 @@ mod tests {
                 "each key once: {on:?}"
             );
         }
-        // No profile's: no connection setting, or no dictionary at all.
+        // No profile's: no connection setting, no dictionary at all, an
+        // array of no settings, or a connection setting of no keys.
         assert_eq!(autoconnecting(&keys(Vec::new())), None);
         assert_eq!(autoconnecting(&Value::from("wan")), None);
+        let named = Array::new(Type::String, vec!["connection".into()]).expect("names");
+        assert_eq!(autoconnecting(&Value::from(named)), None);
+        assert_eq!(
+            autoconnecting(&keys(vec![("connection", "wan".into())])),
+            None
+        );
     }
 
     #[test]
