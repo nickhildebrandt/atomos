@@ -729,6 +729,9 @@ msgstr "Localização"
 msgid "View Options"
 msgstr "Opções de visualização"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "Relógios para horários mundiais além de alarmes, cronômetro e um temporizador"
 

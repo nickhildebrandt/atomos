@@ -488,6 +488,12 @@ msgstr "Plassering"
 msgid "View Options"
 msgstr "Visingsalternativ"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Make a digital copy of your photos and documents"
 msgstr "Lage ein digital kopi av bileta og dokumenta dine"
 

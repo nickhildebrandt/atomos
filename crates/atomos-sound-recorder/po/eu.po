@@ -379,6 +379,9 @@ msgstr "At_zera"
 msgid "View Options"
 msgstr "Ikusteko aukerak"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Record sound via the microphone and play it back"
 msgstr "Grabatu soinua mikrofonoarekin eta erreproduzitu."
 

@@ -2174,6 +2174,12 @@ msgstr "Plassering"
 msgid "View Options"
 msgstr "Visingsalternativ"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "A_bout Calculator"
 msgstr "_Om Kalkulator"
 

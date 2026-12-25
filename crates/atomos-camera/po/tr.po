@@ -437,6 +437,12 @@ msgstr "Konum"
 msgid "View Options"
 msgstr "Görünüm Seçenekleri"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Take pictures and videos"
 msgstr "Resim ve video çek"
 

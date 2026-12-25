@@ -446,6 +446,12 @@ msgstr "Lokasi"
 msgid "View Options"
 msgstr "Opsi Tilikan"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Take pictures and videos"
 msgstr "Ambil gambar dan video"
 

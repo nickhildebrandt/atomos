@@ -439,6 +439,12 @@ msgstr "Tyller"
 msgid "View Options"
 msgstr "Dewisyow Gwel"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Take pictures and videos"
 msgstr "Kemeres skeusennow ha gwydhyowyow"
 

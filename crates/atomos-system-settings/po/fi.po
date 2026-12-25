@@ -632,6 +632,12 @@ msgstr "Sijainti"
 msgid "View Options"
 msgstr "Näkymävalinnat"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Configure your system"
 msgstr "Määritä järjestelmäsi asetukset"

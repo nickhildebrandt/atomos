@@ -2190,6 +2190,12 @@ msgstr "Locul"
 msgid "View Options"
 msgstr "Opțiuni de afișare"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "A_bout Calculator"
 msgstr "_Despre Calculator"
 

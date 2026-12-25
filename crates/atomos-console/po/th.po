@@ -278,6 +278,12 @@ msgstr "ตำแหน่ง"
 msgid "View Options"
 msgstr "ตัวเลือกมุมมอง"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Console"
 msgstr "คอนโซล"
 

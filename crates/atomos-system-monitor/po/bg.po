@@ -559,6 +559,12 @@ msgstr "Местоположение"
 msgid "View Options"
 msgstr "Настройки на изглед"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "View current processes and monitor system state"
 msgstr "Показване на текущите процеси и следене на състоянието на системата"
 

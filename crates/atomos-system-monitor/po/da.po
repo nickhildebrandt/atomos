@@ -559,6 +559,12 @@ msgstr "Placering"
 msgid "View Options"
 msgstr "Visningsindstillinger"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "View current processes and monitor system state"
 msgstr "Vis aktive processer og overvåg systemets status"
 

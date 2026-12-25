@@ -731,6 +731,9 @@ msgstr "Адреса"
 msgid "View Options"
 msgstr "Параметри перегляду"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "Годинники для перегляду часу, а також будильники, секундомір і таймер"
 

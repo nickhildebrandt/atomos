@@ -392,6 +392,9 @@ msgstr "Αναζήτηση"
 msgid "View Options"
 msgstr "Εμφάνιση επιλογών"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Archive Manager"
 msgstr "Διαχειριστής συμπιεσμένων αρχείων"
 

@@ -549,6 +549,12 @@ msgstr "位置"
 msgid "View Options"
 msgstr "檢視選項"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "View current processes and monitor system state"
 msgstr "檢視執行中的程序與監控系統運作狀況"
 

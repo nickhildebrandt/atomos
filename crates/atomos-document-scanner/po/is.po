@@ -489,6 +489,12 @@ msgstr "Staðsetning"
 msgid "View Options"
 msgstr "Valkostir skoðunar"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Make a digital copy of your photos and documents"
 msgstr "Gerðu stafræn afrit af skjölum og myndum"
 

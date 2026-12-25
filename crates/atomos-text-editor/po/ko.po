@@ -520,6 +520,9 @@ msgstr "뒤로(_B)"
 msgid "View Options"
 msgstr "뷰 옵션"
 
+msgid "Search Commands"
+msgstr ""
+
 #. translators: the first %s is replaced with the title, the second %s is replaced with the subtitle
 msgid "%s (%s) - Text Editor"
 msgstr "%s (%s) - 텍스트 편집기"

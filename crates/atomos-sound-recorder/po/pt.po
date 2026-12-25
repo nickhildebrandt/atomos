@@ -383,6 +383,9 @@ msgstr "_Recuar"
 msgid "View Options"
 msgstr "Opções de vista"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Record sound via the microphone and play it back"
 msgstr "Grave som com o microfone e reproduza-o"
 

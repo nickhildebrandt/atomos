@@ -552,6 +552,12 @@ msgstr "Plassering"
 msgid "View Options"
 msgstr "Visningsalternativer"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "View current processes and monitor system state"
 msgstr "Vis aktive prosesser og overvåk systemets tilstand"
 

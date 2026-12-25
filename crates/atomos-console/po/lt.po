@@ -286,6 +286,12 @@ msgstr "Vieta"
 msgid "View Options"
 msgstr "Rodymo parinktys"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Console"
 msgstr "Konsolė"
 

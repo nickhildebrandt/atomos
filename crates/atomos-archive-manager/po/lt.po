@@ -389,6 +389,9 @@ msgstr "Ieškoti"
 msgid "View Options"
 msgstr "Rodymo parinktys"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Archive Manager"
 msgstr "Archyvų tvarkymo programa"
 

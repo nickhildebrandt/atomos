@@ -549,6 +549,12 @@ msgstr "Kokalekua"
 msgid "View Options"
 msgstr "Ikusteko aukerak"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "View current processes and monitor system state"
 msgstr "Ikusi uneko prozesuak eta monitorizatu sistemaren egoera"
 

@@ -282,6 +282,12 @@ msgstr "مکان"
 msgid "View Options"
 msgstr "گزینه‌های نمایش"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Console"
 msgstr "کنسول"
 

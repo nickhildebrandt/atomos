@@ -1,3 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The messages new in the port that a language of LINGUAS does not translate yet: context, identifier, the release that translates them.
 # A working state, never an exemption: the list is empty at every release, and atomos-ci's release refuses one that is not (the rulebook, R9.5).
+	Search Commands	new in the atomos Desktop's kit: the command search's row in the key table, its entry's placeholder and its name (the rulebook, R7.5)
+	No Results Found	new in the atomos Desktop's kit: what the command search says where nothing typed finds a command (the rulebook, R7.5); GNOME's words for an empty search, which this app's upstream template does not have

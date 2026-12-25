@@ -169,7 +169,9 @@ pub const CANCEL_OPERATIONS: Label = Label::counted("_Cancel Operation", "_Cance
 /// The question's answer that leaves the window open.
 pub const BACK: Label = Label::new("_Back");
 
-/// The path bar's search: its toggle and its entry (R23.4).
+/// A search's name: the path bar's toggle and entry (R23.4), the Text
+/// Editor's search bar's entry -- one message, so that every app names it
+/// alike.
 pub const SEARCH: Message = Message::new("Search");
 
 /// The path bar's location, and its entry where a location is typed.
@@ -178,13 +180,23 @@ pub const LOCATION: Message = Message::new("Location");
 /// The view options' button (R23.4).
 pub const VIEW_OPTIONS: Message = Message::new("View Options");
 
+/// The command search (R7.5): its row among the rows every app has
+/// (`shortcuts::common`), its entry's placeholder and its accessible name
+/// -- one label, a command's.
+pub const COMMANDS: Label = Label::new("Search Commands");
+
+/// What a search says where nothing typed finds anything: the command
+/// search's, Files', the Text Editor's open popover's -- one message, so
+/// that every app says it alike.
+pub const NO_RESULTS: Message = Message::new("No Results Found");
+
 /// Every message the kit shows, each looked up in the app's own domain: an
 /// app's template lists them beside its own, so that every catalogue
 /// translates them (the desktop's rulebook, R9.4). A message added here is
 /// new in every app at once: each app whose catalogues do not already
 /// translate it lists it in its `po/untranslated.tsv`, or blessing takes
 /// every language out of that app's `po/LINGUAS` (R9.5).
-pub const MESSAGES: [Message; 41] = [
+pub const MESSAGES: [Message; 43] = [
     Message::new(SHORTCUTS),
     Message::new(TRANSLATOR_CREDITS),
     OPTION_VERSION,
@@ -226,6 +238,8 @@ pub const MESSAGES: [Message; 41] = [
     SEARCH,
     LOCATION,
     VIEW_OPTIONS,
+    COMMANDS.message(),
+    NO_RESULTS,
 ];
 
 /// The kit's messages that are commands' labels (R23.6): the names of the
@@ -233,11 +247,12 @@ pub const MESSAGES: [Message; 41] = [
 /// its closing question's responses.
 /// An app's template marks them, so that a catalogue's translation of one
 /// that ends in an ellipsis is found and blessing drops it.
-pub const LABELS: [Label; 14] = [
+pub const LABELS: [Label; 15] = [
     SHORTCUT_QUIT,
     SHORTCUT_CLOSE_WINDOW,
     SHORTCUT_CLOSE_TAB,
     SHORTCUT_SHORTCUTS,
+    COMMANDS,
     SHORTCUT_HELP,
     SHORTCUT_PREFERENCES,
     SHORTCUT_MAIN_MENU,

@@ -734,6 +734,9 @@ msgstr "Местоположение"
 msgid "View Options"
 msgstr "Параметры отображения"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "Часы мирового времени, а также будильник, секундомер и таймер"
 

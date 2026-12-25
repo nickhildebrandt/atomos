@@ -616,6 +616,12 @@ msgstr "Loko"
 msgid "View Options"
 msgstr "Vidaj agordoj"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Show weather conditions and forecast"
 msgstr "Montri veterkondiĉojn kaj prognozojn"
 

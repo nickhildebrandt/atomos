@@ -439,6 +439,12 @@ msgstr "Loko"
 msgid "View Options"
 msgstr "Vidaj agordoj"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Take pictures and videos"
 msgstr "Fari fotojn kaj videojn"
 

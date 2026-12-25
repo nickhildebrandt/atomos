@@ -398,6 +398,9 @@ msgstr "Pretraži"
 msgid "View Options"
 msgstr "Mogućnosti pregleda"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Archive Manager"
 msgstr "Upravljač arhivom"
 

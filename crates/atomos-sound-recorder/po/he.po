@@ -397,6 +397,9 @@ msgstr "_אחורה"
 msgid "View Options"
 msgstr "אפשרויות תצוגה"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Record sound via the microphone and play it back"
 msgstr "להקליט קול באמצעות המיקרופון ולנגן שוב"
 

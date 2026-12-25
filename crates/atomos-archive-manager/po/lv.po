@@ -393,6 +393,9 @@ msgstr "Meklēt"
 msgid "View Options"
 msgstr "Skatīt opcijas"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Archive Manager"
 msgstr "Arhīvu pārvaldnieks"
 

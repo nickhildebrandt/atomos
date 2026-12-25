@@ -438,6 +438,12 @@ msgstr "場所"
 msgid "View Options"
 msgstr "表示オプション"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Take pictures and videos"
 msgstr "写真と動画を撮影"
 

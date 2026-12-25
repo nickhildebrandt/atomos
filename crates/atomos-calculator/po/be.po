@@ -2184,6 +2184,12 @@ msgstr "Размяшчэнне"
 msgid "View Options"
 msgstr "Параметры прагляду"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "A_bout Calculator"
 msgstr "_Аб праграме"
 

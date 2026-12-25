@@ -729,6 +729,9 @@ msgstr "Plats"
 msgid "View Options"
 msgstr "Visningsalternativ"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "Klockor för världstider, alarm, stoppur och en timer"
 

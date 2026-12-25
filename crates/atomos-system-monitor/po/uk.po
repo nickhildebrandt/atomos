@@ -569,6 +569,12 @@ msgstr "Адреса"
 msgid "View Options"
 msgstr "Параметри перегляду"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "View current processes and monitor system state"
 msgstr "Перегляд поточних процесів та контроль стану системи"
 

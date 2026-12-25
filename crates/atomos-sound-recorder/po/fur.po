@@ -381,6 +381,9 @@ msgstr "_Indaûr"
 msgid "View Options"
 msgstr "Opzions viodude"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Record sound via the microphone and play it back"
 msgstr "Regjistre suns cul microfon e ju riprodûs"
 

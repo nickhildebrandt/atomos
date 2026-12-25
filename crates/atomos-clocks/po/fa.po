@@ -724,6 +724,9 @@ msgstr "مکان"
 msgid "View Options"
 msgstr "گزینه‌های نمایش"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "ساعت‌هایی برای زمان‌های جهانی، به همراه زنگ‌ها، زمان‌سنج و شمارشگر"
 

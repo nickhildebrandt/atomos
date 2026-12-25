@@ -2192,6 +2192,12 @@ msgstr "Emplacement"
 msgid "View Options"
 msgstr "Options d’affichage"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "A_bout Calculator"
 msgstr "_À propos de Calculatrice"

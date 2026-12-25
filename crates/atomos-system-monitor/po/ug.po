@@ -544,6 +544,12 @@ msgstr "ئورنى"
 msgid "View Options"
 msgstr "كۆرۈنۈش تاللانمىسى"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "View current processes and monitor system state"
 msgstr "نۆۋەتتىكى جەرياننى كۆرسىتىپ ۋە سىستېما ھالىتىنى كۆزىتىدۇ"
 

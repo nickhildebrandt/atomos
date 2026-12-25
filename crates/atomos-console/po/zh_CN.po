@@ -281,6 +281,12 @@ msgstr "位置"
 msgid "View Options"
 msgstr "视图选项"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Console"
 msgstr "控制台"
 

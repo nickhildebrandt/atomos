@@ -391,6 +391,9 @@ msgstr "Recercar"
 msgid "View Options"
 msgstr "Opcions d'afichatge"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Archive Manager"
 msgstr "Gestionari d'archius"
 

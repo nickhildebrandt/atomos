@@ -382,6 +382,9 @@ msgstr "Ara"
 msgid "View Options"
 msgstr "Görünüm Seçenekleri"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Archive Manager"
 msgstr "Arşiv Yöneticisi"
 
