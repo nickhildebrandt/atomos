@@ -486,18 +486,31 @@ fn delivered(config: Option<&Path>) -> Result<Delivered, Error> {
         })
         .collect();
     if let [Place::Machine { name, .. }] = &named[..]
+        && let Some(machine) = machines.iter().find(|machine| machine.name == *name)
+    {
+        anyhow::ensure!(
+            machine.config.target.value.delivered(),
+            "{name} is of the test world alone, and no installer writes it: {}",
+            atomos_config::schema::TEST_WORLD_ALONE
+        );
+    }
+    if let [Place::Machine { name, .. }] = &named[..]
         && let Some(at) = machines
             .iter()
             .position(|machine| machine.name == *name && machine.config.target.value == Target::Vm)
     {
         return Ok(Delivered::Virtual(Box::new(machines.swap_remove(at))));
     }
-    machines.retain(|machine| machine.config.target.value != Target::Vm);
+    // A medium installs the project's installations: a virtual machine's disk
+    // is written by naming it, and a machine of the test world alone is never
+    // delivered (decision 0277 §5).
+    machines.retain(|machine| machine.config.target.value == Target::Installation);
     if machines.is_empty() {
         anyhow::bail!(
-            "{} installs no machine from a medium: each of its machines is a virtual machine, \
-             whose disk is written by naming it -- `atomos installer write <machine>.img \
-             <machine>`, the one raw image every hypervisor imports (decision 0141)",
+            "{} installs no machine from a medium: none of its machines is an installation -- \
+             a virtual machine's disk is written by naming it, `atomos installer write \
+             <machine>.img <machine>`, the one raw image every hypervisor imports (decision \
+             0141), and a machine of the test world alone is never delivered (decision 0277 §5)",
             project.display()
         );
     }
@@ -1335,6 +1348,62 @@ mod tests {
     }
 
     #[test]
+    fn a_machine_of_the_test_world_is_never_written_by_an_installer() {
+        // Requirement: decision 0277 §5 -- a machine of the test world alone
+        // is never delivered. Technique: the machine named, and its project
+        // beside a virtual machine. Oracle: the decision's "never delivered".
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let medium = at.join("medium.img");
+        std::fs::write(
+            at.join("atomos.project.yaml"),
+            "name: lab\nproprietary: false\nretention:\n  security_evidence: 90d\nsites:\n  - \
+             name: berlin\n    timezone: Europe/Berlin\n    people: 4\nmachines:\n  - name: \
+             runner\n    instances: one\n  - name: builder\n    instances: one\norganisation: \
+             Example Lab\ntitle: The lab's machines\nlanguage: en\n",
+        )
+        .expect("a project");
+        std::fs::write(
+            at.join("runner.atomos.yaml"),
+            "target: vm\nkeyboard: us\nlocale: C.UTF-8\nsleep: allowed\nusers:\n  - name: \
+             ada\n    service: false\n    shell: /bin/bash\n",
+        )
+        .expect("a machine");
+        // Named, it is refused; in a project, a medium leaves it out, as it
+        // does a virtual machine.
+        std::fs::write(
+            at.join("builder.atomos.yaml"),
+            "target: test_world\nkeyboard: us\nlocale: C.UTF-8\nsleep: allowed\nusers:\n  - name: \
+             ada\n    service: false\n    shell: /bin/bash\n",
+        )
+        .expect("a machine of the test world");
+        let write = |config: &str| {
+            refused(command(
+                &Medium::Write {
+                    destination: medium.clone(),
+                    config: Some(at.join(config)),
+                    images: None,
+                    keys: None,
+                    settings: Vec::new(),
+                    cache: None,
+                    sector_size: None,
+                },
+                (true, None),
+                &Output::new(false),
+            ))
+        };
+        let said = write("builder.atomos.yaml");
+        assert!(
+            said.contains("builder is of the test world alone, and no installer writes it")
+                && said.contains("decision 0277 §5"),
+            "{said}"
+        );
+        let said = write("atomos.project.yaml");
+        assert!(said.contains("installs no machine from a medium"), "{said}");
+        assert!(!medium.exists(), "nothing written");
+    }
+
+    #[test]
     fn a_medium_is_a_project_s_of_a_machine_it_installs_and_one_boot_loader_s() {
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
@@ -1478,7 +1547,12 @@ mod tests {
             std::io::Write::write_all(&mut writer, typed.as_bytes()).expect("typed");
             drop(writer);
             let ask = |question: &str, word: &str| {
-                atomos_tui::confirm_from(question, word, std::os::fd::AsFd::as_fd(&reader))
+                atomos_tui::confirm_from(
+                    question,
+                    word,
+                    std::os::fd::AsFd::as_fd(&reader),
+                    &mut Vec::new(),
+                )
             };
             let said = super::confirmed(device, (false, None), &output, &ask);
             if confirms {
