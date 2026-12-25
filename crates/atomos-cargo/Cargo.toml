@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Cargo's files as the workspace reads them -- a manifest and the lock, on a small reading of TOML, the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- FNV-1a, the hash the cache epochs are made of, and the one reader of Cargo's configuration, `.cargo/config.toml`, the keys the repository's configuration may hold read strictly and every other line refused: a leaf, which the cache epochs' crate, the CI's driver, the recipes and the image programs' build read with"
+description = "Cargo's files as the workspace reads them -- a manifest and the lock, on the one reading of TOML, the `toml` crate's document, which Cargo reads them with, the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- FNV-1a, the hash the cache epochs are made of, and the one reader of Cargo's configuration, `.cargo/config.toml`, the keys the repository's configuration may hold read strictly and every other line refused: a leaf, which the cache epochs' crate, the CI's driver, the recipes and the image programs' build read with"
 
 [package.metadata.atomos]
 # Read by the build's cache epochs and by the CI's driver alike.
@@ -17,6 +17,12 @@ kind = "own"
 
 [dependencies]
 thiserror = { workspace = true }
+# TOML read as Cargo itself reads it, the document keeping the place of
+# every key and value (decisions 0200 and 0286): the one reading beneath
+# the manifest, the lock, Cargo's configuration and rustup's toolchain
+# file, where a hand-written reading of a part of TOML stood (roadmap
+# M0.369).
+toml = { workspace = true }
 
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
@@ -31,6 +37,10 @@ atomos-testkit = { workspace = true }
 # The readings of a manifest, of the lock, of the resolved features and of
 # Cargo's configuration held to every list and to any text (§7).
 proptest = { workspace = true }
+# What `cargo metadata` printed for the fixture workspace, read: Cargo's
+# own reading of the manifests and the lock, the oracle the readers are
+# held to field by field (tests/metadata.rs).
+serde_json = { workspace = true }
 tempfile = { workspace = true }
 
 [lints]

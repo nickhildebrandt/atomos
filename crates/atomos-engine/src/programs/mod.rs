@@ -72,9 +72,6 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::SystemTime;
 
-// Every string the readers beneath read, read as the Cargo configuration's
-// are: one reading of TOML's basic string.
-use atomos_cargo::configuration::basic_string;
 use atomos_config::warnings::Warning;
 use atomos_modulekit::facility::Facility;
 use atomos_modulekit::limit::Limit;
@@ -1553,7 +1550,7 @@ mod tests {
         );
         assert!(matches!(
             refused(at, Mode::Kept, &Ready(true)),
-            Error::Locked(super::vendored::Malformed::Version(_))
+            Error::Locked(super::vendored::Malformed::Unread(_))
         ));
         workspace(at, &[("Cargo.lock", "version = 4\n")]);
         workspace(
