@@ -6,8 +6,8 @@
 //! short and in one order: hold the kernel's command line to the image's own,
 //! which the initramfs carries (decision 0102), load the drivers it needs,
 //! find the system's slot and read it through dm-verity as that line names
-//! it, mount it read-only, stack a tmpfs over it, put the machine's ID in place from the ESP it booted from -- and the name
-//! and the host ID that follow from it -- move the
+//! it, mount it read-only, stack a tmpfs over it, put the machine's ID in place from the ESP it booted from -- and a class's
+//! device's name that follows from it -- move the
 //! pseudo-filesystems across, and hand the machine to the real init.
 //!
 //! **If any of that fails, the machine stops** -- or, where the version is on
@@ -473,8 +473,6 @@ fn run() -> Result<(), Failure> {
     setup_try::give_back(Path::new(MERGED), options.setup);
     // A class's device named of it, before systemd reads its name.
     machine_id::name(Path::new(MERGED));
-    // And its host ID, before a pool is imported (decision 0054).
-    machine_id::hostid(Path::new(MERGED));
     // And the secrets its TPM keeps -- the SSH host key, the vault's
     // passphrase -- on the ESP just mounted: handed on to be opened only
     // where each is sealed as atomos seals it, to the policy just handed

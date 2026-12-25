@@ -436,14 +436,15 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
     decisions 0067, 0078, 0097, 0098): the slots' partitions, the ESP, the
     TPM and the firmware's variables are root's. Each runs to its end in a
     namespace of its own, with no socket of any family.
-  - `Root::Sizing` -- what sizes one of the kernel's tables by the
-    machine's memory at every start: the ARC's most ([storage](storage.md#the-arc),
-    decision 0054) and the connection table with the SYN proxy's thresholds
-    of it ([firewall](firewall.md), measurement 0097). OpenZFS's parameter
-    and the files of the image's that `systemd-sysctl` and the ruleset read
-    are root's, and none asks a capability of root, so the unit holds none
-    and may write those paths alone (`ReadWritePaths=`, beneath
-    `ProtectKernelTunables=yes`).
+  - `Root::KernelParameters` -- what gives the kernel at every start a
+    parameter only the running machine knows: the ARC's most, of its memory,
+    and the host ID, of its machine ID ([storage](storage.md#the-arc),
+    decision 0054), and the connection table with the SYN proxy's thresholds,
+    of its memory ([firewall](firewall.md), measurement 0097). OpenZFS's
+    module parameter, `/etc/hostid` and the files of the image's that
+    `systemd-sysctl` and the ruleset read are root's, and none asks a
+    capability of root, so the unit holds none and may write those paths
+    alone (`ReadWritePaths=`, beneath `ProtectKernelTunables=yes`).
 
   A service that must own what it leaves and reach a network -- the
   [backup](backup.md)'s restore -- runs as a service account of its own,

@@ -44,6 +44,7 @@ mod networks;
 mod nss;
 mod operator_tests;
 mod packages;
+pub mod programs;
 pub mod reading;
 mod reflect;
 mod services;
@@ -70,20 +71,22 @@ use crate::schema::firewall::Port;
 
 pub use desktop::SCREEN_COMMAND_LINE;
 pub use hardening::{
-    AS_SHIPPED, BACKEND_EXPOSURE, BASELINE_AS_SYSTEMD_SHOWS, BLUETOOTH_EXPOSURE,
-    CREDENTIAL_IMPORTS, CREDENTIALS_DROP_IN, CredentialImport, DHCP_EXPOSURE, DRAWING_EXPOSURE,
-    DRAWING_UNIT, DYNDNS_EXPOSURE, Debt, Excepted, GENERATORS, GRAPHICS_DEVICE_RULES,
-    HARDENING_DROP_IN, INGRESS_ATTACH_EXPOSURE, INGRESS_CLIENTS_EXPOSURE, INGRESS_EXPOSURE,
-    K3S_AUTHORITIES_EXPOSURE, KERNEL_COMMAND_LINE, KEYRING_EXPOSURE, MASKED_GENERATORS,
-    MASKED_UNITS, NAMING, NAMING_EXPOSURE, NOTHING_DENIED, PERSON_UNITS, POLKIT_PACKAGE,
-    REALTIME_EXPOSURE, REALTIME_UNIT, REFLECT_MDNS_EXPOSURE, REFLECT_SSDP_EXPOSURE, RESEARCHED,
-    RESOLVER_EXPOSURE, RESOLVER_NOT_UNPACKED, RESOLVER_UNIT, Researched, SCAN_EXPOSURE,
-    SESSION_MANAGER_EXPOSURE, SESSION_MANAGER_UNIT, SIZING_EXPOSURE, SMART_EXPOSURE,
-    SUPPLICANT_EXPOSURE, SYSTEMD_READ_AT, TELEMETRY_EXPOSURE, TELEMETRY_METRICS_EXPOSURE,
-    TELEMETRY_PROVIDER_EXPOSURE, THREATS_EXPOSURE, THREATS_LOADER_EXPOSURE, THREATS_SETS_EXPOSURE,
-    TIME_RETENTION_EXPOSURE, TIME_SERVER_EXPOSURE, TIME_STEERER_EXPOSURE,
-    TIME_SYNCHRONISER_EXPOSURE, TIME_WAITER_EXPOSURE, UDF_SIGNATURES, UDISKS_BESIDE_POLKIT,
-    UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE, UNHELD, UNPROFILED, UNPROFILED_SERVICES, UnitHolding,
+    ADMISSION_EXPOSURE, ADMISSION_UNIT, AS_SHIPPED, BACKEND_EXPOSURE, BASELINE_AS_SYSTEMD_SHOWS,
+    BLUETOOTH_EXPOSURE, CORE_DUMP_CONFIGURATION, CORE_DUMP_KEPT, CORE_DUMP_SETTINGS,
+    CORE_DUMP_SETTINGS_CONTENTS, CRASH_HANDLER, CREDENTIAL_IMPORTS, CREDENTIALS_DROP_IN,
+    CredentialImport, DHCP_EXPOSURE, DRAWING_EXPOSURE, DRAWING_UNIT, DYNDNS_EXPOSURE, Debt,
+    Excepted, GENERATORS, GRAPHICS_DEVICE_RULES, HARDENING_DROP_IN, INGRESS_ATTACH_EXPOSURE,
+    INGRESS_CLIENTS_EXPOSURE, INGRESS_EXPOSURE, K3S_AUTHORITIES_EXPOSURE, KERNEL_COMMAND_LINE,
+    KERNEL_PARAMETERS_EXPOSURE, KEYRING_EXPOSURE, MASKED_GENERATORS, MASKED_UNITS, NAMING,
+    NAMING_EXPOSURE, NOTHING_DENIED, OPENING_EXPOSURE, OPENING_UNIT, PERSON_UNITS, POLKIT_PACKAGE,
+    PRINT_EXPOSURE, REALTIME_EXPOSURE, REALTIME_UNIT, REFLECT_MDNS_EXPOSURE, REFLECT_SSDP_EXPOSURE,
+    RESEARCHED, RESOLVER_EXPOSURE, RESOLVER_NOT_UNPACKED, RESOLVER_UNIT, Researched, SCAN_EXPOSURE,
+    SESSION_MANAGER_EXPOSURE, SESSION_MANAGER_UNIT, SMART_EXPOSURE, SUPPLICANT_EXPOSURE,
+    SYSTEMD_READ_AT, TELEMETRY_EXPOSURE, TELEMETRY_METRICS_EXPOSURE, TELEMETRY_PROVIDER_EXPOSURE,
+    THREATS_EXPOSURE, THREATS_LOADER_EXPOSURE, THREATS_SETS_EXPOSURE, TIME_RETENTION_EXPOSURE,
+    TIME_SERVER_EXPOSURE, TIME_STEERER_EXPOSURE, TIME_SYNCHRONISER_EXPOSURE, TIME_WAITER_EXPOSURE,
+    UDF_SIGNATURES, UDISKS_BESIDE_POLKIT, UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE, UNHELD, UNPROFILED,
+    UNPROFILED_SERVICES, USB_HOLDING, USB_HOLDING_SHIPPED, USB_HOLDING_UNRELAYED, UnitHolding,
     VARLINK_DROP_IN, VARLINK_FOR_ROOT, VarlinkSocket, ZED_EXPOSURE, ceilings,
     graphics_device_rules, holding, pattern_matches, researched, udisks_declared,
     udisks_mount_options, unprofiled_on,
@@ -100,10 +103,29 @@ pub use ssh::{
     SSH_HOST_KEY_AGENT, SSH_HOST_KEY_AGENT_SOCKET, SSH_HOST_KEY_DIRECTORY, SSH_HOST_KEY_HANDED,
     SSH_HOST_KEY_NONE, SSH_HOST_KEY_OPEN, SSH_HOST_KEY_REFUSED, SSH_HOST_KEY_SEAL,
     SSH_HOST_KEY_SEALED, SSH_HOST_KEYS, SSH_KEPT_WHEN_SET_ASIDE, SSH_KEX, SSH_KNOWN_HOSTS,
-    SSH_MACS, SSH_PERSON_KEYS, SSH_POLICY, SSH_REVOKED_HOSTS, SSH_SFTP, SSH_SFTP_REFUSED,
-    SshDirective, authorised_keys,
+    SSH_MACS, SSH_NO_KEYS_COMMAND, SSH_PERSON_KEYS, SSH_POLICY, SSH_REVOKED_HOSTS, SSH_SFTP,
+    SSH_SFTP_REFUSED, SshDirective, authorised_keys,
 };
 pub use system::{SLEEP_CONFIGURATION, SLEEP_LOGIND};
+
+/// The strings the derivation's source writes shaped as a claim's id, as
+/// `data/claim-ids` keeps them: the comments before them left out.
+const CLAIM_IDS: &str = include_str!("../../data/claim-ids");
+
+/// Every string the derivation's source writes shaped as a claim's id --
+/// an area, a colon, and a facet or the part it fills in first, as
+/// `networks:answers/{on}/{name}` -- each once, in order: a claim's id
+/// whole, or as far as the part filled in when it is derived, and the few
+/// strings of the shape that are no id. This crate's test
+/// `tests/claim_ids.rs` reads them from the source and holds the list to
+/// it both ways, so that another crate -- the module contract, which holds
+/// each to the module that makes it -- asks them here and never reads the
+/// source (CONTRIBUTING.md 5d rule 7).
+pub fn written_ids() -> impl Iterator<Item = &'static str> {
+    CLAIM_IDS
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+}
 
 /// How much a check proves (§7).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -264,6 +286,105 @@ pub enum Check {
         /// The file cache's share of the memory, in per cent.
         share: u8,
     },
+    /// What `of` takes, as a share of the memory the kernel says the machine
+    /// has (`MemTotal` in `/proc/meminfo`) in whole percent rounded down,
+    /// is at least `least` and at most `most`: compared by the daemon with
+    /// both values, never by a script's arithmetic over a program's words
+    /// (archreview-r26 R26-6: `awk` leaves the image with Debian).
+    MemoryShare {
+        /// What is measured.
+        of: Shared,
+        /// The least share it may be, in percent.
+        least: u8,
+        /// The most it may be, in percent.
+        most: u8,
+    },
+    /// Every capability set of `unit`'s main process -- inheritable,
+    /// permitted, effective, bounding and ambient, as the kernel keeps them
+    /// in `/proc/<pid>/status` -- is `held`, a bit for each capability
+    /// (capabilities(7)); and the unit runs a process. Read by the daemon,
+    /// not by a script's `awk` (archreview-r26 R26-6).
+    UnitCapabilities {
+        /// The unit, by its name.
+        unit: String,
+        /// The capabilities each set is to be, bit `n` for capability `n`.
+        held: u64,
+    },
+    /// The machine's name -- the kernel's host name -- resolves on the
+    /// machine itself to `<name>.<domain>` as its canonical name, compared
+    /// whole: what `hostname -f` asks, getaddrinfo(3) with `AI_CANONNAME`,
+    /// asked by the daemon through `getent ahosts` (archreview-r26 R26-6:
+    /// `hostname` is no program of the image).
+    FullyNamed {
+        /// The name the machine is to have.
+        name: MachineName,
+        /// The domain it is under.
+        domain: String,
+    },
+    /// sshd's own reading of its configuration, `sshd -T`, has for each
+    /// keyword `read` names exactly the values given with it, in order: a
+    /// keyword given once is read once. Asked by the daemon, not by a
+    /// script's `awk` (archreview-r26 R26-6).
+    SshdReads {
+        /// Each keyword, as `sshd -T` prints it in lower case, and a value.
+        read: Vec<(String, String)>,
+    },
+    /// The time service, asked by the daemon over its interface (decision
+    /// 0207), lists the source `name`, whole, answering: agreeing,
+    /// outvoted or unsynchronised, not unreached. Asked by the interface's
+    /// one client, not by a script's `awk` (archreview-r26 R26-6).
+    TimeSourceAnswers {
+        /// The source, by the name the service asks it by.
+        name: String,
+    },
+    /// A network the machine only joined is served by no Kea of the
+    /// machine's: the kernel has `interface`, some network's Kea holds a
+    /// packet socket, and none holds one on `interface` -- read from the
+    /// kernel's account of each Kea's sockets (`/proc/net/packet`), not by
+    /// `ip`, `ss` and `awk` (archreview-r26 R26-6).
+    KeaServesNot {
+        /// The joined network's interface.
+        interface: String,
+    },
+    /// The kernel setting `name` holds `value` -- or, not `held`, holds
+    /// another -- as the test daemon reads it under `/proc/sys` itself, no
+    /// program asked.
+    ///
+    /// `name` is spelled as `sysctl.d(5)` spells it: its parts separated by
+    /// `.`, a dot within a part -- a VLAN's interface, `eth0.10` -- written
+    /// `/`; or, its first separator a `/`, the path under `/proc/sys`
+    /// itself, where a dot is a dot (`net/ipv4/conf/eth0.10/rp_filter`). A
+    /// `*` within a part stands for any run of characters there, so that one
+    /// claim holds every interface to a setting
+    /// (`net.ipv4.conf.*.accept_redirects`); a name that matches no setting
+    /// fails the claim, never holds it. A value is compared word by word,
+    /// as the kernel prints a setting of several (`32768\t60999`).
+    KernelSetting {
+        /// The setting, or every setting a `*` matches.
+        name: String,
+        /// The value.
+        value: String,
+        /// Whether every setting matched holds the value, else another.
+        held: bool,
+    },
+    /// A key of one of systemd's own configuration files holds this value as
+    /// the daemon reads it: the file -- the first of `/etc`, `/run`,
+    /// `/usr/local/lib` and `/usr/lib` that has it -- and its drop-ins in the
+    /// order of their names, the last assignment of the key in the section
+    /// taken, as the test daemon reads them itself (`coredump.conf(5)`),
+    /// no program asked. A key no file assigns fails the claim: the
+    /// daemon's own default is not what the claim says.
+    SystemdSetting {
+        /// The file, as it is named under each directory:
+        /// `systemd/coredump.conf`.
+        file: String,
+        /// The section: `Coredump`.
+        section: String,
+        /// The key: `Storage`.
+        key: String,
+        /// The value, compared word by word.
+        value: String,
+    },
     /// The file exists and contains this substring.
     FileContains {
         /// Absolute path inside the image.
@@ -329,6 +450,18 @@ pub enum Check {
     Attack {
         /// Argument vector, without a shell.
         argv: Vec<String>,
+    },
+    /// Running this command exits with status 0, and the report it wrote of
+    /// a person's suite -- JUnit's XML, CTRF or TAP, by what the file is --
+    /// is read and holds no failed case: each case said as a result of its
+    /// own, `<id>/<case>` (decision 0277 §5). The test daemon removes a
+    /// report left at the place before it runs the command, so that what it
+    /// reads is this run's.
+    CommandReports {
+        /// Argument vector, without a shell.
+        argv: Vec<String>,
+        /// The report's absolute path on the machine.
+        report: String,
     },
     /// Running this command fails, and what it complained of -- its standard
     /// error, never its output -- contains this substring.
@@ -667,6 +800,33 @@ pub enum Check {
     /// daemon's own holds `CAP_BPF`, and the units that load and attach the
     /// ingress program have no process left (decision 0086).
     IngressPrivilegeUnheld,
+    /// The interface `interface` is there with its link `layer` says --
+    /// its carrier up, or a PPP session's -- and holds the addresses
+    /// `address` says: as the kernel's route netlink tells the daemon
+    /// (rtnetlink(7), decision 0312), asked of the kernel and not of a
+    /// program that prints it (archreview-r27 R27-4: iproute2 leaves the
+    /// image with Debian).
+    LinkHeld {
+        /// The interface, by its name.
+        interface: String,
+        /// What its link is to be.
+        layer: LinkLayer,
+        /// What it is to be addressed with.
+        address: Addressed,
+    },
+    /// The route the kernel takes to `destination` -- asked of it as one
+    /// packet's (`RTM_GETROUTE`), not read from its tables -- leaves by
+    /// `interface`, through `gateway` where one is named: a second default
+    /// route of a worse metric is not the way the kernel takes.
+    RouteTaken {
+        /// The address the route is asked to, one that is nobody's, so that
+        /// asking sends nothing.
+        destination: String,
+        /// The interface the route is to leave by.
+        interface: String,
+        /// The router it is to leave through, where one is named.
+        gateway: Option<String>,
+    },
     /// The reader of the machine's hardware, `unit`, started again -- a
     /// oneshot, which ends before it is asked -- ends well, and its record
     /// at `record` is what the same reader reads of the machine outside the
@@ -1442,9 +1602,101 @@ impl PathKind {
     }
 }
 
+/// What a [`Check::MemoryShare`] measures.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Shared {
+    /// The bytes a file holds as a number: a block device's size, a
+    /// control group's bound.
+    File(String),
+    /// The writable layer the root lies under: `/` an overlay, by the
+    /// magic number statfs(2) says, of the size the kernel answers for it
+    /// -- its fragments times their size, statvfs(3).
+    Upper,
+}
+
+impl Shared {
+    /// The word the claim is written with: `upper`, or the file's path.
+    #[must_use]
+    pub fn word(&self) -> &str {
+        match self {
+            Self::File(path) => path,
+            Self::Upper => "upper",
+        }
+    }
+}
+
+/// The name a machine is to have, for a [`Check::FullyNamed`]: one of its
+/// own, or a class's device's, which its machine ID completes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MachineName {
+    /// This name.
+    Host(String),
+    /// The class's name, `-` and the first eight digits of `/etc/machine-id`.
+    Device(String),
+}
+
+impl MachineName {
+    /// The words the claim is written with: `host` or `device`, and the
+    /// name or the class.
+    #[must_use]
+    pub fn words(&self) -> [&str; 2] {
+        match self {
+            Self::Host(name) => ["host", name],
+            Self::Device(class) => ["device", class],
+        }
+    }
+}
+
+/// What a link is to be for a [`Check::LinkHeld`] to hold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinkLayer {
+    /// Its carrier up: the kernel's `IFF_LOWER_UP`.
+    Carrier,
+    /// A PPP session's: the kernel's link type `ARPHRD_PPP`.
+    Session,
+}
+
+impl LinkLayer {
+    /// The word the claim is written with.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Carrier => "carrier",
+            Self::Session => "session",
+        }
+    }
+}
+
+/// What a link is to be addressed with for a [`Check::LinkHeld`] to hold.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Addressed {
+    /// An IPv4 address of global scope, which only a server's answer or a
+    /// session's gives a link that is configured by one: link-local and
+    /// host addresses are none.
+    Global,
+    /// No address of either family at all.
+    Nothing,
+    /// This IPv4 address with this prefix, as the schema writes it:
+    /// `10.0.0.1/24`, which `10.0.0.1/2` is not.
+    Exactly(String),
+}
+
+impl Addressed {
+    /// The word the claim is written with: `global`, `none`, or the address.
+    #[must_use]
+    pub fn word(&self) -> &str {
+        match self {
+            Self::Global => "global",
+            Self::Nothing => "none",
+            Self::Exactly(address) => address,
+        }
+    }
+}
+
 /// How the id of each of the operator's own tests begins (Q-186):
-/// `tests:<name>`.
-pub const OPERATORS_TEST: &str = "tests:";
+/// `tests:<name>` -- the test world's, which tells a case of a test's suite
+/// by it as well.
+pub const OPERATORS_TEST: &str = atomos_test_world::answer::OPERATORS_TEST;
 
 /// The id of the operator's own test `name`: `tests:<name>`.
 #[must_use]
@@ -1525,26 +1777,26 @@ pub enum Why {
     Elsewhere,
 }
 
-/// A breaker for a kernel setting held at `value`: another value, and back
-/// (Q-230). `key` as `sysctl` takes it, slashes between its parts where a
-/// device's name may hold a dot.
-fn reassigned(key: &str, value: &str) -> Breaker {
-    let other = match value {
-        "0" | "2" => "1",
-        "1" => "0",
-        "3" => "2",
-        // A number of seconds, or another count: one of it, which the
-        // kernel takes of every such setting -- none of it it refuses of
-        // some (`kernel.keys.root_maxkeys` and `root_maxbytes`, whose
-        // least is one).
-        number if number.parse::<u32>().is_ok() => "1",
-        _ => "core",
-    };
-    let assigned = |value: &str| format!("sysctl -q -w {}", quoted(&format!("{key}={value}")));
-    Breaker::Commands {
-        breaks: assigned(other),
-        mends: assigned(value),
+/// That the kernel setting `name` holds `value`, as the test daemon reads it
+/// ([`Check::KernelSetting`]).
+fn kernel_setting(name: &str, value: &str) -> Check {
+    Check::KernelSetting {
+        name: name.to_owned(),
+        value: value.to_owned(),
+        held: true,
     }
+}
+
+/// What a breaker's script runs to give the kernel setting at `path` --
+/// its path under `/proc/sys`, a dot within a part a dot -- the value
+/// `value`: written to its file, as `sysctl.d(5)` writes it, no program
+/// asked.
+fn setting_written(path: &str, value: &str) -> String {
+    format!(
+        "echo {} > {}",
+        quoted(value),
+        quoted(&format!("/proc/sys/{path}"))
+    )
 }
 
 /// A breaker that drops what this machine sends that `matched` -- an
@@ -2052,4 +2304,40 @@ fn derive_identity(config: &Config) -> Vec<Expectation> {
         },
     });
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CLAIM_IDS, written_ids};
+
+    /// Verifies: REQ-CI-50. Technique: partition. Oracle: specification.
+    ///
+    /// The specification is the form `tests/claim_ids.rs` writes the list
+    /// in: comments, then one string a line. The list's comments are left
+    /// out and every other line is an id, each once, in order, of the
+    /// claim's shape at least as far as its colon.
+    #[test]
+    fn the_ids_written_are_the_list_s_lines_but_its_comments_each_once_in_order() {
+        let ids: Vec<&str> = written_ids().collect();
+        assert!(!ids.is_empty(), "the list holds no id");
+        assert_eq!(
+            ids.len()
+                + CLAIM_IDS
+                    .lines()
+                    .filter(|line| line.starts_with('#'))
+                    .count(),
+            CLAIM_IDS.lines().count(),
+            "a line is neither a comment nor an id"
+        );
+        assert!(ids.windows(2).all(|pair| pair[0] < pair[1]), "{ids:?}");
+        for id in &ids {
+            let (area, facet) = id.split_once(':').expect("an area and a colon");
+            assert!(
+                area.starts_with(|first: char| first.is_ascii_lowercase()) && !facet.is_empty(),
+                "{id}"
+            );
+        }
+        assert!(ids.contains(&"bus:running"), "{ids:?}");
+        assert!(ids.contains(&"desktop:manual/{page}"), "{ids:?}");
+    }
 }

@@ -23,21 +23,23 @@ from ([the command line](../cli.md)).
 | `intel-microcode`, `amd64-microcode` | The processor's own fixes, loaded before the kernel starts; on a real machine of a project that writes `proprietary: true`, never on a virtual machine's image (Q-521) | [`kernel`](../modules/kernel.md) |
 | `firmware-linux-nonfree`, `firmware-misc-nonfree` | The cards' firmware; on a real machine of a project that writes `proprietary: true`, never on a virtual machine's image (Q-521) | [`kernel`](../modules/kernel.md) |
 | `ca-certificates`, `publicsuffix` | The authorities a time server's certificate is checked against, for NTS, and the list an operator is told by, for the time service that keeps the clock TLS, DNSSEC and the journal's times stand on | [`time`](../modules/time.md) |
-| `procps` | `sysctl`, which the claims read every kernel setting back with | [`hardening`](../modules/hardening.md) |
+| `systemd-coredump` | systemd's handler of a program that crashes, which says the crash in the journal and keeps no copy of its memory | [`hardening`](../modules/hardening.md#a-crash-keeps-no-core-and-is-said) |
 | `nftables` | The firewall, which is always on (§12) | [`firewall`](../modules/firewall.md) |
 | `man-db` | The manual, which an administrator on the console reads | [`manuals`](../modules/manuals.md) |
 | `smartmontools` | `smartd`, which watches every disk that answers SMART, on real hardware | [`health`](../modules/health.md) |
 | `console-setup` | The console's keymap; Debian leaves it to this package | [`keyboard`](../modules/keyboard.md) |
 | `dbus` | The system bus every service talks over (Q-165) | [`bus`](../modules/bus.md) |
 | `libnss-systemd` | An account systemd makes up for a service, `DynamicUser=`, found by name while it runs; its script writes `systemd` into `/etc/nsswitch.conf` (Q-232) | [`nss`](../modules/nss.md) |
+| `systemd-userdbd` | systemd's user database's multiplexer, `/run/systemd/userdb/io.systemd.Multiplexer`, its socket enabled: every account's record -- `/etc/passwd`'s and the ones systemd makes up alike -- in JSON, which every atomos program that names an account asks rather than reading the files ([decision 0317](../decisions/0317-programs-ask-systemd-s-user-database.md)) | [`nss`](../modules/nss.md) |
 | `systemd-zram-generator` | Half the memory as compressed swap, made at every boot | [`memory`](../modules/memory.md) |
 | `libpam-systemd` | Each login a session logind knows, in a cgroup of its own under `user.slice`; its script puts atomos's profile into every login's session | [`memory`](../modules/memory.md) |
 
 ### Accounts
 
 The root's — `root` and those `base-passwd` fixes — and the ones a
-package's script makes for itself, by name: `messagebus` (D-Bus) on every
-image, and with the block that installs
+package's script makes for itself, by name: `messagebus` (D-Bus) and
+`systemd-coredump` (the crash handler's) on every image, and with the block
+that installs
 their package `sshd`,
 `unbound`, `_kea`, the groups `netdev` and `pipewire`. atomos writes
 their ids from Debian's own lists, never from the build machine
@@ -75,6 +77,7 @@ that exists only while it runs and is found by name meanwhile (Q-232).
 | File | What it says | Argued in |
 | --- | --- | --- |
 | `/etc/sysctl.d/90-atomos.conf` | The kernel's hardening: about thirty settings, IPv6 off, strict reverse-path filtering among them | [`hardening`](../modules/hardening.md) |
+| `/etc/systemd/coredump.conf.d/atomos.conf` | No copy of a crash's memory kept: `Storage=none`, `ProcessSizeMax=0` | [`hardening`](../modules/hardening.md#a-crash-keeps-no-core-and-is-said) |
 | `/etc/udev/rules.d/72-atomos-graphics-device.rules` | No person is granted a graphics card's primary node: Debian's `uaccess` tag taken off every `/dev/dri/card*`, so that a card is opened by logind for a session's compositor alone; render nodes keep theirs | [`hardening`](../modules/hardening.md#no-person-holds-a-graphics-card), [decision 0293](../decisions/0293-the-graphics-device-s-five-rules.md) |
 | `/usr/lib/systemd/system-preset/00-atomos.preset` | The units the image starts, each under the module that runs it, and `disable *` last: what may start, said where systemd reads it (Q-398) | [`systemd-unit`](../modules/systemd-unit.md), [`apt`](../modules/apt.md#a-plain-package-brings-programs) |
 | `/etc/systemd/system-generators/systemd-debug-generator` and `systemd-fstab-generator`, links to `/dev/null` | systemd's generators that write the units, drop-ins and mounts the `systemd.extra-unit.*`, `systemd.unit-dropin.*` and `fstab.extra` credentials carry, which the firmware's SMBIOS table or a hypervisor hands the machine, masked | [`hardening`](../modules/hardening.md#what-the-machine-takes-from-outside-its-image) |
@@ -83,7 +86,7 @@ that exists only while it runs and is found by name meanwhile (Q-232).
 | `/etc/systemd/system/systemd-creds.socket.d/15-atomos-varlink.conf`, `systemd-hostnamed.socket.d/` | Two Varlink sockets root's alone until systemd 261 | [`hardening`](../modules/hardening.md#systemds-advisories-until-systemd-261) |
 | `/etc/nftables.conf` | The ruleset: closed, and opened in single named points | [`firewall`](../modules/firewall.md) |
 | `/etc/sysctl.d/80-atomos-connections.conf`, `/etc/modules-load.d/atomos-conntrack.conf`, and on a machine that carries others' connections `/etc/atomos/connection-share` | The connection tracker's table: 131072 entries, or 6 % of the memory, which `atomos-connection-table` works out at every start into `/etc/sysctl.d/81-atomos-connection-table.conf`; where the machine carries others' connections, an idle one remembered two hours and four minutes; where a port is proxied, no connection taken up in its middle, which the SYN proxy needs, and the receive buffers its window scale is derived from; its module loaded at boot so that they are applied | [`firewall`](../modules/firewall.md) |
-| `/etc/atomos/time.yaml`; `atomos-time.service`, `atomos-time-steer.socket`, `atomos-time-steer.service` and `atomos-time-wait.service` | On every machine: where the clock comes from — the routers of its networks first, then PTB's, Netnod's and TimeNL's servers over NTS, or `time.servers` —, the image's date as the earliest the clock is set to, and the hypervisor's clock on a virtual machine; the synchronising process with no capability, the steerer with `CAP_SYS_TIME` alone, and `time-sync.target` reached once the kernel says the clock is set | [`time`](../modules/time.md) |
+| `/etc/atomos/time.yaml`; `atomos-time.socket`, `atomos-time.service`, `atomos-time-steer.socket`, `atomos-time-steer.service` and `atomos-time-wait.service` | On every machine: where the clock comes from — the routers of its networks first, then PTB's, Netnod's and TimeNL's servers over NTS, or `time.servers` —, the image's date as the earliest the clock is set to, and the hypervisor's clock on a virtual machine; the synchronising process with no capability, the steerer with `CAP_SYS_TIME` alone, the time service's interface `de.ts13.atomos.Time` on a socket systemd listens on from the start of the boot and everyone may ask, and `time-sync.target` reached once the time service says the clock is set | [`time`](../modules/time.md) |
 | `/usr/lib/clock-epoch`, empty, dated the image's date; `/var/lib/systemd/timesync/`, the time service's | On every machine: the least time PID 1 starts the clock at (Q-244), and where the time service keeps the last time its clock was known synchronised, which it raises the clock to as it starts -- on the pool where there is one, never waited for | [`time`](../modules/time.md#the-clock-at-start) |
 | `atomos-time-serve.socket`, `atomos-time-serve.service`; `/etc/atomos/credentials.d/atomos-time-serve` | On a machine that serves time to a network: the server, `atomos-time serve`, on sockets systemd binds at each served address -- NTP on 123, and NTS's key exchange on 4460 where the instance has a domain and the vault opens at boot -- open to the served networks alone, under an account of its own with no capability; and the keyring's table that issues it its certificate | [`time`](../modules/time.md#the-server) |
 | `/etc/udev/rules.d/70-atomos-ptp-kvm.rules` | On a virtual machine's image: the hypervisor's clock readable by the time service's group, which Debian leaves root's alone | [`time`](../modules/time.md) |
@@ -146,9 +149,9 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
   microcode for both vendors where the machine takes it, and Debian's static busybox as the rescue shell
   that only `atomos.rescue` opens ([the initramfs](../output/initramfs.md)).
 - **The machine ID** on the ESP the machine booted from, `EFI/atomos/machine.id`,
-  made at the first boot and kept ([`atomos-init`](../boot/atomos-init.md#the-machines-id)),
-  and the **host ID**, `/etc/hostid`, made of it at every boot
-  ([its host ID](../boot/atomos-init.md#the-machines-host-id)).
+  made at the first boot and kept ([`atomos-init`](../boot/atomos-init.md#the-machines-id));
+  on a machine with a pool, the **host ID**, `/etc/hostid`, is made of it at
+  every boot ([its host ID](../boot/atomos-pools.md#the-machines-host-id)).
 - **`atomos-time`**, as `/usr/lib/atomos/atomos-time`, on every machine:
   the time service, whose units keep the clock on every machine and serve
   it where the machine runs a network, and whose `wait` is how a unit that judges by the clock waits

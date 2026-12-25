@@ -1439,6 +1439,7 @@ mod tests {
             block: directory.path().join("sys"),
             dev: directory.path().join("dev"),
             hostid: directory.path().join("hostid"),
+            machine_id: directory.path().join("machine-id"),
             record: directory.path().join("pools.id"),
             members: directory.path().join("members.id"),
             arc_share: directory.path().join("zfs-arc-share"),

@@ -239,8 +239,9 @@ atomos-oci = { workspace = true }
 # 0346).
 atomos-pki = { workspace = true }
 # The program that writes the ARC's most of the share the storage module
-# carries, whose own reader and parameter are what the module writes: the
-# two held together, as the dyndns module's are.
+# carries, and the host ID to the file the module lays, whose own reader,
+# parameter and file are what the module writes: the two held together, as
+# the dyndns module's are.
 atomos-pools = { workspace = true }
 # The line's systemd recipe, whose build's sysusers.d(5) files layer zero
 # lays the accounts from that the account module takes over (decision 0026
