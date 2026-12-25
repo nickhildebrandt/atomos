@@ -624,7 +624,7 @@ pub fn build(asked: &Asked<'_>, output: &Output) -> Result<(), Error> {
 #[must_use]
 pub fn uninherited(mut program: Program, measured: bool, inherited: &[OsString]) -> Program {
     if !measured {
-        let named = super::build::UNINHERITED.map(OsString::from);
+        let named = atomos_cargo::environment::UNINHERITED.map(OsString::from);
         for name in named
             .iter()
             .chain(inherited)
@@ -638,16 +638,16 @@ pub fn uninherited(mut program: Program, measured: bool, inherited: &[OsString])
 
 /// What cargo reads of its environment and keeps of no release's own: the
 /// flags, wrappers and time `release build` takes none of
-/// ([`super::build::UNINHERITED`]), and cargo's environment form of its
-/// configuration's codegen keys -- a profile's (`CARGO_PROFILE_*`), a
-/// platform's (`CARGO_TARGET_<triple>_*`) and the build's (`CARGO_BUILD_*`,
-/// its target among them) -- which make other bytes or put them elsewhere.
+/// ([`atomos_cargo::environment::UNINHERITED`]), and cargo's environment form
+/// of its configuration's codegen keys -- a profile's (`CARGO_PROFILE_*`), a
+/// platform's (`CARGO_TARGET_<triple>_*`) and the build's (`CARGO_BUILD_*`, its
+/// target among them) -- which make other bytes or put them elsewhere.
 /// The number of jobs, cargo's home and the target directory are the
 /// machine's, and stay.
 #[must_use]
 pub fn uninheritable(name: &OsStr) -> bool {
     let name = name.to_string_lossy();
-    super::build::UNINHERITED.contains(&name.as_ref())
+    atomos_cargo::environment::UNINHERITED.contains(&name.as_ref())
         || name.starts_with("CARGO_PROFILE_")
         || (name.starts_with("CARGO_TARGET_") && name != "CARGO_TARGET_DIR")
         || (name.starts_with("CARGO_BUILD_") && name != "CARGO_BUILD_JOBS")
@@ -1969,7 +1969,10 @@ mod tests {
             codegen.iter().chain(&machine).map(Into::into).collect();
         let release = super::uninherited(Program::cargo(), false, &inherited);
         let measuring = super::uninherited(Program::cargo(), true, &inherited);
-        for name in super::super::build::UNINHERITED.iter().chain(&codegen) {
+        for name in atomos_cargo::environment::UNINHERITED
+            .iter()
+            .chain(&codegen)
+        {
             assert!(release.withholds(name), "a release's build: {name}");
             assert!(!measuring.withholds(name), "a build for measuring: {name}");
         }
