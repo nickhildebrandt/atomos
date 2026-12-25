@@ -1,11 +1,16 @@
 # 0296 -- Files is the one place for work on a person's files: archives, metadata, converting and disk usage; Disks is an administration app of its own
 
-**Date:** 2026-12-24 · **Status:** accepted (the owner, voice, 2026-12-24
-~01:45, D-20261224-0145-4; the converting design from the research block
-convertdesign, 2026-12-23, adapted by filesintake) · **Evidence:**
+**Date:** 2026-12-24 · **Status:** amended; accepted (the owner, voice,
+2026-12-24 ~01:45, D-20261224-0145-4; the converting design from the
+research block convertdesign, 2026-12-23, adapted by filesintake); point 6
+amended 2026-12-25 · **Evidence:**
 [measurement 0211](../measurements/0211-sampled-size-estimates-and-two-pass-size-targets.md);
 the research blocks' reports `convertdesign-report.md` and
-`filesintake-report.md`
+`filesintake-report.md` · **Amended by:** the owner's answers
+D-20261225-0425-2 and D-20261225-0427-4, the second narrowing the first
+(2026-12-25: an HDR video is tone-mapped by a ready-made GStreamer
+element where the newest GStreamer has one, and by no element of
+atomos's own before 1.0; point 6)
 
 **Amends:**
 - roadmap M22.23: "the read-only parts of Disks folded in" no longer
@@ -114,6 +119,18 @@ carries the third. Nothing is left that needs a program of its own.
    autoplugging bin, no `encodebin`; streams that already fit are copied;
    GStreamer is never patched; a missing piece is an element of atomos's
    own (tone mapping).
+   **Amended 2026-12-25** (the owner, voice, 04:25 and 04:27;
+   D-20261225-0425-2, D-20261225-0427-4, the second narrowing the first):
+   tone mapping is no longer that missing piece. Converting an HDR video
+   to an ordinary one stays, as an ordinary element in GStreamer's
+   pipeline and nothing beside it; the element is a ready-made one, used
+   where the newest GStreamer has one. Where it has none, atomos builds
+   none of its own before 1.0, and the subject waits for after 1.0. The
+   words "(tone mapping)" above stand as the example of 2026-12-24 this
+   replaces, given for the reason the point still states: GStreamer is
+   never patched, so what it lacks would be an element of atomos's own in
+   its pipeline, never a change to GStreamer. Roadmap M22.220, which still
+   plans that element, is changed by the block 05-tonemap.
 7. **Pictures are read only through `atomos-picture`** and written only
    by `atomos-picture-write`, the one picture writer (the editor's Save
    and `atomos-openraster`'s PNG too); PDF is `atomos-pdf-write`'s

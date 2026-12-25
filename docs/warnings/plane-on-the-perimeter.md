@@ -29,9 +29,11 @@ and devices, its CA and its telemetry: what reaches the plane's machine
 reaches all of them at once. The perimeter is where an attack arrives
 first -- every packet from the internet, every client a network serves,
 passes it -- so a plane there shares the exposure of the most attacked
-machine of the project, where a machine behind it would not (Q-345's
-precedent for the CA: never an internet-facing router where a server
-exists).
+machine of the project, where a machine behind it would not.
+(**Corrected 2026-12-25:** this once named Q-345's rule for the CA,
+never an internet-facing router where a server exists, as its
+precedent; the owner reversed that rule, D-20261225-0427 and -0429, and
+the finding rests on the exposure alone.)
 
 ## What to do
 
