@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The test-image paths and names one side writes into an image and the other reads -- the image's own command line and the test's layer in its initramfs, the rescue shell's and the breaking run's parameters -- each written once, for the build, atomos-init, the test fitting and the test daemon alike"
+description = "The test-image paths and names one side writes into an image and the other reads -- the image's own command line and the test's layer in its initramfs, the breaking run's parameter -- each written once, for the build, atomos-init, the test fitting and the test daemon alike"
 
 [package.metadata.atomos]
 domain = "foundation"
