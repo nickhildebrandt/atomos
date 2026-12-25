@@ -33,11 +33,13 @@ msgstr "Geslo"
 msgid "Sorry, that didn’t work. Please try again."
 msgstr "Overitev je spodletela.. Poskusite znova."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Authentication is not available: the authentication service cannot be reached."
-msgstr ""
+msgstr "Overitev ni na voljo: storitve za overitev ni mogoče doseči."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This answer cannot be given: it is too long or holds a line break."
-msgstr ""
+msgstr "Tega odgovora ni mogoče podati: predolg je ali pa vsebuje prelom vrstice."
 
 msgid "Identity"
 msgstr "Istovetnost"

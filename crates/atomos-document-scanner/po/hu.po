@@ -18,13 +18,15 @@ msgstr "Szkennelés"
 msgid "Scan _Sides"
 msgstr "Oldalak _szkennelése"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Preferences Dialog: the front side of a page alone
 msgid "Front"
-msgstr ""
+msgstr "Elülső"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Preferences Dialog: both sides of a page, where the feeder turns it
 msgid "Both"
-msgstr ""
+msgstr "Mindkét oldal"
 
 #. Label beside page size combo box
 msgid "_Page Size"
@@ -113,8 +115,9 @@ msgstr "_Szöveg"
 msgid "_Image"
 msgstr "_Kép"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_New Document"
-msgstr ""
+msgstr "Új _dokumentum"
 
 msgctxt "menu"
 msgid "_Reorder Pages…"
@@ -143,14 +146,16 @@ msgstr "Főmenü"
 msgid "Export"
 msgstr "Exportálás"
 
+# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Scanner"
-msgstr ""
+msgstr "Szkenner"
 
 msgid "Refresh Device List"
 msgstr "Eszközlista frissítése"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Pages"
-msgstr ""
+msgstr "Oldalak"
 
 msgid "Rotate Left (counter-clockwise)"
 msgstr "Forgatás balra (az óra járásával ellentétesen)"
@@ -186,102 +191,134 @@ msgstr "Nem sikerült elmenteni a fájlt"
 msgid "Unable to encode page %i"
 msgstr "A(z) %i. lap nem kódolható"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service is not running. Restart the computer; if scanning still fails, ask your administrator to check the scan service."
-msgstr ""
+msgstr "A szkennelési szolgáltatás nem fut. Indítsa újra a számítógépet; ha a szkennelés továbbra sem sikerül, kérje meg a rendszergazdát, hogy ellenőrizze a szkennelési szolgáltatást."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service answered in a way Document Scanner does not understand. Close Document Scanner and try again; if it fails again, ask your administrator to update the computer."
-msgstr ""
+msgstr "A szkennelési szolgáltatás olyan választ adott, amelyet a Szkenner nem ért. Zárja be a Szkennert, és próbálja újra; ha ismét nem sikerül, kérje meg a rendszergazdát, hogy frissítse a számítógépet."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner was not found again. Check that it is switched on and connected to this network, then refresh the list of scanners."
-msgstr ""
+msgstr "A szkenner ismét nem található. Ellenőrizze, hogy be van-e kapcsolva, és csatlakozik-e ehhez a hálózathoz, majd frissítse a szkennerek listáját."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Another person on this computer is scanning with this scanner. Try again when their scan has finished."
-msgstr ""
+msgstr "Ezen a számítógépen valaki más szkennel ezzel a szkennerrel. Próbálja újra, ha befejezte a szkennelést."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner has not been confirmed yet. Compare the fingerprint shown with the one on the scanner's panel or its own web page, and confirm it only if they are the same."
-msgstr ""
+msgstr "Ez a szkenner még nincs megerősítve. Hasonlítsa össze a megjelenített ujjlenyomatot a szkenner kezelőpanelén vagy saját weboldalán láthatóval, és csak akkor erősítse meg, ha megegyeznek."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner shows a different key than the one confirmed before. If it was reset or replaced, compare and confirm its new fingerprint; otherwise do not scan with it, as another device may be answering in its place."
-msgstr ""
+msgstr "Ez a szkenner más kulcsot mutat, mint a korábban megerősített. Ha alaphelyzetbe állították vagy kicserélték, hasonlítsa össze és erősítse meg az új ujjlenyomatát; egyébként ne szkenneljen vele, mert lehet, hogy egy másik eszköz válaszol a helyében."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner offers no encrypted connection. Turn on HTTPS in the scanner's own settings, or ask your administrator to allow it as an exception."
-msgstr ""
+msgstr "Ez a szkenner nem kínál titkosított kapcsolatot. Kapcsolja be a HTTPS-t a szkenner saját beállításaiban, vagy kérje meg a rendszergazdát, hogy engedélyezze kivételként."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner could not be reached. Check that it is switched on and connected to the network, then try again. A scanner that offers only an older encryption needs an exception from your administrator."
-msgstr ""
+msgstr "A szkenner nem érhető el. Ellenőrizze, hogy be van-e kapcsolva, és csatlakozik-e a hálózathoz, majd próbálja újra. A csak régebbi titkosítást kínáló szkennerhez kivételt kell kérni a rendszergazdától."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner answered in a way no scanner should. Switch it off and on again, then try again."
-msgstr ""
+msgstr "A szkenner olyan választ adott, amilyet egyetlen szkenner sem adhatna. Kapcsolja ki, majd újra be, és próbálja újra."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan from there. Choose Single Page to scan from the glass, or All Pages From Feeder to scan from the document feeder."
-msgstr ""
+msgstr "Ez a szkenner nem tud onnan szkennelni. Válassza az Egy oldal lehetőséget az üveglapról való szkenneléshez, vagy a Minden oldal az adagolóból lehetőséget a dokumentumadagolóból való szkenneléshez."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan both sides of a page. Choose the front side only in Preferences."
-msgstr ""
+msgstr "Ez a szkenner nem tudja egy lap mindkét oldalát szkennelni. Válassza a Beállításokban csak az elülső oldalt."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner does not offer the colour or resolution asked for. Choose another resolution in Preferences, or scan as Text or as Image."
-msgstr ""
+msgstr "Ez a szkenner nem kínálja a kért színt vagy felbontást. Válasszon másik felbontást a Beállításokban, vagy szkenneljen Szövegként vagy Képként."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan the chosen paper size. Choose Automatic or a smaller size in Preferences."
-msgstr ""
+msgstr "Ez a szkenner nem tudja a választott papírméretet szkennelni. Válassza az Automatikus lehetőséget vagy egy kisebb méretet a Beállításokban."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner offers its pages only in a format that cannot be used. Use another scanner."
-msgstr ""
+msgstr "Ez a szkenner csak nem használható formátumban adja az oldalakat. Használjon másik szkennert."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner is busy with other work. Wait until it has finished, then scan again."
-msgstr ""
+msgstr "A szkenner más munkával van elfoglalva. Várjon, amíg befejezi, majd szkenneljen újra."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Put the pages in the document feeder, then scan again; or choose Single Page to scan from the glass."
-msgstr ""
+msgstr "Tegye az oldalakat a dokumentumadagolóba, majd szkenneljen újra; vagy válassza az Egy oldal lehetőséget az üveglapról való szkenneléshez."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Paper is jammed in the document feeder. Open the feeder, remove the paper, and scan again."
-msgstr ""
+msgstr "Papír akadt el a dokumentumadagolóban. Nyissa ki az adagolót, vegye ki a papírt, és szkenneljen újra."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document feeder's cover is open. Close it, then scan again."
-msgstr ""
+msgstr "A dokumentumadagoló fedele nyitva van. Csukja le, majd szkenneljen újra."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document feeder did not take the pages one at a time. Straighten the stack, put it back in the feeder, and scan again."
-msgstr ""
+msgstr "A dokumentumadagoló nem egyenként húzta be a lapokat. Igazítsa egyenesre a köteget, tegye vissza az adagolóba, és szkenneljen újra."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner is calibrating itself. Wait a moment, then scan again."
-msgstr ""
+msgstr "A szkenner kalibrálja magát. Várjon egy kicsit, majd szkenneljen újra."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner has stopped. Check its panel for a message, then scan again."
-msgstr ""
+msgstr "A szkenner leállt. Nézze meg, van-e üzenet a kezelőpanelén, majd szkenneljen újra."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner reports a fault. Check its panel for a message, or switch it off and on again, then scan again."
-msgstr ""
+msgstr "A szkenner hibát jelez. Nézze meg, van-e üzenet a kezelőpanelén, vagy kapcsolja ki, majd újra be, és szkenneljen újra."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan stopped because this computer did not keep up. Close other programs and scan again."
-msgstr ""
+msgstr "A szkennelés leállt, mert ez a számítógép nem tudott lépést tartani. Zárjon be más programokat, és szkenneljen újra."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The confirmed scanners cannot be read on this computer, so no scanner is used. Ask your administrator to check the scan service."
-msgstr ""
+msgstr "A megerősített szkennerek nem olvashatók be ezen a számítógépen, ezért egyik szkenner sem használható. Kérje meg a rendszergazdát, hogy ellenőrizze a szkennelési szolgáltatást."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page could not be received completely. Scan it again, at a lower resolution if it is very large."
-msgstr ""
+msgstr "Az oldalt nem sikerült teljesen fogadni. Szkennelje újra, nagyon nagy oldal esetén kisebb felbontással."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a media type the scanner names, such as image/tiff.
 msgid "The scanner sent the page as %s, which Document Scanner cannot show yet. Use another scanner."
-msgstr ""
+msgstr "A szkenner %s formátumban küldte az oldalt, amelyet a Szkenner még nem tud megjeleníteni. Használjon másik szkennert."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner sent a damaged page. Scan it again; if it is damaged again, switch the scanner off and on."
-msgstr ""
+msgstr "A szkenner sérült oldalt küldött. Szkennelje újra; ha ismét sérült, kapcsolja ki, majd újra be a szkennert."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page is too large to keep. Scan it again at a lower resolution, chosen in Preferences."
-msgstr ""
+msgstr "Az oldal túl nagy a megtartáshoz. Szkennelje újra kisebb felbontással, amelyet a Beállításokban választhat ki."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The file could not be written. Choose another folder, or free some space, and save again."
-msgstr ""
+msgstr "A fájlt nem sikerült kiírni. Válasszon másik mappát, vagy szabadítson fel helyet, és mentsen újra."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page could not be encoded in the format chosen. Choose another format, such as PNG, and save again."
-msgstr ""
+msgstr "Az oldalt nem sikerült a választott formátumba kódolni. Válasszon másik formátumot, például PNG-t, és mentsen újra."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scan a page before saving the document."
-msgstr ""
+msgstr "Szkenneljen be egy oldalt a dokumentum mentése előtt."
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Gyorsbillentyűk"
 
 msgid "translator-credits"
 msgstr ""
@@ -309,99 +346,125 @@ msgstr "_Gyorsbillentyűk"
 msgid "_Help"
 msgstr "_Súgó"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Az atomos Desktop része."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Ehhez a programhoz semmilyen garancia nem jár. Terjesztheti és módosíthatja a(z) <a href=\"%1$s\">%2$s</a> feltételei szerint."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Licenc: <a href=\"%1$s\">%2$s</a>. Az atomos Desktop módosította (%3$s), a módosított változat licence pedig: <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Licencei és szerzői a <a href=\"%s\">szerzői jogi fájljában</a> vannak felsorolva."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "A(z) %s szerzői"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU General Public License 2. vagy újabb verzió"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU General Public License 3. vagy újabb verzió"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public License 2. vagy újabb verzió"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License 2.1. vagy újabb verzió"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License 3. vagy újabb verzió"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache License, 2.0-s verzió"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "A kézikönyv nincs telepítve"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "A kézikönyvet nem sikerült megnyitni"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Műveletek"
 
 msgid "Cancel"
 msgstr "Mégse"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Befejeződött"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Megszakítva"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d művelet befejeződött"
+msgstr[1] "%d művelet befejeződött"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Műveletek vannak folyamatban"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Egy művelet még fut"
+msgstr[1] "Műveletek még futnak"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Az ablak bezárása után is tovább futhat, és egy értesítés jelzi, ha befejeződött."
+msgstr[1] "Az ablak bezárása után is tovább futhatnak, és egy értesítés jelzi, ha befejeződtek."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "Futás _folytatása"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Művelet _megszakítása"
+msgstr[1] "Műveletek _megszakítása"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_Vissza"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Search"
-msgstr ""
+msgstr "Keresés"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "Hely"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Nézet beállításai"
 
 msgid "Make a digital copy of your photos and documents"
 msgstr "Készítsen digitális másolatot a fényképeiről és dokumentumairól"
@@ -479,8 +542,9 @@ msgstr "_Mégse"
 msgid "_Close"
 msgstr "_Bezárás"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanned document has not been saved"
-msgstr ""
+msgstr "A szkennelt dokumentum nincs elmentve"
 
 #. Preferences dialog: Label for default resolution in resolution list
 msgid "%d dpi (default)"
@@ -523,12 +587,15 @@ msgstr "Páros oldalak fejjel lefelé fordítása"
 msgid "Reverse"
 msgstr "Fordított"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner sends compressed pages only: fine detail may be lost"
-msgstr ""
+msgstr "Ez a szkenner csak tömörített oldalakat küld: a finom részletek elveszhetnek"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Confirm the Scanner"
-msgstr ""
+msgstr "Szkenner megerősítése"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is the scanner's name, %2$s the SHA-256 fingerprint of its certificate, %3$s that of its public key, each in colon-separated hexadecimal.
 msgid ""
 "Compare these fingerprints with the ones “%1$s” shows on its panel or its own web page. Confirm only if one of them is the same.\n"
@@ -537,9 +604,15 @@ msgid ""
 "\n"
 "Public key (SHA-256): %3$s"
 msgstr ""
+"Hasonlítsa össze ezeket az ujjlenyomatokat azokkal, amelyeket a(z) „%1$s” a kezelőpanelén vagy saját weboldalán mutat. Csak akkor erősítse meg, ha valamelyik megegyezik.\n"
+"\n"
+"Tanúsítvány (SHA-256): %2$s\n"
+"\n"
+"Nyilvános kulcs (SHA-256): %3$s"
 
+# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "C_onfirm"
-msgstr ""
+msgstr "Meg_erősítés"
 
 msgctxt "shortcut window"
 msgid "General"
@@ -621,31 +694,37 @@ msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "Beszkennelt dokumentum mentése"
 
+# Taken from GNOME's loupe catalogue (main, caf071331380).
 msgctxt "shortcut window"
 msgid "Close Window"
-msgstr ""
+msgstr "Ablak bezárása"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"
-msgstr ""
+msgstr "szkennelés;szkenner;lapolvasó;síkágyas;adagoló;adf;"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A really easy way to scan both text and images. You can crop out the bad parts of an image and rotate it if it is the wrong way round. You can save your scans as a PDF document or as JPEG or PNG images."
-msgstr ""
+msgstr "Egy igazán egyszerű módja a szövegek és képek szkennelésének. Kivághatja a kép rossz részeit, és elforgathatja, ha fordítva áll. A szkenneléseket PDF-dokumentumként vagy JPEG-, illetve PNG-képekként mentheti."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This app scans through the atomos scan service, from network scanners that speak eSCL (AirScan)."
-msgstr ""
+msgstr "Ez az alkalmazás az atomos szkennelési szolgáltatásán keresztül szkennel, eSCL (AirScan) protokollt használó hálózati szkennerekről."
 
 msgid "Device to scan from"
 msgstr "A szkennelő eszköz"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service's id of the scanner last scanned from."
-msgstr ""
+msgstr "Annak a szkennernek a szkennelési szolgáltatásbeli azonosítója, amelyről legutóbb szkennelt."
 
 msgid "Type of document being scanned"
 msgstr "A szkennelt dokumentum típusa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Type of document being scanned. This setting decides on the scan resolution and colors."
-msgstr ""
+msgstr "A szkennelt dokumentum típusa. Ez a beállítás határozza meg a szkennelési felbontást és a színeket."
 
 msgid "Width of paper in tenths of a mm"
 msgstr "Papír szélessége tizedmilliméterben"
@@ -680,8 +759,9 @@ msgstr "A lap szkennelendő oldala."
 msgid "Delay in millisecond between pages"
 msgstr "A lapok közti késleltetés ezredmásodpercben"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "When scanning multiple pages, the delay in milliseconds between pages."
-msgstr ""
+msgstr "Több oldal szkennelésekor az oldalak közötti késleltetés ezredmásodpercben."
 
 msgid "Directory to save files to"
 msgstr "Fájlok mentése ebbe a könyvtárba"
@@ -692,8 +772,9 @@ msgstr "A fájlok mentésének helye. Alapértelmezésben a Dokumentumok mappa, 
 msgid "File format that is used for saving image files"
 msgstr "A képfájlok mentéséhez használandó fájlformátum"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "MIME type of the format which should be used by default, when saving image files."
-msgstr ""
+msgstr "A képfájlok mentésekor alapértelmezésként használandó formátum MIME-típusa."
 
 msgid "Quality value to use for JPEG compression"
 msgstr "A minőségi tényező megadása a JPEG tömörítéshez"
@@ -701,20 +782,26 @@ msgstr "A minőségi tényező megadása a JPEG tömörítéshez"
 msgid "Quality value to use for JPEG compression."
 msgstr "A minőségi tényező megadása a JPEG tömörítéshez."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Ablakszélesség"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "A főablak szélessége a legutóbbi bezáráskor, nem teljes méretű állapotban; -1, ha még sosem volt bezárva."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Ablakmagasság"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "A főablak magassága a legutóbbi bezáráskor, nem teljes méretű állapotban; -1, ha még sosem volt bezárva."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "Ablak teljes méretű"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "A főablak teljes méretű volt-e a legutóbbi bezáráskor."

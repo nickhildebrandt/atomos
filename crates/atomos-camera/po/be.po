@@ -19,29 +19,36 @@ msgstr "Гук _затвора"
 msgid "_Composition Guidelines"
 msgstr "Дапаможныя _лініі"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Mirror Viewfinder"
-msgstr ""
+msgstr "_Адлюстроўваць відашукальнік як у люстэрку"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Pictures and videos are saved as the camera sees"
-msgstr ""
+msgstr "Здымкі і відэа захоўваюцца такімі, як іх бачыць камера"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Resolution"
-msgstr ""
+msgstr "_Раздзяляльнасць"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Frame Rate"
-msgstr ""
+msgstr "_Частата кадраў"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Pictures"
-msgstr ""
+msgstr "Малюнкі"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Picture Format"
-msgstr ""
+msgstr "_Фармат здымкаў"
 
 msgid "JPEG"
 msgstr "JPEG"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "PNG"
-msgstr ""
+msgstr "PNG"
 
 msgid "Video Recording"
 msgstr "Запіс відэа"
@@ -49,8 +56,9 @@ msgstr "Запіс відэа"
 msgid "_Record Audio"
 msgstr "Запісваць _гук"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "_Microphone"
-msgstr ""
+msgstr "_Мікрафон"
 
 msgid "Camera"
 msgstr "Камера"
@@ -61,11 +69,13 @@ msgstr "Адваротны адлік"
 msgid "Main Menu"
 msgstr "Галоўнае меню"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Camera Portal"
-msgstr ""
+msgstr "Няма партала камеры"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This system has no service that gives apps access to cameras"
-msgstr ""
+msgstr "У гэтай сістэме няма службы, якая дае праграмам доступ да камер"
 
 msgid "Missing Camera Permission"
 msgstr "Няма дазволу на выкарыстанне камеры"
@@ -82,8 +92,9 @@ msgstr "Падлучыце камеру"
 msgid "Could not play camera stream"
 msgstr "Не ўдалося прайграць струмень з камеры"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Viewfinder"
-msgstr ""
+msgstr "Відашукальнік"
 
 msgid "Code Detected"
 msgstr "Код выяўлены"
@@ -106,11 +117,12 @@ msgstr "Рэжым відэаздымкі"
 msgid "QR Code Scanning Mode"
 msgstr "Рэжым сканера QR-кодаў"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. One name for a picture and a video: upstream's "Open in
 #. Image Viewer" and "Open in Video Player" name the app,
 #. and eight of upstream's languages lack the second.
 msgid "Open Last Capture"
-msgstr ""
+msgstr "Адкрыць апошні здымак або запіс"
 
 msgid "Take Picture"
 msgstr "Зрабіць здымак"
@@ -142,8 +154,9 @@ msgstr "Здымак ад {date}"
 msgid "Recording from {date}"
 msgstr "Запіс ад {date}"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Спалучэнні клавіш"
 
 msgid "translator-credits"
 msgstr "Юрась Шумовіч"
@@ -154,106 +167,134 @@ msgstr "_Параметры"
 msgid "_Keyboard Shortcuts"
 msgstr "_Спалучэнні клавіш"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "_Help"
-msgstr ""
+msgstr "_Даведка"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Уваходзіць у склад atomos Desktop."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Гэта праграма пастаўляецца без аніякіх гарантый. Вы можаце распаўсюджваць і змяняць яе на ўмовах ліцэнзіі: <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Ліцэнзія: <a href=\"%1$s\">%2$s</a>. У %3$s годзе праграма была зменена ў atomos Desktop, і змененая версія распаўсюджваецца на ўмовах ліцэнзіі: <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Ліцэнзіі і аўтары пералічаны ў <a href=\"%s\">файле аўтарскіх правоў</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Аўтары %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "Агульная Грамадская Ліцэнзія GNU версіі 2 або любой пазнейшай"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "Агульная Грамадская Ліцэнзія GNU версіі 3 або любой пазнейшай"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "Бібліятэчная Агульная Грамадская Ліцэнзія GNU версіі 2 або любой пазнейшай"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "Спрошчаная Агульная Грамадская Ліцэнзія GNU версіі 2.1 або любой пазнейшай"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "Спрошчаная Агульная Грамадская Ліцэнзія GNU версіі 3 або любой пазнейшай"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Ліцэнзія Apache, версія 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Даведка не ўсталявана"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Не ўдалося адкрыць даведку"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Аперацыі"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "Скасаваць"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Завершана"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Скасаваны"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "%d аперацыя скончылася"
+msgstr[1] "%d аперацыі скончыліся"
+msgstr[2] "%d аперацый скончылася"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Выконваюцца аперацыі"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Аперацыя яшчэ выконваецца"
+msgstr[1] "Аперацыі яшчэ выконваюцца"
+msgstr[2] "Аперацыі яшчэ выконваюцца"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Яна можа выконвацца і пасля закрыцця акна, а апавяшчэнне паведаміць, калі яна скончыцца."
+msgstr[1] "Яны могуць выконвацца і пасля закрыцця акна, а апавяшчэнне паведаміць, калі яны скончацца."
+msgstr[2] "Яны могуць выконвацца і пасля закрыцця акна, а апавяшчэнне паведаміць, калі яны скончацца."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Працягнуць выкананне"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "_Скасаваць аперацыю"
+msgstr[1] "_Скасаваць аперацыі"
+msgstr[2] "_Скасаваць аперацыі"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_Назад"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Search"
-msgstr ""
+msgstr "Пошук"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "Размяшчэнне"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Параметры прагляду"
 
 msgid "Take pictures and videos"
 msgstr "Атрыманне здымкаў і запіс відэа"
@@ -267,45 +308,55 @@ msgstr "Пачаць запіс"
 msgid "Stop Recording"
 msgstr "Спыніць запіс"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Cancel Countdown"
-msgstr ""
+msgstr "Скасаваць адваротны адлік"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Could not open the last capture"
-msgstr ""
+msgstr "Не ўдалося адкрыць апошні здымак або запіс"
 
 msgid "Copied to clipboard"
 msgstr "Скапіявана ў буфер абмену"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Could not open the link"
-msgstr ""
+msgstr "Не ўдалося адкрыць спасылку"
 
 #. Translators: a QR code that is one of several parts of a message, such as "Part 2 of 3": %1$s is its number, %2$s how many there are.
 msgid "Part %1$s of %2$s"
 msgstr ""
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The camera is shown"
-msgstr ""
+msgstr "Паказваецца выява з камеры"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A video is being recorded"
-msgstr ""
+msgstr "Ідзе запіс відэа"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Automatic"
-msgstr ""
+msgstr "Аўтаматычна"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Default Microphone"
-msgstr ""
+msgstr "Прадвызначаны мікрафон"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. TRANSLATORS %s is a frame rate, such as 30 or 29.97
 msgid "%s fps"
-msgstr ""
+msgstr "%s кадр/с"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a microphone, such as "Built-in Audio".
 msgid "%s (not connected)"
-msgstr ""
+msgstr "%s (не падлучаны)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a microphone, such as "Built-in Audio".
 msgid "\"%s\" is not connected: recording from the default microphone"
-msgstr ""
+msgstr "«%s» не падлучаны: запіс з прадвызначанага мікрафона"
 
 msgid "Could not take picture"
 msgstr "Не ўдалося зрабіць здымак"
@@ -313,14 +364,17 @@ msgstr "Не ўдалося зрабіць здымак"
 msgid "Could not record video"
 msgstr "Не ўдалося запісаць відэа"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The camera portal failed"
-msgstr ""
+msgstr "Збой партала камеры"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The camera portal could not be reached: there is no session bus"
-msgstr ""
+msgstr "Не ўдалося звярнуцца да партала камеры: няма сеансавай шыны"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Print version information and exit"
-msgstr ""
+msgstr "Вывесці звесткі пра версію і выйсці"
 
 msgctxt "shortcut window"
 msgid "General"
@@ -338,9 +392,10 @@ msgctxt "Shortcut window description"
 msgid "Open Preferences"
 msgstr "Адкрыць параметры"
 
+# Taken from GNOME's gnome-clocks catalogue (main, cb6f572cbfe7).
 msgctxt "shortcut window"
 msgid "Show Help"
-msgstr ""
+msgstr "Паказаць даведку"
 
 msgctxt "shortcut window"
 msgid "Close Window"
@@ -374,9 +429,10 @@ msgctxt "shortcut window"
 msgid "Gallery"
 msgstr "Галерэя"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Open Last Capture"
-msgstr ""
+msgstr "Адкрыць апошні здымак або запіс"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "picture;photos;camera;webcam;snapshot;"
@@ -415,11 +471,13 @@ msgstr "Паказваць дапаможныя лініі"
 msgid "Whether to show composition guidelines when using the camera"
 msgstr "Паказваць дапаможныя лініі падчас выкарыстання камеры"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Mirror the viewfinder"
-msgstr ""
+msgstr "Адлюстроўваць відашукальнік як у люстэрку"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether a camera facing the person is shown as in a mirror. Pictures and videos are saved as the camera sees."
-msgstr ""
+msgstr "Ці паказваецца выява камеры, накіраванай на чалавека, як у люстэрку. Здымкі і відэа захоўваюцца такімі, як іх бачыць камера."
 
 msgid "Enable audio recording"
 msgstr "Уключыць запіс гуку"
@@ -427,11 +485,13 @@ msgstr "Уключыць запіс гуку"
 msgid "Whether to record audio when recording video"
 msgstr "Ці запісваць гук падчас запісу відэа"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Microphone"
-msgstr ""
+msgstr "Мікрафон"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The sound server's name of the source a video's sound records from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
-msgstr ""
+msgstr "Назва крыніцы ў гукавым серверы, з якой запісваецца гук відэа, і яе апісанне, якое паказваецца ў наладах, пакуль крыніца не падлучана; пустая назва азначае прадвызначаны мікрафон сістэмы."
 
 msgid "Picture format"
 msgstr "Фармат відарыса"
@@ -439,20 +499,26 @@ msgstr "Фармат відарыса"
 msgid "Whether to save pictures as png or jpeg"
 msgstr "Вызначае фармат захавання для фотаздымкаў, png або jpeg"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Шырыня акна"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Шырыня галоўнага акна пры апошнім закрыцці ў неразгорнутым стане; -1, калі акно ніколі не закрывалася."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Вышыня акна"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Вышыня галоўнага акна пры апошнім закрыцці ў неразгорнутым стане; -1, калі акно ніколі не закрывалася."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "Разгортванне акна"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "Ці было галоўнае акно разгорнута пры апошнім закрыцці."

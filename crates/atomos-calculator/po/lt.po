@@ -13,8 +13,9 @@ msgstr ""
 msgid "Inverse Modifier [Shift]"
 msgstr "Inversijos modifikatorius [Lyg2]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Inverse Modifier"
-msgstr ""
+msgstr "Inversijos modifikatorius"
 
 msgid "Sine"
 msgstr "Sinusas"
@@ -68,8 +69,9 @@ msgstr "Kvadratinė pėda"
 msgid "Exponent [^ or **]"
 msgstr "Eksponentinis [^ arba **]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Exponent"
-msgstr ""
+msgstr "Eksponentinis"
 
 msgid "Nth Root"
 msgstr "N-oji šaknis"
@@ -123,8 +125,9 @@ msgstr "Modulis"
 msgid "Factorial [!]"
 msgstr "Faktorialas [!]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Factorial"
-msgstr ""
+msgstr "Faktorialas"
 
 msgid "Pi [Ctrl+P]"
 msgstr "Pi [Vald+P]"
@@ -353,26 +356,33 @@ msgstr "Pasirinkite argumentų skaičių"
 msgid "Add function"
 msgstr "Nauja funkcija"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Copy _Result"
-msgstr ""
+msgstr "Kopijuoti _rezultatą"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Copy _Calculation"
-msgstr ""
+msgstr "Kopijuoti _skaičiavimą"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search History"
-msgstr ""
+msgstr "Ieškoti istorijoje"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "History"
-msgstr ""
+msgstr "Retrospektyva"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No History"
-msgstr ""
+msgstr "Nėra istorijos"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Solved calculations appear here"
-msgstr ""
+msgstr "Čia bus rodomi išspręsti skaičiavimai"
 
+# Taken from GNOME's gnome-characters catalogue (main, 173b822a1e42).
 msgid "No Results"
-msgstr ""
+msgstr "Nėra rezultatų"
 
 msgid "Superscript Mode [Ctrl]"
 msgstr "Viršutinio indekso veiksena [Vald]"
@@ -415,14 +425,16 @@ msgstr "Dauginti (*)"
 msgid "Subtract [-]"
 msgstr "Atimti [-]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Subtract"
-msgstr ""
+msgstr "Atimti"
 
 msgid "Add [+]"
 msgstr "Pridėti [+]"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Add"
-msgstr ""
+msgstr "Pridėti"
 
 msgid "Modulus Divide"
 msgstr "Dalyba su liekana"
@@ -430,14 +442,16 @@ msgstr "Dalyba su liekana"
 msgid "Percentage [%]"
 msgstr "Procentai [%]"
 
+# Taken from GNOME's gnome-power-manager catalogue (main, 43c9a5977a60).
 msgid "Percentage"
-msgstr ""
+msgstr "Įkrova nuošimčiais"
 
 msgid "Group [()]"
 msgstr "Grupė [()]"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Group"
-msgstr ""
+msgstr "Grupė"
 
 #. Translators: Label on the solve button (clicking this solves the displayed calculation)
 msgid "="
@@ -501,20 +515,23 @@ msgstr "Bitų griežta atvirkštinė disjunkcija"
 msgid "Left Shift [<<]"
 msgstr "Poslinkis į kairę [<<]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Left Shift"
-msgstr ""
+msgstr "Poslinkis į kairę"
 
 msgid "Right Shift [>>]"
 msgstr "Poslinkis į dešinę [>>]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Right Shift"
-msgstr ""
+msgstr "Poslinkis į dešinę"
 
 msgid "Unsigned Right Shift [>>>]"
 msgstr "Poslinkis į dešinę be ženklo [>>>]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Unsigned Right Shift"
-msgstr ""
+msgstr "Poslinkis į dešinę be ženklo"
 
 msgid "Binary Logarithm"
 msgstr "Dvejetainis logaritmas"
@@ -612,29 +629,35 @@ msgstr "Įrašyti reikšmę į esamą ar naują kintamąjį"
 msgid "_New Window"
 msgstr "Naujas _langas"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "New _Tab"
-msgstr ""
+msgstr "Nauja kor_telė"
 
 msgid "_Clear History"
 msgstr "Iš_valyti istoriją"
 
+# Taken from GNOME's gnome-text-editor catalogue (main, 385b97f31f8c).
 msgid "_Move to New Window"
-msgstr ""
+msgstr "_Perkelti į naują langą"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Close"
-msgstr ""
+msgstr "_Užverti"
 
 msgid "Calculator"
 msgstr "Skaičiuotuvas"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "View"
-msgstr ""
+msgstr "Rodinys"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Calculate"
-msgstr ""
+msgstr "Skaičiuoti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keypad"
-msgstr ""
+msgstr "_Klaviatūrėlė"
 
 msgid "Undo"
 msgstr "Atšaukti"
@@ -648,8 +671,9 @@ msgstr "Pagrindinis meniu"
 msgid "%s"
 msgstr "%s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A worksheet holds at most %s functions: delete one first"
-msgstr ""
+msgstr "Didžiausias funkcijų skaičius darbo lape – %s: pirma ištrinkite vieną"
 
 msgid "Acres"
 msgstr "Akrai"
@@ -804,11 +828,13 @@ msgstr "Ergs"
 msgid "Error: the number of periods must be positive"
 msgstr "Klaida, pasikartojimų skaičius turi būti teigiamas"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Evaluation requires too many steps"
-msgstr ""
+msgstr "Įvertinimui reikia per daug žingsnių"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Evaluation timed out"
-msgstr ""
+msgstr "Baigėsi įvertinimui skirtas laikas"
 
 msgid "Exabits"
 msgstr "Egzabitai"
@@ -825,11 +851,13 @@ msgstr "Egzbibaitai"
 msgid "Exponent is too large"
 msgstr "Eksponentė yra per didelė"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Expression is too complex"
-msgstr ""
+msgstr "Išraiška per sudėtinga"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Expression is too long"
-msgstr ""
+msgstr "Išraiška per ilga"
 
 msgid "Factorial is too large"
 msgstr "Faktorialas yra per didelis"
@@ -870,8 +898,9 @@ msgstr "Funkcijai „%s“ trūksta argumentų"
 msgid "Function “%s” is not defined"
 msgstr "Neapibrėžta funkcija „%s“"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Function “%s” recursion is too deep"
-msgstr ""
+msgstr "Funkcijos „%s“ rekursija per gili"
 
 msgid "Function “%s” takes %d argument"
 msgid_plural "Function “%s” takes %d arguments"
@@ -888,8 +917,9 @@ msgstr "Funkcijai „%s“ reikia dviejų argumentų"
 msgid "Function “%s” takes at least 2 arguments"
 msgstr "Funkcijai „%s“ reikia bent dviejų argumentų"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Function “%s” would call itself: %s"
-msgstr ""
+msgstr "Funkcija „%s“ kviestų pati save: %s"
 
 msgid "Gibibits"
 msgstr "Gibibitai"
@@ -1035,8 +1065,9 @@ msgstr "Nulio ir vieneto logaritmas neapibrėžtas"
 msgid "Malformed expression"
 msgstr "Blogai suformuota išraiška"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Malformed number “%s”"
-msgstr ""
+msgstr "Blogai suformuotas skaičius „%s“"
 
 msgid "Mass"
 msgstr "Masė"
@@ -1179,8 +1210,9 @@ msgstr "Nėra atšaukimo istorijos"
 msgid "Number Base"
 msgstr "Skaičiavimo sistema"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operand is too large"
-msgstr ""
+msgstr "Operandas per didelis"
 
 msgid "Ounces"
 msgstr "Uncijos"
@@ -1260,8 +1292,9 @@ msgstr "Radianai"
 msgid "Rankine"
 msgstr "Rankino"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Result is too large"
-msgstr ""
+msgstr "Rezultatas per didelis"
 
 msgid "Root is too large"
 msgstr "Šaknis yra per didelė"
@@ -1356,8 +1389,9 @@ msgstr "Terabaitai"
 msgid "Terahertz"
 msgstr "Terahercas"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The base has no inverse modulo the modulus"
-msgstr ""
+msgstr "Pagrindas neturi atvirkštinio elemento pagal modulį"
 
 msgid "The power of zero is undefined for a negative exponent"
 msgstr "Nulinis laipsnis neapibrėžtas neigiamai eksponentei"
@@ -1365,11 +1399,13 @@ msgstr "Nulinis laipsnis neapibrėžtas neigiamai eksponentei"
 msgid "The result is too long to display in fixed format. Try other result formats"
 msgstr "Rezultatas yra per ilgas rodymui fiksuotu formatu. Bandykite kitus rezultato formatus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The value to convert is not a number"
-msgstr ""
+msgstr "Konvertuojama reikšmė nėra skaičius"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The value to convert is too long"
-msgstr ""
+msgstr "Konvertuojama reikšmė per ilga"
 
 msgid "The zeroth root of a number is undefined"
 msgstr "Skaičiaus nulinio laipsnio šaknis yra neapibrėžta"
@@ -1455,8 +1491,9 @@ msgstr "valiuta"
 msgid "to"
 msgstr "į"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "“%s” is a function and cannot be assigned"
-msgstr ""
+msgstr "„%s“ yra funkcija, jai negalima priskirti reikšmės"
 
 msgctxt "unit-symbols"
 msgid "Bar,bar"
@@ -1966,8 +2003,9 @@ msgctxt "unit-symbols"
 msgid "zettabyte,zettabytes,ZB"
 msgstr "zetabaitas,zetabaitai,ZB"
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Klaviatūros trumpiniai"
 
 msgid "translator-credits"
 msgstr ""
@@ -1989,103 +2027,130 @@ msgstr "_Klaviatūros trumpiniai"
 msgid "_Help"
 msgstr "_Žinynas"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Priklauso atomos darbalaukiui."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Ši programa pateikiama be jokių garantijų. Galite ją platinti ir keisti laikydamiesi licencijos <a href=\"%1$s\">%2$s</a> sąlygų."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Platinama pagal licenciją <a href=\"%1$s\">%2$s</a>. atomos darbalaukis programą pakeitė %3$s m., o pakeista versija platinama pagal licenciją <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Jos licencijos ir autoriai nurodyti <a href=\"%s\">autorių teisių faile</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s autoriai"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Bendroji Vieša Licencija, versija 2 arba vėlesnė"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Bendroji Vieša Licencija, versija 3 arba vėlesnė"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Bibliotekų Bendroji Vieša Licencija, versija 2 arba vėlesnė"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Bendroji Vieša Licencija su išimtimis, versija 2.1 arba vėlesnė"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Bendroji Vieša Licencija su išimtimis, versija 3 arba vėlesnė"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache licencija, versija 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Žinynas neįdiegtas"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Nepavyko atverti žinyno"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Operacijos"
 
+# Taken from GNOME's gcr catalogue (main, f54fba95d659).
 msgid "Cancel"
-msgstr ""
+msgstr "Atsisakyti"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Baigta"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Atsisakyta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Baigta %d operacija"
+msgstr[1] "Baigtos %d operacijos"
+msgstr[2] "Baigta %d operacijų"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Vykdomos operacijos"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Operacija vis dar vykdoma"
+msgstr[1] "Operacijos vis dar vykdomos"
+msgstr[2] "Operacijos vis dar vykdomos"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Ji gali būti vykdoma ir užvėrus langą; kai ji baigsis, būsite informuoti pranešimu."
+msgstr[1] "Jos gali būti vykdomos ir užvėrus langą; kai jos baigsis, būsite informuoti pranešimu."
+msgstr[2] "Jos gali būti vykdomos ir užvėrus langą; kai jos baigsis, būsite informuoti pranešimu."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Tęsti vykdymą"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "_Nutraukti operaciją"
+msgstr[1] "_Nutraukti operacijas"
+msgstr[2] "_Nutraukti operacijas"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "_Back"
-msgstr ""
+msgstr "_Grįžti"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Search"
-msgstr ""
+msgstr "Ieškoti"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "Vieta"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Rodymo parinktys"
 
 msgid "A_bout Calculator"
 msgstr "_Apie skaičiuotuvą"
@@ -2096,8 +2161,9 @@ msgstr "Atlikti aritmetinius, mokslinius ar finansinius skaičiavimus"
 msgid "Basic"
 msgstr "Paprastas"
 
+# Taken from GNOME's gtksourceview catalogue (main, 1a330d36c680).
 msgid "Scientific"
-msgstr ""
+msgstr "Mokslinis"
 
 msgid "Financial"
 msgstr "Finansinis"
@@ -2105,27 +2171,34 @@ msgstr "Finansinis"
 msgid "Conversion"
 msgstr "Konversija"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Arithmetic and percentages"
-msgstr ""
+msgstr "Aritmetika ir procentai"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Functions, powers, logarithms and complex numbers"
-msgstr ""
+msgstr "Funkcijos, laipsniai, logaritmai ir kompleksiniai skaičiai"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bases, bitwise operations and word sizes"
-msgstr ""
+msgstr "Skaičiavimo sistemos, bitų operacijos ir žodžio dydžiai"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Interest, depreciation and payments"
-msgstr ""
+msgstr "Palūkanos, nusidėvėjimas ir mokėjimai"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Units of length, area, mass, time and more"
-msgstr ""
+msgstr "Ilgio, ploto, masės, laiko ir kiti vienetai"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is the number of the tab in its window, such as 2.
 msgid "Worksheet %d"
-msgstr ""
+msgstr "Darbo lapas %d"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Start in given view (basic, scientific, programming, financial, conversion)"
-msgstr ""
+msgstr "Paleisti nurodytame rodinyje (basic, scientific, programming, financial, conversion)"
 
 msgid "Solve given equation"
 msgstr "Išspręsti lygtį"
@@ -2150,29 +2223,36 @@ msgstr[0] "%d-bito"
 msgstr[1] "%d-bitų"
 msgstr[2] "%d-bitų"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is the place of the bit in the word, from 0 to 63.
 msgid "Bit %d"
-msgstr ""
+msgstr "Bitas %d"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The calculation failed"
-msgstr ""
+msgstr "Skaičiavimas nepavyko"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the file the unreadable windows are kept in, such as windows.unreadable.
 msgid "The windows of the last session could not be read and were kept as “%s”"
-msgstr ""
+msgstr "Ankstesnio seanso langų nepavyko perskaityti, jie išsaugoti kaip „%s“"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The windows of the last session could not be read, and these windows will not be kept"
-msgstr ""
+msgstr "Ankstesnio seanso langų nepavyko perskaityti, todėl šie langai nebus išsaugoti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The windows could not be kept"
-msgstr ""
+msgstr "Nepavyko išsaugoti langų"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the most tabs the windows hold, such as 256.
 msgid "The windows hold at most %s tabs: close one first"
-msgstr ""
+msgstr "Didžiausias kortelių skaičius languose – %s: pirma užverkite vieną"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The clipboard holds no text to paste"
-msgstr ""
+msgstr "Iškarpinėje nėra teksto, kurį būtų galima įdėti"
 
 msgid "Edit"
 msgstr "Keisti"
@@ -2221,25 +2301,30 @@ msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "Atverti naują langą"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
+msgstr "Atverti naują kortelę"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgctxt "shortcuts dialog"
 msgid "Close Current Tab"
-msgstr ""
+msgstr "Užverti dabartinę kortelę"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Reopen the Closed Tab"
-msgstr ""
+msgstr "Atkurti užvertą kortelę"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to the Next Tab"
-msgstr ""
+msgstr "Pereiti į kitą kortelę"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
-msgstr ""
+msgstr "Pereiti į ankstesnę kortelę"
 
 msgctxt "shortcuts dialog"
 msgid "Quit the Application"
@@ -2261,41 +2346,49 @@ msgctxt "shortcuts dialog"
 msgid "Keyboard Shortcuts"
 msgstr "Klaviatūros trumpiniai"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Show History"
-msgstr ""
+msgstr "Rodyti istoriją"
 
 msgctxt "shortcuts dialog"
 msgid "Clear History"
 msgstr "Išvalyti istoriją"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switching Views"
-msgstr ""
+msgstr "Rodinių perjungimas"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Basic View"
-msgstr ""
+msgstr "Perjungti į paprastąjį rodinį"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Scientific View"
-msgstr ""
+msgstr "Perjungti į mokslinį rodinį"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Programming View"
-msgstr ""
+msgstr "Perjungti į programavimo rodinį"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Financial View"
-msgstr ""
+msgstr "Perjungti į finansinį rodinį"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Conversion View"
-msgstr ""
+msgstr "Perjungti į konversijos rodinį"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Show or Hide the Keypad"
-msgstr ""
+msgstr "Rodyti arba slėpti klaviatūrėlę"
 
 msgctxt "shortcuts dialog"
 msgid "Programming Mode"
@@ -2389,14 +2482,17 @@ msgstr "Finansų veiksena palaiko keletą skaičiavimų, tolių kaip periodinė 
 msgid "Programming mode supports calculations using common bases (binary, octal, decimal, and hexadecimal), bitwise operations, two’s complement, character to character code conversion, and more."
 msgstr "Programavimo veiksena palaiko konvertavimą tarp pagrindinių skaičiavimo sistemų (dvejetainės, aštuonetainės, dešimtainės ir šešioliktainės), veiksmus su bitais, dvejetų papildinius, simbolių kodų konvertavimą ir kt."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Conversion mode supports conversions between common units and number bases."
-msgstr ""
+msgstr "Konversijos veiksena palaiko konvertavimą tarp įprastų vienetų ir skaičiavimo sistemų."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show the history"
-msgstr ""
+msgstr "Rodyti istoriją"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the history pane is shown beside the keys where the window is wide enough for both. Written when the history is shown or hidden in such a window; a narrow window overlays the history and writes nothing."
-msgstr ""
+msgstr "Ar istorijos polangis rodomas šalia mygtukų, kai langas pakankamai platus abiem. Įrašoma, kai tokiame lange istorija parodoma arba paslepiama; siaurame lange istorija rodoma virš kitų elementų ir nieko neįrašoma."
 
 msgid "Accuracy value"
 msgstr "Tikslumo reikšmė"

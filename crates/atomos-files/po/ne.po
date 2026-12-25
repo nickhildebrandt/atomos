@@ -79,7 +79,7 @@ msgstr "स्थायी रूपमा मेट्न…"
 msgid "_Star"
 msgstr ""
 
-msgid "Un_star"
+msgid "_Unstar"
 msgstr ""
 
 msgid "New _Folder…"

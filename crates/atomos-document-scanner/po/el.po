@@ -18,13 +18,15 @@ msgstr "Γίνεται σάρωση"
 msgid "Scan _Sides"
 msgstr "_Πλευρές σάρωσης"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Preferences Dialog: the front side of a page alone
 msgid "Front"
-msgstr ""
+msgstr "Μπροστινή"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Preferences Dialog: both sides of a page, where the feeder turns it
 msgid "Both"
-msgstr ""
+msgstr "Και οι δύο όψεις"
 
 #. Label beside page size combo box
 msgid "_Page Size"
@@ -94,9 +96,10 @@ msgstr "A_3"
 msgid "_Custom"
 msgstr "_Προσαρμοσμένο"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 #. Menu item to rotate the crop area
 msgid "_Rotate Crop"
-msgstr "_Περιστροφή περικοπής"
+msgstr "Π_εριστροφή περικοπής"
 
 msgid "_Single Page"
 msgstr "_Μονή σελίδα"
@@ -113,8 +116,9 @@ msgstr "_Κείμενο"
 msgid "_Image"
 msgstr "_Εικόνα"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_New Document"
-msgstr ""
+msgstr "_Νέο έγγραφο"
 
 msgctxt "menu"
 msgid "_Reorder Pages…"
@@ -143,14 +147,16 @@ msgstr "Κυρίως μενού"
 msgid "Export"
 msgstr "Εξαγωγή"
 
+# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Scanner"
-msgstr ""
+msgstr "Σαρωτής"
 
 msgid "Refresh Device List"
 msgstr "Ανανέωση λίστας συσκευών"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Pages"
-msgstr ""
+msgstr "Σελίδες"
 
 msgid "Rotate Left (counter-clockwise)"
 msgstr "Περιστροφή αριστερά (αντίστροφα προς τη φορά του ρολογιού)"
@@ -186,102 +192,134 @@ msgstr "Αποτυχία αποθήκευσης του αρχείου"
 msgid "Unable to encode page %i"
 msgstr "Αδύνατη η κωδικοποίηση της σελίδας %i"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service is not running. Restart the computer; if scanning still fails, ask your administrator to check the scan service."
-msgstr ""
+msgstr "Η υπηρεσία σάρωσης δεν εκτελείται. Επανεκκινήστε τον υπολογιστή· αν η σάρωση εξακολουθεί να αποτυγχάνει, ζητήστε από τον διαχειριστή σας να ελέγξει την υπηρεσία σάρωσης."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service answered in a way Document Scanner does not understand. Close Document Scanner and try again; if it fails again, ask your administrator to update the computer."
-msgstr ""
+msgstr "Η υπηρεσία σάρωσης απάντησε με τρόπο που ο Σαρωτής εγγράφων δεν καταλαβαίνει. Κλείστε τον Σαρωτή εγγράφων και δοκιμάστε ξανά· αν αποτύχει ξανά, ζητήστε από τον διαχειριστή σας να ενημερώσει τον υπολογιστή."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner was not found again. Check that it is switched on and connected to this network, then refresh the list of scanners."
-msgstr ""
+msgstr "Ο σαρωτής δεν βρέθηκε ξανά. Βεβαιωθείτε ότι είναι ενεργοποιημένος και συνδεδεμένος σε αυτό το δίκτυο και, στη συνέχεια, ανανεώστε τη λίστα σαρωτών."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Another person on this computer is scanning with this scanner. Try again when their scan has finished."
-msgstr ""
+msgstr "Κάποιος άλλος σε αυτόν τον υπολογιστή σαρώνει με αυτόν τον σαρωτή. Δοκιμάστε ξανά όταν ολοκληρωθεί η σάρωσή του."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner has not been confirmed yet. Compare the fingerprint shown with the one on the scanner's panel or its own web page, and confirm it only if they are the same."
-msgstr ""
+msgstr "Αυτός ο σαρωτής δεν έχει επιβεβαιωθεί ακόμα. Συγκρίνετε το αποτύπωμα που εμφανίζεται με αυτό στον πίνακα ελέγχου του σαρωτή ή στη δική του ιστοσελίδα, και επιβεβαιώστε το μόνο αν είναι ίδια."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner shows a different key than the one confirmed before. If it was reset or replaced, compare and confirm its new fingerprint; otherwise do not scan with it, as another device may be answering in its place."
-msgstr ""
+msgstr "Αυτός ο σαρωτής εμφανίζει διαφορετικό κλειδί από αυτό που επιβεβαιώθηκε προηγουμένως. Αν επαναφέρθηκε ή αντικαταστάθηκε, συγκρίνετε και επιβεβαιώστε το νέο του αποτύπωμα· διαφορετικά μη σαρώνετε με αυτόν, καθώς μπορεί να απαντά μια άλλη συσκευή στη θέση του."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner offers no encrypted connection. Turn on HTTPS in the scanner's own settings, or ask your administrator to allow it as an exception."
-msgstr ""
+msgstr "Αυτός ο σαρωτής δεν προσφέρει κρυπτογραφημένη σύνδεση. Ενεργοποιήστε το HTTPS στις ρυθμίσεις του ίδιου του σαρωτή ή ζητήστε από τον διαχειριστή σας να τον επιτρέψει ως εξαίρεση."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner could not be reached. Check that it is switched on and connected to the network, then try again. A scanner that offers only an older encryption needs an exception from your administrator."
-msgstr ""
+msgstr "Δεν ήταν δυνατή η πρόσβαση στον σαρωτή. Βεβαιωθείτε ότι είναι ενεργοποιημένος και συνδεδεμένος στο δίκτυο και δοκιμάστε ξανά. Ένας σαρωτής που προσφέρει μόνο παλαιότερη κρυπτογράφηση χρειάζεται εξαίρεση από τον διαχειριστή σας."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner answered in a way no scanner should. Switch it off and on again, then try again."
-msgstr ""
+msgstr "Ο σαρωτής απάντησε με τρόπο που δεν θα έπρεπε να απαντά κανένας σαρωτής. Απενεργοποιήστε τον και ενεργοποιήστε τον ξανά και, στη συνέχεια, δοκιμάστε ξανά."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan from there. Choose Single Page to scan from the glass, or All Pages From Feeder to scan from the document feeder."
-msgstr ""
+msgstr "Αυτός ο σαρωτής δεν μπορεί να σαρώσει από εκεί. Επιλέξτε «Μονή σελίδα» για σάρωση από την επιφάνεια σάρωσης ή «Όλες τις σελίδες από την τροφοδοσία» για σάρωση από τον τροφοδότη εγγράφων."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan both sides of a page. Choose the front side only in Preferences."
-msgstr ""
+msgstr "Αυτός ο σαρωτής δεν μπορεί να σαρώσει και τις δύο πλευρές μιας σελίδας. Επιλέξτε μόνο την μπροστινή πλευρά στις Προτιμήσεις."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner does not offer the colour or resolution asked for. Choose another resolution in Preferences, or scan as Text or as Image."
-msgstr ""
+msgstr "Αυτός ο σαρωτής δεν προσφέρει το χρώμα ή την ανάλυση που ζητήθηκε. Επιλέξτε άλλη ανάλυση στις Προτιμήσεις ή σαρώστε ως Κείμενο ή ως Εικόνα."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan the chosen paper size. Choose Automatic or a smaller size in Preferences."
-msgstr ""
+msgstr "Αυτός ο σαρωτής δεν μπορεί να σαρώσει το επιλεγμένο μέγεθος χαρτιού. Επιλέξτε «Αυτόματο» ή μικρότερο μέγεθος στις Προτιμήσεις."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner offers its pages only in a format that cannot be used. Use another scanner."
-msgstr ""
+msgstr "Αυτός ο σαρωτής προσφέρει τις σελίδες του μόνο σε μορφή που δεν μπορεί να χρησιμοποιηθεί. Χρησιμοποιήστε άλλον σαρωτή."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner is busy with other work. Wait until it has finished, then scan again."
-msgstr ""
+msgstr "Ο σαρωτής είναι απασχολημένος με άλλη εργασία. Περιμένετε μέχρι να ολοκληρωθεί και σαρώστε ξανά."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Put the pages in the document feeder, then scan again; or choose Single Page to scan from the glass."
-msgstr ""
+msgstr "Τοποθετήστε τις σελίδες στον τροφοδότη εγγράφων και σαρώστε ξανά· ή επιλέξτε «Μονή σελίδα» για σάρωση από την επιφάνεια σάρωσης."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Paper is jammed in the document feeder. Open the feeder, remove the paper, and scan again."
-msgstr ""
+msgstr "Υπάρχει εμπλοκή χαρτιού στον τροφοδότη εγγράφων. Ανοίξτε τον τροφοδότη, αφαιρέστε το χαρτί και σαρώστε ξανά."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document feeder's cover is open. Close it, then scan again."
-msgstr ""
+msgstr "Το κάλυμμα του τροφοδότη εγγράφων είναι ανοιχτό. Κλείστε το και σαρώστε ξανά."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document feeder did not take the pages one at a time. Straighten the stack, put it back in the feeder, and scan again."
-msgstr ""
+msgstr "Ο τροφοδότης εγγράφων δεν τράβηξε τις σελίδες μία-μία. Ισιώστε τη στοίβα, τοποθετήστε την ξανά στον τροφοδότη και σαρώστε ξανά."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner is calibrating itself. Wait a moment, then scan again."
-msgstr ""
+msgstr "Ο σαρωτής βαθμονομείται. Περιμένετε λίγο και σαρώστε ξανά."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner has stopped. Check its panel for a message, then scan again."
-msgstr ""
+msgstr "Ο σαρωτής σταμάτησε. Ελέγξτε τον πίνακα ελέγχου του για κάποιο μήνυμα και σαρώστε ξανά."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner reports a fault. Check its panel for a message, or switch it off and on again, then scan again."
-msgstr ""
+msgstr "Ο σαρωτής αναφέρει βλάβη. Ελέγξτε τον πίνακα ελέγχου του για κάποιο μήνυμα ή απενεργοποιήστε τον και ενεργοποιήστε τον ξανά και, στη συνέχεια, σαρώστε ξανά."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan stopped because this computer did not keep up. Close other programs and scan again."
-msgstr ""
+msgstr "Η σάρωση σταμάτησε επειδή αυτός ο υπολογιστής δεν πρόλαβε. Κλείστε άλλα προγράμματα και σαρώστε ξανά."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The confirmed scanners cannot be read on this computer, so no scanner is used. Ask your administrator to check the scan service."
-msgstr ""
+msgstr "Οι επιβεβαιωμένοι σαρωτές δεν μπορούν να διαβαστούν σε αυτόν τον υπολογιστή, οπότε δεν χρησιμοποιείται κανένας σαρωτής. Ζητήστε από τον διαχειριστή σας να ελέγξει την υπηρεσία σάρωσης."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page could not be received completely. Scan it again, at a lower resolution if it is very large."
-msgstr ""
+msgstr "Δεν ήταν δυνατή η λήψη ολόκληρης της σελίδας. Σαρώστε την ξανά, σε χαμηλότερη ανάλυση αν είναι πολύ μεγάλη."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a media type the scanner names, such as image/tiff.
 msgid "The scanner sent the page as %s, which Document Scanner cannot show yet. Use another scanner."
-msgstr ""
+msgstr "Ο σαρωτής έστειλε τη σελίδα ως %s, την οποία ο Σαρωτής εγγράφων δεν μπορεί ακόμα να εμφανίσει. Χρησιμοποιήστε άλλον σαρωτή."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner sent a damaged page. Scan it again; if it is damaged again, switch the scanner off and on."
-msgstr ""
+msgstr "Ο σαρωτής έστειλε κατεστραμμένη σελίδα. Σαρώστε την ξανά· αν είναι πάλι κατεστραμμένη, απενεργοποιήστε τον σαρωτή και ενεργοποιήστε τον ξανά."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page is too large to keep. Scan it again at a lower resolution, chosen in Preferences."
-msgstr ""
+msgstr "Η σελίδα είναι πολύ μεγάλη για να διατηρηθεί. Σαρώστε την ξανά σε χαμηλότερη ανάλυση, την οποία επιλέγετε στις Προτιμήσεις."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The file could not be written. Choose another folder, or free some space, and save again."
-msgstr ""
+msgstr "Δεν ήταν δυνατή η εγγραφή του αρχείου. Επιλέξτε άλλον φάκελο ή ελευθερώστε χώρο και αποθηκεύστε ξανά."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page could not be encoded in the format chosen. Choose another format, such as PNG, and save again."
-msgstr ""
+msgstr "Δεν ήταν δυνατή η κωδικοποίηση της σελίδας στην επιλεγμένη μορφή. Επιλέξτε άλλη μορφή, όπως PNG, και αποθηκεύστε ξανά."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scan a page before saving the document."
-msgstr ""
+msgstr "Σαρώστε μια σελίδα πριν αποθηκεύσετε το έγγραφο."
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Συντομεύσεις πληκτρολογίου"
 
 msgid "translator-credits"
 msgstr ""
@@ -309,111 +347,139 @@ msgstr ""
 msgid "_Preferences"
 msgstr "_Προτιμήσεις"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Keyboard Shortcuts"
-msgstr "Συντομεύσεις _πληκτρολογίου"
+msgstr "_Συντομεύσεις πληκτρολογίου"
 
 msgid "_Help"
 msgstr "_Βοήθεια"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Μέρος του atomos Desktop."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Αυτό το πρόγραμμα παρέχεται χωρίς καμία απολύτως εγγύηση. Μπορείτε να το διαμοιραστείτε και να το τροποποιήσετε σύμφωνα με τους όρους της <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Διατίθεται υπό τους όρους της <a href=\"%1$s\">%2$s</a>. Το atomos Desktop το τροποποίησε το %3$s και η τροποποιημένη έκδοση διατίθεται υπό τους όρους της <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Οι άδειες και οι συγγραφείς της αναφέρονται στο <a href=\"%s\">αρχείο πνευματικών δικαιωμάτων</a> της."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Συγγραφείς του %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "Γενική δημόσια άδεια GNU, έκδοση 2 ή νεότερη"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "Γενική δημόσια άδεια GNU, έκδοση 3 ή νεότερη"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "Γενική δημόσια άδεια βιβλιοθήκης GNU, έκδοση 2 ή νεότερη"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "Γενική ελάσσων δημόσια άδεια GNU, έκδοση 2.1 ή νεότερη"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "Γενική ελάσσων δημόσια άδεια GNU, έκδοση 3 ή νεότερη"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Άδεια Apache, Έκδοση 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Το εγχειρίδιο δεν είναι εγκατεστημένο"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Αδυναμία ανοίγματος του εγχειριδίου"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Εργασίες"
 
 msgid "Cancel"
 msgstr "Ακύρωση"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Ολοκληρώθηκε"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Ακυρώθηκε"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Ολοκληρώθηκε %d εργασία"
+msgstr[1] "Ολοκληρώθηκαν %d εργασίες"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Εκτελούνται εργασίες"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Η εργασία εκτελείται ακόμα"
+msgstr[1] "Οι εργασίες εκτελούνται ακόμα"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Μπορεί να συνεχίσει να εκτελείται αφού κλείσει το παράθυρο, και μια ειδοποίηση θα σας ενημερώσει όταν ολοκληρωθεί."
+msgstr[1] "Μπορούν να συνεχίσουν να εκτελούνται αφού κλείσει το παράθυρο, και μια ειδοποίηση θα σας ενημερώσει όταν ολοκληρωθούν."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Συνέχιση εκτέλεσης"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "_Ακύρωση εργασίας"
+msgstr[1] "_Ακύρωση εργασιών"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_Πίσω"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Search"
-msgstr ""
+msgstr "Αναζήτηση"
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Location"
-msgstr ""
+msgstr "Τοποθεσία"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Εμφάνιση επιλογών"
 
 msgid "Make a digital copy of your photos and documents"
 msgstr "Δημιουργήστε ένα ψηφιακό αντίγραφο των φωτογραφιών και των εγγράφων σας"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_About Document Scanner"
-msgstr "_Περί του Σαρωτή εγγράφων"
+msgstr "Περί _του Σαρωτή εγγράφων"
 
 msgid "Show release version"
 msgstr "Προβολή αριθμού έκδοσης"
@@ -485,8 +551,9 @@ msgstr "_Ακύρωση"
 msgid "_Close"
 msgstr "_Κλείσιμο"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanned document has not been saved"
-msgstr ""
+msgstr "Το σαρωμένο έγγραφο δεν έχει αποθηκευτεί"
 
 #. Preferences dialog: Label for default resolution in resolution list
 msgid "%d dpi (default)"
@@ -529,12 +596,15 @@ msgstr "Γυρίστε τις ζυγές σελίδες ανάποδα"
 msgid "Reverse"
 msgstr "Αντιστροφή"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner sends compressed pages only: fine detail may be lost"
-msgstr ""
+msgstr "Αυτός ο σαρωτής στέλνει μόνο συμπιεσμένες σελίδες: ενδέχεται να χαθούν λεπτομέρειες"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Confirm the Scanner"
-msgstr ""
+msgstr "Επιβεβαίωση του σαρωτή"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is the scanner's name, %2$s the SHA-256 fingerprint of its certificate, %3$s that of its public key, each in colon-separated hexadecimal.
 msgid ""
 "Compare these fingerprints with the ones “%1$s” shows on its panel or its own web page. Confirm only if one of them is the same.\n"
@@ -543,9 +613,15 @@ msgid ""
 "\n"
 "Public key (SHA-256): %3$s"
 msgstr ""
+"Συγκρίνετε αυτά τα αποτυπώματα με αυτά που εμφανίζει ο «%1$s» στον πίνακα ελέγχου του ή στη δική του ιστοσελίδα. Επιβεβαιώστε μόνο αν ένα από αυτά είναι ίδιο.\n"
+"\n"
+"Πιστοποιητικό (SHA-256): %2$s\n"
+"\n"
+"Δημόσιο κλειδί (SHA-256): %3$s"
 
+# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "C_onfirm"
-msgstr ""
+msgstr "Επι_βεβαίωση"
 
 msgctxt "shortcut window"
 msgid "General"
@@ -627,31 +703,37 @@ msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "Αποθήκευση σαρωμένου εγγράφου"
 
+# Taken from GNOME's loupe catalogue (main, caf071331380).
 msgctxt "shortcut window"
 msgid "Close Window"
-msgstr ""
+msgstr "Κλείσιμο παραθύρου"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"
-msgstr ""
+msgstr "σάρωση;σαρωτής;επίπεδος;τροφοδότης;scan;scanner;flatbed;adf;"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A really easy way to scan both text and images. You can crop out the bad parts of an image and rotate it if it is the wrong way round. You can save your scans as a PDF document or as JPEG or PNG images."
-msgstr ""
+msgstr "Ένας πραγματικά εύκολος τρόπος για να σαρώνετε κείμενο και εικόνες. Μπορείτε να περικόψετε τα κακά τμήματα μιας εικόνας και να την περιστρέψετε αν είναι ανάποδα. Μπορείτε να αποθηκεύσετε τις σαρώσεις σας ως έγγραφο PDF ή ως εικόνες JPEG ή PNG."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This app scans through the atomos scan service, from network scanners that speak eSCL (AirScan)."
-msgstr ""
+msgstr "Αυτή η εφαρμογή σαρώνει μέσω της υπηρεσίας σάρωσης του atomos, από σαρωτές δικτύου που υποστηρίζουν eSCL (AirScan)."
 
 msgid "Device to scan from"
 msgstr "Συσκευή που χρησιμοποιείται για σάρωση"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service's id of the scanner last scanned from."
-msgstr ""
+msgstr "Το αναγνωριστικό, στην υπηρεσία σάρωσης, του σαρωτή από τον οποίο έγινε η τελευταία σάρωση."
 
 msgid "Type of document being scanned"
 msgstr "Ο τύπος του εγγράφου που σαρώνεται"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Type of document being scanned. This setting decides on the scan resolution and colors."
-msgstr ""
+msgstr "Ο τύπος του εγγράφου που σαρώνεται. Αυτή η ρύθμιση καθορίζει την ανάλυση σάρωσης και τα χρώματα."
 
 msgid "Width of paper in tenths of a mm"
 msgstr "Πλάτος του χαρτιού σε δέκατα του χιλιοστού (mm)"
@@ -686,8 +768,9 @@ msgstr "Η πλευρά της σελίδας για σάρωση."
 msgid "Delay in millisecond between pages"
 msgstr "Καθυστέρηση ανάμεσα στις σελίδες, σε χιλιοστά του δευτερολέπτου"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "When scanning multiple pages, the delay in milliseconds between pages."
-msgstr ""
+msgstr "Κατά τη σάρωση πολλαπλών σελίδων, η καθυστέρηση ανάμεσα στις σελίδες σε χιλιοστά του δευτερολέπτου."
 
 msgid "Directory to save files to"
 msgstr "Κατάλογος στον οποίο θα αποθηκευτούν τα αρχεία"
@@ -698,8 +781,9 @@ msgstr "Ο κατάλογος στον οποίο θα αποθηκευτούν 
 msgid "File format that is used for saving image files"
 msgstr "Μορφή αρχείου που χρησιμοποιείται για την αποθήκευση αρχείων εικόνας"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "MIME type of the format which should be used by default, when saving image files."
-msgstr ""
+msgstr "Ο τύπος MIME της μορφής που θα χρησιμοποιείται από προεπιλογή κατά την αποθήκευση αρχείων εικόνας."
 
 msgid "Quality value to use for JPEG compression"
 msgstr "Τιμή της ποιότητας που θα χρησιμοποιηθεί για τη συμπίεση JPEG"
@@ -707,20 +791,26 @@ msgstr "Τιμή της ποιότητας που θα χρησιμοποιηθ�
 msgid "Quality value to use for JPEG compression."
 msgstr "Τιμή της ποιότητας που θα χρησιμοποιηθεί για τη συμπίεση JPEG."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Πλάτος παραθύρου"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Το πλάτος του κύριου παραθύρου όταν έκλεισε την τελευταία φορά, χωρίς μεγιστοποίηση· -1 αν δεν έχει κλείσει ποτέ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Ύψος παραθύρου"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Το ύψος του κύριου παραθύρου όταν έκλεισε την τελευταία φορά, χωρίς μεγιστοποίηση· -1 αν δεν έχει κλείσει ποτέ."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "Μεγιστοποιημένο παράθυρο"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "Αν το κύριο παράθυρο ήταν μεγιστοποιημένο όταν έκλεισε την τελευταία φορά."

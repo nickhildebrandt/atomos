@@ -58,11 +58,13 @@ msgstr "_ბმულის გახსნა"
 msgid "Copy _Link Address"
 msgstr "ბმუ_ლის მისამართის კოპირება"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Copy"
-msgstr "ასლი"
+msgstr "_ასლი"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Paste"
-msgstr "ჩასმა"
+msgstr "ჩა_სმა"
 
 msgid "_Select All"
 msgstr "ყველაფრის _მონიშვნა"
@@ -79,8 +81,9 @@ msgstr "_ყველა ჩანართის ჩვენება"
 msgid "_Fullscreen"
 msgstr "სრული ეკრა_ნზე"
 
-msgid "Leave _Fullscreen"
-msgstr "სრული ეკრანის დატოვება"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_Leave Fullscreen"
+msgstr "_სრული ეკრანის დატოვება"
 
 msgid "Shrink Text"
 msgstr "ტექსტის დაპატარავება"
@@ -100,120 +103,153 @@ msgstr "მთავარი მენიუ"
 msgid "New Tab"
 msgstr "ახალი ჩანართი"
 
+# Taken from GNOME's gnome-text-editor catalogue (main, 385b97f31f8c).
 msgid "_Move to New Window"
-msgstr ""
+msgstr "_ახალ ფანჯარაში გადატანა"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Close"
-msgstr "დახურვა"
+msgstr "_დახურვა"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "კლავიატურის მალსახმობები"
 
 msgid "translator-credits"
 msgstr "თემური დოღონაძე"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Preferences"
-msgstr "გამართვა"
+msgstr "_გამართვა"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Keyboard Shortcuts"
-msgstr "კლავიატურის მალსახმობები"
+msgstr "_კლავიატურის მალსახმობები"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "_Help"
-msgstr ""
+msgstr "_დახმარება"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "atomos Desktop-ის ნაწილი."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "ეს პროგრამა ყოველგვარი გარანტიის გარეშე მოგეწოდებათ. შეგიძლიათ, გააზიაროთ და შეცვალოთ ის <a href=\"%1$s\">%2$s</a>-ის პირობებით."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "ლიცენზია: <a href=\"%1$s\">%2$s</a>. atomos Desktop-მა ის %3$s წელს შეცვალა და შეცვლილი ვერსიის ლიცენზიაა <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "მისი ლიცენზიები და ავტორები ჩამოთვლილია <a href=\"%s\">მის საავტორო უფლებების ფაილში</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s-ის ავტორები"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License Version 2"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License Version 3"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public License, ვერსია 2 ან უფრო ახალი"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License Version 2.1"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License Version 3"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache License, Version 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "სახელმძღვანელო დაყენებული არაა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "სახელმძღვანელოს გახსნა შეუძლებელია"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "ოპერაციები"
 
+# Taken from GNOME's gnome-connections catalogue (main, f8bf36681b7e).
 msgid "Cancel"
-msgstr ""
+msgstr "გაუქმება"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "დასრულებულია"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "გაუქმებულია"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d ოპერაცია დასრულდა"
+msgstr[1] "%d ოპერაცია დასრულდა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "ოპერაციები მიმდინარეობს"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "ოპერაცია ჯერ კიდევ მიმდინარეობს"
+msgstr[1] "ოპერაციები ჯერ კიდევ მიმდინარეობს"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "მას შეუძლია, ფანჯრის დახურვის შემდეგაც გააგრძელოს მუშაობა, და დასრულებისას შეტყობინება გაცნობებთ."
+msgstr[1] "მათ შეუძლიათ, ფანჯრის დახურვის შემდეგაც გააგრძელონ მუშაობა, და დასრულებისას შეტყობინება გაცნობებთ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_მუშაობის გაგრძელება"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "_ოპერაციის გაუქმება"
+msgstr[1] "_ოპერაციების გაუქმება"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "უკან"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Search"
-msgstr ""
+msgstr "ძებნა"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "მდებარეობა"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "პარამეტრების ნახვა"
 
 msgid "Console"
 msgstr "კონსოლი"
@@ -221,8 +257,9 @@ msgstr "კონსოლი"
 msgid "Terminal Emulator"
 msgstr "ტერმინალის ემულატორი"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_About Console"
-msgstr "Console-ს შესახებ"
+msgstr "Console-ს _შესახებ"
 
 #. Translators: %i is the number of the tab, as in "Tab 3".
 msgid "Tab %i"
@@ -297,12 +334,14 @@ msgstr "_დახურვა"
 msgid "No Font Set"
 msgstr "ფონტი დაყენებული არაა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the text's size as a percentage, as in "120%".
 msgid "%s%%"
-msgstr ""
+msgstr "%s%%"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Print version information and exit"
-msgstr ""
+msgstr "ვერსიის ჩვენება და გასვლა"
 
 msgid "Set the working directory"
 msgstr "სამუშაო საქაღალდის დაყენება"
@@ -316,8 +355,9 @@ msgstr "საწყისი ფანჯრის სათაურის დ
 msgid "TITLE"
 msgstr "სათაური"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Open a tab in the window last used"
-msgstr ""
+msgstr "ჩანართის გახსნა ბოლოს გამოყენებულ ფანჯარაში"
 
 msgid "Execute the argument to this option inside the terminal"
 msgstr "ამ პარამეტრის არგუმენტის ტერმინალში გაშვება"
@@ -339,17 +379,20 @@ msgctxt "shortcut window"
 msgid "New Window"
 msgstr "ახალი ფანჯარა"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgctxt "shortcut window"
 msgid "Quit"
-msgstr ""
+msgstr "გასვლა"
 
+# Taken from GNOME's gnome-dictionary catalogue (main, 0f14a2e4ed92).
 msgctxt "shortcut window"
 msgid "Preferences"
-msgstr ""
+msgstr "მორგება"
 
+# Taken from GNOME's gnome-clocks catalogue (main, cb6f572cbfe7).
 msgctxt "shortcut window"
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "კლავიატურის მალსახმობები"
 
 msgctxt "shortcut window"
 msgid "Terminal"
@@ -441,68 +484,90 @@ msgstr "კონსოლში გახსნა"
 msgid "A simple user-friendly terminal emulator for the GNOME desktop."
 msgstr "მარტივი და ადვილად მოსახმარი ტერმინალის ემულატორი GNOME-სთვის."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Text size"
-msgstr ""
+msgstr "ტექსტის ზომა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The size of the terminal's text, as a factor of the font's, in steps of a tenth; every window and tab shares it."
-msgstr ""
+msgstr "ტერმინალის ტექსტის ზომა, როგორც ფონტის ზომის მამრავლი, მეათედის ბიჯით; მას ყველა ფანჯარა და ჩანართი იზიარებს."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Custom font"
-msgstr ""
+msgstr "მომხმარებლის ფონტი"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A Pango font description, family and size, used where use-system-font is off."
-msgstr ""
+msgstr "Pango-ის ფონტის აღწერა, ოჯახი და ზომა, რომელიც გამოიყენება, როცა use-system-font გამორთულია."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Use the system's monospace font"
-msgstr ""
+msgstr "სისტემური ფიქსირებული სიგანის ფონტის გამოყენება"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the terminal uses the desktop's monospace font rather than custom-font."
-msgstr ""
+msgstr "იყენებს თუ არა ტერმინალი სამუშაო გარემოს ფიქსირებული სიგანის ფონტს custom-font-ის ნაცვლად."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Unlimited scrollback"
-msgstr ""
+msgstr "შეუზღუდავი გადახვევა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the terminal keeps every line written, rather than scrollback-lines."
-msgstr ""
+msgstr "ინახავს თუ არა ტერმინალი ყველა გამოტანილ ხაზს scrollback-lines-ის ნაცვლად."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scrollback lines"
-msgstr ""
+msgstr "გადახვევის ხაზები"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How many lines the terminal keeps above its screen."
-msgstr ""
+msgstr "რამდენ ხაზს ინახავს ტერმინალი თავისი ეკრანის ზემოთ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Audible bell"
-msgstr ""
+msgstr "ხმოვანი ზარი"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the terminal's bell plays the desktop's alert sound."
-msgstr ""
+msgstr "უკრავს თუ არა ტერმინალის ზარი სამუშაო გარემოს გაფრთხილების ხმას."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Visual bell"
-msgstr ""
+msgstr "ვიზუალური ზარი"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the terminal's bell flashes the header bar."
-msgstr ""
+msgstr "აციმციმებს თუ არა ტერმინალის ზარი სათაურის ზოლს."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Software flow control"
-msgstr ""
+msgstr "პროგრამული ნაკადის კონტროლი"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether Ctrl+S and Ctrl+Q stop and resume a terminal's output (XON/XOFF), rather than reaching the programs in it."
-msgstr ""
+msgstr "აჩერებს და აგრძელებს თუ არა Ctrl+S და Ctrl+Q ტერმინალის გამოტანას (XON/XOFF), მასში გაშვებული პროგრამებისთვის გადაცემის ნაცვლად."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "ფანჯრის სიგანე"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr ""
+msgstr "ბოლო ფანჯრის სიგანე, როცა ის დაიხურა, გადიდების გარეშე; -1, თუ არცერთი არ დახურულა."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "ფანჯრის სიმაღლე"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr ""
+msgstr "ბოლო ფანჯრის სიმაღლე, როცა ის დაიხურა, გადიდების გარეშე; -1, თუ არცერთი არ დახურულა."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "გადიდებული ფანჯარა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the last window was maximised when it was closed."
-msgstr ""
+msgstr "იყო თუ არა ბოლო ფანჯარა გადიდებული, როცა ის დაიხურა."

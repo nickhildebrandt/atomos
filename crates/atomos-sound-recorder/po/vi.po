@@ -10,11 +10,13 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Microphone"
-msgstr ""
+msgstr "Micrô"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Input Level"
-msgstr ""
+msgstr "Mức âm đầu vào"
 
 #. The heading of a recording's settings. Its translations are those of
 #. upstream's heading of the shortcuts window's section of the same name.
@@ -37,23 +39,28 @@ msgstr "Vorbis"
 msgid "MP3"
 msgstr "MP3"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Quality"
-msgstr ""
+msgstr "Chất lượng"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Speech"
-msgstr ""
+msgstr "Giọng nói"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Standard"
-msgstr ""
+msgstr "Tiêu chuẩn"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "High"
-msgstr ""
+msgstr "Cao"
 
 msgid "Audio Channel"
 msgstr "Kênh âm thanh"
 
+# Taken from GNOME's gnome-calculator catalogue (main, d534812b06ba).
 msgid "Automatic"
-msgstr ""
+msgstr "Tự động"
 
 msgid "Mono"
 msgstr "Đơn kênh"
@@ -61,17 +68,21 @@ msgstr "Đơn kênh"
 msgid "Stereo"
 msgstr "Lập thể"
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Location"
-msgstr ""
+msgstr "Vị trí"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Recordings Folder"
-msgstr ""
+msgstr "Thư mục bản thu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Reset to Default"
-msgstr ""
+msgstr "Đặt lại mặc định"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Choose Folder"
-msgstr ""
+msgstr "Chọn thư mục"
 
 msgid "Resume Recording"
 msgstr "Tiếp tục thu"
@@ -106,8 +117,9 @@ msgstr "Tua đi 10 giây"
 msgid "Export"
 msgstr "Xuất ra"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "More Options"
-msgstr ""
+msgstr "Tùy chọn khác"
 
 msgid "Save"
 msgstr "Lưu"
@@ -118,14 +130,17 @@ msgstr "Thu âm"
 msgid "Record"
 msgstr "Thu"
 
+# Taken from GNOME's decibels catalogue (main, b8830f6ac8d3).
 msgid "Main Menu"
-msgstr ""
+msgstr "Trình đơn chính"
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Search"
-msgstr ""
+msgstr "Tìm kiếm"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search recordings"
-msgstr ""
+msgstr "Tìm kiếm bản thu"
 
 msgid "Add Recordings"
 msgstr "Thêm bản thu"
@@ -133,11 +148,13 @@ msgstr "Thêm bản thu"
 msgid "Use the <b>Record</b> button to make sound recordings"
 msgstr "Dùng nút <b>Thu</b> để có thể tạo bản thu âm"
 
+# Taken from GNOME's gnome-text-editor catalogue (main, 385b97f31f8c).
 msgid "No Results Found"
-msgstr ""
+msgstr "Không tìm thấy kết quả nào"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Try a different search"
-msgstr ""
+msgstr "Thử tìm kiếm khác"
 
 msgid "Yesterday"
 msgstr "Hôm qua"
@@ -175,123 +192,156 @@ msgstr[0] "%d năm trước"
 msgid "Recording %d"
 msgstr "Bản thu %d"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The name cannot be empty"
-msgstr ""
+msgstr "Tên không được để trống"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the character a file name cannot hold, such as /.
 msgid "The name cannot contain “%s”"
-msgstr ""
+msgstr "Tên không được phép chứa “%s”"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The name cannot be “.” or “..”"
-msgstr ""
+msgstr "Tên không được phép là “.” hoặc “..”"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The name is too long"
-msgstr ""
+msgstr "Tên quá dài"
 
+# Taken from GNOME's gnome-connections catalogue (main, f8bf36681b7e).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Phím tắt"
 
 msgid "translator-credits"
 msgstr "Nhóm Việt hóa GNOME"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Preferences"
-msgstr ""
+msgstr "Tuỳ chọn"
 
 msgid "_Keyboard Shortcuts"
 msgstr "_Phím tắt bàn phím"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "_Help"
-msgstr ""
+msgstr "T_rợ giúp"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Một phần của atomos Desktop."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Chương trình này hoàn toàn không đi kèm bảo hành nào. Bạn có thể chia sẻ và thay đổi nó theo các điều khoản của <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Được cấp phép theo <a href=\"%1$s\">%2$s</a>. atomos Desktop đã thay đổi nó vào năm %3$s, và phiên bản đã thay đổi được cấp phép theo <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Các giấy phép và tác giả của nó được nêu trong <a href=\"%s\">tập tin bản quyền của nó</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Tác giả của %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "Giấy phép Công GNU phiên bản 2 hay mới hơn"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "Giấy phép Công GNU phiên bản 3 hay mới hơn"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public License, phiên bản 2 hay mới hơn"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, phiên bản 2.1 hay mới hơn"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, phiên bản 3 hay mới hơn"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Giấy phép Apache, Phiên bản 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Chưa cài đặt sổ tay hướng dẫn"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Không thể mở sổ tay hướng dẫn"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Thao tác"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "Thôi"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Đã xong"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Đã hủy"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
+msgstr[0] "%d thao tác đã kết thúc"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Các thao tác đang chạy"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
+msgstr[0] "Thao tác vẫn đang chạy"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
+msgstr[0] "Thao tác có thể tiếp tục chạy sau khi cửa sổ đóng lại, và một thông báo sẽ cho bạn biết khi nó kết thúc."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Tiếp tục chạy"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
+msgstr[0] "_Hủy thao tác"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "_Back"
-msgstr ""
+msgstr "Lù_i"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Tùy chọn hiển thị"
 
 msgid "Record sound via the microphone and play it back"
 msgstr "Thu âm thông qua micrô rồi phát lại nó"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_About Sound Recorder"
-msgstr ""
+msgstr "_Giới thiệu Thu âm"
 
 #. Translators: %s is the name of the recording that was deleted.
 msgid "\"%s\" deleted"
@@ -300,15 +350,18 @@ msgstr "Đã xóa “%s”"
 msgid "Undo"
 msgstr "Hủy bước"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a microphone, such as "Built-in Audio".
 msgid "\"%s\" is not connected: recording from the default microphone"
-msgstr ""
+msgstr "“%s” chưa được kết nối: đang thu từ micrô mặc định"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No microphone is connected"
-msgstr ""
+msgstr "Không có micrô nào được kết nối"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No sound service is running, so no microphone can be found"
-msgstr ""
+msgstr "Không có dịch vụ âm thanh nào đang chạy, nên không thể tìm thấy micrô"
 
 msgid "Export Recording"
 msgstr "Xuất bản thu ra"
@@ -316,35 +369,45 @@ msgstr "Xuất bản thu ra"
 msgid "_Export"
 msgstr "_Xuất ra"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The recording failed"
-msgstr ""
+msgstr "Thu âm gặp lỗi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The recording could not be exported"
-msgstr ""
+msgstr "Không thể xuất bản thu ra"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The recording could not be deleted"
-msgstr ""
+msgstr "Không thể xóa bản thu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A recording with that name already exists"
-msgstr ""
+msgstr "Đã có bản thu trùng tên"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The recording could not be renamed"
-msgstr ""
+msgstr "Không thể đổi tên bản thu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A recording is in progress"
-msgstr ""
+msgstr "Đang thu âm"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A recording is playing"
-msgstr ""
+msgstr "Đang phát một bản thu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Playback position"
-msgstr ""
+msgstr "Vị trí phát"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The recording could not be played"
-msgstr ""
+msgstr "Không thể phát bản thu"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Print version information and exit"
-msgstr ""
+msgstr "Hiển thị thông tin phiên bản rồi thoát"
 
 msgctxt "shortcut window"
 msgid "General"
@@ -370,21 +433,24 @@ msgctxt "shortcut window"
 msgid "Open menu"
 msgstr "Mở trình đơn"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Show Preferences"
-msgstr ""
+msgstr "Hiển thị tuỳ chọn"
 
 msgctxt "shortcut window"
 msgid "Keyboard shortcuts"
 msgstr "Phím tắt bàn phím"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Show Help"
-msgstr ""
+msgstr "Hiển thị trợ giúp"
 
+# Taken from GNOME's loupe catalogue (main, caf071331380).
 msgctxt "shortcut window"
 msgid "Close Window"
-msgstr ""
+msgstr "Đóng cửa sổ"
 
 msgctxt "shortcut window"
 msgid "Quit"
@@ -410,29 +476,35 @@ msgctxt "shortcut window"
 msgid "Export"
 msgstr "Xuất ra"
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgctxt "shortcut window"
 msgid "Search"
-msgstr ""
+msgstr "Tìm kiếm"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "System Default"
-msgstr ""
+msgstr "Mặc định hệ thống"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a microphone, such as "Built-in Audio".
 msgid "%s (not connected)"
-msgstr ""
+msgstr "%s (chưa kết nối)"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Select"
-msgstr ""
+msgstr "C_họn"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Only a folder on this computer can hold recordings"
-msgstr ""
+msgstr "Chỉ thư mục trên máy tính này mới có thể chứa bản thu"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Audio;Application;Record;"
 msgstr "Audio;Âm;thanh;am;Application;Record;ghi;thu;"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sound Recorder provides a simple and modern interface that provides a straight-forward way to record and play voice memos."
-msgstr ""
+msgstr "Thu âm cung cấp giao diện đơn giản và hiện đại, giúp thu và phát lại các ghi chú bằng giọng nói một cách dễ dàng."
 
 msgid "Sound Recorder automatically handles the saving process so that you do not need to worry about accidentally discarding the previous recording."
 msgstr "Úng dụng thu âm tự động xử lý quá trình ghi lại do đó bạn không cần phải lo lắng về các tai nạn loại bỏ bản ghi trước đó."
@@ -440,8 +512,9 @@ msgstr "Úng dụng thu âm tự động xử lý quá trình ghi lại do đó 
 msgid "Supported audio formats:"
 msgstr "Các định dạng âm thanh được hỗ trợ:"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Ogg Vorbis, Opus, FLAC and MP3"
-msgstr ""
+msgstr "Ogg Vorbis, Opus, FLAC và MP3"
 
 msgid "Maps media types to audio encoder preset names."
 msgstr "Ánh xạ các kiểu đa phương tiện thành các tên bộ giải mã âm thanh đặt trước."
@@ -449,41 +522,53 @@ msgstr "Ánh xạ các kiểu đa phương tiện thành các tên bộ giải m
 msgid "Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used."
 msgstr "Ánh xạ các kiểu đa phương tiện thành các tên bộ giải mã âm thanh đặt trước. Nếu không có tập hợp ánh xạ nào, các cài đặt giải mã mặc định sẽ được dùng."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Recording quality"
-msgstr ""
+msgstr "Chất lượng thu âm"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The step of the encoder's settings a recording is made with: speech, standard or high. FLAC, which is lossless, has none."
-msgstr ""
+msgstr "Mức thiết lập của bộ mã hóa dùng khi thu âm: tiếng nói, tiêu chuẩn hoặc cao. FLAC là định dạng không mất dữ liệu nên không có mức này."
 
 msgid "Available channels"
 msgstr "Các kênh sẵn có"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The channels a recording keeps: automatic, stereo for a microphone of exactly two channels and mono for every other; or mono or stereo."
-msgstr ""
+msgstr "Các kênh mà bản thu giữ lại: tự động, tức là lập thể cho micrô có đúng hai kênh và đơn kênh cho mọi micrô khác; hoặc đơn kênh hay lập thể."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The sound server's name of the source a recording captures from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
-msgstr ""
+msgstr "Tên do máy chủ âm thanh đặt cho nguồn mà bản thu ghi từ đó, cùng với mô tả của nguồn, được hiển thị trong phần tuỳ chọn khi nguồn chưa được kết nối; tên rỗng nghĩa là micrô mặc định của hệ thống."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Recordings folder"
-msgstr ""
+msgstr "Thư mục bản thu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The URI of the folder recordings are kept in; empty for the folder Recordings in the music directory."
-msgstr ""
+msgstr "URI của thư mục lưu các bản thu; để trống để dùng thư mục Recordings trong thư mục nhạc."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Độ rộng cửa sổ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Độ rộng của cửa sổ chính khi được đóng lần cuối, không ở trạng thái phóng to; -1 nếu chưa từng được đóng."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Chiều cao cửa sổ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Chiều cao của cửa sổ chính khi được đóng lần cuối, không ở trạng thái phóng to; -1 nếu chưa từng được đóng."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "Cửa sổ phóng to"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "Cửa sổ chính có ở trạng thái phóng to khi được đóng lần cuối hay không."

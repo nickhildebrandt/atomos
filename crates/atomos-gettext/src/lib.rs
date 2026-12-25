@@ -2,8 +2,10 @@
 
 //! GNU gettext's message catalogues: a PO file read, held complete against
 //! its template and written, and the MO file the C library looks a
-//! translation up in, written; and the one [`Message`] type the desktop's
-//! code names its messages by, the template's source.
+//! translation up in, written; a catalogue's plural rule read and
+//! evaluated as the C library does ([`plural`]); the apps' lists of
+//! messages not translated yet read ([`pending`]); and the one [`Message`]
+//! type the desktop's code names its messages by, the template's source.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -46,6 +48,8 @@
 mod ellipsis;
 mod filling;
 mod message;
+pub mod pending;
+pub mod plural;
 mod reading;
 mod writing;
 
@@ -83,6 +87,10 @@ pub struct Entry {
     /// Whether a translator marked the translation unchecked (`#, fuzzy`):
     /// the C library is never handed it.
     pub fuzzy: bool,
+    /// What the translator says about the translation, a line each (`# `,
+    /// the translator's comments): where it was taken from, and whether a
+    /// native speaker has reviewed it. Kept with the translation.
+    pub comments: Vec<String>,
     /// What the source says to the translator about the message, a line
     /// each (`#.`, the comments `xgettext` extracts).
     pub notes: Vec<String>,
@@ -127,14 +135,20 @@ impl Catalogue {
         })
     }
 
+    /// The header's plural rule (`Plural-Forms`), read as the C library
+    /// reads it; `None` where the header has none.
+    #[must_use]
+    pub fn plural_rule(&self) -> Option<Result<plural::Rule, plural::Error>> {
+        self.header("Plural-Forms").map(plural::Rule::read)
+    }
+
     /// The number of plural forms the language has, as the header's
-    /// `Plural-Forms` says it (`nplurals=N`).
+    /// `Plural-Forms` says it (`nplurals=N`, [`plural::forms`]), whether or
+    /// not its expression reads: what a translation of the language gives,
+    /// and what a mended rule keeps.
     #[must_use]
     pub fn plural_forms(&self) -> Option<usize> {
-        let forms = self.header("Plural-Forms")?;
-        forms
-            .split(';')
-            .find_map(|part| part.trim().strip_prefix("nplurals=")?.trim().parse().ok())
+        plural::forms(self.header("Plural-Forms")?).ok()
     }
 
     /// The messages of `template` -- the catalogue every translation is made
@@ -187,7 +201,7 @@ impl Catalogue {
 
 #[cfg(test)]
 mod tests {
-    use super::{Catalogue, Entry};
+    use super::{Catalogue, Entry, plural};
 
     fn message(identifier: &str, translations: &[&str]) -> Entry {
         Entry {
@@ -240,6 +254,18 @@ mod tests {
             entries: vec![header("Plural-Forms: nplurals=many;\n")],
         };
         assert_eq!(unreadable.plural_forms(), None);
+        assert_eq!(unreadable.plural_rule(), Some(Err(plural::Error::Forms)));
+        // A rule whose expression does not read keeps its number of forms;
+        // the rule itself is refused.
+        let mangled = Catalogue {
+            entries: vec![header("Plural-Forms: nplurals=3; plural=n%10=1 ? 0 : 1;\n")],
+        };
+        assert_eq!(mangled.plural_forms(), Some(3));
+        assert_eq!(
+            mangled.plural_rule(),
+            Some(Err(plural::Error::Syntax { at: 4 }))
+        );
+        assert_eq!(Catalogue::default().plural_rule(), None);
         let headerless = Catalogue {
             entries: vec![message("", &[])],
         };

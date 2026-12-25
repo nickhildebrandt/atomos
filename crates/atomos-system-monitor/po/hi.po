@@ -144,7 +144,7 @@ msgstr "मेमोरी मानचित्र (_M)"
 msgid "_Open Files"
 msgstr "खुली फाइलें (_O)"
 
-msgid "_Pause…"
+msgid "P_ause…"
 msgstr ""
 
 msgid "_Resume"

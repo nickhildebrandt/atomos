@@ -35,11 +35,13 @@ msgstr "Salasana"
 msgid "Sorry, that didn’t work. Please try again."
 msgstr "Kirjautuminen epäonnistui. Yritä uudelleen."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Authentication is not available: the authentication service cannot be reached."
-msgstr ""
+msgstr "Tunnistautuminen ei ole käytettävissä: tunnistautumispalveluun ei saada yhteyttä."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This answer cannot be given: it is too long or holds a line break."
-msgstr ""
+msgstr "Tätä vastausta ei voi antaa: se on liian pitkä tai sisältää rivinvaihdon."
 
 msgid "Identity"
 msgstr "Identiteetti"
