@@ -270,6 +270,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-pdf-font | yes | yes | yes | yes |
 | atomos-pdf-syntax | yes | yes | yes | yes |
 | atomos-unbound-control | yes | yes | yes | yes |
+| atomos-lease-names | yes | yes | yes | yes |
+| atomos-lease-names-definition | yes | no -- one file's definition, its writer and its pure reader, held by its unit and property tests where it is, and what the build writes of it by atomos-modules' integration tests | yes | yes |
 | atomos-resample | no -- its filter and transfer are private behind `resized`, and held through it by the crate's tests: the light averaged, a transparent pixel's colour kept out, the bands' pixels the same in any number | yes | yes | yes |
 | atomos-paint | no -- every module is held through the public interface the PDF engine, the drawing kit and the image editor draw by: tiles against the whole page, blend modes against the W3C formulas, groups, glyphs, images, paints and stops | yes | yes | yes |
 | atomos-scene | yes | yes | yes | yes |
