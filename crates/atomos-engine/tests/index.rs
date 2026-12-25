@@ -292,6 +292,7 @@ fn record() -> atomos_engine::manifest::Manifest {
             hardware_warnings: atomos_config::requirements::Acknowledged {
                 reasons: std::collections::BTreeMap::new(),
             },
+            hardware_configuration: atomos_hardware::fitness::Configuration::default(),
         }
     }
 }

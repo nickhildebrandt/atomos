@@ -9,6 +9,7 @@
   - [Use cases](overview/use-cases.md)
   - [How atomos works](overview/how-atomos-works.md)
   - [Requirements](overview/requirements.md)
+  - [Hardware for atomos](overview/hardware.md)
   - [Feature status](overview/feature-status.md)
 - [Get started](get-started/index.md)
   - [Install atomos](get-started/install.md)

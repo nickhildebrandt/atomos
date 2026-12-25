@@ -572,6 +572,21 @@ entries! {
     /// A machine with fewer network ports than its image recommends.
     BELOW_RECOMMENDED_PORTS = "below-recommended-ports", Hardware, Held(Low), Hardware, None,
         "The machine has fewer network ports than its image recommends";
+    /// The kernel of a machine of its own says its processor is affected by
+    /// a flaw and no mitigation in effect (D-20261224-0220; the rule
+    /// `atomos_hardware::fitness::PROCESSOR_VULNERABLE`): a program on the
+    /// machine may read what another keeps -- a limit of the processor or
+    /// its firmware, never raised in a virtual machine, whose processor is
+    /// its host's.
+    PROCESSOR_VULNERABLE = "processor-vulnerable", Hardware, Held(High), Hardware, None,
+        "The processor has a flaw the kernel leaves unmitigated";
+    /// A fact of the machine's hardware an image or a rule needed was
+    /// there and could not be read, or said what its writer never writes
+    /// (decision 0308's `unread`: detected and warned of, never repaired;
+    /// D-20261224-0220): judged neither way, and said with its file and
+    /// error.
+    HARDWARE_UNREAD = "hardware-unread", Hardware, Operational, Hardware, None,
+        "A fact of the machine's hardware could not be read";
     /// `atomos install` onto disks whose machine is not the one installing
     /// them -- from the build PC onto a disk it carries to the machine, a
     /// file, or `--for-another-machine` -- or whose settings name sockets
@@ -659,6 +674,25 @@ fn acknowledgement<'a>(
 }
 
 /// An acknowledgement's identifier and subject, as a person reads them.
+/// `acknowledged`, which answers no finding raised: the one way
+/// `acknowledged-but-not-raised` is said, by every command that knows.
+#[must_use]
+pub fn not_raised(acknowledged: &crate::schema::acknowledge::Acknowledgement) -> Warning {
+    Warning::new(
+        &ACKNOWLEDGED_BUT_NOT_RAISED,
+        format!(
+            "{} is acknowledged (acknowledge, line {}), and nothing raises it: take the \
+             acknowledgement out",
+            named(acknowledged),
+            acknowledged.warning.defined.line()
+        ),
+    )
+    .at(
+        "acknowledge.warning",
+        crate::schema::at(&acknowledged.warning),
+    )
+}
+
 fn named(acknowledged: &crate::schema::acknowledge::Acknowledgement) -> String {
     match &acknowledged.subject {
         Some(subject) => format!("{:?} of {:?}", acknowledged.warning.value, subject.value),
@@ -692,21 +726,7 @@ pub fn said(
                 !raised.iter().any(|warning| answers(acknowledged, warning))
                     && knowable(&acknowledged.warning.value, read)
             })
-            .map(|acknowledged| {
-                Warning::new(
-                    &ACKNOWLEDGED_BUT_NOT_RAISED,
-                    format!(
-                        "{} is acknowledged (acknowledge, line {}), and nothing raises it: take \
-                         the acknowledgement out",
-                        named(acknowledged),
-                        acknowledged.warning.defined.line()
-                    ),
-                )
-                .at(
-                    "acknowledge.warning",
-                    crate::schema::at(&acknowledged.warning),
-                )
-            })
+            .map(not_raised)
             .collect(),
         None => Vec::new(),
     };

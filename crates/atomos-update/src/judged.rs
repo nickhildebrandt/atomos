@@ -359,14 +359,11 @@ mod tests {
     const RUNNING_ROOT: [u8; 32] = [0x11; 32];
 
     /// The machine judged on: two gibibytes and two processors.
-    static MACHINE: Inventory = Inventory {
+    static MACHINE: std::sync::LazyLock<Inventory> = std::sync::LazyLock::new(|| Inventory {
         memory: 2 << 30,
         cores: 2,
-        capabilities: std::collections::BTreeSet::new(),
-        secure_boot: atomos_hardware::sysfs::SecureBoot::Absent,
-        disks: Vec::new(),
-        ports: Vec::new(),
-    };
+        ..Inventory::default()
+    });
 
     /// The day of the minimum version the TPM holds: the version that runs,
     /// `20261201T0800Z`, was marked good.

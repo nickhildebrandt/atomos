@@ -176,6 +176,10 @@ mod atomos_test;
 // The Management Plane's machine below its floor and on it (Q-513).
 #[path = "qemu/plane_floor.rs"]
 mod plane_floor;
+// The hardware's rules on a real guest: a virtual machine judged one, with
+// no finding only its host can have (D-20261224-0220).
+#[path = "qemu/judged.rs"]
+mod judged;
 
 use std::path::Path;
 

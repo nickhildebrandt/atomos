@@ -143,11 +143,15 @@ fn the_free_slot_is_found_by_udev_s_links_and_the_slots_are_linked_by_where_they
 #[test]
 fn a_machine_that_says_no_version_or_carries_no_settings_is_said() {
     let machine = Machine::new(None);
-    machine.write("etc/os-release", "NAME=atomos\n");
+    machine.write("etc/os-release", "NAME=atomos\nIMAGE_ID=\"\"\n");
     let updater = machine.updater();
     assert!(matches!(updater.version(), Err(Error::Unversioned)));
+    assert!(matches!(updater.named(), Err(Error::Unnamed)));
+    machine.write("etc/os-release", "NAME=atomos\nIMAGE_ID=\"gw01\"\n");
+    assert_eq!(updater.named().expect("named"), "gw01");
     std::fs::remove_file(machine.path("etc/os-release")).expect("removed");
     assert!(matches!(updater.version(), Err(Error::Read { .. })));
+    assert!(matches!(updater.named(), Err(Error::Read { .. })));
     machine.write(atomos_update::settings::FILE, "colour blue\n");
     assert!(matches!(updater.settings(), Err(Error::Settings(_))));
     machine.write(atomos_update::administrators::FILE, "# nobody\n");
