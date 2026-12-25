@@ -10,11 +10,13 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n==1) ? 1 : (n>=2 && n<=4) ? 2 : 0;\n"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Microphone"
-msgstr ""
+msgstr "Mikrofón"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Input Level"
-msgstr ""
+msgstr "Úroveň vstupu"
 
 #. The heading of a recording's settings. Its translations are those of
 #. upstream's heading of the shortcuts window's section of the same name.
@@ -37,23 +39,28 @@ msgstr "Vorbis"
 msgid "MP3"
 msgstr "MP3"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Quality"
-msgstr ""
+msgstr "Kvalita"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Speech"
-msgstr ""
+msgstr "Reč"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Standard"
-msgstr ""
+msgstr "Štandardný"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "High"
-msgstr ""
+msgstr "Vysoký"
 
 msgid "Audio Channel"
 msgstr "Zvukový kanál"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Automatic"
-msgstr ""
+msgstr "Zistiť automaticky"
 
 msgid "Mono"
 msgstr "Mono"
@@ -61,17 +68,21 @@ msgstr "Mono"
 msgid "Stereo"
 msgstr "Stereo"
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Location"
-msgstr ""
+msgstr "Umiestnenie"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Recordings Folder"
-msgstr ""
+msgstr "Priečinok s nahrávkami"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Reset to Default"
-msgstr ""
+msgstr "Obnoviť predvolené"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Choose Folder"
-msgstr ""
+msgstr "Vybrať priečinok"
 
 msgid "Resume Recording"
 msgstr "Pokračuje v nahrávaní"
@@ -106,8 +117,9 @@ msgstr "Prejde o 10s dopredu"
 msgid "Export"
 msgstr "Exportuje"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "More Options"
-msgstr ""
+msgstr "Viac volieb"
 
 msgid "Save"
 msgstr "Uloží"
@@ -118,14 +130,17 @@ msgstr "Nahrávanie zvuku"
 msgid "Record"
 msgstr "Nahrať"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Main Menu"
-msgstr ""
+msgstr "Hlavná ponuka"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Search"
-msgstr ""
+msgstr "Hľadať"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search recordings"
-msgstr ""
+msgstr "Vyhľadajte nahrávky"
 
 msgid "Add Recordings"
 msgstr "Pridajte nahrávky"
@@ -133,11 +148,13 @@ msgstr "Pridajte nahrávky"
 msgid "Use the <b>Record</b> button to make sound recordings"
 msgstr "Zvukové nahrávky vytvoríte stlačením tlačidla <b>Nahrať</b>"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "No Results Found"
-msgstr ""
+msgstr "Nenašli sa žiadne výsledky"
 
+# Taken from GNOME's gnome-characters catalogue (main, 173b822a1e42).
 msgid "Try a different search"
-msgstr ""
+msgstr "Skúste vyhľadať niečo iné"
 
 msgid "Yesterday"
 msgstr "Včera"
@@ -183,133 +200,166 @@ msgstr[2] "Pred %d rokmi"
 msgid "Recording %d"
 msgstr "Nahrávka č. %d"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The name cannot be empty"
-msgstr ""
+msgstr "Názov nemôže byť prázdny"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the character a file name cannot hold, such as /.
 msgid "The name cannot contain “%s”"
-msgstr ""
+msgstr "Názov nemôže obsahovať „%s“"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The name cannot be “.” or “..”"
-msgstr ""
+msgstr "Názov nemôže byť „.“ ani „..“"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The name is too long"
-msgstr ""
+msgstr "Názov je príliš dlhý"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Klávesové skratky"
 
 msgid "translator-credits"
 msgstr ""
 "Peter Vágner\n"
 "Dušan Kazik"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Preferences"
-msgstr ""
+msgstr "_Predvoľby"
 
 msgid "_Keyboard Shortcuts"
 msgstr "_Klávesové skratky"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "_Help"
-msgstr ""
+msgstr "_Pomocník"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Súčasť prostredia atomos Desktop."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Tento program je poskytovaný bez akejkoľvek záruky. Môžete ho šíriť a upravovať podľa podmienok, ktoré stanovuje <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Licencia: <a href=\"%1$s\">%2$s</a>. Prostredie atomos Desktop tento program v roku %3$s zmenilo; licencia zmenenej verzie: <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Jej licencie a autori sú uvedení v <a href=\"%s\">jej súbore s autorskými právami</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Autori projektu %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "Všeobecná verejná licencia GNU, verzia 2 alebo novšia"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "Všeobecná verejná licencia GNU, verzia 3 alebo novšia"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "Všeobecná verejná licencia GNU pre knižnice, verzia 2 alebo novšia"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "Menej všeobecná verejná licencia GNU, verzia 2.1 alebo novšia"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "Menej všeobecná verejná licencia GNU, verzia 3 alebo novšia"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Licencia Apache, verzia 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Príručka nie je nainštalovaná"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Príručku sa nepodarilo otvoriť"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Operácie"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "Zrušiť"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Dokončené"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Zrušené"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "%d operácií sa skončilo"
+msgstr[1] "%d operácia sa skončila"
+msgstr[2] "%d operácie sa skončili"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Prebiehajú operácie"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Operácie stále prebiehajú"
+msgstr[1] "Operácia stále prebieha"
+msgstr[2] "Operácie stále prebiehajú"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Môžu pokračovať aj po zatvorení okna a o ich skončení vás informuje upozornenie."
+msgstr[1] "Môže pokračovať aj po zatvorení okna a o jej skončení vás informuje upozornenie."
+msgstr[2] "Môžu pokračovať aj po zatvorení okna a o ich skončení vás informuje upozornenie."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Nechať bežať"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "_Zrušiť operácie"
+msgstr[1] "_Zrušiť operáciu"
+msgstr[2] "_Zrušiť operácie"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_Späť"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Voľby zobrazenia"
 
 msgid "Record sound via the microphone and play it back"
 msgstr "Nahráva zvuk z mikrofónu a prehráva cez reproduktor"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_About Sound Recorder"
-msgstr ""
+msgstr "_O aplikácii Nahrávanie zvuku"
 
 #. Translators: %s is the name of the recording that was deleted.
 msgid "\"%s\" deleted"
@@ -318,15 +368,18 @@ msgstr "Nahrávka „%s“ bola odstránená"
 msgid "Undo"
 msgstr "Vrátiť späť"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a microphone, such as "Built-in Audio".
 msgid "\"%s\" is not connected: recording from the default microphone"
-msgstr ""
+msgstr "„%s“ nie je pripojený: nahráva sa z predvoleného mikrofónu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No microphone is connected"
-msgstr ""
+msgstr "Nie je pripojený žiadny mikrofón"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No sound service is running, so no microphone can be found"
-msgstr ""
+msgstr "Nie je spustená žiadna zvuková služba, preto nie je možné nájsť mikrofón"
 
 msgid "Export Recording"
 msgstr "Export nahrávky"
@@ -334,35 +387,45 @@ msgstr "Export nahrávky"
 msgid "_Export"
 msgstr "_Exportovať"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The recording failed"
-msgstr ""
+msgstr "Nahrávanie zlyhalo"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The recording could not be exported"
-msgstr ""
+msgstr "Nahrávku sa nepodarilo exportovať"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The recording could not be deleted"
-msgstr ""
+msgstr "Nahrávku sa nepodarilo odstrániť"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A recording with that name already exists"
-msgstr ""
+msgstr "Nahrávka s týmto názvom už existuje"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The recording could not be renamed"
-msgstr ""
+msgstr "Nahrávku sa nepodarilo premenovať"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A recording is in progress"
-msgstr ""
+msgstr "Prebieha nahrávanie"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A recording is playing"
-msgstr ""
+msgstr "Prehráva sa nahrávka"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Playback position"
-msgstr ""
+msgstr "Pozícia prehrávania"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The recording could not be played"
-msgstr ""
+msgstr "Nahrávku sa nepodarilo prehrať"
 
+# Taken from GNOME's glib catalogue (main, 3bf410cbd857).
 msgid "Print version information and exit"
-msgstr ""
+msgstr "Vypíše informácie o verzii a skončí"
 
 msgctxt "shortcut window"
 msgid "General"
@@ -388,21 +451,24 @@ msgctxt "shortcut window"
 msgid "Open menu"
 msgstr "Otvorenie ponuky"
 
+# Taken from GNOME's simple-scan catalogue (main, 8c6534208ed9).
 msgctxt "shortcut window"
 msgid "Show Preferences"
-msgstr ""
+msgstr "Zobraziť predvoľby"
 
 msgctxt "shortcut window"
 msgid "Keyboard shortcuts"
 msgstr "Klávesové skratky"
 
+# Taken from GNOME's gnome-clocks catalogue (main, cb6f572cbfe7).
 msgctxt "shortcut window"
 msgid "Show Help"
-msgstr ""
+msgstr "Zobraziť pomocníka"
 
+# Taken from GNOME's papers catalogue (main, dbb0a526751e).
 msgctxt "shortcut window"
 msgid "Close Window"
-msgstr ""
+msgstr "Zatvorenie okna"
 
 msgctxt "shortcut window"
 msgid "Quit"
@@ -428,29 +494,35 @@ msgctxt "shortcut window"
 msgid "Export"
 msgstr "Exportovanie"
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgctxt "shortcut window"
 msgid "Search"
-msgstr ""
+msgstr "Hľadať"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "System Default"
-msgstr ""
+msgstr "Predvolený systémom"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a microphone, such as "Built-in Audio".
 msgid "%s (not connected)"
-msgstr ""
+msgstr "%s (nepripojený)"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Select"
-msgstr ""
+msgstr "_Vybrať"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Only a folder on this computer can hold recordings"
-msgstr ""
+msgstr "Nahrávky je možné ukladať iba do priečinka na tomto počítači"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Audio;Application;Record;"
 msgstr "Audio;Zvuk;Application;Aplikácia;Record;Nahrávanie;"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sound Recorder provides a simple and modern interface that provides a straight-forward way to record and play voice memos."
-msgstr ""
+msgstr "Nahrávanie zvuku poskytuje jednoduché a moderné rozhranie, ktoré umožňuje priamočiaro nahrávať a prehrávať hlasové poznámky."
 
 msgid "Sound Recorder automatically handles the saving process so that you do not need to worry about accidentally discarding the previous recording."
 msgstr "Program Nahrávanie zvuku automaticky riadi proces ukladania, takže sa nemusíte báť, ak omylom odstránite predošlú nahrávku."
@@ -458,8 +530,9 @@ msgstr "Program Nahrávanie zvuku automaticky riadi proces ukladania, takže sa 
 msgid "Supported audio formats:"
 msgstr "Podporované formáty zvuku:"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Ogg Vorbis, Opus, FLAC and MP3"
-msgstr ""
+msgstr "Ogg Vorbis, Opus, FLAC a MP3"
 
 msgid "Maps media types to audio encoder preset names."
 msgstr "Mapuje multimediálne typy s názvami predvolieb kodéra."
@@ -467,41 +540,53 @@ msgstr "Mapuje multimediálne typy s názvami predvolieb kodéra."
 msgid "Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used."
 msgstr "Mapuje multimediálne typy s názvami predvolieb kodéra. Ak pre multimediálny typ neexistuje mapovanie, použijú sa predvolené nastavenia kodéra."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Recording quality"
-msgstr ""
+msgstr "Kvalita nahrávania"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The step of the encoder's settings a recording is made with: speech, standard or high. FLAC, which is lossless, has none."
-msgstr ""
+msgstr "Stupeň nastavení kodéra, s ktorým sa nahráva: rozprávanie, štandardný alebo vysoký. Bezstratový formát FLAC žiadne stupne nemá."
 
 msgid "Available channels"
 msgstr "Dostupné kanály"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The channels a recording keeps: automatic, stereo for a microphone of exactly two channels and mono for every other; or mono or stereo."
-msgstr ""
+msgstr "Kanály, ktoré nahrávka uchováva: automaticky (stereo pre mikrofón s práve dvoma kanálmi a mono pre všetky ostatné), alebo mono či stereo."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The sound server's name of the source a recording captures from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
-msgstr ""
+msgstr "Názov zdroja na zvukovom serveri, z ktorého sa nahráva, a jeho popis, ktorý predvoľby zobrazujú, kým nie je pripojený; prázdny názov znamená predvolený mikrofón systému."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Recordings folder"
-msgstr ""
+msgstr "Priečinok s nahrávkami"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The URI of the folder recordings are kept in; empty for the folder Recordings in the music directory."
-msgstr ""
+msgstr "URI priečinka, v ktorom sa uchovávajú nahrávky; prázdna hodnota znamená priečinok Recordings v adresári s hudbou."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Šírka okna"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Šírka hlavného okna pri jeho poslednom zatvorení, keď nebolo maximalizované; -1, ak ešte nebolo zatvorené."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Výška okna"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Výška hlavného okna pri jeho poslednom zatvorení, keď nebolo maximalizované; -1, ak ešte nebolo zatvorené."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "Maximalizované okno"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "Či bolo hlavné okno pri poslednom zatvorení maximalizované."

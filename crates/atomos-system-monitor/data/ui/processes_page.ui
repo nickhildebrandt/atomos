@@ -29,7 +29,7 @@
     </section>
     <section>
       <item>
-        <attribute name="label" translatable="yes">_Pause…</attribute>
+        <attribute name="label" translatable="yes">P_ause…</attribute>
         <attribute name="action">win.send-signal</attribute>
         <attribute name="target">pause</attribute>
       </item>

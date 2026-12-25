@@ -8,7 +8,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=2; plural=n != 1;\n"
+"Plural-Forms: nplurals=2; plural=(n%10!=1 || n%100==11);\n"
 
 #. Preferences Dialog: Section label for scanning settings
 msgid "Scanning"
@@ -18,13 +18,15 @@ msgstr "Skönnun"
 msgid "Scan _Sides"
 msgstr "_Skannaðar hliðar"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Preferences Dialog: the front side of a page alone
 msgid "Front"
-msgstr ""
+msgstr "Framhlið"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Preferences Dialog: both sides of a page, where the feeder turns it
 msgid "Both"
-msgstr ""
+msgstr "Báðar hliðar"
 
 #. Label beside page size combo box
 msgid "_Page Size"
@@ -113,8 +115,9 @@ msgstr "_Texti"
 msgid "_Image"
 msgstr "M_ynd"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_New Document"
-msgstr ""
+msgstr "_Nýtt skjal"
 
 msgctxt "menu"
 msgid "_Reorder Pages…"
@@ -143,14 +146,16 @@ msgstr "Aðalvalmynd"
 msgid "Export"
 msgstr "Flytja út"
 
+# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Scanner"
-msgstr ""
+msgstr "Skanni"
 
 msgid "Refresh Device List"
 msgstr "Endurlesa lista yfir tæki"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Pages"
-msgstr ""
+msgstr "Síður"
 
 msgid "Rotate Left (counter-clockwise)"
 msgstr "Snúa til vinstri (rangsælis)"
@@ -186,102 +191,134 @@ msgstr "Tókst ekki að vista skrá"
 msgid "Unable to encode page %i"
 msgstr "Tókst ekki að kóða síðu %i"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service is not running. Restart the computer; if scanning still fails, ask your administrator to check the scan service."
-msgstr ""
+msgstr "Skönnunarþjónustan er ekki í gangi. Endurræstu tölvuna; ef skönnun mistekst enn, biddu kerfisstjórann þinn um að athuga skönnunarþjónustuna."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service answered in a way Document Scanner does not understand. Close Document Scanner and try again; if it fails again, ask your administrator to update the computer."
-msgstr ""
+msgstr "Skönnunarþjónustan svaraði á hátt sem Skjalaskanni skilur ekki. Lokaðu Skjalaskanna og reyndu aftur; ef það mistekst aftur, biddu kerfisstjórann þinn um að uppfæra tölvuna."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner was not found again. Check that it is switched on and connected to this network, then refresh the list of scanners."
-msgstr ""
+msgstr "Skanninn fannst ekki aftur. Gakktu úr skugga um að kveikt sé á honum og að hann sé tengdur við þetta netkerfi, endurlestu síðan listann yfir skanna."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Another person on this computer is scanning with this scanner. Try again when their scan has finished."
-msgstr ""
+msgstr "Annar notandi á þessari tölvu er að skanna með þessum skanna. Reyndu aftur þegar skönnun viðkomandi er lokið."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner has not been confirmed yet. Compare the fingerprint shown with the one on the scanner's panel or its own web page, and confirm it only if they are the same."
-msgstr ""
+msgstr "Þessi skanni hefur ekki enn verið staðfestur. Berðu fingrafarið sem birtist saman við það sem er á stjórnborði skannans eða á vefsíðu hans sjálfs, og staðfestu hann einungis ef þau eru eins."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner shows a different key than the one confirmed before. If it was reset or replaced, compare and confirm its new fingerprint; otherwise do not scan with it, as another device may be answering in its place."
-msgstr ""
+msgstr "Þessi skanni sýnir annan lykil en þann sem var staðfestur áður. Ef hann var endurstilltur eða skipt var um hann, berðu þá saman og staðfestu nýja fingrafarið hans; annars skaltu ekki skanna með honum, því annað tæki gæti verið að svara í hans stað."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner offers no encrypted connection. Turn on HTTPS in the scanner's own settings, or ask your administrator to allow it as an exception."
-msgstr ""
+msgstr "Þessi skanni býður ekki upp á dulritaða tengingu. Kveiktu á HTTPS í stillingum skannans sjálfs, eða biddu kerfisstjórann þinn um að leyfa hann með undanþágu."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner could not be reached. Check that it is switched on and connected to the network, then try again. A scanner that offers only an older encryption needs an exception from your administrator."
-msgstr ""
+msgstr "Ekki náðist samband við skannann. Gakktu úr skugga um að kveikt sé á honum og að hann sé tengdur við netið, reyndu síðan aftur. Skanni sem býður aðeins upp á eldri dulritun þarf undanþágu frá kerfisstjóranum þínum."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner answered in a way no scanner should. Switch it off and on again, then try again."
-msgstr ""
+msgstr "Skanninn svaraði á hátt sem enginn skanni ætti að gera. Slökktu og kveiktu aftur á honum, reyndu síðan aftur."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan from there. Choose Single Page to scan from the glass, or All Pages From Feeder to scan from the document feeder."
-msgstr ""
+msgstr "Þessi skanni getur ekki skannað þaðan. Veldu „Ein síða“ til að skanna af glerinu, eða „Allar síður úr síðumatara“ til að skanna úr síðumataranum."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan both sides of a page. Choose the front side only in Preferences."
-msgstr ""
+msgstr "Þessi skanni getur ekki skannað báðar hliðar síðu. Veldu að skanna einungis framhliðina í kjörstillingum."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner does not offer the colour or resolution asked for. Choose another resolution in Preferences, or scan as Text or as Image."
-msgstr ""
+msgstr "Þessi skanni býður ekki upp á litinn eða upplausnina sem beðið var um. Veldu aðra upplausn í kjörstillingum, eða skannaðu sem texta eða sem mynd."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan the chosen paper size. Choose Automatic or a smaller size in Preferences."
-msgstr ""
+msgstr "Þessi skanni getur ekki skannað valda pappírsstærð. Veldu „Sjálfvirkt“ eða minni stærð í kjörstillingum."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner offers its pages only in a format that cannot be used. Use another scanner."
-msgstr ""
+msgstr "Þessi skanni býður síður sínar aðeins á sniði sem ekki er hægt að nota. Notaðu annan skanna."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner is busy with other work. Wait until it has finished, then scan again."
-msgstr ""
+msgstr "Skanninn er upptekinn við annað verk. Bíddu þar til því er lokið, skannaðu síðan aftur."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Put the pages in the document feeder, then scan again; or choose Single Page to scan from the glass."
-msgstr ""
+msgstr "Settu síðurnar í síðumatarann, skannaðu síðan aftur; eða veldu „Ein síða“ til að skanna af glerinu."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Paper is jammed in the document feeder. Open the feeder, remove the paper, and scan again."
-msgstr ""
+msgstr "Pappír situr fastur í síðumataranum. Opnaðu síðumatarann, fjarlægðu pappírinn og skannaðu aftur."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document feeder's cover is open. Close it, then scan again."
-msgstr ""
+msgstr "Lokið á síðumataranum er opið. Lokaðu því, skannaðu síðan aftur."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document feeder did not take the pages one at a time. Straighten the stack, put it back in the feeder, and scan again."
-msgstr ""
+msgstr "Síðumatarinn tók ekki síðurnar eina í einu. Jafnaðu bunkann, settu hann aftur í síðumatarann og skannaðu aftur."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner is calibrating itself. Wait a moment, then scan again."
-msgstr ""
+msgstr "Skanninn er að kvarða sig. Bíddu augnablik, skannaðu síðan aftur."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner has stopped. Check its panel for a message, then scan again."
-msgstr ""
+msgstr "Skanninn hefur stöðvast. Athugaðu hvort skilaboð séu á stjórnborði hans, skannaðu síðan aftur."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner reports a fault. Check its panel for a message, or switch it off and on again, then scan again."
-msgstr ""
+msgstr "Skanninn tilkynnir bilun. Athugaðu hvort skilaboð séu á stjórnborði hans, eða slökktu og kveiktu aftur á honum, skannaðu síðan aftur."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan stopped because this computer did not keep up. Close other programs and scan again."
-msgstr ""
+msgstr "Skönnunin stöðvaðist vegna þess að tölvan hélt ekki í við. Lokaðu öðrum forritum og skannaðu aftur."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The confirmed scanners cannot be read on this computer, so no scanner is used. Ask your administrator to check the scan service."
-msgstr ""
+msgstr "Ekki er hægt að lesa staðfestu skannana á þessari tölvu, svo enginn skanni er notaður. Biddu kerfisstjórann þinn um að athuga skönnunarþjónustuna."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page could not be received completely. Scan it again, at a lower resolution if it is very large."
-msgstr ""
+msgstr "Ekki tókst að taka á móti allri síðunni. Skannaðu hana aftur, með minni upplausn ef hún er mjög stór."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a media type the scanner names, such as image/tiff.
 msgid "The scanner sent the page as %s, which Document Scanner cannot show yet. Use another scanner."
-msgstr ""
+msgstr "Skanninn sendi síðuna sem %s, sem Skjalaskanni getur ekki birt enn. Notaðu annan skanna."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner sent a damaged page. Scan it again; if it is damaged again, switch the scanner off and on."
-msgstr ""
+msgstr "Skanninn sendi skemmda síðu. Skannaðu hana aftur; ef hún er aftur skemmd, slökktu og kveiktu aftur á skannanum."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page is too large to keep. Scan it again at a lower resolution, chosen in Preferences."
-msgstr ""
+msgstr "Síðan er of stór til að hægt sé að geyma hana. Skannaðu hana aftur með minni upplausn, sem þú velur í kjörstillingum."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The file could not be written. Choose another folder, or free some space, and save again."
-msgstr ""
+msgstr "Ekki tókst að skrifa skrána. Veldu aðra möppu, eða losaðu um pláss, og vistaðu aftur."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page could not be encoded in the format chosen. Choose another format, such as PNG, and save again."
-msgstr ""
+msgstr "Ekki tókst að kóða síðuna á völdu sniði. Veldu annað snið, eins og PNG, og vistaðu aftur."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scan a page before saving the document."
-msgstr ""
+msgstr "Skannaðu síðu áður en þú vistar skjalið."
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Flýtilyklar"
 
 msgid "translator-credits"
 msgstr "Sveinn í Felli, sv1@fellsnet.is"
@@ -289,105 +326,132 @@ msgstr "Sveinn í Felli, sv1@fellsnet.is"
 msgid "_Preferences"
 msgstr "_Kjörstillingar"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Keyboard Shortcuts"
-msgstr "Flýtileiðir á ly_klaborði"
+msgstr "_Flýtileiðir á lyklaborði"
 
 msgid "_Help"
 msgstr "_Hjálp"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Hluti af atomos-skjáborðinu."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Þessu forriti fylgir nákvæmlega engin ábyrgð. Þér er frjálst að dreifa því og breyta samkvæmt skilmálum notkunarleyfisins: <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Notkunarleyfi: <a href=\"%1$s\">%2$s</a>. Því var breytt fyrir atomos-skjáborðið árið %3$s og notkunarleyfi breyttu útgáfunnar er: <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Notkunarleyfi þess og höfundar eru talin upp í <a href=\"%s\">höfundarréttarskrá þess</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Höfundar %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU General Public notkunarskilmálar, útgáfa 2 eða síðar"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU General Public notkunarskilmálar, útgáfa 3 eða síðar"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public notkunarskilmálar, útgáfa 2 eða síðar"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Lesser General Public notkunarskilmálar, útgáfa 2.1 eða síðar"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public notkunarskilmálar, útgáfa 3 eða síðar"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache-notkunarleyfi, útgáfa 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Handbókin er ekki uppsett"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Ekki tókst að opna handbókina"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Aðgerðir"
 
 msgid "Cancel"
 msgstr "Hætta við"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Lokið"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Hætt við"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d aðgerð er lokið"
+msgstr[1] "%d aðgerðum er lokið"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Aðgerðir eru í gangi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Aðgerð enn í gangi"
+msgstr[1] "Aðgerðir enn í gangi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Hún getur haldið áfram eftir að glugganum er lokað, og tilkynning lætur vita þegar henni er lokið."
+msgstr[1] "Þær geta haldið áfram eftir að glugganum er lokað, og tilkynning lætur vita þegar þeim er lokið."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Láta halda áfram"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "_Hætta við aðgerð"
+msgstr[1] "_Hætta við aðgerðir"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "_Back"
-msgstr ""
+msgstr "_Til baka"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Search"
-msgstr ""
+msgstr "Leita"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Location"
-msgstr ""
+msgstr "Staðsetning"
 
+# Taken from GNOME's gnome-text-editor catalogue (main, 385b97f31f8c).
 msgid "View Options"
-msgstr ""
+msgstr "Valkostir skoðunar"
 
 msgid "Make a digital copy of your photos and documents"
 msgstr "Gerðu stafræn afrit af skjölum og myndum"
@@ -465,8 +529,9 @@ msgstr "_Hætta við"
 msgid "_Close"
 msgstr "_Loka"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanned document has not been saved"
-msgstr ""
+msgstr "Skannaða skjalið hefur ekki verið vistað"
 
 #. Preferences dialog: Label for default resolution in resolution list
 msgid "%d dpi (default)"
@@ -509,12 +574,15 @@ msgstr "Fletta jafntölusíðum á hvolf"
 msgid "Reverse"
 msgstr "Snúa við"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner sends compressed pages only: fine detail may be lost"
-msgstr ""
+msgstr "Þessi skanni sendir eingöngu þjappaðar síður: smáatriði gætu glatast"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Confirm the Scanner"
-msgstr ""
+msgstr "Staðfesta skannann"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is the scanner's name, %2$s the SHA-256 fingerprint of its certificate, %3$s that of its public key, each in colon-separated hexadecimal.
 msgid ""
 "Compare these fingerprints with the ones “%1$s” shows on its panel or its own web page. Confirm only if one of them is the same.\n"
@@ -523,9 +591,15 @@ msgid ""
 "\n"
 "Public key (SHA-256): %3$s"
 msgstr ""
+"Berðu þessi fingraför saman við þau sem „%1$s“ sýnir á stjórnborði sínu eða á eigin vefsíðu. Staðfestu aðeins ef eitt þeirra er eins.\n"
+"\n"
+"Skilríki (SHA-256): %2$s\n"
+"\n"
+"Dreifilykill (SHA-256): %3$s"
 
+# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "C_onfirm"
-msgstr ""
+msgstr "Stað_festa"
 
 msgctxt "shortcut window"
 msgid "General"
@@ -607,31 +681,37 @@ msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "Vista skannað skjal"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Close Window"
-msgstr ""
+msgstr "Loka glugga"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"
-msgstr ""
+msgstr "skanna;skanni;skönnun;flatskanni;síðumatari;adf;"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A really easy way to scan both text and images. You can crop out the bad parts of an image and rotate it if it is the wrong way round. You can save your scans as a PDF document or as JPEG or PNG images."
-msgstr ""
+msgstr "Mjög auðveld leið til að skanna bæði texta og myndir. Þú getur skorið burt slæma hluta myndar og snúið henni ef hún snýr vitlaust. Þú getur vistað skannanir þínar sem PDF-skjal eða sem JPEG- eða PNG-myndir."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This app scans through the atomos scan service, from network scanners that speak eSCL (AirScan)."
-msgstr ""
+msgstr "Þetta forrit skannar í gegnum atomos-skönnunarþjónustuna, frá netskönnum sem styðja eSCL (AirScan)."
 
 msgid "Device to scan from"
 msgstr "Tæki til að skanna með"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service's id of the scanner last scanned from."
-msgstr ""
+msgstr "Auðkenni skönnunarþjónustunnar fyrir skannann sem síðast var skannað með."
 
 msgid "Type of document being scanned"
 msgstr "Tegund skjals sem verið er að skanna"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Type of document being scanned. This setting decides on the scan resolution and colors."
-msgstr ""
+msgstr "Tegund skjals sem verið er að skanna. Þessi stilling ræður upplausn og litum skönnunarinnar."
 
 msgid "Width of paper in tenths of a mm"
 msgstr "Breidd pappírs í tíundu hlutum úr millímetra"
@@ -666,8 +746,9 @@ msgstr "Hlið síðunnar sem á að skanna."
 msgid "Delay in millisecond between pages"
 msgstr "Töf milli síðna í millísekúndum"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "When scanning multiple pages, the delay in milliseconds between pages."
-msgstr ""
+msgstr "Töf í millísekúndum milli síðna þegar margar síður eru skannaðar."
 
 msgid "Directory to save files to"
 msgstr "Mappan sem vista á skrár í"
@@ -678,8 +759,9 @@ msgstr "Mappan sem vista á skrár í. Ef ekki er stillt, verður sjálfgefin sk
 msgid "File format that is used for saving image files"
 msgstr "Skráarsnið sem notað er við vistun myndskráa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "MIME type of the format which should be used by default, when saving image files."
-msgstr ""
+msgstr "MIME-tegund skráarsniðsins sem nota á sjálfgefið við vistun myndskráa."
 
 msgid "Quality value to use for JPEG compression"
 msgstr "Gæðastilling sem á að nota við JPEG-þjöppun"
@@ -687,20 +769,26 @@ msgstr "Gæðastilling sem á að nota við JPEG-þjöppun"
 msgid "Quality value to use for JPEG compression."
 msgstr "Gæðastilling sem á að nota við JPEG-þjöppun."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Breidd glugga"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Breidd aðalgluggans, ekki hámarkaðs, þegar honum var síðast lokað; -1 ef honum hefur aldrei verið lokað."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Hæð glugga"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Hæð aðalgluggans, ekki hámarkaðs, þegar honum var síðast lokað; -1 ef honum hefur aldrei verið lokað."
 
+# Taken from GNOME's gnome-calendar catalogue (main, 05da7a0c7baf).
 msgid "Window maximized"
-msgstr ""
+msgstr "Gluggi hámarkaður"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "Hvort aðalglugginn var hámarkaður þegar honum var síðast lokað."

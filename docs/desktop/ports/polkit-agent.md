@@ -88,10 +88,9 @@ tests' references, `crates/atomos-polkit-agent/tests/golden/`.
 ## 5. Translations
 
 Upstream's catalogues, merged into the port's template by (context,
-msgid): every language that translates every message is in `po/LINGUAS`;
-the messages new in the port ("Authentication is not available: ...",
-"This answer cannot be given: ...", "Identity") are listed in
-`po/untranslated.tsv` until a translator gives them.
+msgid). Every language of `po/LINGUAS` translates every message, the
+port's new ones ("Authentication is not available: ...", "This answer
+cannot be given: ...", "Identity") among them, as R9.5 says.
 
 ## 6. What waits
 

@@ -22,26 +22,33 @@ msgstr "Δεν βρέθηκαν αποτελέσματα"
 msgid "Try a different search"
 msgstr "Δοκιμάστε διαφορετική αναζήτηση"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Menu"
-msgstr ""
+msgstr "Μενού φακέλου"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Contents"
-msgstr ""
+msgstr "Περιεχόμενα φακέλου"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Could Not Be Read"
-msgstr ""
+msgstr "Δεν ήταν δυνατή η ανάγνωση του φακέλου"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Show _Hidden Files"
-msgstr ""
+msgstr "Προβολή _κρυφών αρχείων"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show _Ignored Files"
-msgstr ""
+msgstr "Προβολή _αγνοημένων αρχείων"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Open in Files"
-msgstr ""
+msgstr "Ά_νοιγμα στα Αρχεία"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Close Folder"
-msgstr ""
+msgstr "Κλεί_σιμο φακέλου"
 
 msgid "Document Type"
 msgstr "Τύπος εγγράφου"
@@ -55,8 +62,9 @@ msgstr "Αναζήτηση εγγράφων"
 msgid "Open New Document"
 msgstr "Άνοιγμα νέου εγγράφου"
 
+# Taken from GNOME's eog catalogue (main, a33e42497703).
 msgid "Open Folder"
-msgstr ""
+msgstr "Άνοιγμα φακέλου"
 
 msgid "No Recent Documents"
 msgstr "Κανένα πρόσφατο έγγραφο"
@@ -97,11 +105,13 @@ msgstr "Επαναφέρθηκε το έγγραφο"
 msgid "Unsaved document has been restored."
 msgstr "Έγινε επαναφορά του μη αποθηκευμένου εγγράφου."
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Save _As…"
-msgstr "Αποθή_κευση ως…"
+msgstr "Αποθήκευση _ως…"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
-msgstr ""
+msgstr "Κλείσιμο"
 
 msgid "Draft Changes Restored"
 msgstr "Επαναφορά αλλαγών προχείρου"
@@ -115,8 +125,9 @@ msgstr "Απόρρι_ψη…"
 msgid "_Save…"
 msgstr "_Αποθήκευση…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Loading"
-msgstr ""
+msgstr "Φόρτωση"
 
 msgid "Go to Line"
 msgstr "Μετάβαση στη γραμμή"
@@ -183,17 +194,21 @@ msgstr "_Εντοπισμός ρυθμίσεων εγγράφων"
 msgid "Apply settings using modelines, editorconfig, or sensible defaults"
 msgstr "Εφαρμογή ρυθμίσεων χρησιμοποιώντας τις γραμμές μοντέλων, το editorconfig ή τις λογικές προεπιλογές"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace on _Save"
-msgstr ""
+msgstr "Αφαίρεση κενών στο τέλος των γραμμών κατά την _αποθήκευση"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Remove spaces and tabs at the ends of lines; an editorconfig file decides for its files"
-msgstr ""
+msgstr "Αφαίρεση κενών διαστημάτων και στηλοθετών στο τέλος των γραμμών· ένα αρχείο editorconfig αποφασίζει για τα αρχεία του"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save _Automatically"
-msgstr ""
+msgstr "Αυτόματη απο_θήκευση"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save documents that have a file two seconds after each change and when the window loses focus"
-msgstr ""
+msgstr "Αποθήκευση των εγγράφων που έχουν αρχείο δύο δευτερόλεπτα μετά από κάθε αλλαγή και όταν το παράθυρο χάνει την εστίαση"
 
 msgid "_Restore Session"
 msgstr "_Επαναφορά συνεδρίας"
@@ -288,11 +303,13 @@ msgstr "Δημιουργήστε ένα νέο έγγραφο (Ctrl+N) ή ανο
 msgid "_New Empty File"
 msgstr "_Νέο κενό αρχείο"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Document Modified"
-msgstr ""
+msgstr "Το έγγραφο τροποποιήθηκε"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Folder"
-msgstr ""
+msgstr "Εμφάνιση φακέλου"
 
 msgid "_Open"
 msgstr "Ά_νοιγμα"
@@ -312,23 +329,28 @@ msgstr "Ιδιότητες εγγράφου"
 msgid "_New Window"
 msgstr "_Νέο παράθυρο"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "New _Tab"
-msgstr ""
+msgstr "Νέα _καρτέλα"
 
 msgid "_Save"
 msgstr "_Αποθήκευση"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Discard Changes…"
-msgstr "_Απόρριψη αλλαγών…"
+msgstr "Απ_όρριψη αλλαγών…"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Find/Replace…"
-msgstr "_Εύρεση/Αντικατάσταση…"
+msgstr "Ε_ύρεση/Αντικατάσταση…"
 
-msgid "_Print…"
-msgstr "_Εκτύπωση…"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "P_rint…"
+msgstr "Εκ_τύπωση…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "F_ullscreen"
-msgstr ""
+msgstr "Π_λήρης οθόνη"
 
 msgid "_Move to New Window"
 msgstr "_Μετακίνηση σε νέο παράθυρο"
@@ -339,8 +361,9 @@ msgstr "Κλείσιμο ά_λλων καρτελών"
 msgid "_Close"
 msgstr "_Κλείσιμο"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Συντομεύσεις πληκτρολογίου"
 
 msgid "translator-credits"
 msgstr ""
@@ -350,102 +373,129 @@ msgstr ""
 "Για περισσότερες πληροφορίες, επισκεφθείτε τη σελίδα\n"
 "http://gnome.gr/"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Preferences"
-msgstr ""
+msgstr "_Προτιμήσεις"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Keyboard Shortcuts"
-msgstr "Συντομεύσεις _πληκτρολογίου"
+msgstr "_Συντομεύσεις πληκτρολογίου"
 
 msgid "_Help"
 msgstr "_Βοήθεια"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Μέρος του atomos Desktop."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Αυτό το πρόγραμμα παρέχεται χωρίς καμία απολύτως εγγύηση. Μπορείτε να το διαμοιραστείτε και να το τροποποιήσετε σύμφωνα με τους όρους της <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Διατίθεται υπό τους όρους της <a href=\"%1$s\">%2$s</a>. Το atomos Desktop το τροποποίησε το %3$s και η τροποποιημένη έκδοση διατίθεται υπό τους όρους της <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Οι άδειες και οι συγγραφείς της αναφέρονται στο <a href=\"%s\">αρχείο πνευματικών δικαιωμάτων</a> της."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Συγγραφείς του %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "Γενική δημόσια άδεια GNU, έκδοση 2 ή νεότερη"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "Γενική δημόσια άδεια GNU, έκδοση 3 ή νεότερη"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "Γενική δημόσια άδεια βιβλιοθήκης GNU, έκδοση 2 ή νεότερη"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "Γενική ελάσσων δημόσια άδεια GNU, έκδοση 2.1 ή νεότερη"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "Γενική ελάσσων δημόσια άδεια GNU, έκδοση 3 ή νεότερη"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Άδεια Apache, Έκδοση 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Το εγχειρίδιο δεν είναι εγκατεστημένο"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Αδυναμία ανοίγματος του εγχειριδίου"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Εργασίες"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "Ακύρωση"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Ολοκληρώθηκε"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Ακυρώθηκε"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Ολοκληρώθηκε %d εργασία"
+msgstr[1] "Ολοκληρώθηκαν %d εργασίες"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Εκτελούνται εργασίες"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Η εργασία εκτελείται ακόμα"
+msgstr[1] "Οι εργασίες εκτελούνται ακόμα"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Μπορεί να συνεχίσει να εκτελείται αφού κλείσει το παράθυρο, και μια ειδοποίηση θα σας ενημερώσει όταν ολοκληρωθεί."
+msgstr[1] "Μπορούν να συνεχίσουν να εκτελούνται αφού κλείσει το παράθυρο, και μια ειδοποίηση θα σας ενημερώσει όταν ολοκληρωθούν."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Συνέχιση εκτέλεσης"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "_Ακύρωση εργασίας"
+msgstr[1] "_Ακύρωση εργασιών"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_Πίσω"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Εμφάνιση επιλογών"
 
 #. translators: the first %s is replaced with the title, the second %s is replaced with the subtitle
 msgid "%s (%s) - Text Editor"
@@ -463,8 +513,9 @@ msgstr "%s (νέο)"
 msgid "%u of %u"
 msgstr "%u από %u"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "A_bout Text Editor"
-msgstr "_Περί Επεξεργαστή Κειμένου"
+msgstr "Περί _Επεξεργαστή Κειμένου"
 
 #. translators: %u is the number of years
 msgid "About %u year ago"
@@ -484,9 +535,10 @@ msgstr "Εκκαθάριση ιστορικού αρχείων;"
 msgid "Could be read only in part and is gone: only the part that was read is saved"
 msgstr ""
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
-msgstr ""
+msgstr "Αδυναμία εκτέλεσης του «%s»"
 
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
@@ -512,14 +564,17 @@ msgstr "Αρχείο: %s"
 msgid "Fullscreen"
 msgstr "Πλήρης οθόνη"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlight Anyway"
-msgstr ""
+msgstr "Επισήμανση παρ’ όλα αυτά"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this document’s very long lines"
-msgstr ""
+msgstr "Η επισήμανση είναι ανενεργή για τις πολύ μεγάλες γραμμές αυτού του εγγράφου"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
-msgstr ""
+msgstr "Η επισήμανση είναι ανενεργή για αυτό το μεγάλο έγγραφο"
 
 msgid "Just now"
 msgstr "Μόλις τώρα"
@@ -531,14 +586,12 @@ msgstr "Γρ %u, Στηλ %u"
 msgid "Mac OS Classic (CR)"
 msgstr "Mac OS Classic (CR)"
 
-msgid "More Actio_ns"
-msgstr ""
-
 msgid "New Document"
 msgstr "Νέο Έγγραφο"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Next Page"
-msgstr ""
+msgstr "Επόμενη σελίδα"
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "Τα ανοιχτά έγγραφα περιέχουν μη αποθηκευμένες αλλαγές. Οι αλλαγές που δεν αποθηκεύονται θα χαθούν οριστικά."
@@ -554,21 +607,25 @@ msgstr "Άλλοι τύποι εγγράφων"
 msgid "Page %N of %Q"
 msgstr "Σελίδα %N από %Q"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %u is the place of the page shown among the pages to be printed, the second %u their number
 msgid "Page %u of %u"
-msgstr ""
+msgstr "Σελίδα %u από %u"
 
 msgid "Plain Text"
 msgstr "Απλό κείμενο"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Previous Page"
-msgstr ""
+msgstr "Προηγούμενη σελίδα"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Print Preview"
-msgstr ""
+msgstr "Προεπισκόπηση εκτύπωσης"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Print settings not kept"
-msgstr ""
+msgstr "Οι ρυθμίσεις εκτύπωσης δεν διατηρήθηκαν"
 
 msgid "Print version information and exit"
 msgstr "Προβολή πληροφοριών έκδοσης και έξοδος"
@@ -598,32 +655,40 @@ msgstr "Καρτέλα"
 msgid "Text Editor"
 msgstr "Επεξεργαστής κειμένου"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document could not be printed"
-msgstr ""
+msgstr "Δεν ήταν δυνατή η εκτύπωση του εγγράφου"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: %s is replaced with why the settings could not be written
 msgid "The document was printed, but its print settings could not be kept: %s"
-msgstr ""
+msgstr "Το έγγραφο εκτυπώθηκε, αλλά δεν ήταν δυνατή η διατήρηση των ρυθμίσεων εκτύπωσης: %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the file's size, the second %s with the largest size opened, both as GLib writes sizes, such as “1.1 GB”
 msgid "The file is %s, larger than the %s the Text Editor opens"
-msgstr ""
+msgstr "Το αρχείο έχει μέγεθος %s, μεγαλύτερο από τα %s που ανοίγει ο Επεξεργαστής κειμένου"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The folder could not be opened"
-msgstr ""
+msgstr "Δεν ήταν δυνατό το άνοιγμα του φακέλου"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The folder could not be opened in Files"
-msgstr ""
+msgstr "Δεν ήταν δυνατό το άνοιγμα του φακέλου στα Αρχεία"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The printing system gave no reason"
-msgstr ""
+msgstr "Το σύστημα εκτύπωσης δεν έδωσε αιτία"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The session could not be saved"
-msgstr ""
+msgstr "Δεν ήταν δυνατή η αποθήκευση της συνεδρίας"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the document title, the second %s with why its changes could not be written
 msgid "The unsaved changes of “%s” could not be kept: %s"
-msgstr ""
+msgstr "Δεν ήταν δυνατή η διατήρηση των μη αποθηκευμένων αλλαγών του «%s»: %s"
 
 msgid "There are unsaved documents"
 msgstr "Υπάρχουν μη αποθηκευμένα έγγραφα"
@@ -631,8 +696,13 @@ msgstr "Υπάρχουν μη αποθηκευμένα έγγραφα"
 msgid "This action cannot be undone"
 msgstr "Αυτή η ενέργεια δεν μπορεί να αναιρεθεί"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
-msgstr ""
+msgstr "Σήμερα"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Trim Trailing Whitespace"
+msgstr "Αφαίρεση κενών στο τέλος των γραμμών"
 
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
@@ -676,28 +746,33 @@ msgstr "_Απόρριψη"
 msgid "_Discard All"
 msgstr "_Απόρριψη όλων"
 
-msgid "_Trim Trailing Whitespace"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_More Actions"
+msgstr "Πε_ρισσότερες ενέργειες"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: why a document's unsaved changes could not be kept, said after the colon of the message that names the document
 msgid "the list of drafts is full; save or discard other unsaved documents"
-msgstr ""
+msgstr "η λίστα προχείρων είναι γεμάτη· αποθηκεύστε ή απορρίψτε άλλα μη αποθηκευμένα έγγραφα"
 
 #. translators: a banner over a text that is only what an earlier read could take in of a document gone since, its file or its draft; %s is replaced with the document title
 msgid "“%s” could be read only in part and is gone: this is the part that was read"
 msgstr ""
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the document title, the second %s with why it could not be saved
 msgid "“%s” could not be saved automatically, and is saved automatically again once it is saved by hand: %s"
-msgstr ""
+msgstr "Δεν ήταν δυνατή η αυτόματη αποθήκευση του «%s», και θα αποθηκεύεται ξανά αυτόματα μόλις αποθηκευτεί χειροκίνητα: %s"
 
 msgctxt "shortcut window"
 msgid "Browse to open document"
 msgstr "Αναζήτηση για άνοιγμα εγγράφου"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Browse to open folder"
-msgstr ""
+msgstr "Αναζήτηση για άνοιγμα φακέλου"
 
 msgctxt "shortcut window"
 msgid "Close document"
@@ -751,9 +826,10 @@ msgctxt "shortcut window"
 msgid "Documents"
 msgstr "Έγγραφα"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Duplicate current or selected lines"
-msgstr ""
+msgstr "Διπλασιασμός της τρέχουσας ή των επιλεγμένων γραμμών"
 
 msgctxt "shortcut window"
 msgid "Editing"
@@ -819,9 +895,10 @@ msgctxt "shortcut window"
 msgid "Move to start of previous paragraph"
 msgstr "Μετακίνηση στην έναρξη της προηγούμενης παραγράφου"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Move to tab by its number"
-msgstr ""
+msgstr "Μετακίνηση σε καρτέλα με βάση τον αριθμό της"
 
 msgctxt "shortcut window"
 msgid "Movements"
@@ -843,13 +920,15 @@ msgctxt "shortcut window"
 msgid "Paste text from clipboard"
 msgstr "Επικόλληση κειμένου από το πρόχειρο"
 
+# Taken from GNOME's gnome-dictionary catalogue (main, 0f14a2e4ed92).
 msgctxt "shortcut window"
 msgid "Print"
-msgstr ""
+msgstr "Εκτύπωση (PrtScn)"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgctxt "shortcut window"
 msgid "Quit"
-msgstr ""
+msgstr "Έξοδος"
 
 msgctxt "shortcut window"
 msgid "Redo previous command"
@@ -911,9 +990,10 @@ msgctxt "shortcut window"
 msgid "Show preferences"
 msgstr "Εμφάνιση προτιμήσεων"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Toggle folder pane"
-msgstr ""
+msgstr "Εναλλαγή πλαισίου φακέλου"
 
 msgctxt "shortcut window"
 msgid "Toggle overwrite"
@@ -961,8 +1041,9 @@ msgstr "Νέο παράθυρο"
 msgid "Edit text files"
 msgstr "Επεξεργασία αρχείων κειμένου"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Text Editor is a simple text editor focused on a pleasing default experience."
-msgstr ""
+msgstr "Ο Επεξεργαστής κειμένου είναι ένας απλός επεξεργαστής κειμένου που εστιάζει σε μια ευχάριστη προεπιλεγμένη εμπειρία."
 
 msgid "Auto Save Delay"
 msgstr "Καθυστέρηση αυτόματης αποθήκευσης"
@@ -1090,26 +1171,34 @@ msgstr "Επισήμανση των αγκυλών που ταιριάζουν"
 msgid "Highlight matching brackets and braces."
 msgstr "Επισήμανση των αγκυλών και αγκυλώσεων που ταιριάζουν."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace on Save"
-msgstr ""
+msgstr "Αφαίρεση κενών στο τέλος των γραμμών κατά την αποθήκευση"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the spaces and tabs at the end of each line are removed when a document is saved. Off by default, for Markdown's hard line break is two trailing spaces; an .editorconfig file's trim_trailing_whitespace decides for its files."
-msgstr ""
+msgstr "Αν τα κενά διαστήματα και οι στηλοθέτες στο τέλος κάθε γραμμής αφαιρούνται όταν αποθηκεύεται ένα έγγραφο. Ανενεργό από προεπιλογή, επειδή η σκληρή αλλαγή γραμμής του Markdown είναι δύο κενά στο τέλος· το trim_trailing_whitespace ενός αρχείου .editorconfig αποφασίζει για τα αρχεία του."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save Automatically"
-msgstr ""
+msgstr "Αυτόματη αποθήκευση"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way."
-msgstr ""
+msgstr "Αν ένα έγγραφο που έχει αρχείο αποθηκεύεται σε αυτό όταν το πρόχειρό του εγγράφεται μετά την τελευταία αλλαγή (auto-save-delay) και όταν το παράθυρό του χάνει την εστίαση. Τα πρόχειρα διατηρούνται σε κάθε περίπτωση."
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Show Hidden Files"
-msgstr ""
+msgstr "Προβολή κρυφών αρχείων"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the folder pane shows hidden files."
-msgstr ""
+msgstr "Αν το πλαίσιο φακέλου εμφανίζει κρυφά αρχεία."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Ignored Files"
-msgstr ""
+msgstr "Εμφάνιση αγνοημένων αρχείων"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the folder pane shows the files that .gitignore files ignore."
-msgstr ""
+msgstr "Αν το πλαίσιο φακέλου εμφανίζει τα αρχεία που αγνοούν τα αρχεία .gitignore."
