@@ -554,7 +554,7 @@ impl FromStr for Signature {
     fn from_str(text: &str) -> Result<Self, Malformed> {
         let written = !text.is_empty()
             && text.len() <= LONGEST_PROPERTY
-            && atomos_cryptography::base64::decode_exact(text).is_ok();
+            && atomos_cryptography::base64::decode(text).is_ok();
         if written {
             Ok(Self(text.to_owned()))
         } else {
