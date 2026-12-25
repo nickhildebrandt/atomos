@@ -37,13 +37,14 @@ const HOUR: i64 = 60 * 60;
 pub enum Periods {
     /// As an image ships them: the internal certificates' policy's
     /// intermediate lifetime ([`INTERNAL_CERTIFICATES`]), renewed
-    /// [`crate::watch::RENEWED`] days before, looked at every
-    /// [`crate::watch::EVERY`].
+    /// [`crate::watch::RENEWED`] days before, what stands looked at again
+    /// every [`crate::watch::EVERY`].
     #[default]
     Shipped,
     /// The long run's: an intermediate ending an hour after it is issued --
     /// two from the hour before, which a clock behind still takes --
-    /// renewed five minutes before it ends, looked at every minute.
+    /// renewed five minutes before it ends, what stands looked at again
+    /// every minute.
     Short,
 }
 

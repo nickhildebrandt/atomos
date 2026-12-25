@@ -3,8 +3,17 @@
 //! The expiry watch (Q-162, Q-202, Q-485): the authorities the keyring
 //! issues from -- the machine's issuing intermediate, a router pair's
 //! authority -- and the certificates it issued from them, looked at when
-//! the keyring starts and every day after, on a machine whose units are
-//! given them.
+//! the keyring starts and again as each thing comes due, on a machine
+//! whose units are given them.
+//!
+//! What it looks at comes with the wall clock: the day an authority begins
+//! to be said to end, and the moment a certificate is to be renewed. The
+//! watch waits for the earliest of them on the wall clock's timer
+//! ([`WallTimer`]) -- never a look for nothing in between -- and is woken
+//! at once where the clock is set, as what is due is judged by the clock as
+//! it is then. Only what stands is looked at again after its period --
+//! every [`EVERY`], as shipped: an authority said to end, said again each
+//! day, and what did not succeed, tried again.
 //!
 //! An authority is renewed where the project's vault is: the machine's
 //! issuing intermediate lasts the policy's ninety days and a build issues
@@ -31,8 +40,7 @@
 //! before the clock it was issued by, and a clock set back past that since --
 //! one that ran ahead before its keeper set it, as on the virtual clock of the
 //! long run (measurement 0108) -- finds it not yet valid, as every client
-//! does. The watch issues another at its next look: a minute later in the
-//! long run, as shipped a day, as a clock step does not wake it.
+//! does. The watch issues another as the clock is set back, which wakes it.
 //!
 //! Nor is a router pair's member left on the certificate kept from before,
 //! given at the keyring's start as another could not be issued (decision
@@ -79,7 +87,8 @@ pub const WARNED_PAIR: i64 = 60;
 /// another.
 pub const RENEWED: i64 = 30;
 
-/// How often the watch looks.
+/// How often the watch looks again at what stands: an authority said to
+/// end, a certificate not issued, a unit not restarted.
 pub const EVERY: Duration = Duration::from_hours(24);
 
 /// A day, in the seconds certificates count in.
@@ -154,11 +163,7 @@ impl Watch {
                 issued.ending_authority().map(str::to_owned),
             )
         };
-        let at = now
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .ok()
-            .and_then(|since| i64::try_from(since.as_secs()).ok())
-            .unwrap_or_default();
+        let at = seconds(now);
         let mut said: Vec<Said> = validity
             .zip(ending.as_deref())
             .and_then(|(validity, ending)| authority(validity.authority_ends, at, ending))
@@ -269,13 +274,35 @@ impl Watch {
         }
         said
     }
+
+    /// When the watch is to look next after it looked at `now`, as what it
+    /// watches stands then ([`next_look`]); none where nothing will come
+    /// due.
+    fn next(&self, now: SystemTime) -> Option<SystemTime> {
+        let (validity, kept_one, ending) = {
+            let issued = self.issued.read().unwrap_or_else(PoisonError::into_inner);
+            (
+                issued.validity(),
+                issued.holds_a_kept_one(),
+                issued.ending_authority().map(str::to_owned),
+            )
+        };
+        let every = i64::try_from(self.periods.every().as_secs()).unwrap_or(i64::MAX);
+        next_look(
+            validity.map(|validity| (validity, warned(ending.as_deref().unwrap_or_default()))),
+            kept_one || !self.unrestarted.is_empty(),
+            (seconds(now), every),
+            self.periods.renewed(),
+        )
+        .map(|at| SystemTime::UNIX_EPOCH + Duration::from_secs(at.max(0).cast_unsigned()))
+    }
 }
 
-/// Keeps watch: looks now and as often as its periods say after -- every
-/// [`EVERY`], as shipped -- for as long as the keyring runs, and says what
-/// it sees in the journal; and looks at once as the clock is set, so that a
-/// step of the clock past a certificate's end is seen as it is made, not a
-/// period later. It waits on atomos-event-loop's [`WallTimer`], the one
+/// Keeps watch: looks now and again as each thing comes due -- what stands
+/// again after its period, every [`EVERY`] as shipped -- for as long as the
+/// keyring runs, and says what it sees in the journal; and looks at once as
+/// the clock is set, so that a step of the clock past a certificate's end
+/// is seen as it is made. It waits on atomos-event-loop's [`WallTimer`], the one
 /// timer of the wall clock, made on the watch's own thread, as the timer is
 /// its thread's. Where the kernel refuses the timer, which it does not
 /// refuse a timer of the keyring's own armed for a moment of the clock, the
@@ -313,7 +340,14 @@ fn watching(
     loop {
         // Armed before the look reads the clock: a step of the clock after
         // that reading wakes the wait, and one before it is in the look.
-        wall.arm(SystemTime::now() + watch.periods.every())?;
+        // Armed for what comes due as things stand before the look, which
+        // is never later than as they stand after it: what the look
+        // changes -- a certificate issued again, a unit restarted -- was
+        // due now, and so looked at again after its period already.
+        match watch.next(SystemTime::now()) {
+            Some(next) => wall.arm(next)?,
+            None => wall.disarm()?,
+        }
         for (priority, message, line) in watch.look(SystemTime::now()) {
             atomos_journal::say(priority, message, line);
         }
@@ -426,6 +460,42 @@ fn due(validity: Validity, now: i64, renewed: i64) -> Option<String> {
         .then(|| format!("ends on {}", written(validity.ends)))
 }
 
+/// When the watch is to look next, in seconds since 1970, after it looked
+/// at `now`, given `every` seconds between two looks at what stands: the
+/// earliest of the moment the authority begins to be said to end -- its
+/// `warned` days before it does -- and the moment the certificate is due
+/// to be renewed -- `renewed` seconds before it ends, unless its authority
+/// ends with it -- of `validity`; and `every` from `now` where the
+/// authority is said to end already, or where something is `retried` or
+/// still due: a certificate not issued, or not yet begun, a unit not
+/// restarted. None where nothing will come due.
+fn next_look(
+    validity: Option<(Validity, i64)>,
+    retried: bool,
+    (now, every): (i64, i64),
+    renewed: i64,
+) -> Option<i64> {
+    let again = now.saturating_add(every);
+    let due_now = validity.is_some_and(|(validity, _)| due(validity, now, renewed).is_some());
+    let mut next = (retried || due_now).then_some(again);
+    if let Some((validity, warned)) = validity {
+        let said = validity.authority_ends.saturating_sub(warned * DAY);
+        let said = if said > now { said } else { again };
+        let renewal = validity.ends.saturating_sub(renewed);
+        let renewal = (validity.authority_ends > validity.ends && renewal > now).then_some(renewal);
+        next = [next, Some(said), renewal].into_iter().flatten().min();
+    }
+    next
+}
+
+/// `at`, in whole seconds since 1970; nought before it.
+fn seconds(at: SystemTime) -> i64 {
+    at.duration_since(SystemTime::UNIX_EPOCH)
+        .ok()
+        .and_then(|since| i64::try_from(since.as_secs()).ok())
+        .unwrap_or_default()
+}
+
 /// Asks systemd on the bus at `bus` -- the system's, where it is none -- to
 /// restart `unit` if it runs: one that does not takes the new certificate
 /// when it next starts. systemd answers with the job it queued, which is
@@ -444,7 +514,7 @@ mod tests {
 
     use super::{
         Arc, DAY, Issued, Refused, RwLock, Table, Validity, Vault, WallTimer, WallWake, Watch,
-        authority, due, kept_until, waited,
+        authority, due, kept_until, next_look, waited,
     };
     use crate::periods::Periods;
 
@@ -484,12 +554,66 @@ mod tests {
             Some(atomos_testkit::bus::CLOSED.to_owned()),
         );
         kept_until(watch, |wall| {
-            assert!(wall.moment().is_some(), "armed before the look");
+            assert!(
+                wall.moment().is_none(),
+                "a watch over nothing issued is armed for nothing"
+            );
             Err(Refused::Kernel {
                 call: "poll",
                 errno: atomos_syscall_process::Errno::BADF,
             })
         });
+    }
+
+    /// Decision table of the moment the watch waits for: the earliest of
+    /// the authority's first warning and the certificate's renewal, and a
+    /// period on where something stands -- an authority said to end, a
+    /// certificate due or not yet begun, a unit not restarted -- and no
+    /// renewal where the authority ends with the certificate (oracle: the
+    /// module's words; as shipped, thirty days and every day).
+    #[test]
+    fn the_watch_is_set_for_the_earliest_moment_anything_comes_due() {
+        let every = DAY;
+        let renewed = 30 * DAY;
+        let validity = Validity {
+            begins: 600 * DAY,
+            ends: 965 * DAY,
+            authority_ends: 1_000 * DAY,
+        };
+        let look = |validity, retried, now| {
+            next_look(Some((validity, 30)), retried, (now, every), renewed)
+        };
+        // All well: the renewal, before the authority's first warning.
+        assert_eq!(look(validity, false, 700 * DAY), Some(935 * DAY));
+        // A unit not restarted: tried again a period on.
+        assert_eq!(look(validity, true, 700 * DAY), Some(701 * DAY));
+        // Due now, and not yet begun: looked at again a period on.
+        assert_eq!(look(validity, false, 940 * DAY), Some(941 * DAY));
+        assert_eq!(look(validity, false, 599 * DAY), Some(600 * DAY));
+        // The authority said to end: said again every day.
+        let ending = Validity {
+            ends: 990 * DAY,
+            ..validity
+        };
+        assert_eq!(look(ending, false, 975 * DAY), Some(976 * DAY));
+        // Its warning before the renewal; a pair's sixty days before.
+        assert_eq!(look(ending, false, 700 * DAY), Some(960 * DAY));
+        assert_eq!(
+            next_look(Some((ending, 60)), false, (700 * DAY, every), renewed),
+            Some(940 * DAY)
+        );
+        // Ending with its authority: never renewed, only said to end.
+        let with_it = Validity {
+            ends: 1_000 * DAY,
+            ..validity
+        };
+        assert_eq!(look(with_it, false, 700 * DAY), Some(970 * DAY));
+        // Nothing issued: nothing comes due but what is retried.
+        assert_eq!(next_look(None, false, (700 * DAY, every), renewed), None);
+        assert_eq!(
+            next_look(None, true, (700 * DAY, every), renewed),
+            Some(701 * DAY)
+        );
     }
 
     #[test]
