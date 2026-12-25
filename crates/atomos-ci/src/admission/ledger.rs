@@ -581,6 +581,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-CI-641. Technique: property over arbitrary runs.
         /// Oracle: invariant: the machines' memory is within the room, but
         /// where one test holds all of it alone; a test is counted at
