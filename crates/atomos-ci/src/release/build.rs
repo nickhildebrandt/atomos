@@ -30,7 +30,8 @@
 //! [`Environment::Reference`] is the driver's own: every core, mask `022`.
 //! A build that differs between the two took something in from what
 //! differs, and is not repeatable. Neither inherits what a caller's
-//! environment would have the compiler do ([`UNINHERITED`]), and both are
+//! environment would have the compiler do ([`UNINHERITED`], the one list a
+//! test's build of a program holds to as well), and both are
 //! given the commit's time as `SOURCE_DATE_EPOCH`.
 //!
 //! **The version is the commit's**: the workspace's version at the commit,
@@ -59,6 +60,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, SystemTime};
 
+use atomos_cargo::environment::UNINHERITED;
 use atomos_output::Output;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 
@@ -81,23 +83,6 @@ pub const WITHIN: Duration = Duration::from_hours(3);
 
 /// The user's name in the changed surroundings.
 pub const USER: &str = "atomos-rebuild";
-
-/// What a caller's environment could have the compiler do beyond what the
-/// commit says: flags, wrappers, a time of its own, and a sysroot of its
-/// own -- `cargo xtask` runs with its own checkout's, which a rebuild's
-/// checkout would link against and lay anew. A build never inherits them.
-pub const UNINHERITED: [&str; 10] = [
-    "RUSTFLAGS",
-    "RUSTDOCFLAGS",
-    "CARGO_ENCODED_RUSTFLAGS",
-    "CARGO_ENCODED_RUSTDOCFLAGS",
-    "CARGO_BUILD_RUSTFLAGS",
-    "RUSTC_WRAPPER",
-    "RUSTC_WORKSPACE_WRAPPER",
-    "CARGO_BUILD_RUSTC_WRAPPER",
-    "SOURCE_DATE_EPOCH",
-    "ATOMOS_SYSROOT",
-];
 
 /// The surroundings a build runs in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
