@@ -85,6 +85,7 @@ mod threads;
 mod tls;
 mod tracked;
 mod way;
+mod woken;
 
 use std::process::ExitCode;
 
@@ -237,6 +238,21 @@ fn main() -> ExitCode {
         asked::Command::Full => full::fill_each(),
         // Which way out the world is reached by now (Q-272).
         asked::Command::Way(address) => way::tell(address),
+        // What woke a unit over a span of the machine's own time
+        // (measurement 0373), said once the span is out.
+        asked::Command::Woken(unit, seconds) => println!(
+            "{}",
+            woken::said(
+                &unit,
+                woken::measured(
+                    std::path::Path::new(woken::UNITS),
+                    std::path::Path::new(woken::PROCESSES),
+                    &unit,
+                    seconds,
+                    woken::paused,
+                ),
+            )
+        ),
         // One claim asked once, as the round asks it: what a link carries
         // while a way out is gone (Q-274).
         asked::Command::Ask(id) => asked_once(&claims, &id),

@@ -9,27 +9,90 @@ use super::check_of;
 use super::common::claims::claims;
 
 #[test]
-fn a_sensor_past_a_critical_mark_breaks_the_claim_and_one_past_a_high_mark_does_not() {
-    // The claim's own script, over a tree laid out as the kernel's `hwmon`:
-    // a memory module's latched high-mark alarm is the journal's warning and
-    // holds; a fan's alarm, or a temperature at its critical mark, does not.
-    let script = script_of("health:sensors_within_limits");
-    let held = |tree: &[(&str, &str)]| {
-        let mut laid = vec![("sys/class/hwmon/", "")];
-        laid.extend_from_slice(tree);
-        ran_over(sys(&laid).path(), &script).0
+fn the_hardware_s_claims_ask_the_running_watch_and_its_own_verdict() {
+    // M7.16: the claims ask the watch, never a copy of it -- its unit
+    // active, which a unit of `Type=notify` is once the watch read the
+    // machine, and its verdict as it told systemd. A sensor past a high
+    // mark is the journal's warning and leaves the verdict holding; a
+    // fan's alarm, or a counted memory error, breaks it.
+    use atomos_hardware::edac::{Controller, Counts};
+    use atomos_hardware::hwmon::Severity;
+    use atomos_node_health::observation::{Observed, Past, Sensor};
+    use atomos_node_health::verdict::status;
+
+    let claims = claims("");
+    let unit = "atomos-node-health.service";
+    for id in ["health:sensors_watched", "health:memory_errors_watched"] {
+        let Check::CommandSucceeds { argv } = check_of(&claims, id) else {
+            panic!("{id} asks systemd");
+        };
+        assert_eq!(
+            argv[..],
+            ["systemctl", "is-active", "--quiet", unit],
+            "{id}"
+        );
+        assert_eq!(
+            breaker_of(id),
+            (
+                format!("systemctl stop {unit}"),
+                format!("systemctl start {unit}")
+            )
+        );
+    }
+    let told = |now: &Observed| format!("StatusText={}\n", status(now));
+    let past = |severity| {
+        let mut now = Observed::default();
+        now.monitors.insert("hwmon1".to_owned());
+        now.sensors.insert(
+            Sensor {
+                device: "hwmon1".to_owned(),
+                attribute: "fan1_alarm".to_owned(),
+            },
+            Past {
+                chip: Some("nct6775".to_owned()),
+                severity,
+                mark: None,
+            },
+        );
+        now
     };
-    assert!(held(&[]), "no sensors, nothing past");
-    assert!(held(&[
-        ("sys/class/hwmon/hwmon0/temp1_input", "34750\n"),
-        ("sys/class/hwmon/hwmon0/temp1_crit", "85000\n"),
-        ("sys/class/hwmon/hwmon0/temp1_max_alarm", "1\n"),
-    ]));
-    assert!(!held(&[("sys/class/hwmon/hwmon1/fan1_alarm", "1\n")]));
-    assert!(!held(&[
-        ("sys/class/hwmon/hwmon2/temp1_input", "95000\n"),
-        ("sys/class/hwmon/hwmon2/temp1_crit", "90000\n"),
-    ]));
+    let mut counted = Observed::default();
+    counted.memory.insert(
+        "mc0".to_owned(),
+        Controller {
+            name: "mc0".to_owned(),
+            counts: Some(Counts {
+                corrected: 1,
+                uncorrected: 0,
+            }),
+            modules: Vec::new(),
+        },
+    );
+    for (id, holding, broken) in [
+        (
+            "health:sensors_within_limits",
+            vec![Observed::default(), past(Severity::Limit), counted.clone()],
+            past(Severity::Critical),
+        ),
+        (
+            "health:memory_errors",
+            vec![Observed::default(), past(Severity::Critical)],
+            counted.clone(),
+        ),
+    ] {
+        let Check::CommandOutputContains { argv, needle } = check_of(&claims, id) else {
+            panic!("{id} reads the watch's verdict");
+        };
+        assert_eq!(
+            argv[..],
+            ["systemctl", "show", "--property=StatusText", unit],
+            "{id}"
+        );
+        for now in &holding {
+            assert!(told(now).contains(&needle), "{id}: {}", told(now));
+        }
+        assert!(!told(&broken).contains(&needle), "{id}: {}", told(&broken));
+    }
 }
 
 /// A tree laid out as the kernel's `/sys` is, in a directory of the test's

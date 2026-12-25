@@ -454,6 +454,7 @@ dependencies = [
  "atomos-mdns",
  "atomos-namespace",
  "atomos-network-plan",
+ "atomos-node-health",
  "atomos-oci",
  "atomos-password-policy",
  "atomos-program-manifest",
@@ -944,6 +945,7 @@ dependencies = [
  "atomos-network-plan",
  "atomos-network-pppoe",
  "atomos-node",
+ "atomos-node-health",
  "atomos-notifications",
  "atomos-ntp",
  "atomos-oci",
@@ -1507,6 +1509,19 @@ dependencies = [
  "atomos-vault",
  "atomos-version",
  "hex",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-node-health"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-hardware",
+ "atomos-journal",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-version",
  "thiserror",
 ]
 

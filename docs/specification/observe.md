@@ -1,0 +1,25 @@
+# Specification: observation
+
+The requirements of what a machine observes of itself and says -- the
+journal, diagnostics, monitoring and the node agent -- each once, with a
+stable identifier that is never reused (decision 0259: the test strategy's
+specification, a page per area). A test names the requirement it verifies
+in the first line of its doc comment, as `Verifies: REQ-OBSERVE-<n>`. The
+first rows are the health watch's (roadmap M7.16): the hardware's sensors
+and the memory controllers' error counters, watched by
+`atomos-node-health`, whose failure leaves a failing machine unheard of --
+a function an operator relies on, failing visibly in its unit, so major
+(decision 0259, section 6).
+
+| ID | Requirement | Source | Status | Quality | Level | Verified by |
+| --- | --- | --- | --- | --- | --- | --- |
+| REQ-OBSERVE-1 | When a hardware monitor's driver raises an alarm, or a temperature reaches or passes a critical, lower critical or emergency mark its driver gives it, the health watch shall say it once in the journal, as a message of the catalogue that names the monitor, its chip and the attribute -- at the critical level for a critical, lower critical or emergency mark, a fan's alarm and a temperature's own alarm, at the warning level for every other alarm -- and shall say nothing more while it stays so. | M7.16 | in force | functional.correctness | major | test: partition, state-transition, property, scenario |
+| REQ-OBSERVE-2 | When a sensor the health watch said past a limit is within it again, the watch shall say so once at the notice level, and when no sensor is past a limit any more, it shall say once that every sensor is within its limits. | M7.16 | in force | functional.correctness | major | test: decision-table, partition, state-transition, property, scenario |
+| REQ-OBSERVE-3 | When a memory controller's count of corrected errors rises, the health watch shall say the rise once at the warning level, and when its count of uncorrected errors rises, once at the critical level, each with the controller, its counts and every module that holds errors; when a count falls, the watch shall say once that the counts were reset. | M7.16; Q-294 | in force | functional.correctness | major | test: partition, state-transition, property, scenario |
+| REQ-OBSERVE-4 | The readers of the hardware monitors and the memory controllers shall take only what the kernel writes, in its one form, and refuse every other input, and a value they cannot read shall be unread, never a count of nought or a reading within a limit. | M7.16; CONTRIBUTING §7 | in force | functional.correctness | major | test: partition, boundary, syntax |
+| REQ-OBSERVE-5 | The health watch shall be woken by a driver's notification of an alarm it holds open, by the kernel's announcement of a hardware monitor or a memory controller, and once a minute where the machine has a sensor or a memory controller; where it has neither, the watch shall run no timer. | M7.16 | in force | performance.resource-utilisation | major | test: decision-table, partition, scenario |
+| REQ-OBSERVE-6 | The health watch's program shall link Debian's C library and `libgcc_s` alone, and no TLS library. | M7.16; [0039](../decisions/0039-linked-against-debian.md) | in force | security.integrity | major | test: partition |
+| REQ-OBSERVE-7 | The health watch shall tell systemd that it is ready once it has read the machine, with its verdict -- how many sensors are past a critical limit and past another, and how many memory errors were counted --, tell the verdict again whenever it changes, and tell that it is alive at least every half of its watchdog's time; its program shall say its version and refuse words it does not take. | M7.16; [0068](../decisions/0068-every-program-names-its-commit.md) | in force | functional.correctness | major | test: partition, scenario |
+| REQ-OBSERVE-8 | The health watch's unit shall run its program by its path, with no shell, as a user of the moment with no capability, with `/sys` read-only, in a network namespace of its own with local sockets and netlink alone, ready only once the program says so, and started again where it says for its watchdog's time that it is alive no more, its runtime directory kept over a restart and removed when it stops. | M7.16; CONTRIBUTING §12 | in force | security.integrity | major | test: partition |
+| REQ-OBSERVE-367 | When the health watch's unit is started again, the watch shall say nothing again that it said before, and where the moment it kept over the restart cannot be read, it shall say so at the warning level and say anew what stands. | M7.16 | in force | functional.correctness | major | test: syntax, partition, property, scenario |
+| REQ-OBSERVE-368 | When a memory controller's error counts cannot be read, the health watch shall say so once at the warning level, name the controller unread in its verdict and never count its counts as none, and shall say once at the notice level when they can be read again, a controller that is gone saying nothing more. | M7.16 | in force | functional.correctness | major | test: decision-table, partition, state-transition |

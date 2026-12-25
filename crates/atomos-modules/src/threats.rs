@@ -538,7 +538,7 @@ fn fetcher(build: &mut Build<'_>, given: &[(&str, &String)], resolving: bool) ->
         directories: atomos_program_manifest::Directories {
             state: vec![ACCOUNT.to_owned()],
             runtime: vec![ACCOUNT.to_owned()],
-            runtime_preserved: true,
+            runtime_preserved: atomos_program_manifest::Preserved::Yes,
             group_access: atomos_program_manifest::GroupAccess::RuntimeRequests,
             ..atomos_program_manifest::Directories::default()
         },
@@ -661,7 +661,7 @@ fn sets(build: &mut Build<'_>) -> Result<(), Error> {
         capabilities: vec![Capability::ManageNetwork],
         directories: atomos_program_manifest::Directories {
             runtime: vec![SETS.to_owned()],
-            runtime_preserved: true,
+            runtime_preserved: atomos_program_manifest::Preserved::Yes,
             ..atomos_program_manifest::Directories::default()
         },
         limits: atomos_program_manifest::Limits {

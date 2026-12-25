@@ -399,11 +399,12 @@ pub fn beside() -> Vec<&'static Program> {
 
 /// The programs of atomos's own every image carries, whatever its
 /// configuration: the init, which the engine lays into every initramfs,
-/// and the time service, whose module runs on every machine (decision
-/// 0207).
+/// the time service, whose module runs on every machine (decision 0207),
+/// and the health watch, which watches every machine's hardware (roadmap
+/// M7.16).
 #[must_use]
-pub fn every_image() -> [&'static Program; 2] {
-    [&INIT, &TIME]
+pub fn every_image() -> [&'static Program; 3] {
+    [&INIT, &TIME, &NODE_HEALTH]
 }
 
 #[cfg(test)]

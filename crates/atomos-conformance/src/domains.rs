@@ -283,6 +283,11 @@ pub const NAMED_EDGES: &[NamedEdge] = &[
         why: "cargo xtask frametrace runs the fluidity harness (decision 0225; §5d rule 3)",
     },
     NamedEdge {
+        from: "atomos-config",
+        to: "atomos-node-health",
+        why: "a claim reads the health watch's verdict as the watch tells systemd: one text the program writes and the claims read (roadmap M7.16)",
+    },
+    NamedEdge {
         from: "atomos-modules",
         to: "atomos-node",
         why: "a module reads the program's public constants: the status and the paths its units name (repo-standards §3.3)",

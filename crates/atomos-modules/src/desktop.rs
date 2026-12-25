@@ -1815,7 +1815,7 @@ fn drawing_unit() -> Service {
     program.groups.push("render".to_owned());
     program.devices.push(Device::GraphicsCompute);
     program.directories.runtime.push(DRAWING.to_owned());
-    program.directories.runtime_preserved = true;
+    program.directories.runtime_preserved = atomos_program_manifest::Preserved::Yes;
     // The renderer it makes to ask Mesa: on a render node Mesa has no
     // driver for, its software rasteriser answers, which here, as in the
     // session's units, must not compile code.

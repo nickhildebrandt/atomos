@@ -1587,13 +1587,17 @@ mod tests {
             "{:?}",
             read.keys()
         );
-        // The time service, which every machine's modules run (decision
-        // 0207), read for each; said apart from those a condition brings.
-        assert!(
-            read.remove(atomos_programs::TIME.name).is_some(),
-            "{:?}",
-            read.keys()
-        );
+        // The time service and the health watch, which every machine's
+        // modules run (decision 0207, roadmap M7.16), read for each; said
+        // apart from those a condition brings.
+        for every in [&atomos_programs::TIME, &atomos_programs::NODE_HEALTH] {
+            assert!(
+                read.remove(every.name).is_some(),
+                "{}: {:?}",
+                every.name,
+                read.keys()
+            );
+        }
         let runs = registry.runs(config);
         read.into_keys()
             .map(|name| {
@@ -1796,6 +1800,10 @@ mod tests {
             },
             crate::command_line::arguments::ProgramAt {
                 program: &atomos_programs::TIME,
+                path: std::path::PathBuf::from("/bin/true"),
+            },
+            crate::command_line::arguments::ProgramAt {
+                program: &atomos_programs::NODE_HEALTH,
                 path: std::path::PathBuf::from("/bin/true"),
             },
         ];

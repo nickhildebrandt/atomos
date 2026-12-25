@@ -5,10 +5,12 @@
 //! of them says it is failing; on a virtual machine `smartd` is left out, as
 //! the owner decided (round 15), whose disks are the host's to watch. That it
 //! runs under its ceiling is the hardening's claim, as for every daemon of
-//! Debian's atomos confines. And every memory controller's error counters
-//! are checked every day, and nought (Q-294); systemd keeps the hardware
-//! watchdog, where there is one, which resets a hung machine; and the
-//! temperatures and fans are watched against their limits, and within them.
+//! Debian's atomos confines. And the temperatures, the fans and every
+//! memory controller's error counters are watched by `atomos-node-health`,
+//! whose own verdict says them within their limits and nought (roadmap
+//! M7.16, Q-294) -- the claims ask the watch, never a copy of its logic;
+//! and systemd keeps the hardware watchdog, where there is one, which
+//! resets a hung machine.
 
 use super::{
     Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in_sections, quoted,
@@ -23,15 +25,9 @@ const SKIPPED: &str = "{ systemd-detect-virt --quiet && \
                        [ \"$(systemctl show --property=ConditionResult --value smartmontools.service)\" = no ] && \
                        [ \"$(systemctl show --property=ActiveState --value smartmontools.service)\" = inactive ]; }";
 
-/// The check of the memory controllers' error counters.
-const MEMORY_ERRORS: &str = "atomos-memory-errors";
-
 /// systemd's manager, asked and told over the bus: the watchdog's time.
 const MANAGER: &str = "busctl set-property org.freedesktop.systemd1 /org/freedesktop/systemd1 \
                        org.freedesktop.systemd1.Manager RuntimeWatchdogUSec t";
-
-/// The service that watches the sensors.
-const SENSORS: &str = "atomos-sensors.service";
 
 /// The persistent store a kernel writes its last messages to as it panics,
 /// on every machine (decision 0250): the firmware's UEFI variable store,
@@ -199,58 +195,68 @@ fn crashes() -> [Expectation; 4] {
     ]
 }
 
-/// The temperatures and fans watched, and within their limits.
+/// The watch's unit: `atomos-node-health.service`.
+fn watch() -> String {
+    format!("{}.service", atomos_programs::NODE_HEALTH.name)
+}
+
+/// That the watch's unit is active -- for a unit that tells systemd it is
+/// ready, only once it read the machine -- claimed as `id`, broken by
+/// stopping it.
+fn watched(id: &str) -> Expectation {
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!("systemctl stop {}", watch()),
+            mends: format!("systemctl start {}", watch()),
+        },
+        id: id.to_owned(),
+        level: Level::Three,
+        origin: Origin::defaulted("health"),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "systemctl".to_owned(),
+                "is-active".to_owned(),
+                "--quiet".to_owned(),
+                watch(),
+            ],
+        },
+    }
+}
+
+/// That the watch's verdict, as it told systemd (`StatusText`), holds
+/// `verdict`, claimed as `id`: what the machine's own hardware says, which
+/// nothing on it changes short of the hardware failing.
+fn found(id: &str, verdict: &str, why: &'static str) -> Expectation {
+    Expectation {
+        breaker: Breaker::Unbreakable(Why::Hardware, why),
+        id: id.to_owned(),
+        level: Level::Three,
+        origin: Origin::defaulted("health"),
+        check: Check::CommandOutputContains {
+            argv: vec![
+                "systemctl".to_owned(),
+                "show".to_owned(),
+                "--property=StatusText".to_owned(),
+                watch(),
+            ],
+            needle: verdict.to_owned(),
+        },
+    }
+}
+
+/// The temperatures and fans watched, and within their limits: no
+/// critical alarm a driver raised and no temperature at its critical mark,
+/// as the watch says it. A high mark passed is the journal's warning, not
+/// this; a machine with no sensors -- a virtual one -- has none.
 fn sensors() -> [Expectation; 2] {
     [
-        Expectation {
-            breaker: Breaker::Commands {
-                breaks: format!("systemctl stop {SENSORS}"),
-                mends: format!("systemctl start {SENSORS}"),
-            },
-            id: "health:sensors_watched".to_owned(),
-            level: Level::Three,
-            origin: Origin::defaulted("health"),
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "systemctl".to_owned(),
-                    "is-active".to_owned(),
-                    "--quiet".to_owned(),
-                    SENSORS.to_owned(),
-                ],
-            },
-        },
-        Expectation {
-            breaker: Breaker::Unbreakable(Why::Hardware,
-                "the machine's own sensors, which nothing on it changes short of the machine \
-                 running too hot or a fan stopping",
-            ),
-            id: "health:sensors_within_limits".to_owned(),
-            level: Level::Three,
-            origin: Origin::defaulted("health"),
-            // No critical alarm a sensor's driver raised -- a critical mark's,
-            // a fan's, a temperature's own -- and no temperature at its
-            // critical mark: what the service says at its critical level,
-            // asked once. A high mark passed is the journal's warning, not
-            // this; a machine with no sensors -- a virtual one -- has none.
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    "past=''; for alarm in /sys/class/hwmon/hwmon*/*_alarm; do \
-                     [ -r \"$alarm\" ] || continue; read -r raised < \"$alarm\" || continue; \
-                     [ \"$raised\" = 1 ] || continue; case \"${alarm##*/}\" in \
-                     *_crit_alarm|*_lcrit_alarm|*_emergency_alarm|fan*_alarm|temp[0-9]_alarm|temp[0-9][0-9]_alarm) \
-                     past=\"$past $alarm\" ;; esac; done; \
-                     for input in /sys/class/hwmon/hwmon*/temp*_input; do \
-                     critical=\"${input%_input}_crit\"; \
-                     [ -r \"$input\" ] && [ -r \"$critical\" ] || continue; \
-                     read -r reading < \"$input\" && read -r limit < \"$critical\" || continue; \
-                     [ \"$reading\" -ge \"$limit\" ] 2>/dev/null && past=\"$past $input\"; done; \
-                     [ -z \"$past\" ] || { echo \"past its limit:$past\"; exit 1; }"
-                        .to_owned(),
-                ],
-            },
-        },
+        watched("health:sensors_watched"),
+        found(
+            "health:sensors_within_limits",
+            &format!("StatusText={}", atomos_node_health::verdict::SENSORS_WITHIN),
+            "the machine's own sensors, which nothing on it changes short of the machine \
+             running too hot or a fan stopping",
+        ),
     ]
 }
 
@@ -284,47 +290,18 @@ fn watchdog() -> Expectation {
     }
 }
 
-/// The memory controllers' error counters, checked every day and nought.
+/// The memory controllers' error counters watched, and nought: no error
+/// counted by any controller EDAC knows, as the watch says it -- or no
+/// controller at all, a virtual machine's.
 fn memory() -> [Expectation; 2] {
-    let timer = format!("{MEMORY_ERRORS}.timer");
     [
-        Expectation {
-            breaker: Breaker::Commands {
-                breaks: format!("systemctl stop {}", quoted(&timer)),
-                mends: format!("systemctl start {}", quoted(&timer)),
-            },
-            id: "health:memory_errors_watched".to_owned(),
-            level: Level::Three,
-            origin: Origin::defaulted("health"),
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "systemctl".to_owned(),
-                    "is-active".to_owned(),
-                    "--quiet".to_owned(),
-                    timer,
-                ],
-            },
-        },
-        Expectation {
-            breaker: Breaker::Unbreakable(
-                Why::Hardware,
-                "the memory controllers' own count of the errors they met, which nothing short \
-                 of failing memory raises",
-            ),
-            id: "health:memory_errors".to_owned(),
-            level: Level::Three,
-            origin: Origin::defaulted("health"),
-            // The check run once, under its confinement, to its end: every
-            // count nought, or no controller EDAC knows -- a virtual
-            // machine's.
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "systemctl".to_owned(),
-                    "start".to_owned(),
-                    format!("{MEMORY_ERRORS}.service"),
-                ],
-            },
-        },
+        watched("health:memory_errors_watched"),
+        found(
+            "health:memory_errors",
+            atomos_node_health::verdict::MEMORY_NOUGHT,
+            "the memory controllers' own count of the errors they met, which nothing short \
+             of failing memory raises",
+        ),
     ]
 }
 
