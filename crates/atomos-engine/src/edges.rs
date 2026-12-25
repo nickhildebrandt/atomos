@@ -32,7 +32,7 @@ use atomos_composition::{Builder, Derivation, Feature, File, Interface, Node, Re
 use atomos_composition::{NormalPath, Priority as NotePriority, TreePath};
 use atomos_graph::{Relation, Strength};
 use atomos_image::elf::{self, dlopen::Dlopen, dlopen::Priority};
-use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
+use atomos_modulekit::rootfs::{Content, Rootfs};
 
 use crate::makeshift::{Unit, a_unit, unit_starts};
 use crate::units::SEARCHED;
