@@ -1415,8 +1415,8 @@ fn a_machine_held_is_said_although_a_later_one_is_refused_otherwise() {
 
 fn validate_refuses_an_acknowledgement_nothing_answers_as_build_does() {
     // Decision 0154, one path: root over SSH, which nothing of this file
-    // raises, is refused here as the build refuses it; an account's id the
-    // image holds is shown by the build's tree alone, and left to it.
+    // raises, is refused here as the build refuses it; the machine's memory
+    // is shown by its hardware alone, and left to what reads it.
     let temporary = office_project("stale");
     let at = temporary.path();
     let files = std::fs::read_to_string(at.join("files.atomos.yaml")).expect("written");
@@ -1424,8 +1424,8 @@ fn validate_refuses_an_acknowledgement_nothing_answers_as_build_does() {
         std::fs::write(
             at.join("files.atomos.yaml"),
             format!(
-                "{files}acknowledge:\n{stale}  - warning: account-id-held-by-the-image\n    \
-                 subject: backup\n    because: its files move with it by name\n"
+                "{files}acknowledge:\n{stale}  - warning: below-recommended-memory\n    \
+                 because: a router of little memory, measured enough\n"
             ),
         )
         .expect("written");
@@ -1451,7 +1451,7 @@ fn validate_refuses_an_acknowledgement_nothing_answers_as_build_does() {
             && said.contains("\"root-over-ssh\" is acknowledged"),
         "{said}"
     );
-    assert!(!said.contains("\"account-id-held-by-the-image\""), "{said}");
+    assert!(!said.contains("\"below-recommended-memory\""), "{said}");
     let (valid, said) = acknowledged("");
     assert!(valid, "{said}");
 }

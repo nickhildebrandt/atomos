@@ -28,7 +28,51 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     an_account_is_not_one_atomos_makes(path, config)?;
     people_join_groups_the_image_has(path, config)?;
     accounts_join_no_circle_of_groups(path, config)?;
+    no_two_accounts_share_an_id(path, config)?;
     files_belong_to_accounts_the_image_has(path, config)
+}
+
+/// Each declared account's id is its entry's alone (Q-125, amended
+/// 2026-12-24): two that would share one are refused, naming both and the
+/// `uid` that parts them -- never one of them given another id, which moved
+/// it whenever an account was declared or removed, and gave the files a pool
+/// or a mounted home keeps of one person to another.
+fn no_two_accounts_share_an_id(path: &str, config: &Config) -> Result<(), Error> {
+    let Some(found) = accounts::shared(&config.users) else {
+        return Ok(());
+    };
+    let (first, second) = (&found.first.name.value, &found.second.name.value);
+    let id = found.id;
+    let proposed = accounts::unshared(&config.users, found.second).map_or_else(
+        || " -- and every id of its range is another account's".to_owned(),
+        |free| format!(" -- `uid: {free}` is free"),
+    );
+    let anchor = |user: &crate::schema::User, note: String| {
+        user.uid.as_ref().map_or_else(
+            || Anchor {
+                location: location(&user.name),
+                field: "users.name".to_owned(),
+                note: note.clone(),
+            },
+            |uid| Anchor {
+                location: location(uid),
+                field: "users.uid".to_owned(),
+                note: note.clone(),
+            },
+        )
+    };
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: format!("{first:?} and {second:?} would both have the id {id}"),
+        primary: anchor(found.second, format!("{second} would have the id {id}")),
+        related: vec![anchor(found.first, format!("and so would {first}"))],
+        remedy: format!(
+            "an account's id is its own, and a pool or a mounted home keeps its files' owners \
+             as numbers: write a `uid` of its own on the one of the two that is new, so that \
+             the other keeps the id its files have{proposed}"
+        ),
+    }
+    .at())
 }
 
 /// An account that joins another declared account's group is made after it,
