@@ -381,6 +381,10 @@ mod tests {
             // `/proc/meminfo` (decision 0067's amendment of 2026-12-23).
             "sysinfo",
             "Zeroable for sysinfo",
+            // whether the kernel holds its clock synchronised, `adjtimex(2)`
+            // asked with `modes` 0, which sets nothing: the build machine's
+            // requirement `build.clock` (M15.54).
+            "adjtimex",
         ];
         // And moved since, unchanged, from atomos-syscall's `raw/` to this
         // crate's, which the count over both does not see: the calls of the

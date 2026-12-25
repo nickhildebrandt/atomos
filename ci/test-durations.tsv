@@ -677,3 +677,10 @@ crates/atomos-compositor/tests/gtk.rs	Duration::from_secs(1)	how long a covered 
 crates/atomos-init/src/machine_id.rs	Duration::from_millis(200)	the deadline of a wait for a disk no announcement brings, which the test shortens from PID 1's fifteen seconds to see the wait end there and no later
 crates/atomos-init/src/machine_id.rs	Duration::from_secs(1)	the claim: a wait for a disk ends within it of its deadline, so that one waiting a fixed time of a second or more in place of what is left fails
 crates/atomos-system-monitor/tests/window/readings.rs	Duration::from_millis(1500)	how long the suspended window is left alone, past two of its graphs' intervals: its end is what the test asks, not a reading taken in it
+crates/atomos-cli/src/doctor.rs	Duration::from_nanos(1)	the change times' unit a machine's probe found, which the doctor says
+crates/atomos-engine/src/host.rs	Duration::from_nanos(1)	the change times' unit a probe found, which the sandbox's row says
+crates/atomos-engine/src/sandbox/probe.rs	Duration::from_millis(10)	the change times' unit at the guard's bound, fine enough
+crates/atomos-engine/src/sandbox/probe.rs	Duration::from_millis(100)	the change times' unit past the guard's bound, too coarse
+crates/atomos-engine/src/sandbox/probe.rs	Duration::from_nanos(1)	the change times' unit of a file system that keeps the kernel's clock
+crates/atomos-engine/src/sandbox/probe.rs	Duration::from_secs(1)	the change times' unit of a file system that keeps whole seconds
+crates/atomos-engine/src/sandbox/steps.rs	Duration::from_nanos(1)	the least past the guard's bound a unit of change times can be

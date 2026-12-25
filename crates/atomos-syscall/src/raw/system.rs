@@ -41,6 +41,18 @@ pub(crate) fn sysinfo() -> Result<libc::sysinfo, Errno> {
     Ok(info)
 }
 
+/// `adjtimex(2)` asked, setting nothing: the kernel's clock state, and the
+/// `struct timex` it wrote.
+pub(crate) fn adjtimex() -> Result<(libc::c_int, libc::timex), Errno> {
+    // `modes` 0, which every field zero is: the call reads and sets nothing.
+    let mut clock: libc::timex = zeroed();
+    // SAFETY: SC-4 -- a `struct timex` the kernel only writes while `modes`
+    // is 0, all zero until then, borrowed mutably for the call and read
+    // after it.
+    let state = checked(unsafe { libc::adjtimex(&raw mut clock) })?;
+    Ok((state, clock))
+}
+
 /// `finit_module(2)`, through `syscall(2)`: glibc has no wrapper.
 pub(crate) fn finit_module(
     module: BorrowedFd<'_>,

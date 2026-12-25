@@ -195,9 +195,25 @@ pub enum Error {
     #[error("{0}")]
     Overran(Box<crate::watchdog::Overran>),
 
-    /// A step installs packages and the sandbox it needs cannot be made.
-    #[error("the build sandbox, which a step that installs packages needs")]
-    Sandbox(#[source] atomos_modulekit::sandbox::Refusal),
+    /// A step the cache does not hold installs packages, and the build
+    /// sandbox its programs run in cannot be made on this machine: said
+    /// before a package of it is fetched. What the cache holds is laid from
+    /// it, without the sandbox, all the same (decision 0055).
+    #[error(
+        "step {position} of {total} ({module}) installs packages and the cache does not hold \
+         it, so its programs run in the build sandbox, which cannot be made on this machine"
+    )]
+    Sandbox {
+        /// The step, counted from 1.
+        position: usize,
+        /// How many steps the plan has.
+        total: usize,
+        /// The module that installs.
+        module: atomos_modulekit::module::ModuleId,
+        /// Why the sandbox cannot be made, and what to do.
+        #[source]
+        refusal: atomos_modulekit::sandbox::Refusal,
+    },
 
     /// The archive's indexes could not be read, and a step installs
     /// packages, which come only from what a verified index names.
@@ -1476,11 +1492,6 @@ fn assembled(
     let fetcher = prepared.fetcher.take().unwrap_or_default();
     let (material, plan, aux) = (prepared.material, prepared.plan, prepared.aux);
     let from_source = builds_from_source(&plan, registry);
-    // Before the archive is asked: a build whose first package step cannot
-    // run should say so before anything is downloaded (§13: both paths).
-    if let Some(stage) = at.sandbox {
-        progress::stage(progress, stage, || sandbox.ready().map_err(Error::Sandbox))?;
-    }
 
     // Every root is laid from nothing (Q-375): what the steps make is all
     // there is, and from the first step that installs packages on, it is
@@ -1512,10 +1523,9 @@ fn assembled(
     // the first of them runs -- what they did install is held again once
     // they have.
     consent::ahead(config, &plan, (&supply.catalogue, &universe))?;
-    let (rescue, no_rescue, rescue_unkept) = progress::stage(progress, at.rescue, || {
-        Ok::<_, Error>(rescue_shell(&supply.catalogue, cache, &fetch))
-    })?;
-    supply.unkept.extend(rescue_unkept);
+    // The rescue shell's package is fetched as it was, into the cache as it
+    // is: not under the archive's state, which keys the steps.
+    let unkeyed = cache;
     let cache = supply.upstream.keying(cache);
     let downloaded = crate::supply::downloads_from(&fetcher);
     let fetching = crate::download::Fetching::new(&cache, (&downloaded, &fetcher));
@@ -1536,7 +1546,15 @@ fn assembled(
         downloads: Some(&fetching),
         usage: cache.usage(),
     };
-    ahead((&plan, registry), (&cache, sandbox), &supplies);
+    let first = run::first_to_run(&plan, registry, &cache, Some(&supplies));
+    if let Some(stage) = at.sandbox {
+        progress::stage(progress, stage, || sandbox_asked(&plan, first, sandbox))?;
+    }
+    let (rescue, no_rescue, rescue_unkept) = progress::stage(progress, at.rescue, || {
+        Ok::<_, Error>(rescue_shell(&supply.catalogue, unkeyed, &fetch))
+    })?;
+    supply.unkept.extend(rescue_unkept);
+    ahead(&plan, sandbox, &supplies, first);
     let started = std::time::Instant::now();
     let mut report = run::watched(
         &plan,
@@ -1588,19 +1606,65 @@ fn assembled(
     })
 }
 
-/// Ask for every package the steps of `plan` that will run install, ahead
-/// of the first of them ([`crate::supply::ahead`]), into the pool the
-/// sandbox keeps -- none for a sandbox that keeps no pool, or a plan whose
-/// every step is kept: fetched at once while the steps before them run.
-fn ahead(
-    (plan, registry): (&plan::Plan, &Registry),
-    (cache, sandbox): (&Cache, &dyn Sandbox),
-    supplies: &run::Supplies<'_>,
-) {
+/// Whether `sandbox` can be made here, asked once the archive and the pins
+/// say which steps of `plan` the cache holds -- all before `first` -- and
+/// before a package is fetched: a machine where it cannot builds what the
+/// cache holds all the same (decision 0055), and is refused at the first
+/// step it does not hold that installs packages.
+///
+/// # Errors
+///
+/// [`Error::Sandbox`] for that step.
+fn sandbox_asked(plan: &plan::Plan, first: usize, sandbox: &dyn Sandbox) -> Result<(), Error> {
+    let Err(refusal) = sandbox.ready() else {
+        return Ok(());
+    };
+    let said = atomos_error::said(&refusal);
+    uncached_installer(plan, first, refusal)?;
+    tracing::info!(
+        "every step that installs packages is taken from the cache, as the build sandbox \
+         cannot be made here: {said}"
+    );
+    Ok(())
+}
+
+/// Whether every step of `plan` from `first` on -- the first the cache does
+/// not hold, and every one after it, which run anew -- does without the
+/// sandbox, which cannot be made here (`refusal`).
+///
+/// # Errors
+///
+/// [`Error::Sandbox`] for the first of them that installs packages.
+fn uncached_installer(
+    plan: &plan::Plan,
+    first: usize,
+    refusal: atomos_modulekit::sandbox::Refusal,
+) -> Result<(), Error> {
+    let Some((at, planned)) = plan
+        .steps
+        .iter()
+        .enumerate()
+        .skip(first)
+        .find(|(_, planned)| planned.installs)
+    else {
+        return Ok(());
+    };
+    Err(Error::Sandbox {
+        position: at + 1,
+        total: plan.len(),
+        module: planned.module,
+        refusal,
+    })
+}
+
+/// Ask for every package the steps of `plan` from `first` on install,
+/// ahead of them ([`crate::supply::ahead`]), into the pool the sandbox
+/// keeps -- none for a sandbox that keeps no pool, or a plan whose every
+/// step is kept: fetched at once while the steps before them run.
+fn ahead(plan: &plan::Plan, sandbox: &dyn Sandbox, supplies: &run::Supplies<'_>, first: usize) {
     let Some(pool) = sandbox.kept_packages() else {
         return;
     };
-    let first = run::first_to_run(plan, registry, cache, Some(supplies));
     let wanted = crate::supply::ahead(
         plan,
         (supplies.catalogue, supplies.universe),

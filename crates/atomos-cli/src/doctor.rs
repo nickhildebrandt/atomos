@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `atomos doctor`: this machine's hardware, as its kernel and its
-//! processor say it, held to what an image needs (Q-318, M3.21, M8.12,
-//! decision 0099).
+//! `atomos doctor`: this machine held to what it needs as a build machine,
+//! as a test machine and as a target (Q-318, M3.21, M8.12, M15.54, decision
+//! 0099), each a role `--role` names alone.
 //!
-//! The comparison is the one the installer makes before it writes and a
+//! **As a build machine and as a test machine** it judges every row of the
+//! one requirements table ([`atomos_engine::host`]) the build's start and
+//! `atomos test` judge too, by the same functions -- the build sandbox
+//! proven by setting it up once ([`atomos_engine::sandbox::Sandbox::probe`])
+//! -- so it cannot say yes where they say no. A row that refuses and is
+//! short exits [`SHORT`]; one that warns is said, and changes nothing.
+//!
+//! **As a target**, the comparison is the one the installer makes before it writes and a
 //! machine's updater before it writes a version
 //! ([`atomos_hardware::judged`]): what one of them refuses, the doctor says
 //! is missing. Below the minimum it exits with [`SHORT`], the code roadmap
@@ -25,6 +32,7 @@ use std::process::ExitCode;
 use anyhow::{Context as _, Error};
 use atomos_config::requirements::Acknowledged;
 use atomos_config::warnings::Said;
+use atomos_engine::host::{Failing, Outcome, Requirement, Role};
 use atomos_hardware::capability::Capability;
 use atomos_hardware::inventory::Inventory;
 use atomos_hardware::judged::{self, Judgement, Shortfall};
@@ -33,7 +41,7 @@ use atomos_hardware::sysfs::SecureBoot;
 use atomos_output::envelope::{self, Finding};
 use atomos_output::{Output, Summary};
 
-use crate::command_line::arguments::DoctorArguments;
+use crate::command_line::arguments::{DoctorArguments, DoctorRole};
 
 /// What `atomos doctor` exits with when the machine falls short of the
 /// image's minimum, or its firmware does not enforce Secure Boot: what is
@@ -48,11 +56,64 @@ pub(crate) const SHORT: u8 = 4;
 /// An image whose record says nothing of its requirements, or hardware that
 /// does not read.
 pub(crate) fn command(arguments: &DoctorArguments, output: &Output) -> Result<ExitCode, Error> {
-    examined(
-        arguments,
-        (Path::new("/"), atomos_hardware::cpuid::capabilities()),
-        output,
-    )
+    let processor = atomos_hardware::cpuid::capabilities();
+    // The image's record first: one that does not read ends the command
+    // before anything of the machine is asked.
+    let target = asked(arguments, DoctorRole::Target)
+        .then(|| found(arguments, (Path::new("/"), processor.clone())))
+        .transpose()?;
+    let host = gathered(arguments, &processor)?;
+    examined(arguments, target.as_ref(), &host, output)
+}
+
+/// Whether `arguments` ask the machine to be held to `role`: the one
+/// named; where none is, every role -- or the target alone where an image
+/// is named, which is a target's.
+fn asked(arguments: &DoctorArguments, role: DoctorRole) -> bool {
+    match arguments.role {
+        Some(named) => named == role,
+        None if arguments.image.is_some() => role == DoctorRole::Target,
+        None => true,
+    }
+}
+
+/// What `build.trust-store` found, as the machine's store of roots
+/// `answered` a client made from it: the roots, or why there are none.
+fn roots<T, E: std::error::Error>(answered: Result<T, E>) -> Result<String, String> {
+    answered
+        .map(|_| "the machine's store of roots yields roots".to_owned())
+        .map_err(|error| atomos_error::said(&error))
+}
+
+/// What this machine is, as the build and test roles `arguments` ask judge
+/// it: gathered as the build's start and `atomos test` gather it, the
+/// sandbox set up once in the cache's directory, with what the doctor alone
+/// asks -- the trust store, the archive, the processor -- besides.
+///
+/// # Errors
+///
+/// A cache that cannot be found or made, or a proxy variable that names no
+/// proxy.
+fn gathered(
+    arguments: &DoctorArguments,
+    processor: &BTreeSet<Capability>,
+) -> Result<atomos_engine::host::Found, Error> {
+    let mut found = atomos_engine::host::Found::default();
+    if asked(arguments, DoctorRole::Build) {
+        let root = crate::program::cache_root(arguments.cache.as_ref())?;
+        std::fs::create_dir_all(&root).with_context(|| format!("making {}", root.display()))?;
+        found = atomos_engine::host::at_the_build_start(&root);
+        found.probed = Some(crate::build::sandbox_for(&root)?.probe());
+        found.trust_store = Some(roots(atomos_cryptography::tls::Client::machine()));
+        found.network = Some(crate::fetching::archive_reached()?);
+        found.processor = Some(processor.contains(&Capability::MicroarchitectureLevel));
+    }
+    if asked(arguments, DoctorRole::Test) {
+        let (kvm, firmware) = crate::testing::host();
+        found.kvm = Some(kvm);
+        found.firmware = Some(firmware);
+    }
+    Ok(found)
 }
 
 /// What the doctor finds of a machine: what it has, what the image needs
@@ -99,19 +160,127 @@ fn found(
     })
 }
 
-/// [`command`] on the machine `machine` is, a root and what its processor
-/// has: what it finds said, and what it exits with.
+/// The rows of each role `arguments` ask of the one requirements table,
+/// judged by what the machine was found to be, `host`: the build's, then
+/// the test's.
+fn judged_roles(
+    arguments: &DoctorArguments,
+    host: &atomos_engine::host::Found,
+) -> Vec<(Role, Vec<(&'static Requirement, Outcome)>)> {
+    [
+        (DoctorRole::Build, Role::Build),
+        (DoctorRole::Test, Role::Test),
+    ]
+    .into_iter()
+    .filter(|(asked_for, _)| asked(arguments, *asked_for))
+    .map(|(_, role)| (role, atomos_engine::host::role(role, host)))
+    .collect()
+}
+
+/// The title of a role's table.
+const fn titled(role: Role) -> &'static str {
+    match role {
+        Role::Build => "As a build machine",
+        Role::Test => "As a test machine",
+    }
+}
+
+/// A row's state, as the table says it.
+fn state(outcome: &Outcome) -> String {
+    match outcome {
+        Outcome::Held { found } => format!("held: {found}"),
+        Outcome::Tight { found } => format!("tight: {found}"),
+        Outcome::Short { found } => format!("short: {found}"),
+        Outcome::NotAsked => "not asked".to_owned(),
+        Outcome::Unreached { step } => format!("not reached: the probe stopped at `{step}`"),
+        Outcome::Reserved { row } => format!("not yet judged: roadmap {row}"),
+    }
+}
+
+/// The rows judged short among `roles` whose failing refuses: what makes
+/// the doctor exit [`SHORT`].
+fn refusing<'a>(
+    roles: &'a [(Role, Vec<(&'static Requirement, Outcome)>)],
+) -> impl Iterator<Item = (&'static Requirement, &'a str)> {
+    roles.iter().flat_map(|(_, rows)| {
+        rows.iter()
+            .filter_map(|(requirement, outcome)| match outcome {
+                Outcome::Short { found } if requirement.failing == Failing::Refuses => {
+                    Some((*requirement, found.as_str()))
+                }
+                _ => None,
+            })
+    })
+}
+
+/// The rows among `roles` short or tight that refuse nothing, each as the
+/// catalogue's `build-machine-short` says it: a warning, which leaves the
+/// exit code as it is.
+fn warned(roles: &[(Role, Vec<(&'static Requirement, Outcome)>)]) -> Vec<String> {
+    roles
+        .iter()
+        .flat_map(|(_, rows)| rows)
+        .filter_map(|(requirement, outcome)| match outcome {
+            Outcome::Short { .. } if requirement.failing == Failing::Refuses => None,
+            Outcome::Short { found } | Outcome::Tight { found } => {
+                Some(atomos_engine::host::said(requirement, found))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// What the doctor `found` said, as `arguments` ask -- the target where it
+/// was asked, and the build and test roles' rows judged by `host` -- and
+/// what it exits with.
 fn examined(
     arguments: &DoctorArguments,
-    machine: (&Path, BTreeSet<Capability>),
+    target: Option<&Found>,
+    host: &atomos_engine::host::Found,
     output: &Output,
 ) -> Result<ExitCode, Error> {
-    let found = found(arguments, machine)?;
-    let requirements = found.image.as_ref().map(|(requirements, _)| requirements);
+    let roles = judged_roles(arguments, host);
     if arguments.json {
-        atomos_output::answer(&answered(&found)?);
+        atomos_output::answer(&answered(&roles, host, target)?);
     } else {
-        output.summary(&table("This machine", &found.inventory.rows()));
+        for (role, rows) in &roles {
+            let rows: Vec<[String; 2]> = rows
+                .iter()
+                .map(|(requirement, outcome)| [requirement.id.to_owned(), state(outcome)])
+                .collect();
+            output.summary(&table(titled(*role), &rows));
+        }
+    }
+    let mut short = false;
+    for (requirement, found) in refusing(&roles) {
+        output.error(&atomos_engine::host::said(requirement, found));
+    }
+    for said in warned(&roles) {
+        output.finding(&atomos_config::warnings::BUILD_MACHINE_SHORT, &said);
+    }
+    if refusing(&roles).next().is_some() {
+        short = true;
+        output.note(&format!(
+            "the machine falls short of a requirement the build or the test refuses without: it \
+             exits with {SHORT}"
+        ));
+    }
+    if let Some(found) = target {
+        short |= held_as_a_target(arguments, found, output);
+    }
+    Ok(if short {
+        ExitCode::from(SHORT)
+    } else {
+        ExitCode::SUCCESS
+    })
+}
+
+/// The machine as a target, `found`, said as `arguments` ask: whether it
+/// falls short.
+fn held_as_a_target(arguments: &DoctorArguments, found: &Found, output: &Output) -> bool {
+    let requirements = found.image.as_ref().map(|(requirements, _)| requirements);
+    if !arguments.json {
+        output.summary(&table("As a target", &found.inventory.rows()));
         match requirements {
             Some(requirements) => {
                 output.summary(&table(crate::build::NEEDS, &requirements.rows()));
@@ -140,10 +309,7 @@ fn examined(
              update refuse: it exits with {SHORT}"
         ));
     }
-    if refuses || unenforced.is_some() {
-        return Ok(ExitCode::from(SHORT));
-    }
-    Ok(ExitCode::SUCCESS)
+    refuses || unenforced.is_some()
 }
 
 /// What is wrong with Secure Boot in the state `state`: nothing where the
@@ -219,8 +385,9 @@ fn table(title: &str, rows: &[[String; 2]]) -> Summary {
     summary
 }
 
-/// What the doctor found: what the machine has, what the image needs where
-/// one is named (`null` where none is), and every shortfall.
+/// What the doctor found of a target: what the machine has, what the
+/// image needs where one is named (`null` where none is), and every
+/// shortfall.
 #[derive(serde::Serialize)]
 struct Examined<'a> {
     machine: &'a Inventory,
@@ -228,30 +395,94 @@ struct Examined<'a> {
     shortfalls: &'a [Shortfall],
 }
 
-/// The answer `--json` writes of what the doctor `found`, in the one
-/// envelope of every answer (roadmap M3.19): what it found as its result,
-/// and what it said beside it as its findings, each with the
-/// configuration's reason where it acknowledged it.
+/// A row of the requirements table, as `--json` says it: its id, when it
+/// runs, what failing it does, and its state with what was found.
+#[derive(serde::Serialize)]
+struct Row<'a> {
+    id: &'static str,
+    runs: atomos_engine::host::Runs,
+    failing: Failing,
+    #[serde(flatten)]
+    outcome: &'a Outcome,
+    /// Where the probe failed, beside the sandbox's rows its step is short
+    /// of.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    refused: Option<atomos_engine::host::Refused>,
+}
+
+/// What the doctor found, role by role: each role asked a member, the
+/// others absent.
+#[derive(serde::Serialize)]
+struct Answered<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    build: Option<Vec<Row<'a>>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    test: Option<Vec<Row<'a>>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    target: Option<Examined<'a>>,
+}
+
+/// The answer `--json` writes of what the doctor found, in the one
+/// envelope of every answer (roadmap M3.19): each role's rows by their ids,
+/// and the target as it found it, as its result; what it said of the
+/// target beside it as its findings, each with the configuration's reason
+/// where it acknowledged it.
 ///
 /// # Errors
 ///
 /// Where the answer does not serialise: said, never an empty answer.
-fn answered(found: &Found) -> Result<String, Error> {
-    let findings: Vec<Finding<'_>> = found
-        .said
+fn answered(
+    roles: &[(Role, Vec<(&'static Requirement, Outcome)>)],
+    host: &atomos_engine::host::Found,
+    target: Option<&Found>,
+) -> Result<String, Error> {
+    let warned = warned(roles);
+    let findings: Vec<Finding<'_>> = warned
         .iter()
         .map(|said| Finding {
-            entry: said.warning.entry,
-            subject: said.warning.subject.as_deref(),
-            severity: said.warning.severity,
-            text: &said.warning.text,
-            because: said.because.as_deref(),
+            entry: &atomos_config::warnings::BUILD_MACHINE_SHORT,
+            subject: None,
+            severity: None,
+            text: said,
+            because: None,
         })
+        .chain(
+            target
+                .map_or(&[][..], |found| found.said.as_slice())
+                .iter()
+                .map(|said| Finding {
+                    entry: said.warning.entry,
+                    subject: said.warning.subject.as_deref(),
+                    severity: said.warning.severity,
+                    text: &said.warning.text,
+                    because: said.because.as_deref(),
+                }),
+        )
         .collect();
-    let result = Examined {
-        machine: &found.inventory,
-        requirements: found.image.as_ref().map(|(requirements, _)| requirements),
-        shortfalls: &found.judgement.shortfalls,
+    let rows = |wanted: Role| {
+        roles
+            .iter()
+            .find(|(role, _)| *role == wanted)
+            .map(|(_, rows)| {
+                rows.iter()
+                    .map(|(requirement, outcome)| Row {
+                        id: requirement.id,
+                        runs: requirement.runs,
+                        failing: requirement.failing,
+                        outcome,
+                        refused: atomos_engine::host::refused(requirement, host),
+                    })
+                    .collect()
+            })
+    };
+    let result = Answered {
+        build: rows(Role::Build),
+        test: rows(Role::Test),
+        target: target.map(|found| Examined {
+            machine: &found.inventory,
+            requirements: found.image.as_ref().map(|(requirements, _)| requirements),
+            shortfalls: &found.judgement.shortfalls,
+        }),
     };
     envelope::written(&result, &findings).context("writing the answer as JSON")
 }
@@ -267,8 +498,8 @@ pub(crate) mod tests {
     use atomos_hardware::requirements::{Level, Requirements};
     use atomos_hardware::sysfs::SecureBoot;
 
-    use super::{SHORT, answered, examined, found, required, unenforced};
-    use crate::command_line::arguments::DoctorArguments;
+    use super::{SHORT, answered, examined, found, judged_roles, required, unenforced};
+    use crate::command_line::arguments::{DoctorArguments, DoctorRole};
 
     const GIB: u64 = 1 << 30;
 
@@ -391,7 +622,27 @@ pub(crate) mod tests {
     }
 
     fn told(image: Option<PathBuf>, json: bool) -> DoctorArguments {
-        DoctorArguments { image, json }
+        DoctorArguments {
+            image,
+            json,
+            role: Some(DoctorRole::Target),
+            cache: None,
+        }
+    }
+
+    /// The doctor as a target alone, on `machine`: what it exits with.
+    fn as_a_target(
+        arguments: &DoctorArguments,
+        machine: (&Path, BTreeSet<Capability>),
+        output: &atomos_output::Output,
+    ) -> Result<ExitCode, anyhow::Error> {
+        let target = found(arguments, machine)?;
+        examined(
+            arguments,
+            Some(&target),
+            &atomos_engine::host::Found::default(),
+            output,
+        )
     }
 
     #[test]
@@ -403,7 +654,8 @@ pub(crate) mod tests {
         let uki = directory.path().join("machine.efi");
         let output = atomos_output::Output::new(false);
         a_build(&uki, Some(&needing(GIB, 1)), Some(&acknowledging(false)));
-        let code = examined(&told(Some(uki.clone()), false), machine(), &output).expect("examined");
+        let code =
+            as_a_target(&told(Some(uki.clone()), false), machine(), &output).expect("examined");
         assert_eq!(code, ExitCode::SUCCESS);
         // Twice the memory it has: short of the minimum.
         a_build(
@@ -411,15 +663,16 @@ pub(crate) mod tests {
             Some(&needing(4 * GIB, 8)),
             Some(&acknowledging(false)),
         );
-        let code = examined(&told(Some(uki.clone()), true), machine(), &output).expect("examined");
+        let code =
+            as_a_target(&told(Some(uki.clone()), true), machine(), &output).expect("examined");
         assert_eq!(code, ExitCode::from(SHORT));
         // No image: what it has, held to nothing but Secure Boot.
-        let code = examined(&told(None, false), machine(), &output).expect("examined");
+        let code = as_a_target(&told(None, false), machine(), &output).expect("examined");
         assert_eq!(code, ExitCode::SUCCESS);
         // Below the recommended level alone: held, said, and it passes --
         // the installer is the one that refuses to write it.
         a_build(&uki, Some(&needing(GIB, 8)), Some(&acknowledging(false)));
-        let code = examined(&told(Some(uki), false), machine(), &output).expect("examined");
+        let code = as_a_target(&told(Some(uki), false), machine(), &output).expect("examined");
         assert_eq!(code, ExitCode::SUCCESS);
         // Secure Boot the firmware has and does not enforce: short, whatever
         // the image; and one without it, judged by the image alone.
@@ -429,7 +682,7 @@ pub(crate) mod tests {
             (SecureBoot::Absent, ExitCode::SUCCESS),
         ] {
             secure_boot(&root, state);
-            let examined = examined(&told(None, false), machine(), &output).expect("examined");
+            let examined = as_a_target(&told(None, false), machine(), &output).expect("examined");
             assert_eq!(examined, code, "{state}");
         }
     }
@@ -471,7 +724,7 @@ pub(crate) mod tests {
             "{why}"
         );
         let output = atomos_output::Output::new(false);
-        let error = examined(
+        let error = as_a_target(
             &told(None, false),
             (&directory.path().join("nothing"), processor()),
             &output,
@@ -503,16 +756,17 @@ pub(crate) mod tests {
             examined.said[0].warning.entry.kind,
             atomos_catalogue::Kind::Held
         );
-        let text = answered(&examined).expect("written");
+        let text = answered(&[], &atomos_engine::host::Found::default(), Some(&examined))
+            .expect("written");
         let answer: serde_json::Value = serde_json::from_str(&text).expect("json");
         assert!(answer.get("version").is_none(), "no version before 1.0");
-        assert_eq!(answer["result"]["machine"]["cores"], 1);
-        assert_eq!(answer["result"]["machine"]["secure_boot"], "on");
+        assert_eq!(answer["result"]["target"]["machine"]["cores"], 1);
+        assert_eq!(answer["result"]["target"]["machine"]["secure_boot"], "on");
         assert_eq!(
-            answer["result"]["requirements"]["minimum"]["memory"],
+            answer["result"]["target"]["requirements"]["minimum"]["memory"],
             2 * GIB
         );
-        let shortfalls = answer["result"]["shortfalls"]
+        let shortfalls = answer["result"]["target"]["shortfalls"]
             .as_array()
             .expect("shortfalls");
         assert_eq!(shortfalls.len(), 2, "{text}");
@@ -540,7 +794,8 @@ pub(crate) mod tests {
             Some(&acknowledging(false)),
         );
         let examined = found(&told(Some(uki), true), (&root, processor())).expect("found");
-        let text = answered(&examined).expect("written");
+        let text = answered(&[], &atomos_engine::host::Found::default(), Some(&examined))
+            .expect("written");
         let answer: serde_json::Value = serde_json::from_str(&text).expect("json");
         assert_eq!(
             answer["findings"][0]["id"], "below-recommended-processors",
@@ -548,9 +803,292 @@ pub(crate) mod tests {
         );
         assert!(answer["findings"][0].get("because").is_none(), "{text}");
         // No image: nothing needed, nothing short.
-        let none = answered(&found(&told(None, true), (&root, processor())).expect("found"))
-            .expect("written");
+        let none = answered(
+            &[],
+            &atomos_engine::host::Found::default(),
+            Some(&found(&told(None, true), (&root, processor())).expect("found")),
+        )
+        .expect("written");
         assert!(none.contains("\"requirements\": null"), "{none}");
         assert!(none.contains("\"shortfalls\": []"), "{none}");
+    }
+
+    /// A machine found as a build and a test machine, each row in a state
+    /// of its own: the sandbox held, the ids held, the room tight, memory
+    /// short (a warning), the clock held, the trust store held, the archive
+    /// unanswered (a warning), the processor held; KVM short (a refusal),
+    /// the firmware held.
+    fn a_host() -> atomos_engine::host::Found {
+        atomos_engine::host::Found {
+            probed: Some(atomos_engine::sandbox::Probed {
+                failed: None,
+                granularity: Some(std::time::Duration::from_nanos(1)),
+            }),
+            space: Some(("/cache".to_owned(), 5_000_000_000)),
+            memory: Some(1_000_000_000),
+            clock: Some(true),
+            trust_store: Some(Ok("the machine's store of roots yields roots".to_owned())),
+            network: Some(vec![atomos_engine::host::Reached {
+                address: "http://deb.debian.org/debian/dists/trixie/InRelease".to_owned(),
+                through: Some("http://proxy.example:3128".to_owned()),
+                refused: Some("no answer".to_owned()),
+            }]),
+            processor: Some(true),
+            kvm: Some(atomos_engine::host::Kvm {
+                refused: Some("Permission denied (os error 13)".to_owned()),
+                virtual_machine: true,
+                in_the_group: false,
+            }),
+            firmware: Some(Vec::new()),
+        }
+    }
+
+    /// Requirement: `build.trust-store` says the store yields roots, or
+    /// why it does not, whole (M15.54 B3, §5d rule 39). Technique: the
+    /// client's answer injected, both ways. Oracle: the row's text, and
+    /// the cause under the error said with it.
+    #[test]
+    fn the_trust_store_is_said_as_its_client_answered() {
+        assert_eq!(
+            super::roots(Ok::<(), std::io::Error>(())),
+            Ok("the machine's store of roots yields roots".to_owned())
+        );
+        let none = std::io::Error::other("no certificate in /etc/ssl/certs");
+        assert_eq!(
+            super::roots(Err::<(), _>(none)),
+            Err("no certificate in /etc/ssl/certs".to_owned())
+        );
+    }
+
+    fn as_role(role: Option<DoctorRole>, json: bool) -> DoctorArguments {
+        DoctorArguments {
+            image: None,
+            json,
+            role,
+            cache: None,
+        }
+    }
+
+    /// Requirement: `--json` answers each role asked with its rows by
+    /// their ids and states, when each runs and what failing it does, the
+    /// rows short that do not refuse said as the catalogue's operational
+    /// `build-machine-short`, and leaves the other roles out (M15.54 B3;
+    /// build-host §5: the matrix asserts on ids, never on text; decision
+    /// 0154: what one operation met is operational). Technique: the
+    /// doctor's own judging of a machine found in every state a row has --
+    /// a real run's answers are held in `tests/says.rs`. Oracle: the
+    /// envelope (M3.19), the requirements table's ids and each row's state
+    /// as [`a_host`] makes it.
+    #[test]
+    fn each_role_asked_is_answered_with_its_rows_by_their_ids() {
+        let host = a_host();
+        for (role, wanted, states) in [
+            (
+                DoctorRole::Build,
+                "build",
+                &[
+                    ("build.not-root", "reserved"),
+                    ("build.sandbox", "held"),
+                    ("build.subordinate-ids", "held"),
+                    ("build.space", "tight"),
+                    ("build.memory", "short"),
+                    ("build.clock", "held"),
+                    ("build.trust-store", "held"),
+                    ("build.network", "short"),
+                    ("build.threads", "reserved"),
+                    ("build.vm-kvm", "reserved"),
+                    ("host.cpu", "held"),
+                ][..],
+            ),
+            (
+                DoctorRole::Test,
+                "test",
+                &[("test.kvm", "short"), ("test.firmware", "held")][..],
+            ),
+        ] {
+            let text = answered(
+                &judged_roles(&as_role(Some(role), true), &host),
+                &host,
+                None,
+            )
+            .expect("written");
+            let answer: serde_json::Value = serde_json::from_str(&text).expect("json");
+            let rows: Vec<(&str, &str)> = answer["result"][wanted]
+                .as_array()
+                .expect("the role's rows")
+                .iter()
+                .map(|row| {
+                    (
+                        row["id"].as_str().expect("an id"),
+                        row["state"].as_str().expect("a state"),
+                    )
+                })
+                .collect();
+            assert_eq!(rows, states, "{text}");
+            assert_eq!(
+                answer["result"].as_object().map(serde_json::Map::len),
+                Some(1),
+                "{text}"
+            );
+            let findings = answer["findings"].as_array().expect("findings");
+            let short = states
+                .iter()
+                .filter(|(id, state)| {
+                    let refuses = atomos_engine::host::requirement(id)
+                        .is_some_and(|row| row.failing == atomos_engine::host::Failing::Refuses);
+                    *state == "tight" || (*state == "short" && !refuses)
+                })
+                .count();
+            assert_eq!(findings.len(), short, "{text}");
+            for finding in findings {
+                assert_eq!(finding["id"], "build-machine-short", "{text}");
+                assert_eq!(finding["kind"], "operational", "{text}");
+            }
+        }
+        // Every role: the build's and the test's rows, in the table's order.
+        let every = judged_roles(&as_role(None, true), &host);
+        let answer: serde_json::Value =
+            serde_json::from_str(&answered(&every, &host, None).expect("written")).expect("json");
+        let ids: Vec<&str> = answer["result"]["build"]
+            .as_array()
+            .expect("build")
+            .iter()
+            .chain(answer["result"]["test"].as_array().expect("test"))
+            .map(|row| row["id"].as_str().expect("an id"))
+            .collect();
+        let table: Vec<&str> = atomos_engine::host::REQUIREMENTS
+            .iter()
+            .map(|row| row.id)
+            .collect();
+        assert_eq!(ids, table);
+        assert!(answer["result"].get("target").is_none());
+    }
+
+    /// Requirement: a short row that refuses exits 4, one that warns does
+    /// not change the exit code (M3.42, build-host §5). Technique: state
+    /// transition -- KVM short, then held. Oracle: M3.42's codes.
+    #[test]
+    fn a_requirement_that_refuses_exits_short_and_one_that_warns_does_not() {
+        let output = atomos_output::Output::new(false);
+        let mut host = a_host();
+        let code = examined(&as_role(None, false), None, &host, &output).expect("examined");
+        assert_eq!(code, ExitCode::from(SHORT));
+        // The build's rows alone: the room tight, the memory and the
+        // archive short, each a warning.
+        let code = examined(
+            &as_role(Some(DoctorRole::Build), false),
+            None,
+            &host,
+            &output,
+        )
+        .expect("examined");
+        assert_eq!(code, ExitCode::SUCCESS);
+        host.kvm = Some(atomos_engine::host::Kvm {
+            refused: None,
+            virtual_machine: false,
+            in_the_group: true,
+        });
+        let code = examined(&as_role(Some(DoctorRole::Test), true), None, &host, &output)
+            .expect("examined");
+        assert_eq!(code, ExitCode::SUCCESS);
+        // The sandbox refused: short.
+        host.probed = Some(atomos_engine::sandbox::Probed {
+            failed: Some(atomos_engine::sandbox::Failed {
+                step: atomos_engine::sandbox::Step::Overlay,
+                errno: Some(22),
+                said: "the overlay was refused".to_owned(),
+                causes: Vec::new(),
+            }),
+            granularity: None,
+        });
+        let code = examined(
+            &as_role(Some(DoctorRole::Build), false),
+            None,
+            &host,
+            &output,
+        )
+        .expect("examined");
+        assert_eq!(code, ExitCode::from(SHORT));
+        // ... and `--json` says where, beside the row it is short of alone.
+        let roles = judged_roles(&as_role(Some(DoctorRole::Build), true), &host);
+        let answer: serde_json::Value =
+            serde_json::from_str(&answered(&roles, &host, None).expect("written")).expect("json");
+        let rows = answer["result"]["build"].as_array().expect("build");
+        let sandbox = rows
+            .iter()
+            .find(|row| row["id"] == "build.sandbox")
+            .expect("the row");
+        assert_eq!(sandbox["state"], "short");
+        assert_eq!(sandbox["refused"]["step"], "overlay");
+        assert_eq!(sandbox["refused"]["errno"], "EINVAL");
+        assert_eq!(sandbox["refused"]["causes"], serde_json::json!([]));
+        let ids = rows
+            .iter()
+            .find(|row| row["id"] == "build.subordinate-ids")
+            .expect("the row");
+        assert!(ids.get("refused").is_none(), "{ids}");
+    }
+
+    /// Requirement: `--role` names one role alone; none names every role,
+    /// and `--image`, a target's image, the target alone (M15.54 B3).
+    /// Technique: decision table over role and image. Oracle: the
+    /// argument's documentation.
+    #[test]
+    fn a_role_named_is_asked_alone_and_an_image_asks_the_target() {
+        let telling = |role, image: Option<&str>| DoctorArguments {
+            image: image.map(PathBuf::from),
+            ..as_role(role, false)
+        };
+        let asked_of = |arguments: &DoctorArguments| {
+            [DoctorRole::Build, DoctorRole::Test, DoctorRole::Target]
+                .into_iter()
+                .filter(|role| super::asked(arguments, *role))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            asked_of(&telling(None, None)),
+            [DoctorRole::Build, DoctorRole::Test, DoctorRole::Target]
+        );
+        assert_eq!(
+            asked_of(&telling(None, Some("gw.efi"))),
+            [DoctorRole::Target]
+        );
+        for role in [DoctorRole::Build, DoctorRole::Test, DoctorRole::Target] {
+            assert_eq!(asked_of(&telling(Some(role), None)), [role]);
+        }
+        // `--image` names the target: no other role goes with it.
+        let refused = crate::command_line::command()
+            .try_get_matches_from(["atomos", "doctor", "--image", "gw.efi", "--role", "build"])
+            .expect_err("refused");
+        assert_eq!(refused.kind(), clap::error::ErrorKind::ArgumentConflict);
+    }
+
+    /// Requirement: each state of a row is said in the table (B3).
+    /// Technique: partition over the states. Oracle: the table's words.
+    #[test]
+    fn every_state_of_a_row_is_said() {
+        use atomos_engine::host::Outcome;
+        let found = || "found".to_owned();
+        assert_eq!(
+            super::state(&Outcome::Held { found: found() }),
+            "held: found"
+        );
+        assert_eq!(
+            super::state(&Outcome::Tight { found: found() }),
+            "tight: found"
+        );
+        assert_eq!(
+            super::state(&Outcome::Short { found: found() }),
+            "short: found"
+        );
+        assert_eq!(super::state(&Outcome::NotAsked), "not asked");
+        assert_eq!(
+            super::state(&Outcome::Unreached { step: "namespaces" }),
+            "not reached: the probe stopped at `namespaces`"
+        );
+        assert_eq!(
+            super::state(&Outcome::Reserved { row: "M15.55" }),
+            "not yet judged: roadmap M15.55"
+        );
     }
 }
