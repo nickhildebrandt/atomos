@@ -39,15 +39,15 @@ pub enum State {
 }
 
 /// The status of a running process (upstream's `format_process_state`).
-pub const RUNNING: Message = Message::new("Running");
+pub(crate) const RUNNING: Message = Message::new("Running");
 /// Of a stopped one.
-pub const STOPPED: Message = Message::new("Stopped");
+pub(crate) const STOPPED: Message = Message::new("Stopped");
 /// Of one that ended and was not waited for.
-pub const ZOMBIE: Message = Message::new("Zombie");
+pub(crate) const ZOMBIE: Message = Message::new("Zombie");
 /// Of one waiting without being woken by a signal.
-pub const UNINTERRUPTIBLE: Message = Message::new("Uninterruptible");
+pub(crate) const UNINTERRUPTIBLE: Message = Message::new("Uninterruptible");
 /// Of every other: sleeping, idle, being taken away.
-pub const SLEEPING: Message = Message::new("Sleeping");
+pub(crate) const SLEEPING: Message = Message::new("Sleeping");
 
 /// Every message of this module.
 pub(crate) fn messages() -> Vec<Message> {
@@ -70,7 +70,7 @@ impl State {
 
     /// The state the kernel's letter says, if it is one.
     #[must_use]
-    pub const fn of_letter(letter: u8) -> Option<Self> {
+    pub(crate) const fn of_letter(letter: u8) -> Option<Self> {
         Some(match letter {
             b'R' => Self::Running,
             b'S' => Self::Sleeping,

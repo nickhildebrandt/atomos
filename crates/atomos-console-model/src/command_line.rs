@@ -24,7 +24,7 @@
 //! in, and a word that names no program fails there as it would typed.
 
 /// The shell a command line runs through, upstream's.
-pub const SHELL: &str = "/bin/sh";
+pub(crate) const SHELL: &str = "/bin/sh";
 
 /// The option that ends the terminal's options.
 const END: &str = "--";

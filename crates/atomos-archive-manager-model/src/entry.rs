@@ -46,7 +46,7 @@ pub struct Entry {
 impl Entry {
     /// Whether it is a folder.
     #[must_use]
-    pub fn is_folder(&self) -> bool {
+    pub(crate) fn is_folder(&self) -> bool {
         self.kind == EntryKind::Folder
     }
 }

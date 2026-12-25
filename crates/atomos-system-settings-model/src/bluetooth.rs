@@ -38,37 +38,38 @@ pub mod actions {
     /// The group's name.
     pub const GROUP: &str = "bluetooth";
     /// Switches an adapter's radio: `(adapter, on)`.
-    pub const POWERED: &str = "bluetooth.powered";
+    pub(crate) const POWERED: &str = "bluetooth.powered";
     /// Does what a device's row offers: the device.
-    pub const DEVICE: &str = "bluetooth.device";
+    pub(crate) const DEVICE: &str = "bluetooth.device";
 }
 
 /// The page's messages: upstream's, and the port's own.
-pub mod messages {
+pub(crate) mod messages {
     use atomos_gettext::Message;
 
     /// No adapter: upstream's.
-    pub const NONE: Message = Message::new("No Bluetooth Found");
+    pub(crate) const NONE: Message = Message::new("No Bluetooth Found");
     /// No adapter, what to do: upstream's.
-    pub const NONE_LINE: Message = Message::new("Plug in a dongle to use Bluetooth");
+    pub(crate) const NONE_LINE: Message = Message::new("Plug in a dongle to use Bluetooth");
     /// The radio off: upstream's.
-    pub const OFF: Message = Message::new("Bluetooth Turned Off");
+    pub(crate) const OFF: Message = Message::new("Bluetooth Turned Off");
     /// The radio off, what to do: the port's -- upstream's adds "and
     /// receive file transfers", which atomos does not serve.
-    pub const OFF_LINE: Message = Message::new("Turn on to connect devices");
+    pub(crate) const OFF_LINE: Message = Message::new("Turn on to connect devices");
     /// The devices' group: upstream's.
-    pub const DEVICES: Message = Message::new("Devices");
+    pub(crate) const DEVICES: Message = Message::new("Devices");
     /// The search, while it runs: gnome-bluetooth's words.
-    pub const SEARCHING: Message = Message::new("Searching for devices…");
+    pub(crate) const SEARCHING: Message = Message::new("Searching for devices…");
     /// A paired device not connected: gnome-bluetooth's words.
-    pub const DISCONNECTED: Message = Message::in_context("Bluetooth device", "Disconnected");
+    pub(crate) const DISCONNECTED: Message =
+        Message::in_context("Bluetooth device", "Disconnected");
     /// A device not paired: gnome-bluetooth's words.
-    pub const NOT_SET_UP: Message = Message::in_context("Bluetooth device", "Not Set Up");
+    pub(crate) const NOT_SET_UP: Message = Message::in_context("Bluetooth device", "Not Set Up");
 }
 
 /// Every message of the page's, once.
 #[must_use]
-pub fn all() -> Vec<Message> {
+pub(crate) fn all() -> Vec<Message> {
     vec![
         NONE,
         NONE_LINE,

@@ -26,7 +26,7 @@ pub const AUTHENTICATE: Message = Message::new("Authenticate");
 
 /// The entry's hint where PAM asks `Password:`, PAM's own word replaced so
 /// that it is translated.
-pub const PASSWORD: Message = Message::new("Password");
+pub(crate) const PASSWORD: Message = Message::new("Password");
 
 /// What the dialog says when an authentication failed without PAM saying
 /// why.

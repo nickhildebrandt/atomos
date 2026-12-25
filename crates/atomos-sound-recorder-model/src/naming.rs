@@ -29,15 +29,15 @@ pub const LONGEST: usize = 255;
 pub const RECORDING: Message = Message::new("Recording %d");
 
 /// An empty name (new in the port).
-pub const EMPTY: Message = Message::new("The name cannot be empty");
+pub(crate) const EMPTY: Message = Message::new("The name cannot be empty");
 /// A name that holds a character no file name may, `%s` the character
 /// (new in the port).
 pub const CHARACTER: Message = Message::new("The name cannot contain \u{201c}%s\u{201d}");
 /// A name that is `.` or `..` (new in the port).
-pub const DOTS: Message =
+pub(crate) const DOTS: Message =
     Message::new("The name cannot be \u{201c}.\u{201d} or \u{201c}..\u{201d}");
 /// A name longer than a file's may be (new in the port).
-pub const LONG: Message = Message::new("The name is too long");
+pub(crate) const LONG: Message = Message::new("The name is too long");
 
 /// Why a name cannot be a recording's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, thiserror::Error)]

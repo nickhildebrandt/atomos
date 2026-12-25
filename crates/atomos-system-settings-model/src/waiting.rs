@@ -13,7 +13,7 @@ use crate::text::Text;
 use crate::view::{Status, View};
 
 /// The page's message: the port's.
-pub const NOT_YET: Message = Message::new("This setting is not available yet.");
+pub(crate) const NOT_YET: Message = Message::new("This setting is not available yet.");
 
 /// What a page says where the service that owns its setting does not
 /// answer -- it is not running, did not answer in time, or its answer

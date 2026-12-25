@@ -22,30 +22,30 @@ use crate::view::{Group, Kind, Row, View};
 
 /// The window's action a row that leads to a panel activates, with the
 /// panel's word.
-pub const SHOW_PANEL: &str = "win.show-panel";
+pub(crate) const SHOW_PANEL: &str = "win.show-panel";
 
 /// The pages' messages, upstream's.
-pub mod messages {
+pub(crate) mod messages {
     use atomos_gettext::Message;
 
     /// Date & Time's row.
-    pub const DATE_TIME: Message = Message::new("_Date &amp; Time");
+    pub(crate) const DATE_TIME: Message = Message::new("_Date &amp; Time");
     /// Its line.
-    pub const DATE_TIME_LINE: Message = Message::new("Time zone and clock settings");
+    pub(crate) const DATE_TIME_LINE: Message = Message::new("Time zone and clock settings");
     /// Users' row.
-    pub const USERS: Message = Message::new("_Users");
+    pub(crate) const USERS: Message = Message::new("_Users");
     /// Its line.
-    pub const USERS_LINE: Message = Message::new("Add and remove accounts, change password");
+    pub(crate) const USERS_LINE: Message = Message::new("Add and remove accounts, change password");
     /// About's row.
-    pub const ABOUT: Message = Message::new("_About");
+    pub(crate) const ABOUT: Message = Message::new("_About");
     /// Its line.
-    pub const ABOUT_LINE: Message = Message::new("Hardware details and software versions");
+    pub(crate) const ABOUT_LINE: Message = Message::new("Hardware details and software versions");
     /// About's group.
-    pub const SOFTWARE: Message = Message::new("Software Information");
+    pub(crate) const SOFTWARE: Message = Message::new("Software Information");
     /// The system's name.
-    pub const OS_NAME: Message = Message::new("Operating System Name");
+    pub(crate) const OS_NAME: Message = Message::new("Operating System Name");
     /// The system's build.
-    pub const OS_BUILD: Message = Message::new("Operating System Build");
+    pub(crate) const OS_BUILD: Message = Message::new("Operating System Build");
 }
 
 /// The operating system's name where its `os-release` names none.
@@ -127,7 +127,7 @@ pub fn about(release: &Release) -> View {
 
 /// Every message the pages can show.
 #[must_use]
-pub fn all() -> Vec<Message> {
+pub(crate) fn all() -> Vec<Message> {
     vec![
         messages::DATE_TIME,
         messages::DATE_TIME_LINE,

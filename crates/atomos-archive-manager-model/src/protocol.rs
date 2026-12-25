@@ -138,11 +138,11 @@ pub enum Mode {
 
 impl Mode {
     /// Every mode, in the order of its code.
-    pub const ALL: [Self; 3] = [Self::Decoded, Self::Checked, Self::Stored];
+    pub(crate) const ALL: [Self; 3] = [Self::Decoded, Self::Checked, Self::Stored];
 
     /// Its byte.
     #[must_use]
-    pub fn code(self) -> u8 {
+    pub(crate) fn code(self) -> u8 {
         match self {
             Self::Decoded => 0,
             Self::Checked => 1,
@@ -168,7 +168,7 @@ pub enum MemberKind {
 
 impl MemberKind {
     /// Every kind, in the order of its code.
-    pub const ALL: [Self; 5] = [
+    pub(crate) const ALL: [Self; 5] = [
         Self::File,
         Self::Folder,
         Self::SymbolicLink,
@@ -178,7 +178,7 @@ impl MemberKind {
 
     /// Its byte.
     #[must_use]
-    pub fn code(self) -> u8 {
+    pub(crate) fn code(self) -> u8 {
         match self {
             Self::File => 0,
             Self::Folder => 1,
@@ -212,7 +212,7 @@ impl Named {
 
     /// Whether it was cut.
     #[must_use]
-    pub fn is_cut(&self) -> bool {
+    pub(crate) fn is_cut(&self) -> bool {
         u64::try_from(self.bytes.len()) != Ok(self.length)
     }
 }
@@ -280,7 +280,7 @@ pub enum Failure {
 impl Failure {
     /// Its byte.
     #[must_use]
-    pub fn code(&self) -> u8 {
+    pub(crate) fn code(&self) -> u8 {
         match self {
             Self::Unsupported => 0,
             Self::Damaged { .. } => 1,

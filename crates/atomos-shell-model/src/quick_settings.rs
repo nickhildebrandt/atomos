@@ -246,7 +246,7 @@ impl Availability {
     /// Whether the menu offers it: anything but unavailable
     /// (`SystemActions._updateHaveShutdown`).
     #[must_use]
-    pub const fn offered(self) -> bool {
+    pub(crate) const fn offered(self) -> bool {
         !matches!(self, Self::Unavailable)
     }
 }
@@ -266,7 +266,7 @@ pub enum Action {
 
 impl Action {
     /// Every action, in the menu's order.
-    pub const ALL: [Self; 4] = [Self::Suspend, Self::Restart, Self::PowerOff, Self::LogOut];
+    pub(crate) const ALL: [Self; 4] = [Self::Suspend, Self::Restart, Self::PowerOff, Self::LogOut];
 }
 
 /// What the power menu's owners say: logind of suspending, the session
@@ -571,7 +571,7 @@ impl Stream {
 
     /// The daemon left: nothing is known. A write or an asking still
     /// running is answered into nothing.
-    pub fn forgotten(&mut self) {
+    pub(crate) fn forgotten(&mut self) {
         self.volume = None;
         self.muted.forgotten();
         self.device.clear();
@@ -625,7 +625,7 @@ impl Stream {
 
     /// Its level's icon ([`level_icon`]): none where there is no device.
     #[must_use]
-    pub fn icon(&self, direction: Direction) -> Option<&'static str> {
+    pub(crate) fn icon(&self, direction: Direction) -> Option<&'static str> {
         let muted = self.muted();
         self.volume
             .map(|volume| level_icon(direction, volume, muted))

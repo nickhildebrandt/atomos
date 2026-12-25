@@ -99,96 +99,99 @@ pub const ALL: [Panel; 11] = [
 
 /// The panels' messages: name, description and keywords, each panel's
 /// desktop entry's.
-pub mod messages {
+pub(crate) mod messages {
     use atomos_gettext::Message;
 
     /// Wi-Fi's name.
-    pub const WIFI: Message = Message::new("Wi-Fi");
+    pub(crate) const WIFI: Message = Message::new("Wi-Fi");
     /// Wi-Fi's description.
-    pub const WIFI_COMMENT: Message = Message::new("Control how you connect to Wi-Fi networks");
+    pub(crate) const WIFI_COMMENT: Message =
+        Message::new("Control how you connect to Wi-Fi networks");
     /// Wi-Fi's keywords.
-    pub const WIFI_KEYWORDS: Message =
+    pub(crate) const WIFI_KEYWORDS: Message =
         Message::new("Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;");
     /// Network's name.
-    pub const NETWORK: Message = Message::new("Network");
+    pub(crate) const NETWORK: Message = Message::new("Network");
     /// Network's description.
-    pub const NETWORK_COMMENT: Message = Message::new("Control how you connect to the Internet");
+    pub(crate) const NETWORK_COMMENT: Message =
+        Message::new("Control how you connect to the Internet");
     /// Network's keywords.
-    pub const NETWORK_KEYWORDS: Message =
+    pub(crate) const NETWORK_KEYWORDS: Message =
         Message::new("Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;");
     /// Bluetooth's name.
-    pub const BLUETOOTH: Message = Message::new("Bluetooth");
+    pub(crate) const BLUETOOTH: Message = Message::new("Bluetooth");
     /// Bluetooth's description.
-    pub const BLUETOOTH_COMMENT: Message =
+    pub(crate) const BLUETOOTH_COMMENT: Message =
         Message::new("Turn Bluetooth on and off and connect your devices");
     /// Bluetooth's keywords.
-    pub const BLUETOOTH_KEYWORDS: Message = Message::new("share;sharing;bluetooth;obex;");
+    pub(crate) const BLUETOOTH_KEYWORDS: Message = Message::new("share;sharing;bluetooth;obex;");
     /// Displays' name.
-    pub const DISPLAYS: Message = Message::new("Displays");
+    pub(crate) const DISPLAYS: Message = Message::new("Displays");
     /// Displays' description: upstream's, whose Night Light is out
     /// (the rulebook, R1.6), is not used.
-    pub const DISPLAYS_COMMENT: Message =
+    pub(crate) const DISPLAYS_COMMENT: Message =
         Message::new("Choose how to use connected monitors and projectors");
     /// Displays' keywords, upstream's without Night Light's.
-    pub const DISPLAYS_KEYWORDS: Message =
+    pub(crate) const DISPLAYS_KEYWORDS: Message =
         Message::new("Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;");
     /// Sound's name.
-    pub const SOUND: Message = Message::new("Sound");
+    pub(crate) const SOUND: Message = Message::new("Sound");
     /// Sound's description.
-    pub const SOUND_COMMENT: Message =
+    pub(crate) const SOUND_COMMENT: Message =
         Message::new("Change sound levels, inputs, outputs, and alert sounds");
     /// Sound's keywords.
-    pub const SOUND_KEYWORDS: Message =
+    pub(crate) const SOUND_KEYWORDS: Message =
         Message::new("Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;");
     /// Power's name.
-    pub const POWER: Message = Message::new("Power");
+    pub(crate) const POWER: Message = Message::new("Power");
     /// Power's description.
-    pub const POWER_COMMENT: Message =
+    pub(crate) const POWER_COMMENT: Message =
         Message::new("View your battery status and change power saving settings");
     /// Power's keywords.
-    pub const POWER_KEYWORDS: Message = Message::new(
+    pub(crate) const POWER_KEYWORDS: Message = Message::new(
         "Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;",
     );
     /// Keyboard's name.
-    pub const KEYBOARD: Message = Message::new("Keyboard");
+    pub(crate) const KEYBOARD: Message = Message::new("Keyboard");
     /// Keyboard's description.
-    pub const KEYBOARD_COMMENT: Message = Message::new(
+    pub(crate) const KEYBOARD_COMMENT: Message = Message::new(
         "Change keyboard shortcuts and set your typing preferences, keyboard layouts and input sources",
     );
     /// Keyboard's keywords.
-    pub const KEYBOARD_KEYWORDS: Message = Message::new(
+    pub(crate) const KEYBOARD_KEYWORDS: Message = Message::new(
         "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;",
     );
     /// System's name.
-    pub const SYSTEM: Message = Message::new("System");
+    pub(crate) const SYSTEM: Message = Message::new("System");
     /// System's description.
-    pub const SYSTEM_COMMENT: Message =
+    pub(crate) const SYSTEM_COMMENT: Message =
         Message::new("Language and time settings, system information");
     /// System's keywords.
-    pub const SYSTEM_KEYWORDS: Message = Message::new(
+    pub(crate) const SYSTEM_KEYWORDS: Message = Message::new(
         "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;",
     );
     /// Date & Time's name.
-    pub const DATE_TIME: Message = Message::new("Date & Time");
+    pub(crate) const DATE_TIME: Message = Message::new("Date & Time");
     /// Date & Time's description.
-    pub const DATE_TIME_COMMENT: Message =
+    pub(crate) const DATE_TIME_COMMENT: Message =
         Message::new("Change the date and time, including time zone");
     /// Date & Time's keywords.
-    pub const DATE_TIME_KEYWORDS: Message = Message::new("Clock;Timezone;Location;");
+    pub(crate) const DATE_TIME_KEYWORDS: Message = Message::new("Clock;Timezone;Location;");
     /// Users' name.
-    pub const USERS: Message = Message::new("Users");
+    pub(crate) const USERS: Message = Message::new("Users");
     /// Users' description.
-    pub const USERS_COMMENT: Message = Message::new("Add or remove users and change your password");
+    pub(crate) const USERS_COMMENT: Message =
+        Message::new("Add or remove users and change your password");
     /// Users' keywords.
-    pub const USERS_KEYWORDS: Message = Message::new(
+    pub(crate) const USERS_KEYWORDS: Message = Message::new(
         "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;",
     );
     /// About's name.
-    pub const ABOUT: Message = Message::new("About");
+    pub(crate) const ABOUT: Message = Message::new("About");
     /// About's description.
-    pub const ABOUT_COMMENT: Message = Message::new("View information about your system");
+    pub(crate) const ABOUT_COMMENT: Message = Message::new("View information about your system");
     /// About's keywords.
-    pub const ABOUT_KEYWORDS: Message = Message::new(
+    pub(crate) const ABOUT_KEYWORDS: Message = Message::new(
         "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;",
     );
 }
@@ -331,7 +334,7 @@ impl Panel {
 
     /// Whether its page is served, or the roadmap row it waits for.
     #[must_use]
-    pub const fn availability(self) -> Availability {
+    pub(crate) const fn availability(self) -> Availability {
         match self {
             Self::Wifi => Availability::Waits("M22.77"),
             Self::Displays => Availability::Waits("M22.76"),

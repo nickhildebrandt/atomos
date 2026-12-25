@@ -32,7 +32,7 @@ pub mod view;
 pub mod worksheet;
 
 /// The bases the Programming view offers.
-pub const BASES: [u32; 4] = [2, 8, 10, 16];
+pub(crate) const BASES: [u32; 4] = [2, 8, 10, 16];
 
 /// The word sizes the Programming view offers, in bits.
-pub const WORD_SIZES: [u32; 4] = [8, 16, 32, 64];
+pub(crate) const WORD_SIZES: [u32; 4] = [8, 16, 32, 64];
