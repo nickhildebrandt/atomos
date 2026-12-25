@@ -1,0 +1,176 @@
+# The atomos Desktop's settings, each held to GNOME's bound (the desktop's
+# rulebook, R1.8; CONTRIBUTING.md section 11b; the owner, 2026-12-23 02:51,
+# D-20261223-0251-3). One row a key of an app's schema: every key of every
+# crates/<crate>/data/*.gschema.xml has its row, and every row its key, which
+# the conformance rule R1.8 holds (atomos-conformance's `settings`).
+#
+# Each row: the schema's id, a tab, the key, a tab, what it serves, a tab,
+# the GNOME setting it matches.
+# - What it serves: a word of R1.8's list -- the owner's language,
+#   keyboard, accessibility, hardware; privacy, work and state, proposed
+#   by settingsbound and put to the owner (roadmap M22.406); state for what
+#   an app keeps rather than a person chooses -- or the record that allows
+#   the key: an accepted decision (0143), a roadmap row (M12.22) or a
+#   settled question (Q-544).
+# - The GNOME setting: GNOME's schema and key, a space between them, as
+#   docs/desktop/gnome-keys.tsv pins them; or "none: " and the record that
+#   allows a key GNOME does not have -- a record as above, or, for a state
+#   key, a rule of the rulebook whose paragraph names the key (R23.13).
+de.ts13.atomos.ArchiveManager	sort-method	state	org.gnome.FileRoller.Listing sort-method
+de.ts13.atomos.ArchiveManager	sort-type	state	org.gnome.FileRoller.Listing sort-type
+de.ts13.atomos.ArchiveManager	list-mode	state	org.gnome.FileRoller.Listing list-mode
+de.ts13.atomos.ArchiveManager	show-type	state	org.gnome.FileRoller.Listing show-type
+de.ts13.atomos.ArchiveManager	show-size	state	org.gnome.FileRoller.Listing show-size
+de.ts13.atomos.ArchiveManager	show-time	state	org.gnome.FileRoller.Listing show-time
+de.ts13.atomos.ArchiveManager	show-path	state	org.gnome.FileRoller.Listing show-path
+de.ts13.atomos.ArchiveManager	show-hidden	work	org.gtk.gtk4.Settings.FileChooser show-hidden
+de.ts13.atomos.ArchiveManager	name-column-width	state	org.gnome.FileRoller.Listing name-column-width
+de.ts13.atomos.ArchiveManager	window-width	state	org.gnome.FileRoller.UI window-width
+de.ts13.atomos.ArchiveManager	window-height	state	org.gnome.FileRoller.UI window-height
+de.ts13.atomos.ArchiveManager	window-maximized	state	none: R23.13
+de.ts13.atomos.ArchiveManager	sidebar-width	state	org.gnome.FileRoller.UI sidebar-width
+de.ts13.atomos.ArchiveManager	view-sidebar	state	org.gnome.FileRoller.UI view-sidebar
+de.ts13.atomos.ArchiveManager	compression-level	work	org.gnome.FileRoller.General compression-level
+de.ts13.atomos.ArchiveManager	skip-newer	state	org.gnome.FileRoller.Dialogs.Extract skip-newer
+de.ts13.atomos.ArchiveManager	recreate-folders	state	org.gnome.FileRoller.Dialogs.Extract recreate-folders
+de.ts13.atomos.ArchiveManager	default-extension	state	org.gnome.FileRoller.Dialogs.New default-extension
+de.ts13.atomos.Calculator	show-history	state	none: M12.19
+de.ts13.atomos.Calculator	accuracy	work	org.gnome.calculator accuracy
+de.ts13.atomos.Calculator	show-thousands	work	org.gnome.calculator show-thousands
+de.ts13.atomos.Calculator	show-zeroes	work	org.gnome.calculator show-zeroes
+de.ts13.atomos.Calculator	number-format	work	org.gnome.calculator number-format
+de.ts13.atomos.Calculator	enabled-completions	work	org.gnome.calculator enabled-completions
+de.ts13.atomos.Calculator	precision	work	org.gnome.calculator precision
+de.ts13.atomos.Camera	capture-mode	state	org.gnome.Snapshot capture-mode
+de.ts13.atomos.Camera	last-camera-id	state	org.gnome.Snapshot last-camera-id
+de.ts13.atomos.Camera	countdown	work	org.gnome.Snapshot countdown
+de.ts13.atomos.Camera	play-shutter-sound	work	org.gnome.Snapshot play-shutter-sound
+de.ts13.atomos.Camera	show-composition-guidelines	work	org.gnome.Snapshot show-composition-guidelines
+de.ts13.atomos.Camera	mirror-viewfinder	work	none: 0266
+de.ts13.atomos.Camera	enable-audio-recording	privacy	org.gnome.Snapshot enable-audio-recording
+de.ts13.atomos.Camera	microphone	hardware	none: 0266
+de.ts13.atomos.Camera	picture-format	work	org.gnome.Snapshot picture-format
+de.ts13.atomos.Camera	window-width	state	org.gnome.Snapshot window-width
+de.ts13.atomos.Camera	window-height	state	org.gnome.Snapshot window-height
+de.ts13.atomos.Camera	window-maximized	state	org.gnome.Snapshot is-maximized
+de.ts13.atomos.Clocks	world-clocks	state	org.gnome.clocks world-clocks
+de.ts13.atomos.Clocks	panel	state	org.gnome.clocks.state.window panel-id
+de.ts13.atomos.Clocks	window-width	state	org.gnome.clocks.state.window size
+de.ts13.atomos.Clocks	window-height	state	org.gnome.clocks.state.window size
+de.ts13.atomos.Clocks	window-maximized	state	org.gnome.clocks.state.window maximized
+de.ts13.atomos.Console	font-scale	accessibility	org.gnome.Console font-scale
+de.ts13.atomos.Console	custom-font	accessibility	org.gnome.Console custom-font
+de.ts13.atomos.Console	use-system-font	accessibility	org.gnome.Console use-system-font
+de.ts13.atomos.Console	ignore-scrollback-limit	work	org.gnome.Console ignore-scrollback-limit
+de.ts13.atomos.Console	scrollback-lines	work	org.gnome.Console scrollback-lines
+de.ts13.atomos.Console	audible-bell	accessibility	org.gnome.Console audible-bell
+de.ts13.atomos.Console	visual-bell	accessibility	org.gnome.Console visual-bell
+de.ts13.atomos.Console	software-flow-control	hardware	org.gnome.Console software-flow-control
+de.ts13.atomos.Console	window-width	state	org.gnome.Console last-window-size
+de.ts13.atomos.Console	window-height	state	org.gnome.Console last-window-size
+de.ts13.atomos.Console	window-maximized	state	org.gnome.Console last-window-maximised
+de.ts13.atomos.DocumentScanner	selected-device	hardware	org.gnome.SimpleScan selected-device
+de.ts13.atomos.DocumentScanner	document-type	state	org.gnome.SimpleScan document-type
+de.ts13.atomos.DocumentScanner	paper-width	hardware	org.gnome.SimpleScan paper-width
+de.ts13.atomos.DocumentScanner	paper-height	hardware	org.gnome.SimpleScan paper-height
+de.ts13.atomos.DocumentScanner	text-dpi	hardware	org.gnome.SimpleScan text-dpi
+de.ts13.atomos.DocumentScanner	photo-dpi	hardware	org.gnome.SimpleScan photo-dpi
+de.ts13.atomos.DocumentScanner	page-side	hardware	org.gnome.SimpleScan page-side
+de.ts13.atomos.DocumentScanner	page-delay	hardware	org.gnome.SimpleScan page-delay
+de.ts13.atomos.DocumentScanner	save-directory	state	org.gnome.SimpleScan save-directory
+de.ts13.atomos.DocumentScanner	save-format	state	org.gnome.SimpleScan save-format
+de.ts13.atomos.DocumentScanner	jpeg-quality	work	org.gnome.SimpleScan jpeg-quality
+de.ts13.atomos.DocumentScanner	window-width	state	none: R23.13
+de.ts13.atomos.DocumentScanner	window-height	state	none: R23.13
+de.ts13.atomos.DocumentScanner	window-maximized	state	none: R23.13
+de.ts13.atomos.Files	default-folder-viewer	state	org.gnome.nautilus.preferences default-folder-viewer
+de.ts13.atomos.Files	default-sort-order	state	org.gnome.nautilus.preferences default-sort-order
+de.ts13.atomos.Files	default-sort-in-reverse-order	state	org.gnome.nautilus.preferences default-sort-in-reverse-order
+de.ts13.atomos.Files	show-hidden	work	org.gtk.gtk4.Settings.FileChooser show-hidden
+de.ts13.atomos.Files	show-image-thumbnails	work	org.gnome.nautilus.preferences show-image-thumbnails
+de.ts13.atomos.Files	thumbnail-limit	hardware	org.gnome.nautilus.preferences thumbnail-limit
+de.ts13.atomos.Files	start-with-sidebar	state	none: M22.23
+de.ts13.atomos.Files	window-width	state	org.gnome.nautilus.window-state initial-size
+de.ts13.atomos.Files	window-height	state	org.gnome.nautilus.window-state initial-size
+de.ts13.atomos.Files	window-maximized	state	org.gnome.nautilus.window-state maximized
+de.ts13.atomos.Shell	favorite-apps	state	org.gnome.shell favorite-apps
+de.ts13.atomos.SoundRecorder	audio-profile	work	app.drey.Vocalis audio-profile
+de.ts13.atomos.SoundRecorder	audio-quality	work	none: 0143
+de.ts13.atomos.SoundRecorder	audio-channel	hardware	app.drey.Vocalis audio-channel
+de.ts13.atomos.SoundRecorder	microphone	hardware	none: 0143
+de.ts13.atomos.SoundRecorder	recordings-folder	work	none: 0143
+de.ts13.atomos.SoundRecorder	window-width	state	app.drey.Vocalis window-size
+de.ts13.atomos.SoundRecorder	window-height	state	app.drey.Vocalis window-size
+de.ts13.atomos.SoundRecorder	window-maximized	state	none: R23.13
+de.ts13.atomos.SystemMonitor	current-tab	state	org.gnome.gnome-system-monitor current-tab
+de.ts13.atomos.SystemMonitor	show-whose-processes	state	org.gnome.gnome-system-monitor show-whose-processes
+de.ts13.atomos.SystemMonitor	show-dependencies	state	org.gnome.gnome-system-monitor show-dependencies
+de.ts13.atomos.SystemMonitor	solaris-mode	work	org.gnome.gnome-system-monitor solaris-mode
+de.ts13.atomos.SystemMonitor	process-memory-in-iec	work	org.gnome.gnome-system-monitor process-memory-in-iec
+de.ts13.atomos.SystemMonitor	smooth-refresh	work	org.gnome.gnome-system-monitor smooth-refresh
+de.ts13.atomos.SystemMonitor	kill-dialog	work	org.gnome.gnome-system-monitor kill-dialog
+de.ts13.atomos.SystemMonitor	update-interval	hardware	org.gnome.gnome-system-monitor update-interval
+de.ts13.atomos.SystemMonitor	graph-update-interval	hardware	org.gnome.gnome-system-monitor graph-update-interval
+de.ts13.atomos.SystemMonitor	disks-interval	hardware	org.gnome.gnome-system-monitor disks-interval
+de.ts13.atomos.SystemMonitor	graph-data-points	work	org.gnome.gnome-system-monitor graph-data-points
+de.ts13.atomos.SystemMonitor	show-all-fs	work	org.gnome.gnome-system-monitor show-all-fs
+de.ts13.atomos.SystemMonitor	cpu-smooth-graph	work	org.gnome.gnome-system-monitor cpu-smooth-graph
+de.ts13.atomos.SystemMonitor	cpu-stacked-area-chart	work	org.gnome.gnome-system-monitor cpu-stacked-area-chart
+de.ts13.atomos.SystemMonitor	resources-memory-in-iec	work	org.gnome.gnome-system-monitor resources-memory-in-iec
+de.ts13.atomos.SystemMonitor	logarithmic-scale	work	org.gnome.gnome-system-monitor logarithmic-scale
+de.ts13.atomos.SystemMonitor	network-in-bits	work	org.gnome.gnome-system-monitor network-in-bits
+de.ts13.atomos.SystemMonitor	network-total-in-bits	work	org.gnome.gnome-system-monitor network-total-in-bits
+de.ts13.atomos.SystemMonitor	cpu-colours	work	org.gnome.gnome-system-monitor cpu-colors
+de.ts13.atomos.SystemMonitor	memory-colour	work	org.gnome.gnome-system-monitor mem-color
+de.ts13.atomos.SystemMonitor	swap-colour	work	org.gnome.gnome-system-monitor swap-color
+de.ts13.atomos.SystemMonitor	received-colour	work	org.gnome.gnome-system-monitor net-in-color
+de.ts13.atomos.SystemMonitor	sent-colour	work	org.gnome.gnome-system-monitor net-out-color
+de.ts13.atomos.SystemMonitor	read-colour	work	org.gnome.gnome-system-monitor disk-read-color
+de.ts13.atomos.SystemMonitor	written-colour	work	org.gnome.gnome-system-monitor disk-write-color
+de.ts13.atomos.SystemMonitor	window-width	state	org.gnome.gnome-system-monitor window-width
+de.ts13.atomos.SystemMonitor	window-height	state	org.gnome.gnome-system-monitor window-height
+de.ts13.atomos.SystemMonitor	window-maximized	state	org.gnome.gnome-system-monitor maximized
+de.ts13.atomos.SystemMonitor.processes	columns	state	org.gnome.gnome-system-monitor.proctree columns-order
+de.ts13.atomos.SystemMonitor.processes	column-widths	state	org.gnome.gnome-system-monitor.proctree col-0-width
+de.ts13.atomos.SystemMonitor.processes	sort-column	state	org.gnome.gnome-system-monitor.proctree sort-col
+de.ts13.atomos.SystemMonitor.processes	sort-descending	state	org.gnome.gnome-system-monitor.proctree sort-order
+de.ts13.atomos.SystemMonitor.file-systems	columns	state	org.gnome.gnome-system-monitor.disksview columns-order
+de.ts13.atomos.SystemMonitor.file-systems	column-widths	state	org.gnome.gnome-system-monitor.disksview col-device-width
+de.ts13.atomos.SystemMonitor.file-systems	sort-column	state	org.gnome.gnome-system-monitor.disksview sort-col
+de.ts13.atomos.SystemMonitor.file-systems	sort-descending	state	org.gnome.gnome-system-monitor.disksview sort-order
+de.ts13.atomos.SystemSettings	last-panel	state	org.gnome.Settings last-panel
+de.ts13.atomos.SystemSettings	window-width	state	org.gnome.Settings window-state
+de.ts13.atomos.SystemSettings	window-height	state	org.gnome.Settings window-state
+de.ts13.atomos.SystemSettings	window-maximized	state	org.gnome.Settings window-state
+de.ts13.atomos.TextEditor	auto-save-delay	work	org.gnome.TextEditor auto-save-delay
+de.ts13.atomos.TextEditor	indent-style	work	org.gnome.TextEditor indent-style
+de.ts13.atomos.TextEditor	auto-indent	work	org.gnome.TextEditor auto-indent
+de.ts13.atomos.TextEditor	tab-width	work	org.gnome.TextEditor tab-width
+de.ts13.atomos.TextEditor	indent-width	work	org.gnome.TextEditor indent-width
+de.ts13.atomos.TextEditor	show-line-numbers	work	org.gnome.TextEditor show-line-numbers
+de.ts13.atomos.TextEditor	show-right-margin	work	org.gnome.TextEditor show-right-margin
+de.ts13.atomos.TextEditor	right-margin-position	work	org.gnome.TextEditor right-margin-position
+de.ts13.atomos.TextEditor	show-map	work	org.gnome.TextEditor show-map
+de.ts13.atomos.TextEditor	highlight-current-line	work	org.gnome.TextEditor highlight-current-line
+de.ts13.atomos.TextEditor	wrap-text	work	org.gnome.TextEditor wrap-text
+de.ts13.atomos.TextEditor	use-system-font	accessibility	org.gnome.TextEditor use-system-font
+de.ts13.atomos.TextEditor	custom-font	accessibility	org.gnome.TextEditor custom-font
+de.ts13.atomos.TextEditor	discover-settings	work	org.gnome.TextEditor discover-settings
+de.ts13.atomos.TextEditor	restore-session	privacy	org.gnome.TextEditor restore-session
+de.ts13.atomos.TextEditor	keybindings	keyboard	org.gnome.TextEditor keybindings
+de.ts13.atomos.TextEditor	last-save-directory	state	org.gnome.TextEditor last-save-directory
+de.ts13.atomos.TextEditor	draw-spaces	work	org.gnome.TextEditor draw-spaces
+de.ts13.atomos.TextEditor	enable-snippets	work	org.gnome.TextEditor enable-snippets
+de.ts13.atomos.TextEditor	line-height	accessibility	org.gnome.TextEditor line-height
+de.ts13.atomos.TextEditor	highlight-matching-brackets	work	org.gnome.TextEditor highlight-matching-brackets
+de.ts13.atomos.TextEditor	trim-trailing-whitespace	work	none: M12.22
+de.ts13.atomos.TextEditor	autosave	work	none: M12.22
+de.ts13.atomos.TextEditor	folder-show-hidden	work	none: M12.22
+de.ts13.atomos.TextEditor	folder-show-ignored	work	none: M12.22
+de.ts13.atomos.Weather	places	state	org.gnome.Weather locations
+de.ts13.atomos.Weather	automatic-location	privacy	org.gnome.shell.weather automatic-location
+de.ts13.atomos.Weather	shown	state	none: M22.59
+de.ts13.atomos.Weather	view	state	none: M22.59
+de.ts13.atomos.Weather	window-width	state	org.gnome.Weather window-width
+de.ts13.atomos.Weather	window-height	state	org.gnome.Weather window-height
+de.ts13.atomos.Weather	window-maximized	state	org.gnome.Weather window-maximized

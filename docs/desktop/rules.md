@@ -96,6 +96,38 @@ says so (§19).
   of Settings -- names the way people differ that it serves and the
   setting of GNOME's it matches, in GNOME's Settings or the GNOME app's
   own preferences; a change without both adds none.
+  - The ways people differ are the owner's four (2026-12-23 ~03:08):
+    `language`, `keyboard`, `accessibility`, `hardware`. Three words
+    more are proposed by settingsbound, not the owner's word, and are put
+    to him (roadmap M22.406); until he rules, a key they serve still
+    needs GNOME's own key or an accepted record, so nothing goes beyond
+    GNOME. Each is a reason GNOME's own apps give their preferences:
+    `privacy`, what the machine may learn or keep of the person (their
+    location, the documents left open); `work`, what a person's own work
+    asks of an app (an editor's indentation, a calculator's precision,
+    the units a measure is shown in); and `state`, what an app keeps
+    rather than a person chooses -- a window's size, the page shown, the
+    column sorted by, the places a person added -- which is no setting.
+    The list in full: `language`, `keyboard`, `accessibility`,
+    `hardware`, `privacy`, `work`, `state`.
+  - Every key of an app's schema has its row in
+    [`settings.tsv`](settings.tsv): what it serves, a word of the list or
+    the record that allows it, and the GNOME key it matches, as
+    [`gnome-keys.tsv`](gnome-keys.tsv) pins GNOME's keys at the release
+    each port follows; or `none:` and the record that allows a key GNOME
+    does not have. That record is an accepted decision (its status
+    `accepted` or `amended`, which says it was decided, not who decided
+    it), a roadmap row or a settled question; a `state` key may rest on
+    a rule of this rulebook whose own paragraph names the key too
+    (R23.13's window keys). That a key is `state` rather than a choice
+    is the table's word, which review reads. The conformance rule R1.8
+    (`atomos-conformance`'s `settings`, in the `lint` stage) holds the
+    keys and the rows to one another, both ways, each GNOME key to the
+    pin and each record to the tree.
+  - The rows of Settings are not read by the rule yet (roadmap M22.407,
+    which starts after settingsscope): a row there matches a row of
+    GNOME Settings' panel over the service that owns it, which no pin of
+    GNOME's keys can name. The table holds the Settings' own schema.
 
 ## 2. Targets and bindings
 

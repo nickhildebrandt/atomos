@@ -690,6 +690,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/rustdoc.rs | critical | CONTRIBUTING §5d; REQ-CI-35; REQ-CI-37 | the rules of the crates' documentation in their code; a false pass lets an item through undocumented |
 | crates/atomos-conformance/src/search.rs | critical | R23.4; CONTRIBUTING §5d | the rule that a search entry's search and its keys are joined through the kit's one construction; a false pass lets a key act on what was searched before |
 | crates/atomos-conformance/src/secrets.rs | critical | [0156](../decisions/0156-simplification-audit-first-measured-cuts.md); CONTRIBUTING §5d | the rule that no derived Debug prints a secret; a false pass lets the gate pass a secret printed |
+| crates/atomos-conformance/src/settings.rs | critical | CONTRIBUTING §11b; REQ-CI-776 | the rule of the desktop's settings within GNOME's bound; a false pass lets the gate pass a setting beyond GNOME's that no record of the owner's allows |
 | crates/atomos-conformance/src/specification/ | critical | [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md); M0.131 | the rules over the specification's rows, sources and levels; a false pass lets the gate pass a broken trace |
 | crates/atomos-conformance/src/specification/levels.rs | critical | REQ-CI-71 | rule 7a.10; a wrong level lowers the depth every gate demands |
 | crates/atomos-conformance/src/specification/mod.rs | critical | REQ-CI-69 | the book's one reader; the traceability check and the registry read the book through it |
