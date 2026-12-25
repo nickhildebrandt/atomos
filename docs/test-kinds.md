@@ -127,6 +127,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-ledger | yes | yes | yes | yes |
 | atomos-statement | yes | no -- a pure reader and writer of one form with no input or output of its own, held by its unit tests here and by atomos-project-ledger's integration tests, which read every entry through it, an entry OpenSSH signed among them | yes | yes |
 | atomos-project-ledger | yes | yes | yes | yes |
+| atomos-project-store | yes | yes | yes | yes |
 | atomos-login | yes | yes | yes | yes |
 | atomos-password-policy | yes | yes | yes | yes |
 | atomos-modulekit | yes | yes | yes | yes |

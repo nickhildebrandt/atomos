@@ -54,8 +54,21 @@ pub fn check(
 ) -> Result<(), Error> {
     let base = directory_of(config_path);
     let display = config_path.display().to_string();
+    // The project's directory: its file's, or the machine's own where it is
+    // a project of one.
+    let project = directory_of(project_path.unwrap_or(config_path));
 
-    for file in &config.files {
+    for input in read_by_the_build(config, config_path, project_path) {
+        let file = match input {
+            Input::Copied { file, .. } => file,
+            Input::Laid { named_in, file, .. } => {
+                placed(named_in, file)?;
+                continue;
+            }
+            // Looked at where the test is read: one regular file, which
+            // `atomos test` alone reads (Q-146).
+            Input::Sent { .. } => continue,
+        };
         let resolved = resolve(base, &file.from.value);
         let location = Location {
             line: file.from.defined.line(),
@@ -113,18 +126,111 @@ pub fn check(
             undeclared(&display, location, (&file.from, "files.mode"), &found)?;
         }
         if file.is_recursive() {
-            check_tree(&display, location, &resolved, file)?;
-        }
-    }
-
-    for test in &config.tests {
-        let named_in = named_in(test, config_path, project_path);
-        for file in &test.files {
-            placed(named_in, file)?;
+            check_tree(&display, (location, project), &resolved, file)?;
+        } else if std::fs::symlink_metadata(&resolved).is_ok_and(|metadata| metadata.is_symlink()) {
+            inside_the_project(&display, location, project, &resolved)?;
         }
     }
 
     Ok(())
+}
+
+/// A source the build reads on the build machine, as the configuration
+/// names it: what [`check`] looks at, and what a version of the project
+/// holds where it is inside the project (decision 0375) -- one list, so
+/// that the two cannot disagree.
+#[derive(Debug, Clone, Copy)]
+pub enum Input<'a> {
+    /// A copy's source (`files`), relative to the machine's own file.
+    Copied {
+        /// The file that names it.
+        named_in: &'a Path,
+        /// The copy.
+        file: &'a crate::schema::FileCopy,
+    },
+    /// A test's file's source (roadmap M3.151), relative to the file that
+    /// names the test: its project's, or the machine's own.
+    Laid {
+        /// The file that names it.
+        named_in: &'a Path,
+        /// The test.
+        test: &'a crate::schema::operator_tests::Test,
+        /// The test's file.
+        file: &'a crate::schema::operator_tests::TestFile,
+    },
+    /// The file a test's request carries as its content (`body`, roadmap
+    /// M3.150), relative to the file that names the test, which `atomos
+    /// test` reads when it tests the machine.
+    Sent {
+        /// The file that names it.
+        named_in: &'a Path,
+        /// The file, as the test writes it.
+        body: &'a str,
+    },
+}
+
+impl Input<'_> {
+    /// The file that names the source, whose directory it is relative to.
+    #[must_use]
+    pub fn named_in(&self) -> &Path {
+        match self {
+            Self::Copied { named_in, .. }
+            | Self::Laid { named_in, .. }
+            | Self::Sent { named_in, .. } => named_in,
+        }
+    }
+
+    /// The source, as the configuration writes it.
+    #[must_use]
+    pub fn from(&self) -> &str {
+        match self {
+            Self::Copied { file, .. } => &file.from.value,
+            Self::Laid { file, .. } => &file.from.value,
+            Self::Sent { body, .. } => body,
+        }
+    }
+
+    /// Whether the build walks it as a tree, and if so whether names
+    /// beginning with a dot come along; none where it reads one thing, a
+    /// link as itself.
+    #[must_use]
+    pub fn walked(&self) -> Option<bool> {
+        match self {
+            Self::Copied { file, .. } if file.is_recursive() => {
+                Some(file.dot_files.as_ref().is_some_and(|answer| answer.value))
+            }
+            Self::Copied { .. } | Self::Laid { .. } | Self::Sent { .. } => None,
+        }
+    }
+}
+
+/// Every source of `config` the build reads on the build machine, read
+/// from `config_path` -- the machine's own file -- and `project_path`, its
+/// project's, where it is a machine of one: every copy's, then each test's
+/// files' and the file its request carries.
+pub fn read_by_the_build<'a>(
+    config: &'a Config,
+    config_path: &'a Path,
+    project_path: Option<&'a Path>,
+) -> impl Iterator<Item = Input<'a>> {
+    let copied = config.files.iter().map(move |file| Input::Copied {
+        named_in: config_path,
+        file,
+    });
+    let tested = config.tests.iter().flat_map(move |test| {
+        let named_in = named_in(test, config_path, project_path);
+        let laid = test.files.iter().map(move |file| Input::Laid {
+            named_in,
+            test,
+            file,
+        });
+        let sent = test.body.iter().map(move |body| Input::Sent {
+            named_in,
+            body: &body.value,
+        });
+        laid.chain(sent)
+    });
+    copied.chain(tested)
 }
 
 /// A test's file's source (roadmap M3.151), as `atomos test` reads it from
@@ -146,24 +252,26 @@ pub struct TestSource {
 
 /// Every test's file's source of `config`, read from `config_path` -- the
 /// machine's own file -- and `project_path`, its project's, where it is a
-/// machine of one: as [`check`] looks at them.
+/// machine of one: as [`check`] looks at them, from [`read_by_the_build`].
 #[must_use]
 pub fn test_sources(
     config: &Config,
     config_path: &Path,
     project_path: Option<&Path>,
 ) -> Vec<TestSource> {
-    config
-        .tests
-        .iter()
-        .flat_map(|test| {
-            let directory = directory_of(named_in(test, config_path, project_path));
-            test.files.iter().map(move |file| TestSource {
+    read_by_the_build(config, config_path, project_path)
+        .filter_map(|input| match input {
+            Input::Laid {
+                named_in,
+                test,
+                file,
+            } => Some(TestSource {
                 claim: format!("tests:{}", test.name.value),
                 to: file.to.value.clone(),
-                directory: directory.to_owned(),
+                directory: directory_of(named_in).to_owned(),
                 from: file.from.value.clone(),
-            })
+            }),
+            Input::Copied { .. } | Input::Sent { .. } => None,
         })
         .collect()
 }
@@ -400,10 +508,12 @@ fn private(
 ///
 /// Symbolic links are not followed. A link inside the tree is copied as a
 /// link; following one would let a tree pull in whatever it points at, which
-/// is the class of surprise `..` is refused for.
+/// is the class of surprise `..` is refused for. A link that leads out of
+/// the project -- followed as the kernel follows it -- is refused
+/// ([`inside_the_project`]).
 fn check_tree(
     display: &str,
-    location: Location,
+    (location, project): (Location, &Path),
     root: &Path,
     file: &crate::schema::FileCopy,
 ) -> Result<(), Error> {
@@ -473,12 +583,83 @@ fn check_tree(
                     mode,
                 ));
             }
+            if metadata.is_symlink() {
+                inside_the_project(display, location, project, &child)?;
+            }
             if metadata.is_dir() {
                 pending.push(child);
             }
         }
     }
     Ok(())
+}
+
+/// The link `link`, which the build copies as a link, refused where it lies
+/// in the project's directory `project` and leads out of it -- followed as
+/// the kernel follows it, through every link on the way
+/// ([`crate::links`]): a version of the project holds a link inside it
+/// alone, so that the link means the same wherever the project is checked
+/// out, and a project that builds always has a version (decision 0375). A
+/// link that lies outside the project is no version's, and no business of
+/// this rule.
+fn inside_the_project(
+    display: &str,
+    location: Location,
+    project: &Path,
+    link: &Path,
+) -> Result<(), Error> {
+    match led_out(project, link) {
+        Ok(None) => Ok(()),
+        Ok(Some(target)) => Err(Invalid {
+            path: display.to_owned(),
+            location,
+            field: "files.from".to_owned(),
+            problem: "a link that leads out of the project".to_owned(),
+            expected: "a link to a place inside the project's directory".to_owned(),
+            found: format!(
+                "{} is a link to {target:?}, which leads out of the project",
+                link.display()
+            ),
+            remedy: "the build copies a link as a link, and a version of the project holds a \
+                     link inside it alone, so that it means the same wherever the project is \
+                     checked out. Copy what it leads to into the project and link to it there, \
+                     or name what it leads to as a source of its own"
+                .to_owned(),
+        }
+        .at()),
+        Err(error) => Err(unreadable(display, location, link, &error)),
+    }
+}
+
+/// The target of the link `link`, where it lies in the project's directory
+/// `project` and leads out of it; none otherwise.
+fn led_out(project: &Path, link: &Path) -> Result<Option<String>, std::io::Error> {
+    let root = std::path::absolute(project).unwrap_or_default();
+    let link_at = std::path::absolute(link).unwrap_or_default();
+    let Ok(relative) = link_at.strip_prefix(&root) else {
+        return Ok(None);
+    };
+    let relative = relative.to_string_lossy();
+    let directory = relative
+        .rsplit_once('/')
+        .map_or("", |(directory, _)| directory);
+    // Where the link lies, through the links on the way to it.
+    if crate::links::leads("", directory, crate::links::on_disk(&root))?
+        == crate::links::Leads::Outside
+    {
+        return Ok(None);
+    }
+    let target = std::fs::read_link(link)?.to_string_lossy().into_owned();
+    if target.starts_with('/') {
+        return Ok(Some(target));
+    }
+    let from_the_project = if directory.is_empty() {
+        target.clone()
+    } else {
+        format!("{directory}/{target}")
+    };
+    let leads = crate::links::leads("", &from_the_project, crate::links::on_disk(&root))?;
+    Ok((leads == crate::links::Leads::Outside).then_some(target))
 }
 
 /// Something in the tree the build cannot look at.

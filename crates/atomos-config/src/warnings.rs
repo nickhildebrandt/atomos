@@ -526,6 +526,11 @@ entries! {
     /// against none: `atomos vault init` makes one.
     NO_VAULT_TO_CHECK_AGAINST = "no-vault-to-check-against", Build, Information, Configuration, None,
         "The secrets' names are checked against no vault";
+    /// A file of the project's directory nothing the build reads, which a
+    /// version of the project leaves out (decision 0375): said by
+    /// `validate` of every machine of the project.
+    PROJECT_FILE_UNREFERENCED = "project-file-unreferenced", Build, Information, Configuration, None,
+        "A file in the project's directory is read by nothing";
     /// Something built was not kept in the cache: the next build makes it
     /// again.
     NOT_KEPT = "not-kept", Build, Information, Operation, None,

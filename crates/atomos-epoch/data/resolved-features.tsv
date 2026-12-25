@@ -7,7 +7,7 @@
 # workspace with its tests' dependencies, the release -- every program of
 # release-set.tsv beside this file, built in one cargo invocation -- and
 # each program whose build works out a cache epoch.
-inputs	f6bd2c1ad3fa36eb
+inputs	c0a600e05fad5578
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -149,6 +149,7 @@ workspace	atomos-pppoe 0.1.0	-
 workspace	atomos-printd 0.1.0	-
 workspace	atomos-programs 0.1.0	-
 workspace	atomos-project-ledger 0.1.0	-
+workspace	atomos-project-store 0.1.0	-
 workspace	atomos-provider-simulator 0.1.0	-
 workspace	atomos-publicsuffix 0.1.0	-
 workspace	atomos-pulseaudio 0.1.0	-
@@ -654,6 +655,7 @@ workspace-tests	atomos-pppoe 0.1.0	-
 workspace-tests	atomos-printd 0.1.0	-
 workspace-tests	atomos-programs 0.1.0	-
 workspace-tests	atomos-project-ledger 0.1.0	-
+workspace-tests	atomos-project-store 0.1.0	-
 workspace-tests	atomos-provider-simulator 0.1.0	-
 workspace-tests	atomos-publicsuffix 0.1.0	-
 workspace-tests	atomos-pulseaudio 0.1.0	-
@@ -1117,6 +1119,7 @@ release	atomos-pools 0.1.0	-
 release	atomos-pppoe 0.1.0	-
 release	atomos-programs 0.1.0	-
 release	atomos-project-ledger 0.1.0	-
+release	atomos-project-store 0.1.0	-
 release	atomos-provider-simulator 0.1.0	-
 release	atomos-publicsuffix 0.1.0	-
 release	atomos-pulseaudio 0.1.0	-
@@ -1480,6 +1483,7 @@ atomos-cli	atomos-pools 0.1.0	-
 atomos-cli	atomos-pppoe 0.1.0	-
 atomos-cli	atomos-programs 0.1.0	-
 atomos-cli	atomos-project-ledger 0.1.0	-
+atomos-cli	atomos-project-store 0.1.0	-
 atomos-cli	atomos-provider-simulator 0.1.0	-
 atomos-cli	atomos-publicsuffix 0.1.0	-
 atomos-cli	atomos-qemu 0.1.0	-
@@ -1653,6 +1657,7 @@ atomos-manual-build	atomos-pools 0.1.0	-
 atomos-manual-build	atomos-pppoe 0.1.0	-
 atomos-manual-build	atomos-programs 0.1.0	-
 atomos-manual-build	atomos-project-ledger 0.1.0	-
+atomos-manual-build	atomos-project-store 0.1.0	-
 atomos-manual-build	atomos-provider-simulator 0.1.0	-
 atomos-manual-build	atomos-publicsuffix 0.1.0	-
 atomos-manual-build	atomos-qemu 0.1.0	-

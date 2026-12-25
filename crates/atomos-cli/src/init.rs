@@ -357,7 +357,7 @@ fn ignored(directory: &Path, lines: &[String]) -> Result<Vec<String>, Error> {
 
 /// The file the agents that work on a repository read first, by the
 /// convention several of them share.
-const AGENTS_FILE: &str = "AGENTS.md";
+pub(crate) const AGENTS_FILE: &str = "AGENTS.md";
 
 /// What `atomos init` writes into a project's `AGENTS.md` (decision 0277
 /// §10, F4): what the project is, the commands of an agent's loop, where

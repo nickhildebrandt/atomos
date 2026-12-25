@@ -489,6 +489,9 @@ atomos-release-index = { path = "../crates/atomos-release-index" }
 # decision 0349).
 atomos-statement = { path = "../crates/atomos-statement" }
 atomos-project-ledger = { path = "../crates/atomos-project-ledger" }
+# A tree of the project store, read in its one encoding (`read_store_tree`,
+# decision 0375).
+atomos-project-store = { path = "../crates/atomos-project-store" }
 # A record on the wake broker's socket (`read_wake_request`, decision
 # 0138).
 atomos-wake = { path = "../crates/atomos-wake" }
@@ -1950,6 +1953,10 @@ path = "targets/read_statement.rs"
 [[bin]]
 name = "read_project_entry"
 path = "targets/read_project_entry.rs"
+
+[[bin]]
+name = "read_store_tree"
+path = "targets/read_store_tree.rs"
 
 [[bin]]
 name = "read_realtime_files"

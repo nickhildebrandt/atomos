@@ -790,6 +790,7 @@ dependencies = [
  "atomos-pppoe",
  "atomos-printd",
  "atomos-project-ledger",
+ "atomos-project-store",
  "atomos-publicsuffix",
  "atomos-pulseaudio",
  "atomos-qemu",
@@ -1523,6 +1524,18 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-vault",
  "hex",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-project-store"
+version = "0.1.0"
+dependencies = [
+ "atomos-config",
+ "atomos-ledger",
+ "atomos-modulekit",
+ "atomos-statement",
+ "atomos-syscall-process",
  "thiserror",
 ]
 
