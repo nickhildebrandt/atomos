@@ -129,7 +129,6 @@ StandardError=journal
 UtmpIdentifier=tty1
 UtmpMode=user
 UnsetEnvironment=XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS
-Environment=GALLIUM_DRIVER=softpipe
 Environment=XDG_SESSION_CLASS=user
 Environment=XDG_SESSION_DESKTOP=atomos
 Environment=XDG_SESSION_TYPE=wayland
