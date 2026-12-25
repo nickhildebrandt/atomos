@@ -32,13 +32,14 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender};
 use std::time::Duration;
 
+use atomos_journal::message as catalogue;
 use atomos_pam::{Answer, Conversation, Flags, Item, Message, Pam, Status, Style};
 use atomos_secret::{Bytes, SecretString};
 
+use crate::places::{Held, Places};
 use crate::protocol::{Note, NoteKind, Prompt, PromptStyle};
 
 /// The PAM service: `/etc/pam.d/atomos-login`.
@@ -47,27 +48,6 @@ pub const SERVICE: &str = "atomos-login";
 /// The most transactions whose threads run at once: one for each
 /// connection served.
 pub const MOST_RUNNING: usize = crate::server::MOST_CONNECTIONS;
-
-/// A transaction's place among those running, given back when its thread
-/// ends -- or, never made, with the closure that owned it.
-struct Running(Arc<AtomicUsize>);
-
-impl Running {
-    /// A place among `running`, where one of [`MOST_RUNNING`] is free.
-    fn taken(running: &Arc<AtomicUsize>) -> Option<Self> {
-        if running.fetch_add(1, Ordering::SeqCst) >= MOST_RUNNING {
-            running.fetch_sub(1, Ordering::SeqCst);
-            return None;
-        }
-        Some(Self(Arc::clone(running)))
-    }
-}
-
-impl Drop for Running {
-    fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::SeqCst);
-    }
-}
 
 /// How an authentication ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -187,6 +167,10 @@ impl Bridge {
                 },
             };
             self.events.send(asked).ok()?;
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the person's answer is waited for within the conversation's own patience, `within`, which its caller set"
+            )]
             let answer = self.answers.recv_timeout(self.within).ok()?;
             answers.push(Some(Bytes::from(answer)));
         }
@@ -226,9 +210,11 @@ impl Authentication {
         asker: &str,
         confdir: Option<PathBuf>,
         within: Duration,
-        running: &Arc<AtomicUsize>,
+        running: &Arc<Places>,
     ) -> Option<Self> {
-        let place = Running::taken(running)?;
+        // A place among those running, given back when the thread ends -- or,
+        // never made, with the closure that owned it.
+        let place = Held::among(running, MOST_RUNNING)?;
         let (answers, answered) = std::sync::mpsc::sync_channel(1);
         let (events, stepped) = std::sync::mpsc::channel();
         let (account, asker) = (account.to_owned(), asker.to_owned());
@@ -257,6 +243,10 @@ impl Authentication {
     /// # Errors
     ///
     /// [`Silent`]: none came in time, or the transaction is gone.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the next step is waited for within the caller's own patience, `within`"
+    )]
     pub fn next(&self, within: Duration) -> Result<Event, Silent> {
         self.events
             .recv_timeout(within)
@@ -332,6 +322,19 @@ fn same_account(held: Option<&str>, account: &str) -> Result<(), Status> {
     }
 }
 
+/// The catalogue's message an authentication's outcome is recorded as,
+/// and the PAM status it ended with where it failed (decision 0256): a
+/// security receiver takes it by its identity (`atomos_node::security`).
+#[must_use]
+pub fn recorded(outcome: Outcome) -> (&'static catalogue::Message, Option<Status>) {
+    match outcome {
+        Outcome::Authenticated => (&catalogue::AUTHENTICATION_SUCCEEDED, None),
+        Outcome::Guessed(status) | Outcome::Refused(status) | Outcome::Unavailable(status) => {
+            (&catalogue::AUTHENTICATION_FAILED, Some(status))
+        }
+    }
+}
+
 /// The status an authentication's outcome is said with in the journal.
 #[must_use]
 pub fn said(outcome: Outcome) -> String {
@@ -352,7 +355,9 @@ mod tests {
     use atomos_pam::{Conversation as _, Message, Status, Style};
     use atomos_secret::SecretString;
 
-    use super::{Authentication, Bridge, Event, Outcome, Silent, said, same_account};
+    use super::{
+        Authentication, Bridge, Event, Outcome, SERVICE, Silent, recorded, said, same_account,
+    };
     use crate::protocol::{Note, NoteKind, Prompt, PromptStyle};
 
     fn message(style: Style, text: &str) -> Message {
@@ -362,6 +367,15 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-LOGIN-44. Technique: partition. Oracle: specification (no step in
+    /// time is late, a thread gone is gone).
+    ///
+    /// Partition of a wait for the next step that ends without one: the
+    /// bound under test, 10 ms, passed with nothing sent, and the
+    /// transaction's side gone. Oracle: [`Authentication::next`]'s
+    /// contract, `Late` and `Gone`. The bound is held by its cause, never by
+    /// how soon it came (§5d rule 45): nothing is ever sent on the channel,
+    /// so no load can make a step arrive within it.
     #[test]
     fn a_transaction_that_says_nothing_is_late_and_one_gone_is_gone() {
         let (events, stepped) = std::sync::mpsc::channel();
@@ -481,6 +495,14 @@ mod tests {
         (bridge, answers, stepped)
     }
 
+    /// Verifies: REQ-LOGIN-44. Technique: partition. Oracle: specification.
+    ///
+    /// Partition of a conversation's failures: a style the standard does not
+    /// define, no answer within the bound under test (10 ms), the answers'
+    /// side gone, the steps' side gone. Oracle: the module's contract, it
+    /// fails closed (desktop-quality SE-24). The bound is held by its cause,
+    /// never by how soon it came (§5d rule 45): the prompt was sent and no
+    /// answer is ever, so no load can make one arrive within it.
     #[test]
     fn a_conversation_fails_closed() {
         let within = Duration::from_millis(10);
@@ -491,12 +513,16 @@ mod tests {
                 .converse(&[message(Style::Unknown(7), "?")])
                 .is_none()
         );
-        // No answer in time.
-        let (mut bridge, _answers, _stepped) = bridged(within);
+        // No answer in time: the prompt was asked, and the wait ran out.
+        let (mut bridge, _answers, stepped) = bridged(within);
         assert!(
             bridge
                 .converse(&[message(Style::Visible, "Name: ")])
                 .is_none()
+        );
+        assert!(
+            matches!(stepped.try_recv(), Ok(Event::Asked { .. })),
+            "the prompt was asked before the wait"
         );
         // The answers' side gone; the steps' side gone.
         let (mut bridge, answers, _stepped) = bridged(within);
@@ -515,6 +541,15 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-LOGIN-45. Technique: state-transition. Oracle: specification.
+    ///
+    /// State transition of a conversation: failed for want of an answer
+    /// within the bound under test (10 ms), then asked again with the late
+    /// answer waiting. Oracle: the module's contract, an answer too late for
+    /// its prompt is never taken for the next one's. The bound is held by
+    /// its cause, never by how soon it came (§5d rule 45): the answer is sent
+    /// only after the first round has failed, so no load can bring it within
+    /// the bound.
     #[test]
     fn an_answer_too_late_for_its_prompt_is_never_taken_for_the_next() {
         let (mut bridge, answers, _stepped) = bridged(Duration::from_millis(10));
@@ -533,6 +568,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-LOGIN-42, REQ-LOGIN-44. Technique: partition. Oracle: specification.
     #[test]
     fn an_outcome_is_a_guess_a_refusal_or_a_failure_of_the_system_s() {
         assert_eq!(Outcome::of(Ok(())), Outcome::Authenticated);
@@ -571,6 +607,40 @@ mod tests {
         assert_eq!(
             said(Outcome::Unavailable(Status::CONV_ERR)),
             "failed closed (PAM_CONV_ERR)"
+        );
+    }
+
+    /// Verifies: REQ-LOGIN-43. Technique: partition. Oracle: specification.
+    #[test]
+    fn an_outcome_is_recorded_as_the_catalogue_s_message_with_the_status_it_failed_with() {
+        // Decision 0256: a reader -- the security receiver's selection --
+        // finds the outcome by its identity; only a failure has a status.
+        let (message, status) = recorded(Outcome::Authenticated);
+        assert_eq!(message.name, "authentication-succeeded");
+        assert_eq!(status, None);
+        for (outcome, failed_with) in [
+            (Outcome::Guessed(Status::AUTH_ERR), Status::AUTH_ERR),
+            (Outcome::Refused(Status::ACCT_EXPIRED), Status::ACCT_EXPIRED),
+            (Outcome::Unavailable(Status::SYSTEM_ERR), Status::SYSTEM_ERR),
+        ] {
+            let (message, status) = recorded(outcome);
+            assert_eq!(message.name, "authentication-failed", "{outcome:?}");
+            assert_eq!(status, Some(failed_with), "{outcome:?}");
+        }
+    }
+
+    #[test]
+    fn the_unit_a_siem_takes_its_outcomes_from_is_named_as_the_program() {
+        // Decision 0356: a security receiver takes the outcomes only where
+        // journald says this unit wrote them; the daemon's unit is named
+        // as its program, `atomos-login`, as its PAM service is.
+        assert_eq!(
+            atomos_journal::message::LOGIN_UNIT,
+            format!("{}.service", env!("CARGO_PKG_NAME"))
+        );
+        assert_eq!(
+            atomos_journal::message::LOGIN_UNIT,
+            format!("{SERVICE}.service")
         );
     }
 

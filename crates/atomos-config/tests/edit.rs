@@ -485,8 +485,9 @@ fn owned_lines(text: &str, start: usize, end: usize) -> Range<usize> {
             above = previous;
         }
         // The comment lines that begin the document, or follow its `---`,
-        // are its header.
-        let header = above == 0 || text[..above - 1].ends_with("---");
+        // are its header: the marker a line of its own, not the end of a
+        // line that ends in dashes, as a PEM block's last line does.
+        let header = above == 0 || text[line_start(text, above - 1)..above - 1].trim_end() == "---";
         if !header {
             from = above;
         }

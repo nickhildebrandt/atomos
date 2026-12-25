@@ -82,6 +82,11 @@ pub struct World {
     /// Whether it ships its metrics to that receiver too (roadmap M7.2):
     /// the metrics' shipper is given the same view of the receiver.
     pub metered: bool,
+    /// The security receiver it sends its security events to (roadmap
+    /// M7.55), by the address the project names, where it names one: the
+    /// `siem` line, a test's own receiver standing there as at the
+    /// journal's.
+    pub security: Option<String>,
     /// The files its operator's tests place (roadmap M3.151), which `atomos
     /// test` reads from the project and lays in the test's layer.
     pub fixtures: Vec<Fixture>,
@@ -520,6 +525,7 @@ pub fn world_read(text: &str) -> Result<World, Error> {
                 read.telemetry = Some(to.clone());
                 read.metered = metered_read(index + 1, metered)?;
             }
+            (Kind::Siem, [to]) => read.security = Some(to.clone()),
             (Kind::Fixture, [claim, to, mode, owner]) => {
                 read.fixtures
                     .push(fixture_read(index + 1, [claim, to, mode, owner])?);

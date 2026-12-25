@@ -25,6 +25,7 @@ use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_journal::Priority;
+use atomos_journal::message as catalogue;
 use atomos_password_policy::blocklist::Blocklist;
 use atomos_password_policy::normalisation;
 use atomos_password_policy::policy::Policy;
@@ -577,11 +578,24 @@ impl Connection<'_> {
         outcome: Outcome,
         secrets: &[SecretString],
     ) -> Reply {
-        say!(
+        let (message, status) = authentication::recorded(outcome);
+        let status = status.map(atomos_syscall::pam::Status::name);
+        let mut fields = vec![
+            (catalogue::ACCOUNT, account.as_str()),
+            (catalogue::CALLER, self.caller.word()),
+        ];
+        if let Some(status) = &status {
+            fields.push((catalogue::STATUS, status.as_str()));
+        }
+        crate::record(
             Priority::Notice,
-            "{} asked to authenticate {account}: {}",
-            self.who(),
-            authentication::said(outcome)
+            message,
+            &fields,
+            format_args!(
+                "{} asked to authenticate {account}: {}",
+                self.who(),
+                authentication::said(outcome)
+            ),
         );
         match outcome {
             Outcome::Authenticated => {
