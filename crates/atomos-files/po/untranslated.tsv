@@ -5,7 +5,10 @@
 	_Grid View	new in the port: the View Options' item of the grid view where the window is too narrow for the view button (the rulebook, R23.4), with an access key; upstream's "Grid View" is the button's tooltip alone
 	_Star	new in the port: the item menu's Star, which upstream offers only as the star button's tooltip "Star" (context "Verb"), without an access key
 	Un_star	new in the port: the item menu's Unstar with an access key, where upstream's says "Unstar"
+	_Earlier Versions…	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have; the context menus' item
+	Restore to Current _Folder	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have; the item that copies what is chosen in a folder's version back where the folder is now
 	Only the first results are shown. Search a smaller folder to see every match.	new in the port: the banner over a search that stopped at its limit of results, where upstream gave no sign of it
+	_Show Current Folder	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have; the version banner's button
 	Location	new in the port: the title of the list's column of where a found file is, and the kit's name of the location entry (the rulebook, R23.4); GNOME Files 52.alpha's template has none, and only catalogues of its earlier versions translate it
 	Keyboard Shortcuts	new in the atomos Desktop's kit: the title of the kit's shortcuts dialog, which replaces upstream's AdwShortcutsDialog; GNOME Files 52.alpha's template has only the menu item "_Keyboard Shortcuts"
 	Print version information and exit	new in the port: the kit's one wording of a start-up or common shortcut row; each catalogue carries its translation of the row the kit's replaced, else a sibling app's of the same words, and a language without either leaves it untranslated
@@ -44,6 +47,22 @@ shortcut window	Quit	new in the port: the kit's one wording of a start-up or com
 	The operation could not be finished.	new in the port: what is said where an operation's work ended unexpectedly (the rulebook, R12.2), which upstream did not tell apart
 	More Actio_ns	new in the port: the context menus' submenu of the actions apps offer on files past the first three (decision 0329), where upstream's extensions added their items to the menu from its own process
 	Could not run “%s”	new in the port: the toast of an action an app offers on files that did not run (decision 0329); upstream's extensions said their own failures
+	Earlier Versions	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have; the dialog's title
+	No Earlier Versions	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have
+	Earlier versions are kept from %s.	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have
+	No earlier versions have been kept here so far.	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have; it promises no backup, which a machine without a hub never takes (Q-697)
+	Earlier versions are not kept here.	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have
+	Earlier versions are shown only of your own files.	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have
+	This is an earlier version. Its own earlier versions are shown where it is now.	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have
+	%d earlier version is not shown: it was not yours to read then.	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have
+	The earlier versions could not be read.	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have
+	Restore	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have; a version's button, without an access key, which every row would repeat, where upstream says “_Restore From Trash” only of the trash
+	Restore the version of %s	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have; the Restore button's name for assistive technology
+	Replace	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have; a version's button, without an access key, which every row would repeat
+	Replace the file now with the version of %s	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have; the Replace button's name for assistive technology
+	%d item	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have; a folder's version's size, which upstream's catalogues of 52.alpha do not say
+	This folder as it was on %s. Its files are read-only.	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have; the version banner
+	Replacing “%s” with an earlier version	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have; the operation's title
 	%s	new in the port: the model's message for a failure in the system's own words, which upstream shows as they are, untranslated; its translation is itself
 	folder;manager;explore;disk;filesystem;	new in the port: the desktop entry's keywords without upstream's last, "nautilus;", the program's name upstream (the rulebook, §17); only catalogues of upstream versions before 52.alpha translate the list without it
 	Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system.	new in the port: the metainfo's description, which names the atomos Desktop where upstream's names GNOME and Nautilus
