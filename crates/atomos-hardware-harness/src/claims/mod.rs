@@ -14,6 +14,7 @@ pub mod gpu;
 pub mod idle;
 pub mod latency;
 pub mod lid;
+pub mod memory;
 pub mod power;
 pub mod renderer;
 pub mod rollback;
@@ -55,6 +56,7 @@ fn asked(claim: Claim, machine: &Machine, settings: &Settings) -> Record {
         Claim::Camera => camera::run(machine, settings),
         Claim::Sound => sound::run(machine, settings),
         Claim::Wifi => wifi::run(machine, settings),
+        Claim::IdleMemory => memory::run(machine, settings),
         Claim::RollbackTrial => rollback::trial(machine, settings),
         Claim::Rollback => rollback::judged(machine, settings),
         Claim::IdleLit => idle::run(idle::Panel::Lit, machine, settings),
@@ -89,6 +91,7 @@ mod tests {
             (Claim::Camera, include_str!("camera.rs")),
             (Claim::Sound, include_str!("sound.rs")),
             (Claim::Wifi, include_str!("wifi.rs")),
+            (Claim::IdleMemory, include_str!("memory.rs")),
             (Claim::RollbackTrial, include_str!("rollback.rs")),
             (Claim::Rollback, include_str!("rollback.rs")),
             (Claim::IdleLit, include_str!("power.rs")),

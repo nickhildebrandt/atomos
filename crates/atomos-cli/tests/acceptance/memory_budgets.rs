@@ -33,12 +33,14 @@
 
 use std::fmt::Write as _;
 use std::path::Path;
+use std::time::Duration;
 
 use atomos_hardware_harness::claims::gpu::SOFTWARE_DRIVERS;
+use atomos_hardware_harness::claims::memory;
 use atomos_programs::{Program, Role};
 use atomos_testkit::timeout::Timeout;
 
-use super::desktop_memory::{Process, UNNAMED, compositor, meminfo, processes};
+use super::desktop_memory::{Process, UNNAMED, compositor, every_process, meminfo, processes};
 
 /// The budgets, one row each.
 const BUDGETS: &str = include_str!("../fixtures/desktop/memory-budgets.tsv");
@@ -64,6 +66,22 @@ const SHELL_PARTS: &str = "shell-parts";
 /// processes, so that the compositor's growth is seen as its own.
 const COMPOSITOR_SESSION: &str = "compositor";
 
+/// The row of the owner's measure of the desktop at rest (measurement
+/// 0389): every process's proportional set size, the measuring's own apart,
+/// five minutes after the session last changed -- held to what GNOME on
+/// Debian 13 holds on the same machine, read the same way: a ceiling the
+/// owner set (2026-12-22), not a regression budget of today's state.
+const IDLE_DESKTOP: &str = "idle-desktop";
+
+/// What a process of the test's own names itself, to show the readout
+/// reads a name as a name: a field's word, a line break and what would
+/// begin a line of [`EVERY`](super::desktop_memory::EVERY)'s, the 15 bytes
+/// the kernel keeps of a name.
+const NAMED_AS_A_LINE: &str = "Pss:0\nevery 1 0";
+
+/// The unit of the process named [`NAMED_AS_A_LINE`].
+const NAMED_UNIT: &str = "atomos-test-named-as-a-line.service";
+
 /// What a breaker's ballast holds beyond the budget's margin, in MiB.
 const BALLAST_EXCESS_MIB: u64 = 32;
 
@@ -80,7 +98,7 @@ const COMPOSITOR: &str = "atomos-composit";
 #[derive(Debug)]
 pub(crate) struct Budget {
     /// An app's program, [`SESSION`], [`SESSION_PROCESSES`],
-    /// [`SHELL_PARTS`] or [`COMPOSITOR_SESSION`].
+    /// [`SHELL_PARTS`], [`COMPOSITOR_SESSION`] or [`IDLE_DESKTOP`].
     what: String,
     /// The most it may hold, in MiB.
     mebibytes: u32,
@@ -89,8 +107,8 @@ pub(crate) struct Budget {
 /// The budgets, read and checked: every row has its budget, the median it
 /// rests on below it, a measurement of `docs/measurements/` that exists,
 /// and a reason; every app of the kit, the session, its processes, the
-/// shell's parts and the compositor's login session have one row, and
-/// nothing else has any.
+/// shell's parts, the compositor's login session and the desktop at rest
+/// have one row, and nothing else has any.
 pub(crate) fn budgets() -> Vec<Budget> {
     let measurements = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/measurements");
     let mut rows = Vec::new();
@@ -147,19 +165,20 @@ pub(crate) fn budgets() -> Vec<Budget> {
         .filter(|program| program.role == Role::App)
         .map(|app| app.name)
         .collect();
-    expected.extend([SESSION, SESSION_PROCESSES, SHELL_PARTS, COMPOSITOR_SESSION]);
+    expected.extend([
+        SESSION,
+        SESSION_PROCESSES,
+        SHELL_PARTS,
+        COMPOSITOR_SESSION,
+        IDLE_DESKTOP,
+    ]);
     expected.sort_unstable();
     assert_eq!(
         named, expected,
-        "the budgets name every app of the kit, the session, the shell's parts and the \
-         compositor, each once, and nothing else"
+        "the budgets name every app of the kit, the session, the shell's parts, the compositor \
+         and the desktop at rest, each once, and nothing else"
     );
     rows
-}
-
-/// `kib` in MiB, to a tenth.
-fn mib(kib: u64) -> String {
-    format!("{}.{}", kib / 1024, kib % 1024 * 10 / 1024)
 }
 
 /// The budget of `what`, in KiB.
@@ -269,7 +288,7 @@ fn within(what: &str, kib: u64, budget: u64) -> Result<(), String> {
         Err(format!(
             "{what} holds {} MiB, past its budget of {} MiB \
              (tests/fixtures/desktop/memory-budgets.tsv): what it holds is said above",
-            mib(kib),
+            memory::mebibytes(kib),
             budget / 1024
         ))
     }
@@ -419,7 +438,7 @@ pub(crate) fn an_app_s_memory(
          draws {drawn}",
         app.name,
         pss,
-        mib(pss),
+        memory::mebibytes(pss),
         all.len(),
         budget / 1024
     );
@@ -627,7 +646,11 @@ fn accounted(said: &str, person: &Person) -> (u64, String) {
         ("the shell's parts, proportional", person.shell),
         ("the person's other processes, proportional", person.others),
     ] {
-        let _ = writeln!(account, "  {what}: {kib} KiB ({} MiB)", mib(kib));
+        let _ = writeln!(
+            account,
+            "  {what}: {kib} KiB ({} MiB)",
+            memory::mebibytes(kib)
+        );
     }
     (held, account)
 }
@@ -755,6 +778,140 @@ pub(crate) fn the_session_s_memory(
             });
         println!("broken: with {ballast_mib} MiB of ballast moved into {what}, {refused}");
     }
+}
+
+/// The owner's measure of a readout ([`EVERY`](super::desktop_memory::EVERY)'s
+/// lines), accounted by the hardware harness's [`memory::account`], and its
+/// lines: the parts, the huge pages, the ten largest and the setting the
+/// kernel's huge pages ran under.
+fn at_rest(said: &str) -> (memory::Account, String) {
+    // The measuring's own apart: root's logins, which read the machine,
+    // and the test images' slice, by the hardware harness's own predicate.
+    let account = memory::account(&every_process(said), |process| {
+        memory::measuring(process, None)
+    });
+    let mut lines = format!(
+        "  {} processes: {} MiB held -- the logins {} MiB, the system {} MiB; {} MiB of their \
+         anonymous memory in transparent huge pages; the measuring's own {} MiB apart\n",
+        account.processes,
+        memory::mebibytes(account.held),
+        memory::mebibytes(account.session),
+        memory::mebibytes(account.system),
+        memory::mebibytes(account.huge),
+        memory::mebibytes(account.measuring)
+    );
+    for line in said.lines() {
+        // EVERY's own lines of the huge pages: the setting with its
+        // collapsing's, and the kernel's counters.
+        if line.starts_with("transparent-hugepages ") || line.starts_with("thp_") {
+            let _ = writeln!(lines, "  {line}");
+        }
+    }
+    let _ = writeln!(lines, "  {}", memory::apps_said(&account.apps));
+    for process in &account.largest {
+        let _ = writeln!(lines, "  largest: {}", memory::said(process));
+    }
+    (account, lines)
+}
+
+/// The owner's measure of the desktop at rest (measurement 0389): after the
+/// login, every app the session's stand-in for the dock opened is said and
+/// stopped -- GNOME's login opens none; reading without them is the
+/// coordinator's choice, which the owner is asked (roadmap M22.424) --, and
+/// once the desktop has rested the owner's five minutes -- the hardware
+/// harness's `idle-memory` claim rests as long ([`memory::SECONDS`]) -- with
+/// no app running, every process's proportional set size, the measuring's
+/// own apart, is held to [`IDLE_DESKTOP`]'s row, GNOME's figure on the same
+/// machine read the same way. Said beside it: the logins' and the system's
+/// parts, what is in transparent huge pages, the apps that ran, the ten
+/// largest processes, and the same measure with the stand-in's apps open --
+/// what a login costs today, 1.4 to 1.75 times GNOME's, until the dock
+/// (M22.13) replaces the stand-in --, which is not judged.
+///
+/// Beside the apps, a process of the test's own slice names itself
+/// [`NAMED_AS_A_LINE`] -- a field's word and a line break, as any process
+/// may -- and the readout says it as one process by its name, its size its
+/// own.
+///
+/// Then the breaker: ballast past the row's margin in the person's service
+/// manager makes the desktop past it. `ask` runs a script as the person,
+/// `as_root` one as root, `read` reads the machine's memory, saying when,
+/// and `stopped` stops every app of the session.
+pub(crate) fn the_desktop_s_memory_at_rest(
+    budgets: &[Budget],
+    ask: &dyn Fn(&str, &str) -> String,
+    as_root: &dyn Fn(&str) -> String,
+    read: &dyn Fn(&str) -> String,
+    stopped: &dyn Fn(),
+) {
+    let budget = budget_of(budgets, IDLE_DESKTOP);
+    let named = as_root(&format!(
+        "systemd-run --quiet --slice=atomos-test.slice --unit={NAMED_UNIT} sh -c \
+         'printf \"{escaped}\" > /proc/self/comm; sleep 900; true' && for try in $(seq 100); do \
+         p=$(systemctl show -p MainPID --value {NAMED_UNIT}); grep -qx 'every 1 0' \
+         /proc/$p/comm 2>/dev/null && break; sleep 0.1; done; cat /proc/$p/comm",
+        escaped = NAMED_AS_A_LINE.replace('\n', "\\n"),
+    ));
+    let said = read("after the login, the stand-in's apps open");
+    as_root(&format!("systemctl stop {NAMED_UNIT}"));
+    assert!(
+        named.contains(NAMED_AS_A_LINE),
+        "the process did not name itself: {named:?}"
+    );
+    let written = NAMED_AS_A_LINE.replace('\n', "\\n");
+    let found: Vec<memory::Process> = every_process(&said)
+        .into_iter()
+        .filter(|process| process.name == written)
+        .collect();
+    assert!(
+        found.len() == 1
+            && found[0].rollup.proportional > 0
+            && memory::part(&found[0], |process| memory::measuring(process, None))
+                == memory::Part::Measuring,
+        "the process named {NAMED_AS_A_LINE:?} was not read as one process of the measuring's: \
+         {found:?}"
+    );
+    let (open, lines) = at_rest(&said);
+    println!(
+        "{IDLE_DESKTOP}: with every app the session's stand-in for the dock opens, {} MiB, not \
+         judged:\n{lines}",
+        memory::mebibytes(open.held)
+    );
+    stopped();
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the owner's five minutes at rest are the case's subject: the desktop is read once it has rested them, as GNOME's machine was after its login (measurement 0389)"
+    )]
+    std::thread::sleep(Duration::from_secs(u64::from(memory::SECONDS)));
+    let (rested, lines) = at_rest(&read("the desktop at rest five minutes, no app"));
+    println!(
+        "{IDLE_DESKTOP}: at rest, {} MiB, its row {} MiB (GNOME's on this machine):\n{lines}",
+        memory::mebibytes(rested.held),
+        budget / 1024
+    );
+    assert_eq!(
+        rested.apps,
+        Vec::<String>::new(),
+        "the desktop at rest is read with no app, as GNOME's was:\n{lines}"
+    );
+    within("the desktop at rest", rested.held, budget).unwrap_or_else(|why| panic!("{why}"));
+    let ballast_mib = past(budget, rested.held);
+    let laid = ask(
+        &ballast(ballast_mib),
+        "the ballast could not be laid into the session",
+    );
+    println!("{laid}");
+    let pid = ballast_said(&laid);
+    let (loaded, lines) = at_rest(&read(&format!(
+        "the desktop at rest with {ballast_mib} MiB of ballast"
+    )));
+    ballast_stopped(&pid, ask);
+    let refused = within("the desktop at rest", loaded.held, budget)
+        .err()
+        .unwrap_or_else(|| {
+            panic!("the desktop with {ballast_mib} MiB of ballast was within its row:\n{lines}")
+        });
+    println!("broken: with {ballast_mib} MiB of ballast, {refused}");
 }
 
 #[cfg(test)]

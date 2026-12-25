@@ -27,7 +27,8 @@
 //! in the person's home found by the shell's search provider (decision
 //! 0205, roadmap M22.48). In the person's session, a change of the
 //! machine's zone followed by the Clocks and their alarm service (decision
-//! 0331).
+//! 0331). And the desktop at rest holding no more than GNOME on the same
+//! machine (measurement 0389).
 
 use std::path::Path;
 use std::time::Duration;
@@ -543,6 +544,25 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
 }
 
 /// Verifies: REQ-COMPOSITOR-2. Technique: scenario. Oracle: observation.
+#[test]
+fn a_desktop_at_rest_holds_no_more_than_gnome_does_on_the_same_machine() {
+    // The owner's measure (2026-12-22; roadmap M22.424, measurement 0389):
+    // after the login, the desktop at rest -- no app open, as GNOME's login
+    // opens none, the apps the session's stand-in for the dock opens said
+    // and stopped, the coordinator's reading that the owner is asked --
+    // holds, five minutes on, no more than GNOME on Debian 13 on this
+    // machine read the same way: every process's proportional set size,
+    // the reading login's and the test daemon's apart. A process naming
+    // itself as a line of the readout is read as one process. Broken by
+    // ballast past its row.
+    let at = workspace();
+    let (machine, port, key) = a_desktop_machine(&at);
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    it_handed_over(&said);
+    acceptance::desktop::the_desktop_at_rest(&machine, port, (&key, &at.join("keys/ssh-root")));
+    nothing_failed_to_start(&plain(&machine.said()));
+}
+
 #[test]
 fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // A machine with a desktop session, as its person finds it (M12.1): under
