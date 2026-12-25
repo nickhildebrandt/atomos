@@ -23,6 +23,10 @@
 //!   and ends the process at any other. A helper that cannot lay a layer
 //!   ends.
 //!
+//! What a helper makes leaves it by [`frame`], the one transport of pixels:
+//! a memory file sealed against every change, which the parent maps only
+//! after it has checked every seal and the frame's length.
+//!
 //! A helper's list is [`system_calls`]' file, made from a [`trace`] of the
 //! helper doing its work: every call it made after it confined itself, as
 //! a listener of a seccomp filter saw them, on the same kernel and C
@@ -32,6 +36,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod frame;
 pub mod launch;
 pub mod layers;
 pub mod system_calls;

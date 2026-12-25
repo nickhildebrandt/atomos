@@ -33,6 +33,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Barrier, OnceLock};
 use std::time::{Duration, Instant};
 
+use atomos_confinement::frame;
 use atomos_confinement::launch::{self, Helper, Program};
 use atomos_confinement::layers::{
     self, Confinement, forbid_privileges, limit_resources, restrict_access, restrict_system_calls,
@@ -45,7 +46,7 @@ use atomos_picture::protocol::{
     self, Colour, Format, LONGEST_MESSAGE, MemoryFormat, Message, Refusal, Request, Space,
 };
 use atomos_picture_loader::decode;
-use atomos_picture_loader::{LIMITS, answer, given, memory, resize, serve, system_calls};
+use atomos_picture_loader::{LIMITS, answer, given, resized, serve, system_calls};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::net::{RecvFlags, recvmsg};
@@ -262,19 +263,6 @@ fn every_call() -> AllowList {
 // The test's side.
 // ---------------------------------------------------------------------------
 
-/// The probe's environment: nothing of the test's but where a measurement
-/// of coverage counts it (LLVM's continuous mode, decision 0139).
-fn environment() -> Vec<OsString> {
-    std::env::var_os("LLVM_PROFILE_FILE")
-        .map(|file| {
-            let mut variable = OsString::from("LLVM_PROFILE_FILE=");
-            variable.push(file);
-            variable
-        })
-        .into_iter()
-        .collect()
-}
-
 /// This binary, as the probe's program.
 fn this_binary() -> PathBuf {
     std::env::current_exe()
@@ -297,12 +285,12 @@ struct Probe {
 fn started<T>(
     arguments: &[&str],
     picture: Option<&std::fs::File>,
+    environment: &[OsString],
     then: impl FnOnce(&Program<'_>) -> T,
 ) -> (T, UnixDatagram) {
     let (channel, theirs) = UnixDatagram::pair().expect("a channel");
     let mut all: Vec<&OsStr> = vec![OsStr::new(PROBE)];
     all.extend(arguments.iter().map(OsStr::new));
-    let environment = environment();
     let environment: Vec<&OsStr> = environment.iter().map(OsString::as_os_str).collect();
     let standard_error = std::io::stderr();
     let mut descriptors: Vec<(BorrowedFd<'_>, RawFd)> =
@@ -320,7 +308,16 @@ fn started<T>(
 
 impl Probe {
     fn start(arguments: &[&str], picture: Option<&std::fs::File>) -> Self {
-        let (helper, channel) = started(arguments, picture, Helper::start);
+        Self::start_in(arguments, picture, &launch::environment())
+    }
+
+    /// The probe started in `environment`, not the launcher's.
+    fn start_in(
+        arguments: &[&str],
+        picture: Option<&std::fs::File>,
+        environment: &[OsString],
+    ) -> Self {
+        let (helper, channel) = started(arguments, picture, environment, Helper::start);
         let helper =
             helper.unwrap_or_else(|error| panic!("the probe: {}", atomos_error::said(&error)));
         Self { helper, channel }
@@ -557,7 +554,12 @@ fn the_list_is_the_trace_of_the_work() -> Result<(), Failed> {
     let mut made = BTreeSet::new();
     for (what, bytes, requests) in reference() {
         let (_, picture) = written(directory.path(), "picture", &bytes);
-        let (traced, channel) = started(&["traced", "work"], Some(&picture), trace::traced);
+        let (traced, channel) = started(
+            &["traced", "work"],
+            Some(&picture),
+            &launch::environment(),
+            trace::traced,
+        );
         let mut traced = traced.map_err(|error| atomos_error::said(&error))?;
         for request in requests {
             channel.send(&request).expect("the request");
@@ -756,7 +758,7 @@ fn a_helper_whose_channel_fails_ends_its_work_and_is_ended_by_its_filter() -> Re
     // Its channel a file, not a socket: its first receive fails, its work
     // ends, and its exit is a call off its list.
     let (_, channel) = written(directory.path(), "channel", b"");
-    let environment = environment();
+    let environment = launch::environment();
     let environment: Vec<&OsStr> = environment.iter().map(OsString::as_os_str).collect();
     let standard_error = std::io::stderr();
     let mut helper = Helper::start(&Program {
@@ -898,11 +900,18 @@ fn all_threads_nanoseconds(pidfd: BorrowedFd<'_>) -> u64 {
 /// the frame's header was read here, and the processor time of all its
 /// threads.
 fn first_frame(path: &Path) -> (u64, Duration, u64) {
+    let (nanoseconds, took, all, _) = first_frame_in(path, &launch::environment());
+    (nanoseconds, took, all)
+}
+
+/// [`first_frame`] of a helper started in `environment`, and the most
+/// address space the helper had mapped (`VmPeak`), in bytes.
+fn first_frame_in(path: &Path, environment: &[OsString]) -> (u64, Duration, u64, u64) {
     // Its own opening of the file: a descriptor shared with an earlier
     // helper would begin where that one's reading ended.
     let picture = std::fs::File::open(path).expect("the photo");
     let started = Instant::now();
-    let mut probe = Probe::start(&["helper", "work"], Some(&picture));
+    let mut probe = Probe::start_in(&["helper", "work"], Some(&picture), environment);
     let request = Request::fitted(SCREEN.0, SCREEN.1, Colour::Native).expect("a box");
     probe.channel.send(&request.bytes()).expect("the request");
     let (answer, short) = answer_on(&probe.channel, &mut probe.helper);
@@ -915,8 +924,22 @@ fn first_frame(path: &Path) -> (u64, Duration, u64) {
     );
     let nanoseconds = processor_nanoseconds(probe.helper.pidfd());
     let all = all_threads_nanoseconds(probe.helper.pidfd());
+    let peak = peak_address_space(probe.helper.pidfd());
     drop(probe);
-    (nanoseconds, took, all)
+    (nanoseconds, took, all, peak)
+}
+
+/// The most address space the process of `pidfd` had mapped, in bytes:
+/// its `VmPeak`.
+fn peak_address_space(pidfd: BorrowedFd<'_>) -> u64 {
+    let status =
+        std::fs::read_to_string(format!("/proc/{}/status", process_id(pidfd))).expect("its status");
+    status
+        .lines()
+        .find_map(|line| line.strip_prefix("VmPeak:"))
+        .and_then(|value| value.trim().strip_suffix(" kB")?.parse::<u64>().ok())
+        .map(|kib| kib << 10)
+        .expect("its peak")
 }
 
 #[expect(
@@ -1076,7 +1099,7 @@ fn run_held_to(processor: usize, others: &[usize], picture: &Path) -> Run {
                 let after = busy_ticks();
                 let started = thread_nanoseconds();
                 let decoded = decode::decode(Format::Jpeg, photo(), Some(SCREEN)).expect("decoded");
-                resize::resized(decoded.raster, 2400, 1600).expect("resized");
+                resized(decoded.raster, 2400, 1600).expect("resized");
                 let reference = thread_nanoseconds() - started;
                 Run {
                     helper,
@@ -1375,6 +1398,46 @@ fn the_first_frame_measured() {
     );
     the_parts_measured();
     the_frame_s_accuracy_measured();
+    the_arenas_measured();
+}
+
+/// The helper's peak address space and processor time for the first
+/// frame of the photo, started in the launcher's environment -- glibc's
+/// arenas bounded to one -- and in it without the bound: the medians of
+/// eleven runs each (measurement 0362).
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn the_arenas_measured() {
+    let directory = directory();
+    let (picture, _) = written(directory.path(), "photo.jpg", photo());
+    let bounded = launch::environment();
+    let unbounded: Vec<OsString> = bounded
+        .iter()
+        .filter(|variable| !variable.as_encoded_bytes().starts_with(b"GLIBC_TUNABLES="))
+        .cloned()
+        .collect();
+    for (name, environment) in [("bounded", &bounded), ("unbounded", &unbounded)] {
+        let mut peaks = Vec::new();
+        let mut processor = Vec::new();
+        for _ in 0..11 {
+            let (nanoseconds, _, _, peak) = first_frame_in(&picture, environment);
+            peaks.push(peak);
+            processor.push(nanoseconds);
+        }
+        peaks.sort_unstable();
+        processor.sort_unstable();
+        println!(
+            "arenas {name}: the helper's peak address space p50 {} MiB (least {}, most {}); \
+             processor p50 {} ns; load {:.2} per processor",
+            peaks[5] >> 20,
+            peaks[0] >> 20,
+            peaks[10] >> 20,
+            processor[5],
+            load_per_processor(),
+        );
+    }
 }
 
 /// The median of fifteen runs of `body`, in nanoseconds of the clock, each
@@ -1413,10 +1476,10 @@ fn the_parts_measured() {
         decode::decode(Format::Jpeg, photo(), None).expect("decoded");
     });
     let resize_scaled = median_of_fifteen(&|| scaled.raster.clone(), &|raster| {
-        resize::resized(raster, 2400, 1600).expect("resized");
+        resized(raster, 2400, 1600).expect("resized");
     });
     let resize_whole = median_of_fifteen(&|| whole.raster.clone(), &|raster| {
-        resize::resized(raster, 2400, 1600).expect("resized");
+        resized(raster, 2400, 1600).expect("resized");
     });
     println!(
         "decode at a half: {decode_scaled} ns; whole: {decode_whole} ns; linear resize from the \
@@ -1436,9 +1499,9 @@ fn the_parts_measured() {
     let answered_wide = median_of_fifteen(&nothing, &|()| {
         assert_eq!(answer(photo(), wide).expect("answered").header.width, 2400);
     });
-    let frame = vec![0x55; 2400 * 1600 * 3];
+    let pixels = vec![0x55; 2400 * 1600 * 3];
     let written = median_of_fifteen(&nothing, &|()| {
-        drop(memory::sealed(&frame).expect("sealed"));
+        drop(frame::sealed(&pixels).expect("sealed"));
     });
     println!(
         "metadata read: {read} ns; answer: {answered} ns; answer in Display P3: {answered_wide} \
@@ -1467,7 +1530,7 @@ fn the_frame_s_accuracy_measured() {
         let made = answer(picture, request).expect("answered");
         let (width, height) = (made.header.width, made.header.height);
         let whole = decode::decode(Format::Jpeg, picture, None).expect("decoded");
-        let reference = resize::resized(whole.raster, width, height).expect("resized");
+        let reference = resized(whole.raster, width, height).expect("resized");
         let (mean, largest) = difference::differences(&reference.pixels, &made.pixels);
         println!(
             "{name}, {width} by {height}: CIEDE2000 from the whole decode resized in linear \

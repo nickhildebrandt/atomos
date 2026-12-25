@@ -96,6 +96,16 @@ crates/atomos-picture-loader/src/decode/png.rs:color	png's Info::color_type and 
 crates/atomos-picture-loader/tests/confined.rs:color	moxcms's ColorProfile, which writes the reference work's profiles
 crates/atomos-picture-loader/tests/pictures.rs:color	moxcms's ColorProfile, which writes the profiles the tests embed
 crates/atomos-picture-loader/tests/pictures.rs:gray	moxcms's ColorProfile::new_gray_with_gamma, as that crate names it
+crates/atomos-paint/src/raster/draw.rs:color	vello_cpu's color crate and its AlphaColor, peniko's Mix::Color, ColorDodge and ColorBurn, DynamicColor::from_alpha_color and ColorStop's field color, as those crates name them
+crates/atomos-paint/src/raster/draw.rs:optimize	vello_cpu's RenderMode::OptimizeSpeed and OptimizeQuality, as that crate names them
+crates/atomos-paint/src/raster/draw.rs:rasterizer	vello_cpu's RasterizerSettings, as that crate names it
+crates/atomos-paint/src/raster/glyph.rs:color	vello_cpu's Tint's field color, as that crate names it
+crates/atomos-paint/src/raster/glyph.rs:rasterizer	vello_cpu's RasterizerSettings, as that crate names it
+crates/atomos-paint/src/raster/image.rs:color	vello_cpu's Tint's field color, as that crate names it
+crates/atomos-paint/tests/edges.rs:color	moxcms's ColorProfile, which writes the profile the test reads
+crates/atomos-paint/tests/images.rs:color	moxcms's ColorProfile, which writes the profile of the image the test draws
+crates/atomos-paint/tests/paints.rs:color	moxcms's ColorProfile, DataColorSpace and the field color_space, which make the profiles the tests read
+crates/atomos-paint/tests/paints.rs:gray	moxcms's ColorProfile::new_gray_with_gamma, as that crate names it
 crates/atomos-desktop-testkit/src/colour.rs:color	libadwaita's adw::AccentColor and its to_standalone_rgba, and GDK's RGBA, which a test measures a label colour by (decision 0267)
 crates/atomos-password-policy/src/normalisation.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust, and its trait UnicodeNormalization
 normalized	RFC 9535, section 2.7, which names a node's one path its Normalized Path

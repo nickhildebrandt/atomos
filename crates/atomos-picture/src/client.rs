@@ -22,10 +22,11 @@
 //!   picture and the box -- the box turned where the record's orientation
 //!   turns the picture -- or the picture's own for the whole; its space
 //!   the one asked for, where one was;
-//! - its pixels are in one memory file sealed against writing, growing and
-//!   shrinking (`memfd_create(2)`'s seals), of exactly the frame's bytes:
-//!   no process, the helper included, can change them once the frame is
-//!   read, so the checks hold for as long as the frame lives.
+//! - its pixels are in one memory file sealed against every change and
+//!   exactly the frame's stride times its height long, as the one sealed
+//!   transport checks it (`atomos_confinement::frame`): no process, the
+//!   helper included, can change them once the frame is read, so the
+//!   checks hold for as long as the frame lives.
 //!
 //! A frame that fails any of these is refused, and the helper ended. The
 //! helper stays for further frames of the same picture -- the screen-sized
@@ -41,10 +42,10 @@ use std::os::unix::net::UnixDatagram;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use atomos_confinement::frame::{self, Sealed};
 use atomos_confinement::launch::{self, Helper, Program};
 use atomos_image_viewer_model::metadata::{self, Record};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
-use atomos_syscall::fs::SealFlags;
 use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::net::{RecvFlags, SendFlags, recvmsg, sendmsg};
 use atomos_syscall::process::ChildStatus;
@@ -58,11 +59,6 @@ use crate::protocol::{
 
 /// Where an image installs the helper.
 pub const PROGRAM: &str = atomos_programs::PICTURE_LOADER.path;
-
-/// The seals a frame's memory carries: no write, no growth, no shrinking.
-const SEALS: SealFlags = SealFlags::WRITE
-    .union(SealFlags::GROW)
-    .union(SealFlags::SHRINK);
 
 /// A frame that could not be had.
 #[derive(Debug, thiserror::Error)]
@@ -185,7 +181,7 @@ impl std::fmt::Display for Breach {
 pub struct Frame {
     header: Header,
     record: Record,
-    memory: File,
+    memory: Sealed,
 }
 
 impl Frame {
@@ -205,13 +201,13 @@ impl Frame {
     }
 
     /// The memory holding the pixels, sealed: `header().length()` bytes,
-    /// rows of `header().stride` bytes. Its write seal was checked, so no
+    /// rows of `header().stride` bytes. Its seals were checked, so no
     /// process can change a byte of it any more and no mapping that could
     /// is left: the program may map it read-only -- GLib's `GMappedFile` --
     /// and hand it to GDK as it is, or read it ([`Frame::pixels`]).
     #[must_use]
     pub fn memory(&self) -> &File {
-        &self.memory
+        self.memory.memory()
     }
 
     /// The pixels, read from the memory.
@@ -222,7 +218,7 @@ impl Frame {
     pub fn pixels(&self) -> Result<Vec<u8>, io::Error> {
         let length = usize::try_from(self.header.length()).map_err(io::Error::other)?;
         let mut pixels = vec![0; length];
-        self.memory.read_exact_at(&mut pixels, 0)?;
+        self.memory.memory().read_exact_at(&mut pixels, 0)?;
         Ok(pixels)
     }
 }
@@ -524,33 +520,21 @@ fn checked(header: &Header, record: &Record, request: Request) -> Result<(), Err
     }
 }
 
-/// The one memory that came, holding the frame of `header`: sealed against
-/// every change and exactly its bytes long.
-fn sealed(memory: Vec<File>, header: &Header) -> Result<File, Error> {
+/// The one memory that came, holding the frame of `header`, held to the
+/// one sealed transport: sealed against every change and exactly its
+/// stride times its height long.
+fn sealed(memory: Vec<File>, header: &Header) -> Result<Sealed, Error> {
     let memory = memory
         .into_iter()
         .next()
         .ok_or(Error::Answer(Breach::Descriptors { count: 0 }))?;
-    let (seals, length) = state(&memory).map_err(|errno| Error::Memory(io::Error::from(errno)))?;
-    if !seals.contains(SEALS) {
-        return Err(Error::Answer(Breach::Unsealed));
-    }
-    if length != header.length() {
-        return Err(Error::Answer(Breach::Length {
-            length,
-            expected: header.length(),
-        }));
-    }
-    Ok(memory)
-}
-
-/// The seals of `memory` and its length, as the kernel says them: one
-/// question of the memory's state, refused alike whichever part fails --
-/// for a descriptor that is no memory file, at its seals.
-fn state(memory: &File) -> Result<(SealFlags, u64), Errno> {
-    let seals = atomos_syscall::fs::fcntl_get_seals(memory)?;
-    let status = atomos_syscall::fs::fstat(memory)?;
-    Ok((seals, u64::try_from(status.st_size).unwrap_or(u64::MAX)))
+    frame::checked(memory, header.stride, header.height).map_err(|breach| match breach {
+        frame::Breach::Unsealed => Error::Answer(Breach::Unsealed),
+        frame::Breach::Length { length, expected } => {
+            Error::Answer(Breach::Length { length, expected })
+        }
+        frame::Breach::State(cause) => Error::Memory(cause),
+    })
 }
 
 #[cfg(test)]

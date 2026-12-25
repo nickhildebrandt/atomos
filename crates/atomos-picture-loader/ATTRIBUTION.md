@@ -15,6 +15,12 @@ What it takes from upstream is behaviour, read and rewritten, not code:
 | `glycin-core/src/icc.rs` | the ICC profile a picture embeds applied with `moxcms`, a profile that does not read ignored | `src/colour.rs` |
 | glycin's loader for JPEG and PNG (`glycin-loaders/glycin-image-rs`) | the decoders, `zune-jpeg` and `png`, the memory-safe Rust ones (decision 0235) | `src/decode/` |
 
+The transport `src/memory.rs` hands its frames to,
+`atomos-confinement`'s `src/frame.rs` (Apache-2.0), follows no upstream
+file: it was written anew from the protocol of decision 0247 and the
+manual pages `memfd_create(2)` and `fcntl(2)` (file sealing), and holds
+neither glycin's code nor its text.
+
 Where it departs from upstream, deliberately: the helper confines itself
 with `atomos-confinement`'s layers -- its limits, no new privileges,
 Landlock without paths and a seccomp allow-list that is the trace of its

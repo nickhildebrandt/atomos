@@ -1,0 +1,40 @@
+[package]
+name = "atomos-paint"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The one display list of the PDF engine and the drawing kit (decision 0254): paths, clips, images, glyph runs, shadings, patterns and transparency groups, each item with its provenance and its colours in their source space, drawn on the CPU by vello_cpu in blocks of a fixed grid, within the document's budget and its request's generation"
+
+[dependencies]
+# The document's budget, its request's generation and the one store the
+# glyph coverage and the images' textures are entries of (decision 0254).
+atomos-budget = { workspace = true }
+# A colour of an ICC-based space converted at its item, by the one reader
+# of ICC profiles (decision 0254 §3, ci/formats.tsv).
+atomos-colour = { workspace = true }
+# The one resampler: an image drawn smaller than it was decoded (decision
+# 0247 §8).
+atomos-resample = { workspace = true }
+# The rasteriser: exact-area anti-aliasing on sparse strips, in safe Rust
+# above fearless_simd (decision 0254 §2, Q9).
+vello_cpu = { workspace = true }
+
+[dev-dependencies]
+# A stop the tests did not expect, said with its causes (§5d rule 39).
+atomos-error = { workspace = true }
+# The address space's limit lowered, so that the pool meets a thread the
+# system will not make.
+atomos-syscall = { workspace = true }
+# The tests' floats drawn within their bounds (§5d rule 34), and the
+# golden pictures of the imaging model's cases held to their references.
+atomos-testkit = { workspace = true }
+# The profiles of the tests' ICC-based colours, written by the ICC engine
+# itself, beside the one reader (`tests:` of ci/formats.tsv).
+moxcms = { workspace = true }
+proptest = { workspace = true }
+
+[lints]
+workspace = true
