@@ -6,8 +6,8 @@ where, how it is checked, and where it is kept. Asked for by the owner with
 new row here.
 
 **One client does it all**: [`atomos-https`](../CONTRIBUTING.md#5-workspace-and-dependency-direction),
-`ureq` with OpenSSL's TLS, the machine's own trust store, TLS 1.2 at the
-least, the host name checked. No list of roots is compiled in. The store is
+`ureq` with OpenSSL's TLS, the machine's own trust store, TLS 1.3 alone
+(D-20261222-2056-2), the host name checked. No list of roots is compiled in. The store is
 found by `atomos-https` itself, the same for every build of `atomos` and of
 any OpenSSL it is linked against -- the release links Debian 13's
 ([decision 0069](decisions/0069-a-debian-package-for-debian-13.md)), and a

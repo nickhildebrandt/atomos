@@ -159,7 +159,6 @@ pub fn read(text: &str) -> Result<Checkpoint, Error> {
     let root = next("root")?;
     let root = base64::decode(root)
         .ok()
-        .filter(|bytes| base64::encode(bytes) == root)
         .and_then(|bytes| <Hash>::try_from(bytes.as_slice()).ok())
         .ok_or_else(|| Error::Line {
             line: root.to_owned(),
