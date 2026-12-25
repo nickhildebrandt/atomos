@@ -246,3 +246,33 @@ What it decided stays but for a frame's time; five things are new:
 The pointer's latency on the laptop (measurement 0200) was measured before
 the move; the moved code commits the same planes at the same points, and
 stage 3 measures it again on the laptop.
+
+## Amendment of 2026-12-24: a frame held for its blank (roadmap M22.358)
+
+Block commitatblank holds a frame drawn while the latch before its blank is
+still to come, and commits it half a refresh before its own blank's latch
+(the porting record's D-44 (2)). The plane keeps its rules beside it:
+
+- **A frame held stands for the head's next frame.** The plane asks
+  about it, not about the session's next dispatch. While the latch before
+  the frame's blank is still to come, the frame goes after the latch ahead
+  and a move is committed alone at its own point. Once that latch has
+  passed, the frame's latch is the next one, and a move is left to the
+  frame, which is drawn already and goes at its point before that latch
+  (`kms::plan::goes_next`). Committed alone, the move would be taken at
+  the frame's latch and hold the frame a refresh.
+- **A point passed says nothing of the latch ahead.** A loop woken past a
+  move's point reckons the latch a move committed now is taken at from
+  now, not from the point it missed, when it asks whether a frame carries
+  the move.
+- **One commit a blank.** A frame held waits while its plane's own commit
+  flips, as a move waits while a frame flips; the plane's flip event wakes
+  the session, and the frame goes at its point after it.
+- **Two points, not one.** The move's point stays 2 ms before the latch
+  and the frame's is half a refresh before it. A move that misses its
+  latch costs a refresh of the pointer's lag and is measured; a frame that
+  misses it leaves a blank without a new picture, so a frame keeps the
+  wider margin on the session's loop. The commit thread (DQ-4, roadmap
+  M22.9) brings both to one point at the latch's edge and merges the move
+  into every frame there, which ends this decision's departure from
+  R22.28.
