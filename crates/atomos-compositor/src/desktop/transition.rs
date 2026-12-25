@@ -28,7 +28,9 @@
 //! display says it was presented late before the frame after it is
 //! drawn, the transition counts that lateness out, so that the frame after
 //! it moves on by one refresh, never by the refreshes the first frame
-//! drawn missed, and the whole duration is seen. A first frame drawn and
+//! drawn missed, and the whole duration is seen. Whatever a frame's time and
+//! that lateness say, no frame shows it less far along than a frame before
+//! it did: within one direction it never goes back. A first frame drawn and
 //! still on its way when the next is drawn leaves the count as it was,
 //! since the frame drawn meanwhile showed it so. Clutter's timelines count
 //! from their first frame's tick however late the first frame drawn is
@@ -124,6 +126,11 @@ pub(crate) struct Transition {
     duration_us: i64,
     /// The curve it goes on.
     curve: Curve,
+    /// How far along the furthest frame started for it is, in
+    /// microseconds since its origin: no frame after it shows less, so
+    /// that it never goes back on its way, whatever later frames' times
+    /// and the lateness counted out say.
+    shown_us: i64,
 }
 
 impl Transition {
@@ -136,6 +143,7 @@ impl Transition {
             origin: Origin::Fixed(0),
             duration_us: 0,
             curve,
+            shown_us: 0,
         }
     }
 
@@ -145,7 +153,14 @@ impl Transition {
         self.to
     }
 
-    /// Its value at `at_us`.
+    /// How far along it is at `at_us`, in microseconds since its origin:
+    /// never less than a frame started for it showed.
+    fn elapsed_us(&self, since_us: i64, at_us: i64) -> i64 {
+        at_us.saturating_sub(since_us).max(self.shown_us)
+    }
+
+    /// Its value at `at_us`, or where the furthest frame started for it
+    /// put it, if further.
     #[must_use]
     pub(crate) fn value(&self, at_us: i64) -> f64 {
         let Some(since) = self.origin.since_us() else {
@@ -158,7 +173,7 @@ impl Transition {
             clippy::cast_precision_loss,
             reason = "spans of microseconds of an animation, far below 2^52"
         )]
-        let elapsed = at_us.saturating_sub(since) as f64 / self.duration_us as f64;
+        let elapsed = self.elapsed_us(since, at_us) as f64 / self.duration_us as f64;
         self.from + (self.to - self.from) * self.curve.at(elapsed)
     }
 
@@ -174,7 +189,7 @@ impl Transition {
             && self
                 .origin
                 .since_us()
-                .is_none_or(|since| at_us.saturating_sub(since) < self.duration_us)
+                .is_none_or(|since| self.elapsed_us(since, at_us) < self.duration_us)
     }
 
     /// Asks it to go to `to` in `duration_us` -- the one duration, or 0,
@@ -193,28 +208,44 @@ impl Transition {
         self.to = to;
         self.origin = Origin::Awaiting;
         self.duration_us = duration_us;
+        self.shown_us = 0;
     }
 
     /// Starts it at `frame`, where it waits for a frame: it counts from
     /// the frame's predicted presentation, and, once the first frame that
     /// changed the screen for it was presented, from that time and the
-    /// lateness of that frame's presentation.
+    /// lateness of that frame's presentation. However the frame's time
+    /// and that lateness fall, the frame shows it at least as far along as
+    /// any frame before it did: a frame aimed at a presentation before the
+    /// last one's lateness ends shows where that one was, not its start
+    /// again (2026-12-25: a frame predicted 13 ms after one presented
+    /// 146 ms late drew the handover frame whole again mid-way).
     pub(crate) fn start(&mut self, frame: FrameTime) {
-        self.origin = match (self.origin, frame.before) {
-            (Origin::Awaiting, _) => Origin::Provisional(frame.at_us),
-            (Origin::Provisional(since_us), Before::Unchanged) => Origin::Provisional(since_us),
-            (Origin::Provisional(since_us), Before::Pending { .. }) => Origin::Fixed(since_us),
-            (Origin::Provisional(since_us), Before::Presented(shown)) => {
-                Origin::Fixed(since_us.saturating_add(shown.lateness_us()))
+        let (origin, since_us) = match (self.origin, frame.before) {
+            (Origin::Awaiting, _) => (Origin::Provisional(frame.at_us), frame.at_us),
+            (Origin::Provisional(since_us), Before::Unchanged) => {
+                (Origin::Provisional(since_us), since_us)
             }
-            (fixed @ Origin::Fixed(_), _) => fixed,
+            (Origin::Provisional(since_us), Before::Pending { .. }) => {
+                (Origin::Fixed(since_us), since_us)
+            }
+            (Origin::Provisional(since_us), Before::Presented(shown)) => {
+                let fixed_us = since_us.saturating_add(shown.lateness_us());
+                (Origin::Fixed(fixed_us), fixed_us)
+            }
+            (fixed @ Origin::Fixed(since_us), _) => (fixed, since_us),
         };
+        self.origin = origin;
+        self.shown_us = self.elapsed_us(since_us, frame.at_us);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use atomos_motion::{Curve, MICROSECONDS};
+    use proptest::collection::vec;
+    use proptest::prelude::{ProptestConfig, any, prop_assert, proptest};
+    use proptest::sample::select;
 
     use super::{Before, FrameTime, PresentationTime, Transition};
 
@@ -255,7 +286,7 @@ mod tests {
         assert!(near(value.value(1000 * MS), 0.0));
         assert!(near(value.value(1016 * MS), Curve::Move.at(share(16 * MS))));
         // A second start changes nothing.
-        value.start(frame(2000 * MS));
+        value.start(frame(1016 * MS));
         assert!(near(value.value(1016 * MS), Curve::Move.at(share(16 * MS))));
         let end_us = 1000 * MS + MICROSECONDS;
         assert!(value.is_moving(end_us - 1));
@@ -304,7 +335,7 @@ mod tests {
                 at_us: 1083 * MS,
             }),
         });
-        assert!(near(value.value(1066 * MS), Curve::Move.at(share(32 * MS))));
+        assert!(near(value.value(1100 * MS), Curve::Move.at(share(66 * MS))));
     }
 
     #[test]
@@ -372,6 +403,133 @@ mod tests {
         let before = value;
         value.go(0.0, 300 * MS, MICROSECONDS);
         assert_eq!(value, before);
+    }
+
+    /// A frame presented `at_us`, predicted for `predicted_us`.
+    const fn presented(predicted_us: i64, at_us: i64) -> Before {
+        Before::Presented(PresentationTime {
+            predicted_us,
+            at_us,
+        })
+    }
+
+    #[test]
+    fn a_frame_aimed_inside_the_last_one_s_lateness_shows_no_less_than_it() {
+        // The handover frame's passage as its five frames came on a virtio
+        // GPU drawn in software (2026-12-25): the second, the first that
+        // changed the screen, presented 146 ms late; the third aimed 13 ms
+        // after the second's prediction, inside that lateness, drew the
+        // handover frame whole again before the fourth went on.
+        let mut cover = Transition::resting(1.0, Curve::Fade);
+        cover.go(0.0, 7_802_735, 200 * MS);
+        let frames = [
+            FrameTime {
+                at_us: 7_842_737,
+                before: presented(7_802_735, 7_889_317),
+            },
+            FrameTime {
+                at_us: 7_942_653,
+                before: Before::Unchanged,
+            },
+            FrameTime {
+                at_us: 7_955_987,
+                before: presented(7_942_653, 8_089_080),
+            },
+            FrameTime {
+                at_us: 8_142_416,
+                before: presented(7_955_987, 8_182_222),
+            },
+            FrameTime {
+                at_us: 8_235_558,
+                before: presented(8_142_416, 8_379_043),
+            },
+        ];
+        let shown: Vec<f64> = frames
+            .iter()
+            .map(|frame| {
+                cover.start(*frame);
+                cover.value(frame.at_us)
+            })
+            .collect();
+        assert!(near(shown[0], 1.0), "{shown:?}");
+        assert!(shown[1] > 0.0 && shown[1] < 0.25, "{shown:?}");
+        assert!(near(shown[2], shown[1]), "{shown:?}");
+        assert!(
+            shown.windows(2).all(|pair| pair[1] <= pair[0]),
+            "the cover came back: {shown:?}"
+        );
+        assert!(near(shown[4], 0.0), "{shown:?}");
+        assert!(!cover.is_moving(8_235_558));
+    }
+
+    proptest! {
+        // Up to forty frames a case, each a few comparisons.
+        #![proptest_config(ProptestConfig::with_cases(512))]
+
+        /// Over any frames -- late, dropped, aimed before the frame before --
+        /// and a turn back mid-way, the value goes only one way between
+        /// turns, from where the last frame showed it at a turn, never
+        /// further along than the time since its first frame allows, and
+        /// ends where it was asked to go.
+        #[test]
+        fn a_passage_never_goes_back_nor_ends_before_its_time(
+            rising in any::<bool>(),
+            curve in select(vec![Curve::Move, Curve::Fade]),
+            duration in 1_i64..2_000_000,
+            frames in vec((-50_000_i64..200_000, 0_u8..3, 0_i64..300_000), 1..40),
+            turn in proptest::option::of(0_usize..40),
+        ) {
+            let (mut from, mut to) = if rising { (0.0, 1.0) } else { (1.0, 0.0) };
+            let mut value = Transition::resting(from, curve);
+            value.go(to, 0, duration);
+            let mut at = 0_i64;
+            let mut first: Option<i64> = None;
+            let mut furthest = i64::MIN;
+            let mut last: Option<f64> = None;
+            for (index, (step, kind, late)) in frames.into_iter().enumerate() {
+                if turn == Some(index) && let Some(shown) = last {
+                    // Asked back from the frame shown last.
+                    to = from;
+                    value.go(to, at, duration);
+                    from = shown;
+                    first = None;
+                    furthest = i64::MIN;
+                    last = None;
+                }
+                let before = match kind {
+                    0 => Before::Unchanged,
+                    1 => Before::Pending { predicted_us: at },
+                    _ => presented(at, at + late),
+                };
+                at += step;
+                value.start(FrameTime { at_us: at, before });
+                let now = value.value(at);
+                let since = *first.get_or_insert(at);
+                furthest = furthest.max(at);
+                let along = if near(to, from) { 0.0 } else { (now - from) / (to - from) };
+                // Starts where it was shown, and moves one way only.
+                match last {
+                    None => prop_assert!(near(now, from)),
+                    Some(before) => prop_assert!((now - before) * (to - from) >= -1e-12),
+                }
+                // Never further than the time since its first frame.
+                prop_assert!(along <= curve.at(share_of(furthest - since, duration)) + 1e-9);
+                last = Some(now);
+            }
+            let end = furthest.max(at) + 300_000 + duration + 1;
+            value.start(FrameTime { at_us: end, before: Before::Unchanged });
+            prop_assert!(near(value.value(end), to));
+            prop_assert!(!value.is_moving(end));
+        }
+    }
+
+    /// `elapsed_us` as a share of `duration_us`.
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "spans of microseconds of an animation, far below 2^52"
+    )]
+    fn share_of(elapsed_us: i64, duration_us: i64) -> f64 {
+        elapsed_us as f64 / duration_us as f64
     }
 
     #[test]

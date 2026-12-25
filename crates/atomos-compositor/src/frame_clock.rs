@@ -354,6 +354,7 @@ impl FrameClock {
         } else {
             lateness_us
         };
+        self.aim_past_the_last_flip(now_us);
         let is_valid = self.next_presentation_time_us != 0;
         let frame = InFlight {
             dispatched: now_us,
@@ -380,6 +381,44 @@ impl FrameClock {
             is_target: self.is_target_presentation_time,
             deadline_us: (self.next_frame_deadline_us != 0).then_some(self.next_frame_deadline_us),
         })
+    }
+
+    /// Aims the frame dispatched at `now_us` past every time it can no
+    /// longer be shown at: the presentation chosen when its update was
+    /// scheduled may have passed by its dispatch -- the frame before it,
+    /// in flight then, was presented late meanwhile, or the dispatch came
+    /// late. Such a frame is aimed at the first boundary of the refresh
+    /// grid of the last flip after now, the last flip and the frame still
+    /// in flight, as the next presentation always is (FL-1), its deadline
+    /// moved with it. A frame aimed at a time already gone would be drawn
+    /// for it: 2026-12-25, on a virtio GPU drawn in software, one was
+    /// aimed 13 ms after a frame presented 146 ms late, and its fade drew
+    /// the handover frame whole again ([`crate::desktop`]'s transitions).
+    fn aim_past_the_last_flip(&mut self, now_us: i64) {
+        let aimed_us = self.next_presentation_time_us;
+        if aimed_us == 0 {
+            return;
+        }
+        let flipped_us = self
+            .prev_presentation
+            .map_or(0, |presented| presented.time_us);
+        let in_flight_us = self
+            .next_presentation
+            .map_or(0, |frame| frame.target_presentation);
+        let gone_us = now_us.max(flipped_us).max(in_flight_us);
+        if aimed_us > gone_us {
+            return;
+        }
+        let grid_us = if flipped_us > 0 { flipped_us } else { aimed_us };
+        let moved_us = extrapolate_next_interval_boundary(
+            grid_us,
+            gone_us.saturating_add(1),
+            self.refresh_interval_us,
+        );
+        if self.next_frame_deadline_us != 0 {
+            self.next_frame_deadline_us += moved_us - aimed_us;
+        }
+        self.next_presentation_time_us = moved_us;
     }
 
     /// Dispatches a frame where one is due at `now_us`: the clock's ready
@@ -805,6 +844,43 @@ mod tests {
             clock.schedule_update(shown);
         }
         runs
+    }
+
+    #[test]
+    fn a_frame_aimed_at_a_time_gone_by_its_dispatch_is_aimed_anew() {
+        let mut clock = FrameClock::new(60_000, 0);
+        let interval = clock.refresh_interval_us();
+        // Nothing aimed: nothing to move.
+        clock.aim_past_the_last_flip(5_000);
+        assert_eq!(clock.next_presentation_time_us, 0);
+        // Aimed past now, with no flip yet: it stays.
+        clock.next_presentation_time_us = 10_000;
+        clock.aim_past_the_last_flip(5_000);
+        assert_eq!(clock.next_presentation_time_us, 10_000);
+        // Gone by its dispatch, with no flip yet: on its own grid, past now.
+        clock.aim_past_the_last_flip(10_000);
+        assert_eq!(clock.next_presentation_time_us, 10_000 + interval);
+        // A flip since, 146 ms past the time aimed at, and a deadline: on
+        // the flip's grid, past it, the deadline moved with it.
+        clock.next_presentation_time_us = 20_000;
+        clock.next_frame_deadline_us = 19_000;
+        clock.prev_presentation = Some(super::Presented {
+            time_us: 166_000,
+            vsync: true,
+            zero_copy: false,
+        });
+        clock.aim_past_the_last_flip(100_000);
+        assert_eq!(clock.next_presentation_time_us, 166_000 + interval);
+        assert_eq!(clock.next_frame_deadline_us, 165_000 + interval);
+        // A frame still in flight aimed further: past it too.
+        clock.next_presentation = Some(super::InFlight {
+            target_presentation: 166_000 + 2 * interval,
+            ..super::InFlight::default()
+        });
+        clock.next_frame_deadline_us = 0;
+        clock.aim_past_the_last_flip(170_000);
+        assert_eq!(clock.next_presentation_time_us, 166_000 + 3 * interval);
+        assert_eq!(clock.next_frame_deadline_us, 0);
     }
 
     #[test]
@@ -1435,6 +1511,46 @@ mod tests {
                     prop_assert_eq!(shown, last + interval);
                 }
                 last = Some(shown);
+            }
+        }
+
+        /// However late the flips come, and whether the next update was
+        /// asked for while a frame was in flight -- its presentation chosen
+        /// then -- or after, every frame is aimed past its dispatch, past
+        /// the last flip and past the frame aimed before it (FL-1).
+        #[test]
+        fn no_frame_is_aimed_at_a_time_already_gone(
+            rate in proptest::sample::select(vec![60_000_u32, 75_000, 144_000]),
+            flips in proptest::collection::vec((0_i64..400_000, proptest::prelude::any::<bool>()), 2..60),
+        ) {
+            let mut clock = FrameClock::new(rate, 0);
+            clock.schedule_update(0);
+            let (mut now, mut flipped, mut aimed) = (0_i64, 0_i64, i64::MIN);
+            for (late, asked_in_flight) in flips {
+                if clock.ready_time().is_none() {
+                    clock.schedule_update(now);
+                }
+                now = now.max(clock.ready_time().unwrap());
+                let target = clock.dispatch(now).unwrap();
+                if let Some(presentation) = target.presentation_time_us {
+                    prop_assert!(presentation > now);
+                    prop_assert!(presentation > flipped);
+                    prop_assert!(presentation > aimed);
+                    aimed = presentation;
+                }
+                if asked_in_flight {
+                    clock.schedule_update(now);
+                }
+                now += late.max(1);
+                clock.record_flip_time(now);
+                clock.notify_presented(
+                    &super::Presentation { time_us: now, vsync: true, kms_ready_time_us: now, ..super::Presentation::default() },
+                    now,
+                );
+                flipped = now;
+                if !asked_in_flight {
+                    clock.schedule_update(now);
+                }
             }
         }
 
