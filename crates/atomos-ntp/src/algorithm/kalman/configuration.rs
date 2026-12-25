@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Follows `ntp-proto`: `src/algorithm/kalman/config.rs`; changed by atomos as
-//! the crate's `ATTRIBUTION.md` says file by file.
+//! atomos's own.
+//!
+//! Adopted from ntp-proto 1.9.0's `src/algorithm/kalman/config.rs`, which it
+//! follows no longer: Statime replaced that algorithm by statime-algo's
+//! (decision 0153 item 12); what atomos changed from it is in the crate's
+//! `ATTRIBUTION.md`.
 //!
 //! The constants the Kalman filter, the selection and the clock's control
 //! are tuned by: upstream's, but for the step threshold, which atomos has
 //! none of -- a clock not set since the boot is stepped by any offset past
 //! its uncertainty, once, and a set one never (decision 0207).
 
-use crate::time::NtpDuration;
+use crate::time::SignedDuration;
 
 /// The filter's, the selection's and the control's constants.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -73,7 +77,7 @@ pub struct AlgorithmConfiguration {
     /// A gap between the realtime and the monotonic clock's progress
     /// larger than this means something else moved the clock, and the
     /// source's filter starts again.
-    pub meddling_threshold: NtpDuration,
+    pub meddling_threshold: SignedDuration,
 }
 
 impl Default for AlgorithmConfiguration {
@@ -105,7 +109,7 @@ impl Default for AlgorithmConfiguration {
             slew_minimum_duration: 8.0,
             maximum_frequency_steer: 495e-6,
             ignore_server_dispersion: false,
-            meddling_threshold: NtpDuration::from_exponent(2) + NtpDuration::from_exponent(0),
+            meddling_threshold: SignedDuration::from_exponent(2) + SignedDuration::from_exponent(0),
         }
     }
 }

@@ -46,7 +46,6 @@ use std::fmt::Write as _;
 use std::net::IpAddr;
 use std::path::Path;
 
-use atomos_ntp::key_exchange;
 use atomos_publicsuffix::SuffixList;
 use serde::Deserialize;
 
@@ -344,14 +343,14 @@ pub fn operator(name: &str, suffixes: &SuffixList) -> Option<String> {
 }
 
 /// Whether `name` is a host name a server could have, or an IPv4 address:
-/// as the configuration's `time.servers` takes them (Q-150), by the rule a
-/// key exchange's answer is read by ([`key_exchange::host_name`]). The file
-/// is the module's, which writes each name in its relative form
-/// (`atomos_config`'s `Time::named`), so an absolute one -- which the
-/// project's configuration and a key exchange's answer take, its one final
-/// dot dropped -- is no name here.
+/// as the configuration's `time.servers` takes them (Q-150), by DNS's one
+/// reader of a host name's text ([`atomos_dns::name::host`]), which a key
+/// exchange's answer is read by too. The file is the module's, which writes
+/// each name in its relative form (`atomos_config`'s `Time::named`), so an
+/// absolute one -- which the project's configuration and a key exchange's
+/// answer take, its one final dot dropped -- is no name here.
 fn server_name(name: &str) -> bool {
-    name.parse::<std::net::Ipv4Addr>().is_ok() || key_exchange::host_name(name)
+    name.parse::<std::net::Ipv4Addr>().is_ok() || atomos_dns::name::host(name).is_ok()
 }
 
 #[cfg(test)]
