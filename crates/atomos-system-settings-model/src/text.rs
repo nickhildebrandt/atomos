@@ -38,7 +38,7 @@ impl Text {
 
     /// `message` with its placeholders' arguments.
     #[must_use]
-    pub fn with(message: Message, arguments: &[&str]) -> Self {
+    pub(crate) fn with(message: Message, arguments: &[&str]) -> Self {
         Self::Message(
             message,
             arguments
