@@ -638,6 +638,7 @@ at the rates that measurement assumes.
 | crates/atomos-confinement/src/layers/ | critical | [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md) | lays limits, no new privileges, Landlock and seccomp before the helper's work and ends it where one fails; a layer missed leaves a hostile input's exploit unconfined |
 | crates/atomos-confinement/src/layers/mod.rs | critical | REQ-PERM-122; REQ-PERM-123 | the four layers and their order |
 | crates/atomos-confinement/src/lib.rs | major | [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md) | the crate's surface |
+| crates/atomos-confinement/src/program.rs | critical | [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md); REQ-PERM-187; REQ-PERM-188; REQ-PERM-189 | the confinement of a program action of the build -- limits, a Landlock domain and a deny filter; a layer missed lets a package's script reach the kernel or past the tree |
 | crates/atomos-confinement/src/system_calls.rs | critical | [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md); REQ-PERM-124 | the helper's allow-list compiled into its seccomp filter; a wrong filter admits calls the helper must not make |
 | crates/atomos-confinement/src/trace.rs | major | [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md) | traces a helper's calls to make its allow-list, for developers; the list is reviewed and committed |
 | crates/atomos-conformance/ | major | [0200](../decisions/0200-the-ci-in-rust.md); [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md) | the repository's rules as pure functions, each with its breakers |
@@ -908,6 +909,7 @@ at the rates that measurement assumes.
 | crates/atomos-engine/src/resolve.rs | major | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md) | which packages and in which order from the verified indexes; a fault refuses the build |
 | crates/atomos-engine/src/run.rs | major | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md) | does what the plan says, step by step; a failure is named |
 | crates/atomos-engine/src/sandbox/ | critical | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md); [0056](../decisions/0056-the-build-sandbox-a-central-facility.md); [0011](../decisions/0011-rustix-for-the-sandbox.md) | where maintainer scripts and other programs run, owners carried by the sandbox's id map; an escape reaches the build machine and its keys |
+| crates/atomos-engine/src/sandbox/action.rs | critical | REQ-PERM-190; REQ-PERM-191; REQ-PERM-192 | the loopback, the confinement, the fixed environment and the end of what a program left running; a process left running writes the tree while the next program runs |
 | crates/atomos-engine/src/sandbox/mod.rs | critical | REQ-PERM-34 | Debian's umask for the programs a build runs |
 | crates/atomos-engine/src/sandbox/subordinate.rs | critical | REQ-PERM-41 | the subordinate ids under which dpkg gives files their owners |
 | crates/atomos-engine/src/sandbox/tree.rs | critical | REQ-PERM-41; REQ-PERM-49 | owners, modes, capabilities and ACLs carried from the build into the image |
@@ -1806,6 +1808,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/linked.rs | minor | CONTRIBUTING §7 | what a program is linked against |
 | crates/atomos-testkit/src/listening.rs | minor | CONTRIBUTING §7 | a test's server on a port of its own |
 | crates/atomos-testkit/src/logind/ | minor | CONTRIBUTING §7; [0077](../decisions/0077-oracles-from-pinned-debian-packages.md); M0.248 | logind of a test's own, held to systemd's interface by an oracle test; test plumbing |
+| crates/atomos-testkit/src/machine_code.rs | minor | CONTRIBUTING §7 | programs of a few instructions that make one system call, for a filter's breakers |
 | crates/atomos-testkit/src/measured.rs | minor | M0.101 | a measured run of the acceptance tests |
 | crates/atomos-testkit/src/network_namespace.rs | minor | CONTRIBUTING §7 | a network of a test process's own |
 | crates/atomos-testkit/src/oracle.rs | minor | [0077](../decisions/0077-oracles-from-pinned-debian-packages.md) | Debian's programs an oracle test asks |

@@ -536,6 +536,11 @@ entries! {
     /// (Q-398).
     PACKAGE_UNIT_DISABLED = "package-unit-disabled", Build, Information, Operation, None,
         "A package's unit is left disabled: a service runs only through a module";
+    /// A program the build ran in its sandbox left a process running as
+    /// it ended -- an agent, a daemon its script started --, which ended
+    /// with it (roadmap M15.93, the study's D-17).
+    COMMAND_LEFT_A_PROCESS = "command-left-a-process", Build, Operational, Operation, None,
+        "A program the build ran left a process running, which ended with it";
     /// A write of several files -- a project's file and its vault -- that a
     /// crash cut short, finished by this command from its journal (decision
     /// 0101).

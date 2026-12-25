@@ -97,6 +97,15 @@ pub enum Resource {
     /// `RLIMIT_CPU`: the seconds of processor time it may use; the soft
     /// limit reached sends `SIGXCPU`, the hard one [`Signal::KILL`].
     ProcessorTime,
+    /// `RLIMIT_DATA`: the bytes of its data -- every private mapping it
+    /// may write, its heap among them -- counted as each is mapped, while
+    /// a reservation it may not touch (`PROT_NONE`), which a runtime makes
+    /// of address space it may never use, is not counted.
+    Data,
+    /// `RLIMIT_NPROC`: the processes and threads its real user may have at
+    /// once in its user namespace; a `fork` or `clone` past them fails with
+    /// `EAGAIN`.
+    Processes,
     /// `RLIMIT_RTTIME`: the microseconds of processor time a thread under a
     /// realtime policy may use without a call that blocks; past the soft
     /// limit the kernel sends `SIGXCPU`, past the hard one [`Signal::KILL`].
@@ -112,6 +121,8 @@ impl Resource {
             Self::FileSize => libc::RLIMIT_FSIZE,
             Self::Core => libc::RLIMIT_CORE,
             Self::ProcessorTime => libc::RLIMIT_CPU,
+            Self::Data => libc::RLIMIT_DATA,
+            Self::Processes => libc::RLIMIT_NPROC,
             Self::RealtimeTime => libc::RLIMIT_RTTIME,
         }
     }
@@ -1031,7 +1042,7 @@ mod tests {
     }
 
     #[test]
-    fn the_limits_of_memory_a_file_a_dump_and_processor_time_are_lowered() {
+    fn the_limits_of_memory_a_file_a_dump_processor_time_data_and_processes_are_lowered() {
         use linux_raw_sys::general as kernel;
         for (resource, number) in [
             (Resource::AddressSpace, kernel::RLIMIT_AS),
@@ -1039,6 +1050,8 @@ mod tests {
             (Resource::Core, kernel::RLIMIT_CORE),
             (Resource::Nofile, kernel::RLIMIT_NOFILE),
             (Resource::ProcessorTime, kernel::RLIMIT_CPU),
+            (Resource::Data, kernel::RLIMIT_DATA),
+            (Resource::Processes, kernel::RLIMIT_NPROC),
         ] {
             assert_eq!(resource.raw(), number, "{resource:?}");
         }
@@ -1051,6 +1064,9 @@ mod tests {
                 (Resource::FileSize, 1 << 40),
                 (Resource::Core, 0),
                 (Resource::ProcessorTime, 3600),
+                (Resource::Data, 1 << 40),
+                // Below any hard limit a machine sets: only lowered here.
+                (Resource::Processes, 512),
             ]
             .into_iter()
             .all(|(resource, bytes)| {

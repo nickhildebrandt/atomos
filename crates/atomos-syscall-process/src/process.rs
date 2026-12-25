@@ -143,6 +143,20 @@ pub fn kill_process_group(group: Pid, signal: Signal) -> Result<(), Errno> {
     raw::process::kill(-group.0.get(), signal.0)
 }
 
+/// `kill(2)` of -1: `signal` sent to every process this one may signal but
+/// itself -- in a PID namespace whose first process asks, every other
+/// process of the namespace. The kernel sends it to all of them under the
+/// lock a `fork` takes, and a `fork` with a fatal signal pending fails: no
+/// process a signalled one was starting escapes it.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::SRCH`] where there was no process to
+/// signal.
+pub fn kill_every_process(signal: Signal) -> Result<(), Errno> {
+    raw::process::kill(-1, signal.0)
+}
+
 /// `signals` noted rather than ending the process (`sigaction(2)`): each
 /// caught by a handler that keeps its number for [`noted_signal`], the
 /// calls it interrupts restarted. A program started after starts with every
