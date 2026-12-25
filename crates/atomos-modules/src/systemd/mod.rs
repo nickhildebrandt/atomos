@@ -42,7 +42,6 @@ mod drop_ins;
 mod mounts;
 pub mod person;
 pub mod presets;
-mod record;
 mod sealing;
 mod serving;
 pub mod slices;
@@ -63,7 +62,7 @@ use atomos_config::expectations::GENERATORS;
 use atomos_config::layers::Layer;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::{Error, Module, ModuleId};
-use atomos_modulekit::rootfs::Rootfs;
+use atomos_modulekit::rootfs::{Entry, Rootfs, UnitGrant};
 // The vocabulary a unit is described in, the baseline and the compiler of
 // its walls: one manifest per program's (decision 0323). Callers name
 // them by the crate that owns them (§5d rule 11).
@@ -83,12 +82,11 @@ pub use activation::{Activation, AtBoot, STARTED_BECAUSE, Stage, With, is_reason
 pub use drop_ins::{
     Amount, BOOT_CHECK, Bounded, CHECK_RESTARTS, Carried, Changed, Conditions, Daemon, Failed,
     PLACED, Protection, UPHOLDS, boot_critical, boot_verdict, bound, carried, change, condition,
-    for_root, for_root_at, harden, import_none, importing_none, keeping, kept_on,
-    made_a_boot_check, mask, masking, place, upheld, upholding,
+    enable_for_people, enabled_for_people, for_root, for_root_at, harden, import_none,
+    importing_none, keeping, kept_on, made_a_boot_check, mask, masking, place, upheld, upholding,
 };
 pub(crate) use mounts::written_at_boot;
 pub use mounts::{Dataset, Held, Mount, bpf, dataset, held, in_memory, laid_place, mount};
-pub use record::placed_by_the_builder;
 pub use sealing::{
     EARLY_TPM_UNITS, TPM_GROUP, TPM_STACK, TpmRole, hold_the_pcr_barrier, unconfigured,
 };
@@ -1061,16 +1059,35 @@ fn doing(what: String) -> impl FnOnce(atomos_modulekit::rootfs::Error) -> Error 
     move |source| Error::tree(ID, what, source)
 }
 
-/// What writing into a directory systemd reads units from takes
+/// What writing into systemd's directories takes
 /// ([`systemfile::install_unit`]), and what only this module can make: its
-/// one field is private here. A unit in an image is a record of this module's
-/// rendered, or it is not written at all.
+/// one field is private here, and holds the tree's grant
+/// ([`UnitGrant`]), which `ci/owners.tsv` gives this file alone of the
+/// modules. A unit in an image is a record of this module's rendered, or it
+/// is not written at all.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct Builder(());
+pub(crate) struct Builder(UnitGrant);
+
+impl Builder {
+    /// The unit builder, holding the grant.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the unit builder is the one writer of systemd's directories: it holds the \
+                  tree's grant to place a unit (ci/owners.tsv, archreview-r16 R16-5)"
+    )]
+    const fn issued() -> Self {
+        Self(UnitGrant::issue())
+    }
+
+    /// The tree's grant this builder holds.
+    pub(crate) const fn grant(self) -> UnitGrant {
+        self.0
+    }
+}
 
 /// Write `file` -- a unit, or a drop-in, rendered here -- with the header that
-/// says why: the one way any unit text reaches the image, and noted as the
-/// builder's ([`placed_by_the_builder`]).
+/// says why: the one way any unit text reaches the image, noted in the
+/// tree's record of units ([`Rootfs::placed_units`]).
 ///
 /// Refused, before anything is written, where the text says a directive the
 /// shipped systemd does not know in its section ([`unknown_to_systemd`]).
@@ -1081,23 +1098,19 @@ fn write_unit(rootfs: &mut Rootfs, file: &SystemFile) -> Result<(), Error> {
             problem: format!("{}: {problem}", file.because),
         });
     }
-    systemfile::install_unit(rootfs, file, Builder(()))?;
-    record::note(rootfs, &file.path);
-    Ok(())
+    systemfile::install_unit(rootfs, file, Builder::issued())
 }
 
-/// Make the link `link` to `target` in a directory systemd reads units
-/// from -- one that enables a unit, or names a check's -- and note it as
-/// the builder's ([`placed_by_the_builder`]): the one way this module links
-/// a unit.
+/// Make the link `link` to `target` in systemd's directories -- one that
+/// enables a unit, names a check's, masks one or runs a generator -- noted
+/// in the tree's record of units ([`Rootfs::placed_units`]): the one way
+/// this module links a unit.
 fn link_unit(
     rootfs: &mut Rootfs,
     link: &str,
     target: &str,
 ) -> Result<(), atomos_modulekit::rootfs::Error> {
-    rootfs.link(link, target)?;
-    record::note(rootfs, link);
-    Ok(())
+    rootfs.place_unit(link, Entry::symlink(target), Builder::issued().grant())
 }
 
 /// A generator of atomos's own, the program the image carries at
@@ -1117,6 +1130,31 @@ pub fn generator(rootfs: &mut Rootfs, program: &str) -> Result<(), Error> {
         problem: format!("a generator at {program:?}, which is no absolute path of a program"),
     })?;
     link_unit(rootfs, &link, program).map_err(doing(format!("placing the generator {link}")))
+}
+
+/// Keep systemd's generator `name` from running, for `module`, `why` it is
+/// masked: the link by its name in `/etc/systemd/system-generators` to
+/// `/dev/null`, as `systemd.generator(7)` says a generator is disabled --
+/// the one way a module masks one, noted as the builder's.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a name that is empty or holds a `/`;
+/// [`Error::Tree`], naming the link and why it is masked.
+pub fn mask_generator(
+    rootfs: &mut Rootfs,
+    module: ModuleId,
+    (name, why): (&str, &str),
+) -> Result<(), Error> {
+    if name.is_empty() || name.contains('/') {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!("masking the generator {name:?}: no generator's file name"),
+        });
+    }
+    let link = format!("{GENERATORS}/{name}");
+    link_unit(rootfs, &link, "/dev/null")
+        .map_err(|source| Error::tree(module, format!("masking {link}, which {why}"), source))
 }
 
 /// The link [`generator`] places for the program at `program`, in
@@ -1343,6 +1381,10 @@ pub(crate) mod tests {
     /// systemd.generator(7), which runs what `/etc/systemd/system-generators`
     /// holds.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn a_generator_is_linked_by_its_name_and_only_a_program_s_absolute_path_is_one() {
         let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
         super::generator(&mut rootfs, "/usr/lib/atomos/a-generator").expect("placed");
@@ -1372,8 +1414,14 @@ pub(crate) mod tests {
             );
         }
         rootfs
-            .write("/etc/systemd/system-generators/taken", b"", 0o644)
-            .expect("written");
+            .undergo(
+                &[],
+                vec![(
+                    "etc/systemd/system-generators/taken".to_owned(),
+                    super::Entry::file("", 0o644),
+                )],
+            )
+            .expect("laid as a package lays it");
         let said = super::generator(&mut rootfs, "/usr/lib/atomos/taken")
             .expect_err("taken")
             .to_string();
@@ -1396,6 +1444,10 @@ pub(crate) mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn a_check_that_does_not_restart_by_itself_is_given_restarts_and_one_that_does_keeps_its_own() {
         let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
         for (unit, text) in [
@@ -1410,12 +1462,16 @@ pub(crate) mod tests {
             ),
         ] {
             rootfs
-                .write(
-                    &format!("{}/{unit}", super::PACKAGED),
-                    text.as_bytes(),
-                    0o644,
+                .undergo(
+                    &[],
+                    vec![(
+                        format!("{}/{unit}", super::PACKAGED)
+                            .trim_start_matches('/')
+                            .to_owned(),
+                        super::Entry::file(text, 0o644),
+                    )],
                 )
-                .expect("written");
+                .expect("laid as a package lays it");
         }
         let given = |rootfs: &mut atomos_modulekit::rootfs::Rootfs, unit: &str| {
             super::boot_critical(rootfs, super::ID, unit, super::Failed::Said)
@@ -1443,12 +1499,16 @@ pub(crate) mod tests {
         // A unit of this project's own, where it was installed: the target
         // requires it there, and its own `Restart=` is read.
         rootfs
-            .write(
-                &format!("{}/atomos-own.service", super::DIRECTORY),
-                b"[Service]\nRestart=on-failure\n",
-                0o644,
+            .undergo(
+                &[],
+                vec![(
+                    format!("{}/atomos-own.service", super::DIRECTORY)
+                        .trim_start_matches('/')
+                        .to_owned(),
+                    super::Entry::file("[Service]\nRestart=on-failure\n", 0o644),
+                )],
             )
-            .expect("written");
+            .expect("laid as a package lays it");
         assert_eq!(
             given(&mut rootfs, "atomos-own.service"),
             "[Unit]\nBefore=boot-complete.target\n\n[Service]\nRestartMode=direct\n"
