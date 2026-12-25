@@ -43,7 +43,9 @@ fn no_claim_of_any_module_reads_the_journal_but_through_the_test_daemon() {
     for (name, config) in &configurations {
         for claim in derive(config) {
             let mut scripts = scripts(&claim.check);
-            if let Breaker::Commands { breaks, mends } = &claim.breaker {
+            if let Breaker::Commands { breaks, mends } | Breaker::Refusing { breaks, mends, .. } =
+                &claim.breaker
+            {
                 scripts.extend([breaks.clone(), mends.clone()]);
             }
             for script in scripts {
