@@ -6,6 +6,7 @@ vm
 == /etc/issue.net  file, 0644, 0:0
 atomos 0.1.0
 == /etc/machine-id  file, 0444, 0:0
+== /etc/os-release  link to ../usr/lib/os-release, 0777, 0:0
 == /usr/lib/os-release  file, 0644, 0:0
 # Written by atomos: what the system is -- atomos, and the release of it -- and which image, which is how an image nobody has the configuration for still says what it is.
 # Changes here are replaced on the next build; change the configuration instead.
