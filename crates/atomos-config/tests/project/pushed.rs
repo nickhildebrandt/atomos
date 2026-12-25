@@ -355,6 +355,31 @@ fn without_a_vault_opened_at_boot_nothing_is_opened() {
     assert_eq!(opened(&gw), Vec::<String>::new());
 }
 
+/// Verifies: M21.33 (research pppoe-experience section 4.2). Technique:
+/// partition -- the router versions are pushed to, the same without a
+/// vault opened at boot, and the laptop updated by its stick alone.
+/// Oracle: decision 0098's receiver unit (`schema::update::RECEIVER`): a
+/// renewal waits for a push the receiver relays only where the receiver
+/// runs ([`Config::receives_pushes`]).
+#[test]
+fn a_renewal_waits_for_the_receiver_only_where_versions_are_pushed() {
+    use atomos_config::schema::update::RECEIVER;
+    use atomos_network_plan::{Veto, Work};
+    let [mut gw, _, laptop] = office_machines().expect("the office");
+    assert!(gw.receives_pushes());
+    assert_eq!(
+        gw.vetoes(),
+        [Veto {
+            work: Work::Update,
+            unit: RECEIVER.to_owned(),
+        }]
+    );
+    assert!(!laptop.receives_pushes());
+    assert_eq!(laptop.vetoes(), [] as [Veto; 0]);
+    gw.vault = None;
+    assert_eq!(gw.vetoes(), [] as [Veto; 0]);
+}
+
 #[test]
 fn a_network_named_for_the_receiver_is_one_the_machine_is_on() {
     let refused = match desk_saying("updates:\n  reachable_from: [home]\n") {
