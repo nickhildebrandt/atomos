@@ -145,8 +145,9 @@ worked example for every step.
    of the kit's `shortcuts::Shortcut`, which also builds the shortcuts
    dialog (rules §7). Lay the window out by §23: the header bar's
    placements, a minimum of 360×294, and breakpoints only at the kit's
-   three widths; the kit remembers the main window's size itself
-   (`Program::window_state`, R23.13).
+   three widths. The window keeps no size of its own: the compositor keeps
+   every window's place, size and maximised state (R23.13; the owner,
+   D-20261224-1439-2; decision 0361).
 3. **Wire in the settings** the kit opened, each written when it changes
    (rules §8); a key a menu or a switch shows is the window's
    `settings::action`.

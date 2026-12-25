@@ -7,9 +7,8 @@
      service reads from the person's login shell; always-stop-train, a
      hidden key that skipped the close dialogs; last-window-size,
      last-window-maximised, last-window-fullscreen and restore-window-size,
-     for the keys every app of the atomos Desktop keeps its window in
-     (atomos_desktop_kit::window_state; the rulebook, R23.13). Upstream's
-     keys had no summaries; these are the port's. -->
+     as the compositor keeps every window's place and size (decision 0361).
+     Upstream's keys had no summaries; these are the port's. -->
 <schemalist>
   <schema id="de.ts13.atomos.Console" path="/de/ts13/atomos/Console/" gettext-domain="atomos-console">
     <key name="font-scale" type="d">
@@ -53,21 +52,6 @@
       <default>false</default>
       <summary>Software flow control</summary>
       <description>Whether Ctrl+S and Ctrl+Q stop and resume a terminal's output (XON/XOFF), rather than reaching the programs in it.</description>
-    </key>
-    <key name="window-width" type="i">
-      <default>-1</default>
-      <summary>Window width</summary>
-      <description>The width of the last window when it was closed, not maximised; -1 where none was closed.</description>
-    </key>
-    <key name="window-height" type="i">
-      <default>-1</default>
-      <summary>Window height</summary>
-      <description>The height of the last window when it was closed, not maximised; -1 where none was closed.</description>
-    </key>
-    <key name="window-maximized" type="b">
-      <default>false</default>
-      <summary>Window maximized</summary>
-      <description>Whether the last window was maximised when it was closed.</description>
     </key>
   </schema>
 </schemalist>
