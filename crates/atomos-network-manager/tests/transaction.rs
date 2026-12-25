@@ -1138,9 +1138,15 @@ fn flows(fake: &Fake, firewall: &BTreeSet<u8>) -> Flows {
 /// writer held, since a tightening is its transaction's new state until the
 /// writer holds it -- or by what was admitted after it; and a flow the
 /// firewall's writer permits by reading the model must be permitted by what
-/// is admitted as it reads, or by what an advance admitted since a pass last
-/// brought the kernel to what was admitted -- across a restart, the kernel
-/// holds what a stopped transaction wrote until a pass takes it away.
+/// is admitted as it reads, or by what an advance or a restart admitted
+/// since a pass last brought the kernel to what was admitted. Across a
+/// restart the kernel holds what a stopped transaction wrote until a pass
+/// takes it away, and the layers the restart takes up -- the last state the
+/// service kept, which its model publishes again -- are the old state of
+/// every transaction after it until a pass brings the kernel to what is
+/// admitted. So a restart enters them anew: the stopped advance's pass may
+/// have converged and cleared what came before, while the state that
+/// advance admitted is lost with the restart.
 #[derive(Debug, Default)]
 struct Watch {
     window: Vec<Target>,
@@ -1148,8 +1154,8 @@ struct Watch {
     violations: Vec<String>,
     /// Every flow permitted at a write of the advance under way.
     written: Flows,
-    /// What each advance admitted since a pass last brought the kernel to
-    /// what was admitted.
+    /// What each advance and each restart admitted since a pass last
+    /// brought the kernel to what was admitted.
     since: Vec<Target>,
     /// The lineage the firewall's writer follows, and the last generation
     /// of it it read.
@@ -1253,12 +1259,21 @@ fn published(model: &Model) -> BTreeSet<u8> {
         .collect()
 }
 
-/// A run of `steps`: every violation of invariant S.
+/// What a run of steps came to.
+#[derive(Debug)]
+struct Run {
+    /// Every violation of invariant S.
+    violations: Vec<String>,
+    /// The flows the kernel and the firewall's writer permit at its end.
+    permitted: Flows,
+}
+
+/// A run of `steps`.
 #[expect(
     clippy::too_many_lines,
     reason = "one run of the service, its callers and its firewall, step by step"
 )]
-fn run(steps: &[Step]) -> Vec<String> {
+fn run(steps: &[Step]) -> Run {
     let mut fake = Fake::with_cards(&CARDS);
     let mut watch = Watch::default();
     let mut target = Target {
@@ -1461,6 +1476,9 @@ fn run(steps: &[Step]) -> Vec<String> {
                 );
                 model = taken_model;
                 transactions = Transactions::new(gateway(), false, taken_layers);
+                // What it took up is admitted again: the old state of the
+                // transactions after it.
+                watch.since.push(Target::admitted(&transactions));
                 acknowledged = None;
                 call(
                     &mut transactions,
@@ -1496,7 +1514,10 @@ fn run(steps: &[Step]) -> Vec<String> {
             watch.window = vec![target.clone()];
         }
     }
-    watch.violations
+    Run {
+        permitted: flows(&fake, &watch.firewall),
+        violations: watch.violations,
+    }
 }
 
 proptest! {
@@ -1507,9 +1528,40 @@ proptest! {
     fn no_flow_both_states_forbid_is_ever_permitted(
         steps in proptest::collection::vec(step(), 1..48)
     ) {
-        let violations = run(&steps);
+        let violations = run(&steps).violations;
         prop_assert!(violations.is_empty(), "{violations:#?}");
     }
+}
+
+#[test]
+fn the_firewall_s_writer_may_reach_the_state_a_restart_took_up() {
+    // The service keeps lease 1 with element 2 taken away (generation 3)
+    // while the firewall's writer still holds element 2 (generation 1). It
+    // stops as it tightens element 2 again, before it keeps or publishes
+    // that, and takes up generation 3; a lease 0 is admitted, but the
+    // kernel cannot be read, so the kernel holds lease 1 and the model
+    // generation 3 still. The writer then reads generation 3 and lets
+    // element 2 reach lease 1: what the restart took up permits it, the old
+    // state of the transaction to lease 0 (the property's random input,
+    // shrunk, 2026-12-25).
+    let steps = [
+        Step::Add(2, None),
+        Step::Advance(false),
+        Step::Acknowledge,
+        Step::Lease(1),
+        Step::Remove(2),
+        Step::Advance(false),
+        Step::Advance(false),
+        Step::Add(2, None),
+        Step::Crash(0),
+        Step::Lease(0),
+        Step::Remove(2),
+        Step::Blind,
+        Step::Acknowledge,
+    ];
+    let came = run(&steps);
+    assert_eq!(came.violations, Vec::<String>::new());
+    assert_eq!(came.permitted, BTreeSet::from([(0, 1), (1, 1), (2, 1)]));
 }
 
 #[test]
