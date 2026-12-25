@@ -395,9 +395,10 @@ provider	uplink	office@isp.example	isp
 clock	ptbtime1.ptb.de
 clock	ptbtime4.ptb.de
 clock	sth1.nts.netnod.se
-clock	sth2.nts.netnod.se
-clock	ntppool3.time.nl
-clock	ntppool4.time.nl
+clock	gbg1.nts.netnod.se
+clock	bevtime1.metrologie.at
+clock	bevtime2.metrologie.at
+clock	time.cloudflare.com
 feed	feodo	-	-
 floor	17179869184	256000000000
 vault	hypervisor
@@ -1301,11 +1302,12 @@ The prober is the world's clock as well (Q-150): wherever it is the machine's
 way out — on each network it hands the machine an address on, and beyond each
 provider the machine dials — the time servers the world file's `clock` lines
 name answer at their addresses, over NTS. A server named by its name stands
-where the zone puts it: atomos's six where they stand in the real world
+where the zone puts it: atomos's seven where they stand in the real world
 (`ptbtime1.ptb.de` at `192.53.103.108`, `ptbtime4.ptb.de` at
 `194.94.95.123`, `sth1.nts.netnod.se` at `194.58.207.69`,
-`sth2.nts.netnod.se` at `194.58.207.74`, `ntppool3.time.nl` at
-`145.102.0.156`, `ntppool4.time.nl` at `145.102.0.154`), any other in the upper half of
+`gbg1.nts.netnod.se` at `192.36.133.209`, `bevtime1.metrologie.at` at
+`178.189.127.148`, `bevtime2.metrologie.at` at `178.189.127.149`,
+`time.cloudflare.com` at `162.159.200.1`, one of its two), any other in the upper half of
 RFC 2544's range for testing networks, from `198.19.0.1` on -- not in a
 TEST-NET of the documentation's, whose addresses a machine's resolver
 refuses as a rebinding; one named by its address at that address. The prober adds
