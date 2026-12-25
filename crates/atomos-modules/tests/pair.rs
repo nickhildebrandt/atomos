@@ -410,7 +410,7 @@ fn started(
     before: &str,
 ) -> String {
     let state = atomos_modules::kea::STATE;
-    let leases = atomos_ingress::xdp::leases::of(std::path::Path::new(state), "lan");
+    let leases = atomos_ingress_definition::leases::of(std::path::Path::new(state), "lan");
     let mut script = wired(members);
     script.push_str(before);
     for (index, (config, image)) in members.iter().enumerate() {
@@ -870,7 +870,7 @@ fn the_failover_lives_within_the_firewall_s_ceiling_on_its_port() {
          grep -c 'failover' | sed \"s/^/$x-failover-rules=/\"; done\n",
         started(&members, at, false, &before),
         at = at.display(),
-        leases = atomos_ingress::xdp::leases::of(
+        leases = atomos_ingress_definition::leases::of(
             std::path::Path::new(atomos_modules::kea::STATE),
             "lan"
         )

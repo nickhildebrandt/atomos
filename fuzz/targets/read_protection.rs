@@ -14,11 +14,11 @@ fn exercise(data: &[u8]) {
     let Ok(text) = std::str::from_utf8(data) else {
         return;
     };
-    if let Ok(port) = atomos_ingress::protected::read(text) {
-        let written = atomos_ingress::protected::written(port);
+    if let Ok(port) = atomos_ingress_definition::protected::read(text) {
+        let written = atomos_ingress_definition::protected::written(port);
         assert_eq!(written, text, "{text:?} is read, and written otherwise");
         assert_eq!(
-            atomos_ingress::protected::read(&written).ok(),
+            atomos_ingress_definition::protected::read(&written).ok(),
             Some(port),
             "{written:?} is not read back as it was written"
         );

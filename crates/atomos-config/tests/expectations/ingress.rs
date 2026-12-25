@@ -4,7 +4,7 @@
 //! derived from the networks (decision 0086), and what it claims.
 
 use atomos_config::expectations::{Breaker, Check, Expectation, Flood, Level};
-use atomos_ingress::xdp::Protection;
+use atomos_ingress_definition::attachment::Protection;
 use indoc::indoc;
 
 use super::common::claims::{claim, claims_on};
@@ -287,8 +287,10 @@ fn a_tagged_network_is_claimed_judged_as_its_own_broken_by_its_unit_attaching_th
     assert!(breaks.contains(" attach 1:lan/1=early,storm\n"), "{breaks}");
 }
 
-#[test]
-fn the_program_on_a_bond_is_taken_off_each_of_its_cards() {
+/// The router of [`PROJECT`] on a machine that bonds two cards for
+/// `servers` and carries `lan` on the bond too, and binds `uplink` to no
+/// card.
+fn bonded_router() -> atomos_config::schema::Config {
     let mut config = on(PROJECT, ROUTER).expect("the router");
     config.machine = Some(atomos_config::machine::Machine {
         hostname: "gw".to_owned(),
@@ -308,7 +310,12 @@ fn the_program_on_a_bond_is_taken_off_each_of_its_cards() {
             ("lan".to_owned(), "trunk".to_owned()),
         ],
     });
-    let claims = atomos_config::expectations::derive(&config);
+    config
+}
+
+#[test]
+fn the_program_on_a_bond_is_taken_off_each_of_its_cards() {
+    let claims = atomos_config::expectations::derive(&bonded_router());
     // The VLAN on the bond as the bond itself: each card's link.
     for network in ["lan", "servers"] {
         let Breaker::Commands { breaks, .. } =
@@ -322,6 +329,50 @@ fn the_program_on_a_bond_is_taken_off_each_of_its_cards() {
              /run/atomos-ingress/bpf/links/\"$(cat \"$card/ifindex\")\" || exit 1; done"
         );
     }
+}
+
+#[test]
+fn each_network_s_wait_for_its_cards_is_measured_under_its_ceiling_and_runs_once() {
+    let claims = atomos_config::expectations::derive(&bonded_router());
+    // Each network the binding gives a card waits for it in a unit of its
+    // own, measured under its ceiling; the uplink, on no card, has none.
+    let measured: Vec<&str> = claims
+        .iter()
+        .filter_map(|expectation| {
+            expectation
+                .id
+                .strip_prefix("hardening:confined/atomos-ingress-cards@")
+        })
+        .collect();
+    assert_eq!(measured, ["lan.service", "servers.service"]);
+    assert_eq!(
+        claim(
+            &claims,
+            "hardening:confined/atomos-ingress-cards@lan.service"
+        )
+        .check,
+        Check::CommandSucceeds {
+            argv: [
+                "systemd-analyze",
+                "security",
+                &format!(
+                    "--threshold={}",
+                    atomos_config::expectations::INGRESS_CARDS_EXPOSURE
+                ),
+                "atomos-ingress-cards@lan.service",
+            ]
+            .map(str::to_owned)
+            .to_vec()
+        }
+    );
+    // A oneshot that waits once and ends, as the program's others: of the
+    // program's units only the clients' teller is claimed running.
+    let running: Vec<&str> = claims
+        .iter()
+        .filter_map(|expectation| expectation.id.strip_prefix("hardening:running/"))
+        .filter(|unit| unit.starts_with("atomos-ingress"))
+        .collect();
+    assert_eq!(running, ["atomos-ingress-clients.service"]);
 }
 
 #[test]

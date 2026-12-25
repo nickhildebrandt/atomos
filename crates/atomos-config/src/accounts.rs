@@ -141,7 +141,7 @@ pub const FEEDS_SETS: Own = Own {
 
 /// The XDP ingress program's, for its pins.
 pub const INGRESS: Own = Own {
-    name: atomos_ingress::program::ACCOUNT,
+    name: atomos_ingress_definition::units::ACCOUNT,
     module: "ingress",
 };
 

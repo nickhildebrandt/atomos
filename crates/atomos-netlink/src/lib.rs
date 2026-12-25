@@ -98,6 +98,8 @@ use netlink_packet_core::{
 // (decision 0121): a caller frames and reads whatever implements its
 // traits, so it names the very traits this crate was built against.
 pub use netlink_packet_core::{NetlinkDeserializable, NetlinkSerializable};
+// The flag a request for every object of a kind carries, a dump's.
+pub use netlink_packet_core::NLM_F_DUMP;
 // The route family's messages, which `route` reads into its objects and a
 // caller asks the kernel in, are `netlink-packet-route`'s (decision 0121).
 pub use netlink_packet_route::RouteNetlinkMessage;
@@ -105,6 +107,12 @@ pub use netlink_packet_route::RouteNetlinkMessage;
 pub use netlink_packet_route::address::AddressMessage;
 // A link's message, read by `route::link`.
 pub use netlink_packet_route::link::LinkMessage;
+// A link's attributes, and its data as the port of a bond or a bridge,
+// which a caller reads of a link the kernel says beyond `route::link`'s
+// object: the address a bond holds a card by (`IFLA_BOND_SLAVE_PERM_HWADDR`).
+pub use netlink_packet_route::link::{
+    InfoBondPort, InfoPortData, InfoPortKind, LinkAttribute, LinkInfo,
+};
 // A neighbour's message, read by `route::neighbour`, and the state the
 // kernel says a neighbour is in, which `route::KernelNeighbour` holds.
 pub use netlink_packet_route::neighbour::{NeighbourMessage, NeighbourState};

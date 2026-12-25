@@ -8,20 +8,25 @@
 //! made pinned; the one that reads Kea's leases, the one long-running
 //! process, holds no capability at all.
 //!
-//! A library for what else links it: the build, which compiles the
-//! program's sources ([`xdp::layout::SOURCES`]) and writes the attachments
-//! the units start the program with ([`xdp::Attachment`]); the test daemon,
-//! which loads an instance of its own and asks the kernel for the
-//! program's verdicts and tag; and the fuzz targets of the readers.
+//! A library for what else links it: the test daemon, which loads an
+//! instance of its own with the loader ([`xdp::loader`]) and asks the
+//! kernel for the program's verdicts and tag, and finds what the boot's
+//! assessment says of a network not there ([`assessment::missing`]); and
+//! the fuzz target of the reader of an object ([`xdp::object`]).
+//! What the build, the units and the test daemon share of the program --
+//! its sources and layout, the budgets, a network's attachment and its
+//! reader, Kea's leases, each network's statement and the units' names --
+//! is `atomos-ingress-definition`'s, which this crate reads as they do.
 //!
-//! - [`xdp`]: the protections, a network's attachment and its reader, the
-//!   budgets, the program's layout -- every name and number the C program
-//!   and its loader share, and where they are pinned -- Kea's leases, and
-//!   the loader.
+//! - [`xdp`]: the reader of the object, the loader on atomos-syscall's
+//!   `bpf` calls, its runs, the ports a network's frames arrive on, and how
+//!   the program is attached to an interface.
+//! - [`joined`]: the wait for a bond's cards, heard from route netlink.
 //! - [`program`]: `load`, `unload`, `attach` and `detach`.
+//! - [`statement`]: the statement that the program protects a network,
+//!   written and withdrawn.
 //! - [`clients`]: `clients`, the clients that hold a lease written into the
 //!   program's table.
-//! - [`protected`]: what each network's unit states.
 //! - [`assessment`]: `assess`, the boot's assessment of what the program
 //!   protects, a fault of the version told from one of the hardware.
 
@@ -29,6 +34,7 @@
 
 pub mod assessment;
 pub mod clients;
+pub mod joined;
 pub mod program;
-pub mod protected;
+pub mod statement;
 pub mod xdp;

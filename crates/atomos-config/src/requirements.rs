@@ -46,7 +46,7 @@ use std::num::{NonZeroU32, NonZeroU64};
 use atomos_hardware::capability::Capability;
 use atomos_hardware::judged::{Dimension, Judgement, Shortfall};
 use atomos_hardware::requirements::{Bound, Level, Requirements};
-use atomos_ingress::xdp::Protection;
+use atomos_ingress_definition::attachment::Protection;
 
 use crate::schema::networks::Role;
 use crate::schema::update;

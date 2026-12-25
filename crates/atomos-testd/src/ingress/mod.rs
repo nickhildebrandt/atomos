@@ -39,9 +39,9 @@ use std::collections::BTreeSet;
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
-use atomos_ingress::xdp::budgets::{self, Budget, Class, Scope};
-use atomos_ingress::xdp::layout::{OBJECT, OBJECT_SHA256};
 use atomos_ingress::xdp::loader::source;
+use atomos_ingress_definition::budgets::{self, Budget, Class, Scope};
+use atomos_ingress_definition::layout::{OBJECT, OBJECT_SHA256};
 
 use crate::answer::Answer;
 use frames::{
@@ -704,10 +704,10 @@ pub(crate) fn program_on(interface: &str, asked: &mut dyn Kernel) -> Result<(), 
             return Err(format!("no XDP program runs on {on}"));
         };
         let built = format!("{:016x}", asked.tag().map_err(unasked)?);
-        if name != atomos_ingress::xdp::layout::PROGRAM || tag != built {
+        if name != atomos_ingress_definition::layout::PROGRAM || tag != built {
             return Err(format!(
                 "{on} runs {name}, tag {tag}, where the image's program is {}, tag {built}",
-                atomos_ingress::xdp::layout::PROGRAM
+                atomos_ingress_definition::layout::PROGRAM
             ));
         }
     }
@@ -743,9 +743,9 @@ mod tests {
     use std::collections::BTreeSet;
     use std::time::Duration;
 
-    use atomos_ingress::xdp::budgets::Class;
-    use atomos_ingress::xdp::layout::OBJECT_SHA256;
     use atomos_ingress::xdp::loader::source;
+    use atomos_ingress_definition::budgets::Class;
+    use atomos_ingress_definition::layout::OBJECT_SHA256;
 
     use super::{
         CLIENT, DROP, FLOODED, HOST, Kernel, MEASURED, PASS, PORT_NETWORK, Ran, about, about_with,
@@ -1200,7 +1200,10 @@ mod tests {
         let Some(Answer::Failed(why)) = about("xdp-verdicts", &[]) else {
             panic!("a failure");
         };
-        assert!(why.contains(atomos_ingress::xdp::layout::OBJECT), "{why}");
+        assert!(
+            why.contains(atomos_ingress_definition::layout::OBJECT),
+            "{why}"
+        );
     }
 
     #[test]
