@@ -1621,6 +1621,9 @@ fn a_test_stands_in_for_setup_where_the_tpm_opens_the_vault_and_nowhere_else() {
         format!("ExecStart=/bin/echo '{SETUP_STAGED}'"),
         // Root's, in a PID namespace of its own (hardening:root_in_its_own_pids).
         "PrivatePIDs=yes".to_owned(),
+        // And so stopped by SIGKILL, the one signal that reaches it there
+        // (the audit's rule of a stop, every_stop_reaches_its_service).
+        "KillSignal=SIGKILL".to_owned(),
         "WantedBy=sysinit.target".to_owned(),
     ] {
         assert!(unit.contains(&format!("{line}\n")), "{line}\n{unit}");
