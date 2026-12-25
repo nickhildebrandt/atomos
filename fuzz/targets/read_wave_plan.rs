@@ -17,7 +17,7 @@ use atomos_rollout::text::read;
 fn exercise(data: &[u8]) {
     if let Ok(plan) = read(data) {
         assert_eq!(plan.text().as_bytes(), data);
-        assert_eq!(plan.digest(), atomos_cryptography::digest::sha256(data));
+        assert_eq!(plan.digest(), atomos_cryptography::digest::content(data));
     }
 }
 

@@ -20,7 +20,7 @@ fn sealed(bytes: &[u8]) -> Vec<u8> {
     let mut bytes = bytes.to_vec();
     let seal = blocklist::MAGIC.len()..blocklist::MAGIC.len() + 32;
     if bytes.len() >= seal.end && bytes.starts_with(blocklist::MAGIC) {
-        let digest = atomos_cryptography::digest::sha256(&bytes[seal.end..]);
+        let digest = atomos_cryptography::digest::content(&bytes[seal.end..]);
         bytes[seal].copy_from_slice(&digest);
     }
     bytes

@@ -43,7 +43,7 @@ use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
 use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 
-use atomos_cryptography::digest::Sha256;
+use atomos_cryptography::digest::Hashing;
 use atomos_syscall::fs::{self, AtFlags, CWD, Dir, FileType, Mode, OFlags, Stat, Timestamps};
 use atomos_syscall::time::Timespec;
 
@@ -594,7 +594,7 @@ fn written(at: &Path, content: &mut impl Read, length: u64) -> Result<Option<Dig
         )
         .map_err(said(at))?,
     );
-    let mut hash = Sha256::new();
+    let mut hash = Hashing::content();
     let mut buffer = vec![0u8; CHUNK];
     let mut reading = content.take(length.saturating_add(1));
     let mut done = 0_u64;
@@ -881,7 +881,7 @@ impl Walk<'_> {
 /// bytes: read to exactly its length, and taken only where it is a regular
 /// file and that long -- else it changed while it was read.
 fn content(file: &std::fs::File, status: &Stat, length: u64, at: &Path) -> Result<Digest, Refused> {
-    let mut hash = Sha256::new();
+    let mut hash = Hashing::content();
     let mut buffer = vec![0u8; 1 << 20];
     let mut reading = file.take(length.saturating_add(1));
     let mut read = 0_u64;
