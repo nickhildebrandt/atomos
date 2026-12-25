@@ -156,6 +156,7 @@ Restart=on-failure
 RestartSec=5s
 RestartSteps=4
 RestartMaxDelaySec=1min
+KillSignal=SIGKILL
 # As root (§12b): this unit lays the cluster's authorities down, which k3s reads and nobody else may: root's, never a user's of the moment, whose uid the next service is given.
 User=root
 Group=root

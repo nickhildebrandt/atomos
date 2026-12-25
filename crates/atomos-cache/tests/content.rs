@@ -1650,7 +1650,7 @@ fn a_file_asked_for_at_another_length_is_unlaid_and_stays_and_one_cut_short_goes
     assert!(matches!(&unlaid, Err(Refused::Unlaid { .. })), "{unlaid:?}");
     assert!(at.exists(), "a whole entry asked for wrongly stays");
     let whole = fs::read(&at).expect("kept");
-    fs::write(&at, &whole[..10]).expect("cut within its header");
+    fs::write(&at, &whole[..20]).expect("cut within its header, past its name");
     let unlaid = contents.lay(&found.tree, &laid.path().join("cut"));
     assert!(matches!(&unlaid, Err(Refused::Unlaid { .. })), "{unlaid:?}");
     assert!(!at.exists(), "a broken entry is taken away");
