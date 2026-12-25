@@ -665,7 +665,17 @@ const AMISS: &[(&str, usize, &str)] = &[
     (
         "atomos-trust-anchors\nlotl 1 2026-01-01T00:00:00Z -\nterritory XX 1 2026-01-01T00:00:00Z -\nprovider P\nservice S\nidentity AQJ=\n",
         6,
-        "as the anchors write it",
+        "no base64",
+    ),
+    (
+        "atomos-trust-anchors\nlotl 1 2026-01-01T00:00:00Z -\nterritory XX 1 2026-01-01T00:00:00Z -\nprovider P\nservice S\nidentity AQI\n",
+        6,
+        "no base64",
+    ),
+    (
+        "atomos-trust-anchors\nlotl 1 2026-01-01T00:00:00Z -\nterritory XX 1 2026-01-01T00:00:00Z -\nprovider P\nservice S\nidentity \n",
+        6,
+        "no certificate atomos reads",
     ),
     (
         "atomos-trust-anchors\nlotl 1 2026-01-01T00:00:00Z -\nterritory XX 1 2026-01-01T00:00:00Z -\nprovider P\nservice S\nidentity AQID\n",
