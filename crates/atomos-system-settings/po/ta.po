@@ -220,6 +220,9 @@ msgstr "இணைக்கிறது..."
 msgid "Disabled"
 msgstr "முடக்கப்பட்டது"
 
+msgid "Cable unplugged"
+msgstr "இணைப்பு துண்டிக்கப்பட்டது"
+
 msgid "Status unknown"
 msgstr "தெரியாத நிலை"
 

@@ -210,6 +210,9 @@ msgstr "Tengist"
 msgid "Disabled"
 msgstr "Óvirkt"
 
+msgid "Cable unplugged"
+msgstr "kapall ekki tengdur"
+
 msgid "Status unknown"
 msgstr "Staða óþekkt"
 

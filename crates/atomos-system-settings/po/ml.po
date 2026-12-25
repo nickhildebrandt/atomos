@@ -210,6 +210,9 @@ msgstr "ബന്ധം സ്ഥാപിക്കുന്നു"
 msgid "Disabled"
 msgstr "നിര്‍ജ്ജീവമാക്കിയ"
 
+msgid "Cable unplugged"
+msgstr "കേബിള്‍ ഊരി"
+
 msgid "Status unknown"
 msgstr "അവസ്ഥ അറിയില്ല"
 

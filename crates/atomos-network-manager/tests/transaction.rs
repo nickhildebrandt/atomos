@@ -1657,7 +1657,7 @@ fn run(steps: &[Step]) -> Run {
                     .iter_mut()
                     .filter(|link| link.name == "enx0")
                 {
-                    link.carrier = Some(*carrier);
+                    link.carrier = *carrier;
                 }
             }
         }

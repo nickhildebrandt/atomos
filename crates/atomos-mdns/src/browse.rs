@@ -2215,7 +2215,7 @@ mod tests {
                 master: None,
                 parent: None,
                 up: true,
-                carrier: Some(true),
+                carrier: true,
                 state,
                 multicast: true,
                 promote_secondaries: None,

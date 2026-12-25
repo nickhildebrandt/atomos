@@ -209,6 +209,9 @@ msgstr "जोडत आहे"
 msgid "Disabled"
 msgstr "अकार्यान्वित"
 
+msgid "Cable unplugged"
+msgstr "केबल प्लग अशक्य"
+
 msgid "Status unknown"
 msgstr "स्थिती अपरिचीत"
 

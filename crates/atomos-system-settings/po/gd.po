@@ -218,6 +218,9 @@ msgstr "A’ ceangal"
 msgid "Disabled"
 msgstr "À comas"
 
+msgid "Cable unplugged"
+msgstr "Chan eil an càball a-staigh"
+
 msgid "Status unknown"
 msgstr "Chan eil fhios dè an staid"
 
