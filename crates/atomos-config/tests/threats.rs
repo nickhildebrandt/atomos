@@ -176,6 +176,7 @@ fn the_names_never_refused_are_what_the_machine_needs_each_once() {
             "urlhaus-api.abuse.ch",
             "usertrust.com",
             "www.cisa.gov",
+            "www.ecb.europa.eu",
         ]
     );
     let why = |name: &str| {
@@ -895,6 +896,12 @@ fn reached_by_nobody(host: &str) -> bool {
             // the Secret Service writes into every introspection as D-Bus's
             // own does; a name, never fetched (decision 0242).
             "www.freedesktop.org",
+            // The ECB's two XML namespaces, `http://www.gesmes.org/xml/
+            // 2002-08-01` and `http://www.ecb.int/vocabulary/2002-08-01/
+            // eurofxref`: names its reference rates' document is read by,
+            // compared as text, never fetched (decision 0369).
+            "www.gesmes.org",
+            "www.ecb.int",
         ]
         .contains(&host)
         || Feed::ALL.iter().any(|feed| feed.host() == Some(host))

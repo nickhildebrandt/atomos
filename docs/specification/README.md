@@ -81,6 +81,7 @@ source that owes them named in the inventory.
 | CONTAINER | Container images and the container host | `REQ-CONTAINER-<n>` | -- | `atomos-oci` |
 | MONITOR | The System Monitor: its model, which reads the processes of the machine, and its window | `REQ-MONITOR-<n>` | [system-monitor.md](system-monitor.md) | `atomos-system-monitor-model`, `atomos-system-monitor` |
 | DESKTOP | The atomos Desktop: its requirement ids are the rulebook's R-ids, never REQ rows (decision 0259 section 1) | `R<section>.<rule>` | [the desktop rulebook](../desktop/rules.md) | `atomos-compositor`, `atomos-shell`, `atomos-desktop-kit`, `atomos-wayland`, `atomos-wayland-protocols` |
+| RATES | The exchange rates: the European Central Bank's reference rates, when they are fetched, how they are read, kept and answered | `REQ-RATES-<n>` | [rates.md](rates.md) | `atomos-exchange-rates` |
 
 ## The integrity level of every module
 
@@ -933,6 +934,7 @@ at the rates that measurement assumes.
 | crates/atomos-escl/ | major | [0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md); M22.96 | the eSCL client of network scanners, whose documents are anybody's on the network; a fault is a refused scan |
 | crates/atomos-escl-simulator/ | minor | [0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md), amended by [0248](../decisions/0248-the-project-file-is-openraster-with-atomos-s-namespace.md) | an eSCL scanner a test stands up on the device server; for developers alone, no program of a release links it |
 | crates/atomos-event-loop/ | major | [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | the compositor's epoll loop; a fault stalls or ends the session, visibly |
+| crates/atomos-exchange-rates/ | major | REQ-RATES-1 to REQ-RATES-14 ([0369](../decisions/0369-the-exchange-rates-fetched-by-one-service-and-answered-without-network.md)) | the exchange rates service, reading the ECB's document from outside; a fault is a missing or stale rate, its date shown |
 | crates/atomos-feeds/ | major | [0089](../decisions/0089-dns-threat-feeds.md); [0092](../decisions/0092-ip-reputation-and-country-narrowing.md) | fetches the threat feeds and the countries' database from the internet and loads them into the resolver and firewall |
 | crates/atomos-feeds/src/addresses.rs | critical | [0092](../decisions/0092-ip-reputation-and-country-narrowing.md); REQ-FIREWALL-99 | reads abuse.ch's address lists, each address one the internet routes; a list naming a private network would cut the machine off its own |
 | crates/atomos-feeds/src/asked.rs | major | [0089](../decisions/0089-dns-threat-feeds.md); [0271](../decisions/0271-dns-s-wire-format-read-once.md) | a question to a resolver for atomos dns why; read only |

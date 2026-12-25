@@ -155,6 +155,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-testkit | yes | yes | yes | yes |
 | atomos-feeds | yes | yes | yes | yes |
 | atomos-forecasts | yes | yes | yes | yes |
+| atomos-exchange-rates | yes | yes | yes | yes |
 | atomos-network-plan | yes | yes | yes | yes |
 | atomos-network-manager | yes | yes | yes | yes |
 | atomos-netlink | yes | yes | yes | yes |

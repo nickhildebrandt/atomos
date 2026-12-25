@@ -1,0 +1,26 @@
+# The exchange rates' socket (decision 0369): de.ts13.atomos.ExchangeRates,
+# on atomos's own Varlink. systemd listens, and gives each connection an
+# answerer of its own (atomos-exchange-rates@.service), the connection its
+# standard input.
+#
+# SocketMode=0666: every person's apps may ask -- the Calculator and the
+# central search, in every session, each under its own uid. What they may
+# ask is the rates held, the same for everyone; an answerer reaches no
+# network, so that nothing a caller asks makes the machine ask the ECB,
+# and it says nothing of who asked. 16 connections at once, 4 of one user
+# (systemd counts a Unix socket's source by its peer's uid), so that no
+# user holds the others' answers up; each answerer ends after 10 seconds.
+[Unit]
+Description=The exchange rates' socket
+
+[Socket]
+ListenStream=/run/atomos-exchange-rates/de.ts13.atomos.ExchangeRates
+SocketMode=0666
+DirectoryMode=0755
+RemoveOnStop=yes
+Accept=yes
+MaxConnections=16
+MaxConnectionsPerSource=4
+
+[Install]
+WantedBy=sockets.target
