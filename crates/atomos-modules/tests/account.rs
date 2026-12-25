@@ -725,19 +725,92 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
 
 // --- over the base laid from the recipes (REQ-PERM-1 as amended 2026-12-24)
 
+/// The sysusers.d(5) files systemd v263's build installed, as its recipe
+/// builds it (`tests/fixtures/systemd`).
+const SYSTEMD_SYSUSERS: [(&str, &str); 3] = [
+    (
+        "/usr/lib/sysusers.d/basic.conf",
+        include_str!("fixtures/systemd/sysusers.d/basic.conf"),
+    ),
+    (
+        "/usr/lib/sysusers.d/systemd-journal.conf",
+        include_str!("fixtures/systemd/sysusers.d/systemd-journal.conf"),
+    ),
+    (
+        "/usr/lib/sysusers.d/systemd-resolve.conf",
+        include_str!("fixtures/systemd/sysusers.d/systemd-resolve.conf"),
+    ),
+];
+
+/// Layer zero laid from the line's systemd recipe: what its build
+/// installed, each declared output as declared -- its sysusers.d(5) files
+/// those of the real build, every other file holding its path, a directory
+/// installed whole holding one file -- and each path it leaves out.
+fn systemd_base() -> Rootfs {
+    let systemd = atomos_recipe::line::recipes()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        .into_iter()
+        .find(|recipe| recipe.name.as_str() == "systemd")
+        .expect("the line's systemd recipe");
+    let mut destination = Rootfs::new();
+    for output in systemd.outputs.all() {
+        let path = output.path.to_string();
+        match &output.kind {
+            atomos_recipe::outputs::Kind::File { .. } => {
+                let content = SYSTEMD_SYSUSERS
+                    .iter()
+                    .find(|(file, _)| *file == path)
+                    .map_or_else(
+                        || path.as_bytes().to_vec(),
+                        |(_, text)| text.as_bytes().to_vec(),
+                    );
+                destination
+                    .put(&path, Entry::file(content, 0o644))
+                    .expect("a file");
+            }
+            atomos_recipe::outputs::Kind::Link { target } => {
+                destination.link(&path, target.as_str()).expect("a link");
+            }
+            atomos_recipe::outputs::Kind::Directory => {
+                destination
+                    .put(&path, Entry::directory(0o755))
+                    .expect("a directory");
+                destination
+                    .put(&format!("{path}/one"), Entry::file(b"one".to_vec(), 0o644))
+                    .expect("a file");
+            }
+        }
+    }
+    for left in &systemd.outputs.left_out {
+        let path = left.path.to_string();
+        destination
+            .put(&path, Entry::file(path.as_bytes().to_vec(), 0o644))
+            .expect("a file left out");
+    }
+    let mut rootfs = Rootfs::new();
+    atomos_engine::base::lay(
+        &mut rootfs,
+        &[atomos_engine::base::Built {
+            recipe: &systemd,
+            destination: &destination,
+        }],
+        1_766_000_000,
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    rootfs
+}
+
 /// Requirement: REQ-PERM-1 as amended 2026-12-24 -- an account layer zero
 /// laid from the sysusers declarations is taken by name and id: the account
 /// module never rewrites or drops it, gives no new account its name or id,
 /// and joins it only by adding members. Technique: state transition over
-/// the line's own base (the groups base-passwd has no id for -- wheel,
-/// empower, clock, input, kvm, render, sgx -- and 65534, which is `nobody`
-/// there and `nogroup` in base-passwd). Oracle: the base's lines, read back
-/// field by field, before and after.
+/// the base laid from the line's systemd recipe (the groups base-passwd has
+/// no id for -- wheel, empower, clock, input, kvm, render, sgx -- and 65534,
+/// which is `nobody` there and `nogroup` in base-passwd). Oracle: the base's
+/// lines, read back field by field, before and after.
 #[test]
 fn an_account_layer_zero_laid_is_taken_by_name_and_id_and_never_rewritten() {
-    let mut rootfs = Rootfs::new();
-    atomos_engine::base::lay(&mut rootfs, &[], 1_766_000_000)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let mut rootfs = systemd_base();
     let before = |path: &str| text(&rootfs, path);
     let (passwd, group, shadow, gshadow) = (
         before("/etc/passwd"),

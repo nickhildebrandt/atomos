@@ -13,13 +13,26 @@
 //! a file with the mode its recipe gives it, whatever the release's install
 //! left; a link to the target the build made, which is the target declared;
 //! a directory installed whole with what the build put in it. The part
-//! other recipes build against (`development`) is held and never laid.
+//! other recipes build against (`development`) is held and never laid; so
+//! is what a recipe leaves out (`left_out`), with all below it, below a
+//! directory installed whole too -- systemd's factory `pam.d` and
+//! `nsswitch.conf`, which `systemd-tmpfiles` would copy into an empty
+//! `/etc` (`C!`, and a copy whose source is absent is skipped, v263
+//! `src/tmpfiles/tmpfiles.c:4728-4733`), and mountfsd and nsresourced,
+//! which no base lays before atomos's authority answers their actions
+//! (`UNANSWERED`).
+//!
+//! **Every base has root and nobody** at their fixed ids, 0 and 65534:
+//! a base whose declarations lack either is refused, so that a base
+//! composed without systemd's recipe never boots without them.
 //!
 //! **Owners are data too.** An output names its owner by the account's
-//! name; the ids come from the accounts the laid base declares: the line's
-//! fixed table ([`atomos_recipe::line::ACCOUNTS`]) and every sysusers.d(5)
-//! file a recipe installs, read in the order of their names as
-//! `systemd-sysusers` reads `/usr/lib/sysusers.d/`. From the same
+//! name; the ids come from the accounts the laid base declares: every
+//! sysusers.d(5) file a recipe installs -- systemd's `basic.conf` with the
+//! ids its build switches fix (decision 0026 as amended) among them -- read
+//! in the order of their names as `systemd-sysusers` reads
+//! `/usr/lib/sysusers.d/`. An id a declaration leaves to be allocated is
+//! refused ([`sysusers`]), so that the base's accounts are fixed. From the same
 //! declarations the base's `/etc/passwd`, `/etc/group`, `/etc/shadow` and
 //! `/etc/gshadow` are written as `systemd-sysusers --root` writes them
 //! ([`atomos_accounts::sysusers::Accounts::databases`]), so that a boot with
@@ -27,8 +40,8 @@
 //!
 //! **The same inputs lay the same tree.** Recipes are laid in the order of
 //! their names, whatever order they are given in, and no path is laid by
-//! two of them: a path is one recipe's, or the line's own, and a second
-//! claim on it is refused naming both. Nothing of the machine that builds
+//! two of them: a path is one recipe's, or the line's own -- the four
+//! account databases -- and a second claim on it is refused naming both. Nothing of the machine that builds
 //! enters -- no time, no owner the build ran as, no mode its umask made.
 //!
 //! An image is laid either this way or from Debian's packages
@@ -40,7 +53,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use atomos_accounts::sysusers::{self, Accounts};
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 use atomos_recipe::Recipe;
-use atomos_recipe::line::ACCOUNTS;
 use atomos_recipe::outputs::{Kind, Output};
 
 /// Where a recipe's sysusers.d(5) files are installed, and read from.
@@ -155,6 +167,43 @@ pub enum Error {
         path: String,
         /// The directory installed whole it is below, where it is.
         within: Option<String>,
+    },
+    /// A path a recipe both declares and leaves out, or declares below a
+    /// path it leaves out.
+    #[error(
+        "{recipe}: /{path} is declared and left out (/{left}): a path is laid or left out, never \
+         both"
+    )]
+    LeftOutDeclared {
+        /// The recipe's name.
+        recipe: String,
+        /// The declared path.
+        path: String,
+        /// The path left out it is, or is below.
+        left: String,
+    },
+    /// A daemon laid whose actions atomos's authority does not answer yet.
+    #[error(
+        "{recipe}: /{path} is laid, a daemon whose actions every local user is allowed while no \
+         authority answers them: no image carries it before atomos's authority answers them for \
+         the session in front alone and a claim shows the refusal"
+    )]
+    Unanswered {
+        /// The recipe that lays it.
+        recipe: String,
+        /// Its path.
+        path: String,
+    },
+    /// A base whose accounts lack root or nobody at their fixed ids.
+    #[error(
+        "the base declares no {account} with the user and group id {id}: every base has root 0 \
+         and nobody 65534, which systemd's basic.conf declares"
+    )]
+    Unfounded {
+        /// The account's name.
+        account: &'static str,
+        /// Its fixed id.
+        id: u32,
     },
     /// An extended attribute the build set, which no output declares.
     #[error(
@@ -275,6 +324,30 @@ fn key(output: &Output) -> String {
     output.path.to_string().trim_start_matches('/').to_owned()
 }
 
+/// Whether `path` is `place` or below it.
+fn within(path: &str, place: &str) -> bool {
+    path.strip_prefix(place)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
+/// The daemons whose actions polkit allows every local user where no
+/// authority answers them (`POLKIT_DEFAULT_ALLOW`: mountfsd's mounts into
+/// a private user namespace, nsresourced's user namespaces and
+/// delegations; v263 `src/mountfsd/mountwork.c`,
+/// `src/nsresourced/nsresourcework.c`): no base lays them before atomos's
+/// authority answers those actions for the session in front alone and a
+/// claim shows the refusal (the coordinator's ruling of 2026-12-25 on
+/// systemdrecipe's review, decision 3). The systemd recipe leaves them
+/// out; [`lay`] refuses a base that lays them all the same.
+const UNANSWERED: [&str; 2] = [
+    "usr/lib/systemd/systemd-mountfsd",
+    "usr/lib/systemd/systemd-nsresourced",
+];
+
+/// The accounts every base declares at fixed ids: root and nobody, by
+/// systemd's `basic.conf`.
+const FOUNDING: [(&str, u32); 2] = [("root", 0), ("nobody", 65_534)];
+
 /// What a lay puts at one path before owners are resolved: the entry, and
 /// the account names it belongs to where they are not root's.
 struct Laid {
@@ -355,7 +428,27 @@ fn overlapping(built: &Built<'_>) -> Result<(), Error> {
             return Err(overlap(path, Some(whole)));
         }
     }
+    for left in left_out(built) {
+        if let Some((path, _)) = outputs.iter().find(|(path, _)| within(path, &left)) {
+            return Err(Error::LeftOutDeclared {
+                recipe: built.recipe.name.to_string(),
+                path: path.clone(),
+                left,
+            });
+        }
+    }
     Ok(())
+}
+
+/// The paths `built`'s recipe leaves out, as the tree keys them.
+fn left_out(built: &Built<'_>) -> Vec<String> {
+    built
+        .recipe
+        .outputs
+        .left_out
+        .iter()
+        .map(|left| left.path.to_string().trim_start_matches('/').to_owned())
+        .collect()
 }
 
 /// `built`'s destination held to its recipe's outputs: every runtime
@@ -444,10 +537,36 @@ fn held(built: &Built<'_>) -> Result<BTreeMap<String, Laid>, Error> {
             }
         }
     }
-    // Nothing installed that is not declared: a path is declared, below a
-    // directory installed whole, or a directory above a declared one.
+    // What the recipe leaves out is installed, and is not laid, nor what is
+    // below it -- below a directory installed whole too.
+    let left = left_out(built);
+    for place in &left {
+        if !entries.contains_key(place) {
+            return Err(Error::Missing {
+                recipe: recipe.clone(),
+                path: format!("/{place}"),
+            });
+        }
+    }
+    laid.retain(|path, _| !left.iter().any(|place| within(path, place)));
+    undeclared(&recipe, entries, &declared, &wholes, &left)?;
+    Ok(laid)
+}
+
+/// Whether the build installed anything its recipe does not declare: a
+/// path is declared, below a directory installed whole (`wholes`), left out
+/// or below what is (`left`), or a directory above a declared one or one
+/// left out.
+fn undeclared(
+    recipe: &str,
+    entries: &BTreeMap<String, Entry>,
+    declared: &BTreeSet<String>,
+    wholes: &[String],
+    left: &[String],
+) -> Result<(), Error> {
     let above: BTreeSet<&str> = declared
         .iter()
+        .chain(left)
         .flat_map(|path| path.match_indices('/').map(move |(at, _)| &path[..at]))
         .collect();
     for (path, entry) in entries {
@@ -455,15 +574,16 @@ fn held(built: &Built<'_>) -> Result<BTreeMap<String, Laid>, Error> {
             || wholes.iter().any(|whole| {
                 path.starts_with(whole.as_str()) && path[whole.len()..].starts_with('/')
             })
+            || left.iter().any(|place| within(path, place))
             || (above.contains(path.as_str()) && entry.content == Content::Directory);
         if !covered {
             return Err(Error::Undeclared {
-                recipe: recipe.clone(),
+                recipe: recipe.to_owned(),
                 path: path.clone(),
             });
         }
     }
-    Ok(laid)
+    Ok(())
 }
 
 /// The laid tree: each path, who lays it and what.
@@ -520,8 +640,9 @@ fn accounts(tree: &Tree) -> Result<Accounts, Error> {
 /// # Errors
 ///
 /// [`Error`]: a destination that is not what its recipe declares, a path
-/// two recipes lay, an owner no account of the base is, declarations that
-/// make no one set of accounts, or what the image refuses.
+/// two recipes lay, mountfsd or nsresourced laid, an owner no account of
+/// the base is, declarations that make no one set of accounts or lack root
+/// or nobody at their fixed ids, or what the image refuses.
 pub fn lay(image: &mut Rootfs, built: &[Built<'_>], epoch: u64) -> Result<Vec<String>, Error> {
     if !image.is_empty() {
         return Err(Error::Occupied(image.len()));
@@ -530,21 +651,26 @@ pub fn lay(image: &mut Rootfs, built: &[Built<'_>], epoch: u64) -> Result<Vec<St
     built.sort_by(|one, other| one.recipe.name.as_str().cmp(other.recipe.name.as_str()));
     let line = "the line".to_owned();
     let mut tree = Tree::new();
-    claim(
-        &mut tree,
-        ACCOUNTS.path.trim_start_matches('/').to_owned(),
-        line.clone(),
-        Laid {
-            entry: Entry::file(ACCOUNTS.text, 0o644),
-            owner: None,
-        },
-    )?;
     for each in &built {
         for (path, laid) in held(each)? {
             claim(&mut tree, path, each.recipe.name.to_string(), laid)?;
         }
     }
+    if let Some((path, (by, _))) = tree
+        .iter()
+        .find(|(path, _)| UNANSWERED.contains(&path.as_str()))
+    {
+        return Err(Error::Unanswered {
+            recipe: by.clone(),
+            path: path.clone(),
+        });
+    }
     let accounts = accounts(&tree)?;
+    for (account, id) in FOUNDING {
+        if accounts.uid(account) != Some(id) || accounts.gid(account) != Some(id) {
+            return Err(Error::Unfounded { account, id });
+        }
+    }
     for (path, mode, text) in accounts.databases(epoch).files() {
         claim(
             &mut tree,
@@ -590,7 +716,7 @@ mod tests {
 
     use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
     use atomos_recipe::Recipe;
-    use atomos_recipe::line::{ACCOUNTS, recipes};
+    use atomos_recipe::line::recipes;
     use atomos_recipe::outputs::{Kind, Output};
     use proptest::prelude::*;
 
@@ -598,6 +724,35 @@ mod tests {
 
     /// The image's date the tests lay with: 2025-12-17, day 20439.
     const EPOCH: u64 = 1_766_000_000;
+
+    /// The sysusers.d(5) files systemd's build installs, as the line's
+    /// recipe built them (`tests/fixtures/systemd/README.md`).
+    const SYSTEMD_SYSUSERS: [(&str, &str); 3] = [
+        (
+            "/usr/lib/sysusers.d/basic.conf",
+            include_str!("../tests/fixtures/systemd/sysusers.d/basic.conf"),
+        ),
+        (
+            "/usr/lib/sysusers.d/systemd-journal.conf",
+            include_str!("../tests/fixtures/systemd/sysusers.d/systemd-journal.conf"),
+        ),
+        (
+            "/usr/lib/sysusers.d/systemd-resolve.conf",
+            include_str!("../tests/fixtures/systemd/sysusers.d/systemd-resolve.conf"),
+        ),
+    ];
+
+    /// What a build installs at `path`: systemd's sysusers.d(5) files as
+    /// they are, any other file its own path.
+    fn content(path: &str) -> Vec<u8> {
+        SYSTEMD_SYSUSERS
+            .iter()
+            .find(|(file, _)| *file == path)
+            .map_or_else(
+                || path.as_bytes().to_vec(),
+                |(_, text)| text.as_bytes().to_vec(),
+            )
+    }
 
     /// The line's recipe `name`.
     fn recipe(name: &str) -> Recipe {
@@ -615,15 +770,16 @@ mod tests {
 
     /// What `recipe`'s build would install: each declared output as
     /// declared, a file holding its path and installed with `mode` (what
-    /// the release's install left, which the declaration overrides), and a
-    /// directory installed whole holding one header.
+    /// the release's install left, which the declaration overrides), a
+    /// directory installed whole holding one header, and each path left
+    /// out a file holding its path.
     fn destination(recipe: &Recipe, mode: u32) -> Rootfs {
         let mut tree = Rootfs::new();
         for output in recipe.outputs.all() {
             let path = output.path.to_string();
             match &output.kind {
                 Kind::File { .. } => tree
-                    .put(&path, Entry::file(path.as_bytes(), mode))
+                    .put(&path, Entry::file(content(&path), mode))
                     .expect("a file"),
                 Kind::Link { target } => tree.link(&path, target.as_str()).expect("a link"),
                 Kind::Directory => {
@@ -633,6 +789,11 @@ mod tests {
                         .expect("a header");
                 }
             }
+        }
+        for left in &recipe.outputs.left_out {
+            let path = left.path.to_string();
+            tree.put(&path, Entry::file(path.as_bytes().to_vec(), 0o644))
+                .expect("a file left out");
         }
         tree
     }
@@ -645,13 +806,7 @@ mod tests {
     }
 
     /// The line's own files, which no recipe lays.
-    const LINE: [&str; 5] = [
-        ACCOUNTS.path,
-        "/etc/passwd",
-        "/etc/group",
-        "/etc/shadow",
-        "/etc/gshadow",
-    ];
+    const LINE: [&str; 4] = ["/etc/passwd", "/etc/group", "/etc/shadow", "/etc/gshadow"];
 
     /// What the laid tree holds of the recipes': every entry `declared`
     /// names. Everything else must be the line's own files or a directory
@@ -683,7 +838,7 @@ mod tests {
             let path = output.path.to_string();
             let key = path.trim_start_matches('/').to_owned();
             let entry = match &output.kind {
-                Kind::File { mode, .. } => Entry::file(path.as_bytes(), mode.bits()),
+                Kind::File { mode, .. } => Entry::file(content(&path), mode.bits()),
                 Kind::Link { target } => Entry {
                     content: Content::Symlink(target.as_str().to_owned()),
                     mode: 0o777,
@@ -715,21 +870,62 @@ mod tests {
         recipes
     }
 
-    /// Requirement: the line's accounts are one set of fixed accounts, and
-    /// every owner and group a recipe's output names is one of them (brief
-    /// baselayer: "the fixed accounts are one table"). Technique: the
-    /// line's own data, every output. Oracle: sysusers.d(5) as
-    /// `atomos_accounts::sysusers` reads it.
+    /// Requirement: the line's accounts are one set of fixed accounts --
+    /// what systemd's build declares, every group's id fixed by the
+    /// recipe's `<group>-gid` switch (decision 0026 as amended), the
+    /// journal's group and the resolver's account by Q-125's derivation --
+    /// and every owner and group a recipe's output names is one of them
+    /// (brief baselayer: "the fixed accounts are one table"; brief
+    /// systemdrecipe). Technique: the line's own data, every output, every
+    /// id switch. Oracle: sysusers.d(5) as `atomos_accounts::sysusers` reads
+    /// the files systemd's build installed, and Q-125's digest.
     #[test]
     fn the_line_s_accounts_are_fixed_and_hold_every_owner_a_recipe_names() {
-        let declarations = atomos_accounts::sysusers::read(ACCOUNTS.text).expect("the table");
+        let mut declarations = Vec::new();
+        for (path, text) in SYSTEMD_SYSUSERS {
+            declarations.extend(atomos_accounts::sysusers::read(text).expect(path));
+        }
         let accounts =
             atomos_accounts::sysusers::Accounts::resolve(&declarations).expect("one set");
         assert_eq!(accounts.uid("root"), Some(0));
         assert_eq!(accounts.gid("root"), Some(0));
         assert_eq!(accounts.uid("nobody"), Some(65_534));
         assert_eq!(accounts.gid("nobody"), Some(65_534));
-        assert_eq!(accounts.gid("tty"), Some(5));
+        // Each id the systemd recipe fixes is the id its build declared.
+        let systemd = recipe("systemd");
+        let mut fixed = 0;
+        for switch in systemd.build.switches() {
+            let atomos_recipe::system::Toggle::Set(name, value) = switch.toggle() else {
+                continue;
+            };
+            let id: u32 = value.as_str().parse().unwrap_or(u32::MAX);
+            if let Some(group) = name.as_str().strip_suffix("-gid") {
+                assert_eq!(accounts.gid(group), Some(id), "{group}");
+                fixed += 1;
+            } else if let Some(user) = name.as_str().strip_suffix("-uid") {
+                assert_eq!(accounts.uid(user), Some(id), "{user}");
+                fixed += 1;
+            }
+        }
+        assert_eq!(
+            fixed, 21,
+            "basic.conf's groups but root and nobody, the journal's and the resolver's"
+        );
+        // The two ids the line adds to systemd's own are the ones Q-125
+        // derives from their names.
+        for (user, id) in [
+            ("systemd-journal", accounts.gid("systemd-journal")),
+            ("systemd-resolve", accounts.uid("systemd-resolve")),
+        ] {
+            assert_eq!(
+                id,
+                Some(atomos_config::accounts::derived(
+                    user,
+                    atomos_config::accounts::SERVICES
+                )),
+                "{user}"
+            );
+        }
         for recipe in recipes().expect("the recipes") {
             for output in recipe.outputs.all() {
                 if let Some((owner, group)) = &output.owner {
@@ -744,7 +940,7 @@ mod tests {
     /// data, the account databases from the sysusers.d(5) declarations
     /// (brief baselayer). Technique: a worked example over the line's own
     /// recipes. Oracle: the recipes' declarations, and the databases
-    /// systemd-sysusers writes from the line's table.
+    /// systemd-sysusers writes from systemd's sysusers.d(5) files.
     #[test]
     fn the_line_s_recipes_lay_their_runtime_outputs_and_the_accounts_they_declare() {
         let recipes = every_kind();
@@ -791,19 +987,33 @@ mod tests {
         ] {
             assert!(!image.exists(development), "{development}");
         }
-        assert_eq!(image.read(ACCOUNTS.path), Some(ACCOUNTS.text.as_bytes()));
+        // The accounts are systemd's: its basic.conf is laid as its build
+        // installed it, and the databases are written from its files.
+        assert_eq!(
+            image.read("/usr/lib/sysusers.d/basic.conf"),
+            Some(SYSTEMD_SYSUSERS[0].1.as_bytes())
+        );
         let passwd =
             String::from_utf8(image.read("/etc/passwd").expect("passwd").to_vec()).expect("text");
         assert_eq!(
             passwd,
             "root:x:0:0:Super User:/root:/bin/sh\n\
-             nobody:x:65534:65534:Kernel Overflow User:/:/usr/sbin/nologin\n"
+             nobody:x:65534:65534:Kernel Overflow User:/:/usr/sbin/nologin\n\
+             systemd-resolve:x:127:127:systemd Resolver:/:/usr/sbin/nologin\n"
         );
-        let group = image.read("/etc/group").expect("group");
-        assert!(group.starts_with(b"root:x:0:\nnobody:x:65534:\nadm:x:4:\n"));
+        let group =
+            String::from_utf8(image.read("/etc/group").expect("group").to_vec()).expect("text");
+        assert!(
+            group.starts_with("root:x:0:\nnobody:x:65534:\nadm:x:4:\n"),
+            "{group}"
+        );
+        assert!(group.contains("\nsystemd-journal:x:921:\n"), "{group}");
         assert_eq!(
             image.read("/etc/shadow"),
-            Some(&b"root:!unprovisioned:20439::::::\nnobody:!*:20439:::::1:\n"[..])
+            Some(
+                &b"root:!unprovisioned:20439::::::\nnobody:!*:20439:::::1:\n\
+                   systemd-resolve:!*:20439:::::1:\n"[..]
+            )
         );
         assert_eq!(image.entry("/etc/shadow").map(|entry| entry.mode), Some(0));
         assert_eq!(image.entry("/etc/gshadow").map(|entry| entry.mode), Some(0));
@@ -981,10 +1191,18 @@ mod tests {
             .expect("written");
         tree.link("/usr/share/openssl/misc/latest", "tsget")
             .expect("linked");
-        let image = laid(&[Built {
-            recipe: &openssl,
-            destination: &tree,
-        }])
+        let systemd = recipe("systemd");
+        let systemd_tree = destination(&systemd, 0o644);
+        let image = laid(&[
+            Built {
+                recipe: &openssl,
+                destination: &tree,
+            },
+            Built {
+                recipe: &systemd,
+                destination: &systemd_tree,
+            },
+        ])
         .expect("laid");
         let mode = |path: &str| image.entry(path).map(|entry| entry.mode);
         assert_eq!(mode("/usr/share/openssl"), Some(0o755));
@@ -1083,9 +1301,178 @@ mod tests {
         );
     }
 
+    /// Requirement: what a recipe leaves out is installed by its build and
+    /// never laid, with all below it, below a directory installed whole
+    /// too; systemd's factory `pam.d` and `nsswitch.conf` are never laid,
+    /// so that `systemd-tmpfiles` has nothing to copy into an empty `/etc`
+    /// (the coordinator's ruling of 2026-12-25 on systemdrecipe's review,
+    /// decision 2). Technique: a worked example over the line's systemd
+    /// recipe; one case per refusal -- a path left out the build did not
+    /// install, one declared as well. Oracle: the recipe's declaration, and
+    /// v263's install (the factory files, the daemons below
+    /// `/usr/lib/systemd`).
+    #[test]
+    fn what_a_recipe_leaves_out_is_held_and_never_laid() {
+        let systemd = recipe("systemd");
+        let left: Vec<String> = systemd
+            .outputs
+            .left_out
+            .iter()
+            .map(|left| left.path.to_string())
+            .collect();
+        for path in [
+            "/usr/share/factory/etc/pam.d",
+            "/usr/share/factory/etc/nsswitch.conf",
+            "/usr/lib/systemd/systemd-mountfsd",
+            "/usr/lib/systemd/systemd-nsresourced",
+        ] {
+            assert!(left.contains(&path.to_owned()), "{path}");
+        }
+        let mut tree = destination(&systemd, 0o644);
+        tree.remove("/usr/share/factory/etc/pam.d")
+            .expect("removed");
+        tree.put("/usr/share/factory/etc/pam.d", Entry::directory(0o755))
+            .expect("made");
+        tree.write(
+            "/usr/share/factory/etc/pam.d/other",
+            b"auth include system-auth\n",
+            0o644,
+        )
+        .expect("written");
+        let built = [Built {
+            recipe: &systemd,
+            destination: &tree,
+        }];
+        let image = laid(&built).expect("laid");
+        for path in left
+            .iter()
+            .map(String::as_str)
+            .chain(["/usr/share/factory/etc/pam.d/other"])
+        {
+            assert!(!image.exists(path), "{path}");
+        }
+        assert!(image.exists("/usr/lib/systemd/one.h"));
+        assert!(image.exists("/usr/share/factory/etc/issue"));
+        // A path left out the build did not install.
+        let mut less = destination(&systemd, 0o644);
+        less.remove("/usr/share/factory/etc/nsswitch.conf")
+            .expect("removed");
+        assert_eq!(
+            laid(&[Built {
+                recipe: &systemd,
+                destination: &less,
+            }])
+            .expect_err("refused")
+            .to_string(),
+            "systemd: the recipe declares /usr/share/factory/etc/nsswitch.conf, which its build \
+             did not install"
+        );
+        // A path declared and left out, or declared below one.
+        let mut both = systemd.clone();
+        both.outputs.runtime.push(output(
+            "file: /usr/share/factory/etc/pam.d/other\nmode: \"0644\"\n",
+        ));
+        // Refused before the tree is read: the systemd tree does.
+        let tree = destination(&systemd, 0o644);
+        assert_eq!(
+            laid(&[Built {
+                recipe: &both,
+                destination: &tree,
+            }])
+            .expect_err("refused")
+            .to_string(),
+            "systemd: /usr/share/factory/etc/pam.d/other is declared and left out \
+             (/usr/share/factory/etc/pam.d): a path is laid or left out, never both"
+        );
+    }
+
+    /// Requirement: no base lays mountfsd or nsresourced before atomos's
+    /// authority answers their actions for the session in front alone
+    /// (the coordinator's ruling of 2026-12-25 on systemdrecipe's review,
+    /// decision 3). Technique: error guessing -- the systemd recipe with
+    /// mountfsd no longer left out. Oracle: v263's install below
+    /// `/usr/lib/systemd`.
+    #[test]
+    fn a_base_that_lays_mountfsd_or_nsresourced_is_refused() {
+        let systemd = recipe("systemd");
+        let mut answered = systemd.clone();
+        answered
+            .outputs
+            .left_out
+            .retain(|left| !left.path.to_string().contains("mountfsd"));
+        let mut tree = destination(&answered, 0o644);
+        tree.write("/usr/lib/systemd/systemd-mountfsd", b"x", 0o755)
+            .expect("written");
+        tree.write("/usr/lib/systemd/systemd-mountwork", b"x", 0o755)
+            .expect("written");
+        tree.write(
+            "/usr/lib/systemd/system/systemd-mountfsd.service",
+            b"x",
+            0o644,
+        )
+        .expect("written");
+        tree.write(
+            "/usr/lib/systemd/system/systemd-mountfsd.socket",
+            b"x",
+            0o644,
+        )
+        .expect("written");
+        assert!(
+            laid(&[Built {
+                recipe: &answered,
+                destination: &tree,
+            }])
+            .expect_err("refused")
+            .to_string()
+            .starts_with(
+                "systemd: /usr/lib/systemd/systemd-mountfsd is laid, a daemon whose actions every \
+                 local user is allowed while no authority answers them"
+            )
+        );
+    }
+
+    /// Requirement: every base has root 0 and nobody 65534 -- a base
+    /// composed without systemd's recipe, whose `basic.conf` declares them,
+    /// is refused rather than laid with an empty `/etc/passwd` (review of
+    /// systemdrecipe, 5). Technique: error guessing -- a base of zlib-rs
+    /// alone, and one whose declarations give root another id. Oracle: the
+    /// two fixed ids.
+    #[test]
+    fn a_base_without_root_and_nobody_at_their_ids_is_refused() {
+        let zlib = recipe("zlib-rs");
+        let tree = destination(&zlib, 0o644);
+        assert_eq!(
+            laid(&[Built {
+                recipe: &zlib,
+                destination: &tree,
+            }])
+            .expect_err("refused")
+            .to_string(),
+            "the base declares no root with the user and group id 0: every base has root 0 and \
+             nobody 65534, which systemd's basic.conf declares"
+        );
+        let mut rooted = zlib.clone();
+        rooted.outputs.runtime.push(output(
+            "file: /usr/lib/sysusers.d/basic.conf\nmode: \"0644\"\nfrom: basic.conf\n",
+        ));
+        let mut tree = destination(&rooted, 0o644);
+        tree.write("/usr/lib/sysusers.d/basic.conf", b"u root 0\n", 0o644)
+            .expect("written");
+        assert_eq!(
+            laid(&[Built {
+                recipe: &rooted,
+                destination: &tree,
+            }])
+            .expect_err("refused")
+            .to_string(),
+            "the base declares no nobody with the user and group id 65534: every base has root 0 \
+             and nobody 65534, which systemd's basic.conf declares"
+        );
+    }
+
     /// Requirement: owners are the accounts the base declares, by name, and
-    /// a recipe's own sysusers.d(5) file declares accounts beside the
-    /// line's (brief baselayer: "accounts from sysusers files"). Technique:
+    /// a recipe's own sysusers.d(5) file declares accounts beside
+    /// systemd's (brief baselayer: "accounts from sysusers files"). Technique:
     /// partitioning: a declared owner, an undeclared one, a file that is
     /// no declaration, declarations that conflict. Oracle: sysusers.d(5).
     #[test]
@@ -1103,12 +1490,23 @@ mod tests {
                 .expect("written");
             tree
         };
+        // The group `tty` is systemd's, whose files the base lays too.
+        let systemd = recipe("systemd");
+        let systemd_tree = destination(&systemd, 0o644);
+        let with_systemd = |recipe: &Recipe, tree: &Rootfs| {
+            laid(&[
+                Built {
+                    recipe,
+                    destination: tree,
+                },
+                Built {
+                    recipe: &systemd,
+                    destination: &systemd_tree,
+                },
+            ])
+        };
         let tree = with(b"u zlib 200 \"Compression\" /var/lib/zlib\n");
-        let image = laid(&[Built {
-            recipe: &zlib,
-            destination: &tree,
-        }])
-        .expect("laid");
+        let image = with_systemd(&zlib, &tree).expect("laid");
         assert_eq!(
             image
                 .entry("/var/lib/zlib/state")
@@ -1119,11 +1517,7 @@ mod tests {
         assert!(passwd.ends_with(b"zlib:x:200:200:Compression:/var/lib/zlib:/usr/sbin/nologin\n"));
         let refused = |declared: &[u8]| {
             let tree = with(declared);
-            let error = laid(&[Built {
-                recipe: &zlib,
-                destination: &tree,
-            }])
-            .expect_err("refused");
+            let error = with_systemd(&zlib, &tree).expect_err("refused");
             atomos_error::said(&error)
         };
         assert!(refused(b"u other 200\n").starts_with(
@@ -1150,11 +1544,7 @@ mod tests {
             .expect("written");
         tree.write("/usr/lib/sysusers.d/old/zlib.conf", b"u zlib -\n", 0o644)
             .expect("written");
-        let image = laid(&[Built {
-            recipe: &beside,
-            destination: &tree,
-        }])
-        .expect("laid");
+        let image = with_systemd(&beside, &tree).expect("laid");
         assert!(image.exists("/usr/lib/sysusers.d/README"));
         let mut masking = zlib.clone();
         masking.outputs.runtime.push(output(
@@ -1164,12 +1554,9 @@ mod tests {
         tree.link("/usr/lib/sysusers.d/mask.conf", "/dev/null")
             .expect("linked");
         assert_eq!(
-            laid(&[Built {
-                recipe: &masking,
-                destination: &tree,
-            }])
-            .expect_err("refused")
-            .to_string(),
+            with_systemd(&masking, &tree)
+                .expect_err("refused")
+                .to_string(),
             "/usr/lib/sysusers.d/mask.conf is a sysusers.d(5) name laid as a link or a \
              directory: the base lays each declaration as a file, never a mask or a second name"
         );
@@ -1181,20 +1568,17 @@ mod tests {
         }
         let tree = with(b"u zlib 200\n");
         assert!(
-            laid(&[Built {
-                recipe: &groupless,
-                destination: &tree,
-            }])
-            .expect_err("refused")
-            .to_string()
-            .ends_with("belongs to none, which no sysusers.d(5) file of the base declares")
+            with_systemd(&groupless, &tree)
+                .expect_err("refused")
+                .to_string()
+                .ends_with("belongs to none, which no sysusers.d(5) file of the base declares")
         );
     }
 
     /// Requirement: a path is laid by one recipe, or by the line; no lay
     /// decides between two (decision 0300 point 13: one base, never two
     /// mixed). Technique: error guessing: the same recipe twice, a recipe
-    /// that installs the line's table, a lay into an image that holds what
+    /// that installs systemd's `basic.conf`, a lay into an image that holds what
     /// is laid. Oracle: the refusal names both.
     #[test]
     fn a_path_two_lay_is_refused_naming_both() {
@@ -1209,21 +1593,26 @@ mod tests {
             "/usr/lib/libz.so.1 is laid by zlib-rs and by zlib-rs: a path is laid by one"
         );
         let mut taking = zlib.clone();
-        taking.outputs.runtime.push(output(&format!(
-            "file: {}\nmode: \"0644\"\nfrom: basic.conf\n",
-            ACCOUNTS.path
-        )));
-        let mut tree = destination(&taking, 0o644);
-        tree.write(ACCOUNTS.path, ACCOUNTS.text.as_bytes(), 0o644)
-            .expect("written");
+        taking.outputs.runtime.push(output(
+            "file: /usr/lib/sysusers.d/basic.conf\nmode: \"0644\"\nfrom: basic.conf\n",
+        ));
+        let tree = destination(&taking, 0o644);
+        let systemd = recipe("systemd");
+        let systemd_tree = destination(&systemd, 0o644);
         assert_eq!(
-            laid(&[Built {
-                recipe: &taking,
-                destination: &tree,
-            }])
+            laid(&[
+                Built {
+                    recipe: &taking,
+                    destination: &tree,
+                },
+                Built {
+                    recipe: &systemd,
+                    destination: &systemd_tree,
+                },
+            ])
             .expect_err("refused")
             .to_string(),
-            "/usr/lib/sysusers.d/basic.conf is laid by the line and by zlib-rs: a path is laid by one"
+            "/usr/lib/sysusers.d/basic.conf is laid by systemd and by zlib-rs: a path is laid by one"
         );
         let mut image = Rootfs::new();
         image
@@ -1257,6 +1646,10 @@ mod tests {
             Built {
                 recipe: &below,
                 destination: &below_tree,
+            },
+            Built {
+                recipe: &systemd,
+                destination: &systemd_tree,
             },
         ])
         .expect_err("refused");
@@ -1301,7 +1694,7 @@ mod tests {
         }
     }
 
-    /// The base laid from the line's table and `declared`, the file a
+    /// The base laid from systemd's sysusers.d(5) files and `declared`, the file a
     /// recipe installs as `/usr/lib/sysusers.d/zlib.conf`, held to what
     /// `systemd-sysusers --root` writes from the same two files into an
     /// empty tree with `SOURCE_DATE_EPOCH` the image's date: each of the
@@ -1314,20 +1707,33 @@ mod tests {
         let mut tree = destination(&zlib, 0o644);
         tree.write("/usr/lib/sysusers.d/zlib.conf", declared.as_bytes(), 0o644)
             .expect("written");
-        let image = laid(&[Built {
-            recipe: &zlib,
-            destination: &tree,
-        }])
+        let systemd = recipe("systemd");
+        let systemd_tree = destination(&systemd, 0o644);
+        let image = laid(&[
+            Built {
+                recipe: &zlib,
+                destination: &tree,
+            },
+            Built {
+                recipe: &systemd,
+                destination: &systemd_tree,
+            },
+        ])
         .map_err(|error| TestCaseError::fail(atomos_error::said(&error)))?;
         let root = tempfile::tempdir().expect("a directory");
         let configuration = root.path().join("sysusers.d");
         std::fs::create_dir_all(root.path().join("tree/etc")).expect("made");
         std::fs::create_dir_all(&configuration).expect("made");
-        std::fs::write(configuration.join("basic.conf"), ACCOUNTS.text).expect("written");
+        let mut command = atomos_testkit::run::command("systemd-sysusers");
+        command.arg(format!("--root={}", root.path().join("tree").display()));
+        // In the order of their names, as systemd reads one directory.
+        for (path, text) in SYSTEMD_SYSUSERS {
+            let name = path.rsplit('/').next().expect("a name");
+            std::fs::write(configuration.join(name), text).expect("written");
+            command.arg(configuration.join(name));
+        }
         std::fs::write(configuration.join("zlib.conf"), declared).expect("written");
-        let ran = atomos_testkit::run::command("systemd-sysusers")
-            .arg(format!("--root={}", root.path().join("tree").display()))
-            .arg(configuration.join("basic.conf"))
+        let ran = command
             .arg(configuration.join("zlib.conf"))
             .env("SOURCE_DATE_EPOCH", EPOCH.to_string())
             .output()
@@ -1367,7 +1773,7 @@ mod tests {
     /// Requirement: the image's `/etc/passwd`, `/etc/group`, `/etc/shadow`
     /// and `/etc/gshadow` are what `systemd-sysusers --root` writes from
     /// the base's sysusers.d(5) files (brief baselayer). Technique:
-    /// differential, the line's table and a recipe's file with a locked
+    /// differential, systemd's files and a recipe's file with a locked
     /// user, a quoted GECOS, a membership and an own group. Oracle:
     /// systemd-sysusers into an empty tree, `SOURCE_DATE_EPOCH` the
     /// image's date.

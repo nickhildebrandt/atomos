@@ -1025,6 +1025,7 @@ fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
             ("mpfr".to_owned(), 1_742_462_545),
             ("openssl".to_owned(), 1_796_135_136),
             ("pcre2".to_owned(), 1_797_328_417),
+            ("systemd".to_owned(), 1_797_518_573),
             ("util-linux-libraries".to_owned(), 1_789_987_631),
             ("xz".to_owned(), 1_796_314_337),
             ("zlib-rs".to_owned(), 1_797_362_165),

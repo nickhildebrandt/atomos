@@ -1101,8 +1101,34 @@ fn about_the_tree(packages: &[manifest::Package], now: i64, read: bool) -> Vec<W
     if let Some(said) = atomos_config::debian::support_said(now) {
         told.push(Warning::new(&warnings::DEBIAN_SUPPORT_ENDING, said));
     }
+    // A systemd before the one whose `ProtectSystem=strict` holds /run
+    // (v263's NEWS:43-51): one finding for the image, for the one cause.
+    let open = packages.iter().find(|package| {
+        package.name == "systemd"
+            && package
+                .version
+                .split(|c: char| !c.is_ascii_digit())
+                .next()
+                .and_then(|major| major.parse::<u32>().ok())
+                .is_some_and(|major| major < WALLS_HOLD_FROM)
+    });
+    if let Some(systemd) = open {
+        told.push(Warning::new(
+            &warnings::SYSTEMD_WALLS_OPEN,
+            format!(
+                "the image's systemd is {}: before {WALLS_HOLD_FROM} a unit under \
+                 ProtectSystem=strict can write /run, and /sys where it has no PrivateNetwork=, \
+                 until the image takes the line's systemd (roadmap M24.78)",
+                systemd.version
+            ),
+        ));
+    }
     told
 }
+
+/// The first systemd whose `ProtectSystem=strict` leaves `/run` read-only
+/// (v263's release notes): before it, [`warnings::SYSTEMD_WALLS_OPEN`].
+const WALLS_HOLD_FROM: u32 = 263;
 
 /// What else is needed of the tree before it is packed: what the UKI is
 /// made of -- the early microcode where the machine takes it -- the Debian
@@ -2279,6 +2305,41 @@ mod tests {
 
         /// A day this atomos's Debian has years of support left on.
         const TODAY: i64 = 1_793_577_600;
+
+        /// Requirement: the exposure of a systemd before 263 -- a unit
+        /// under `ProtectSystem=strict` can write `/run` -- is said once
+        /// for the image, for the one cause (the coordinator's ruling of
+        /// 2026-12-25 on systemdrecipe's review, decision 1). Technique:
+        /// boundary values of the version -- Debian's 257, 262, 263, a
+        /// later one, an epoch-less word that is no number, no systemd.
+        /// Oracle: v263's release notes.
+        #[test]
+        fn a_systemd_before_263_is_said_once_as_the_walls_it_leaves_open() {
+            let with = |version: &str| {
+                let mut systemd = package("systemd", Some("ab"));
+                systemd.version = version.to_owned();
+                about_the_tree(&[systemd, package("vim", Some("cd"))], TODAY, true)
+            };
+            for version in ["257.13-1~deb13u1", "262"] {
+                let told = with(version);
+                assert_eq!(told.len(), 1, "{told:?}");
+                assert_eq!(told[0].id(), "systemd-walls-open");
+                assert!(
+                    told[0]
+                        .text
+                        .starts_with(&format!("the image's systemd is {version}: before 263")),
+                    "{}",
+                    told[0].text
+                );
+            }
+            for version in ["263", "264.1-1", "unknown"] {
+                assert_eq!(with(version), Vec::new(), "{version}");
+            }
+            assert_eq!(
+                about_the_tree(&[package("vim", Some("cd"))], TODAY, true),
+                Vec::new()
+            );
+        }
 
         #[test]
         fn the_end_of_the_debian_s_support_is_said_from_half_a_year_before() {

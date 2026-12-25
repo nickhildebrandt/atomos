@@ -31,7 +31,7 @@ verify(source, …)   held to what the build   golden: tests/fixtures/plans/plan
 | `build` | The build system's kind -- `autotools`, `meson`, `cmake`, `make`, `cargo` or `kernel` -- and its switches as typed data, each with its `reason` (below). |
 | `profile` | Departures from the build profile and upstream constraints (below); usually nothing. |
 | `check` | The project's own test command, run after the build, or `none` with the reason; a recipe that says neither does not parse. |
-| `outputs` | Every file, link and directory it installs, each with its mode and, where it is not root's, its owner: `runtime` what an image ships, `development` what only other recipes build against. |
+| `outputs` | Every file, link and directory it installs, each with its mode and, where it is not root's, its owner: `runtime` what an image ships, `development` what only other recipes build against; and `left_out`, each path the build installs that no image lays, with its reason. |
 
 Every claim about the release -- a switch, the licence, a constraint, the
 platform, the install's targets, a library's link -- carries `verified_in`:
@@ -49,6 +49,12 @@ switch is a value of its own kind (`enable`, `disable`, `with`, `without`,
 | make (OpenSSL's `Configure`) | `enable-x` | `no-x` | `--x=v` |
 | cargo | feature `x` | `default` only: `--no-default-features` | -- |
 | kernel | `CONFIG_X=y` | `# CONFIG_X is not set` | `CONFIG_X=v` |
+
+A string option that a project reads as "nothing" -- systemd's
+`dns-servers`, no fallback server at all; its `sbat-distro`, no SBAT entry
+-- is set by a switch of a sixth kind, `clear: x`, which takes no value:
+meson and CMake spell it `-Dx=`, the record holds the empty string (shown
+`''`), and every other kind refuses it, since a value is never empty.
 
 ## Why a switch is set
 
@@ -81,8 +87,11 @@ pass builds is named for either -- findmnt, which needs libsmartcols, is a
 program); `--without-systemd` and `--disable-libmount-udev-support`
 (D-20261223-0720: systemd done properly -- the libraries are built before
 systemd, which links them, so libmount reads no device's properties from
-udev; whether a pass after systemd builds libmount again is open). What
-OpenSSL keeps on purpose is a switch of its own with its decision, so that
+udev; whether a pass after systemd builds libmount again is open). Two of
+systemd's are: `-Dvmlinux-h=disabled` (D-20261223-0720: the BPF programs
+that need the kernel's types wait for a `vmlinux.h` from the line's
+kernel) and `-Dipe=false` (Q-578: IPE's policy loader waits for the
+ruling on IPE for the one kernel). What OpenSSL keeps on purpose is a switch of its own with its decision, so that
 the build's record proves it: TLS 1.0 and 1.1 for the TLS checker
 (decision 0261), MD4, DES and the legacy provider for MSCHAPv2
 (D-20261223-0556-2), RC4 of the legacy provider for the PDF renderer's
@@ -160,7 +169,13 @@ feature no switch names stays `auto` in its record, as meson writes it;
 the build disables it, by `auto_features`, which the record holds.
 `auto_features` reaches meson's features alone: a combo or boolean option
 a project reads as "auto" stays the host's unless a switch sets it, which
-the first meson recipe (01-systemdrecipe) reads its `meson.options` for.
+each meson recipe reads its `meson.options` and `meson.build` for: systemd's
+sets `split-bin` (whether the host's `/usr/sbin` is a link), `sbat-distro`
+(the host's `/etc/os-release`), `vmlinux-h` (the host's running kernel's
+types), the completion directories (pkg-config) and the system-account
+range (the host's `/etc/login.defs`, set to Q-125's 100 to 999), and its
+test holds that every option its record leaves `auto` is a feature and
+that no command of its configuration reads the host's `/etc`.
 Autotools also needs its `auto` and `check` defaults written as switches:
 util-linux's `./configure --help` does not say them, so they were read in
 `configure.ac` at the tag. Those that reach the libraries' sources are
@@ -218,7 +233,7 @@ build, never by the host or an image:
   image's `/boot/config` (01-kernelline);
 - the program manifest's compiler refuses a unit directive whose systemd
   feature the build lacks, reading systemd's effective options
-  (01-programmanifest, from the first meson recipe, 01-systemdrecipe);
+  (01-programmanifest, from the systemd recipe's record, M24.78);
 - the claims and `validate` where they judge what a component's build
   contains.
 
@@ -639,6 +654,47 @@ each) and the firmware's monthly ones (650 MiB) make most of it -- some 20
 to 40 GiB a year, Chromium's releases besides. A build VM's work disk has
 3.5 TB, 2.0 TB of it free on build5 that day.
 
+## systemd
+
+Roadmap M24.78 builds systemd v263, the newest stable release
+(D-20261223-0713; upstream keeps no long-term series), from GitHub's
+archive of the tag Luca Boccassi signed: the archive's tree is the tag's
+(`834c16b6…`, proven when the source was pinned), the tag object is
+carried and pinned, and the key is his primary key with the signing
+subkey (`AC24AAC7…CD77241E`, which expires on 2027-01-06: its renewed
+binding is fetched before then, the pin of the primary key packet
+unchanged). Every part atomos does not use or replaces is left out by
+systemd's own switches (D-20261223-0720): meson's `auto_features` disables
+every feature not enabled, and each switch says why it is set; the
+recipe's header names what replaces each part left out.
+
+What it keeps on purpose, each a switch its record proves:
+
+| Kept | Why |
+| --- | --- |
+| polkit | logind's console switch, `check_polkit_chvt`, allows every caller where polkit is compiled out (`src/login/logind-polkit.c:24-28@v263`), against decision 0293's second rule; atomos's own authority answers `org.freedesktop.PolicyKit1` |
+| the BPF framework | without it `RestrictFileSystems=`, `RestrictNetworkInterfaces=` and `SocketBindAllow=`/`Deny=` are accepted and enforce nothing (archreview-r29) |
+| AppArmor | services are confined by it (Q-576); libapparmor is loaded only where a profile is |
+| resolved, nss-resolve | `.local` by multicast DNS on a desktop (Q-574), resolving only: `default-mdns=resolve`, so that it never announces the machine's name or answers a neighbour; no unicast DNS of its own: no fallback servers, no LLMNR, no DNS over TLS |
+| report | PID 1's metrics over `io.systemd.Metrics` (D-20261223-1738) |
+| mountfsd, nsresourced | the first choice for a development environment's id mapping without admin rights (D-20261223-0652); built, and left out of every image until atomos's authority answers their actions for the session in front alone (the coordinator, 2026-12-25) |
+
+**What the build read back** (atomos-build11, 2026-12-24, the plan's own
+`meson setup`, its switches in the plan's order, with its environment,
+Clang 19, in a Debian 13 build root
+standing in for the facility): every switch held, kept in
+`tests/fixtures/effective/systemd/`; `systemctl --version` says `+PAM
++APPARMOR +SECCOMP +OPENSSL +ACL +BLKID +KMOD +PCRE2 +TPM2 +ZSTD
++BPF_FRAMEWORK +XKBCOMMON`, the rest off; 936 entries installed; `meson
+test` 1826 passed, 29 skipped and 3 failed by the build root, not the build
+(no cgroup to create, no mount namespace, no netlink uevent send), which
+the facility's sandbox is to give. Only four BPF programs are built: those
+that need the kernel's types (nsresourced's user-namespace restriction,
+the trusted execution of `RestrictFileSystemAccess=`, the sysctl and
+varlink monitors) wait for a `vmlinux.h` made from the line's kernel, an
+input of this recipe (01-kernelline, 02-recipekeys); until then
+nsresourced offers no user namespace at all.
+
 ## The base laid from the recipes
 
 An image of the line is laid from what its recipes built, as data
@@ -652,21 +708,43 @@ excepted) -- and its runtime part is laid: a file with the mode the recipe
 gives it, whatever the release's install left; a directory installed whole
 with what the build put in it, its directories `0755`, its files `0644` or
 `0755` as installed (any other mode is declared as a file of its own). The
-development part is held and never laid. Recipes are laid in the order of
+development part is held and never laid, and so is what a recipe leaves
+out (`left_out`: a path with its reason, which the build must have
+installed and which is never laid, nor anything below it, below a
+directory installed whole too; a path declared and left out is refused).
+Leaving out is the recipe's own statement, not a mask an image lays over
+it: nothing of the image can copy what was never laid. systemd's recipe
+leaves out its factory `pam.d` -- whose `other` takes a password by
+`pam_unix` for every service without a file of its own -- and its factory
+`nsswitch.conf`, which `tmpfiles.d/etc.conf`'s `C!` lines would copy into
+an empty `/etc` (a copy whose source is absent is skipped,
+`src/tmpfiles/tmpfiles.c:4728-4733@v263`): every image lays its own
+`pam.d`, with an `other` that denies, and its own `nsswitch.conf`. It
+leaves out mountfsd and nsresourced as well, whose actions polkit allows
+every local user where no authority answers them: the lay refuses a base
+that carries either (`UNANSWERED`) until atomos's authority answers their
+actions for the session in front alone and a claim shows the refusal (the
+coordinator's ruling of 2026-12-25). Every base has root 0 and nobody
+65534, which systemd's `basic.conf` declares: a base without either is
+refused. Recipes are laid in the order of
 their names, and a path laid by two of them, or by one and the line, is
 refused naming both: the same inputs lay the same tree, bit for bit. It is
 laid into an empty image alone: never over another base.
 
 **The accounts are sysusers.d(5) declarations.** The line's fixed accounts
-are one table, `crates/atomos-recipe/data/accounts.conf`
-(`atomos_recipe::line::ACCOUNTS`), laid as
-`/usr/lib/sysusers.d/basic.conf`: systemd's own `basic.conf` at v263 with
-every group's id written in (root 0, nobody 65534, the groups base-passwd
-has at the ids it gave them, users 100 among them, and the seven it has
-not -- wheel, empower, clock, input, kvm, render, sgx -- at numbers below
-100 it gives to no group). A recipe whose
-release installs a sysusers.d(5) file declares it among its outputs, and
-its accounts join the table's. From all of them, read in the order of
+are what its recipes' sysusers.d(5) files declare, first systemd's own
+`basic.conf`: root's 0 and nobody's 65534 are systemd's own, and its
+recipe fixes the other 19 groups' ids by systemd's `<group>-gid` switches
+(the groups base-passwd has at the ids it gave them, users 100 among them,
+and the seven it has not -- wheel, empower, clock, input, kvm, render,
+sgx -- at numbers below 100 it gives to no group). The group 65534 is
+`nobody` here and `nogroup` on an image built from Debian's packages
+(base-passwd), so a reader matches it by its id, never by its name. The
+journal's group and the resolver's account take the ids Q-125's digest
+gives their names (`systemd-journal` 921, `systemd-resolve` 127). The line has no table of
+its own beside them: one source, systemd's, whose build the ids are
+switches of. A recipe whose release installs a sysusers.d(5) file declares
+it among its outputs, and its accounts join systemd's. From all of them, read in the order of
 their names, the base's `/etc/passwd`, `/etc/group`, `/etc/shadow` and
 `/etc/gshadow` are written byte for byte as `systemd-sysusers --root`
 writes them into an empty tree, `SOURCE_DATE_EPOCH` the image's date

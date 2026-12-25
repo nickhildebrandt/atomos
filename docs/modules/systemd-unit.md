@@ -334,7 +334,25 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
   The first process of a PID namespace is given no signal it has no handler
   for, which would change how a service that keeps running is stopped: so
   `install` refuses root of a kind that keeps running (`Simple`, `Exec`,
-  `Notify`, `Forking`) -- root runs what runs to its end. The one exception
+  `Notify`, `Forking`) -- root runs what runs to its end. **A stop such a
+  unit holds off is waited for only from systemd 263 on** (the
+  coordinator's ruling of 2026-12-24 on zfsjoincover's held stop). Under
+  Debian's 257, `setup_private_pids()` (`src/core/exec-invoke.c`) forks
+  with `FORK_NEW_PIDNS` alone, so the program is the executor's child;
+  `service_set_main_pidref()` (`src/core/service.c`) marks it
+  `main_pid_alien`; and `unit_kill_context_one()` (`src/core/unit.c`)
+  returns `!is_alien`, so nothing waits for it. `unit_kill_context()`
+  waits only where `cg_kill_recursive()` hit another process, so a program
+  alone in its unit that handles `SIGTERM` -- the pools' creation, the
+  restore checks -- is cut at once: 20 of 20 stops "Supervising process N
+  which is not our child" (257.13, atomos-build20, 2026-12-25). v263 forks
+  `FORK_NEW_PIDNS|FORK_DETACH` (exec-invoke.c:3175-3202@v263), and
+  `pidref_safe_fork_full()` (`src/basic/process-util.c:1545-1625@v263`)
+  waits for the intermediary to exit, so the program is reparented to the
+  manager before it is handed over, and is its child and waited for. The
+  guest test `held_stop::a_stop_held_off_in_a_pid_namespace_of_its_own_is_waited_for_every_time`
+  (zfsjoincover's, red under 257) is the systemd recipe's acceptance test
+  once 263 boots in a guest (roadmap M24.78). The one exception
   is a case that cannot see the machine's processes from a namespace of its
   own because it tells who asks it by the asking process's number
   (`Root::shares_processes`): it runs among the machine's processes, keeps
