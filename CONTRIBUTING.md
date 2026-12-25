@@ -11946,7 +11946,8 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
    table asks of what atomos writes. **Time is held to no other
    implementation** (the owner, D-20261222-1959, restating 2026-12-20: no
    chrony, nor any other NTP program, in any test): NTP and NTS are tested
-   against the specification -- each field's expected value read from the
+   against the specification -- recorded packets of independent servers
+   and clients among the inputs, each field's expected value read from the
    RFCs' layout by hand (`specification`, never atomos's own writer) --
    and against a known true time, the virtual clock (`observation`).
 7. **The oracles**, of which a test names the one that decides it:
