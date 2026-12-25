@@ -193,6 +193,10 @@ fn wpa3_sae_is_joined_by_sae_alone_with_its_frames_protected() {
         .expect("a block added");
     assert_eq!(entry(&block[0], "key_mgmt"), Some("SAE".into()));
     assert_eq!(entry(&block[0], "ieee80211w"), Some(Value::Uint32(2)));
+    // Its operating channel validated and its beacons protected, wherever
+    // the card can (decision 0355).
+    assert_eq!(entry(&block[0], "ocv"), Some(Value::Uint32(1)));
+    assert_eq!(entry(&block[0], "beacon_prot"), Some(Value::Uint32(1)));
     assert_eq!(
         entry(&block[0], "sae_password"),
         Some("tr0ub4dor & 3".into())
@@ -237,6 +241,10 @@ fn wpa2_is_joined_by_its_pre_shared_key() {
     let block = supplicant.asked_of("AddNetwork").pop().unwrap();
     assert_eq!(entry(&block[0], "key_mgmt"), Some("WPA-PSK".into()));
     assert_eq!(entry(&block[0], "ieee80211w"), Some(Value::Uint32(1)));
+    // Where the access point protects its frames, so is its channel and so
+    // are its beacons (decision 0355).
+    assert_eq!(entry(&block[0], "ocv"), Some(Value::Uint32(1)));
+    assert_eq!(entry(&block[0], "beacon_prot"), Some(Value::Uint32(1)));
     assert_eq!(
         entry(&block[0], "pairwise"),
         Some("CCMP GCMP CCMP-256 GCMP-256".into())
