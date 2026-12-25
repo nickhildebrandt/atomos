@@ -19,7 +19,8 @@
 //! test of this module runs `--check` on the repository in stage 2.
 //!
 //! - `requirements`: `docs/requirements.md` from its mark to its end, from
-//!   `atomos_config::requirements::CONTRIBUTORS`;
+//!   `atomos_config::requirements::CONTRIBUTORS` and the rules of
+//!   `atomos_hardware::fitness::RULES`;
 //! - `build-host`: `docs/building.md` from its mark to its end, from
 //!   `atomos_engine::host::REQUIREMENTS`, what a build and a test machine
 //!   need;
