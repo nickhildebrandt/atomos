@@ -616,10 +616,13 @@ version = "0.1.0"
 dependencies = [
  "atomos-cargo",
  "atomos-cargo-workspace",
+ "atomos-ecmascript-pattern",
  "atomos-error",
  "atomos-gettext",
  "atomos-hexadecimal",
  "atomos-lexical-path",
+ "atomos-namespace",
+ "atomos-openapi",
  "atomos-roadmap",
  "atomos-tree-digest",
  "atomos-tsv",
@@ -682,6 +685,7 @@ dependencies = [
 name = "atomos-cyclonedx"
 version = "0.1.0"
 dependencies = [
+ "atomos-ecmascript-pattern",
  "atomos-error",
  "atomos-json",
  "atomos-uri",
@@ -840,6 +844,13 @@ dependencies = [
 [[package]]
 name = "atomos-dyndns-interface"
 version = "0.1.0"
+
+[[package]]
+name = "atomos-ecmascript-pattern"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
 
 [[package]]
 name = "atomos-ecosystem"
@@ -1246,6 +1257,7 @@ dependencies = [
  "atomos-doc-model",
  "atomos-document-scanner-model",
  "atomos-dyndns",
+ "atomos-ecmascript-pattern",
  "atomos-ecosystem",
  "atomos-elf",
  "atomos-encoding",
@@ -1329,6 +1341,7 @@ dependencies = [
  "atomos-notifications",
  "atomos-ntp",
  "atomos-oci",
+ "atomos-openapi",
  "atomos-openraster",
  "atomos-operations",
  "atomos-oscal",
@@ -2312,6 +2325,17 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-uri",
+ "serde",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-openapi"
+version = "0.1.0"
+dependencies = [
+ "atomos-ecmascript-pattern",
+ "atomos-error",
+ "atomos-json",
  "serde",
  "thiserror",
 ]
