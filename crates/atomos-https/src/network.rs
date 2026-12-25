@@ -35,6 +35,10 @@ pub(crate) const OFFERED: &[&[u8]] = &[b"http/1.1"];
 pub(crate) enum Trust {
     /// The machine's store, the client made at its first connection.
     Machine(OnceLock<tls::Client>),
+    /// The machine's store, made for the one outside service a project
+    /// acknowledged as speaking TLS 1.2 alone, and refusing every other
+    /// host before a handshake ([`tls::Client::machine_speaking_tls_1_2_with`]).
+    Speaking(tls::Client),
     /// The roots it was given, and nothing else: atomos's own servers.
     Roots(tls::Client),
     /// One device, by the key confirmed for it ([`tls::Device`]), the
@@ -47,7 +51,7 @@ impl Trust {
     fn servers(&self) -> Servers {
         match self {
             Self::Roots(_) => Servers::Own,
-            Self::Machine(_) | Self::Device(..) => Servers::Others,
+            Self::Machine(_) | Self::Speaking(_) | Self::Device(..) => Servers::Others,
         }
     }
 
@@ -66,7 +70,9 @@ impl Trust {
                 };
                 client.connect(host, stream).map_err(refused)
             }
-            Self::Roots(client) => client.connect(host, stream).map_err(refused),
+            Self::Roots(client) | Self::Speaking(client) => {
+                client.connect(host, stream).map_err(refused)
+            }
             Self::Device(made, confirmed) => {
                 let device = if let Some(device) = made.get() {
                     device

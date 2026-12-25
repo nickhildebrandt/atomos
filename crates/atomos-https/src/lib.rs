@@ -624,6 +624,61 @@ mod tests {
         assert!(why.contains("certificate verify failed"), "{why}");
     }
 
+    // Requirement: D-20261222-2056-2 -- a client speaks TLS 1.2 with the
+    // one outside service a project acknowledged, and with no other host,
+    // while every other client speaks TLS 1.3 alone. Technique: a server
+    // of TLS 1.2 alone, named both as the acknowledged service and as
+    // another, asked by the client made for the service and by one of TLS
+    // 1.3 alone. Oracle: RFC 8446 appendix D -- a client whose oldest
+    // version is newer than the server's ends with `protocol_version`.
+    #[test]
+    fn tls_1_2_is_spoken_with_the_acknowledged_service_and_with_no_other_host() {
+        let temporary = directory("acknowledged");
+        let at = temporary.path();
+        certificates(at, "provider.test");
+        let server = Server::started(at, &["-tls1_2"]);
+        let root = std::fs::read(at.join("root.crt")).expect("the root");
+        let speaking = || {
+            let made = tls::Client::trusting_only_speaking_tls_1_2_with(&root, "provider.test")
+                .and_then(|made| made.offering(OFFERED))
+                .expect("a client");
+            client(Loopback, Trust::Speaking(made), Proxies::default())
+        };
+        let asked = speaking()
+            .get(&format!("https://provider.test:{}/page", server.port))
+            .call(bound())
+            .expect("answered");
+        assert_eq!(asked.status(), 200);
+        // `s_server` serves one connection at a time: this one ended.
+        drop(asked);
+        let why = got(
+            &speaking(),
+            &format!("https://other.test:{}/page", server.port),
+        )
+        .expect_err("refused");
+        assert!(
+            why.contains(
+                "TLS with other.test: this client speaks TLS 1.2 with provider.test alone"
+            ),
+            "{why}"
+        );
+        let why = got(
+            &trusting(&root),
+            &format!("https://provider.test:{}/page", server.port),
+        )
+        .expect_err("refused");
+        assert!(why.contains("protocol version"), "{why}");
+        // The client the program makes, on the machine's store: any other
+        // host -- an address among them -- refused before a handshake.
+        let machine = Client::speaking_tls_1_2_with(policy(), "provider.test").expect("a client");
+        let why = got(&machine, &format!("https://127.0.0.1:{}/page", server.port))
+            .expect_err("another host");
+        assert!(
+            why.contains("TLS with 127.0.0.1: this client speaks TLS 1.2 with provider.test alone"),
+            "{why}"
+        );
+    }
+
     // Requirement: item 3 of the brief httpsclient -- every TLS connection
     // offers HTTP/1.1 by ALPN and speaks it where the server agreed it or
     // agreed nothing; a server that speaks none of what was offered ends
