@@ -52,6 +52,7 @@
 //! [`listen`] adds one, which greeter mode never calls).
 
 mod captures;
+mod first_frames;
 mod greeter;
 mod questions;
 mod screen;
@@ -108,6 +109,7 @@ use crate::shell::greeter::{Ended, Greeter};
 use crate::shell::{self, HandedRole};
 use crate::statistics::{Statistics, is_late};
 use crate::time::callback_time;
+use first_frames::FirstShown;
 use switches::Switched;
 
 pub use captures::watch_read_backs;
@@ -409,6 +411,8 @@ pub struct Session<S> {
     greeter_unwatched: Option<Arc<OwnedFd>>,
     /// How the greeter ended, once it has: the session stops with it.
     greeter_ended: Option<Ended>,
+    /// What waits for every monitor's first frame ([`Session::once_shown`]).
+    first_shown: Option<FirstShown>,
     /// The connection to the login daemon as the session's leader, while
     /// it attends to the session's questions ([`crate::questions`]).
     questions: Option<Questions>,
@@ -464,6 +468,7 @@ impl<S: Screen> Session<S> {
             greeter: None,
             greeter_unwatched: None,
             greeter_ended: None,
+            first_shown: None,
             questions: None,
         };
         session.take_seat(session.now_us()?)?;
@@ -1249,6 +1254,8 @@ impl<S: Screen> Session<S> {
         self.desktop.set_in_front(false, milliseconds(now_us));
         self.input.lose_keys(&mut self.desktop);
         self.screen.set_active(false);
+        // Away, no monitor shows the session's frames.
+        self.wait_for_first_frames(|_| false);
         self.flush();
         Ok(())
     }
@@ -1941,6 +1948,8 @@ impl<S: Screen> Session<S> {
         }
         self.desktop
             .set_outputs(&self.display.handle(), outputs, now_us);
+        let kept: Vec<u64> = self.heads.iter().map(|head| head.serial).collect();
+        self.wait_for_first_frames(|serial| kept.contains(&serial));
         // The pointer is placed on the heads as they are now.
         self.desktop.mark_cursor_changed();
         self.place_cursor(None);
@@ -2337,6 +2346,8 @@ impl<S: Screen> Session<S> {
         );
         if waiting.drew != Drew::Nothing {
             self.heads[index].shown_alone = matches!(waiting.drew, Drew::HandoverAlone(_));
+            let shown = self.heads[index].serial;
+            self.wait_for_first_frames(|serial| serial != shown);
         }
         let head = &mut self.heads[index];
         if let Some(predicted_us) = waiting.predicted_us
