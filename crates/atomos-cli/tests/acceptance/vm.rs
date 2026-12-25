@@ -13,15 +13,16 @@
 use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine::{self, Disk};
-use atomos_testkit::qemu::{Machine, booted_from, described, failing, plain};
+use atomos_testkit::qemu::{Machine, asked, booted_from, described, failing, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::atomos_test::broke_as_it_should_on;
-use super::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};
+use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported_at, tail};
 use super::building::{
     Starting, around, built, created_on_its_member, enrolled_firmware, installer_written,
     listed_on, output, shipped, signed_as_built, signing_keys,
 };
+use super::kept::{SSHD_STARTED, said_on_the_console};
 
 /// The virtual machine example.
 pub(crate) const VM_CONFIGURATION: &str = "../../examples/ci/runner.atomos.yaml";
@@ -33,7 +34,8 @@ pub(crate) fn in_its_project(at: &Path, example: &str) {
     let project = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join(example)
         .with_file_name(atomos_config::project::FILE);
-    std::fs::copy(&project, at.join(atomos_config::project::FILE)).expect("the project");
+    atomos_testkit::mode::copied(&project, at.join(atomos_config::project::FILE))
+        .expect("the project");
 }
 
 /// The project in `at` given its choice of whom a desktop asks where it is
@@ -83,7 +85,7 @@ pub(crate) fn alone_in_a_project(at: &Path, machine: &str) -> PathBuf {
         .expect("a machine's file, named `<name>.atomos.yaml`");
     std::fs::create_dir_all(at).expect("a directory for the project");
     let file = at.join(named);
-    std::fs::copy(&fixture, &file).expect("the machine");
+    atomos_testkit::mode::copied(&fixture, &file).expect("the machine");
     std::fs::write(
         at.join(atomos_config::project::FILE),
         atomos_config::project::alone_s(name),
@@ -134,9 +136,11 @@ pub(crate) fn filesystem(at: &Path, name: &str, command: &[&str]) -> PathBuf {
     std::fs::File::create(&file)
         .and_then(|made| made.set_len(128 << 20))
         .expect("a file for the filesystem");
+    // A filesystem made on a file of 128 MiB: longer than an answer.
     let made = atomos_testkit::run::command(command[0])
         .args(&command[1..])
         .arg(&file)
+        .timeout(Timeout::Start)
         .output()
         .expect("the filesystem's tool runs");
     assert!(
@@ -267,7 +271,7 @@ pub(crate) fn broken_again(
         &listed_on(file),
         Starting::Disk(file),
     );
-    let machine = Machine::start(
+    let mut machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), at),
         at,
         &machine::Machine {
@@ -280,33 +284,33 @@ pub(crate) fn broken_again(
                     &untrue.iter().map(|(claim, _)| *claim).collect::<Vec<_>>(),
                 ))
                 .collect(),
+            // Its daemon's line: what it answers comes back on it, and it
+            // breaks what it claims once told to there.
+            ports: vec![asked(at)],
             ..like
         },
     );
-    // As its holding boot is held: every claim, every unit.
-    broke_as_it_should_on(
-        &plain(&machine.until(&["TESTD broken summary"], Timeout::Scenario.duration())),
-        untrue,
-        unbreakable,
-    );
+    // As its holding boot is held: every claim, every unit -- what the
+    // console said until its daemon's first summary, before anything was
+    // broken.
+    reported_at(&machine, 0, Timeout::Boot);
+    let said = plain(&machine.said());
+    let _ = machine.broken(Timeout::Scenario);
+    broke_as_it_should_on(&said, &machine.answered(), untrue, unbreakable);
 }
 
-/// Wait until root logs in to `machine` at `port` by `key`: once sshd
-/// answers, within a boot's patience.
+/// Root logs in to `machine` at `port` by `key`, asked once the machine
+/// said sshd is ready ([`SSHD_STARTED`]), which is waited for within a
+/// boot's patience; root, whom `/run/nologin` never keeps out, waits for
+/// nothing else.
 pub(crate) fn root_logs_in(machine: &Machine, port: u16, key: &Path) {
-    let until = std::time::Instant::now() + Timeout::Boot.duration();
-    while !super::login::logged_in_as("root", port, key, "true").0 {
-        assert!(
-            std::time::Instant::now() < until,
-            "root could not log in:\n{}",
-            tail(&plain(&machine.said()))
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): root's login over ssh, asked again every three seconds; the event it should wait on instead: sshd's readiness as the guest says it -- `Started ssh.service`, its unit's READY=1, on the serial console (the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once) -- after which the login is asked once"
-        )]
-        std::thread::sleep(std::time::Duration::from_secs(3));
-    }
+    said_on_the_console(machine, &[SSHD_STARTED], Timeout::Boot);
+    let (root, said) = super::login::logged_in_as("root", port, key, "true");
+    assert!(
+        root,
+        "root could not log in: {said}\n{}",
+        tail(&plain(&machine.said()))
+    );
 }
 
 /// The common name of the certificate at `path`, as `openssl` reads it.
@@ -334,7 +338,7 @@ pub(crate) fn common_name(path: &str) -> String {
 /// Every claim about the pool `data` with its dataset at `/srv`, the journal
 /// on it, the machine's own and `zed`'s: each answered `ok` in `round`, and
 /// none failed.
-pub(crate) fn every_pool_claim_holds(round: &str) {
+pub(crate) fn every_pool_claim_holds(round: &atomos_testkit::qemu::Answered) {
     let answers = super::booted::reported(round);
     for claim in [
         "storage:imported/data",
@@ -392,7 +396,7 @@ pub(crate) fn every_pool_claim_holds(round: &str) {
 pub(crate) fn written_raw_and_booted(at: &Path, sector: atomos_image::sector::Size) {
     let configuration = at.join("runner.atomos.yaml");
     in_its_project(at, VM_CONFIGURATION);
-    std::fs::copy(
+    atomos_testkit::mode::copied(
         Path::new(env!("CARGO_MANIFEST_DIR")).join(VM_CONFIGURATION),
         &configuration,
     )
@@ -425,7 +429,7 @@ pub(crate) fn written_raw_and_booted(at: &Path, sector: atomos_image::sector::Si
     println!("{said}");
     println!(
         "{} written by the command in {took:?}, a disk of {} bytes that takes {stored} bytes \
-         of the host's disk",
+       of the host's disk",
         disk.display(),
         metadata.len()
     );
@@ -454,7 +458,7 @@ pub(crate) fn written_raw_and_booted(at: &Path, sector: atomos_image::sector::Si
     assert!(
         stored <= held + (16 << 20),
         "{}: {stored} bytes stored of a disk of {}, of which the build's files hold {held}: \
-         more than they and the tables take",
+       more than they and the tables take",
         disk.display(),
         metadata.len()
     );
@@ -485,18 +489,19 @@ pub(crate) fn written_raw_and_booted(at: &Path, sector: atomos_image::sector::Si
                 block: sector.block(),
                 ..booted_from(&started_from)
             }],
+            ports: vec![asked(&place)],
             ..described(&place)
         },
     );
-    let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    // Its one start's, every answer its summary counts read; systemd reached
+    // its target before the daemon, which starts after it, answered.
+    let answered = reported_at(&machine, 0, Timeout::Boot);
+    let said = plain(&machine.until(&["Reached target multi-user.target"], Timeout::Boot));
     it_handed_over(&said);
     created_on_its_member(&said, "data", &disk, "/dev/vda");
-    every_claim_it_makes_about_itself(&said, &[], 30);
+    every_claim_it_makes_about_itself(&answered, &[], 30);
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{}: {why}", disk.display()));
 }
 
@@ -510,8 +515,10 @@ pub(crate) fn written_raw_and_booted(at: &Path, sector: atomos_image::sector::Si
 /// the sectors its table is laid out in.
 fn read_through_its_descriptor(disk: &Path, descriptor: &Path, length: u64) {
     let qemu_img = |arguments: &[&std::ffi::OsStr]| {
+        // A whole disk read, compared and converted: as long as a build.
         let out = atomos_testkit::run::command("qemu-img")
             .args(arguments)
+            .timeout(Timeout::Build)
             .output()
             .expect("qemu-img runs");
         (
