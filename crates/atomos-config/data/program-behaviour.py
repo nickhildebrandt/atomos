@@ -329,18 +329,20 @@ def read_table(text, where):
 # (`atomos_engine::upstream::state_of`): the framed digest of the domain
 # "atomos archive state" and each release file's lines -- an index by its
 # path, SHA-256 and size, and the own suite's date -- each field hashed
-# with its length (`atomos_cryptography::digest::Framed`).
+# with its length (`atomos_cryptography::digest::Framed`). A release file
+# is named by its path below the root of Debian's archives, which is the
+# same whichever mirror served it (roadmap M15.58).
 
 # The domain of the archive's state, the first field of its framed digest.
 STATE_DOMAIN = b"atomos archive state"
 
 
 def state_lines(releases):
-    """The lock list's own lines for `releases`: (url, date, [(path, sha,
-    size)]) in order."""
+    """The lock list's own lines for `releases`: (path below the archives'
+    root, date, [(index path, sha, size)]) in order."""
     lines = []
-    for url, date, indexes in releases:
-        lines.append(f"release {url} {date}")
+    for release, date, indexes in releases:
+        lines.append(f"release {release} {date}")
         for path, digest, size in indexes:
             lines.append(f"index {path} {digest} {size}" if digest else f"index {path} absent")
     return lines
@@ -352,18 +354,18 @@ def state_of(lines):
     hasher = hashlib.sha256()
     hasher.update(struct.pack("<Q", len(STATE_DOMAIN)))
     hasher.update(STATE_DOMAIN)
-    url = None
+    release = None
     pending = []
 
     def flush():
-        if url is None:
+        if release is None:
             return
         for said in pending:
             hasher.update(struct.pack("<Q", len(said.encode())))
             hasher.update(said.encode())
-        suite = url.rsplit("/dists/", 1)[-1].removesuffix("/InRelease")
+        suite = release.rsplit("/dists/", 1)[-1].removesuffix("/InRelease")
         if suite == OWN_SUITE:
-            said = f"{url} Date {date}"
+            said = f"{release} Date {date}"
             hasher.update(struct.pack("<Q", len(said.encode())))
             hasher.update(said.encode())
 
@@ -371,10 +373,10 @@ def state_of(lines):
         words = line.split(" ")
         if words[0] == "release":
             flush()
-            url, date, pending = words[1], words[2], []
+            release, date, pending = words[1], words[2], []
         elif words[0] == "index":
-            pending.append(f"{url} {words[1]} absent" if words[2] == "absent"
-                           else f"{url} {words[1]} {words[2]} {words[3]}")
+            pending.append(f"{release} {words[1]} absent" if words[2] == "absent"
+                           else f"{release} {words[1]} {words[2]} {words[3]}")
     flush()
     return hasher.hexdigest()
 
@@ -463,7 +465,7 @@ def archive_now(scratch):
             path = f"{component}/binary-amd64/Packages"
             digest, size = table.get(path, (None, None))
             indexes.append((path, digest, size))
-        releases.append((url, date, indexes))
+        releases.append((f"{archive}/dists/{suite}/InRelease", date, indexes))
     lines = state_lines(releases)
     return [f"archive {state_of(lines)}"] + lines, signed
 

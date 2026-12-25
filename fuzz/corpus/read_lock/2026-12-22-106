@@ -26,70 +26,70 @@ release http://deb.debianaaaaaaa 56620099
 index main/binary-hurd-amd64/Packages absent
 release http://deb.danaaaaaaa 56620099
 index main/binary-hurd-amd64/Packages absent
-release http://deb.debian.org/debian-securityaaaaaaaaan-securityaaaaaaaa 56620099
+release debian-securityaaaaaaaaan-securityaaaaaaaa 56620099
 index main/binary-hurd-amd64/Packages absent
 release htists/trixie/InRelease 1789199741
 index main/binary-amd64/Packages aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 56620099
 index main/binary-hurd-amd64/Packages absent
 release http://deb.debianaaaaaaa 56620099
 index main/binary-hurd-amd64/Packages absent
-release http://deb.debian.org/debian-securityaaaaaaaaan-securityaaaaaaaa 56620099
+release debian-securityaaaaaaaaan-securityaaaaaaaa 56620099
 index main/binary-hurd-amd64/Packages absent
-release http://deb.debian.org/debian-secuOity/eists/t 56620099
+release debian-secuOity/eists/t 56620099
 index main/binary-hurd-amd64/Packages absent
-release http://deb.debian.org/debian-sectp://deb.debian.org/debian-secuOity/eists/t 56620099
+release debian-sectp://deb.debian.org/debian-secuOity/eists/t 56620099
 index main/binary-hurd-amd64/Packages absent
 release htaaa 56620099
 index main/binary-hurd-amd64/Packages absent
 release http:/n.org/debian-security/eists/trixie-/eists/trixien.org/debianOdists/trixie/InReleasebian.org/debianOdistp://deb.debian.org/debian-securityaaaaaaaaan-securityaaaaahttp://deb.debianaaaaaaa 56620099
 index main/binary-hurd-amd64/Packages absent
-release http://deb.debian.org/debian-securityaaaaaaaaan-securityaaaaaaaa 56620099
+release debian-securityaaaaaaaaan-securityaaaaaaaa 56620099
 index main/binary-hurd-amd64/Packages absent
 release htists/trixie/InRelease 1789199741
 index main/binary-amd64/Packages aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 56620099
 index main/binary-hurd-amd64/Packages absent
 release http://deb.debianaaaaaaa 56620099
 index main/binary-hurd-amd64/Packages absent
-release http://deb.debian.org/debian-securityaaaaaaaaan-securityaaaaaaaa 56620099
+release debian-securityaaaaaaaaan-securityaaaaaaaa 56620099
 index main/binary-hurd-amd64/Packages absent
-release http://deb.debian.org/debian-secuOity/eists/t 56620099
+release debian-secuOity/eists/t 56620099
 index main/binary-hurd-amd64/Packagey-hurd-amd64/Packages absent
 release http://deb.debianaaaaaaa 56620099
 index main/binary-hurd-amd64/Packages absent
 release httnaaaaaaa 56620099
 index main/binary-hurd-amd64/Packages absent
-release http://deb.debian.org/debian-securityaaaaaaaaan-securityaaaaaaaa 56620099
+release debian-securityaaaaaaaaan-securityaaaaaaaa 56620099
 index main/binary-hurd-amd64/Packages absent
 release htists/trixie/InRelease 1789199741
 index main/binary-amd64/Packages aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 56620099
 index main/binary-hurd-amd64/Packages absent
 release http://deb.debianaaaaaaa 56620099
 index main/binary-hurd-amd64/Packages absent
-release http://deb.debian.org/debian-securityaaaaaaaaan-securityaaaaahttp://deb.debianaaaaaaa 56620099
+release debian-securityaaaaaaaaan-securityaaaaahttp://deb.debianaaaaaaa 56620099
 index main/binary-hurd-amd64/Packages absent
-release http://deb.debian.org/debian-securityaaaaaaaaan-securityaaaaaaaa 56620099
+release debian-securityaaaaaaaaan-securityaaaaaaaa 56620099
 index main/binary-hurd-amd64/Packages absent
 release htists/trixie/InRelease 1789199741
 index main/binary-amd64/Packages aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 56620099
 index main/binary-hurd-amd64/Packages absent
 release http://deb.debianaaaaaaa 56620099
 index main/binary-hurd-amd64/Packages absent
-release http://deb.debian.org/debian-securityaaaaaaaaan-securityaaaaaaaa 56620099
+release debian-securityaaaaaaaaan-securityaaaaaaaa 56620099
 index main/binary-hurd-amd64/Packages absent
-release http://deb.debian.org/debian-secuOity/eists/t 56620099
+release debian-secuOity/eists/t 56620099
 index main/binary-hurd-amd64/Packages absent
-release http://deb.debian.org/debian-sectp://deb.debian.org/debian-secuOity/eists/t 56620099
+release debian-sectp://deb.debian.org/debian-secuOity/eists/t 56620099
 index main/binary-hurd-amd64/Packages absent
 release htaaa 56620099
 index main/binary-hurd-amd64/Packages absent
 release http://deb.debian.d/dists/trixie/InRelease 1789199741
 index main/binary-amd64/Packages aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 56620099
 index main/binary-hurd-amd64/Packages absent
-release http://deb.debian.org/debian-nRelease 1791300000
+release debian-nRelease 1791300000
 index main/binary-amd64/Packages bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb 56620099
 index main/binary-hurd-amd64/Packages absent
 download dbip-asn-lite https://download.db-ip.com/free/dbip-asn-lite-2026-12.csv.gz 103a0c3e86e358b8fba38e65a3b012e8ba71cc06b70a50522845d39b6a2eb426 4136212 gw
 download dbip-country-lite https://download.db-ip.com/free/dbip-country-lite-2026-12.csv.gz aff64e4fd520bd185cb01adab98d2d20060f621c62d5cad5204712cfa2294ef7 5021874 gw nas
-package libssl3t64 3.5.1-1 amd64 e6689aab28298ea5cc8f57044f2e1f330f92bd4600c255fdd60022013cd99bda 1010 http://deb.debian.org/debian/pool/main/libssl3t64eb gw nas
+package libssl3t64 3.5.1-1 amd64 e6689aab28298ea5cc8f57044f2e1f330f92bd4600c255fdd60022013cd99bda 1010 debian/pool/main/libssl3t64eb gw nas
 1ackage vim 2:9.1.1230-2 amd64 5a927d87afcb4aa5a0779ee65683d44027.org/debian-secuOity/eists/t 56620099
 inde

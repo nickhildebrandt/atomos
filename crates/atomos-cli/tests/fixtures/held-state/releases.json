@@ -1,6 +1,6 @@
 [
   {
-    "url": "http://deb.debian.org/debian/dists/trixie/InRelease",
+    "path": "debian/dists/trixie/InRelease",
     "date": 1795252544,
     "indexes": [
       {
@@ -26,7 +26,7 @@
     ]
   },
   {
-    "url": "http://deb.debian.org/debian/dists/trixie-updates/InRelease",
+    "path": "debian/dists/trixie-updates/InRelease",
     "date": 1797905620,
     "indexes": [
       {
@@ -52,7 +52,7 @@
     ]
   },
   {
-    "url": "http://deb.debian.org/debian-security/dists/trixie-security/InRelease",
+    "path": "debian-security/dists/trixie-security/InRelease",
     "date": 1797900760,
     "indexes": [
       {
