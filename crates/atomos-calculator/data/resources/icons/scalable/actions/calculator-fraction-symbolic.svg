@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- A mixed number, a whole and a stacked fraction: the switch of a result
+     between its decimal and its fractions (Q-601). -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <g fill="#2e3436"><rect x="1" y="4" width="2" height="8" rx="1"/><rect x="8" y="1" width="4" height="5" rx="1"/><rect x="6" y="7" width="8" height="2" rx="1"/><rect x="8" y="10" width="4" height="5" rx="1"/></g>
+</svg>
