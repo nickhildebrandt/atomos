@@ -184,9 +184,9 @@ atomos-scand = { workspace = true }
 atomos-signer = { workspace = true }
 atomos-template = { workspace = true }
 # The time service's file, written by the writer its program reads it with,
-# and the places its units name -- its socket, its status, the lists it
-# reads: one format and one set of places between the module and the
-# program (decision 0207), as the telemetry module's are with its shipper.
+# and the places its units name -- its socket, the lists it reads: one
+# format and one set of places between the module and the program
+# (decision 0207), as the telemetry module's are with its shipper.
 atomos-time = { workspace = true }
 # The marker the time service keeps beside its status record while it holds
 # the clock synchronised, which the time module's path unit waits for: its

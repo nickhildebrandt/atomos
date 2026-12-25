@@ -18,8 +18,9 @@ use atomos_time::program::{self, Context, Directory, Keeper, Retained};
 use atomos_time::serve::Journal;
 
 /// How it is called.
-const USAGE: &str = "usage: atomos-time synchronise | steer | wait SECONDS | status | check [FILE] \
-                     | serve [RECORD] | retain-journal DAYS steered|unsettable [-]DIRECTORY...";
+const USAGE: &str = "usage: atomos-time synchronise | steer | wait [SECONDS] | status \
+                     | check [FILE] | serve [INTERFACE] \
+                     | retain-journal DAYS steered|unsettable [-]DIRECTORY...";
 
 /// Where the machine's ID is, which journald names the directory of this
 /// machine's journal by, in each of its directories.
@@ -44,9 +45,15 @@ fn main() -> ExitCode {
     {
         ["check"] => program::check(&context.configuration, &context.suffixes, journal),
         ["check", file] => program::check(Path::new(file), &context.suffixes, journal),
-        ["status"] => program::status(&context, &mut std::io::stdout(), journal),
+        ["status"] => program::status(&context.interface, &mut std::io::stdout(), journal),
+        // With no bound: what `atomos-time-synchronised.target` is reached by.
+        ["wait"] => atomos_time::waiting::until_synchronised(&context.interface, journal),
         ["wait", seconds] => match seconds.parse() {
-            Ok(seconds) => program::wait_on_the_machine(Duration::from_secs(seconds), journal),
+            Ok(seconds) => atomos_time::waiting::wait(
+                &context.interface,
+                Duration::from_secs(seconds),
+                journal,
+            ),
             Err(_) => usage(),
         },
         // systemd's socket, handed as the standard input.
@@ -78,30 +85,35 @@ fn main() -> ExitCode {
         }
         // Until systemd's word to stop, SIGTERM, read from a signalfd -- its
         // mask set first, before any thread is started -- so that the clock's
-        // time is saved as it stops.
+        // time is saved as it stops; its interface served on the socket
+        // systemd hands it as its standard input (`StandardInput=socket`).
         ["synchronise"] => {
             let stop = atomos_time::synchronise::stop_signal();
             atomos_time::synchronise::synchronise(
                 &context,
-                (atomos_cryptography::tls::NtsClient::machine(), stop),
+                (
+                    atomos_cryptography::tls::NtsClient::machine(),
+                    stop,
+                    std::io::stdin().as_fd().try_clone_to_owned(),
+                ),
                 &mut Device::at(Path::new(hypervisor::DEVICE)),
                 journal,
             )
         }
-        ["serve"] => serve(Path::new(atomos_time_record::FILE)),
-        ["serve", record] => serve(Path::new(record)),
+        ["serve"] => serve(&context.interface),
+        ["serve", interface] => serve(Path::new(interface)),
         _ => usage(),
     }
 }
 
-/// `atomos-time serve`, answering with the time the record at `record`
-/// says: systemd's sockets taken first, before the program opens any
-/// descriptor of its own, and its credentials' directory read.
+/// `atomos-time serve`, answering with the time the time service at
+/// `interface` says: systemd's sockets taken first, before the program
+/// opens any descriptor of its own, and its credentials' directory read.
 #[expect(
     clippy::disallowed_methods,
     reason = "the server's journal lines go to standard error, which its unit reads: the one place it speaks (CONTRIBUTING.md §6b, §5d rule 27)"
 )]
-fn serve(record: &Path) -> ExitCode {
+fn serve(interface: &Path) -> ExitCode {
     let handed = atomos_time::serve::handed(
         std::env::var("LISTEN_PID").ok().as_deref(),
         std::env::var("LISTEN_FDS").ok().as_deref(),
@@ -109,7 +121,7 @@ fn serve(record: &Path) -> ExitCode {
     );
     let credentials = atomos_secret::credential::directory();
     let journal = Arc::new(Journal::new(Box::new(std::io::stderr())));
-    atomos_time::serve::run(handed, credentials.as_deref(), record, &journal)
+    atomos_time::serve::run(handed, credentials.as_deref(), interface, &journal)
 }
 
 /// The usage, said, and the exit code of a call that is not one.

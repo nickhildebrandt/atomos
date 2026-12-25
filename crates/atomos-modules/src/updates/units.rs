@@ -109,7 +109,7 @@ fn deciding_a_restart(mut program: ProgramManifest) -> Service {
     program.directories.runtime = vec![RESTART.trim_start_matches("/run/").to_owned()];
     program.directories.runtime_preserved = true;
     let mut service = Service::declared(program).in_layer(Layer::Agent);
-    service.then_starts = Some(name_of(REBOOT, ".service").to_owned());
+    service.then_starts = Some(REBOOT.to_owned());
     service
 }
 
@@ -397,9 +397,31 @@ fn fallback() -> Service {
 }
 
 /// What the minimum's units share (decision 0078): the TPM's, their
-/// directory [`atomos_image::floor::DIRECTORY`].
+/// directory [`atomos_image::floor::DIRECTORY`], and the wait for the clock
+/// ([`asking_the_time_service`]).
 fn of_the_minimum(name: &str, description: &str) -> ProgramManifest {
-    reaching_the_tpm(of_root(name, description), atomos_image::floor::DIRECTORY)
+    asking_the_time_service(reaching_the_tpm(
+        of_root(name, description),
+        atomos_image::floor::DIRECTORY,
+    ))
+}
+
+/// `program`, of root's, whose wait for the clock asks the time service's
+/// interface over its socket (D-20261224-1329-4): local sockets alone, and
+/// of `/run` one of its own, shown the interface's socket and nothing else
+/// of the machine's -- its own directories systemd mounts in it -- so that
+/// no socket of systemd's or D-Bus's is there for root to reach (§12b). The
+/// socket shown where it is: a machine without it is told so by the wait.
+fn asking_the_time_service(mut program: ProgramManifest) -> ProgramManifest {
+    program.network = Network::Unix;
+    program.own_run = Some(vec![Shown {
+        path: atomos_time::program::Context::of_the_machine()
+            .interface
+            .display()
+            .to_string(),
+        needed: false,
+    }]);
+    program
 }
 
 /// The unit that reads the minimum version from the TPM (decision 0078):
@@ -419,7 +441,8 @@ fn of_the_minimum(name: &str, description: &str) -> ProgramManifest {
 /// TPM's device, a minute of tries ([`atomos_image::floor::READ_PATIENCE`]),
 /// staying active once it ran. The program reads the kernel's discipline of
 /// the clock inside the sandbox ([`ClockAccess::Read`]), with no
-/// capability.
+/// capability; its wait asks the time service's interface
+/// ([`asking_the_time_service`]).
 fn floor(settable: bool) -> Service {
     use atomos_image::floor::{DIRECTORY, READ_PATIENCE};
     let mut program = of_the_minimum(FLOOR, "Read this machine's minimum version from its TPM");
@@ -469,9 +492,9 @@ fn floor(settable: bool) -> Service {
 /// later day than the minimum, with what makes it happen as the
 /// configuration says it: the clock as it comes (`settable`), or a time
 /// source the configuration does not give it (`unsettable`). And the clock that comes later starts it again in the same
-/// start: wanted by the target the time service's mark of the clock
+/// start: wanted by the target the time service's word that the clock is
 /// synchronised reaches (`atomos_config::schema::time::SYNCHRONISED_TARGET`),
-/// once -- with no new privilege, as PID 1 watches the mark. The minimum's
+/// once -- with no new privilege, as its waiter's success starts it. The minimum's
 /// read it needs, never starts: `Requisite=`, so that a read that failed at
 /// boot -- its verdict final, its fallback started -- is not run again by
 /// the clock's later start, which fails at once instead; at boot, in the
@@ -501,12 +524,12 @@ fn raise(settable: bool) -> Service {
         )),
         Command::of(&[PROGRAM, "floor", "held", clock_said(settable)]),
     ];
-    // Active once it ran (`RemainAfterExit=yes`): the clock's target is
-    // started again by its path unit as a reload re-reads it, which starts
-    // what it wants anew where that is inactive -- seven of ten reloads in
-    // measurement 0415 -- and a raise that ran would run again at each one,
-    // to its start limit. A pass its condition skipped stays inactive, for
-    // the clock to start.
+    // Active once it ran (`RemainAfterExit=yes`): the clock's target,
+    // started again -- as a path unit's reload started it, seven of ten
+    // reloads in measurement 0415, or as its waiter is started again by
+    // hand -- starts what it wants anew where that is inactive, and a raise
+    // that ran would run again at each one, to its start limit. A pass its
+    // condition skipped stays inactive, for the clock to start.
     program.kind = Kind::Standing;
     program.stop_after = vec![vec![
         PROGRAM.to_owned(),
@@ -579,9 +602,10 @@ fn clock_said(settable: bool) -> &'static str {
 }
 
 /// The wait for the clock to be set that the minimum's raise runs, inside
-/// its sandbox: `atomos-time wait` -- the kernel asked whether the
-/// clock is set, a second of error at most, which its keeper marks only
-/// from a source that proved who it is -- for `patience` seconds where
+/// its sandbox: `atomos-time wait` -- the time service asked over its
+/// interface whether the clock is set (decision 0207, D-20261224-1329-4):
+/// from sources that proved who they are and met the quorum, the kernel
+/// saying so too, a second of error at most -- for `patience` seconds where
 /// something can set the clock (`settable`), once where nothing the machine
 /// reaches can: a wait would delay that verdict and never change it. It
 /// ends well once the clock is set, with status 3 once the time is up, and
@@ -888,20 +912,25 @@ mod tests {
         assert!(!text.contains("AmbientCapabilities"), "{name}:\n{text}");
     }
 
-    /// Requirement: §12b -- a process of root's that reaches systemd's
+    /// Verifies: REQ-UPDATE-7. Technique: exhaustive. Oracle: specification (CONTRIBUTING
+    /// section 12b: every unit of root's opens no socket of any family,
+    /// `RestrictAddressFamilies=none`, or local ones alone with a `/run` of its own,
+    /// `TemporaryFileSystem=/run`, and every one but the hardware's runs in a network
+    /// namespace of its own).
+    ///
+    /// CONTRIBUTING section 12b -- a process of root's that reaches systemd's
     /// private socket or D-Bus is taken for an administrator, so a unit of
-    /// root's may open a socket only where it answers or asks over one; none
-    /// of the updater's does inside its sandbox (systemd starts the machine
-    /// again as one succeeds, the boot loader's variables are read inside,
-    /// and the connections are handed in). Technique: exhaustive over every
-    /// service the updates module writes, on each kind of machine (the clock
-    /// settable or not,
-    /// pushed to or not). Oracle: §12b's rule -- every unit of root's opens
-    /// no socket of any family (`RestrictAddressFamilies=none`), and every
-    /// one but the hardware's, which lists the machine's interfaces, runs in
-    /// a network namespace of its own.
+    /// root's may open a socket only where it answers or asks over one, or
+    /// where its `/run` is its own: none of the updater's does but the
+    /// minimum's two, whose wait asks the time service's interface
+    /// (D-20261224-1329-4) -- local sockets alone, and of `/run` one of
+    /// their own -- (systemd starts the machine again as one succeeds, the
+    /// boot loader's variables are read inside, and the connections are
+    /// handed in). Over every service the updates module writes, on each
+    /// kind of machine (the clock settable or not, pushed to or not); the
+    /// hardware's unit lists the machine's interfaces.
     #[test]
-    fn no_unit_of_root_s_the_updater_writes_may_open_a_socket() {
+    fn no_unit_of_root_s_the_updater_writes_may_open_a_socket_but_with_a_run_of_its_own() {
         for (settable, pushed) in [(true, true), (true, false), (false, true), (false, false)] {
             let rootfs = written(settable, pushed);
             let mut of_root = 0;
@@ -914,8 +943,14 @@ mod tests {
                     continue;
                 }
                 of_root += 1;
+                let asks = path.ends_with(FLOOR) || path.ends_with(RAISE);
                 assert!(
-                    has(&text, "RestrictAddressFamilies=none"),
+                    if asks {
+                        has(&text, "RestrictAddressFamilies=AF_UNIX")
+                            && has(&text, "TemporaryFileSystem=/run")
+                    } else {
+                        has(&text, "RestrictAddressFamilies=none")
+                    },
                     "/{path}:\n{text}"
                 );
                 assert_eq!(
@@ -934,19 +969,20 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-UPDATE-10, REQ-UPDATE-138, REQ-UPDATE-6. Technique: partition.
+    /// Oracle: specification (decision 0098, systemd.socket(5) `Accept=yes` and the socket's
+    /// owner and mode, systemd.exec(5) the streams of a socket's instance and
+    /// `RuntimeDirectory=`, systemd.unit(5) `OnSuccess=`).
+    ///
     /// Each slot's writer of a push, against the other's.
     ///
-    /// Requirement: decision 0098 -- a push into a slot is written by a writer
+    /// Decision 0098 -- a push into a slot is written by a writer
     /// of that slot's own, started for a connection its socket accepts, the
     /// receiver's account's alone and one at a time; it reads the push and
     /// answers over it, reaches its own slot's two partitions and nothing else,
     /// runs nothing outside its sandbox, leaves its reason to start the
     /// machine again in a directory of its own, and starts the reboot as it
-    /// succeeds. Technique: equivalence partitioning over the two slots, each
-    /// held to the other's absence. Oracle: decision 0098, systemd.socket(5)
-    /// (`Accept=yes`, the socket's owner and mode), systemd.exec(5) (the
-    /// streams of a socket's instance, `RuntimeDirectory=`) and
-    /// systemd.unit(5) (`OnSuccess=`).
+    /// succeeds. The two slots, each held to the other's absence.
     #[test]
     fn each_slot_s_writer_is_started_for_a_connection_on_a_socket_of_its_own() {
         let rootfs = written(true, true);
@@ -1029,18 +1065,19 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-UPDATE-135, REQ-PERM-60, REQ-UPDATE-141. Technique: partition.
+    /// Oracle: specification (decision 0098, with systemd.socket(5) `MaxConnectionsPerSource=`
+    /// and systemd.exec(5) `LoadCredential=`, `PrivatePIDs=`, `TemporaryFileSystem=`).
+    ///
     /// The receiver.
     ///
-    /// Requirement: decision 0098 and the review of 2026-12-16, L4 -- a
+    /// Decision 0098 and the review of 2026-12-16, L4 -- a
     /// connection on the receiver's port starts an instance of its own, as an
     /// account with no capability, in a network namespace with no interface but
     /// the loopback, a PID namespace of its own, of /run its sockets alone,
     /// bounded in what it takes, given the key the project made for the machine
     /// by the keyring; and a machine updated by stick alone listens for none.
-    /// Technique: specification-based checks of each directive, and the
-    /// boundary of `reachable_from: []`. Oracle: decision 0098, with
-    /// systemd.socket(5) (`MaxConnectionsPerSource=`) and systemd.exec(5)
-    /// (`LoadCredential=`, `PrivatePIDs=`, `TemporaryFileSystem=`).
+    /// Each directive, and the class of `reachable_from: []`.
     #[test]
     fn the_receiver_runs_as_its_own_account_with_no_capability_on_the_connection_alone() {
         let rootfs = written(true, true);
@@ -1098,19 +1135,19 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-UPDATE-45. Technique: partition. Oracle: specification
+    /// (systemd.unit(5) `SuccessAction=`, `ConditionDirectoryNotEmpty=`; measurement 0234: a
+    /// unit skipped by its `ExecCondition=` triggers its `OnSuccess=`, one skipped by a
+    /// condition of systemd's does not; decision 0098).
+    ///
     /// The reboot and the reporter.
     ///
-    /// Requirement: decisions 0067 and 0098 -- the machine is started again
+    /// Decisions 0067 and 0098 -- the machine is started again
     /// after a write, or a fallback, alone: by a unit that runs nothing and
     /// is started on the reason the unit that decided left, which a writer
     /// that refused and a version not on trial leave none of; the reporter
     /// reads, as root, writes nothing and reaches no device, on a socket of
-    /// the receiving account's, a few connections at a time. Technique:
-    /// specification-based checks. Oracle:
-    /// systemd.unit(5) (`SuccessAction=`, `ConditionDirectoryNotEmpty=`), the
-    /// measurement of 2026-12-23 on systemd 257 (a unit skipped by its
-    /// `ExecCondition=` triggers its `OnSuccess=`, one skipped by a
-    /// condition of systemd's does not), and decision 0098.
+    /// the receiving account's, a few connections at a time.
     #[test]
     fn the_reboot_follows_a_write_alone_and_the_reporter_reads_alone() {
         let rootfs = written(true, true);
@@ -1174,14 +1211,16 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-10. Technique: partition. Oracle: specification (the
+    /// Discoverable Partitions Specification's type GUIDs for an x86-64 root and its verity,
+    /// and udev(7) `IMPORT{program}`, `$env{}`).
+    ///
     /// The slots' udev rules.
     ///
-    /// Requirement: decision 0067 -- the slots' partitions are linked by where
+    /// Decision 0067 -- the slots' partitions are linked by where
     /// they lie, udev asking the program of the partitions of a root's and a
     /// root verity's type alone, under the names the writer is allowed by.
-    /// Technique: specification-based check of the two rules that decide.
-    /// Oracle: the Discoverable Partitions Specification's type GUIDs for an
-    /// x86-64 root and its verity, and udev(7) (`IMPORT{program}`, `$env{}`).
+    /// The two rules that decide.
     #[test]
     fn the_slots_are_linked_by_rules_that_ask_the_program() {
         let rules = text(&written(true, true), SLOT_RULES);
@@ -1203,7 +1242,7 @@ mod tests {
 
     /// Every wait for the clock.
     ///
-    /// Requirement: decisions 0078, 0098 and 0207, and the finding of
+    /// Decisions 0078, 0098 and 0207, and the finding of
     /// 2026-12-23 (`ingress:privilege_unheld`: the raise's wait held every
     /// capability, run with `+`) -- whether the clock is set is asked by
     /// the time service's own wait, inside the sandbox of the unit that
@@ -1213,11 +1252,13 @@ mod tests {
     /// that it waits where its verdict needs the clock alone (decision 0078,
     /// as amended 2026-12-26); no mark left for another unit to read, and no
     /// unit of its own; the units that read the clock are granted the
-    /// reading of its discipline and nothing to change it. Technique:
-    /// exhaustive over every unit the updates module writes, on each kind of
-    /// machine (the clock settable or not, pushed to or not). Oracle: the
-    /// decisions, and systemd.exec(5) (`+` lifts the bounding set;
-    /// `ProtectClock=` refuses `@clock`).
+    /// reading of its discipline and nothing to change it, and local sockets
+    /// alone, over which each wait asks the time service's interface
+    /// (D-20261224-1329-4). The cases: every unit the updates module writes,
+    /// on each kind of machine (the clock settable or not, pushed to or
+    /// not); decided by the decisions, and systemd.exec(5) (`+` lifts the
+    /// bounding set; `ProtectClock=` refuses `@clock`;
+    /// `RestrictAddressFamilies=` refuses every family it does not name).
     #[test]
     fn every_wait_for_the_clock_is_typed_and_inside_its_unit_s_sandbox() {
         for (settable, pushed) in [(true, true), (true, false), (false, true), (false, false)] {
@@ -1251,6 +1292,19 @@ mod tests {
                                 && !has(&text, "ProtectClock=yes"),
                             "/{path}:\n{text}"
                         );
+                        // The time service asked over its interface's
+                        // socket: local sockets, and nothing else -- and of
+                        // `/run` that socket alone, no socket of systemd's
+                        // or D-Bus's for root to reach (§12b).
+                        assert!(
+                            has(&text, "RestrictAddressFamilies=AF_UNIX")
+                                && has(&text, "TemporaryFileSystem=/run")
+                                && has(
+                                    &text,
+                                    "BindReadOnlyPaths=-/run/atomos-time/de.ts13.atomos.Time"
+                                ),
+                            "/{path}:\n{text}"
+                        );
                     }
                 }
             }
@@ -1269,6 +1323,18 @@ mod tests {
                 has(&floor, "SystemCallFilter=@clock") && !has(&floor, "ProtectClock=yes"),
                 "{floor}"
             );
+            // Its wait asks the time service over its interface's socket,
+            // as the raise's does: local sockets, and of `/run` that socket
+            // alone (§12b).
+            assert!(
+                has(&floor, "RestrictAddressFamilies=AF_UNIX")
+                    && has(&floor, "TemporaryFileSystem=/run")
+                    && has(
+                        &floor,
+                        "BindReadOnlyPaths=-/run/atomos-time/de.ts13.atomos.Time"
+                    ),
+                "{floor}"
+            );
         }
         let rootfs = written(true, true);
         let pushed = unit(&rootfs, &writer("a"));
@@ -1278,9 +1344,13 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-6, REQ-UPDATE-24, REQ-UPDATE-150. Technique: partition.
+    /// Oracle: specification (decisions 0078 and 0098, systemd.unit(5) `Wants=` against
+    /// `Requires=`).
+    ///
     /// What the writer waits for, and how it is held.
     ///
-    /// Requirement: decisions 0078 and 0098 -- the writer starts after the
+    /// Decisions 0078 and 0098 -- the writer starts after the
     /// minimum is read and raised, whose units wait for the clock at a boot,
     /// wanting the hardware and the velocity brake's clock without requiring
     /// them, never held back by a unit failed since the version was marked
@@ -1288,12 +1358,10 @@ mod tests {
     /// stopped at once, a day at most, `/efi` the one path it writes, the
     /// clock's discipline its to read, as it asks the kernel itself, and its
     /// reads and writes counted so that it says what it held as it stops
-    /// (measurement 0240).
-    /// Technique: specification-based checks of the lists and directives.
-    /// Oracle: decisions 0078 and 0098, systemd.resource-control(5)
-    /// (`IOAccounting=`), systemd.unit(5) (`Wants=` against
-    /// `Requires=`), and stage 3 at 0ee0371e (a PID namespace mounts `/dev`
-    /// writable over `ReadOnlyPaths=/dev`).
+    /// (measurement 0240, systemd.resource-control(5) `IOAccounting=`). The
+    /// lists and directives, each; `/dev` bound read-only rather than
+    /// `ReadOnlyPaths=/dev`, which a PID namespace mounts writable (stage 3
+    /// at 0ee0371e).
     #[test]
     fn the_writer_waits_for_the_minimum_and_stops_at_once() {
         let rootfs = written(true, true);
@@ -1327,18 +1395,19 @@ mod tests {
         assert!(!has(&pushed, "ProtectClock=yes"), "{pushed}");
     }
 
+    /// Verifies: REQ-UPDATE-62, REQ-UPDATE-64, REQ-UPDATE-60. Technique: partition.
+    /// Oracle: specification (decision 0067, systemd.timer(5) `OnActiveSec=`, `Unit=`, default
+    /// dependencies, and systemd.unit(5) `FailureAction=`, `SuccessAction=`, `OnSuccess=`).
+    ///
     /// The fallback and its deadline.
     ///
-    /// Requirement: decision 0067 -- a version on trial whose boot did not
+    /// Decision 0067 -- a version on trial whose boot did not
     /// complete within the trial window is started again, and nothing else is;
     /// the window counted from when the vault is open, the boot not held back
     /// for it; what decides runs confined; a unit that would stop the machine
     /// starts it again on trial, and emergency and rescue mode do too within
-    /// the window. Technique: specification-based checks of the fallback, the
-    /// timer and the two drop-ins `atomos-trial-generator` lays. Oracle:
-    /// decision 0067, systemd.timer(5) (`OnActiveSec=`, `Unit=`, default
-    /// dependencies) and systemd.unit(5) (`FailureAction=`, `SuccessAction=`,
-    /// `OnSuccess=`).
+    /// the window. The fallback, the timer and the two drop-ins
+    /// `atomos-trial-generator` lays.
     #[test]
     fn a_version_on_trial_whose_boot_does_not_complete_falls_back_by_itself() {
         let rootfs = written(true, true);
@@ -1419,11 +1488,11 @@ mod tests {
     /// The names `atomos-init`, `atomos-trial-generator`, the
     /// configuration's claims and the units share.
     ///
-    /// Requirement: decisions 0067 and 0098 -- `atomos-trial-generator`
+    /// Decisions 0067 and 0098 -- `atomos-trial-generator`
     /// lays the drop-ins where the build carries them, over the units where
     /// the build writes them; each socket starts the template the
-    /// configuration names beside it. Technique: equality of each name to the
-    /// one its reader holds. Oracle: the readers' own constants
+    /// configuration names beside it. The cases: each name against the one
+    /// its reader holds; decided by the readers' own constants
     /// (`atomos_init::slot`) and systemd.socket(5) (a socket with
     /// `Accept=yes` named `<name>.socket` starts `<name>@.service`).
     #[test]
@@ -1484,15 +1553,16 @@ mod tests {
         .collect()
     }
 
+    /// Verifies: REQ-UPDATE-71, REQ-UPDATE-78, REQ-UPDATE-106. Technique: partition.
+    /// Oracle: reference (`systemd-analyze verify`, systemd's own reader).
+    ///
     /// The units that ask the clock, read by systemd.
     ///
-    /// Requirement: decisions 0078 and 0098 -- the minimum's read, its raise and
+    /// Decisions 0078 and 0098 -- the minimum's read, its raise and
     /// the velocity brake's clock are loaded whole, whether something can set the
     /// clock or not: a line systemd cannot read once left the raise a unit it
-    /// would not load, and so no raise at all. Technique: equivalence
-    /// partitioning over the clock settable and not, and a mutant -- a
-    /// misspelled directive -- that proves the check reads. Oracle:
-    /// `systemd-analyze verify`, systemd's own reader.
+    /// would not load, and so no raise at all. The clock settable and not,
+    /// and a mutant -- a misspelled directive -- that proves the check reads.
     #[test]
     #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
     fn systemd_verifies_every_line_of_the_units_that_ask_the_clock() {
@@ -1523,12 +1593,14 @@ mod tests {
     /// The units that decide whether the machine starts again, and the one
     /// that does, read by systemd.
     ///
-    /// Requirement: decisions 0067 and 0098 -- the reboot, which runs no
+    /// Verifies: REQ-UPDATE-45, REQ-UPDATE-60. Technique: partition. Oracle: reference
+    /// (`systemd-analyze verify`, systemd's own reader).
+    ///
+    /// Decisions 0067 and 0098 -- the reboot, which runs no
     /// command, the fallback and a writer, which leave its reason, are loaded
     /// whole: a oneshot with no command but `SuccessAction=` is one systemd
-    /// takes. Technique: every unit of the restart, and a mutant -- a
-    /// misspelled condition -- that proves the check reads. Oracle:
-    /// `systemd-analyze verify`, systemd's own reader.
+    /// takes. Every unit of the restart, and a mutant -- a misspelled
+    /// condition -- that proves the check reads.
     #[test]
     #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
     fn systemd_verifies_every_line_of_the_units_that_start_the_machine_again() {
@@ -1555,14 +1627,16 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-64. Technique: partition. Oracle: reference (`systemd-analyze
+    /// verify` over Debian's own `emergency.service` and `rescue.service`).
+    ///
     /// The drop-in laid over emergency and rescue mode, read by systemd.
     ///
-    /// Requirement: decision 0067 -- a version on trial in emergency or rescue
+    /// Decision 0067 -- a version on trial in emergency or rescue
     /// mode starts the machine again within the trial window; laid as
     /// `atomos-trial-generator` lays it over the units Debian's systemd
-    /// ships, every word of it read. Technique: the drop-in laid over both units, and a mutant
-    /// that proves the drop-in is read. Oracle: `systemd-analyze verify` over
-    /// Debian's own `emergency.service` and `rescue.service`.
+    /// ships, every word of it read. The drop-in laid over both units, and a
+    /// mutant that proves the drop-in is read.
     #[test]
     #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
     fn systemd_verifies_what_is_laid_over_emergency_and_rescue_mode() {
@@ -1573,7 +1647,7 @@ mod tests {
             .iter()
             .map(|name| {
                 let unit = directory.join(name);
-                std::fs::copy(
+                atomos_testkit::mode::copied(
                     std::path::Path::new(atomos_testkit::systemd::VENDOR_UNITS).join(name),
                     &unit,
                 )
@@ -1608,16 +1682,17 @@ mod tests {
         assert!(verified(&units).contains("SuccesAction"));
     }
 
+    /// Verifies: REQ-UPDATE-71, REQ-UPDATE-60, REQ-UPDATE-142. Technique: partition.
+    /// Oracle: specification (decision 0078 and systemd.unit(5) `OnFailure=`, `.requires/`).
+    ///
     /// The minimum's read, a check of the boot's assessment.
     ///
-    /// Requirement: decision 0078 -- the read of the minimum is a check
+    /// Decision 0078 -- the read of the minimum is a check
     /// `boot-complete.target` requires and is ordered after, whose failure for
     /// good starts the fallback at once; the raise, after the target, is none;
     /// and a machine nobody signs versions for has no units of the updater's,
-    /// and so no fallback to start. Technique: specification-based check of the
-    /// drop-in's `[Unit]` and the link, and the boundary of a machine nobody
-    /// signs for. Oracle: decision 0078 and systemd.unit(5) (`OnFailure=`,
-    /// `.requires/`).
+    /// and so no fallback to start. The drop-in's `[Unit]` and the link, and
+    /// the class of a machine nobody signs for.
     #[test]
     fn the_minimum_s_read_is_a_check_whose_failure_starts_the_fallback() {
         let rootfs = written(true, true);
@@ -1666,17 +1741,18 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-106, REQ-UPDATE-82, REQ-UPDATE-24. Technique: partition.
+    /// Oracle: specification (decision 0097, the commands `atomos_image::floor`'s own oracle
+    /// holds to a software TPM, systemd.exec(5) `%b` and systemd.service(5) the `-` prefix).
+    ///
     /// The velocity brake's clocks.
     ///
-    /// Requirement: decision 0097 -- the writer reaches no TPM, so the boot and
+    /// Decision 0097 -- the writer reaches no TPM, so the boot and
     /// the TPM's clock are read by a oneshot the writer wants, started again
     /// before each pass, into a directory shown the writer read-only; its
     /// second command, which may fail alone, keeps the ledger's anchor as the
-    /// program says. Technique: specification-based checks, the anchor's
-    /// commands compared with the ones `atomos_image::floor` writes. Oracle:
-    /// decision 0097, the commands `atomos_image::floor`'s own oracle holds to
-    /// a software TPM, and systemd.exec(5) (`%b`, the boot's identifier) and
-    /// systemd.service(5) (the `-` prefix).
+    /// program says. The anchor's commands compared with the ones
+    /// `atomos_image::floor` writes.
     #[test]
     fn the_velocity_brake_s_clocks_are_read_by_a_unit_of_their_own_before_each_pass() {
         let rootfs = written(true, true);
@@ -1759,14 +1835,16 @@ mod tests {
         assert!(!clock.contains("=+") && !clock.contains("=-+"), "{clock}");
     }
 
+    /// Verifies: REQ-UPDATE-85. Technique: partition. Oracle: specification (decision 0094
+    /// and the commands `atomos_image::floor`'s own oracle holds to a software TPM).
+    ///
     /// The record of the last version marked good.
     ///
-    /// Requirement: decision 0094 -- left by the program, written into the TPM
+    /// Decision 0094 -- left by the program, written into the TPM
     /// before the counter is raised, and nothing kept in `/var`, which is
     /// memory; five minutes each for the record, the clock and the counter.
-    /// Technique: the raise's commands compared, in order, with the ones
-    /// `atomos_image::floor` writes. Oracle: decision 0094 and the commands
-    /// `atomos_image::floor`'s own oracle holds to a software TPM.
+    /// The raise's commands compared, in order, with the ones
+    /// `atomos_image::floor` writes.
     #[test]
     fn the_record_of_the_last_version_proven_is_raised_before_the_minimum() {
         let rootfs = written(true, true);
@@ -1834,9 +1912,9 @@ mod tests {
                 ),
                 "{raise}"
             );
-            // Active once it ran, so that the target's start again as a
-            // reload re-reads its path unit runs it no more (measurement
-            // 0415: seven of ten reloads ran a oneshot that did not stay).
+            // Active once it ran, so that the target's start again runs it
+            // no more (measurement 0415: seven of ten reloads of a path unit
+            // that started the target ran a oneshot that did not stay).
             assert!(has(&raise, "RemainAfterExit=yes"), "{raise}");
             let wanted = format!(
                 "/etc/systemd/system/{}.wants/{RAISE}",
@@ -1850,9 +1928,13 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-UPDATE-71, REQ-UPDATE-78, REQ-UPDATE-82. Technique: partition.
+    /// Oracle: specification (decision 0078, `atomos_image::floor`'s commands, and
+    /// systemd.service(5) `$` expanded in a command line, `ExecCondition=`).
+    ///
     /// The minimum's two units.
     ///
-    /// Requirement: decision 0078 -- the counter read through tpm2-tools before
+    /// Decision 0078 -- the counter read through tpm2-tools before
     /// `boot-complete.target`, after the TPM's device, a minute of tries under
     /// a deadline, then held by the program, which waits for the clock in its
     /// own sandbox where its verdict needs it alone (as amended 2026-12-26:
@@ -1861,11 +1943,9 @@ mod tests {
     /// minutes waited for it, inside the sandbox too -- with
     /// no default dependencies -- with them `multi-user.target`, which wants
     /// it, would be ordered after it, a cycle with
-    /// `systemd-boot-check-no-failures` on a counted start. Technique:
-    /// specification-based checks, the commands compared with the ones
-    /// `atomos_image::floor` writes, and every `$` held doubled. Oracle:
-    /// decision 0078, `atomos_image::floor`'s commands, and systemd.service(5)
-    /// (`$` expanded in a command line, `ExecCondition=`).
+    /// `systemd-boot-check-no-failures` on a counted start. The commands
+    /// compared with the ones `atomos_image::floor` writes, and every `$`
+    /// held doubled.
     #[test]
     fn the_minimum_version_is_read_before_boot_complete_and_raised_once_marked_good() {
         let rootfs = written(true, true);
@@ -1887,7 +1967,11 @@ mod tests {
                 "DeviceAllow=/dev/tpmrm0 rw",
                 "SupplementaryGroups=tss",
                 "PrivateNetwork=yes",
-                "RestrictAddressFamilies=none",
+                // The wait asks the time service's interface: local
+                // sockets, and of `/run` its socket alone (§12b).
+                "RestrictAddressFamilies=AF_UNIX",
+                "TemporaryFileSystem=/run",
+                "BindReadOnlyPaths=-/run/atomos-time/de.ts13.atomos.Time",
                 "User=root",
                 "PrivatePIDs=yes",
             ] {
@@ -1941,18 +2025,19 @@ mod tests {
         assert!(!raise.contains("wait 120"), "{raise}");
     }
 
+    /// Verifies: REQ-UPDATE-24, REQ-UPDATE-150. Technique: partition. Oracle: specification
+    /// (decision 0078, measurement 0227 and systemd.exec(5) `BindReadOnlyPaths=` with `-`, a
+    /// path that may be missing).
+    ///
     /// What the writer and the reporter judge by.
     ///
-    /// Requirement: decision 0078 (as amended 2026-12-23) -- the writer
+    /// Decision 0078 (as amended 2026-12-23) -- the writer
     /// judges by what the minimum's units read, after them, shown it
     /// read-only, and never reaches the TPM; the report says the same, after
     /// the read. Of `/run` each is shown exactly what it reads there: the
     /// root hash the system was verified against is read from `/sys`, which
     /// every unit sees read-only (`ProtectKernelTunables=yes`), not from
-    /// `/run`. Technique: specification-based checks of the lists and the
-    /// paths shown, each list whole. Oracle: decision 0078, measurement 0227
-    /// and systemd.exec(5) (`BindReadOnlyPaths=` with `-`, a path that may be
-    /// missing).
+    /// `/run`. The lists and the paths shown, each list whole.
     #[test]
     fn the_writer_judges_by_the_minimum_after_its_units_and_never_reaches_the_tpm() {
         let rootfs = written(true, true);
@@ -1987,13 +2072,14 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-UPDATE-141. Technique: partition. Oracle: specification (decision 0098).
+    ///
     /// A machine updated by stick alone.
     ///
-    /// Requirement: decision 0098 -- `updates.reachable_from: []` keeps the
+    /// Decision 0098 -- `updates.reachable_from: []` keeps the
     /// minimum read and raised, the fallback, its deadline and the reboot it
     /// starts, and the hardware's record, and writes no socket, writer, clock
-    /// or report. Technique: boundary value -- the empty list -- against the
-    /// units a pushed machine has. Oracle: decision 0098.
+    /// or report. The empty list against the units a pushed machine has.
     #[test]
     fn a_machine_updated_by_stick_alone_keeps_the_minimum_and_listens_for_no_push() {
         let rootfs = written(true, false);
@@ -2018,10 +2104,10 @@ mod tests {
 
     /// The counter the claims read.
     ///
-    /// Requirement: decision 0078 -- the claims of the configuration, which
+    /// Decision 0078 -- the claims of the configuration, which
     /// cannot reach `atomos-image`, read the TPM's index and epoch the units
     /// keep, and the files the minimum's read leaves where it leaves them.
-    /// Technique: equality of each claimed constant to the counter's. Oracle:
+    /// The cases: each claimed constant against the counter's; decided by
     /// `atomos_image::floor`, the counter's own definition.
     #[test]
     fn the_claim_reads_the_counter_the_units_keep() {
@@ -2042,28 +2128,30 @@ mod tests {
         }
     }
 
-    /// Requirement: decisions 0098 and 0207 -- the claims of the configuration,
+    /// Decisions 0098 and 0207 -- the claims of the configuration,
     /// which cannot reach `atomos-time`, tell a clock not set from a reading
-    /// refused by the status its wait ends with. Technique: equality of the
-    /// claimed status to the program's. Oracle: `atomos_time::program::NOT_YET`, the
-    /// wait's own definition.
+    /// refused by the status its wait ends with. The case: the claimed status
+    /// against the program's; decided by `atomos_time::waiting`, the wait's
+    /// own definition.
     #[test]
     fn the_claim_reads_the_status_the_wait_ends_with() {
         assert_eq!(
             atomos_config::schema::time::NOT_YET,
-            atomos_time::program::NOT_YET
+            atomos_time::waiting::NOT_YET
         );
     }
 
+    /// Verifies: REQ-UPDATE-149, REQ-UPDATE-150. Technique: partition. Oracle: specification
+    /// (decision 0099 and systemd.unit(5) `StartLimitIntervalSec=0`).
+    ///
     /// The hardware's record.
     ///
-    /// Requirement: decision 0099 and the review of 2026-12-17, H4 -- the
+    /// Decision 0099 and the review of 2026-12-17, H4 -- the
     /// hardware is read by a unit of its own, in the machine's network
     /// namespace with no IP and the whole baseline kept, `ProcSubset=pid` among
     /// it, on every machine, pushed to or not, never held back by systemd's
     /// limit of starts; every writer wants it and reads its record read-only.
-    /// Technique: equivalence partitioning over pushed and not. Oracle:
-    /// decision 0099 and systemd.unit(5) (`StartLimitIntervalSec=0`).
+    /// Pushed and not.
     #[test]
     fn the_hardware_is_read_where_it_is_seen_and_shown_the_writer_read_only() {
         for pushed in [false, true] {
@@ -2108,15 +2196,18 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-UPDATE-77. Technique: metamorphic. Oracle: relation (the two images
+    /// differ in the minimum's read and the raise alone; decision 0078's two and five
+    /// minutes against once).
+    ///
     /// A machine whose clock nothing can set.
     ///
-    /// Requirement: decisions 0078 and 0098 -- nothing the machine reaches can
+    /// Decisions 0078 and 0098 -- nothing the machine reaches can
     /// set its clock: the minimum's check and the raise ask the kernel once,
     /// where a machine whose clock something can set waits -- the check where
     /// its verdict needs the clock alone, told so by its word -- every other
-    /// file is the same, its patience the one difference. Technique:
-    /// differential comparison of the two images file by file. Oracle:
-    /// decision 0078 (two minutes; five minutes).
+    /// file is the same, its patience the one difference. The two images
+    /// compared file by file.
     #[test]
     fn a_machine_nothing_can_set_the_clock_of_asks_once_and_waits_for_nothing() {
         let (waiting, asking) = (written(true, true), written(false, true));
@@ -2185,14 +2276,14 @@ mod tests {
                 .all(|(word, named)| named.starts_with('<') || word == named)
     }
 
-    /// Requirement: decisions 0067, 0078, 0097, 0098 and 0099 -- every way
+    /// Decisions 0067, 0078, 0097, 0098 and 0099 -- every way
     /// `atomos-update` is started is a mode it has, and every mode it has is
     /// started by a unit or a rule the step writes, or is a person's: no
     /// mode is left that nothing starts, and no unit starts one the program
-    /// does not have. Technique: the closure of the two sets over every file
+    /// does not have. The cases: the closure of the two sets over every file
     /// the step writes, on a machine pushed to and one taken by stick alone,
-    /// and the units of the telemetry module's providers that start it.
-    /// Oracle: the program's own list of its modes, by which it dispatches
+    /// and the units of the telemetry module's providers that start it;
+    /// decided by the program's own list of its modes, by which it dispatches
     /// (`atomos_update::program::MODES`), and who it says starts each -- a
     /// udev rule (`*.rules`) or a unit, as the file that starts it is one.
     #[test]
@@ -2264,14 +2355,14 @@ mod tests {
 
     /// Every unit the updater's units pull in.
     ///
-    /// Requirement: decision 0098 -- a unit required that the image does not
+    /// Decision 0098 -- a unit required that the image does not
     /// carry fails every start of the unit that requires it, as
     /// `systemd-time-wait-sync` did, which ships in the timesyncd no atomos
-    /// image carries; ordering alone needs none. Technique: closure
-    /// check over every directive that pulls a unit in, the drop-ins' among
-    /// them. Oracle: systemd.unit(5) (`Requires=`, `Wants=`, `BindsTo=`,
-    /// `Requisite=`, `Upholds=`, `OnSuccess=`, `OnFailure=`, a template's
-    /// instance) and systemd.timer(5) (`Unit=`).
+    /// image carries; ordering alone needs none. The cases: every directive
+    /// that pulls a unit in, the drop-ins' among them; decided by
+    /// systemd.unit(5) (`Requires=`, `Wants=`, `BindsTo=`, `Requisite=`,
+    /// `Upholds=`, `OnSuccess=`, `OnFailure=`, a template's instance) and
+    /// systemd.timer(5) (`Unit=`).
     #[test]
     fn every_unit_the_updater_s_units_require_or_want_is_one_it_writes_or_systemd_s() {
         let rootfs = written(true, true);

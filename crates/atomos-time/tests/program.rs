@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `atomos-time`'s roles as their units run them (decision 0207): the
-//! configuration checked, the status printed, the wait for the kernel's
-//! word, and the steerer answering on a socket of the test's own, over a
+//! configuration checked, the status printed and the wait for a
+//! synchronised clock, each asked of a time service's interface the test
+//! serves, and the steerer answering on a socket of the test's own, over a
 //! model of the kernel.
 
 mod common;
@@ -12,19 +13,29 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use atomos_syscall::net::{RecvFlags, recv, send};
-use atomos_syscall_process::Errno;
+use atomos_testkit::timeout::Timeout;
 use atomos_time::configuration::{Configuration, Server};
 use atomos_time::program::{self, Context};
 use atomos_time::steering::{Bounds, Change, Leap, Moment, Refusal, Reply, Request, Steerer};
-use atomos_time_record::{Source, State, Status};
+use atomos_time_interface::server::Product;
+use atomos_time_interface::serving::Serving;
+use atomos_time_interface::{INTERFACE, Source, Standing, State, Synchronisation};
 
 use common::directory::workspace;
 use common::steering::{Model, NANOSECONDS, connected, listening};
 
+/// A directory of the test's own in the system's temporary one, where the
+/// interface's socket is bound: shallow enough for its address under every
+/// build, the coverage build's among them (§5d rule 31).
+fn shallow() -> tempfile::TempDir {
+    atomos_testkit::shallow::directory("time-interface").expect("a directory")
+}
+
 fn context(directory: &std::path::Path) -> Context {
     Context {
         configuration: directory.join("time.yaml"),
-        status: directory.join("status"),
+        runtime: directory.to_owned(),
+        interface: directory.join(INTERFACE),
         socket: directory.join("steer"),
         resolvers: directory.join("resolv.conf"),
         suffixes: std::path::PathBuf::from(atomos_publicsuffix::DEBIAN),
@@ -144,57 +155,67 @@ fn a_public_suffix_list_missing_or_none_is_refused_with_its_cause() {
     );
 }
 
-#[test]
-fn the_status_is_printed_whole_or_its_absence_said() {
-    let directory = workspace();
-    let context = context(directory.path());
-    let (mut out, mut journal) = (Vec::new(), Vec::new());
-    assert_eq!(
-        program::status(&context, &mut out, &mut journal),
-        ExitCode::FAILURE
-    );
-    assert_eq!(out, b"");
-    assert!(
-        String::from_utf8(journal)
-            .expect("text")
-            .contains("no status of the time service")
-    );
+/// The time service's interface served at `context`'s place, answering
+/// with `said` until the test publishes another.
+fn interface_served_at(context: &Context, said: Synchronisation) -> Serving {
+    Serving::started(
+        std::os::unix::net::UnixListener::bind(&context.interface).expect("bound"),
+        Product {
+            name: "a test",
+            version: "0",
+        },
+        said,
+        Box::new(drop),
+    )
+    .expect("served")
+}
 
-    std::fs::write(&context.status, "synchronised perhaps\n").expect("written");
-    let (mut out, mut journal) = (Vec::new(), Vec::new());
-    assert_eq!(
-        program::status(&context, &mut out, &mut journal),
-        ExitCode::FAILURE
-    );
-    assert!(
-        String::from_utf8(journal)
-            .expect("text")
-            .contains("is no status record")
-    );
-
-    let record = Status {
-        synchronised: true,
+/// A synchronised clock of one server, within 9 microseconds.
+fn synchronised() -> Synchronisation {
+    Synchronisation {
+        standing: Standing::Synchronised,
         offset: Some(5),
-        uncertainty: Some(9),
-        quorum: 2,
+        uncertainty: Some(9_000),
+        quorum: 1,
         sources: vec![Source {
             name: "ptbtime1.ptb.de".to_owned(),
             operator: Some("ptb.de".to_owned()),
             state: State::Agreeing,
             offset: Some(5),
-            uncertainty: Some(9),
+            uncertainty: Some(9_000),
             reason: None,
         }],
-        ..Status::default()
-    };
-    std::fs::write(&context.status, record.written()).expect("written");
+        ..Synchronisation::default()
+    }
+}
+
+/// What a journal said.
+fn text(journal: Vec<u8>) -> String {
+    String::from_utf8(journal).expect("text")
+}
+
+#[test]
+fn the_status_is_asked_and_printed_whole_or_its_absence_said() {
+    let directory = shallow();
+    let context = context(directory.path());
+    // No service there: nothing printed, and why.
     let (mut out, mut journal) = (Vec::new(), Vec::new());
     assert_eq!(
-        program::status(&context, &mut out, &mut journal),
+        program::status(&context.interface, &mut out, &mut journal),
+        ExitCode::FAILURE
+    );
+    assert_eq!(out, b"");
+    assert!(text(journal).contains("<3>atomos-time: no status of the time service at "));
+    // Served: printed as the service says it.
+    let serving = interface_served_at(&context, synchronised());
+    let (mut out, mut journal) = (Vec::new(), Vec::new());
+    assert_eq!(
+        program::status(&context.interface, &mut out, &mut journal),
         ExitCode::SUCCESS
     );
-    assert_eq!(String::from_utf8(out).expect("text"), record.written());
+    assert_eq!(text(out), synchronised().written());
     assert_eq!(journal, b"");
+    drop(serving);
 }
 
 /// Standard output that takes nothing.
@@ -212,84 +233,200 @@ impl std::io::Write for Full {
 
 #[test]
 fn a_status_that_cannot_be_printed_fails() {
-    let directory = workspace();
+    let directory = shallow();
     let context = context(directory.path());
-    std::fs::write(&context.status, Status::default().written()).expect("written");
+    let _serving = interface_served_at(&context, Synchronisation::default());
     assert_eq!(
-        program::status(&context, &mut Full, &mut Vec::new()),
+        program::status(&context.interface, &mut Full, &mut Vec::new()),
         ExitCode::FAILURE
     );
 }
 
 #[test]
-fn the_end_of_a_wait_is_said_at_its_weight_and_given_as_the_exit_status() {
-    // Requirement: decision 0207 -- `atomos-time wait` ends well only where
-    // the kernel says the clock is synchronised; a wait whose time ran out,
-    // or that nothing can end, ends with its own status, the unit's
-    // `SuccessExitStatus=`, and a failed one fails, each said in the
-    // journal at its weight. Technique: every end of the shared wait
-    // (`atomos_time_record::waiting`), and a failure with its cause.
-    // Oracle: the status the time module's unit counts as no failure,
-    // `NOT_YET`, and sd-daemon(3)'s priority prefixes.
-    use atomos_time_record::waiting::{Error, Waited};
-    let ended = |waited| {
-        let mut journal = Vec::new();
-        let status = program::said_waited(waited, &mut journal);
-        (status, String::from_utf8(journal).expect("text"))
-    };
-    let (status, said) = ended(Ok(Waited::Synchronised {
-        maximum_error: 2_000,
-    }));
-    assert_eq!(status, ExitCode::SUCCESS);
+fn the_wait_ends_at_once_where_the_service_says_the_clock_synchronised() {
+    let directory = shallow();
+    let context = context(directory.path());
+    let _serving = interface_served_at(&context, synchronised());
+    let mut journal = Vec::new();
     assert_eq!(
-        said,
-        "<6>atomos-time: the clock is synchronised, within 2000 microseconds\n"
+        atomos_time::waiting::wait(&context.interface, Timeout::Answer.duration(), &mut journal),
+        ExitCode::SUCCESS
     );
-    for waited in [
-        Waited::Unsettable,
-        Waited::Elapsed {
-            within: Duration::ZERO,
-        },
-    ] {
-        let (status, said) = ended(Ok(waited));
-        assert_eq!(status, ExitCode::from(atomos_time::program::NOT_YET));
-        assert_eq!(said, format!("<4>atomos-time: {waited}\n"));
-    }
-    let (status, said) = ended(Err(Error::Unwatched(Errno::NOENT)));
-    assert_eq!(status, ExitCode::FAILURE);
-    assert_eq!(
-        said,
-        "<3>atomos-time: the clock's changes could not be watched: No such file or directory \
-         (os error 2)\n"
+    assert!(
+        text(journal)
+            .contains("<6>atomos-time: the clock is synchronised, within 9 microseconds\n")
     );
 }
 
 #[test]
-fn the_machine_s_waiter_asked_once_answers_as_the_kernel_says_the_clock_stands() {
-    // Requirement: decisions 0078 and 0207 -- the one wait for the clock,
-    // `atomos-time wait`'s and the updater's check's, asks the kernel by
-    // the time service's rule and watches the time service's runtime
-    // directory. Technique: the waiter run on this host with no time to
-    // wait, its answer compared with the kernel's word read beside it.
-    // Oracle: `atomos_syscall::time::synchronised` over
-    // `atomos_time_record::waiting::synchronisation`, as the kernel says it now.
-    let (unsynchronised, maximum_error) = atomos_time_record::waiting::synchronisation()
-        .expect("the kernel says how the clock stands");
-    let set = atomos_syscall::time::synchronised(unsynchronised, maximum_error);
+fn the_wait_follows_each_change_until_the_service_says_synchronised() {
+    // Unset, then in holdover, then synchronised: told each in turn, the
+    // waiter released by the last, long before its time is up.
+    let directory = shallow();
+    let context = context(directory.path());
+    let serving = interface_served_at(&context, Synchronisation::default());
+    let started = std::time::Instant::now();
+    let (waited, journal) = std::thread::scope(|scope| {
+        let waiter = scope.spawn(|| {
+            let mut journal = Vec::new();
+            let waited = atomos_time::waiting::wait(
+                &context.interface,
+                Timeout::Answer.duration(),
+                &mut journal,
+            );
+            (waited, journal)
+        });
+        serving.publish(Synchronisation {
+            standing: Standing::Holdover,
+            ..Synchronisation::default()
+        });
+        serving.publish(synchronised());
+        waiter.join().expect("the waiter ends")
+    });
+    assert_eq!(waited, ExitCode::SUCCESS, "{}", text(journal));
+    assert!(started.elapsed() < Timeout::Answer.duration());
+}
+
+#[test]
+fn a_waiter_told_that_nothing_can_set_the_clock_ends_at_once_never_synchronised() {
+    let directory = shallow();
+    let context = context(directory.path());
+    let _serving = interface_served_at(
+        &context,
+        Synchronisation {
+            standing: Standing::Unsettable {
+                reason: "no server to ask, and no hypervisor's clock".to_owned(),
+            },
+            ..Synchronisation::default()
+        },
+    );
     let mut journal = Vec::new();
-    let waited = program::wait_on_the_machine(Duration::ZERO, &mut journal);
-    let said = String::from_utf8(journal).expect("text");
-    if set {
-        assert_eq!(waited, ExitCode::SUCCESS, "{said}");
-        assert!(said.contains("the clock is synchronised"), "{said}");
-    } else {
-        assert_eq!(
-            waited,
-            ExitCode::from(atomos_time::program::NOT_YET),
-            "{said}"
-        );
-        assert!(said.contains("the clock is not synchronised"), "{said}");
+    let started = std::time::Instant::now();
+    assert_eq!(
+        atomos_time::waiting::wait(&context.interface, Timeout::Answer.duration(), &mut journal),
+        ExitCode::from(atomos_time::waiting::NOT_YET)
+    );
+    assert!(started.elapsed() < Timeout::Answer.duration());
+    assert!(text(journal).contains(
+        "<4>atomos-time: the clock is not synchronised, and nothing this machine reaches can \
+             set it: no server to ask, and no hypervisor's clock\n"
+    ));
+}
+
+#[test]
+fn the_wait_gives_up_when_its_time_is_up_or_no_service_answers() {
+    let directory = shallow();
+    let context = context(directory.path());
+    // No service: a failure, said.
+    let mut journal = Vec::new();
+    assert_eq!(
+        atomos_time::waiting::wait(&context.interface, Duration::ZERO, &mut journal),
+        ExitCode::FAILURE
+    );
+    assert!(text(journal).contains("would not say how the clock stands"),);
+    // A clock not set, asked for no time at all: told how it stands now,
+    // and not yet.
+    let _serving = interface_served_at(&context, Synchronisation::default());
+    let mut journal = Vec::new();
+    assert_eq!(
+        atomos_time::waiting::wait(&context.interface, Duration::ZERO, &mut journal),
+        ExitCode::from(atomos_time::waiting::NOT_YET)
+    );
+    assert!(text(journal).contains("not synchronised after 0 s"));
+}
+
+/// A journal whose every write is handed on as it is made, so that a test
+/// hears a waiter's lines while it waits.
+struct Heard(std::sync::mpsc::Sender<Vec<u8>>);
+
+impl std::io::Write for Heard {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0
+            .send(bytes.to_vec())
+            .map_err(|_| std::io::Error::from(std::io::ErrorKind::BrokenPipe))?;
+        Ok(bytes.len())
     }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn the_wait_with_no_bound_ends_well_only_once_the_service_says_synchronised() {
+    // Requirement: the coordinator's ruling of 2026-12-26 and its
+    // follow-up -- `atomos-time wait` with no bound, what reaches
+    // `atomos-time-synchronised.target`, ends well at synchronised alone,
+    // past the word that nothing can set the clock, which ends the bounded
+    // wait at once (above); waits for a service whose socket is not there
+    // yet, saying so once and once that it is back; and fails where it
+    // cannot even wait for the socket. Technique: state transitions -- no
+    // socket, the socket bound and saying unsettable, then synchronised.
+    // Oracle: the exit status and the journal, whole; the interface's own
+    // tests hold the wait through each state and a socket stopped.
+    let directory = shallow();
+    let context = context(directory.path());
+    // Its socket's directory not there, nor that one's parent: nothing to
+    // wait on, a failure, said.
+    let mut journal = Vec::new();
+    assert_eq!(
+        atomos_time::waiting::until_synchronised(
+            &directory.path().join("gone/away/socket"),
+            &mut journal
+        ),
+        ExitCode::FAILURE
+    );
+    assert!(text(journal).contains("would not say how the clock stands"));
+    let (heard, lines) = std::sync::mpsc::channel();
+    let waited = std::thread::scope(|scope| {
+        let waiter = scope.spawn(|| {
+            atomos_time::waiting::until_synchronised(&context.interface, &mut Heard(heard))
+        });
+        // Said away once, before the service is there at all.
+        let mut said = Vec::new();
+        while !String::from_utf8_lossy(&said).contains('\n') {
+            said.extend(
+                atomos_testkit::waited::received(&lines, Timeout::Answer).expect("away said"),
+            );
+        }
+        let serving = interface_served_at(
+            &context,
+            Synchronisation {
+                standing: Standing::Unsettable {
+                    reason: "no server to ask, and the hypervisor's clock unread".to_owned(),
+                },
+                ..Synchronisation::default()
+            },
+        );
+        // The hypervisor's clock read after all: synchronised.
+        serving.publish(synchronised());
+        let ended = waiter.join().expect("the waiter ends");
+        drop(serving);
+        (ended, said)
+    });
+    let (waited, mut said) = waited;
+    said.extend(lines.try_iter().flatten());
+    let journal = text(said);
+    assert_eq!(waited, ExitCode::SUCCESS, "{journal}");
+    // Three lines for the whole of it: away once, why; back once; and the
+    // clock.
+    let at = context.interface.display();
+    let lines: Vec<&str> = journal.lines().collect();
+    assert_eq!(lines.len(), 3, "{journal}");
+    assert!(
+        lines[0].starts_with(&format!(
+            "<4>atomos-time: the time service at {at} is away, and is waited for: "
+        )),
+        "{journal}"
+    );
+    assert_eq!(
+        lines[1..],
+        [
+            format!("<6>atomos-time: the time service at {at} is back"),
+            "<6>atomos-time: the clock is synchronised, within 9 microseconds".to_owned(),
+        ],
+        "{journal}"
+    );
 }
 
 /// What the steerer answers `request` on `client`, as bytes go.
@@ -446,7 +583,11 @@ fn the_machine_s_places_are_those_its_units_name() {
         context.configuration.to_str(),
         Some("/etc/atomos/time.yaml")
     );
-    assert_eq!(context.status.to_str(), Some("/run/atomos-time/status"));
+    assert_eq!(context.runtime.to_str(), Some("/run/atomos-time"));
+    assert_eq!(
+        context.interface.to_str(),
+        Some("/run/atomos-time/de.ts13.atomos.Time")
+    );
     assert_eq!(context.socket.to_str(), Some("/run/atomos-time/steer"));
     assert_eq!(context.resolvers.to_str(), Some("/etc/resolv.conf"));
     // systemd-timesyncd's file, as systemd names it.

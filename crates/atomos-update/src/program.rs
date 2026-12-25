@@ -19,6 +19,7 @@
 //! | `atomos-update slot-of <device>` | udev, for each disk and partition the machine could start from | says `ATOMOS_SLOT=<link>` where the device is one of the slots' partitions of the disk the machine started from ([`Machine::linked`]), nothing for any other; 0 always |
 //! | `atomos-update brake` | a person, or a test, on the machine | says on its standard output what the velocity brake counts (decision 0097): an epoch and the publishes still blocked first, as alerts, then each class's limits -- one administrator's and all together -- and the counts in both windows, then the plans and releases, from the ledger on the ESP, which it reads and never writes; 0, 1 where the ledger or what the image carries do not read |
 //! | `atomos-update brake metrics` | `atomos-brake-metrics@.service`, an instance a connection to the brake's socket `/run/systemd/report/de.ts13.atomos.Brake`, where versions are pushed | answers the connection -- its standard input and output -- with the same as its metric families ([`atomos_brake::metrics`]), every class, scope and window, by `io.systemd.Metrics` ([`atomos_metrics::serving`]), which `atomos-node` reads and ships (roadmap M7.2); a ledger or an image that does not read said and answered as an error; 0, 1 where the connection carried what is no call |
+//! | `atomos-update clock` | a person, or a test, on the machine -- the claim `updates:writer_clock` in the writer's sandbox | says on its standard output whether the kernel says the clock is set, as every judgement of the program reads it: `set` and 0, `not set` and 3; 1 where the kernel would not say, as a sandbox that refuses the reading makes it |
 //! | `atomos-update brake anchor` | the brake's unit, before each writer's pass, once it read the anchor | says what the unit does to the ledger's anchor in the TPM ([`atomos_image::floor::LEDGER_ANCHOR`]): `begin` -- reset the record beside it, define and count it once, and write its count into the record ([`atomos_image::floor::first`]) -- where the ledger asks for it and the TPM holds none, the count to raise it to where the ledger's last anchor is the one above the counter's, which the pass before asked for, and `none` otherwise; 0, 1 where the ledger or what the image carries do not read, which the unit takes as `none` |
 //!
 //! Every part a unit starts says, as it ends, what its unit held at most
@@ -284,6 +285,18 @@ pub const MODES: &[Mode] = &[
         starter: Starter::Person,
         says_held: false,
         run: |machine, context, _, _, output| brake(machine, context, Shown::Plainly, output),
+    },
+    Mode {
+        words: &["clock"],
+        starter: Starter::Person,
+        says_held: false,
+        run: |_, _, _, _, output| {
+            clock(
+                atomos_syscall::time::clock_adjtime(&atomos_syscall::time::Timex::READ)
+                    .map(|(_, read)| read.synchronised()),
+                output,
+            )
+        },
     },
 ];
 
@@ -843,6 +856,35 @@ enum Shown {
     Anchor,
 }
 
+/// `clock`: whether the kernel says the clock is set, as `asked` says --
+/// the reading every judgement of the program's makes ([`Clocks::read`]),
+/// in the sandbox the program runs in -- onto `output`: `set` and 0, `not
+/// set` and 3 (the status `atomos-time wait` ends with where the clock is
+/// not set), and 1 where the kernel would not say, said.
+fn clock(asked: Result<bool, atomos_syscall_process::Errno>, output: &mut dyn Write) -> u8 {
+    let (said, status) = match asked {
+        Ok(true) => ("set", 0),
+        Ok(false) => ("not set", 3),
+        Err(error) => {
+            say(
+                Priority::Error,
+                format_args!(
+                    "the kernel would not say whether the clock is set: {}",
+                    atomos_error::said(&error)
+                ),
+            );
+            return 1;
+        }
+    };
+    match writeln!(output, "{said}") {
+        Ok(()) => status,
+        Err(error) => {
+            say(Priority::Error, atomos_error::said(&error));
+            1
+        }
+    }
+}
+
 /// Why what the velocity brake counts on this machine was not read.
 #[derive(Debug, thiserror::Error)]
 enum Unbraked {
@@ -1032,28 +1074,79 @@ fn day_of_the_wall(clocks: &Clocks) -> Day {
     Day::of(std::time::UNIX_EPOCH + since)
 }
 
-/// [`Context::wait_for_the_clock`] on a machine: the one wait for the clock
-/// ([`atomos_time_record::waiting::on_the_machine`]), which `atomos-time
-/// wait` waits by too, `within` at most, answering how it ended as the
-/// program says its lines ([`waited_said`]).
+/// How long the time service is given to answer the wait's first call: its
+/// start, where the call started it (the interface's socket activation),
+/// and a round of its own -- as `atomos-time wait` gives it.
+const ANSWERED_WITHIN: Duration = Duration::from_secs(10);
+
+/// [`Context::wait_for_the_clock`] on a machine: the time service asked over
+/// its interface ([`atomos_time_interface::SOCKET`], decision 0207,
+/// D-20261224-1329-4) -- the one client every program that waits for the
+/// clock calls, which `atomos-time wait` waits by too -- `within` at most,
+/// answering how it ended as the program says its lines ([`waited_said`]).
 #[must_use]
 pub fn wait_for_the_clock(within: Duration) -> (Priority, String) {
-    waited_said(&atomos_time_record::waiting::on_the_machine(within))
+    wait_for_the_clock_at(Path::new(atomos_time_interface::SOCKET), within)
 }
 
-/// How a wait for the clock ended, `waited`, as the program says it, at
-/// the weight the wait's own rule gives it
-/// ([`atomos_time_record::waiting::Waited::warning`]): a warning where the
-/// clock is not synchronised, information where it is, and an error, every
-/// cause said, where the wait failed -- the clock then taken as not set.
+/// [`wait_for_the_clock`], the time service's interface at `interface`.
+#[must_use]
+pub fn wait_for_the_clock_at(interface: &Path, within: Duration) -> (Priority, String) {
+    waited_said(
+        interface,
+        within,
+        &atomos_time_interface::client::wait(interface, within, ANSWERED_WITHIN),
+    )
+}
+
+/// How a wait of `within` for the clock at the time service's `interface`
+/// ended, `waited`, as the program says it: information where the service
+/// says the clock is synchronised, a warning where it is not -- nothing can
+/// set it, or the time ran out -- and an error, every cause said, where the
+/// service would not say how the clock stands; the clock then taken as not
+/// set.
 #[must_use]
 pub fn waited_said(
-    waited: &Result<atomos_time_record::waiting::Waited, atomos_time_record::waiting::Error>,
+    interface: &Path,
+    within: Duration,
+    waited: &Result<atomos_time_interface::client::Waited, atomos_time_interface::client::Error>,
 ) -> (Priority, String) {
+    use atomos_time_interface::client::Waited;
     match waited {
-        Ok(waited) if waited.warning() => (Priority::Warning, waited.to_string()),
-        Ok(waited) => (Priority::Info, waited.to_string()),
-        Err(error) => (Priority::Error, atomos_error::said(error)),
+        Ok(Waited::Synchronised(synchronisation)) => (
+            Priority::Info,
+            format!(
+                "the clock is synchronised{}",
+                synchronisation
+                    .uncertainty
+                    .map_or_else(String::new, |uncertainty| format!(
+                        ", within {} microseconds",
+                        uncertainty / 1000
+                    ))
+            ),
+        ),
+        Ok(Waited::Unsettable { reason }) => (
+            Priority::Warning,
+            format!(
+                "the clock is not synchronised, and nothing this machine reaches can set it: \
+                 {reason}"
+            ),
+        ),
+        Ok(Waited::NotYet(_)) => (
+            Priority::Warning,
+            format!(
+                "the clock is not synchronised after {} s: no source met the quorum yet",
+                within.as_secs()
+            ),
+        ),
+        Err(error) => (
+            Priority::Error,
+            format!(
+                "the time service at {} would not say how the clock stands: {}",
+                interface.display(),
+                atomos_error::said(error)
+            ),
+        ),
     }
 }
 
@@ -1628,8 +1721,8 @@ mod tests {
     use atomos_journal::Priority;
 
     use super::{
-        MODES, Mode, Starter, Unbraked, blocked_said, marked_good_judged, outstanding_judged,
-        passed_said, said_held, started_by, unconnected,
+        MODES, Mode, Starter, Unbraked, blocked_said, clock, marked_good_judged,
+        outstanding_judged, passed_said, said_held, started_by, unconnected,
     };
     use crate::braked::{Blocked, Kept, Passed};
 
@@ -1874,6 +1967,7 @@ mod tests {
         assert!(said[0].1.contains("approved by nick and anna:"), "{said:?}");
     }
 
+    /// Verifies: REQ-UPDATE-95. Technique: boundary, partition. Oracle: specification.
     #[test]
     fn a_pass_below_half_a_limit_says_nothing_and_one_at_half_says_so() {
         let quiet = Passed {
@@ -1932,6 +2026,8 @@ mod tests {
         assert!(said[0].1.contains("approved by nick and anna:"), "{said:?}");
     }
 
+    /// Verifies: REQ-UPDATE-95, REQ-UPDATE-98, REQ-UPDATE-102. Technique: partition.
+    /// Oracle: specification.
     #[test]
     fn a_block_says_how_it_is_released_and_only_what_else_there_is() {
         let blocked = Blocked {
@@ -1989,10 +2085,30 @@ mod tests {
         );
     }
 
-    /// Requirement: decision 0067 -- the program is started in a mode by
+    /// Requirement: decisions 0098 and 0207 -- `clock` says the kernel's
+    /// word on the clock as the program's judgements read it, telling a
+    /// clock not set apart from a reading the kernel refused, as the claim
+    /// `updates:writer_clock` asks it in the writer's sandbox. Technique:
+    /// equivalence partitioning over the kernel's three answers. Oracle:
+    /// the statuses `atomos-time wait` ends with (0, 3) and the program's
+    /// failure (1).
+    #[test]
+    fn the_clock_is_said_set_not_set_or_unread() {
+        for (asked, said, status) in [
+            (Ok(true), "set\n", 0),
+            (Ok(false), "not set\n", 3),
+            (Err(atomos_syscall_process::Errno::PERM), "", 1),
+        ] {
+            let mut output = Vec::new();
+            assert_eq!(clock(asked, &mut output), status);
+            assert_eq!(String::from_utf8_lossy(&output), said);
+        }
+    }
+
+    /// Decision 0067 -- the program is started in a mode by
     /// its words alone, each mode by words no other takes, each word its
-    /// starter gives handed to it. Technique: each mode's words, those it
-    /// names given as a starter gives them, and each one short. Oracle: the
+    /// starter gives handed to it. The cases: each mode's words, those it
+    /// names given as a starter gives them, and each one short; decided by the
     /// list itself, which no two modes may share an argument list of.
     #[test]
     fn each_mode_is_started_by_its_own_words_and_hands_on_what_is_given() {
@@ -2027,17 +2143,18 @@ mod tests {
             .collect();
         assert_eq!(udev, [["slot-of", "<device>"]]);
         assert_eq!(started_by(Starter::Udev), "`slot-of <device>`");
-        assert_eq!(started_by(Starter::Person), "`brake`");
+        assert_eq!(started_by(Starter::Person), "`brake`, `clock`");
     }
 
-    /// Requirement: decision 0078 -- where whether the version that runs
+    /// Verifies: REQ-UPDATE-78. Technique: partition, fault-injection.
+    /// Oracle: specification (systemd.service(5) `ExecCondition=`: 1 to 254 skip, 255 fails;
+    /// sd-daemon(3) `<1>`, `SD_ALERT`).
+    ///
+    /// Decision 0078 -- where whether the version that runs
     /// is marked good cannot be said, the raise's unit fails, said at an
     /// alert's priority, and the minimum is not raised; marked good or not
     /// counted, it is; on trial -- a try left or none -- or marked bad, it
-    /// skips, unsaid. Technique: equivalence partitioning over every state
-    /// of the boot on trial and its two faults. Oracle: systemd.service(5)
-    /// (`ExecCondition=`: 1 to 254 skip, 255 fails) and sd-daemon(3)
-    /// (`<1>`, `SD_ALERT`).
+    /// skips, unsaid. Every state of the boot on trial and its two faults.
     #[test]
     fn a_boot_s_assessment_unknown_fails_the_raise_at_an_alert_s_priority() {
         use atomos_init::esp::trial::Trial;
@@ -2154,6 +2271,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-130. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_push_whose_stream_cannot_be_held_ends_one() {
         // A process with too many files open: what dup(2) says of the

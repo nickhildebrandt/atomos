@@ -190,7 +190,11 @@ lands), which clears the kernel's `STA_UNSYNC` once its sources agree.
   source's part -- its operator, whether it agrees, why it is not reached
   -- to `/run/atomos-time/status`. Once that service is on develop, the
   Date & Time page can show it below the synchronisation: roadmap
-  M22.135.
+  M22.135. (Amended 2026-12-24, brief timeinterface: the service says it
+  over its interface, `de.ts13.atomos.Time` -- `Status`, and `Watch` for
+  each change -- by the owner's D-20261224-1329-4, that programs learn the
+  clock's state through an interface of the time service and not through
+  files; the file named above is gone, and the page asks the interface.)
 
 ## Consequences
 

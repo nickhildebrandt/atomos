@@ -5,7 +5,7 @@
 //! exchange over TLS 1.3 with `ntske/1` that hands cookies and names the
 //! port the time is asked on, and an NTP server that opens each request
 //! with the key the exchange drew and answers it sealed (RFC 8915 §5.7) --
-//! until the server's offset is measured and recorded.
+//! until the server's offset is measured and said.
 
 mod common;
 
@@ -28,7 +28,7 @@ use atomos_time::configuration::{self, Configuration};
 use atomos_time::hypervisor::{Reads, Unread};
 use atomos_time::program::{self, Context};
 use atomos_time::synchronise::{Resolvers, Synchroniser, timestamp};
-use atomos_time_record::State;
+use atomos_time_interface::State;
 
 use common::nts::record;
 
@@ -125,7 +125,8 @@ fn a_server_named_by_the_resolver_is_exchanged_with_asked_and_recorded() {
         exchanging(server, ntp.local_addr().expect("its address").port(), true);
     let context = Context {
         configuration: directory.path().join("time.yaml"),
-        status: directory.path().join("status"),
+        runtime: directory.path().to_owned(),
+        interface: directory.path().join(atomos_time_interface::INTERFACE),
         socket: directory.path().join("steer"),
         resolvers: directory.path().join("resolv.conf"),
         suffixes: PathBuf::from(atomos_publicsuffix::DEBIAN),
@@ -184,7 +185,7 @@ fn a_server_named_by_the_resolver_is_exchanged_with_asked_and_recorded() {
         ntp.send_to(&answer, from).expect("answered");
     });
 
-    // Rounds until the answer is measured and the record written.
+    // Rounds until the answer is measured.
     let recorded = loop {
         assert!(
             Instant::now() < deadline,
@@ -192,8 +193,7 @@ fn a_server_named_by_the_resolver_is_exchanged_with_asked_and_recorded() {
             String::from_utf8_lossy(&journal)
         );
         synchroniser.round(&mut Bare, Timeout::Answer.duration() / 100, &mut journal);
-        let record = std::fs::read_to_string(&context.status).expect("the record");
-        let record = atomos_time_record::Status::read(&record).expect("a record");
+        let record = synchroniser.synchronisation(false);
         if record.sources[0].state != State::Unreached {
             break record;
         }
