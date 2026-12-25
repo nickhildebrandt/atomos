@@ -101,7 +101,13 @@ fn a_build_without_the_machine_s_pcr_policy_key_is_refused_and_makes_none() {
     atomos_config::recommended::write(&at).expect("its choices written");
     let programs = common::stand_ins(
         &at,
-        &["atomos-init", "atomos-time", "atomos-setup", "atomos-power"],
+        &[
+            "atomos-init",
+            "atomos-time",
+            "atomos-setup",
+            "atomos-power",
+            "atomos-node-health",
+        ],
     );
     let keys = at.join("atomos.project.keys/gw");
     common::signing_keys(&keys);
