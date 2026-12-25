@@ -7,6 +7,11 @@
 //! changes; and the window held to the rulebook's interaction patterns
 //! (§23).
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a test reads the stacks of an app's templates (rulebook R20.8)"
+)]
+
 use std::cell::Cell;
 use std::path::Path;
 use std::rc::Rc;

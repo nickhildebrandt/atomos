@@ -190,6 +190,28 @@ disallowed-types = [
     # through atomos_desktop_kit::worker (the desktop's rulebook, R12.5), whose
     # one use proves the row names the type.
     { path = "glib::object::SendWeakRef", reason = "a worker holds no GObject: it sends to the main thread through atomos_desktop_kit::worker (rulebook R12.5)", allow-invalid = true },
+    # Every stack of an app's is made in a template, with an identifier, and
+    # given its kind by the kit's motion (the desktop's rulebook R20.8,
+    # decision 0257): a stack made in code has no identifier, and the test
+    # kit's check of a window takes it for one of GTK's or libadwaita's own,
+    # which move as their library has them. So code names the two types only
+    # where a template's stack is held -- the module of the widget's struct,
+    # whose constructor gives it its kind, since gtk4-macros' CompositeTemplate
+    # names each child's type again in an impl beside the struct -- where the
+    # kit gives a motion and the test kit reads one, and where a test reads an
+    # app's stacks or makes its own; every other way to make one that writes
+    # the type -- `new`, `builder`, `Default`,
+    # `glib::Object::new::<gtk::Stack>()` -- is refused, and a lift of the lint
+    # names no other type of a row (owners::lifted). A stack made in a
+    # granted module by glib::Object::new, one whose type the compiler
+    # infers from a function that takes one, and one made from its type's
+    # name or an interface definition written in code, no check sees: the
+    # review holds them (roadmap M12.106 narrows a template's lift to its
+    # struct). The kit's motion module, which takes both, proves the rows
+    # name the types, and the test kit's conformance test proves that
+    # Clippy refuses glib::Object::new::<gtk::Stack>().
+    { path = "gtk4::Stack", reason = "a stack is made in a template, with an identifier, and given its kind by atomos_desktop_kit::motion: the type is named where a template's stack is held, its motion given or read, or a test reads or makes one (the desktop's rulebook R20.8, decision 0257)", allow-invalid = true },
+    { path = "libadwaita::ViewStack", reason = "a stack is made in a template, with an identifier, and given its kind by atomos_desktop_kit::motion: the type is named where a template's stack is held, its motion given or read, or a test reads or makes one (the desktop's rulebook R20.8, decision 0257)", allow-invalid = true },
     # §5d rule 38: ureq's own connectors read a socket given a timeout bare,
     # and its configuration is finished by atomos-https alone; its TCP
     # connector is refused by ureq's path, atomos-https's own shares the name.

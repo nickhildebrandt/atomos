@@ -1308,7 +1308,7 @@ pub(crate) fn declared(manifest: &toml::Table, inherited: Option<&toml::Table>) 
 
 /// The package a dependency's `entry` names in its `package`, where it
 /// names one that is not empty.
-fn renamed(entry: &toml::Value) -> Option<&str> {
+pub(crate) fn renamed(entry: &toml::Value) -> Option<&str> {
     entry
         .get("package")
         .and_then(toml::Value::as_str)

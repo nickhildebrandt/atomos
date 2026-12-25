@@ -7,6 +7,11 @@
 //! panels move: another panel crossfaded to, a subpage of System pushed
 //! over System's page and popped again.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a test reads the stacks of an app's templates (rulebook R20.8)"
+)]
+
 use std::cell::Cell;
 use std::rc::Rc;
 

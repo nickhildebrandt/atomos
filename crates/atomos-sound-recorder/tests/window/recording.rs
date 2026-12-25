@@ -4,12 +4,17 @@
 //! format the preferences choose, paused, resumed, stopped and named,
 //! cancelled and undone, failed, and finished as the window closes.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a test reads the stacks of an app's templates (rulebook R20.8)"
+)]
+
 use adw::prelude::*;
 use atomos_desktop_kit::inhibit::Reason;
 use atomos_desktop_kit::motion::Transition;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::session::{self, Services};
-use atomos_desktop_testkit::{accessibility, picture};
+use atomos_desktop_testkit::{accessibility, motion, picture};
 use atomos_microphones::choice::Unavailable;
 use atomos_sound_recorder::application;
 use atomos_sound_recorder::devices::Devices;
@@ -128,30 +133,31 @@ fn paused_kept_named() {
     assert!(!window.header_shown());
     assert_eq!(enabled(&window), ["pause", "stop", "cancel"]);
     // The harness turns animations off, as "reduce motion" does: no blink.
-    let animations = gtk::Settings::default().unwrap_or_else(|| panic!("no settings"));
     act(&window, "recorder.pause", None);
     assert_eq!(window.recorder().status(), Status::Paused);
     assert!(!page.blinking(), "no blink where animations are off");
     act(&window, "recorder.resume", None);
-    animations.set_gtk_enable_animations(true);
-    act(&window, "recorder.pause", None);
-    let bin = part::<adw::Bin>(&page, "time_bin");
-    assert!(bin.has_css_class("paused"));
-    assert!(page.blinking());
-    assert_eq!(enabled(&window), ["resume", "stop", "cancel"]);
-    window.set_page("recordings");
-    // The page fades out first, and is hidden when the crossfade ends.
-    until("the crossfade ends", || !pages.is_transition_running());
-    assert!(!page.blinking(), "a hidden page does not blink");
-    page.blink();
-    assert!(!page.blinking(), "asked while hidden, it does not blink");
-    window.set_page("recorder");
-    settled();
-    assert!(page.blinking(), "and blinks on as it shows");
-    page.blink();
-    assert!(page.blinking(), "asked again, it blinks on");
-    act(&window, "recorder.resume", None);
-    animations.set_gtk_enable_animations(false);
+    // With animations on, as on a desktop, a pause blinks.
+    let bin = motion::animated(|| {
+        act(&window, "recorder.pause", None);
+        let bin = part::<adw::Bin>(&page, "time_bin");
+        assert!(bin.has_css_class("paused"));
+        assert!(page.blinking());
+        assert_eq!(enabled(&window), ["resume", "stop", "cancel"]);
+        window.set_page("recordings");
+        // The page fades out first, and is hidden when the crossfade ends.
+        until("the crossfade ends", || !pages.is_transition_running());
+        assert!(!page.blinking(), "a hidden page does not blink");
+        page.blink();
+        assert!(!page.blinking(), "asked while hidden, it does not blink");
+        window.set_page("recorder");
+        settled();
+        assert!(page.blinking(), "and blinks on as it shows");
+        page.blink();
+        assert!(page.blinking(), "asked again, it blinks on");
+        act(&window, "recorder.resume", None);
+        bin
+    });
     assert_eq!(window.recorder().status(), Status::Recording);
     assert!(!bin.has_css_class("paused"));
     assert!(!page.blinking());

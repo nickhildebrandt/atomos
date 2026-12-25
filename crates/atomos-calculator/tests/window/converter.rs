@@ -2,6 +2,11 @@
 
 //! The converter and the conversion panel: units, entries, keys and menus.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a test reads the stacks of an app's templates (rulebook R20.8)"
+)]
+
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 

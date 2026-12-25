@@ -6,6 +6,11 @@
 //! changes; the session's end held off while it has; and its draft kept,
 //! read back as the window opens again, and removed once it is saved.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a test reads the stacks of an app's templates (rulebook R20.8)"
+)]
+
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::Path;
 

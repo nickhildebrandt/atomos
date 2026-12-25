@@ -1102,20 +1102,38 @@ test kit's conformance check holds every app to it.
   binding, and no app's code calls their setters or makes a stack
   (`atomos_desktop_testkit::motion::templates`, `::coded`).
 - **R20.8 Every stack declares its kind.** Every `GtkStack` and
-  `AdwViewStack` of an app is made in a template, with an identifier, and
-  given its motion by the kit, by name, in the code of the widget the
-  template makes, when that widget is constructed
+  `AdwViewStack` of an app is made in a template, with an identifier,
+  and given its motion by the kit, by name, in the code of the widget
+  the template makes, when that widget is constructed
   (`atomos_desktop_testkit::motion::declared`, which holds the stacks of
-  rows and dialogs no test shows); a view's content is always an
-  `AdwViewStack`, never a `GtkStack` (whose crossfade is linear), and a
-  popover's steps lie in a popover. A stack the kit was not given, steps
-  outside a popover, or a navigation view whose transitions are off is a
-  violation of the app's conformance check
-  (`atomos_desktop_testkit::motion::violations`, on the main window, and
-  on the dialogs its tests open). The stacks GTK and libadwaita make
-  inside their own widgets are theirs and move as their library has them.
-  Whether a stack is a view's content or a control's face is the
-  reviewer's to judge; the check cannot.
+  rows and dialogs no test shows); none is made in code: Clippy refuses
+  the types by their resolved paths wherever code writes them but where
+  `ci/owners.tsv` grants them -- the module of a template's widget's
+  struct, which holds its stacks and where
+  `atomos_desktop_testkit::motion::coded`'s words are what is read, the
+  kit's and the test kit's motion, and tests (CONTRIBUTING.md §7a rule
+  17). What these checks do not see today is the review's: a stack made
+  by `glib::Object::new` in a template's widget's module (in Clocks'
+  window, `let pages: adw::ViewStack = glib::Object::new();` handed to
+  `set_child` passes Clippy, whose lift is the whole module's since
+  gtk4-macros' `CompositeTemplate` names each child's type again beside
+  the struct, passes `coded`, which reads no such words, and passes
+  `motion::violations`, which takes a stack without an identifier for
+  one of GTK's or libadwaita's own), one whose type the compiler infers
+  from a function that takes a stack
+  (`motion::content(&glib::Object::new())`, a view switcher's
+  `set_stack`), and one made from its type's name
+  (`glib::Type::from_name`) or from an interface definition written in
+  code. Roadmap M12.106 narrows the lift to the struct and its derive. A
+  view's content is always an `AdwViewStack`, never a `GtkStack` (whose
+  crossfade is linear), and a popover's steps lie in a popover. A stack
+  the kit was not given, steps outside a popover, or a navigation view
+  whose transitions are off is a violation of the app's conformance
+  check (`atomos_desktop_testkit::motion::violations`, on the main
+  window, and on the dialogs its tests open). The stacks GTK and
+  libadwaita make inside their own widgets are theirs and move as their
+  library has them. Whether a stack is a view's content or a control's
+  face is the reviewer's to judge; the check cannot.
 - **R20.9 Input never waits.** A change takes input from its first frame:
   the view coming in is the one shown, and the view fading out takes none
   -- GTK draws and picks among both while they cross, the later child
@@ -1130,6 +1148,16 @@ test kit's conformance check holds every app to it.
   which atomos's portal already serves) needs GTK's
   `gtk-interface-reduced-motion`, which GTK 4.18 does not have; until the
   toolkit has it, "reduce" means "off" (decision 0257).
+  Decided on 2026-12-22 (D-20261222-2056-13, the evening list's 14.10
+  and 14.11, recorded in decision 0257): reduced motion keeps
+  crossfades, which move nothing, once atomos's own GTK carries the
+  finer preference (M24.22, D-20261223-0206; adopted by M12.105); and
+  the person's switch is "Reduce Animation" on the Settings'
+  Accessibility page when it is built (M22.18), never a lone switch
+  before it. Decision 0257 adds the key: until M12.105 the switch writes
+  `org.gnome.desktop.interface` `enable-animations` through the one
+  owner decision 0217 asks of every setting, and turns every transition
+  off.
 - **R20.11 Frames.** A transition draws every frame of its duration at
   60 Hz on the laptop class within R20.2's budget. The kit's tests record
   each kind's frames and the app's work for each from GDK's frame clock

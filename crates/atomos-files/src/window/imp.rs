@@ -5,6 +5,11 @@
 //! with its slot's and its view's actions, `src/nautilus-window-slot.c` and
 //! `src/nautilus-files-view.c`).
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the template's stack, held by its widget's struct and given its kind by atomos_desktop_kit::motion as the widget is constructed (rulebook R20.8); the module's, since gtk4-macros' CompositeTemplate names each child's type again in an impl of its own"
+)]
+
 use std::cell::{Cell, OnceCell, RefCell};
 use std::path::PathBuf;
 
