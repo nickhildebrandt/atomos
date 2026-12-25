@@ -29,6 +29,7 @@ use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::port::Port;
 use atomos_testkit::run;
 use atomos_testkit::timeout::Timeout;
+use atomos_update::braked::Clocks;
 use atomos_update::machine::Restart;
 use atomos_update::manifest::{Declared, Part};
 use atomos_update::program::{
@@ -101,9 +102,9 @@ fn pushed_context(machine: &Machine) -> Context {
         today: today(),
         idle: Timeout::Answer.duration(),
         credentials: None,
-        clocks: common::clocks(true),
+        clock: common::clock(true),
+        clocks: Clocks::read,
         peak: common::held,
-        wait_for_the_clock: common::never_waited,
     }
 }
 
@@ -436,6 +437,8 @@ fn brake_metrics_published(machine: &Machine) {
         ),
         0
     );
+    // The time service asked once, its first answer, for the families.
+    assert_eq!(common::asked_within(), [std::time::Duration::ZERO]);
     let read = atomos_metrics::record::read(atomos_brake::metrics::INTERFACE, &answers)
         .expect("a reading");
     let anchored = read
@@ -452,6 +455,29 @@ fn brake_metrics_published(machine: &Machine) {
         values.values().copied().collect::<Vec<_>>(),
         [atomos_metrics::Number::from(true)]
     );
+    // The time service not answering: the families answered all the same,
+    // the clock taken as not set, as monitoring asks every minute.
+    let unanswered = Context {
+        clock: |_, within| {
+            Err(atomos_update::clock::Error::Unanswered {
+                at: "/run/atomos-time/io.atomos.Time".into(),
+                within,
+            })
+        },
+        ..pushed_context(machine)
+    };
+    let mut answers = Vec::new();
+    assert_eq!(
+        run_with(
+            arguments.clone(),
+            &unanswered,
+            &mut &calls[..],
+            &mut answers
+        ),
+        0
+    );
+    atomos_metrics::record::read(atomos_brake::metrics::INTERFACE, &answers)
+        .expect("a reading without the time service");
     // A connection that carries what is no call: ended, 1.
     assert_eq!(
         run_with(
@@ -524,10 +550,15 @@ fn approval_of(
 /// families over `io.systemd.Metrics`, the boot and the TPM's clock read;
 /// `brake anchor` says there is no anchor to raise, whether the TPM holds
 /// one or not, as the ledger, kept with none read, never asked for one;
-/// and where its output goes away, `brake` fails.
+/// and where its output goes away, `brake` fails. A person's view and
+/// monitoring's ask the time service once whether the clock is set, its
+/// first answer; what the anchor is to be asks nothing of the clocks
+/// (D-20261224-1329-4).
 fn shown_alerts_first_and_exposed(machine: &Machine, statement: [u8; 32]) {
+    common::asked_within();
     let (status, text) = shown(machine, &["brake"]);
     assert_eq!(status, 0);
+    assert_eq!(common::asked_within(), [std::time::Duration::ZERO]);
     assert!(
         text.contains(&format!("`atomos approve {}`", hex::encode(statement))),
         "{text}"
@@ -551,6 +582,7 @@ fn shown_alerts_first_and_exposed(machine: &Machine, statement: [u8; 32]) {
             shown(machine, &["brake", "anchor"]),
             (0, "none\n".to_owned())
         );
+        assert_eq!(common::asked_within(), []);
     }
     let arguments = ["atomos-update", "brake"].map(OsString::from);
     assert_eq!(
@@ -561,6 +593,49 @@ fn shown_alerts_first_and_exposed(machine: &Machine, statement: [u8; 32]) {
             &mut Closed
         ),
         1
+    );
+    // The boot's clock unread: nothing counted by it is shown -- a person's
+    // view fails, and a reading is answered as an error, as where the
+    // ledger does not read.
+    let unclocked = Context {
+        clocks: |_| Err(atomos_syscall_process::Errno::INVAL),
+        ..pushed_context(machine)
+    };
+    let mut text = Vec::new();
+    assert_eq!(
+        run_with(
+            ["atomos-update", "brake"].map(OsString::from),
+            &unclocked,
+            &mut &b""[..],
+            &mut text
+        ),
+        1
+    );
+    assert_eq!(text, b"");
+    let mut answers = Vec::new();
+    assert_eq!(
+        run_with(
+            ["atomos-update", "brake", "metrics"].map(OsString::from),
+            &unclocked,
+            &mut &reading_calls()[..],
+            &mut answers
+        ),
+        0
+    );
+    let answered = String::from_utf8_lossy(&answers);
+    assert!(
+        answered.contains(atomos_metrics::serving::SYSTEM),
+        "{answered}"
+    );
+    // The program's own context, on a machine where no time service
+    // listens under its root: a person's view is shown all the same, the
+    // clock taken as not set, which is said (D-20261224-1329-4).
+    assert_eq!(
+        atomos_update::program::run(
+            ["atomos-update", "brake"].map(OsString::from),
+            machine.root()
+        ),
+        0
     );
 }
 
@@ -684,17 +759,28 @@ fn the_velocity_brake_s_verdicts_are_said_and_exit_as_the_writer_s_unit_expects(
 /// Oracle: specification.
 #[test]
 fn nothing_is_judged_by_a_clock_not_set_and_the_clock_is_asked_as_each_push_arrives() {
-    // Decision 0098: the kernel does not say the clock is set as the push
-    // arrives -- it is refused before anything of it is asked or judged,
-    // and nothing is written. The clock is unset, then set, on one machine;
-    // the verdict and the slot's bytes are asserted.
+    // Decision 0098, D-20261224-1329-4: the time service does not say the
+    // clock is set as the push arrives -- asked once, its first answer,
+    // the push waits for no clock -- and it is refused before anything of
+    // it is asked or judged, nothing written; or it would not say at all,
+    // and the writer fails, said at an alert's priority, as a push refused
+    // for a service out of reach and nobody told would be no update. The
+    // clock is unset, unsaid, then set on one machine, in virtual time; the
+    // verdict, its status (3 a refusal its unit counts a success, 1 a
+    // failure), the span each push gave the service, and the slot's bytes
+    // are asserted.
     let machine = Machine::new(None);
     let unset = Context {
-        clocks: common::clocks(false),
+        clock: common::clock(false),
+        ..pushed_context(&machine)
+    };
+    let unsaid = Context {
+        clock: common::clock_unsaid,
         ..pushed_context(&machine)
     };
     let before = machine.slot_b();
     let update = Update::of(NEWER, &machine.key);
+    common::asked_within();
     let (status, verdict) = pushed_by(&unset, &machine, "b", served(&machine, &update));
     assert_eq!(status, REFUSED);
     assert_eq!(
@@ -702,6 +788,31 @@ fn nothing_is_judged_by_a_clock_not_set_and_the_clock_is_asked_as_each_push_arri
         Verdict::Refused {
             said: atomos_update::program::UNSET_CLOCK.to_owned()
         }
+    );
+    assert_eq!(common::asked_within(), [std::time::Duration::ZERO]);
+    assert_eq!(machine.slot_b(), before);
+    let (status, verdict) = pushed_by(&unsaid, &machine, "b", served(&machine, &update));
+    assert_eq!(status, 1, "{verdict:?}");
+    assert!(
+        matches!(&verdict, Ok(Verdict::Failed { said }) if said.ends_with(
+            "did not answer within 10 s whether the clock is set: whether the clock is set is \
+             not known, so nothing is judged and nothing is written"
+        )),
+        "{verdict:?}"
+    );
+    assert_eq!(common::asked_within(), [std::time::Duration::ZERO]);
+    assert_eq!(machine.slot_b(), before);
+    // Set, but the boot's clock, which the velocity brake counts by, does
+    // not read: nothing is judged, and nothing written.
+    let unclocked = Context {
+        clocks: |_| Err(atomos_syscall_process::Errno::INVAL),
+        ..pushed_context(&machine)
+    };
+    let (status, verdict) = pushed_by(&unclocked, &machine, "b", served(&machine, &update));
+    assert_eq!(status, 1, "{verdict:?}");
+    assert!(
+        matches!(&verdict, Ok(Verdict::Failed { said }) if said.contains("reading the boot's clock")),
+        "{verdict:?}"
     );
     assert_eq!(machine.slot_b(), before);
     // Set since -- hours after the boot, as the time service's first

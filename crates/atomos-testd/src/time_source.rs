@@ -6,18 +6,12 @@
 //! `awk`, which the image does not carry (archreview-r26 R26-6).
 
 use std::path::Path;
-use std::time::Duration;
 
 use atomos_error::said;
-use atomos_time_interface::client::Client;
+use atomos_time_interface::client::{ANSWERED_WITHIN, Client};
 use atomos_time_interface::{State, Synchronisation};
 
 use crate::answer::Answer;
-
-/// How long the time service is given to answer: its start, where the call
-/// started it (its socket's activation), and a round of its own -- as
-/// `atomos-time status` gives it.
-const ANSWERED_WITHIN: Duration = Duration::from_secs(10);
 
 /// The answer to `time-source-answers <name>`, or `None` where the claim is
 /// of another kind.
