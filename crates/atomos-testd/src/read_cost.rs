@@ -404,7 +404,7 @@ const REOPENINGS: u32 = 3;
 /// description of the console open before it (`vhangup(2)`), and one
 /// opened after it writes. A failed write wrote nothing, so the text goes
 /// on where it stopped, in one piece on the line.
-fn written<W: std::io::Write>(
+pub(crate) fn written<W: std::io::Write>(
     mut open: impl FnMut() -> Result<W, std::io::Error>,
     text: &[u8],
 ) -> Result<(), std::io::Error> {

@@ -49,7 +49,7 @@ use std::os::fd::{AsRawFd as _, OwnedFd};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
 
-use atomos_composition::{
+use atomos_objects::{
     InetSocket, NetworkNamespace, Port, SocketKey, SocketPath, Transport, UnixType,
 };
 use atomos_syscall::net::{self, AddressFamily, SocketAddrUnix, SocketType, netdevice, sockopt};

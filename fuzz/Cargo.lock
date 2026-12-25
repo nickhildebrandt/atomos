@@ -395,6 +395,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-graph",
  "atomos-kernel-modules",
+ "atomos-objects",
  "hex",
  "thiserror",
 ]
@@ -436,7 +437,6 @@ dependencies = [
  "atomos-accounts",
  "atomos-brake",
  "atomos-catalogue",
- "atomos-composition",
  "atomos-cryptography",
  "atomos-debian",
  "atomos-dns",
@@ -457,6 +457,7 @@ dependencies = [
  "atomos-namespace",
  "atomos-network-plan",
  "atomos-node-health",
+ "atomos-objects",
  "atomos-oci",
  "atomos-password-policy",
  "atomos-program-manifest",
@@ -691,6 +692,7 @@ dependencies = [
  "atomos-init",
  "atomos-kernel-modules",
  "atomos-modulekit",
+ "atomos-objects",
  "atomos-oci",
  "atomos-peer",
  "atomos-programs",
@@ -1032,7 +1034,6 @@ dependencies = [
  "http",
  "jiff",
  "netlink-packet-route",
- "netlink-packet-sock-diag",
  "serde",
  "serde_json",
  "syn 3.0.10",
@@ -1407,6 +1408,7 @@ dependencies = [
  "atomos-composition",
  "atomos-config",
  "atomos-graph",
+ "atomos-objects",
  "atomos-programs",
  "thiserror",
 ]
@@ -1440,6 +1442,7 @@ dependencies = [
  "atomos-network-plan",
  "netlink-packet-core",
  "netlink-packet-route",
+ "netlink-packet-sock-diag",
  "thiserror",
 ]
 
@@ -1551,6 +1554,13 @@ dependencies = [
  "atomos-cryptography",
  "atomos-secret",
  "jiff",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-objects"
+version = "0.1.0"
+dependencies = [
  "thiserror",
 ]
 
@@ -2349,7 +2359,9 @@ dependencies = [
  "atomos-mdns",
  "atomos-mounts",
  "atomos-namespace",
+ "atomos-netlink",
  "atomos-ntp",
+ "atomos-objects",
  "atomos-pdf-font",
  "atomos-peer",
  "atomos-secret",

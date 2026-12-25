@@ -30,12 +30,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use atomos_objects::{Aggregate, Name, NormalPath, Object, ProjectPath, TreePath};
+
 use crate::declaration::Resource;
 use crate::footprint::{Footprint, Read};
-use crate::name::{Name, ProjectPath};
 use crate::node::ResourceKind;
-use crate::object::{Aggregate, Object};
-use crate::path::{NormalPath, TreePath};
 use crate::resource::Mode;
 
 /// What one entry of a patch is.

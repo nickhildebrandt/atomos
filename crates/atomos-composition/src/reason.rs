@@ -7,8 +7,8 @@
 use std::fmt;
 
 use atomos_graph::{Relation, Strength};
+use atomos_objects::Namespace;
 
-use crate::namespace::Namespace;
 use crate::node::{Component, Node};
 
 /// Why an edge is drawn: what derived it, and the evidence.
@@ -250,7 +250,8 @@ impl Derivation {
         reason = "the grammar, one arm for each derivation, as decision 0264's table reads"
     )]
     pub(crate) fn admits(self, from: Kind, relation: Relation, to: Kind) -> bool {
-        use crate::namespace::Namespace as N;
+        use atomos_objects::Namespace as N;
+
         use Kind::{Artefact, Crate, File, Intent, Interface, Local, Object, Product, Resource};
         let hard = Relation::Requires(Strength::Hard);
         let soft = Relation::Requires(Strength::Soft);
@@ -424,9 +425,9 @@ impl atomos_graph::Canonical for Reason {
 #[cfg(test)]
 mod tests {
     use atomos_graph::{Canonical, Relation, Strength};
+    use atomos_objects::Namespace;
 
     use super::{Derivation, Field, Kind, NoReason, Priority, Reason};
-    use crate::namespace::Namespace;
     use crate::node::Node;
 
     /// Every kind of node the grammar tells apart.

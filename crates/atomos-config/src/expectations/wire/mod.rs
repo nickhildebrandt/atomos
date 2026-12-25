@@ -424,6 +424,27 @@ fn check(check: &Check) -> Vec<String> {
         Check::TimeZoneIs { zone } => vec!["timezone".to_owned(), zone.clone()],
         Check::ConsoleKeymapIs { layout } => vec!["keymap".to_owned(), layout.clone()],
         Check::MachineIdKept => vec!["machine-id-kept".to_owned()],
+        Check::SocketsAttributed { tunnels } => std::iter::once("sockets-attributed".to_owned())
+            .chain(
+                tunnels
+                    .iter()
+                    .flat_map(|(tunnel, port)| [tunnel.clone(), port.to_string()]),
+            )
+            .collect(),
+        Check::ListenersDeclared { networks } => std::iter::once("listeners-declared".to_owned())
+            .chain(networks.iter().flat_map(|(network, ports)| {
+                let ports = if ports.is_empty() {
+                    "-".to_owned()
+                } else {
+                    ports
+                        .iter()
+                        .map(u16::to_string)
+                        .collect::<Vec<_>>()
+                        .join(",")
+                };
+                [network.clone(), ports]
+            }))
+            .collect(),
         Check::UdfMountedReadOnly { directory } => {
             vec!["udf-read-only".to_owned(), directory.clone()]
         }
