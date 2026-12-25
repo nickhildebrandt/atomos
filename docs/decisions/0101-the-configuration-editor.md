@@ -23,6 +23,18 @@ re-read the file as a project only afterwards.
 
 ## Decision
 
+> **Amended 2026-12-25** (roadmap M3.97, the architecture review's round 5,
+> R5-8; a builder's detail): the editor is the crate `atomos-yaml-edit`, no
+> longer the module `atomos_config::edit`. It used nothing of
+> `atomos-config` but itself, and since decision 0126 its grammar is
+> `atomos-yaml`'s: it stands beside that reader, as a crate of its own
+> rather than a module of it, because the editor writes files and the
+> reader reaches no file, process or clock (CONTRIBUTING.md §5). The
+> journal of a write of several files moved with it, its only user being
+> the editor's own writer; its tests, property tests and the fuzz targets
+> `edit` and `read_edit_journal` moved unchanged. What follows names the
+> module as it was.
+
 **`atomos_config::edit` is atomos's own surgical editor over the events of
 `granit-parser`**, the parser `serde-saphyr` reads every configuration
 with:
