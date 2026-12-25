@@ -10,7 +10,7 @@
 //! accountsservice refusing the account where a test says.
 
 use std::cell::{Cell, RefCell};
-use std::io::{BufRead as _, BufReader, Write as _};
+use std::io::{BufRead as _, BufReader, ErrorKind, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -31,14 +31,56 @@ pub(crate) struct Place {
     /// The directory, removed with it: a shallow one, as the program under
     /// test connects to the socket by the path it is given (§5d rule 31).
     directory: tempfile::TempDir,
+    /// Its socket, where it listens before its service starts.
+    listener: Option<UnixListener>,
+    /// The connections taken off the socket's queue before the service
+    /// started, which the service serves as it starts.
+    waiting: RefCell<Vec<UnixStream>>,
 }
 
 impl Place {
-    /// A new place, no service in it yet.
+    /// A new place, no socket in it yet.
     pub(crate) fn new() -> Self {
         Self {
             directory: atomos_testkit::shallow::directory("settings")
                 .unwrap_or_else(|error| panic!("{}", said(&error))),
+            listener: None,
+            waiting: RefCell::default(),
+        }
+    }
+
+    /// A new place whose socket listens, no service accepting on it yet:
+    /// what systemd's socket unit holds before it starts its service, each
+    /// connection queued until the service accepts it (systemd.socket(5)).
+    pub(crate) fn bound() -> Self {
+        let mut place = Self::new();
+        let listener =
+            UnixListener::bind(place.address()).unwrap_or_else(|error| panic!("{}", said(&error)));
+        listener
+            .set_nonblocking(true)
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        place.listener = Some(listener);
+        place
+    }
+
+    /// Whether a call waits in the socket's queue: one found is taken off
+    /// it, and served first as the service starts.
+    pub(crate) fn called(&self) -> bool {
+        let Some(listener) = &self.listener else {
+            return false;
+        };
+        match listener.accept() {
+            Ok((stream, _)) => {
+                stream
+                    .set_nonblocking(false)
+                    .unwrap_or_else(|error| panic!("{}", said(&error)));
+                self.waiting.borrow_mut().push(stream);
+                true
+            }
+            Err(error) if error.kind() == ErrorKind::WouldBlock => {
+                !self.waiting.borrow().is_empty()
+            }
+            Err(error) => panic!("{}", said(&error)),
         }
     }
 
@@ -65,13 +107,20 @@ impl Service {
         Self::start_at(Place::new(), answering)
     }
 
-    /// The service of [`Service::start`], listening at `place`.
+    /// The service of [`Service::start`], listening at `place`: on its
+    /// socket where it is bound already ([`Place::bound`]), the calls that
+    /// wait there served first.
     pub(crate) fn start_at(
-        place: Place,
+        mut place: Place,
         answering: impl Fn(&Call) -> Vec<Reply> + Send + Sync + 'static,
     ) -> Self {
-        let listener =
-            UnixListener::bind(place.address()).unwrap_or_else(|error| panic!("{}", said(&error)));
+        let listener = place.listener.take().unwrap_or_else(|| {
+            UnixListener::bind(place.address()).unwrap_or_else(|error| panic!("{}", said(&error)))
+        });
+        listener
+            .set_nonblocking(false)
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        let waiting = place.waiting.take();
         let calls: Arc<Mutex<Vec<Call>>> = Arc::default();
         let stopping: Arc<AtomicBool> = Arc::default();
         let answering: Arc<Answering> = Arc::new(answering);
@@ -81,6 +130,11 @@ impl Service {
             stopping: stopping.clone(),
         };
         std::thread::spawn(move || {
+            for stream in waiting {
+                let calls = calls.clone();
+                let answering = answering.clone();
+                std::thread::spawn(move || served(stream, &calls, answering.as_ref()));
+            }
             for stream in listener.incoming() {
                 if stopping.load(Ordering::SeqCst) {
                     break;
