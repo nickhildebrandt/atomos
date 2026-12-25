@@ -501,6 +501,14 @@ msgstr "Hely"
 msgid "View Options"
 msgstr "Nézet beállításai"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Parancsok keresése"
+
+# Taken from GNOME's gnome-calculator catalogue (main, d534812b06ba).
+msgid "No Results Found"
+msgstr "Nincs találat"
+
 msgid "Make a digital copy of your photos and documents"
 msgstr "Készítsen digitális másolatot a fényképeiről és dokumentumairól"
 

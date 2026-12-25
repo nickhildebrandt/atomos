@@ -136,6 +136,7 @@ recordings already made keep their format.
 | F10 | Opens the main menu |
 | Ctrl+, | Opens Preferences |
 | Ctrl+? | Lists the keys |
+| Shift+Ctrl+P | Finds a command by its name |
 | Ctrl+F | Searches the recordings |
 | Ctrl+W | Closes the window |
 | Ctrl+Q | Quits |

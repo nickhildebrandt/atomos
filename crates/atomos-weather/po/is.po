@@ -610,6 +610,14 @@ msgstr "Staðsetning"
 msgid "View Options"
 msgstr "Valkostir skoðunar"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Leita í skipunum"
+
+# Taken from GNOME's gnome-text-editor catalogue (main, 385b97f31f8c).
+msgid "No Results Found"
+msgstr "Engar niðurstöður fundust"
+
 msgid "Show weather conditions and forecast"
 msgstr "Birta veðurslýsingar og veðurspár"
 

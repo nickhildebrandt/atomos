@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
-/* A key of the shortcuts dialog (shortcuts.rs), drawn as a key cap of
- * libadwaita's own look: its public card colours, rounded, a little
- * smaller than the text beside it. libadwaita 1.7 draws a key cap only
- * inside GtkShortcutLabel, which GTK 4.18 deprecated. */
+/* A key of the shortcuts dialog and of the command search (shortcuts.rs's
+ * caps), drawn as a key cap of libadwaita's own look: its public card
+ * colours, rounded, a little smaller than the text beside it. libadwaita
+ * 1.7 draws a key cap only inside GtkShortcutLabel, which GTK 4.18
+ * deprecated. */
 .keycap {
   min-width: 20px;
   min-height: 25px;
