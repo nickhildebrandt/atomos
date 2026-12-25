@@ -4,9 +4,9 @@
 //! RFC 3339 writes them at UTC (`2026-12-21T01:00:00Z`), and the HTTP dates
 //! of its `Expires`, `Date` and `Last-Modified` (RFC 9110, 5.6.7) -- each
 //! read to seconds since 1970, the HTTP dates by the one reader atomos has
-//! ([`atomos_https::http_date`]), the days of a date counted by its
-//! calendar ([`atomos_https::days_since_1970`]) -- and the moments of the
-//! machine's clock and of a file, in the same seconds.
+//! ([`atomos_https::http_date`]), a date and its time counted by jiff's
+//! calendar, atomos's one time home (decision 0107) -- and the moments of
+//! the machine's clock and of a file, in the same seconds.
 
 use std::time::{Duration, SystemTime};
 
@@ -63,17 +63,25 @@ pub fn moment(text: &str) -> Option<i64> {
     if !(FIRST_YEAR..=LAST_YEAR).contains(&year) {
         return None;
     }
-    let days =
-        atomos_https::days_since_1970(year, digits(&[*m1, *m2], 2)?, digits(&[*d1, *d2], 2)?)?;
-    let (hour, minute, second) = (
-        digits(&[*h1, *h2], 2)?,
-        digits(&[*n1, *n2], 2)?,
-        digits(&[*s1, *s2], 2)?,
-    );
-    if hour > 23 || minute > 59 || second > 59 {
-        return None;
-    }
-    i64::try_from(days * 86_400 + hour * 3_600 + minute * 60 + second).ok()
+    let at = jiff::civil::DateTime::new(
+        i16::try_from(year).ok()?,
+        i8::try_from(digits(&[*m1, *m2], 2)?).ok()?,
+        i8::try_from(digits(&[*d1, *d2], 2)?).ok()?,
+        i8::try_from(digits(&[*h1, *h2], 2)?).ok()?,
+        i8::try_from(digits(&[*n1, *n2], 2)?).ok()?,
+        i8::try_from(digits(&[*s1, *s2], 2)?).ok()?,
+        0,
+    )
+    .ok()?;
+    // Days between two dates of jiff's calendar (decision 0107): a moment's
+    // own range ends on 9999-12-30, a day before the calendar's.
+    let days = i64::from((at.date() - jiff::civil::date(1970, 1, 1)).get_days());
+    Some(
+        days * 86_400
+            + i64::from(at.hour()) * 3_600
+            + i64::from(at.minute()) * 60
+            + i64::from(at.second()),
+    )
 }
 
 /// The moment the HTTP date `text` names, in seconds since 1970, read
@@ -182,21 +190,15 @@ mod tests {
         #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_moment_written_reads_back_as_itself(seconds in 0_i64..253_402_300_800) {
-            let days = seconds.div_euclid(86_400);
-            let clock = seconds.rem_euclid(86_400);
-            // The date of `days` by Hinnant's inverse.
-            let shifted = days + 719_468;
-            let era = shifted.div_euclid(146_097);
-            let day_of_era = shifted - era * 146_097;
-            let year_of_era =
-                (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-            let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-            let shifted_month = (5 * day_of_year + 2) / 153;
-            let day = day_of_year - (153 * shifted_month + 2) / 5 + 1;
-            let month = if shifted_month < 10 { shifted_month + 3 } else { shifted_month - 9 };
-            let year = year_of_era + era * 400 + i64::from(month <= 2);
+            // The date by jiff's calendar, reached by adding days to the
+            // epoch -- another way than the reader's -- and the clock by
+            // hand: the oracle.
+            let (days, clock) = (seconds.div_euclid(86_400), seconds.rem_euclid(86_400));
+            let date = jiff::civil::date(1970, 1, 1)
+                .checked_add(jiff::Span::new().days(days))
+                .expect("within the calendar");
             let text = format!(
-                "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+                "{date}T{:02}:{:02}:{:02}Z",
                 clock / 3_600,
                 clock % 3_600 / 60,
                 clock % 60

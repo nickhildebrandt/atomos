@@ -1324,7 +1324,7 @@ fn a_build_whose_every_step_is_kept_still_reaches_the_recipe_s_result() {
     assert!(ran > 0, "built");
     let recipe = |used: &std::collections::BTreeSet<atomos_cache::usage::Reference>| {
         used.iter()
-            .filter(|reference| reference.place == atomos_engine::store::RECIPES)
+            .filter(|reference| reference.place == atomos_cache::places::RECIPES)
             .count()
     };
     // The recipe's result, and the environment the step asked the facility

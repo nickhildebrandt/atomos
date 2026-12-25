@@ -510,24 +510,19 @@ impl FromStr for Feed {
     }
 }
 
-/// The year and month of `now`, in seconds since 1970, in UTC: by Howard
-/// Hinnant's algorithm, the inverse of [`atomos_https::days_since_1970`].
+/// The year and month of `now`, in seconds since 1970, in UTC, by jiff's
+/// calendar (decision 0107): the last month it holds for a moment past it.
 #[must_use]
 pub fn month_of(now: u64) -> (u64, u64) {
-    let days = now / DAY + 719_468;
-    let era = days / 146_097;
-    let day_of_era = days - era * 146_097;
-    let year_of_era =
-        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let shifted_month = (5 * day_of_year + 2) / 153;
-    let month = if shifted_month < 10 {
-        shifted_month + 3
-    } else {
-        shifted_month - 9
-    };
-    let year = year_of_era + era * 400 + u64::from(month <= 2);
-    (year, month)
+    let moment = i64::try_from(now)
+        .ok()
+        .and_then(|now| jiff::Timestamp::from_second(now).ok())
+        .unwrap_or(jiff::Timestamp::MAX);
+    let date = jiff::tz::Offset::UTC.to_datetime(moment).date();
+    (
+        u64::from(date.year().unsigned_abs()),
+        u64::from(date.month().unsigned_abs()),
+    )
 }
 
 /// The longest key taken: abuse.ch's are 48 digits.
@@ -715,6 +710,10 @@ mod tests {
         assert_eq!(super::month_of(949_363_200), (2000, 2));
         assert_eq!(super::month_of(951_868_799), (2000, 2));
         assert_eq!(super::month_of(951_868_800), (2000, 3));
+        assert_eq!(super::month_of(1_798_761_599), (2026, 12));
+        assert_eq!(super::month_of(1_798_761_600), (2027, 1));
+        assert_eq!(super::month_of(253_402_300_799), (9999, 12));
+        assert_eq!(super::month_of(u64::MAX), (9999, 12));
     }
 
     #[test]

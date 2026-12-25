@@ -109,6 +109,8 @@ use std::num::{NonZeroU32, NonZeroU64};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
+use jiff::civil::Date;
+
 use crate::directory::Unaddressed;
 use crate::tpm::Tpm;
 
@@ -582,15 +584,14 @@ impl FromStr for Moment {
         };
         let (year, month, day) = (number(0, 4)?, number(5, 2)?, number(8, 2)?);
         let (hour, minute, second) = (number(11, 2)?, number(14, 2)?, number(17, 2)?);
-        let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
-        let days = match month {
-            1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-            4 | 6 | 9 | 11 => 30,
-            2 if leap => 29,
-            2 => 28,
-            _ => return Err(refused()),
-        };
-        if year < 1970 || !(1..=days).contains(&day) || hour > 23 || minute > 59 || second > 59 {
+        // A day the one calendar has (decision 0107): jiff's, not a month
+        // table of this file's.
+        let calendar = i16::try_from(year)
+            .ok()
+            .zip(i8::try_from(month).ok())
+            .zip(i8::try_from(day).ok())
+            .is_some_and(|((year, month), day)| Date::new(year, month, day).is_ok());
+        if year < 1970 || !calendar || hour > 23 || minute > 59 || second > 59 {
             return Err(refused());
         }
         Ok(Self(moment.to_owned()))

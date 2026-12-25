@@ -17,6 +17,9 @@ domain = "test"
 kind = "own"
 
 [dependencies]
+# The one calendar (decision 0107): a `date` or `date-time` is a day it
+# has, with no month table here.
+jiff = { workspace = true }
 # The documents a schema and a bill are, as atomos-engine writes them.
 serde_json = { workspace = true }
 thiserror = { workspace = true }

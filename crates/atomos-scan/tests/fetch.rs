@@ -717,20 +717,6 @@ fn an_nvd_feed_unlike_its_meta_or_without_one_is_not_taken() {
     published.publish(
         "/nvd/nvdcve-2.0-2026.meta",
         Document {
-            body: vec![0xff, 0xfe],
-            ..Document::default()
-        },
-    );
-    let refused = keeper
-        .assessments(&wanted(), &year, &Taking::Live)
-        .expect_err("no text");
-    assert!(
-        matches!(refused, Error::Fetch { ref url, .. } if url.ends_with("nvdcve-2.0-2026.meta")),
-        "{refused:?}"
-    );
-    published.publish(
-        "/nvd/nvdcve-2.0-2026.meta",
-        Document {
             status: Some(404),
             ..Document::default()
         },
@@ -745,6 +731,49 @@ fn an_nvd_feed_unlike_its_meta_or_without_one_is_not_taken() {
     assert!(
         keeper.latest(&Feed::Nvd(2026)).is_none(),
         "nothing taken is remembered"
+    );
+}
+
+#[test]
+fn an_nvd_meta_that_does_not_read_is_a_failed_fetch() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let published = published();
+    let keeper = keeper(directory.path(), &published);
+    let year = BTreeSet::from([2026]);
+    published.publish(
+        "/nvd/nvdcve-2.0-2026.meta",
+        Document {
+            body: vec![0xff, 0xfe],
+            ..Document::default()
+        },
+    );
+    let refused = keeper
+        .assessments(&wanted(), &year, &Taking::Live)
+        .expect_err("no text");
+    assert!(
+        matches!(refused, Error::Fetch { ref url, .. } if url.ends_with("nvdcve-2.0-2026.meta")),
+        "{refused:?}"
+    );
+    // A .meta is a few lines: one a byte past its 64 KiB is refused by the
+    // one bounded read, unread past the bound.
+    published.publish(
+        "/nvd/nvdcve-2.0-2026.meta",
+        Document {
+            body: vec![b'\n'; (1 << 16) + 1],
+            ..Document::default()
+        },
+    );
+    let refused = keeper
+        .assessments(&wanted(), &year, &Taking::Live)
+        .expect_err("too heavy");
+    assert!(
+        matches!(refused, Error::Fetch { ref url, .. } if url.ends_with("nvdcve-2.0-2026.meta")),
+        "{refused:?}"
+    );
+    assert!(
+        atomos_error::said(&refused).contains("longer than the 65536 bytes"),
+        "{}",
+        atomos_error::said(&refused)
     );
 }
 

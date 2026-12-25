@@ -10,6 +10,26 @@ the number meaningful, because code comments and documents refer to them.
 
 ---
 
+## Q-700 -- Is jiff atomos's one time home, and decision 0107 accepted?
+
+The owner's, open (block httpsread, 2026-12-25; roadmap M3.239). [Decision
+0107](decisions/0107-the-clocks-count-time-with-jiff.md) chose jiff for the
+Clocks and stood as proposed. Its amendment of 2026-12-25 makes jiff the
+one time home of every crate: every civil date and count of days is
+jiff's, and the calendar copies written by hand were deleted (§5a),
+but for the two its owners move. Its cost is measured there: at most +228 KiB, in
+`atomos-node`, which reads one HTTP date; nothing in the programs that
+read none. The amendment is built and stands; what is asked is the
+status.
+
+- **(a) Accept 0107 with its amendment.** jiff is the one calendar, and
+  the status reads accepted.
+- **(b) Accept the Clocks' choice alone.** The amendment's calendar
+  then needs another home, and the copies come back or move there.
+
+Recommended: (a). A leaf of atomos's own would be the same arithmetic
+again, and jiff was already linked by seventeen crates.
+
 ## Q-650 -- How do the patent-pool codecs follow the consent when every program is built once?
 
 The owner's, open (2026-12-23). [Decision
@@ -697,3 +717,4 @@ No recipe builds either variant until this is answered (03-chromiumbuild,
 | Q-705 | **Two lines of the TPM's binding, moved by one line when the curve's re-export became a plain import (block commitwords), stay excepted from line coverage in `ci/coverage-exceptions.tsv`.** Settled 2026-12-26 under the owner's D-20261224-1413, continuing Q-662, read by the coordinator 2026-12-26 00:2x: `object.rs` 215, 220 are now 214, 219, word for word -- the file's diff is the import and its blank line alone -- and nothing is added. It is the owner's own exception of Q-662 in its new place, no new one. The way back: a test that reaches a line ends its exception. Coordinator, 2026-12-26 |
 | Q-550 | **Decided (a), granted by the owner; (b) to (d) open -- a cluster's container host, and its own authorities** (roadmap M5.1, [decision 0148](decisions/0148-k3s-the-cluster-of-a-site.md), 2026-12-20). Built on the recommended answers; each the owner's to overturn: (a) **Decided 2026-12-21, about 04:30, the owner's voice relayed by the coordinator, in essence: "yes, of course; we run it as it is properly meant to run, and professional operation comes first; sensible hardening and extensions are welcome, but they must never get in the way."** k3s runs as the one unit of root that keeps running and reaches the network, under a named exception to §12's baseline, `Exception::ContainerHost` paired with `Root::ContainerHost` -- every directive of the baseline lifted, the capability bounding set, the system call filter, the kernel and cgroup protections and the namespace restriction among them, `Delegate=yes`, `KillMode=process`; no credential, and the unit in the workload's layer below the base (decision 0152's rule) -- since a container runtime makes namespaces, cgroups, mounts and network devices, and rootless k3s cannot run a voting etcd member with host networking. CONTRIBUTING §15 numbers it the seventeenth, granted, and the unit says so. What follows from the rule: `NoNewPrivileges` is lifted too, as every container inherits it and KubeVirt with CDI (decided) needs a privileged `virt-handler` and a `virt-launcher` with file capabilities; the restricted standard stays every namespace's default, none excepted -- KubeVirt's and CDI's own get exactly what KubeVirt's documentation requires with their operators (M11.1), excepted by their installer's identity, never by a namespace's name (the security review of 2026-12-21); the workload's layer, the kubelet's reservations and TLS 1.3 kept; (b) **the cluster's five authorities are roots of the site's own**, made by atomos and kept in the project's vault (`k3s_<site>`), not issued by the project's internal CA as the brief said ("certificates from the project CA"): that CA is name-constrained to the project's domain, which excludes `kubernetes.default.svc` and the service range, and a client CA shared with devices would let every device certificate log in to the API server (M18.13); (c) **no image is pulled and no bundled component runs** -- Traefik, the service load balancer, local storage, the metrics server, CoreDNS, the Helm controller and its Gateway API chart -- until the cluster's images come by digest, signed and in the SBOM (decision 0047's own rule; M5.9's image path), which defers decision 0047's "Traefik as k3s ships it"; (d) **k3s is verified by the hash pinned in the code**, as its publisher signs nothing, where decision 0047 says "signature-checked". The builder's recommendation: **yes to all four** |
 | Q-654 | **Open -- the per-network units of an image booted before its installer bound its networks.** Asked by the lane claimswait, 2026-12-24 (roadmap M0.283). On an image built without its settings -- an installed machine's before its installer binds its networks (Q-052, Q-119), as the flagship QEMU test boots it -- `atomos-kea@<network>` and `atomos-ingress@<network>` wait systemd's default 90 s for `sys-subsystem-net-devices-<network>.device`, which no profile makes, and fail by dependency (measured 2026-12-23: 94 s of the gateway's second start, its `private` and `admin`). Should a per-network unit be bound to the network's binding as the profile is, so that an unbound network starts nothing, or is the wait the right signal of a machine its installer did not finish? Today only tests boot such an image. |
+| Q-700 | **Open -- is jiff atomos's one time home, and decision 0107 accepted?** (for the owner; block httpsread, 2026-12-25, roadmap M3.239, [decision 0107](decisions/0107-the-clocks-count-time-with-jiff.md)). The amendment of 2026-12-25 makes jiff every crate's calendar and deletes the hand copies; its size is measured there. **(a)** accept 0107 with its amendment, **(b)** the Clocks' choice alone. Recommendation: (a). |

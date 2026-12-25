@@ -706,7 +706,7 @@ pub(super) fn fitted_for_a_test(
     if testd.made_for_the_run() {
         return made();
     }
-    let directory = root.join(atomos_engine::store::TESTS);
+    let directory = root.join(atomos_cache::places::TESTS);
     std::fs::create_dir_all(&directory)
         .with_context(|| format!("creating {}", directory.display()))?;
     let name = atomos_test_image::kept_as(shipped, testd.fitting().daemon, setup);
@@ -741,7 +741,7 @@ fn shared_with(root: &Path, record: &Path, cached: &BTreeSet<Reference>) -> Resu
     let shared: BTreeSet<Reference> = cached
         .iter()
         .filter(|reference| {
-            [atomos_engine::store::BLOBS, atomos_engine::store::POOL]
+            [atomos_cache::places::BLOBS, atomos_cache::places::POOL]
                 .contains(&reference.place.as_str())
         })
         .cloned()
@@ -762,12 +762,12 @@ fn kept_for_a_test(root: &Path, image: &Path, name: &str) -> Result<Option<Vec<u
     crate::cache::registered(
         root,
         &Anchor::File(image.to_owned()),
-        &[Reference::new(atomos_engine::store::TESTS, name)]
+        &[Reference::new(atomos_cache::places::TESTS, name)]
             .into_iter()
             .collect(),
         Registration::Extending,
     )?;
-    let path = root.join(atomos_engine::store::TESTS).join(name);
+    let path = root.join(atomos_cache::places::TESTS).join(name);
     let Ok(mut kept) = std::fs::File::open(&path) else {
         return Ok(None);
     };

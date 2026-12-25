@@ -13,8 +13,9 @@
 //! ([`Received::refused`]), the count waited for as the receiver's thread
 //! makes it ([`Received::refused_within`]) -- and one `POST` per
 //! connection, its body kept whole and answered with the next status the
-//! test set ([`Received::answering`]), 200 once none is left -- kept by the
-//! path it was posted to, `/v1/logs` or `/v1/metrics`
+//! test set ([`Received::answering`]), 200 once none is left, with no body
+//! -- or with one of a length the test set ([`Received::answering_with`])
+//! -- kept by the path it was posted to, `/v1/logs` or `/v1/metrics`
 //! ([`Received::bodies`]). It reads no body: the test reads what it kept
 //! with the shipper's own reader.
 //!
@@ -52,11 +53,12 @@ pub struct Received {
 }
 
 /// What a receiver answers with: the TLS the next connection is handed,
-/// and the statuses the next requests are answered, in order.
+/// and the statuses the next requests are answered, in order, each with
+/// the length of its body.
 #[derive(Debug)]
 struct Receiver {
     tls: Mutex<Arc<Server>>,
-    answers: Mutex<VecDeque<u16>>,
+    answers: Mutex<VecDeque<(u16, usize)>>,
 }
 
 impl Origin for Receiver {
@@ -66,16 +68,19 @@ impl Origin for Receiver {
         ))
     }
 
-    /// The next status set, 200 once none is left; the body is kept as it
-    /// came, the test reads it with the shipper's own reader.
+    /// The next status set, with a body of the length set -- each byte an
+    /// `x` -- 200 with none once none is left; the body asked with is kept
+    /// as it came, the test reads it with the shipper's own reader.
     fn answer(&self, _asked: &Asked<'_>) -> Answer {
-        let status = self
+        let (status, length) = self
             .answers
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .pop_front()
-            .unwrap_or(200);
-        Answer::new(status).with("Content-Type", "application/x-protobuf")
+            .unwrap_or((200, 0));
+        Answer::new(status)
+            .with("Content-Type", "application/x-protobuf")
+            .with_body(vec![b'x'; length])
     }
 }
 
@@ -145,7 +150,20 @@ impl Received {
             .answers
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .extend(statuses);
+            .extend(statuses.iter().map(|status| (*status, 0)));
+    }
+
+    /// The next request answered with `status` and a body of `length`
+    /// bytes, each an `x`, in OTLP's encoding as its type says -- after any
+    /// answers set before: an answer as long as a shipper reads, or one
+    /// byte longer.
+    pub fn answering_with(&self, status: u16, length: usize) {
+        self.server
+            .origin()
+            .answers
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push_back((status, length));
     }
 
     /// The bodies of the requests posted to `path` -- `/v1/logs`,
@@ -300,8 +318,9 @@ mod tests {
     }
 
     /// A receiver's server, showing the world's certificate, answering
-    /// `statuses` first: what a request of a test's own is handed to.
-    fn serving(statuses: &[u16]) -> Serving<Receiver> {
+    /// `answers` first, each a status and the length of its body: what a
+    /// request of a test's own is handed to.
+    fn serving(answers: &[(u16, usize)]) -> Serving<Receiver> {
         let (certificate, key, roots) = world();
         let receiver = Receiver {
             tls: Mutex::new(Arc::new(server(
@@ -309,7 +328,7 @@ mod tests {
                 key.as_bytes(),
                 roots.as_bytes(),
             ))),
-            answers: Mutex::new(statuses.iter().copied().collect()),
+            answers: Mutex::new(answers.iter().copied().collect()),
         };
         Serving::new(receiver, SETTINGS)
     }
@@ -328,16 +347,23 @@ mod tests {
 
     #[test]
     fn a_request_is_answered_with_the_next_status_and_its_body_kept_where_the_answer_went() {
-        let serving = serving(&[503]);
+        let serving = serving(&[(503, 3)]);
         let sent = b"POST /v1/logs HTTP/1.1\r\nContent-Length: 3\r\n\r\nabc";
         let answer = answered(&serving, sent, true);
+        // The status set, with a body of the length set.
+        let said = String::from_utf8_lossy(&answer);
         assert!(
-            answer.starts_with(b"HTTP/1.1 503 Service Unavailable\r\n"),
-            "{}",
-            String::from_utf8_lossy(&answer)
+            said.starts_with("HTTP/1.1 503 Service Unavailable\r\n")
+                && said.ends_with("\r\n\r\nxxx"),
+            "{said}"
         );
         let answer = answered(&serving, sent, true);
         assert!(answer.starts_with(b"HTTP/1.1 200 OK\r\n"));
+        assert!(
+            answer.ends_with(b"\r\n\r\n"),
+            "no body: {}",
+            String::from_utf8_lossy(&answer)
+        );
         // One that ends before its body, and one whose answer cannot be
         // written: answered never, or never heard to be -- nothing kept.
         for (sent, writable) in [(&b"POST / HTTP/1.1\r\n"[..], true), (&sent[..], false)] {

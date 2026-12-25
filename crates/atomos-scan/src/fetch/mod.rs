@@ -54,6 +54,10 @@ const CONNECT: Duration = Duration::from_secs(30);
 /// megabytes compressed, its tracker's export a hundred unpacked.
 const ARRIVE: Duration = Duration::from_mins(15);
 
+/// The bound the `.meta` beside an NVD feed is read within: a few lines of
+/// text, in the time a feed is given.
+const META: atomos_https::Bound = atomos_https::Bound::new(1 << 16, ARRIVE);
+
 /// How many of NVD's years are fetched at once.
 const AT_ONCE: usize = 4;
 
@@ -210,7 +214,7 @@ impl Keeper {
         addresses: Addresses,
     ) -> Result<Self, Error> {
         Ok(Self {
-            store: Store::noted(directory, usage, atomos_engine::store::SCAN)?,
+            store: Store::noted(directory, usage, atomos_cache::places::SCAN)?,
             agent,
             addresses,
         })
@@ -409,10 +413,10 @@ impl Keeper {
                     request = request.header("If-Modified-Since", modified);
                 }
             }
-            let mut answer = request
-                .call()
-                .map_err(|error| failed(atomos_error::said(&error)))?;
-            let status = answer.status().as_u16();
+            let answer =
+                atomos_https::call(request, atomos_https::Bound::new(arrival::ARRIVING, ARRIVE))
+                    .map_err(|error| failed(atomos_error::said(&error)))?;
+            let status = answer.status();
             if let (304, Some(last)) = (status, last) {
                 return Ok(Fetched::Unchanged(last.clone()));
             }
@@ -423,24 +427,14 @@ impl Keeper {
                     status,
                 });
             }
-            let said = |header: &str| {
-                answer
-                    .headers()
-                    .get(header)
-                    .and_then(|value| value.to_str().ok())
-                    .map(str::to_owned)
-            };
+            let said = |header: &str| answer.header(header).map(str::to_owned);
             let (encoded, entity_tag, modified) = (
                 said("content-encoding").is_some_and(|encoding| encoding == "gzip"),
                 said("etag"),
                 said("last-modified"),
             );
             let nvd = matches!(feed, Feed::Nvd(_));
-            let mut body = answer
-                .body_mut()
-                .with_config()
-                .limit(arrival::ARRIVING)
-                .reader();
+            let mut body = answer.reader();
             let received = arrival::received(
                 &mut body,
                 self.store.writing()?,
@@ -515,24 +509,19 @@ impl Keeper {
             url: meta_url.clone(),
             why,
         };
-        let mut answer = self
-            .agent
-            .get(&meta_url)
-            .call()
+        let answer = atomos_https::call(self.agent.get(&meta_url), META)
             .map_err(|error| failed(atomos_error::said(&error)))?;
-        if answer.status().as_u16() != 200 {
+        if answer.status() != 200 {
             return Err(Error::Status {
                 feed: name.to_owned(),
                 url: meta_url,
-                status: answer.status().as_u16(),
+                status: answer.status(),
             });
         }
         let text = answer
-            .body_mut()
-            .with_config()
-            .limit(1 << 16)
-            .read_to_string()
+            .read()
             .map_err(|error| failed(atomos_error::said(&error)))?;
+        let text = String::from_utf8(text).map_err(|_| failed("it is no UTF-8 text".to_owned()))?;
         nvd::meta::read(&text).map_err(|error| Error::Unlike {
             feed: name.to_owned(),
             why: atomos_error::said(&error),
@@ -762,7 +751,7 @@ pub fn reduced(sha256: &str) -> String {
 /// report that names them reaches (`atomos cache keep`).
 #[must_use]
 pub fn references(pinned: &[Kept]) -> std::collections::BTreeSet<atomos_cache::usage::Reference> {
-    let place = atomos_engine::store::SCAN;
+    let place = atomos_cache::places::SCAN;
     pinned
         .iter()
         .flat_map(|kept| {

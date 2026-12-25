@@ -105,6 +105,10 @@ html5ever = { workspace = true }
 # The website's pictures as lossless WebP beside their PNG, which a browser
 # that reads WebP loads instead.
 image-webp = { workspace = true }
+# The calendar the day a site is dated by is read in and its security.txt's
+# expiry counted in, as the one time home of atomos reckons them (decision
+# 0107).
+jiff = { workspace = true }
 # The manual: mdBook 0.5 as a library, with its offline search (decision
 # 0070); the parser it reads Markdown with, so that a page is checked as it
 # is rendered; and the interface a preprocessor implements.

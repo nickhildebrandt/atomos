@@ -31,6 +31,10 @@ atomos-cryptography = { workspace = true }
 # The box a cookie's session keys are held in, wiped when they go (decision
 # 0156).
 atomos-secret = { workspace = true }
+# The calendar a leap second's day is told by: whether a moment falls on a
+# month's last day, as the one time home of atomos reckons it (decision
+# 0107).
+jiff = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

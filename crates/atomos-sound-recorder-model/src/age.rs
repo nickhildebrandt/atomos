@@ -10,9 +10,9 @@
 //! Upstream counted the days in spans of 24 hours, so that a recording of
 //! 23:00 yesterday read as made today, at 23:00, until 23:00 today (the
 //! port's D5). Here an age is counted in calendar days of the person's
-//! time zone: the days between the recording's date and today's, the
-//! difference of their [`day_number`]s, which the program reads off its
-//! clock.
+//! time zone: the days from the recording's date to today's, which the
+//! program reads off its clock and counts on the one calendar, jiff's
+//! (decision 0107).
 //!
 //! The time of day is the locale's (`%X`), which the program formats; the
 //! rest is a [`Text`] the program translates.
@@ -100,23 +100,6 @@ impl Age {
             Self::Years(years) => Text::counting(YEARS, years),
         })
     }
-}
-
-/// The number of the proleptic Gregorian date `year`-`month`-`day`
-/// counted in days from 1970-01-01, which is day 0: two dates' numbers
-/// differ by the calendar days between them, whatever a day's length in
-/// hours (Howard Hinnant's `days_from_civil`, "chrono-Compatible Low-Level
-/// Date Algorithms", 2013). `month` is 1 to 12 and `day` 1 to 31.
-#[must_use]
-pub fn day_number(year: i32, month: u32, day: u32) -> i64 {
-    // The year counted from March, so that the leap day ends it.
-    let year = i64::from(year) - i64::from(month <= 2);
-    let era = year.div_euclid(400);
-    let of_era = year.rem_euclid(400);
-    let from_march = i64::from(if month > 2 { month - 3 } else { month + 9 });
-    let of_year = (153 * from_march + 2) / 5 + i64::from(day) - 1;
-    let of_cycle = of_era * 365 + of_era / 4 - of_era / 100 + of_year;
-    era * 146_097 + of_cycle - 719_468
 }
 
 /// Every message an age is said in.

@@ -28,6 +28,9 @@ atomos-secret = { workspace = true }
 # The socket options that watch a device's connection for its network gone
 # (`SO_KEEPALIVE`, `TCP_KEEPIDLE`, `TCP_KEEPINTVL`, `TCP_USER_TIMEOUT`).
 atomos-syscall = { workspace = true }
+# The calendar an HTTP date is counted in: atomos's one time home
+# (decision 0107, amended 2026-12-25).
+jiff = { workspace = true }
 # A proxy's address that does not read, said as every library's error is
 # (§5d rule 22).
 thiserror = { workspace = true }

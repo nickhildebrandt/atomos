@@ -45,6 +45,7 @@ use std::collections::BTreeMap;
 
 use syn::visit::Visit;
 
+use crate::day::Day;
 use crate::{Case, Class, Finding, Reach, Rule, Set, Tree, roadmap, syntax};
 
 /// One list of debts: the rule that holds it, the list, the mark, and the
@@ -362,7 +363,10 @@ fn read_list(
             wrong("no owner");
             continue;
         }
-        if !until.strip_prefix("until: ").is_some_and(is_day) {
+        if until
+            .strip_prefix("until: ")
+            .is_none_or(|day| Day::written(day).is_none())
+        {
             wrong("no last day");
             continue;
         }
@@ -382,32 +386,6 @@ fn read_list(
         rows.insert(key, Row { line, sites });
     }
     rows
-}
-
-/// Whether `text` is a day, `YYYY-MM-DD`, of a month that has it.
-fn is_day(text: &str) -> bool {
-    let parts: Vec<&str> = text.split('-').collect();
-    let [year, month, day] = parts.as_slice() else {
-        return false;
-    };
-    let number = |part: &str, digits: usize| {
-        (part.len() == digits && part.bytes().all(|byte| byte.is_ascii_digit()))
-            .then(|| part.parse::<u32>().ok())
-            .flatten()
-    };
-    let (Some(year), Some(month), Some(day)) = (number(year, 4), number(month, 2), number(day, 2))
-    else {
-        return false;
-    };
-    let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
-    let days = match month {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 if leap => 29,
-        2 => 28,
-        _ => return false,
-    };
-    (1..=days).contains(&day)
 }
 
 /// The pauses of a file marked as a debt of one list, by the function each
@@ -983,7 +961,8 @@ pub(crate) const POLLS_RULE: Rule = Rule {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_day, is_tests};
+    use super::is_tests;
+    use crate::day::Day;
 
     /// Boundary values of the calendar: the last day of each kind of month
     /// and the day after it, and February in a leap year by each of the
@@ -1008,7 +987,7 @@ mod tests {
             ("2027-01-01-01", false),
             ("2027-0a-01", false),
         ] {
-            assert_eq!(is_day(day), is, "{day}");
+            assert_eq!(Day::written(day).is_some(), is, "{day}");
         }
     }
 
