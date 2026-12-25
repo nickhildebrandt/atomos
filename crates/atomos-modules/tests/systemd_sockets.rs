@@ -148,8 +148,22 @@ fn a_service_started_by_its_socket_whose_errors_reach_the_console_says_so_once()
     }
 }
 
+/// Requirement: a socket is listened on only where a unit can say it, and
+/// never where the updater's units keep their files for one another
+/// (CONTRIBUTING section 12b). Technique: equivalence partitioning over
+/// each way a path or a mode is refused, the updater's three directories
+/// each. Oracle: systemd.socket(5) and the list itself
+/// (`atomos_modules::systemd::KEPT_BY_THE_UPDATER`).
 #[test]
 fn a_socket_a_unit_cannot_listen_on_as_given_is_refused() {
+    assert_eq!(
+        atomos_modules::systemd::KEPT_BY_THE_UPDATER,
+        [
+            "/run/atomos-update-floor",
+            "/run/atomos-update-hardware",
+            "/run/atomos-brake"
+        ]
+    );
     for (path, mode, said) in [
         ("/srv/thing", 0o666, "is not a path under /run"),
         ("/run/a thing", 0o666, "is not a path under /run"),
@@ -157,6 +171,23 @@ fn a_socket_a_unit_cannot_listen_on_as_given_is_refused() {
         ("/run/a\\b", 0o666, "is not a path under /run"),
         ("/run/../etc/thing", 0o666, "is not a path under /run"),
         ("/run/thing", 0o1777, "1777 is not a socket's mode"),
+        // In what the updater's units keep for one another, which a writer
+        // of a push, root, is shown (§12b, D-20261225-0926-5).
+        (
+            "/run/atomos-update-floor/socket",
+            0o666,
+            "is in a directory the updater's units keep for one another",
+        ),
+        (
+            "/run/atomos-update-hardware/socket",
+            0o666,
+            "is in a directory the updater's units keep for one another",
+        ),
+        (
+            "/run/atomos-brake/socket",
+            0o666,
+            "is in a directory the updater's units keep for one another",
+        ),
     ] {
         let refused = systemd::install(
             &mut Rootfs::new(),
@@ -166,6 +197,48 @@ fn a_socket_a_unit_cannot_listen_on_as_given_is_refused() {
         .expect_err("refused")
         .to_string();
         assert!(refused.contains(said), "{path:?}: {refused}");
+    }
+}
+
+/// Requirement: CONTRIBUTING section 12b, D-20261225-0926-5 -- no
+/// connection is accepted on a socket where the updater's units keep their
+/// files for one another, which a writer of a push, root, is shown; one at
+/// a path elsewhere under `/run` is. Technique: equivalence partitioning
+/// over the two places. Oracle: the list
+/// (`atomos_modules::systemd::KEPT_BY_THE_UPDATER`).
+#[test]
+fn no_connection_is_accepted_where_the_updater_s_units_keep_their_files() {
+    use atomos_modules::systemd::{Accepting, Address, Answers, User};
+    let accepting_at = |path: &str| Service {
+        user: User::Fixed("path-thing".to_owned()),
+        accepting: Some(Accepting {
+            at: Address::Path {
+                path: path.to_owned(),
+                account: "path-thing".to_owned(),
+            },
+            connections: 2,
+            answers: Answers::InTheJournal,
+        }),
+        ..Service::new("path-thing", "One shape").running(&["/usr/bin/true"])
+    };
+    systemd::install(
+        &mut Rootfs::new(),
+        atomos_modules::systemd::ID,
+        &accepting_at("/run/path-thing/socket"),
+    )
+    .expect("installed");
+    for kept in atomos_modules::systemd::KEPT_BY_THE_UPDATER {
+        let refused = systemd::install(
+            &mut Rootfs::new(),
+            atomos_modules::systemd::ID,
+            &accepting_at(&format!("{kept}/socket")),
+        )
+        .expect_err("refused")
+        .to_string();
+        assert!(
+            refused.contains("is in a directory the updater's units keep for one another"),
+            "{kept}: {refused}"
+        );
     }
 }
 

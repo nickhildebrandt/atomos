@@ -335,13 +335,15 @@ fn root_with_a_socket_its_case_does_not_argue_or_running_on_in_a_namespace_is_re
     }
 }
 
-/// Requirement: section 12b -- root opens a local socket its case does not
-/// argue in one case alone: the updater's units asking the time service,
-/// shown its socket and nothing else in a `/run` of their own, with a
-/// network and a PID namespace of their own. Technique: equivalence
-/// partitioning around that case -- another socket, a path beside it,
-/// another case. Oracle: section 12b's argument -- no socket of systemd's
-/// or D-Bus's is there to reach.
+/// Requirement: section 12b and the owner's D-20261225-0926-5 -- root
+/// opens a local socket its case does not argue in one case alone: the
+/// updater's units asking the time service, shown its socket in a `/run` of
+/// their own and nothing else but the directories the updater's units keep
+/// for one another, with a network and a PID namespace of their own.
+/// Technique: equivalence partitioning around that case -- another socket,
+/// a path beside it, the kept directories without the socket, another
+/// case. Oracle: section 12b's argument -- no socket of systemd's or
+/// D-Bus's is there to reach.
 #[test]
 fn the_one_case_of_root_s_with_a_socket_is_the_time_service_s_alone() {
     let root = |case: Root, kind: Kind, network: Network| Service {
@@ -355,6 +357,16 @@ fn the_one_case_of_root_s_with_a_socket_is_the_time_service_s_alone() {
             .interface
             .display()
             .to_string()
+    };
+    // The directories of `/run` the updater's units keep for one another,
+    // which a writer of a push reads.
+    let kept = || -> Vec<Shown> {
+        atomos_modules::systemd::KEPT_BY_THE_UPDATER
+            .map(|path| Shown {
+                path: path.to_owned(),
+                needed: false,
+            })
+            .to_vec()
     };
     for (service, named) in [
         (
@@ -393,20 +405,32 @@ fn the_one_case_of_root_s_with_a_socket_is_the_time_service_s_alone() {
             },
             "may open sockets (AF_UNIX)",
         ),
+        // What the updater's units keep, without the time service's socket:
+        // no question of the clock, and so no socket to open.
+        (
+            Service {
+                own_run: Some(kept()),
+                ..root(Root::Update, Kind::Oneshot, Network::Unix)
+            },
+            "may open sockets (AF_UNIX)",
+        ),
     ] {
         let said = refused(&service);
         assert!(said.contains(named), "{named}: {said}");
     }
-    let asking = Service {
-        own_run: Some(vec![Shown {
-            path: time_service_socket(),
-            needed: false,
-        }]),
-        ..root(Root::Update, Kind::Oneshot, Network::Unix)
+    let socket = Shown {
+        path: time_service_socket(),
+        needed: false,
     };
-    let mut rootfs = Rootfs::new();
-    systemd::install(&mut rootfs, atomos_modules::systemd::ID, &asking)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    for shown in [vec![socket.clone()], [kept(), vec![socket]].concat()] {
+        let asking = Service {
+            own_run: Some(shown),
+            ..root(Root::Update, Kind::Oneshot, Network::Unix)
+        };
+        let mut rootfs = Rootfs::new();
+        systemd::install(&mut rootfs, atomos_modules::systemd::ID, &asking)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    }
 }
 
 /// Requirement: REQ-PERIPHERAL-20, section 12b and decision 0310 -- the

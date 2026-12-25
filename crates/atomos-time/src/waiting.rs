@@ -31,9 +31,9 @@ use std::time::Duration;
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_time_interface::Synchronisation;
-use atomos_time_interface::client::{self, Waited};
+use atomos_time_interface::client::{self, ANSWERED_WITHIN, Waited};
 
-use crate::program::{ANSWERED_WITHIN, say};
+use crate::program::say;
 
 /// The exit status of an `atomos-time wait` whose time ran out with the
 /// clock not yet synchronised, or that the service told nothing can set

@@ -13,6 +13,7 @@ use std::ffi::OsString;
 use atomos_image::disk;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::timeout::Timeout;
+use atomos_update::braked::Clocks;
 use atomos_update::program::{Context, run_with};
 
 use common::{Closed, Left, Machine, NEWER, RUNNING, running_manifest, today};
@@ -24,14 +25,15 @@ fn context(machine: &Machine) -> Context {
         today: today(),
         idle: Timeout::Answer.duration(),
         credentials: None,
-        clocks: common::clocks(false),
+        clock: common::clock(false),
+        clocks: Clocks::read,
     }
 }
 
-/// `context`, the kernel saying the clock is set where `set`.
+/// `context`, the time service saying the clock is set where `set`.
 fn clocked(context: &Context, set: bool) -> Context {
     Context {
-        clocks: common::clocks(set),
+        clock: common::clock(set),
         ..context.clone()
     }
 }
@@ -167,32 +169,59 @@ fn the_hardware_is_read_where_it_is_seen_recorded_and_held_to_what_runs() {
     assert_eq!(ran(&context, &["hardware"]), 1, "no settings");
 }
 
-/// Requirement: the brief of D-20261224-1329-4 -- a person asks whether
-/// the kernel's clock is set without the time service's socket, which an
-/// updater's unit may not reach. Technique: the mode run on the test
-/// machine's kernel, then onto an output that went away. Oracle: the
-/// kernel's own answer, read before and after; 1 where nothing could be
-/// said.
+/// Requirement: decisions 0078 and 0207, D-20261224-1329-4 -- each
+/// judgement asks the time service whether the clock is set as long as its
+/// decision lets it wait, and no judgement that needs no clock asks: the
+/// minimum's read two minutes, and only where the version that runs is of
+/// a day before the minimum; the raise's condition five, skipping the raise
+/// where the clock is not set and failing it where the service would not
+/// say; each once -- the service's first answer -- where its unit says
+/// `once`, as it does where nothing the machine reaches can set its clock
+/// (a push's writer and the velocity brake's views are `pushed.rs`'s).
+/// Technique: state transitions of the clock's
+/// standing in virtual time -- each asking answered at once by a stand-in
+/// of the service, which records the span the judgement gave it. Oracle:
+/// decision 0078's spans (`CLOCK_PATIENCE`, `RAISE_CLOCK_PATIENCE`) and
+/// systemd.service(5)'s `ExecCondition=` (1 to 254 skip, 255 fails).
 #[test]
-fn the_clock_mode_says_the_kernel_s_answer_and_fails_where_it_cannot_say_it() {
+fn each_judgement_asks_the_clock_as_long_as_it_may_wait_and_only_where_it_needs_it() {
+    use std::time::Duration;
     let machine = Machine::new(None);
     let context = context(&machine);
-    // The kernel read before and after: its answer may change between.
-    let kernel = || {
-        atomos_syscall::time::clock_adjtime(&atomos_syscall::time::Timex::READ)
-            .map(|(_, read)| read.synchronised())
-            .expect("the kernel says")
-    };
-    let said_of = |set: bool| if set { (0, "set\n") } else { (3, "not set\n") };
-    let before = kernel();
-    let (status, said) = answered(&context, &["clock"]);
-    let after = kernel();
-    assert!(
-        [said_of(before), said_of(after)].contains(&(status, said.as_str())),
-        "{status} {said:?}"
+    let seconds = |patience: u32| Duration::from_secs(u64::from(patience));
+    common::asked_within();
+    // Of the minimum's day: held, the clock never asked.
+    assert_eq!(ran(&context, &["floor", "held"]), 0);
+    assert_eq!(common::asked_within(), []);
+    // Of a day before it: the clock followed two minutes at most.
+    let running_day = atomos_update::floor::day_of(RUNNING).expect("a day");
+    machine.floor_count(atomos_image::floor::count(running_day.number()) + 1);
+    assert_eq!(ran(&context, &["floor", "held"]), 1);
+    assert_eq!(
+        common::asked_within(),
+        [seconds(atomos_image::floor::CLOCK_PATIENCE)]
     );
-    let arguments = ["atomos-update", "clock"].map(OsString::from);
-    assert_eq!(run_with(arguments, &context, &mut Closed), 1);
+    assert_eq!(ran(&context, &["floor", "held", "once"]), 1);
+    assert_eq!(common::asked_within(), [Duration::ZERO]);
+    // The raise's condition: five minutes; set, not set, not said.
+    for (clock, status) in [
+        (common::clock_set as fn(&Context, Duration) -> _, 0),
+        (common::clock_unset, 1),
+        (common::clock_unsaid, 255),
+    ] {
+        let asking = Context {
+            clock,
+            ..context.clone()
+        };
+        assert_eq!(ran(&asking, &["floor", "clocked"]), status);
+        assert_eq!(
+            common::asked_within(),
+            [seconds(atomos_image::floor::RAISE_CLOCK_PATIENCE)],
+            "{status}"
+        );
+        assert_eq!(ran(&asking, &["floor", "clocked", "once"]), status);
+        assert_eq!(common::asked_within(), [Duration::ZERO], "{status}");
+    }
 }
 
 #[test]
@@ -255,8 +284,8 @@ fn the_minimum_is_held_to_the_version_that_runs_and_raised_to_its_day() {
         (0, format!("{at}\n"))
     );
     // A day ahead of the version that runs -- started from the boot menu,
-    // or an older UKI put on the ESP: not held, whether the clock's keeper set the
-    // clock or not, and raised to none past its own.
+    // or an older UKI put on the ESP: not held, whether the time service says
+    // the clock is set or not, and raised to none past its own.
     machine.floor_count(at + 1);
     for set in [true, false] {
         assert_eq!(
@@ -275,12 +304,13 @@ fn the_minimum_is_held_to_the_version_that_runs_and_raised_to_its_day() {
     let ahead = atomos_image::floor::count(today().days_later(2).number());
     machine.floor_count(ahead);
     assert_eq!(ran(&context, &["floor", "held"]), 1);
-    // Clocks that would not read: the clock taken as not set, said.
-    let unread = Context {
-        clocks: || Err(atomos_syscall_process::Errno::INVAL),
-        ..context.clone()
+    // A time service that would not say how the clock stands: the clock
+    // taken as not set, said.
+    let unsaid = Context {
+        clock: common::clock_unsaid,
+        ..clocked(&context, true)
     };
-    assert_eq!(ran(&unread, &["floor", "held"]), 1, "unread clocks");
+    assert_eq!(ran(&unsaid, &["floor", "held"]), 1, "the clock unsaid");
     let context = clocked(&context, true);
     assert_eq!(ran(&context, &["floor", "held"]), 0);
     assert_eq!(answered(&context, &["floor", "raise"]), (1, String::new()));

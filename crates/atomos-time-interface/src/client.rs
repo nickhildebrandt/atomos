@@ -23,6 +23,12 @@ use serde_json::Map;
 use crate::wire::{LONGEST, Malformed};
 use crate::{STATUS, Standing, Synchronisation, WATCH};
 
+/// How long the time service is given to answer a call: its start, where
+/// the call started it (its socket's activation), and a round of its own --
+/// what every caller gives its first answer, a waiter of no time at all
+/// among them.
+pub const ANSWERED_WITHIN: Duration = Duration::from_secs(10);
+
 /// Why the time service said no synchronisation.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {

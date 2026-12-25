@@ -108,6 +108,22 @@ pub use user_daemon::{UserDaemon, harden_user};
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("systemd-unit");
 
+/// The directories of `/run` the updater's units keep for one another, the
+/// one list of them: what a push's writer is shown of them beside the time
+/// service's socket in a `/run` of its own (`updates`), and all §12b admits
+/// beside that socket for a unit of the updater's, root's, that asks the
+/// time service: the minimum's read, the hardware's record and the velocity
+/// brake's clock -- each the runtime directory of a unit of the updater's,
+/// written by those units alone, as `ProtectSystem=strict` leaves `/run`
+/// read-only to every other unit atomos writes. No socket is listened on
+/// in them: the updates module's tests hold every socket its units listen
+/// on outside them, on every kind of machine.
+pub const KEPT_BY_THE_UPDATER: [&str; 3] = [
+    atomos_image::floor::DIRECTORY,
+    atomos_hardware::inventory::RECORDED,
+    atomos_brake::clock::DIRECTORY,
+];
+
 /// Where units live. `/etc`, not `/usr`, because these are this machine's
 /// units and not the distribution's.
 pub(crate) const DIRECTORY: &str = "/etc/systemd/system";

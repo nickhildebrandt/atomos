@@ -268,8 +268,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     claims.push(recorded(origin.clone(), settable));
     // The writer's claims last of a push's: each starts a writer, which
     // starts after the raise of the minimum the claims above wait out, and
-    // asks the kernel itself whether the clock is set, as `updates:units`
-    // saw it set -- or, where nothing can set it, not.
+    // asks the time service itself whether the clock is set, as
+    // `updates:units` saw it set -- or, where nothing can set it, not.
     if pushed {
         claims.extend(pushed::receiver_claims(&origin));
         claims.push(pushed::units(origin.clone(), settable));
@@ -409,8 +409,9 @@ struct Floored<'a> {
 /// boot: not the raise's result, which `systemctl reset-failed` forgets --
 /// the breaking run asks it before each breaker, and an administrator may
 /// -- nor its words, which the journal's retention drops. What the raise
-/// said -- its wait for the clock, `atomos-time wait 0`, that the clock is
-/// not set -- is told where the claim fails.
+/// said -- its condition that asks the time service, `atomos-update floor
+/// clocked`, that nothing this machine reaches can set the clock -- is told
+/// where the claim fails.
 struct Unset<'a> {
     /// The command that succeeds where the unit that raises the minimum is
     /// loaded and its command never started this boot -- so that nothing
@@ -2434,8 +2435,8 @@ mod tests {
         );
         assert!(
             argv[2].contains(
-                "DevicePolicy=closed\\nDeviceAllow=/dev/disk/atomos/a rw\\n\
-                 DeviceAllow=/dev/disk/atomos/a-verity rw\\n"
+                "DevicePolicy=closed\\nDeviceAllow=char-rtc r\\n\
+                 DeviceAllow=/dev/disk/atomos/a rw\\nDeviceAllow=/dev/disk/atomos/a-verity rw\\n"
             ),
             "{}",
             argv[2]

@@ -475,8 +475,8 @@ impl Machine {
 
     /// The clocks now, as the brake reads them
     /// ([`atomos_brake::clock::Reading`]): the wall clock and the boot's
-    /// monotonic clock, in milliseconds, and whether the kernel says the
-    /// clock is set, as the program read them (`clocks`), and what the
+    /// monotonic clock, in milliseconds, and whether the time service says
+    /// the clock is set, as the program read them (`clocks`), and what the
     /// brake's clock unit read of the boot and the TPM's clock
     /// ([`atomos_brake::clock::SENSED`]) -- with whether the TPM said its
     /// clock was safe -- none where it left nothing that reads, and why,

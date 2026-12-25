@@ -42,11 +42,14 @@ atomos-pki = { workspace = true }
 # The receiver's key, read as systemd hands it (the one credential reader)
 # and held wiped and never printed (decision 0156).
 atomos-secret = { workspace = true }
-# A partition's pages dropped before it is read back, the ESP's room, the
-# boot's monotonic clock and whether the kernel says the wall clock is set,
-# by the one rule `atomos-time wait` waits by (decisions 0125 and 0207).
+# A partition's pages dropped before it is read back, the ESP's room and
+# the boot's monotonic clock (decision 0125).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# Whether the clock is set, the time service's word, asked over its
+# interface by its one client and followed while a judgement may wait for
+# it (decision 0207, D-20261224-1329-4).
+atomos-time-interface = { workspace = true }
 # An administrator's key and the OpenSSH signature it makes, checked as every
 # signature of an administrator is (decisions 0057 and 0060).
 atomos-vault = { workspace = true }
