@@ -48,8 +48,9 @@ pub const HEAD: &str = "\
 # from the workspace's manifest, Cargo.lock and every member's manifest,
 # whose hash is the inputs line; never by hand. The deps stage writes it
 # again and fails a commit where it differs. The roots: the workspace, the
-# workspace with its tests' dependencies, and each program whose build
-# works out a cache epoch.
+# workspace with its tests' dependencies, the release -- every program of
+# release-set.tsv beside this file, built in one cargo invocation -- and
+# each program whose build works out a cache epoch.
 ";
 
 /// The file, read.
