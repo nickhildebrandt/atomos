@@ -64,7 +64,7 @@ impl Map {
 /// changed, summed over `maps` -- upstream's Writable Memory, which libgtop
 /// counts so where `smaps` is read.
 #[must_use]
-pub fn writable(maps: &[Map]) -> u64 {
+pub(crate) fn writable(maps: &[Map]) -> u64 {
     maps.iter()
         .map(|map| map.private_dirty)
         .fold(0, u64::saturating_add)

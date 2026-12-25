@@ -23,7 +23,7 @@ pub const fn strip_shown(count: u32) -> bool {
 }
 
 /// How much smaller an inactive dot is drawn (`INACTIVE_WORKSPACE_DOT_SCALE`).
-pub const INACTIVE_SCALE: f64 = 0.75;
+pub(crate) const INACTIVE_SCALE: f64 = 0.75;
 
 /// How much wider the active dot is than an inactive one, by how many dots
 /// there are (`_updateExpansion`).

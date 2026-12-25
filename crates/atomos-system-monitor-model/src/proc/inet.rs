@@ -37,7 +37,7 @@ pub struct Inet {
 impl Inet {
     /// Whether it is connected to a remote address.
     #[must_use]
-    pub fn is_connected(&self) -> bool {
+    pub(crate) fn is_connected(&self) -> bool {
         !self.remote.ip().is_unspecified() || self.remote.port() != 0
     }
 }

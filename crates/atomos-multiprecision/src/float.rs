@@ -41,6 +41,7 @@ impl Float {
     }
 
     /// The float of `precision` bits nearest to a value.
+    /// Accuracy: correctly rounded (nearest, ties to even), as MPFR sets it.
     fn made(precision: u32, value: FloatValue<'_>) -> Self {
         let mut float = Self::not_a_number(precision);
         raw::float_set(&mut float, value);
@@ -228,6 +229,8 @@ impl Float {
     }
 
     /// A function of it, to the nearest of `precision` bits.
+    /// Accuracy: correctly rounded (nearest, ties to even), as MPFR rounds the
+    /// function applied.
     fn applied(&self, function: FloatFunction, precision: u32) -> Self {
         let mut result = Self::not_a_number(precision);
         raw::float_apply(&mut result, function, self);
@@ -406,6 +409,8 @@ impl Float {
     }
 
     /// An operation with another float, to the nearest of `precision` bits.
+    /// Accuracy: correctly rounded (nearest, ties to even), as MPFR rounds the
+    /// operation.
     fn combined(&self, operation: FloatOperation, other: &Self, precision: u32) -> Self {
         let mut result = Self::not_a_number(precision);
         raw::float_combine(&mut result, self, operation, other);
