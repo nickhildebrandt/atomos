@@ -319,7 +319,7 @@ fn a_machine_with_a_provider_ships_its_metrics_by_a_unit_of_their_own() {
     // Its buffer kept beside the cursor and the clock every machine keeps,
     // and claimed confined.
     let config = common::assembled_case(case);
-    assert_eq!(config.state_places(), [&CURSOR, &CLOCK, &BUFFER]);
+    assert_eq!(config.state_places(), [&CURSOR, &CLOCK, &TIMERS, &BUFFER]);
     assert!(BUFFER.kept_by(METRICS_UNIT));
     assert_eq!(
         BUFFER.directory(),

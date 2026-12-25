@@ -358,6 +358,10 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
                 || rest.starts_with("unit_masked/")
                 || rest.starts_with("credentials_refused/")
                 || rest.starts_with("varlink_for_root/")
+                // That no socket of sshd's is there but the ssh block's: what
+                // the generator's mask is for, asked of a running machine
+                // handed an ssh.listen credential, which only one shows.
+                || rest == "ssh_declared_only"
             {
                 continue;
             }
