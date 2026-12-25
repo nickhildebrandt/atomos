@@ -24,10 +24,9 @@
 //! never by default (desktop-quality FL-9). A flip sets one property, the
 //! primary plane's framebuffer ([`flip`]).
 
-use atomos_wayland::output::Scale;
-
-use crate::monitor::edid::Edid;
-use crate::monitor::{self, Candidate, Identity};
+use atomos_display_scale::Scale;
+use atomos_monitor::edid::Edid;
+use atomos_monitor::{Candidate, Identity};
 
 /// A plane's kind, as its `type` property says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -185,7 +184,7 @@ pub fn plan(inventory: &Inventory) -> (Vec<Head>, Vec<Unshown>) {
         .iter()
         .map(|&index| inventory.connectors[index].built_in)
         .collect();
-    if let Some(first) = monitor::primary(&built_in) {
+    if let Some(first) = atomos_monitor::primary(&built_in) {
         let primary = order.remove(first);
         order.insert(0, primary);
     }
@@ -209,7 +208,7 @@ pub fn plan(inventory: &Inventory) -> (Vec<Head>, Vec<Unshown>) {
         }
         // Every connector here has a mode: those without were set aside.
         let preferred = found.edid.as_ref().and_then(|edid| edid.preferred.as_ref());
-        let mode = monitor::choose_mode(&found.modes, preferred).unwrap_or_default();
+        let mode = atomos_monitor::choose_mode(&found.modes, preferred).unwrap_or_default();
         let (across, down) = size_millimetres(found);
         let size_millimetres = (across > 0 && down > 0).then_some((across, down));
         heads.push(Head {
@@ -218,7 +217,11 @@ pub fn plan(inventory: &Inventory) -> (Vec<Head>, Vec<Unshown>) {
             primary,
             cursor,
             mode,
-            scale: monitor::choose_scale(found.modes[mode].size, size_millimetres, found.built_in),
+            scale: atomos_monitor::choose_scale(
+                found.modes[mode].size,
+                size_millimetres,
+                found.built_in,
+            ),
             identity: Identity::of(&found.name, found.edid.as_ref()),
         });
     }
@@ -700,7 +703,9 @@ pub fn introduction(head: &crate::session::Head, built_in: bool) -> String {
 
 #[cfg(test)]
 mod tests {
-    use atomos_wayland::output::Scale;
+    use atomos_display_scale::Scale;
+    use atomos_monitor::Candidate;
+    use atomos_monitor::edid::Edid;
     use proptest::prelude::{any, prop, prop_assert, prop_assert_eq, proptest};
 
     use super::{
@@ -711,8 +716,6 @@ mod tests {
     };
     use crate::frame_clock::interval_of;
     use crate::kms::cursor::plan::latch_after;
-    use crate::monitor::Candidate;
-    use crate::monitor::edid::Edid;
 
     #[test]
     fn a_frame_is_committed_half_a_refresh_before_its_blank_s_latch() {

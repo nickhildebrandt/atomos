@@ -27,11 +27,11 @@
 //! it goes to the surface under the pointer, the buttons reach no client,
 //! and the last let go drops it; the session locked or away cancels it.
 
+use atomos_display_scale::Scale;
 use atomos_graphics::{Format, Renderer, Texture};
 use atomos_journal::Priority;
 use atomos_wayland::compositor::{Role, parent, role, surface_tree, with_state};
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
-use atomos_wayland::output::Scale;
 use atomos_wayland::seat::{AxisFrame, CursorImage};
 use atomos_wayland::serial::Serial;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
@@ -1199,9 +1199,9 @@ pub(super) fn root_of(surface: &WlSurface) -> WlSurface {
 
 #[cfg(test)]
 mod tests {
+    use atomos_display_scale::Scale;
     use atomos_graphics::{Display, Renderer};
     use atomos_journal::Priority;
-    use atomos_wayland::output::Scale;
     use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel::ResizeEdge;
 
     use super::{Edges, End, Pointer, edges_of};

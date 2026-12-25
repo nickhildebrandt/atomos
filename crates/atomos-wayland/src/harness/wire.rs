@@ -929,7 +929,7 @@ mod tests {
         let surface = driver.harness().surfaces[0].clone();
         assert_eq!(
             crate::fractional_scale::preferred_scale(&surface),
-            crate::output::Scale::from_120ths(240)
+            atomos_display_scale::Scale::from_120ths(240)
         );
         let mut driver = Driver::new(Access::Public, &scale).expect("the harness");
         assert_eq!(

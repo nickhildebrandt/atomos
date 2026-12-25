@@ -66,12 +66,13 @@
 //! otherwise is.
 //!
 //! Every chosen scale divides its mode into whole logical pixels
-//! (`crate::monitor::choose_scale`), so an output's logical area maps onto
+//! (`atomos_monitor::choose_scale`), so an output's logical area maps onto
 //! its panel without a remainder.
 
+use atomos_display_scale::Scale;
 use atomos_graphics::{Colour, Rect, Size, Texture};
 use atomos_wayland::geometry::{Logical, Physical, Point, Rectangle};
-use atomos_wayland::output::{self, Scale};
+use atomos_wayland::output;
 
 use crate::cursor;
 use crate::desktop::handover::Cover;
@@ -118,11 +119,11 @@ impl View {
         let length = |pixels: u32| i32::try_from(pixels).unwrap_or(i32::MAX);
         Rectangle::new(
             self.origin,
-            self.scale
-                .logical_size(atomos_wayland::geometry::Size::<Physical>::new(
-                    length(self.size.width),
-                    length(self.size.height),
-                )),
+            atomos_wayland::geometry::Size::<Physical>::new(
+                length(self.size.width),
+                length(self.size.height),
+            )
+            .to_logical(self.scale),
         )
     }
 
@@ -424,13 +425,14 @@ const fn fill<'a>(destination: Rect, colour: Colour, clip: Rect) -> Element<'a> 
 
 #[cfg(test)]
 mod tests {
+    use atomos_display_scale::Scale;
     use atomos_graphics::{Rect, Size};
+    use atomos_monitor::choose_scale;
     use atomos_wayland::geometry::{Logical, Physical, Point, Rectangle};
-    use atomos_wayland::output::{Mode, Scale, State};
+    use atomos_wayland::output::{Mode, State};
     use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 
     use super::{View, around};
-    use crate::monitor::choose_scale;
 
     fn scale(value: u32) -> Scale {
         Scale::from_120ths(value).expect("a scale")
