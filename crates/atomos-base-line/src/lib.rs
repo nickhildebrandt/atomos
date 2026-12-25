@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The base line's definition: its recipes, its toolchain, its recipe list
-//! ([`list()`]), the keys and tag objects they name, the one value of
-//! each thing every recipe shares ([`BASE`]), and the proofs of the
-//! libraries it ships ([`PROOFS`]).
+//! ([`list()`]), the keys and tag objects they name, and the proofs of
+//! the libraries it ships ([`PROOFS`]). The one value of each thing every
+//! recipe shares -- its baseline, its build profile and its layout --
+//! describes the line, not a recipe, and is atomos-recipe's
+//! (`atomos_recipe::BASE`).
 //!
 //! The files are in this crate's `data/` -- `recipes/<name>.yaml`,
 //! `toolchain.yaml`, `list.yaml`, `keys/<file>`, `tags/<file>` and
@@ -27,7 +29,7 @@
 //! ```
 //! use std::collections::BTreeMap;
 //!
-//! use atomos_base_line::BASE;
+//! use atomos_recipe::BASE;
 //! use atomos_recipe::key::{Compilers, Digests, Environment, Given, Issued, ModuleCertificate};
 //! use atomos_recipe::plan::plan;
 //!
@@ -92,28 +94,13 @@
 use std::path::Path;
 
 use atomos_graph::{Builder, Relation, Strength};
-use atomos_hardware::level::BASELINE;
 use atomos_recipe::components::{self, ComponentList};
 use atomos_recipe::list::{self, ModuleRecipe, RecipeList};
-use atomos_recipe::profile::PROFILE;
 use atomos_recipe::proof::{Language, Program, Proof};
 use atomos_recipe::system::Build;
 use atomos_recipe::toolchain::{self, Toolchain};
 use atomos_recipe::value::Sha256;
-use atomos_recipe::{Layout, Line, Recipe, Refused, read_with};
-
-/// The base line: the baseline, the build profile and the layout.
-pub const BASE: Line = Line {
-    baseline: BASELINE,
-    profile: PROFILE,
-    layout: Layout {
-        prefix: "/usr",
-        libraries: "/usr/lib",
-        configuration: "/etc",
-        state: "/var",
-        runtime: "/run",
-    },
-};
+use atomos_recipe::{BASE, Recipe, Refused, read_with};
 
 /// Every image recipe's file, by its name.
 const RECIPES: [(&str, &str); 58] = [
