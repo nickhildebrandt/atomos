@@ -11,15 +11,16 @@
 
 use std::net::{IpAddr, Ipv4Addr};
 
+use atomos_ip_address::Prefix;
 use atomos_program_manifest::{
     Capability, ClockAccess, Device, Exception, Group, GroupAccess, Helpers, Mounting, Network,
-    PersonBus, Prefix, ProgramManifest, Root, Screen, Session, SystemCalls, User, facts,
+    PersonBus, ProgramManifest, Root, Screen, Session, SystemCalls, User, facts,
 };
 use proptest::prelude::*;
 use proptest::sample::{select, subsequence};
 
 /// The local networks of a reach held to them.
-const LOCAL_NETWORKS: [Prefix; 1] = [Prefix::new(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 0)), 8)];
+const LOCAL_NETWORKS: [Prefix; 1] = [Prefix::block(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 0)), 8)];
 
 /// The multicast DNS group of IPv4.
 const MDNS: [Group; 1] = [Group::new(IpAddr::V4(Ipv4Addr::new(224, 0, 0, 251)))];
