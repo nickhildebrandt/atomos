@@ -1,6 +1,7 @@
 # 0219 — The compositor's privileged interfaces: judged by pidfd, pictures as sealed memory
 
-**Date:** 2026-12-21 · **Status:** proposed (the coordinator, 2026-12-21:
+**Date:** 2026-12-21 · **Status:** accepted 2026-12-25 (the coordinator, on the
+review of M0.129: built, a detail of the implementation); before: proposed (the coordinator, 2026-12-21:
 "a sealed memfd instead of a file is a clear improvement on Mutter") ·
 **Paragraphs:** §3, §5, §12 · rulebook R22.35, R22.37, R21.5 · roadmap
 M22.10, M22.81, M22.82, M22.83, M22.42 · decisions

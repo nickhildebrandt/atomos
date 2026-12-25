@@ -1,6 +1,7 @@
 # 0109 -- An app's own icons and sounds are a GResource, compiled once and held to the compiler
 
-**Date:** 2026-12-18 · **Status:** proposed (the coordinator's, for the
+**Date:** 2026-12-18 · **Status:** accepted 2026-12-25 (the coordinator, on the
+review of M0.129: built, a detail of the implementation); before: proposed (the coordinator's, for the
 port of GNOME Clocks 51.0; rule R10.3 asks for this decision) ·
 **Paragraphs:** §3, §5d rules 7 and 32, §11 ·
 [the desktop's rulebook](../desktop/rules.md) ·

@@ -1,6 +1,7 @@
 # 0247 -- The decode helper: a picture decoded, sized and colour-managed in a confined process of its own
 
-**Date:** 2026-12-21 · **Status:** proposed (roadmap M22.112, the image
+**Date:** 2026-12-21 · **Status:** accepted 2026-12-25 (the coordinator, on the
+review of M0.129: built, a detail of the implementation); before: proposed (roadmap M22.112, the image
 editor research's E1; libjpeg-turbo stays out under decision 0235, ruled
 2026-12-22) · **Paragraphs:** §3, §4, §5, §7 · **Builds on:**
 [0139](0139-the-desktop-s-helpers-confine-themselves.md) (the confined

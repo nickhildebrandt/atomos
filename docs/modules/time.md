@@ -97,7 +97,10 @@ set.
   TLS 1.3 alone; the key agreed in the server profile's hybrids first,
   SecP384r1MLKEM1024 and X25519MLKEM768, and in X25519, P-384 or P-256 for
   a client that offers no hybrid (exception EX-8; [decision
-  0066](../decisions/0066-post-quantum-key-exchange.md)); `ntske/1`
+  0066](../decisions/0066-post-quantum-key-exchange.md)) -- until M4.23:
+  the owner's Q-411 of 2026-12-13 (a client that cannot agree the
+  strongest form does not connect) supersedes EX-8's NTS clause of
+  2026-12-20, recorded 2026-12-25; `ntske/1`
   required by ALPN -- a client that offers other protocols gets the fatal
   `no_application_protocol` alert (RFC 7301 section 3.2), and one that
   offers none, with which OpenSSL completes the handshake as RFC 7301

@@ -117,3 +117,25 @@ for every level would add 4,407
 more (major 4,135, minor
 272), the figure M0.132 puts to the
 owner.
+
+## Amendment of 2026-12-25: measured again on part 2's levels
+
+Part 2 of M0.129 wrote every other area's requirements, those in rustdoc
+alone among them, and raised the table of levels where a module implements
+a critical requirement in force (CONTRIBUTING §7a rule 10): 120 rows raised
+to critical and 128 rows added, each file and directory directly under
+`src/` of a crate that so gained critical code among them. Read on the same
+coverage profile as section 1, 51.2 % of the measured lines outside the
+tests (273,758 of 535,190) and 51.2 % of the regions (314,636 of 614,315)
+are critical, in 810 of 2,225 files, against the 37.1 % and 37.8 % of
+section 1, which were measured before the other areas' requirements were
+written; 998 of the surviving mutants lie in critical code. Section 2's
+cost, made again at its own rates on the same profile: 5,135 critical
+regions not run on lines that run, 107 work-days; 3,919 decisions of
+8,376 conditions, 122 work-days; the 998 survivors, 42 work-days -- about
+**271 work-days** in all, against section 2's 190 (an 8-hour work-day,
+as section 2 reckons). Section 2's figure scaled by the critical regions
+alone, 190 times 314,636 / 232,441, gives about 257; the items counted give
+more, since the newly critical code holds more decisions and survivors
+a region than section 1's. The rates remain assumptions until M0.132's
+and M0.133's first runs measure them.
