@@ -605,21 +605,3 @@ msgstr ""
 
 msgid "The forecast shown last, hourly or daily."
 msgstr ""
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the main window."
-msgstr "Ny antsakan'ny varavan-kely."
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the main window."
-msgstr "Ny andavan'ny varavaran-kely."
-
-msgid "Window maximized"
-msgstr "Varavaran-kely farany ngeza"
-
-msgid "Whether or not the window is maximized."
-msgstr "Mariho raha efa farany ngeza ny varavaran-kely."

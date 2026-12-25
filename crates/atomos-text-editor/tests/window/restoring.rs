@@ -39,7 +39,7 @@ use atomos_text_editor::session::{REFUSED_FILE_NAME, Session, WRITE_PAUSE};
 use atomos_text_editor::settings::{SCHEMA, keys};
 use atomos_text_editor::window::Window;
 use atomos_text_editor_model::session::{
-    self as model, Draft, Encoding, Language, LanguageId, Size, State, Title, Uri,
+    self as model, Draft, Encoding, Language, LanguageId, State, Title, Uri,
 };
 use sourceview5::prelude::*;
 
@@ -389,8 +389,7 @@ fn restorable(scratch: &Path, kept: &Path) -> (PathBuf, PathBuf) {
     chosen.encoding =
         Some(Encoding::from_str("UTF-8").unwrap_or_else(|error| panic!("{}", said(&error))));
     chosen.language = Some(Language::Plain);
-    let mut maximised = kept_window(
-        Size::new(640, 480),
+    let several = kept_window(
         false,
         vec![
             chosen,
@@ -400,16 +399,13 @@ fn restorable(scratch: &Path, kept: &Path) -> (PathBuf, PathBuf) {
             kept_page(None, PAGE_DRAFT, position_at(99, 99), false),
         ],
     );
-    maximised.maximised = true;
     let mut state = State {
-        default_window_size: Size::new(500, 400),
         shutdown: true,
         ..State::default()
     };
     state.windows = vec![
         // Past the end of a line that is not the last.
         kept_window(
-            Size::new(700, 500),
             true,
             vec![kept_page(
                 Some(&second),
@@ -418,9 +414,8 @@ fn restorable(scratch: &Path, kept: &Path) -> (PathBuf, PathBuf) {
                 false,
             )],
         ),
-        maximised,
+        several,
         kept_window(
-            None,
             false,
             vec![kept_page(
                 Some(&missing),
@@ -448,8 +443,8 @@ fn restorable(scratch: &Path, kept: &Path) -> (PathBuf, PathBuf) {
 /// A session file of three windows, the one in front first: a start opens
 /// it last; each page whose file is there or that has a draft opens with its
 /// cursor, encoding and language, the shown one raised; a window left
-/// without pages gets a new document; the windows take their sizes; the
-/// drafts no one names are deleted, and the listed ones offered.
+/// without pages gets a new document; the drafts no one names are deleted,
+/// and the listed ones offered; a window closing leaves the session.
 fn restored() {
     let scratch = scratch();
     let kept = scratch.path().join("kept");
@@ -468,7 +463,7 @@ fn restored() {
     let [front, emptied, last] = restored.as_slice() else {
         panic!("{} windows were restored", restored.len());
     };
-    // The window that was maximised, its pages in their order.
+    // The window of several pages, its pages in their order.
     let ids: Vec<String> = front
         .pages()
         .iter()
@@ -497,9 +492,7 @@ fn restored() {
         "the cursor is at the end"
     );
     assert!(drafted.is_modified(), "a draft's text is unsaved");
-    assert_eq!(front.default_size(), (640, 480));
-    until("the window maximised", || front.is_maximized());
-    // The window whose page is gone has a new document, of the size given.
+    // The window whose page is gone has a new document.
     let blank = emptied.pages();
     assert_eq!(blank.len(), 1);
     assert!(
@@ -507,7 +500,6 @@ fn restored() {
             .iter()
             .all(|page| page.document().is_draft() && page.document().char_count() == 0)
     );
-    assert_eq!(emptied.default_size(), (500, 400));
     // The window in front is opened last.
     let in_front = super::page(last).document();
     assert_eq!(in_front.draft_id(), SECOND_DRAFT);
@@ -516,7 +508,6 @@ fn restored() {
         (0, 6),
         "the end of its line"
     );
-    assert_eq!(last.default_size(), (700, 500));
     // The drafts no one names are gone; the others stay.
     assert!(!drafts.join(UNUSED_DRAFT).exists());
     assert!(
@@ -542,7 +533,7 @@ fn restored() {
             && recent.title() == "Listed"
             && recent.is_modified()
     }));
-    // A maximised window closing leaves the size a new window is given.
+    // A window closing is written out of the session.
     for page in front.pages() {
         page.document().set_modified(false);
     }
@@ -550,10 +541,6 @@ fn restored() {
     until("the session written without it", || {
         read_state(&kept).is_some_and(|state| state.windows.len() == 1)
     });
-    assert_eq!(
-        read_state(&kept).and_then(|state| state.default_window_size),
-        Size::new(500, 400)
-    );
     session_ended(&windows);
 }
 
@@ -761,7 +748,6 @@ fn not_kept() {
     written_file(&listed_file, b"listed\n");
     let state = State {
         windows: vec![kept_window(
-            None,
             true,
             vec![kept_page(
                 Some(&listed_file),
@@ -1160,8 +1146,7 @@ fn recent_opened() {
 /// A page closed while its draft waits leaves no draft; reopening skips a
 /// file open again; a file forgotten while open is remembered again at
 /// closing, with the language chosen; the last window closed writes the
-/// session as ended, with its size for the next window, and no autosave
-/// writes over it.
+/// session as ended, and no autosave writes over it.
 fn reopened_and_remembered() {
     quick_drafts();
     let scratch = scratch();
@@ -1236,15 +1221,13 @@ fn reopened_and_remembered() {
     for page in window.pages() {
         page.document().set_modified(false);
     }
-    window.set_default_size(720, 540);
     windows.new_window();
     let other = newest(&windows);
     other.close();
     until("the other closed", || windows.list().len() == 1);
     window.close();
     until("the session written as ended", || {
-        read_state(&kept)
-            .is_some_and(|state| state.shutdown && state.default_window_size == Size::new(720, 540))
+        read_state(&kept).is_some_and(|state| state.shutdown)
     });
     waited(WRITE_PAUSE * 5 / 2);
     let state = read_state(&kept).unwrap_or_else(|| panic!("no session"));
@@ -1259,8 +1242,6 @@ fn reopened_and_remembered() {
             .is_some_and(|recent| recent.cursor.is_some()),
         "the cursor of a page of the closed window is not remembered"
     );
-    windows.new_window();
-    assert_eq!(newest(&windows).default_size(), (720, 540));
     session_ended(&windows);
     fresh_settings();
 }
@@ -1901,7 +1882,6 @@ fn half_read_at_quit() {
     written_file(&draft, &whole);
     let state = State {
         windows: vec![kept_window(
-            None,
             true,
             vec![kept_page(None, PAGE_DRAFT, position_at(0, 0), true)],
         )],
@@ -2240,7 +2220,6 @@ fn remnant_restored() {
     let mut state = State {
         shutdown: true,
         windows: vec![kept_window(
-            None,
             true,
             vec![kept_page(Some(&gone), PAGE_DRAFT, position_at(0, 0), true)],
         )],
@@ -2514,7 +2493,6 @@ fn still_reading() {
     made_fifo(&pipe);
     let state = State {
         windows: vec![kept_window(
-            None,
             true,
             vec![kept_page(None, PAGE_DRAFT, position_at(0, 0), true)],
         )],
@@ -2776,7 +2754,6 @@ fn restore_off() {
         );
         let state = State {
             windows: vec![kept_window(
-                None,
                 true,
                 vec![kept_page(None, PAGE_DRAFT, position_at(0, 0), true)],
             )],
@@ -2895,7 +2872,7 @@ fn folder_kept() {
     for folder in [&project, &other] {
         std::fs::create_dir_all(folder).unwrap_or_else(|error| panic!("{}", said(&error)));
     }
-    let mut window = kept_window(None, true, Vec::new());
+    let mut window = kept_window(true, Vec::new());
     window.folder = Some(uri(&project));
     write_state(
         &kept,

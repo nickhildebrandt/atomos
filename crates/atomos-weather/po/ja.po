@@ -598,21 +598,3 @@ msgstr ""
 
 msgid "The forecast shown last, hourly or daily."
 msgstr ""
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the main window."
-msgstr "メインウィンドウの幅です。"
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the main window."
-msgstr "メインウィンドウの高さです。"
-
-msgid "Window maximized"
-msgstr "ウィンドウ最大化"
-
-msgid "Whether or not the window is maximized."
-msgstr "ウィンドウが最大化されているかどうかです。"

@@ -30,7 +30,9 @@
 //! scale a surface is asked to draw at, [`fifo`] and [`commit_timing`]
 //! the constraints that hold a content update in its surface's queue until
 //! a refresh or a time, [`tearing_control`] whether a surface may be shown
-//! torn, and [`security_context`] the
+//! torn, [`toplevel_tag`] which of its application's windows a window is,
+//! [`session_management`] a client's session of windows whose layouts the
+//! compositor keeps, and [`security_context`] the
 //! sandboxes' own sockets. [`access`] decides which client sees which of
 //! them: the public socket sees no privileged global, and each privileged
 //! one belongs to the roles of the shell its table names (rules R22.34).
@@ -79,11 +81,13 @@ pub mod security_context;
 pub mod selection;
 pub mod serial;
 pub mod session_lock;
+pub mod session_management;
 pub mod shell;
 pub mod shm;
 pub mod socket;
 pub mod tearing_control;
 pub mod text_input;
+pub mod toplevel_tag;
 pub mod viewporter;
 pub mod virtual_keyboard;
 pub mod xdg;

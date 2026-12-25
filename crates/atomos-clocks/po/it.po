@@ -925,21 +925,3 @@ msgstr "Stato del pannello"
 
 msgid "Current clock panel."
 msgstr "Pannello attuale dell'orologio."
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr ""
-
-msgid "Window maximized"
-msgstr "Finestra massimizzata"
-
-msgid "Whether the window is maximized."
-msgstr "Indica se la finestra è massimizzata."

@@ -609,21 +609,3 @@ msgstr ""
 
 msgid "The forecast shown last, hourly or daily."
 msgstr ""
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the main window."
-msgstr "Ubugari bw'idirishya ry'ibanze."
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the main window."
-msgstr "Uburebure bw'idirishya ry'ibanze."
-
-msgid "Window maximized"
-msgstr "Idirishya riruzuye"
-
-msgid "Whether or not the window is maximized."
-msgstr "Niba idirishya ryuzuye."

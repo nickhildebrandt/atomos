@@ -922,21 +922,3 @@ msgstr "Stât dal panel"
 
 msgid "Current clock panel."
 msgstr "Panel atuâl dal orloi."
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr ""
-
-msgid "Window maximized"
-msgstr "Barcon slargjât"
-
-msgid "Whether the window is maximized."
-msgstr "Indiche se il barcon al è slargjât."

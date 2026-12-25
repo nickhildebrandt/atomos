@@ -607,21 +607,3 @@ msgstr ""
 
 msgid "The forecast shown last, hourly or daily."
 msgstr ""
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the main window."
-msgstr "मुख्य विंडो की चौड़ाई।"
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the main window."
-msgstr "मुख्य विंडो की ऊंचाई।"
-
-msgid "Window maximized"
-msgstr "विंडो अधिकतमीकृत"
-
-msgid "Whether or not the window is maximized."
-msgstr "विंडो अधिकतमीकृत है या नहीं।"

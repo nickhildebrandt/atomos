@@ -615,21 +615,3 @@ msgstr ""
 
 msgid "The forecast shown last, hourly or daily."
 msgstr ""
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the main window."
-msgstr "Pagrindinio lango plotis."
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the main window."
-msgstr "Pagrindinio lango aukštis."
-
-msgid "Window maximized"
-msgstr "Langas išdidintas"
-
-msgid "Whether or not the window is maximized."
-msgstr "Ar langas yra išdidintas."

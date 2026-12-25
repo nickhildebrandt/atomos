@@ -327,10 +327,6 @@ fn conformance_tests() -> Vec<Test> {
             "an_access_key_is_taken_out_of_a_listed_label",
             conformance::access_keys,
         ),
-        Test::new(
-            "a_window_s_size_is_kept_in_the_session",
-            conformance::size_remembered,
-        ),
     ]
 }
 

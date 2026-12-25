@@ -104,6 +104,7 @@ use crate::lock_record::Record;
 use crate::logind::{self, Change, DeviceNumber, Logind, Pausing};
 use crate::paint::View;
 use crate::questions::{Cancel, Questions};
+use crate::restoration::keeper::Keeper;
 use crate::scene::Painted;
 use crate::shell::greeter::{Ended, Greeter};
 use crate::shell::{self, HandedRole};
@@ -726,6 +727,9 @@ pub struct Session<S> {
     /// The connection to the login daemon as the session's leader, while
     /// it attends to the session's questions ([`crate::questions`]).
     questions: Option<Questions>,
+    /// The record of the windows' layouts in the person's state directory,
+    /// where one was named ([`Session::keep_layouts_in`]).
+    keeper: Option<Keeper>,
 }
 
 impl<S: Screen> Session<S> {
@@ -776,9 +780,27 @@ impl<S: Screen> Session<S> {
             greeter_unwatched: None,
             greeter_ended: None,
             questions: None,
+            keeper: None,
         };
         session.take_seat(session.now_us()?)?;
         Ok(session)
+    }
+
+    /// Keeps the windows' layouts in `directory`, the person's state
+    /// directory, from now on: each window is given back the layout kept
+    /// there, and every layout that settles is written there, off the
+    /// compositor's thread ([`crate::restoration`], decision 0361). Before
+    /// the first client.
+    pub fn keep_layouts_in(&mut self, directory: &Path) {
+        let (record, keeper) = Keeper::open(directory);
+        self.desktop.restore_from(record);
+        self.keeper = Some(keeper);
+    }
+
+    /// How many records of the windows' layouts were written so far: none
+    /// where they are kept in no file.
+    pub fn layouts_written(&mut self) -> u64 {
+        self.keeper.as_mut().map_or(0, Keeper::written)
     }
 
     /// Serves `zwp_linux_dmabuf_v1` with every format and modifier the
@@ -1086,6 +1108,9 @@ impl<S: Screen> Session<S> {
         let mut said = std::mem::take(&mut self.said);
         said.append(&mut self.screen.take_said());
         said.append(&mut self.desktop.take_said());
+        if let Some(keeper) = &mut self.keeper {
+            said.append(&mut keeper.take_said());
+        }
         said
     }
 
@@ -1661,6 +1686,14 @@ impl<S: Screen> Session<S> {
         // The login daemon is told what changed of the session too: a
         // click or a key that moved the focus is followed by a flush.
         self.follow_questions();
+        // The windows' layouts that settled since, kept, and written where
+        // they are kept in a file.
+        self.desktop.keep_layouts();
+        if let Some(keeper) = &self.keeper
+            && let Some(record) = self.desktop.take_record()
+        {
+            keeper.write(record);
+        }
         let display = self.display.handle();
         let clients = &self.clients;
         self.desktop

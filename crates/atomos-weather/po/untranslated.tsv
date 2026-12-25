@@ -130,5 +130,3 @@ a place and its country	%s, %s	new in the port: a place and its country, in a co
 	The identifier of the place shown last; empty for the current location.	new in the port: a summary or description of the settings schema's keys (decision 0206 point 4)
 	Forecast view	new in the port: a summary or description of the settings schema's keys (decision 0206 point 4)
 	The forecast shown last, hourly or daily.	new in the port: a summary or description of the settings schema's keys (decision 0206 point 4)
-	Window width	new in the port: the summary of the key of the window's width the kit remembers (rulebook R23.13), where upstream kept one key, window-size, of both
-	Window height	new in the port: the summary of the key of the window's height the kit remembers (rulebook R23.13), where upstream kept one key, window-size, of both

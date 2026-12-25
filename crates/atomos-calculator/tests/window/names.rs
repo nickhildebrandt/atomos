@@ -383,9 +383,6 @@ pub(crate) fn closed_alone() {
 /// A window of one tab on `worksheet`, presented.
 fn window_on(worksheet: Worksheet) -> Window {
     let kept = KeptWindow {
-        width: 360,
-        height: 616,
-        maximised: false,
         selected: 0,
         sheets: vec![worksheet],
     };

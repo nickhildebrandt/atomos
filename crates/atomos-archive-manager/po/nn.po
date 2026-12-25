@@ -847,24 +847,6 @@ msgstr "Breidd på namnekolonnen"
 msgid "The default width of the name column in the file list."
 msgstr "Standardbreidda på namnekolonnen i fillista."
 
-msgid "Window width"
-msgstr ""
-
-msgid "The width the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr ""
-
-msgid "Window maximized"
-msgstr ""
-
-msgid "Whether the main window was maximized when it was last closed."
-msgstr ""
-
 msgid "View the sidebar"
 msgstr "Vis sidefeltet"
 

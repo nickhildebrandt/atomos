@@ -848,21 +848,3 @@ msgstr ""
 
 msgid "If set to true, the sidebar is shown in new windows."
 msgstr ""
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the main window, kept when it closes."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the main window, kept when it closes."
-msgstr ""
-
-msgid "Whether the navigation window should be maximized"
-msgstr ""
-
-msgid "Whether the navigation window should be maximized by default."
-msgstr "ପଥପ୍ରଦର୍ଶକ ୱିଣ୍ଡୋର ଆକାର ପୂର୍ବନିର୍ଦ୍ଧାରିତ ଭାବରେ ବୃଦ୍ଧି କରିବା ଉଚିତ କି ନୁହଁ।"

@@ -282,8 +282,8 @@ for a phone image.
 | `video-quality` | the quality steps as `picture-quality`; `automatic`, which is Standard, the lowest step at least upstream's recording (measurement 0366's addendum) | the port's (D-20261224-0145-3) |
 | `sound-quality` | the quality steps as `picture-quality`; `automatic`, which is Standard, upstream's LAME V4 | the port's (D-20261224-0145-3) |
 
-and the kit's `window-width`, `window-height` and `window-maximized`.
-Upstream's `enable-hardware-encoding` is not taken: the graphics
+The window's size is the compositor's, which keeps every window's place
+and size (R23.13, decision 0361). Upstream's `enable-hardware-encoding` is not taken: the graphics
 processor encodes wherever it can, whichever format is chosen, and a
 format chosen that fails before its first frame gives way to the
 machine's next (decision 0330 and its amendment of 2026-12-25). A camera's
@@ -554,4 +554,4 @@ left as upstream has it until it is decided. Issues are
 | Bottom sheet | QR code's sheet with Copy and Open | the same, Open only for a web link | §10.1, 10 |
 | Help (R23.11) | none | F1 opens `desktop/camera` | new |
 | About (R23.12) | from the metainfo, with release notes | the kit's dialog | |
-| Window state (R23.13) | `window-width`, `window-height`, `is-maximized` | the kit's keys | |
+| Window state (R23.13) | `window-width`, `window-height`, `is-maximized` | none of the app's: the compositor keeps every window's place and size (decision 0361) | |

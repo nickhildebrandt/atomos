@@ -8,9 +8,7 @@ use adw::prelude::*;
 use atomos_calculator::session::Session;
 use atomos_calculator::settings::View;
 use atomos_calculator::window::{self, Window};
-use atomos_calculator_model::workspace::worksheet::{
-    KeptWindow, LARGEST_SIDE, MOST_TABS, Worksheet,
-};
+use atomos_calculator_model::workspace::worksheet::{KeptWindow, MOST_TABS, Worksheet};
 use atomos_desktop_testkit::picture;
 use gtk::gdk::{Key, ModifierType};
 
@@ -214,13 +212,7 @@ pub(crate) fn menus_and_selections() {
     assert_eq!(tab_view.selected_page(), Some(first));
     tab_view.emit_by_name::<()>("setup-menu", &[&None::<adw::TabPage>]);
     window.destroy();
-    let kept = |selected, sheets| KeptWindow {
-        width: 360,
-        height: 616,
-        maximised: false,
-        selected,
-        sheets,
-    };
+    let kept = |selected, sheets| KeptWindow { selected, sheets };
     let application = super::registered();
     let settings = super::fresh_settings();
     let past = Window::restored(
@@ -355,7 +347,7 @@ fn offers_new_tab(window: &Window) -> bool {
 /// The windows of a session hold at most as many tabs as its file keeps:
 /// past them a new tab, a new window and a closed tab opened again are not
 /// opened, the window says why and no overview offers a new tab, until a
-/// tab closes. A kept window's size is held to the file's bounds.
+/// tab closes.
 pub(crate) fn capped() {
     let session = Session::detached();
     let first = shown_in(&session);
@@ -405,12 +397,5 @@ pub(crate) fn capped() {
     for window in all {
         window.destroy();
     }
-    settled();
-    // A size beyond the file's bounds is kept as the largest it holds.
-    let unshown = Window::new(&registered(), &fresh_settings(), &Session::detached());
-    unshown.set_default_size(LARGEST_SIDE + 1, LARGEST_SIDE + 1);
-    let kept = unshown.kept().unwrap_or_else(|| panic!("no tab kept"));
-    assert_eq!((kept.width, kept.height), (LARGEST_SIDE, LARGEST_SIDE));
-    unshown.destroy();
     settled();
 }

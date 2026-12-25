@@ -88,6 +88,18 @@ pub const TITLE_BYTES: usize = 1024;
 /// entry, and is not kept.
 pub const APP_ID_BYTES: usize = 255;
 
+/// Bytes of a window's tag (xdg-toplevel-tag-v1): as many as an
+/// application id's, so that the two together name a window in as many
+/// bytes as the compositor keeps of a name ([`crate::toplevel_tag`]); a
+/// longer one is not kept.
+pub const TAG_BYTES: usize = 255;
+
+/// Bytes of a session's id and of a window's name in it
+/// (xdg-session-management-v1): the compositor's own ids are 32, and a
+/// longer one than this names nothing it keeps
+/// ([`crate::session_management`]).
+pub const SESSION_NAME_BYTES: usize = 255;
+
 /// Mime types one source of a selection or a drag may offer -- a
 /// `wl_data_source`, a `zwp_primary_selection_source_v1` -- past it, the
 /// client is ended with `wl_display.no_memory`. GTK offers a handful for a

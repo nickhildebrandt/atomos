@@ -42,7 +42,9 @@ use crate::security_context::{SecurityContext, SecurityContextState};
 use crate::selection::SelectionHandler;
 use crate::serial::{Serial, SerialCounter};
 use crate::session_lock::SessionLockState;
+use crate::session_management::{SessionManagementHandler, SessionManagementState};
 use crate::shm::ShmState;
+use crate::toplevel_tag::ToplevelTagState;
 use crate::xdg::{PopupSurface, ToplevelSurface, WindowRequest, XdgShellHandler, XdgShellState};
 
 /// What the compositor does between two of the client's requests, chosen
@@ -134,6 +136,14 @@ pub struct Harness {
     /// Each surface told paced, its content updates waiting or its fifo
     /// barrier standing, until a frame finds it neither.
     pub paced: Vec<WlSurface>,
+    /// `xdg_toplevel_tag_manager_v1`.
+    pub toplevel_tag: ToplevelTagState,
+    /// xdg-session-management's sessions in use.
+    pub sessions: SessionManagementState,
+    /// The sessions it keeps, by their ids: every session it made and
+    /// nobody removed, so that a client that asks for one again is
+    /// restored.
+    pub sessions_kept: Vec<String>,
 }
 
 /// The keymap of the harness's seat: a text no client compiles.
@@ -174,6 +184,7 @@ impl Harness {
         let _ = crate::fifo::FifoState::new::<Self>(handle);
         let _ = crate::commit_timing::CommitTimingState::new::<Self>(handle);
         let _ = crate::tearing_control::TearingControlState::new::<Self>(handle);
+        let _ = SessionManagementState::global::<Self>(handle);
         Ok(Self {
             compositor: CompositorState::new::<Self>(handle),
             shm: ShmState::new::<Self>(handle),
@@ -202,6 +213,9 @@ impl Harness {
             now_us: 0,
             drag_moves: 0,
             paced: Vec::new(),
+            toplevel_tag: ToplevelTagState::new::<Self>(handle),
+            sessions: SessionManagementState::default(),
+            sessions_kept: Vec::new(),
         })
     }
 
@@ -249,11 +263,14 @@ impl Harness {
         }
     }
 
-    /// Every window and popup not yet configured, configured.
+    /// Every window and popup not yet configured, configured; a window
+    /// named in a session to be restored told so first, as a compositor
+    /// that keeps its layout tells it.
     fn configure(&mut self) {
         self.toplevels.retain(ToplevelSurface::is_alive);
         self.popups.retain(PopupSurface::is_alive);
         for toplevel in &self.toplevels {
+            toplevel.tell_restored();
             let _serial = toplevel.send_configure();
         }
         for popup in &self.popups {
@@ -457,6 +474,35 @@ impl ActivationHandler for Harness {
 }
 crate::delegate_session_lock!(Harness);
 crate::delegate_security_context!(Harness);
+crate::delegate_toplevel_tag!(Harness);
+crate::delegate_session_management!(Harness);
+
+/// A session kept from its `created` until it is removed: a client that
+/// asks for it again is restored, as a compositor that keeps its windows'
+/// layouts restores it.
+impl SessionManagementHandler for Harness {
+    fn session_management_state(&mut self) -> &mut SessionManagementState {
+        &mut self.sessions
+    }
+
+    fn knows_session(&self, session: &str) -> bool {
+        self.sessions_kept.iter().any(|kept| kept == session)
+    }
+
+    fn new_session_id(&mut self) -> Option<String> {
+        let id = format!("session-{}", self.sessions_kept.len());
+        self.sessions_kept.push(id.clone());
+        Some(id)
+    }
+
+    fn session_removed(&mut self, session: &str) {
+        self.sessions_kept.retain(|kept| kept != session);
+    }
+
+    fn window_removed(&mut self, _session: &str, _name: &str) {}
+
+    fn window_renamed(&mut self, _session: &str, _from: &str, _to: &str) {}
+}
 
 /// The reference compositor's copy and paste and drag and drop, driven as
 /// the fuzz targets drive it: its grants for the latest serial, a drag

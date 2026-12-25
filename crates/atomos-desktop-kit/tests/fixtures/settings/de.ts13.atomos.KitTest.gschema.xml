@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- The schema the kit's tests open: one key of each kind an app keeps, and a window's state;
+<!-- The schema the kit's tests open: one key of each kind an app keeps;
      and a relocatable one, which has no path and is refused. -->
 <schemalist>
   <schema id="de.ts13.atomos.KitTest" path="/de/ts13/atomos/KitTest/">
@@ -12,18 +12,6 @@
     <key name="show-zeroes" type="b">
       <default>false</default>
       <summary>Show trailing zeroes</summary>
-    </key>
-    <key name="window-width" type="i">
-      <default>-1</default>
-      <summary>Window width</summary>
-    </key>
-    <key name="window-height" type="i">
-      <default>-1</default>
-      <summary>Window height</summary>
-    </key>
-    <key name="window-maximized" type="b">
-      <default>false</default>
-      <summary>Window maximized</summary>
     </key>
   </schema>
   <schema id="de.ts13.atomos.KitTest.Relocatable">

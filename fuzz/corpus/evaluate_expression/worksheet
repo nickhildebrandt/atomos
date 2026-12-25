@@ -1,5 +1,5 @@
 atomos-calculator windows
-window	360	616	restored	0
+window	0
 sheet
 view	scientific
 variable	x	exact	64	1/3

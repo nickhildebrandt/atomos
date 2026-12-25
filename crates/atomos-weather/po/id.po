@@ -597,21 +597,3 @@ msgstr ""
 
 msgid "The forecast shown last, hourly or daily."
 msgstr ""
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the main window."
-msgstr "Lebar jendela utama."
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the main window."
-msgstr "Tinggi jendela utama."
-
-msgid "Window maximized"
-msgstr "Jendela dimaksimalkan"
-
-msgid "Whether or not the window is maximized."
-msgstr "Apakah jendela dimaksimalkan atau tidak."

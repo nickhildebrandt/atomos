@@ -610,21 +610,3 @@ msgstr ""
 
 msgid "The forecast shown last, hourly or daily."
 msgstr ""
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the main window."
-msgstr "An lester a'n pennfenester."
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the main window."
-msgstr "An ughelder a'n pennfenester."
-
-msgid "Window maximized"
-msgstr "Kowlvoghhys fenester"
-
-msgid "Whether or not the window is maximized."
-msgstr "Mars an fenester yw kowlvoghhys."

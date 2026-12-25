@@ -14,13 +14,12 @@ use atomos_camera::keys;
 use atomos_camera::messages::{self, translated};
 use atomos_camera::settings;
 use atomos_desktop_kit::layout::{MINIMUM_HEIGHT, MINIMUM_WIDTH};
-use atomos_desktop_kit::window_state;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{accessibility, conformance, layout, picture};
 
 use super::{
-    Answers, FRONT, TESTED, closed, fixture, fresh_settings, golden, opened, opened_with, part,
-    places, registered, said, scratch, settled, streaming, until,
+    Answers, FRONT, TESTED, closed, fixture, fresh_settings, golden, opened, part, places,
+    registered, said, scratch, settled, streaming, until,
 };
 
 /// The tests of this module.
@@ -32,7 +31,6 @@ pub(crate) fn application_tests() -> Vec<Test> {
             unlaunched,
         ),
         Test::new("the_application_opens_one_window_and_quits", runs),
-        Test::new("the_window_s_size_is_remembered", remembered),
         Test::new(
             "a_window_without_a_session_bus_shows_the_failure_page",
             disconnected,
@@ -63,51 +61,6 @@ fn unlaunched() {
     application.activate();
     settled();
     assert_eq!(application.windows().len(), before);
-}
-
-/// The size a window closed in is the next one's, and a maximised one is
-/// maximised again; a schema without the keys leaves a window its own size.
-fn remembered() {
-    let settings = fresh_settings();
-    let root = scratch("remembered-");
-    let first = opened_with(
-        places(root.path()),
-        &[],
-        Answers::Granted,
-        TESTED,
-        &settings,
-    );
-    application::remembered(&first, &settings);
-    first.set_default_size(620, 410);
-    picture::presented(&first).unwrap_or_else(|error| panic!("{}", said(&error)));
-    closed(&first);
-    assert_eq!(
-        (
-            settings.int(window_state::WIDTH),
-            settings.int(window_state::HEIGHT),
-            settings.boolean(window_state::MAXIMIZED)
-        ),
-        (620, 410, false)
-    );
-    let second = opened_with(
-        places(root.path()),
-        &[],
-        Answers::Granted,
-        TESTED,
-        &settings,
-    );
-    application::remembered(&second, &settings);
-    assert_eq!(second.default_size(), (620, 410));
-    closed(&second);
-    let plain = gtk::Window::new();
-    let before = plain.default_size();
-    application::remembered(
-        &plain,
-        &gio::Settings::new("org.gnome.desktop.a11y.interface"),
-    );
-    assert_eq!(plain.default_size(), before);
-    plain.destroy();
-    fresh_settings();
 }
 
 /// A window of an application that is not registered has no session bus:

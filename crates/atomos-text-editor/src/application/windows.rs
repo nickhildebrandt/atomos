@@ -28,7 +28,7 @@ use adw::prelude::*;
 use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
 use atomos_shell_interface::file_actions::Catalogue;
-use atomos_text_editor_model::session::{self as model, Size};
+use atomos_text_editor_model::session as model;
 
 use crate::document::Document;
 use crate::messages::{self, translated};
@@ -222,17 +222,12 @@ impl Windows {
         self.0.starting.set(false);
     }
 
-    /// Opens `kept`, a window of the session file, with its size and the
-    /// documents the session restores for it, the one it showed raised; a
-    /// window left without them gets a new document.
+    /// Opens `kept`, a window of the session file, with the documents the
+    /// session restores for it, the one it showed raised; a window left
+    /// without them gets a new document. Its size and place are the
+    /// compositor's (decision 0361).
     async fn restore_window(&self, kept: &model::Window) {
         let window = self.empty_window();
-        if let Some(size) = kept.size {
-            resize(&window, size);
-        }
-        if kept.maximised {
-            window.maximize();
-        }
         if let Some(folder) = &kept.folder {
             window.open_folder(&gio::File::for_uri(folder.as_str()));
         }
@@ -253,15 +248,11 @@ impl Windows {
         window.present();
     }
 
-    /// A new window without pages, of the size the session gives a new
-    /// window, its state kept by the session while it is open (upstream's
-    /// `_editor_session_create_window_no_draft`).
+    /// A new window without pages, its state kept by the session while it
+    /// is open (upstream's `_editor_session_create_window_no_draft`).
     #[must_use]
     pub fn empty_window(&self) -> Window {
         let window = Window::new(self);
-        if let Some(size) = self.0.session.default_window_size() {
-            resize(&window, size);
-        }
         let state = state_of(&window);
         self.0.session.add_window(&state);
         // A window GTK disposes -- its last reference gone, which a window
@@ -455,24 +446,17 @@ impl Windows {
 }
 
 /// The state the session reads of `window`, bound to it: its tabs'
-/// documents in their order, the one it shows, its size, whether it is
-/// maximised and in front, and the folder it shows.
+/// documents in their order, the one it shows, whether it is in front,
+/// and the folder it shows.
 fn state_of(window: &Window) -> WindowState {
     let documents = gtk::MapListModel::new(Some(window.tab_view().pages()), |tab| {
         document_of(tab).map_or_else(|| tab.clone(), Cast::upcast)
     });
     let state = WindowState::new(&documents);
-    for (property, kept) in [
-        ("default-width", "width"),
-        ("default-height", "height"),
-        ("maximized", "maximised"),
-        ("is-active", "active"),
-    ] {
-        window
-            .bind_property(property, &state, kept)
-            .sync_create()
-            .build();
-    }
+    window
+        .bind_property("is-active", &state, "active")
+        .sync_create()
+        .build();
     window
         .folder_pane()
         .bind_property("folder", &state, "folder")
@@ -505,14 +489,6 @@ async fn is_folder(file: &gio::File) -> bool {
     )
     .await
     .is_ok_and(|info| info.file_type() == gio::FileType::Directory)
-}
-
-/// Gives `window` the size `size` as the one it opens with.
-fn resize(window: &Window, size: Size) {
-    window.set_default_size(
-        i32::try_from(size.width()).unwrap_or(800),
-        i32::try_from(size.height()).unwrap_or(600),
-    );
 }
 
 /// Whether `document` is an empty new document a file opening in its

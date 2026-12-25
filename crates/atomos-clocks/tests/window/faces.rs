@@ -14,7 +14,7 @@ use atomos_clocks::panel::Panel;
 use atomos_clocks::settings::keys as setting;
 use atomos_clocks::window::Window;
 use atomos_desktop_kit::motion::Transition;
-use atomos_desktop_kit::{program, shortcuts, window_state};
+use atomos_desktop_kit::{program, shortcuts};
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{accessibility, picture, translations};
 
@@ -41,7 +41,6 @@ pub(crate) fn face_tests() -> Vec<Test> {
             "escape_is_the_face_s_and_leaves_only_the_standalone_page",
             escape,
         ),
-        test("the_window_s_size_and_state_are_kept", size_kept),
         test("the_clock_format_follows_the_desktop", clock_format),
         test("the_dark_style_is_drawn", dark),
         test("the_high_contrast_style_is_drawn_bold", high_contrast),
@@ -362,46 +361,6 @@ fn escape() {
     until("the main page", || window.page() == "main");
     assert!(window.is_deletable());
     window.destroy();
-}
-
-/// The window opens at its template's size, and the size and whether it
-/// is maximized are written as it closes -- the kit's (R23.13) -- for the
-/// next window to take.
-fn size_kept() {
-    let settings = fresh_settings();
-    let window = window_with(&clock(), &settings);
-    assert_eq!(window.default_size(), (870, 690));
-    window.set_default_size(720, 520);
-    settled();
-    assert_eq!(
-        settings.int(window_state::WIDTH),
-        -1,
-        "a size is not written while the window is open"
-    );
-    window.close();
-    settled();
-    assert!(!window.is_visible(), "closing hides the window");
-    assert_eq!(
-        (
-            settings.int(window_state::WIDTH),
-            settings.int(window_state::HEIGHT)
-        ),
-        (720, 520)
-    );
-    assert!(!settings.boolean(window_state::MAXIMIZED));
-    window.destroy();
-    settled();
-    let next = window_with(&clock(), &settings);
-    assert_eq!(next.default_size(), (720, 520));
-    next.maximize();
-    until("the window maximized", || next.is_maximized());
-    next.close();
-    settled();
-    assert!(settings.boolean(window_state::MAXIMIZED));
-    next.destroy();
-    let maximized = window_with(&clock(), &settings);
-    until("the window maximized", || maximized.is_maximized());
-    maximized.destroy();
 }
 
 /// The desktop's clock format is followed: 12-hour, then 24 again; a

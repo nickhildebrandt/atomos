@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! xdg-toplevel-tag: which of its application's windows a window is, across
+//! starts (`xdg_toplevel_tag_manager_v1`) -- "main window", "settings",
+//! "e-mail composer" -- the Wayland form of X11's window role, by which the
+//! compositor knows a window again after its program started anew and gives
+//! it back its layout (decision 0361).
+//!
+//! A client tags a window with `set_toplevel_tag`, as part of its first
+//! commit or at any time after, and the tag is kept with the window,
+//! read by [`crate::xdg::ToplevelSurface::tag`]; a tag longer than
+//! [`quota::TAG_BYTES`] names no window and is not kept, and the tag the
+//! client set before it is forgotten with it. A tag is not unique: two
+//! windows of one application may carry the same, which the compositor's
+//! policy answers (several windows of one identity, each in a slot of its
+//! own). The translated description, `set_toplevel_description`, which the
+//! protocol offers for a list of windows a person reads, is not kept: no
+//! part of the atomos Desktop shows one. A tag set on a window whose
+//! `xdg_toplevel` is no longer alive changes nothing.
+
+use atomos_wayland_protocols::xdg_toplevel_tag::server::xdg_toplevel_tag_manager_v1::{
+    self, XdgToplevelTagManagerV1,
+};
+use wayland_server::backend::GlobalId;
+use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
+
+use crate::quota;
+use crate::xdg::ToplevelData;
+
+/// The version of `xdg_toplevel_tag_manager_v1` served: 1, the only one.
+pub const TOPLEVEL_TAG_VERSION: u32 = 1;
+
+/// The `xdg_toplevel_tag_manager_v1` global.
+#[derive(Debug)]
+pub struct ToplevelTagState {
+    global: GlobalId,
+}
+
+impl ToplevelTagState {
+    /// The global, made on `display`: public, as every application tags
+    /// its own windows.
+    #[must_use]
+    pub fn new<D>(display: &DisplayHandle) -> Self
+    where
+        D: GlobalDispatch<XdgToplevelTagManagerV1, ()> + 'static,
+    {
+        Self {
+            global: display
+                .create_global::<D, XdgToplevelTagManagerV1, ()>(TOPLEVEL_TAG_VERSION, ()),
+        }
+    }
+
+    /// The global.
+    #[must_use]
+    pub fn global(&self) -> GlobalId {
+        self.global.clone()
+    }
+}
+
+impl<D> GlobalDispatch<XdgToplevelTagManagerV1, (), D> for ToplevelTagState
+where
+    D: GlobalDispatch<XdgToplevelTagManagerV1, ()>
+        + Dispatch<XdgToplevelTagManagerV1, ()>
+        + 'static,
+{
+    fn bind(
+        _state: &mut D,
+        _handle: &DisplayHandle,
+        _client: &Client,
+        resource: New<XdgToplevelTagManagerV1>,
+        _global_data: &(),
+        data_init: &mut DataInit<'_, D>,
+    ) {
+        data_init.init(resource, ());
+    }
+}
+
+impl<D> Dispatch<XdgToplevelTagManagerV1, (), D> for ToplevelTagState
+where
+    D: Dispatch<XdgToplevelTagManagerV1, ()> + 'static,
+{
+    fn request(
+        _state: &mut D,
+        _client: &Client,
+        _manager: &XdgToplevelTagManagerV1,
+        request: xdg_toplevel_tag_manager_v1::Request,
+        _data: &(),
+        _handle: &DisplayHandle,
+        _data_init: &mut DataInit<'_, D>,
+    ) {
+        if let xdg_toplevel_tag_manager_v1::Request::SetToplevelTag { toplevel, tag } = request
+            && let Some(data) = toplevel.data::<ToplevelData>()
+        {
+            let tag = String::from(tag);
+            let tag = (tag.len() <= quota::TAG_BYTES).then_some(tag);
+            data.with_state(|state| state.tag = tag);
+        }
+        // The description is not kept, and destroy ends nothing else.
+    }
+}
+
+/// Delegates xdg-toplevel-tag's interface to [`ToplevelTagState`] for the
+/// compositor's state type `$state`.
+#[macro_export]
+macro_rules! delegate_toplevel_tag {
+    ($state:ty) => {
+        wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::xdg_toplevel_tag::server::xdg_toplevel_tag_manager_v1::XdgToplevelTagManagerV1: ()] => $crate::toplevel_tag::ToplevelTagState);
+        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_toplevel_tag::server::xdg_toplevel_tag_manager_v1::XdgToplevelTagManagerV1: ()] => $crate::toplevel_tag::ToplevelTagState);
+    };
+}

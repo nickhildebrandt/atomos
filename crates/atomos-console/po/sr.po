@@ -505,21 +505,3 @@ msgstr ""
 
 msgid "Whether Ctrl+S and Ctrl+Q stop and resume a terminal's output (XON/XOFF), rather than reaching the programs in it."
 msgstr ""
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr ""
-
-msgid "Window maximized"
-msgstr ""
-
-msgid "Whether the last window was maximised when it was closed."
-msgstr ""

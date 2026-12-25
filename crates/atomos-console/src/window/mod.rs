@@ -23,9 +23,6 @@ use std::path::PathBuf;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_console_model::status::{Indicator, Status};
-use atomos_desktop_kit::journal;
-use atomos_desktop_kit::window_state;
-use atomos_journal::Priority;
 
 use crate::messages::{self, counted, translated};
 use crate::tab::Tab;
@@ -209,7 +206,6 @@ impl Window {
         );
         self.zoom_level();
         self.follow_selected();
-        remembered(self, &settings);
     }
 
     /// The primary menu: its zoom row.
@@ -550,20 +546,6 @@ fn follow_page(page: &adw::TabPage, tab: &Tab) {
             }
         }
     ));
-}
-
-/// Gives `window` the size and maximised state it had when it last closed,
-/// and has them written when it closes (the kit's `window_state`, R23.13).
-/// A schema without their keys is said in the journal, and the window
-/// keeps its template's size.
-pub fn remembered(window: &impl IsA<gtk::Window>, settings: &gio::Settings) {
-    if let Err(error) = window_state::remember(window, settings) {
-        journal::failed(
-            Priority::Error,
-            "the window's size cannot be remembered",
-            &error,
-        );
-    }
 }
 
 /// Asks over `window` whether to close what runs `running`, with

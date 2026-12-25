@@ -195,6 +195,8 @@ fn get_toplevel<D>(
         resource: Some(resource),
         title: None,
         app_id: None,
+        tag: None,
+        named: None,
         parent: None,
         pending: crate::xdg::ToplevelConfigure::default(),
         sent: VecDeque::new(),

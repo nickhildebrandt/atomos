@@ -30,7 +30,7 @@ use crate::messages::{self, DOMAIN, translated};
 use crate::preferences;
 use crate::scanning::Scanning;
 use crate::settings::SCHEMA;
-use crate::window::{self, Window};
+use crate::window::Window;
 
 /// The Document Scanner.
 pub static PROGRAM: Program = Program {
@@ -138,8 +138,7 @@ fn local_options(options: &glib::VariantDict, launch: &Launch) -> ControlFlow<gl
     ControlFlow::Continue(())
 }
 
-/// The window, shown again where it is open; made in the size it last
-/// closed in where it is not.
+/// The window, shown again where it is open; made where it is not.
 fn activated(application: &adw::Application, launch: &Launch, scanning: &Scanning) {
     if let Some(window) = application.active_window() {
         window.present();
@@ -147,7 +146,6 @@ fn activated(application: &adw::Application, launch: &Launch, scanning: &Scannin
     }
     if let Some(settings) = launch.borrow().as_ref() {
         let window = Window::new(application, settings, scanning.clone());
-        window::remembered(&window, settings);
         window.present();
     }
 }

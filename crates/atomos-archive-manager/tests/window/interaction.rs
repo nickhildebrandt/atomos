@@ -4,14 +4,13 @@
 //! §23): every check of the test kit at once -- its primary menu, its key
 //! table, its breakpoints, its sidebar, its path bar, its long work, its
 //! page of the manual and its narrowest size -- empty and showing an
-//! archive, its pictures at that size, its about dialog and its remembered
-//! size.
+//! archive, its pictures at that size and its about dialog.
 
 use std::path::Path;
 
 use adw::prelude::*;
 use atomos_archive_manager::application::PROGRAM;
-use atomos_archive_manager::window::{Window, remembered};
+use atomos_archive_manager::window::Window;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{conformance, layout, picture};
 
@@ -33,10 +32,6 @@ pub(crate) fn interaction_tests() -> Vec<Test> {
             narrowest,
         ),
         Test::new("the_about_dialog_names_the_archive_manager", about),
-        Test::new(
-            "a_schema_without_the_window_s_keys_leaves_its_size",
-            unremembered,
-        ),
     ]
 }
 
@@ -166,17 +161,4 @@ fn about() {
     assert_eq!(shown.copyright(), atomos_desktop_kit::about::COPYRIGHT);
     dismissed(&window);
     window.destroy();
-}
-
-/// A window whose settings lack the keys of its size keeps the size it was
-/// made with, and closes without writing them.
-fn unremembered() {
-    let settings = gio::Settings::new("org.gnome.desktop.a11y.interface");
-    let window = gtk::Window::builder()
-        .default_width(321)
-        .default_height(222)
-        .build();
-    remembered(&window, &settings);
-    assert_eq!(window.default_size(), (321, 222));
-    window.close();
 }

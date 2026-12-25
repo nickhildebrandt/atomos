@@ -468,21 +468,3 @@ msgstr ""
 
 msgid "The URI of the folder recordings are kept in; empty for the folder Recordings in the music directory."
 msgstr ""
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
-
-msgid "Window maximized"
-msgstr ""
-
-msgid "Whether the main window was maximised when it was last closed."
-msgstr ""

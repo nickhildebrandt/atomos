@@ -46,9 +46,7 @@ mod imp;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_calculator_model::text::Text;
-use atomos_calculator_model::workspace::worksheet::{
-    KeptWindow, LARGEST_SIDE, MOST_TABS, Worksheet,
-};
+use atomos_calculator_model::workspace::worksheet::{KeptWindow, MOST_TABS, Worksheet};
 use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
 use gtk::gdk::Key;
@@ -119,7 +117,9 @@ impl Window {
         }
     }
 
-    /// A window as the session kept it: its size, and its tabs.
+    /// A window as the session kept it: its tabs, the one selected shown,
+    /// at the width of its view, as a new window opens; its size and place
+    /// are the compositor's to give it (decision 0361).
     #[must_use]
     pub fn restored(
         application: &adw::Application,
@@ -137,8 +137,7 @@ impl Window {
         {
             tab_view.set_selected_page(&tab_view.nth_page(selected));
         }
-        window.set_default_size(kept.width, kept.height);
-        window.set_maximized(kept.maximised);
+        window.set_default_width(default_width(window.view()));
         window
     }
 
@@ -172,9 +171,6 @@ impl Window {
             self,
             move |_| window.place_history()
         ));
-        for property in ["default-width", "default-height", "maximized"] {
-            self.connect_notify_local(Some(property), |window, _| window.session_changed());
-        }
         self.view_changed();
         self.tabs_counted();
     }
@@ -459,13 +455,7 @@ impl Window {
             .selected_page()
             .and_then(|page| usize::try_from(tab_view.page_position(&page)).ok())
             .unwrap_or(0);
-        Some(KeptWindow {
-            width: self.default_width().clamp(1, LARGEST_SIDE),
-            height: self.default_height().clamp(1, LARGEST_SIDE),
-            maximised: self.is_maximized(),
-            selected,
-            sheets,
-        })
+        Some(KeptWindow { selected, sheets })
     }
 
     /// Tells the session that the window changed.
@@ -667,8 +657,8 @@ impl Window {
     /// is mapped, at the width it opens at ([`Self::fit_as_mapped`]), and
     /// after every layout of a window still of its content's height, at the
     /// width it was laid out at -- a view chosen among them. A window the
-    /// person sized, or one the session opened at its kept size, keeps its
-    /// height, and its keys scroll where they need more (`keys`).
+    /// person sized, or the compositor gave the size it keeps for it, keeps
+    /// its height, and its keys scroll where they need more (`keys`).
     ///
     /// After every layout, since the parts take the style and the
     /// breakpoints of their width only when they are laid out at it -- the

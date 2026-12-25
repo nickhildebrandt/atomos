@@ -259,6 +259,11 @@ impl Desktop {
             self.retired
                 .push((gone.global, now_us.saturating_add(RETIRED_FOR)));
         }
+        // Each window's layout kept anew, as the display it is on is named
+        // now.
+        for window in &mut self.windows {
+            window.settled = None;
+        }
         self.bring_windows_home();
         self.hold_pointer();
         // A maximised, tiled or full-screen window takes its output's new

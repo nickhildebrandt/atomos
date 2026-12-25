@@ -610,21 +610,3 @@ msgstr ""
 
 msgid "The forecast shown last, hourly or daily."
 msgstr ""
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the main window."
-msgstr "Le largor del fenestra principal."
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the main window."
-msgstr "Le altor del fenestra principal."
-
-msgid "Window maximized"
-msgstr "Fenestra maximisate"
-
-msgid "Whether or not the window is maximized."
-msgstr "Si le fenestra es maximisate o no"

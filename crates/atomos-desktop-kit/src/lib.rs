@@ -21,7 +21,6 @@
 //!   which libadwaita 1.7 does not have and GTK 4.18 deprecated;
 //! - [`layout`]: the smallest size and the three widths every window
 //!   rearranges at;
-//! - [`window_state`]: a window's size and maximised state, remembered;
 //! - [`numbers`]: the locale's radix and digit group separator, as the C
 //!   library holds them, and a number written with one decimal in them;
 //! - [`calendar`]: the day the locale's weeks start on;
@@ -97,7 +96,6 @@ pub mod shortcuts;
 pub mod sidebar;
 pub mod toast;
 pub mod translation;
-pub mod window_state;
 pub mod worker;
 
 mod application;

@@ -956,21 +956,3 @@ msgstr "Стање панела"
 
 msgid "Current clock panel."
 msgstr "Панел тренутног сата."
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr ""
-
-msgid "Window maximized"
-msgstr "Увећан прозор"
-
-msgid "Whether the window is maximized."
-msgstr "Да ли је прозор увећан."

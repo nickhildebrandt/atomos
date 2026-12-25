@@ -604,21 +604,3 @@ msgstr ""
 
 msgid "The forecast shown last, hourly or daily."
 msgstr ""
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the main window."
-msgstr "मुख्य सञ्झ्यालको चौडाइ ।."
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the main window."
-msgstr "मुख्य सञ्झ्यालको उचाइ ।."
-
-msgid "Window maximized"
-msgstr "सञ्झ्यालको अधिकतम"
-
-msgid "Whether or not the window is maximized."
-msgstr "सञ्झ्याल ठूलो पारिएको छ या छैन."

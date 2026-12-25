@@ -611,21 +611,3 @@ msgstr ""
 
 msgid "The forecast shown last, hourly or daily."
 msgstr ""
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the main window."
-msgstr "Tehri n usfaylu agejdan."
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the main window."
-msgstr "Teɣzi n usfaylu agejdan."
-
-msgid "Window maximized"
-msgstr "Asfaylu meqqren"
-
-msgid "Whether or not the window is maximized."
-msgstr "Ama meqqer usfaylu neɣ ala."

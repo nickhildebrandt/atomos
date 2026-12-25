@@ -604,21 +604,3 @@ msgstr ""
 
 msgid "The forecast shown last, hourly or daily."
 msgstr ""
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the main window."
-msgstr "Ang lapad ng pangunahing window."
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the main window."
-msgstr "Ang taas ng pangunahing window."
-
-msgid "Window maximized"
-msgstr "Naka-maximize ang window"
-
-msgid "Whether or not the window is maximized."
-msgstr "Kung naka-maximize ba o hindi ang window."
