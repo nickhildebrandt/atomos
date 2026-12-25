@@ -18,10 +18,10 @@ use atomos_dbus::connection::Credentials;
 use gio::prelude::*;
 
 /// The bus's own name, the destination of its methods.
-const BUS: &str = atomos_dbus::connection::BUS;
+const BUS: &str = atomos_dbus::specified::BUS.word();
 
 /// The bus's own object.
-const BUS_PATH: &str = atomos_dbus::connection::BUS_PATH;
+const BUS_PATH: &str = atomos_dbus::specified::BUS_PATH;
 
 /// The bus's method that says who a connection is.
 const METHOD: &str = "GetConnectionCredentials";

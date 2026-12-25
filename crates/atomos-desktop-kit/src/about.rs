@@ -27,7 +27,7 @@ use crate::program::{self, Library, Program};
 use crate::translation;
 
 /// Where atomos lives (Q-417).
-pub const WEBSITE: &str = "https://atomos.ts13.de";
+pub const WEBSITE: &str = atomos_namespace::website!();
 
 /// Who develops the atomos Desktop and holds its copyright (the owner,
 /// 2026-12-20): only the name, no address.
@@ -48,7 +48,7 @@ pub fn dialog(program: &Program) -> adw::AboutDialog {
     let say = |message| translation::message(program.domain, &message);
     let dialog = adw::AboutDialog::builder()
         .application_name(translation::text(program.domain, program.name))
-        .application_icon(program.identifier)
+        .application_icon(program.identifier.word())
         .comments(format!(
             "{}\n\n{}",
             translation::text(program.domain, program.summary),

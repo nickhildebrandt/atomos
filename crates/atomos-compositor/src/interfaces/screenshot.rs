@@ -34,13 +34,14 @@ use std::os::fd::OwnedFd;
 
 use atomos_dbus::message::{self, Message};
 use atomos_dbus::value::Value;
+use atomos_namespace::ReverseDomainName;
 use atomos_syscall::fs::{MemfdFlags, SealFlags};
 use atomos_wayland::geometry::{Point, Rectangle, Size};
 
 use crate::capture::{Asked, Picture};
 
 /// The interface's name.
-pub const INTERFACE: &str = atomos_namespace::reverse_domain!("Compositor", "Screenshot");
+pub const INTERFACE: ReverseDomainName = atomos_namespace::name!("Compositor", "Screenshot");
 
 /// The method that takes the whole output.
 pub const SCREEN: &str = "Screen";

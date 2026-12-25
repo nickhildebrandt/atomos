@@ -469,23 +469,21 @@ impl fmt::Display for MatchRule {
 
 #[cfg(test)]
 mod tests {
+    use atomos_namespace::ReverseDomainName;
     use proptest::prelude::{any, prop_assert_eq, proptest};
 
     use super::{Error, HIGHEST_ARGUMENT, MatchRule, path_related};
     use crate::message::{Kind, Message};
     use crate::names::ObjectPath;
+    use crate::specified::BUS;
     use crate::value::Value;
 
     /// The bus's `NameOwnerChanged` for `name`, from the bus.
     fn name_owner_changed(name: &str) -> Message {
-        Message::signal(
-            "/org/freedesktop/DBus",
-            "org.freedesktop.DBus",
-            "NameOwnerChanged",
-        )
-        .and_then(|signal| signal.with_sender("org.freedesktop.DBus"))
-        .and_then(|signal| signal.with_body(vec![name.into(), "".into(), ":1.5".into()]))
-        .expect("a signal")
+        Message::signal(crate::specified::BUS_PATH, BUS, "NameOwnerChanged")
+            .and_then(|signal| signal.with_sender("org.freedesktop.DBus"))
+            .and_then(|signal| signal.with_body(vec![name.into(), "".into(), ":1.5".into()]))
+            .expect("a signal")
     }
 
     #[test]
@@ -495,7 +493,7 @@ mod tests {
             .sender("org.freedesktop.DBus")
             .and_then(|rule| rule.interface("org.freedesktop.DBus"))
             .and_then(|rule| rule.member("NameOwnerChanged"))
-            .and_then(|rule| rule.path("/org/freedesktop/DBus"))
+            .and_then(|rule| rule.path(crate::specified::BUS_PATH))
             .and_then(|rule| rule.argument(0, "org.freedesktop.NetworkManager"))
             .expect("a rule");
         let written = rule.to_string();
@@ -509,7 +507,7 @@ mod tests {
         assert!(rule.matches(&name_owner_changed("org.freedesktop.NetworkManager")));
         assert!(!rule.matches(&name_owner_changed("org.freedesktop.login1")));
         let call =
-            Message::method_call("/org/freedesktop/DBus", "NameOwnerChanged").expect("a call");
+            Message::method_call(crate::specified::BUS_PATH, "NameOwnerChanged").expect("a call");
         assert!(!rule.matches(&call));
         assert!(MatchRule::new().matches(&call));
     }
@@ -647,7 +645,7 @@ mod tests {
     #[test]
     fn a_rule_matches_each_header_and_argument_as_the_spec_says() {
         let call = Message::method_call("/org/a/b", "Get")
-            .and_then(|call| call.with_interface("org.a"))
+            .and_then(|call| call.with_interface(atomos_namespace::name!("Test")))
             .and_then(|call| call.with_destination(":1.9"))
             .and_then(|call| call.with_sender(":1.3"))
             .and_then(|call| {
@@ -661,7 +659,7 @@ mod tests {
         let matching = [
             "type='method_call'",
             "sender=':1.3'",
-            "interface='org.a'",
+            "interface='de.ts13.atomos.Test'",
             "member='Get'",
             "path='/org/a/b'",
             "path_namespace='/org/a'",
@@ -716,7 +714,7 @@ mod tests {
 
     #[test]
     fn a_body_is_never_decoded_to_match_a_rule() {
-        let signal = Message::signal("/a", "org.a", "Changed")
+        let signal = Message::signal("/a", atomos_namespace::name!("Test"), "Changed")
             .and_then(|signal| signal.with_body(vec![Value::Uint32(1)]))
             .expect("a signal");
         let read = Message::read(&signal.encode(std::num::NonZeroU32::MIN).expect("written"))
@@ -724,7 +722,7 @@ mod tests {
         // Told apart by the header, an argument named or not.
         for (text, matched) in [
             ("member='Other'", false),
-            ("type='signal',interface='org.a'", true),
+            ("type='signal',interface='de.ts13.atomos.Test'", true),
             ("member='Other',arg0='a'", false),
         ] {
             assert_eq!(
@@ -758,6 +756,15 @@ mod tests {
     const TEXTS: [&str; 10] = [
         "", "a", "a.b", "a.b.c", "a.bc", "ab", "ab.c", "/a", "/a/", "/a/b",
     ];
+
+    /// The interfaces a message made and a rule asked of name: of no
+    /// service's.
+    const INTERFACES: [&str; 2] = ["de.ts13.atomos.Test.B", "de.ts13.atomos.Test.C"];
+
+    /// `interface`, one of [`INTERFACES`], as a message names it.
+    const fn example(interface: &'static str) -> ReverseDomainName {
+        ReverseDomainName::atomos(interface)
+    }
 
     /// A message as the property below makes it, its parts kept.
     #[derive(Debug, Clone)]
@@ -797,7 +804,7 @@ mod tests {
         (
             any::<bool>(),
             select(&PATHS[..]),
-            proptest::option::of(select(&["a.b", "a.c"][..])),
+            proptest::option::of(select(&INTERFACES[..])),
             select(&["M", "N"][..]),
             proptest::option::of(select(&[":1.1", ":1.2"][..])),
             proptest::option::of(select(&[":1.1", "a.b"][..])),
@@ -808,7 +815,7 @@ mod tests {
                     signal,
                     path,
                     // A signal names its interface.
-                    interface: interface.or(signal.then_some("a.b")),
+                    interface: interface.or(signal.then_some(INTERFACES[0])),
                     member,
                     sender,
                     destination,
@@ -845,7 +852,7 @@ mod tests {
         (
             proptest::option::weighted(header, any::<bool>()),
             names(&[":1.1", ":1.2", "a.b"]),
-            names(&["a.b", "a.c"]),
+            names(&INTERFACES),
             names(&["M", "N"]),
             names(&[":1.1", "a.b"]),
             proptest::option::weighted(path, (any::<bool>(), select(&PATHS[..]))),
@@ -943,10 +950,11 @@ mod tests {
         /// The message, written and read back as a bus reads it.
         fn message(&self) -> Message {
             let mut message = if self.signal {
-                Message::signal(self.path, self.interface.unwrap_or("a.b"), self.member)
+                let interface = self.interface.unwrap_or(INTERFACES[0]);
+                Message::signal(self.path, example(interface), self.member)
             } else {
                 Message::method_call(self.path, self.member).and_then(|call| match self.interface {
-                    Some(interface) => call.with_interface(interface),
+                    Some(interface) => call.with_interface(example(interface)),
                     None => Ok(call),
                 })
             }

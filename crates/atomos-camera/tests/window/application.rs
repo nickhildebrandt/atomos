@@ -309,7 +309,7 @@ fn without_settings() {
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(output.stdout, b"");
     assert!(
-        String::from_utf8_lossy(&output.stderr).contains(settings::SCHEMA),
+        String::from_utf8_lossy(&output.stderr).contains(settings::SCHEMA.word()),
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );

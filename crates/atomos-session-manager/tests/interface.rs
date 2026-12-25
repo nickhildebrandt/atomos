@@ -13,17 +13,26 @@ use std::num::NonZeroU32;
 
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::value::Value;
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_session_manager::ending::{End, Mode};
 use atomos_session_manager::inhibition::{Flags, Held, Inhibition, Limits};
 use atomos_session_manager::interface::{
-    GENERAL_ERROR, Handled, INHIBITOR, INTERFACE, PATH, cookie_of, handled,
+    GENERAL_ERROR, Handled, INHIBITOR, NAME, PATH, cookie_of, handled,
 };
 
 const INVALID_ARGS: &str = "org.freedesktop.DBus.Error.InvalidArgs";
 
+/// An inhibition's interface, as a test calls it.
+const INHIBITION: ReverseDomainName = ReverseDomainName::standard(Standard::Gnome, INHIBITOR);
+
 /// A call of `member` of `interface` on `path` with `body`, as the bus
 /// hands it on: sent, with a serial and a sender.
-fn call(path: &str, interface: Option<&str>, member: &str, body: Vec<Value>) -> Message {
+fn call(
+    path: &str,
+    interface: Option<ReverseDomainName>,
+    member: &str,
+    body: Vec<Value>,
+) -> Message {
     let mut call = Message::method_call(path, member).expect("a call");
     if let Some(interface) = interface {
         call = call.with_interface(interface).expect("an interface");
@@ -63,7 +72,7 @@ fn refused_as(call: &Message, held: &Held) -> String {
 #[test]
 fn gtk_s_inhibit_is_taken_whole_from_its_sender() {
     // The interface named or not: GDBus names it, a plain caller need not.
-    for interface in [Some(INTERFACE), None] {
+    for interface in [Some(NAME), None] {
         let asked = call(
             PATH,
             interface,
@@ -97,13 +106,13 @@ fn an_inhibition_without_a_sender_is_refused() {
     // A peer-to-peer caller has no connection the inhibition could be held
     // for: no bus names it.
     let asked = Message::method_call(PATH, "Inhibit")
-        .and_then(|call| call.with_interface(INTERFACE))
+        .and_then(|call| call.with_interface(NAME))
         .and_then(|call| call.with_body(vec!["a".into(), 0_u32.into(), "b".into(), 1_u32.into()]))
         .expect("a call");
     let asked = Message::read(&asked.encode(NonZeroU32::MIN).expect("encoded")).expect("read");
     assert_eq!(
         refused_as(&asked, &Held::new(Limits::SESSION)),
-        GENERAL_ERROR
+        GENERAL_ERROR.word()
     );
     let given = Message::method_call(PATH, "Uninhibit")
         .and_then(|call| call.with_body(vec![1_u32.into()]))
@@ -130,7 +139,7 @@ fn the_ends_and_their_questions_are_handed_to_the_service() {
     ] {
         assert!(
             matches!(
-                handled(&call(PATH, Some(INTERFACE), member, body), &held).expect("handled"),
+                handled(&call(PATH, Some(NAME), member, body), &held).expect("handled"),
                 Handled::End(asked, how) if asked == end && how == mode
             ),
             "{member}"
@@ -153,39 +162,34 @@ fn the_ends_and_their_questions_are_handed_to_the_service() {
 fn a_method_with_arguments_not_its_own_is_refused_as_invalid() {
     let held = one_held();
     for (path, interface, member, body) in [
+        (PATH, Some(NAME), "Inhibit", vec![Value::from("only one")]),
         (
             PATH,
-            Some(INTERFACE),
-            "Inhibit",
-            vec![Value::from("only one")],
-        ),
-        (
-            PATH,
-            Some(INTERFACE),
+            Some(NAME),
             "Inhibit",
             vec![1_u32.into(), 0_u32.into(), "b".into(), 1_u32.into()],
         ),
-        (PATH, Some(INTERFACE), "Uninhibit", vec!["seven".into()]),
-        (PATH, Some(INTERFACE), "IsInhibited", vec![64_u32.into()]),
-        (PATH, Some(INTERFACE), "GetInhibitors", vec![1_u32.into()]),
-        (PATH, Some(INTERFACE), "Logout", vec!["now".into()]),
-        (PATH, Some(INTERFACE), "Shutdown", vec![1_u32.into()]),
-        (PATH, Some(INTERFACE), "CanReboot", vec![true.into()]),
+        (PATH, Some(NAME), "Uninhibit", vec!["seven".into()]),
+        (PATH, Some(NAME), "IsInhibited", vec![64_u32.into()]),
+        (PATH, Some(NAME), "GetInhibitors", vec![1_u32.into()]),
+        (PATH, Some(NAME), "Logout", vec!["now".into()]),
+        (PATH, Some(NAME), "Shutdown", vec![1_u32.into()]),
+        (PATH, Some(NAME), "CanReboot", vec![true.into()]),
         (
             PATH,
-            Some("org.freedesktop.DBus.Introspectable"),
+            Some(atomos_dbus::specified::INTROSPECTABLE),
             "Introspect",
             vec![1_u32.into()],
         ),
         (
             "/org/gnome/SessionManager/Inhibitor1",
-            Some(INHIBITOR),
+            Some(INHIBITION),
             "GetFlags",
             vec![1_u32.into()],
         ),
         (
             PATH,
-            Some("org.freedesktop.DBus.Properties"),
+            Some(atomos_dbus::specified::PROPERTIES),
             "GetAll",
             Vec::new(),
         ),
@@ -215,7 +219,7 @@ fn an_inhibition_s_object_answers_its_own_methods_alone() {
     );
     assert_eq!(answered("GetFlags"), [Value::Uint32(1)]);
     assert_eq!(
-        refused_as(&call(path, Some(INHIBITOR), "Inhibit", Vec::new()), &held),
+        refused_as(&call(path, Some(INHIBITION), "Inhibit", Vec::new()), &held),
         "org.freedesktop.DBus.Error.UnknownMethod"
     );
 }
@@ -246,7 +250,7 @@ fn an_inhibition_s_path_names_its_cookie_in_decimal_alone() {
 /// Verifies: R23.15. Technique: partition. Oracle: specification.
 #[test]
 fn what_is_no_call_is_not_answered() {
-    let signal = Message::signal(PATH, INTERFACE, "InhibitorAdded").expect("a signal");
+    let signal = Message::signal(PATH, NAME, "InhibitorAdded").expect("a signal");
     assert!(matches!(
         handled(&signal, &Held::new(Limits::SESSION)).expect("handled"),
         Handled::Nothing
@@ -257,7 +261,7 @@ fn what_is_no_call_is_not_answered() {
 #[test]
 fn a_call_whose_arguments_do_not_read_is_refused() {
     // A body that says a string and holds no terminating NUL.
-    let good = call(PATH, Some(INTERFACE), "Logout", vec!["text".into()]);
+    let good = call(PATH, Some(NAME), "Logout", vec!["text".into()]);
     let mut bytes = good.encode(NonZeroU32::MIN).expect("encoded");
     let last = bytes.len() - 1;
     bytes[last] = b'x';

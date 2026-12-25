@@ -80,7 +80,10 @@ impl Handed {
     ///
     /// [`settings::Error`]: where the schema is not installed, or has no
     /// path.
-    pub fn settings(self, identifier: &str) -> Result<gio::Settings, settings::Error> {
+    pub fn settings(
+        self,
+        identifier: atomos_namespace::ReverseDomainName,
+    ) -> Result<gio::Settings, settings::Error> {
         if self.settings {
             settings::open(identifier)
         } else {

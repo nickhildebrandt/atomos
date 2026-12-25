@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 
 use atomos_dbus::connection::Connection;
 use atomos_dbus::message::{Flags, Message};
+use atomos_dbus::specified::{INTROSPECTABLE, PEER, PROPERTIES};
 use atomos_dbus::value::Value;
 use atomos_peer::{Roots, group_of};
 use atomos_realtime::caller::SOUND_SERVER;
@@ -211,7 +212,7 @@ fn of_the_service(member: &str, body: Vec<Value>) -> Message {
 
 /// A call of `Properties`'.
 fn of_the_properties(member: &str, body: Vec<Value>) -> Message {
-    call(NAME, PATH, "org.freedesktop.DBus.Properties", member, body)
+    call(NAME, PATH, PROPERTIES, member, body)
 }
 
 /// The error the service refuses with, and its text.
@@ -238,7 +239,7 @@ fn the_service_says_its_bounds_and_no_other_property() {
             assert_eq!(
                 answered(
                     &mut client,
-                    &of_the_properties("Get", vec![INTERFACE.into(), name.into()])
+                    &of_the_properties("Get", vec![INTERFACE.word().into(), name.into()])
                 ),
                 Ok(vec![Value::Variant(Box::new(value))]),
                 "{name}"
@@ -246,7 +247,7 @@ fn the_service_says_its_bounds_and_no_other_property() {
         }
         let all = answered(
             &mut client,
-            &of_the_properties("GetAll", vec![INTERFACE.into()]),
+            &of_the_properties("GetAll", vec![INTERFACE.word().into()]),
         )
         .expect("every property");
         let all = all.first().and_then(Value::array).expect("a dictionary");
@@ -276,7 +277,7 @@ fn the_service_says_its_bounds_and_no_other_property() {
         assert_eq!(
             answered(
                 &mut client,
-                &of_the_properties("Get", vec![INTERFACE.into(), "Users".into()])
+                &of_the_properties("Get", vec![INTERFACE.word().into(), "Users".into()])
             ),
             unknown(
                 "UnknownProperty",
@@ -286,7 +287,7 @@ fn the_service_says_its_bounds_and_no_other_property() {
         assert_eq!(
             answered(
                 &mut client,
-                &of_the_properties("Get", vec![INTERFACE.into()])
+                &of_the_properties("Get", vec![INTERFACE.word().into()])
             ),
             unknown("InvalidArgs", "the call's arguments are \"(s)\", not (ss)")
         );
@@ -296,7 +297,7 @@ fn the_service_says_its_bounds_and_no_other_property() {
                 &of_the_properties(
                     "Set",
                     vec![
-                        INTERFACE.into(),
+                        INTERFACE.word().into(),
                         "MinNiceLevel".into(),
                         Value::Variant(Box::new(Value::Int32(-15)))
                     ]
@@ -329,13 +330,7 @@ fn the_service_says_itself_and_answers_nothing_but_its_methods() {
         };
         let described = answered(
             &mut client,
-            &call(
-                NAME,
-                PATH,
-                "org.freedesktop.DBus.Introspectable",
-                "Introspect",
-                Vec::new(),
-            ),
+            &call(NAME, PATH, INTROSPECTABLE, "Introspect", Vec::new()),
         )
         .expect("described");
         let described = described.first().and_then(Value::string).expect("a text");
@@ -345,10 +340,7 @@ fn the_service_says_itself_and_answers_nothing_but_its_methods() {
             "{described}"
         );
         assert_eq!(
-            answered(
-                &mut client,
-                &call(NAME, "/", "org.freedesktop.DBus.Peer", "Ping", Vec::new())
-            ),
+            answered(&mut client, &call(NAME, "/", PEER, "Ping", Vec::new())),
             Ok(Vec::new())
         );
         assert_eq!(
@@ -597,10 +589,7 @@ fn callers_gone_before_they_are_asked_about_are_refused_and_said_within_the_boun
             // A call after them is answered: the service ran on.
             let mut client = bus.connect();
             assert_eq!(
-                answered(
-                    &mut client,
-                    &call(NAME, PATH, "org.freedesktop.DBus.Peer", "Ping", Vec::new())
-                ),
+                answered(&mut client, &call(NAME, PATH, PEER, "Ping", Vec::new())),
                 Ok(Vec::new())
             );
         },
@@ -648,15 +637,16 @@ fn a_second_service_finds_the_name_taken_and_a_signal_is_passed_over() {
         );
         // A signal sent to the service, and a call after it answered.
         let mut client = bus.connect();
-        let signal = Message::signal("/org/example", "org.example.Said", "Said")
-            .and_then(|signal| signal.with_destination(&service))
-            .expect("a signal");
+        let signal = Message::signal(
+            "/org/example",
+            atomos_namespace::name!("Test", "Said"),
+            "Said",
+        )
+        .and_then(|signal| signal.with_destination(&service))
+        .expect("a signal");
         client.send(&signal, PATIENCE).expect("sent");
         assert_eq!(
-            answered(
-                &mut client,
-                &call(NAME, PATH, "org.freedesktop.DBus.Peer", "Ping", Vec::new())
-            ),
+            answered(&mut client, &call(NAME, PATH, PEER, "Ping", Vec::new())),
             Ok(Vec::new())
         );
     });
@@ -691,7 +681,10 @@ fn the_system_bus_lets_the_policy_s_account_own_the_name_and_anybody_call_it() {
         assert_eq!(
             answered(
                 &mut client,
-                &of_the_properties("Get", vec![INTERFACE.into(), "MaxRealtimePriority".into()])
+                &of_the_properties(
+                    "Get",
+                    vec![INTERFACE.word().into(), "MaxRealtimePriority".into()]
+                )
             ),
             Ok(vec![Value::Variant(Box::new(Value::Int32(20)))])
         );

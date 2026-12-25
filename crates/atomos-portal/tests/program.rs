@@ -11,7 +11,9 @@
 use std::num::NonZeroU32;
 
 use atomos_dbus::message::{Flags, Message};
+use atomos_dbus::specified::{ACCESS_DENIED, FAILED, NAME_HAS_NO_OWNER};
 use atomos_dbus::value::Value;
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_testkit::bus::{Client, Scripted};
 use atomos_testkit::run::Run;
 
@@ -89,12 +91,7 @@ fn nobody_holds_dconf(peer: &mut Client) {
         holder.body().expect("a body")[0],
         Value::from("ca.desrt.dconf")
     );
-    let nobody = Message::error(
-        &holder,
-        "org.freedesktop.DBus.Error.NameHasNoOwner",
-        "nobody holds it",
-    )
-    .expect("a refusal");
+    let nobody = Message::error(&holder, NAME_HAS_NO_OWNER, "nobody holds it").expect("a refusal");
     peer.send(&nobody);
 }
 
@@ -144,8 +141,7 @@ fn the_program_whose_name_another_holds_or_is_refused_ends() {
     );
     let refused = welcomed(|peer| {
         let name = asked_for_its_name(peer);
-        let refusal = Message::error(&name, "org.freedesktop.DBus.Error.AccessDenied", "no")
-            .expect("a refusal");
+        let refusal = Message::error(&name, ACCESS_DENIED, "no").expect("a refusal");
         peer.send(&refusal);
     });
     let (code, said) = ended(program(refused.address()));
@@ -158,8 +154,7 @@ fn the_program_whose_name_another_holds_or_is_refused_ends() {
 fn the_program_refused_dconf_s_notices_ends() {
     let refused = welcomed(|peer| {
         let rule = peer.message();
-        let refusal = Message::error(&rule, "org.freedesktop.DBus.Error.AccessDenied", "no")
-            .expect("a refusal");
+        let refusal = Message::error(&rule, ACCESS_DENIED, "no").expect("a refusal");
         peer.send(&refusal);
     });
     let (code, said) = ended(program(refused.address()));
@@ -175,7 +170,7 @@ fn messages_let_go_while_the_program_waited_make_it_ask_dconf_s_holder_again() {
             // More than the connection keeps while a call waits: 17 MiB.
             let large = Value::from("x".repeat(1 << 20));
             for _ in 0..17 {
-                let signal = Message::signal("/a", "org.example.Loud", "Said")
+                let signal = Message::signal("/a", atomos_namespace::name!("Test", "Loud"), "Said")
                     .and_then(|signal| signal.with_sender(":1.9"))
                     .and_then(|signal| signal.with_body(vec![large.clone()]))
                     .expect("a signal");
@@ -220,12 +215,16 @@ fn a_call_without_answer_is_not_answered_and_one_that_does_not_read_is_refused()
         peer.answer(&name, vec![Value::Uint32(1)]);
         // A second answer to the portal's question, which nothing waits
         // for: passed over, nothing said back.
-        let late =
-            Message::error(&name, "org.freedesktop.DBus.Error.Failed", "late").expect("an error");
+        let late = Message::error(&name, FAILED, "late").expect("an error");
         peer.send(&late);
         let call = |member: &str, body: Vec<Value>| {
             Message::method_call("/org/freedesktop/portal/desktop", member)
-                .and_then(|call| call.with_interface("org.freedesktop.portal.Settings"))
+                .and_then(|call| {
+                    call.with_interface(ReverseDomainName::standard(
+                        Standard::FreeDesktop,
+                        "org.freedesktop.portal.Settings",
+                    ))
+                })
                 .and_then(|call| call.with_destination("org.freedesktop.portal.Desktop"))
                 .and_then(|call| call.with_sender(":1.2"))
                 .and_then(|call| call.with_body(body))

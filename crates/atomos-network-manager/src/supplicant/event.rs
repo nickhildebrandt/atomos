@@ -13,9 +13,10 @@
 //! ([`crate::supplicant::Supplicant`] keeps only the supplicant's and the
 //! bus's): this reads its shape alone.
 
-use atomos_dbus::connection::{BUS, BUS_PATH, PROPERTIES};
 use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::specified::{BUS, BUS_PATH, PROPERTIES};
 use atomos_dbus::value::Value;
+use atomos_namespace::ReverseDomainName;
 
 use crate::supplicant::properties::{self, Bss, Interface};
 use crate::supplicant::{BSS, INTERFACE, PATH, ROOT, SERVICE};
@@ -113,11 +114,11 @@ pub fn read(message: &Message) -> Result<Option<Event>, Error> {
     // A signal carries all three (the specification's section on message
     // types), which the bus's reader holds it to.
     let path: &str = message.path().map_or("", |path| path);
-    let interface: &str = message.interface().map_or("", |interface| interface);
+    let interface = message.interface().and_then(|interface| known(interface));
     let member: &str = message.member().map_or("", |member| member);
     let body = message.body().unwrap_or(&[]);
     let event = match (interface, member) {
-        (BUS, "NameOwnerChanged") if path == BUS_PATH => {
+        (Some(BUS), "NameOwnerChanged") if path == BUS_PATH => {
             let (Some(name), Some(_), Some(owner)) = (
                 body.first().and_then(Value::string),
                 body.get(1).and_then(Value::string),
@@ -132,7 +133,7 @@ pub fn read(message: &Message) -> Result<Option<Event>, Error> {
             }
             Event::Owner((!owner.is_empty()).then(|| owner.to_owned()))
         }
-        (PROPERTIES, "PropertiesChanged") if is_ours(path) => {
+        (Some(PROPERTIES), "PropertiesChanged") if is_ours(path) => {
             let (Some(changed), Some(map)) = (body.first().and_then(Value::string), body.get(1))
             else {
                 return Err(Error::Shape {
@@ -143,29 +144,29 @@ pub fn read(message: &Message) -> Result<Option<Event>, Error> {
                 member: "PropertiesChanged",
                 source,
             };
-            match changed {
-                INTERFACE => Event::Interface {
+            match known(changed) {
+                Some(INTERFACE) => Event::Interface {
                     path: path.to_owned(),
                     change: Interface::read(map).map_err(properties)?,
                 },
-                BSS => Event::BssChanged {
+                Some(BSS) => Event::BssChanged {
                     bss: path.to_owned(),
                     change: Bss::read(map).map_err(properties)?,
                 },
                 _ => return Ok(None),
             }
         }
-        (ROOT, "InterfaceRemoved") => Event::InterfaceRemoved {
+        (Some(ROOT), "InterfaceRemoved") => Event::InterfaceRemoved {
             path: first_path(body, "InterfaceRemoved")?,
         },
-        (INTERFACE, "ScanDone") => Event::ScanDone {
+        (Some(INTERFACE), "ScanDone") => Event::ScanDone {
             path: path.to_owned(),
             success: body
                 .first()
                 .and_then(Value::boolean)
                 .ok_or(Error::Shape { member: "ScanDone" })?,
         },
-        (INTERFACE, "BSSAdded") => Event::BssAdded {
+        (Some(INTERFACE), "BSSAdded") => Event::BssAdded {
             path: path.to_owned(),
             bss: first_path(body, "BSSAdded")?,
             properties: Bss::read(body.get(1).ok_or(Error::Shape { member: "BSSAdded" })?)
@@ -174,11 +175,11 @@ pub fn read(message: &Message) -> Result<Option<Event>, Error> {
                     source,
                 })?,
         },
-        (INTERFACE, "BSSRemoved") => Event::BssRemoved {
+        (Some(INTERFACE), "BSSRemoved") => Event::BssRemoved {
             path: path.to_owned(),
             bss: first_path(body, "BSSRemoved")?,
         },
-        (INTERFACE, "NetworkRequest") => Event::NetworkRequest {
+        (Some(INTERFACE), "NetworkRequest") => Event::NetworkRequest {
             path: path.to_owned(),
             network: first_path(body, "NetworkRequest")?,
             field: body
@@ -192,6 +193,14 @@ pub fn read(message: &Message) -> Result<Option<Event>, Error> {
         _ => return Ok(None),
     };
     Ok(Some(event))
+}
+
+/// The interface of the bus's or the supplicant's this reads that `text`
+/// names, where it names one.
+fn known(text: &str) -> Option<ReverseDomainName> {
+    [BUS, PROPERTIES, ROOT, INTERFACE, BSS]
+        .into_iter()
+        .find(|name| *name == text)
 }
 
 /// Whether `path` is `wpa_supplicant`'s or below it.
@@ -210,11 +219,12 @@ fn first_path(body: &[Value], member: &'static str) -> Result<String, Error> {
 
 #[cfg(test)]
 mod tests {
-    use atomos_dbus::connection::{BUS, BUS_PATH, PROPERTIES};
     use atomos_dbus::message::Message;
     use atomos_dbus::names::ObjectPath;
     use atomos_dbus::signature::Type;
+    use atomos_dbus::specified::{BUS, BUS_PATH, PROPERTIES};
     use atomos_dbus::value::{Array, Value};
+    use atomos_namespace::ReverseDomainName;
 
     use super::{Error, Event, is_ours, read};
     use crate::supplicant::network::dictionary;
@@ -224,7 +234,7 @@ mod tests {
     const IFACE: &str = "/fi/w1/wpa_supplicant1/Interfaces/0";
     const ONE: &str = "/fi/w1/wpa_supplicant1/Interfaces/0/BSSs/1";
 
-    fn signal(path: &str, interface: &str, member: &str, body: Vec<Value>) -> Message {
+    fn signal(path: &str, interface: ReverseDomainName, member: &str, body: Vec<Value>) -> Message {
         Message::signal(path, interface, member)
             .unwrap()
             .with_body(body)
@@ -292,7 +302,7 @@ mod tests {
             IFACE,
             PROPERTIES,
             "PropertiesChanged",
-            vec![INTERFACE.into(), changed.clone(), strings(&[])],
+            vec![INTERFACE.word().into(), changed.clone(), strings(&[])],
         );
         assert_eq!(
             read(&message),
@@ -309,7 +319,7 @@ mod tests {
             ONE,
             PROPERTIES,
             "PropertiesChanged",
-            vec![BSS.into(), signal_changed, strings(&[])],
+            vec![BSS.word().into(), signal_changed, strings(&[])],
         );
         assert_eq!(
             read(&message),
@@ -338,7 +348,7 @@ mod tests {
             "/org/example",
             PROPERTIES,
             "PropertiesChanged",
-            vec![INTERFACE.into(), changed.clone(), strings(&[])],
+            vec![INTERFACE.word().into(), changed.clone(), strings(&[])],
         );
         assert_eq!(read(&foreign), Ok(None));
         // The deprecated signal of the interface's own is passed over.
@@ -353,7 +363,7 @@ mod tests {
             IFACE,
             PROPERTIES,
             "PropertiesChanged",
-            vec![INTERFACE.into(), wrong, strings(&[])],
+            vec![INTERFACE.word().into(), wrong, strings(&[])],
         );
         let error = read(&message).unwrap_err();
         assert_eq!(
@@ -369,7 +379,7 @@ mod tests {
             ONE,
             PROPERTIES,
             "PropertiesChanged",
-            vec![BSS.into(), wrong.clone(), strings(&[])],
+            vec![BSS.word().into(), wrong.clone(), strings(&[])],
         );
         assert!(matches!(read(&message), Err(Error::Properties { .. })));
         let message = signal(IFACE, INTERFACE, "BSSAdded", vec![path(ONE), wrong]);
@@ -384,7 +394,7 @@ mod tests {
             IFACE,
             PROPERTIES,
             "PropertiesChanged",
-            vec![INTERFACE.into()],
+            vec![INTERFACE.word().into()],
         );
         assert_eq!(
             read(&cut),
