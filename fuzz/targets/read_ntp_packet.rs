@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Verifies: REQ-TIME-134. Technique: fuzz. Oracle: invariant.
+//!
 //! An NTP packet with NTS's extension fields as `atomos-ntp` reads it
 //! (decision 0153): opened under a fixed key, as a client reads an answer,
 //! and unopened, as a server reads a request for its cookie. A packet read
