@@ -27,8 +27,8 @@ pub const ACCOUNT: &str = "atomos-ingress";
 /// ships, in the verified system.
 pub const PROGRAM: &str = atomos_programs::INGRESS.path;
 
-/// The rule of udev's that starts a network's unit again whenever its
-/// interface appears, which the build writes.
+/// The rule of udev's that reloads a network's unit whenever a card of its
+/// bond appears anew, which the build writes.
 pub const RULES: &str = "/etc/udev/rules.d/90-atomos-ingress.rules";
 
 /// The unit systemd has for the network device `interface`, its name
