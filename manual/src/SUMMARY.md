@@ -179,6 +179,7 @@
   - [DNS threat protection](concepts/dns-threat-protection.md)
   - [IP reputation and countries](concepts/ip-reputation-and-countries.md)
   - [How atomos protects each network](concepts/how-atomos-protects-each-network.md)
+  - [A protection stays on while the machine runs](concepts/protections-stay-on.md)
 - [Data and availability](concepts/data-and-availability.md)
   - [Backups](concepts/backups.md)
   - [Journal integrity](concepts/journal-integrity.md)
