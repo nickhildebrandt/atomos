@@ -448,7 +448,6 @@ dependencies = [
  "atomos-graph",
  "atomos-hardware",
  "atomos-https",
- "atomos-image",
  "atomos-ingress-definition",
  "atomos-journal",
  "atomos-jsonpath",
