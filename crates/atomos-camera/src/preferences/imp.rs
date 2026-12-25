@@ -8,6 +8,8 @@ use std::cell::{Cell, OnceCell, RefCell};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_camera_model::mode::{Offer, Rate};
+use atomos_desktop_kit::choice_row::ChoiceRow;
+use atomos_encoding::codec::VideoCodec;
 use atomos_microphones::Microphones;
 
 /// The preferences' subclass.
@@ -27,21 +29,27 @@ pub struct Preferences {
     /// The camera shown's group, titled by its name.
     #[template_child]
     pub(super) camera_group: TemplateChild<adw::PreferencesGroup>,
-    /// The camera's resolution.
+    /// The camera's resolution: "Automatic", then its sizes.
     #[template_child]
-    pub(super) resolution: TemplateChild<adw::ComboRow>,
-    /// Its items.
+    pub(super) resolution: TemplateChild<ChoiceRow>,
+    /// The camera's frame rate: the size's rates, or "Automatic".
     #[template_child]
-    pub(super) resolutions: TemplateChild<gtk::StringList>,
-    /// The camera's frame rate.
-    #[template_child]
-    pub(super) rate: TemplateChild<adw::ComboRow>,
-    /// Its items.
-    #[template_child]
-    pub(super) rates: TemplateChild<gtk::StringList>,
+    pub(super) rate: TemplateChild<ChoiceRow>,
     /// The picture format.
     #[template_child]
-    pub(super) picture_format: TemplateChild<adw::ComboRow>,
+    pub(super) picture_format: TemplateChild<ChoiceRow>,
+    /// A JPEG's quality step.
+    #[template_child]
+    pub(super) picture_quality: TemplateChild<ChoiceRow>,
+    /// The video's codec.
+    #[template_child]
+    pub(super) video_format: TemplateChild<ChoiceRow>,
+    /// The video's picture's quality step.
+    #[template_child]
+    pub(super) video_quality: TemplateChild<ChoiceRow>,
+    /// The video's sound's quality step.
+    #[template_child]
+    pub(super) sound_quality: TemplateChild<ChoiceRow>,
     /// Whether a video records sound.
     #[template_child]
     pub(super) record_sound: TemplateChild<adw::SwitchRow>,
@@ -62,6 +70,8 @@ pub struct Preferences {
     pub(super) sizes: RefCell<Vec<(u32, u32)>>,
     /// The rates the frame rate's items stand for.
     pub(super) rate_items: RefCell<Vec<Rate>>,
+    /// The codecs the video format's items after "Automatic" stand for.
+    pub(super) codecs: RefCell<Vec<VideoCodec>>,
     /// The microphones the microphone's items stand for, by their names
     /// and descriptions: the default's first, empty.
     pub(super) microphone_items: RefCell<Vec<(String, String)>>,
@@ -80,6 +90,7 @@ impl ObjectSubclass for Preferences {
     type ParentType = adw::PreferencesDialog;
 
     fn class_init(class: &mut Self::Class) {
+        ChoiceRow::ensure_type();
         class.bind_template();
     }
 

@@ -81,7 +81,7 @@ fn through_pipewire() {
     });
     let written = files(&root.path().join("Videos"));
     assert_eq!(written.len(), 1, "{written:?}");
-    let (container, codecs, _, length) = discovered(&written[0]);
+    let (container, codecs, length) = discovered(&written[0]);
     assert_eq!(container, "video/webm");
     assert_eq!(codecs, ["audio/x-opus", "video/x-vp9"]);
     assert!(length >= 1000, "{length} ms");

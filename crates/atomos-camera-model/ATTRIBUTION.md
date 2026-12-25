@@ -30,8 +30,7 @@ ports carry no copyright line of their own.
 
 - `aperture/src/utils.rs` and `aperture/src/lib.rs` (`SUPPORTED_ENCODINGS`,
   `PREFERRED_FORMATS`, `MAXIMUM_RATE`) -> `mode` (the choice of a camera's
-  mode, `best_mode`, `filter_caps` and `limit_fps`; a video's bit rate,
-  `recording_bitrate`) and `camera` (an infrared camera's caps,
+  mode, `best_mode`, `filter_caps` and `limit_fps`) and `camera` (an infrared camera's caps,
   `is_infrared`); their tests -> `tests/mode.rs` and `tests/camera.rs`, a
   row per upstream case with its line.
 - `aperture/src/camera.rs` and `aperture/src/device_provider.rs` (`is_camera`,
@@ -39,20 +38,25 @@ ports carry no copyright line of their own.
   whether it sees infrared, the list of cameras and the one chosen first).
 - `aperture/src/enums.rs` (`CameraLocation`, `ViewfinderState`) ->
   `camera::Location` and `capture::State`.
-- `aperture/src/viewfinder.rs` (the front camera's mirror, `jpegenc`'s
-  settings, the video profiles) -> `orientation` and `profile`.
+- `aperture/src/viewfinder.rs` (the front camera's mirror) ->
+  `orientation`.
 - `src/utils.rs` (`picture_file_name`, `video_file_name`, `DATE_FORMAT`) ->
   `naming`, and its two messages -> `text`.
-- `src/enums.rs` (`CaptureMode`, `PictureFormat`) -> `capture::Mode`
-  (with the code mode) and `profile::PictureFormat`.
+- `src/enums.rs` (`CaptureMode`) -> `capture::Mode` (with the code mode).
 - `src/widgets/camera_controls.rs` and `shutter_button.rs` (the countdown)
   -> `countdown` and `capture::State::Counting`.
 - `src/widgets/qr_bottom_sheet.rs` (whether a code is a link) -> `code`.
 
 New in the port, with no upstream counterpart: the correction of a
 sensor's mounting by libcamera's rotation (`orientation`; upstream issue
-#364), the states of capture and the commands each allows (`capture`), and
-VP9 as the video's codec and AV1 as its alternative (`profile`; the
-rulebook, R22.20; measurement 0185), the camera's sizes and rates offered
+#364), the states of capture and the commands each allows (`capture`), the camera's sizes and rates offered
 for a choice and a choice held where still offered (`mode`), and the
 viewfinder's mirror as a setting (`orientation`).
+
+Not here any more (decision 0296, roadmap M22.213): what a capture is
+encoded as -- upstream's `jpegenc` settings, its video profiles, its
+`PictureFormat` and its bit rate of a tenth of a bit per pixel
+(`recording_bitrate`) -- is the catalogue of encodings', `atomos-encoding`,
+atomos's own work under Apache-2.0: the picture formats, the table a video's
+encoder is chosen from (decision 0330) and the quality steps measured for
+every encoder, upstream's values replaced by the measured ones.
