@@ -184,10 +184,11 @@ fn on_the_emulator(machine: &Machine, emulator: &Emulator, today: Day) -> Contex
         today,
         idle: Timeout::Answer.duration(),
         credentials: None,
-        clocks: common::clocks(true),
+        clocks: atomos_update::braked::Clocks::read,
         boottime: atomos_update::braked::boottime,
         peak: common::held,
-        wait_for_the_clock: common::never_waited,
+        clock: common::clock(true),
+        kernel: common::kernel_agrees,
         tpm: Device::Emulator {
             port: emulator.port(),
         },
@@ -545,7 +546,7 @@ fn a_counter_another_counter_ran_ahead_of_is_ahead_and_locks_nothing_out() {
         held(
             pumped,
             "20260130t0800z",
-            Clock::Synchronised(today),
+            || Clock::Synchronised(today),
             Proven::Of(today)
         ),
         Ok(Minimum::Ahead { day, tomorrow })
@@ -554,7 +555,7 @@ fn a_counter_another_counter_ran_ahead_of_is_ahead_and_locks_nothing_out() {
         held(
             pumped,
             "20260130t0800z",
-            Clock::Unsynchronised,
+            || Clock::Unsynchronised,
             Proven::Of(today)
         ),
         Err(Error::Unsynchronised { .. })
