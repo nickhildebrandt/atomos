@@ -114,8 +114,8 @@ pub struct Remembered {
     /// When that was the answer.
     pub since: std::time::SystemTime,
     /// The package indexes the answer named, so that a build that cannot ask
-    /// still reads what was kept of them: each package's checksum, the names
-    /// it installs, the rescue shell (Q-084, Q-090, Q-094). None in an answer
+    /// still reads what was kept of them: each package's checksum and the
+    /// names it installs (Q-084, Q-090). None in an answer
     /// kept before they were.
     pub indexes: Vec<crate::index::Index>,
 }
@@ -561,32 +561,6 @@ impl Cache {
         kept_in(store, &under, &sealed(&under, table))
     }
 
-    /// The rescue shell taken out of the package with this hash, if a build
-    /// kept it (Q-094).
-    #[must_use]
-    pub fn rescue_shell(&self, sha256: &str) -> Option<Vec<u8>> {
-        if !self.serves {
-            return None;
-        }
-        let under = rescue_key(sha256);
-        let bytes = self.steps.as_ref()?.get(&under).ok()??;
-        opened(&under, &bytes).map(<[u8]>::to_vec)
-    }
-
-    /// Keep a rescue shell taken out of its package, so that the next build
-    /// need not fetch and unpack the package again.
-    ///
-    /// # Errors
-    ///
-    /// The message the cache gave. Never fatal, like every other write to it.
-    pub fn keep_rescue_shell(&self, sha256: &str, program: &[u8]) -> Result<(), Error> {
-        let Some(store) = &self.steps else {
-            return Ok(());
-        };
-        let under = rescue_key(sha256);
-        kept_in(store, &under, &sealed(&under, program))
-    }
-
     /// What a recipe built under `key` ([`crate::facility`]), if a build
     /// kept it: the key is the recipe's own, the hash of everything its
     /// result depends on.
@@ -658,8 +632,8 @@ impl Cache {
     /// the blob store, or the source store for a recipe's pinned source --
     /// where it is kept and holds, or fetched by `fetch` and kept there: the
     /// one way a file of
-    /// a known digest comes into a build -- a Debian index, the rescue
-    /// shell's package, a pinned download, a recipe's source, a toolchain's
+    /// a known digest comes into a build -- a Debian index, a pinned
+    /// download, a recipe's source, a toolchain's
     /// part, a registry's blob (Q-307). Held to `digest`, and to `length`
     /// where what names it gives one, on every read and on its way in,
     /// whether the build is fresh or not: a download is checked against the
@@ -705,8 +679,8 @@ impl Cache {
     }
 
     /// A download the build is made of marked used, and noted, without
-    /// being read -- the index a table kept in the cache was read from, the
-    /// package a rescue shell was taken out of: what the build's root
+    /// being read -- the index a table kept in the cache was read from: what
+    /// the build's root
     /// reaches, so that it stays while the build's record does, goes no
     /// sooner under a cap than what the build read, and a fresh build finds
     /// it there ([`atomos_cache::Store::mark_used`]). A download not kept is
@@ -1072,15 +1046,6 @@ fn index_key(sha256: &str) -> String {
     )
 }
 
-/// Where a rescue shell is kept: its own domain, the code that takes it out
-/// of its package, and the package's hash.
-fn rescue_key(sha256: &str) -> String {
-    named(
-        "atomos rescue shell",
-        &[&crate::epoch::RESCUE.to_le_bytes(), sha256.as_bytes()],
-    )
-}
-
 /// Where a recipe's result is kept: its own domain, the engine's code that
 /// ran it -- the facility, its environment and its sandbox, which the
 /// recipe's own key cannot see (decision 0056) -- and the key the recipe
@@ -1296,7 +1261,7 @@ mod tests {
         let fresh = cache.clone().fresh();
         assert!(!fresh.serves() && cache.serves());
         cache
-            .keep_rescue_shell(&"d".repeat(64), &[1u8; 5])
+            .keep_index_table(&"d".repeat(64), &[1u8; 5])
             .expect("kept");
         let used = cache.used();
         assert_eq!(used.len(), 1, "{used:?}");

@@ -24,10 +24,7 @@
 //!   [`BorrowedFd`](std::os::fd::BorrowedFd) for the call: open for its whole
 //!   length, since nothing can close what is borrowed. A descriptor the
 //!   kernel closes or replaces is an [`OwnedFd`](std::os::fd::OwnedFd) the
-//!   call takes, or one of the three standard streams, which
-//!   `io::as_standard_streams` alone replaces: it owns the file it copies,
-//!   keeps it open where its number is the stream's, and is for a process
-//!   whose 0 to 2 no other `OwnedFd` owns.
+//!   call takes.
 //! - **SC-3** A buffer the kernel writes is a mutable slice borrowed for the
 //!   call, and the kernel is told its length, never more; a count the call
 //!   returns is at most that length, which the code holds by `min` or by a
