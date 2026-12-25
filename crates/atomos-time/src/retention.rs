@@ -649,12 +649,16 @@ pub fn read(directory: &Path, clocks: &mut Clocks) -> (Vec<Kept>, Vec<String>) {
             return (kept, unread);
         }
     };
+    // A file put aside is journald's only where its name holds the `@`
+    // journald gives every file it puts away: another such name is no file
+    // of journald's, neither read nor ever removed.
     let mut paths: Vec<(PathBuf, String)> = names
         .filter_map(Result::ok)
         .filter_map(|entry| {
             let name = entry.file_name().into_string().ok()?;
-            (name.ends_with(ACTIVE_OR_ARCHIVED) || name.ends_with(PUT_ASIDE))
-                .then(|| (entry.path(), name))
+            (name.ends_with(ACTIVE_OR_ARCHIVED)
+                || (name.ends_with(PUT_ASIDE) && name.contains('@')))
+            .then(|| (entry.path(), name))
         })
         .collect();
     paths.sort();
@@ -734,8 +738,9 @@ fn file(path: &Path, name: &str, clocks: &mut Clocks) -> Result<Option<Kept>, Un
     }
     // journald names every file it put away with an `@`, and renames it
     // before it marks it archived: a file renamed and never closed -- the
-    // power lost between -- is put away all the same.
-    let archived = name.contains('@') || name.ends_with(PUT_ASIDE);
+    // power lost between -- is put away all the same. Every file put aside
+    // that `read` lists holds the `@`.
+    let archived = name.contains('@');
     let header = reader.header();
     let mut sequence = [0u8; 16];
     sequence.copy_from_slice(header.header_bytes(at::SEQNUM_ID, at::SEQNUM_ID + 16));
@@ -851,12 +856,13 @@ mod tests {
         clocks.dated(stamp).expect("dated").moment()
     }
 
+    /// Verifies: REQ-TIME-83, REQ-TIME-84. Technique: partition. Oracle: specification.
     #[test]
     fn an_entry_stamped_before_its_boot_s_step_is_dated_by_the_clock_the_step_set() {
-        // Requirement: decision 0295 -- the boot's early entries are dated
-        // by the clock as the time service set it. Technique: partition
+        // Decision 0295: the boot's early entries are dated
+        // by the clock as the time service set it. The inputs: a partition
         // (before the step, in the window after it, after its records,
-        // a kernel line read after the step). Oracle: decision 0207's step,
+        // a kernel line read after the step). Judged by decision 0207's step,
         // which moves the wall clock by its nanoseconds and the monotonic
         // clock not at all.
         let clocks = stepped_forward(true);
@@ -886,6 +892,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-83. Technique: metamorphic. Oracle: relation.
     #[test]
     fn the_state_after_a_step_dates_the_boot_where_the_step_s_line_was_lost() {
         // journald dropped the step's own line in a sealed journal
@@ -904,6 +911,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-83, REQ-TIME-84. Technique: partition. Oracle: specification.
     #[test]
     fn an_entry_stamped_before_a_step_back_is_dated_back_by_it() {
         // A clock three days ahead, stepped back (the clocked test's other
@@ -921,16 +929,17 @@ mod tests {
         assert_eq!(clocks.dated(&after), Some(Dated::Stamped(after.realtime)));
     }
 
+    /// Verifies: REQ-TIME-83, REQ-TIME-84. Technique: boundary. Oracle: specification.
     #[test]
     fn a_step_back_under_a_second_dates_what_came_before_it_back_by_it() {
-        // Requirement: decision 0207, amended 2026-12-24 -- the first step
+        // Decision 0207, amended 2026-12-24: the first step
         // takes the whole offset, under a second too, so a boot's clock
         // may go back by less than a second before it is set; entries
         // stamped before such a step are dated by it, as before one of
         // days, and entries after by their stamps, earlier though some of
-        // them are than entries before. Technique: boundary values (a
+        // them are than entries before. The inputs: boundary values (a
         // microsecond, the offsets the RTC's whole seconds leave a guest,
-        // gw-hamburg's 0.22 s and gw-berlin's 1.02 s). Oracle: the step's
+        // gw-hamburg's 0.22 s and gw-berlin's 1.02 s). Judged by the step's
         // nanoseconds, which move the wall clock and not the monotonic one.
         for nanoseconds in [-1_000, -220_000_000, -600_000_000, -1_020_000_000] {
             let mut clocks = Clocks::default();
@@ -952,6 +961,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-83. Technique: partition. Oracle: specification.
     #[test]
     fn a_boot_said_synchronised_and_never_stepped_is_dated_by_its_stamps() {
         // A clock right at boot: the state dates the entries before it by
@@ -964,9 +974,10 @@ mod tests {
         assert!(clocks.set(&EARLIER));
     }
 
+    /// Verifies: REQ-TIME-80, REQ-TIME-83. Technique: boundary. Oracle: specification.
     #[test]
     fn a_suspend_before_the_clock_was_set_dates_an_entry_later_never_earlier() {
-        // Technique: boundary of the method's one error -- the monotonic
+        // The input: the boundary of the method's one error -- the monotonic
         // clock stops in a suspend and the wall clock does not. An entry
         // before an hour's suspend, the clock right throughout: dated an
         // hour late, so kept an hour longer.
@@ -981,12 +992,13 @@ mod tests {
         assert!(moment(&clocks, &early) >= early.realtime);
     }
 
+    /// Verifies: REQ-TIME-85. Technique: partition. Oracle: specification.
     #[test]
     fn a_boot_never_set_is_dated_by_the_first_record_that_follows_it_in_its_sequence() {
-        // Requirement: decision 0295's one rule -- an entry of a boot no
+        // Decision 0295's one rule: an entry of a boot no
         // record says was set was written before the first record that
         // follows it in its sequence, and is dated by that: kept longer,
-        // never removed early. Technique: partition (a record after it in
+        // never removed early. The inputs: a partition (a record after it in
         // its sequence; only before it; only in another sequence; a state
         // that sets nothing; none at all).
         let mut clocks = Clocks::default();
@@ -1029,6 +1041,7 @@ mod tests {
         assert_eq!(moment(&clocks, &offline), step.realtime);
     }
 
+    /// Verifies: REQ-TIME-96. Technique: partition. Oracle: specification.
     #[test]
     fn a_boot_s_first_setting_says_how_its_clock_was_set() {
         // What the run says of the boot that writes the journal: the first
@@ -1057,6 +1070,7 @@ mod tests {
         assert_eq!(clocks.first(&[9; 16]), None);
     }
 
+    /// Verifies: REQ-TIME-86. Technique: metamorphic. Oracle: relation.
     #[test]
     fn a_record_read_twice_changes_nothing() {
         // The journal in memory and the one on the pool hold a record
@@ -1082,6 +1096,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-83, REQ-TIME-84. Technique: partition. Oracle: specification.
     #[test]
     fn a_later_change_of_the_clock_dates_what_was_stamped_before_it() {
         // A clock moved forward once more after it was set: what was
@@ -1121,9 +1136,10 @@ mod tests {
     /// Ninety days, as `retention.security_evidence` recommends.
     const KEEP: u64 = 90 * DAY;
 
+    /// Verifies: REQ-TIME-78, REQ-TIME-83. Technique: scenario. Oracle: specification.
     #[test]
     fn the_year_behind_boot_keeps_its_beginning_where_its_stamps_say_it_is_old() {
-        // Requirement: the brief's scenario -- the boot's earlier lines
+        // The brief's scenario: the boot's earlier lines
         // kept. The stamps say 253 days, more than the ninety kept; by the
         // clock as set, minutes.
         let clocks = stepped_forward(true);
@@ -1154,11 +1170,12 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-78, REQ-TIME-79. Technique: boundary. Oracle: specification.
     #[test]
     fn an_archive_is_removed_once_its_newest_entry_is_older_than_the_days_kept() {
-        // Requirement: the security evidence's promise -- gone once the days have
-        // passed. Technique: boundary value analysis at exactly the days
-        // kept, a microsecond past them.
+        // The security evidence's promise: gone once the days have
+        // passed. The inputs: boundary value analysis a microsecond short
+        // of the days kept, at exactly them, a microsecond past them.
         let mut clocks = Clocks::default();
         clocks.recorded(
             stamp(EARLIER, 2, RAISED - SECOND, SECOND),
@@ -1170,6 +1187,10 @@ mod tests {
             stamp(EARLIER, 3, RAISED, 2 * SECOND),
         )];
         let dating = Dating::Recorded(&clocks);
+        assert_eq!(
+            judged(&kept, dating, RAISED + KEEP - 1, KEEP, None).expired,
+            Vec::<Expired>::new()
+        );
         assert_eq!(
             judged(&kept, dating, RAISED + KEEP, KEEP, None).expired,
             Vec::<Expired>::new()
@@ -1183,6 +1204,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-89, REQ-TIME-90, REQ-TIME-92. Technique: partition. Oracle: specification.
     #[test]
     fn active_files_stay_and_archives_go_oldest_first() {
         // An active file older than the days kept is journald's to
@@ -1262,6 +1284,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-90, REQ-TIME-92. Technique: partition. Oracle: specification.
     #[test]
     fn a_damaged_active_file_dated_by_a_record_is_of_no_boot() {
         // An active file that is damaged, dated by a record after the
@@ -1321,12 +1344,394 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-85. Technique: decision-table. Oracle: specification.
+    ///
+    /// Conditions of an entry E of the boot EARLIER, numbered 20 in
+    /// SEQUENCE and stamped a year before RAISED (past its days by its
+    /// stamp): S, its own boot is recorded set (a state of its boot's
+    /// before it); L, a record of a later boot is numbered after it; Q,
+    /// that record is in E's own sequence; C, that record sets the clock
+    /// (not a state saying it is unsynchronised). The outcome, by the row:
+    /// where not S and L, Q and C, E is dated by that record, a day after
+    /// RAISED, and its archive removed; where S, by its own boot's dating,
+    /// its stamp, and removed; else not dated, its archive kept and named
+    /// by its stamps.
+    ///
+    /// | row | S | L | Q | C | dated                | archive        |
+    /// | 1   | 0 | 1 | 1 | 1 | Followed, the record | removed        |
+    /// | 2   | 1 | 1 | 1 | 1 | Stamped, its stamp   | removed        |
+    /// | 3   | 0 | 0 | 1 | 1 | none                 | kept and named |
+    /// | 4   | 0 | 1 | 0 | 1 | none                 | kept and named |
+    /// | 5   | 0 | 1 | 1 | 0 | none                 | kept and named |
+    ///
+    /// MC/DC: S decides alone in rows 1 and 2, L in rows 1 and 3, Q in rows
+    /// 1 and 4, C in rows 1 and 5.
+    #[test]
+    fn each_condition_of_a_boot_never_set_decides_its_dating_alone() {
+        let entry = stamp(EARLIER, 20, RAISED - 365 * DAY, SECOND);
+        let now = RAISED + KEEP + 2 * DAY;
+        let path = PathBuf::from("system@e.journal");
+        let record = RAISED + DAY;
+        // A record of the later boot BOOT, numbered `seqnum` in `sequence`.
+        let later = |seqnum, sequence, said| {
+            (
+                Stamp {
+                    sequence,
+                    ..stamp(BOOT, seqnum, record, 18 * SECOND)
+                },
+                said,
+            )
+        };
+        let own = (
+            stamp(EARLIER, 10, entry.realtime - SECOND / 2, SECOND / 2),
+            Record::Now(Leap::None),
+        );
+        let set = Record::Now(Leap::None);
+        let unset = Record::Now(Leap::Unsynchronised);
+        for (row, records, dated) in [
+            (
+                1,
+                vec![later(30, SEQUENCE, set)],
+                Some(Dated::Followed {
+                    stamp: entry.realtime,
+                    record,
+                }),
+            ),
+            (
+                2,
+                vec![own, later(30, SEQUENCE, set)],
+                Some(Dated::Stamped(entry.realtime)),
+            ),
+            (3, vec![later(10, SEQUENCE, set)], None),
+            (4, vec![later(30, ANOTHER, set)], None),
+            (5, vec![later(30, SEQUENCE, unset)], None),
+        ] {
+            let mut clocks = Clocks::default();
+            for (at, said) in records {
+                clocks.recorded(at, said);
+            }
+            assert_eq!(clocks.dated(&entry), dated, "row {row}");
+            let kept = [file("system@e.journal", true, entry)];
+            let judgement = judged(&kept, Dating::Recorded(&clocks), now, KEEP, Some(BOOT));
+            if let Some(dated) = dated {
+                assert_eq!(
+                    judgement.expired,
+                    vec![Expired {
+                        path: path.clone(),
+                        dated,
+                    }],
+                    "row {row}"
+                );
+                assert_eq!(judgement.waiting, Vec::<Waiting>::new(), "row {row}");
+            } else {
+                assert_eq!(judgement.expired, Vec::<Expired>::new(), "row {row}");
+                assert_eq!(
+                    judgement.waiting,
+                    vec![Waiting {
+                        path: path.clone(),
+                        stamped: entry.realtime,
+                        size: SIZE,
+                        unread: None,
+                    }],
+                    "row {row}"
+                );
+            }
+        }
+    }
+
+    /// Verifies: REQ-TIME-90. Technique: decision-table. Oracle: specification.
+    ///
+    /// Conditions of a file of the journal judged by its stamps, one day
+    /// past the days kept: A, it is active (not archived); B, its newest
+    /// entry is of an earlier boot than the running one (or no running
+    /// boot could be named); P, that entry is past its days. The outcome:
+    /// named with what archives it where A, B and P; removed only where it
+    /// is archived (and B and P); else neither. An active file is never
+    /// removed in any row.
+    ///
+    /// | row | A | B                 | P | named | removed |
+    /// | 1   | 1 | 1 (an earlier)    | 1 | yes   | no      |
+    /// | 2   | 1 | 0 (the running)   | 1 | no    | no      |
+    /// | 3   | 1 | 1 (an earlier)    | 0 | no    | no      |
+    /// | 4   | 0 | 1 (an earlier)    | 1 | no    | yes     |
+    /// | 5   | 1 | 1 (none named)    | 1 | yes   | no      |
+    ///
+    /// MC/DC: B decides alone in rows 1 and 2, P in rows 1 and 3, A in rows
+    /// 1 and 4 (named against removed).
+    #[test]
+    fn each_condition_of_an_active_file_past_its_days_decides_its_naming_alone() {
+        let now = RAISED + KEEP + DAY;
+        let earlier_past = stamp(EARLIER, 1, RAISED, SECOND);
+        for (row, archived, newest, running, named, removed) in [
+            (1, false, earlier_past, Some(BOOT), true, false),
+            (
+                2,
+                false,
+                stamp(BOOT, 1, RAISED, SECOND),
+                Some(BOOT),
+                false,
+                false,
+            ),
+            (
+                3,
+                false,
+                stamp(EARLIER, 1, now - DAY, SECOND),
+                Some(BOOT),
+                false,
+                false,
+            ),
+            (4, true, earlier_past, Some(BOOT), false, true),
+            (5, false, earlier_past, None, true, false),
+        ] {
+            let name = if archived {
+                "user-1000@a.journal"
+            } else {
+                "user-1000.journal"
+            };
+            let kept = [file(name, archived, newest)];
+            let judgement = judged(&kept, Dating::Stamped, now, KEEP, running);
+            let wanted_named = if named {
+                vec![Waiting {
+                    path: PathBuf::from(name),
+                    stamped: newest.realtime,
+                    size: SIZE,
+                    unread: None,
+                }]
+            } else {
+                Vec::new()
+            };
+            assert_eq!(judgement.unarchived, wanted_named, "row {row}");
+            let gone: Vec<PathBuf> = judgement
+                .expired
+                .into_iter()
+                .map(|file| file.path)
+                .collect();
+            let wanted_gone = if removed {
+                vec![PathBuf::from(name)]
+            } else {
+                Vec::new()
+            };
+            assert_eq!(gone, wanted_gone, "row {row}");
+            assert_eq!(judgement.waiting, Vec::<Waiting>::new(), "row {row}");
+        }
+    }
+
+    /// Verifies: REQ-TIME-92. Technique: decision-table. Oracle: specification.
+    ///
+    /// Conditions of a file that could not be read, `system@old.journal`,
+    /// its name saying RAISED, beside the next file of the journal and one
+    /// record of the steerer's, a day after RAISED: D, it is damaged (not
+    /// one that could not be opened); N, its name holds a sequence (it
+    /// begins at 1 there); K, the next file is of its kind (`system`); Q,
+    /// the next file is in its sequence; F, the next file begins after it
+    /// (at 40); R, the record is numbered at or after the next file's head.
+    /// The outcome: dated by that record where all hold, and removed once
+    /// the record's moment is past its days; else not dated, kept, and
+    /// named with why where its name says its days have passed.
+    ///
+    /// | row | D | N | K | Q | F | R (record at) | outcome                  |
+    /// | 1   | 1 | 1 | 1 | 1 | 1 | 1 (45)        | dated, removed           |
+    /// | 2   | 1 | 1 | 1 | 1 | 1 | 1 (40, head)  | dated, removed           |
+    /// | 3   | 0 | 1 | 1 | 1 | 1 | 1 (45)        | kept, named: not opened  |
+    /// | 4   | 1 | 0 | 1 | 1 | 1 | 1 (45)        | kept, named: damaged     |
+    /// | 5   | 1 | 1 | 0 | 1 | 1 | 1 (45)        | kept, named: damaged     |
+    /// | 6   | 1 | 1 | 1 | 0 | 1 | 1 (45)        | kept, named: damaged     |
+    /// | 7   | 1 | 1 | 1 | 1 | 0 | 1 (45)        | kept, named: damaged     |
+    /// | 8   | 1 | 1 | 1 | 1 | 1 | 0 (39)        | kept, named: damaged     |
+    ///
+    /// MC/DC: each of D, N, K, Q, F and R decides alone against row 1 (rows
+    /// 3 to 8); rows 2 and 8 are R's bound, the head itself and one before
+    /// it. The naming decides by the moment judged at: every row judged
+    /// again where the name says its days have not passed (the days kept
+    /// after RAISED, not more) is neither named nor removed.
+    #[test]
+    fn each_condition_of_a_damaged_file_decides_its_dating_alone() {
+        let now = RAISED + KEEP + 2 * DAY;
+        let record = RAISED + DAY;
+        let old = PathBuf::from("system@old.journal");
+        let began = |kind: &str, sequence, seqnum| {
+            Some(Began {
+                kind: kind.to_owned(),
+                sequence,
+                seqnum,
+            })
+        };
+        let (damaged, opened) = (Unreadable::Damaged, Unreadable::Opened);
+        // Its own head; the next file's, of another kind, of another
+        // sequence; a head of its own after the next file's.
+        let (own, head) = (began("system", SEQUENCE, 1), began("system", SEQUENCE, 40));
+        let (kind, sequence) = (
+            began("user-1000", SEQUENCE, 40),
+            began("system", ANOTHER, 40),
+        );
+        let late = began("system", SEQUENCE, 41);
+        for (row, why, its, next, at) in [
+            (1, damaged, own.clone(), head.clone(), 45),
+            (2, damaged, own.clone(), head.clone(), 40),
+            (3, opened, own.clone(), head.clone(), 45),
+            (4, damaged, None, head.clone(), 45),
+            (5, damaged, own.clone(), kind, 45),
+            (6, damaged, own.clone(), sequence, 45),
+            (7, damaged, late, head.clone(), 45),
+            (8, damaged, own, head, 39),
+        ] {
+            let kept = [
+                Kept {
+                    path: old.clone(),
+                    archived: true,
+                    newest: Newest::Unread { named: RAISED, why },
+                    size: SIZE,
+                    began: its,
+                },
+                Kept {
+                    began: next,
+                    ..file("system@next.journal", true, stamp(EARLIER, 60, now, SECOND))
+                },
+            ];
+            let mut clocks = Clocks::default();
+            clocks.recorded(
+                stamp(BOOT, at, record, 18 * SECOND),
+                Record::Now(Leap::None),
+            );
+            let dated = matches!(row, 1 | 2).then_some(Dated::Damaged {
+                named: RAISED,
+                record,
+            });
+            assert_eq!(
+                kept[0].dated(&kept, Dating::Recorded(&clocks)),
+                dated,
+                "row {row}"
+            );
+            let judgement = judged(&kept, Dating::Recorded(&clocks), now, KEEP, Some(BOOT));
+            // Removed where dated, else named with why: never both.
+            let removed = judgement.expired.into_iter().find(|file| file.path == old);
+            let named = judgement.waiting.into_iter().find(|file| file.path == old);
+            let wanted_named = Waiting {
+                path: old.clone(),
+                stamped: RAISED,
+                size: SIZE,
+                unread: Some(why),
+            };
+            assert_eq!(
+                (removed, named),
+                match dated {
+                    Some(dated) => (
+                        Some(Expired {
+                            path: old.clone(),
+                            dated,
+                        }),
+                        None,
+                    ),
+                    None => (None, Some(wanted_named)),
+                },
+                "row {row}"
+            );
+            // Its name says its days have not passed, nor has the record.
+            let judgement = judged(
+                &kept,
+                Dating::Recorded(&clocks),
+                RAISED + KEEP,
+                KEEP,
+                Some(BOOT),
+            );
+            assert!(
+                judgement.expired.iter().all(|file| file.path != old)
+                    && judgement.waiting.iter().all(|file| file.path != old),
+                "row {row}: {judgement:?}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-TIME-97. Technique: decision-table. Oracle: specification.
+    ///
+    /// Conditions of the pool's directory (named first) and memory's (named
+    /// last): P, the pool's holds a `system.journal`; Pr, it was read, its
+    /// newest entry the earlier boot's; M, memory's holds one; Mr, it was
+    /// read, its newest entry this boot's -- not read either where it could
+    /// not be opened (no file listed) or where it is damaged (listed
+    /// unread). The outcome: the running boot named from memory's where M
+    /// and Mr; none where M and not Mr, never the pool's; from the pool's
+    /// where not M, P and Pr; else none.
+    ///
+    /// | row | P | Pr | M | Mr              | running     |
+    /// | 1   | 1 | 1  | 1 | 1               | this boot   |
+    /// | 2   | 1 | 1  | 1 | 0 (not listed)  | none        |
+    /// | 3   | 1 | 1  | 1 | 0 (damaged)     | none        |
+    /// | 4   | 1 | 1  | 0 | -               | the earlier |
+    /// | 5   | 1 | 0  | 0 | -               | none        |
+    /// | 6   | 0 | -  | 1 | 1               | this boot   |
+    /// | 7   | 0 | -  | 0 | -               | none        |
+    ///
+    /// MC/DC: M decides alone in rows 1 and 4, Mr in rows 1 and 2 (and 1
+    /// and 3), P in rows 4 and 7, Pr in rows 4 and 5. Pr cannot be read
+    /// where P is not: a directory without the file lists none.
+    #[test]
+    fn each_condition_of_the_running_boot_decides_it_alone() {
+        let directory = tempfile::TempDir::new().expect("a directory");
+        let at = |name: &str, holding: bool| {
+            let path = directory.path().join(name);
+            std::fs::create_dir(&path).expect("a directory");
+            if holding {
+                std::fs::write(path.join("system.journal"), b"").expect("written");
+            }
+            path
+        };
+        let (pool, pool_without) = (at("pool", true), at("pool-without", false));
+        let (memory, memory_without) = (at("memory", true), at("memory-without", false));
+        let pooled = file("system.journal", false, stamp(EARLIER, 1, RAISED, 0));
+        let held = file("system.journal", false, stamp(BOOT, 1, RAISED, 0));
+        let damaged = Kept {
+            newest: Newest::Unread {
+                named: RAISED,
+                why: Unreadable::Damaged,
+            },
+            ..held.clone()
+        };
+        for (row, first, first_kept, last, last_kept, wanted) in [
+            (
+                1,
+                &pool,
+                vec![pooled.clone()],
+                &memory,
+                vec![held.clone()],
+                Some(BOOT),
+            ),
+            (2, &pool, vec![pooled.clone()], &memory, vec![], None),
+            (3, &pool, vec![pooled.clone()], &memory, vec![damaged], None),
+            (
+                4,
+                &pool,
+                vec![pooled.clone()],
+                &memory_without,
+                vec![],
+                Some(EARLIER),
+            ),
+            (5, &pool, vec![], &memory_without, vec![], None),
+            (
+                6,
+                &pool_without,
+                vec![],
+                &memory,
+                vec![held.clone()],
+                Some(BOOT),
+            ),
+            (7, &pool_without, vec![], &memory_without, vec![], None),
+        ] {
+            assert_eq!(
+                running(&[(first.clone(), first_kept), (last.clone(), last_kept)]),
+                wanted,
+                "row {row}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-TIME-85, REQ-TIME-99. Technique: partition. Oracle: specification.
     #[test]
     fn a_file_of_a_boot_never_set_waits_and_is_named_once_its_stamps_say_its_days_passed() {
-        // Requirement: decision 0295 and the ruling of 2026-12-23 -- kept
+        // Decision 0295 and the ruling of 2026-12-23: kept
         // until a record dates it, never removed by its stamps; named where
         // the stamps say its days passed, with its length, and only those.
-        // Technique: partition (past by its stamps, not past, dated by a
+        // The inputs: a partition (past by its stamps, not past, dated by a
         // record that follows, active).
         let mut clocks = Clocks::default();
         let now = RAISED + KEEP + DAY;
@@ -1392,6 +1797,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-99. Technique: partition. Oracle: specification.
     #[test]
     fn a_clock_not_set_holds_every_archive_and_names_those_its_stamps_say_are_past() {
         let now = RAISED + KEEP + DAY;
@@ -1427,6 +1833,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-97. Technique: partition. Oracle: specification.
     #[test]
     fn the_running_boot_is_the_newest_of_the_last_directory_s_system_file() {
         // Partition: memory's system file before the pool's; the pool's
@@ -1478,9 +1885,10 @@ mod tests {
         assert_eq!(running(&[(pool, vec![archived, other, unsaid])]), None);
     }
 
+    /// Verifies: REQ-TIME-92. Technique: syntax. Oracle: specification.
     #[test]
     fn a_name_journald_gave_a_file_it_put_away_says_its_moment() {
-        // Oracle: systemd 257's names -- an archive's
+        // Judged by systemd 257's names -- an archive's
         // (`journal_file_archive`) and a file put aside (`journal_file_dispose`).
         assert_eq!(
             named(
@@ -1513,9 +1921,10 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-92. Technique: syntax. Oracle: specification.
     #[test]
     fn an_archive_s_name_says_where_it_began_and_a_file_put_aside_says_nowhere() {
-        // Oracle: systemd 257's archive name (`journal_file_archive`):
+        // Judged by systemd 257's archive name (`journal_file_archive`):
         // `<kind>@<sequence>-<head seqnum>-<head realtime>.journal`.
         let mut sequence = [0u8; 16];
         sequence.copy_from_slice(&[
@@ -1548,15 +1957,16 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-91, REQ-TIME-92. Technique: partition. Oracle: specification.
     #[test]
     fn a_file_not_read_is_never_dated_by_its_name_and_a_damaged_one_only_by_a_later_record() {
-        // Requirement: the security review of 2026-12-23 -- a file that
+        // The security review of 2026-12-23: a file that
         // could not be read is never removed by the moment its name says, a
         // stamp of a clock that may have been wrong, for a cause that may
-        // pass. Technique: partition (could not be opened; damaged with no
+        // pass. The inputs: a partition (could not be opened; damaged with no
         // later file of its kind; with one but no record after it; a record
         // only of another kind's later head; a record after the next head;
-        // each under both datings). Oracle: journald numbers one sequence
+        // each under both datings). Judged by this: journald numbers one sequence
         // across all its files and begins a file of a kind where the one
         // before it ended.
         let now = RAISED + KEEP + 2 * DAY;
@@ -1667,6 +2077,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-230, REQ-TIME-232. Technique: fault-injection, partition. Oracle: specification.
     #[test]
     fn a_file_gone_already_is_said_gone_and_one_that_cannot_go_is_an_error() {
         let directory = tempfile::TempDir::new().expect("a directory");
@@ -1680,6 +2091,8 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-TIME-83, REQ-TIME-84. Technique: property, metamorphic. Oracle: relation.
+        ///
         /// Property (metamorphic): for any step of a second or more either
         /// way, every entry stamped before it is dated by its stamp moved
         /// by the step, and every entry after its record by its stamp --
@@ -1713,6 +2126,77 @@ mod tests {
             prop_assert_eq!(clocks.dated(&late), Some(Dated::Stamped(set + after)));
         }
 
+        /// Verifies: REQ-TIME-86. Technique: property. Oracle: invariant.
+        ///
+        /// Property: for any records of the clock -- of up to four boots,
+        /// steps either way, states that set the clock and states that do
+        /// not, each numbered and stamped apart -- each found in the pool's
+        /// directory, in memory's or in both, the records read from the
+        /// pool and then from memory date every entry, of those boots or
+        /// another, as each record read once does, and say each boot set,
+        /// and how first, alike; and every record read once more, in the
+        /// other order, changes nothing at all.
+        #[test]
+        fn a_record_found_in_both_directories_is_one_record(
+            records in proptest::collection::vec(
+                (0u8..4, 0u8..3, -1_000_000_000_000i64..1_000_000_000_000, 0u8..3),
+                1..10,
+            ),
+            entries in proptest::collection::vec(
+                (0u8..5, 0u64..120, 0u64..120_000_000, 0u64..2 * DAY),
+                1..8,
+            ),
+        ) {
+            // Each record: its boot, what it says, the offset its stamp
+            // carries in microseconds, and where it is found -- the pool's
+            // directory, memory's, or both.
+            let read: Vec<(Stamp, Record, u8)> = records
+                .iter()
+                .enumerate()
+                .map(|(index, &(boot, says, offset, found))| {
+                    let index = u64::try_from(index).unwrap_or(0) + 1;
+                    let monotonic = 10 * SECOND * index;
+                    let realtime = u64::try_from(
+                        i128::from(RAISED + monotonic) + i128::from(offset),
+                    )
+                    .unwrap_or(0);
+                    let record = match says {
+                        0 => Record::Stepped(offset * 1_000),
+                        1 => Record::Now(Leap::None),
+                        _ => Record::Now(Leap::Unsynchronised),
+                    };
+                    (stamp([boot + 100; 16], 10 * index, realtime, monotonic), record, found)
+                })
+                .collect();
+            let mut once = Clocks::default();
+            for (at, record, _) in &read {
+                once.recorded(*at, *record);
+            }
+            let mut both = Clocks::default();
+            for directory in [0, 1] {
+                for (at, record, found) in &read {
+                    if *found == directory || *found == 2 {
+                        both.recorded(*at, *record);
+                    }
+                }
+            }
+            for &(boot, seqnum, monotonic, realtime) in &entries {
+                let entry = stamp([boot + 100; 16], seqnum, RAISED - DAY + realtime, monotonic);
+                prop_assert_eq!(both.dated(&entry), once.dated(&entry));
+            }
+            for boot in 100u8..105 {
+                prop_assert_eq!(both.set(&[boot; 16]), once.set(&[boot; 16]));
+                prop_assert_eq!(both.first(&[boot; 16]), once.first(&[boot; 16]));
+            }
+            let mut again = once.clone();
+            for (at, record, _) in read.iter().rev() {
+                again.recorded(*at, *record);
+            }
+            prop_assert_eq!(again, once);
+        }
+
+        /// Verifies: REQ-TIME-80, REQ-TIME-85. Technique: property. Oracle: invariant.
+        ///
         /// Property (never early): an entry of a boot never set, at any place
         /// in its sequence among records of later and earlier boots -- each
         /// record stamped by a set clock, later in the sequence later in
@@ -1750,6 +2234,8 @@ mod tests {
             }
         }
 
+        /// Verifies: REQ-TIME-80, REQ-TIME-91, REQ-TIME-92. Technique: property. Oracle: invariant.
+        ///
         /// Property (never early): a damaged file of the system's, begun at
         /// `head` in its sequence and followed by the next of its kind at
         /// `head + span`, among records of the sequence each stamped by a
@@ -1803,6 +2289,8 @@ mod tests {
             }
         }
 
+        /// Verifies: REQ-TIME-79, REQ-TIME-89. Technique: property. Oracle: invariant.
+        ///
         /// Property: what is removed by the stamps is exactly the archives
         /// whose newest entry is older than the days kept, oldest first.
         #[test]

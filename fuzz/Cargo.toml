@@ -213,7 +213,8 @@ atomos-network-pppoe = { path = "../crates/atomos-network-pppoe" }
 # An NTP packet with NTS's fields (`read_ntp_packet`), an NTS key
 # exchange's answer (`read_nts_key_exchange`), decision 0153, and the
 # requests `atomos-time serve` reads (`read_ntp_request`,
-# `read_nts_key_exchange_request`).
+# `read_nts_key_exchange_request`); and the system driven over rounds of
+# answers (`drive_ntp_system`).
 atomos-ntp = { path = "../crates/atomos-ntp" }
 # A registry's answers, a `Content-Range` as the fetch scheduler reads it
 # (`read_content_range`), and an answer to a part of a file as it judges it
@@ -1990,6 +1991,10 @@ path = "targets/read_nts_key_exchange_request.rs"
 [[bin]]
 name = "read_ntp_request"
 path = "targets/read_ntp_request.rs"
+
+[[bin]]
+name = "drive_ntp_system"
+path = "targets/drive_ntp_system.rs"
 
 [[bin]]
 name = "read_pdf_objects"

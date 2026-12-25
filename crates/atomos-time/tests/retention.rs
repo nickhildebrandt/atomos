@@ -5,27 +5,30 @@
 //! the fixtures of `atomos_testkit::stepped` -- a boot set right, a boot a
 //! year behind stepped forward, a boot nothing set and one set after it in
 //! one file -- and journald's own of `atomos_testkit::journal_files`, of a
-//! boot no record says was set. Requirement: the brief of 2026-12-22 -- a
+//! boot no record says was set. They hold the brief of 2026-12-22 -- a
 //! clock set forward keeps the journal's record of it, and an entry older
 //! than `retention.security_evidence` still goes -- and the rulings of 2026-12-23: a file
 //! dated by its newest entry, a boot never set by the record that follows
-//! it, and what cannot be dated held and said, never removed. Oracle: the
+//! it, and what cannot be dated held and said, never removed. Judged by the
 //! moments the fixtures were written at, by construction
 //! (`make-stepped.sh`), and decision 0207's step, which moves the wall
 //! clock by its nanoseconds and the monotonic clock not at all.
 
 mod common;
 
+use std::collections::BTreeSet;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use atomos_journal::reader::Reader;
 use atomos_syscall_process::Errno;
 use atomos_testkit::journal_files::{ACTIVE, UNSEALED};
 use atomos_testkit::stepped::{
     EARLY, MIXED, MIXED_NEWEST, RAISED, SET, SET_AT, STEP, STEPPED, STEPPED_AT,
 };
 use atomos_time::program::{self, Directory, HELD, Keeper, Reading, Retained};
+use atomos_time::record::Record;
 use atomos_time::retention::{self, Clocks, DAY, Dated, Newest, Unreadable};
 
 use common::directory::workspace;
@@ -67,6 +70,7 @@ fn put(directory: &Path, name: &str, bytes: &[u8]) -> PathBuf {
 const UNSEALED_NAME: &str =
     "system@245f71371b704b20982b3c559762bc7d-0000000000000008-000662b590ce2375.journal";
 
+/// Verifies: REQ-TIME-81, REQ-TIME-83, REQ-TIME-91. Technique: partition. Oracle: specification.
 #[test]
 fn a_journal_s_files_and_the_steerer_s_records_are_read_from_its_directory() {
     let workspace = workspace();
@@ -166,6 +170,7 @@ fn a_journal_s_files_and_the_steerer_s_records_are_read_from_its_directory() {
     );
 }
 
+/// Verifies: REQ-TIME-88. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_directory_that_cannot_be_listed_is_said() {
     let workspace = workspace();
@@ -301,6 +306,7 @@ fn run(retained: &Retained, clock: Result<(bool, i64), Errno>, now: u64) -> (Exi
     run_with(retained, &mut Kernel::at(clock, now))
 }
 
+/// Verifies: REQ-TIME-78, REQ-TIME-83, REQ-TIME-93, REQ-TIME-96, REQ-TIME-99. Technique: scenario. Oracle: specification.
 #[test]
 fn the_boot_a_year_behind_is_kept_and_what_is_older_than_the_days_kept_goes() {
     let workspace = workspace();
@@ -381,6 +387,7 @@ fn the_boot_a_year_behind_is_kept_and_what_is_older_than_the_days_kept_goes() {
     );
 }
 
+/// Verifies: REQ-TIME-90. Technique: scenario. Oracle: specification.
 #[test]
 fn an_active_file_of_an_earlier_boot_past_its_days_is_named_and_kept() {
     // Review 4: journald begins a new file only when it writes to one, so
@@ -411,6 +418,7 @@ fn an_active_file_of_an_earlier_boot_past_its_days_is_named_and_kept() {
     );
 }
 
+/// Verifies: REQ-TIME-94. Technique: decision-table. Oracle: specification.
 #[test]
 fn a_boot_recorded_set_is_judged_whatever_the_kernel_says() {
     // A machine offline for longer than the kernel holds its clock
@@ -434,6 +442,7 @@ fn a_boot_recorded_set_is_judged_whatever_the_kernel_says() {
     );
 }
 
+/// Verifies: REQ-TIME-94, REQ-TIME-99. Technique: decision-table, fault-injection. Oracle: specification.
 #[test]
 fn a_clock_not_yet_set_holds_the_journal_and_names_what_its_stamps_would_remove() {
     // Ruling of 2026-12-23 on review 1's third finding: the running boot
@@ -491,6 +500,7 @@ fn a_clock_not_yet_set_holds_the_journal_and_names_what_its_stamps_would_remove(
     assert_eq!(left(&journal).len(), 4);
 }
 
+/// Verifies: REQ-TIME-98. Technique: partition. Oracle: specification.
 #[test]
 fn a_machine_nothing_can_set_the_clock_of_is_judged_by_the_clock_as_it_runs() {
     let workspace = workspace();
@@ -510,6 +520,7 @@ fn a_machine_nothing_can_set_the_clock_of_is_judged_by_the_clock_as_it_runs() {
     assert_eq!(said.matches("(as stamped)").count(), 3, "{said}");
 }
 
+/// Verifies: REQ-TIME-91, REQ-TIME-230. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_file_unread_is_kept_and_said_and_one_that_cannot_go_fails_the_round() {
     let workspace = workspace();
@@ -551,6 +562,7 @@ fn a_file_unread_is_kept_and_said_and_one_that_cannot_go_fails_the_round() {
     assert_eq!(left(&journal).len(), 5);
 }
 
+/// Verifies: REQ-TIME-231. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_machine_without_its_id_judges_nothing() {
     let workspace = workspace();
@@ -565,6 +577,7 @@ fn a_machine_without_its_id_judges_nothing() {
     assert_eq!(left(&journal).len(), 4);
 }
 
+/// Verifies: REQ-TIME-87, REQ-TIME-97. Technique: scenario. Oracle: specification.
 #[test]
 fn the_records_of_one_directory_date_the_files_of_the_other() {
     // The boot's beginning archived in memory, its step's record on the
@@ -615,6 +628,7 @@ fn the_records_of_one_directory_date_the_files_of_the_other() {
     );
 }
 
+/// Verifies: REQ-TIME-232. Technique: scenario. Oracle: specification.
 #[test]
 fn a_directory_named_twice_has_each_file_removed_once() {
     // Both of a machine's directories read before either is judged: a
@@ -631,6 +645,7 @@ fn a_directory_named_twice_has_each_file_removed_once() {
     assert_eq!(said.lines().count(), 3, "{said}");
 }
 
+/// Verifies: REQ-TIME-233. Technique: scenario. Oracle: specification.
 #[test]
 fn an_archive_without_an_entry_is_left_to_journald_and_said_nowhere() {
     // An archive whose header counts no entry -- one journald made and put
@@ -660,6 +675,7 @@ fn an_archive_without_an_entry_is_left_to_journald_and_said_nowhere() {
     assert_eq!(said.lines().count(), 3, "{said}");
 }
 
+/// Verifies: REQ-TIME-88. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_directory_the_journal_must_be_in_and_is_not_is_warned_of() {
     // Review 3's third finding: the pool's directory hidden -- by a
@@ -681,6 +697,7 @@ fn a_directory_the_journal_must_be_in_and_is_not_is_warned_of() {
     );
 }
 
+/// Verifies: REQ-TIME-91, REQ-TIME-92. Technique: partition, fault-injection. Oracle: specification.
 #[test]
 fn a_file_that_cannot_be_read_is_never_removed_by_the_moment_its_name_says() {
     // The security review of 2026-12-23: a name says a stamp of the clock
@@ -744,6 +761,13 @@ const OPENED_NAME: &str =
 /// The moment [`OPENED_NAME`] says.
 const OPENED_AT: u64 = 0x0006_62b5_90ce_0000;
 
+/// Verifies: REQ-TIME-95. Technique: fault-injection, partition. Oracle: specification.
+///
+/// Faults of the clocks injected through the kernel the run asks (the
+/// test's `Kernel`): the wall clock stepped ten seconds forward, and ten
+/// back, between the judgement and the reading before the first removal;
+/// against them a slew of half a millisecond over a second, which is no
+/// fault.
 #[test]
 fn a_clock_stepped_after_the_judgement_removes_nothing_in_that_run() {
     // The security review of 2026-12-23: the moment judged by is read
@@ -811,6 +835,7 @@ fn a_clock_stepped_after_the_judgement_removes_nothing_in_that_run() {
     );
 }
 
+/// Verifies: REQ-TIME-94. Technique: fault-injection. Oracle: specification.
 #[test]
 fn the_moment_judged_by_is_read_only_after_the_clock_is_known_set() {
     // The security review of 2026-12-23: never a moment read before the
@@ -876,6 +901,7 @@ impl program::Clocks for Silent {
     }
 }
 
+/// Verifies: REQ-TIME-96. Technique: partition. Oracle: specification.
 #[test]
 fn a_running_boot_found_right_is_said_synchronised_and_never_stepped() {
     let workspace = workspace();
@@ -892,6 +918,7 @@ fn a_running_boot_found_right_is_said_synchronised_and_never_stepped() {
     );
 }
 
+/// Verifies: REQ-TIME-79. Technique: scenario. Oracle: specification.
 #[test]
 fn a_file_a_boot_never_set_began_goes_by_its_newest_entry_of_a_set_boot() {
     // The ruling of 2026-12-23 on review 2: a file is dated by its newest
@@ -924,4 +951,406 @@ fn a_file_a_boot_never_set_began_goes_by_its_newest_entry_of_a_set_boot() {
         )),
         "{said}"
     );
+}
+
+/// The unit journald gives the steerer's lines, in `_SYSTEMD_UNIT=`.
+const STEERER_UNIT: &[u8] = b"atomos-time-steer.service";
+
+/// Verifies: REQ-TIME-81. Technique: decision-table. Oracle: specification.
+///
+/// Every line of the fixtures [`MIXED`], [`SET`] and [`STEPPED`] is a row of
+/// two conditions: U, journald gave it the unit `atomos-time-steer.service`
+/// in `_SYSTEMD_UNIT=`; W, its message holds the steerer's words of a
+/// record (`Record::read`). The outcome: it is taken as a record of the
+/// clock only where U and W. The fixtures hold every row: a kernel's line
+/// or another unit's (U0 W0); another unit's line saying a step back in
+/// the steerer's words (U0 W1); the steerer's refusal of a step (U1 W0);
+/// the steerer's step and states (U1 W1). MC/DC: U decides alone between
+/// the other unit's step back and the steerer's step (U0 W1 against U1
+/// W1), W between the steerer's refusal and its step (U1 W0 against U1 W1).
+/// Judged by the clocks the retention reads from the three files, which
+/// are those the U1 W1 lines alone make, and by how the boot a year behind
+/// was first set: by the steerer's step, never by the other unit's step
+/// back at 9 s, which came before it.
+#[test]
+fn only_a_line_journald_gives_the_steerer_s_unit_is_a_record() {
+    let workspace = workspace();
+    let directory = workspace.path();
+    let mut wanted = Clocks::default();
+    let mut rows = BTreeSet::new();
+    for (name, bytes) in [
+        ("system@mixed.journal", MIXED),
+        ("system@set.journal", SET),
+        ("system@stepped.journal", STEPPED),
+    ] {
+        put(directory, name, bytes);
+        let mut reader = Reader::open(bytes).expect("a journal file");
+        for index in 0..reader.entries() {
+            let entry = reader.entry_offset(index).expect("an entry");
+            let unit = reader.field(entry, "_SYSTEMD_UNIT").expect("its unit");
+            let message = reader.field(entry, "MESSAGE").expect("its message");
+            let steerer = unit.as_deref() == Some(STEERER_UNIT);
+            let record = message.and_then(|message| Record::read(&message).ok());
+            rows.insert((steerer, record.is_some()));
+            if let (true, Some(record)) = (steerer, record) {
+                wanted.recorded(reader.stamp(entry).expect("its stamp"), record);
+            }
+        }
+    }
+    assert_eq!(
+        rows,
+        BTreeSet::from([(false, false), (false, true), (true, false), (true, true)])
+    );
+    let mut clocks = Clocks::default();
+    let (kept, unread) = retention::read(directory, &mut clocks);
+    assert_eq!(kept.len(), 3, "{unread:?}");
+    assert!(unread.is_empty(), "{unread:?}");
+    assert_eq!(clocks, wanted);
+    assert_eq!(
+        clocks.first(&[0xb0; 16]),
+        Some(retention::Setting {
+            realtime: STEPPED_AT,
+            stepped: Some(STEP),
+        })
+    );
+}
+
+/// Verifies: REQ-TIME-81. Technique: fault-injection. Oracle: specification.
+///
+/// Faults injected into [`STEPPED`]'s bytes where its steerer's lines are
+/// given their unit: the field's name made `XSYSTEMD_UNIT`, a field any
+/// process may write to its own lines, and the unit's name made another's
+/// (`atomos-time-steeR.service`). Either way no line of the file is one
+/// journald gave the steerer's unit any more, and no record of the clock is
+/// taken from it -- whether the file is then read, or said damaged and
+/// kept. Unaltered, the same file records the step.
+#[test]
+fn a_line_whose_unit_was_altered_is_no_record() {
+    let field = [b"_SYSTEMD_UNIT=".as_slice(), STEERER_UNIT].concat();
+    let found: Vec<usize> = STEPPED
+        .windows(field.len())
+        .enumerate()
+        .filter(|(_, window)| *window == field.as_slice())
+        .map(|(at, _)| at)
+        .collect();
+    assert!(!found.is_empty(), "the steerer's unit in the fixture");
+    // The field's first byte; the `r` of `steer` in the unit's name.
+    let steer_r = field.len() - ".service".len() - 1;
+    assert_eq!(field[steer_r], b'r');
+    for (at, byte) in [(0, b'X'), (steer_r, b'R')] {
+        let workspace = workspace();
+        let mut altered = STEPPED.to_vec();
+        for start in &found {
+            altered[start + at] = byte;
+        }
+        put(workspace.path(), "system@stepped.journal", &altered);
+        let mut clocks = Clocks::default();
+        let (_, unread) = retention::read(workspace.path(), &mut clocks);
+        assert_eq!(clocks, Clocks::default(), "{at}: {unread:?}");
+        assert!(!clocks.set(&[0xb0; 16]), "{at}");
+    }
+    let workspace = workspace();
+    put(workspace.path(), "system@stepped.journal", STEPPED);
+    let mut clocks = Clocks::default();
+    retention::read(workspace.path(), &mut clocks);
+    assert!(clocks.set(&[0xb0; 16]));
+}
+
+/// A machine's two journald directories under `root`, each holding this
+/// machine's journal directory, empty, its clock kept by the steerer and
+/// its journal one day: the pool's named first, memory's last. With the
+/// journal directories of the pool and of memory.
+fn two_directories(root: &Path) -> (Retained, PathBuf, PathBuf) {
+    std::fs::write(root.join("machine-id"), format!("{MACHINE}\n")).expect("written");
+    let pool = root.join("persistent").join(MACHINE);
+    let memory = root.join("volatile").join(MACHINE);
+    for at in [&pool, &memory] {
+        std::fs::create_dir_all(at).expect("a directory");
+    }
+    let retained = Retained {
+        days: 1,
+        keeper: Keeper::Steerer,
+        directories: vec![
+            Directory {
+                path: root.join("persistent"),
+                required: true,
+            },
+            Directory {
+                path: root.join("volatile"),
+                required: false,
+            },
+        ],
+        machine: root.join("machine-id"),
+    };
+    (retained, pool, memory)
+}
+
+/// Whether `directory` holds a file named `name`.
+fn holds(directory: &Path, name: &str) -> bool {
+    left(directory).iter().any(|file| file == name)
+}
+
+/// Verifies: REQ-TIME-87. Technique: partition. Oracle: specification.
+///
+/// Partition of where the boot a year behind's beginning ([`EARLY`]) and
+/// the file holding its step's record ([`STEPPED`]) lie: the beginning in
+/// memory and the record on the pool; the beginning on the pool and the
+/// record in memory, which is read after it; both on the pool; both in
+/// memory. In every class the beginning is dated by the record: kept ten
+/// minutes after the step, where its stamps say it is 253 days old, and
+/// removed two days on, dated by the clock the step set -- neither of
+/// which it would be were a directory judged before the other was read:
+/// undated, it would wait.
+#[test]
+fn the_records_of_either_directory_date_the_files_of_either() {
+    let written =
+        u64::try_from(i128::from(EARLY_NEWEST) + i128::from(STEP / 1000)).expect("a moment");
+    for (class, early_in_memory, record_in_memory) in [
+        (
+            "the beginning in memory, the record on the pool",
+            true,
+            false,
+        ),
+        (
+            "the beginning on the pool, the record in memory",
+            false,
+            true,
+        ),
+        ("both on the pool", false, false),
+        ("both in memory", true, true),
+    ] {
+        let workspace = workspace();
+        let (retained, pool, memory) = two_directories(workspace.path());
+        let early_at = if early_in_memory { &memory } else { &pool };
+        let record_at = if record_in_memory { &memory } else { &pool };
+        put(early_at, "system@early.journal", EARLY);
+        put(record_at, "system@stepped.journal", STEPPED);
+        let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 600 * SECOND);
+        assert_eq!(exit, ExitCode::SUCCESS, "{class}: {said}");
+        assert!(holds(early_at, "system@early.journal"), "{class}: {said}");
+        let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 2 * DAY);
+        assert_eq!(exit, ExitCode::SUCCESS, "{class}: {said}");
+        assert!(!holds(early_at, "system@early.journal"), "{class}: {said}");
+        assert!(
+            said.contains(&format!(
+                "<6>atomos-time: removed {}: its newest entry was written {} s since 1970 \
+                 (stamped {} s since 1970, {} s later by the clock its boot's time service \
+                 set)",
+                early_at.join("system@early.journal").display(),
+                written / SECOND,
+                EARLY_NEWEST / SECOND,
+                STEP / 1_000_000_000
+            )),
+            "{class}: {said}"
+        );
+    }
+}
+
+/// Verifies: REQ-TIME-89. Technique: decision-table. Oracle: specification.
+///
+/// Conditions of a file's name: A, it holds journald's `@`; E, it ends as
+/// journald ends the name of a file of the journal, `.journal` or, for a
+/// file put aside, `.journal~`. Each file holds [`SET`], whose newest entry
+/// is two days old where one day is kept, judged by its stamps. The
+/// outcome: removed only where A and E.
+///
+/// | row | name                     | A | E         | outcome               |
+/// | 1   | `system@a.journal`       | 1 | .journal  | removed               |
+/// | 2   | `system@a.journal~`      | 1 | .journal~ | removed               |
+/// | 3   | `user-1000.journal`      | 0 | .journal  | kept (active, named)  |
+/// | 4   | `system.journal~`        | 0 | .journal~ | kept                  |
+/// | 5   | `system@a.journal.saved` | 1 | neither   | kept                  |
+/// | 6   | `notes`                  | 0 | neither   | kept                  |
+///
+/// MC/DC: A decides alone in rows 1 and 3 and in rows 2 and 4; E in rows
+/// 1 and 5 and in rows 2 and 5.
+#[test]
+fn only_a_name_with_journald_s_at_and_its_ending_is_removed() {
+    let workspace = workspace();
+    let (mut retained, journal, _) = two_directories(workspace.path());
+    retained.keeper = Keeper::Nothing;
+    for name in [
+        "system@a.journal",
+        "system@a.journal~",
+        "user-1000.journal",
+        "system.journal~",
+        "system@a.journal.saved",
+        "notes",
+    ] {
+        put(&journal, name, SET);
+    }
+    let (exit, said) = run(&retained, Ok(SET_CLOCK), SET_NEWEST + 2 * DAY);
+    assert_eq!(exit, ExitCode::from(HELD), "{said}");
+    assert_eq!(
+        left(&journal),
+        [
+            "notes",
+            "system.journal~",
+            "system@a.journal.saved",
+            "user-1000.journal"
+        ],
+        "{said}"
+    );
+    assert!(
+        said.contains(&format!(
+            "Kept: {} (stamped {} s since 1970)",
+            journal.join("user-1000.journal").display(),
+            SET_NEWEST / SECOND
+        )),
+        "{said}"
+    );
+}
+
+/// Verifies: REQ-TIME-89. Technique: syntax. Oracle: specification.
+///
+/// Names drawn from the productions systemd 257 names the files of a
+/// journal by: an active file `<kind>.journal`; an archive
+/// `<kind>@<sequence>-<number>-<stamp>.journal` (`journal_file_archive`);
+/// a file put aside `<kind>@<stamp>-<random>.journal~`, of an active file
+/// or of an archive (`journal_file_dispose`). And each made malformed by
+/// one production broken: the ending cut short (`.journa`), doubled
+/// (`.journal~~`), followed (`.journal.1`) or of another case
+/// (`.JOURNAL`), and a file put aside without its `@`. Each holds [`SET`],
+/// past its days by its stamps; the running boot's is the active
+/// `system.journal`. Only the archives and the files put aside are
+/// removed; the active files and every malformed name stay.
+#[test]
+fn the_names_journald_puts_files_away_by_are_removed_and_no_other() {
+    let archive = "system@245f71371b704b20982b3c559762bc7d-0000000000000008-000662b590ce2375";
+    let removed = [
+        format!("{archive}.journal"),
+        "user-1000@000662b590ce2375-1a2b3c4d5e6f7081.journal~".to_owned(),
+        format!("{archive}@000662b590ce2399-1a2b3c4d5e6f7081.journal~"),
+    ];
+    let kept = [
+        "system.journal".to_owned(),
+        "user-1000.journal".to_owned(),
+        format!("{archive}.journa"),
+        format!("{archive}.journal~~"),
+        format!("{archive}.journal.1"),
+        format!("{archive}.JOURNAL"),
+        "user-1000.journal~".to_owned(),
+    ];
+    let workspace = workspace();
+    let (mut retained, journal, _) = two_directories(workspace.path());
+    retained.keeper = Keeper::Nothing;
+    for name in removed.iter().chain(&kept) {
+        put(&journal, name, SET);
+    }
+    let (exit, said) = run(&retained, Ok(SET_CLOCK), SET_NEWEST + 2 * DAY);
+    assert_eq!(exit, ExitCode::SUCCESS, "{said}");
+    let mut wanted = kept.to_vec();
+    wanted.sort();
+    assert_eq!(left(&journal), wanted, "{said}");
+    for name in &removed {
+        assert!(
+            said.contains(&format!("removed {}: ", journal.join(name).display())),
+            "{name}: {said}"
+        );
+    }
+}
+
+/// Verifies: REQ-TIME-94. Technique: state-transition. Oracle: specification.
+///
+/// The states a run of the retention ends in where the steerer keeps the
+/// clock: H, held -- the running boot not recorded set, the clock marked
+/// unsynchronised: the kernel asked, then the moment read, and nothing
+/// judged; K, judged by the kernel's word -- the running boot not recorded
+/// set, the clock marked synchronised: the kernel asked, then the moment
+/// read; R, judged by the record -- the running boot recorded set: the
+/// moment read, the kernel never asked. Between runs the machine moves:
+/// the kernel marks the clock synchronised or not, and a boot recorded set
+/// ([`STEPPED`]) or one not ([`ACTIVE`]) writes the journal. Seven runs on
+/// one machine, H K R H R K H, take every transition among the three states
+/// once: H to K (the clock marked synchronised), K to R (a boot recorded
+/// set), R to H (a boot not recorded set, the clock unsynchronised), H to
+/// R, R to K, K to H (the clock marked unsynchronised). Each run finds an
+/// archive past its days ([`SET`]): removed where judged, after one more
+/// reading of the clocks; named and kept where held.
+#[test]
+fn every_transition_between_held_and_judged_is_taken() {
+    let workspace = workspace();
+    let (retained, pool, _) = two_directories(workspace.path());
+    let now = STEPPED_AT + 2 * DAY;
+    for (run_number, (state, running, clock)) in [
+        ("H", ACTIVE, UNSET_CLOCK),
+        ("K", ACTIVE, SET_CLOCK),
+        ("R", STEPPED, UNSET_CLOCK),
+        ("H", ACTIVE, UNSET_CLOCK),
+        ("R", STEPPED, SET_CLOCK),
+        ("K", ACTIVE, SET_CLOCK),
+        ("H", ACTIVE, UNSET_CLOCK),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        put(&pool, "system.journal", running);
+        put(&pool, "system@set.journal", SET);
+        // What each state asks of the kernel, in order, how its run ends,
+        // and whether the archive goes.
+        let (asked, exit, removed): (&[&str], ExitCode, bool) = match state {
+            "H" => (&["synchronisation", "reading"], ExitCode::from(HELD), false),
+            "K" => (
+                &["synchronisation", "reading", "reading"],
+                ExitCode::SUCCESS,
+                true,
+            ),
+            _ => (&["reading", "reading"], ExitCode::SUCCESS, true),
+        };
+        let mut kernel = Kernel::at(Ok(clock), now);
+        let (ended, said) = run_with(&retained, &mut kernel);
+        assert_eq!(kernel.asked, asked, "run {run_number}, {state}: {said}");
+        assert_eq!(ended, exit, "run {run_number}, {state}: {said}");
+        assert_eq!(
+            !holds(&pool, "system@set.journal"),
+            removed,
+            "run {run_number}, {state}: {said}"
+        );
+    }
+}
+
+/// Verifies: REQ-TIME-97. Technique: fault-injection. Oracle: specification.
+///
+/// Faults injected into memory's `system.journal`, the file the running
+/// boot is named from, while the pool's is the boot a year behind's,
+/// recorded set: its bytes not a journal's, and its mode letting no one
+/// open it. Either way no running boot is named, and that is said -- never
+/// the pool's earlier boot, whose setting would then be said. Unharmed,
+/// memory's file names its own boot.
+#[test]
+fn a_running_boot_is_never_named_from_an_earlier_boot_s_file() {
+    for fault in ["none", "damaged", "unopenable"] {
+        let workspace = workspace();
+        let (retained, _) = machine(workspace.path());
+        let memory = workspace.path().join("volatile").join(MACHINE);
+        std::fs::create_dir(&memory).expect("a directory");
+        let bytes = if fault == "damaged" {
+            b"no journal at all".as_slice()
+        } else {
+            SET
+        };
+        let system = put(&memory, "system.journal", bytes);
+        if fault == "unopenable" {
+            std::fs::set_permissions(&system, std::fs::Permissions::from_mode(0o000))
+                .expect("made unreadable");
+        }
+        let (_, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 600 * SECOND);
+        std::fs::set_permissions(&system, std::fs::Permissions::from_mode(0o644))
+            .expect("made readable");
+        assert!(!said.contains(&the_step_said()), "{fault}: {said}");
+        let unnamed = said.contains(
+            "<4>atomos-time: the boot that writes the journal could not be named -- no active \
+             system.journal was read",
+        );
+        assert_eq!(unnamed, fault != "none", "{fault}: {said}");
+        if fault == "none" {
+            assert!(
+                said.contains(
+                    "<6>atomos-time: the running boot e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0's clock \
+                     was set by the time service: found right"
+                ),
+                "{fault}: {said}"
+            );
+        }
+    }
 }

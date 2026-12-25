@@ -299,7 +299,7 @@ mod tests {
     };
     use crate::synchronise::{LAST_RETRY, Outcome, synchronise};
 
-    /// Verifies: M5.197. Technique: state-transition. Oracle: specification.
+    /// Verifies: REQ-TIME-33, REQ-TIME-14. Technique: state-transition, scenario. Oracle: specification.
     ///
     /// The steerer's mark and the record (decision 0153 item 6): a process
     /// started again on a clock already set -- a breaker's restart, a
@@ -371,6 +371,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-15, REQ-TIME-27. Technique: fault-injection, state-transition. Oracle: specification.
     #[test]
     fn a_step_the_steerer_refuses_leaves_the_clock_unsynchronised() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -417,6 +418,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-28, REQ-TIME-235, REQ-TIME-44. Technique: state-transition, scenario. Oracle: specification.
     #[test]
     fn a_clock_set_before_is_slewed_once_the_steerer_refuses_its_step() {
         // The steerer finds the clock set by one before it -- the kernel
@@ -531,6 +533,7 @@ mod tests {
         heard.get(at + 1)
     }
 
+    /// Verifies: REQ-TIME-31. Technique: fault-injection, state-transition. Oracle: specification.
     #[test]
     fn a_step_the_steerer_never_answers_is_neither_undone_nor_built_on() {
         let step = |request: &Request| matches!(request, Request::Step(_));
@@ -553,6 +556,7 @@ mod tests {
         assert!(offset.abs() < NANOSECONDS / 2, "{offset} ns");
     }
 
+    /// Verifies: REQ-TIME-31. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_frequency_the_steerer_never_answers_leaves_the_clock_measured_afresh() {
         let frequency = |request: &Request| matches!(request, Request::Frequency(_));
@@ -570,6 +574,7 @@ mod tests {
         assert!(offset.abs() < NANOSECONDS / 100, "{offset} ns");
     }
 
+    /// Verifies: REQ-TIME-14. Technique: scenario. Oracle: specification.
     #[test]
     fn a_small_offset_is_slewed_and_the_slew_ended_by_the_system_s_timer() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -626,6 +631,7 @@ mod tests {
         assert!(!said(&journal).contains("<4>"), "{}", said(&journal));
     }
 
+    /// Verifies: REQ-TIME-31, REQ-TIME-29. Technique: fault-injection, partition. Oracle: specification.
     #[test]
     fn a_request_the_steerer_cannot_take_is_said_and_its_connection_made_again() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -733,6 +739,7 @@ mod tests {
         assert_eq!(said(&journal), "");
     }
 
+    /// Verifies: REQ-TIME-33. Technique: decision-table. Oracle: specification.
     #[test]
     fn a_clock_the_kernel_marks_set_or_will_not_say_of_is_found_set() {
         // A process started again on a machine whose clock was set judges
@@ -757,15 +764,16 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-33. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_process_started_again_in_the_boot_finds_the_clock_set_by_its_marker() {
-        // Requirement: decision 0207, amended 2026-12-24 -- a process
+        // Decision 0207, amended 2026-12-24 -- a process
         // started again after the clock was set asks for no step, though
         // the kernel's mark was cleared: by the process before it, cut off
         // from its sources by a breaker, as on line H+mend's clocked tests
-        // (a refused step of 4.8 ms at 77 s). Technique: state transition
+        // (a refused step of 4.8 ms at 77 s). The inputs: a state transition
         // (set, the process stopped, the mark cleared, a process started
-        // again). Oracle: the steerer, which refuses a step of a clock set.
+        // again). Judged by the steerer, which refuses a step of a clock set.
         let directory = tempfile::tempdir().expect("a directory");
         let mut first = synchroniser(&[], true, directory.path());
         let mut journal = Vec::new();
@@ -795,6 +803,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-72. Technique: state-transition. Oracle: specification.
     #[test]
     fn the_clock_is_raised_to_the_time_saved_where_it_is_behind_it() {
         // The model's clock reads 2027-01-15T08:00:00Z, the time saved an
@@ -835,6 +844,7 @@ mod tests {
         assert_eq!(said(&journal), "");
     }
 
+    /// Verifies: REQ-TIME-72, REQ-TIME-201. Technique: boundary, partition. Oracle: specification.
     #[test]
     fn a_clock_ahead_of_the_time_saved_or_set_is_not_raised_and_an_unread_time_is_said() {
         // No steerer to ask: a request asked would be said as not asked.
@@ -871,6 +881,7 @@ mod tests {
         assert!(!lines.contains("could not be asked"), "{lines}");
     }
 
+    /// Verifies: REQ-TIME-72, REQ-TIME-188. Technique: scenario. Oracle: specification.
     #[test]
     fn the_program_raises_the_clock_to_the_time_saved_before_it_asks_a_server() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -941,6 +952,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-71. Technique: decision-table, boundary. Oracle: specification.
     #[test]
     fn the_time_is_saved_only_while_the_quorum_and_the_kernel_say_the_clock_is_synchronised() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -998,6 +1010,7 @@ mod tests {
         assert_eq!(written, Some(whole(1_800_000_060)));
     }
 
+    /// Verifies: REQ-TIME-197. Technique: scenario. Oracle: specification.
     #[test]
     fn the_word_to_stop_ends_a_round_s_long_wait_at_once() {
         // Nothing to ask and no timer: the round waits the longest there
@@ -1042,6 +1055,7 @@ mod tests {
         assert_eq!(said(&journal), "");
     }
 
+    /// Verifies: REQ-TIME-197, REQ-TIME-71. Technique: scenario. Oracle: specification.
     #[test]
     fn the_time_is_saved_as_the_process_stops_however_soon_after_the_last() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -1091,6 +1105,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-247. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_word_to_stop_that_cannot_be_waited_for_ends_the_program() {
         let directory = tempfile::tempdir().expect("a directory");
