@@ -580,6 +580,7 @@ dependencies = [
  "atomos-pools",
  "atomos-programs",
  "atomos-project-ledger",
+ "atomos-project-store",
  "atomos-provider-simulator",
  "atomos-qemu",
  "atomos-recovery",
@@ -2734,6 +2735,23 @@ dependencies = [
  "atomos-testkit",
  "atomos-vault",
  "hex",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-project-store"
+version = "0.1.0"
+dependencies = [
+ "atomos-config",
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-ledger",
+ "atomos-modulekit",
+ "atomos-statement",
+ "atomos-syscall-process",
+ "atomos-testkit",
  "proptest",
  "tempfile",
  "thiserror",
