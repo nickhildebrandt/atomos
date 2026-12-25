@@ -64,6 +64,6 @@ type=11,path=<run>/left-out.credential
 -device
 virtio-serial-pci,addr=0x1e
 -chardev
-socket,id=port0,fd=4,server=on,wait=off
+socket,id=port0,fd=4,server=on,wait=off,logfile=<run>/image.testd.log,logappend=on
 -device
 virtserialport,chardev=port0,name=de.ts13.atomos.testd

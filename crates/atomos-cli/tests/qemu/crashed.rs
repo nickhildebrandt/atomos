@@ -17,14 +17,15 @@ use std::path::Path;
 use atomos_testkit::qemu::{Machine, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::booted::{every_claim_it_makes_about_itself, tail};
+use crate::acceptance::booted::{every_claim_it_makes_about_itself, reported_at, tail};
 use crate::acceptance::pooled::{as_root, booted_on_its_pool};
 
 /// What the kernel says as `sysrq` makes it panic, on the console and in
 /// the record it leaves.
 const PANICKED: &str = "Kernel panic - not syncing: sysrq triggered crash";
 
-/// What every start of the machine says last of its first round, once.
+/// What the daemon of every start of the machine says last of its first
+/// round, once, on its own line.
 const ROUND: &str = "TESTD summary";
 
 /// The identifier the test's own lines go into the journal under.
@@ -33,7 +34,7 @@ const IDENTIFIER: &str = "atomos-crash";
 #[test]
 fn a_kernel_that_panics_is_read_back_after_it_starts_again_and_not_once_pstore_is_off() {
     let at = workspace();
-    let (machine, port, root, said) = booted_on_its_pool(&at);
+    let (machine, port, root, _, answered) = booted_on_its_pool(&at);
     for claim in [
         "health:crash_store",
         "health:crash_room",
@@ -41,9 +42,9 @@ fn a_kernel_that_panics_is_read_back_after_it_starts_again_and_not_once_pstore_i
         "health:crash_records_journalled",
     ] {
         assert!(
-            said.contains(&format!("TESTD ok {claim} ")),
+            answered.contains(&format!("TESTD ok {claim} ")),
             "{claim} was not held at the first start:\n{}",
-            tail(&said)
+            tail(&answered)
         );
     }
     // What the machine is before anything is done to it, kept in the test's
@@ -55,8 +56,8 @@ fn a_kernel_that_panics_is_read_back_after_it_starts_again_and_not_once_pstore_i
             port,
             &root,
             "cat /sys/module/pstore/parameters/backend; stat -f -c 'efivarfs %a blocks of %S, \
-             %b in all' /sys/firmware/efi/efivars; ls -A /sys/fs/pstore; journalctl \
-             --list-boots --no-pager"
+            %b in all' /sys/firmware/efi/efivars; ls -A /sys/fs/pstore; journalctl \
+            --list-boots --no-pager"
         )
     );
 
@@ -80,7 +81,8 @@ fn a_kernel_that_panics_is_read_back_after_it_starts_again_and_not_once_pstore_i
         after.contains("in the store 0\n"),
         "the record was left in the firmware's store:\n{after}"
     );
-    let round = second_round(&machine.said(), 2);
+    // Its second start, after the panic: every answer its summary counts read.
+    let round = reported_at(&machine, 1, Timeout::Boot);
     every_claim_it_makes_about_itself(&round, &[], 20);
     assert!(
         round.contains("TESTD ok health:crash_records_read "),
@@ -114,7 +116,9 @@ fn a_kernel_that_panics_is_read_back_after_it_starts_again_and_not_once_pstore_i
 /// lines before carry. Written to the kernel's log, which the record holds;
 /// and said to the journal at the critical level, which journald writes
 /// to the pool at once, and at the informational one, which it writes when
-/// it next syncs -- what became of that one said, not held.
+/// it next syncs -- what became of that one said, not held. The reset the
+/// panic ends in is declared to the daemon's line before it is caused: a
+/// record it cut is the test's doing, not a defect.
 fn panicked(machine: &Machine, port: u16, root: &Path, boots: usize) -> String {
     let mark = format!(
         "{:x}",
@@ -123,30 +127,39 @@ fn panicked(machine: &Machine, port: u16, root: &Path, boots: usize) -> String {
             .expect("after the epoch")
             .as_nanos()
     );
+    machine.declare_reset();
     as_root(
         port,
         root,
         &format!(
             "echo '<2>atomos-crash recorded {mark}' > /dev/kmsg && \
-             echo 'kept before {mark}' | systemd-cat -t {IDENTIFIER} -p crit && \
-             echo 'informed before {mark}' | systemd-cat -t {IDENTIFIER} -p info && \
-             setsid nohup sh -c 'sleep 2; echo c > /proc/sysrq-trigger' \
-             </dev/null >/dev/null 2>&1 &"
+            echo 'kept before {mark}' | systemd-cat -t {IDENTIFIER} -p crit && \
+            echo 'informed before {mark}' | systemd-cat -t {IDENTIFIER} -p info && \
+            setsid nohup sh -c 'sleep 2; echo c > /proc/sysrq-trigger' \
+            </dev/null >/dev/null 2>&1 &"
         ),
     );
-    let said = machine.waiting_for(
-        &format!("{ROUND:?} {boots} times"),
-        Timeout::Boot.duration(),
-        |said| said.matches(ROUND).count() >= boots,
-    );
+    // Its `boots`th start reported, counted from 1 as its daemon began each.
+    let answered =
+        machine.waiting_for_answers(Timeout::Boot, |answered| reported_in(answered, boots));
+    let said = machine.said();
     // A panic for each start after the first: the machine started again
     // because it panicked, not for another reason.
     assert!(
-        said.matches(ROUND).count() >= boots && said.matches(PANICKED).count() >= boots - 1,
-        "the machine did not panic and start again:\n{}",
-        tail(&plain(&said))
+        reported_in(&answered, boots) && said.matches(PANICKED).count() >= boots - 1,
+        "the machine did not panic and start again:\n{}\nits daemon answered:\n{}",
+        tail(&plain(&said)),
+        tail(&answered)
     );
     mark
+}
+
+/// Whether the daemon's start `boots`, counted from 1, said its summary in
+/// what it `answered` on its line.
+fn reported_in(answered: &str, boots: usize) -> bool {
+    atomos_test_world::answer::boots(answered)
+        .get(boots - 1)
+        .is_some_and(|said| said.lines().any(|line| line.starts_with(ROUND)))
 }
 
 /// What a script asks of this start's journal and the one before: how many
@@ -172,17 +185,4 @@ fn read_back(mark: &str) -> String {
          rmmod efi_pstore && modprobe efi_pstore && \
          echo \"in the store $(ls -A /sys/fs/pstore | wc -l)\""
     )
-}
-
-/// What the machine said from its `boots`th start on.
-fn second_round(said: &str, boots: usize) -> String {
-    let plain = plain(said);
-    let starts: Vec<usize> = plain
-        .match_indices("Linux version ")
-        .map(|(at, _)| at)
-        .collect();
-    let from = *starts
-        .get(boots - 1)
-        .unwrap_or_else(|| panic!("the machine's start {boots} is not in what it said"));
-    plain[from..].to_owned()
 }
