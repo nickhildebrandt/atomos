@@ -15,6 +15,7 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_dbus::address::{self, Address};
 use atomos_error::said;
 use atomos_init::peripherals::State;
 use atomos_init::peripherals::bus::Bus;
@@ -114,17 +115,24 @@ pub fn started<A: Announcements>(
     };
     let release =
         std::fs::read_to_string(root.join("proc/sys/kernel/osrelease")).unwrap_or_default();
-    let bus = root.join(atomos_dbus::address::SYSTEM_BUS.trim_start_matches("unix:path=/"));
     let places = Places {
         sys,
         runtime,
         modules: root.join(MODULES).join(release.trim()),
-        bus: format!("unix:path={}", bus.display()),
+        bus: system_bus(root),
     };
     // Nobody to tell where systemd did not start it.
     let mut ready = || drop(atomos_journal::notify::notify(notify, "READY=1"));
     serve(&places, seat, &announcements, &mut ready, journal);
     1
+}
+
+/// The system bus's address on the machine whose root is `root`: its
+/// socket, [`address::SYSTEM_BUS`]'s, below the root, written as a D-Bus
+/// address writes any path.
+fn system_bus(root: &Path) -> String {
+    let socket = address::SYSTEM_BUS.trim_start_matches("unix:path=/");
+    Address::of_socket(&root.join(socket)).to_string()
 }
 
 /// The service run at `places` for the seat `seat`, where a person sits at
@@ -427,4 +435,25 @@ fn wait(
         .is_some_and(|logind| !logind.revents().is_empty());
     let announced = announcements.drained()?;
     Ok(announced || spoke || ready == 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    #[test]
+    fn the_system_bus_below_a_root_is_written_whatever_the_root_s_path_holds() {
+        // Requirement: the system bus below any root is reached at its
+        // socket. Technique: error guessing (a comma, which ends a value of
+        // an address unescaped). Oracle: the D-Bus Specification's
+        // escaping, `%2c`.
+        assert_eq!(
+            super::system_bus(Path::new("/")),
+            "unix:path=/run/dbus/system_bus_socket"
+        );
+        assert_eq!(
+            super::system_bus(Path::new("/tmp/a,root")),
+            "unix:path=/tmp/a%2croot/run/dbus/system_bus_socket"
+        );
+    }
 }
