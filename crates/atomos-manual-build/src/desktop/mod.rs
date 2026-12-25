@@ -899,7 +899,10 @@ pub(crate) mod tests {
         identifier: Some("de.ts13.atomos.Example"),
         data: &[Datum::Schema, Datum::Catalogue, Datum::Activation],
         session: true,
+        set: None,
         needs: &[],
+        packages: &[],
+        opens: &[],
         carried: true,
         profile: "release",
     };

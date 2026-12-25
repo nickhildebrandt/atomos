@@ -7,10 +7,12 @@
 //!
 //! **Declared with the crate, derived, never typed by hand.** What a
 //! program is -- the [`Role`] that starts it, the [`Datum`] kinds of data it carries, the
-//! programs it [`needs`](Program::needs), whether an image carries it yet
-//! -- is written once, in its crate's manifest, as `[package.metadata.atomos]`
+//! programs it [`needs`](Program::needs), the Debian packages of what it
+//! links ([`packages`](Program::packages)), the [`Set`] an app is one of, whether an image carries it
+//! yet -- is written once, in its crate's manifest, as `[package.metadata.atomos]`
 //! (Cargo's place for what a tool knows of a package). The table in this
-//! crate is derived from those manifests: every binary target of the
+//! crate is derived from those manifests, and the media types an app opens
+//! ([`opens`](Program::opens)) from its desktop entry: every binary target of the
 //! workspace's members, but the host's own programs, which declare
 //! themselves so. The derivation is this crate's test (`tests/table.rs`),
 //! through the workspace's one reader of manifests (`atomos-cargo`); it
@@ -35,8 +37,9 @@
 //! **What an image carries is the closure of its roots** (decision 0264,
 //! proposed), by need edges alone: a module instance names the program it
 //! runs (CONTRIBUTING §5's architecture rule 2), and the atomos Desktop takes
-//! its session's services and the apps ([`desktop`]), each with the programs
-//! it needs. A program no root reaches yet says so ([`Program::carried`]):
+//! its session's own programs and the applications its block chooses
+//! ([`desktop_of`]; every one, [`desktop`]), each with the programs it
+//! needs. A program no root reaches yet says so ([`Program::carried`]):
 //! built, not yet carried, its absence stated rather than implied.
 //!
 //! The crate depends on nothing, so that every program may link it -- the
@@ -93,6 +96,31 @@ impl Role {
             Self::Service => "service",
             Self::Helper => "helper",
             Self::App => "app",
+        }
+    }
+}
+
+/// The set of applications an app of the atomos Desktop is one of, as its
+/// manifest declares it (`set`): what a desktop that chooses no
+/// applications takes whole, and what `without` leaves some of out, so
+/// that an app atomos adds later comes where its set says (roadmap
+/// M22.298). Every app but the session's own declares one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Set {
+    /// The atomos Desktop Utilities: every app a person uses beside the
+    /// session -- Files, the Text Editor, the Calculator and the others.
+    Utilities,
+}
+
+impl Set {
+    /// Every set, in the order they are declared.
+    pub const ALL: [Self; 1] = [Self::Utilities];
+
+    /// The set as a manifest declares it: `utilities`.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Utilities => "utilities",
         }
     }
 }
@@ -168,12 +196,29 @@ pub struct Program {
     /// The kinds of data it carries beside its binary, in [`Datum::ALL`]'s
     /// order.
     pub data: &'static [Datum],
-    /// Whether it is a service of the atomos Desktop's session, which the
-    /// Desktop root takes whatever app is chosen.
+    /// Whether it is a part of the atomos Desktop's session itself -- a
+    /// service of it, or the Settings app a person sets the machine up by --
+    /// which every desktop takes, whatever applications are chosen
+    /// ([`applications`]).
     pub session: bool,
+    /// The set of applications it is one of, where it is an app that is no
+    /// part of the session ([`Set`]); none for every other program.
+    pub set: Option<Set>,
     /// The programs it needs where it is carried: the helpers it starts and
     /// the services it asks -- its need edges.
     pub needs: &'static [&'static Program],
+    /// The Debian packages it needs beyond the atomos Desktop's toolkit,
+    /// which every desktop installs: the libraries it links, each named by
+    /// its package, which an app's about dialog reads to credit them -- its typed
+    /// needs on packages (decision 0264's `typed-need`), installed where it
+    /// is carried; another part of the image may need one too (GStreamer,
+    /// which every desktop's sound plays through).
+    pub packages: &'static [&'static str],
+    /// The media types it opens, as its desktop entry's `MimeType` names
+    /// them, read from the entry by the table's derivation: where it is
+    /// not carried, `validate` says which of them no application of the
+    /// image opens.
+    pub opens: &'static [&'static str],
     /// Whether an image carries it yet: `false` for a program built and
     /// tested, which no root reaches until its row lays it.
     pub carried: bool,
@@ -187,6 +232,14 @@ pub struct Program {
 pub const ICONS: &str = "/usr/share/icons/hicolor";
 
 impl Program {
+    /// The program's one word: its name without `atomos-`, `text-editor`
+    /// for `atomos-text-editor`, which a configuration writes as its values
+    /// are written, in `snake_case` (`text_editor`).
+    #[must_use]
+    pub fn word(&self) -> &'static str {
+        self.name.strip_prefix("atomos-").unwrap_or(self.name)
+    }
+
     /// Whether it carries data of `kind`.
     #[must_use]
     pub fn carries(&self, kind: Datum) -> bool {
@@ -266,17 +319,41 @@ pub fn closure<'a>(roots: impl IntoIterator<Item = &'a Program>) -> Vec<&'static
         .collect()
 }
 
-/// What the atomos Desktop root takes: its session's services and every
-/// app an image carries, with everything each needs. Every app is chosen
-/// until the desktop's choice exists (roadmap row of 03-desktopblocks); the
-/// choice narrows the apps, never the services.
+/// The applications a desktop's configuration chooses among, in the
+/// table's order: every app an image carries whose manifest puts it in
+/// the atomos Desktop Utilities ([`Set::Utilities`]), which a desktop takes
+/// whole unless its configuration names fewer. An app added to the table
+/// in that set reaches every desktop that did not name its own list (the
+/// owner, 2026-12-22).
 #[must_use]
-pub fn desktop() -> Vec<&'static Program> {
+pub fn applications() -> Vec<&'static Program> {
+    PROGRAMS
+        .iter()
+        .filter(|program| program.carried && program.set == Some(Set::Utilities))
+        .collect()
+}
+
+/// What the atomos Desktop root takes with `chosen` applications: its
+/// session's own programs and each application chosen, with everything
+/// each needs -- the closure of those roots along the need edges, in the
+/// table's order. A program no root reaches is not taken: an application
+/// not chosen leaves nothing behind.
+#[must_use]
+pub fn desktop_of<'a>(chosen: impl IntoIterator<Item = &'a Program>) -> Vec<&'static Program> {
     closure(
         PROGRAMS
             .iter()
-            .filter(|program| program.carried && (program.session || program.role == Role::App)),
+            .filter(|program| program.carried && program.session)
+            .chain(chosen),
     )
+}
+
+/// What the atomos Desktop root takes at its fullest, every application
+/// chosen ([`desktop_of`] of [`applications`]): what a release builds and
+/// ships as the atomos Desktop, of which each image takes its own part.
+#[must_use]
+pub fn desktop() -> Vec<&'static Program> {
+    desktop_of(applications())
 }
 
 /// The programs a release ships beside the command line, in
@@ -294,7 +371,10 @@ pub fn beside() -> Vec<&'static Program> {
 
 #[cfg(test)]
 mod tests {
-    use super::{CLOCKS, Datum, Program, Role, beside, closure, desktop, program};
+    use super::{
+        CLOCKS, Datum, Program, Role, SYSTEM_SETTINGS, TEXT_EDITOR, applications, beside, closure,
+        desktop, desktop_of, program,
+    };
 
     /// A program of the test's own: an internal service of the session with
     /// an identifier, a catalogue, a schema and an activation file.
@@ -306,7 +386,10 @@ mod tests {
         identifier: Some("de.ts13.atomos.Example"),
         data: &[Datum::Schema, Datum::Catalogue, Datum::Activation],
         session: true,
+        set: None,
         needs: &[],
+        packages: &[],
+        opens: &[],
         carried: true,
         profile: "release",
     };
@@ -380,5 +463,53 @@ mod tests {
         assert!(desktop.iter().all(|program| program.carried));
         assert!(beside().iter().all(|program| !desktop.contains(program)));
         assert_eq!(program(CLOCKS.name), Some(&CLOCKS));
+    }
+
+    /// Requirement: a desktop takes its session's own programs whatever
+    /// is chosen, and of the applications those chosen, each with what it
+    /// needs -- nothing of one not chosen (the owner, 2026-12-22: the
+    /// desktop in sensible blocks). Technique: equivalence classes -- no
+    /// application, one with needs, every one. Oracle: the manifests'
+    /// `session` facts and the Clocks' needs (decision 0138).
+    #[test]
+    fn a_desktop_takes_its_session_and_the_applications_chosen_and_nothing_else() {
+        let names = |programs: Vec<&Program>| -> Vec<&str> {
+            programs.into_iter().map(|program| program.name).collect()
+        };
+        assert_eq!(
+            names(desktop_of([])),
+            [
+                "atomos-compositor",
+                "atomos-realtime",
+                "atomos-secret-service",
+                "atomos-system-settings"
+            ]
+        );
+        assert_eq!(
+            names(desktop_of([&CLOCKS])),
+            [
+                "atomos-clocks",
+                "atomos-clocks-alarms",
+                "atomos-compositor",
+                "atomos-realtime",
+                "atomos-secret-service",
+                "atomos-system-settings",
+                "atomos-wake"
+            ]
+        );
+        assert_eq!(desktop(), desktop_of(applications()));
+        assert!(
+            applications()
+                .iter()
+                .all(|program| program.role == Role::App && program.carried && !program.session)
+        );
+    }
+
+    /// Requirement: a program's one word is its name without `atomos-`.
+    /// Technique: equivalence classes. Oracle: the table's names.
+    #[test]
+    fn a_program_s_word_is_its_name_without_atomos() {
+        assert_eq!(TEXT_EDITOR.word(), "text-editor");
+        assert_eq!(SYSTEM_SETTINGS.word(), "system-settings");
     }
 }

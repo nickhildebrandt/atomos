@@ -187,7 +187,6 @@ static CONFORMING: Program = Program {
         authors: &[],
         licence: Licence::Apache20,
     },
-    libraries: &[],
     sources: &[],
     manual: "desktop/conforming",
     preferences: None,

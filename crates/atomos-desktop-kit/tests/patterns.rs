@@ -46,7 +46,6 @@ static PROGRAM: Program = Program {
         authors: &["Alice Mikhaylenko"],
         licence: Licence::Lgpl21OrLater,
     },
-    libraries: &[],
     sources: &[],
     manual: "desktop/patterns-test",
     preferences: None,

@@ -35,7 +35,6 @@ static PROGRAM: Program = Program {
         authors: &[],
         licence: Licence::Gpl2OrLater,
     },
-    libraries: &[],
     sources: &[],
     manual: "desktop/kit-test",
     preferences: None,

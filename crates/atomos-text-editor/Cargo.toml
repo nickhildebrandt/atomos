@@ -14,7 +14,10 @@ description = "The Text Editor of the atomos Desktop: GNOME Text Editor ported t
 [package.metadata.atomos]
 data = ["entry", "icons", "schema", "catalogue"]
 identifier = "de.ts13.atomos.TextEditor"
+# Its editor widget, GtkSourceView.
+packages = ["libgtksourceview-5-0"]
 role = "app"
+set = "utilities"
 
 # The window, its pages and dialogs on a headless display: GTK on one
 # thread, the harness's (decision 0104).

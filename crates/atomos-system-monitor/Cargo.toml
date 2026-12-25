@@ -15,6 +15,7 @@ description = "The System Monitor of the atomos Desktop: GNOME System Monitor po
 data = ["entry", "icons", "schema", "catalogue"]
 identifier = "de.ts13.atomos.SystemMonitor"
 role = "app"
+set = "utilities"
 
 # The window, its pages and dialogs on a headless display, fed by a source
 # of the tests' own: GTK on one thread, the harness's (decision 0104).

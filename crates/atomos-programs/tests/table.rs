@@ -21,7 +21,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use atomos_cargo::manifest::{self, Fact, Manifest};
-use atomos_programs::{Datum, PROGRAMS, Role, beside, closure, desktop, program};
+use atomos_programs::{Datum, PROGRAMS, Role, Set, beside, closure, desktop, program};
 
 /// The workspace's crates, whose manifests declare the programs.
 const CRATES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates");
@@ -58,18 +58,23 @@ struct Declared {
     identifier: Option<String>,
     data: Vec<Datum>,
     session: bool,
+    set: Option<Set>,
     needs: Vec<String>,
+    packages: Vec<String>,
+    opens: Vec<String>,
     carried: bool,
     profile: String,
 }
 
 /// The facts a program's crate may declare.
-const FACTS: [&str; 8] = [
+const FACTS: [&str; 10] = [
     "role",
     "host",
     "identifier",
     "session",
+    "set",
     "needs",
+    "packages",
     "data",
     "carried",
     "profile",
@@ -160,17 +165,51 @@ fn declared(package: &str, name: &str, manifest: &Manifest) -> Result<Option<Dec
             Datum::ALL.map(Datum::word).join(", ")
         ));
     }
-    Ok(Some(Declared {
+    let set = set_of(package, text("set")?)?;
+    let declared = Declared {
         name: name.to_owned(),
         package: package.to_owned(),
         role,
         identifier: text("identifier")?,
         data,
         session: truth("session", false)?,
+        set,
         needs,
+        packages: texts("packages")?,
+        opens: Vec::new(),
         carried: truth("carried", true)?,
         profile: text("profile")?.unwrap_or_else(|| "release".to_owned()),
-    }))
+    };
+    held_to_its_set(package, declared)
+}
+
+/// The set `word` names, as `package` declares it, or why it is refused.
+fn set_of(package: &str, word: Option<String>) -> Result<Option<Set>, String> {
+    word.map(|word| {
+        Set::ALL
+            .into_iter()
+            .find(|set| set.word() == word)
+            .ok_or_else(|| format!("{package} declares the set `{word}`, of none known"))
+    })
+    .transpose()
+}
+
+/// `declared`, where an application outside the session declares its set
+/// and nothing else does; or why `package` is refused.
+fn held_to_its_set(package: &str, declared: Declared) -> Result<Option<Declared>, String> {
+    match (
+        declared.role == Role::App && !declared.session,
+        declared.set,
+    ) {
+        (true, None) => Err(format!(
+            "{package} builds an application, which declares its `set`: {}",
+            Set::ALL.map(Set::word).join(", ")
+        )),
+        (false, Some(_)) => Err(format!(
+            "{package} declares a `set`, which only an application outside the session has"
+        )),
+        _ => Ok(Some(declared)),
+    }
 }
 
 /// Every program the workspace at `root` builds, by name, or the first
@@ -198,7 +237,8 @@ fn derived(root: &Path) -> Result<BTreeMap<String, Declared>, String> {
             [] if manifest.program.is_empty() => {}
             [] => return Err(format!("{package} declares a program and builds none")),
             [name] => {
-                if let Some(declared) = declared(&package, name, &manifest)? {
+                if let Some(mut declared) = declared(&package, name, &manifest)? {
+                    declared.opens = opened(&directory, &declared)?;
                     programs.insert(name.clone(), declared);
                 }
             }
@@ -217,6 +257,52 @@ fn derived(root: &Path) -> Result<BTreeMap<String, Declared>, String> {
     Ok(programs)
 }
 
+/// The media types the desktop entry of `declared`, in the crate at
+/// `directory`, opens: its `MimeType` key of the `[Desktop Entry]` group,
+/// each type once, in its order (the Desktop Entry Specification); none
+/// for a program with no entry. An entry declared and not there is said.
+fn opened(directory: &Path, declared: &Declared) -> Result<Vec<String>, String> {
+    let Some(identifier) = declared
+        .identifier
+        .as_ref()
+        .filter(|_| declared.data.contains(&Datum::Entry))
+    else {
+        return Ok(Vec::new());
+    };
+    let path = directory.join(format!("data/{identifier}.desktop.in"));
+    let entry = std::fs::read_to_string(&path).map_err(|error| {
+        format!(
+            "{} declares an entry, and {}: {}",
+            declared.package,
+            path.display(),
+            atomos_error::said(&error)
+        )
+    })?;
+    let mut group = "";
+    let mut opens: Vec<String> = Vec::new();
+    for line in entry.lines().map(str::trim) {
+        if let Some(name) = line
+            .strip_prefix('[')
+            .and_then(|rest| rest.strip_suffix(']'))
+        {
+            group = name;
+        } else if let Some(types) = line.strip_prefix("MimeType=")
+            && group == "Desktop Entry"
+        {
+            for media_type in types
+                .split(';')
+                .map(str::trim)
+                .filter(|kind| !kind.is_empty())
+            {
+                if !opens.iter().any(|known| known == media_type) {
+                    opens.push(media_type.to_owned());
+                }
+            }
+        }
+    }
+    Ok(opens)
+}
+
 /// The name of a program's constant: its name without `atomos-`, in
 /// capitals, `-` as `_`.
 fn constant(name: &str) -> String {
@@ -233,7 +319,7 @@ fn written(programs: &BTreeMap<String, Declared>) -> String {
          //! The table, derived from every workspace member's\n\
          //! `[package.metadata.atomos]` and @generated by `tests/table.rs`,\n\
          //! written again by it under `ATOMOS_BLESS=1`: never edited by hand.\n\n\
-         use crate::{Datum, Program, Role};\n",
+         use crate::{Datum, Program, Role, Set};\n",
     );
     for declared in programs.values() {
         let role = match declared.role {
@@ -255,6 +341,16 @@ fn written(programs: &BTreeMap<String, Declared>) -> String {
             .iter()
             .map(|kind| format!("Datum::{kind:?}"))
             .collect();
+        let packages: Vec<String> = declared
+            .packages
+            .iter()
+            .map(|package| format!("{package:?}"))
+            .collect();
+        let opens: Vec<String> = declared
+            .opens
+            .iter()
+            .map(|media_type| format!("{media_type:?}"))
+            .collect();
         let _ = write!(
             text,
             "\n/// `{name}`, built by `crates/{package}`.\n\
@@ -262,14 +358,20 @@ fn written(programs: &BTreeMap<String, Declared>) -> String {
              name: {name:?},\n    package: {package:?},\n    role: Role::{role},\n    \
              path: {path:?},\n    identifier: {identifier},\n    \
              data: &[{data}],\n    \
-             session: {session},\n    needs: &[{needs}],\n    carried: {carried},\n    \
+             session: {session},\n    set: {set},\n    needs: &[{needs}],\n    packages: &[{packages}],\n    \
+             opens: &[{opens}],\n    carried: {carried},\n    \
              profile: {profile:?},\n}};\n",
             name = declared.name,
             package = declared.package,
             constant = constant(&declared.name),
             path = declared.role.path(&declared.name),
             session = declared.session,
+            set = declared
+                .set
+                .map_or_else(|| "None".to_owned(), |set| format!("Some(Set::{set:?})")),
             needs = needs.join(", "),
+            packages = packages.join(", "),
+            opens = opens.join(", "),
             data = data.join(", "),
             carried = declared.carried,
             profile = declared.profile,
@@ -411,6 +513,9 @@ fn every_program_of_the_table_is_one_a_manifest_declares_as_it_declares_it() {
                 .collect::<Vec<_>>(),
             declared.needs
         );
+        assert_eq!(program.packages, declared.packages.as_slice());
+        assert_eq!(program.set, declared.set);
+        assert_eq!(program.opens, declared.opens.as_slice());
     }
 }
 
@@ -480,7 +585,7 @@ fn a_declaration_that_cannot_be_a_program_s_is_refused_naming_its_package() {
             "the role `daemon`, of none known",
         ),
         (
-            "role = \"app\"\nsurname = \"x\"\n",
+            "role = \"app\"\nset = \"utilities\"\nsurname = \"x\"\n",
             true,
             "`surname`, no fact of a program",
         ),
@@ -490,42 +595,47 @@ fn a_declaration_that_cannot_be_a_program_s_is_refused_naming_its_package() {
             "`host`, which is `command-line` or `tool`",
         ),
         (
-            "role = \"app\"\nneeds = \"atomos-b\"\n",
+            "role = \"app\"\nset = \"utilities\"\nneeds = \"atomos-b\"\n",
             true,
             "`needs`, which is strings",
         ),
         (
-            "role = \"app\"\nneeds = [\"atomos-b\"]\n",
+            "role = \"app\"\nset = \"utilities\"\nneeds = [\"atomos-b\"]\n",
             true,
             "needs atomos-b, no program",
         ),
         (
-            "role = \"app\"\ndata = \"entry\"\n",
+            "role = \"app\"\nset = \"utilities\"\npackages = \"libgtk-4-1\"\n",
+            true,
+            "`packages`, which is strings",
+        ),
+        (
+            "role = \"app\"\nset = \"utilities\"\ndata = \"entry\"\n",
             true,
             "`data`, which is strings",
         ),
         (
-            "role = \"app\"\ndata = [\"menu\"]\n",
+            "role = \"app\"\nset = \"utilities\"\ndata = [\"menu\"]\n",
             true,
             "the data `menu`, of no kind known",
         ),
         (
-            "role = \"app\"\ndata = [\"icons\", \"entry\"]\n",
+            "role = \"app\"\nset = \"utilities\"\ndata = [\"icons\", \"entry\"]\n",
             true,
             "`data` out of its order or twice",
         ),
         (
-            "role = \"app\"\nsession = \"yes\"\n",
+            "role = \"app\"\nset = \"utilities\"\nsession = \"yes\"\n",
             true,
             "`session`, which is true or false",
         ),
         (
-            "role = \"app\"\nidentifier = true\n",
+            "role = \"app\"\nset = \"utilities\"\nidentifier = true\n",
             true,
             "`identifier`, which is a string",
         ),
         (
-            "role = \"app\"\n",
+            "role = \"app\"\nset = \"utilities\"\n",
             false,
             "declares a program and builds none",
         ),
@@ -548,6 +658,46 @@ fn a_declaration_that_cannot_be_a_program_s_is_refused_naming_its_package() {
     );
     let tool = tempfile_workspace("host = \"tool\"\n", "", true);
     assert_eq!(derived(tool.path()), Ok(BTreeMap::new()));
+}
+
+/// Requirement: an application outside the session declares the set of
+/// applications it is one of, a known one, and nothing else declares one
+/// (roadmap M22.298: the Utilities a named group in the apps' facts).
+/// Technique: one breaker per refusal. Oracle: `Set::ALL`.
+#[test]
+fn a_set_is_an_application_s_and_one_known() {
+    let version = "[dependencies]\natomos-version = { workspace = true }\n";
+    for (declared, refused) in [
+        (
+            "role = \"app\"\n",
+            "builds an application, which declares its `set`: utilities",
+        ),
+        (
+            "role = \"app\"\nset = \"games\"\n",
+            "the set `games`, of none known",
+        ),
+        (
+            "role = \"helper\"\nset = \"utilities\"\n",
+            "declares a `set`, which only an application outside the session has",
+        ),
+        (
+            "role = \"app\"\nsession = true\nset = \"utilities\"\n",
+            "declares a `set`, which only an application outside the session has",
+        ),
+    ] {
+        let workspace = tempfile_workspace(declared, version, true);
+        let why = derived(workspace.path()).expect_err(declared);
+        assert!(why.contains(refused), "{why}");
+    }
+    let utilities = tempfile_workspace("role = \"app\"\nset = \"utilities\"\n", version, true);
+    let programs = derived(utilities.path()).expect("an application of the Utilities");
+    assert_eq!(
+        programs
+            .values()
+            .map(|declared| declared.set)
+            .collect::<Vec<_>>(),
+        [Some(Set::Utilities)]
+    );
 }
 
 /// A workspace of one member, `atomos-a`, declaring `declared` in

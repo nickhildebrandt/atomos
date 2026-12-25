@@ -91,7 +91,10 @@ every rule below serves:
   it takes a new one.
 - **Values name properties, never programs** (N2): a kiosk's `display:
   graphical` or `text`, not the name of the compositor. A program's name is written only where a
-  package is meant, `package: nginx`.
+  package is meant, `package: nginx`. A person choosing which apps a
+  desktop has names the app, since the app is the thing chosen
+  (`applications: [text_editor]`); a service is still named by its
+  property, never by its program.
 - **Enumerated values are `snake_case` English words** (`consumer`,
   `together`), and a term of its owner's keeps its owner's spelling: the
   kernel's bonding modes `active-backup` and `balance-rr`.
@@ -326,7 +329,8 @@ a consequence, a narrowing and the tool's own never.
   part absent holds the standard and what follows from the files. A block
   or list written empty is refused -- the absent field with more letters --
   except where emptiness says something of its own: `reachable: []`, no
-  port answers; `updates.reachable_from: []`, versions by stick alone.
+  port answers; `updates.reachable_from: []`, versions by stick alone;
+  `desktop.applications: []`, the desktop's session with no application.
   `null` is refused. Nothing that makes a machine do something is filled in
   where it is not written: a choice is written where it applies (D7), a
   fact where atomos can neither derive nor assume it (D4), and the
@@ -352,8 +356,8 @@ a consequence, a narrowing and the tool's own never.
      what each costs. How the vault opens is such a choice: the way
      decides who can open the machine's secrets.
 - **D3. A narrowing never opens.** An absent narrowing -- a route's `ports`,
-  a kiosk's `deny` -- leaves what its own entry deliberately
-  opened as it is. It is the single case where absence means "more", and
+  a kiosk's `deny`, a desktop's `applications` and `without` -- leaves what
+  its own entry deliberately opened as it is. It is the single case where absence means "more", and
   only within what that entry opened.
 - **D4. A fact is required where atomos can neither know nor derive it,
   and no assumption about it is conservative**: where a wrong guess would
@@ -643,6 +647,8 @@ involves.
 | `description` | Text for a human reader | `comment`, `summary` |
 | `mail` | A person's mail address | `email`, `e-mail`, `contact` |
 | `right` | One of atomos's fixed rights an administrator holds: `full`, `rollout`, `enrol`, `diagnostics`, `lock` | `role`, `permission`, `scope` |
+| `applications` | The applications of the atomos Desktop a desktop session takes, these alone, each by its program's one word in atomos's one table of programs, written in `snake_case` as every value is -- `files`, `text_editor` | `apps`, `software` |
+| `without` | What a block leaves out of what it takes whole, plain English as in "every application without the Console": the applications a desktop session leaves out, every other one coming, an application atomos adds later too | `except`, `exclude`, `skip` |
 
 And the values, which are words of the language as much as the keys are:
 

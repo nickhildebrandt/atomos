@@ -36,6 +36,15 @@ in the one person its `desktop` block names, with nothing asked. Whoever
 can reach the machine's keyboard uses it as that person, so keep such a
 machine where only that person can.
 
+**Which apps a computer has** is its project's to choose, and it need not
+choose: a desktop has every app atomos ships, and an app atomos adds
+later comes to it by itself. A project that wants fewer leaves some out --
+`without: [text_editor]` in the `desktop` block, every other app still
+there -- or names the ones it wants, and only those, `applications:
+[files, calculator]`. What an app needs comes with it: the Clocks bring the
+service that rings their alarms. Settings, and everything the session
+itself is, come with every desktop.
+
 There is no dock or app overview yet either. Every app starts with the
 session, each in a window of its own, and an app you close opens again
 two seconds later, so that every app is always within reach. Alt+Tab

@@ -26,7 +26,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use adw::prelude::*;
-use atomos_desktop_kit::program::{self, Keyboard, Library, Licence, Origin, Program};
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_desktop_kit::{journal, settings, translation};
 use atomos_journal::Priority;
 
@@ -68,16 +68,6 @@ pub static PROGRAM: Program = Program {
         ],
         licence: Licence::Gpl2OrLater,
     },
-    libraries: &[
-        Library {
-            name: "GStreamer",
-            package: "libgstreamer1.0-0",
-        },
-        Library {
-            name: "GStreamer Base Plugins",
-            package: "libgstreamer-plugins-base1.0-0",
-        },
-    ],
     sources: &[],
     manual: "desktop/sound-recorder",
     preferences: Some(preferences::present),

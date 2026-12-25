@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 use adw::prelude::*;
 use atomos_console_model::command_line::{self, Refusal};
 use atomos_console_model::zoom::Scale;
-use atomos_desktop_kit::program::{self, Keyboard, Library, Licence, Origin, Program};
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_desktop_kit::{journal, settings, translation};
 use atomos_journal::Priority;
 
@@ -48,10 +48,6 @@ pub static PROGRAM: Program = Program {
         authors: &["Zander Brown"],
         licence: Licence::Gpl3OrLater,
     },
-    libraries: &[Library {
-        name: "VTE",
-        package: "libvte-2.91-gtk4-0",
-    }],
     sources: &[],
     manual: "desktop/console",
     preferences: Some(preferences::present),

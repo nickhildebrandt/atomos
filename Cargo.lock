@@ -828,6 +828,7 @@ dependencies = [
  "atomos-journal",
  "atomos-label-colour",
  "atomos-motion",
+ "atomos-programs",
  "atomos-testkit",
  "atomos-textdomain",
  "atomos-version",

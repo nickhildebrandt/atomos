@@ -17,7 +17,10 @@ identifier = "de.ts13.atomos.Console"
 # Its host, atomos-console-host, is no need an image meets yet: it is not
 # carried until roadmap M22.24 lays it with its unit, which declares the
 # need with it.
+# Its terminal widget, VTE (M22.24).
+packages = ["libvte-2.91-gtk4-0"]
 role = "app"
+set = "utilities"
 
 # The window, its tabs and dialogs on a headless display: GTK on one
 # thread, the harness's (decision 0104).

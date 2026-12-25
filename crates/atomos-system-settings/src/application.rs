@@ -53,7 +53,6 @@ pub static PROGRAM: Program = Program {
         authors: &["The GNOME Project"],
         licence: Licence::Gpl2OrLater,
     },
-    libraries: &[],
     sources: &[],
     manual: "desktop/settings",
     preferences: None,

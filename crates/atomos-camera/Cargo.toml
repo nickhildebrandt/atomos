@@ -14,7 +14,10 @@ description = "The Camera of the atomos Desktop: GNOME Camera ported to Rust on 
 [package.metadata.atomos]
 data = ["entry", "icons", "schema", "catalogue"]
 identifier = "de.ts13.atomos.Camera"
+# GStreamer, its core and base libraries.
+packages = ["libgstreamer1.0-0", "libgstreamer-plugins-base1.0-0"]
 role = "app"
+set = "utilities"
 
 # The window, the portal's answers, the cameras plugged in and out, the
 # pictures and videos taken from a test source, on a headless display: GTK

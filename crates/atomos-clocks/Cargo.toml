@@ -16,6 +16,7 @@ data = ["entry", "icons", "schema", "catalogue"]
 identifier = "de.ts13.atomos.Clocks"
 needs = ["atomos-clocks-alarms", "atomos-wake"]
 role = "app"
+set = "utilities"
 
 # The window, its faces, pages and dialogs on a headless display: GTK on
 # one thread, the harness's (decision 0104).
