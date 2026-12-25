@@ -2492,6 +2492,7 @@ dependencies = [
  "atomos-init",
  "atomos-secret",
  "atomos-syscall-process",
+ "atomos-vault",
  "hex",
  "serde",
  "serde_json",

@@ -984,8 +984,8 @@ const PURPOSES: [Row; 35] = [
     Row {
         purpose: Purpose::DiskEncryption,
         primary: "ZFS's native aes-256-gcm, keyformat=raw",
-        parameters: "the key derived from the vault's master key under `atomos pool <name>`; \
-                     on by default",
+        parameters: "the key derived from the vault's unlock key -- the device's own where the \
+                     TPM opens the vault -- under `atomos pool <name>`; on by default",
         sources: &["Q-369", "Q-131"],
         exception: None,
         status: Status::Planned {
