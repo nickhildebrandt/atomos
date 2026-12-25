@@ -11,6 +11,8 @@ use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
+use atomos_journal::Priority;
 use atomos_system_settings::page::Page;
 use atomos_system_settings::sources::Sources;
 use atomos_system_settings::window::Window;
@@ -216,7 +218,8 @@ fn power_chosen() {
     window.destroy();
 }
 
-/// A mode the service refuses is said in a toast.
+/// A mode the service refuses is said in a toast, and warned of in the
+/// journal.
 fn power_refused() {
     let service = power_service("balanced", true);
     let (_directory, sources) = sources(Some(&service), None);
@@ -232,6 +235,8 @@ fn power_refused() {
             .iter()
             .any(|text| text == "The setting could not be changed")
     });
+    let failure = journal::awaited(Sought::Failure("a setting could not be changed"));
+    assert_eq!(failure.priority(), Priority::Warning);
     until("the mode in force is chosen again", || {
         window.power_profile() == "balanced"
     });
@@ -242,8 +247,9 @@ fn power_refused() {
 pub(crate) const SHORT: Duration = Duration::from_millis(200);
 
 /// A power service that leaves a call unanswered: its mode not answered
-/// within the deadline is refused, and the mode in force chosen again; a
-/// stream it never begins is said on the page.
+/// within the deadline is refused, warned of in the journal, and the mode
+/// in force chosen again; a stream it never begins is said on the page and
+/// noted in the journal.
 fn silent() {
     let service = Service::start(|call| match call.method.as_str() {
         "de.ts13.atomos.Power.Subscribe" => vec![power_state("balanced")],
@@ -263,6 +269,8 @@ fn silent() {
             .iter()
             .any(|text| text == "The setting could not be changed")
     });
+    let failure = journal::awaited(Sought::Failure("a setting could not be changed"));
+    assert_eq!(failure.priority(), Priority::Warning);
     until("the mode in force is chosen again", || {
         window.power_profile() == "balanced"
     });
@@ -277,6 +285,12 @@ fn silent() {
             .iter()
             .any(|text| text == "The service that owns this setting does not answer.")
     );
+    let unfollowed = journal::awaited(Sought::Field(
+        "MESSAGE",
+        "a setting's service could not be followed: the service could not be asked: \
+         the service did not answer within 200ms",
+    ));
+    assert_eq!(unfollowed.priority(), Priority::Notice);
     window.destroy();
 }
 
@@ -377,8 +391,9 @@ fn network_resynchronised() {
 }
 
 /// A Network Manager that does not let the account follow its networks:
-/// the page says so, not that the service is away, and keeps saying it as
-/// the service is asked again and refuses again.
+/// the page says so, not that the service is away, and the journal notes
+/// it; the page keeps saying it as the service is asked again and refuses
+/// again.
 fn denied() {
     let service = Service::start(|_| {
         vec![Reply::failed(
@@ -392,6 +407,12 @@ fn denied() {
     assert!(texts(&page).iter().any(|text| {
         text == "The service that owns this setting does not let this account read it."
     }));
+    let unfollowed = journal::awaited(Sought::Field(
+        "MESSAGE",
+        "a setting's service could not be followed: the service could not be asked: \
+         the service answered org.varlink.service.PermissionDenied",
+    ));
+    assert_eq!(unfollowed.priority(), Priority::Notice);
     drawn_and_named(&window, "denied");
     // Asked again after the wait, and refused again: the page stays as it
     // is.
@@ -720,7 +741,8 @@ fn synchronisation_said(page: &Page) -> Option<(Kind, Option<Text>)> {
 }
 
 /// Without a bus: the Keyboard page says localed does not answer; the
-/// Date & Time page, which needs no bus, shows the machine's zone.
+/// Date & Time page, which needs no bus, shows the machine's zone, and
+/// says timedated does not answer. The journal notes both.
 fn busless() {
     let directory = scratch("sources-");
     let mut sources = nowhere(directory.path());
@@ -733,6 +755,8 @@ fn busless() {
             .iter()
             .any(|text| text == "The service that owns this setting does not answer.")
     );
+    let localed = journal::awaited(Sought::Failure("localed could not be reached"));
+    assert_eq!(localed.priority(), Priority::Notice);
     let page = fed(&window, Panel::DateTime);
     settled();
     assert_eq!(
@@ -748,6 +772,8 @@ fn busless() {
                 Some(Text::of(atomos_system_settings_model::waiting::UNREACHABLE)),
             ))
     });
+    let timedated = journal::awaited(Sought::Failure("timedated could not be asked"));
+    assert_eq!(timedated.priority(), Priority::Notice);
     window.destroy();
 }
 
@@ -792,7 +818,8 @@ fn waiting() {
 }
 
 /// A power service that is not running yet: the page says the service
-/// does not answer, and shows the service's state once it starts.
+/// does not answer, the journal notes it, and the page shows the service's
+/// state once it starts.
 fn unreachable() {
     let place = Place::new();
     let directory = scratch("sources-");
@@ -805,6 +832,11 @@ fn unreachable() {
             .iter()
             .any(|text| text == "The service that owns this setting does not answer.")
     );
+    let unfollowed = journal::awaited(Sought::Failure(
+        "a setting's service could not be followed: the service could not be asked: \
+         the service's socket failed",
+    ));
+    assert_eq!(unfollowed.priority(), Priority::Notice);
     drawn_and_named(&window, "unreachable");
     let _service = Service::start_at(place, |call| match call.method.as_str() {
         "de.ts13.atomos.Power.Subscribe" => vec![power_state("power-saver")],

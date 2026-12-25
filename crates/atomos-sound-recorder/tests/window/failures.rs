@@ -9,7 +9,9 @@ use std::path::{Path, PathBuf};
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::picture;
+use atomos_journal::Priority;
 use atomos_sound_recorder::devices::Devices;
 use atomos_sound_recorder::places::Places;
 use atomos_sound_recorder::recording::{PeaksState, Recording};
@@ -173,6 +175,8 @@ fn refusing_sink() {
     let lecture = row(&window, "Lecture");
     act(&lecture, "recording.play", None);
     toasted(&window, "could not be played");
+    let failure = journal::awaited(Sought::Failure("a recording could not be played"));
+    assert_eq!(failure.priority(), Priority::Error);
     window.player().stop();
     let interview = row(&window, "Interview");
     act(&interview, "recording.seek-forward", None);
@@ -196,6 +200,8 @@ fn missing_sink() {
     );
     act(&row(&window, "Lecture"), "recording.play", None);
     toasted(&window, "could not be played");
+    let failure = journal::awaited(Sought::Failure("a recording could not be played"));
+    assert_eq!(failure.priority(), Priority::Error);
     act(&row(&window, "Interview"), "recording.seek-forward", None);
     assert!(window.player().recording().is_none());
     window.destroy();
@@ -219,6 +225,10 @@ fn kept_gone() {
     super::recording::started(&window);
     act(&window, "recorder.stop", None);
     toasted(&window, "The recording failed");
+    let failure = journal::awaited(Sought::Failure(
+        "a recording that was kept could not be read",
+    ));
+    assert_eq!(failure.priority(), Priority::Error);
     window.destroy();
 }
 
@@ -240,6 +250,8 @@ fn deletion_failed() {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     dismissed(&first);
     toasted(&first, "could not be deleted");
+    let failure = journal::awaited(Sought::Failure("a recording could not be deleted"));
+    assert_eq!(failure.priority(), Priority::Error);
     first.destroy();
     let second = window(&places);
     act(&row(&second, "Interview"), "recording.delete", None);
@@ -249,9 +261,9 @@ fn deletion_failed() {
     second.close();
     drop(second);
     until("the window closes", || gone.upgrade().is_none());
-    until("the deletion is tried", || {
-        !file(&places, "Interview").exists()
-    });
+    // Said with no window to show it: in the journal alone.
+    let unshown = journal::awaited(Sought::Failure("a recording could not be deleted"));
+    assert_eq!(unshown.priority(), Priority::Error);
 }
 
 /// A deletion undone by its toast's button, the toast gone with it,
@@ -276,9 +288,8 @@ fn undone_kept() {
     window.destroy();
 }
 
-/// A waveform whose cache cannot be written is read all the same. Not
-/// asserted yet: that the journal says the failure, which waits
-/// for a capture of the journal in the tests (the brief 04-saidtests).
+/// A waveform whose cache cannot be written is read all the same, and the
+/// journal says the cache was not written, at warning.
 fn uncached() {
     let root = scratch("uncached-");
     // The caches' directory beneath a device, which no write makes a
@@ -296,13 +307,14 @@ fn uncached() {
     until("the waveform is read", || {
         !kept.recording().peaks().is_empty()
     });
+    let unwritten = journal::awaited(Sought::Failure("a waveform's cache could not be written"));
+    assert_eq!(unwritten.priority(), Priority::Warning);
     window.destroy();
 }
 
 /// Requirement: a waveform cache that is there and damaged is decoded
-/// anew and written over whole (the list's `cached`; the journal's line
-/// for it is held to its text by the list's own tests, as the harness
-/// keeps no test's standard error). State transition, damaged to whole;
+/// anew and written over whole, and the journal says it was unreadable,
+/// at warning (the list's `cached`). State transition, damaged to whole;
 /// oracle the format's own reading: the cache written again is read by
 /// `peaks::read`, and is the cache of the recording's file and of the
 /// peaks the window was given.
@@ -322,6 +334,12 @@ fn damaged_cache() {
     let window = window(&places);
     let kept = row(&window, "Kept");
     kept.activate();
+    let unread = format!(
+        "the waveform cache {} could not be read, and the waveform is decoded anew",
+        cache.display()
+    );
+    let damaged = journal::awaited(Sought::Failure(&unread));
+    assert_eq!(damaged.priority(), Priority::Warning);
     until("the waveform is decoded", || {
         !kept.recording().peaks().is_empty()
     });

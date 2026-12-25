@@ -8,8 +8,10 @@ use adw::prelude::*;
 use atomos_desktop_kit::inhibit::Reason;
 use atomos_desktop_kit::motion::Transition;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::session::{self, Services};
 use atomos_desktop_testkit::{accessibility, picture};
+use atomos_journal::Priority;
 use atomos_microphones::choice::Unavailable;
 use atomos_sound_recorder::application;
 use atomos_sound_recorder::devices::Devices;
@@ -333,7 +335,8 @@ fn as_chosen() {
 /// disabled, the reason said in the banner and in each Record button's
 /// tooltip, and drawn; a microphone plugged in enables it, the reason
 /// gone and the compact button's own tooltip back. Without a sound server
-/// the reason is that one.
+/// the reason is that one, and the journal says why the microphones
+/// cannot be listed.
 fn without_a_microphone() {
     const MONITOR: Plugged = Plugged {
         monitor: true,
@@ -373,6 +376,8 @@ fn without_a_microphone() {
     });
     provider::refuse(false);
     assert_eq!(window.unavailable(), Some(Unavailable::NoSoundServer));
+    let unlisted = journal::awaited(Sought::Failure("the microphones cannot be listed"));
+    assert_eq!(unlisted.priority(), Priority::Notice);
     assert_eq!(enabled(&window), Vec::<&str>::new());
     let banner = part::<adw::Banner>(&window, "microphone_banner");
     assert!(banner.is_revealed());
@@ -400,6 +405,8 @@ fn failed() {
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     act(&window, "recorder.start", None);
     toasted(&window, "The recording failed");
+    let failure = journal::awaited(Sought::Failure("a recording failed"));
+    assert_eq!(failure.priority(), Priority::Error);
     finished(&window);
     // Its file made and removed again: as a cancelled one's, heard of by
     // the list's monitor.
