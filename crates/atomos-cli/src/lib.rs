@@ -51,6 +51,7 @@ mod scan;
 mod shipped;
 mod slot;
 mod ssh_hosts;
+mod store;
 mod testing;
 mod validate;
 mod vault;
