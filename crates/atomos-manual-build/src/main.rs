@@ -2,11 +2,11 @@
 
 //! The workspace's tasks that link the product (decisions 0070, 0200):
 //! `cargo xtask manual`, `desktop`, `site`, `oracles`, `wayland`,
-//! `pdf-lab` and `generate`, which `cargo xtask` hands to this program, built in the product's own debug
-//! profile beside the crates it links, so that the CI's driver links none
-//! of them.
+//! `pdf-lab`, `compliance` and `generate`, which `cargo xtask` hands to this
+//! program, built in the product's own debug profile beside the crates it
+//! links, so that the CI's driver links none of them.
 //!
-//! Seven tasks: the atomos Manual (decision 0070), built from `manual/` and
+//! Eight tasks: the atomos Manual (decision 0070), built from `manual/` and
 //! checked, its command reference rendered from the command line's own
 //! grammar; the atomos Desktop as a release lays it beside `atomos` (M12.1):
 //! its programs with their desktop entries, catalogues, icons and schemas;
@@ -15,9 +15,11 @@
 //! 0077); the Wayland protocols' checked-in code, updated to upstream's
 //! newest releases (roadmap M22.74); the PDF engine's corpus, surveyed
 //! from its pinned sources and fetched by its digests (decision 0254
-//! section 8, roadmap M22.193); and every file of the repository
-//! generated from the tree, written again or compared with what its
-//! generator writes (`ci/generated.tsv`, STD-STRUCT-15).
+//! section 8, roadmap M22.193); the Grundschutz++ catalogue, pinned to a
+//! release of the BSI's and the compliance data set's rows checked against
+//! it (roadmap M14.30); and every file of the repository generated from the
+//! tree, written again or compared with what its generator writes
+//! (`ci/generated.tsv`, STD-STRUCT-15).
 //! Nothing here is shipped, and nothing here runs another program (§3): the
 //! manual is built by mdBook as a library, the desktop's entries and
 //! catalogues by `atomos-gettext`, the website's pages by `atomos-jinja`,
@@ -29,6 +31,7 @@
 
 #![forbid(unsafe_code)]
 
+mod compliance;
 mod desktop;
 mod generated;
 mod manual;
@@ -40,6 +43,7 @@ mod wayland;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use atomos_compliance::grundschutz;
 use atomos_modulekit::registry::Registry;
 use atomos_output::Output;
 use clap::{Parser, Subcommand};
@@ -99,6 +103,13 @@ enum Task {
         #[command(subcommand)]
         what: PdfLabTask,
     },
+    /// The Grundschutz++ catalogue the compliance data set maps, pinned in
+    /// `crates/atomos-compliance/src/grundschutz/pin.rs`.
+    Compliance {
+        /// What to do with it.
+        #[command(subcommand)]
+        what: ComplianceTask,
+    },
     /// Every file of the repository generated from the tree, as
     /// `ci/generated.tsv` names it, written again where it differs from
     /// what its generator writes.
@@ -154,6 +165,23 @@ enum PdfLabTask {
         #[arg(long)]
         store: Option<PathBuf>,
     },
+}
+
+/// What can be done with the Grundschutz++ catalogue's pin.
+#[derive(Debug, Subcommand)]
+enum ComplianceTask {
+    /// Pin the catalogue at a commit of the BSI's repository: fetch it,
+    /// read it as a release of the catalogue, hold the compliance data
+    /// set's rows to it and write the pin -- the commit, the document's
+    /// SHA-256 and its versions.
+    Pin {
+        /// The commit, its full name: forty hexadecimal digits.
+        commit: String,
+    },
+    /// Fetch the pinned release again, hold it to the pin's SHA-256 and
+    /// versions, the pin to what it writes and the rows to the release,
+    /// and count the requirements no row maps.
+    Check,
 }
 
 /// What can be done with the oracles' packages.
@@ -264,6 +292,9 @@ enum Error {
     /// The PDF corpus's.
     #[error(transparent)]
     PdfLab(#[from] pdf_lab::Error),
+    /// The Grundschutz++ catalogue's pin's.
+    #[error(transparent)]
+    Compliance(#[from] compliance::Error),
 }
 
 /// What can be done with the manual.
@@ -446,31 +477,12 @@ fn run(
             }
             .map_err(Error::from)
         }
-        Task::Oracles { what } => {
-            let workspace = plain(&source.join(".."));
-            match what {
-                OraclesTask::Pin => {
-                    let lock =
-                        oracles::pin(&workspace, registry, download, std::time::SystemTime::now())?;
-                    output.note(&format!(
-                        "{} pins {} packages",
-                        oracles::LOCK,
-                        lock.packages().len()
-                    ));
-                }
-                OraclesTask::Lay { lock, into } => {
-                    let laid = oracles::lay(
-                        &lock
-                            .clone()
-                            .unwrap_or_else(|| workspace.join(oracles::LOCK)),
-                        &into.clone().unwrap_or_else(|| target.join(oracles::LAID)),
-                        download,
-                    )?;
-                    atomos_output::say!("{}", laid.display());
-                }
-            }
-            Ok(())
-        }
+        Task::Oracles { what } => oracles_task(
+            what,
+            (&plain(&source.join("..")), target),
+            output,
+            (registry, download),
+        ),
         Task::Wayland { what } => wayland_task(
             what,
             &plain(&source.join("..").join(wayland::CRATE)),
@@ -481,12 +493,82 @@ fn run(
             pdf_lab::task(what, lab, (&plain(&source.join("..")), target), output)
                 .map_err(Error::from)
         }
+        Task::Compliance { what } => {
+            let workspace = plain(&source.join(".."));
+            compliance_task(what, &workspace, grundschutz::ROWS, output, download)
+        }
         Task::Generate {
             check,
             names,
             driver,
         } => generate_task((*check, names, driver), &plain(&source.join("..")), output),
     }
+}
+
+/// `what` done with the oracles' packages of the workspace at `workspace`,
+/// laid under `target` where it is not told where: pinned from the archive
+/// the modules of `registry` describe, fetched with `download`.
+fn oracles_task(
+    what: &OraclesTask,
+    (workspace, target): (&Path, &Path),
+    output: &Output,
+    (registry, download): (&Registry, oracles::Download<'_>),
+) -> Result<(), Error> {
+    match what {
+        OraclesTask::Pin => {
+            let lock = oracles::pin(workspace, registry, download, std::time::SystemTime::now())?;
+            output.note(&format!(
+                "{} pins {} packages",
+                oracles::LOCK,
+                lock.packages().len()
+            ));
+        }
+        OraclesTask::Lay { lock, into } => {
+            let laid = oracles::lay(
+                &lock
+                    .clone()
+                    .unwrap_or_else(|| workspace.join(oracles::LOCK)),
+                &into.clone().unwrap_or_else(|| target.join(oracles::LAID)),
+                download,
+            )?;
+            atomos_output::say!("{}", laid.display());
+        }
+    }
+    Ok(())
+}
+
+/// `what` done with the Grundschutz++ catalogue's pin in the workspace at
+/// `workspace` and the data set's `rows`, the catalogue fetched with
+/// `download`.
+fn compliance_task(
+    what: &ComplianceTask,
+    workspace: &Path,
+    rows: &[atomos_compliance::Row],
+    output: &Output,
+    download: oracles::Download<'_>,
+) -> Result<(), Error> {
+    let (done, doing) = match what {
+        ComplianceTask::Pin { commit } => (
+            compliance::pin(workspace, commit, rows, download),
+            "pinned, its pin written",
+        ),
+        ComplianceTask::Check => (
+            compliance::check(workspace, &grundschutz::PIN, rows, download),
+            "is the pinned release, and its pin is as it writes it",
+        ),
+    };
+    let (pinned, held) = done?;
+    output.note(&format!(
+        "the Grundschutz++ catalogue {} of {} requirements at {}, SHA-256 {}, {doing}; the rows \
+         hold to it, {} of its requirements mapped and {} by no row",
+        pinned.version,
+        pinned.requirements.len(),
+        pinned.commit,
+        pinned.sha256,
+        held.mapped,
+        held.unmapped
+    ));
+    Ok(())
 }
 
 /// The generated files of the workspace at `workspace` that the generators
@@ -565,7 +647,8 @@ mod tests {
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
     use super::{
-        Error, LOCK, ManualTask, OraclesTask, SiteTask, Task, WaylandTask, plain, run, target_of,
+        ComplianceTask, Error, LOCK, ManualTask, OraclesTask, SiteTask, Task, WaylandTask,
+        compliance_task, plain, run, target_of,
     };
     use crate::{desktop, manual, oracles, site, wayland};
 
@@ -962,6 +1045,63 @@ mod tests {
                 (&registry, &download, &crate::pdf_lab::Lab::pinned())
             ),
             Err(Error::Wayland(_))
+        ));
+    }
+
+    /// Verifies: REQ-COMPLIANCE-10. Technique: scenario (the data set's
+    /// rows held to a catalogue that lacks them; a catalogue they hold to,
+    /// pinned; then checked against the crate's own pin). Oracle:
+    /// specification -- the task holds the data set's rows to the release
+    /// before it writes the pin in the workspace above the manual, and a
+    /// check of a document that is not the pinned release fails.
+    ///
+    /// Class: P.
+    #[test]
+    fn the_catalogue_is_pinned_in_the_workspace_above_the_manual_and_checked_against_its_pin() {
+        let workspace = tempfile::tempdir().expect("a directory of the test's own");
+        let file = workspace.path().join(crate::compliance::PIN_FILE);
+        std::fs::create_dir_all(file.parent().expect("a directory")).expect("made");
+        let source = workspace.path().join("manual");
+        let target = tempfile::tempdir().expect("a directory of the test's own");
+        let output = Output::new(false);
+        let registry = oracles::tests::registry(false);
+        let places = (source.as_path(), target.path());
+        let commit = "91e640d02c7297417fa2bdee15b0b6084416e964".to_owned();
+        let download = crate::compliance::tests::serving_catalogue();
+        let pinning = ComplianceTask::Pin { commit };
+        assert!(matches!(
+            run(
+                &Task::Compliance {
+                    what: ComplianceTask::Pin {
+                        commit: "91e640d02c7297417fa2bdee15b0b6084416e964".to_owned()
+                    }
+                },
+                places,
+                &output,
+                (&registry, &download, &crate::pdf_lab::Lab::pinned()),
+            ),
+            Err(Error::Compliance(crate::compliance::Error::Unheld { .. }))
+        ));
+        assert!(!file.exists());
+        compliance_task(
+            &pinning,
+            &plain(&source.join("..")),
+            &crate::compliance::tests::ROWS,
+            &output,
+            &download,
+        )
+        .expect("pinned");
+        assert!(file.is_file());
+        assert!(matches!(
+            run(
+                &Task::Compliance {
+                    what: ComplianceTask::Check
+                },
+                places,
+                &output,
+                (&registry, &download, &crate::pdf_lab::Lab::pinned())
+            ),
+            Err(Error::Compliance(crate::compliance::Error::Refused { .. }))
         ));
     }
 
