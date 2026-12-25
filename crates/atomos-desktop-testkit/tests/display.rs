@@ -2,7 +2,8 @@
 
 //! The harness on its own display: where a test's process draws, what it
 //! sees of the machine, a widget held to its reference picture, its
-//! accessibility tree read, and a language compiled for it.
+//! accessibility tree read, a language compiled for it, and the palette's
+//! accents held to libadwaita's.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -14,10 +15,11 @@ use adw::prelude::*;
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::session::{Answer, Inhibition, Request, Services};
-use atomos_desktop_testkit::{accessibility, display, picture, translations, wait};
+use atomos_desktop_testkit::{accessibility, colour, display, picture, translations, wait};
 use atomos_journal::Priority;
 use atomos_journal::entry::Entry;
 use atomos_journal::message::ENTRIES_LEFT_OUT;
+use atomos_palette::Accent;
 use atomos_testkit::timeout::Timeout;
 use gtk::{gio, glib};
 
@@ -152,6 +154,10 @@ fn main() -> ExitCode {
         Test::new(
             "the_notification_server_s_fake_records_each_notification",
             notifications,
+        ),
+        Test::new(
+            "every_accent_s_bytes_are_the_colour_libadwaita_draws_it_in",
+            accents,
         ),
         Test::new("a_run_leaves_no_display_behind", nothing_left),
         // In this order: the first fails, in the run the second starts.
@@ -1699,4 +1705,17 @@ fn notifications() {
     );
     services.forget();
     assert_eq!(services.notified(), []);
+}
+
+/// Requirement: one palette of libadwaita's accents (decision 0267; the
+/// rulebook's R23.16): the bytes the compositor draws an accent in and the
+/// portal tells apps are the colour libadwaita draws it in. Technique:
+/// differential test, on the harness's thread, where libadwaita is
+/// initialised. Oracle: libadwaita's own `adw_accent_color_to_rgba`, of
+/// the library the desktop links.
+fn accents() {
+    for accent in Accent::ALL {
+        let drawn = colour::channels(&colour::libadwaita(accent).to_rgba()).map(f64::round);
+        assert_eq!(drawn, accent.srgb().map(f64::from), "{accent:?}");
+    }
 }

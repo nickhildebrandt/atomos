@@ -39,7 +39,7 @@ use atomos_desktop_testkit::wait::{
     LIVENESS, drained_on, next_frame, ran_for, until_undrained_on, waited,
 };
 use atomos_journal::Priority;
-use atomos_label_colour::Colour;
+use atomos_palette::Accent;
 use glib::translate::IntoGlib;
 
 use crate::{
@@ -275,7 +275,7 @@ fn one_at_first() {
     let opened: StopwatchSetupDialog = crate::dialog(&window);
     assert_eq!(opened.title(), "New Stopwatch");
     opened.name_entry().set_text("  Run ");
-    colour::choose(&opened.colour_row(), Some(Colour::Purple));
+    colour::choose(&opened.colour_row(), Some(Accent::Purple));
     pictured(&window, "stopwatch-new");
     act(&opened, "stopwatch-dialog.add", None);
     assert!(window.visible_dialog().is_none(), "the dialog closes");
@@ -620,7 +620,7 @@ fn renamed() {
     let (window, _clock) = stopwatch_window();
     let page = first_page(&window);
     let item = first(&window);
-    let answer = |name: &str, colour: Option<Colour>, action: &str| {
+    let answer = |name: &str, colour: Option<Accent>, action: &str| {
         act(&page, "stopwatch.edit", None);
         let dialog: StopwatchSetupDialog = crate::dialog(&window);
         assert_eq!(dialog.title(), "Edit Stopwatch");
@@ -632,7 +632,7 @@ fn renamed() {
     };
     answer(
         "Laps of the park",
-        Some(Colour::Blue),
+        Some(Accent::Blue),
         "stopwatch-dialog.cancel",
     );
     assert_eq!((item.name(), item.colour()), (String::new(), String::new()));
@@ -644,7 +644,7 @@ fn renamed() {
     bus_drained();
     answer(
         "  Laps of the park ",
-        Some(Colour::Blue),
+        Some(Accent::Blue),
         "stopwatch-dialog.add",
     );
     assert_eq!(item.name(), "Laps of the park");
@@ -1000,7 +1000,7 @@ fn kept_paused() -> Named {
     Named {
         id: "0123456789abcdef0123456789abcdef".to_owned(),
         name: "Tea".to_owned(),
-        colour: Some(Colour::Orange),
+        colour: Some(Accent::Orange),
         kept: Kept {
             state: State::Stopped,
             counted: SECOND * 2,
