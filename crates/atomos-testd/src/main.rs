@@ -80,6 +80,7 @@ mod disc;
 mod dns;
 mod draft_writes;
 mod early;
+mod endurance;
 mod enforced;
 mod evidence;
 mod fill;
