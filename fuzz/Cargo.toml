@@ -2610,3 +2610,7 @@ path = "targets/read_device_attestation.rs"
 [[bin]]
 name = "drive_acme_server"
 path = "targets/drive_acme_server.rs"
+
+[[bin]]
+name = "read_audit_record"
+path = "targets/read_audit_record.rs"
