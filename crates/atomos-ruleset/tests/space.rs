@@ -129,7 +129,7 @@ fn the_space_is_cut_at_its_boundaries_and_nowhere_else() {
             .collect::<Vec<_>>(),
         vec![1, 2]
     );
-    assert_eq!(DIMENSIONS.len(), 20);
+    assert_eq!(DIMENSIONS.len(), 21);
     for (index, dimension) in DIMENSIONS.iter().enumerate() {
         assert_eq!(dimension.index(), index);
         assert_eq!(
