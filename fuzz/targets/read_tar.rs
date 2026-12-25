@@ -8,6 +8,9 @@
 //!
 //! Every member and its contents, as far as they go: the reader answers or
 //! refuses, never panics, and stops.
+//!
+//! Checksums: the checksum of every header block, its own field counted as
+//! spaces.
 
 use atomos_archive_read::tar::Reader;
 

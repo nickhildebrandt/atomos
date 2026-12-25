@@ -8,6 +8,8 @@
 //!
 //! What reads is written again and reads back as itself; a line that would
 //! place the machine, `site` or `zone`, never reads.
+//!
+//! Checksums: none.
 
 use atomos_location::settings::Settings;
 

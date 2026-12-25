@@ -6,6 +6,9 @@
 //! table built, and a RAR 4 name decoded. Byte 0 chooses the part, bytes 1
 //! to 15 its parameters, the rest is its input. Each answers, never
 //! panics, and stops.
+//!
+//! Checksums: the check byte of a RAR 4 filter program, the XOR of its
+//! other bytes.
 
 use atomos_archive_read::rar::harness;
 

@@ -13,6 +13,8 @@
 //! - a line comment after the text changes nothing it reaches -- a comment
 //!   decides no path, whatever the text ends inside;
 //! - only the root, at depth 0, has inline modules of its own.
+//!
+//! Checksums: none.
 
 use atomos_epoch::reach::read;
 

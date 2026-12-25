@@ -14,6 +14,8 @@
 //!   stored size, a stride of exactly a row;
 //! - the bytes read as a request are one written back as they were read,
 //!   its box in bounds.
+//!
+//! Checksums: none.
 
 use atomos_picture::protocol::{
     self, LONGEST_MESSAGE, LONGEST_SIDE, MOST_PIXELS, Message, Request, Size,

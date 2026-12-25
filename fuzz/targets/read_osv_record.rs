@@ -7,6 +7,8 @@
 //! Debian's versions of it, SemVer's of a crate's. A record comes from
 //! OSV over the network: the reading ends in a record or in a message,
 //! never in a panic.
+//!
+//! Checksums: none.
 
 /// One run: the record, read, scored, and each package it affects held to
 /// a version in each order.

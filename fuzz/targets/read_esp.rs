@@ -22,6 +22,10 @@
 //! reading of the four together behind the checksums, which no mutation
 //! of a fuzzer without comparison feedback forges (archreview-r28 R28-8).
 //! The sealing is this harness's own, never the product's.
+//!
+//! Checksums: the SHA-256 embedded in each block of a ZFS label, which ZFS's
+//! `zio_checksum_label_verifier` takes over the block, recomputed by
+//! `sealed_labels`.
 
 use atomos_init::esp;
 use atomos_pools as pools;

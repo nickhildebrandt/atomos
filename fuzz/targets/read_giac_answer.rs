@@ -17,6 +17,8 @@
 //!
 //! The first byte chooses how many symbols the request had, 0 to 8. The
 //! rest is the answer.
+//!
+//! Checksums: none.
 
 use atomos_calculator_model::algebra::answer::{Error, read};
 use atomos_calculator_model::algebra::command::Command;

@@ -4,6 +4,8 @@
 //! where the files arrived (decision 0252): whoever brought it wrote it.
 //! Whatever it is, it is read or refused, and a path read is one of the
 //! tree's -- never absolute, never above the root.
+//!
+//! Checksums: none.
 
 use atomos_ci::bless::read;
 

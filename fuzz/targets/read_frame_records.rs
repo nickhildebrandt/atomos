@@ -5,6 +5,8 @@
 //! the compositor's debug Varlink interface serves its ring of frames.
 //!
 //! What reads is written again, a line a record, and reads back as itself.
+//!
+//! Checksums: none.
 
 use atomos_frametrace::compositor::read;
 

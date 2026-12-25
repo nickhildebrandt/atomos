@@ -4,6 +4,8 @@
 //! 0224): its `ScannerStatus`, read before and during every job. The
 //! scanner may send anything; the reading ends in a status or in a
 //! refusal.
+//!
+//! Checksums: none.
 
 use atomos_escl::status;
 

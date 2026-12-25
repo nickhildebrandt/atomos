@@ -6,6 +6,8 @@
 //! every parser boundary). What the kernel writes there is bytes, a path of
 //! anybody's naming among them: the reading ends in mounts or in a message,
 //! never in a panic.
+//!
+//! Checksums: none.
 
 use std::os::unix::ffi::OsStrExt as _;
 

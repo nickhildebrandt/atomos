@@ -24,6 +24,8 @@
 //! less one, then four planes of the offset and the stride as
 //! little-endian `u32`s and the length as a little-endian `u64`; an input
 //! that is shorter reads zeros for the rest.
+//!
+//! Checksums: none.
 
 use atomos_graphics::{
     IMPLICIT_MODIFIER, LINEAR_MODIFIER, Misplaced, PlacedPlane, Size, check_dmabuf_layout,

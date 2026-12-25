@@ -10,6 +10,8 @@
 //! function of the index -- asked twice, it answers the same. A seed is an
 //! index of a few packages: an essential set with a pre-dependency, a
 //! virtual package two provide, and a cycle.
+//!
+//! Checksums: none.
 
 use atomos_engine::resolve::{self, Held, Universe};
 use atomos_modulekit::packages::Variant;

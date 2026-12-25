@@ -392,14 +392,16 @@ rustix gives every renamed call both. `atomos-syscall`'s items open with
 their manual page already; no binding crate of atomos carries an alias
 yet (archreview-r28 R28-8).
 
-**Enforcement:** review: until M0.224, which builds a conformance rule
+**Enforcement:** review: until M0.399, which builds a conformance rule
 over the binding crates' public items, read by `syn` (rustdoc's JSON
 output is unstable, and §2 holds the stable toolchain; decision 0279
-§3). Its class is P: each item's external name is derived from the
-foreign call it reaches, and the alias and the reference are held to
-it. The crates that do not hold the rule yet are a debt list that only
-shrinks; `atomos-syscall`'s entry ends with M4.77's specification of the
-crate (06-syscallspec).
+§3), through the one reader of a crate's public items that
+06-originmanifest builds in `atomos-conformance` (archreview-r50 R50-7:
+never a second reader), and so after it. Its class is P: each item's
+external name is derived from the foreign call it reaches, and the alias
+and the reference are held to it. The crates that do not hold the rule
+yet are a debt list that only shrinks; `atomos-syscall`'s entry ends
+with M4.77's specification of the crate (06-syscallspec).
 
 ### C libraries may be linked. External commands may not be called.
 
@@ -3590,7 +3592,8 @@ installed changed (decision 0261).
    examples in its CI): the `//!` of every library crate -- a crate
    without a `src/main.rs` -- holds at least one example that runs as a
    doc test, starting from the type or the function a caller starts with.
-   On this rule's day 95 of the 101 library crates hold none.
+   On this rule's day 95 of the 101 library crates held none; on
+   2026-12-25 121 of the 130 (`ci/root-examples.tsv`).
 6. **A crate root says, in this order**: its `//!`, the `unsafe` attribute of
    §3, then what else applies to the whole crate (a test target's
    `#![cfg(feature = ...)]`) (C-FORM-2). Lint levels live in
@@ -3628,12 +3631,22 @@ Stage 1's conformance rule `C-FORM-2` (decision 0286) reads every crate root
 target -- and fails one whose attributes stand out of rule 6's order, and a
 lint level a root sets but §3's.
 
-Rule 5's example: review: until M0.224, whose `docbuild` job lists each
-library's doc tests (`cargo test --doc -p <crate> -- --list`) and fails
-a library without one, those without one a debt list of decision 0279
-§5. Rule 7's generated tables: review: until M0.224, whose check holds
-each generated table to name its generator and its source's version,
-and a test of it to compare every row with the source (class T).
+Rule 5's example: the `lint` stage's rule C-EXAMPLES-1, §5d rule 5's
+example (`atomos-conformance`, class T), reads each library's `//!` as rustdoc
+does and fails a library without a fenced block rustdoc runs -- Rust,
+and neither `ignore`, `no_run` nor `compile_fail` -- unless it stands in
+`ci/root-examples.tsv`, a debt list of decision 0279 §5 that only
+shrinks (roadmap M0.397); the `docbuild` stage's doc tests run it. That
+the example starts from the type or function a caller starts with is the
+review's. Rule 7's generated tables: stage 1's rule C-GENERATED-1 holds each
+table's row of `ci/generated.tsv` to name its generator and, as
+`source:`, the published source with every release it is read from,
+the table's file to name each release in its first lines, beside its
+mark, and the row to name the check that holds it to its source
+(`held:`) or to stand as a debt. The test that compares every row of
+each table with its source, not a sample, is roadmap M0.407; until then,
+and that a table of a published source is a row at all, review holds
+it.
 
 ### Modules and files
 
@@ -4718,9 +4731,29 @@ a curve's name -- a value stepped on a timer, an opacity set on each tick
     the machine's: a build machine runs other gates' tests beside it
     (rule 43).
 
-**Enforcement of rule 50:** review: until M0.224, which builds the
-handles in `atomos-testkit` with their release asserted (decision 0279's
-class C).
+**Enforcement of rule 50:** in part by construction where a gate runs
+the tests: every test program runs as a user that is not root, whom the
+kernel refuses a pool and a mount outside a namespace of its own, and a
+loop device unless the user is in the group `disk`, which a build
+machine's is not; all but the machine-bound ones (`ci/machine-bound.tsv`)
+run in a user and a network namespace of their own that end with the
+test program, not with each of its tests (`ci/test-programs.py`'s
+`own_network`); and what a test makes inside a machine it boots goes
+with the machine, which it holds as an `atomos_testkit::qemu::Machine`
+whose drop stops it and its TPM, through a failed assertion too. A
+control group is not held so: a test can make one in the tree its user
+is delegated, and review alone would see it left. On 2026-12-24 no test
+of a crate makes any of the four kinds outside a machine it boots
+(`atomos-search`'s namespaced test mounts in a namespace its process
+holds alone; the `cgroup.procs` written by `atomos-realtime`'s,
+`atomos-peer`'s and `atomos-console-host`'s tests are files of a tree
+made in a temporary directory). The testkit's handle of a kind, its
+release asserted by what it names (decision 0279's class C), is built
+with the first test that makes one, and with it the `lint` rule that
+finds such an object made in a test but through its handle -- a
+`mount`, a `LOOP_CTL_*`, a `zpool create`, a control group's `mkdir` --
+roadmap M0.406; until then review holds it (a handle no test holds is
+code no member calls).
 
 
 52. **A file's content is replaced one way: whole, and on the disk once
@@ -4806,7 +4839,10 @@ between its two calls.
     0149): there is no third way -- no fork, no `[patch]` table, no copy
     kept as upstream wrote it. Code taken in is adopted: a member under
     `crates/`, atomos's own from then on, restructured and trimmed to what
-    atomos uses, held to every rule, and owing upstream no compatibility, as
+    atomos uses -- every public item it keeps is called by a member that
+    depends on it (archreview-r35; held by review: the standing review
+    reads one adopted crate whole each round and shows each item's
+    callers) -- held to every rule, and owing upstream no compatibility, as
     `atomos-syscall` adopts rustix (decision 0125), `atomos-wayland`
     Smithay's protocol frontend (decision 0112) and `atomos-event-loop`
     calloop (decision 0149).
@@ -4922,7 +4958,12 @@ between its two calls.
       test that ports it or why it does not apply. `atomos-event-loop`
       kept the interface 26 of calloop's 63 tests exercise and ported none
       of them; 25 of the 26, ported in a scratch crate, ran, and 24 passed,
-      the one failure an intended difference (archreview-r27). **And the
+      the one failure an intended difference (archreview-r27). Its
+      documentation examples count among those tests (learned from rug,
+      whose 1.28.1 sources carry 1,142 examples for 1,454 public
+      functions): `ATTRIBUTION.md` gives their number, each ported as a
+      doc test or declined with its reason, as for its test files
+      (archreview-r43). **And the
       cases of its kind's conformance suite** (learned from Smithay, which
       runs Mir's wlcs in its CI): where such a suite exists, a checklist
       generated from its case names at a pinned upstream commit records
@@ -5112,6 +5153,28 @@ find a fault without re-running it with prints added, and a clear message when
 something does not work — implemented as solidly as the build itself, so that
 atomos is usable and what it did can be followed. A message that leaves its
 reader guessing is a defect, like a wrong result.
+
+**Every refusal says what can be done** (learned from OpenZFS, whose
+commands name a remedy with their errors; archreview-r35). This widens the
+fourth point above from the build's errors to every refusal: a program of
+atomos that refuses an input, a request or a state says what the person
+can do about it -- the command to run, the field to change, the page to
+read -- and, where nothing can be done, says that. Of the 199 error texts
+of the area that review read, 14 suggested an action. **A code another
+interface defines is said by its name and its meaning** (archreview-r34
+and archreview-r35): an errno, a signal, an exit status, a library's or a
+device's return code is shown as `EACCES (13): Permission denied`, never
+as a bare number, in `Debug` as in `Display`, since a failed assertion
+prints `Debug`. atomos's `Errno` printed `Errno(13)`, where rustix's prints
+the code's meaning. **Enforcement:** for warnings and refused findings,
+the catalogue, whose entry holds what to do about it (§6a); for other
+errors, review, until they have identifiers ([round 14's
+W11](docs/planning/round-14.md#w11--the-command-line)); for `Errno`, its
+table test, once the soundness work on the system-call crates
+(syscallsound) has it print its name; for `Signal`, the same, once the
+process crate's rework (06-processhalf, its item 8) has it print its
+name; for every other foreign code, review (the coordinator accepted the
+rule with these two carriers on 2026-12-23 15:00, archreview-r34 R34-16).
 
 **The place, not the text.** An error quotes the value of the field it is
 about, which the schema knows is not a secret, and names what was typed when it
@@ -5869,12 +5932,20 @@ Two rules govern them, and the second is the one that gets forgotten:
   that the fuzzer reaches the code behind them; and it keeps one path that
   hands the input on unchanged, so that the checks themselves stay fuzzed. A
   partition table's entry whose end overflowed stood behind two CRC32s that
-  no fuzzed input passed (archreview-r28 R28-8). **Enforcement:** for the
-  partition table's and the ESP's readers, review: until 00-gptbound; for
-  every target, review: until M0.224, which records each target's format and
-  whether it carries a checksum where the targets are listed, and holds a
-  target of a checksummed format to naming its recomputation (decision
-  0279's class T).
+  no fuzzed input passed (archreview-r28 R28-8). Each target says so in a
+  paragraph of its `//!`, beside what it says it reads: `Checksums: none.`
+  (`none: <why>.` where a reader checks none on purpose, or a dependency
+  none in a fuzzing build), or which and ``recomputed by `<function>`.``, or
+  which alone, a debt of `ci/fuzz-checksums.tsv`: on 2026-12-25 28 of 354
+  targets read a format whose checksums their reader holds, and none
+  recomputed them. **Enforcement:** the `lint` stage's rule C-CHECKSUMS-1, §7
+  checksummed formats (`atomos-conformance`, decision 0279's class T), holds
+  every target `fuzz/Cargo.toml` builds to its one record, a named
+  recomputation to a function the target defines and calls, and an
+  unrecomputed checksum to its row of the list, whose debts end with the
+  partition table's and the ESP's readers (00-gptbound, roadmap M0.226)
+  and the rest (roadmap M0.398); that `none` is true of a format, and that
+  the target keeps its unchanged path, are the review's.
 - **atomos's own distributed protocol logic is tested by deterministic
   simulation** (decision 0259, roadmap M0.139; FoundationDB's simulation,
   TigerBeetle's VOPR). The logic is a state machine that reads no clock and
@@ -5931,12 +6002,12 @@ Two rules govern them, and the second is the one that gets forgotten:
   test reaches failed, so that it is narrowed; every row names its scope
   in that column, `whole` where the whole file is meant, so that a row
   whose lines were left out is refused and never read as the whole file
-  (archreview-r29 R29-9: a row meant for one line exempted 349; held by
-  review: until M0.224, whose reader of the list refuses a row without
-  its scope); every entry is a debt or the owner's grant -- on the
-  owner's condition (2026-12-22) that an exception goes soon and cannot be
-  forgotten -- each in a column of its own after the path, and after the
-  column naming its lines where it has one:
+  (archreview-r29 R29-9: a row meant for one line exempted 349; the
+  lists' rule C-LISTS-1 refuses a row without its scope, §10); every
+  entry is a debt or the owner's grant -- on the owner's condition
+  (2026-12-22) that an exception goes soon and cannot be forgotten --
+  each in a column of its own after the path, and after the column
+  naming its lines where it has one:
   `until: <YYYY-MM-DD>`, its last day, no more than 92 days ahead, and
   `row: M<row>`, the roadmap row whose work removes it, or `granted:
   Q-<n>`, a settled question; the lists' rule C-LISTS-1 (§10, "Lists of data
@@ -7543,7 +7614,7 @@ than after a QEMU boot, and the tiers that run each:
 | --- | --- | --- |
 | `commit` | every commit message of the scope (§9) | commit, feature, release |
 | `format` | rustfmt | commit, feature, release |
-| `lint` | the order rules -- derive order (C-FORM-3), import groups (C-FORM-4) --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (C-OWNERS-1, §7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), each data format's one owner and its libraries, and every format read fuzzed through its owner (C-FORMATS-1, C-FORMATS-2), one file starting a transient unit and one naming its method (C-PROCESS-3, §3 transient units), no starter's system-call number and no starter declared again (C-PROCESS-2, §3 starters), every YAML file beneath a place of the YAML differential (C-YAML-1, §5d.32), no secret printed (C-SECRET-1, §5d.48), the desktop's one motion (C-MOTION-1, §5d.49), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (C-SPEC-1 to C-SPEC-3, §7a.1, §7a.2, §7a.10) --, the screen lock no key switches off (the desktop's rulebook, R22.61), no conflict's marker (C-COMMIT-1, §9), the width table the Unicode Character Database's files make (C-UNICODE-1, §6b), each located reader of a text format refusing at its place (C-REFUSALS-1, §6, `ci/text-readers.tsv`), the records level with one another, an index's id naming one row among them (C-RECORDS-1, §8 records), the program behaviour catalogue held to the lock and to its controls (C-BEHAVIOUR-1, §13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (C-BENCH-1, §10); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (C-LANGUAGE-1, §1), the processor level (C-PROCESSOR-1, §5), the data's places (C-DATA-1, §5d rules 7 and 32), the licence notices (C-LICENCE-2, §11), the apps' conformance call and the manual's directory (the desktop's rulebook's R15.3, §23), the languages an app ships (R9.5), every search entry joined through the kit's `search::Search`, so that Enter acts on what is typed (R23.4), every key of the desktop's schemas held to its row of `docs/desktop/settings.tsv` within GNOME's bound (R1.8), and the module contract's test (C-MODULES-1, Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (C-PANIC-1, §6); an error's form: no binding `e` or `err` and its name (C-ERROR-2 and C-ERROR-3, §5d rule 16), its derive (C-ERROR-4, §5d rule 22), a library's error typed (C-ERROR-5, §5d rule 22), its cause said once (C-ERROR-6, §6), said whole where reported (C-ERROR-7, §5d rule 39) and no error a secret passes through holding a cause that could echo it (C-ERROR-8, §6); how a test is written: its name a sentence (C-TESTCODE-1, §5d rule 21), its one module (C-TESTCODE-2, §5d rules 20 and 29), a helper written once (C-TESTCODE-3, §5d rule 30), an ignored test an oracle a group runs or a measurement (C-TESTCODE-4, §5d rule 33); the names of §5d rules 14 to 19 (C-NAMES-1 to C-NAMES-4), a suppression's reason (C-LINTS-1, §5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (C-FORM-5, §5d rule 26), every source file's `//!` and every item's doc beyond its module (C-RUSTDOC-1 and C-RUSTDOC-2, §5d rules 5 and 13), one public path an item (C-SURFACE-1, §5d rule 11), no file over 3,000 lines but those listed (C-LENGTH-1, §5d rule 10) and no path of the test build's directory in a source but those listed (C-BINARIES-1, §10), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (C-MACROS-1, §5d rule 46) and generated code in the protocols' crate alone (C-GENERATED-2, M22.74), a helper two places need written once (C-HELPERS-1 to C-HELPERS-5, §5d rules 8, 27, 28 and 32, §7), a name made by the one framed digest (C-DIGEST-1, §13) and the hardening of the units atomos writes (C-HARDENING-1 to C-HARDENING-3, §12); and the tests' inventory: every module's golden cases (C-MODULES-2, Q-230), every module named by a test (C-INVENTORY-1, §7), the core paths (C-INVENTORY-2, §7), and the test kinds' table (C-INVENTORY-3, §7); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44), and no deadline on the clock in a window test (C-WAITS-1, §5d rule 44 deadlines); a float drawn in a property test by `atomos_testkit::floats::within`, never by proptest's range of floats (C-TESTCODE-6, §5d rule 34); every rounded result's accuracy stated and an unbounded one listed (C-ACCURACY-1, §7 accuracy statement); and every property test's failing cases kept beside it (C-TESTCODE-5, §5d rule 51): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
+| `lint` | the order rules -- derive order (C-FORM-3), import groups (C-FORM-4) --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (C-OWNERS-1, §7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), each data format's one owner and its libraries, and every format read fuzzed through its owner (C-FORMATS-1, C-FORMATS-2), one file starting a transient unit and one naming its method (C-PROCESS-3, §3 transient units), no starter's system-call number and no starter declared again (C-PROCESS-2, §3 starters), every YAML file beneath a place of the YAML differential (C-YAML-1, §5d.32), no secret printed (C-SECRET-1, §5d.48), the desktop's one motion (C-MOTION-1, §5d.49), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (C-SPEC-1 to C-SPEC-3, §7a.1, §7a.2, §7a.10) --, the screen lock no key switches off (the desktop's rulebook, R22.61), no conflict's marker (C-COMMIT-1, §9), the width table the Unicode Character Database's files make (C-UNICODE-1, §6b), each located reader of a text format refusing at its place (C-REFUSALS-1, §6, `ci/text-readers.tsv`), the records level with one another, an index's id naming one row among them (C-RECORDS-1, §8 records), the program behaviour catalogue held to the lock and to its controls (C-BEHAVIOUR-1, §13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (C-BENCH-1, §10); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (C-LANGUAGE-1, §1), the processor level (C-PROCESSOR-1, §5), the data's places (C-DATA-1, §5d rules 7 and 32), the licence notices (C-LICENCE-2, §11), the apps' conformance call and the manual's directory (the desktop's rulebook's R15.3, §23), the languages an app ships (R9.5), every search entry joined through the kit's `search::Search`, so that Enter acts on what is typed (R23.4), every key of the desktop's schemas held to its row of `docs/desktop/settings.tsv` within GNOME's bound (R1.8), and the module contract's test (C-MODULES-1, Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (C-PANIC-1, §6); an error's form: no binding `e` or `err` and its name (C-ERROR-2 and C-ERROR-3, §5d rule 16), its derive (C-ERROR-4, §5d rule 22), a library's error typed (C-ERROR-5, §5d rule 22), its cause said once (C-ERROR-6, §6), said whole where reported (C-ERROR-7, §5d rule 39) and no error a secret passes through holding a cause that could echo it (C-ERROR-8, §6); how a test is written: its name a sentence (C-TESTCODE-1, §5d rule 21), its one module (C-TESTCODE-2, §5d rules 20 and 29), a helper written once (C-TESTCODE-3, §5d rule 30), an ignored test an oracle a group runs or a measurement (C-TESTCODE-4, §5d rule 33); the names of §5d rules 14 to 19 (C-NAMES-1 to C-NAMES-4), a suppression's reason (C-LINTS-1, §5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (C-FORM-5, §5d rule 26), every source file's `//!` and every item's doc beyond its module (C-RUSTDOC-1 and C-RUSTDOC-2, §5d rules 5 and 13), an example a library's root documentation runs, or its debt on `ci/root-examples.tsv` (C-EXAMPLES-1, §5d rule 5's example), every fuzz target's record of its format's checksums, recomputed or a debt on `ci/fuzz-checksums.tsv` (C-CHECKSUMS-1, §7 checksummed formats), one public path an item (C-SURFACE-1, §5d rule 11), no file over 3,000 lines but those listed (C-LENGTH-1, §5d rule 10) and no path of the test build's directory in a source but those listed (C-BINARIES-1, §10), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (C-MACROS-1, §5d rule 46) and generated code in the protocols' crate alone (C-GENERATED-2, M22.74), a helper two places need written once (C-HELPERS-1 to C-HELPERS-5, §5d rules 8, 27, 28 and 32, §7), a name made by the one framed digest (C-DIGEST-1, §13) and the hardening of the units atomos writes (C-HARDENING-1 to C-HARDENING-3, §12); and the tests' inventory: every module's golden cases (C-MODULES-2, Q-230), every module named by a test (C-INVENTORY-1, §7), the core paths (C-INVENTORY-2, §7), and the test kinds' table (C-INVENTORY-3, §7); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44), and no deadline on the clock in a window test (C-WAITS-1, §5d rule 44 deadlines); a float drawn in a property test by `atomos_testkit::floats::within`, never by proptest's range of floats (C-TESTCODE-6, §5d rule 34); every rounded result's accuracy stated and an unbounded one listed (C-ACCURACY-1, §7 accuracy statement); and every property test's failing cases kept beside it (C-TESTCODE-5, §5d rule 51): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment (C-UNSAFE-1), only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), and every precondition of an exception crate held by a running test (C-UNSAFE-2), read from the tokens of every Rust file the index holds | commit, feature, release |
 | `deps` | the dependency rules of `atomos-conformance` over the index (C-DEPS-1, §4; C-CRATES-1 and C-WORKSPACE-1, §5; C-DEPS-2 and C-MANIFEST-1, §5d; every crate's origin declared, C-ORIGIN-1, §5d rule 47; and §4's two fences around the cryptography crate, C-CRYPTO-1 and C-CRYPTO-2), and since CI-5c (M0.86) the crates' direction by `ci/dependency-direction.tsv` (C-CRATES-2, §5); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence rule with each program's licence computed, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; the advisories against adopted code (`cargo xtask adopted`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-secret-patterns`' scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
@@ -7580,6 +7651,7 @@ runs in its stages:
 | Suite | Gates | Stages |
 | --- | --- | --- |
 | ordinary | none | `affected` (stage 2), `coverage` (2, 3), `mechanism`, `flakes` (3) |
+| feature-gated | a feature of the product, under which test functions of a crate's library or programs are compiled | `affected` (2), `mechanism` (3) |
 | network | `network` | `affected` (2, for the crates it tests), `mechanism` (3) |
 | effect | `qemu`, or `qemu` and `network` | `effect` (3) |
 | measurements | `real-world` (with what it turns on) | `measurements` (3) |
@@ -7588,7 +7660,7 @@ runs in its stages:
 | corpus | a fuzz target | `replay` (2, 3) |
 
 The stages of the shell script ask the driver for the targets of their
-suite (`cargo xtask suites network|effect|measurements [<crate>...]`;
+suite (`cargo xtask suites network|effect|measurements|feature-gated [<crate>...]`;
 `cargo xtask suites list` shows every unit, its suite and its stages): a
 target added is run where its suite runs, with no word written anywhere
 else. A crate's targets over the network are one step, built once with the
@@ -7603,7 +7675,17 @@ example (which no stage runs), a test target Cargo passes over (`test =
 false`), a feature of rule 33 that gates none of its crate's targets --
 whose tests sit where no stage that turns it on looks -- and a
 `real-world` feature that turns on none of them fail it, each named with
-what to do. An ignored test is §5d rule 33's: an oracle a group
+what to do. A feature of the product gates no test target, but it may
+compile test functions within one -- `atomos-wayland`'s `harness`, a
+module of its library -- so the driver reads each crate's module graph
+for the features every way to a test function requires
+(`atomos_conformance::target_gates::within_targets`), and each set of the
+product's features found is a unit of the feature-gated suite, its stages
+building the crate's library and programs with it beside the ordinary
+tests; such tests behind one of rule 33's features as well are a finding,
+since no stage turns the two on together, and so are tests behind
+`real-world` within a library, whose measurements build only the test
+targets they name. An ignored test is §5d rule 33's: an oracle a group
 runs, built with the gate its file needs, or a measurement run by hand.
 
 ### The snapshots, portable jobs
@@ -7726,9 +7808,25 @@ Smithay, which tests with every feature on). A cargo feature under which
 tests are compiled -- `atomos-wayland`'s `harness`, `atomos-syscall`'s
 `kms` -- is switched on by a stage the CI driver's plan names: a test
 behind a feature no stage enables is a test no gate runs. On this rule's
-day those two run in none (archreview-r29 R29-9). **Enforcement:**
-review: until M0.224, whose check holds the plan to name a stage for
-each feature that gates a test (decision 0279's class T).
+day those two ran in none (archreview-r29 R29-9; `harness` held 17
+tests). **Enforcement:** the contract stage's job of the driver
+(`atomos_ci::suites`): every feature under which a test target, or a
+test function of a crate's library or programs, is compiled is placed in
+a suite whose stages turn it on -- the product's in the feature-gated
+suite, `kms` by hand (decision 0157) -- and a test behind a feature no
+suite runs fails it (decision 0279's class T): `real-world`'s within a
+library among them, whatever unit the crate's feature has, as the
+measurements build only the test targets they name, and tests of a
+library or a program -- the very target whose module graph holds them
+-- cargo test is told not to build. A test target's gates are read at
+its head and in its manifest; a gate on a function inside a test
+target's file is the review's (none is on 2026-12-24). **The lines a
+product's feature compiles are held to 100 % as every other line is**
+(the coordinator, 2026-12-25): the coverage stage builds each unit of
+the feature-gated suite with its features and runs its tests in the
+measured run, so that a line only the feature compiles is measured, and
+reached or failed (§7). On 2026-12-25 `harness`'s 67 lines that no test
+reached were covered, and `audit`'s were whole.
 
 The `effect` stage runs every acceptance test as a process of its own, in
 control groups of its own whose processes are killed when it ends, as many
@@ -8179,6 +8277,17 @@ runs beside the gates, wherever the project's state is read. The jobs of
 times that keep a snapshot are judged by `cargo xtask schedule check
 <job>`, the one way.
 
+**A continuous job says what it did not reach**, not only what it found
+(archreview-r34; the coordinator accepted it on 2026-12-23). Each round
+names the commit it judged and, by name, every target or crate of that
+commit it gave no campaign, so that a target never fuzzed reads as a gap,
+not as a target without finds: by name, the router's fuzzing reached 100
+of `develop`'s 256 targets in its first 14 days and said nothing of the
+rest, and 45 targets of line K's folds were never fuzzed. **Enforcement:**
+review, until CI-7's port of the fuzz job (01-cirust7, the remainder of
+roadmap M0.88) reaches every target from a committed revision and names
+those it missed.
+
 A stage is **not** a way to postpone a failing check. A block whose stage 1
 passes and whose stage 2 does not is a broken block; stage 2 is where that
 is caught, not where it is tolerated. A red stage-3 run is the next task,
@@ -8394,10 +8503,13 @@ declares it in two lines, each once, and a third where it applies:
   the coverage gaps'; `#<unit>`, a figure, a whole number of the unit
   (`#lines`); `[<key>:]`, a column a row may have, written `<key>: <value>`
   in its place, the key in lower case.
-- `# whole: #<unit>` -- a row without any of its `[key:]` columns excepts
-  the whole of its subject in that unit: `ci/coverage-exceptions.tsv`
-  excepts a whole file's lines, and its `lines: 130-134` narrows a row to
-  those lines.
+- `# whole: #<unit>` -- a row may except the whole of its subject in that
+  unit, and every row names its scope where its `[key:]` columns stand:
+  the word `whole`, or one of them. `ci/coverage-exceptions.tsv` excepts
+  a whole file's lines by `whole`, and its `lines: 130-134` narrows a row
+  to those lines. C-LISTS-1 refuses a row that names neither, so that a
+  row whose lines were left out is never read as the whole
+  (archreview-r29 R29-9).
 
 A data row says why. A row that admits a breach -- every row of an
 exception list, and a row of a data list that says so -- is a **debt** or
@@ -8917,6 +9029,26 @@ either: what keeps them working is atomos's own business, not the operator's.
 is considered as a whole.** Not a set of ports and processes to be assembled —
 "this application, reachable from there" — with atomos deciding what that
 requires.
+
+### A service that hangs is found
+
+**Every long-running service of atomos's own is a notify unit with a
+watchdog** (Nick, 2026-12-24 14:34, D-20261224-1434-20: hanging services
+and slower starts are reported; learned from systemd, whose own daemons
+run so: `systemd-networkd` as `Type=notify-reload` and `systemd-journald`
+as `Type=notify`, each with `WatchdogSec=3min`; archreview-r43). A
+service that stops answering while its process lives is found by nothing
+else: the health checks see a unit that runs. With a watchdog the service
+tells systemd at each turn of its loop that it is alive, and systemd ends
+it past the bound and starts it again as its unit plans, a restart the
+health checks report and no repair of a departure (§11e). A few of
+atomos's services do so today -- the ingress, the kiosk, the reflectors,
+the node's journal agent and the power service among them -- and the
+others do not. The unit builder's `watchdog` is optional; the rule makes
+it required for every long-running service of atomos's own, so that one
+without cannot be written. **Enforcement:** review: until 05-servicehangs,
+which has the unit builder write the watchdog for every long-running
+service of atomos's own (decision 0279's class C).
 
 ### The boundary
 

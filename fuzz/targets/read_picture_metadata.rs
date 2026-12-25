@@ -6,6 +6,9 @@
 //! a refusal, never in a panic; a record written without its location
 //! reads back without it, and a JPEG given its metadata afresh -- the
 //! lossless save of a turned photo -- reads back with that orientation.
+//!
+//! Checksums: the CRC32 of each PNG chunk of a PNG picture; JPEG and TIFF
+//! carry none.
 
 use atomos_metadata::{Location, Privacy, exif, jpeg};
 

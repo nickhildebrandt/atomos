@@ -12,6 +12,8 @@
 //! of an interface the client holds -- never a panic --; every context it
 //! was handed listens on a Unix stream socket, with names within their
 //! bound; and a second client of the display is still served.
+//!
+//! Checksums: none.
 
 use atomos_syscall::net::SocketType;
 use atomos_syscall::net::sockopt::{socket_is_listening, socket_type};

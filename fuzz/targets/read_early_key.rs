@@ -16,6 +16,8 @@
 //! Its seeds are a line as atomos writes it at the floor, the same at the
 //! ceiling, one pass below the floor and one above the ceiling, a body that
 //! is no base64, and a line of two parts.
+//!
+//! Checksums: none.
 
 use atomos_vault::SealedEarlyKey;
 

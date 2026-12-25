@@ -10,6 +10,8 @@
 //! - an information file read is written again and reads back the same:
 //!   its path is never empty and holds no nought, and its date is to the
 //!   second.
+//!
+//! Checksums: none.
 
 use atomos_files_model::trash::Info;
 

@@ -18,6 +18,8 @@
 //!   is the bound the reader promises;
 //! - every line of the input read as a section's name alone is a glob or a
 //!   refusal, and a glob matches a path made of the input.
+//!
+//! Checksums: none.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;

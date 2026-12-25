@@ -270,36 +270,7 @@ impl Driver {
                 _ => break,
             }
         }
-        let mut globals = Vec::new();
-        let mut at = 0;
-        while bytes.len() >= at + HEADER {
-            let word = |offset: usize| {
-                u32::from_ne_bytes([
-                    bytes[offset],
-                    bytes[offset + 1],
-                    bytes[offset + 2],
-                    bytes[offset + 3],
-                ])
-            };
-            let (object, sized) = (word(at), word(at + 4));
-            let size = (sized >> 16) as usize;
-            if size < HEADER || bytes.len() < at + size {
-                break;
-            }
-            if object == 2 && sized.trailing_zeros() >= 16 && size >= HEADER + 12 {
-                let name = word(at + 8);
-                let length = word(at + 12) as usize;
-                let text_at = at + 16;
-                let padded = length.div_ceil(4) * 4;
-                if length > 0 && text_at + padded + 4 <= at + size {
-                    let text = &bytes[text_at..text_at + length - 1];
-                    let version = word(text_at + padded);
-                    globals.push((name, String::from_utf8_lossy(text).into_owned(), version));
-                }
-            }
-            at += size;
-        }
-        globals
+        globals_of(&bytes)
     }
 
     /// Every record of `input` played, until the input ends or the client
@@ -599,6 +570,43 @@ fn push_string(body: &mut Vec<u8>, text: &[u8]) {
     }
 }
 
+/// Each `wl_registry.global` among the events `bytes` hold, as the client
+/// was sent them: name, interface and version. A message cut short ends
+/// the reading; an event of another object, or a global without a name, is
+/// passed over.
+fn globals_of(bytes: &[u8]) -> Vec<(u32, String, u32)> {
+    let mut globals = Vec::new();
+    let mut at = 0;
+    while bytes.len() >= at + HEADER {
+        let word = |offset: usize| {
+            u32::from_ne_bytes([
+                bytes[offset],
+                bytes[offset + 1],
+                bytes[offset + 2],
+                bytes[offset + 3],
+            ])
+        };
+        let (object, sized) = (word(at), word(at + 4));
+        let size = (sized >> 16) as usize;
+        if size < HEADER || bytes.len() < at + size {
+            break;
+        }
+        if object == 2 && sized.trailing_zeros() >= 16 && size >= HEADER + 12 {
+            let name = word(at + 8);
+            let length = word(at + 12) as usize;
+            let text_at = at + 16;
+            let padded = length.div_ceil(4) * 4;
+            if length > 0 && text_at + padded + 4 <= at + size {
+                let text = &bytes[text_at..text_at + length - 1];
+                let version = word(text_at + padded);
+                globals.push((name, String::from_utf8_lossy(text).into_owned(), version));
+            }
+        }
+        at += size;
+    }
+    globals
+}
+
 /// An array as the wire writes it: its length, the bytes, and padding.
 fn push_array(body: &mut Vec<u8>, array: &[u8]) {
     let length = u32::try_from(array.len()).unwrap_or(u32::MAX);
@@ -639,13 +647,15 @@ fn descriptor(pick: u8) -> Option<OwnedFd> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_wayland_protocols::wayland::interfaces::WL_REGISTRY_INTERFACE;
     use atomos_wayland_protocols::wayland::server::wl_callback::WlCallback;
     use atomos_wayland_protocols::wayland::server::wl_data_device::WlDataDevice;
     use wayland_server::Resource as _;
-    use wayland_server::backend::protocol::ArgumentType;
+    use wayland_server::backend::protocol::{AllowNull, ArgumentType};
 
-    use super::{ACT_BASE, Driver, Ending, Held, frame, new_ids};
+    use super::{ACT_BASE, Bytes, Driver, Ending, Held, frame, globals_of, new_ids};
     use crate::access::Access;
+    use crate::activation::{ActivationHandler as _, TokenData};
 
     /// An event's arguments found by their types: a string's and an
     /// array's padded bytes passed over, a descriptor taking none, and the
@@ -750,6 +760,21 @@ mod tests {
 
     fn driver() -> Driver {
         Driver::new(Access::Public, &["wl_compositor", "xdg_wm_base"]).expect("the harness")
+    }
+
+    /// Verifies: R22.37. Technique: boundary. Oracle: specification (a
+    /// global the compositor does not show the client is bound to no
+    /// object, and a client that holds no object sends no request and is
+    /// served).
+    #[test]
+    fn a_global_the_client_is_not_shown_is_left_unbound() {
+        let mut driver =
+            Driver::new(Access::Public, &["ext_session_lock_manager_v1"]).expect("the harness");
+        assert!(
+            driver.objects.is_empty(),
+            "the session lock is the shell's lock alone"
+        );
+        assert_eq!(driver.run(&[0, 1, 2]), Ending::Served);
     }
 
     #[test]
@@ -911,5 +936,207 @@ mod tests {
             driver.run(&corpus("drive_fractional_scale", "second-object.bin")),
             Ending::Ended(Some(("wp_fractional_scale_manager_v1".to_owned(), 0)))
         );
+    }
+
+    /// The objects of a client of the compositor, the seat, the shell and
+    /// the activation global: 0, 1, 2 and 3.
+    fn shell_and_seat() -> Driver {
+        Driver::new(
+            Access::Public,
+            &[
+                "wl_compositor",
+                "wl_seat",
+                "xdg_wm_base",
+                "xdg_activation_v1",
+            ],
+        )
+        .expect("the harness")
+    }
+
+    /// Verifies: R22.37. Technique: scenario. Oracle: specification
+    /// (xdg-shell and xdg-activation as the harness serves them).
+    ///
+    /// Every act of the compositor reaches its states: with no surface,
+    /// the focus and a drag go nowhere; a window and a popup configured,
+    /// the popup's grab for a serial never sent dismissed, the window
+    /// maximised, both dismissed; the focus given, a cursor hidden for the
+    /// entry's serial, a token granted for the latest serial, and one never
+    /// made refused; the window unmaximised, which sizes nothing, and a
+    /// second popup's grab for the latest serial granted.
+    #[test]
+    fn every_act_of_the_compositor_reaches_the_windows_popups_and_tokens() {
+        let mut driver = shell_and_seat();
+        assert_eq!(driver.run(&[ACT_BASE + 3, ACT_BASE + 5]), Ending::Served);
+        assert_eq!(driver.harness().seat.keyboard_focus(), None);
+        let mut input = vec![
+            0, 0, // wl_compositor.create_surface: 4
+            2, 2, 4, // xdg_wm_base.get_xdg_surface: 5
+            5, 1, // xdg_surface.get_toplevel: 6
+            4, 6,        // wl_surface.commit
+            ACT_BASE, // configured
+            5, 4, 1, // acknowledged for the latest serial
+            0, 0, // another surface: 7
+            2, 2, 7, // its xdg_surface: 8
+            2, 1, // xdg_wm_base.create_positioner: 9
+        ];
+        // xdg_positioner.set_size 10 by 10, set_anchor_rect 0, 0, 1 by 1.
+        input.extend([9, 1, 10, 0, 0, 0, 10, 0, 0, 0]);
+        input.extend([9, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]);
+        input.extend([
+            8,
+            2,
+            5,
+            9, // xdg_surface.get_popup of the window: 10
+            10,
+            1,
+            1,
+            0,
+            57,
+            0,
+            0,
+            0, // xdg_popup.grab for serial 57, never sent
+            7,
+            6,        // committed
+            ACT_BASE, // the popup configured
+            6,
+            9,            // xdg_toplevel.set_maximized
+            ACT_BASE + 2, // both dismissed
+            1,
+            0,            // wl_seat.get_pointer: 11
+            ACT_BASE + 3, // the popup's surface given the focus
+            11,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0, // wl_pointer.set_cursor: hidden
+            3,
+            1, // xdg_activation_v1.get_activation_token: 12
+            12,
+            0,
+            1,
+            1, // set_serial: the latest, the seat
+            12,
+            3, // committed: granted
+            3,
+            2,
+            3,
+            b'x',
+            b'y',
+            b'z',
+            4, // activate by a token never made
+            6,
+            10, // xdg_toplevel.unset_maximized: nothing to size
+            0,
+            0, // a third surface: 13
+            2,
+            2,
+            13, // its xdg_surface: 14
+            14,
+            2,
+            5,
+            9, // a popup of the window: 15
+            15,
+            1,
+            1,
+            1, // its grab for the latest serial: granted
+        ]);
+        assert_eq!(driver.run(&input), Ending::Served);
+        assert_eq!(driver.harness().popups.len(), 2);
+        assert_eq!(
+            driver.harness().seat.keyboard_focus().as_ref(),
+            driver.harness().surfaces.get(1),
+            "the popup's surface, the last alive when the focus was given"
+        );
+        assert!(driver.is_still_serving());
+        // A token used: its surface is given the keyboard.
+        let first = driver.harness.surfaces[0].clone();
+        let data = TokenData {
+            serial: None,
+            app_id: None,
+            surface: None,
+            access: Access::Public,
+            client: None,
+            created_us: 0,
+        };
+        driver.harness.activation_requested(data, first.clone());
+        assert_eq!(driver.harness().seat.keyboard_focus(), Some(first));
+    }
+
+    /// Verifies: R22.37. Technique: boundary. Oracle: specification (the
+    /// wire's format, as libwayland writes it).
+    ///
+    /// What the driver reads and writes at its edges: an input that ends
+    /// reads as nought; a null string, an array, and the arguments the
+    /// caller reads itself; an object without requests asks nothing; a new
+    /// id of no interface named holds no object; the registry's globals
+    /// read past another object's event, a global without a name, and to a
+    /// message cut short; an event whose body has not all come waits; and
+    /// a client ended plays nothing more.
+    #[test]
+    fn the_driver_reads_and_writes_the_wire_at_its_edges() {
+        let mut driver = driver();
+        assert_eq!(Bytes { data: &[] }.byte(), 0);
+        assert_eq!(crate::access::access_of(driver.client()), Access::Public);
+        let mut body = Vec::new();
+        let mut bytes = Bytes {
+            data: &[u8::MAX, 3, 1, 2, 3],
+        };
+        driver.argument(ArgumentType::Str(AllowNull::Yes), &mut bytes, &mut body);
+        driver.argument(ArgumentType::Array, &mut bytes, &mut body);
+        driver.argument(ArgumentType::NewId, &mut bytes, &mut body);
+        driver.argument(ArgumentType::Fd, &mut bytes, &mut body);
+        assert_eq!(body, [0, 0, 0, 0, 3, 0, 0, 0, 1, 2, 3, 0]);
+        let held = std::mem::replace(
+            &mut driver.objects,
+            vec![Held {
+                id: 40,
+                interface: WlCallback::interface(),
+                version: 1,
+            }],
+        );
+        assert!(driver.request(0, &mut Bytes { data: &[] }).is_none());
+        driver.objects = vec![Held {
+            id: 2,
+            interface: &WL_REGISTRY_INTERFACE,
+            version: 1,
+        }];
+        assert!(driver.request(0, &mut Bytes { data: &[0] }).is_some());
+        assert_eq!(driver.objects.len(), 1, "a bind holds no object it names");
+        driver.objects = held;
+        // wl_registry.global: name 7, "wl_seat", version 9.
+        let mut global = 7u32.to_ne_bytes().to_vec();
+        global.extend(8u32.to_ne_bytes());
+        global.extend(b"wl_seat\0");
+        global.extend(9u32.to_ne_bytes());
+        let mut events = frame(5, 0, &[0; 4]);
+        events.extend(frame(2, 0, &[1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0]));
+        events.extend(frame(2, 0, &global));
+        let whole = events.len();
+        events.extend(&frame(2, 0, &global)[..12]);
+        assert_eq!(globals_of(&events), [(7, "wl_seat".to_owned(), 9)]);
+        assert_eq!(globals_of(&events[..whole - 4]).len(), 0);
+        let callback = frame(1, 0, &[0; 8]);
+        driver.incoming.extend(&callback[..12]);
+        driver.read_events();
+        assert_eq!(driver.incoming.len(), 12, "a body in parts waits");
+        driver.incoming.clear();
+        // An acknowledgement never sent ends the client; what follows it is
+        // never played.
+        let mut driver = super::tests::driver();
+        let mut input = WINDOW[..10].to_vec();
+        input.extend([3, 4, 0, 0x39, 0x30, 0, 0]);
+        input.extend(WINDOW);
+        assert_eq!(
+            driver.run(&input),
+            Ending::Ended(Some(("xdg_surface".to_owned(), 4)))
+        );
+        assert_eq!(driver.harness().toplevels.len(), 1);
     }
 }

@@ -4,6 +4,8 @@
 //! reads it (roadmap M7.5): the records it rejected and why, in protocol
 //! buffers. The bytes are whatever the receiver -- or whoever stands in its
 //! place -- sent back.
+//!
+//! Checksums: none.
 
 use atomos_node::otlp::answer;
 

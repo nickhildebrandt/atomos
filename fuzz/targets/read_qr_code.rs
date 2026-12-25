@@ -8,6 +8,8 @@
 //! gives the same answer; and every code read is a version from 1 to 40
 //! with a mask from 0 to 7, its payload no longer than the version's
 //! capacity at its level.
+//!
+//! Checksums: none.
 
 use atomos_qr::{Grey, capacity};
 

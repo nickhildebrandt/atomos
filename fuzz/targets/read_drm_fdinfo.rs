@@ -7,6 +7,8 @@
 //!
 //! What reads is written again in the kernel's form and reads back as
 //! itself.
+//!
+//! Checksums: none.
 
 use atomos_hardware_harness::claims::gpu::read;
 

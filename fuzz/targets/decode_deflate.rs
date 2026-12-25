@@ -19,6 +19,10 @@
 //!   pieces, at the same bound where it was the bound -- never a part
 //!   handed on as all; where only the whole reading found bytes after the
 //!   stream's end, the pieces end where the stream does.
+//!
+//! Checksums: the CRC32 and the length that end each gzip member and the
+//! CRC16 of a gzip header that flags one, which flate2 checks; the Adler-32
+//! that ends a zlib stream, which zlib checks. Raw deflate carries none.
 
 use std::io::Read as _;
 

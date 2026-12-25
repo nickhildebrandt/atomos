@@ -21,6 +21,10 @@
 //!   stream's end, the pieces end where the stream does -- but for a
 //!   refusal for memory, which libzstd says by the room a frame is read
 //!   into.
+//!
+//! Checksums: the content checksum that ends a Zstandard frame that flags
+//! one, the low 32 bits of the XXH64 of what the frame decodes to, which
+//! libzstd checks.
 
 use std::io::Read as _;
 

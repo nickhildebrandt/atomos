@@ -103,6 +103,8 @@
 //! does not cut it: what the socket does not take yet waits while the
 //! compositor dispatches, as a client's library waits for its socket. The
 //! wire is `atomos_testkit::wire`'s, the tests' hostile clients'.
+//!
+//! Checksums: none.
 
 use std::collections::HashMap;
 use std::fmt::Write as _;

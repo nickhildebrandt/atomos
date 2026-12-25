@@ -5,6 +5,8 @@
 //! the bootloader, the firmware or the person at it wrote there, the reading
 //! ends in options or in a message -- never in a panic, which in PID 1 is a
 //! machine that stops before it can say why.
+//!
+//! Checksums: none.
 
 /// One run: the input split at its first nought into the image's line and
 /// the kernel's -- where it has none, the same line both -- held to each

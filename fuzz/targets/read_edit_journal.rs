@@ -13,6 +13,8 @@
 //! was, and sealed under the key, opens as that text. No file, no clock:
 //! the key is made once, in memory. A seed is a journal of a project's
 //! file and its vault, and one of a file made and one taken away.
+//!
+//! Checksums: none.
 
 use std::path::Path;
 

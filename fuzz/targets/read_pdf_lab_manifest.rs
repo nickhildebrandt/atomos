@@ -9,6 +9,8 @@
 //! that are redistributed, and the corpus table the survey writes of its
 //! files reads back as the same files; where it does not, it is refused,
 //! never by a panic.
+//!
+//! Checksums: none.
 
 use atomos_pdf_lab::manifest::{Gate, Manifest};
 use atomos_pdf_lab::survey::written;

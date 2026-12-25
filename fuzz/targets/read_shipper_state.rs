@@ -4,6 +4,8 @@
 //! (roadmap M7.5): its settings, which the build wrote, and its cursor, which
 //! it kept itself on a disk that may have been damaged meanwhile. Each read
 //! back from what it writes is what it read.
+//!
+//! Checksums: none.
 
 use atomos_node::journal::cursor::Cursor;
 use atomos_node::settings::Settings;

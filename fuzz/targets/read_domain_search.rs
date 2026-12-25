@@ -7,6 +7,8 @@
 //! in an error, and never loops.
 //!
 //! The names read are written again and read back as themselves.
+//!
+//! Checksums: none.
 
 use atomos_dhcp::search;
 

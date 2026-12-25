@@ -9,6 +9,8 @@
 //! `restart_syscall` let run -- and the final end, but for `clone`, whose
 //! place is a block of ten: `clone3` answered unsupported, and `clone`
 //! let run only with a thread's flags (decision 0247).
+//!
+//! Checksums: none.
 
 use atomos_confinement::system_calls::{AllowList, REFUSED};
 

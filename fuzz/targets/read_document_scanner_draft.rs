@@ -6,6 +6,8 @@
 //! read back at every start. What is checked, beside no panic: an index
 //! that reads is written again and reads back as the same pages, and
 //! every page's file is a page's file of a draft -- no path.
+//!
+//! Checksums: none.
 
 use atomos_document_scanner_model::draft;
 

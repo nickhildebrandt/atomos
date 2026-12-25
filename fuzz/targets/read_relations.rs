@@ -9,6 +9,8 @@
 //!
 //! The reader answers or refuses, never panics, and stops. A seed is a
 //! field of each form Policy writes, and one cut short.
+//!
+//! Checksums: none.
 
 use atomos_debian::{provides, relation};
 

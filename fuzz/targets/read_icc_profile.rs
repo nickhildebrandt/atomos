@@ -13,6 +13,9 @@
 //! - a profile read has a kind or none, and a transform of a kind is
 //!   made or refused; one made takes a pixel of its layout and gives one,
 //!   and refuses samples that are no whole pixel.
+//!
+//! Checksums: none: the profile ID, the MD5 of the profile its header may
+//! carry, is read by moxcms and never checked.
 
 use atomos_colour::{Layout, MOST_PROFILE_BYTES, Profile, Unusable};
 

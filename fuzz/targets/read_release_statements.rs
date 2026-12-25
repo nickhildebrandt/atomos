@@ -19,6 +19,8 @@
 //! writes itself; the release is held to the version and lock list it names
 //! and to no other version; the same statement of the changed surroundings,
 //! or naming no run, is refused.
+//!
+//! Checksums: none.
 
 use atomos_ci::release::checks::{CHECKS, published, statement_name};
 use atomos_ci::release::compare::compare;

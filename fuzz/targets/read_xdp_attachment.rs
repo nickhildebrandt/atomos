@@ -7,6 +7,8 @@
 //! after `+`, `=`, protections apart by
 //! commas, and the subnet Kea serves after `@`. What it reads is written
 //! again as it was read, and read back the same.
+//!
+//! Checksums: none.
 
 /// One run: the bytes as an attachment, and what it reads as again.
 fn exercise(data: &[u8]) {

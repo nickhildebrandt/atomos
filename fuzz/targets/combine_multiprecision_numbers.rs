@@ -52,6 +52,8 @@
 //! binades apart -- a part of `2^(2^30 - 2)` beside parts near one and
 //! below `2^-3000` -- ran past 120 s in a trial, and would only teach AFL
 //! that it hangs.
+//!
+//! Checksums: none.
 
 use std::cmp::Ordering;
 use std::fmt;

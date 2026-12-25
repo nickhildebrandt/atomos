@@ -8,6 +8,8 @@
 //! alphabet or `?`; a name and a serial text are printable ASCII of at most
 //! the thirteen bytes a descriptor holds, without padding; a size is of
 //! whole millimetres both ways; a timing's totals reach its picture.
+//!
+//! Checksums: the one-byte sum to nought that ends EDID's base block.
 
 use atomos_compositor::monitor::edid;
 

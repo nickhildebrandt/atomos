@@ -13,6 +13,8 @@
 //! - every name in it is a symbol `v0`, `v1`, ... or one of `WORDS`;
 //! - every `=` stands directly in the brackets that opened the arguments
 //!   of one of `EQUATION_WORDS`, one in an argument at most.
+//!
+//! Checksums: none.
 
 use atomos_giac::{DEEPEST_INPUT, EQUATION_WORDS, Input, Refusal, WORDS};
 

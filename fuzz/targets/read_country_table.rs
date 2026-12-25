@@ -11,6 +11,9 @@
 //! no range of a country wider than `countries::WIDEST`, written again as
 //! it was read, and every country's networks hold the first and last
 //! address of each of its ranges.
+//!
+//! Checksums: the CRC32 and the length that end a gzip member, read whole
+//! before the table, on the branch the first byte makes compressed.
 
 use atomos_feeds::countries::{self, Country};
 use atomos_feeds::fetch;

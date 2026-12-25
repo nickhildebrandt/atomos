@@ -19,6 +19,9 @@
 //!   pieces, at the same bound where it was the bound -- never a part
 //!   handed on as all; where only the whole reading found bytes after the
 //!   stream's end, the pieces end where the stream does.
+//!
+//! Checksums: bzip2's CRC32 of each block and the combined CRC32 that ends
+//! each stream, which libbz2 checks.
 
 use std::io::Read as _;
 

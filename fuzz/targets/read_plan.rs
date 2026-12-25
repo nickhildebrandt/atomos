@@ -8,6 +8,8 @@
 //! back as itself; its links have the order they are made in, as the
 //! program reads it; its intended state, compared with a kernel that has
 //! nothing, makes links and rules, and takes nothing away.
+//!
+//! Checksums: none.
 
 use atomos_netlink::route::Observed;
 use atomos_network_manager::departure::Held;

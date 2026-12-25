@@ -7,6 +7,8 @@
 //! service reads them. The reading ends in a request or a refusal; a head
 //! read names a path, a body is never read past its bound, and an IPP
 //! request read, written again, reads back as itself.
+//!
+//! Checksums: none.
 
 use std::io::Read as _;
 

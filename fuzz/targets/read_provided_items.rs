@@ -18,6 +18,8 @@
 //! count's time is never negative and its next change within a second;
 //! the first item's entries read as a description refuse or keep its
 //! texts within their bound.
+//!
+//! Checksums: none.
 
 use atomos_shell_model::provided::{
     self, Action, BUTTONS, ID_BYTES, ITEMS, Item, Meta, NAME_BYTES, TEXT_BYTES, Value,

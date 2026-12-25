@@ -14,6 +14,8 @@
 //! and held to the recording, it fails at a line where the two differ --
 //! every line before it the same -- or where the recording goes on past
 //! it, or holds where the two are the same lines.
+//!
+//! Checksums: none.
 
 use atomos_testkit::zfs_answers::{Otherwise, Own, Said, held};
 

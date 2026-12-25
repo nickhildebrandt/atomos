@@ -7,6 +7,8 @@
 //! hash where it has one, or refused. Whatever the input, a record read
 //! writes back as JSON that reads as itself, and an identity's boot is a
 //! UUID of the input.
+//!
+//! Checksums: none.
 
 use atomos_ci::hardware::{record, remote};
 

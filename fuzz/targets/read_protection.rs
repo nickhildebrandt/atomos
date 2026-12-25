@@ -6,6 +6,8 @@
 //! network on, from 1, in decimal without a leading nought, and a line
 //! break. What it reads is written again as it was read, and read back the
 //! same.
+//!
+//! Checksums: none.
 
 /// One run: the bytes as a statement, and what it reads as again.
 fn exercise(data: &[u8]) {

@@ -12,6 +12,8 @@
 //! tile or a stop, never a panic; a tile is its region's size, its pixels
 //! premultiplied; the region drawn again is the same pixels, and drawn
 //! as its two halves, the same pixels too.
+//!
+//! Checksums: none.
 
 use std::sync::Arc;
 

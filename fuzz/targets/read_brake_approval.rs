@@ -8,6 +8,8 @@
 //! and one act at least, no class twice, with a reason and one signature at
 //! least -- never a crash -- and what it read, written out again, reads back
 //! the same.
+//!
+//! Checksums: none.
 
 use atomos_brake::approval::{LONGEST_REASON, read};
 

@@ -6,6 +6,8 @@
 //! the reading ends in a packet or in an error.
 //!
 //! A packet read is its first 28 bytes written again.
+//!
+//! Checksums: none.
 
 use atomos_dhcp::arp;
 

@@ -6,6 +6,8 @@
 //! its values held to their types and the reader's bounds. The reading
 //! ends in a message or in an error, and a message read, written again,
 //! reads back as itself.
+//!
+//! Checksums: none.
 
 use atomos_ipp::message;
 

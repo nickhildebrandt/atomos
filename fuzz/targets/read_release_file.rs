@@ -7,6 +7,8 @@
 //!
 //! The reader answers or refuses, never panics, and stops. A seed is a
 //! release file as Debian writes one, shortened, and one cut short.
+//!
+//! Checksums: none.
 
 use atomos_debian::release;
 

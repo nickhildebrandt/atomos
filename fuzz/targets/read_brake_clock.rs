@@ -6,6 +6,8 @@
 //! boot's identifier and, where they say one, the TPM's clock -- never a
 //! crash -- and a reading taken with it, written as the ledger writes it,
 //! reads back the same.
+//!
+//! Checksums: none.
 
 use atomos_brake::clock::{Reading, read};
 

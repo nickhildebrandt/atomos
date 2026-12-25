@@ -8,6 +8,8 @@
 //! What reads is a call within every bound the interface states, and the
 //! call written again reads as the same request: no value is taken that
 //! the reader would not take back.
+//!
+//! Checksums: none.
 
 use atomos_network_manager::control::{CAUSE, Called, KEY, MOST, Request, is_set_name, read};
 use atomos_varlink::message::{self, Message};

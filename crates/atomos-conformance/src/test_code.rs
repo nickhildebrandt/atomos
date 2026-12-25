@@ -31,6 +31,16 @@
 //! What a file holds is read by the rules themselves: an item under
 //! `#[test]` or a test's `cfg` within the product's file is a test's
 //! ([`syntax::is_test`](crate::syntax)).
+//!
+//! The same graph says under which of a crate's features a test function
+//! of its `src/` is compiled ([`TestCode::gated_tests`]): those every way
+//! to it requires -- a `cfg` on the `mod` that takes its file, on an
+//! inline module around it, on the function itself, or a file's own
+//! `#![cfg]` -- as `feature = "..."`, alone or in `all(...)`. A test
+//! behind a feature is run only by a stage that turns the feature on
+//! (CONTRIBUTING §10, "A feature that gates tests runs them in a named
+//! stage"; archreview-r29 R29-9, r49 R49-8: `atomos-wayland`'s `harness`
+//! held 17 tests no stage ran).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -48,6 +58,11 @@ pub(crate) const CRATES: &str = "crates/";
 pub(crate) struct TestCode {
     /// Every Rust file of the crates that is test code.
     test: BTreeSet<String>,
+    /// Every file of a crate's `src/` that holds a test function compiled
+    /// only with features, each with the sets of features its tests need.
+    gated: BTreeMap<String, BTreeSet<BTreeSet<String>>>,
+    /// The crate roots whose module graph holds each file of `gated`.
+    roots: BTreeMap<String, BTreeSet<String>>,
 }
 
 impl TestCode {
@@ -91,16 +106,18 @@ impl TestCode {
             })
             .collect();
         // Each file a declaration takes, with every declaration of it:
-        // the file that declares it, and whether a test's `cfg` is passed.
-        let mut declarations: BTreeMap<String, Vec<(&str, bool)>> = BTreeMap::new();
+        // the file that declares it, whether a test's `cfg` is passed, and
+        // the features its `cfg`s require on the way.
+        let mut declarations: Declarations<'_> = BTreeMap::new();
         for (path, found) in &read {
             let beside = named.contains(*path);
             for declared in &found.declared {
                 for target in declared.targets(path, beside, &files) {
-                    declarations
-                        .entry(target)
-                        .or_default()
-                        .push((path, declared.gated));
+                    declarations.entry(target).or_default().push((
+                        path,
+                        declared.gated,
+                        &declared.features,
+                    ));
                 }
             }
         }
@@ -113,7 +130,7 @@ impl TestCode {
                 .filter(|(target, _)| !test.contains(*target))
                 .filter(|(_, by)| {
                     by.iter()
-                        .all(|(parent, gated)| *gated || test.contains(*parent))
+                        .all(|(parent, gated, _)| *gated || test.contains(*parent))
                 })
                 .map(|(target, _)| target.clone())
                 .collect();
@@ -122,7 +139,42 @@ impl TestCode {
             }
             test.extend(more);
         }
-        Self { test }
+        let own: BTreeMap<&str, &BTreeSet<String>> = read
+            .iter()
+            .map(|(path, found)| (*path, &found.own))
+            .collect();
+        let mut required: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        let mut gated: BTreeMap<String, BTreeSet<BTreeSet<String>>> = BTreeMap::new();
+        let mut roots: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for (path, found) in &read {
+            if found.tests.is_empty() || is_beside_the_source(path) {
+                continue;
+            }
+            let file = features_of(path, &declarations, &own, &mut required, 0);
+            for test in &found.tests {
+                let needs: BTreeSet<String> = file.union(test).cloned().collect();
+                if !needs.is_empty() {
+                    gated.entry((*path).to_owned()).or_default().insert(needs);
+                    roots.insert((*path).to_owned(), roots_of(path, &declarations, 0));
+                }
+            }
+        }
+        Self { test, gated, roots }
+    }
+
+    /// The crate roots -- `src/lib.rs`, `src/main.rs`, a program of
+    /// `src/bin/` -- whose module graph holds the file at `path`, one of
+    /// [`Self::gated_tests`]: the target whose test build compiles its
+    /// tests.
+    pub(crate) fn roots(&self, path: &str) -> BTreeSet<String> {
+        self.roots.get(path).cloned().unwrap_or_default()
+    }
+
+    /// Every file of a crate's `src/` that holds a test function compiled
+    /// only with some of the crate's features, each with every set of
+    /// features one of its tests needs.
+    pub(crate) fn gated_tests(&self) -> &BTreeMap<String, BTreeSet<BTreeSet<String>>> {
+        &self.gated
     }
 
     /// Whether the file at `path` is test code.
@@ -134,6 +186,63 @@ impl TestCode {
     /// `src/`, or its build script, and no test code.
     pub(crate) fn is_product(&self, path: &str) -> bool {
         syntax::is_production(path) && !self.is_test_code(path)
+    }
+}
+
+/// Each file a declaration takes, with every declaration of it: the file
+/// that declares it, whether a test's `cfg` is passed on the way, and the
+/// features the way requires.
+type Declarations<'a> = BTreeMap<String, Vec<(&'a str, bool, &'a BTreeSet<String>)>>;
+
+/// The deepest module graph a crate's way to a file is followed through:
+/// past it, a cycle of `#[path]`s is cut.
+const DEEPEST: usize = 64;
+
+/// The features every way to the file at `path` requires, from the crate
+/// root down (`required` remembers each file's): its own `#![cfg]`'s, and
+/// those each way requires that all ways do. A file no declaration takes --
+/// a crate root -- requires its own alone.
+fn features_of(
+    path: &str,
+    declarations: &Declarations<'_>,
+    own: &BTreeMap<&str, &BTreeSet<String>>,
+    required: &mut BTreeMap<String, BTreeSet<String>>,
+    depth: usize,
+) -> BTreeSet<String> {
+    if let Some(known) = required.get(path) {
+        return known.clone();
+    }
+    let mut features: BTreeSet<String> = own.get(path).map_or_default(|own| (*own).clone());
+    if depth < DEEPEST
+        && let Some(ways) = declarations.get(path)
+    {
+        let mut common: Option<BTreeSet<String>> = None;
+        for (parent, _, way) in ways {
+            let mut needs = features_of(parent, declarations, own, required, depth + 1);
+            needs.extend(way.iter().cloned());
+            common = Some(match common {
+                Some(common) => common.intersection(&needs).cloned().collect(),
+                None => needs,
+            });
+        }
+        features.extend(common.unwrap_or_default());
+    }
+    required.insert(path.to_owned(), features.clone());
+    features
+}
+
+/// The files no declaration takes that a way of declarations leads from
+/// to the file at `path` -- itself where none takes it: the crate roots
+/// whose module graph holds it. Past [`DEEPEST`], a cycle of `#[path]`s is
+/// cut, and the way leads to none.
+fn roots_of(path: &str, declarations: &Declarations<'_>, depth: usize) -> BTreeSet<String> {
+    match declarations.get(path) {
+        None => BTreeSet::from([path.to_owned()]),
+        Some(_) if depth >= DEEPEST => BTreeSet::new(),
+        Some(ways) => ways
+            .iter()
+            .flat_map(|(parent, _, _)| roots_of(parent, declarations, depth + 1))
+            .collect(),
     }
 }
 
@@ -150,8 +259,13 @@ fn is_beside_the_source(path: &str) -> bool {
 struct Read {
     /// Whether an inner attribute makes the whole file a test's.
     whole: bool,
+    /// The features its inner `#![cfg]` requires of the whole file.
+    own: BTreeSet<String>,
     /// Every `mod name;` it declares.
     declared: Vec<Declared>,
+    /// For each test function it holds, the features the `cfg`s within
+    /// the file require of it: on it and on the inline modules around it.
+    tests: Vec<BTreeSet<String>>,
 }
 
 /// A module a file declares, `mod name;`.
@@ -166,6 +280,9 @@ struct Declared {
     /// Whether a test's `cfg` is passed on the way to it: on it, or on an
     /// inline module around it.
     gated: bool,
+    /// The features the `cfg`s on the way to it require: on it, and on
+    /// the inline modules around it.
+    features: BTreeSet<String>,
 }
 
 impl Declared {
@@ -235,10 +352,11 @@ impl Read {
         let mut at = 0;
         while let Some((true, body)) = attribute(&file, at) {
             read.whole |= syntax::is_test_condition_attribute(&body);
+            read.own.extend(syntax::required_features(&body));
             at += 3;
         }
-        let mut open: Vec<(Vec<TokenTree>, Vec<String>, bool)> = vec![(file, Vec::new(), false)];
-        while let Some((stream, within, gated)) = open.pop() {
+        let mut open: Vec<Open> = vec![(file, Vec::new(), false, BTreeSet::new())];
+        while let Some((stream, within, gated, features)) = open.pop() {
             let mut pending: Vec<Vec<TokenTree>> = Vec::new();
             let mut at = 0;
             while at < stream.len() {
@@ -269,19 +387,26 @@ impl Read {
                             || pending
                                 .iter()
                                 .any(|body| syntax::is_test_condition_attribute(body));
+                        let needs = required(&features, &pending);
                         match stream.get(at + 2) {
                             Some(TokenTree::Group(group))
                                 if group.delimiter() == Delimiter::Brace =>
                             {
                                 let mut inner = within.clone();
                                 inner.push(name);
-                                open.push((group.stream().into_iter().collect(), inner, here));
+                                open.push((
+                                    group.stream().into_iter().collect(),
+                                    inner,
+                                    here,
+                                    needs,
+                                ));
                             }
                             next if is_punct(next, ';') => read.declared.push(Declared {
                                 name,
                                 named: pending.iter().find_map(|body| path_named(body)),
                                 within: within.clone(),
                                 gated: here,
+                                features: needs,
                             }),
                             _ => {}
                         }
@@ -289,6 +414,14 @@ impl Read {
                         at += 3;
                     }
                     _ => {
+                        // An item begins: a test function where one of its
+                        // attributes makes it one.
+                        if pending
+                            .iter()
+                            .any(|body| syntax::is_test_function_attribute(body))
+                        {
+                            read.tests.push(required(&features, &pending));
+                        }
                         pending.clear();
                         at += 1;
                     }
@@ -297,6 +430,20 @@ impl Read {
         }
         read
     }
+}
+
+/// A token stream still to read: its tokens, the inline modules it is
+/// within, whether a test's `cfg` was passed on the way, and the features
+/// the way requires.
+type Open = (Vec<TokenTree>, Vec<String>, bool, BTreeSet<String>);
+
+/// `features`, and those the `cfg`s among the attributes `pending` require.
+fn required(features: &BTreeSet<String>, pending: &[Vec<TokenTree>]) -> BTreeSet<String> {
+    let mut needs = features.clone();
+    for body in pending {
+        needs.extend(syntax::required_features(body));
+    }
+    needs
 }
 
 /// The path `body`, an attribute's tokens, names, where it is `path = "..."`.
@@ -316,6 +463,8 @@ fn path_named(body: &[TokenTree]) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use super::TestCode;
     use crate::Tree;
 
@@ -532,5 +681,99 @@ mod tests {
         ]));
         assert!(code.is_test_code("crates/a/src/y.rs"));
         assert!(!code.is_test_code("crates/a/src/x.rs"));
+    }
+
+    /// Verifies: REQ-CI-668. Technique: partition over the ways a feature
+    /// reaches a test function -- the `mod` that takes its file, a chain of
+    /// files, an inline module with a test's `cfg`, the function's own
+    /// `cfg` after its `#[test]`, a file's own `#![cfg]`, a file taken on a
+    /// gated and an ungated way, and `any`/`not`, which require nothing.
+    /// Oracle: specification (the reference's `cfg` and module
+    /// resolution).
+    #[test]
+    fn a_test_is_gated_on_the_features_every_way_to_it_requires() {
+        let code = TestCode::of(&tree(&[
+            (
+                "crates/w/src/lib.rs",
+                "#[cfg(feature = \"harness\")]\npub mod harness;\nmod plain;\nmod either;\n\
+                 #[cfg(feature = \"x\")]\nmod twice;\n#[path = \"twice.rs\"]\nmod again;\n\
+                 #[cfg(any(feature = \"y\", test))]\nmod any;\n",
+            ),
+            ("crates/w/src/harness.rs", "mod wire;\n#[test]\nfn a() {}\n"),
+            (
+                "crates/w/src/harness/wire.rs",
+                "#[test]\n#[cfg(feature = \"z\")]\nfn b() {}\n",
+            ),
+            (
+                "crates/w/src/plain.rs",
+                "#[cfg(all(test, feature = \"kms\"))]\nmod tests {\n    #[test]\n    fn c() {}\n}\n\
+                 #[cfg(test)]\nmod more {\n    #[tokio::test]\n    async fn d() {}\n}\n",
+            ),
+            (
+                "crates/w/src/either.rs",
+                "#![cfg(feature = \"own\")]\n#[test]\nfn e() {}\n",
+            ),
+            ("crates/w/src/twice.rs", "#[test]\nfn f() {}\n"),
+            (
+                "crates/w/src/any.rs",
+                "#[cfg(not(feature = \"q\"))]\n#[test]\nfn g() {}\n",
+            ),
+            (
+                "crates/w/tests/t.rs",
+                "#![cfg(feature = \"network\")]\n#[test]\nfn h() {}\n",
+            ),
+            // A program beside the library, and a module both declare.
+            (
+                "crates/w/src/main.rs",
+                "mod tool;\n#[path = \"plain.rs\"]\nmod shared;\n",
+            ),
+            (
+                "crates/w/src/tool.rs",
+                "#[cfg(feature = \"t\")]\n#[test]\nfn i() {}\n",
+            ),
+            // Two files that declare each other, and no root either.
+            (
+                "crates/c/src/a.rs",
+                "#[path = \"b.rs\"]\nmod b;\n#[cfg(feature = \"c\")]\n#[test]\nfn j() {}\n",
+            ),
+            ("crates/c/src/b.rs", "#[path = \"a.rs\"]\nmod a;\n"),
+        ]));
+        let set = |features: &[&str]| -> BTreeSet<String> {
+            features
+                .iter()
+                .map(|feature| (*feature).to_owned())
+                .collect()
+        };
+        let gated: Vec<(&str, Vec<BTreeSet<String>>)> = code
+            .gated_tests()
+            .iter()
+            .map(|(path, sets)| (path.as_str(), sets.iter().cloned().collect()))
+            .collect();
+        assert_eq!(
+            gated,
+            [
+                ("crates/c/src/a.rs", vec![set(&["c"])]),
+                ("crates/w/src/either.rs", vec![set(&["own"])]),
+                ("crates/w/src/harness.rs", vec![set(&["harness"])]),
+                ("crates/w/src/harness/wire.rs", vec![set(&["harness", "z"])]),
+                ("crates/w/src/plain.rs", vec![set(&["kms"])]),
+                ("crates/w/src/tool.rs", vec![set(&["t"])]),
+            ]
+        );
+        // Each file's tests are compiled by the targets whose roots' graphs
+        // hold it: the library's, the program's, or both.
+        let roots = |path: &str| -> Vec<String> { code.roots(path).into_iter().collect() };
+        assert_eq!(
+            roots("crates/w/src/harness/wire.rs"),
+            ["crates/w/src/lib.rs"]
+        );
+        assert_eq!(roots("crates/w/src/tool.rs"), ["crates/w/src/main.rs"]);
+        assert_eq!(
+            roots("crates/w/src/plain.rs"),
+            ["crates/w/src/lib.rs", "crates/w/src/main.rs"]
+        );
+        assert_eq!(roots("crates/w/src/lib.rs"), Vec::<String>::new());
+        // A cycle is cut at the deepest graph, and leads to no root.
+        assert_eq!(roots("crates/c/src/a.rs"), Vec::<String>::new());
     }
 }

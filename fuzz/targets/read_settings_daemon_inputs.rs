@@ -25,6 +25,8 @@
 //! service, systemd's word from the machine, and a message from any process
 //! on the person's bus -- or, read as logind's, from whatever the system
 //! bus hands the daemon.
+//!
+//! Checksums: none.
 
 use std::num::NonZeroU32;
 

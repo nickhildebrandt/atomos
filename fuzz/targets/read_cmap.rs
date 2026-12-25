@@ -11,6 +11,8 @@
 //! is read from one to four of the bytes it was given, as their big-endian
 //! value, and the bytes are cut into codes to their end; every lookup of a
 //! code is total.
+//!
+//! Checksums: none.
 
 use atomos_budget::{Budget, Limits};
 use atomos_pdf_font::cmap::CMap;

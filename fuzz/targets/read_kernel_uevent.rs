@@ -9,6 +9,8 @@
 //! `ACTION`, `DEVPATH` and `SUBSYSTEM` the accessors', its sequence the
 //! first `SEQNUM`'s number; a key holds no `=`, no part a NUL; and a
 //! block device added or changed always calls for PID 1's look.
+//!
+//! Checksums: none.
 
 use atomos_syscall::net::netlink::uevent::{Action, Announcement, Heard};
 

@@ -5,6 +5,8 @@
 //! matched fuzzily and as contained words, never a panic: a contained
 //! match is never better than the fuzzy one, and every part a match marks
 //! is inside the text, on its characters' boundaries, in order.
+//!
+//! Checksums: none.
 
 /// One run: the pattern and the text, matched both ways.
 fn exercise(data: &[u8]) {

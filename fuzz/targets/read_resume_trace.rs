@@ -11,6 +11,8 @@
 //! where it splits, its eight phases together are the time from the alarm
 //! to the return, it names at most `SLOWEST` callbacks, slowest first,
 //! and its first blank comes after the thaw.
+//!
+//! Checksums: none.
 
 use atomos_hardware_harness::resume::{self, SLOWEST, trace};
 

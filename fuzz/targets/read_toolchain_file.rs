@@ -11,6 +11,8 @@
 //! which is a comment, an empty line, the one table or one of its four
 //! settings: no `path`, no other name of a toolchain, no key beside them.
 //! A seed is the workspace's own file.
+//!
+//! Checksums: none.
 
 fn exercise(data: &[u8]) {
     let Ok(text) = std::str::from_utf8(data) else {

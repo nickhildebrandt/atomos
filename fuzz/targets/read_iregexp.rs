@@ -6,6 +6,8 @@
 //! Any text ends in a regexp or a refusal, never in a panic; matching and
 //! searching any text end, never in a panic; and a text the regexp matches
 //! whole, it also finds within that text and within any text around it.
+//!
+//! Checksums: none.
 
 use atomos_jsonpath::iregexp::Regexp;
 

@@ -4,6 +4,8 @@
 //! 0224): the `Location` a new job is answered with, joined to the base
 //! the job was posted to. The scanner may send any header; the reading
 //! ends in the job's address on the base's origin or in a refusal.
+//!
+//! Checksums: none.
 
 use atomos_escl::location;
 

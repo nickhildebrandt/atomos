@@ -9,6 +9,8 @@
 //! in one of them, and never stop. The other rules read files of their own
 //! the four are not -- a Rust file, a docs page -- which they say absent
 //! (D8), and `check_conformance` asks them.
+//!
+//! Checksums: none.
 
 use atomos_conformance::{RULES, Rule, Scope, Tree, check};
 

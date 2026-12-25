@@ -119,7 +119,7 @@ pub(crate) fn workspace(root: &Path) {
         ),
         (
             "crates/atomos-alpha/src/lib.rs",
-            "// SPDX-License-Identifier: Apache-2.0\n\n//! The library.\n\n#![forbid(unsafe_code)]\n",
+            "// SPDX-License-Identifier: Apache-2.0\n\n//! The library.\n//!\n//! ```\n//! assert_eq!(1 + 1, 2);\n//! ```\n\n#![forbid(unsafe_code)]\n",
         ),
         ("crates/atomos-cli/Cargo.toml", &cli),
         (
@@ -128,7 +128,7 @@ pub(crate) fn workspace(root: &Path) {
         ),
         (
             "crates/atomos-epoch/src/lib.rs",
-            "// SPDX-License-Identifier: Apache-2.0\n\n//! The epochs.\n\n#![forbid(unsafe_code)]\n",
+            "// SPDX-License-Identifier: Apache-2.0\n\n//! The epochs.\n//!\n//! ```\n//! assert_eq!(1 + 1, 2);\n//! ```\n\n#![forbid(unsafe_code)]\n",
         ),
         // The crate a secret passes through, which \u{a7}6 secret causes reads.
         (
@@ -137,7 +137,7 @@ pub(crate) fn workspace(root: &Path) {
         ),
         (
             "crates/atomos-secret/src/lib.rs",
-            "// SPDX-License-Identifier: Apache-2.0\n\n//! The secrets.\n\n#![forbid(unsafe_code)]\n",
+            "// SPDX-License-Identifier: Apache-2.0\n\n//! The secrets.\n//!\n//! ```\n//! assert_eq!(1 + 1, 2);\n//! ```\n\n#![forbid(unsafe_code)]\n",
         ),
         (
             "crates/atomos-cli/src/main.rs",

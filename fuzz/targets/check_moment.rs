@@ -12,6 +12,8 @@
 //! stamp of it names again. Its seeds are moments as each is written, the
 //! year 0000's January -- which once aborted the readers of a stamp, a
 //! version and a recorded moment -- and a leap second.
+//!
+//! Checksums: none.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 

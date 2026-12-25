@@ -17,6 +17,8 @@
 //!
 //! The settings' bounds -- a width of 1 to 32, a margin of 1 to 1000 -- are
 //! the settings' types, which hold no other value.
+//!
+//! Checksums: none.
 
 use atomos_text_editor_model::modeline::{
     Language, MAXIMUM_LANGUAGE_LENGTH, Modeline, scanned_lines,

@@ -6,6 +6,8 @@
 //!
 //! What reads is written again as ALSA writes it, and reads back as
 //! itself.
+//!
+//! Checksums: none.
 
 /// One run: read the input, and hold what reads to what it says.
 fn exercise(data: &[u8]) {

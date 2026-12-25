@@ -12,6 +12,8 @@
 //! one, a camera is chosen where any is listed and the failed one only
 //! alone, and a mode chosen is one offered, at most the model's highest
 //! rate, encoded at a bit rate and key frame distance in their bounds.
+//!
+//! Checksums: none.
 
 use std::collections::BTreeMap;
 

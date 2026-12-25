@@ -23,7 +23,8 @@
 //!   from the change's base: a breach added to a list the tree before has,
 //!   a debt's last day moved later or dropped, a debt tied to another
 //!   roadmap row, a breach made data, a list of exceptions made data, a
-//!   keyed column changed in a list whose rows except a whole, a figure,
+//!   keyed column changed in a list whose rows except a whole (but a
+//!   row the list before excepted whole narrowed to a part), a figure,
 //!   keyed column or `# whole:` the list before declares and the step
 //!   declares no longer (its rows read by the declaration before all the
 //!   same), a grant in a new list, and the sum of
@@ -327,6 +328,46 @@ fn said(row: &Row) -> String {
     row.subject.replace('\t', " ")
 }
 
+/// The scope a row of a list that declares `# whole:` excepts, said as it
+/// is written: its keyed columns, or [`row::WHOLE`] where it has none.
+fn scope(row: &Row) -> String {
+    if row.keyed.is_empty() {
+        row::WHOLE.to_owned()
+    } else {
+        row.keyed.join(" ")
+    }
+}
+
+/// The rows of the list at `path` that name no scope, though the list
+/// declares that a row excepts the whole of its subject in `unit`
+/// (`# whole:`): each row says [`row::WHOLE`] or one of its keyed columns,
+/// so that a row whose keyed column was left out is refused and never read
+/// as the whole (CONTRIBUTING §7; archreview-r29 R29-9, where a row meant
+/// for one line excepted 349).
+fn unscoped(path: &str, unit: &str, declaration: &Declaration, rows: &[Row]) -> Vec<Finding> {
+    let keys: Vec<String> = declaration
+        .keys()
+        .map(|key| format!("`{key}: ...`"))
+        .collect();
+    rows.iter()
+        .filter(|row| row.keyed.is_empty() && !row.whole)
+        .map(|row| {
+            finding(
+                ROWS_ID,
+                path,
+                row.line,
+                format!(
+                    "{} names no scope: write `{}` after its subject where it excepts all its \
+                     {unit}, or {} for the part it excepts",
+                    said(row),
+                    row::WHOLE,
+                    keys.join(" or ")
+                ),
+            )
+        })
+        .collect()
+}
+
 /// Every place of the change's last tree, `tree`, that breaks [`ROWS`] on
 /// `today`.
 fn held_rows(tree: &Tree, today: Day) -> Vec<Finding> {
@@ -369,6 +410,9 @@ fn held_rows(tree: &Tree, today: Day) -> Vec<Finding> {
                 .into_iter()
                 .map(|(line, why)| finding(ROWS_ID, path, line, why.to_string())),
         );
+        if let Some(unit) = &declaration.whole {
+            findings.extend(unscoped(path, unit, &declaration, &rows));
+        }
         let excepted = declaration.kind == Kind::Exceptions && !open;
         let marked = DEBT_REASONS
             .iter()
@@ -942,8 +986,9 @@ fn ungranted(row: &Row, name: &str, what: &str) -> String {
 /// later last day, a last day dropped, the debt tied to another roadmap
 /// row -- which may end later, and whose order the rule cannot know -- a
 /// keyed column changed in a list
-/// whose rows except a `whole` -- `lines: 3-9` dropped excepts the file --
-/// or a breach made data; `breaches` says whether each is a breach.
+/// whose rows except a `whole` -- `lines: 3-9` dropped excepts the file;
+/// a row the base excepted whole that names a part of it narrows -- or a
+/// breach made data; `breaches` says whether each is a breach.
 fn widened(row: &Row, was: &Row, breaches: (bool, bool), whole: bool) -> Option<String> {
     let (breach, was_breach) = breaches;
     let subject = said(row);
@@ -983,12 +1028,13 @@ fn widened(row: &Row, was: &Row, breaches: (bool, bool), whole: bool) -> Option<
             row.ended_by.as_deref().unwrap_or("no row")
         ));
     }
-    if whole && row.keyed != was.keyed {
+    // A row the base excepted whole may name any part of it: that narrows.
+    if whole && row.keyed != was.keyed && !was.keyed.is_empty() {
         return Some(format!(
             "changes what {subject} excepts from `{}` in the list before to `{}`: a row without \
              its keyed column excepts the whole, and a wider exception is {grant}",
-            was.keyed.join(" "),
-            row.keyed.join(" ")
+            scope(was),
+            scope(row)
         ));
     }
     (was_breach && !breach).then(|| {

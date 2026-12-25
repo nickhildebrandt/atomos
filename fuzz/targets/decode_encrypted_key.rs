@@ -12,6 +12,8 @@
 //! (scrypt with N 16, PBKDF2 with one iteration), so that each runs within
 //! the seeds' budget, and an input that names more costs AFL a hang, not a
 //! finding.
+//!
+//! Checksums: none.
 
 use atomos_cryptography::key;
 use atomos_secret::SecretBox;

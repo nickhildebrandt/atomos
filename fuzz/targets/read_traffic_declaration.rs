@@ -6,6 +6,8 @@
 //! asks for names, the links it provides, the resolvers of its project it
 //! asks and the zones it asks them for. What it reads is written again and
 //! read back the same.
+//!
+//! Checksums: none.
 
 use atomos_config::expectations::traffic::Declared;
 

@@ -8,6 +8,8 @@
 //! each reader refuses them or reads what they say -- a report written
 //! again reads back the same, a verdict too, and nothing is handed over
 //! that is not one of the version's files.
+//!
+//! Checksums: none.
 
 use std::io::Read as _;
 

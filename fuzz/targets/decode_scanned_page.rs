@@ -15,6 +15,9 @@
 //! - turned, it keeps its pixels and swaps its sides where a quarter turn
 //!   does; cropped to its own middle, it is that rectangle; reduced, no
 //!   side is longer than asked, and its colours are as many as before.
+//!
+//! Checksums: none: the png crate checks no chunk CRC in a fuzzing build,
+//! and JPEG carries none.
 
 use atomos_document_scanner_model::pixels::{self, MAXIMUM_PIXELS, Rectangle, Rotation};
 

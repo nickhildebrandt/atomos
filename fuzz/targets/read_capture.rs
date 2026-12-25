@@ -12,6 +12,8 @@
 //! network it provides -- by the card the first frame came from, names
 //! asked over TLS or of the network it joins by the capture's length, each
 //! verdict once, and nothing panics.
+//!
+//! Checksums: none.
 
 use atomos_config::expectations::traffic::{Card, Declared, NamesAsked, Speaks, classified, read};
 use atomos_config::schema::firewall::Port;

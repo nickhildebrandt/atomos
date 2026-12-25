@@ -6,6 +6,8 @@
 //! and the bound, and each is read as a client's message and as a server's
 //! -- refused or read, never a crash; a query read is written back as the
 //! same frame.
+//!
+//! Checksums: none.
 
 use atomos_pgwire::frontend::{self, Message};
 use atomos_pgwire::{backend, frame};

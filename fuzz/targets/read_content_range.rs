@@ -5,6 +5,8 @@
 //! may send anything, and the reading ends in a range whose first byte is
 //! not past its last and whose size, where it names one, holds it -- or in
 //! an error.
+//!
+//! Checksums: none.
 
 use atomos_oci::fetch::range;
 

@@ -22,6 +22,8 @@
 //! engine's own and hold at any fuel.
 //!
 //! Verifies: REQ-TEMPLATE-6. Technique: fuzz. Oracle: invariant.
+//!
+//! Checksums: none.
 
 use atomos_jinja::{Environment, Value};
 

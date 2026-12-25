@@ -6,6 +6,8 @@
 //!
 //! What reads is a cell whose centre is its own cell's, written with two
 //! decimals at most -- the one place MET is ever asked for.
+//!
+//! Checksums: none.
 
 use atomos_forecasts::cell::Cell;
 use atomos_forecasts::interface::{Request, read};

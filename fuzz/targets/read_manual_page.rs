@@ -5,6 +5,8 @@
 //! follows from it and the search index it names. The page is the machine's
 //! file, which anything may have changed; the reading ends in what it loads
 //! or in an error.
+//!
+//! Checksums: none.
 
 use atomos_testd::manual;
 

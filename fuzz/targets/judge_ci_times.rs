@@ -15,6 +15,8 @@
 //! what moved a level or failed and its count. Judged again with each
 //! test's record saying its phases (roadmap M0.268), held to the history
 //! itself, the verdicts are the same: a phase changes the words alone.
+//!
+//! Checksums: none.
 
 use atomos_ci::history::rows;
 use atomos_ci::judge::{Phases, Recorded, Time, judge, replay};

@@ -5,6 +5,8 @@
 //! the namespace, the hash's name and the signature -- then a check of it
 //! over nothing. An admission in the project's file and a commit's
 //! signature are anyone's who commits to it.
+//!
+//! Checksums: none.
 
 use atomos_vault::administrator::Signature;
 

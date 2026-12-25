@@ -11,6 +11,8 @@
 //!
 //! What reads is sockets no more than the input holds messages for, none of
 //! them an IPv4 socket said to take IPv6 alone.
+//!
+//! Checksums: none.
 
 use atomos_netlink::Requests;
 use atomos_testkit::sockets::read;

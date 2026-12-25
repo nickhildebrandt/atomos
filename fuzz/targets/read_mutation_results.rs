@@ -8,6 +8,8 @@
 //! them, and anyone with its account could. Whatever they are, each is
 //! refused or read; a mutant read is named as it was written, and a
 //! campaign read is written as a line that reads as itself.
+//!
+//! Checksums: none.
 
 use atomos_ci::continuous::{campaigns, mutants, outcomes, runs};
 

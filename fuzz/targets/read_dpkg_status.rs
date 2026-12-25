@@ -8,6 +8,8 @@
 //!
 //! The reader answers or refuses, never panics, and stops. A seed is a
 //! status file with each state dpkg writes, and one cut short.
+//!
+//! Checksums: none.
 
 use atomos_debian::status;
 

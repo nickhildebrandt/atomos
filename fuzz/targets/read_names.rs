@@ -6,6 +6,8 @@
 //! a target of its own each would cost a smoke run of its own.
 //!
 //! The first byte says which; the rest is the text.
+//!
+//! Checksums: none.
 
 use atomos_oci::challenge::Challenge;
 use atomos_oci::digest::Digest;

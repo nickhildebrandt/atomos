@@ -14,6 +14,8 @@
 //!   control character the input did not; and through `markup::bounded`,
 //!   to half the first byte's value in bytes: within it, reduced, and
 //!   bounded again the same.
+//!
+//! Checksums: none.
 
 use atomos_notifications::markup::{bounded, reduced};
 use atomos_notifications::record::{read, written};

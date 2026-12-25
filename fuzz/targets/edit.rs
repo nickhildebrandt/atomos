@@ -18,6 +18,8 @@
 //! files of the corpus the editor's tests walk: the reference project, a
 //! machine with block scalars and flow lists, comments and blank lines, and
 //! flow collections over several lines with comments beside their children.
+//!
+//! Checksums: none.
 
 use atomos_config::edit::{
     self, Error, Operation, Placement, Scalar, Segment, Substitution, Value,

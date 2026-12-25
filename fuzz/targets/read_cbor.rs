@@ -12,6 +12,8 @@
 //! gives. A refusal is at a byte within the input.
 //!
 //! Verifies: REQ-CBOR-2, REQ-CBOR-4, REQ-CBOR-9, REQ-CBOR-10. Technique: fuzz. Oracle: invariant, relation.
+//!
+//! Checksums: none.
 
 use atomos_cbor::{Admission, Departure, Fault, Form, read, read_first, write};
 

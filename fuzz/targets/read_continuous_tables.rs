@@ -8,6 +8,8 @@
 //! whoever writes a regression's unit test. The input's first byte picks
 //! the table; whatever the rest is, it is refused by its line, or its
 //! rows, written as the table, read as the same rows.
+//!
+//! Checksums: none.
 
 use atomos_ci::continuous::tables::{crashes, jobs, regressions, survivors};
 

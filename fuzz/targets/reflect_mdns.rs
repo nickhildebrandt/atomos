@@ -37,6 +37,8 @@
 //!   judges a machine's own multicast DNS (`atomos_mdns::link::conforming`,
 //!   `traffic:encrypted`): from port 5353, to the group or to its peer's
 //!   port, every name within the link's zones.
+//!
+//! Checksums: none.
 
 use std::collections::{HashMap, HashSet};
 use std::net::{Ipv4Addr, SocketAddrV4};

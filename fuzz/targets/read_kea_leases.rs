@@ -7,6 +7,8 @@
 //! as two files Kea reads one after the other; no more clients are said to
 //! hold a lease than there are lines after the header, and a time a lease
 //! ends is read only where a client holds one.
+//!
+//! Checksums: none.
 
 /// One run: the bytes as what is read.
 fn exercise(data: &[u8]) {

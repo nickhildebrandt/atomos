@@ -6,6 +6,8 @@
 //! its chunks. The reading ends in a header or a refusal, never in a panic;
 //! a header read says a picture of at least a pixel whose decoding costs
 //! what its sides say.
+//!
+//! Checksums: the CRC32 of each PNG chunk's type and data.
 
 use atomos_openraster::png;
 

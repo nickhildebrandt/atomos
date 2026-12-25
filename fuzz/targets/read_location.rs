@@ -11,6 +11,8 @@
 //! - a folder read is absolute, lexical and shorter than `PATH_MAX`, and
 //!   its URI reads back as the same folder;
 //! - the input read as a `file:` URI alone is a lexical path or a refusal.
+//!
+//! Checksums: none.
 
 use std::path::Path;
 

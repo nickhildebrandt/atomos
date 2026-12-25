@@ -5,6 +5,8 @@
 //! every minimum a project may write; a password taken is in its normal
 //! form, within the lengths, holds no control character and is not on the
 //! list; and the normal form of a normal form is itself.
+//!
+//! Checksums: none.
 
 use atomos_password_policy::normalisation::{length, normalised};
 use atomos_password_policy::policy::{FLOOR, HIGHEST_MINIMUM, LONGEST};

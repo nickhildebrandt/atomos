@@ -10,6 +10,8 @@
 //! Every rule of a list read that is a name is looked up as a public
 //! suffix, and its registrable domain -- a time server's operator
 //! (decision 0207) -- is found, which is always an ending of the name.
+//!
+//! Checksums: none.
 
 
 /// One run: the bytes as the list's text.

@@ -7,6 +7,8 @@
 //! password without one; a list built from the input's lines holds exactly
 //! those of them it can hold; and that list, a byte of it changed where the
 //! input says, is refused by its SHA-256, and sealed again read or refused.
+//!
+//! Checksums: none.
 
 use atomos_password_policy::blocklist::{self, Blocklist};
 use atomos_password_policy::normalisation::{length, normalised};

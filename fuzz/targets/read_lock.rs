@@ -12,6 +12,8 @@
 //! as atomos writes it, and what that says of itself is nothing changed. A
 //! seed is a lock list of two machines, the same with two downloads, one of
 //! no packages, and one whose state its release files do not make.
+//!
+//! Checksums: none.
 
 fn exercise(data: &[u8]) {
     let Ok(text) = std::str::from_utf8(data) else {

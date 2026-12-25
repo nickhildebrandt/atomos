@@ -14,6 +14,8 @@
 //!
 //! Its seed is the fixture project's cache, configured on a build VM, a
 //! test holding it equal to the fixture.
+//!
+//! Checksums: none.
 
 use atomos_recipe::effective::{Format, Requested, differences};
 

@@ -5,6 +5,8 @@
 //! certificate again (CONTRIBUTING.md 7: every parser boundary; decision
 //! 0268): each line read or refused, never a panic; a certificate read
 //! written back as the same line, and read again as itself.
+//!
+//! Checksums: none.
 
 /// One run: the input as a line, read as a certificate and as a host key.
 fn exercise(data: &[u8]) {

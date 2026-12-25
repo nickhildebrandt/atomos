@@ -5,6 +5,8 @@
 //! figures, their numbers, paths, paints and text. The reading ends in a
 //! drawing or a refusal, never in a panic; a drawing read is one the writer
 //! writes, and written it reads back the same.
+//!
+//! Checksums: none.
 
 use atomos_openraster::limits::Limits;
 use atomos_openraster::svg;

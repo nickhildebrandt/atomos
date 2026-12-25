@@ -16,6 +16,8 @@
 //! sender's, and every entry keeps its progress within 0..1 and its count
 //! within 0..`COUNT`; a sender leaving drops exactly the entries it last
 //! updated; the entries never pass `ENTRIES`.
+//!
+//! Checksums: none.
 
 use atomos_shell_model::launcher::{COUNT, ENTRIES, Launchers, SCHEME, SENDER_BYTES, Value};
 

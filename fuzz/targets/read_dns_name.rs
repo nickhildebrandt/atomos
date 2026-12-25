@@ -10,6 +10,8 @@
 //! as text both ways. Whatever is read is within the bounds, and its text
 //! names it again; a host name's text is that text exactly, and every label
 //! of it a host label.
+//!
+//! Checksums: none.
 
 use atomos_dns::name::{self, Name};
 

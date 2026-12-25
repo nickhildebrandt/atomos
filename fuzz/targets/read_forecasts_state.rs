@@ -7,6 +7,8 @@
 //! user's number, and when a deprecation was said.
 //!
 //! What reads is written again and reads back as itself.
+//!
+//! Checksums: none.
 
 use atomos_forecasts::state::read;
 

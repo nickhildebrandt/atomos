@@ -15,6 +15,8 @@
 //! token is a JSON object with neither -- wherever that reading takes the
 //! body; and an object of distinct keys whose `token` and `access_token`
 //! are each a string, null or absent is never refused as unread.
+//!
+//! Checksums: none.
 
 use atomos_oci::manifest::{self, Document};
 use atomos_oci::token::{self, Refusal};

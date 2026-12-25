@@ -6,6 +6,8 @@
 //! never a panic, never a handle longer than a handle is, and never a
 //! name with a NUL in it; and the processes cleared as the feed's relay
 //! clears them, which changes nothing the index reads.
+//!
+//! Checksums: none.
 
 /// One run: the events, and each identifier's handle and name looked at.
 fn exercise(data: &[u8]) {

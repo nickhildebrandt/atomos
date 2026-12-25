@@ -35,6 +35,8 @@
 //!
 //! The input is the text; bytes that are no UTF-8 are no text and are left
 //! out, as every caller reads a file into a `String` first.
+//!
+//! Checksums: none.
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};

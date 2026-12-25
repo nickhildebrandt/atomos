@@ -7,6 +7,10 @@
 //! to 4 MiB; byte 5 how many more entries the solid stream holds. It
 //! decodes or refuses, never panics, stops, and writes no more than the
 //! sizes it was told.
+//!
+//! Checksums: the check byte of each compressed block's header, 0x5a XOR
+//! its flags and its size's bytes. The CRC32 an entry's header stores of
+//! its data is not held here: the harness hands the decoder no header.
 
 use atomos_archive_read::rar::harness;
 

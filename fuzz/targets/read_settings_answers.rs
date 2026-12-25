@@ -29,6 +29,8 @@
 //! - `5`: the rest as a person's picture, through `users::generated`
 //!   (decision 0241, amended 2026-12-24): told without a panic, and only a
 //!   PNG, by its signature, is ever GNOME's picture of the initials.
+//!
+//! Checksums: none.
 
 use std::collections::BTreeSet;
 

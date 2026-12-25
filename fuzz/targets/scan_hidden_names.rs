@@ -12,6 +12,8 @@
 //! - every name taken is a line of the input that can name an entry: not
 //!   empty, no slash, no longer than `NAME_MAX`, within the bytes read;
 //! - a name taken hides an entry of that name.
+//!
+//! Checksums: none.
 
 use std::collections::BTreeSet;
 use std::ffi::OsStr;

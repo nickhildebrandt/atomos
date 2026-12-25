@@ -10,6 +10,8 @@
 //! is among them; the account found as polkitd's is a user the file
 //! names; a request judged has a user and a cookie the helper can be
 //! given.
+//!
+//! Checksums: none.
 
 use atomos_peer::unit;
 use atomos_polkit_agent_model::accounts;

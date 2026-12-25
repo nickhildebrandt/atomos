@@ -27,6 +27,8 @@
 //! and every connection the bus ended is one of the four, replaced by a
 //! new one, as the event loop closes it. One name is the superuser's
 //! alone, which the connections, of another user, ask for and are refused.
+//!
+//! Checksums: none.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};

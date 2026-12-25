@@ -11,6 +11,8 @@
 //! panic; and what was read is what the stream began with, framed again --
 //! no octet invented, lost or moved, and no message longer than a length
 //! says.
+//!
+//! Checksums: none.
 
 use std::io::Cursor;
 

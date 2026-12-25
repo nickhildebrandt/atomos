@@ -16,6 +16,8 @@
 //! root hash of such a root, read back as those bytes. Its seeds are the
 //! identifier as written, in capitals, cut, lengthened, unended, ended
 //! twice, another subsystem's, and none.
+//!
+//! Checksums: none.
 
 use atomos_init::verity::{Root, identifier};
 

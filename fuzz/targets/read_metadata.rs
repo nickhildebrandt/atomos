@@ -15,6 +15,9 @@
 //! stopped machine.
 //!
 //! [Decision 0005]: ../../docs/decisions/0005-own-squashfs-writer.md
+//!
+//! Checksums: none: a zstd frame's content checksum is optional, and
+//! squashfs's metadata carries none.
 
 use atomos_image::squashfs::Zstd;
 use atomos_image::squashfs::metadata;

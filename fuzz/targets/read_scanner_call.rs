@@ -6,6 +6,8 @@
 //! keys people confirmed for scanners, which it reads at every scan. The
 //! first byte chooses which; what the keys' file reads is written again
 //! and read back as itself.
+//!
+//! Checksums: none.
 
 use atomos_scand::{interface, keys};
 

@@ -8,6 +8,8 @@
 //! or the whole input both. Whoever changes the checkout writes it. Whatever
 //! it is, the rules answer with findings, each in that list or, where the
 //! base declares none, in `ci/`, and never stop.
+//!
+//! Checksums: none.
 
 use atomos_conformance::{CHANGE_RULES, Day, History, Step, Tree, check_history, lists};
 

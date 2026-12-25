@@ -7,6 +7,8 @@
 //! as unmodelled, then evaluated over every packet where it has few rules.
 //! Every rule read is a line of the text and its text is the text's own;
 //! every class the evaluation gives a fate holds a packet.
+//!
+//! Checksums: none.
 
 use atomos_ruleset::evaluation::{Evaluation, Included, Load};
 use atomos_ruleset::rules::{self, Error};

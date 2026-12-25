@@ -16,6 +16,8 @@
 //! a key that is no administrator's, and a recovery key without a comment
 //! and one with a comment, which is refused: the image's line is the key
 //! alone.
+//!
+//! Checksums: none.
 
 use atomos_update::administrators::{line, read, recovery};
 

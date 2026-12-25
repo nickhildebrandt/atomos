@@ -7,6 +7,8 @@
 //! table, `deny.toml` or a decision record. Whoever changes the checkout
 //! writes them. Whatever they are, the rules answer with findings, each in
 //! a file of the tree or at one of the rule's places, and never stop.
+//!
+//! Checksums: none.
 
 use atomos_conformance::{Scope, Set, Tree, check, of};
 

@@ -18,6 +18,8 @@
 //! the entries that keep their data (roadmap M5.87). Read, the project's
 //! own choices are gathered, and every one missing said; what `validate`
 //! prints of its workloads is derived and said.
+//!
+//! Checksums: none.
 
 /// One run: the bytes as a project's file.
 fn exercise(data: &[u8]) {

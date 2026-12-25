@@ -8,6 +8,8 @@
 //! error.
 //!
 //! A message read is written again and reads back as itself.
+//!
+//! Checksums: none.
 
 use atomos_dhcp::message::{self, MINIMUM_LENGTH};
 use atomos_dhcp::{option, search};

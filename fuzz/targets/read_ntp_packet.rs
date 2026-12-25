@@ -5,6 +5,8 @@
 //! and unopened, as a server reads a request for its cookie. A packet read
 //! is written again and must read back as itself the second time round,
 //! and a server's answers to it must be packets again.
+//!
+//! Checksums: none.
 
 /// One run: the bytes as the input.
 fn exercise(data: &[u8]) {

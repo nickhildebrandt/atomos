@@ -5,6 +5,8 @@
 //! whoever starts a build sets them, each set or not. Whatever they hold,
 //! they are refused, or said as three lines of Cargo's, none with a control
 //! character in it, and what they state is said as written.
+//!
+//! Checksums: none.
 
 /// The input, whole: the first byte says which of the two are set, and the
 /// rest, cut at its first NUL, is the commit and the date.

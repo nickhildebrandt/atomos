@@ -14,6 +14,8 @@
 //! - every switch it holds is one its build system spells;
 //! - its compiler is its plan's: `CC` where the environment reaches the
 //!   build, the kernel's own make variable where it does not.
+//!
+//! Checksums: none.
 
 use atomos_recipe::line::BASE;
 use atomos_recipe::plan::{Step, plan};

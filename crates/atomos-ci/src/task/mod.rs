@@ -1871,8 +1871,8 @@ fn suites(arguments: &[String]) -> ExitCode {
                 Some(suite)
             } else {
                 usage_error(&format!(
-                    "suites takes list, or a suite -- network, effect or measurements -- and \
-                     crates: not {word}"
+                    "suites takes list, or a suite -- network, effect, measurements or \
+                     feature-gated -- and crates: not {word}"
                 ));
                 return ExitCode::from(USAGE);
             }
@@ -1889,8 +1889,12 @@ fn suites(arguments: &[String]) -> ExitCode {
         Ok(root) => root,
         Err(error) => return failed(&output, &atomos_error::said(&error)),
     };
-    let source = |path: &str| std::fs::read(root.join(path)).ok();
-    let inventory = match crate::suites::asked(&root, &Program::cargo(), &source) {
+    // The tree the next commit would be, as the contract stage reads it.
+    let crates = match crate::repository::index(&root, &["crates"]) {
+        Ok(crates) => crates,
+        Err(error) => return failed(&output, &atomos_error::said(&error)),
+    };
+    let inventory = match crate::suites::asked(&root, &Program::cargo(), &crates) {
         Ok(inventory) => inventory,
         Err(error) => return failed(&output, &atomos_error::said(&error)),
     };

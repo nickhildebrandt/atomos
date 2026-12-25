@@ -1004,57 +1004,21 @@ mod tests {
                             |\n| `NoNewPrivileges` | `yes` | |\n";
 
     /// What every lint rule passes beside the records ([`RECORDS`]): what
-    /// [`LINTED`] holds, a crate's root and one file of its source, the
-    /// lists the rules read, each declared (\u{a7}10), the protocols'
-    /// generated code, the programs that write the journal, the unit module
-    /// with its page and the unit writers it excepts, an owner table of no
-    /// rows with the entries it generates, and a format table of no rows.
+    /// [`LINTED`] and [`DECLARED`] hold, a crate's root and one file of its
+    /// source, the protocols' generated code, the programs that write the
+    /// journal, the unit module with its page and the unit writers it
+    /// excepts, an owner table of no rows with the entries it generates, and
+    /// a format table of no rows.
     fn linted() -> Vec<(String, String)> {
         let none = atomos_conformance::owners::Table::default();
         [
             (
                 "crates/atomos-ci/src/lib.rs",
-                "// SPDX-License-Identifier: Apache-2.0\n\n//! A crate.\n\nmod plan;\n".to_owned(),
-            ),
-            ("crates/atomos-ci/src/plan.rs", PLAN.to_owned()),
-            (
-                "ci/macros.tsv",
-                "# kind: data\n# columns:\tpath\tmacros\twhy\n".to_owned(),
-            ),
-            (
-                "ci/digests.tsv",
-                "# kind: data\n# columns:\tpath\tof\twhy\n".to_owned(),
-            ),
-            (
-                "ci/long-files.tsv",
-                "# kind: exceptions\n# columns:\tpath\twhy\n".to_owned(),
-            ),
-            (
-                "ci/temporary-code.tsv",
-                "# kind: exceptions\n# columns:\tpath\twhy\n".to_owned(),
-            ),
-            (
-                "ci/own-binaries.tsv",
-                "# kind: data\n# columns:\tpath\twhy\n".to_owned(),
-            ),
-            (
-                "ci/foreign-words.tsv",
-                "# kind: data\n# columns:\twords\twhy\n".to_owned(),
-            ),
-            (
-                "ci/parser-names.tsv",
-                "# kind: data\n# columns:\tpath\twhy\n".to_owned(),
-            ),
-            (
-                "ci/cross-block-modules.tsv",
-                "# kind: data\n# columns:\tpath\twhy\n\
-                 crates/atomos-config/src/expectations/unit_files.rs\tthe unit files a breaker lays\n"
+                "// SPDX-License-Identifier: Apache-2.0\n\n//! A crate.\n//!\n//! ```\n\
+                 //! assert_eq!(1 + 1, 2);\n//! ```\n\nmod plan;\n"
                     .to_owned(),
             ),
-            (
-                "ci/text-readers.tsv",
-                "# kind: data\n# columns:\tpath\ttype\tstate\twhy\n".to_owned(),
-            ),
+            ("crates/atomos-ci/src/plan.rs", PLAN.to_owned()),
             (
                 "crates/atomos-config/src/schema/users.rs",
                 "//! Users.\n".to_owned(),
@@ -1111,6 +1075,7 @@ mod tests {
         .chain(
             LINTED
                 .iter()
+                .chain(&DECLARED)
                 .map(|(path, text)| ((*path).to_owned(), (*text).to_owned())),
         )
         .chain(character_database())
@@ -1149,6 +1114,63 @@ mod tests {
             )])
             .collect()
     }
+
+    /// The lists the lint rules read beside the records, each declared and
+    /// of no row but the one a breaker lays (\u{a7}10), and the fuzz
+    /// targets' project of no target.
+    const DECLARED: [(&str, &str); 12] = [
+        // The fuzz targets' project, of no target, and the debts of the
+        // checksummed formats' rule and of the libraries' examples.
+        (
+            "fuzz/Cargo.toml",
+            "[package]\nname = \"atomos-fuzz\"\n\n[workspace]\n",
+        ),
+        (
+            "ci/fuzz-checksums.tsv",
+            "# kind: exceptions\n# columns:\ttarget\twhy\n",
+        ),
+        (
+            "ci/root-examples.tsv",
+            "# kind: exceptions\n# columns:\tcrate\twhy\n",
+        ),
+        (
+            "ci/macros.tsv",
+            "# kind: data\n# columns:\tpath\tmacros\twhy\n",
+        ),
+        (
+            "ci/digests.tsv",
+            "# kind: data\n# columns:\tpath\tof\twhy\n",
+        ),
+        (
+            "ci/long-files.tsv",
+            "# kind: exceptions\n# columns:\tpath\twhy\n",
+        ),
+        (
+            "ci/temporary-code.tsv",
+            "# kind: exceptions\n# columns:\tpath\twhy\n",
+        ),
+        (
+            "ci/own-binaries.tsv",
+            "# kind: data\n# columns:\tpath\twhy\n",
+        ),
+        (
+            "ci/foreign-words.tsv",
+            "# kind: data\n# columns:\twords\twhy\n",
+        ),
+        (
+            "ci/parser-names.tsv",
+            "# kind: data\n# columns:\tpath\twhy\n",
+        ),
+        (
+            "ci/cross-block-modules.tsv",
+            "# kind: data\n# columns:\tpath\twhy\n\
+             crates/atomos-config/src/expectations/unit_files.rs\tthe unit files a breaker lays\n",
+        ),
+        (
+            "ci/text-readers.tsv",
+            "# kind: data\n# columns:\tpath\ttype\tstate\twhy\n",
+        ),
+    ];
 
     /// A tree every docs rule passes, its one module page in scope last
     /// checked on 2026-01-01.
@@ -1487,11 +1509,13 @@ mod tests {
                 "base",
             ],
         );
-        // The change touches the crate's root alone, and keeps it clean.
+        // The change touches the crate's root alone, and keeps it clean: its
+        // documentation runs an example (C-EXAMPLES-1).
         staged(
             root,
             "crates/atomos-ci/src/lib.rs",
-            "// SPDX-License-Identifier: Apache-2.0\n\n//! A crate, changed.\n\nmod plan;\n",
+            "// SPDX-License-Identifier: Apache-2.0\n\n//! A crate, changed.\n//!\n//! ```\n\
+             //! assert_eq!(1 + 1, 2);\n//! ```\n\nmod plan;\n",
         );
     }
 

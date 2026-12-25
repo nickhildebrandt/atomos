@@ -7,6 +7,8 @@
 //! Cargo writes it and taken again as the same packages; merged with itself
 //! on every side it is itself; and merged with nothing as the base and on
 //! our side it is theirs.
+//!
+//! Checksums: none.
 
 use atomos_ci::fold::locks::{Lock, merged, read, written};
 
