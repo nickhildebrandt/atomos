@@ -92,23 +92,23 @@ pub(crate) fn init(
     .with_context(|| format!("writing {} and {}", project.display(), machine.display()))?;
     // The first administrator, and the vault encrypted to their key; then
     // the project's recovery key (Q-384), which they vouch for and the vault
-    // is encrypted to as well. The files taken back out where either cannot
-    // be made, so that init can be run again.
-    let founded = crate::admin::init(
-        &project,
-        (&administrator, Some(mail)),
-        false,
-        asking,
-        output,
-    )
-    .and_then(|()| {
-        let own = crate::vault::administrator_key(asking)?;
-        crate::admin::recovery::made_with(&project, &own, recovery_key_file, (asking, output))
+    // is encrypted to as well -- under the vault's lock, held throughout.
+    // The files taken back out where either cannot be made, the vault by its
+    // guard, so that init can be run again.
+    let founded = crate::vault::Guard::taken(&project).and_then(|mut guard| {
+        match founding(
+            &mut guard,
+            (&administrator, mail, recovery_key_file),
+            asking,
+            output,
+        ) {
+            Ok(()) => Ok(()),
+            Err(error) => Err(taken_back(guard, error)),
+        }
     });
     if let Err(error) = founded {
         let _ = std::fs::remove_file(&project);
         let _ = std::fs::remove_file(&machine);
-        let _ = std::fs::remove_file(crate::vault::beside(&project));
         return Err(error);
     }
     let keys = crate::material::beside(&project);
@@ -151,6 +151,47 @@ pub(crate) fn init(
     ]);
     output.summary(&summary);
     Ok(())
+}
+
+/// The project beside `guard` founded under it: its first administrator,
+/// `administrator` with their `mail`, the vault made encrypted to their key,
+/// and the project's recovery key, written to `recovery_key_file` where one
+/// is named.
+///
+/// # Errors
+///
+/// As `atomos admin init` and `atomos admin recovery-key`.
+fn founding(
+    guard: &mut crate::vault::Guard,
+    (administrator, mail, recovery_key_file): (&str, &str, Option<&Path>),
+    asking: &crate::vault::Asking,
+    output: &Output,
+) -> Result<(), Error> {
+    let project = guard.project().to_owned();
+    crate::admin::init(
+        &project,
+        (administrator, Some(mail)),
+        false,
+        Some(&mut *guard),
+        asking,
+        output,
+    )?;
+    let own = crate::vault::administrator_key(asking)?;
+    crate::admin::recovery::made_with(guard, &own, recovery_key_file, (asking, output))
+}
+
+/// `error`, a founding's, with the vault it made taken back by `guard`, or
+/// said kept where it changed meanwhile.
+fn taken_back(guard: crate::vault::Guard, error: Error) -> Error {
+    let path = guard.path().to_owned();
+    match guard.taken_back() {
+        Ok(()) => error,
+        Err(kept) => error.context(format!(
+            "and {} was kept -- {}: take it away by hand before init runs again",
+            path.display(),
+            atomos_error::said(kept.as_ref())
+        )),
+    }
 }
 
 /// What `atomos init` says of the project's one consent for everything
@@ -673,7 +714,42 @@ mod tests {
     use super::{
         AGENTS, Agents, administrator_named, agents_after, agents_planned, agents_written, held,
         ignored, keys_directory, machine_file, named, policy_key, project_file, secure_boot_keys,
+        taken_back,
     };
+    use crate::vault::{Guard, beside};
+
+    /// Verifies: REQ-VAULT-287. Technique: decision table. Oracle:
+    /// specification. A founding that cannot finish takes back what its
+    /// guard made, and says the error alone; a vault changed meanwhile is
+    /// kept, and said beside the error.
+    #[test]
+    fn a_founding_cut_short_takes_back_its_vault_or_says_it_kept_another_s() {
+        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let project = at.path().join(atomos_config::project::FILE);
+        let guard = Guard::taken(&project).expect("taken");
+        let said = format!("{:#}", taken_back(guard, anyhow::anyhow!("cannot finish")));
+        assert_eq!(said, "cannot finish");
+        assert!(
+            std::fs::read_dir(at.path())
+                .expect("readable")
+                .next()
+                .is_none(),
+            "nothing left"
+        );
+
+        let guard = Guard::taken(&project).expect("taken");
+        std::fs::write(beside(&project), "another's\n").expect("made meanwhile");
+        let said = atomos_error::said(taken_back(guard, anyhow::anyhow!("cannot finish")).as_ref());
+        assert!(
+            said.contains(&format!("and {} was kept", beside(&project).display()))
+                && said.contains("cannot finish"),
+            "{said}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(beside(&project)).expect("kept"),
+            "another's\n"
+        );
+    }
 
     /// A directory of the test's own.
     fn scratch(prefix: &str) -> tempfile::TempDir {
@@ -809,7 +885,6 @@ mod tests {
         // directory; a directory; bytes that are no text; a file that
         // cannot be read. Oracle: the rule -- never written through, never
         // read beyond a file, and what the agents then go without said.
-        use std::os::unix::fs::PermissionsExt as _;
 
         let directory = scratch("atomos-init-agents-left-");
         let file = directory.path().join("AGENTS.md");
@@ -859,9 +934,9 @@ mod tests {
         assert_eq!(std::fs::read(&file).unwrap(), [0xff, 0xfe, 0x00]);
         // A file that cannot be read, and a path that cannot be looked at:
         // refused, named.
-        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o000)).unwrap();
+        atomos_testkit::mode::set(&file, 0o000).unwrap();
         let said = agents_planned(&file).unwrap_err().to_string();
-        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+        atomos_testkit::mode::set(&file, 0o644).unwrap();
         assert_eq!(said, format!("reading {}", file.display()));
         let below = file.join("AGENTS.md");
         let said = agents_planned(&below).unwrap_err().to_string();
@@ -905,8 +980,6 @@ mod tests {
 
     #[test]
     fn a_gitignore_that_cannot_be_read_or_keys_that_cannot_be_made_say_where() {
-        use std::os::unix::fs::PermissionsExt as _;
-
         let temporary = tempfile::Builder::new()
             .prefix("atomos-init-unmade-")
             .tempdir()
@@ -933,7 +1006,7 @@ mod tests {
         for half in ["secure-boot-db.key", "secure-boot-db.crt"] {
             std::fs::create_dir_all(held.join(half)).unwrap();
         }
-        std::fs::set_permissions(&held, std::fs::Permissions::from_mode(0o700)).unwrap();
+        atomos_testkit::mode::set(&held, 0o700).unwrap();
         assert_eq!(
             secure_boot_keys(&held, "office").unwrap(),
             format!("kept in {}", held.display()),
@@ -967,15 +1040,84 @@ mod tests {
         // Nor where its file cannot be written.
         let unwritable = root.join("unwritable");
         std::fs::create_dir_all(&unwritable).unwrap();
-        std::fs::set_permissions(&unwritable, std::fs::Permissions::from_mode(0o500)).unwrap();
+        atomos_testkit::mode::set(&unwritable, 0o500).unwrap();
         let said = format!("{:#}", secure_boot_keys(&unwritable, "office").unwrap_err());
-        std::fs::set_permissions(&unwritable, std::fs::Permissions::from_mode(0o700)).unwrap();
+        atomos_testkit::mode::set(&unwritable, 0o700).unwrap();
         assert!(
             said.starts_with(&format!(
                 "writing {}",
                 unwritable.join("secure-boot-db.key").display()
             )),
             "{said}"
+        );
+    }
+
+    /// Init writes what it makes or says where it could not
+    /// (the module's words). Technique: partition of the ways a write fails
+    /// -- a directory with no path, one it may read and not write, a
+    /// `.gitignore` it may read and not replace. Oracle: the error's own
+    /// first line names the place, as every refusal of init does.
+    #[test]
+    fn a_project_init_cannot_write_says_where() {
+        let output = atomos_output::Output::new(false);
+        let empty = super::init(
+            Some(Path::new("")),
+            (Some("ada"), Some("ada@example.org"), None),
+            (Some(false), None),
+            true,
+            &output,
+        )
+        .unwrap_err();
+        assert_eq!(empty.to_string(), "finding ");
+
+        // Root may write anywhere, its permissions or not: what follows only
+        // where this is not root.
+        if atomos_syscall::process::geteuid().is_root() {
+            return;
+        }
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-init-unwritten-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let office = temporary.path().join("office");
+        std::fs::create_dir(&office).unwrap();
+        atomos_testkit::mode::set(&office, 0o500).unwrap();
+        let refused = super::init(
+            Some(&office),
+            (Some("ada"), Some("ada@example.org"), None),
+            (Some(false), None),
+            true,
+            &output,
+        )
+        .unwrap_err();
+        atomos_testkit::mode::set(&office, 0o700).unwrap();
+        assert_eq!(
+            refused.to_string(),
+            format!(
+                "writing {} and {}",
+                office.join("atomos.project.yaml").display(),
+                office.join("office.atomos.yaml").display()
+            )
+        );
+        assert_eq!(
+            std::fs::read_dir(&office).unwrap().count(),
+            0,
+            "nothing made"
+        );
+
+        // A `.gitignore` that reads, in a directory it cannot be replaced in.
+        std::fs::write(office.join(".gitignore"), "target/\n").unwrap();
+        atomos_testkit::mode::set(&office, 0o500).unwrap();
+        let unreplaced = ignored(&office, &["/keys/".to_owned()]).unwrap_err();
+        atomos_testkit::mode::set(&office, 0o700).unwrap();
+        assert_eq!(
+            unreplaced.to_string(),
+            format!("writing {}", office.join(".gitignore").display())
+        );
+        assert_eq!(
+            std::fs::read_to_string(office.join(".gitignore")).unwrap(),
+            "target/\n",
+            "left as it was"
         );
     }
 

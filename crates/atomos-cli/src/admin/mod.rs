@@ -268,7 +268,10 @@ pub(crate) fn mail_of(mail: Option<&str>) -> Result<&str, Error> {
 /// and their entry in the project's file, with their `mail` -- admitted by
 /// themselves to `full` where the project has no administrator yet, which
 /// makes its vault theirs, and otherwise asking to be admitted. With `sign_commits`, the
-/// project's Git repository is told to sign every commit with the key.
+/// project's Git repository is told to sign every commit with the key. The
+/// vault is made under the guard `held` where the caller holds one --
+/// `atomos init`, which takes it back where its founding cannot finish --
+/// and under one taken here otherwise.
 ///
 /// # Errors
 ///
@@ -279,6 +282,7 @@ pub(crate) fn init(
     project: &Path,
     (name, mail): (&str, Option<&str>),
     sign_commits: bool,
+    held: Option<&mut vault::Guard>,
     asking: &Asking,
     output: &Output,
 ) -> Result<(), Error> {
@@ -330,7 +334,7 @@ pub(crate) fn init(
     };
     let changed = listed(&source, (&entry, mail), admission)?;
     let founder = founding.then_some((&entry.key, &key));
-    listing_written(project, (source, changed), founder)?;
+    listing_written(project, (source, changed), founder, held)?;
     if let Some(config) = &repository {
         crate::git_signing::configure(config, &file)?;
     }
@@ -486,11 +490,21 @@ fn listing_written(
     project: &Path,
     (source, changed): (String, String),
     founder: Option<(&PublicKey, &PrivateKey)>,
+    held: Option<&mut vault::Guard>,
 ) -> Result<(), Error> {
     readable(project, &changed)?;
     let mut files = Vec::new();
-    if let Some(founder) = founder {
-        files.push(founded_vault(project, &changed, founder)?);
+    // The guard held until the files are written, the vault made under it:
+    // the one `held` -- `atomos init`'s, held through its founding -- or one
+    // taken here.
+    let mut taken = None;
+    let mut founding = match (founder, held) {
+        (Some(founder), Some(held)) => Some((held, founder)),
+        (Some(founder), None) => Some((taken.insert(vault::Guard::taken(project)?), founder)),
+        (None, _) => None,
+    };
+    if let Some((guard, founder)) = &founding {
+        files.push(founded_vault(guard, &changed, *founder)?);
     }
     files.push(Replacement {
         path: project.to_owned(),
@@ -498,26 +512,34 @@ fn listing_written(
         after: Some(changed),
         mode: READABLE,
     });
-    applied(&files, LISTING)
+    applied(&files, LISTING)?;
+    if let Some((guard, _)) = &mut founding {
+        guard.wrote(&files[0]);
+    }
+    Ok(())
 }
 
 /// The vault of a project's first administrator, whose public key is
-/// `public` and private `key`, to be written beside the project's file at
-/// `project` as it is `changed` to list them: made, anchored to the file as
-/// it will be, and opened with the key before it is written.
+/// `public` and private `key`, to be written under `guard` where there is
+/// none, beside the project's file as it is `changed` to list them: made,
+/// anchored to the file as it will be, and opened with the key before it is
+/// written.
+///
+/// # Errors
+///
+/// One that cannot be made, or one the key does not open.
 fn founded_vault(
-    project: &Path,
+    guard: &vault::Guard,
     changed: &str,
     (public, key): (&PublicKey, &PrivateKey),
 ) -> Result<Replacement, Error> {
-    let path = vault::beside(project);
-    let anchor = vault::anchor_for(project, changed)?;
+    let anchor = vault::anchor_for(guard.project(), changed)?;
     let mut made =
         project::Vault::create(std::slice::from_ref(public)).context("making the vault")?;
     made.anchored(&anchor)?;
-    let sealed = made.written().context("sealing the vault")?;
-    project::Vault::open(&sealed, key).context("opening the vault just made")?;
-    Ok(Replacement::of(&path, Some(sealed), PRIVATE)?)
+    let sealed = guard.prepared_anew(&made)?;
+    project::Vault::open(sealed.text(), key).context("opening the vault just made")?;
+    Ok(sealed.replacement())
 }
 
 /// What `atomos admin add` and `atomos admin add --recovery` grant: the
@@ -608,14 +630,14 @@ pub(crate) fn add(
         (&admitter.name, &signature),
         Some(&appointment),
     )?;
-    let path = vault::beside(project);
+    let guard = vault::Guard::taken(project)?;
+    let path = guard.path();
     let mut summary = Summary::new("Administrator admitted");
     summary.row(["Name", name]);
     summary.row(["Fingerprint", &entry.key.fingerprint()]);
     summary.row(["Rights", &appointment::said(&appointment)]);
     summary.row(["Admitted by", &admitter.name]);
-    let _lock = vault::locked(&path, vault::LOCK_WAIT)?;
-    let mut opened = vault::opened(project, asking)?;
+    let mut opened = guard.opened_with(&own)?;
     same_recipients(project, &opened, &recipients(project)?)?;
     let anchor = vault::anchor_for(project, &changed)?;
     if owner {
@@ -635,7 +657,7 @@ pub(crate) fn add(
         ]);
     }
     opened.anchored(&anchor)?;
-    together(project, (&original, changed), (&path, &opened), ADMITTING)?;
+    together(project, (&original, changed), (&guard, &opened), ADMITTING)?;
     output.summary(&summary);
     Ok(())
 }
@@ -917,7 +939,7 @@ pub(crate) fn remove(
     let own = vault::administrator_key(asking)?;
     if own.public()? == leaving.key {
         themselves_alone(&entries, name, read_before.recovery.as_ref())?;
-        return removed_by_themselves(project, (name, leaving), held_the_vault, asking, output);
+        return removed_by_themselves(project, (name, leaving), (held_the_vault, &own), output);
     }
     let remover = acting(project, &own)?;
     // Those `name` admitted, admitted again by the remover; the first
@@ -951,16 +973,16 @@ pub(crate) fn remove(
     // What the one leaving signed of the recovery key, signed again by the
     // remover; their acknowledgements withdrawn with them.
     source = recovery::vouched_again(source, (project, &before), name, (&remover.name, &own))?;
-    let path = vault::beside(project);
-    let _lock = vault::locked(&path, vault::LOCK_WAIT)?;
-    let mut opened = vault::opened(project, asking)?;
+    let guard = vault::Guard::taken(project)?;
+    let path = guard.path();
+    let mut opened = guard.opened_with(&own)?;
     let listed = recipients_of(project, &before)?;
     same_recipients(project, &opened, &listed)?;
     if !held_the_vault {
         // Encrypted to the same owners still; its anchor without them, so
         // that their admission put back differs from it.
         opened.anchored(&vault::anchor_for(project, &source)?)?;
-        together(project, (&original, source), (&path, &opened), REMOVING)?;
+        together(project, (&original, source), (&guard, &opened), REMOVING)?;
         removal_said((name, leaving), None, (false, rotate_recovery), output);
         return Ok(());
     }
@@ -974,10 +996,10 @@ pub(crate) fn remove(
         .collect();
     let mut rekeyed = opened.rekeyed(&staying)?;
     rekeyed.anchored(&vault::anchor_for(project, &source)?)?;
-    together(project, (&original, source), (&path, &rekeyed), REMOVING)?;
+    together(project, (&original, source), (&guard, &rekeyed), REMOVING)?;
     removal_said(
         (name, leaving),
-        Some((&path, &rekeyed, staying.len())),
+        Some((path, &rekeyed, staying.len())),
         (before.recovery.is_some(), rotate_recovery),
         output,
     );
@@ -1036,14 +1058,13 @@ fn entry_held_the_vault(entry: &atomos_config::schema::administrators::Administr
 /// `atomos admin remove` of one's own entry, `leaving`, by its key -- one
 /// who admitted nobody: what takes effect at once, whatever else the
 /// project has (decision 0096). Where they held the vault, it is encrypted
-/// anew without them; their key opens it for that, once more. Where they did
-/// not, its anchor keeps them until an owner next writes it, which a list
-/// without them is no difference from.
+/// anew without them; their key, `own`, opens it for that, once more. Where
+/// they did not, its anchor keeps them until an owner next writes it, which
+/// a list without them is no difference from.
 fn removed_by_themselves(
     project: &Path,
     (name, leaving): (&str, &Administrator),
-    held_the_vault: bool,
-    asking: &Asking,
+    (held_the_vault, own): (bool, &PrivateKey),
     output: &Output,
 ) -> Result<(), Error> {
     let before = read(project)?;
@@ -1054,9 +1075,9 @@ fn removed_by_themselves(
         removal_said((name, leaving), None, (false, false), output);
         return Ok(());
     }
-    let path = vault::beside(project);
-    let _lock = vault::locked(&path, vault::LOCK_WAIT)?;
-    let opened = vault::opened(project, asking)?;
+    let guard = vault::Guard::taken(project)?;
+    let path = guard.path();
+    let opened = guard.opened_with(own)?;
     let listed = recipients_of(project, &before)?;
     same_recipients(project, &opened, &listed)?;
     let staying: Vec<PublicKey> = listed
@@ -1066,10 +1087,10 @@ fn removed_by_themselves(
         .collect();
     let mut rekeyed = opened.rekeyed(&staying)?;
     rekeyed.anchored(&vault::anchor_for(project, &source)?)?;
-    together(project, (&original, source), (&path, &rekeyed), REMOVING)?;
+    together(project, (&original, source), (&guard, &rekeyed), REMOVING)?;
     removal_said(
         (name, leaving),
-        Some((&path, &rekeyed, staying.len())),
+        Some((path, &rekeyed, staying.len())),
         (before.recovery.is_some(), false),
         output,
     );
@@ -1204,9 +1225,6 @@ fn file_name(path: &Path) -> String {
 /// The mode of a file anyone may read: the project's file, a public key.
 const READABLE: u32 = 0o644;
 
-/// The mode of a file its owner alone reads: a private key, the vault.
-const PRIVATE: u32 = 0o600;
-
 /// What a run whose files could not all be written says: what it did not
 /// do, where every file was put back, and how to go on, where not all were.
 #[derive(Debug, Clone, Copy)]
@@ -1262,9 +1280,9 @@ fn undone(error: edit::Error, undoing: Undoing) -> anyhow::Error {
 }
 
 /// The project's file at `project` changed from `original` to `changed`,
-/// and its vault at `path` sealed as `vault` is, together: the vault first,
-/// so that whom it is encrypted to changes before the list that says it --
-/// and only where `changed` reads as a project.
+/// and its vault, which `guard` holds, sealed as `vault` is, together: the
+/// vault first, so that whom it is encrypted to changes before the list
+/// that says it -- and only where `changed` reads as a project.
 ///
 /// # Errors
 ///
@@ -1273,14 +1291,13 @@ fn undone(error: edit::Error, undoing: Undoing) -> anyhow::Error {
 pub(crate) fn together(
     project: &Path,
     (original, changed): (&str, String),
-    (path, vault): (&Path, &project::Vault),
+    (guard, vault): (&vault::Guard, &project::Vault),
     undoing: Undoing,
 ) -> Result<(), Error> {
     readable(project, &changed)?;
-    let sealed = vault.written().context("sealing the vault")?;
     applied(
         &[
-            Replacement::of(path, Some(sealed), PRIVATE)?,
+            guard.prepared(vault)?.replacement(),
             Replacement {
                 path: project.to_owned(),
                 before: Some(original.to_owned()),

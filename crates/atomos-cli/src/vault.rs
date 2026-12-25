@@ -218,14 +218,274 @@ pub(crate) fn administrator_key(asking: &Asking) -> Result<PrivateKey, Error> {
 /// The question opening the project's vault is a step of a route by.
 const OPENING: &str = "Open the vault with your administrator key";
 
-/// Write the project's vault out, as [`write()`] does a machine's.
+/// The project's vault beside a project's file, its lock held: the one way
+/// a project's vault is written (REQ-VAULT-287). Every command that writes
+/// it -- a secret set, generated, renamed or removed, a machine's pair
+/// made, a key derived or rotated, an administrator admitted, appointed,
+/// renewed or removed, the recovery key made, replaced or used -- takes the
+/// guard first, reads the vault through it, changes it and writes it
+/// through it: two commands at once, two machines' builds among them, each
+/// keep what the other wrote. Sealing a project's vault is reachable only
+/// here ([`Guard::prepared`]; `ci/owners.tsv` refuses
+/// `atomos_vault::project::Vault::written` everywhere else but in the
+/// format's own tests and the tests that lay a vault down by hand), so a
+/// write without the lock cannot be written.
 ///
-/// # Errors
-///
-/// It cannot be sealed, or the file cannot be written.
-pub(crate) fn write_project(path: &Path, vault: &project::Vault) -> Result<(), Error> {
-    write_text(path, &vault.written().context("sealing the vault")?)
+/// What the vault held when the lock was taken is what every write through
+/// the guard is held to (`atomos_config::edit::replaced`): a vault changed
+/// by anything that takes no lock -- a checkout, an edit by hand -- is
+/// refused, never written over.
+pub(crate) struct Guard {
+    /// The vault's file.
+    path: PathBuf,
+    /// The project's file it is beside: what it is held to.
+    project: PathBuf,
+    /// What the file held when the lock was taken, or as the guard last
+    /// wrote it; none where there was no vault.
+    read: Option<String>,
+    /// What taking the lock made where it was not there -- the keys
+    /// directory, the lock's file -- which a take-back takes away again.
+    made: Made,
+    /// The lock, let go when the guard is dropped.
+    _lock: atomos_syscall_process::locked::Locked,
 }
+
+/// What taking a vault's lock made where it was not there.
+struct Made {
+    /// The project's keys directory.
+    directory: bool,
+    /// The lock's file in it.
+    lock: bool,
+}
+
+impl Guard {
+    /// The lock of the vault beside `project` taken -- waited for up to
+    /// [`LOCK_WAIT`] -- and the vault read.
+    ///
+    /// # Errors
+    ///
+    /// As [`locked`], or a vault that is there and cannot be read.
+    pub(crate) fn taken(project: &Path) -> Result<Self, Error> {
+        let path = beside(project);
+        let keys = crate::material::beside(&path);
+        let made = Made {
+            directory: !keys.exists(),
+            lock: !keys.join(LOCK).exists(),
+        };
+        let lock = locked(&path, LOCK_WAIT)?;
+        let read = match std::fs::read_to_string(&path) {
+            Ok(read) => Some(read),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => {
+                return Err(error)
+                    .with_context(|| format!("cannot read the vault at {}", path.display()));
+            }
+        };
+        Ok(Self {
+            path,
+            project: project.to_owned(),
+            read,
+            made,
+            _lock: lock,
+        })
+    }
+
+    /// The vault's file.
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// The project's file the vault is beside.
+    pub(crate) fn project(&self) -> &Path {
+        &self.project
+    }
+
+    /// The vault, as the lock found it, opened with `key` and held to the
+    /// project's file, as [`opened_with`] opens it.
+    ///
+    /// # Errors
+    ///
+    /// As [`opened_with`].
+    pub(crate) fn opened_with(&self, key: &PrivateKey) -> Result<project::Vault, Error> {
+        held_to_now(&self.project, self.opened_unanchored(key)?)
+    }
+
+    /// The vault, as the lock found it, opened with `key` and held to
+    /// nothing: what a renewal cut short finishes from, its file a step
+    /// ahead of its vault, and holds to the file itself.
+    ///
+    /// # Errors
+    ///
+    /// No vault, or a key that does not open it.
+    pub(crate) fn opened_unanchored(&self, key: &PrivateKey) -> Result<project::Vault, Error> {
+        let written = self.read.as_deref().with_context(|| {
+            format!(
+                "cannot read the vault at {}: there is none",
+                self.path.display()
+            )
+        })?;
+        unsealed(&self.path, written, key)
+    }
+
+    /// `vault` sealed, to be written in the place of the vault the lock
+    /// found.
+    ///
+    /// # Errors
+    ///
+    /// It cannot be sealed.
+    pub(crate) fn prepared(&self, vault: &project::Vault) -> Result<Prepared<'_>, Error> {
+        self.preparing(vault, self.read.clone())
+    }
+
+    /// `vault`, made anew, sealed to be written where there is no vault:
+    /// refused where the lock found one, and a write that finds one there --
+    /// made meanwhile by anything that takes no lock -- is refused, never
+    /// written over, since a new vault where one is would take every secret
+    /// in it.
+    ///
+    /// # Errors
+    ///
+    /// A vault there when the lock was taken, or one that cannot be sealed.
+    pub(crate) fn prepared_anew(&self, vault: &project::Vault) -> Result<Prepared<'_>, Error> {
+        anyhow::ensure!(self.read.is_none(), already_a_vault(&self.path));
+        self.preparing(vault, None)
+    }
+
+    /// `vault` sealed, to replace the file that holds `before`.
+    fn preparing(
+        &self,
+        vault: &project::Vault,
+        before: Option<String>,
+    ) -> Result<Prepared<'_>, Error> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the guard seals the project's vault under its lock, the one way it is \
+                      written (REQ-VAULT-287)"
+        )]
+        let text = vault.written().context("sealing the vault")?;
+        Ok(Prepared {
+            guard: self,
+            before,
+            text,
+        })
+    }
+
+    /// `vault` written in the guarded vault's place, alone: whole, by the one
+    /// writer of every file atomos replaces, as [`write()`] writes a
+    /// machine's -- and from then what the guard holds it to.
+    ///
+    /// # Errors
+    ///
+    /// It cannot be sealed, the file changed since the lock was taken, or it
+    /// cannot be written.
+    pub(crate) fn write(&mut self, vault: &project::Vault) -> Result<(), Error> {
+        let replacement = self.prepared(vault)?.replacement();
+        self.put_in_place(&replacement)
+    }
+
+    /// `vault`, made anew, written where there is no vault, as
+    /// [`Guard::prepared_anew`] seals it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Guard::write`], and a vault there.
+    pub(crate) fn write_anew(&mut self, vault: &project::Vault) -> Result<(), Error> {
+        let replacement = self.prepared_anew(vault)?.replacement();
+        self.put_in_place(&replacement)
+    }
+
+    /// `replacement` of the guarded vault put in place alone, and from then
+    /// what the guard holds the vault to.
+    fn put_in_place(&mut self, replacement: &Replacement) -> Result<(), Error> {
+        atomos_config::edit::replaced(std::slice::from_ref(replacement))
+            .with_context(|| format!("writing the vault at {}", self.path.display()))?;
+        self.wrote(replacement);
+        Ok(())
+    }
+
+    /// `replacement` of the guarded vault ([`Prepared::replacement`]) put in
+    /// place, alone or together with other files: from then what the guard
+    /// holds the vault to.
+    pub(crate) fn wrote(&mut self, replacement: &Replacement) {
+        self.read.clone_from(&replacement.after);
+    }
+
+    /// The vault this guard's command made taken back out, where the
+    /// command cannot finish -- `atomos init`'s founding: the vault as the
+    /// guard last held it taken away, and what taking the lock made with it,
+    /// the lock's file and the keys directory, so that the command can be
+    /// run again from nothing. A vault changed meanwhile by anything that
+    /// takes no lock is refused and kept, and with it the lock's file. A
+    /// directory that holds more than the lock's file is kept.
+    ///
+    /// # Errors
+    ///
+    /// A vault changed since the guard last held it, or one that cannot be
+    /// taken away.
+    pub(crate) fn taken_back(self) -> Result<(), Error> {
+        let Self {
+            path,
+            read,
+            made,
+            _lock: lock,
+            ..
+        } = self;
+        let taking = Replacement {
+            path: path.clone(),
+            before: read,
+            after: None,
+            mode: PRIVATE,
+        };
+        atomos_config::edit::replaced(&[taking])
+            .with_context(|| format!("taking back the vault at {}", path.display()))?;
+        // What cannot be taken away is left as a crash leaves a lock's file:
+        // the next command takes it again.
+        let keys = crate::material::beside(&path);
+        if made.lock {
+            let _ = std::fs::remove_file(keys.join(LOCK));
+        }
+        if made.directory {
+            let _ = std::fs::remove_dir(&keys);
+        }
+        // Let go once nothing of it is left.
+        drop(lock);
+        Ok(())
+    }
+}
+
+/// A project's vault sealed by its [`Guard`], whose lock it lives within:
+/// its text, and the replacement that writes it.
+pub(crate) struct Prepared<'guard> {
+    /// The guard it was sealed by.
+    guard: &'guard Guard,
+    /// What the file is to hold still when it is written: what the lock
+    /// found, or none for a vault made anew.
+    before: Option<String>,
+    /// The vault's text.
+    text: String,
+}
+
+impl Prepared<'_> {
+    /// The vault's text: what a write opens again before it is put in place.
+    pub(crate) fn text(&self) -> &str {
+        &self.text
+    }
+
+    /// The vault's file to hold the text, for its owner alone, held to what
+    /// it held when the lock was taken -- or to none, made anew: one of the
+    /// files a write puts in place together (`atomos_config::edit::replaced`).
+    pub(crate) fn replacement(&self) -> Replacement {
+        Replacement {
+            path: self.guard.path.clone(),
+            before: self.before.clone(),
+            after: Some(self.text.clone()),
+            mode: PRIVATE,
+        }
+    }
+}
+
+/// The mode of a file its owner alone reads: a private key, a vault.
+pub(crate) const PRIVATE: u32 = 0o600;
 
 /// The project's vault beside `project`, opened with the administrator's
 /// key.
@@ -248,22 +508,28 @@ pub(crate) fn opened(project: &Path, asking: &Asking) -> Result<project::Vault, 
 /// As [`opened`], a vault that keeps no administrators, and a file that
 /// says other administrators than the vault keeps, each difference named.
 pub(crate) fn opened_with(project: &Path, key: &PrivateKey) -> Result<project::Vault, Error> {
-    let mut vault = opened_unanchored(project, key)?;
+    let path = beside(project);
+    held_to_now(project, unsealed(&path, &read_vault(&path)?, key)?)
+}
+
+/// `vault`, beside `project`, held to the project's file as it is now
+/// ([`held_to`]).
+///
+/// # Errors
+///
+/// As [`held_to`], or a file that does not read.
+fn held_to_now(project: &Path, mut vault: project::Vault) -> Result<project::Vault, Error> {
     held_to(project, &mut vault, &anchor_now(project)?)?;
     Ok(vault)
 }
 
-/// The project's vault beside `project`, opened with `key`, held to
-/// nothing: what a renewal cut short finishes from, its file a step ahead
-/// of its vault, and holds to the file itself.
+/// The project's vault at `path`, which reads `written`, opened with `key`.
 ///
 /// # Errors
 ///
-/// As [`opened`].
-pub(crate) fn opened_unanchored(project: &Path, key: &PrivateKey) -> Result<project::Vault, Error> {
-    let path = beside(project);
-    let written = read_vault(&path)?;
-    project::Vault::open(&written, key).with_context(|| format!("opening {}", path.display()))
+/// A key that does not open it.
+fn unsealed(path: &Path, written: &str, key: &PrivateKey) -> Result<project::Vault, Error> {
+    project::Vault::open(written, key).with_context(|| format!("opening {}", path.display()))
 }
 
 /// Refused where `vault`, beside `project`, keeps other administrators than
@@ -512,21 +778,22 @@ pub(crate) fn of_the_machine(
     let vault_path = beside(project);
     let entry = passphrase_of(name);
     let path = keys.join(MACHINE_VAULT);
-    let mut theirs = opened(project, asking)?;
+    let key = administrator_key(asking)?;
+    let mut theirs = opened_with(project, &key)?;
     let mut kept = kept_at(&path)?;
-    // A pair to be made is made under the vault's lock, both read again once
-    // it is held: another build writing the project's vault meanwhile --
-    // another machine's passphrase, a root -- keeps what it wrote, and a
+    // A pair to be made is made under the vault's guard, both read again
+    // once it is held: another build writing the project's vault meanwhile
+    // -- another machine's passphrase, a root -- keeps what it wrote, and a
     // second build of this machine at once finds the first one's pair.
-    let _lock = if theirs.holds(&entry) {
+    let mut pairing = if theirs.holds(&entry) {
         None
     } else {
-        let lock = locked(&vault_path, LOCK_WAIT)?;
-        theirs = opened(project, asking)?;
+        let guard = Guard::taken(project)?;
+        theirs = guard.opened_with(&key)?;
         kept = kept_at(&path)?;
-        Some(lock)
+        (!theirs.holds(&entry)).then_some(guard)
     };
-    let made = !theirs.holds(&entry);
+    let made = pairing.is_some();
     paired(made, kept.is_some(), (project, name), keys)?;
     let secrets = within_their_floors(&theirs, &vault_path, wanted)?;
     let own: SecretBox<str> = if made {
@@ -583,7 +850,7 @@ pub(crate) fn of_the_machine(
             std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?
         }
     };
-    if made {
+    if let Some(guard) = &mut pairing {
         // The vault first, its passphrase second: a build stopped between
         // the two leaves a vault on this computer that nothing opens and no
         // image carries, refused by its path at the next build -- never a
@@ -595,7 +862,7 @@ pub(crate) fn of_the_machine(
                 &SecretBox::new(Box::new(own.expose_secret().as_bytes().to_vec())),
             )
             .context("keeping the machine's passphrase")?;
-        write_project(&vault_path, &theirs)?;
+        guard.write(&theirs)?;
     }
     Ok(MachineVault {
         written,
@@ -746,13 +1013,7 @@ pub(crate) fn create(
         );
     }
     let path = &beside(config);
-    if path.exists() {
-        anyhow::bail!(
-            "{} is already a vault. Making a new one here would take every secret in it with \
-             no way back",
-            path.display()
-        );
-    }
+    anyhow::ensure!(!path.exists(), already_a_vault(path));
     anyhow::ensure!(
         !crate::admin::owners(config)?.is_empty(),
         "{} lists no administrator, and the vault is encrypted to its administrators: `atomos \
@@ -778,10 +1039,11 @@ pub(crate) fn create(
     route.plan();
     let anchor = anchor_now(config)?;
     route.run(writing, || {
+        let mut guard = Guard::taken(config)?;
         let keys: Vec<_> = administrators.iter().map(|each| each.key.clone()).collect();
         let mut vault = project::Vault::create(&keys).context("making the vault")?;
         vault.anchored(&anchor)?;
-        write_project(path, &vault)
+        guard.write_anew(&vault)
     })?;
 
     let mut summary = Summary::new("Vault created");
@@ -797,6 +1059,15 @@ pub(crate) fn create(
     summary.row(["Entries", "none yet"]);
     output.summary(&summary);
     Ok(())
+}
+
+/// What a new vault where the vault at `path` is says.
+fn already_a_vault(path: &Path) -> String {
+    format!(
+        "{} is already a vault. Making a new one here would take every secret in it with no \
+         way back",
+        path.display()
+    )
 }
 
 /// Put a secret in, or replace the one that is there.
@@ -852,11 +1123,11 @@ pub(crate) fn set(
     let storing = route.add(format!("Store entry {entry}"));
     let writing = route.add("Seal and write the vault");
     route.plan();
-    let mut vault = route.run(opening, || opened(config, asking))?;
+    let (mut guard, mut vault) = route.run(opening, || guarded(config, asking))?;
     route.run(storing, || {
         vault.put(entry, &secret).context("putting it in")
     })?;
-    route.run(writing, || write_project(path, &vault))?;
+    route.run(writing, || guard.write(&vault))?;
 
     let mut summary = Summary::new("Entry stored");
     summary.row(["Vault", &path.display().to_string()]);
@@ -916,13 +1187,13 @@ pub(crate) fn generate(
     let making = route.add(format!("Make {length} letters and digits for {entry}"));
     let writing = route.add("Seal and write the vault");
     route.plan();
-    let mut vault = route.run(opening, || opened(config, asking))?;
+    let (mut guard, mut vault) = route.run(opening, || guarded(config, asking))?;
     route.run(making, || {
         let made = atomos_vault::random_secret(length).context("making the secret")?;
         let bytes = SecretBox::new(Box::new(made.expose_secret().as_bytes().to_vec()));
         vault.put(entry, &bytes).context("putting it in")
     })?;
-    route.run(writing, || write_project(path, &vault))?;
+    route.run(writing, || guard.write(&vault))?;
 
     let mut summary = Summary::new("Entry generated");
     summary.row(["Vault", &path.display().to_string()]);
@@ -950,18 +1221,9 @@ pub(crate) fn rename(
     ours(from)?;
     ours(to)?;
     let held = names(path)?;
-    if !held.iter().any(|name| name == from) {
-        anyhow::bail!(
-            "the vault holds no entry called {from:?}; `atomos vault list {}` says what it holds",
-            config.display()
-        );
-    }
-    if held.iter().any(|name| name == to) {
-        anyhow::bail!(
-            "the vault holds an entry called {to:?} already: renaming {from:?} to it would take \
-             that secret with no way back. Remove it first, if that is what is meant"
-        );
-    }
+    renamable(config, (from, to), |name| {
+        held.iter().any(|each| each == name)
+    })?;
     asked_for_opening(config, asking)?;
 
     let route = output.route(format!("Rename {from} to {to} in {}", path.display()));
@@ -969,14 +1231,17 @@ pub(crate) fn rename(
     let renaming = route.add(format!("Rename entry {from} to {to}"));
     let writing = route.add("Seal and write the vault");
     route.plan();
-    let mut vault = route.run(opening, || opened(config, asking))?;
+    let (mut guard, mut vault) = route.run(opening, || guarded(config, asking))?;
     route.run(renaming, || {
+        // Again as the guard read it: another command may have written the
+        // vault before the lock was taken.
+        renamable(config, (from, to), |name| vault.holds(name))?;
         let secret = vault.get(from).context("taking it out")?;
         vault.put(to, &secret).context("putting it in")?;
         vault.remove(from);
         Ok::<_, anyhow::Error>(())
     })?;
-    route.run(writing, || write_project(path, &vault))?;
+    route.run(writing, || guard.write(&vault))?;
 
     let mut summary = Summary::new("Entry renamed");
     summary.row(["Vault", &path.display().to_string()]);
@@ -1016,6 +1281,32 @@ pub(crate) fn rename(
         }
     }
     output.summary(&summary);
+    Ok(())
+}
+
+/// Refused where the vault of `config`, which `holds` an entry by its name,
+/// holds no `from`, or a `to` already.
+///
+/// # Errors
+///
+/// As said.
+fn renamable(
+    config: &Path,
+    (from, to): (&str, &str),
+    holds: impl Fn(&str) -> bool,
+) -> Result<(), Error> {
+    if !holds(from) {
+        anyhow::bail!(
+            "the vault holds no entry called {from:?}; `atomos vault list {}` says what it holds",
+            config.display()
+        );
+    }
+    if holds(to) {
+        anyhow::bail!(
+            "the vault holds an entry called {to:?} already: renaming {from:?} to it would take \
+             that secret with no way back. Remove it first, if that is what is meant"
+        );
+    }
     Ok(())
 }
 
@@ -1195,11 +1486,12 @@ pub(crate) fn rotate(
     route.plan();
     let authority = keys.iter().any(|key| key.entry == atomos_vault::ssh::ENTRY);
     let files = route.run(making, || {
-        let _lock = locked(path, LOCK_WAIT)?;
+        let key = administrator_key(asking)?;
+        let mut guard = Guard::taken(project)?;
         if authority {
             crate::ssh_hosts::replacing(project, at_once)?;
         }
-        crate::derived::renewed(project, &keys, asking)
+        crate::derived::renewed(&mut guard, &keys, &key)
     })?;
 
     let mut summary = Summary::new("Rotated");
@@ -1259,7 +1551,7 @@ pub(crate) fn remove(
     let removing = route.add(format!("Remove entry {entry}"));
     let writing = route.add("Seal and write the vault");
     route.plan();
-    let mut vault = route.run(opening, || opened(config, asking))?;
+    let (mut guard, mut vault) = route.run(opening, || guarded(config, asking))?;
     route.run(removing, || {
         if vault.remove(entry) {
             Ok(())
@@ -1271,7 +1563,7 @@ pub(crate) fn remove(
             ))
         }
     })?;
-    route.run(writing, || write_project(path, &vault))?;
+    route.run(writing, || guard.write(&vault))?;
 
     let mut summary = Summary::new("Entry removed");
     summary.row(["Vault", &path.display().to_string()]);
@@ -1342,11 +1634,29 @@ fn existing(config: &Path) -> Result<PathBuf, Error> {
     Ok(path)
 }
 
+/// The project's vault beside `config`, its guard taken and the vault read
+/// through it, opened with the administrator's key -- the key opened first,
+/// so that the lock is held for the vault's own read, change and write
+/// alone, never for the key's derivation.
+///
+/// # Errors
+///
+/// As [`administrator_key`], [`Guard::taken`] and [`Guard::opened_with`].
+fn guarded(config: &Path, asking: &Asking) -> Result<(Guard, project::Vault), Error> {
+    let key = administrator_key(asking)?;
+    let guard = Guard::taken(config)?;
+    let vault = guard.opened_with(&key)?;
+    Ok((guard, vault))
+}
+
 /// How long a build waits for another to be done writing the project's
 /// vault: what it writes -- a root, a key, a machine's passphrase -- takes
 /// the vault's key derivation and a few files, seconds; a lock held past
 /// this is a build stuck, which is said rather than waited on for ever.
-pub(crate) const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(120);
+const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// The vault's lock's file, in the project's keys directory.
+const LOCK: &str = "vault.lock";
 
 /// The lock of the vault at `path`, taken -- `vault.lock` in the keys
 /// directory beside it, which is the operator's and kept out of the
@@ -1361,14 +1671,14 @@ pub(crate) const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs
 ///
 /// The lock file cannot be opened or locked, or another holds it past
 /// `wait`, naming it.
-pub(crate) fn locked(
+fn locked(
     path: &Path,
     wait: std::time::Duration,
 ) -> Result<atomos_syscall_process::locked::Locked, Error> {
     let keys = crate::material::beside(path);
     crate::material::make(&keys)?;
     crate::material::locked(
-        &keys.join("vault.lock"),
+        &keys.join(LOCK),
         &format!("writing {} of this project", path.display()),
         wait,
     )
@@ -1381,25 +1691,21 @@ pub(crate) fn open(path: &Path, passphrase: &SecretBox<str>) -> Result<Vault, Er
     Vault::open(&written, passphrase).with_context(|| format!("opening {}", path.display()))
 }
 
-/// Write a vault out, with the mode a file full of secrets has.
-pub(crate) fn write(path: &Path, vault: &Vault) -> Result<(), Error> {
-    write_text(path, &vault.written().context("sealing the vault")?)
-}
-
-/// Write a vault's text out, for its owner alone: whole, by the one writer
-/// of every file atomos replaces (`atomos_config::edit::replaced`) --
-/// written beside it under a name of its own, synced and renamed over it,
-/// so that a vault is never half-written and a crash leaves the old one.
-/// A file a crash left beside it is taken away, never reused; a link in
-/// the vault's place is refused, never followed.
+/// Write a machine's vault out, for its owner alone: whole, by the one
+/// writer of every file atomos replaces (`atomos_config::edit::replaced`)
+/// -- written beside it under a name of its own, synced and renamed over
+/// it, so that a vault is never half-written and a crash leaves the old one.
+/// A file a crash left beside it is taken away, never reused; a link in the
+/// vault's place is refused, never followed. A project's vault is written
+/// through its [`Guard`].
 ///
 /// # Errors
 ///
-/// The vault cannot be read or written, or is a link.
-pub(crate) fn write_text(path: &Path, written: &str) -> Result<(), Error> {
+/// The vault cannot be sealed, read or written, or is a link.
+pub(crate) fn write(path: &Path, vault: &Vault) -> Result<(), Error> {
     let writing = || format!("writing the vault at {}", path.display());
-    let replacement =
-        Replacement::of(path, Some(written.to_owned()), 0o600).with_context(writing)?;
+    let written = vault.written().context("sealing the vault")?;
+    let replacement = Replacement::of(path, Some(written), PRIVATE).with_context(writing)?;
     atomos_config::edit::replaced(&[replacement]).with_context(writing)
 }
 
@@ -1410,13 +1716,14 @@ mod tests {
 
     use atomos_cryptography::password::Cost;
     use atomos_secret::SecretBox;
+    use atomos_testkit::timeout::Timeout;
+    use atomos_testkit::watched::Openings;
     use atomos_vault::administrator::PrivateKey;
     use atomos_vault::{Runtime, Vault, project};
 
     use super::{
-        Asking, MACHINE_VAULT, Reason, anchor_now, beside, held_to, key_file_from, locked, names,
-        of_the_machine, opened, paired_as_kept, passphrase_of, shadow, strong, write,
-        write_project,
+        Asking, Guard, MACHINE_VAULT, Reason, anchor_now, beside, held_to, key_file_from, locked,
+        names, of_the_machine, opened, paired_as_kept, passphrase_of, shadow, strong, write,
     };
 
     /// What `strong` says of `passphrase`: `None` where it is taken.
@@ -1501,7 +1808,10 @@ mod tests {
         for (name, value) in [("pppoe-isp", "line"), ("tsig", "zone"), ("ca_root", "root")] {
             made.put(name, &secret(value)).expect("put");
         }
-        write_project(&beside(&project), &made).expect("written");
+        Guard::taken(&project)
+            .expect("taken")
+            .write(&made)
+            .expect("written");
         let asking = Asking::holding(key.clone());
         (temporary, project, asking, key)
     }
@@ -1581,23 +1891,208 @@ mod tests {
         locked(&project, std::time::Duration::ZERO).expect("let go, and taken again");
     }
 
+    /// The second command asks for the lock while the first holds it, and
+    /// takes it once the first lets it go -- let go when the kernel says the
+    /// second opened the lock's file to ask for it.
     #[test]
-    fn a_vault_s_lock_held_by_another_is_waited_for_and_taken_once_it_is_let_go() {
-        let (_at, project, ..) = a_project_s_vault();
+    fn a_vault_s_lock_asked_for_while_another_holds_it_is_taken_once_it_is_let_go() {
+        let (at, project, ..) = a_project_s_vault();
         let project = beside(&project);
         let held = locked(&project, std::time::Duration::ZERO).expect("taken");
+        let mut asked = Openings::of(&at.path().join("atomos.project.keys/vault.lock"));
         let other = std::thread::spawn(move || {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the second command waiting on the vault's lock; \
-                          the event would be its refused try, which the lock's poll says to no one \
-                          (a blocking flock(2) would be listed in /proc/locks)"
-            )]
-            std::thread::sleep(std::time::Duration::from_millis(300));
+            let reached = asked.reached(1, Timeout::Answer.duration());
             drop(held);
+            reached
         });
         locked(&project, super::LOCK_WAIT).expect("waited for, and taken once let go");
-        other.join().expect("the other let it go");
+        assert!(other.join().expect("the other let it go"), "asked for");
+    }
+
+    /// A project's file in a directory of its own, and no vault beside it.
+    fn a_project_without_a_vault() -> (tempfile::TempDir, PathBuf) {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-vault-guard-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let project = temporary.path().join("atomos.project.yaml");
+        a_project_s_file(&project);
+        (temporary, project)
+    }
+
+    /// Verifies: REQ-VAULT-287. Technique: state-transition. Oracle: specification.
+    /// A guard takes back the vault it made, and with it what taking its
+    /// lock made -- the lock's file, the keys directory -- leaving what was
+    /// there before; a keys directory there before is kept with what it
+    /// holds; a vault changed behind the guard is refused, and kept.
+    #[test]
+    fn a_vault_taken_back_by_its_guard_leaves_what_was_there_before() {
+        let (at, project) = a_project_without_a_vault();
+        let key = PrivateKey::generate().expect("a key");
+        let mut made = project::Vault::create(&[key.public().expect("public")]).expect("a vault");
+        made.anchored(&anchor_now(&project).expect("an anchor"))
+            .expect("anchored");
+        let keys = crate::material::beside(&beside(&project));
+        let mut guard = Guard::taken(&project).expect("taken");
+        guard.write_anew(&made).expect("written");
+        guard.taken_back().expect("taken back");
+        let left: Vec<_> = std::fs::read_dir(at.path())
+            .expect("readable")
+            .map(|entry| entry.expect("an entry").file_name())
+            .collect();
+        assert_eq!(left, ["atomos.project.yaml"]);
+
+        // A keys directory with its lock's file there before is kept.
+        drop(Guard::taken(&project).expect("taken"));
+        let mut guard = Guard::taken(&project).expect("taken");
+        guard.write_anew(&made).expect("written");
+        guard.taken_back().expect("taken back");
+        assert!(!beside(&project).exists(), "the vault taken back");
+        assert!(keys.join("vault.lock").is_file(), "the lock's file kept");
+
+        // A vault changed behind the guard's back is refused and kept.
+        let mut guard = Guard::taken(&project).expect("taken");
+        guard.write_anew(&made).expect("written");
+        std::fs::write(beside(&project), "another's\n").expect("changed meanwhile");
+        let said = format!("{:#}", guard.taken_back().expect_err("refused"));
+        assert!(
+            said.contains(&format!(
+                "taking back the vault at {}",
+                beside(&project).display()
+            )),
+            "{said}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(beside(&project)).expect("kept"),
+            "another's\n"
+        );
+    }
+
+    /// Verifies: REQ-VAULT-287. Technique: state-transition. Oracle: specification.
+    /// A guard writes the vault as its lock found it, and its next write the
+    /// vault as it wrote it; a vault changed by anything that takes no lock
+    /// -- a checkout, an edit by hand -- between is refused, and kept as it
+    /// was changed.
+    #[test]
+    fn a_vault_changed_behind_its_guard_s_back_is_refused_and_kept() {
+        let (_at, project, _, key) = a_project_s_vault();
+        let mut guard = Guard::taken(&project).expect("taken");
+        let mut vault = guard.opened_with(&key).expect("opened");
+        vault.put("first", &secret("one")).expect("put");
+        guard.write(&vault).expect("written");
+        vault.put("second", &secret("two")).expect("put");
+        guard.write(&vault).expect("written again");
+        let mut names: Vec<String> = the_project_s(&project, &key)
+            .names()
+            .map(str::to_owned)
+            .collect();
+        names.sort();
+        assert_eq!(names, ["ca_root", "first", "pppoe-isp", "second", "tsig"]);
+
+        let checked_out = std::fs::read_to_string(beside(&project)).expect("the vault");
+        let changed = format!("{checked_out}\n");
+        std::fs::write(beside(&project), &changed).expect("changed by hand");
+        vault.put("third", &secret("three")).expect("put");
+        let said = format!("{:#}", guard.write(&vault).expect_err("refused"));
+        assert!(
+            said.contains(&format!(
+                "writing the vault at {}",
+                beside(&project).display()
+            )),
+            "{said}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(beside(&project)).expect("the vault"),
+            changed
+        );
+    }
+
+    /// Verifies: REQ-VAULT-287. Technique: state-transition. Oracle: specification.
+    /// A vault made anew is written where its guard found none; one there
+    /// when the lock was taken is refused as a vault, and one made there
+    /// meanwhile by anything that takes no lock is refused as it is written
+    /// -- each kept as it was.
+    #[test]
+    fn a_vault_made_anew_is_written_only_where_none_is() {
+        let (_at, there, _, holder) = a_project_s_vault();
+        let before = std::fs::read_to_string(beside(&there)).expect("the vault");
+        let said = format!(
+            "{:#}",
+            Guard::taken(&there)
+                .expect("taken")
+                .write_anew(&the_project_s(&there, &holder))
+                .expect_err("refused")
+        );
+        assert!(
+            said.contains(&format!(
+                "{} is already a vault. Making a new one here would take every secret",
+                beside(&there).display()
+            )),
+            "{said}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(beside(&there)).expect("kept"),
+            before
+        );
+
+        let (_at, project) = a_project_without_a_vault();
+        let key = PrivateKey::generate().expect("a key");
+        let mut made = project::Vault::create(&[key.public().expect("public")]).expect("a vault");
+        made.anchored(&anchor_now(&project).expect("an anchor"))
+            .expect("anchored");
+        let mut guard = Guard::taken(&project).expect("taken");
+        assert_eq!(guard.project(), project);
+        std::fs::write(beside(&project), "another's\n").expect("made meanwhile");
+        let said = format!("{:#}", guard.write_anew(&made).expect_err("refused"));
+        assert!(said.contains("writing the vault at"), "{said}");
+        assert_eq!(
+            std::fs::read_to_string(beside(&project)).expect("kept"),
+            "another's\n"
+        );
+        drop(guard);
+
+        std::fs::remove_file(beside(&project)).expect("taken away");
+        Guard::taken(&project)
+            .expect("taken")
+            .write_anew(&made)
+            .expect("written");
+        assert!(the_project_s(&project, &key).names().next().is_none());
+    }
+
+    /// Verifies: REQ-VAULT-287. Technique: partition. Oracle: specification.
+    /// A guard over no vault opens none, said by its path; one over a vault
+    /// that cannot be read is not taken, said by its path.
+    #[test]
+    fn a_guard_over_no_vault_or_one_unread_says_its_path() {
+        let (_at, project) = a_project_without_a_vault();
+        let key = PrivateKey::generate().expect("a key");
+        let said = format!(
+            "{:#}",
+            Guard::taken(&project)
+                .expect("taken")
+                .opened_with(&key)
+                .map(|_| ())
+                .expect_err("none")
+        );
+        assert!(
+            said.contains(&format!(
+                "cannot read the vault at {}: there is none",
+                beside(&project).display()
+            )),
+            "{said}"
+        );
+        std::fs::create_dir(beside(&project)).expect("a directory in its place");
+        let said = format!(
+            "{:#}",
+            Guard::taken(&project).map(|_| ()).expect_err("unread")
+        );
+        assert!(
+            said.contains(&format!(
+                "cannot read the vault at {}",
+                beside(&project).display()
+            )),
+            "{said}"
+        );
     }
 
     #[test]
@@ -1676,7 +2171,10 @@ mod tests {
         // stays.
         let mut project_s = the_project_s(&project, &key);
         project_s.put("ca_root", &secret("renewed")).expect("put");
-        write_project(&beside(&project), &project_s).expect("written");
+        Guard::taken(&project)
+            .expect("taken")
+            .write(&project_s)
+            .expect("written");
         let changed =
             of_the_machine(&project, &theirs, "gw", &wanted(&["ca_root"]), &keys).expect("changed");
         assert_ne!(changed.written, first.written);
@@ -1709,7 +2207,10 @@ mod tests {
         // and nothing is made in its place.
         let mut project_s = the_project_s(&project, &key);
         project_s.remove(&passphrase_of("gw"));
-        write_project(&beside(&project), &project_s).expect("written");
+        Guard::taken(&project)
+            .expect("taken")
+            .write(&project_s)
+            .expect("written");
         let before = std::fs::read(beside(&project)).expect("the project's vault");
         let kept_before = std::fs::read(keys.join(MACHINE_VAULT)).expect("the machine's");
         let error = of_the_machine(&project, &theirs, "gw", &wanted(&["ca_root"]), &keys)
@@ -1816,7 +2317,10 @@ mod tests {
         of_the_machine(&project, &theirs, "gw", &wanted(&["tsig"]), &here).expect("made");
         let mut project_s = the_project_s(&project, &key);
         project_s.remove(&passphrase_of("gw"));
-        write_project(&beside(&project), &project_s).expect("written");
+        Guard::taken(&project)
+            .expect("taken")
+            .write(&project_s)
+            .expect("written");
         let elsewhere = at.path().join("elsewhere/gw");
         of_the_machine(&project, &theirs, "gw", &wanted(&["tsig"]), &elsewhere)
             .expect("made anew there");
@@ -1913,7 +2417,10 @@ mod tests {
         project_s
             .put("home-wifi", &secret("eleven char"))
             .expect("put");
-        write_project(&beside(&project), &project_s).expect("written");
+        Guard::taken(&project)
+            .expect("taken")
+            .write(&project_s)
+            .expect("written");
         let said = of_the_machine(&project, &theirs, "gw", &as_a_passphrase(floor), &keys)
             .map(|_| ())
             .expect_err("refused");
@@ -1939,7 +2446,10 @@ mod tests {
         project_s
             .put("home-wifi", &secret("twelve chars"))
             .expect("put");
-        write_project(&beside(&project), &project_s).expect("written");
+        Guard::taken(&project)
+            .expect("taken")
+            .write(&project_s)
+            .expect("written");
         of_the_machine(&project, &theirs, "gw", &as_a_passphrase(floor), &keys)
             .expect("twelve characters reach it");
     }
@@ -1995,6 +2505,26 @@ mod tests {
             Vault::open(&copy, &own).is_err(),
             "and not with the machine's"
         );
+    }
+
+    /// A machine's vault is written only over a file or nothing: a
+    /// directory in its place is said by the vault's path and kept.
+    #[test]
+    fn a_machine_s_vault_is_not_written_over_a_directory() {
+        let at = tempfile::Builder::new()
+            .prefix("atomos-vault-directory-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let path = at.path().join("vault");
+        std::fs::create_dir(&path).expect("a directory in the vault's place");
+        let own = SecretBox::new(Box::from("the machine's own passphrase"));
+        let made = Vault::create(&own, Cost::DEFAULT).expect("a vault");
+        let said = format!("{:#}", write(&path, &made).expect_err("refused"));
+        assert!(
+            said.contains(&format!("writing the vault at {}", path.display())),
+            "{said}"
+        );
+        assert!(path.is_dir(), "kept");
     }
 
     #[test]

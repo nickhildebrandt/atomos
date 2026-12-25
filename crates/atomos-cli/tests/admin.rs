@@ -179,11 +179,13 @@ fn vault_for(at: &Path, keys: &[&PrivateKey]) {
     vault
         .put("isp", &SecretBox::new(Box::new(b"hunter2".to_vec())))
         .expect("put");
-    std::fs::write(
-        at.join("atomos.project.vault"),
-        vault.written().expect("sealed"),
-    )
-    .expect("written");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a project's vault as its holders' keys would write it, laid down before any \
+                  command of the test runs: the fixture the commands are held to"
+    )]
+    let sealed = vault.written().expect("sealed");
+    std::fs::write(at.join("atomos.project.vault"), sealed).expect("written");
 }
 
 /// Whether `key` opens the project's vault in `at`.
@@ -2561,6 +2563,11 @@ fn a_vault_that_keeps_no_anchor_is_refused_where_it_is_opened() {
     unanchored
         .put("isp", &SecretBox::new(Box::new(b"hunter2".to_vec())))
         .expect("put");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a vault no command of atomos writes, laid down by hand: what the command is \
+                  refused by"
+    )]
     let written = unanchored.written().expect("written");
     assert!(!written.contains("\nanchor "));
     std::fs::write(at.join("atomos.project.vault"), &written).expect("put back");
@@ -2610,7 +2617,13 @@ fn a_vault_is_held_to_whom_it_is_encrypted_to() {
     let other = held
         .rekeyed(&[opened(&ada).public().expect("public"), stranger.clone()])
         .expect("rekeyed");
-    std::fs::write(&path, other.written().expect("written")).expect("put back");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a vault encrypted to a stranger behind the project's back: what the command is \
+                  refused by"
+    )]
+    let sealed = other.written().expect("written");
+    std::fs::write(&path, sealed).expect("put back");
     let (ok, said) = run(&at, &["admin", "remove", "anna"], &[PHRASE]);
     assert!(
         !ok && said.contains(&format!("is not encrypted to: anna ({anna_s})"))

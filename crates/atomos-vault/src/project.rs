@@ -685,6 +685,10 @@ fn new_key() -> Result<SecretBox<[u8; KEY]>, Error> {
 }
 
 #[cfg(test)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the format's own tests seal a vault to read it back, and write no file"
+)]
 mod tests {
     use atomos_secret::SecretBox;
 
