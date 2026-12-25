@@ -108,11 +108,15 @@ pub(crate) fn uki_of(
 ) -> Result<Vec<u8>, deliver::Error> {
     let named = held(squashfs).verity.cmdline();
     let ingredients = deliver::ingredients(image, &kernel(), &super::init(), true)?;
+    let linkage = atomos_engine::linkage::Exceptions::carried().expect("the engine's rows read");
     deliver::bootable(
         ingredients,
         &kernel(),
-        &super::init(),
-        Some(b"a rescue shell"),
+        deliver::Initial {
+            init: &super::init(),
+            rescue: Some(b"a rescue shell"),
+            linkage: &linkage,
+        },
         booted(virtual_machine, named.as_str()),
         deliver::Testable {
             claims: "the claims\n",
@@ -122,6 +126,7 @@ pub(crate) fn uki_of(
         },
         super::policy_key(),
     )
+    .map(|made| made.image)
 }
 
 /// How a machine with no session on a screen is booted: a virtual machine

@@ -461,6 +461,14 @@ entries! {
     /// hard rule, 2026-12-23; `atomos_config::makeshift`).
     MAKESHIFT_IN_A_DECLARED_SERVICE = "makeshift-in-a-declared-service", Security, Operational, Tree, None,
         "A service the project declares runs a makeshift";
+    /// A binary of the finished image carries a C library compiled into it
+    /// -- the texts only that library's own code holds -- and neither needs
+    /// nor loads it as a shared object: found and said, never refused
+    /// (D-20261223-2358 asks every library once; D-20261223-0423-2 detects
+    /// and warns; Chromium's own copies are a named exception,
+    /// D-20261224-0138-4).
+    LIBRARY_COMPILED_IN = "library-compiled-in", Security, Operational, Tree, None,
+        "A binary carries a C library of its own";
     /// The initramfs carries no rescue shell (Q-094).
     NO_RESCUE_SHELL = "no-rescue-shell", Build, Operational, Operation, None,
         "The initramfs carries no rescue shell";

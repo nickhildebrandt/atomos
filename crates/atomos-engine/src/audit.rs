@@ -139,12 +139,23 @@
 //! tooling is out ([`every_makeshift_is_listed`]), where the others read it
 //! before the inventory.
 //!
+//! **A library twice, or linked in** (D-20261223-2358; C-LINK-3, class C).
+//! Every program is started by glibc's loader and every shared object's
+//! name is one file's, in the root and in the initramfs alike: a program
+//! linked statically, a program another C library's loader starts, a
+//! binary for this machine the reader cannot read, and a second file of a
+//! library's name are refused, but where a row of the linkage exceptions
+//! lets one be ([`crate::linkage`]). A library compiled into a program is
+//! found where its own texts are, and said, never refused: bytes cannot
+//! prove a copy absent ([`every_library_once`]).
+//!
 //! **It refuses rather than warns.** §12: an image that carries a secret is not
 //! an image to ship with a note attached.
 
 use atomos_accounts::{Database, passwd};
 use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS, WHOLE_PROC};
 use atomos_config::schema::vault::{EARLY_GIVE, EARLY_UNIT, GIVE, KEYRING_UNIT};
+use atomos_config::warnings::{self, Warning};
 use atomos_debian::status;
 use atomos_modulekit::rootfs::{Content, Owner, Rootfs};
 
@@ -461,6 +472,25 @@ pub enum Carries {
         said: String,
     },
 
+    /// A binary the rule of linkage refuses and no row of its exceptions
+    /// lets be (D-20261223-2358).
+    #[error(
+        "the finished image's {part} holds {said}: every program atomos puts into an image is \
+         started by glibc's loader, {loader}, and every library is one file, shared by whatever \
+         needs it (D-20261223-2358). Link the program dynamically against glibc, take out the \
+         second copy, or have a decision let it be and name it in \
+         crates/atomos-engine/data/linkage-exceptions.tsv",
+        part = part.word(),
+        said = said.join("; "),
+        loader = crate::linkage::LOADER,
+    )]
+    Linked {
+        /// The part of the image.
+        part: crate::linkage::Part,
+        /// Each binary refused, said with what is refused of it.
+        said: Vec<String>,
+    },
+
     /// An identity the build machine or its sandbox decided.
     #[error(
         "{path:?} in the finished image says who this machine is, and it was written where the \
@@ -534,6 +564,133 @@ pub fn fit_to_ship(image: &Rootfs) -> Result<(), Carries> {
     the_kiosk_logs_in_alone(image)?;
     every_state_is_classified(image)?;
     every_credential_after_its_giver(image)
+}
+
+/// The rule of linkage over `image`'s root (D-20261223-2358): every
+/// program started by glibc's loader and every shared object's name one
+/// file's, but what a row of the exceptions lets be, each row holding only a
+/// file its provider installed, as dpkg's lists say; and each copy of a
+/// library a binary carries, said as a finding of the tree, never refused.
+/// Asked before the package tooling leaves, while dpkg's lists still say
+/// whose each file is; `exceptions` the rows, the engine's own
+/// ([`crate::linkage::Exceptions::carried`]) as every build hands them.
+/// Answers the copies, as findings, and each file a row excused, for the
+/// build record.
+///
+/// Verifies: REQ-IMAGE-338, class C: the build refuses to make an image that
+/// holds such a binary, so no image that ships can.
+///
+/// # Errors
+///
+/// [`Carries::Linked`], naming every binary refused, and
+/// [`Carries::Database`] where dpkg's status does not read.
+pub fn every_library_once(
+    image: &Rootfs,
+    exceptions: &crate::linkage::Exceptions,
+) -> Result<(Vec<Warning>, Vec<crate::linkage::Excused>), Carries> {
+    let files: Vec<(String, &[u8])> = image
+        .entries()
+        .iter()
+        .filter_map(|(path, entry)| match &entry.content {
+            Content::File(bytes) => Some((format!("/{path}"), bytes.as_slice())),
+            _ => None,
+        })
+        .collect();
+    let files: Vec<(&str, &[u8])> = files
+        .iter()
+        .map(|(path, bytes)| (path.as_str(), *bytes))
+        .collect();
+    let read = crate::linkage::read(files.iter().copied());
+    let owners: crate::linkage::Owners = crate::tooling::owners(image)
+        .map_err(|why| Carries::Database { why })?
+        .into_iter()
+        .map(|(path, package)| {
+            (
+                format!("/{path}"),
+                crate::linkage::Provider::Debian(package),
+            )
+        })
+        .collect();
+    let excused = linked(crate::linkage::Part::Root, &read, exceptions, &owners)?;
+    let copies = crate::linkage::copies(&files, &read)
+        .into_iter()
+        .map(|carried| {
+            Warning::new(
+                &warnings::LIBRARY_COMPILED_IN,
+                format!(
+                    "{} carries a copy of {} of its own, and {}",
+                    carried.path,
+                    carried.library,
+                    if carried.shared.is_empty() {
+                        "the image carries no shared object of it".to_owned()
+                    } else {
+                        format!(
+                            "the image carries it shared too, as {}",
+                            carried.shared.join(", ")
+                        )
+                    }
+                ),
+            )
+        })
+        .collect();
+    Ok((copies, excused))
+}
+
+/// The rule of linkage over an initramfs, `files` each of its regular files
+/// by its absolute path with its bytes, `owners` saying who put each there,
+/// held to the same `exceptions` as the root: as [`every_library_once`]
+/// holds the root to it, the copies a binary carries said by the root's,
+/// whose files the initramfs carries copies of. Answers each file a row
+/// excused.
+///
+/// Verifies: REQ-IMAGE-338, class C.
+///
+/// # Errors
+///
+/// [`Carries::Linked`], as [`every_library_once`].
+pub fn every_library_once_in_the_initramfs(
+    files: &[(&str, &[u8])],
+    owners: &crate::linkage::Owners,
+    exceptions: &crate::linkage::Exceptions,
+) -> Result<Vec<crate::linkage::Excused>, Carries> {
+    let read = crate::linkage::read(files.iter().copied());
+    linked(crate::linkage::Part::Initramfs, &read, exceptions, owners)
+}
+
+/// What [`crate::linkage::judged`] makes of `part`: every binary refused,
+/// at once -- one mistake rarely comes alone here, a package's programs all
+/// linked alike -- or each file a row excused.
+fn linked(
+    part: crate::linkage::Part,
+    read: &crate::linkage::Read,
+    exceptions: &crate::linkage::Exceptions,
+    owners: &crate::linkage::Owners,
+) -> Result<Vec<crate::linkage::Excused>, Carries> {
+    use crate::linkage::Finding;
+    let crate::linkage::Judged { refused, excused } =
+        crate::linkage::judged(part, read, exceptions, owners);
+    if refused.is_empty() {
+        return Ok(excused);
+    }
+    Err(Carries::Linked {
+        part,
+        said: refused
+            .into_iter()
+            .map(|found| {
+                let said = found.said.unwrap_or_default();
+                match found.finding {
+                    Finding::Static => format!("{}, linked statically", found.path),
+                    Finding::Loader => format!("{}, started by the loader {said}", found.path),
+                    Finding::Soname => {
+                        format!("{}, a second file of the library {said}", found.path)
+                    }
+                    Finding::Unreadable => {
+                        format!("{}, which the reader cannot read: {said}", found.path)
+                    }
+                }
+            })
+            .collect(),
+    })
 }
 
 /// The keyrings that give a unit its credentials: where each answers, and

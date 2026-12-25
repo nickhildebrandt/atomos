@@ -532,6 +532,10 @@ pub enum Error {
     /// The archive could not be built.
     #[error("the initramfs")]
     Initramfs(#[from] initramfs::Error),
+    /// The initramfs holds a binary the rule of linkage refuses
+    /// ([`crate::audit::every_library_once_in_the_initramfs`]).
+    #[error("the initramfs's binaries")]
+    Linked(#[source] Box<crate::audit::Carries>),
 
     /// The image could not be assembled.
     #[error("the unified kernel image")]
@@ -1308,6 +1312,29 @@ fn radios(aired: &[Aired<'_>]) -> Vec<(String, u32, Content)> {
     out
 }
 
+/// What the initramfs carries besides the kernel's: the init, the rescue
+/// shell where there is one, and the rows of the rule of linkage its
+/// binaries are held to -- the root's ([`crate::build::Delivery::linkage`]).
+#[derive(Debug, Clone, Copy)]
+pub struct Initial<'a> {
+    /// The init, atomos-init.
+    pub init: &'a [u8],
+    /// The rescue shell (Q-094), where the build could have one.
+    pub rescue: Option<&'a [u8]>,
+    /// The rows of the rule of linkage.
+    pub linkage: &'a crate::linkage::Exceptions,
+}
+
+/// The file a machine is started from, and what of its initramfs a row of
+/// the rule of linkage let be: what the build record keeps.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Made {
+    /// The file, unsigned.
+    pub image: Vec<u8>,
+    /// Each file of the initramfs a row excused.
+    pub excused: Vec<crate::linkage::Excused>,
+}
+
 /// The file a machine is started from, not yet signed for Secure Boot: the
 /// kernel, an initramfs with the init and the drivers it needs, the command
 /// line naming the system in its slot by `verity` (decision 0061), and its
@@ -1322,12 +1349,16 @@ fn radios(aired: &[Aired<'_>]) -> Vec<(String, u32, Content)> {
 pub fn bootable(
     parts: Ingredients,
     kernel: &Kernel,
-    init: &[u8],
-    rescue: Option<&[u8]>,
+    initial: Initial<'_>,
     booted: Booted<'_>,
     testable: Testable<'_>,
     policy: &crate::pcr_policy::PolicyKey,
-) -> Result<Vec<u8>, Error> {
+) -> Result<Made, Error> {
+    let Initial {
+        init,
+        rescue,
+        linkage,
+    } = initial;
     let measured = !parts.measurement.is_empty();
     let cmdline = cmdline(booted, measured);
 
@@ -1368,6 +1399,24 @@ pub fn bootable(
     if measured {
         measurement(&mut archive, parts.measurement, rescue.is_some())?;
     }
+    // Every library once there too (D-20261223-2358): the rescue shell is
+    // the one file whose provider this knows, the package it comes from.
+    let files: Vec<(String, &[u8])> = archive.files().collect();
+    let files: Vec<(&str, &[u8])> = files
+        .iter()
+        .map(|(path, bytes)| (path.as_str(), *bytes))
+        .collect();
+    let owners: crate::linkage::Owners = rescue
+        .iter()
+        .map(|_| {
+            (
+                format!("/{RESCUE_SHELL}"),
+                crate::linkage::Provider::Debian(crate::rescue::PACKAGE.to_owned()),
+            )
+        })
+        .collect();
+    let excused = crate::audit::every_library_once_in_the_initramfs(&files, &owners, linkage)
+        .map_err(|carries| Error::Linked(Box::new(carries)))?;
 
     let mut initrd = Vec::new();
     archive.write(&mut initrd)?;
@@ -1406,6 +1455,7 @@ pub fn bootable(
         ((&kernel.image, &initrd), &setup_line(cmdline.as_bytes())),
         policy,
     )
+    .map(|image| Made { image, excused })
 }
 
 /// A UKI laid out from `stub`: the sections `measured`, in order, the public

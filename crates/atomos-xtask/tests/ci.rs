@@ -422,6 +422,12 @@ impl Fixture {
                  900\tM0.213\tthe fixture's\n",
             ),
             ("crates/atomos-xtask/src/main.rs", "fn main() {}\n"),
+            // The C libraries the programs link: none, the graph holds no -sys
+            // crate (\u{a7}3).
+            (
+                "ci/c-libraries.tsv",
+                "# The C libraries.\n# kind: data\n# columns:\tlibrary\tlinked\tcrates\tprovider\tsoname\tdecision\twhy\n",
+            ),
             // The records the rules read (§8), each at its least.
             ("CONTRIBUTING.md", "# Contributing\n"),
             ("docs/QUESTIONS.md", "| Q-1 | a question |\n"),
@@ -770,11 +776,12 @@ fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
     ] {
         assert!(runs[0].join(file).is_file(), "{file}");
     }
-    // Five jobs, each started and ended: clippy's, and the contract stage's
-    // four -- the shell script's checks, the cryptography audit, the
-    // toolchain's currency and the test targets' suites.
+    // Six jobs, each started and ended: clippy's two -- the shell script's
+    // and what the build scripts link -- and the contract stage's four --
+    // the shell script's checks, the cryptography audit, the toolchain's
+    // currency and the test targets' suites.
     let events = std::fs::read_to_string(runs[0].join("events.jsonl")).expect("read");
-    assert_eq!(events.lines().count(), 10, "{events}");
+    assert_eq!(events.lines().count(), 12, "{events}");
     assert!(events.contains(r#""outcome":"passed""#), "{events}");
     // Each job's end says what it spent of the processor.
     for ended in events
@@ -1275,10 +1282,8 @@ fn a_skip_ends_in_two_and_in_one_where_the_run_is_strict() {
 fn a_failure_ends_in_one_and_names_how_to_run_it_again_alone() {
     let fixture = Fixture::new(TOOLS);
     fixture.audited();
-    let said = fixture.xtask(
-        &["ci", "clippy", "contract"],
-        &[("ATOMOS_FIXTURE_FAIL", "clippy")],
-    );
+    let failing = [("ATOMOS_FIXTURE_FAIL", "clippy")];
+    let said = fixture.xtask(&["ci", "clippy", "contract"], &failing);
     assert_eq!(said.code, Some(1), "{said:?}");
     let all = said.all();
     assert!(all.contains("FAIL  clippy: as the test asked"), "{all}");
@@ -1290,7 +1295,26 @@ fn a_failure_ends_in_one_and_names_how_to_run_it_again_alone() {
         all.contains("rerun it alone with: cargo xtask ci clippy"),
         "{all}"
     );
-    assert!(fixture.kept().contains(&row("feature", "failed", "clippy")));
+    // The failure ended the run before the stage's other job, what the
+    // build scripts link, began: it builds in the same target directory,
+    // and so waits in the allotment for the shell script's to end. The
+    // stage's time is kept only where every job of it ended (crate::times),
+    // and never as passed.
+    assert!(
+        !fixture.kept().contains(&row("feature", "passed", "clippy")),
+        "{:?}",
+        fixture.kept()
+    );
+    // Kept going, as stage 2 is, that job runs to its end too: the stage's
+    // time is kept, as failed.
+    let said = fixture.xtask(&["ci", "--keep-going", "clippy", "contract"], &failing);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    let kept = fixture.kept();
+    assert!(
+        kept.contains(&row("feature", "failed", "clippy"))
+            && !kept.contains(&row("feature", "passed", "clippy")),
+        "{kept:?}"
+    );
 }
 
 /// Verifies: REQ-CI-23. Technique: partition. Oracle: specification.

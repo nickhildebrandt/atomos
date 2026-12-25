@@ -687,8 +687,9 @@ impl<'a> Steps<'a> {
 
 /// What the engine is handed to build the image of `read`, said as
 /// `display`: the programs and the vault the image carries, the keys it is
-/// signed with and the version asked, and the leg that watches its stages,
-/// with what `ends` a stage stuck past its limit.
+/// signed with and the version asked, the leg that watches its stages, with
+/// what `ends` a stage stuck past its limit, and the rows the rule of
+/// linkage holds the root to, the engine's own.
 fn delivery<'a>(
     (read, display): (&'a Read, &'a str),
     (booted, programs, vaulted, crates): (
@@ -702,7 +703,11 @@ fn delivery<'a>(
         &'a Signing,
         Option<&'a str>,
     ),
-    (leg, ends): (&'a Leg<'_>, &'a atomos_engine::watchdog::Ends<'a>),
+    (leg, ends, linkage): (
+        &'a Leg<'_>,
+        &'a atomos_engine::watchdog::Ends<'a>,
+        &'a atomos_engine::linkage::Exceptions,
+    ),
 ) -> atomos_engine::build::Delivery<'a> {
     atomos_engine::build::Delivery {
         init: &booted.init,
@@ -720,6 +725,7 @@ fn delivery<'a>(
         signer: &keys.db,
         policy: &keys.policy,
         ends: Some(ends),
+        linkage,
     }
 }
 
@@ -774,6 +780,8 @@ pub(crate) fn build(
     let version = version_asked(std::env::var_os(VERSION_ASKED))?;
     let leg = Leg::from(&route, steps.first);
     let ends = leg.ending(output, &display);
+    let linkage = atomos_engine::linkage::Exceptions::carried()
+        .context("the engine's linkage exceptions do not read")?;
     let mut placing = placing::Placing::default();
     let built = atomos_engine::build::build(
         (config, &registry, &sources),
@@ -784,7 +792,7 @@ pub(crate) fn build(
             (&read, &display),
             (&booted, &programs, vaulted.as_ref(), &crates),
             (proving.as_ref(), &keys, version.as_deref()),
-            (&leg, &ends),
+            (&leg, &ends, &linkage),
         ),
         &mut placing::Opening {
             named: &named,

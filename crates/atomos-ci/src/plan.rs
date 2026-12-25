@@ -108,6 +108,10 @@ pub enum Work {
     /// Every test target in the stages of its suite, on what Cargo says of
     /// both workspaces' targets ([`crate::suites`]).
     Suites,
+    /// Every library a build script of the workspace's graph links, held
+    /// to `ci/c-libraries.tsv`, by the driver's own program
+    /// ([`crate::deps::libraries`]).
+    Links,
 }
 
 impl Work {
@@ -248,6 +252,9 @@ impl Job {
                 "cargo metadata of both workspaces, every test target in the stages of its suite"
                     .to_owned()
             }
+            Work::Links => "cargo check of the workspace, every feature on, and what each \
+                            build script links held to ci/c-libraries.tsv"
+                .to_owned(),
         };
         format!(
             "{what}, the driver's own program: cargo xtask {} {}",
@@ -506,6 +513,20 @@ fn jobs_of(
             job("cryptography", Work::Cryptography, OWN),
             job("toolchain", Work::Toolchain, OWN),
             job("suites", Work::Suites, OWN),
+        ],
+        // Beside clippy's own run, in the target directory it builds into:
+        // every build script of the workspace's graph, every feature on, as
+        // clippy runs them -- the only time a gate runs them all before the
+        // tests -- and what each links held to the table of C libraries
+        // (D-20261223-2358). The deps stage, which compiles nothing, holds
+        // the graph to the table.
+        Stage::Clippy => vec![
+            job(
+                "legacy",
+                Work::Legacy { arguments },
+                need_of(stage, tier, machine),
+            ),
+            job("links", Work::Links, need_of(stage, tier, machine)),
         ],
         _ => vec![job(
             "legacy",

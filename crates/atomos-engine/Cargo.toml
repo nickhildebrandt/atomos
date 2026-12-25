@@ -121,6 +121,11 @@ hex = { workspace = true }
 # offers no other form (decision 0025): unpacked by Debian's liblzma, linked
 # dynamically (decision 0039).
 liblzma = { workspace = true }
+# The texts a library's own code carries, looked for in every binary of a
+# finished image to find a copy compiled in (D-20261223-2358): memchr's
+# substring search, already in the lock, which the image's gigabyte of
+# binaries is read by in a second.
+memchr = { workspace = true }
 serde = { features = ["derive"], workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

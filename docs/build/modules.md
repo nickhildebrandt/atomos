@@ -389,7 +389,7 @@ is-enabled` reads exactly the link a module removed.
 
 Every step has run, the tree is what will ship, and nothing has been packed
 yet: that is the one moment at which "this is the image" is a true statement,
-and it is where the build looks through the whole tree. Seven rules today.
+and it is where the build looks through the whole tree.
 
 **No private key material.**
 
@@ -581,3 +581,29 @@ drop-in over it, says `After=` the unit that answers there --
 section, where systemd reads it. A unit file is the same on every machine, so
 this is asked of the file, once, here; the modules' test asks it of every
 example's machines as well.
+
+**Every library once, shared** (D-20261223-2358). Every program of the
+image, whoever's it is, is started by glibc's loader,
+`/lib64/ld-linux-x86-64.so.2`, and every library is one file that whatever
+needs it shares: a program linked statically -- an `ET_EXEC` that names no
+loader, or a static-pie --, a program another C library's loader starts --
+musl's, klibc's --, a binary for this machine the reader cannot read, and
+a second file of a shared object's name (`DT_SONAME`) are **refused**, all at once, in the root and in the
+initramfs alike, unless a row of
+`crates/atomos-engine/data/linkage-exceptions.tsv` lets one be: its part,
+the file or every file of its provider, the provider -- a Debian package,
+by dpkg's lists, or a recipe -- the finding, the decision and the roadmap
+row whose work ends it. A row holds only a file its provider installed.
+The rows today: `ldconfig`, static-pie by glibc's own design; klibc's
+library and programs, which the kernel's package brings and nothing runs,
+until the Debian exit (M24.19); Chromium's own Vulkan loader beside the
+image's, a named exception (D-20261224-0138-4); and in the initramfs the
+static rescue shell, until it leaves the boot image (M8.42). A library
+compiled into a binary shows only by the texts its own code carries --
+zlib's copyright line, SQLite's file header, libpng's version line -- which
+cannot prove it there, let alone absent: a binary that carries every text
+of a library's fingerprint and neither needs nor loads that library is
+said as a finding
+([`library-compiled-in`](../warnings/library-compiled-in.md)), with the
+files that are the library as a shared object where the image has them,
+and never refused (D-20261223-0423-2).

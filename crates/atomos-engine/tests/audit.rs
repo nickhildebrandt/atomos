@@ -1666,3 +1666,465 @@ fn the_unit_of_a_place_it_never_waits_for_reaches_it_by_a_path_it_may_write() {
         assert_eq!(written, "atomos-time:atomos-time 0755");
     }
 }
+
+/// What glibc's loader is named by in every program.
+const GLIBC: &str = "/lib64/ld-linux-x86-64.so.2";
+
+/// A program glibc's loader starts, needing `needed`, carrying `texts`.
+fn program(needed: &[&str], texts: &[&str]) -> Vec<u8> {
+    let mut built = atomos_testkit::elf::Builder::new();
+    built.interpreter(GLIBC);
+    for name in needed {
+        built.named(1, name);
+    }
+    for text in texts {
+        built.blob(text.as_bytes());
+    }
+    built.bytes()
+}
+
+/// A shared object named `soname`.
+fn library(soname: &str) -> Vec<u8> {
+    let mut built = atomos_testkit::elf::Builder::new();
+    built.named(14, soname);
+    built.bytes()
+}
+
+/// A program linked statically: an `ET_EXEC` that names no loader.
+fn linked_statically() -> Vec<u8> {
+    let mut built = atomos_testkit::elf::Builder::new();
+    built.file_type(2);
+    built.bytes()
+}
+
+/// A program linked static-pie, as glibc builds `ldconfig`.
+fn static_pie() -> Vec<u8> {
+    let mut built = atomos_testkit::elf::Builder::new();
+    built.tag(0x6fff_fffb, 0x0800_0000);
+    built.bytes()
+}
+
+/// A finished tree of `files`, each by its path and bytes, with dpkg's
+/// status and lists saying `packages` -- each a package and its files --
+/// installed them.
+fn image_of(files: &[(&str, Vec<u8>)], packages: &[(&str, &[&str])]) -> Rootfs {
+    let mut entries = std::collections::BTreeMap::new();
+    let mut directory = |path: &str| {
+        let mut at = String::new();
+        for part in path.split('/') {
+            at = if at.is_empty() {
+                part.to_owned()
+            } else {
+                format!("{at}/{part}")
+            };
+            entries
+                .entry(at.clone())
+                .or_insert_with(|| Entry::directory(0o755));
+        }
+    };
+    directory("var/lib/dpkg/info");
+    for (path, _) in files {
+        if let Some((parent, _)) = path.rsplit_once('/') {
+            directory(parent);
+        }
+    }
+    for (path, bytes) in files {
+        entries.insert((*path).to_owned(), Entry::file(bytes.clone(), 0o755));
+    }
+    let status: Vec<String> = packages
+        .iter()
+        .map(|(name, _)| {
+            format!(
+                "Package: {name}\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1"
+            )
+        })
+        .collect();
+    entries.insert(
+        "var/lib/dpkg/status".to_owned(),
+        Entry::file(status.join("\n\n"), 0o644),
+    );
+    for (name, paths) in packages {
+        let list: Vec<String> = paths.iter().map(|path| format!("/{path}")).collect();
+        entries.insert(
+            format!("var/lib/dpkg/info/{name}.list"),
+            Entry::file(format!("/.\n{}\n", list.join("\n")), 0o644),
+        );
+    }
+    Rootfs::seeded(entries).expect("a tree the image can hold")
+}
+
+/// Verifies: REQ-IMAGE-338. Technique: error guessing -- a root without
+/// dpkg's status, and one whose status does not read. Oracle:
+/// specification -- a row holds only a file its provider installed, so a
+/// file of no package's is excused by none; a database that does not read
+/// is said, never taken as empty.
+#[test]
+fn a_root_without_dpkg_s_status_owns_nothing_and_one_unread_is_said() {
+    let mut entries = std::collections::BTreeMap::new();
+    for directory in ["usr", "usr/sbin"] {
+        entries.insert(directory.to_owned(), Entry::directory(0o755));
+    }
+    entries.insert(
+        "usr/sbin/ldconfig".to_owned(),
+        Entry::file(static_pie(), 0o755),
+    );
+    let bare = Rootfs::seeded(entries.clone()).expect("a tree the image can hold");
+    assert_eq!(
+        linkage_refused(&bare),
+        ["/usr/sbin/ldconfig, linked statically"]
+    );
+    for directory in ["var", "var/lib", "var/lib/dpkg"] {
+        entries.insert(directory.to_owned(), Entry::directory(0o755));
+    }
+    entries.insert(
+        "var/lib/dpkg/status".to_owned(),
+        Entry::file(
+            b"Package: libc-bin\nStatus: in a state of its own\n".to_vec(),
+            0o644,
+        ),
+    );
+    let unread = Rootfs::seeded(entries.clone()).expect("a tree the image can hold");
+    let Err(carries) = audit::every_library_once(&unread, &carried()) else {
+        panic!("a status that does not read, taken as read");
+    };
+    assert!(
+        matches!(carries, audit::Carries::Database { .. }),
+        "{}",
+        atomos_error::said(&carries)
+    );
+    // A paragraph that reads, whose relations do not.
+    entries.insert(
+        "var/lib/dpkg/status".to_owned(),
+        Entry::file(
+            b"Package: libc-bin\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1\n\
+              Depends: libc6 (>>\n"
+                .to_vec(),
+            0o644,
+        ),
+    );
+    let related = Rootfs::seeded(entries).expect("a tree the image can hold");
+    let Err(carries) = audit::every_library_once(&related, &carried()) else {
+        panic!("relations that do not read, taken as read");
+    };
+    assert!(
+        atomos_error::said(&carries).contains("does not read"),
+        "{}",
+        atomos_error::said(&carries)
+    );
+}
+
+/// The rows of the rule of linkage the engine carries, as a build hands
+/// them.
+fn carried() -> atomos_engine::linkage::Exceptions {
+    atomos_engine::linkage::Exceptions::carried().expect("the engine's rows read")
+}
+
+/// What the rule says of `image`: the files refused, each as it is said.
+fn linkage_refused(image: &Rootfs) -> Vec<String> {
+    match audit::every_library_once(image, &carried()) {
+        Ok(_) => Vec::new(),
+        Err(audit::Carries::Linked { said, .. }) => said,
+        Err(other) => panic!("refused for something else: {}", atomos_error::said(&other)),
+    }
+}
+
+/// An image's ordinary binaries: a program, the library it needs, and the
+/// loader -- a shared object of its own name.
+fn ordinary() -> Vec<(&'static str, Vec<u8>)> {
+    vec![
+        ("usr/bin/ls", program(&["libz.so.1", "libc.so.6"], &[])),
+        (
+            "usr/lib/x86_64-linux-gnu/libz.so.1.3.1",
+            library("libz.so.1"),
+        ),
+        (
+            "usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2",
+            library("ld-linux-x86-64.so.2"),
+        ),
+    ]
+}
+
+/// Verifies: REQ-IMAGE-338. Technique: partition -- each finding planted
+/// in a tree of ordinary binaries, one at a time (the breakers of the
+/// brief: a static program, a second `libz.so.1`), and another C library's
+/// loader. Oracle: specification, D-20261223-2358: glibc's loader for every
+/// program, every library one file.
+#[test]
+fn a_static_program_a_foreign_loader_and_a_library_twice_are_refused() {
+    // A binary of another class or machine -- firmware, a 32-bit program --
+    // is not the loader's: not refused.
+    let mut foreign = ordinary();
+    let mut thirty_two = linked_statically();
+    thirty_two[4] = 1;
+    foreign.push(("usr/lib/firmware/blob", thirty_two));
+    assert_eq!(
+        linkage_refused(&image_of(&foreign, &[])),
+        Vec::<String>::new()
+    );
+    // One for this machine the reader cannot read is: what it links is not
+    // known. Its header cut short; a library it needs named outside its table
+    // of names.
+    let mut cut = ordinary();
+    cut.push(("usr/bin/cut", linked_statically()[..40].to_vec()));
+    let mut unnamed = atomos_testkit::elf::Builder::new();
+    unnamed.interpreter(GLIBC).tag(1, 1 << 20);
+    cut.push(("usr/bin/unnamed", unnamed.bytes()));
+    let said = linkage_refused(&image_of(&cut, &[]));
+    assert_eq!(said.len(), 2, "{said:?}");
+    assert!(
+        said[0].starts_with("/usr/bin/cut, which the reader cannot read: "),
+        "{said:?}"
+    );
+    assert!(
+        said[1].starts_with("/usr/bin/unnamed, which the reader cannot read: "),
+        "{said:?}"
+    );
+    let mut planted = ordinary();
+    planted.push(("usr/bin/alone", linked_statically()));
+    assert_eq!(
+        linkage_refused(&image_of(&planted, &[])),
+        ["/usr/bin/alone, linked statically"]
+    );
+    let mut musl = ordinary();
+    let mut built = atomos_testkit::elf::Builder::new();
+    built.interpreter("/lib/ld-musl-x86_64.so.1");
+    musl.push(("usr/bin/other", built.bytes()));
+    assert_eq!(
+        linkage_refused(&image_of(&musl, &[])),
+        ["/usr/bin/other, started by the loader /lib/ld-musl-x86_64.so.1"]
+    );
+    let mut twice = ordinary();
+    twice.push(("opt/vendor/libz.so.1", library("libz.so.1")));
+    let said = linkage_refused(&image_of(&twice, &[]));
+    assert_eq!(
+        said,
+        [
+            "/opt/vendor/libz.so.1, a second file of the library libz.so.1",
+            "/usr/lib/x86_64-linux-gnu/libz.so.1.3.1, a second file of the library libz.so.1",
+        ]
+    );
+    // Every refusal at once, and the message says what to do.
+    let mut all = twice;
+    all.push(("usr/bin/alone", linked_statically()));
+    let Err(carries) = audit::every_library_once(&image_of(&all, &[]), &carried()) else {
+        panic!("two findings");
+    };
+    let message = atomos_error::said(&carries);
+    assert!(
+        message.contains("/usr/bin/alone, linked statically; /opt/vendor/libz.so.1")
+            && message.contains("linkage-exceptions.tsv"),
+        "{message}"
+    );
+}
+
+/// Verifies: REQ-IMAGE-338, REQ-IMAGE-343. Technique: partition of the
+/// exceptions the engine carries -- a row by path (ldconfig), rows of every file of a
+/// provider (klibc's), a second copy by path (Chromium's Vulkan loader) --
+/// each held by the provider dpkg says installed the file, and the same
+/// file of another provider refused. Oracle: specification, the rows of
+/// `data/linkage-exceptions.tsv` and the census of linkaudit section 2.
+#[test]
+fn a_row_excuses_only_the_files_its_provider_installed() {
+    let mut files = ordinary();
+    files.push(("usr/sbin/ldconfig", static_pie()));
+    let klibc = "usr/lib/klibc-cbxFsLVJ9bt_YYfJZGrxjofFc_w.so";
+    files.push((klibc, linked_statically()));
+    let mut sh = atomos_testkit::elf::Builder::new();
+    sh.file_type(2).interpreter(&format!("/{klibc}"));
+    files.push(("usr/lib/klibc/bin/sh", sh.bytes()));
+    files.push(("usr/lib/klibc/bin/gzip", linked_statically()));
+    files.push(("usr/lib/chromium/libvulkan.so.1", library("libvulkan.so.1")));
+    files.push((
+        "usr/lib/x86_64-linux-gnu/libvulkan.so.1.4.309",
+        library("libvulkan.so.1"),
+    ));
+    let packages: &[(&str, &[&str])] = &[
+        ("libc-bin", &["usr/sbin/ldconfig"]),
+        ("libklibc", &[klibc]),
+        (
+            "klibc-utils",
+            &["usr/lib/klibc/bin/sh", "usr/lib/klibc/bin/gzip"],
+        ),
+        ("chromium-common", &["usr/lib/chromium/libvulkan.so.1"]),
+    ];
+    assert_eq!(
+        linkage_refused(&image_of(&files, packages)),
+        Vec::<String>::new()
+    );
+    // What each row let be, as the build record keeps it: every file once,
+    // by the provider and decision of its row -- of the two Vulkan loaders
+    // only Chromium's, the other the image's own.
+    let (_, excused) =
+        audit::every_library_once(&image_of(&files, packages), &carried()).expect("excused");
+    let said: Vec<(String, &str, String, String)> = excused
+        .iter()
+        .map(|excused| {
+            (
+                excused.path.clone(),
+                excused.finding.word(),
+                excused.provider.to_string(),
+                excused.decision.clone(),
+            )
+        })
+        .collect();
+    let row = |path: &str, finding, provider: &str, decision: &str| {
+        (
+            path.to_owned(),
+            finding,
+            provider.to_owned(),
+            decision.to_owned(),
+        )
+    };
+    assert_eq!(
+        said,
+        [
+            row(&format!("/{klibc}"), "static", "debian:libklibc", "Q-402"),
+            row(
+                "/usr/lib/klibc/bin/gzip",
+                "static",
+                "debian:klibc-utils",
+                "Q-402"
+            ),
+            row(
+                "/usr/lib/klibc/bin/sh",
+                "loader",
+                "debian:klibc-utils",
+                "Q-402"
+            ),
+            row(
+                "/usr/sbin/ldconfig",
+                "static",
+                "debian:libc-bin",
+                "D-20261223-2358"
+            ),
+            row(
+                "/usr/lib/chromium/libvulkan.so.1",
+                "soname",
+                "debian:chromium-common",
+                "D-20261224-0138-4"
+            ),
+        ]
+    );
+    // The same files, another package's or none's: each refused.
+    let others: &[(&str, &[&str])] = &[("busybox", &["usr/sbin/ldconfig", klibc])];
+    assert_eq!(
+        linkage_refused(&image_of(&files, others)),
+        [
+            "/usr/lib/klibc-cbxFsLVJ9bt_YYfJZGrxjofFc_w.so, linked statically",
+            "/usr/lib/klibc/bin/gzip, linked statically",
+            "/usr/lib/klibc/bin/sh, started by the loader /usr/lib/klibc-cbxFsLVJ9bt_YYfJZGrxjofFc_w.so",
+            "/usr/sbin/ldconfig, linked statically",
+            "/usr/lib/chromium/libvulkan.so.1, a second file of the library libvulkan.so.1",
+            "/usr/lib/x86_64-linux-gnu/libvulkan.so.1.4.309, a second file of the library libvulkan.so.1",
+        ]
+    );
+}
+
+/// Verifies: REQ-IMAGE-339. Technique: partition -- a program with every
+/// text of zlib's fingerprint and no need of it, one that needs it, one
+/// that loads it by its dlopen note, one with a single text, and the
+/// library itself; an image with zlib shared and one without. Oracle:
+/// specification -- a copy is found and said, never refused
+/// (D-20261223-0423-2).
+#[test]
+fn a_library_compiled_into_a_program_is_said_never_refused() {
+    let zlib = [
+        " deflate 1.3.1 Copyright",
+        " Jean-loup Gailly and Mark Adler ",
+    ];
+    let mut files = ordinary();
+    // zlib itself carries its texts, and is no copy.
+    let mut shared = atomos_testkit::elf::Builder::new();
+    shared.named(14, "libz.so.1");
+    for text in zlib {
+        shared.blob(text.as_bytes());
+    }
+    assert_eq!(files[1].0, "usr/lib/x86_64-linux-gnu/libz.so.1.3.1");
+    files[1].1 = shared.bytes();
+    files.push(("usr/bin/copy", program(&["libc.so.6"], &zlib)));
+    files.push(("usr/bin/needs", program(&["libz.so.1"], &zlib)));
+    let mut loads = atomos_testkit::elf::Builder::new();
+    loads.interpreter(GLIBC).note(
+        b"FDO",
+        0x407c_0c0a,
+        b"[{\"soname\":[\"libz.so.1\"],\"feature\":\"z\"}]\0",
+    );
+    for text in zlib {
+        loads.blob(text.as_bytes());
+    }
+    files.push(("usr/bin/loads", loads.bytes()));
+    files.push(("usr/bin/mentions", program(&[], &zlib[..1])));
+    let (warnings, excused) =
+        audit::every_library_once(&image_of(&files, &[]), &carried()).expect("no refusal");
+    assert_eq!(excused, []);
+    let said: Vec<(&str, &str)> = warnings
+        .iter()
+        .map(|warning| (warning.entry.id, warning.text.as_str()))
+        .collect();
+    assert_eq!(
+        said,
+        [(
+            "library-compiled-in",
+            "/usr/bin/copy carries a copy of zlib of its own, and the image carries it shared \
+             too, as /usr/lib/x86_64-linux-gnu/libz.so.1.3.1"
+        )]
+    );
+    let alone = vec![("usr/bin/copy", program(&[], &zlib))];
+    let (warnings, _) =
+        audit::every_library_once(&image_of(&alone, &[]), &carried()).expect("no refusal");
+    assert_eq!(
+        warnings[0].text,
+        "/usr/bin/copy carries a copy of zlib of its own, and the image carries no shared \
+         object of it"
+    );
+}
+
+/// Verifies: REQ-IMAGE-338. Technique: partition -- the initramfs's rescue
+/// shell, linked statically, said to be busybox-static's, the same of no
+/// provider, and atomos-init with glibc's loader. Oracle: specification,
+/// the exceptions' row of the initramfs (Q-094, until M8.42).
+#[test]
+fn the_initramfs_s_static_rescue_shell_is_its_one_exception() {
+    let shell = linked_statically();
+    let init = program(&["libc.so.6"], &[]);
+    let files: Vec<(&str, &[u8])> = vec![
+        ("/init", init.as_slice()),
+        ("/bin/busybox", shell.as_slice()),
+    ];
+    let busybox = atomos_engine::linkage::Owners::from([(
+        "/bin/busybox".to_owned(),
+        atomos_engine::linkage::Provider::Debian("busybox-static".to_owned()),
+    )]);
+    assert_eq!(
+        audit::every_library_once_in_the_initramfs(&files, &busybox, &carried())
+            .expect("the shell excused"),
+        [atomos_engine::linkage::Excused {
+            part: atomos_engine::linkage::Part::Initramfs,
+            path: "/bin/busybox".to_owned(),
+            finding: atomos_engine::linkage::Finding::Static,
+            provider: atomos_engine::linkage::Provider::Debian("busybox-static".to_owned()),
+            decision: "Q-094".to_owned(),
+        }]
+    );
+    // The rows it is handed, the root's: none, and the same shell is refused.
+    let none = atomos_engine::linkage::Exceptions(Vec::new());
+    assert!(audit::every_library_once_in_the_initramfs(&files, &busybox, &none).is_err());
+    let refused = audit::every_library_once_in_the_initramfs(
+        &files,
+        &atomos_engine::linkage::Owners::new(),
+        &carried(),
+    )
+    .expect_err("a static shell of no provider");
+    assert!(
+        atomos_error::said(&refused).starts_with(
+            "the finished image's initramfs holds /bin/busybox, linked statically: every program"
+        ),
+        "{}",
+        atomos_error::said(&refused)
+    );
+    let audit::Carries::Linked { part, said } = refused else {
+        panic!("refused for something else");
+    };
+    assert_eq!(part, atomos_engine::linkage::Part::Initramfs);
+    assert_eq!(said, ["/bin/busybox, linked statically"]);
+}

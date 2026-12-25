@@ -1,0 +1,63 @@
+# Every C library a program of the workspace links, one row a library
+# (D-20261223-2358: no library linked statically in one part of atomos that
+# other parts carry too; decision 0039: every library Debian's, linked
+# dynamically): its name as the link editor is handed it (-l<name>), how it
+# is linked -- shared, or static where it is a crate's own code nothing
+# else carries -- the crates that bring it (the binding of its own, or the
+# crate whose build script links it among another's), its provider
+# (debian:<its -dev package>, recipe:<the base's recipe> after the Debian
+# exit, or crate for a crate's own code), the soname it yields (- for a
+# crate's own), the decision that lets it, and why. A -sys crate whose
+# build script links nothing, its features as the graph resolves them, is a
+# row named -, linked none, of provider - and soname -. Read by
+# atomos_ci::deps::libraries alone: the deps stage holds every -sys crate
+# with a build script to a row, and every crate a row names to the graph;
+# the clippy stage's links job holds every library a build script links to
+# its row, linked as the row says. A library a crate's code names by
+# #[link] links where the program is linked, and is held there, on the
+# release's bytes (the block 03-linkedshipped, until its
+# requirement lands).
+# Data: each row a C library a program links.
+# kind: data
+# columns:	library	linked	crates	provider	soname	decision	why
+-	none	wayland-sys	-	-	0112	wayland-backend speaks Wayland in Rust of its own, as Smithay uses it: wayland-sys's features client, cursor, egl, server and dlopen are all off, and its build script links nothing
+adwaita-1	shared	libadwaita-sys	debian:libadwaita-1-dev	libadwaita-1.so.0	0104	libadwaita, the GNOME widgets the atomos Desktop is built of
+bz2	shared	bzip2-sys	debian:libbz2-dev	libbz2.so.1.0	0114	libbz2, the Archive Manager's .bz2
+cairo	shared	cairo-sys-rs	debian:libcairo2-dev	libcairo.so.2	0104	cairo, which GTK 4 draws with, linked by the bindings' build scripts as GTK's pkg-config says
+cairo-gobject	shared	cairo-sys-rs	debian:libcairo2-dev	libcairo-gobject.so.2	0104	cairo's GObject types, linked as GTK's pkg-config says
+crypto	shared	atomos-openssl	debian:libssl-dev	libcrypto.so.3	0261	OpenSSL's libcrypto, the one cryptography library, by atomos-openssl's own binding
+EGL	shared	atomos-graphics	debian:libegl-dev	libEGL.so.1	0113	EGL, which the compositor draws through
+gbm	shared	atomos-graphics	debian:libgbm-dev	libgbm.so.1	0113	GBM, the compositor's scanout buffers
+gdk_pixbuf-2.0	shared	gdk-pixbuf-sys	debian:libgdk-pixbuf-2.0-dev	libgdk_pixbuf-2.0.so.0	0104	GdkPixbuf, as GTK's pkg-config says
+giac	shared	atomos-giac	debian:libgiac-dev	libgiac.so.0	0204	Giac, the Calculator's computer algebra, in a helper process
+gio-2.0	shared	gio-sys,gio-unix-sys	debian:libglib2.0-dev	libgio-2.0.so.0	0104	GIO, GLib's input and output, which GTK and the apps use
+GLESv2	shared	atomos-graphics	debian:libgles-dev	libGLESv2.so.2	0113	GLES, which the compositor draws with
+glib-2.0	shared	glib-sys,glib-unix-sys	debian:libglib2.0-dev	libglib-2.0.so.0	0104	GLib, under GTK and GStreamer
+gmp	shared	atomos-multiprecision	debian:libgmp-dev	libgmp.so.10	0131	GMP, the Calculator's integers and fractions
+gobject-2.0	shared	gobject-sys	debian:libglib2.0-dev	libgobject-2.0.so.0	0104	GObject, GLib's type system
+graphene-1.0	shared	graphene-sys	debian:libgraphene-1.0-dev	libgraphene-1.0.so.0	0104	Graphene, GTK 4's geometry
+gstaudio-1.0	shared	gstreamer-audio-sys	debian:libgstreamer-plugins-base1.0-dev	libgstaudio-1.0.so.0	0111	GStreamer's audio library, the Sound Recorder's
+gstbase-1.0	shared	gstreamer-base-sys	debian:libgstreamer1.0-dev	libgstbase-1.0.so.0	0111	GStreamer's base classes, the Sound Recorder's
+gstpbutils-1.0	shared	gstreamer-pbutils-sys	debian:libgstreamer-plugins-base1.0-dev	libgstpbutils-1.0.so.0	0111	GStreamer's encoding profiles and discoverer, the Sound Recorder's
+gstreamer-1.0	shared	gstreamer-sys	debian:libgstreamer1.0-dev	libgstreamer-1.0.so.0	0111	GStreamer, the Sound Recorder's capture, playback and decoding
+gstvideo-1.0	shared	gstreamer-video-sys	debian:libgstreamer-plugins-base1.0-dev	libgstvideo-1.0.so.0	0111	GStreamer's video library, which the encoding profiles link
+gtk-4	shared	gtk4-sys,gdk4-sys,gsk4-sys,gdk4-wayland-sys	debian:libgtk-4-dev	libgtk-4.so.1	0104	GTK 4, which the atomos Desktop is built on: GDK and GSK are in its one library
+gtksourceview-5	shared	sourceview5-sys	debian:libgtksourceview-5-dev	libgtksourceview-5.so.0	0104	GtkSourceView, the Calculator's display and the Text Editor's view
+harfbuzz	shared	pango-sys	debian:libharfbuzz-dev	libharfbuzz.so.0	0104	HarfBuzz, linked as Pango's pkg-config says
+input	shared	input-sys	debian:libinput-dev	libinput.so.10	0116	libinput, the compositor's keyboards, mice and touchpads
+jemalloc	shared	atomos-cli	debian:libjemalloc-dev	libjemalloc.so.2	0020	jemalloc, the allocator of the command line atomos, which its build script links
+lzma	shared	liblzma-sys	debian:liblzma-dev	liblzma.so.5	0039	liblzma, the one LZMA
+mpc	shared	atomos-multiprecision	debian:libmpc-dev	libmpc.so.3	0131	MPC, the Calculator's complex numbers
+mpfr	shared	atomos-multiprecision	debian:libmpfr-dev	libmpfr.so.6	0131	MPFR, the Calculator's floating-point numbers
+pam	shared	atomos-syscall	debian:libpam0g-dev	libpam.so.0	0270	Linux-PAM, which atomos-syscall's pam module links
+pango-1.0	shared	pango-sys	debian:libpango1.0-dev	libpango-1.0.so.0	0104	Pango, GTK's text
+pangocairo-1.0	shared	gtk4-sys	debian:libpango1.0-dev	libpangocairo-1.0.so.0	0104	Pango's cairo renderer, linked as GTK's pkg-config says
+psm_s	static	psm	crate	-	D-20261223-2358	psm's own assembly, which switches stacks for stacker under pest in atomos-manual-build, a tool: code of the crate's own that no other part carries, in no image
+ssl	shared	atomos-openssl	debian:libssl-dev	libssl.so.3	0261	OpenSSL's libssl, by atomos-openssl's own binding
+udev	shared	libudev-sys	debian:libudev-dev	libudev.so.1	0116	libudev, the seat's devices the compositor reads through libinput
+vte-2.91-gtk4	shared	vte4-sys	debian:libvte-2.91-gtk4-dev	libvte-2.91-gtk4.so.0	0104	VTE, the Console's terminal
+vulkan	shared	gtk4-sys	debian:libvulkan-dev	libvulkan.so.1	0104	the Vulkan loader, linked as GTK's pkg-config says
+wayland-client	shared	gdk4-wayland-sys	debian:libwayland-dev	libwayland-client.so.0	0104	Wayland's client library, as GDK's Wayland pkg-config says
+xkbcommon	shared	xkbcommon	debian:libxkbcommon-dev	libxkbcommon.so.0	0116	xkbcommon, the compositor's keymaps
+z	shared	libz-sys	debian:zlib1g-dev	libz.so.1	0039	zlib, deflate for DB-IP's database and the Archive Manager
+zstd	shared	zstd-sys	debian:libzstd-dev	libzstd.so.1	0039	libzstd, which images and the cache are compressed with

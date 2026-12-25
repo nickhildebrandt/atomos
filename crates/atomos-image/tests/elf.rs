@@ -518,3 +518,67 @@ fn readelf_and_the_reader_agree_on_how_programs_and_libraries_are_hardened() {
         assert_eq!(read, readelf_hardening(path), "{path}");
     }
 }
+
+/// How `readelf` says the binary at `path` is started: through the
+/// interpreter its program headers request, by itself where it is an
+/// `EXEC`, or a `DYN` whose `FLAGS_1` says `PIE`, and otherwise loaded.
+fn readelf_linkage(path: &str) -> atomos_image::elf::Linkage {
+    let out = atomos_testkit::run::command("readelf")
+        .args([
+            "--file-header",
+            "--program-headers",
+            "--dynamic",
+            "--wide",
+            path,
+        ])
+        .output()
+        .expect("readelf is installed; the mechanism stage checks for it");
+    let said = String::from_utf8_lossy(&out.stdout);
+    let lines: Vec<&str> = said.lines().map(str::trim).collect();
+    if let Some(interpreter) = lines.iter().find_map(|line| {
+        line.strip_prefix("[Requesting program interpreter: ")
+            .and_then(|rest| rest.strip_suffix(']'))
+    }) {
+        return atomos_image::elf::Linkage::Interpreted(interpreter.to_owned());
+    }
+    let executable = lines
+        .iter()
+        .any(|line| line.starts_with("Type:") && line.contains("EXEC"));
+    let pie = lines.iter().any(|line| {
+        line.contains("(FLAGS_1)") && line.split_whitespace().any(|word| word == "PIE")
+    });
+    if executable || pie {
+        atomos_image::elf::Linkage::Static
+    } else {
+        atomos_image::elf::Linkage::Shared
+    }
+}
+
+/// Verifies: REQ-IMAGE-337. Technique: differential over Debian's programs
+/// of each kind -- dynamic, static-pie (`ldconfig`), the loader, a library
+/// that may be run (`libc.so.6`), a library -- and a program Rust built.
+/// Oracle: reference, binutils' readelf.
+#[test]
+#[ignore = "an oracle: needs readelf, and the mechanism stage runs it"]
+fn readelf_and_the_reader_agree_on_how_a_binary_is_started_or_loaded() {
+    let mut seen = std::collections::HashSet::new();
+    for path in [
+        "/usr/bin/ls",
+        "/usr/sbin/ldconfig",
+        "/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2",
+        "/usr/lib/x86_64-linux-gnu/libc.so.6",
+        "/usr/lib/x86_64-linux-gnu/libz.so.1",
+        &std::env::current_exe()
+            .expect("the test knows where it is")
+            .to_string_lossy(),
+    ] {
+        let Ok(bytes) = std::fs::read(path) else {
+            continue;
+        };
+        let read = atomos_image::elf::linkage(&bytes).unwrap_or_else(|why| panic!("{path}: {why}"));
+        assert_eq!(read, readelf_linkage(path), "{path}");
+        seen.insert(std::mem::discriminant(&read));
+    }
+    // Every kind met, or the comparison held nothing to one of them.
+    assert_eq!(seen.len(), 3, "a dynamic, a static and a shared binary");
+}

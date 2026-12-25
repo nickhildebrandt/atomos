@@ -33,6 +33,7 @@ use super::desktop_memory::readout;
 use super::kept::with_ssh_forwarded;
 use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY, logged_in, logged_in_as};
 use super::memory_budgets;
+use super::record::the_record_excuses_the_census;
 use super::vm::{changed_in_its_project, looked_up_by_nobody};
 use crate::common::fixtures::edited;
 
@@ -64,7 +65,9 @@ pub(crate) fn a_desktop_machine_showing(
 
 /// The machine of [`a_desktop_machine`] built in `at` and not started: its
 /// disk there, the one every start of it begins from, its first boot to
-/// come. Answers the key `ada` is logged in with.
+/// come, what the rule of linkage let be in it the desktop's census
+/// ([`the_record_excuses_the_census`]). Answers the key `ada` is logged in
+/// with.
 pub(crate) fn a_desktop_built(at: &Path) -> PathBuf {
     let key = at.join("key");
     let made = atomos_testkit::run::command("ssh-keygen")
@@ -83,6 +86,9 @@ pub(crate) fn a_desktop_built(at: &Path) -> PathBuf {
     looked_up_by_nobody(at);
     signing_keys(&at.join("keys"));
     built_with_its_desktop(at, &configuration.display().to_string());
+    // What the rule of linkage let be: the desktop's census, Chromium's
+    // Vulkan loader with it.
+    the_record_excuses_the_census(at, true);
     its_raw_disk(at);
     key
 }

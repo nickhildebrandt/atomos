@@ -119,6 +119,19 @@ impl Initramfs {
         Ok(())
     }
 
+    /// Every regular file added, by its path inside the archive with a
+    /// leading slash, as the machine sees it once unpacked, with its
+    /// contents, in the order they were added: what an audit of the
+    /// archive's files reads.
+    pub fn files(&self) -> impl Iterator<Item = (String, &[u8])> {
+        self.entries
+            .iter()
+            .filter_map(|entry| match &entry.content {
+                Content::File(bytes) => Some((format!("/{}", entry.path), bytes.as_slice())),
+                Content::Directory | Content::Symlink(_) => None,
+            })
+    }
+
     /// Write the whole archive, uncompressed, at the end of `out`, and end
     /// it.
     ///

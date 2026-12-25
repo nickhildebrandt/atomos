@@ -33,7 +33,11 @@
 //!   and CET's indirect branch tracking and shadow stack --, as its program
 //!   headers, dynamic section and property note say them to the loader:
 //!   what the recipe's build profile asks of the compiler and the linker
-//!   (decision 0300), read back from what they made.
+//!   (decision 0300), read back from what they made;
+//! - [`linkage`]: whether it is started through a loader, linked
+//!   statically, or loaded as a shared object -- what the engine's audit
+//!   holds every binary of a finished image to (D-20261223-2358: glibc's
+//!   loader for every program, every library once).
 //!
 //! No other reader of ELF is written, and no `readelf` is asked
 //! (CONTRIBUTING §3): a question about a binary is a function here.
@@ -230,6 +234,30 @@ pub struct Hardening {
     /// `GNU_PROPERTY_X86_FEATURE_1_SHSTK` bit, set the same way.
     pub shadow_stack: bool,
 }
+
+/// How a binary is started or loaded, as the kernel and glibc's loader read
+/// it ([`linkage`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Linkage {
+    /// Started through the loader it names (`PT_INTERP`), by its absolute
+    /// path: a program linked dynamically, or a library that may also be
+    /// run, as glibc's `libc.so.6` may.
+    Interpreted(String),
+    /// A program the kernel starts with no loader: linked statically -- a
+    /// program of the type `ET_EXEC` that names no loader, or a static
+    /// position-independent one, `ET_DYN` with `DF_1_PIE` in its
+    /// `DT_FLAGS_1` and no loader named.
+    Static,
+    /// A shared object a loader loads into a program, never started by the
+    /// kernel itself: `ET_DYN`, no loader named, no `DF_1_PIE`. The loader
+    /// itself is one.
+    Shared,
+}
+
+/// `DT_FLAGS_1`'s bit of a position-independent program, which the link
+/// editor sets for `-pie` and `-static-pie` alike and never for a shared
+/// object (the gABI's extension by GNU, `elf.h`).
+const DF_1_PIE: u64 = 0x0800_0000;
 
 /// The program header flag of an executable segment.
 const PF_X: u32 = 1;
@@ -446,6 +474,38 @@ pub fn hardening(binary: &[u8]) -> Result<Hardening, Error> {
     })
 }
 
+/// How `binary`, a program or a library [`read`] reads, is started or
+/// loaded: through the loader it names, by itself as a program linked
+/// statically, or into a program as a shared object -- what its file type,
+/// its `PT_INTERP` and its `DT_FLAGS_1` say to the kernel and the loader.
+/// A static-pie program is known by `DF_1_PIE` alone, which the link
+/// editors of today set where they link with `-pie` (Debian's ldconfig
+/// has it); one an older linker built without it reads as a shared object.
+///
+/// # Errors
+///
+/// As [`read`]: what is no program or library for this machine.
+pub fn linkage(binary: &[u8]) -> Result<Linkage, Error> {
+    let Object { interpreter, .. } = read(binary)?;
+    if let Some(interpreter) = interpreter {
+        return Ok(Linkage::Interpreted(interpreter));
+    }
+    // An `ET_EXEC` is always a program, and one that names no loader the
+    // kernel starts as it is.
+    if u16_at(binary, 0x10) == Some(2) {
+        return Ok(Linkage::Static);
+    }
+    let headers = program_headers(binary)?;
+    let pie = Dynamic::of(binary, &headers)?.is_some_and(|dynamic| {
+        dynamic.all(DT_FLAGS_1).fold(0, |all, each| all | each) & DF_1_PIE != 0
+    });
+    Ok(if pie {
+        Linkage::Static
+    } else {
+        Linkage::Shared
+    })
+}
+
 /// The x86 control-flow features the property note `segment` says: the
 /// value of its `GNU_PROPERTY_X86_FEATURE_1_AND`, none where it names none.
 /// A description of program properties is a run of properties, each its
@@ -598,7 +658,8 @@ mod tests {
 
     use super::dlopen::{Dlopen, Malformed, Priority};
     use super::{
-        COUNTERS, Error, Hardening, Object, Symbols, dlopen, hardening, measured, read, symbols,
+        COUNTERS, DF_1_PIE, Error, Hardening, Linkage, Object, Symbols, dlopen, hardening, linkage,
+        measured, read, symbols,
     };
 
     /// A minimal ELF program: the header, the program headers given, and
@@ -1265,5 +1326,47 @@ mod tests {
         library[align..align + 8].copy_from_slice(&4u64.to_le_bytes());
         let read = hardening(&library).expect("read");
         assert!(!read.indirect_branch_tracking && !read.shadow_stack);
+    }
+
+    /// Verifies: REQ-IMAGE-337. Technique: partition by file type, loader
+    /// and `DF_1_PIE`, every combination. Oracle: specification -- the
+    /// kernel's `load_elf_binary` starts an `ET_EXEC` and an `ET_DYN`
+    /// alike, through `PT_INTERP` where there is one; the link editor sets
+    /// `DF_1_PIE` for `-pie` and `-static-pie` and never for `-shared`.
+    #[test]
+    fn a_binary_is_started_through_its_loader_by_itself_or_loaded_as_a_shared_object() {
+        let built = |kind: u16, loader: bool, pie: bool| {
+            let mut object = Builder::new();
+            object.file_type(kind);
+            if loader {
+                object.interpreter("/lib64/ld-linux-x86-64.so.2");
+            }
+            if pie {
+                // Beside another flag, in two tags: the loader ORs them.
+                object.tag(0x6fff_fffb, 0x1).tag(0x6fff_fffb, DF_1_PIE);
+            }
+            linkage(&object.bytes()).expect("read")
+        };
+        let loader = Linkage::Interpreted("/lib64/ld-linux-x86-64.so.2".to_owned());
+        for kind in [2, 3] {
+            for pie in [false, true] {
+                assert_eq!(built(kind, true, pie), loader, "type {kind}, pie {pie}");
+            }
+        }
+        assert_eq!(built(2, false, false), Linkage::Static, "ET_EXEC");
+        assert_eq!(built(2, false, true), Linkage::Static, "ET_EXEC, pie");
+        assert_eq!(built(3, false, true), Linkage::Static, "static-pie");
+        assert_eq!(built(3, false, false), Linkage::Shared, "a shared object");
+        // A program with no dynamic section at all: what `-static` makes.
+        let mut bare = Builder::new().bytes();
+        bare[0x10..0x12].copy_from_slice(&2u16.to_le_bytes());
+        let dynamic = 0x40 + 56;
+        bare[dynamic..dynamic + 4].copy_from_slice(&6u32.to_le_bytes());
+        assert_eq!(linkage(&bare), Ok(Linkage::Static));
+        let mut shared = Builder::new().bytes();
+        shared[dynamic..dynamic + 4].copy_from_slice(&6u32.to_le_bytes());
+        assert_eq!(linkage(&shared), Ok(Linkage::Shared), "nothing to load");
+        // What is no binary for this machine is refused as `read` refuses it.
+        assert_eq!(linkage(b"#!/bin/sh\n"), Err(Error::NotElf));
     }
 }

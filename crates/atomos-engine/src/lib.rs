@@ -27,6 +27,7 @@ pub mod index;
 pub mod integrity;
 pub mod keys;
 pub mod layer;
+pub mod linkage;
 pub mod lock;
 pub mod makeshift;
 pub mod manifest;

@@ -1003,6 +1003,7 @@ dependencies = [
  "flate2",
  "hex",
  "liblzma",
+ "memchr",
  "proptest",
  "serde",
  "serde_json",

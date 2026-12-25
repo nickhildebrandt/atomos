@@ -98,6 +98,8 @@ struct Whole {
     _release: IgnoredAny,
     #[serde(rename = "tooling")]
     _tooling: IgnoredAny,
+    #[serde(rename = "linkage")]
+    _linkage: IgnoredAny,
     #[serde(rename = "laid")]
     _laid: IgnoredAny,
     #[serde(rename = "warnings")]

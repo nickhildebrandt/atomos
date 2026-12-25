@@ -25,6 +25,7 @@ use super::atomos_test::{atomos_test_told, broken_and_mended, held_when_first_to
 use super::building::{built_answering, output};
 use super::kept::vault_secret;
 use super::prober::GATEWAY_CONFIGURATION;
+use super::record::the_record_excuses_the_census;
 use super::vaulted::{PASSPHRASE, admitted, atomos_typed};
 use super::vm::{assembled, changed_in_its_project};
 use crate::common::fixtures;
@@ -86,6 +87,8 @@ fn guarding_gateway(at: &Path) -> (PathBuf, String) {
 /// stands at an address no country holds.
 pub(crate) fn refused_and_let_through(at: &Path) {
     let (_, own) = guarding_gateway(at);
+    // What the rule of linkage let be: the router's census.
+    the_record_excuses_the_census(at, false);
     let image = output(at, "img");
     let (vault, keys) = (
         at.join("keys").join("vault").display().to_string(),

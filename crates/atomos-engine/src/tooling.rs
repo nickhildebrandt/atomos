@@ -718,6 +718,36 @@ type Wanted = BTreeMap<String, String>;
 /// -- every link above them followed -- and as dpkg names them.
 type Lists = BTreeMap<String, Vec<(String, String)>>;
 
+/// The package dpkg installed each file of `image` by, as the image keys
+/// the file: every installed package's list, read as [`take_out`] reads it,
+/// turned round. Nothing where the image holds no dpkg database.
+///
+/// # Errors
+///
+/// [`status::Error`]: dpkg's status does not read.
+pub(crate) fn owners(image: &Rootfs) -> Result<BTreeMap<String, String>, status::Error> {
+    let Some(Content::File(status)) = image
+        .entries()
+        .get(status::RELATIVE)
+        .map(|entry| &entry.content)
+    else {
+        return Ok(BTreeMap::new());
+    };
+    let status = String::from_utf8_lossy(status);
+    let packages: Vec<Package<'_>> = status::read(&status)?
+        .into_iter()
+        .map(Package::of)
+        .collect::<Result<_, _>>()?;
+    Ok(lists(image, &packages)
+        .into_iter()
+        .flat_map(|(package, paths)| {
+            paths
+                .into_iter()
+                .map(move |(key, _)| (key, package.clone()))
+        })
+        .collect())
+}
+
 /// Every installed package's list.
 fn lists(image: &Rootfs, packages: &[Package<'_>]) -> Lists {
     packages

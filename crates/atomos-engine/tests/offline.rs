@@ -380,6 +380,7 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
             signer: common::db_signer(),
             policy: common::policy_key(),
             ends: None,
+            linkage: &linkage(),
         },
         &mut Files(written),
     );
@@ -388,6 +389,53 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
         stages,
         watched: watching.0.into_inner().expect("held by nobody else"),
     }
+}
+
+/// The rows the rule of linkage holds the test archive's root to: the
+/// engine's own, and the archive's `busybox`, a static program that stands
+/// in for Debian's shell and dpkg, which the archive cannot carry with their
+/// C library (`make-fixtures.sh`) -- Debian's own are linked dynamically --
+/// and its rescue shell's package, which a test installs into the root as
+/// a package of no consequence, over the same file.
+fn linkage() -> atomos_engine::linkage::Exceptions {
+    let mut rows = atomos_engine::linkage::Exceptions::carried().expect("the engine's rows read");
+    let archive = atomos_engine::linkage::Exceptions::read(&format!(
+        "root\t/usr/bin/busybox\tdebian:busybox\tstatic\tM15.120\t-\tthe test archive's \
+         stand-in for Debian's shell and dpkg\n\
+         root\t/usr/bin/busybox\tdebian:{}\tstatic\tM15.120\t-\tthe test archive's rescue \
+         shell, installed into the root\n",
+        RESCUE.name
+    ))
+    .expect("the archive's row reads");
+    rows.0.extend(archive.0);
+    rows
+}
+
+/// Verifies: REQ-IMAGE-343. What the rule of linkage let be, each file by
+/// its row, in the record: the archive's static busybox in the root and
+/// the rescue shell in the initramfs (decision D-20261223-2358, roadmap
+/// M15.120).
+fn the_record_names_what_the_rule_of_linkage_let_be(built: &Built) {
+    let excused =
+        |part, path: &str, provider: &str, decision: &str| atomos_engine::manifest::Excused {
+            part,
+            path: path.to_owned(),
+            finding: "static",
+            provider: provider.to_owned(),
+            decision: decision.to_owned(),
+        };
+    assert_eq!(
+        built.manifest.linkage,
+        [
+            excused("root", "/usr/bin/busybox", "debian:busybox", "M15.120"),
+            excused(
+                "initramfs",
+                "/bin/busybox",
+                &format!("debian:{}", atomos_engine::rescue::PACKAGE),
+                "Q-094"
+            ),
+        ]
+    );
 }
 
 /// A cache in `work`, empty, and a lock list that names nothing yet.
@@ -580,6 +628,8 @@ fn installs_and_says(work: &Path) {
             .collect::<Vec<_>>(),
         said_ids(built)
     );
+
+    the_record_names_what_the_rule_of_linkage_let_be(built);
 
     // The lock list it leaves: the archive's state, and every package it
     // installs -- the root's among them -- each for this machine.

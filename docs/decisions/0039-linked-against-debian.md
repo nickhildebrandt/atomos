@@ -128,6 +128,15 @@ exactly the libraries this table names for it. The build refuses an image
 that lacks a library a program it carries needs; the acceptance tests boot
 every one of them, `atomos-init` first.
 
+**Since 2026-12-25 (M15.120, D-20261223-2358):** every C library a program
+links is a row of `ci/c-libraries.tsv` -- the deps stage holds every `-sys`
+crate with a build script to a row, and the clippy stage's `links` job every
+library a build script links, linked as its row says -- and the engine's
+audit refuses a finished image whose root or initramfs holds a static
+program, another C library's loader or two files of one soname, but for the
+rows of `crates/atomos-engine/data/linkage-exceptions.tsv`, and says each C
+library compiled into a binary (CONTRIBUTING §3).
+
 ## Later
 
 **2026-12-12.** libseccomp, which the build sandbox's owners emulation

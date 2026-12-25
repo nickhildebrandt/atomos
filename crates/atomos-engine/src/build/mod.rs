@@ -422,6 +422,11 @@ pub struct Delivery<'a> {
     /// (decision 0051): the command line says why and exits. None leaves it
     /// to run on, said in the log.
     pub ends: Option<&'a crate::watchdog::Ends<'a>>,
+    /// The rows the finished image -- its root and its initramfs -- is held
+    /// to by the rule of linkage (D-20261223-2358): the engine's own,
+    /// [`crate::linkage::Exceptions::carried`]. A test's archive, whose root
+    /// stands in for Debian's with a static shell of its own, adds its row.
+    pub linkage: &'a crate::linkage::Exceptions,
 }
 
 impl std::fmt::Debug for Delivery<'_> {
@@ -648,9 +653,14 @@ fn held(
 
     // The last moment at which "this is what will ship" is a true statement:
     // every step has run, the vault is in, and nothing has been packed yet.
-    progress::stage(watching, at.audit, || {
-        audit::fit_to_ship(&assembled.rootfs).map_err(Error::from)
+    // And every library once (D-20261223-2358), while dpkg's lists still
+    // say whose each file is: the copies a binary carries are said with the
+    // build's other findings.
+    let (copies, mut excused) = progress::stage(watching, at.audit, || {
+        audit::fit_to_ship(&assembled.rootfs)?;
+        audit::every_library_once(&assembled.rootfs, delivery.linkage).map_err(Error::from)
     })?;
+    assembled.warnings.extend(copies);
 
     // What else is needed of the tree, taken before it is packed and let go.
     let packing = std::time::Instant::now();
@@ -689,17 +699,18 @@ fn held(
         packed(config, &mut assembled, cache, booting)
     })?;
     let bootable = progress::stage(watching, at.boot, || {
-        let bootable = bootable(
+        let made = bootable(
             config,
             &assembled,
             (ingredients, &kernel),
             delivery,
             &system,
         )?;
+        excused.extend(made.excused);
         // Signed last, whole: the signature covers every byte the firmware
         // loads -- the command line with the system's root hash on it
         // (Q-137, decision 0061).
-        signed(delivery, bootable)
+        signed(delivery, made.image)
     })?;
     // What it needs of a machine's hardware: recorded, and signed with it.
     let requirements = manifest::needed(config, &bootable);
@@ -741,7 +752,7 @@ fn held(
         (&bootable, &system.verity.verity),
         files.clone(),
         &release,
-        (packages, tooling, laid),
+        (packages, tooling, laid, &excused),
     );
 
     Ok(Built {
@@ -888,14 +899,15 @@ fn packed(
 }
 
 /// The file a machine starts from, unsigned: its kernel, its initramfs and
-/// its command line, naming the system in its slot (decision 0061).
+/// its command line, naming the system in its slot (decision 0061); with
+/// what of its initramfs a row of the rule of linkage let be.
 fn bootable(
     config: &Config,
     assembled: &Assembled,
     (ingredients, kernel): (deliver::Ingredients, &deliver::Kernel),
     delivery: &Delivery<'_>,
     system: &System,
-) -> Result<Vec<u8>, Error> {
+) -> Result<deliver::Made, Error> {
     let derived = expectations::derive(config);
     let claims = expectations::wire::write(&derived);
     let breakers = expectations::wire::breakers(&derived);
@@ -905,11 +917,14 @@ fn bootable(
     deliver::bootable(
         ingredients,
         kernel,
-        delivery.init,
-        assembled
-            .rescue
-            .as_ref()
-            .map(|shell| shell.program.as_slice()),
+        deliver::Initial {
+            init: delivery.init,
+            rescue: assembled
+                .rescue
+                .as_ref()
+                .map(|shell| shell.program.as_slice()),
+            linkage: delivery.linkage,
+        },
         deliver::Booted {
             virtual_machine: config.target.value == Target::Vm,
             screen: config.desktop.is_some(),
@@ -969,10 +984,11 @@ fn the_record(
     uki: (&[u8], &atomos_image::verity::Verity),
     outputs: Vec<manifest::Output>,
     release: &str,
-    (packages, tooling, laid): (
+    (packages, tooling, laid, excused): (
         Vec<manifest::Package>,
         manifest::Tooling,
         Vec<manifest::Laid>,
+        &[crate::linkage::Excused],
     ),
 ) -> Manifest {
     Manifest {
@@ -1008,6 +1024,7 @@ fn the_record(
             .iter()
             .map(|shell| shell.package.clone())
             .collect(),
+        linkage: excused.iter().map(manifest::Excused::from).collect(),
         warnings: said
             .iter()
             .map(|said| manifest::Warning {

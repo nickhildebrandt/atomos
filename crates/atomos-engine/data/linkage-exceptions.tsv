@@ -1,0 +1,19 @@
+# The binaries a finished image may carry that the audit's rule of linkage
+# otherwise refuses (D-20261223-2358, crates/atomos-engine/src/linkage.rs):
+# a program linked statically, a program started by another C library's
+# loader, or a second file of a shared object's name. Each row a decision
+# lets, its part of the image (root, initramfs), the file by its absolute
+# path or every file of its provider (*), the provider that put it there
+# (debian:<package>, recipe:<name>) -- a row excuses only a file its
+# provider installed -- the finding it excuses (static, loader, soname),
+# the decision, the roadmap row whose work ends it or - where the decision
+# keeps it, and why. Read by atomos_engine::linkage::Exceptions alone.
+# Data: each row a binary a decision lets be what the rule refuses.
+# kind: exceptions
+# columns:	part	path	provider	finding	decision	ends	why
+root	/usr/sbin/ldconfig	debian:libc-bin	static	D-20261223-2358	-	glibc builds ldconfig static-pie by its own design, so that it runs where the loader's cache or a library it would load is broken; it is glibc itself, which every other program shares
+root	*	debian:libklibc	static	Q-402	M24.19	klibc's own library, linked as a program, which the kernel's package brings through initramfs-tools; atomos makes its own initramfs and never runs it, and it leaves with the Debian exit
+root	*	debian:klibc-utils	loader	Q-402	M24.19	klibc's programs, started by klibc's library as their loader, which the kernel's package brings through initramfs-tools; never run, they leave with the Debian exit
+root	*	debian:klibc-utils	static	Q-402	M24.19	klibc's gzip, gunzip and zcat, linked statically against klibc; never run, they leave with the Debian exit
+root	/usr/lib/chromium/libvulkan.so.1	debian:chromium-common	soname	D-20261224-0138-4	-	Chromium keeps the libraries it bundles, a named exception to one library once; its own Vulkan loader beside the image's
+initramfs	/bin/busybox	debian:busybox-static	static	Q-094	M8.42	the initramfs's rescue shell, Debian's busybox-static with glibc compiled in, until the rescue shell leaves the boot image (D-20261224-1352, the brief rescuegone); no other package takes its place

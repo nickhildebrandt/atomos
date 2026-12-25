@@ -128,6 +128,8 @@ impl Repository {
                 "[[bans.features]]\ncrate = \"clap_builder\"\ndeny = [\"color\"]\n",
             ),
             ("deny.toml", "[licenses]\nallow = [\"Apache-2.0\"]\n"),
+            // No C library: the graph holds no -sys crate.
+            ("ci/c-libraries.tsv", "# kind: data\n"),
             (
                 "CONTRIBUTING.md",
                 "# Contributing\n\n## §5 Workspace\n\n| Crate | Responsibility |\n| --- | --- |\n| `atomos-alpha` | The library. |\n| `atomos-cli` | The program. |\n\n## §6 Next\n",

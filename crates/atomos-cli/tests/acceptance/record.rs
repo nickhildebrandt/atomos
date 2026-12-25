@@ -3,7 +3,7 @@
 //! The build's record held to what the build wrote: every file the record
 //! names, the SBOM, what the build said it built, and the rescue shell.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use super::building::output;
@@ -771,4 +771,101 @@ pub(crate) fn the_record_is_of_this_build(record: &str, said: &str) {
         }),
         "{warnings:?}"
     );
+}
+
+/// What the rule of linkage let be in the image built in `at`, as its
+/// record's `linkage` says (roadmap M15.120), is exactly the census of the
+/// router's and the desktop's images: in the root, glibc's own `ldconfig`
+/// (static-pie, D-20261223-2358) and klibc's 39 names (Q-402) -- its
+/// library, linked as a program, 35 programs it starts as their loader and
+/// gzip, gunzip and zcat linked statically -- each file once: a hard link
+/// is one file, judged and recorded by the name its package gave it first
+/// (`halt` for `poweroff` and `reboot`, `gunzip` for `gzip` and `zcat`),
+/// so 33 programs and one linked statically. And, where the image carries
+/// Chromium (`chromium`), Chromium's own Vulkan loader, a second file of
+/// `libvulkan.so.1` (D-20261224-0138-4); in the initramfs the rescue shell,
+/// busybox-static (Q-094). A row that let more be, or less, says so here.
+pub(crate) fn the_record_excuses_the_census(at: &Path, chromium: bool) {
+    // Verifies: REQ-IMAGE-343. Technique: equivalence -- the record's
+    // files against the census.
+    // Oracle: the census of linkaudit section 2, read by readelf off the
+    // router's and the desktop's images, and klibc-utils' own list of its
+    // files and links (`dpkg-deb -c`).
+    let record: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(output(at, "manifest.json")).expect("the record"),
+    )
+    .expect("the record is JSON");
+    let mut excused: BTreeMap<[String; 4], BTreeSet<String>> = BTreeMap::new();
+    for row in record["linkage"].as_array().expect("what the rule let be") {
+        let field = |name: &str| row[name].as_str().expect(name).to_owned();
+        excused
+            .entry([
+                field("part"),
+                field("finding"),
+                field("provider"),
+                field("decision"),
+            ])
+            .or_default()
+            .insert(field("path"));
+    }
+    let row = |part: &str, finding: &str, provider: &str, decision: &str| {
+        [part, finding, provider, decision].map(str::to_owned)
+    };
+    let paths = |paths: &[&str]| -> BTreeSet<String> {
+        paths.iter().map(|path| (*path).to_owned()).collect()
+    };
+    let ldconfig = row("root", "static", "debian:libc-bin", "D-20261223-2358");
+    let library = row("root", "static", "debian:libklibc", "Q-402");
+    let loaded = row("root", "loader", "debian:klibc-utils", "Q-402");
+    let linked = row("root", "static", "debian:klibc-utils", "Q-402");
+    let shell = row("initramfs", "static", "debian:busybox-static", "Q-094");
+    let vulkan = row(
+        "root",
+        "soname",
+        "debian:chromium-common",
+        "D-20261224-0138-4",
+    );
+    let mut rows = BTreeSet::from([
+        ldconfig.clone(),
+        library.clone(),
+        loaded.clone(),
+        linked.clone(),
+        shell.clone(),
+    ]);
+    if chromium {
+        rows.insert(vulkan.clone());
+    }
+    assert_eq!(
+        excused.keys().cloned().collect::<BTreeSet<_>>(),
+        rows,
+        "{excused:?}"
+    );
+    assert_eq!(excused[&ldconfig], paths(&["/usr/sbin/ldconfig"]));
+    assert!(
+        excused[&library].len() == 1
+            && excused[&library].iter().all(|path| {
+                path.starts_with("/usr/lib/klibc-")
+                    && Path::new(path).extension() == Some("so".as_ref())
+            }),
+        "{:?}",
+        excused[&library]
+    );
+    assert!(
+        excused[&loaded].len() == 33
+            && excused[&loaded].iter().all(|path| {
+                path.starts_with("/usr/lib/klibc/bin/")
+                    && !path.ends_with("/poweroff")
+                    && !path.ends_with("/reboot")
+            }),
+        "{:?}",
+        excused[&loaded]
+    );
+    assert_eq!(excused[&linked], paths(&["/usr/lib/klibc/bin/gunzip"]));
+    assert_eq!(excused[&shell], paths(&["/bin/busybox"]));
+    if chromium {
+        assert_eq!(
+            excused[&vulkan],
+            paths(&["/usr/lib/chromium/libvulkan.so.1"])
+        );
+    }
 }

@@ -1294,6 +1294,62 @@ fn the_rescue_shell_is_where_the_init_looks_for_one() {
     assert_eq!(shell.1, b"a rescue shell");
 }
 
+/// Verifies: REQ-IMAGE-338. Technique: error guessing (an init linked
+/// statically). Oracle: decision D-20261223-2358 -- the initramfs's programs
+/// are started by glibc's loader; only the rescue shell is excused.
+#[test]
+fn an_initramfs_whose_init_is_linked_statically_is_refused() {
+    let mut init = atomos_testkit::elf::Builder::new();
+    init.file_type(2);
+    let refused =
+        uki_around(&bootable(CAPABLE), &init.bytes(), true).expect_err("a static init of no one's");
+    assert!(
+        matches!(refused, deliver::Error::Linked(_)),
+        "{}",
+        atomos_error::said(&refused)
+    );
+    assert!(
+        atomos_error::said(&refused).contains("/init, linked statically"),
+        "{}",
+        atomos_error::said(&refused)
+    );
+}
+
+/// Verifies: REQ-IMAGE-338, REQ-IMAGE-343. Technique: equivalence
+/// partitioning of the rows handed (the engine's, none) over one rescue shell linked
+/// statically. Oracle: decision D-20261223-2358 and the row of Q-094 -- the
+/// initramfs is judged by the same rows as the root, the ones the delivery
+/// hands, and what they let be is said for the build's record.
+#[test]
+fn the_initramfs_is_judged_by_the_rows_the_delivery_hands() {
+    let mut shell = atomos_testkit::elf::Builder::new();
+    shell.file_type(2);
+    let shell = shell.bytes();
+    let carried = atomos_engine::linkage::Exceptions::carried().expect("the engine's rows read");
+    let made = made_around(&bootable(CAPABLE), &common::init(), Some(&shell), &carried)
+        .expect("the rescue shell excused");
+    assert_eq!(
+        made.excused,
+        [atomos_engine::linkage::Excused {
+            part: atomos_engine::linkage::Part::Initramfs,
+            path: "/bin/busybox".to_owned(),
+            finding: atomos_engine::linkage::Finding::Static,
+            provider: atomos_engine::linkage::Provider::Debian(
+                atomos_engine::rescue::PACKAGE.to_owned()
+            ),
+            decision: "Q-094".to_owned(),
+        }]
+    );
+    let none = atomos_engine::linkage::Exceptions(Vec::new());
+    let refused = made_around(&bootable(CAPABLE), &common::init(), Some(&shell), &none)
+        .expect_err("no row handed");
+    assert!(
+        atomos_error::said(&refused).contains("/bin/busybox, linked statically"),
+        "{}",
+        atomos_error::said(&refused)
+    );
+}
+
 #[test]
 fn the_kernel_is_taken_out_rather_than_copied() {
     // On a machine that boots a UKI the kernel is in its own section, and the
@@ -1622,11 +1678,15 @@ fn a_machine_that_takes_no_microcode_has_none_in_its_initrd_and_needs_none() {
     let named = held(b"x").verity.cmdline();
     let ingredients =
         deliver::ingredients(&image, &kernel(), &common::init(), false).expect("nothing missing");
+    let linkage = atomos_engine::linkage::Exceptions::carried().expect("the engine's rows read");
     let uki = deliver::bootable(
         ingredients,
         &kernel(),
-        &common::init(),
-        None,
+        deliver::Initial {
+            init: &common::init(),
+            rescue: None,
+            linkage: &linkage,
+        },
         booted(true, named.as_str()),
         deliver::Testable {
             claims: "",
@@ -1636,7 +1696,8 @@ fn a_machine_that_takes_no_microcode_has_none_in_its_initrd_and_needs_none() {
         },
         common::policy_key(),
     )
-    .expect("an image");
+    .expect("an image")
+    .image;
     let entries = entries_of(initrd_of(&uki));
     assert_eq!(entries[0].0, "init");
     assert!(
@@ -1721,11 +1782,15 @@ fn a_dynamic_init_takes_its_loader_and_its_libraries_out_of_the_image() {
     let ingredients =
         deliver::ingredients(&image, &kernel(), &program, true).expect("everything there");
     let verity = held(b"a root").verity.cmdline();
+    let linkage = atomos_engine::linkage::Exceptions::carried().expect("the engine's rows read");
     let uki = deliver::bootable(
         ingredients,
         &kernel(),
-        &program,
-        Some(b"a rescue shell".as_slice()),
+        deliver::Initial {
+            init: &program,
+            rescue: Some(b"a rescue shell".as_slice()),
+            linkage: &linkage,
+        },
         booted(false, verity.as_str()),
         deliver::Testable {
             claims: "",
@@ -1735,7 +1800,8 @@ fn a_dynamic_init_takes_its_loader_and_its_libraries_out_of_the_image() {
         },
         common::policy_key(),
     )
-    .expect("an image");
+    .expect("an image")
+    .image;
     let archive = String::from_utf8_lossy(&uki).into_owned();
     for path in [
         "lib64",
@@ -2527,13 +2593,29 @@ fn with_the_share_s_drivers() -> Rootfs {
 /// The UKI of `image` around `init`, as [`uki`] makes one, with the rescue
 /// shell where `rescued`.
 fn uki_around(image: &Rootfs, init: &[u8], rescued: bool) -> Result<Vec<u8>, deliver::Error> {
+    let linkage = atomos_engine::linkage::Exceptions::carried().expect("the engine's rows read");
+    let rescue = rescued.then_some(b"a rescue shell".as_slice());
+    made_around(image, init, rescue, &linkage).map(|made| made.image)
+}
+
+/// What [`uki_around`] makes, with the rescue shell `rescue` and the rule
+/// of linkage's rows `linkage` handed to it.
+fn made_around(
+    image: &Rootfs,
+    init: &[u8],
+    rescue: Option<&[u8]>,
+    linkage: &atomos_engine::linkage::Exceptions,
+) -> Result<deliver::Made, deliver::Error> {
     let named = held(b"x").verity.cmdline();
     let ingredients = deliver::ingredients(image, &kernel(), init, true)?;
     deliver::bootable(
         ingredients,
         &kernel(),
-        init,
-        rescued.then_some(b"a rescue shell".as_slice()),
+        deliver::Initial {
+            init,
+            rescue,
+            linkage,
+        },
         booted(true, named.as_str()),
         deliver::Testable {
             claims: "the claims\n",

@@ -40,6 +40,7 @@
 //!   cargo-audit over the same snapshot, and cargo-machete.
 
 pub mod development;
+pub mod libraries;
 pub mod licences;
 pub mod metadata;
 pub mod shipped;
@@ -78,6 +79,7 @@ const GRAPH_PLACES: &[&str] = &[
     "Cargo.lock",
     "fuzz/Cargo.toml",
     "LICENSES/GPL-3.0-or-later.txt",
+    libraries::PATH,
     ":(glob)crates/*/ATTRIBUTION.md",
     ":(glob)**/.cargo/config",
     ":(glob)**/.cargo/config.toml",
@@ -585,15 +587,42 @@ fn unshipped(workspace: &Metadata, said: &mut Said) {
     }
 }
 
-/// Every C library Debian's (decision 0039), into `said`: no `-sys` crate
+/// Every C library Debian's (decision 0039) and a row of
+/// `ci/c-libraries.tsv` (D-20261223-2358), into `said`: no `-sys` crate
 /// compiles a copy of its own -- a feature named `vendored`, `bundled` or
 /// `static` on, or `zstd-sys` not asked for `pkg-config` -- read from what
 /// Cargo resolved, so that a feature turned on by a crate in between counts
-/// as much as one in our manifests. The other way a copy arrives, a
-/// library `pkg-config` did not find, each shipped program's
-/// `tests/linked.rs` asks.
+/// as much as one in our manifests; and every `-sys` crate with a build
+/// script is a crate of a row, every crate a row names in the graph
+/// ([`libraries::unlisted`]). The other way a copy arrives, a library
+/// `pkg-config` did not find, the clippy stage's `links` asks of what the
+/// build scripts link ([`libraries::run`]), and each shipped program's
+/// `tests/linked.rs` of what it was linked with.
 fn debian(tree: &Tree, workspace: &Metadata, said: &mut Said) {
     let mut found = false;
+    match tree
+        .file(libraries::PATH)
+        .map(|text| libraries::Libraries::read(&String::from_utf8_lossy(text)))
+    {
+        Some(Ok(table)) => {
+            for finding in libraries::unlisted(&table, workspace) {
+                found = true;
+                said.fail(finding);
+            }
+        }
+        Some(Err(unread)) => {
+            found = true;
+            said.fail(unread.to_string());
+        }
+        None => {
+            found = true;
+            said.fail(format!(
+                "{} is not in the index, and every C library a program links is a row of it \
+                 (D-20261223-2358)",
+                libraries::PATH
+            ));
+        }
+    }
     for node in &workspace.resolve.nodes {
         let Some(package) = workspace.package(&node.id) else {
             continue;
@@ -929,9 +958,13 @@ mod tests {
             )
             .expect("its form")
         };
+        // The table, with no row: no package of these graphs has a build
+        // script.
+        let mut table = Tree::new();
+        table.insert(super::libraries::PATH, "# kind: data\n");
         let mut said = Said::default();
         debian(
-            &Tree::new(),
+            &table,
             &graph(&[
                 ("openssl-sys", &["vendored"]),
                 ("zstd-sys", &["std"]),
@@ -943,15 +976,42 @@ mod tests {
         assert!(said.failed[0].starts_with("openssl-sys has its feature \"vendored\" on"));
         assert!(said.failed[1].starts_with("zstd-sys is not asked for pkg-config"));
         let mut said = Said::default();
-        let mut lock = Tree::new();
+        let mut lock = table.clone();
         lock.insert("Cargo.lock", "[[package]]\nname = \"ring\"\n");
         debian(&lock, &graph(&[("zstd-sys", &["pkg-config"])]), &mut said);
         assert!(said.failed.is_empty() && said.noted[0].contains("ring still compiles its own C"));
         let mut said = Said::default();
-        debian(&Tree::new(), &graph(&[]), &mut said);
+        debian(&table, &graph(&[]), &mut said);
         assert_eq!(
             said.noted,
             ["no -sys crate compiles a copy of its library; every C library is Debian's"]
+        );
+        // Without the table, or with one that does not read, nothing holds.
+        let mut said = Said::default();
+        debian(&Tree::new(), &graph(&[]), &mut said);
+        assert_eq!(said.failed.len(), 1, "{:?}", said.failed);
+        assert!(said.failed[0].starts_with("ci/c-libraries.tsv is not in the index"));
+        let mut unread = Tree::new();
+        unread.insert(super::libraries::PATH, "zstd\n");
+        let mut said = Said::default();
+        debian(&unread, &graph(&[]), &mut said);
+        assert!(
+            said.failed[0].contains("line 1, has 1 column(s)"),
+            "{:?}",
+            said.failed
+        );
+        // A row naming a crate the graph does not hold.
+        let mut gone = Tree::new();
+        gone.insert(
+            super::libraries::PATH,
+            "z\tshared\tlibz-sys\tdebian:zlib1g-dev\tlibz.so.1\t0039\twhy\n",
+        );
+        let mut said = Said::default();
+        debian(&gone, &graph(&[]), &mut said);
+        assert!(
+            said.failed[0].contains("names libz-sys among the crates of z"),
+            "{:?}",
+            said.failed
         );
     }
 

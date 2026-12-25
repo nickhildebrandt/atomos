@@ -47,7 +47,7 @@ source that owes them named in the inventory.
 | BUILD | The build: engine, cache, sandbox, reproducibility | `REQ-BUILD-<n>` | [build.md](build.md) | `atomos-engine`, `atomos-cache`, `atomos-epoch`, `atomos-graph`, `atomos-revision`, `atomos-removal`, `atomos-composition` |
 | RESOURCE | The resource vocabulary: what a module declares, the objects each declaration claims, and the canonical text a machine's declarations are kept in | `REQ-RESOURCE-<n>` | [resources.md](resources.md) | `atomos-composition` |
 | MIGRATIONS | Migrations: what a module declares of the state it keeps, the step rules of its components, the rules over every declaration of a build, and the update of a foreign image | `REQ-MIGRATIONS-<n>` | [migrations.md](migrations.md) | `crates/atomos-modulekit/src/migration/`, `crates/atomos-modules/src/generations.rs` |
-| IMAGE | Image formats and the disk's layout, and what the files of an image say of each other: the ELF reader, the loader's search, scripts' and units' programs, the edges drawn from them | `REQ-IMAGE-<n>` | [image.md](image.md) | `atomos-image`, `atomos-hardware`; `crates/atomos-engine/src/edges.rs` |
+| IMAGE | Image formats and the disk's layout, and what the files of an image say of each other: the ELF reader, the loader's search, scripts' and units' programs, the edges drawn from them | `REQ-IMAGE-<n>` | [image.md](image.md) | `atomos-image`, `atomos-hardware`; `crates/atomos-engine/src/edges.rs`, `crates/atomos-engine/src/linkage.rs` |
 | INSTALL | The installer | `REQ-INSTALL-<n>` | -- | `atomos-cli` |
 | NET | Networking | `REQ-NET-<n>` | -- | `atomos-network-manager`, `atomos-network-plan`, `atomos-network-pppoe`, `atomos-dhcp`, `atomos-dns`, `atomos-mdns`, `atomos-pppoe`, `atomos-dyndns` |
 | NETLINK | Netlink: the kernel's netlink framed and read once, and the readers on it | `REQ-NETLINK-<n>` | [netlink.md](netlink.md) | `atomos-netlink` |
@@ -849,9 +849,10 @@ at the rates that measurement assumes.
 | crates/atomos-engine/src/keys.rs | critical | CONTRIBUTING §13 | the cache key over parent, epoch, module and inputs; a key that misses an input serves a step's result the inputs would not produce |
 | crates/atomos-engine/src/layer.rs | critical | CONTRIBUTING §13 | a step's result as bytes, checked against its hash where read and applied to the image; a fault silently changes the image |
 | crates/atomos-engine/src/lib.rs | major | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md) | the crate's surface |
+| crates/atomos-engine/src/linkage.rs | critical | D-20261223-2358; [0039](../decisions/0039-linked-against-debian.md); REQ-IMAGE-338; REQ-IMAGE-339 | what the audit's rule of linkage reads of a finished image's binaries and the exceptions it lets; a false pass ships a program linked statically or a second copy of a library |
 | crates/atomos-engine/src/lock.rs | critical | Q-372; REQ-SIGN-28; REQ-SIGN-30 | the lock list of every package pinned and the archive's state; a misread builds against packages other than the pinned |
 | crates/atomos-engine/src/makeshift/ | critical | CONTRIBUTING §3; M4.148 | every makeshift a finished tree holds, each kind of file read by its own reader; a file misread ships a makeshift the list does not name |
-| crates/atomos-engine/src/manifest.rs | major | CONTRIBUTING §13; Q-328 | the record of a build, what it was made of; a fault makes a build unexplainable, visibly |
+| crates/atomos-engine/src/manifest.rs | major | CONTRIBUTING §13; Q-328; REQ-IMAGE-343 | the record of a build, what it was made of; a fault makes a build unexplainable, visibly |
 | crates/atomos-engine/src/manual.rs | major | Q-465; M12.16 | lays the atomos Manual into a desktop image |
 | crates/atomos-engine/src/material.rs | critical | CONTRIBUTING §13; [0013](../decisions/0013-generated-key-material.md); REQ-VAULT-250; REQ-VAULT-251; REQ-VAULT-252 | the private halves a build generates for the operator to keep; a lost or exposed key breaches or strands a machine |
 | crates/atomos-engine/src/measured.rs | major | M0.101 | builds an image of coverage-counting programs for stage 3 |

@@ -1404,6 +1404,8 @@ fn ran(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within) -> O
         Work::Toolchain => crate::toolchain::run(root, log, &snapshots().toolchain),
         // Cargo, asked for each workspace's targets, within its bound.
         Work::Suites => crate::suites::run(root, log),
+        // Cargo, run over every build script, ended with the job.
+        Work::Links => crate::deps::libraries::run(root, log, &unset()),
         other => Outcome::Failed(format!("{other:?} is no job of the driver's own")),
     }
 }

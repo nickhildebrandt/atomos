@@ -299,6 +299,7 @@ fn what_a_build_is_handed_prints_its_programs_by_size_and_no_key() {
         atomos_programs::POOLS.name.to_owned(),
         vec![0u8; 3],
     )]);
+    let linkage = atomos_engine::linkage::Exceptions::carried().expect("the engine's rows read");
     let delivery = atomos_engine::build::Delivery {
         init: &[0u8; 4096],
         programs: &programs,
@@ -315,6 +316,7 @@ fn what_a_build_is_handed_prints_its_programs_by_size_and_no_key() {
         signer: &signer,
         policy: &policy,
         ends: None,
+        linkage: &linkage,
     };
     let printed = format!("{delivery:?}");
     assert!(printed.contains("init: 4096 bytes"), "{printed}");

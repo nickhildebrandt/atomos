@@ -74,6 +74,10 @@ pub struct Manifest {
     /// What a person had to be told about this build — the same warnings the
     /// build said, each by its identifier (§6a, decision 0042).
     pub warnings: Vec<Warning>,
+    /// Each file a row of the rule of linkage let be (D-20261223-2358), in
+    /// the root and then the initramfs: so that a row which excuses nothing
+    /// shows, and what each excuses is the census the row stands for.
+    pub linkage: Vec<Excused>,
     /// What the image needs of a machine's hardware, at its minimum and its
     /// recommended level, as its configuration and its UKI derive it
     /// (`atomos_config::requirements`): what `atomos publish` signs into
@@ -101,6 +105,34 @@ pub struct Warning {
     /// The configuration's reason, where it acknowledged it (Q-225).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub acknowledged: Option<String>,
+}
+
+/// A file a row of the rule of linkage let be.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Excused {
+    /// The part of the image: `root` or `initramfs`.
+    pub part: &'static str,
+    /// The file, by its absolute path in its part.
+    pub path: String,
+    /// What the rule found of it: `static`, `loader` or `soname`.
+    pub finding: &'static str,
+    /// Who put it there, as the row names it: `debian:<package>`,
+    /// `recipe:<name>`.
+    pub provider: String,
+    /// The decision of the row that let it be.
+    pub decision: String,
+}
+
+impl From<&crate::linkage::Excused> for Excused {
+    fn from(excused: &crate::linkage::Excused) -> Self {
+        Self {
+            part: excused.part.word(),
+            path: excused.path.clone(),
+            finding: excused.finding.word(),
+            provider: excused.provider.to_string(),
+            decision: excused.decision.clone(),
+        }
+    }
 }
 
 /// The file a machine boots.
@@ -403,6 +435,7 @@ impl Manifest {
             initramfs: Vec::new(),
             laid: Vec::new(),
             warnings: Vec::new(),
+            linkage: Vec::new(),
             requirements: needed(config, uki),
             hardware_warnings: atomos_config::requirements::acknowledged(config),
         }
