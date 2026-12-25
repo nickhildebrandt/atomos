@@ -2,7 +2,9 @@
 
 //! The programs a release puts beside `atomos`, as the one table of them
 //! derives them; which of them each command the tests run is handed, by
-//! `--program`; and the tests' `atomos`, alone in a directory of its own.
+//! `--program`; the trees a release lays beside them, which every such
+//! command is handed by an option of each; and the tests' `atomos`, alone
+//! in a directory of its own.
 
 use std::path::Path;
 
@@ -22,6 +24,18 @@ pub(crate) fn programs() -> Vec<&'static str> {
         .map(|program| program.name)
         .collect()
 }
+
+/// Every tree a release lays beside `atomos` that a command reads by an
+/// option, by its name: the directory under `target/release` a release lays
+/// it in, the name `atomos` looks for it by beside itself, and the option,
+/// `--<name>`, that says where it is otherwise -- the atomos Manual's HTML
+/// and the atomos Desktop. The tests hand both to every command of
+/// [`COMMANDS`], as they hand the programs: the command reads what the
+/// machine needs of them, and the tests' `atomos`, alone in its directory
+/// ([`alone`]), finds neither beside itself. `tests/released.rs` holds them
+/// to ci/release-flags.sh's `release_lists` and to the command line's
+/// grammar.
+pub(crate) const TREES: [&str; 2] = ["manual", "desktop"];
 
 /// What a working copy runs to have beside its release programs, in
 /// `target/release`, every list a release lays there -- the atomos Manual,
