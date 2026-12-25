@@ -4,7 +4,7 @@
 //! answer -- which an attack's command is answered by too, once what it
 //! takes may be taken ([`super::attack`]).
 
-use super::{Answer, Ran, complaint, output_of};
+use super::{Answer, Ran, complaint, content, output_of};
 
 /// Whether `argv` ends well: the claim of a command that succeeds, and of
 /// an attack.
@@ -13,7 +13,8 @@ pub(super) fn succeeded(argv: &[&str]) -> Answer {
         return Answer::Failed("no command to run".to_owned());
     }
     match output_of(argv) {
-        Ok(Ran { worked: true, .. }) => Answer::Ok,
+        // What it said, printed and complained of: what it was judged by.
+        Ok(ran) if ran.worked => Answer::Ok(content(&ran.said)),
         // The command whole: it is the evidence, and its end -- a
         // script's last test -- is often what failed.
         Ok(Ran { status, said, .. }) => Answer::Failed(format!(
