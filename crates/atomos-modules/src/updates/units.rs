@@ -22,7 +22,7 @@ use atomos_config::schema::vault::{GIVE, KEYRING_UNIT};
 use atomos_hardware::inventory::RECORDED as HARDWARE_RECORDED;
 use atomos_program_manifest::{
     ClockAccess, Command, DevSeen, Device, Kind, Network, Pids, ProgramManifest, Restart, Root,
-    Shown, Stopped, Succeeding, User,
+    Shown, Succeeding, User,
 };
 
 use crate::systemd::{Accepting, Address, Answers, Deadline, Service, Starts};
@@ -221,7 +221,6 @@ fn slot_writer(slot: &'static str) -> Service {
     program.refused_status = Some(TAKE_REFUSED);
     program.devices = vec![Device::Slot(slot)];
     program.dev = DevSeen::ReadOnly;
-    program.stopped = Stopped::AtOnce;
     program.own_run = Some(
         [
             atomos_image::floor::DIRECTORY,

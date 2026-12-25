@@ -612,9 +612,13 @@ fn units(written: &[(&str, bool)], shipped: &[(&str, &str)]) -> Rootfs {
     for (name, as_a_file) in written {
         let path = format!("/etc/systemd/system/{name}");
         if *as_a_file {
-            // Root, in a PID namespace of its own.
-            tree.put(&path, Entry::file("[Service]\nPrivatePIDs=yes\n", 0o644))
-                .expect("written");
+            // Root, in a PID namespace of its own, stopped by the signal
+            // that reaches it there.
+            tree.put(
+                &path,
+                Entry::file("[Service]\nPrivatePIDs=yes\nKillSignal=SIGKILL\n", 0o644),
+            )
+            .expect("written");
         } else {
             tree.link(&path, "/usr/lib/systemd/system/ssh.service")
                 .expect("linked");
@@ -871,11 +875,12 @@ fn starting(units: &[(&str, &str)]) -> Rootfs {
         Entry::file("[Service]\nExecStart=/usr/bin/gone\n", 0o644),
     )
     .expect("shipped");
-    // Every service of root's in a PID namespace of its own, by the drop-in
-    // systemd reads for each.
+    // Every service of root's in a PID namespace of its own, and stopped by
+    // the signal that reaches it there, by the drop-in systemd reads for
+    // each.
     tree.put(
         "/etc/systemd/system/service.d/00-pids.conf",
-        Entry::file("[Service]\nPrivatePIDs=yes\n", 0o644),
+        Entry::file("[Service]\nPrivatePIDs=yes\nKillSignal=SIGKILL\n", 0o644),
     )
     .expect("written");
     for (path, contents) in units {
@@ -1715,6 +1720,132 @@ fn a_unit_of_roots_written_for_the_machine_runs_in_a_pid_namespace_of_its_own() 
     ));
 }
 
+/// Requirement: a stop reaches the service it stops -- no halt or shutdown
+/// waits for a unit whose program its signal cannot end (measurement 0358:
+/// the minimum's wait for the clock held every halt during its run, for 90
+/// or 120 s). Technique: equivalence partitioning over the signal
+/// (`SIGKILL` by each of its names, `SIGTERM` said and unsaid, another,
+/// one taken back by another or by an empty assignment, one outside the
+/// service's section), the declaration (said, empty, blank) and the writer
+/// (the machine's, a package's); the namespace and a drop-in in the next
+/// test. Oracle:
+/// `pid_namespaces(7)` -- from outside, the first process of a PID namespace
+/// is given no signal it has no handler for but `SIGKILL` and `SIGSTOP` --
+/// and systemd.kill(5): `SIGTERM` where `KillSignal=` says nothing.
+#[test]
+fn a_unit_in_a_pid_namespace_of_its_own_is_stopped_by_a_signal_that_reaches_it() {
+    let unit = format!("{WRITTEN}/atomos-update-floor.service");
+    let stopped = |lines: &str| {
+        audit::every_stop_reaches_its_service(&unit_files(&[(
+            &unit,
+            &format!("[Service]\nPrivatePIDs=yes\n{lines}"),
+        )]))
+    };
+    for lines in [
+        "KillSignal=SIGKILL\n",
+        "KillSignal=KILL\n",
+        "KillSignal= 9 \n",
+        "KillSignal=SIGTERM\nKillSignal=SIGKILL\n",
+        // A program that answers SIGTERM, which says why.
+        "X-AtomosStopAnswered=it holds a stop off while it writes\n",
+        "TimeoutStopSec=5s\nX-AtomosStopAnswered=a browser ends at SIGTERM\n",
+    ] {
+        assert!(stopped(lines).is_ok(), "{lines}");
+    }
+    for (lines, signal) in [
+        ("", "SIGTERM"),
+        ("KillSignal=SIGTERM\n", "SIGTERM"),
+        ("KillSignal=SIGINT\n", "SIGINT"),
+        // Taken back by a later assignment.
+        ("KillSignal=SIGKILL\nKillSignal=SIGTERM\n", "SIGTERM"),
+        // An empty assignment resets it to systemd's own.
+        ("KillSignal=SIGKILL\nKillSignal=\n", "SIGTERM"),
+        // A bound is no answer: the stop still waits for it.
+        ("TimeoutStopSec=5s\n", "SIGTERM"),
+        // A declaration that says nothing is none.
+        ("X-AtomosStopAnswered=\n", "SIGTERM"),
+        ("X-AtomosStopAnswered=   \n", "SIGTERM"),
+        // Not in the service's section.
+        ("[Install]\nKillSignal=SIGKILL\n", "SIGTERM"),
+    ] {
+        let Err(audit::Carries::StopUnreached {
+            unit: named,
+            signal: said,
+        }) = stopped(lines)
+        else {
+            panic!("{lines}: refused");
+        };
+        assert_eq!(
+            (named.as_str(), said.as_str()),
+            (unit.as_str(), signal),
+            "{lines}"
+        );
+    }
+    // The refusal says what to do.
+    let said = stopped("").expect_err("refused").to_string();
+    for words in [
+        "PrivatePIDs=yes",
+        "pid_namespaces(7)",
+        "is stopped by SIGTERM",
+        "measurement 0358",
+        "KillSignal=SIGKILL",
+        "X-AtomosStopAnswered=",
+    ] {
+        assert!(said.contains(words), "{words}: {said}");
+    }
+    // Of any writer's: a package's unit too, and the rule runs as part of
+    // the audit of the whole tree.
+    let packaged = unit_files(&[(
+        &format!("{SHIPPED}/packaged.service"),
+        "[Service]\nPrivatePIDs=yes\nDynamicUser=yes\n",
+    )]);
+    assert!(matches!(
+        audit::fit_to_ship(&packaged),
+        Err(audit::Carries::StopUnreached { .. })
+    ));
+}
+
+/// Requirement: a stop reaches the service it stops, whatever file says
+/// how. Technique: equivalence partitioning over where the namespace and
+/// the signal are said (the unit, a drop-in over it, the drop-in taking
+/// back the unit's). Oracle: systemd.unit(5) -- a drop-in's assignment
+/// comes after the unit's, and an empty one resets it.
+#[test]
+fn a_drop_in_has_the_last_word_on_how_a_unit_in_its_own_pid_namespace_is_stopped() {
+    let unit = format!("{WRITTEN}/atomos-update-floor.service");
+    let dropped_in = format!("{unit}.d/50-x.conf");
+    let with = |unit_says: &str, drop_in_says: &str| {
+        audit::every_stop_reaches_its_service(&unit_files(&[
+            (unit.as_str(), unit_says),
+            (dropped_in.as_str(), drop_in_says),
+        ]))
+    };
+    for (unit_says, drop_in_says) in [
+        // In the machine's PID namespace a SIGTERM reaches what has no
+        // handler for it: its own, or the drop-in's taking the unit's back.
+        ("[Service]\nExecStart=/bin/true\n", "[Service]\n"),
+        (
+            "[Service]\nPrivatePIDs=yes\n",
+            "[Service]\nPrivatePIDs=no\n",
+        ),
+        // The signal said by the drop-in.
+        (
+            "[Service]\nPrivatePIDs=yes\n",
+            "[Service]\nKillSignal=SIGKILL\n",
+        ),
+    ] {
+        assert!(with(unit_says, drop_in_says).is_ok(), "{drop_in_says}");
+    }
+    // The unit's SIGKILL reset by the drop-in's empty assignment.
+    assert!(matches!(
+        with(
+            "[Service]\nPrivatePIDs=yes\nKillSignal=SIGKILL\n",
+            "[Service]\nKillSignal=\n"
+        ),
+        Err(audit::Carries::StopUnreached { .. })
+    ));
+}
+
 #[test]
 fn the_finished_image_is_asked_who_its_services_run_as() {
     // The rules run as part of the audit of the whole tree.
@@ -1844,8 +1975,12 @@ fn the_unit_of_a_kept_place_keeps_it_as_the_state_model_writes_it() {
             ),
             ("/etc/group", "root:x:0:\n_kea:x:104:\n"),
             // An own unit of root's runs in a PID namespace of its own
-            // (§12b): said, so that the keeper alone is judged.
-            (&unit, &format!("[Service]\nPrivatePIDs=yes\n{lines}")),
+            // (§12b), stopped by the signal that reaches it there: said, so
+            // that the keeper alone is judged.
+            (
+                &unit,
+                &format!("[Service]\nPrivatePIDs=yes\nKillSignal=SIGKILL\n{lines}"),
+            ),
         ]))
     };
     // As atomos's own: the user's own group, the mode of its own.

@@ -43,19 +43,22 @@ pub enum Kind {
 /// stopped is the program's, and each way is decided once.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stopped {
-    /// As systemd stops anything: `SIGTERM` to every process it has, and a
-    /// minute and a half before the rest.
+    /// As systemd stops anything: `SIGTERM` to every process it has, which
+    /// ends a program by its default action where the program has no
+    /// handler for it, and a minute and a half before the rest. Where each
+    /// command runs the first process of a PID namespace of its own
+    /// (`PrivatePIDs=yes`) the kernel gives it no signal it has no
+    /// handler for but `SIGKILL` (`pid_namespaces(7)`), so the same end is
+    /// `SIGKILL`'s (`KillSignal=SIGKILL`): what a stop cuts short there, a
+    /// power cut could, and its next run tidies -- never a stop that waits
+    /// for the program's own end or systemd's limit, which held every halt
+    /// and shutdown during such a unit's run (measurement 0358).
     AsAnything,
     /// As OpenSSH's `ssh-agent` stops: `SIGTERM`, which it answers by taking
     /// its socket away and exiting with status 2 -- the end of a stop that was
-    /// asked for, said as one (`SuccessExitStatus=2`), never a failure.
+    /// asked for, said as one (`SuccessExitStatus=2`), never a failure. Its
+    /// handler lets `SIGTERM` reach it as the first of a PID namespace too.
     AsAnSshAgent,
-    /// At once, by `SIGKILL` (`KillSignal=SIGKILL`): for the first process
-    /// of a PID namespace of its own, which takes no signal it has no
-    /// handler for but that one -- what a stop cuts short, a power cut
-    /// could, and its next run tidies -- rather than after a minute and a
-    /// half.
-    AtOnce,
     /// Within seconds: `SIGTERM`, and `SIGKILL` to what is left five seconds
     /// after (`TimeoutStopSec=5s`), not a minute and a half. For a program
     /// that is the first of a PID namespace of its own
@@ -63,6 +66,25 @@ pub enum Stopped {
     /// `SIGKILL` does -- and whose stop stands between a screen and the next
     /// start: a kiosk's program, stopped with its compositor.
     WithinSeconds,
+}
+
+impl Stopped {
+    /// Why `SIGTERM` reaches the program, which then ends the stop itself:
+    /// none where it is not sent, or ends the program by its default
+    /// action.
+    #[must_use]
+    pub fn answered(self) -> Option<&'static str> {
+        match self {
+            Self::AsAnything => None,
+            Self::AsAnSshAgent => {
+                Some("ssh-agent handles SIGTERM: it takes its socket away and exits with status 2")
+            }
+            Self::WithinSeconds => Some(
+                "its program, which the operator chooses, may end at SIGTERM by a handler of its \
+                 own, and what is left of it is killed five seconds after",
+            ),
+        }
+    }
 }
 
 /// What happens when a service stops.
