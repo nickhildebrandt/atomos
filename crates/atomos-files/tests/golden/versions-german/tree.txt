@@ -1,0 +1,71 @@
+Dialog AtomosFilesVersionsDialog
+  Generic AdwBreakpointBin
+    Generic AdwFloatingSheet
+      Generic GtkWindowHandle
+      Generic AdwGizmo
+        Generic AdwBreakpointBin
+          Group AdwToolbarView
+            Group AdwViewStack
+              TabPanel AdwViewStackPage
+              TabPanel AdwViewStackPage
+                Group AdwPreferencesPage [described]
+                  Generic GtkScrolledWindow
+                    Generic GtkViewport
+                      Group AdwClamp
+                        Generic GtkBox
+                          Label GtkLabel "Fr\u{fc}here Versionen werden seit <first moment> aufbewahrt." [named]
+                          Group AdwPreferencesGroup
+                            Generic GtkBox
+                              Generic GtkBox
+                                Generic GtkBox
+                                  Label GtkLabel <second day> [named]
+                              Generic GtkBox
+                                List GtkListBox [named] [described]
+                                  ListItem AdwActionRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel <time> [named]
+                                        Label GtkLabel "21 bytes \u{b7} 1 Mar 2024" [named]
+                                      Generic GtkBox
+                                        Button GtkButton "Wiederherstellen" [named]
+                                          Label GtkLabel "Wiederherstellen" [named]
+                                        Button GtkButton "Ersetzen" [named]
+                                          Label GtkLabel "Ersetzen" [named]
+                          Group AdwPreferencesGroup
+                            Generic GtkBox
+                              Generic GtkBox
+                                Generic GtkBox
+                                  Label GtkLabel <first day> [named]
+                              Generic GtkBox
+                                List GtkListBox [named] [described]
+                                  ListItem AdwActionRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel <time> [named]
+                                        Label GtkLabel "12 bytes \u{b7} 1 Mar 2024" [named]
+                                      Generic GtkBox
+                                        Button GtkButton "Wiederherstellen" [named]
+                                          Label GtkLabel "Wiederherstellen" [named]
+                                        Button GtkButton "Ersetzen" [named]
+                                          Label GtkLabel "Ersetzen" [named]
+              TabPanel AdwViewStackPage
+            Group GtkRevealer
+              Generic GtkWindowHandle
+                Generic GtkBox
+                  Group AdwHeaderBar
+                    Generic GtkWindowHandle
+                      Generic GtkCenterBox
+                        Generic AdwGizmo
+                        Generic AdwBin
+                          Generic AdwWindowTitle
+                            Generic GtkBox
+                              Label GtkLabel "Fr\u{fc}here Versionen" [named]
+                              Label GtkLabel "report.txt" [named]
+                        Generic AdwGizmo
+                          Generic GtkBox
+                            Group AdwSheetControls
+                              Button GtkButton [named] [described]
+                                Presentation GtkImage
+            Group GtkRevealer
+              Generic GtkWindowHandle
+                Generic GtkBox
