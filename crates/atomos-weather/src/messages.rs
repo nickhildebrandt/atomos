@@ -112,8 +112,8 @@ pub const NOT_AVAILABLE: Message = Message::new("Not available on this computer"
 pub const OFFER: Message = Message::new("Show Weather for %s");
 
 /// A place's name and its country: in its own context, since upstream's
-/// `%s, %s` of the same domain is a condition and a temperature
-/// ([`atomos_weather_model::text::SUMMARY`]).
+/// `%s, %s` of the same domain is a condition and a temperature (the
+/// engine's `text::SUMMARY`).
 pub const NAME_AND_COUNTRY: Message = Message::in_context("a place and its country", "%s, %s");
 
 /// The banner's sentence for why no forecast came.

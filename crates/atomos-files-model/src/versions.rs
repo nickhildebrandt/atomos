@@ -65,11 +65,11 @@ pub const SNAPSHOTS: &str = ".zfs/snapshot";
 const CONTROL: &str = ".zfs";
 
 /// The file system a dataset is mounted as, as the mount table names it.
-pub const ZFS: &str = "zfs";
+pub(crate) const ZFS: &str = "zfs";
 
 /// The most snapshots of a dataset read for one listing: more than a
 /// decade of daily ones; the newest are read where there are more.
-pub const MOST_SNAPSHOTS: usize = 4096;
+pub(crate) const MOST_SNAPSHOTS: usize = 4096;
 
 /// The most entries of a folder's version counted for its size.
 pub const MOST_ENTRIES: usize = 100_000;

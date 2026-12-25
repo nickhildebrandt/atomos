@@ -257,7 +257,7 @@ pub struct Unknown {
 impl Shown {
     /// The word upstream's setting stores it as.
     #[must_use]
-    pub const fn word(self) -> &'static str {
+    pub(crate) const fn word(self) -> &'static str {
         match self {
             Self::All => "all",
             Self::Mine => "user",
@@ -400,16 +400,6 @@ impl Column {
         Self::DiskRead,
         Self::DiskWrite,
         Self::Priority,
-    ];
-
-    /// The columns shown at first, in their order: upstream's.
-    pub const DEFAULT_SHOWN: [Self; 6] = [
-        Self::Name,
-        Self::Cpu,
-        Self::Pid,
-        Self::Memory,
-        Self::DiskRead,
-        Self::DiskWrite,
     ];
 
     /// The word the settings keep it by.
@@ -901,7 +891,6 @@ mod tests {
         assert_eq!(Column::WaitingChannel.extra(), Some(Extra::WaitingChannel));
         assert_eq!(Column::ControlGroup.extra(), Some(Extra::ControlGroup));
         assert_eq!(Column::Memory.extra(), None);
-        assert_eq!(Column::DEFAULT_SHOWN[0], Column::Name);
     }
 
     #[test]

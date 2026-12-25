@@ -24,7 +24,7 @@ use atomos_accounts::passwd;
 /// `LOGIN_NAME_MAX`, 256 with its terminating zero. A longer name, or one
 /// with a control character, names nobody: no tool makes one, and the
 /// helper is never given it.
-pub const ACCOUNT_LIMIT: usize = 255;
+pub(crate) const ACCOUNT_LIMIT: usize = 255;
 
 /// An identity the person may authenticate as.
 #[derive(Debug, Clone, PartialEq, Eq)]

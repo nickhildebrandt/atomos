@@ -63,6 +63,8 @@ impl Number {
 
     /// Two naturals combined digit by digit into the word's digits
     /// (`bitwise`).
+    /// Accuracy: correctly rounded (nearest, ties to even), the exact integer rounded once and
+    /// kept, as [`Number::or`]; exact where the precision holds its bits.
     fn bitwise(
         &self,
         other: &Self,
@@ -170,7 +172,12 @@ impl Number {
     ///
     /// An operand is no natural number or does not fit the word; the budget
     /// is spent.
-    pub fn nor(&self, other: &Self, word_size: u32, budget: &mut Budget) -> Result<Self, Error> {
+    pub(crate) fn nor(
+        &self,
+        other: &Self,
+        word_size: u32,
+        budget: &mut Budget,
+    ) -> Result<Self, Error> {
         self.naturals(other, text::BITWISE_NOR_NATURAL, budget)?;
         self.bitwise(other, Operation::Or, word_size, budget)?
             .not(word_size, budget)
@@ -185,7 +192,12 @@ impl Number {
     ///
     /// An operand is no natural number or does not fit the word; the budget
     /// is spent.
-    pub fn xnor(&self, other: &Self, word_size: u32, budget: &mut Budget) -> Result<Self, Error> {
+    pub(crate) fn xnor(
+        &self,
+        other: &Self,
+        word_size: u32,
+        budget: &mut Budget,
+    ) -> Result<Self, Error> {
         self.naturals(other, text::BITWISE_XNOR_NATURAL, budget)?;
         self.bitwise(other, Operation::Xor, word_size, budget)?
             .not(word_size, budget)
@@ -305,6 +317,8 @@ impl Number {
     }
 
     /// The integer of word bits: negative where this one is.
+    /// Accuracy: correctly rounded (nearest, ties to even), the word's integer rounded once;
+    /// exact where the precision holds the word's bits, as from 64 bits it holds any.
     fn of_word_bits(&self, bits: u64) -> Self {
         if self.is_negative() {
             Self::integer(self.precision(), i64::from_ne_bytes(bits.to_ne_bytes()))

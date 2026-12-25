@@ -8,7 +8,7 @@
 //! sorts by its item's property, a string's by `gtk::StringSorter` and a
 //! size's by `gtk::NumericSorter`, as upstream's do (the rulebook, R4.3).
 //! Which file systems are listed is the model's to decide
-//! ([`atomos_system_monitor_model::file_systems::listed`]). Which columns
+//! ([`atomos_system_monitor_model::reader::Mounted`]). Which columns
 //! are shown, their order, widths and the sort are kept by [`Kept`].
 
 mod imp;
