@@ -358,7 +358,9 @@ as a version older than the one a machine runs:
   machine's receiver, as the rest of this section explains. How the command
   line is to hand a version to a machine over the network is not decided
   yet. Nothing that is not built is offered, and until it is decided the
-  receiver answers on the networks the machine's file names for it.
+  receiver answers on the networks the machine's file names for it. A
+  machine of the test world alone (`target: test_world`, decision 0277 §5)
+  is refused: nothing is published to it.
 
 ### What atomos publish hands over
 

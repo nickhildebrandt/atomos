@@ -1,0 +1,49 @@
+# The report a project's test's command writes, read case by case
+# (`report` beside `command`, roadmap M3.153, decision 0277 §5): the router
+# serves, as in `applied`, the sensor's document with Debian's nginx, and
+# `client`, which exists in the test world alone, asks it by a program of
+# the test's own, `sensor_suite.rs`, that writes its outcome in TAP: each
+# case a result of its own in the record, one of them failing on purpose.
+# The QEMU test `suited` compiles the program to `sensor-suite` and adds the
+# test that runs it, which names that file. That is the test of the readers
+# and of the record, not the way people bring a suite: a person's own suite
+# -- pytest, Playwright, k6 or a compiled one -- comes as its own finished
+# container image, run as a workload of the test world (Q-709, roadmap
+# M3.302, not built yet), and `report` reads what such a run writes.
+
+name: suited
+domain: suited.example.com
+
+sites:
+  - name: lab
+    timezone: UTC
+    people: 10
+
+networks:
+  - name: uplink
+    internet: exposed
+
+  - name: lan
+    range: 192.168.32.0/24
+    vlan: 32
+    dhcp: 192.168.32.100-192.168.32.200
+
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
+
+machines:
+  - name: router
+    instances: one
+  - name: client
+    instances: one
+plane: router  # where the atomos Management Plane runs, whole
+
+time:
+  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se]  # keepers of legal time in two countries, so one that lies is outvoted
+threats:
+  - feed: feodo  # abuse.ch Feodo Tracker, CC0: the addresses of botnets' command-and-control servers
+  - feed: drop  # Spamhaus DROP, free of charge, credit to Spamhaus: the netblocks hijacked or leased by spam and cybercrime operations
+
+organisation: Example Bench
+title: The test bench of the fixture suited
+language: en

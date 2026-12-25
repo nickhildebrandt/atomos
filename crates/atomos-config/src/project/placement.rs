@@ -148,7 +148,7 @@ impl Facts {
 
     /// Whether its `/dev/kvm` is its host's nested virtualisation.
     fn nested(&self) -> bool {
-        self.target == Some(Target::Vm)
+        self.target.is_some_and(Target::virtual_machine)
     }
 
     /// Whether the model may place `placement` on the machine at all.
@@ -245,7 +245,8 @@ impl Facts {
 
 /// The machine of `files` the placement model puts `placement` of `project`
 /// on, its plane, written or recommended, `plane`: a single machine
-/// (`instances: one`) -- with a pool, for builds and tests -- the best by
+/// (`instances: one`) the field has -- never one of the test world alone
+/// (decision 0277 §5) -- with a pool, for builds and tests, the best by
 /// the model's order, the first the project lists among equals. None where
 /// no such machine is read.
 #[must_use]
@@ -268,7 +269,13 @@ fn best_of(
     files
         .iter()
         .enumerate()
-        .filter(|(_, (entry, ..))| entry.instances.value == Instances::One)
+        .filter(|(_, (entry, _, file))| {
+            entry.instances.value == Instances::One
+                && file
+                    .target
+                    .as_ref()
+                    .is_none_or(|target| target.value.delivered())
+        })
         .map(|(index, (entry, _, file))| {
             (
                 index,

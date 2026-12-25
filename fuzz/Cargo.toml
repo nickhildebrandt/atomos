@@ -843,6 +843,10 @@ atomos-mime = { path = "../crates/atomos-mime" }
 # and the anchors an image ships (`read_trust_anchors`); with atomos-xml's
 # exclusive canonicalisation (`canonicalise_xml`).
 atomos-trusted-list = { path = "../crates/atomos-trusted-list" }
+# The reports people's own suites write -- JUnit's XML, CTRF and TAP -- as
+# the test daemon reads them for their cases (`read_junit_report`,
+# `read_ctrf_report`, `read_tap_report`, decision 0277 §5).
+atomos-suite-report = { path = "../crates/atomos-suite-report" }
 # The decode helper's messages and requests (`read_picture_message`), and
 # a picture worked as the helper works it, JPEG and PNG
 # (`decode_picture_jpeg`, `decode_picture_png`, decision 0247).
@@ -3994,3 +3998,15 @@ path = "targets/read_gnome_web_bookmarks.rs"
 [[bin]]
 name = "read_gnome_web_history"
 path = "targets/read_gnome_web_history.rs"
+
+[[bin]]
+name = "read_junit_report"
+path = "targets/read_junit_report.rs"
+
+[[bin]]
+name = "read_ctrf_report"
+path = "targets/read_ctrf_report.rs"
+
+[[bin]]
+name = "read_tap_report"
+path = "targets/read_tap_report.rs"
