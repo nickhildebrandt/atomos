@@ -2,13 +2,15 @@
 
 //! The configuration's pairwise variants ([`atomos_testkit::variants`]),
 //! each read as a build reads it and planned, built in process against the
-//! recording sandbox and its claims derived, the same twice; each two levels
-//! apart refused, with a field and what it says -- never a panic. What each
-//! came to is a golden file, so that a change in what a combination does is
-//! a diff somebody reads.
+//! recording sandbox and its claims derived, the same twice, and every unit
+//! that holds a protection kept on by its drop-in; each two levels apart
+//! refused, with a field and what it says -- never a panic. What each came
+//! to is a golden file, so that a change in what a combination does is a
+//! diff somebody reads.
 
 mod common;
 
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
 use atomos_testkit::variants;
@@ -107,6 +109,27 @@ fn tried(variant: &variants::Variant) -> Result<Outcome, String> {
     let claims = atomos_config::expectations::derive(&config);
     if claims != atomos_config::expectations::derive(&config) {
         return Err("its claims are not the same twice".to_owned());
+    }
+    // The units the image keeps on while it runs, each by its drop-in, are
+    // the units the configuration derives as holding a protection, and no
+    // other (decision 0086 as amended 2026-12-24): a unit the derivation
+    // names that its module does not keep on, or one kept on that it does
+    // not name, is a protection the claims and the image disagree on.
+    let kept: BTreeSet<&str> = image
+        .entries()
+        .keys()
+        .filter_map(|path| {
+            path.trim_start_matches('/')
+                .strip_prefix("etc/systemd/system/")?
+                .strip_suffix(".d/10-atomos-kept-on.conf")
+        })
+        .collect();
+    let held = atomos_config::protection::held(&config);
+    let holding: BTreeSet<&str> = held.iter().map(|held| held.unit.as_str()).collect();
+    if kept != holding {
+        return Err(format!(
+            "the units kept on, {kept:?}, are not those that hold a protection, {holding:?}"
+        ));
     }
     // And what the image carries of them, which a test reads back.
     let world = atomos_config::expectations::wire::world(&config);
