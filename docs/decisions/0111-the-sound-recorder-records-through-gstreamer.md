@@ -1,6 +1,6 @@
 # 0111 -- The Sound Recorder records, plays and decodes through GStreamer, by `gstreamer-rs`
 
-**Date:** 2026-12-18 · **Status:** amended; accepted (the port agent's,
+**Date:** 2026-12-18 · **Status:** amended (2026-12-25, below); accepted (the port agent's,
 within the owner's decision that GNOME's apps are ported to Rust with the
 same behaviour, and the rulebook's R22.18 and R22.20, both `[pending DQ-2]`,
 which this decision does not settle) · **Paragraphs:** §3, §4, §11 · [the
@@ -75,6 +75,26 @@ feature, linked against Debian 13's GStreamer 1.26** -- in the program,
   stale registry. R22.16's "helpers only through the sandbox helper's
   nested mechanism" is therefore open for this app until either the
   binding or the sandbox exists.
+  **Amended 2026-12-25** (block strayprograms, roadmap M22.292,
+  [measurement 0398](../measurements/0398-the-session-s-programs-nobody-ordered.md)):
+  no build step makes that registry, so every image is the "elsewhere":
+  while a person has no registry, the helper runs as a child of the app
+  that starts GStreamer, in the app's unit, and her registry is written
+  into her home -- at her login, where her apps start GStreamer (on a
+  build VM about 305 ms of GStreamer's start, against 6.7 to 24.1 ms with
+  a registry). **This departs from the premise above:** the registry is
+  not to be made at build time. GStreamer's `va` and `v4l2codecs`
+  plugins registered no element on a machine without a device, so a
+  registry made in the build sandbox, which has none, would hold no
+  VA-API element, and under `GST_REGISTRY_UPDATE=no` the machine would
+  never offer one. The registry is to be made on the machine instead, by
+  a declared and confined unit, once its render and video nodes exist
+  and before any session, made again when such a node arrives, and read
+  by every session as it is (`GST_REGISTRY_UPDATE=no`), so that no app
+  starts the helper -- one registry for each plugin view M22.84 gives an
+  app. Nothing of it is built yet: it is roadmap M22.292's, carried by
+  the brief 02-strayprograms2 after 01-sessionunits, which moves the
+  session's units and where their environment is said.
 - The licence: GStreamer and its Rust bindings are LGPL-2.1-or-later and
   MIT/Apache-2.0; both sit under the GPL-3.0-or-later program alone.
 - R22.19's per-app plugin allow-list in the sandbox profile, and R22.20's
