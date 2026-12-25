@@ -162,6 +162,17 @@ fn unheld(error: &atomos_systemd_client::Error) -> bool {
     )
 }
 
+/// Whether the manager's name is held, as the bus answered `asked`: its
+/// owner, held; [`unheld`]'s refusals, not; anything else the start's
+/// failure.
+fn held<T>(asked: Result<T, atomos_systemd_client::Error>) -> Result<bool, Error> {
+    match asked {
+        Ok(_owner) => Ok(true),
+        Err(error) if unheld(&error) => Ok(false),
+        Err(error) => Err(error.into()),
+    }
+}
+
 /// Asks the person's service manager on the bus at `address` to start
 /// `target`, waiting for the manager where nobody holds its name -- from
 /// the first time it was found missing, `bound` at the most -- unless
@@ -211,12 +222,7 @@ fn started(
     connection.add_match(&manager::owner_changed()?, REPLY_TIMEOUT)?;
     let mut waiting: Option<Instant> = None;
     loop {
-        let held = match manager::owner()?.on(&mut connection, REPLY_TIMEOUT) {
-            Ok(_owner) => true,
-            Err(error) if unheld(&error) => false,
-            Err(error) => return Err(error.into()),
-        };
-        if held {
+        if held(manager::owner()?.on(&mut connection, REPLY_TIMEOUT))? {
             let call = start_call(target)?;
             match interlock.unless_closed(|| call.on(&mut connection, REPLY_TIMEOUT)) {
                 None => return Ok(Started::Closed),
@@ -283,7 +289,7 @@ pub fn begin<S: Screen>(
 mod tests {
     use atomos_dbus::connection;
 
-    use super::{Interlock, start_call, unheld};
+    use super::{Error, Interlock, held, start_call, unheld};
 
     #[test]
     fn the_call_starts_the_session_s_target_in_the_person_s_manager() {
@@ -331,6 +337,17 @@ mod tests {
         assert!(!unheld(&atomos_systemd_client::Error::from(
             connection::Error::Closed
         )));
+        // Held where the bus names its owner, not where it says nobody
+        // holds it, and any other answer the start's failure.
+        assert!(matches!(held(Ok(":1.7")), Ok(true)));
+        assert!(matches!(
+            held::<&str>(Err(refused("org.freedesktop.DBus.Error.NameHasNoOwner"))),
+            Ok(false)
+        ));
+        assert!(matches!(
+            held::<&str>(Err(refused("org.freedesktop.DBus.Error.AccessDenied"))),
+            Err(Error::Manager(_))
+        ));
     }
 
     #[test]
