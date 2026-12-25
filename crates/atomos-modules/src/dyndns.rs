@@ -68,7 +68,7 @@ fn kept(config: &Config) -> Option<(&atomos_config::schema::dyndns::Dyndns, &Spa
         .dyndns
         .as_ref()
         .zip(config.domain.as_ref())
-        .filter(|_| config.vault.is_some())
+        .filter(|_| config.vault_opened_at_boot().is_some())
 }
 
 impl Module for Dyndns {

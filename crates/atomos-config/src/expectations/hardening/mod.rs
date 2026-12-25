@@ -2191,8 +2191,8 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
     // The power service, on every machine as the sleep module lays it
     // (Q-631, roadmap M12.104).
     daemons.push((POWER_UNIT.to_owned(), POWER_EXPOSURE));
-    // The keyring runs where there is a vault, which it opens at boot.
-    if config.vault.is_some() {
+    // The keyring runs where it opens the vault at boot.
+    if config.vault_opened_at_boot().is_some() {
         daemons.push((KEYRING.to_owned(), KEYRING_EXPOSURE));
     }
     // And the fetcher of the threat feeds, where it fetches any; the
