@@ -12,21 +12,21 @@
 //! no image that ships is ever measured. What a measured image carries
 //! beyond the image it was built as:
 //!
-//! - **The share's drivers and a first program before `atomos-init`**, in
-//!   its initramfs: the machine's measurement is a file of the host's,
-//!   given it as persistent memory (`atomos_qemu`'s `Measurement`), which
-//!   the kernel reaches through `virtio_pmem` and `nd_pmem` and mounts as
-//!   ext4 with direct access -- each count a program makes is then in the
-//!   host's file the moment it is made, whatever ends the machine. The
-//!   counters of a program are mapped from their file before its `main`
-//!   (LLVM's continuous mode), so `atomos-init`'s file has to be on the
-//!   share before `atomos-init` starts: the kernel is told to start
-//!   [`INIT`] first (`rdinit=`, [`PARAMETER`]), a script of the
-//!   initramfs's own `busybox` that loads the drivers, mounts the share at
-//!   [`IN_THE_INITRAMFS`] -- under `/mnt`, which `atomos-init` keeps when it
-//!   frees the initramfs -- names it to `atomos-init` in `LLVM_PROFILE_FILE`
-//!   and becomes `atomos-init`. A machine with no share starts unmeasured,
-//!   said on its console.
+//! - **The share's drivers among its initramfs's modules, and the record
+//!   named on its command line**: the machine's measurement is a file of
+//!   the host's, given it as persistent memory (`atomos_qemu`'s
+//!   `Measurement`), which the kernel reaches through `virtio_pmem` and
+//!   `nd_pmem` and mounts as ext4 with direct access -- each count a
+//!   program makes is then in the host's file the moment it is made,
+//!   whatever ends the machine. The counters of a program are mapped from
+//!   their file before its `main` (LLVM's continuous mode), so
+//!   `atomos-init`'s file has to be on the share before the `atomos-init`
+//!   whose counts are kept starts: the line names the record in
+//!   `LLVM_PROFILE_FILE` ([`atomos_init::measurement::VARIABLE`]), and the
+//!   measured `atomos-init` mounts the share at [`atomos_init::measurement::IN_THE_INITRAMFS`] and
+//!   starts itself again there ([`atomos_init::measurement`]). A machine
+//!   with no share starts unmeasured, said on its console. No shell is in
+//!   it, as in no image's initramfs (D-20261224-1352).
 //! - **The share mounted again for systemd's units, and each atomos unit
 //!   told it**, in the archive `atomos-init` lays over the root
 //!   ([`crate::deliver::TEST_LAYER`]): a mount unit at [`IN_THE_SYSTEM`],
@@ -68,6 +68,7 @@
 
 use std::collections::BTreeSet;
 
+use atomos_init::measurement::DRIVERS;
 use atomos_kernel_modules::Name;
 use atomos_kernel_modules::dependencies::Module;
 use atomos_kernel_modules::tree::Tree;
@@ -75,38 +76,18 @@ use atomos_modulekit::rootfs::Rootfs;
 
 use crate::deliver::Error;
 
-/// The drivers the share needs, by their modules' names: persistent memory
-/// over virtio, its block device, and ext4. What each needs -- ext4's
-/// checksum among it, which it asks the kernel's crypto API for by name, as
-/// its soft dependency says -- comes from the kernel's tree ([`ordered`]).
-pub const DRIVERS: &[&str] = &["virtio_pmem", "nd_pmem", "ext4"];
-
-/// The program the kernel starts first in a measured image's initramfs.
-pub const INIT: &str = "atomos/measurement/init";
-
-/// Where its drivers are in the initramfs.
-pub const DRIVERS_IN_THE_ARCHIVE: &str = "atomos/measurement/modules";
-
-/// What a measured image's command line carries beyond its own: the kernel
-/// starts [`INIT`] first.
-pub const PARAMETER: &str = " rdinit=/atomos/measurement/init";
-
-/// Where the share is mounted in the initramfs, for `atomos-init`.
-pub const IN_THE_INITRAMFS: &str = "/mnt/atomos-measurement";
-
-/// Where it is mounted in the running system, for every other program.
+/// Where the share is mounted in the running system, for every other
+/// program.
 pub const IN_THE_SYSTEM: &str = "/run/atomos-measurement";
-
-/// Each record's name in the share, as LLVM's runtime takes it: the
-/// process, the program's signature for its merging, continuous counting.
-pub const RECORD: &str = "%p-%m%c.profraw";
 
 /// The mount unit of the share in the running system, by its escaped name.
 pub const MOUNT_UNIT: &str = "run-atomos\\x2dmeasurement.mount";
 
-/// The modules of [`DRIVERS`] and every module each needs, in the order
-/// they load in, as `modprobe` would load them out of `tree` -- the image's
-/// kernel's -- each once. A driver built into the kernel is there already,
+/// The modules of [`DRIVERS`] -- ext4's checksum among what they need,
+/// which it asks the kernel's crypto API for by name, as its soft dependency
+/// says -- and every module each needs, in the order they load in, as
+/// `modprobe` would load them out of `tree` -- the image's kernel's -- each
+/// once. A driver built into the kernel is there already,
 /// and nothing to load, as the initramfs's own roots are.
 ///
 /// # Errors
@@ -134,52 +115,6 @@ pub fn ordered(tree: &Tree) -> Result<Vec<&Module>, Error> {
     Ok(order)
 }
 
-/// What the first program says, on the kernel's log, when the machine's
-/// share is mounted and the boot's counters land in it.
-pub const KEPT: &str = "atomos-measurement: this boot's counters are kept on the share";
-
-/// What it says when the machine has none, and the boot goes unmeasured.
-pub const UNKEPT: &str =
-    "atomos-measurement: the machine has no share, and this boot's counters are not kept";
-
-/// The first program of a measured image's initramfs, a script of the
-/// `busybox` at `busybox` there, which loads `modules` -- the files under
-/// [`DRIVERS_IN_THE_ARCHIVE`], in the order they load in -- mounts the share
-/// and becomes `atomos-init`, `/init`, with the share named to it; with
-/// none, it becomes `atomos-init` unmeasured. What it says goes to the
-/// kernel's log, the one console the initramfs has. `/dev` is mounted for
-/// the share's device and taken away again, so that `atomos-init` finds the
-/// initramfs as it finds an unmeasured one.
-#[must_use]
-pub fn first_program(busybox: &str, modules: &[&str]) -> String {
-    let said = |what: &str| format!("echo \"{what}\" >/dev/kmsg");
-    format!(
-        "#!{busybox} sh\n\
-         # A measured image's first program (atomos, roadmap M0.101).\n\
-         B={busybox}\n\
-         $B mount -t devtmpfs devtmpfs /dev\n\
-         for module in {modules}; do\n\
-         \x20   $B insmod /{DRIVERS_IN_THE_ARCHIVE}/$module || {refused}\n\
-         done\n\
-         n=0\n\
-         while [ ! -b /dev/pmem0 ] && [ $n -lt 50 ]; do $B usleep 100000; n=$((n + 1)); done\n\
-         $B mkdir -p {IN_THE_INITRAMFS}\n\
-         if [ -b /dev/pmem0 ] && $B mount -t ext4 -o dax=always,sync /dev/pmem0 {IN_THE_INITRAMFS}; then\n\
-         \x20   $B chmod 1777 {IN_THE_INITRAMFS}\n\
-         \x20   export LLVM_PROFILE_FILE={IN_THE_INITRAMFS}/{RECORD}\n\
-         \x20   {kept}\n\
-         else\n\
-         \x20   {unkept}\n\
-         fi\n\
-         $B umount /dev\n\
-         exec /init \"$@\"\n",
-        modules = modules.join(" "),
-        refused = said("atomos-measurement: $module did not load"),
-        kept = said(KEPT),
-        unkept = said(UNKEPT),
-    )
-}
-
 /// The system service units of `image`, by their names, that systemd
 /// starts in a mount namespace of their own, each as its file and every
 /// drop-in over it say (measurement 0339).
@@ -197,7 +132,7 @@ mod tests {
     use atomos_kernel_modules::tree::Tree;
     use atomos_kernel_modules::{aliases, builtin, dependencies, soft};
 
-    use super::{DRIVERS, first_program, ordered};
+    use super::{DRIVERS, ordered};
     use crate::deliver::Error;
 
     /// The lines of Debian 13's `modules.dep` that name the share's drivers,
@@ -302,42 +237,5 @@ mod tests {
                 "nd_pmem.ko.xz",
             ]
         );
-    }
-
-    #[test]
-    fn the_first_program_mounts_the_share_names_it_and_becomes_atomos_init_either_way() {
-        let program = first_program("/bin/busybox", &["libnvdimm.ko.xz", "ext4.ko.xz"]);
-        assert!(
-            program.starts_with("#!/bin/busybox sh\n# A measured image's first program"),
-            "{program}"
-        );
-        assert!(program.contains("\nB=/bin/busybox\n"), "{program}");
-        assert!(
-            program.contains("for module in libnvdimm.ko.xz ext4.ko.xz; do\n"),
-            "{program}"
-        );
-        assert!(program.contains(
-            "$B mount -t ext4 -o dax=always,sync /dev/pmem0 /mnt/atomos-measurement; then\n"
-        ));
-        assert!(
-            program.contains("export LLVM_PROFILE_FILE=/mnt/atomos-measurement/%p-%m%c.profraw\n"),
-            "{program}"
-        );
-        // What it says either way, on the kernel's log, is the line a
-        // measured run's test asks for.
-        for line in [super::KEPT, super::UNKEPT] {
-            assert!(
-                program.contains(&format!("echo \"{line}\" >/dev/kmsg\n")),
-                "{program}"
-            );
-        }
-        // `/dev` taken away again, and atomos-init started in its place
-        // whether or not the share was there.
-        assert!(
-            program.ends_with("fi\n$B umount /dev\nexec /init \"$@\"\n"),
-            "{program}"
-        );
-        // Under /mnt, which atomos-init keeps when it frees the initramfs.
-        assert!(super::IN_THE_INITRAMFS.starts_with("/mnt/"));
     }
 }

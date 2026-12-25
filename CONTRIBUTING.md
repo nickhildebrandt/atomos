@@ -1550,7 +1550,7 @@ can test.
 | `atomos-release-index` | The release index and its timestamp (decision 0300, roadmap M24.7): what a line's version holds -- each recipe's release, the moment its project signed it, its build's key and its result's digest -- until when, its date the base's SOURCE_DATE_EPOCH, TUF's snapshot and timestamp as two C2SP signed notes under the composite; the release signer's two typed requests with every check of their own, and a reader's checks of freshness, mix-and-match, rollback and a pin |
 | `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308) |
 | `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, and the test daemons' answer line with its values: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
-| `atomos-image-names` | The test-image paths and names one side writes into an image and the other reads -- the image's own command line and the test's layer in its initramfs, the rescue shell's and the breaking run's parameters -- each written once, for the build, atomos-init, the test fitting and the test daemon alike |
+| `atomos-image-names` | The test-image paths and names one side writes into an image and the other reads -- the image's own command line and the test's layer in its initramfs, the breaking run's parameter -- each written once, for the build, atomos-init, the test fitting and the test daemon alike |
 | `atomos-test-image` | The image a machine under test boots, made from the image that ships: the test fitting, every way the two differ declared once with the decision that makes it, and the test's layer, for `atomos test` and the acceptance tests -- test code, never in an image that ships |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
 | `atomos-cargo` | Cargo's files as the workspace reads them -- a manifest and the lock, on a small reading of TOML, the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- FNV-1a, the hash the cache epochs are made of, and the one reader of Cargo's configuration, `.cargo/config.toml`, the keys the repository's configuration may hold read strictly and every other line refused: a leaf, which the cache epochs' crate, the CI's driver, the recipes and the image programs' build read with |
@@ -10844,8 +10844,8 @@ is a number somebody eventually does not, and a module now has nowhere to
 write one.
 
 **The engine's own epochs are worked out the same way** (decision 0159,
-amended 2026-12-22): a kept step, block, index table, rescue shell and
-recipe's result are each named by the epoch of the code that makes it. The
+amended 2026-12-22): a kept step, block, index table and recipe's result
+are each named by the epoch of the code that makes it. The
 build script names the module of `atomos-engine` whose code makes each kind, and `atomos_epoch::Epochs` works out the rest -- the modules it
 reaches, the crates their code names and every crate beneath -- where a
 list of places kept by hand stood before and was outgrown unseen (its
@@ -11435,11 +11435,21 @@ and the fifth narrowed to dpkg when apt left:
    image's signed UKI (roadmap M8.24, which absorbed M8.3), so there is no
    live system left to log into. The number stays, so that the exceptions
    after it keep theirs.
-3. **The rescue shell exists**, but is reachable only through an explicit kernel
-   parameter (and is enabled automatically in `--test` runs). Every initramfs
-   carries it — Debian's `busybox-static`, fetched and verified like any
-   package (Q-094) — and the command line that opens it is part of the signed
-   UKI.
+3. **The boot image carries no shell.** The initramfs holds no shell and no
+   program but `atomos-init` and the loader and libraries it names. A
+   version on trial that does not start gives way to the version before by
+   itself, by the boot count; past that a person chooses the version before
+   or its atomos Setup in the boot menu; a rescue shell, where one is ever offered, is Setup's
+   (06-setuprescue), built by atomos. The reason: a root shell on a console
+   is root without a credential (D-20261224-1352, Nick, 2026-12-24 13:52;
+   Q-094 as amended). Until then the rescue shell existed here as an
+   exception, Debian's `busybox-static` opened by `atomos.rescue`; the
+   number stays, so that the exceptions after it keep theirs. Held by a
+   check of class S (decision 0279 section 2: an absence that is the
+   security property, with its reason) in
+   `crates/atomos-engine/tests/deliver.rs` and on a built image in
+   `crates/atomos-cli/tests/acceptance/building.rs`: no program in the
+   initramfs but `atomos-init` and the loader and libraries it names.
 4. **The build sandbox may invoke `newuidmap` and `newgidmap`**, and nothing
    else, to map the person building's range of subordinate ids into its
    namespace -- at `/usr/bin`, never through `PATH`, with an empty

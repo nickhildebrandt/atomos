@@ -405,8 +405,15 @@ mod tests {
         // taken and `statfs` zeroed, each crate under its own trait.
         let moved_added = ["owned", "Zeroable for statfs"];
         // And gone since the move: the legacy mode set and page flip, which
-        // the atomic commit replaced (decision 0157's amendment).
-        let removed = ["set_crtc", "page_flip"];
+        // the atomic commit replaced (decision 0157's amendment); and the
+        // console made the standard streams, `dup2` and `close`, whose one
+        // user, the rescue shell, left the boot image (D-20261224-1352).
+        let removed = [
+            "set_crtc",
+            "page_flip",
+            "dup2_standard",
+            "close_standard_streams",
+        ];
         // And Linux-PAM's binding, moved since from atomos-syscall's
         // `raw/pam.rs` into atomos-pam's `raw/`, which the login daemon
         // alone links, its 25 sites unchanged and counted there (decision

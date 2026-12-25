@@ -117,7 +117,8 @@ libraries Debian ships, as shared objects:**
   ([measurement 0046](../measurements/0046-debians-libzstd.md)).
 - zlib replaces `miniz_oxide` for a VMDK's grains and a layer's gzip, and
   liblzma replaces `lzma-rust2` for the archive's indexes and the rescue
-  shell's package.
+  shell's package. *(Amended 2026-12-24, D-20261224-1352: the boot image
+  carries no rescue shell any more.)*
 
 ## What checks it
 
