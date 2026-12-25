@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A recipe's source: the release's file, pinned by its SHA-256 and size,
-//! and how its project authenticates it. The one place a fetched release is
-//! held to both is the engine's `atomos_engine::release::verify`, on the
-//! engine's own OpenPGP reader (decision 0024).
+//! A recipe's source: the release's file, pinned ([`Pin`]) by its SHA-256
+//! and size -- or, for a branch's commit, by its content -- and how its
+//! project authenticates it. The one place a fetched release is held to
+//! both is the engine's `atomos_engine::release::verify`, on the engine's
+//! own OpenPGP reader (decision 0024).
 //!
 //! The project's own authentication, in one of four kinds, the kind the key
 //! (decision 0282, S3):
@@ -28,6 +29,20 @@
 //!   tree where nothing is marked `export-ignore` and no submodule is left
 //!   out. The bump of a pin (M24.12) proves it again for
 //!   every new one; the build proves the signature and the pin.
+//! - **`commit`**: the project's maintained release branch at a pinned
+//!   commit, which counts as its release (D-20261224-0130: glibc's
+//!   `release/2.44/master`, as the distributions take it). No commit of a
+//!   branch is signed. The file is a forge's archive of the commit, made
+//!   on demand -- the project's own host's where it offers one, a mirror's
+//!   otherwise; never an archive of atomos's own (the coordinator,
+//!   2026-12-24) -- and an archive made on demand has no stable bytes, so
+//!   it is not the archive that is pinned but what it holds
+//!   ([`Pin::Content`]): the git tree its files make, and atomos's SHA-256
+//!   over them in a canonical form, both checked before anything of the
+//!   release is read further. That the branch holds the commit was verified
+//!   once, in the project's own repository, when the source was pinned. The
+//!   recipe says why the project's word is not had, as an unsigned one does;
+//!   its `released` moment is the commit's own time.
 //! - **`unsigned`**: the project publishes no signature; the pin is
 //!   atomos's own checksum, and the recipe says why, so that nobody takes
 //!   it for the project's word, and cites where the project announces the
@@ -52,12 +67,43 @@ use crate::value::{GitObject, Https, Sha256, Word};
 pub struct Source {
     /// Where the release is.
     pub url: Https,
-    /// Its SHA-256, which atomos pins.
-    pub sha256: Sha256,
-    /// Its size in bytes.
-    pub size: u64,
+    /// What atomos pins it by.
+    pub pin: Pin,
     /// How its project authenticates it.
     pub authentication: Authentication,
+}
+
+/// What a fetched release is held to before anything of it is read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Pin {
+    /// The file's own bytes: every kind's but a branch's commit.
+    File {
+        /// Their SHA-256.
+        sha256: Sha256,
+        /// Their number.
+        size: u64,
+    },
+    /// What the file holds, unpacked: a branch's commit, whose archive its
+    /// host makes anew each time ([`Content`]).
+    Content(Content),
+}
+
+/// A release's content, as an archive of it holds it below its one top
+/// directory: its regular files, each executable or not, and its symbolic
+/// links -- what a git tree holds.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Content {
+    /// The git tree they make (git's `write-tree` over them): the commit's
+    /// own tree, which ties the content to the commit the project names.
+    /// A name, never a protection: SHA-1 names, it does not vouch.
+    pub tree: GitObject,
+    /// atomos's SHA-256 over them in canonical form -- each, ordered by its
+    /// path's bytes, as three framed fields (its kind, `file`, `executable`
+    /// or `link`; its path; the SHA-256 of its bytes or of the link's
+    /// target) after the domain `atomos release content`: what atomos
+    /// trusts the content by.
+    pub sha256: Sha256,
 }
 
 /// How a project authenticates its release.
@@ -81,6 +127,9 @@ pub enum Authentication {
     },
     /// A signed git tag, carried beside the recipe.
     Tag(Tag),
+    /// A commit of the project's maintained release branch, a forge's
+    /// archive of it pinned by its content.
+    Commit(Commit),
     /// No signature by the project: atomos's own checksum.
     Unsigned {
         /// Why the project's word is not had.
@@ -134,19 +183,47 @@ pub struct Tag {
     pub key: Key,
 }
 
+/// A commit of a project's maintained release branch, and why no word of
+/// the project vouches for it. Its content is the source's
+/// [`Pin::Content`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Commit {
+    /// The branch, as the project names it.
+    pub branch: Word,
+    /// The commit.
+    pub commit: GitObject,
+    /// Why the project's word is not had.
+    pub reason: String,
+}
+
+/// A commit as written: the commit and, beside it, its content's pin.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawCommit {
+    branch: Word,
+    commit: GitObject,
+    tree: GitObject,
+    content: Sha256,
+    reason: String,
+}
+
 /// A source as written: its kind is the key that is there (S3).
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawSource {
     url: Https,
-    sha256: Sha256,
-    size: u64,
+    #[serde(default)]
+    sha256: Option<Sha256>,
+    #[serde(default)]
+    size: Option<u64>,
     #[serde(default)]
     signature: Option<RawSignature>,
     #[serde(default)]
     checksums: Option<RawChecksums>,
     #[serde(default)]
     tag: Option<Tag>,
+    #[serde(default)]
+    commit: Option<RawCommit>,
     #[serde(default)]
     unsigned: Option<RawUnsigned>,
 }
@@ -177,17 +254,34 @@ struct RawUnsigned {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Unsound {
     /// An unsigned source that does not say why.
-    #[error("an unsigned source says why its project's word is not had")]
+    #[error(
+        "an unsigned source, or one of a branch's commit, says why its project's word is not had"
+    )]
     Unexplained,
     /// An address that names no file.
     #[error("{0} names no file")]
     Fileless(String),
     /// None, or more than one, of the four kinds.
     #[error(
-        "a source is authenticated in one way: signature, checksums, tag or unsigned -- exactly \
-         one of them"
+        "a source is authenticated in one way: signature, checksums, tag, commit or unsigned -- \
+         exactly one of them"
     )]
     NotOneWay,
+    /// A branch's commit pinned by its archive's bytes, or another kind's
+    /// file not pinned by them.
+    #[error(
+        "{}",
+        if *commit {
+            "a branch's commit is pinned by its content, tree and content, not by the bytes of \
+             an archive its host makes anew each time: no sha256 or size"
+        } else {
+            "a release's file is pinned by its sha256 and its size"
+        }
+    )]
+    Pinned {
+        /// Whether the source is a branch's commit.
+        commit: bool,
+    },
 }
 
 impl TryFrom<RawSource> for Source {
@@ -204,6 +298,21 @@ impl TryFrom<RawSource> for Source {
         if let Some(tag) = raw.tag {
             kinds.push(Authentication::Tag(tag));
         }
+        let mut content = None;
+        if let Some(commit) = raw.commit {
+            if commit.reason.trim().is_empty() {
+                return Err(Unsound::Unexplained);
+            }
+            content = Some(Content {
+                tree: commit.tree,
+                sha256: commit.content,
+            });
+            kinds.push(Authentication::Commit(Commit {
+                branch: commit.branch,
+                commit: commit.commit,
+                reason: commit.reason,
+            }));
+        }
         if let Some(RawUnsigned { reason, announced }) = raw.unsigned {
             if reason.trim().is_empty() {
                 return Err(Unsound::Unexplained);
@@ -217,12 +326,39 @@ impl TryFrom<RawSource> for Source {
             .pop()
             .filter(|_| kinds.is_empty())
             .ok_or(Unsound::NotOneWay)?;
+        let pin = match (content, raw.sha256, raw.size) {
+            (Some(content), None, None) => Pin::Content(content),
+            (None, Some(sha256), Some(size)) => Pin::File { sha256, size },
+            (content, _, _) => {
+                return Err(Unsound::Pinned {
+                    commit: content.is_some(),
+                });
+            }
+        };
         Ok(Self {
             url: raw.url,
-            sha256: raw.sha256,
-            size: raw.size,
+            pin,
             authentication,
         })
+    }
+}
+
+impl Pin {
+    /// Its fields fed into `framed`, as a recipe's key takes them: the
+    /// file's SHA-256 and its size, eight bytes least significant first; or
+    /// the content's tree and SHA-256 -- twenty bytes, not thirty-two, first,
+    /// so that the two kinds never feed the same fields.
+    pub fn keyed(&self, framed: &mut atomos_cryptography::digest::Framed) {
+        match self {
+            Self::File { sha256, size } => {
+                framed.field(sha256.bytes()).field(&size.to_le_bytes());
+            }
+            Self::Content(content) => {
+                framed
+                    .field(content.tree.bytes())
+                    .field(content.sha256.bytes());
+            }
+        }
     }
 }
 
@@ -233,7 +369,7 @@ impl Authentication {
         match self {
             Self::Signature { key, .. } | Self::Checksums { key, .. } => Some(key),
             Self::Tag(tag) => Some(&tag.key),
-            Self::Unsigned { .. } => None,
+            Self::Commit(_) | Self::Unsigned { .. } => None,
         }
     }
 
@@ -244,6 +380,7 @@ impl Authentication {
             Self::Signature { .. } => "signature",
             Self::Checksums { .. } => "checksums",
             Self::Tag(_) => "tag",
+            Self::Commit(_) => "commit",
             Self::Unsigned { .. } => "unsigned",
         }
     }
@@ -256,8 +393,11 @@ mod tests {
     /// Requirement: a source is authenticated in exactly one way, and an
     /// unsigned one says why (decision 0282, S3; brief: "a checksum of our own
     /// ... named as such") and cites where its release is announced, its
-    /// moment's one source (the review of block baseindex, finding 3).
-    /// Technique: equivalence partitioning. Oracle: the shapes' rules.
+    /// moment's one source (the review of block baseindex, finding 3); a
+    /// branch's commit is pinned by its content and never by an archive's
+    /// bytes, every other kind by its file's (the coordinator's ruling on
+    /// block gnupart, 2026-12-24). Technique: equivalence partitioning.
+    /// Oracle: the shapes' rules.
     #[test]
     fn a_source_is_authenticated_in_exactly_one_way() {
         let head = format!(
@@ -265,6 +405,15 @@ mod tests {
             "0".repeat(64)
         );
         let read = |tail: &str| atomos_yaml::read::<Source>(&format!("{head}{tail}"));
+        let commit = |reason: &str| {
+            format!(
+                "commit:\n  branch: release/2.44/master\n  commit: {}\n  tree: {}\n  content: \
+                 {}\n  reason: {reason}\n",
+                "a".repeat(40),
+                "b".repeat(40),
+                "c".repeat(64)
+            )
+        };
         for (tail, says) in [
             ("", "exactly one"),
             (
@@ -280,6 +429,9 @@ mod tests {
                 "unsigned:\n  reason: x\n  announced: http://a.org/news\n",
                 "no HTTPS address",
             ),
+            (&commit("\" \""), "one of a branch's commit, says why"),
+            // A branch's commit pinned by its archive's bytes.
+            (&commit("x"), "pinned by its content"),
         ] {
             let refused = read(tail).expect_err(tail);
             assert!(
@@ -288,6 +440,31 @@ mod tests {
                 atomos_error::said(&refused)
             );
         }
+        // A branch's commit: a forge's archive pinned by its content, no key
+        // of the project's.
+        let commit = atomos_yaml::read::<Source>(&format!(
+            "url: https://example.org/a.tar.gz\n{}",
+            commit("x")
+        ))
+        .expect("a branch's commit");
+        assert_eq!(commit.authentication.kind(), "commit");
+        assert!(commit.authentication.key().is_none());
+        let super::Pin::Content(content) = &commit.pin else {
+            panic!("a content pin: {:?}", commit.pin);
+        };
+        assert_eq!(content.tree.to_string(), "b".repeat(40));
+        assert_eq!(content.sha256.to_string(), "c".repeat(64));
+        // Every other kind's file is pinned by its bytes.
+        let unpinned = atomos_yaml::read::<Source>(
+            "url: https://example.org/a.tar\nsize: 1\nunsigned:\n  reason: x\n  announced: \
+             https://a.org/news\n",
+        )
+        .expect_err("no sha256");
+        assert!(
+            atomos_error::said(&unpinned).contains("pinned by its sha256 and its size"),
+            "{}",
+            atomos_error::said(&unpinned)
+        );
         let directory = atomos_yaml::read::<Source>(&format!(
             "url: https://example.org/\nsha256: {}\nsize: 1\nunsigned:\n  reason: x\n  announced: https://a.org/news\n",
             "0".repeat(64)

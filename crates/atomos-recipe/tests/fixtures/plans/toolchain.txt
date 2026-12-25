@@ -1,0 +1,322 @@
+== binutils 2.47 (binutils-2_47, autotools build by clang, check: none: built only as the toolchain's tools for the build machine, never shipped; its suite needs DejaGnu and expect, which the environment is not laid with)
+switch --enable-deterministic-archives -- binutils/configure.ac:61@binutils-2_47 -- row M24.5 -- the build's record is unread, as its recipe says why
+switch --enable-new-dtags -- ld/configure.ac:188-191@binutils-2_47 -- row M24.5 -- the build's record is unread, as its recipe says why
+switch --enable-default-hash-style=gnu -- ld/configure.ac:340-341@binutils-2_47 -- row M24.2 -- the build's record is unread, as its recipe says why
+switch --enable-warn-execstack -- ld/configure.ac:283@binutils-2_47 -- row M24.2 -- the build's record is unread, as its recipe says why
+switch --enable-warn-rwx-segments -- ld/configure.ac:301@binutils-2_47 -- row M24.2 -- the build's record is unread, as its recipe says why
+switch --enable-default-execstack=no -- ld/configure.ac:319@binutils-2_47 -- row M24.2 -- the build's record is unread, as its recipe says why
+switch --enable-separate-code -- ld/configure.ac:220@binutils-2_47 -- row M24.2 -- the build's record is unread, as its recipe says why
+switch --enable-relro -- ld/configure.ac:201@binutils-2_47 -- row M24.2 -- the build's record is unread, as its recipe says why
+switch --disable-gprofng -- configure.ac:412@binutils-2_47 -- decision D-20261223-0556-4 -- the build's record is unread, as its recipe says why
+switch --disable-nls -- binutils/configure.ac:159@binutils-2_47 config/nls.m4:22@binutils-2_47 -- decision D-20261223-0556-4 -- the build's record is unread, as its recipe says why
+switch --disable-werror -- configure.ac:4242@binutils-2_47 -- row M24.5 -- the build's record is unread, as its recipe says why
+switch --without-zstd -- configure.ac:261@binutils-2_47 -- row M24.5 -- the build's record is unread, as its recipe says why
+switch --disable-jansson -- ld/configure.ac:384@binutils-2_47 -- decision D-20261223-0556-4 -- the build's record is unread, as its recipe says why
+== gcc 16.2.0 (releases/gcc-16.2.0, autotools build by clang, check: none: its suite needs DejaGnu, which the environment is not laid with; what it builds for the line -- its runtime libraries -- runs in the toolchain's probe, a C++ program that throws and catches under the line's loader)
+switch --enable-languages=c,c++ -- gcc/doc/install.texi:2124@releases/gcc-16.2.0 -- row M24.5 -- the build's record is unread, as its recipe says why
+switch --enable-default-pie -- gcc/configure.ac:7695@releases/gcc-16.2.0 -- row M24.2 -- the build's record is unread, as its recipe says why
+switch --enable-default-ssp -- gcc/configure.ac:6928@releases/gcc-16.2.0 -- row M24.2 -- the build's record is unread, as its recipe says why
+switch --enable-host-pie -- configure.ac:2083@releases/gcc-16.2.0 -- row M24.2 -- the build's record is unread, as its recipe says why
+switch --enable-host-bind-now -- gcc/configure.ac:7575@releases/gcc-16.2.0 -- row M24.2 -- the build's record is unread, as its recipe says why
+switch --enable-cet -- config/cet.m4:5-40@releases/gcc-16.2.0 gcc/doc/install.texi:2694@releases/gcc-16.2.0 -- row M24.2 -- the build's record is unread, as its recipe says why
+switch --enable-checking=release -- gcc/configure.ac:646@releases/gcc-16.2.0 -- row M24.5 -- the build's record is unread, as its recipe says why
+switch --with-linker-hash-style=gnu -- gcc/configure.ac:7592@releases/gcc-16.2.0 -- row M24.2 -- the build's record is unread, as its recipe says why
+switch --enable-linker-build-id -- gcc/configure.ac:6831@releases/gcc-16.2.0 -- row M24.2 -- the build's record is unread, as its recipe says why
+switch --enable-shared -- gcc/configure.ac:1048@releases/gcc-16.2.0 -- row M24.5 -- the build's record is unread, as its recipe says why
+switch --enable-threads=posix -- gcc/configure.ac:994@releases/gcc-16.2.0 -- row M24.5 -- the build's record is unread, as its recipe says why
+switch --disable-multilib -- gcc/doc/install.texi:1304@releases/gcc-16.2.0 -- decision D-20261223-0229-3 -- the build's record is unread, as its recipe says why
+switch --disable-bootstrap -- configure.ac:1537-1540@releases/gcc-16.2.0 -- row M24.5 -- the build's record is unread, as its recipe says why
+switch --disable-libsanitizer -- configure.ac:588-597@releases/gcc-16.2.0 -- decision D-20261223-0556-4 -- the build's record is unread, as its recipe says why
+switch --disable-libvtv -- configure.ac:604-613@releases/gcc-16.2.0 -- decision D-20261223-0556-4 -- the build's record is unread, as its recipe says why
+switch --disable-libitm -- configure.ac:572-581@releases/gcc-16.2.0 -- decision D-20261223-0556-4 -- the build's record is unread, as its recipe says why
+switch --disable-libgomp -- configure.ac:545-551@releases/gcc-16.2.0 -- decision D-20261223-0556-4 -- the build's record is unread, as its recipe says why
+switch --disable-libquadmath -- configure.ac:481@releases/gcc-16.2.0 -- decision D-20261223-0556-4 -- the build's record is unread, as its recipe says why
+switch --disable-libssp -- configure.ac:523@releases/gcc-16.2.0 -- decision D-20261223-0556-4 -- the build's record is unread, as its recipe says why
+switch --disable-nls -- gcc/configure.ac:2308@releases/gcc-16.2.0 config/nls.m4:22@releases/gcc-16.2.0 -- decision D-20261223-0556-4 -- the build's record is unread, as its recipe says why
+switch --disable-libstdcxx-pch -- libstdc++-v3/acinclude.m4:3682@releases/gcc-16.2.0 -- decision D-20261223-0556-4 -- the build's record is unread, as its recipe says why
+switch --disable-werror -- configure.ac:4381@releases/gcc-16.2.0 -- row M24.5 -- the build's record is unread, as its recipe says why
+switch --without-isl -- configure.ac:1999@releases/gcc-16.2.0 -- row M24.5 -- the build's record is unread, as its recipe says why
+switch --without-zstd -- gcc/configure.ac:1511@releases/gcc-16.2.0 -- row M24.5 -- the build's record is unread, as its recipe says why
+== glibc 2.44 (21db70be62061aceded28ef1aa62606fde934463, autotools build by gcc, check: make check run-built-tests=yes, apart and in a guest: nptl/tst-setuid3 posix/tst-nice)
+switch --enable-kernel=6.12 -- configure.ac:290@21db70be62061aceded28ef1aa62606fde934463 sysdeps/unix/sysv/linux/configure.ac:52@21db70be62061aceded28ef1aa62606fde934463 sysdeps/unix/sysv/linux/configure.ac:62@21db70be62061aceded28ef1aa62606fde934463 -- row M24.5 -- held
+switch --enable-stack-protector=strong -- configure.ac:265@21db70be62061aceded28ef1aa62606fde934463 configure.ac:703-705@21db70be62061aceded28ef1aa62606fde934463 -- row M24.2 -- held
+switch --enable-bind-now -- configure.ac:253@21db70be62061aceded28ef1aa62606fde934463 configure.ac:259-261@21db70be62061aceded28ef1aa62606fde934463 -- row M24.2 -- held
+switch --enable-fortify-source -- configure.ac:404-407@21db70be62061aceded28ef1aa62606fde934463 configure.ac:1772-1773@21db70be62061aceded28ef1aa62606fde934463 configure.ac:1785@21db70be62061aceded28ef1aa62606fde934463 -- row M24.2 -- held
+switch --enable-cet -- configure.ac:390@21db70be62061aceded28ef1aa62606fde934463 sysdeps/x86_64/configure.ac:63-64@21db70be62061aceded28ef1aa62606fde934463 -- row M24.2 -- held
+switch --with-rtld-early-cflags=-march=x86-64 -- configure.ac:186-191@21db70be62061aceded28ef1aa62606fde934463 -- decision D-20261223-0809-7 -- held
+switch --disable-nscd -- configure.ac:349@21db70be62061aceded28ef1aa62606fde934463 configure.ac:1950@21db70be62061aceded28ef1aa62606fde934463 -- decision D-20261223-0556-4 -- held
+switch --disable-build-nscd -- configure.ac:341-346@21db70be62061aceded28ef1aa62606fde934463 -- decision D-20261223-0556-4 -- held
+switch --disable-timezone-tools -- configure.ac:230-235@21db70be62061aceded28ef1aa62606fde934463 -- decision D-20261223-0556-4 -- held
+switch --without-selinux -- configure.ac:164@21db70be62061aceded28ef1aa62606fde934463 configure.ac:1721-1722@21db70be62061aceded28ef1aa62606fde934463 configure.ac:1752@21db70be62061aceded28ef1aa62606fde934463 -- decision D-20261223-0556-4 -- held
+switch libc_cv_slibdir=/usr/lib -- sysdeps/unix/sysv/linux/x86_64/64/configure:4-8@21db70be62061aceded28ef1aa62606fde934463 configure.ac:1958@21db70be62061aceded28ef1aa62606fde934463 -- row M24.5 -- held
+switch libc_cv_rtlddir=/usr/lib -- sysdeps/unix/sysv/linux/x86_64/64/configure:4-8@21db70be62061aceded28ef1aa62606fde934463 configure.ac:1959@21db70be62061aceded28ef1aa62606fde934463 -- row M24.5 -- held
+== linux-headers 7.3.10 (v7.3.10, headers build by clang, check: none: headers only: nothing of them is compiled that a suite could test; the C library compiles against every header it uses, and its suite runs against them)
+== sysroot
+link /sysroot/lib -> usr/lib
+link /sysroot/lib64 -> usr/lib
+effective switches: no record is read
+== linux-headers, sysroot: the first C library is compiled against the kernel's interface
+environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
+environment SOURCE_DATE_EPOCH=1797684761
+run in /source: make ARCH=x86_64 LLVM=1 headers_install INSTALL_HDR_PATH=/sysroot/usr
+effective switches: no record is read
+== binutils, tools: the assembler and linker of every later pass are the line's own, at the release its recipe pins, not the environment's
+pass switch --with-sysroot=/sysroot -- row M24.5
+environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
+environment SOURCE_DATE_EPOCH=1785086752
+environment CC=clang
+environment CXX=clang++
+run in /source: ./configure --prefix=/tools --build=x86_64-build-linux-gnu --host=x86_64-build-linux-gnu --target=x86_64-pc-linux-gnu --enable-deterministic-archives --enable-new-dtags --enable-default-hash-style=gnu --enable-warn-execstack --enable-warn-rwx-segments --enable-default-execstack=no --enable-separate-code --enable-relro --disable-gprofng --disable-nls --disable-werror --without-zstd --disable-jansson --with-sysroot=/sysroot
+run in /source: make
+run in /source: make install
+effective switches: no record is read
+== gcc, tools: glibc is built by GCC (D-20261224-0016), and the whole GCC's runtime libraries need a C library: a GCC without one builds the first
+pass switch --enable-languages=c,c++ -- row M24.5
+pass switch --with-sysroot=/sysroot -- row M24.5
+pass switch --with-glibc-version=2.44 -- row M24.5
+pass switch --with-newlib -- row M24.5
+pass switch --without-headers -- row M24.5
+pass switch --disable-shared -- row M24.5
+pass switch --disable-threads -- row M24.5
+pass switch --disable-libatomic -- row M24.5
+pass switch --disable-libstdcxx -- row M24.5
+pass switch --enable-default-pie -- row M24.2
+pass switch --enable-default-ssp -- row M24.2
+pass switch --disable-multilib -- decision D-20261223-0229-3
+pass switch --disable-libsanitizer -- decision D-20261223-0556-4
+pass switch --disable-libvtv -- decision D-20261223-0556-4
+pass switch --disable-libitm -- decision D-20261223-0556-4
+pass switch --disable-libgomp -- decision D-20261223-0556-4
+pass switch --disable-libquadmath -- decision D-20261223-0556-4
+pass switch --disable-libssp -- decision D-20261223-0556-4
+pass switch --disable-nls -- decision D-20261223-0556-4
+pass switch --disable-werror -- row M24.5
+pass switch --without-isl -- row M24.5
+pass switch --without-zstd -- row M24.5
+environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
+environment SOURCE_DATE_EPOCH=1786091352
+environment CC=clang
+environment CXX=clang++
+unpack gmp-6.3.0.tar.xz into /source/gmp
+unpack mpfr-4.2.2.tar.xz into /source/mpfr
+unpack mpc-1.3.1.tar.gz into /source/mpc
+run in /build: /source/configure --prefix=/tools --build=x86_64-build-linux-gnu --host=x86_64-build-linux-gnu --target=x86_64-pc-linux-gnu --enable-languages=c,c++ --with-sysroot=/sysroot --with-glibc-version=2.44 --with-newlib --without-headers --disable-shared --disable-threads --disable-libatomic --disable-libstdcxx --enable-default-pie --enable-default-ssp --disable-multilib --disable-libsanitizer --disable-libvtv --disable-libitm --disable-libgomp --disable-libquadmath --disable-libssp --disable-nls --disable-werror --without-isl --without-zstd --with-arch=x86-64-v3
+run in /build: make all-gcc all-target-libgcc
+run in /build: make install-gcc install-target-libgcc
+effective switches: no record is read
+== glibc, sysroot: the C library the whole GCC's runtime libraries are compiled and linked against
+pass switch --with-headers=/sysroot/usr/include -- row M24.5
+pass switch BUILD_CC=clang -- decision D-20261224-0014
+environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
+environment SOURCE_DATE_EPOCH=1797871187
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_GLIBCXX_ASSERTIONS -fstack-clash-protection -fcf-protection=full -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_GLIBCXX_ASSERTIONS -fstack-clash-protection -fcf-protection=full -ffunction-sections -fdata-sections
+environment LDFLAGS=
+run in /build: /source/configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --build=x86_64-build-linux-gnu --host=x86_64-pc-linux-gnu --target=x86_64-pc-linux-gnu --enable-kernel=6.12 --enable-stack-protector=strong --enable-bind-now --enable-fortify-source --enable-cet --with-rtld-early-cflags=-march=x86-64 --disable-nscd --disable-build-nscd --disable-timezone-tools --without-selinux libc_cv_slibdir=/usr/lib libc_cv_rtlddir=/usr/lib --with-headers=/sysroot/usr/include BUILD_CC=clang
+hold /build/config.log, autoconf's config.log, to the switches asked, and /build/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
+    define __LINUX_KERNEL_VERSION (6 * 65536 + 12 * 256 + 0)
+    define STACK_PROTECTOR_LEVEL 3
+    define BIND_NOW 1
+    output libc_cv_fortify_source yes
+    define DEFAULT_DL_X86_CET_CONTROL cet_elf_property
+    output rtld_early_cflags -march=x86-64
+    output use_nscd no
+    output build_nscd no
+    output enable_timezone_tools no
+    output have_selinux no
+    output libc_cv_slibdir /usr/lib
+    output libc_cv_rtlddir /usr/lib
+    output sysheaders /sysroot/usr/include
+    output BUILD_CC clang
+run in /build: make
+run in /build: make install DESTDIR=/sysroot
+effective /effective/switches read from /build/config.log, autoconf's config.log
+== gcc, tools: the whole compiler, C and C++, against the sysroot: it builds the C library and the runtime libraries the line ships
+pass switch --with-sysroot=/sysroot -- row M24.5
+environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
+environment SOURCE_DATE_EPOCH=1786091352
+environment CC=clang
+environment CXX=clang++
+unpack gmp-6.3.0.tar.xz into /source/gmp
+unpack mpfr-4.2.2.tar.xz into /source/mpfr
+unpack mpc-1.3.1.tar.gz into /source/mpc
+run in /build: /source/configure --prefix=/tools --build=x86_64-build-linux-gnu --host=x86_64-build-linux-gnu --target=x86_64-pc-linux-gnu --enable-languages=c,c++ --enable-default-pie --enable-default-ssp --enable-host-pie --enable-host-bind-now --enable-cet --enable-checking=release --with-linker-hash-style=gnu --enable-linker-build-id --enable-shared --enable-threads=posix --disable-multilib --disable-bootstrap --disable-libsanitizer --disable-libvtv --disable-libitm --disable-libgomp --disable-libquadmath --disable-libssp --disable-nls --disable-libstdcxx-pch --disable-werror --without-isl --without-zstd --with-sysroot=/sysroot --with-arch=x86-64-v3
+run in /build: make
+run in /build: make install
+effective switches: no record is read
+== linux-headers, destination: the kernel's interface in the line's root, which every later recipe is compiled against
+environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
+environment SOURCE_DATE_EPOCH=1797684761
+link /destination/lib -> usr/lib
+link /destination/lib64 -> usr/lib
+link /destination/sbin -> usr/sbin
+link /destination/usr/lib64 -> lib
+run in /source: make ARCH=x86_64 LLVM=1 headers_install INSTALL_HDR_PATH=/destination/usr
+output development directory /usr/include/asm
+output development directory /usr/include/asm-generic
+output development directory /usr/include/cxl
+output development directory /usr/include/drm
+output development directory /usr/include/fwctl
+output development directory /usr/include/linux
+output development directory /usr/include/misc
+output development directory /usr/include/mtd
+output development directory /usr/include/rdma
+output development directory /usr/include/regulator
+output development directory /usr/include/scsi
+output development directory /usr/include/sound
+output development directory /usr/include/video
+output development directory /usr/include/xen
+effective switches: no record is read
+== glibc, destination: the C library the line ships, built again by the whole GCC as glibc's own scripts/build-many-glibcs.py builds the C library it tests, its suite run
+pass switch --with-headers=/sysroot/usr/include -- row M24.5
+pass switch BUILD_CC=clang -- decision D-20261224-0014
+environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
+environment SOURCE_DATE_EPOCH=1797871187
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_GLIBCXX_ASSERTIONS -fstack-clash-protection -fcf-protection=full -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_GLIBCXX_ASSERTIONS -fstack-clash-protection -fcf-protection=full -ffunction-sections -fdata-sections
+environment LDFLAGS=
+run in /build: /source/configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --build=x86_64-build-linux-gnu --host=x86_64-pc-linux-gnu --target=x86_64-pc-linux-gnu --enable-kernel=6.12 --enable-stack-protector=strong --enable-bind-now --enable-fortify-source --enable-cet --with-rtld-early-cflags=-march=x86-64 --disable-nscd --disable-build-nscd --disable-timezone-tools --without-selinux libc_cv_slibdir=/usr/lib libc_cv_rtlddir=/usr/lib --with-headers=/sysroot/usr/include BUILD_CC=clang
+hold /build/config.log, autoconf's config.log, to the switches asked, and /build/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
+    define __LINUX_KERNEL_VERSION (6 * 65536 + 12 * 256 + 0)
+    define STACK_PROTECTOR_LEVEL 3
+    define BIND_NOW 1
+    output libc_cv_fortify_source yes
+    define DEFAULT_DL_X86_CET_CONTROL cet_elf_property
+    output rtld_early_cflags -march=x86-64
+    output use_nscd no
+    output build_nscd no
+    output enable_timezone_tools no
+    output have_selinux no
+    output libc_cv_slibdir /usr/lib
+    output libc_cv_rtlddir /usr/lib
+    output sysheaders /sysroot/usr/include
+    output BUILD_CC clang
+run in /build: make
+run in /build, what it starts in a guest as root at niceness 0 (test-wrapper= the facility's runner): make test stop-on-test-failure=y t=nptl/tst-setuid3
+run in /build, what it starts in a guest as root at niceness 0 (test-wrapper= the facility's runner): make test stop-on-test-failure=y t=posix/tst-nice
+write /build/configparms:
+    tests-unsupported += tst-setuid3 tst-nice
+run in /build: make check run-built-tests=yes
+run in /build: make install DESTDIR=/destination
+separate the debug information of every ELF file under /destination
+output runtime file /usr/lib/ld-linux-x86-64.so.2 0755
+output runtime file /usr/lib/libc.so.6 0755
+output runtime file /usr/lib/libm.so.6 0644
+output runtime file /usr/lib/libmvec.so.1 0644
+output runtime file /usr/lib/libresolv.so.2 0644
+output runtime file /usr/lib/libnss_files.so.2 0644
+output runtime file /usr/lib/libnss_dns.so.2 0644
+output runtime file /usr/lib/libthread_db.so.1 0644
+output runtime directory /usr/lib/gconv
+output runtime file /usr/sbin/ldconfig 0755
+output development directory /usr/include
+output development file /usr/lib/crt1.o 0644
+output development file /usr/lib/crti.o 0644
+output development file /usr/lib/crtn.o 0644
+output development file /usr/lib/Scrt1.o 0644
+output development file /usr/lib/rcrt1.o 0644
+output development file /usr/lib/libc.so 0644
+output development file /usr/lib/libc_nonshared.a 0644
+output development file /usr/lib/libm.so 0644
+output development file /usr/lib/libc.a 0644
+output development file /usr/lib/libm.a 0644
+output development file /usr/lib/libm-2.44.a 0644
+output development file /usr/lib/libmvec.a 0644
+output development link /usr/lib/libmvec.so -> libmvec.so.1
+output development link /usr/lib/libresolv.so -> libresolv.so.2
+output development link /usr/lib/libthread_db.so -> libthread_db.so.1
+output development file /usr/bin/localedef 0755
+output development directory /usr/share/i18n
+output development directory /usr/lib/audit
+output development directory /usr/libexec/getconf
+effective /effective/switches read from /build/config.log, autoconf's config.log
+== gcc, destination: the runtime libraries the line ships -- libgcc_s, libstdc++, libatomic -- with the line's profile, built by the whole GCC against the first C library; the compiler itself stays a tool
+pass switch --with-build-sysroot=/sysroot -- row M24.5
+pass switch CC_FOR_BUILD=clang -- decision D-20261224-0014
+pass switch CXX_FOR_BUILD=clang++ -- decision D-20261224-0014
+environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
+environment SOURCE_DATE_EPOCH=1786091352
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment LDFLAGS_FOR_TARGET=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment CFLAGS_FOR_TARGET=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+unpack gmp-6.3.0.tar.xz into /source/gmp
+unpack mpfr-4.2.2.tar.xz into /source/mpfr
+unpack mpc-1.3.1.tar.gz into /source/mpc
+run in /build: /source/configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --build=x86_64-build-linux-gnu --host=x86_64-pc-linux-gnu --target=x86_64-pc-linux-gnu --enable-languages=c,c++ --enable-default-pie --enable-default-ssp --enable-host-pie --enable-host-bind-now --enable-cet --enable-checking=release --with-linker-hash-style=gnu --enable-linker-build-id --enable-shared --enable-threads=posix --disable-multilib --disable-bootstrap --disable-libsanitizer --disable-libvtv --disable-libitm --disable-libgomp --disable-libquadmath --disable-libssp --disable-nls --disable-libstdcxx-pch --disable-werror --without-isl --without-zstd --with-build-sysroot=/sysroot CC_FOR_BUILD=clang CXX_FOR_BUILD=clang++ --with-arch=x86-64-v3
+run in /build: make all-target-libgcc all-target-libstdc++-v3 all-target-libatomic
+run in /build: make install-target-libgcc install-target-libstdc++-v3 install-target-libatomic DESTDIR=/destination
+separate the debug information of every ELF file under /destination
+output runtime file /usr/lib/libgcc_s.so.1 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
+output runtime file /usr/lib/libstdc++.so.6.0.36 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
+output runtime link /usr/lib/libstdc++.so.6 -> libstdc++.so.6.0.36
+output runtime file /usr/lib/libatomic.so.1.2.0 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
+output runtime link /usr/lib/libatomic.so.1 -> libatomic.so.1.2.0
+output development directory /usr/lib/gcc
+output development directory /usr/include/c++
+output development directory /usr/share/gcc-16.2.0
+output development file /usr/lib/libgcc_s.so 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
+output development file /usr/lib/libgcc_s_asneeded.so 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
+output development link /usr/lib/libstdc++.so -> libstdc++.so.6.0.36
+output development file /usr/lib/libstdc++.a 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
+output development file /usr/lib/libstdc++exp.a 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
+output development file /usr/lib/libstdc++fs.a 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
+output development file /usr/lib/libsupc++.a 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
+output development file /usr/lib/libstdc++.modules.json 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
+output development file /usr/lib/libstdc++.so.6.0.36-gdb.py 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
+output development link /usr/lib/libatomic.so -> libatomic.so.1.2.0
+output development file /usr/lib/libatomic.a 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
+output development file /usr/lib/libatomic_asneeded.so 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
+output development link /usr/lib/libatomic_asneeded.a -> libatomic.a
+output development file /usr/lib/libatomic.la 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
+output development file /usr/lib/libsupc++.la 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
+output development file /usr/lib/libstdc++.la 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
+output development file /usr/lib/libstdc++fs.la 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
+output development file /usr/lib/libstdc++exp.la 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
+effective switches: no record is read
+== probe
+environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
+write /build/probe.c:
+    /* SPDX-License-Identifier: Apache-2.0 */
+    
+    /* The toolchain's proof in C: built by the official Clang against the
+       target root alone, run under the loader of that root. */
+    
+    #include <stdio.h>
+    #include <string.h>
+    #include <gnu/libc-version.h>
+    
+    int main(void)
+    {
+        const char *version = gnu_get_libc_version();
+        printf("atomos probe: glibc %s\n", version);
+        return strcmp(version, "2.44") == 0 ? 0 : 1;
+    }
+run in /build: clang --sysroot=/destination -fuse-ld=lld -O2 -o /build/probe-c /build/probe.c
+run in /build: /destination/usr/lib/ld-linux-x86-64.so.2 --library-path /destination/usr/lib /build/probe-c
+write /build/probe.cpp:
+    // SPDX-License-Identifier: Apache-2.0
+    
+    // The toolchain's proof in C++: built by the official Clang against the
+    // target root's libstdc++, run under the loader of that root.
+    
+    #include <iostream>
+    #include <stdexcept>
+    #include <string>
+    #include <vector>
+    
+    int main()
+    {
+        std::vector<std::string> words{"atomos", "probe"};
+        try {
+            throw std::runtime_error(words.at(0) + " " + words.at(1));
+        } catch (const std::exception &caught) {
+            std::cout << caught.what() << ": libstdc++ unwinds" << std::endl;
+            return 0;
+        }
+        return 1;
+    }
+run in /build: clang++ --sysroot=/destination -fuse-ld=lld -O2 -o /build/probe-cpp /build/probe.cpp
+run in /build: /destination/usr/lib/ld-linux-x86-64.so.2 --library-path /destination/usr/lib /build/probe-cpp
+effective switches: no record is read

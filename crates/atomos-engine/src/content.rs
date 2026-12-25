@@ -1,0 +1,527 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What a release's archive holds, as a branch's commit is pinned by it
+//! ([`atomos_recipe::source::Pin::Content`]): an archive its host makes on
+//! demand has no stable bytes -- another compressor, another tar, another
+//! day's timestamps -- so its content is what is held, read once from the
+//! fetched file before anything of the release is read further
+//! ([`crate::release::verify`]).
+//!
+//! The content is the archive's regular files, each executable or not, and
+//! its symbolic links, below its one top directory (`glibc-21db70b/`), as
+//! a forge's `git archive` writes them. Two names are made of it:
+//!
+//! - **atomos's SHA-256** in canonical form: a [`Framed`] digest of the
+//!   domain [`DOMAIN`], then for each member, ordered by its path's bytes,
+//!   three fields -- its kind (`file`, `executable` or `link`), its path
+//!   below the top directory, and the SHA-256 of its bytes or of the link's
+//!   target. What atomos trusts the content by.
+//! - **git's tree**, as `git write-tree` names the same files: each a blob
+//!   (`100644`, `100755`, or `120000` for a link, whose blob is its target),
+//!   each directory a tree of its entries in git's order, by
+//!   [`git_object_name`]. It ties the content to the commit the project's
+//!   repository names; a name, never a protection.
+//!
+//! Directories are implied by what lies in them, as git keeps no empty one;
+//! a global pax header (`git archive` writes the commit's name in one) says
+//! nothing of the content. Anything else -- a hard link, a device, a member
+//! outside the top directory or named twice, a path with `.` or `..` --
+//! is no archive of a commit, and refused.
+
+use std::collections::BTreeMap;
+use std::io::Read as _;
+
+use atomos_archive::tar::{self, Kind, Reader};
+use atomos_cryptography::digest::{Framed, git_object_name, sha256};
+
+/// The domain of the canonical SHA-256.
+pub const DOMAIN: &str = "atomos release content";
+
+/// The largest member read into memory: a release's largest file is a few
+/// mebibytes; a gibibyte is past any.
+const LARGEST_MEMBER: u64 = 1 << 30;
+
+/// The most a release's files are together: glibc's are 286 MB, GCC's a
+/// little over a gigabyte; four gibibytes is past any, and bounds what an
+/// archive that unpacks without end costs.
+const LARGEST_RELEASE: u64 = 1 << 32;
+
+/// A release's content, named both ways.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Content {
+    /// git's tree of it.
+    pub tree: [u8; 20],
+    /// atomos's SHA-256 of it in canonical form.
+    pub sha256: [u8; 32],
+}
+
+/// Why an archive's content is not read.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// It is neither gzip nor xz.
+    #[error("it is neither gzip nor xz, the forms a forge's archive takes")]
+    Compression,
+    /// The tar inside does not read.
+    #[error("its tar does not read")]
+    Tar(#[source] tar::Error),
+    /// A member's data does not read.
+    #[error("{0}: its data does not read")]
+    Data(String, #[source] std::io::Error),
+    /// A member that is no file, link or directory.
+    #[error("{0}: a member that is no file, link or directory, which no git tree holds")]
+    Kind(String),
+    /// A member's path that is not one below the archive's top directory.
+    #[error("{0}: not a path below the archive's one top directory")]
+    Outside(String),
+    /// A path named twice, or as a file and as a directory.
+    #[error("{0}: named twice, or as a file and as a directory")]
+    Twice(String),
+    /// A member past what a release's file is.
+    #[error("{0}: past the {LARGEST_MEMBER} bytes a release's file is")]
+    Large(String),
+    /// Files past what a release's files are together.
+    #[error("{0}: the files up to it are past the {LARGEST_RELEASE} bytes a release's are")]
+    Whole(String),
+}
+
+/// What one member is, for both names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Member {
+    File,
+    Executable,
+    Link,
+}
+
+impl Member {
+    /// Its kind's word in the canonical form.
+    fn word(self) -> &'static [u8] {
+        match self {
+            Self::File => b"file",
+            Self::Executable => b"executable",
+            Self::Link => b"link",
+        }
+    }
+
+    /// Its mode in a git tree.
+    fn mode(self) -> &'static [u8] {
+        match self {
+            Self::File => b"100644",
+            Self::Executable => b"100755",
+            Self::Link => b"120000",
+        }
+    }
+}
+
+/// One member taken: its kind, its bytes' SHA-256 and its blob's name.
+struct Taken {
+    member: Member,
+    sha256: [u8; 32],
+    blob: [u8; 20],
+}
+
+/// The content of `file`, a gzip- or xz-compressed tar of a release.
+///
+/// # Errors
+///
+/// [`Error`]: a file that does not decompress or read as a tar, or holds
+/// what no archive of a commit holds.
+pub fn content(file: &[u8]) -> Result<Content, Error> {
+    let decompressed: Box<dyn std::io::Read + '_> = if file.starts_with(b"\x1f\x8b") {
+        Box::new(flate2::read::MultiGzDecoder::new(file))
+    } else if file.starts_with(b"\xfd7zXZ\x00") {
+        Box::new(liblzma::read::XzDecoder::new_multi_decoder(file))
+    } else {
+        return Err(Error::Compression);
+    };
+    let mut reader = Reader::new(decompressed);
+    let mut top: Option<Vec<u8>> = None;
+    let mut members: BTreeMap<Vec<u8>, Taken> = BTreeMap::new();
+    let mut whole: u64 = 0;
+    while let Some(header) = reader.next_member().map_err(Error::Tar)? {
+        let shown = String::from_utf8_lossy(&header.name).into_owned();
+        whole = whole.saturating_add(header.size);
+        if whole > LARGEST_RELEASE {
+            return Err(Error::Whole(shown));
+        }
+        let member = match header.kind {
+            // Records for what follows, git archive's commit name among
+            // them: nothing of the content.
+            Kind::GlobalHeader => continue,
+            Kind::Directory => None,
+            // Executable as git takes a file to be: by its owner's bit.
+            Kind::Regular | Kind::Contiguous if header.mode & 0o100 != 0 => {
+                Some(Member::Executable)
+            }
+            Kind::Regular | Kind::Contiguous => Some(Member::File),
+            Kind::Symlink => Some(Member::Link),
+            _ => return Err(Error::Kind(shown)),
+        };
+        let path = below(&header.name, &mut top)
+            // The top directory alone is no file of it.
+            .filter(|path| member.is_none() || !path.is_empty())
+            .ok_or_else(|| Error::Outside(shown.clone()))?;
+        let Some(member) = member else {
+            continue;
+        };
+        let bytes = if member == Member::Link {
+            header.link.clone()
+        } else {
+            if header.size > LARGEST_MEMBER {
+                return Err(Error::Large(shown));
+            }
+            let mut bytes = Vec::new();
+            reader
+                .data()
+                .read_to_end(&mut bytes)
+                .map_err(|error| Error::Data(shown.clone(), error))?;
+            bytes
+        };
+        let mut object = format!("blob {}\0", bytes.len()).into_bytes();
+        object.extend_from_slice(&bytes);
+        let taken = Taken {
+            member,
+            sha256: sha256(&bytes),
+            blob: git_object_name(&object),
+        };
+        if members.insert(path, taken).is_some() {
+            return Err(Error::Twice(shown));
+        }
+    }
+    // A path both a file and a directory -- `a` and `a/b` -- is no tree.
+    for path in members.keys() {
+        let mut directory = path.clone();
+        directory.push(b'/');
+        if members
+            .range(directory.clone()..)
+            .next()
+            .is_some_and(|(below, _)| below.starts_with(&directory))
+        {
+            return Err(Error::Twice(String::from_utf8_lossy(path).into_owned()));
+        }
+    }
+    let mut canonical = Framed::new(DOMAIN);
+    for (path, taken) in &members {
+        canonical
+            .field(taken.member.word())
+            .field(path)
+            .field(&taken.sha256);
+    }
+    Ok(Content {
+        tree: tree(&members),
+        sha256: canonical.finish(),
+    })
+}
+
+/// `name`'s path below the archive's one top directory, which the first
+/// member names and every other shares; none for a name outside it, or
+/// one with an empty, `.` or `..` part. The top directory itself is the
+/// empty path.
+fn below(name: &[u8], top: &mut Option<Vec<u8>>) -> Option<Vec<u8>> {
+    let name = name.strip_suffix(b"/").unwrap_or(name);
+    let mut parts = name.split(|byte| *byte == b'/');
+    let first = parts.next()?;
+    let rest: Vec<&[u8]> = parts.collect();
+    let clean = |part: &[u8]| !part.is_empty() && part != b"." && part != b"..";
+    if !clean(first) || !rest.iter().all(|part| clean(part)) {
+        return None;
+    }
+    match top {
+        Some(top) if top.as_slice() != first => return None,
+        Some(_) => {}
+        None => *top = Some(first.to_vec()),
+    }
+    Some(rest.join(&b'/'))
+}
+
+/// One directory of the tree: its files and its directories, by name.
+#[derive(Default)]
+struct Directory<'a> {
+    blobs: BTreeMap<&'a [u8], (&'static [u8], [u8; 20])>,
+    trees: BTreeMap<&'a [u8], Directory<'a>>,
+}
+
+/// git's tree of `members`, by their paths.
+fn tree(members: &BTreeMap<Vec<u8>, Taken>) -> [u8; 20] {
+    let mut root = Directory::default();
+    for (path, taken) in members {
+        let (directories, name) = match path.iter().rposition(|byte| *byte == b'/') {
+            Some(at) => (&path[..at], &path[at + 1..]),
+            None => (&path[..0], path.as_slice()),
+        };
+        let mut directory = &mut root;
+        for part in directories
+            .split(|byte| *byte == b'/')
+            .filter(|part| !part.is_empty())
+        {
+            directory = directory.trees.entry(part).or_default();
+        }
+        directory
+            .blobs
+            .insert(name, (taken.member.mode(), taken.blob));
+    }
+    named(&root)
+}
+
+/// An entry of a tree object: the name it is ordered by, its mode, its
+/// name, and its object's name.
+type Entry<'a> = (Vec<u8>, &'a [u8], &'a [u8], [u8; 20]);
+
+/// The name of the tree object of `directory`: its entries in git's order
+/// -- by name, a directory's as if a `/` followed it -- each its mode, a
+/// space, its name, a NUL and its object's twenty bytes.
+fn named(directory: &Directory<'_>) -> [u8; 20] {
+    let mut entries: Vec<Entry<'_>> = directory
+        .blobs
+        .iter()
+        .map(|(name, (mode, blob))| (name.to_vec(), *mode, *name, *blob))
+        .collect();
+    for (name, below) in &directory.trees {
+        let mut ordered = name.to_vec();
+        ordered.push(b'/');
+        entries.push((ordered, b"40000", name, named(below)));
+    }
+    entries.sort_by(|one, other| one.0.cmp(&other.0));
+    let mut body = Vec::new();
+    for (_, mode, name, object) in entries {
+        body.extend_from_slice(mode);
+        body.push(b' ');
+        body.extend_from_slice(name);
+        body.push(0);
+        body.extend_from_slice(&object);
+    }
+    let mut object = format!("tree {}\0", body.len()).into_bytes();
+    object.extend_from_slice(&body);
+    git_object_name(&object)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write as _;
+
+    use atomos_archive::tar::{Format, Header, Writer};
+
+    use super::{Error, content};
+
+    /// What `git write-tree` named, and the canonical SHA-256 an
+    /// implementation of its own computed, for [`release`]'s files laid out
+    /// on a disk (2026-12-24): `doc.c` before `doc/`, as git orders a
+    /// directory, an executable and a link among them.
+    const TREE: &str = "a79c0fccc2154cc2fdf1295bfd6569ec97f4815f";
+    const CANONICAL: &str = "8ba1257035456df84e6851b41bf11e82e175a6ba1585b524d469da176afae47f";
+
+    /// A tar of `members`, each a header and its data.
+    fn tar(members: &[(Header<'_>, &[u8])]) -> Vec<u8> {
+        let mut writer = Writer::new(Vec::new(), Format::Pax);
+        for (header, data) in members {
+            let mut data = *data;
+            writer.put(header, &mut data).expect("written");
+        }
+        writer.finish().expect("finished")
+    }
+
+    /// `bytes` compressed by gzip.
+    fn gzip(bytes: &[u8]) -> Vec<u8> {
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        encoder.write_all(bytes).expect("written");
+        encoder.finish().expect("compressed")
+    }
+
+    /// The release's members, as a forge's `git archive` writes them,
+    /// below `top`.
+    fn release(top: &str) -> Vec<(String, Header<'static>, &'static [u8])> {
+        let file = |name: &str, data: &'static [u8], mode: u32| {
+            (
+                format!("{top}/{name}"),
+                Header {
+                    mode,
+                    ..Header::file(b"", data.len() as u64)
+                },
+                data,
+            )
+        };
+        vec![
+            (format!("{top}/"), Header::directory(b""), b"".as_slice()),
+            file("README", b"hello\n", 0o664),
+            file("configure", b"#!/bin/sh\n", 0o775),
+            (
+                format!("{top}/doc/"),
+                Header::directory(b""),
+                b"".as_slice(),
+            ),
+            file("doc/a.txt", b"a\n", 0o664),
+            file("doc.c", b"x", 0o664),
+            (
+                format!("{top}/link"),
+                Header::symlink(b"", b"README"),
+                b"".as_slice(),
+            ),
+        ]
+    }
+
+    /// The tar of `members`, each named by its own name.
+    fn written(members: &[(String, Header<'static>, &'static [u8])]) -> Vec<u8> {
+        let named: Vec<(Header<'_>, &[u8])> = members
+            .iter()
+            .map(|(name, header, data)| {
+                (
+                    Header {
+                        name: name.as_bytes(),
+                        ..*header
+                    },
+                    *data,
+                )
+            })
+            .collect();
+        tar(&named)
+    }
+
+    /// A ustar header block, as POSIX lays it out, for a member `name` of
+    /// the type `flag` and `size` bytes -- of a type or a size the writer
+    /// does not write.
+    fn block(name: &[u8], flag: u8, size: u64) -> [u8; 512] {
+        let mut block = [0u8; 512];
+        block[..name.len()].copy_from_slice(name);
+        block[100..108].copy_from_slice(b"0000666\0");
+        block[124..136].copy_from_slice(format!("{size:011o}\0").as_bytes());
+        block[136..148].copy_from_slice(b"00000000000\0");
+        block[156] = flag;
+        block[257..265].copy_from_slice(b"ustar\x0000");
+        block[148..156].copy_from_slice(b"        ");
+        let sum: u32 = block.iter().map(|byte| u32::from(*byte)).sum();
+        block[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+        block
+    }
+
+    /// `tar` with a global pax header first, as `git archive` writes the
+    /// commit's name: a member of type `g` whose data is its records.
+    fn with_global_header(tar: &[u8]) -> Vec<u8> {
+        let record = b"52 comment=21db70be62061aceded28ef1aa62606fde934463\n";
+        let mut out = block(b"pax_global_header", b'g', record.len() as u64).to_vec();
+        let mut data = [0u8; 512];
+        data[..record.len()].copy_from_slice(record);
+        out.extend_from_slice(&data);
+        out.extend_from_slice(tar);
+        out
+    }
+
+    /// Requirement: a release's content is named as git names its tree and
+    /// as atomos's canonical form says, however its archive is made --
+    /// another top directory, another member order, a global pax header,
+    /// another compression -- and a changed byte, mode or link changes it
+    /// (the coordinator's ruling on block gnupart: a branch's commit pinned
+    /// by its content). Technique: equivalence partitioning of the forms of
+    /// one content, and one breaker per thing it holds. Oracle: `git
+    /// write-tree` over the same files, and the canonical form computed
+    /// apart ([`TREE`], [`CANONICAL`]).
+    #[test]
+    fn a_release_s_content_is_its_tree_whatever_its_archive() {
+        let members = release("glibc-21db70b");
+        let held = content(&gzip(&written(&members))).expect("a release");
+        assert_eq!(hex::encode(held.tree), TREE);
+        assert_eq!(hex::encode(held.sha256), CANONICAL);
+        // Another top directory, the members reversed, a global header and
+        // xz: the same content.
+        let mut reversed = release("glibc-21db70be62061aceded28ef1aa62606fde934463");
+        reversed[1..].reverse();
+        let global = with_global_header(&written(&reversed));
+        let mut xz = liblzma::write::XzEncoder::new(Vec::new(), 1);
+        xz.write_all(&global).expect("written");
+        let xz = xz.finish().expect("compressed");
+        assert_eq!(content(&xz).expect("the same release"), held);
+        // Each thing it holds changes it.
+        for (at, changed) in [
+            (
+                1,
+                Header {
+                    mode: 0o775,
+                    ..Header::file(b"", 6)
+                },
+            ),
+            (
+                2,
+                Header {
+                    mode: 0o664,
+                    ..Header::file(b"", 10)
+                },
+            ),
+            (6, Header::symlink(b"", b"configure")),
+        ] {
+            let mut other = release("glibc-21db70b");
+            other[at].1 = changed;
+            let found = content(&gzip(&written(&other))).expect("another release");
+            assert_ne!(found.tree, held.tree, "{at}");
+            assert_ne!(found.sha256, held.sha256, "{at}");
+        }
+        let mut edited = release("glibc-21db70b");
+        edited[1].2 = b"HELLO\n";
+        assert_ne!(content(&gzip(&written(&edited))).expect("edited"), held);
+        // Executable only by its owner's bit, as git takes it: a file the
+        // group and others may run but its owner not is a plain file.
+        let mut others = release("glibc-21db70b");
+        others[1].1 = Header {
+            mode: 0o655,
+            ..Header::file(b"", 6)
+        };
+        assert_eq!(content(&gzip(&written(&others))).expect("the same"), held);
+    }
+
+    /// Requirement: what no archive of a commit holds is refused, never
+    /// taken: another compression, a tar that does not read, a member of
+    /// another kind, outside the one top directory or named twice, a path
+    /// with `..`, a file at the top itself, and a member past what a file
+    /// is. Technique: one breaker per refusal. Oracle: the error each names.
+    #[test]
+    fn what_no_archive_of_a_commit_holds_is_refused() {
+        let said = |file: &[u8]| {
+            content(file).map_or_else(|error| atomos_error::said(&error), |_| String::new())
+        };
+        assert!(matches!(content(b"PK\x03\x04"), Err(Error::Compression)));
+        assert!(matches!(content(&gzip(&[1; 1024])), Err(Error::Tar(_))));
+        let whole = gzip(&written(&release("top")));
+        assert!(matches!(
+            content(&whole[..whole.len() / 2]),
+            Err(Error::Data(..) | Error::Tar(_))
+        ));
+        let mut members = release("top");
+        members.push((
+            "top/hard".to_owned(),
+            Header::hard_link(b"", b"top/README"),
+            b"".as_slice(),
+        ));
+        assert!(said(&gzip(&written(&members))).starts_with("top/hard: a member that is no file"));
+        for (name, says) in [
+            ("other/README2", "not a path below"),
+            ("top/../README2", "not a path below"),
+            ("top/./README2", "not a path below"),
+            ("top//README2", "not a path below"),
+            ("top", "not a path below"),
+            ("top/README", "named twice"),
+            ("top/README/below", "as a file and as a directory"),
+        ] {
+            let mut members = release("top");
+            members.push((name.to_owned(), Header::file(b"", 0), b"".as_slice()));
+            assert!(said(&gzip(&written(&members))).contains(says), "{name}");
+        }
+        // The archive's end replaced by a member that says it is past a
+        // file's size: refused before a byte of it is read.
+        let mut tar = written(&release("top"));
+        tar.truncate(tar.len() - 1024);
+        tar.extend_from_slice(&block(b"top/large", b'0', (1 << 30) + 1));
+        assert!(matches!(content(&gzip(&tar)), Err(Error::Large(name)) if name == "top/large"));
+        // And one past what a release's files are together.
+        let mut tar = written(&release("top"));
+        tar.truncate(tar.len() - 1024);
+        tar.extend_from_slice(&block(b"top/whole", b'0', (1 << 32) + 1));
+        assert!(matches!(content(&gzip(&tar)), Err(Error::Whole(name)) if name == "top/whole"));
+        // A stream that ends inside a member's data, after its header: the
+        // first block a directory's, then README's header and data, then
+        // configure's header and no data.
+        let mut cut = written(&release("top"));
+        cut.truncate(512 * 4);
+        assert!(
+            said(&gzip(&cut)).starts_with("top/configure: its data does not read"),
+            "{}",
+            said(&gzip(&cut))
+        );
+    }
+}

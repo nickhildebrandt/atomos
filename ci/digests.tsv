@@ -28,6 +28,7 @@ crates/atomos-config/src/edit/journal.rs	content	a file's text before and after 
 crates/atomos-cryptography/src/certificate.rs	content	a certificate's DER, its own bytes: the fingerprint a browser and a device's page show
 crates/atomos-cryptography/src/tls/device.rs	standard	RFC 7469's SPKI pin: the SHA-256 of a certificate's SubjectPublicKeyInfo
 crates/atomos-cryptography/src/tls/mutual.rs	standard	RFC 7469's SPKI pin of the peer's key
+crates/atomos-engine/src/content.rs	content	each file's bytes, or its link's target, of a release's archive: a field of the framed digest of its content, and of the blob Git names it by
 crates/atomos-engine/src/download.rs	content	a downloaded file's bytes, pinned in the lock list by them
 crates/atomos-engine/src/keys.rs	content	the root of the chain of step keys: one constant's bytes
 crates/atomos-engine/src/manifest.rs	content	each output's and each file's bytes, as a build's record names them

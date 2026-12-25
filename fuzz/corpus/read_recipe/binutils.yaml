@@ -1,0 +1,121 @@
+# GNU binutils 2.47, the assembler and the linker of the base line's
+# toolchain (M24.5): glibc demands GNU binutils (its INSTALL) and GCC
+# assembles with GNU as. Used on the build machine only; no image ships it.
+# Switches as read at the tag: archives without times or owners, so that
+# every archive the line makes is reproducible; the linker's protections on
+# by default and its warnings for an executable stack or a segment both
+# writable and executable; gprofng (a profiler no build uses), the JSON
+# library and the translations not built; zstd not taken, so that no
+# section is compressed by what a host happens to carry. Built by the
+# official Clang as the toolchain's cross tools (data/toolchain.yaml).
+#
+# Its record is unread (`unread` below): its configure hands every
+# option to the configure of each of its directories (bfd, opcodes, gas,
+# ld, binutils, gprof), which each write a config.log of their own.
+name: binutils
+version: "2.47"
+tag: binutils-2_47
+released: 2026-07-26T17:25:52Z
+licence:
+  expression: GPL-3.0-or-later
+  verified_in: [COPYING3:1-2]
+source:
+  url: https://ftp.gnu.org/gnu/binutils/binutils-2.47.tar.xz
+  sha256: 154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff
+  size: 29034716
+  signature:
+    url: https://ftp.gnu.org/gnu/binutils/binutils-2.47.tar.xz.sig
+    over: file
+    key:
+      file: binutils.asc
+      sha256: 11773807a5937eb1baa927e6ca2957978be237c4d91c3776d0e78287e0509b40
+watch:
+  listing: https://ftp.gnu.org/gnu/binutils/
+  fixes_in: series
+build:
+  autotools:
+    unread: "its top-level configure hands every option to the configure of each directory (bfd, opcodes, libiberty, gas, ld, binutils, gprof), each of which writes its own config.log, and no conditional, definition or summary line of one of them records a valued switch: holding them is M24.5's follow-up"
+    autoconf:
+      version: "2.69"
+      verified_in: [configure:3]
+    switches:
+      - enable: deterministic-archives
+        verified_in: [binutils/configure.ac:61]
+        reason: {row: M24.5}
+      - enable: new-dtags
+        verified_in: [ld/configure.ac:188-191]
+        reason: {row: M24.5}
+      - set: enable-default-hash-style
+        value: gnu
+        verified_in: [ld/configure.ac:340-341]
+        reason: {row: M24.2}
+      - enable: warn-execstack
+        verified_in: [ld/configure.ac:283]
+        reason: {row: M24.2}
+      - enable: warn-rwx-segments
+        verified_in: [ld/configure.ac:301]
+        reason: {row: M24.2}
+      - set: enable-default-execstack
+        value: "no"
+        verified_in: [ld/configure.ac:319]
+        reason: {row: M24.2}
+      - enable: separate-code
+        verified_in: [ld/configure.ac:220]
+        reason: {row: M24.2}
+      - enable: relro
+        verified_in: [ld/configure.ac:201]
+        reason: {row: M24.2}
+      - disable: gprofng
+        verified_in: [configure.ac:412]
+        reason: {decision: D-20261223-0556-4}
+      - disable: nls
+        verified_in: [binutils/configure.ac:159, config/nls.m4:22]
+        reason: {decision: D-20261223-0556-4}
+      - disable: werror
+        verified_in: [configure.ac:4242]
+        reason: {row: M24.5}
+      - without: zstd
+        verified_in: [configure.ac:261]
+        reason: {row: M24.5}
+      - disable: jansson
+        verified_in: [ld/configure.ac:384]
+        reason: {decision: D-20261223-0556-4}
+check:
+  none: "built only as the toolchain's tools for the build machine, never shipped; its suite needs DejaGnu and expect, which the environment is not laid with"
+outputs:
+  runtime: []
+  development:
+    - file: /usr/bin/addr2line
+      mode: "0755"
+    - file: /usr/bin/ar
+      mode: "0755"
+    - file: /usr/bin/as
+      mode: "0755"
+    - file: /usr/bin/c++filt
+      mode: "0755"
+    - file: /usr/bin/elfedit
+      mode: "0755"
+    - file: /usr/bin/gprof
+      mode: "0755"
+    - file: /usr/bin/ld
+      mode: "0755"
+    - file: /usr/bin/ld.bfd
+      mode: "0755"
+    - file: /usr/bin/nm
+      mode: "0755"
+    - file: /usr/bin/objcopy
+      mode: "0755"
+    - file: /usr/bin/objdump
+      mode: "0755"
+    - file: /usr/bin/ranlib
+      mode: "0755"
+    - file: /usr/bin/readelf
+      mode: "0755"
+    - file: /usr/bin/size
+      mode: "0755"
+    - file: /usr/bin/strings
+      mode: "0755"
+    - file: /usr/bin/strip
+      mode: "0755"
+    - directory: /usr/lib/bfd-plugins
+    - directory: /usr/x86_64-pc-linux-gnu

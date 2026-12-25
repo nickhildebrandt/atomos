@@ -255,16 +255,25 @@ fn a_key_file_with_a_second_certificate_beside_the_pinned_one_is_refused() {
 /// be judged here before it compiles. Oracle: each recipe's own pin.
 #[test]
 fn every_key_the_line_carries_is_its_recipe_s_pinned_certificate_alone() {
-    for recipe in atomos_recipe::line::recipes().expect("the line's recipes") {
-        let key = match &recipe.source.authentication {
+    let mut recipes = atomos_recipe::line::recipes().expect("the line's recipes");
+    recipes.extend(atomos_recipe::line::toolchain_recipes().expect("the toolchain's recipes"));
+    // Every source a recipe builds from: its own, and each release unpacked
+    // beside it (GCC's GMP, MPFR and MPC).
+    let sources = recipes.iter().flat_map(|recipe| {
+        std::iter::once(&recipe.source)
+            .chain(recipe.build.beside().iter().map(|beside| &beside.source))
+    });
+    for source in sources {
+        let key = match &source.authentication {
             Authentication::Signature { key, .. } | Authentication::Checksums { key, .. } => key,
             // A signed tag's key; the tag object's own proof is
             // a_tag_object_changed_after_its_signature_or_no_text_is_refused.
             Authentication::Tag(tag) => &tag.key,
-            // No key: the project signs nothing. Its reason is never empty,
-            // which the reader holds
+            // No key: the project signs nothing, or the source is a branch's
+            // commit, signed by nobody, whose tree is proven when pinned.
+            // Either reason is never empty, which the reader holds
             // (source::tests::a_source_is_authenticated_in_exactly_one_way).
-            Authentication::Unsigned { .. } => continue,
+            Authentication::Unsigned { .. } | Authentication::Commit(_) => continue,
         };
         let file = atomos_recipe::line::key(key.file.as_str()).expect("carried");
         let pin = key.sha256.to_string();
@@ -272,6 +281,72 @@ fn every_key_the_line_carries_is_its_recipe_s_pinned_certificate_alone() {
             .unwrap_or_else(|error| panic!("{}: {}", key.file, atomos_error::said(&error)));
         assert_eq!(keyring.pins(), [pin], "{}", key.file);
     }
+}
+
+/// The fixture release's content, as `git write-tree` names its files and
+/// as the canonical form computed apart says (2026-12-24).
+const RELEASE_TREE: &str = "09f0c5449f85bcb8986bc8dbe0f924cd7f9064dc";
+const RELEASE_CONTENT: &str = "79b8bb56ae9e8a95f61376858af01383ec516b8e435edb1c169b68735f68f948";
+
+/// A branch's commit pinned by `tree` and `content`.
+fn commit_source(tree: &str, content: &str) -> Source {
+    let text = format!(
+        "url: https://example.org/release-1.0.tar.gz\ncommit:\n  branch: release/1.0/master\n  \
+         commit: {}\n  tree: {tree}\n  content: {content}\n  reason: the branch's commits are \
+         signed by nobody\n",
+        "1".repeat(40)
+    );
+    atomos_yaml::read(&text).expect("a source")
+}
+
+/// Requirement: a branch's commit is taken on the content its archive
+/// holds -- git's tree and atomos's canonical SHA-256 -- whatever the
+/// archive's own bytes, and refused where either differs or the archive
+/// does not read (the coordinator's ruling on block gnupart: no archive of
+/// atomos's own, the content pinned). Technique: one example in two
+/// archives of the same content, and a breaker per pin. Oracle: `git
+/// write-tree` over the fixture's files, and the canonical form computed
+/// apart.
+#[test]
+fn a_branch_s_commit_is_taken_on_its_content_whatever_its_archive() {
+    let commit = commit_source(RELEASE_TREE, RELEASE_CONTENT);
+    let check = |file: &[u8], source: &Source| {
+        verify(
+            source,
+            ("v1.0", &released()),
+            file,
+            Evidence::default(),
+            SystemTime::now(),
+        )
+    };
+    for name in ["release-1.0.tar.gz", "release-1.0.tar.xz"] {
+        let verified = check(&fixture(name), &commit).expect("the commit's content");
+        assert_eq!(
+            (verified.kind, verified.signers.len()),
+            ("commit", 0),
+            "{name}"
+        );
+    }
+    let bytes = fixture("release-1.0.tar.gz");
+    for wrong in [
+        commit_source(&"2".repeat(40), RELEASE_CONTENT),
+        commit_source(RELEASE_TREE, &"3".repeat(64)),
+    ] {
+        let refused = check(&bytes, &wrong).expect_err("another content");
+        assert!(
+            matches!(&refused, Unverified::ContentNotPinned { tree, sha256, .. }
+                if tree == RELEASE_TREE && sha256 == RELEASE_CONTENT),
+            "{refused:?}"
+        );
+    }
+    let mut changed = bytes;
+    changed[0] ^= 1;
+    let refused = check(&changed, &commit).expect_err("no archive");
+    assert_eq!(
+        atomos_error::said(&refused),
+        "https://example.org/release-1.0.tar.gz: its content does not read: it is neither gzip \
+         nor xz, the forms a forge's archive takes"
+    );
 }
 
 /// Requirement: the evidence must say what the recipe says -- a list that

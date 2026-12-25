@@ -44,7 +44,7 @@ use std::fmt;
 
 use serde::Deserialize;
 
-use super::value::Citations;
+use super::value::{Citations, Word};
 
 /// One profile's settings, per language.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -287,8 +287,22 @@ impl TryFrom<RawDeparture> for Departure {
 pub struct Constraint {
     /// The default setting the release cannot take.
     pub remove: Setting,
+    /// The build variable the removal is confined to, where only a part of
+    /// the build cannot take the setting: the compile line without it is
+    /// that variable (GCC's `CFLAGS_FOR_TARGET`, its C runtime libraries'),
+    /// and the rest of the build keeps it. None: the whole build.
+    #[serde(default)]
+    pub only: Option<Word>,
     /// Where its build file says so.
     pub verified_in: Citations,
+}
+
+impl Constraint {
+    /// Whether it removes its setting from the whole build.
+    #[must_use]
+    pub fn whole(&self) -> bool {
+        self.only.is_none()
+    }
 }
 
 /// What a recipe changes of the profile: nothing, unless written.
@@ -381,6 +395,7 @@ impl BuildProfile {
                 changes
                     .constraints
                     .iter()
+                    .filter(|constraint| constraint.whole())
                     .map(|constraint| &constraint.remove),
             )
             .map(Setting::as_str)

@@ -3,7 +3,8 @@
 //! An ELF64 object for x86-64 of a test's making, as far as the loader
 //! reads it: the file header, the program headers, and every table laid out
 //! from 0x400 in one segment the file loads at the address of its offset, so
-//! that an address a table is named by is where it is in the file. The tests
+//! that an address a table is named by is where it is in the file; and,
+//! where it is given comments, the `.comment` section after it. The tests
 //! of `atomos_image::elf`, the one reader of ELF, and of what draws edges
 //! from what it reads build their objects with it. And what a test's
 //! initramfs lays of the build machine's to start a program, found by that
@@ -21,6 +22,7 @@ pub struct Builder {
     dynamic: Vec<(u64, u64)>,
     blobs: Vec<u8>,
     segments: Vec<(u32, u64, u64, u64)>,
+    comments: Vec<u8>,
 }
 
 impl Builder {
@@ -99,9 +101,21 @@ impl Builder {
         self.segment(4, at, note.len() as u64, 4)
     }
 
+    /// A string of its `.comment` section, as a compiler or a linker names
+    /// itself there.
+    pub fn comment(&mut self, text: &str) -> &mut Self {
+        if self.comments.is_empty() {
+            self.comments.push(0);
+        }
+        self.comments.extend_from_slice(text.as_bytes());
+        self.comments.push(0);
+        self
+    }
+
     /// The object's bytes: its table of names and its dynamic section,
     /// `DT_STRTAB` and `DT_STRSZ` added before every other tag, laid after
-    /// every other table.
+    /// every other table; and where it has comments, its `.comment` section
+    /// and the section headers that name it after what it loads.
     #[must_use]
     pub fn bytes(&self) -> Vec<u8> {
         let mut built = Self {
@@ -110,6 +124,7 @@ impl Builder {
             dynamic: self.dynamic.clone(),
             blobs: self.blobs.clone(),
             segments: self.segments.clone(),
+            comments: Vec::new(),
         };
         // The table's tags first, so that a test's own, later, take their
         // place as the loader takes the last of a tag.
@@ -152,7 +167,37 @@ impl Builder {
             }
         }
         out.extend_from_slice(&built.blobs);
+        if !self.comments.is_empty() {
+            self.sections(&mut out);
+        }
         out
+    }
+
+    /// `out` given its `.comment` section, the table of section names, and
+    /// three section headers: the null one, the comments' and the table's.
+    fn sections(&self, out: &mut Vec<u8>) {
+        let names = b"\0.comment\0.shstrtab\0";
+        let comments_at = out.len() as u64;
+        out.extend_from_slice(&self.comments);
+        let names_at = out.len() as u64;
+        out.extend_from_slice(names);
+        out.resize(out.len().next_multiple_of(8), 0);
+        let headers_at = out.len() as u64;
+        for (name, offset, size) in [
+            (0u32, 0, 0),
+            (1, comments_at, self.comments.len() as u64),
+            (10, names_at, names.len() as u64),
+        ] {
+            let mut header = [0u8; 64];
+            header[..4].copy_from_slice(&name.to_le_bytes());
+            header[24..32].copy_from_slice(&offset.to_le_bytes());
+            header[32..40].copy_from_slice(&size.to_le_bytes());
+            out.extend_from_slice(&header);
+        }
+        out[0x28..0x30].copy_from_slice(&headers_at.to_le_bytes());
+        out[0x3a..0x3c].copy_from_slice(&64u16.to_le_bytes());
+        out[0x3c..0x3e].copy_from_slice(&3u16.to_le_bytes());
+        out[0x3e..0x40].copy_from_slice(&2u16.to_le_bytes());
     }
 }
 
@@ -165,6 +210,7 @@ impl Default for Builder {
             dynamic: Vec::new(),
             blobs: Vec::new(),
             segments: Vec::new(),
+            comments: Vec::new(),
         }
     }
 }

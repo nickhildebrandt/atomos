@@ -1,0 +1,264 @@
+# The base's GNU part (M24.5; decision 0300; docs/build/toolchain.md):
+# Linux's headers, GNU binutils, GCC and the GNU C library built from their
+# releases in the Debian stable build environment (D-20261224-0205), as the
+# root every other recipe of the line is compiled against. Its key is to be
+# the environment of every other recipe once the build facility runs these
+# passes (M24.4); nothing takes it yet.
+
+# What every pass runs on: Debian stable, laid by atomos's bootstrapper of
+# Debian environments with these packages beside its required set. Tools,
+# and the C and C++ development files the official Clang builds the tools
+# against -- never the line's root, which is the passes' own.
+environment:
+  packages:
+    - bison
+    - gawk
+    - libc6-dev
+    - libgcc-14-dev
+    - libstdc++-14-dev
+    - m4
+    - make
+    - perl
+    - python3
+    - xz-utils
+  # The packages of Debian's required set (Priority: required) a release
+  # names: every environment is laid with that set, so a requirement may
+  # name one of them as well as one of the packages above.
+  required:
+    - sed
+    - tar
+  # What the releases' own installation notes ask at least, held to the
+  # environment's packages at each update of its state.
+  # glibc's INSTALL, "Recommended Tools for Compilation" (INSTALL:467),
+  # and GCC's install.texi, "Prerequisites" (gcc/doc/install.texi:215).
+  # Every version they name is here but these, each for its reason:
+  # - the compilers and binutils (INSTALL:478, :501; install.texi:225,
+  #   the C++14 compiler): the line's own GCC and binutils, and the
+  #   official LLVM, each pinned by its recipe -- not the environment's;
+  # - the kernel's headers (INSTALL:601): the line's own linux-headers;
+  # - GMP, MPFR, MPC (install.texi:438, :450, :462): built in GCC's tree
+  #   from the releases its recipe pins beside it, newer than each;
+  # - texinfo (INSTALL:508), PExpect and GDB (INSTALL:554, :569): its
+  #   manual and the pretty printers' tests, neither of which the line
+  #   builds -- those tests say UNSUPPORTED (measurement 0355);
+  # - autoconf, gettext (INSTALL:585, :589; install.texi:533, :539),
+  #   GNU m4 and automake (install.texi:540, :545): only to change a
+  #   release's sources, which no recipe does, or for NLS, which is off;
+  # - gzip (install.texi:391): the alternative to xz, which the line uses;
+  # - isl (install.texi:474): optional, not built.
+  requires:
+    - tool: make
+      package: make
+      at_least: "4.0"
+      recipe: glibc
+      verified_in: [INSTALL:473]
+    - tool: make
+      package: make
+      at_least: "3.80"
+      recipe: gcc
+      verified_in: [gcc/doc/install.texi:397]
+    - tool: awk
+      package: gawk
+      at_least: 3.1.2
+      recipe: glibc
+      verified_in: [INSTALL:517]
+    - tool: bison
+      package: bison
+      at_least: "2.7"
+      recipe: glibc
+      verified_in: [INSTALL:529]
+    - tool: perl
+      package: perl
+      at_least: "5"
+      recipe: glibc
+      verified_in: [INSTALL:535]
+    - tool: perl
+      package: perl
+      at_least: 5.6.1
+      recipe: gcc
+      verified_in: [gcc/doc/install.texi:407]
+    - tool: python
+      package: python3
+      at_least: "3.4"
+      recipe: glibc
+      verified_in: [INSTALL:548]
+    - tool: xz
+      package: xz-utils
+      at_least: "5.0"
+      recipe: gcc
+      verified_in: [gcc/doc/install.texi:392]
+    - tool: sed
+      package: sed
+      at_least: "3.02"
+      recipe: glibc
+      verified_in: [INSTALL:542]
+    - tool: tar
+      package: tar
+      at_least: "1.14"
+      recipe: gcc
+      verified_in: [gcc/doc/install.texi:401]
+# The official LLVM release, fetched finished (D-20261224-0014): its Clang
+# builds the tools and the kernel's helpers, and the probe.
+compiler:
+  name: llvm
+  version: 23.1.8
+  source:
+    url: https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.8/LLVM-23.1.8-Linux-X64.tar.zst
+    sha256: d14d3b1a4aa77813d489e79ea27c9dd8f9d560f6be416ece307dffaf8e3a4c0b
+    size: 1196156092
+    unsigned:
+      reason: "LLVM vouches for its release binaries by a Sigstore build attestation beside each archive (LLVM-23.1.8-Linux-X64.tar.zst.jsonl), which atomos's one verifier has no kind for; the pin is atomos's own SHA-256, the digest GitHub publishes for the asset and the attestation's subject"
+      announced: https://github.com/llvm/llvm-project/releases/tag/llvmorg-23.1.8
+passes:
+  - recipe: linux-headers
+    place: sysroot
+    because: "the first C library is compiled against the kernel's interface"
+  - recipe: binutils
+    place: tools
+    because: "the assembler and linker of every later pass are the line's own, at the release its recipe pins, not the environment's"
+    switches:
+      - with: sysroot
+        value: /sysroot
+        verified_in: [ld/configure.ac:79]
+        reason: {row: M24.5}
+  - recipe: gcc
+    place: tools
+    because: "glibc is built by GCC (D-20261224-0016), and the whole GCC's runtime libraries need a C library: a GCC without one builds the first"
+    own: false
+    switches:
+      - set: enable-languages
+        value: c,c++
+        verified_in: [gcc/doc/install.texi:2124]
+        reason: {row: M24.5}
+      - with: sysroot
+        value: /sysroot
+        verified_in: [gcc/configure.ac:160, gcc/doc/install.texi:2760]
+        reason: {row: M24.5}
+      - with: glibc-version
+        value: "2.44"
+        verified_in: [gcc/configure.ac:6003, gcc/doc/install.texi:2660]
+        reason: {row: M24.5}
+      - with: newlib
+        verified_in: [configure.ac:290-291, gcc/doc/install.texi:2827]
+        reason: {row: M24.5}
+      - without: headers
+        verified_in: [configure.ac:288, gcc/doc/install.texi:2814]
+        reason: {row: M24.5}
+      - disable: shared
+        verified_in: [gcc/configure.ac:1048]
+        reason: {row: M24.5}
+      - disable: threads
+        verified_in: [gcc/configure.ac:994]
+        reason: {row: M24.5}
+      - disable: libatomic
+        verified_in: [configure.ac:556-565]
+        reason: {row: M24.5}
+      - disable: libstdcxx
+        verified_in: [configure.ac:528]
+        reason: {row: M24.5}
+      - enable: default-pie
+        verified_in: [gcc/configure.ac:7695]
+        reason: {row: M24.2}
+      - enable: default-ssp
+        verified_in: [gcc/configure.ac:6928]
+        reason: {row: M24.2}
+      - disable: multilib
+        verified_in: [gcc/doc/install.texi:1304]
+        reason: {decision: D-20261223-0229-3}
+      - disable: libsanitizer
+        verified_in: [configure.ac:588-597]
+        reason: {decision: D-20261223-0556-4}
+      - disable: libvtv
+        verified_in: [configure.ac:604-613]
+        reason: {decision: D-20261223-0556-4}
+      - disable: libitm
+        verified_in: [configure.ac:572-581]
+        reason: {decision: D-20261223-0556-4}
+      - disable: libgomp
+        verified_in: [configure.ac:545-551]
+        reason: {decision: D-20261223-0556-4}
+      - disable: libquadmath
+        verified_in: [configure.ac:481]
+        reason: {decision: D-20261223-0556-4}
+      - disable: libssp
+        verified_in: [configure.ac:523]
+        reason: {decision: D-20261223-0556-4}
+      - disable: nls
+        verified_in: [gcc/configure.ac:2308, config/nls.m4:22]
+        reason: {decision: D-20261223-0556-4}
+      - disable: werror
+        verified_in: [configure.ac:4381]
+        reason: {row: M24.5}
+      - without: isl
+        verified_in: [configure.ac:1999]
+        reason: {row: M24.5}
+      - without: zstd
+        verified_in: [gcc/configure.ac:1511]
+        reason: {row: M24.5}
+    make:
+      targets: [all-gcc, all-target-libgcc]
+      verified_in: [Makefile.in:12529, Makefile.in:50498]
+    install:
+      targets: [install-gcc, install-target-libgcc]
+      verified_in: [Makefile.in:12965, Makefile.in:50912]
+  - recipe: glibc
+    place: sysroot
+    because: "the C library the whole GCC's runtime libraries are compiled and linked against"
+    switches:
+      - with: headers
+        value: /sysroot/usr/include
+        output: sysheaders
+        verified_in: [configure.ac:170-177]
+        reason: {row: M24.5}
+      - variable: BUILD_CC
+        value: clang
+        output: BUILD_CC
+        verified_in: [configure.ac:54-56]
+        reason: {decision: D-20261224-0014}
+  - recipe: gcc
+    place: tools
+    because: "the whole compiler, C and C++, against the sysroot: it builds the C library and the runtime libraries the line ships"
+    switches:
+      - with: sysroot
+        value: /sysroot
+        verified_in: [gcc/configure.ac:160, gcc/doc/install.texi:2760]
+        reason: {row: M24.5}
+  - recipe: linux-headers
+    place: destination
+    because: "the kernel's interface in the line's root, which every later recipe is compiled against"
+  - recipe: glibc
+    place: destination
+    because: "the C library the line ships, built again by the whole GCC as glibc's own scripts/build-many-glibcs.py builds the C library it tests, its suite run"
+    switches:
+      - with: headers
+        value: /sysroot/usr/include
+        output: sysheaders
+        verified_in: [configure.ac:170-177]
+        reason: {row: M24.5}
+      - variable: BUILD_CC
+        value: clang
+        output: BUILD_CC
+        verified_in: [configure.ac:54-56]
+        reason: {decision: D-20261224-0014}
+  - recipe: gcc
+    place: destination
+    because: "the runtime libraries the line ships -- libgcc_s, libstdc++, libatomic -- with the line's profile, built by the whole GCC against the first C library; the compiler itself stays a tool"
+    switches:
+      - with: build-sysroot
+        value: /sysroot
+        verified_in: [configure.ac:2979, gcc/doc/install.texi:2784]
+        reason: {row: M24.5}
+      - variable: CC_FOR_BUILD
+        value: clang
+        verified_in: [configure.ac:1452-1457]
+        reason: {decision: D-20261224-0014}
+      - variable: CXX_FOR_BUILD
+        value: clang++
+        verified_in: [configure.ac:1452-1457]
+        reason: {decision: D-20261224-0014}
+    make:
+      targets: [all-target-libgcc, all-target-libstdc++-v3, all-target-libatomic]
+      verified_in: [Makefile.in:50498, Makefile.in:45718, Makefile.in:63002]
+    install:
+      targets: [install-target-libgcc, install-target-libstdc++-v3, install-target-libatomic]
+      verified_in: [Makefile.in:50912, Makefile.in:46137, Makefile.in:63421]

@@ -16,21 +16,16 @@
 
 use std::io::Read;
 
+use atomos_archive::ar;
 use atomos_archive::tar::{self, Kind, Reader};
 use atomos_debian::deb::{self as layout, Compression};
 
 /// Why a package does not read.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// It does not start as an `ar` archive does.
-    #[error("not a Debian package")]
-    NotAPackage,
-    /// A member's header gives no size that reads as a number.
-    #[error("a member whose size does not read")]
-    UnreadableSize,
-    /// A member's header gives a size past the end of the archive.
-    #[error("a member past the end of the package")]
-    PastTheEnd,
+    /// It is no `ar` archive that reads whole, as a package is.
+    #[error("not a Debian package: {0}")]
+    Archive(ar::Error),
     /// Its members are not those `deb(5)` lays out, in their order.
     #[error("its members are not a Debian package's")]
     Layout {
@@ -56,29 +51,10 @@ pub enum Error {
     },
 }
 
-/// One member of an `ar` archive: its name, without the slash GNU `ar`
-/// ends one with, and its contents.
-type Member<'a> = (&'a [u8], &'a [u8]);
-
-/// Every member of an `ar` archive, in order.
-fn members(archive: &[u8]) -> Result<Vec<Member<'_>>, Error> {
-    let mut rest = archive
-        .strip_prefix(b"!<arch>\n")
-        .ok_or(Error::NotAPackage)?;
-    let mut out = Vec::new();
-    while rest.len() >= 60 {
-        let (header, after) = rest.split_at(60);
-        let size: usize = std::str::from_utf8(&header[48..58])
-            .ok()
-            .and_then(|size| size.trim_end().parse().ok())
-            .ok_or(Error::UnreadableSize)?;
-        let contents = after.get(..size).ok_or(Error::PastTheEnd)?;
-        let name = header[..16].trim_ascii_end();
-        out.push((name.strip_suffix(b"/").unwrap_or(name), contents));
-        // Members start on even offsets.
-        rest = after.get(size + (size & 1)..).unwrap_or_default();
-    }
-    Ok(out)
+/// Every member of the package's `ar` archive, in order, by the one reader
+/// of the format ([`ar::members`]).
+fn members(archive: &[u8]) -> Result<Vec<ar::Member<'_>>, Error> {
+    ar::members(archive).map_err(Error::Archive)
 }
 
 /// The tar of what `deb` installs, uncompressed as it is read.
