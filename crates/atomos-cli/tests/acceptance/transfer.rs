@@ -214,7 +214,7 @@ fn drags_said(machine: &Machine) -> String {
 }
 
 /// QMP, asked anew for each use: it takes one client at a time.
-fn monitor(machine: &Machine) -> atomos_qemu::monitor::Qmp {
+pub(crate) fn monitor(machine: &Machine) -> atomos_qemu::monitor::Qmp {
     machine
         .monitor()
         .unwrap_or_else(|error| panic!("QMP: {}", atomos_error::said(&error)))
