@@ -396,6 +396,7 @@ dependencies = [
  "atomos-error",
  "atomos-frametrace",
  "atomos-output",
+ "atomos-qemu",
  "atomos-syscall-process",
  "atomos-testkit",
  "atomos-toolchain-file",

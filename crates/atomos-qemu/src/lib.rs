@@ -3,8 +3,10 @@
 //! The hypervisor a machine under test runs on: where Debian installs QEMU
 //! and its firmware, the [`machine`] described once and told to QEMU, the
 //! [`variables`] its firmware starts with, the [`tpm`] every machine has,
-//! the [`monitor`] it is asked over, QMP, and the [`directory`] it is
-//! started in, which its sockets are named in.
+//! the [`monitor`] it is asked over, QMP, the [`directory`] it is started
+//! in, which its sockets are named in, and the [`reservation`] of the
+//! memory machines are given, held while they run where their run admits
+//! machines by what they are given.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -25,6 +27,7 @@
 pub mod directory;
 pub mod machine;
 pub mod monitor;
+pub mod reservation;
 pub mod tpm;
 pub mod variables;
 

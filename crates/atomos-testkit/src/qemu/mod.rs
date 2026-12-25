@@ -388,9 +388,13 @@ pub struct Machine {
     picture: PathBuf,
     /// The emulator its TPM is: stopped with it.
     tpm: Option<Child>,
-    /// The directory QEMU was started in, held open: its sockets are
-    /// reached through it, and their addresses are its while it is held.
-    _directory: Directory,
+    /// What it holds while it runs: the directory QEMU was started in, held
+    /// open -- its sockets are reached through it, and their addresses are
+    /// its while it is held -- and its memory, reserved at its run's broker
+    /// where the run names one (`atomos_qemu::reservation`), given back once
+    /// the machine has been stopped, as a field is dropped after
+    /// [`Drop::drop`] has run.
+    _held: (Directory, atomos_qemu::reservation::Reservation),
 }
 
 impl Machine {
@@ -410,7 +414,8 @@ impl Machine {
     /// If the firmware variables cannot be copied, the description cannot
     /// be told, its directory not opened, QEMU is not installed, or `swtpm`
     /// -- every machine's TPM (decision 0063) -- does not start: all of
-    /// which the `effect` stage checks for before it runs anything.
+    /// which the `effect` stage checks for before it runs anything; or if
+    /// its run's broker refuses its memory, or cannot be asked.
     #[must_use]
     pub fn start(firmware: &Firmware, workspace: &Path, described: &machine::Machine) -> Self {
         std::fs::copy(&firmware.variables, &described.variables)
@@ -464,7 +469,7 @@ impl Machine {
             asked,
             picture: workspace.join("screen.ppm"),
             tpm,
-            _directory: prepared.directory,
+            _held: (prepared.directory, prepared.reservation),
         }
     }
 
@@ -1365,7 +1370,9 @@ impl Drop for Workspace {
 /// through the description's directory, held open; each socket an earlier
 /// machine left taken away. Found before anything is started, so that a
 /// description QEMU cannot be told, or a socket with no address, fails the
-/// test with no QEMU or swtpm left running.
+/// test with no QEMU or swtpm left running. Its memory is reserved last,
+/// where its run admits machines by what they are given: the machine waits
+/// here until the run has room for it.
 #[derive(Debug)]
 struct Prepared {
     arguments: Vec<String>,
@@ -1374,15 +1381,31 @@ struct Prepared {
     testd: Option<(PathBuf, PathBuf)>,
     qmp: PathBuf,
     directory: Directory,
+    reservation: atomos_qemu::reservation::Reservation,
 }
 
-/// [`Prepared`], of `described`.
+/// [`Prepared`], of `described`, its run's broker named by the process's
+/// environment.
 ///
 /// # Panics
 ///
-/// Where it cannot be told to QEMU, its directory cannot be opened, or a
-/// socket has no address.
+/// As [`prepared_in`].
 fn prepared(described: &machine::Machine) -> Prepared {
+    prepared_in(described, |variable| std::env::var_os(variable))
+}
+
+/// [`Prepared`], of `described`, its run's broker named by `environment`
+/// (`atomos_qemu::reservation::Reservation::named_by`).
+///
+/// # Panics
+///
+/// Where it cannot be told to QEMU, its directory cannot be opened, a
+/// socket has no address, or its run's broker refuses its memory or cannot
+/// be asked.
+fn prepared_in(
+    described: &machine::Machine,
+    environment: impl Fn(&str) -> Option<std::ffi::OsString>,
+) -> Prepared {
     let arguments = described.arguments().unwrap_or_else(|error| {
         panic!(
             "the machine cannot be told to QEMU: {}",
@@ -1415,6 +1438,9 @@ fn prepared(described: &machine::Machine) -> Prepared {
         .port(TESTD_PORT)
         .map(|port| addressed(&port.socket));
     let (_, qmp) = addressed(&described.monitor);
+    let reservation =
+        atomos_qemu::reservation::Reservation::named_by(described.memory.get(), environment)
+            .unwrap_or_else(|why| panic!("{}", atomos_error::said(&why)));
     Prepared {
         arguments,
         serial,
@@ -1422,6 +1448,7 @@ fn prepared(described: &machine::Machine) -> Prepared {
         testd,
         qmp,
         directory,
+        reservation,
     }
 }
 
@@ -1485,7 +1512,8 @@ mod tests {
     use super::{
         Firmware, Machine, Served, asked, bench, beside, booted_from, card, connected, credential,
         deeper_than_an_address, described, emulated, enclosing, esp, failing, heard, manufactured,
-        named_for, plain, prepared, socket_opened, stopped, user_network, waited, whole_lines,
+        named_for, plain, prepared, prepared_in, socket_opened, stopped, user_network, waited,
+        whole_lines,
     };
 
     /// A caller in a source file of its own, beside this one: the name of a
@@ -1561,6 +1589,19 @@ mod tests {
     fn a_machine_whose_directory_is_not_there_is_not_prepared() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let _ = prepared(&described(&temporary.path().join("missing")));
+    }
+
+    #[test]
+    #[should_panic(expected = "could not be asked")]
+    fn a_machine_whose_run_s_broker_cannot_be_asked_is_not_prepared() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let broker = temporary.path().join("no-broker");
+        let _ = prepared_in(&described(temporary.path()), |variable| {
+            Some(match variable {
+                atomos_qemu::reservation::BROKER => broker.clone().into_os_string(),
+                _ => "1".into(),
+            })
+        });
     }
 
     #[test]
@@ -1664,7 +1705,10 @@ mod tests {
         let serial = workspace.join("serial.log");
         std::fs::write(&serial, said).expect("what it said");
         Machine {
-            _directory: atomos_qemu::directory::Directory::open(workspace).expect("its directory"),
+            _held: (
+                atomos_qemu::directory::Directory::open(workspace).expect("its directory"),
+                atomos_qemu::reservation::Reservation::taken(0, None, None).expect("nothing asked"),
+            ),
             guest: ended_at_once(),
             serial,
             line: None,
