@@ -14,7 +14,7 @@ use atomos_syscall::process::{
     setsid, sigwait, umask,
 };
 use atomos_syscall_process::Errno;
-use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, prlimit, setrlimit};
+use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, limit_of, prlimit, setrlimit};
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
 use atomos_test_harness::Failed;
 
@@ -154,7 +154,9 @@ fn a_limit_is_read_lowered_and_raised_again() -> Result<(), Failed> {
         .ok_or(Errno::INVAL)
         .and_then(|pid| {
             let limit = getrlimit(Resource::Nofile)?;
-            prlimit(Some(pid), Resource::Nofile, limit).map(drop)
+            // A child's limit is read as its parent gave it, and read alone.
+            let read = limit_of(pid, Resource::Nofile)?;
+            prlimit(Some(pid), Resource::Nofile, limit).map(|_| read == limit)
         });
     child
         .kill()
@@ -162,7 +164,7 @@ fn a_limit_is_read_lowered_and_raised_again() -> Result<(), Failed> {
     child
         .wait()
         .map_err(|error| format!("waited: {}", said(&error)))?;
-    assert_eq!(set, Ok(()));
+    assert_eq!(set, Ok(true));
     Ok(())
 }
 
