@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, the test daemons' answer line with its values, and the kernel's audit record with AppArmor's refusals in it: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace"
+description = "The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, the test daemons' answer line with its values, the kernel's audit record with AppArmor's refusals in it, and the long run's resources judged by their slope with the line each judgement is said in: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -28,6 +28,9 @@ thiserror = { workspace = true }
 # What a handed file is packed with on the host, the workspace's one
 # encoder: the tests' round trips.
 atomos-archive-encoder = { workspace = true }
+# The workspace's one seeded stream, which the endurance tests' noise is
+# drawn from (CONTRIBUTING.md §5d rule 28).
+atomos-cryptography = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
