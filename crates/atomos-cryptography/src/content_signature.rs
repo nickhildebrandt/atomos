@@ -207,7 +207,11 @@ pub fn verify(
     let Some((leaf, above)) = served.split_first() else {
         return Err(Unverified::NoChain(Refused::policy("it holds none")));
     };
-    certificate::verify(leaf, above, std::slice::from_ref(&root.0), Some(at))
+    let verification = certificate::Verification {
+        at: Some(at),
+        ..certificate::Verification::default()
+    };
+    certificate::verify(leaf, above, std::slice::from_ref(&root.0), &verification)
         .map_err(Unverified::Untrusted)?;
     if leaf.x509.is_authority() {
         return Err(Unverified::Authority {
@@ -269,9 +273,8 @@ fn signs_code(certificate: &Certificate) -> Result<Option<bool>, ErrorStack> {
 #[cfg(test)]
 mod tests {
     use super::{LENGTH, Names, PREFIX, Root, Unverified, signs_code, verify};
-    use crate::certificate::{
-        Algorithm, Certificate, Issuer, Request, Role, Serial, Unverifiable, issue,
-    };
+    use crate::certificate::tests::issued_below_the_profiles as issue;
+    use crate::certificate::{Algorithm, Certificate, Issuer, Request, Role, Serial, Unverifiable};
     use crate::digest::Sha2;
     use crate::key::{Kind, PrivateKey};
     use crate::public_key;
@@ -613,12 +616,12 @@ mod tests {
     /// [`FROM`] until [`UNTIL`].
     fn request(subject: &str, role: Role) -> Request<'_> {
         Request {
-            subject,
+            subject: Some(subject),
             serial: Serial::Random,
             from: FROM,
             until: UNTIL,
             role,
-            purpose: None,
+            usage: None,
             names: &[],
             permitted: None,
         }
