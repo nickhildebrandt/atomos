@@ -50,6 +50,13 @@ pub(crate) const SEVENZIP: Program = Program {
     options: &[],
 };
 
+/// dpkg-deb, which reads a Debian package's `ar` archive.
+pub(crate) const DPKG_DEB: Program = Program {
+    name: "dpkg-deb",
+    runs: &["/usr/bin/dpkg-deb"],
+    options: &["DPKG_DEB_COMPRESSOR_TYPE", "DPKG_DEB_COMPRESSOR_LEVEL"],
+};
+
 /// What `program` says when run with `arguments` in `folder`, in
 /// namespaces of its own -- user, mount, network and process -- with the
 /// pinned environment laid over the machine's; the test fails where it
