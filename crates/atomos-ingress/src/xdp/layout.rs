@@ -75,6 +75,12 @@ pub const PROGRAM: &str = "atomos_ingress";
 /// pinned here runs the program on its port until its pin is taken away.
 pub const PINS: &str = "/run/atomos-ingress/bpf";
 
+/// The mount unit systemd has for [`PINS`], the path escaped as systemd
+/// escapes one: each `/` between its names a `-`, and a `-` within a name
+/// `\x2d`. Its stop unmounts the file system, and every pin with it: the
+/// program off every port.
+pub const PINS_MOUNT: &str = "run-atomos\\x2dingress-bpf.mount";
+
 /// The program's pin, under [`PINS`]. Each map is pinned beside it under
 /// its name ([`MAPS`]).
 pub const PINNED: &str = "program";

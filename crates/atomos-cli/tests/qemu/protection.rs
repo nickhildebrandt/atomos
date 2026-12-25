@@ -111,3 +111,17 @@ fn every_built_topology_of_the_protection_matrix_holds_every_claim_its_image_car
         );
     }
 }
+
+#[test]
+fn a_router_s_protections_refuse_a_stop_by_hand_hold_through_it_and_stop_at_its_reboot() {
+    // Verifies: REQ-FIREWALL-196, REQ-FIREWALL-197, REQ-FIREWALL-198
+    // Class: C.
+    // Nobody switches a protection off on a running machine
+    // (D-20261224-1421): each unit that holds one refuses root's stop, and
+    // the prober's forged sources, closed ports and floods are still
+    // dropped after; each claim of the units broken by its refusal lifted
+    // and mended; the machine's own clean reboot stops them and every claim
+    // holds again after it. Technique: scenario with breakers (oracle: the
+    // daemon's and the prober's answers).
+    crate::acceptance::protections::kept_on_while_it_runs(&workspace());
+}
