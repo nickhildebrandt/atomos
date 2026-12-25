@@ -37,7 +37,7 @@ what the firmware would merely ignore ([CONTRIBUTING §11b](../../CONTRIBUTING.m
 | Section | Where it comes from |
 | --- | --- |
 | `.linux` | `/boot/vmlinuz-<version>`, **taken out of** the image being built |
-| `.initrd` | Built here: first the processor microcode, where the kernel's early loader looks for it, then `atomos-init`, the command line again at `atomos/cmdline`, the rescue shell and the drivers that find the slot, read it through dm-verity and mount the root |
+| `.initrd` | Built here: first the processor microcode, where the kernel's early loader looks for it, then `atomos-init`, the command line again at `atomos/cmdline` and the drivers that find the slot, read it through dm-verity and mount the root |
 | `.cmdline` | `atomos.upper_size=50%`, and the words that harden the kernel — `lockdown=integrity module.sig_enforce=1` and what the Kernel Self-Protection Project recommends that an atomos machine can afford ([hardening](../modules/hardening.md#the-kernels-command-line)); `pstore.backend=efi_pstore`, the firmware's variable store as the one place a kernel that panics writes its record ([decision 0250](../decisions/0250-crash-evidence-in-the-firmware-s-store-read-into-the-journal.md)); `sysctl.kernel.pid_max=4194304`, the most process IDs set by the kernel before its first program, so that systemd works every share of tasks out against one figure ([layers](../modules/layers.md)); for a virtual machine the console on `tty0` and `ttyS0`; and a serial console when the build was told this one is for a test |
 | `.osrel` | `/usr/lib/os-release` in the image, which the [`identity` module](../modules/identity.md) wrote and the build, after every module, stamped with the version, `IMAGE_VERSION=` -- the moment of the build's locked inputs (Q-325) -- and, for a machine that takes updates, `ATOMOS_DECLARATION_SHA256=`, the SHA-256 of the project's declaration lines: the administrators, the recovery key and the velocity brake's limits ([decision 0078](../decisions/0078-the-tpm-anchored-minimum-version.md)) |
 | `.uname` | The kernel version, taken from the name of the kernel that was installed |
@@ -97,8 +97,8 @@ that makes it (`atomos_test_image::fitting::Fitting`), and the test image is
 the shipped image and exactly the fittings a test asks for: its tests read
 the shipped image's sections back profile by profile and hold the test
 image to them and to the declaration. Its command
-line is the test fitting's, a serial console and the journal on it and the
-rescue shell -- in `.cmdline` and over the initramfs's copy alike
+line is the test fitting's, a serial console and the journal on it -- in
+`.cmdline` and over the initramfs's copy alike
 ([below](#the-command-line-carried-twice)); its signed PCR policy is not
 carried at all, so that nothing a test makes opens what a machine sealed
 ([below](#the-signed-pcr-policy)); and its initrd is the shipped one with
@@ -126,15 +126,9 @@ before it enters it, where they land in the writable layer. Every section but
 those two -- and the policy, which it does not carry -- is the shipped
 image's, byte for byte, and the shipped initrd is the start of the test image's (`crates/atomos-test-image/tests/fitted.rs`).
 
-**What the rescue shell costs a test's measurements**: with `atomos.rescue`
-on its line, [`atomos-init`](../boot/atomos-init.md) keeps the whole
-initramfs in memory, where a shipped machine frees it. A bound of memory a
-test holds therefore holds on the shipped machine too, which has more free;
-what freeing the initramfs saves, no test shows.
-
 **Not signed with the db key**: a test image is no machine's, and the build's
-signature covers bytes it no longer has. Signing one with the db key would make an image with a rescue shell
-on its command line and a daemon that runs what it is asked, which every
+signature covers bytes it no longer has. Signing one with the db key would make an image with a daemon that runs
+what it is asked, which every
 machine that trusts the key would start. `atomos test` starts every machine
 under Secure Boot, and signs the test image with a key of the run's own, which
 only that run's firmware trusts ([decision
@@ -311,8 +305,7 @@ is no switch of the stub's that keeps `.cmdline`. So the build writes the
 same bytes into the initramfs too, at `atomos/cmdline`, inside `.initrd`,
 which no boot entry reaches; [`atomos-init`](../boot/atomos-init.md#the-images-own-command-line)
 reads the root and its options from there and stops a boot whose kernel was
-given any other line, but for `atomos.rescue` and atomos Setup's target at
-its end ([above](#two-profiles-the-system-and-atomos-setup)). A test image's archive lays
+given any other line, but for atomos Setup's target at its end ([above](#two-profiles-the-system-and-atomos-setup)). A test image's archive lays
 the test's line over it, as its `.cmdline` holds that. Both copies come
 from one string: `crates/atomos-engine/tests/deliver.rs` holds them equal
 in the shipped image, and `crates/atomos-test-image/tests/fitted.rs` in the
