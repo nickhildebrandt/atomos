@@ -9,8 +9,8 @@ use std::time::Duration;
 
 use atomos_config::expectations::traffic;
 use atomos_config::requirements::{
-    FEEDS, INGRESS, INGRESS_ATTACHED, JOURNAL, KEYRING, Measured, NFTABLES, PUSHES, THE_REST,
-    UNBOUND, UPDATER,
+    FEEDS, INGRESS, INGRESS_ATTACHED, JOURNAL, KEYRING, Measured, NFTABLES, THE_REST, UNBOUND,
+    UPDATER,
 };
 use atomos_provider_simulator::{Concentrator, Proof, Refusal};
 use atomos_qemu::machine::{self, Capture, Card, Credential};
@@ -37,6 +37,10 @@ use crate::common::administrator::acknowledging;
 use crate::common::fixtures::edited;
 
 /// The parts the vaulted machine runs, each of which its readout judges.
+/// No push: nobody pushes it a version. Its receiver starts only for a
+/// probe of its port, and ends at once, too small for systemd to say its
+/// peak as it stops; unloaded then, in its layer's slice, it leaves none
+/// to judge. A push is judged where one is made (`pushed`).
 const VAULTED: &[Measured] = &[
     THE_REST,
     UNBOUND,
@@ -47,7 +51,6 @@ const VAULTED: &[Measured] = &[
     JOURNAL,
     KEYRING,
     UPDATER,
-    PUSHES,
 ];
 
 /// Verifies: REQ-VAULT-66, REQ-VAULT-73, REQ-VAULT-132. Technique: scenario. Oracle: observation.

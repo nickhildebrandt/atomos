@@ -197,7 +197,7 @@ use std::path::Path;
 
 use atomos_config::requirements::{
     FEEDS, INGRESS, INGRESS_ATTACHED, INGRESS_CLIENTS, JOURNAL, KEA, KEYRING, LEASE_NAMES,
-    Measured, NFTABLES, PUSHES, THE_REST, UPDATER,
+    Measured, NFTABLES, THE_REST, UPDATER,
 };
 use atomos_hardware::level::BASELINE;
 use atomos_qemu::machine::{self, Card, Display, Handed, Processor};
@@ -258,7 +258,8 @@ use common::administrator::acknowledging;
 use common::fixtures::{ON_A_POOL, edited, kept_on_a_pool};
 
 /// The parts the gateway the prober asks runs, each of which its readout
-/// judges.
+/// judges. No push, as on the vaulted machine (`vault_opened`): nobody
+/// pushes it a version, and a push is judged where one is made.
 const GATEWAY: &[Measured] = &[
     THE_REST,
     atomos_config::requirements::UNBOUND,
@@ -272,7 +273,6 @@ const GATEWAY: &[Measured] = &[
     JOURNAL,
     KEYRING,
     UPDATER,
-    PUSHES,
 ];
 
 #[test]
