@@ -28,6 +28,9 @@ use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::picture;
 use atomos_desktop_testkit::wait::{completed, ran_for, until_undrained};
 use atomos_journal::Priority;
+use atomos_journal::message::text_editor::{
+    TEXT_EDITOR_DRAFT_NOT_LISTED, TEXT_EDITOR_DRAFT_NOT_WRITTEN, TEXT_EDITOR_SESSION_NOT_READ,
+};
 use atomos_text_editor::application::Windows;
 use atomos_text_editor::document::Document;
 use atomos_text_editor::messages;
@@ -37,7 +40,7 @@ use atomos_text_editor::session::{REFUSED_FILE_NAME, Session, WRITE_PAUSE};
 use atomos_text_editor::settings::{SCHEMA, keys};
 use atomos_text_editor::window::Window;
 use atomos_text_editor_model::session::{
-    self as model, Draft, Encoding, Language, LanguageId, Size, State, Title, Uri,
+    self as model, Draft, Encoding, Language, LanguageId, State, Title, Uri,
 };
 use sourceview5::prelude::*;
 
@@ -344,7 +347,9 @@ fn session_alert(window: &Window) -> (adw::AlertDialog, String, String) {
 fn unwritten_at_quit() {
     let unwritten = journal::awaited(Sought::Priority(Priority::Error));
     assert!(
-        unwritten.text.starts_with("writing the session: "),
+        unwritten
+            .text
+            .starts_with("the session could not be written as the program quit: "),
         "{}",
         unwritten.text
     );
@@ -377,8 +382,7 @@ fn restorable(scratch: &Path, kept: &Path) -> (PathBuf, PathBuf) {
     chosen.encoding =
         Some(Encoding::from_str("UTF-8").unwrap_or_else(|error| panic!("{}", said(&error))));
     chosen.language = Some(Language::Plain);
-    let mut maximised = kept_window(
-        Size::new(640, 480),
+    let several = kept_window(
         false,
         vec![
             chosen,
@@ -388,16 +392,13 @@ fn restorable(scratch: &Path, kept: &Path) -> (PathBuf, PathBuf) {
             kept_page(None, PAGE_DRAFT, position_at(99, 99), false),
         ],
     );
-    maximised.maximised = true;
     let mut state = State {
-        default_window_size: Size::new(500, 400),
         shutdown: true,
         ..State::default()
     };
     state.windows = vec![
         // Past the end of a line that is not the last.
         kept_window(
-            Size::new(700, 500),
             true,
             vec![kept_page(
                 Some(&second),
@@ -406,9 +407,8 @@ fn restorable(scratch: &Path, kept: &Path) -> (PathBuf, PathBuf) {
                 false,
             )],
         ),
-        maximised,
+        several,
         kept_window(
-            None,
             false,
             vec![kept_page(
                 Some(&missing),
@@ -436,8 +436,8 @@ fn restorable(scratch: &Path, kept: &Path) -> (PathBuf, PathBuf) {
 /// A session file of three windows, the one in front first: a start opens
 /// it last; each page whose file is there or that has a draft opens with its
 /// cursor, encoding and language, the shown one raised; a window left
-/// without pages gets a new document; the windows take their sizes; the
-/// drafts no one names are deleted, and the listed ones offered.
+/// without pages gets a new document; the drafts no one names are deleted,
+/// and the listed ones offered; a window closing leaves the session.
 fn restored() {
     let scratch = scratch();
     let kept = scratch.path().join("kept");
@@ -456,7 +456,7 @@ fn restored() {
     let [front, emptied, last] = restored.as_slice() else {
         panic!("{} windows were restored", restored.len());
     };
-    // The window that was maximised, its pages in their order.
+    // The window of several pages, its pages in their order.
     let ids: Vec<String> = front
         .pages()
         .iter()
@@ -485,9 +485,7 @@ fn restored() {
         "the cursor is at the end"
     );
     assert!(drafted.is_modified(), "a draft's text is unsaved");
-    assert_eq!(front.default_size(), (640, 480));
-    until("the window maximised", || front.is_maximized());
-    // The window whose page is gone has a new document, of the size given.
+    // The window whose page is gone has a new document.
     let blank = emptied.pages();
     assert_eq!(blank.len(), 1);
     assert!(
@@ -495,7 +493,6 @@ fn restored() {
             .iter()
             .all(|page| page.document().is_draft() && page.document().char_count() == 0)
     );
-    assert_eq!(emptied.default_size(), (500, 400));
     // The window in front is opened last.
     let in_front = super::page(last).document();
     assert_eq!(in_front.draft_id(), SECOND_DRAFT);
@@ -504,7 +501,6 @@ fn restored() {
         (0, 6),
         "the end of its line"
     );
-    assert_eq!(last.default_size(), (700, 500));
     // The drafts no one names are gone; the others stay.
     assert!(!drafts.join(UNUSED_DRAFT).exists());
     assert!(
@@ -530,7 +526,7 @@ fn restored() {
             && recent.title() == "Listed"
             && recent.is_modified()
     }));
-    // A maximised window closing leaves the size a new window is given.
+    // A window closing is written out of the session.
     for page in front.pages() {
         page.document().set_modified(false);
     }
@@ -538,10 +534,6 @@ fn restored() {
     until("the session written without it", || {
         read_state(&kept).is_some_and(|state| state.windows.len() == 1)
     });
-    assert_eq!(
-        read_state(&kept).and_then(|state| state.default_window_size),
-        Size::new(500, 400)
-    );
     session_ended(&windows);
 }
 
@@ -752,7 +744,6 @@ fn not_kept() {
     written_file(&listed_file, b"listed\n");
     let state = State {
         windows: vec![kept_window(
-            None,
             true,
             vec![kept_page(
                 Some(&listed_file),
@@ -1151,8 +1142,7 @@ fn recent_opened() {
 /// A page closed while its draft waits leaves no draft; reopening skips a
 /// file open again; a file forgotten while open is remembered again at
 /// closing, with the language chosen; the last window closed writes the
-/// session as ended, with its size for the next window, and no autosave
-/// writes over it.
+/// session as ended, and no autosave writes over it.
 fn reopened_and_remembered() {
     quick_drafts();
     let scratch = scratch();
@@ -1227,15 +1217,13 @@ fn reopened_and_remembered() {
     for page in window.pages() {
         page.document().set_modified(false);
     }
-    window.set_default_size(720, 540);
     windows.new_window();
     let other = newest(&windows);
     other.close();
     until("the other closed", || windows.list().len() == 1);
     window.close();
     until("the session written as ended", || {
-        read_state(&kept)
-            .is_some_and(|state| state.shutdown && state.default_window_size == Size::new(720, 540))
+        read_state(&kept).is_some_and(|state| state.shutdown)
     });
     ran_for(WRITE_PAUSE * 5 / 2);
     let state = read_state(&kept).unwrap_or_else(|| panic!("no session"));
@@ -1250,8 +1238,6 @@ fn reopened_and_remembered() {
             .is_some_and(|recent| recent.cursor.is_some()),
         "the cursor of a page of the closed window is not remembered"
     );
-    windows.new_window();
-    assert_eq!(newest(&windows).default_size(), (720, 540));
     session_ended(&windows);
     fresh_settings();
 }
@@ -1779,7 +1765,7 @@ fn full_draft_list() {
     document.insert_at_cursor("unlisted");
     let written = kept.join(model::DRAFTS_DIRECTORY).join(document.draft_id());
     until("the draft written", || written.exists());
-    let unlisted = journal::awaited(Sought::Failure("listing a draft"));
+    let unlisted = journal::awaited(Sought::Message(&TEXT_EDITOR_DRAFT_NOT_LISTED));
     assert_eq!(unlisted.priority, Priority::Warning);
     windows.quit();
     let (dialog, heading, body) = session_alert(&window);
@@ -1796,6 +1782,8 @@ fn full_draft_list() {
     assert_eq!(windows.list().len(), 1, "the page closed unlisted");
     assert!(written.exists());
     session_ended(&windows);
+    // The first session said its unlisted draft each time it stashed it.
+    journal::passed_over();
     let refused = scratch.path().join("refused");
     let drafts = refused.join(model::DRAFTS_DIRECTORY);
     for _ in 0..=model::MOST_DRAFTS {
@@ -1806,12 +1794,17 @@ fn full_draft_list() {
     windows.activate();
     until("the session started", || windows.list().len() == 1);
     assert_eq!(listed_recents(&windows).len(), model::MOST_DRAFTS);
-    let unread = journal::awaited(Sought::Failure("reading the session"));
+    let unread = journal::awaited(Sought::Message(&TEXT_EDITOR_SESSION_NOT_READ));
     assert_eq!(unread.priority, Priority::Warning);
-    let unoffered = journal::awaited(Sought::Failure(
-        "offering the drafts of a refused session, 1 not listed",
-    ));
+    let unoffered = journal::awaited(Sought::Message(&TEXT_EDITOR_DRAFT_NOT_LISTED));
     assert_eq!(unoffered.priority, Priority::Warning);
+    assert!(
+        unoffered
+            .text
+            .starts_with("1 drafts of a refused session are not offered: "),
+        "{}",
+        unoffered.text
+    );
     assert_eq!(
         std::fs::read_dir(&drafts)
             .unwrap_or_else(|error| panic!("{}", said(&error)))
@@ -1890,7 +1883,6 @@ fn half_read_at_quit() {
     written_file(&draft, &whole);
     let state = State {
         windows: vec![kept_window(
-            None,
             true,
             vec![kept_page(None, PAGE_DRAFT, position_at(0, 0), true)],
         )],
@@ -2240,7 +2232,6 @@ fn remnant_restored() {
     let mut state = State {
         shutdown: true,
         windows: vec![kept_window(
-            None,
             true,
             vec![kept_page(Some(&gone), PAGE_DRAFT, position_at(0, 0), true)],
         )],
@@ -2514,7 +2505,6 @@ fn still_reading() {
     made_fifo(&pipe);
     let state = State {
         windows: vec![kept_window(
-            None,
             true,
             vec![kept_page(None, PAGE_DRAFT, position_at(0, 0), true)],
         )],
@@ -2575,7 +2565,7 @@ fn unsaved_at_quit() {
     until("the banner", || {
         banner().is_some_and(|banner| banner.is_revealed() && banner.title().starts_with(&unkept))
     });
-    let undrafted = journal::awaited(Sought::Failure("writing a draft"));
+    let undrafted = journal::awaited(Sought::Message(&TEXT_EDITOR_DRAFT_NOT_WRITTEN));
     assert_eq!(undrafted.priority, Priority::Warning);
     windows.quit();
     let (dialog, heading, body) = session_alert(&window);
@@ -2794,7 +2784,6 @@ fn restore_off() {
         );
         let state = State {
             windows: vec![kept_window(
-                None,
                 true,
                 vec![kept_page(None, PAGE_DRAFT, position_at(0, 0), true)],
             )],
@@ -2908,7 +2897,7 @@ fn folder_kept() {
     for folder in [&project, &other] {
         std::fs::create_dir_all(folder).unwrap_or_else(|error| panic!("{}", said(&error)));
     }
-    let mut window = kept_window(None, true, Vec::new());
+    let mut window = kept_window(true, Vec::new());
     window.folder = Some(uri(&project));
     write_state(
         &kept,

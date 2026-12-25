@@ -291,9 +291,9 @@ fn shown(window: &Window) {
 
 /// A window the person has not sized is as tall as its content: it opens
 /// so, with nothing empty below the keys, and takes each view's content's
-/// height, its keys whole, back to the first height in the basic view. A
-/// window the person sized, and one the session opened at its kept size,
-/// keep their height through every view. The demonstration's defect
+/// height, its keys whole, back to the first height in the basic view, and
+/// so does one the session opened. A window the person sized keeps its
+/// height through every view. The demonstration's defect
 /// (2026-12-21): a basic window opened at upstream's 616, a quarter of it
 /// empty below the keys, which upstream's history tape fills.
 pub(crate) fn fitted_to_its_content() {
@@ -325,11 +325,8 @@ pub(crate) fn fitted_to_its_content() {
     }
     window.destroy();
 
-    // Opened by the session at its kept size, which it keeps.
+    // Opened by the session, as tall as its content too.
     let kept = KeptWindow {
-        width: 360,
-        height: 500,
-        maximised: false,
         selected: 0,
         sheets: vec![Worksheet::default()],
     };
@@ -340,10 +337,14 @@ pub(crate) fn fitted_to_its_content() {
         &kept,
     );
     shown(&window);
-    assert_eq!(window.height(), 500, "kept");
+    assert_eq!(window.height(), content_height(&window), "restored");
     window.set_view(View::Programming);
     shown(&window);
-    assert_eq!(window.height(), 500, "kept, in the programming view");
+    assert_eq!(
+        window.height(),
+        content_height(&window),
+        "restored, in the programming view"
+    );
     window.destroy();
 }
 
