@@ -241,6 +241,15 @@ fn lay(image: &mut Rootfs, name: &str, member: &Laid, laid: &mut Vec<String>) ->
     };
     let path = format!("/{key}");
     let there = image.entries().get(&key).map(|entry| entry.content.clone());
+    if member.kind != Kind::Directory
+        && (atomos_config::schema::in_systemd_s_directories(&key)
+            || atomos_config::schema::leads_into_systemd_s_directories(&key))
+    {
+        if packaged_unit(image, member, (&key, there)).map_err(unlaid)? {
+            laid.push(key);
+        }
+        return Ok(());
+    }
     match (member.kind, there) {
         // A link a directory is named at stays the link, as `tar
         // --keep-directory-symlink` keeps it; a directory that is there takes
@@ -283,6 +292,52 @@ fn lay(image: &mut Rootfs, name: &str, member: &Laid, laid: &mut Vec<String>) ->
     }
     laid.push(key);
     Ok(())
+}
+
+/// Lay `member`, a package's unit, drop-in or link at `key` in or above
+/// systemd's directories -- `/lib`, a link to `usr/lib` -- where `there`
+/// is, as the package manager lays what a package brings
+/// ([`Rootfs::undergo`]), with any directory above it the package does not
+/// name: systemd's directories are closed to every write a module decides,
+/// and what a package ships there is the package's. Answers whether it laid
+/// anything: a link where a directory is, or the same link again, is left
+/// as it is, as everywhere else.
+///
+/// # Errors
+///
+/// [`atomos_modulekit::rootfs::Error::Occupied`] for a file or a hard link
+/// where a directory is, as [`Rootfs::put`] refuses one; and what
+/// [`Rootfs::undergo`] refuses.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the root's unpacking lays a package's units and links as dpkg lays them, systemd's directories open to it as to the package manager (ci/owners.tsv)"
+)]
+fn packaged_unit(
+    image: &mut Rootfs,
+    member: &Laid,
+    (key, there): (&str, Option<Content>),
+) -> Result<bool, atomos_modulekit::rootfs::Error> {
+    let entry = match (member.kind, there) {
+        (Kind::Symlink, Some(Content::Directory)) => return Ok(false),
+        (Kind::Symlink, Some(Content::Symlink(target))) if target == member.link => {
+            return Ok(false);
+        }
+        (Kind::Symlink, _) => Entry::symlink(member.link.clone()),
+        (_, Some(Content::Directory)) => {
+            return Err(atomos_modulekit::rootfs::Error::Occupied {
+                path: format!("/{key}"),
+                what: "a directory",
+            });
+        }
+        (Kind::HardLink, _) => Entry {
+            content: Content::HardLink(through_links(image, &relative(&member.link))),
+            ..Entry::file(Vec::new(), member.mode).owned_by(member.owner)
+        },
+        _ => Entry::file(member.contents.clone(), member.mode).owned_by(member.owner),
+    };
+    image
+        .undergo(&[], vec![(key.to_owned(), entry)])
+        .map(|()| true)
 }
 
 /// The image as a tree the packer can write, dated `dated`, the image's date
@@ -352,6 +407,168 @@ mod tests {
 
     use super::{Error, extract, through_links, tree};
     use crate::deb::tests::{deb, package};
+
+    /// Requirement: archreview-r16 R16-5 -- what a package ships in
+    /// systemd's directories is the package's, laid as the package manager
+    /// lays it: a unit and a link the tree refuses to every module are laid
+    /// whole, through the links the packages ship, and none of them is the
+    /// unit builder's. Technique: equivalence partitioning over the kinds of
+    /// member there -- a file, a link, a hard link, the same link a second
+    /// time, a link where a directory is -- under `/lib`, a link to
+    /// `usr/lib`, and in a directory no member names. Oracle: dpkg's
+    /// unpacking (deb(5)) and the tree's record of units, which nothing but
+    /// the unit builder adds to.
+    #[test]
+    fn a_package_s_units_and_links_are_laid_as_it_ships_them_and_none_is_the_builder_s() {
+        let base_files = package(&[
+            ("./", b'5', 0o755, ("root", "root"), b""),
+            ("./lib", b'2', 0o777, ("root", "root"), b"usr/lib"),
+            ("./usr/", b'5', 0o755, ("root", "root"), b""),
+            ("./usr/lib/", b'5', 0o755, ("root", "root"), b""),
+        ]);
+        let mut image = Rootfs::new();
+        let laid = extract(
+            &mut image,
+            &[
+                ("base-files.deb".to_owned(), base_files),
+                ("systemd.deb".to_owned(), systemd_s_units()),
+            ],
+        )
+        .expect("laid");
+        // What was put somewhere, once each: not the same link twice, nor a
+        // link where a directory stays.
+        let count = |key: &str| laid.iter().filter(|path| *path == key).count();
+        assert_eq!(count("lib"), 1);
+        assert_eq!(
+            count("etc/systemd/system/getty.target.wants/getty@tty1.service"),
+            1
+        );
+        assert_eq!(count("etc/systemd/system/held"), 1, "the directory alone");
+        let entries = image.entries();
+        assert_eq!(
+            entries["lib"].content,
+            Content::Symlink("usr/lib".to_owned())
+        );
+        assert_eq!(
+            entries["usr/lib/systemd/system/getty@.service"].content,
+            Content::File(b"[Service]\n".to_vec())
+        );
+        assert_eq!(
+            entries["usr/lib/systemd/system/autovt@.service"].content,
+            Content::Symlink("getty@.service".to_owned())
+        );
+        assert_eq!(
+            entries["usr/lib/systemd/system/same@.service"].content,
+            Content::HardLink("usr/lib/systemd/system/getty@.service".to_owned())
+        );
+        assert_eq!(
+            entries["etc/systemd/system/getty.target.wants/getty@tty1.service"].content,
+            Content::Symlink("/usr/lib/systemd/system/getty@.service".to_owned())
+        );
+        // No member names the directories above the link: made as any
+        // directory a write needs.
+        assert_eq!(entries["etc/systemd"].content, Content::Directory);
+        assert_eq!(entries["etc/systemd"].mode, 0o755);
+        // A link where a directory is leaves the directory.
+        assert_eq!(
+            entries["etc/systemd/system/held"].content,
+            Content::Directory
+        );
+        assert!(!entries.contains_key("lib/systemd"), "through the link");
+        assert!(image.placed_units().is_empty());
+    }
+
+    /// systemd's package as the test above needs it: a unit, a link to it, a
+    /// hard link to it, the same link twice, and a link where the package
+    /// laid a directory.
+    fn systemd_s_units() -> Vec<u8> {
+        package(&[
+            ("./", b'5', 0o755, ("root", "root"), b""),
+            ("./lib/", b'5', 0o755, ("root", "root"), b""),
+            ("./lib/systemd/", b'5', 0o755, ("root", "root"), b""),
+            ("./lib/systemd/system/", b'5', 0o755, ("root", "root"), b""),
+            (
+                "./lib/systemd/system/getty@.service",
+                b'0',
+                0o644,
+                ("root", "root"),
+                b"[Service]\n",
+            ),
+            (
+                "./lib/systemd/system/autovt@.service",
+                b'2',
+                0o777,
+                ("root", "root"),
+                b"getty@.service",
+            ),
+            (
+                "./lib/systemd/system/same@.service",
+                b'1',
+                0o644,
+                ("root", "root"),
+                b"./lib/systemd/system/getty@.service",
+            ),
+            (
+                "./etc/systemd/system/getty.target.wants/getty@tty1.service",
+                b'2',
+                0o777,
+                ("root", "root"),
+                b"/usr/lib/systemd/system/getty@.service",
+            ),
+            (
+                "./etc/systemd/system/getty.target.wants/getty@tty1.service",
+                b'2',
+                0o777,
+                ("root", "root"),
+                b"/usr/lib/systemd/system/getty@.service",
+            ),
+            (
+                "./etc/systemd/system/held/",
+                b'5',
+                0o755,
+                ("root", "root"),
+                b"",
+            ),
+            (
+                "./etc/systemd/system/held",
+                b'2',
+                0o777,
+                ("root", "root"),
+                b"/dev/null",
+            ),
+        ])
+    }
+
+    /// Requirement: archreview-r16 R16-5 -- in systemd's directories as
+    /// anywhere, a file where a package laid a directory is refused, not laid
+    /// over it. Technique: error guessing. Oracle: dpkg's unpacking (deb(5)),
+    /// which replaces no directory by a file.
+    #[test]
+    fn a_package_s_file_where_its_directory_is_in_systemd_s_directories_is_refused() {
+        let over = package(&[
+            (
+                "./etc/systemd/system/x.service/",
+                b'5',
+                0o755,
+                ("root", "root"),
+                b"",
+            ),
+            (
+                "./etc/systemd/system/x.service",
+                b'0',
+                0o644,
+                ("root", "root"),
+                b"x",
+            ),
+        ]);
+        let refused = extract(&mut Rootfs::new(), &[("over.deb".to_owned(), over)])
+            .expect_err("a file over a directory");
+        assert!(
+            matches!(&refused, Error::Unlaid { path, .. } if path == "etc/systemd/system/x.service"),
+            "{}",
+            atomos_error::said(&refused)
+        );
+    }
 
     #[test]
     fn the_essential_files_are_laid_through_the_links_the_packages_ship() {

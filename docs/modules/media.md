@@ -151,6 +151,22 @@ No RTKit daemon and no polkit. Without a desktop session nothing grants
 it, and PipeWire's threads run at an ordinary priority, its quantum the
 margin against a missed period.
 
+### What starts them
+
+Debian's scripts enable PipeWire's units for every person as the packages
+are installed (`systemctl --global enable`: links under
+`/etc/systemd/user`), and its filter chain too. The package facility takes
+every such link back after the install, as it takes back a system unit's
+(Q-398), and this module enables the five it runs itself, through the unit
+builder (`systemd::enable_for_people`), so each is in the image's record
+of units -- its link beside the unit under `/usr/lib/systemd/user`, as
+everything an image lays for a person's manager is (decision 0219):
+`pipewire.socket` and `pipewire-pulse.socket` with `sockets.target`, `pipewire.service` and `pipewire-pulse.service` with
+`default.target`, `wireplumber.service` with `pipewire.service`, as
+Debian's own `[Install]` sections say. `filter-chain.service`, which
+nothing here confines or configures, stays disabled (archreview-r16 R16-5,
+its review's fix round).
+
 ## Cut to atomos
 
 **Checked:** 2026-12-21
@@ -209,7 +225,7 @@ RTKit nor polkit; they say its size, which is never gated (the owner,
 
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
-| `media:sound/starts_for_a_person` | L1 | The link `/etc/systemd/user/sockets.target.wants/pipewire.socket` exists, to PipeWire's socket | The sound server starts for each person who logs in: the decision `pipewire`'s own script makes, kept |
+| `media:sound/starts_for_a_person` | L1 | The link `/usr/lib/systemd/user/sockets.target.wants/pipewire.socket` exists, to PipeWire's socket | The sound server starts for each person who logs in: this module's decision, placed by the unit builder |
 | `media:sound/confined/<unit>` | L3 | `systemd-analyze security --offline=true --user --threshold=25 <unit>`, for `pipewire.service`, `wireplumber.service` and `pipewire-pulse.service`, with a runtime directory made for the claim and removed after -- a person's manager looks one up, and the daemon that asks is nobody's session | Each sound service, as a person's service manager reads it with its drop-in, is under its ceiling, 2.5. The breaker moves the drop-in aside, and Debian's unit alone scores over it |
 | `media:sound/not_for_system_accounts/<account>` | L3 | For `daemon` (base-passwd's, id 1: `@system`) and `nobody` (65534), each in a session `su` opens for it: its own service manager comes up (`systemctl --user is-system-running --wait`, asked again for up to 20 s until its socket is there) as `running`, no unit of it failed, and `ActiveState` of `pipewire.service`, `wireplumber.service`, `pipewire-pulse.service`, `pipewire.socket` and `pipewire-pulse.socket` is `inactive` | No system account runs the sound stack, and nothing of it fails there: each condition proven on its own. The breaker takes that account's `ConditionUser=` line out of every drop-in, keeping each file aside in `/run`, and stops the account's service manager, so that its next session's -- which the session's scope wants -- reads them anew: PipeWire runs for the account. The mender puts each file back and stops the manager again |
 | `media:gstreamer/<plugin>` | L2 | The plugin's file under `/usr/lib/x86_64-linux-gnu/gstreamer-1.0` is a file: `playback` (playbin3), `pipewire`, `gtk4` -- and with the consent `va` and `libav` | GStreamer has what plays: the player's elements, the sink into PipeWire and GTK's paintable sink, and the decoders. The breaker moves the file aside |

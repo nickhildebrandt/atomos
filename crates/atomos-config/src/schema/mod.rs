@@ -64,7 +64,10 @@ use mounts::Mount;
 use networks::{Network, Role};
 
 pub use delivery::{SETUP_TARGET, Target};
-pub use files::{FileCopy, UNIT_DIRECTORIES, parse_mode};
+pub use files::{
+    FileCopy, GENERATOR_DIRECTORIES, PRESET_DIRECTORIES, SHUTDOWN_AND_SLEEP_DIRECTORIES,
+    UNIT_DIRECTORIES, in_systemd_s_directories, leads_into_systemd_s_directories, parse_mode,
+};
 pub use ssh::{GENERATE, SSH_UNIT, Ssh, SshUser};
 pub use system::Sleep;
 pub(crate) use users::SECURITY_KEY;

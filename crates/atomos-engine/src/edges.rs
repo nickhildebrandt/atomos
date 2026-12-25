@@ -876,6 +876,10 @@ mod tests {
 
     /// The tree every drawing test draws from: a program, its library with
     /// notes, scripts, units, and files that draw nothing.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays a tree as the package manager does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn tree() -> Rootfs {
         let mut program = Object::new();
         program
@@ -923,7 +927,15 @@ mod tests {
                 0o644,
             ),
         ] {
-            rootfs.write(path, &contents, mode).expect("written");
+            rootfs
+                .undergo(
+                    &[],
+                    vec![(
+                        path.trim_start_matches('/').to_owned(),
+                        atomos_modulekit::rootfs::Entry::file(contents, mode),
+                    )],
+                )
+                .expect("laid as a package lays it");
         }
         rootfs
     }

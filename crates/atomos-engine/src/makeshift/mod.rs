@@ -1161,6 +1161,10 @@ mod tests {
 
     /// [`tree`], with `links`, each a path and what it is: `/x` or `x` a
     /// symbolic link, `=x` a hard link to the file `x`.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn linked(files: &[(&str, u32, &str)], links: &[(&str, &str)]) -> Rootfs {
         let mut entries = BTreeMap::new();
         for program in [

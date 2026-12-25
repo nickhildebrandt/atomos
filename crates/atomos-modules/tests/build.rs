@@ -356,7 +356,12 @@ fn the_system_file_writer_refuses_the_directories_systemd_reads_units_from() {
         target: "/usr/lib/atomos/thing.service".to_owned(),
         because: "a test".to_owned(),
     };
-    for directory in atomos_config::schema::UNIT_DIRECTORIES {
+    for directory in atomos_config::schema::UNIT_DIRECTORIES
+        .iter()
+        .chain(atomos_config::schema::GENERATOR_DIRECTORIES)
+        .chain(atomos_config::schema::PRESET_DIRECTORIES)
+        .chain(atomos_config::schema::SHUTDOWN_AND_SLEEP_DIRECTORIES)
+    {
         for path in [
             (*directory).to_owned(),
             format!("{directory}/thing.service"),
@@ -365,9 +370,8 @@ fn the_system_file_writer_refuses_the_directories_systemd_reads_units_from() {
         ] {
             for way in [install, install_value] {
                 let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
-                let said = way(&mut rootfs, &file(&path))
-                    .expect_err("refused")
-                    .to_string();
+                let said =
+                    atomos_error::said(&way(&mut rootfs, &file(&path)).expect_err("refused"));
                 assert!(
                     said.contains(&path) && said.contains("written by the unit builder alone"),
                     "{said}"
@@ -376,9 +380,8 @@ fn the_system_file_writer_refuses_the_directories_systemd_reads_units_from() {
             }
             for way in [link, replace] {
                 let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
-                let said = way(&mut rootfs, &linked(&path))
-                    .expect_err("refused")
-                    .to_string();
+                let said =
+                    atomos_error::said(&way(&mut rootfs, &linked(&path)).expect_err("refused"));
                 assert!(
                     said.contains(&path) && said.contains("written by the unit builder alone"),
                     "{said}"
@@ -402,13 +405,57 @@ fn the_system_file_writer_refuses_the_directories_systemd_reads_units_from() {
     }
 }
 
+/// Requirement: archreview-r16 R16-5 (review finding 6) -- a link put in
+/// the place of what is there is refused in or above systemd's directories
+/// before anything is taken away: `/usr/local/lib/systemd` as a link would
+/// decide where systemd reads units from. Technique: error guessing, the
+/// one writer that takes away before it writes. Oracle: the tree as it was.
 #[test]
+fn a_link_in_the_place_of_a_directory_above_systemd_s_is_refused_before_it_is_taken() {
+    let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
+    rootfs
+        .directory(
+            "/usr/local/lib/systemd",
+            0o755,
+            atomos_modulekit::rootfs::Owner::ROOT,
+        )
+        .expect("a directory, which is no unit");
+    let before = rootfs.entries().clone();
+    let error = atomos_modules::systemfile::replace(
+        &mut rootfs,
+        &atomos_modules::systemfile::SystemLink {
+            path: "/usr/local/lib/systemd".to_owned(),
+            target: "/srv/units".to_owned(),
+            because: "a test".to_owned(),
+        },
+    )
+    .expect_err("refused");
+    let said = atomos_error::said(&error);
+    assert!(
+        said.contains("linking /usr/local/lib/systemd")
+            && said.contains("written by the unit builder alone"),
+        "{said}"
+    );
+    assert_eq!(rootfs.entries(), &before, "nothing was taken away");
+}
+
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_link_the_tree_refuses_says_which_link() {
     // `/etc` as a file, where the link would go below it: refused, named.
     let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
     rootfs
-        .write("/etc", b"not a directory", 0o644)
-        .expect("a file");
+        .undergo(
+            &[],
+            vec![(
+                "etc".to_owned(),
+                atomos_modulekit::rootfs::Entry::file("not a directory", 0o644),
+            )],
+        )
+        .expect("laid as a package lays it");
     let error = atomos_modules::systemfile::link(
         &mut rootfs,
         &atomos_modules::systemfile::SystemLink {
@@ -697,6 +744,10 @@ fn a_pool_s_backup_unit_that_cannot_be_written_stops_the_step_and_says_which() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_module_that_fails_says_which_step_of_how_many() {
     // A build that says only "failed" leaves a person counting steps by hand.
     let registry = atomos_modules::registry().expect("registers");
@@ -707,7 +758,15 @@ fn a_module_that_fails_says_which_step_of_how_many() {
     // which is what a package would have to ship for a module to be
     // redirected -- and is refused rather than followed.
     let mut blocked = Rootfs::new();
-    blocked.link("/etc", "usr/etc").expect("a link");
+    blocked
+        .undergo(
+            &[],
+            vec![(
+                "etc".to_owned(),
+                atomos_modulekit::rootfs::Entry::symlink("usr/etc"),
+            )],
+        )
+        .expect("laid as a package lays it");
     let Err(error) = run::run(
         &plan,
         &registry,

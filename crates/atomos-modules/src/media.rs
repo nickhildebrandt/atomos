@@ -160,6 +160,31 @@ pub const SOUND_SERVICES: [UserDaemon<'static>; 3] = [
     },
 ];
 
+/// What starts PipeWire's services in each person's session, as Debian's
+/// scripts enable them for everybody -- each unit with the target or unit
+/// of a person's service manager that starts it -- made by the unit
+/// builder after the install, which takes Debian's own links back (Q-398):
+/// both sockets with the sockets, both servers with the session,
+/// WirePlumber with PipeWire. PipeWire's filter chain, which Debian enables
+/// too and nothing here confines or configures, stays disabled.
+pub const SOUND_ENABLED: [(&str, &str); 5] = [
+    ("pipewire.socket", "sockets.target"),
+    ("pipewire-pulse.socket", "sockets.target"),
+    ("pipewire.service", "default.target"),
+    ("pipewire-pulse.service", "default.target"),
+    ("wireplumber.service", "pipewire.service"),
+];
+
+/// The units of [`SOUND_ENABLED`], for the build's word on what it left
+/// disabled.
+const SOUND_ENABLED_UNITS: &[&str] = &[
+    "pipewire.socket",
+    "pipewire-pulse.socket",
+    "pipewire.service",
+    "pipewire-pulse.service",
+    "wireplumber.service",
+];
+
 /// The module.
 #[derive(Debug)]
 pub struct Media;
@@ -172,6 +197,11 @@ impl Module for Media {
     fn after(&self) -> &'static [ModuleId] {
         // The unit module lays the drop-ins this one writes through.
         &[systemfile::ID, systemd::ID, apt::ID]
+    }
+
+    /// PipeWire's units, which this module enables itself.
+    fn package_units(&self) -> &'static [&'static str] {
+        SOUND_ENABLED_UNITS
     }
 
     fn same_machine(&self) -> &'static [ModuleId] {
@@ -215,6 +245,11 @@ impl Module for Media {
                 .iter()
                 .flat_map(|service| [Some(service.drop_in()), service.socket_drop_in()])
                 .flatten()
+                .chain(
+                    SOUND_ENABLED
+                        .iter()
+                        .map(|(unit, target)| systemd::enabled_for_people(unit, target)),
+                )
                 .map(Place::path)
                 .fold(step, Step::writes),
         ])
@@ -236,6 +271,9 @@ impl Module for Media {
         }
         SOUND_SERVICES
             .iter()
-            .try_for_each(|service| systemd::harden_user(build.image, service))
+            .try_for_each(|service| systemd::harden_user(build.image, service))?;
+        SOUND_ENABLED
+            .iter()
+            .try_for_each(|(unit, target)| systemd::enable_for_people(build.image, unit, target))
     }
 }

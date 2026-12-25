@@ -53,6 +53,10 @@ impl Sandbox for Producing {
         Some(&Chooses)
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
         let commands = grant.commands();
         let environment = grant.variables();
@@ -963,16 +967,26 @@ fn a_unit_an_essential_package_enables_is_decided_by_the_preset_as_any_other() {
         fn resolve(&self, image: &Rootfs, names: &[String]) -> Result<Vec<Vec<Chosen>>, Refusal> {
             Chooses.resolve(image, names)
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+        )]
         fn extract(&self, image: &mut Rootfs, _: &[Chosen]) -> Result<Vec<String>, Refusal> {
             let mut laid = Vec::new();
             for (unit, target) in UNITS {
                 let path = format!("usr/lib/systemd/system/{unit}");
                 image
-                    .write(
-                        &format!("/{path}"),
-                        format!("[Timer]\nOnCalendar=daily\n\n[Install]\nWantedBy={target}\n")
-                            .as_bytes(),
-                        0o644,
+                    .undergo(
+                        &[],
+                        vec![(
+                            path.clone(),
+                            atomos_modulekit::rootfs::Entry::file(
+                                format!(
+                                    "[Timer]\nOnCalendar=daily\n\n[Install]\nWantedBy={target}\n"
+                                ),
+                                0o644,
+                            ),
+                        )],
                     )
                     .expect("laid");
                 laid.push(path);
@@ -984,6 +998,10 @@ fn a_unit_an_essential_package_enables_is_decided_by_the_preset_as_any_other() {
         fn packages(&self) -> Option<&dyn Packages> {
             Some(self)
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+        )]
         fn run(&self, image: &mut Rootfs, _: &Grant) -> Result<(), Refusal> {
             // dpkg lists the files as the package's, and the scripts enable
             // both timers.
@@ -1002,9 +1020,14 @@ fn a_unit_an_essential_package_enables_is_decided_by_the_preset_as_any_other() {
                 .expect("listed");
             for (unit, target) in UNITS {
                 image
-                    .link(
-                        &format!("/etc/systemd/system/{target}.wants/{unit}"),
-                        &format!("/usr/lib/systemd/system/{unit}"),
+                    .undergo(
+                        &[],
+                        vec![(
+                            format!("etc/systemd/system/{target}.wants/{unit}"),
+                            atomos_modulekit::rootfs::Entry::symlink(format!(
+                                "/usr/lib/systemd/system/{unit}"
+                            )),
+                        )],
                     )
                     .expect("enabled");
             }

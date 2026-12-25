@@ -40,6 +40,10 @@ fn reference_says(argv: &[std::ffi::OsString]) -> (bool, String) {
 /// `/usr/bin/true` is a script: each kind it finds, and whether the
 /// program the file starts is `/usr/bin/true`, which a script there is
 /// found as only where something starts it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn audited(path: &str, text: &str) -> (BTreeSet<Kind>, bool) {
     let mut entries = BTreeMap::new();
     entries.insert(

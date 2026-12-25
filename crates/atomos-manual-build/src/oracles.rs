@@ -930,6 +930,10 @@ pub(crate) mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn a_tree_is_written_with_its_permissions_its_links_and_none_of_its_owners() {
         let entries = BTreeMap::from([
             ("etc".to_owned(), Entry::directory(0o755)),

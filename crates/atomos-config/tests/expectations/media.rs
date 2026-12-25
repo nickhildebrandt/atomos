@@ -59,7 +59,7 @@ fn a_sound_card_claims_the_sound_server_and_its_confinement_and_no_plugin() {
     assert_eq!(
         starts.check,
         Check::SymlinkTargetEndsWith {
-            path: "/etc/systemd/user/sockets.target.wants/pipewire.socket".to_owned(),
+            path: "/usr/lib/systemd/user/sockets.target.wants/pipewire.socket".to_owned(),
             suffix: "pipewire.socket".to_owned(),
         }
     );

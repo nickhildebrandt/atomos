@@ -469,6 +469,10 @@ mod tests {
 
     /// An image whose accounts are root and messagebus (100, 101), with
     /// `more` in it.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn image(more: &[(&str, Entry)]) -> Rootfs {
         let mut entries = std::collections::BTreeMap::new();
         for directory in [

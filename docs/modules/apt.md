@@ -272,11 +272,16 @@ service does. So the root keeps no more than its lines: `apt-daily.timer`,
 being replaced, and those leave it with the package tooling (Q-402) -- and
 e2fsprogs' `e2scrub_all.timer` and `e2scrub_reap.service`, which scrub LVM
 snapshots no atomos machine has, are disabled. Not the preset's to decide:
-a link to `/dev/null`, which masks a unit; the links a package ships under
-`/usr/lib/systemd/system`, which make a unit part of another
-(`dbus.socket`'s); and the user units a package enables under
-`/etc/systemd/user` (`pipewire`'s), which start only in a session somebody
-logs into.
+a link to `/dev/null`, which masks a unit; and the links a package ships
+under `/usr/lib/systemd/system`, which make a unit part of another
+(`dbus.socket`'s).
+
+The links a package's script makes for every person's service manager,
+under `/etc/systemd/user` (`pipewire`'s, OpenSSH's `ssh-agent.socket`),
+where the image has no preset, are taken back after the same run: a unit
+starts in a session only because a module enables it, beside the unit
+under `/usr/lib/systemd/user` ([`media`](media.md#what-starts-them)
+PipeWire's five).
 
 A module that runs a unit a package ships decides it after its install,
 and the unit is enabled in the same call, as its own `[Install]` section

@@ -13,6 +13,7 @@
 mod common;
 
 use atomos_config::project::Trust;
+use atomos_modulekit::rootfs::{Content, Entry};
 
 use common::{built, built_assembled, built_example, built_on};
 
@@ -151,49 +152,137 @@ fn keyring_writes_its_goldens() {
     .golden("keyring", "keyring/tpm");
 }
 
-/// Requirement: archreview-r3 -- every unit in a built image is the unit
-/// builder's, told by its own record rather than by the steps' record or a
-/// header, which any writer can give a file. Technique: error guessing -- a
-/// unit written beside the builder with its header and noted as a step's
-/// write, as a module writing the tree directly would leave it. Oracle: the
-/// builder's record ([`atomos_modules::systemd::placed_by_the_builder`]).
+/// Requirement: archreview-r3, archreview-r16 R16-5 -- every unit in a
+/// built image is the unit builder's, told by the tree's record of units
+/// rather than by the steps' record or a header, which any writer can give
+/// a file. No module can write one beside the builder -- the tree refuses
+/// it -- so the unit is brought the one other way a path changes, as
+/// somebody else's software in the sandbox brings one, header and all, and
+/// noted as a step's write. Technique: error guessing. Oracle: the tree's
+/// record ([`atomos_modulekit::rootfs::Rootfs::placed_units`]).
 #[test]
 #[should_panic(expected = "units in the image the unit builder did not place")]
-fn a_unit_written_beside_the_builder_fails_the_units_oracle_header_and_all() {
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
+fn a_unit_brought_beside_the_builder_fails_the_units_oracle_header_and_all() {
     let mut virtual_machine = built("target: vm\n");
-    let path = "/etc/systemd/system/beside-the-builder.service";
+    let path = "etc/systemd/system/beside-the-builder.service";
+    let refused = virtual_machine.image.write(
+        &format!("/{path}"),
+        b"# Written by atomos: a unit no builder rendered.\n[Service]\nExecStart=/bin/true\n",
+        0o644,
+    );
+    assert!(matches!(
+        refused,
+        Err(atomos_modulekit::rootfs::Error::UnitDirectory { .. })
+    ));
     virtual_machine
         .image
-        .write(
-            path,
-            b"# Written by atomos: a unit no builder rendered.\n[Service]\nExecStart=/bin/true\n",
+        .undergo(
+            &[],
+            vec![(format!("/{path}").trim_start_matches('/').to_owned(), Entry::file(
+            b"# Written by atomos: a unit no builder rendered.\n[Service]\nExecStart=/bin/true\n"
+                .to_vec(),
             0o644,
+        ))],
         )
-        .expect("written");
+        .expect("laid as a package lays it");
     if let Some(last) = virtual_machine.report.wrote.last_mut() {
-        last.insert(path.trim_start_matches('/').to_owned());
+        last.insert(path.to_owned());
     }
     virtual_machine.units_are_the_builders();
 }
 
-/// Requirement: archreview-r3 -- as above, for a link: systemd loads a link
-/// in a unit directory as the unit it points at, so a file kept elsewhere
-/// and linked into a target's `.wants` is a unit. Technique: error guessing
-/// -- such a link, noted as a step's write. Oracle: systemd.unit(5)'s load
-/// path and the builder's record.
+/// Requirement: archreview-r3, archreview-r16 R16-5 -- as above, for a
+/// link no builder placed: systemd loads a link in a unit directory as the
+/// unit it points at, so a file kept elsewhere and linked into a target's
+/// `.wants` is a unit. Technique: error guessing -- such a link, brought as
+/// the sandbox brings one and noted as a step's write. Oracle:
+/// systemd.unit(5)'s load path and the tree's record.
 #[test]
 #[should_panic(expected = "units in the image the unit builder did not place")]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_link_into_a_unit_directory_beside_the_builder_fails_the_units_oracle() {
     let mut virtual_machine = built("target: vm\n");
-    let link = "/etc/systemd/system/multi-user.target.wants/beside-the-builder.service";
+    let link = "etc/systemd/system/multi-user.target.wants/beside-the-builder.service";
     virtual_machine
         .image
-        .link(link, "/usr/lib/atomos/beside-the-builder.service")
-        .expect("linked");
+        .undergo(
+            &[],
+            vec![(
+                format!("/{link}").trim_start_matches('/').to_owned(),
+                Entry::symlink("/usr/lib/atomos/beside-the-builder.service"),
+            )],
+        )
+        .expect("laid as a package lays it");
     if let Some(last) = virtual_machine.report.wrote.last_mut() {
-        last.insert(link.trim_start_matches('/').to_owned());
+        last.insert(link.to_owned());
     }
     virtual_machine.units_are_the_builders();
+}
+
+/// Requirement: archreview-r3, archreview-r16 R16-5 -- as above, for a
+/// link: systemd loads a link in a unit directory as the unit it points
+/// at, so a file kept elsewhere and linked into a target's `.wants` is a
+/// unit -- and one the builder placed and something else changed after is
+/// no longer the builder's. Technique: error guessing -- a link the builder
+/// placed, pointed elsewhere by the sandbox's work. Oracle: systemd.unit(5)'s
+/// load path and the tree's record.
+#[test]
+#[should_panic(expected = "units in the image the unit builder did not place")]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
+fn a_link_of_the_builder_s_changed_after_it_fails_the_units_oracle() {
+    let mut virtual_machine = built("target: vm\n");
+    let link = virtual_machine
+        .image
+        .placed_units()
+        .iter()
+        .find(|(_, entry)| matches!(entry.content, Content::Symlink(_)))
+        .map(|(path, _)| path.clone())
+        .expect("a link the builder placed");
+    virtual_machine
+        .image
+        .undergo(
+            &[],
+            vec![(
+                link,
+                Entry::symlink("/usr/lib/atomos/beside-the-builder.service"),
+            )],
+        )
+        .expect("brought");
+    virtual_machine.units_are_the_builders();
+}
+
+/// Requirement: archreview-r16 R16-5 -- in every image a build makes, every
+/// unit, drop-in and link in systemd's directories that no package lays is
+/// the unit builder's: in the tree's record of units with its bytes or
+/// target, its mode and its owner, and the record names nothing the image
+/// does not hold. Technique: combinatorial over the example projects --
+/// every machine of each, each built as a build builds it on the stand-in
+/// for what Debian lays -- and an equality of two enumerations, the
+/// image's and the record's. Oracle: the tree's record
+/// ([`atomos_modulekit::rootfs::Rootfs::placed_units`]), which the unit
+/// builder alone adds to.
+#[test]
+fn every_unit_of_every_example_machine_is_the_unit_builder_s_by_its_record() {
+    let machines = common::example_machines();
+    assert!(machines.len() >= 5, "{machines:?}");
+    for machine in machines {
+        let built = built_example(&machine);
+        assert!(
+            !built.image.placed_units().is_empty(),
+            "{machine}: no unit at all"
+        );
+        built.units_are_the_builders();
+    }
 }
 
 /// A machine of a project that admits an administrator (decision 0098), on

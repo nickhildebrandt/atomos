@@ -224,13 +224,23 @@ fn a_timer_that_cannot_be_said_as_it_is_is_refused_with_nothing_written() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_timer_that_cannot_be_written_says_which_one() {
     // The same tree a unit cannot be written into: `/etc/systemd` a link,
     // refused rather than followed -- the service, written first, named.
     let mut blocked = Rootfs::new();
     blocked
-        .link("/etc/systemd", "../run/systemd")
-        .expect("a link");
+        .undergo(
+            &[],
+            vec![(
+                "etc/systemd".to_owned(),
+                atomos_modulekit::rootfs::Entry::symlink("../run/systemd"),
+            )],
+        )
+        .expect("laid as a package lays it");
     let error = systemd::timer(&mut blocked, BUILDER, &monthly(&timed()))
         .expect_err("nothing can be written");
     assert!(
@@ -241,11 +251,14 @@ fn a_timer_that_cannot_be_written_says_which_one() {
     // The service written, and a link where its timer goes: the timer named.
     let mut blocked = Rootfs::new();
     blocked
-        .link(
-            "/etc/systemd/system/thing.timer",
-            "../../../run/thing.timer",
+        .undergo(
+            &[],
+            vec![(
+                "etc/systemd/system/thing.timer".to_owned(),
+                atomos_modulekit::rootfs::Entry::symlink("../../../run/thing.timer"),
+            )],
         )
-        .expect("a link");
+        .expect("laid as a package lays it");
     let error = systemd::timer(&mut blocked, BUILDER, &monthly(&timed()))
         .expect_err("the timer cannot be written");
     assert!(
@@ -343,11 +356,21 @@ fn a_path_unit_that_cannot_be_said_as_it_is_is_refused_with_nothing_written() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_path_unit_that_cannot_be_written_says_which_one() {
     let mut blocked = Rootfs::new();
     blocked
-        .link("/etc/systemd", "../run/systemd")
-        .expect("a link");
+        .undergo(
+            &[],
+            vec![(
+                "etc/systemd".to_owned(),
+                atomos_modulekit::rootfs::Entry::symlink("../run/systemd"),
+            )],
+        )
+        .expect("laid as a package lays it");
     let error =
         systemd::watch(&mut blocked, BUILDER, &on_settings()).expect_err("nothing can be written");
     assert!(

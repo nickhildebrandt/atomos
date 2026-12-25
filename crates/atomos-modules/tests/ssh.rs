@@ -49,6 +49,10 @@ impl Sandbox for OpensshPackaging {
         Some(&common::sandboxes::Chooses)
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
         let commands = grant.commands();
         let mut asked = self.asked.lock().expect("nothing else holds it");
@@ -1249,6 +1253,10 @@ fn the_agent_holds_the_key_as_a_user_of_the_moment_reaching_nothing_but_its_sock
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn no_unit_given_the_host_key_is_root_able_to_ask_the_keyring_for_it_again() {
     // §12b's eighth rule, as the build's audit of the finished image asks it
     // -- of the units as systemd loads them, Debian's packaged ssh.service
@@ -1273,12 +1281,17 @@ fn no_unit_given_the_host_key_is_root_able_to_ask_the_keyring_for_it_again() {
         // Its counterpart: sshd given the key by the keyring, as it was
         // before the agent, is what the audit refuses.
         image
-            .write(
-                "/etc/systemd/system/ssh.service.d/20-atomos-host-key.conf",
-                b"[Service]\nLoadCredential=ssh_host_ed25519_key:/run/atomos-keyring/give\n",
-                0o644,
+            .undergo(
+                &[],
+                vec![(
+                    "etc/systemd/system/ssh.service.d/20-atomos-host-key.conf".to_owned(),
+                    atomos_modulekit::rootfs::Entry::file(
+                        "[Service]\nLoadCredential=ssh_host_ed25519_key:/run/atomos-keyring/give\n",
+                        0o644,
+                    ),
+                )],
             )
-            .expect("a writable tree");
+            .expect("laid as a package lays it");
         assert!(matches!(
             atomos_engine::audit::who_the_services_run_as(&image),
             Err(atomos_engine::audit::Carries::RootAsksTheKeyring { .. })

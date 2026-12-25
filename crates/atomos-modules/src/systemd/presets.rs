@@ -42,11 +42,11 @@ use std::fmt::Write as _;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::{Error, ModuleId};
 use atomos_modulekit::preset::{self, Presets, Rule, Verb};
-use atomos_modulekit::rootfs::Rootfs;
+use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_modulekit::step::Step;
 
 use super::ID;
-use crate::systemfile::{self, SystemFile};
+use crate::systemfile::SystemFile;
 
 /// The preset file: named to sort before every other one, in the directory
 /// a vendor's presets are in.
@@ -122,7 +122,7 @@ pub fn decide(image: &mut Rootfs, module: ModuleId, unit: &str) -> Result<(), Er
         .entry(module.word().to_owned())
         .or_default()
         .insert(unit.to_owned());
-    systemfile::install(
+    super::write_unit(
         image,
         &SystemFile {
             path: PRESET.to_owned(),
@@ -161,9 +161,10 @@ pub fn enable(image: &mut Rootfs, module: ModuleId, unit: &str) -> Result<(), Er
 }
 
 /// Apply the image's presets to `units`, each named as its file is: what a
-/// line enables gets its links, and what none does loses them. Every link
-/// made is noted as the builder's (`super::record`); answers the links
-/// taken, for the build's log.
+/// line enables gets its links, and what none does loses them, through the
+/// unit builder's grant: every link made is noted in the tree's record of
+/// units ([`Rootfs::placed_units`]). Answers the links taken, for the
+/// build's log.
 ///
 /// # Errors
 ///
@@ -209,14 +210,81 @@ pub fn apply(image: &mut Rootfs, units: &BTreeSet<String>) -> Result<Vec<String>
             ),
         });
     }
-    let applied = preset::apply(image, &presets, units).map_err(unsupported)?;
-    for (link, _) in &applied.made {
-        super::record::note(image, link);
-    }
+    let applied = preset::apply(image, &presets, units, super::Builder::issued().grant())
+        .map_err(unsupported)?;
     for link in &applied.taken {
         tracing::debug!("{link}: taken, as the preset disables what it starts (Q-398)");
     }
     Ok(applied.taken)
+}
+
+/// Every person's service manager has no preset of the image's: a unit of a
+/// package's runs in people's sessions only where a module enables it
+/// beside the unit (`super::enable_for_people`). So each link under
+/// [`FOR_EVERY_PERSON`] that a run of dpkg made -- `changed`, as the image
+/// keys its paths -- and that starts a unit, as a package's script makes one
+/// for everybody (`deb-systemd-helper --user enable`, `systemctl --global
+/// enable`), is taken back through the unit builder's grant (Q-398):
+/// `ssh-agent.socket` where OpenSSH's client is, PipeWire's filter chain
+/// where PipeWire is. Answers the links taken, for the build's log.
+///
+/// # Errors
+///
+/// [`Error::Tree`] naming the link the image refuses to give up.
+pub fn take_back_for_people(
+    image: &mut Rootfs,
+    changed: &BTreeSet<String>,
+) -> Result<Vec<String>, Error> {
+    let below = format!("{}/", FOR_EVERY_PERSON.trim_start_matches('/'));
+    let made: Vec<String> = changed
+        .iter()
+        .filter(|path| {
+            path.strip_prefix(&below)
+                .is_some_and(|rest| starts_a_unit(image, path, rest))
+        })
+        .map(|path| format!("/{path}"))
+        .collect();
+    for link in &made {
+        tracing::debug!("{link}: taken, as a package's script enabled it for everybody (Q-398)");
+        image
+            .remove_unit(link, super::Builder::issued().grant())
+            .map_err(|source| Error::tree(ID, format!("taking back {link}"), source))?;
+    }
+    Ok(made)
+}
+
+/// Where every person's service manager reads the links that enable a unit
+/// for everybody, which a package's script makes there.
+pub const FOR_EVERY_PERSON: &str = "/etc/systemd/user";
+
+/// What a unit's name ends in, by its kind: what a link is named for when it
+/// starts something.
+const UNIT_KINDS: &[&str] = &[
+    ".service",
+    ".socket",
+    ".timer",
+    ".path",
+    ".target",
+    ".mount",
+    ".automount",
+    ".swap",
+    ".slice",
+];
+
+/// Whether the entry at `path`, `rest` below [`FOR_EVERY_PERSON`], is a link
+/// that starts a unit: in a `.wants`, `.requires` or `.upholds` directory, or
+/// an alias beside the units, named as a unit is, and no mask.
+fn starts_a_unit(image: &Rootfs, path: &str, rest: &str) -> bool {
+    let linked = image.entries().get(path).is_some_and(
+        |entry| matches!(&entry.content, Content::Symlink(target) if target != "/dev/null"),
+    );
+    let (directory, name) = rest.rsplit_once('/').unwrap_or(("", rest));
+    let placed = directory.is_empty()
+        || (!directory.contains('/')
+            && directory
+                .rsplit_once('.')
+                .is_some_and(|(_, kind)| ["wants", "requires", "upholds"].contains(&kind)));
+    linked && placed && UNIT_KINDS.iter().any(|kind| name.ends_with(kind))
 }
 
 /// The preset's text: each module's group, its units' lines under it, and
@@ -303,7 +371,18 @@ mod tests {
     use atomos_modulekit::module::ModuleId;
     use atomos_modulekit::rootfs::Rootfs;
 
-    use super::{PRESET, apply, decide, enable, read};
+    use super::{PRESET, apply, decide, enable, read, take_back_for_people};
+
+    /// A tree open to systemd's directories, as a package's is: what these
+    /// tests lay a package's units, links and presets in, beside what the
+    /// unit builder places.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays a tree as a package's, systemd's directories open to it (ci/owners.tsv)"
+    )]
+    fn packaged_tree() -> Rootfs {
+        Rootfs::payload()
+    }
 
     /// The preset's text.
     fn text(image: &Rootfs) -> String {
@@ -320,11 +399,11 @@ mod tests {
             (ModuleId::new("ssh"), "sshd-keygen.service"),
             (ModuleId::new("systemd-unit"), "getty@tty2.service"),
         ];
-        let mut forwards = Rootfs::new();
+        let mut forwards = packaged_tree();
         for (module, unit) in decided {
             decide(&mut forwards, module, unit).expect("decided");
         }
-        let mut backwards = Rootfs::new();
+        let mut backwards = packaged_tree();
         for (module, unit) in decided.iter().rev() {
             decide(&mut backwards, *module, unit).expect("decided");
         }
@@ -349,7 +428,7 @@ mod tests {
 
     #[test]
     fn a_unit_another_module_decides_is_refused_naming_both() {
-        let mut image = Rootfs::new();
+        let mut image = packaged_tree();
         decide(&mut image, ModuleId::new("ssh"), "ssh.service").expect("decided");
         let said = decide(&mut image, ModuleId::new("networks"), "ssh.service")
             .expect_err("refused")
@@ -391,7 +470,7 @@ mod tests {
             "# The units the x module runs:\ndisable a.service\n",
             "# The units the x module runs:\nstart a.service\n",
         ] {
-            let mut image = Rootfs::new();
+            let mut image = packaged_tree();
             image
                 .write(PRESET, written.as_bytes(), 0o644)
                 .expect("written");
@@ -407,7 +486,7 @@ mod tests {
 
     #[test]
     fn a_module_s_unit_is_enabled_as_its_install_section_says_and_noted_as_the_builder_s() {
-        let mut image = Rootfs::new();
+        let mut image = packaged_tree();
         image
             .write(
                 "/usr/lib/systemd/system/ssh.service",
@@ -421,7 +500,11 @@ mod tests {
             "/etc/systemd/system/sshd.service",
         ] {
             let entry = image.entry(link).expect("linked");
-            assert!(crate::systemd::placed_by_the_builder(link, entry), "{link}");
+            assert_eq!(
+                image.placed_units().get(link.trim_start_matches('/')),
+                Some(entry),
+                "{link}"
+            );
         }
         let said = enable(&mut image, ModuleId::new("health"), "smartmontools.service")
             .expect_err("refused")
@@ -437,7 +520,7 @@ mod tests {
 
     #[test]
     fn what_a_package_s_script_enabled_and_no_line_enables_loses_its_links() {
-        let mut image = Rootfs::new();
+        let mut image = packaged_tree();
         decide(
             &mut image,
             ModuleId::new("systemd-unit"),
@@ -509,7 +592,7 @@ mod tests {
             ("/etc/systemd/system-preset/00-atomos.preset", false),
             ("/etc/systemd/system-preset/00-atomos.preset", true),
         ] {
-            let mut image = Rootfs::new();
+            let mut image = packaged_tree();
             decide(&mut image, ModuleId::new("ssh"), "ssh.service").expect("decided");
             if masks {
                 image.link(path, "/dev/null").expect("masked");
@@ -528,7 +611,7 @@ mod tests {
 
     #[test]
     fn a_unit_is_not_decided_before_the_image_has_its_preset() {
-        let mut image = Rootfs::new();
+        let mut image = packaged_tree();
         image
             .write(
                 "/usr/lib/systemd/system/nginx.service",
@@ -549,5 +632,81 @@ mod tests {
             apply(&mut image, &BTreeSet::new()).expect("nothing"),
             Vec::<String>::new()
         );
+    }
+
+    /// Requirement: Q-398 for every person's service manager (archreview-r16
+    /// R16-5, its review's fix round) -- a link a package's script made for
+    /// everybody under `/etc/systemd/user` is taken back, and nothing else:
+    /// a mask, a unit, a link that was there before, one in a directory that
+    /// starts nothing. Technique: equivalence partitioning over what a script
+    /// leaves there. Oracle: systemd.unit(5)'s `.wants`/`.requires`/`.upholds`
+    /// and aliases.
+    #[test]
+    fn a_link_a_script_made_for_every_person_is_taken_back_and_nothing_else() {
+        let mut image = packaged_tree();
+        let before = image.mark();
+        for (path, target) in [
+            (
+                "etc/systemd/user/sockets.target.wants/ssh-agent.socket",
+                "/usr/lib/systemd/user/ssh-agent.socket",
+            ),
+            (
+                "etc/systemd/user/default.target.wants/filter-chain.service",
+                "/usr/lib/systemd/user/filter-chain.service",
+            ),
+            (
+                "etc/systemd/user/dbus-org.example.service",
+                "/usr/lib/systemd/user/example.service",
+            ),
+            ("etc/systemd/user/masked.service", "/dev/null"),
+            (
+                "etc/systemd/user/a/b.target.wants/deep.service",
+                "/usr/lib/systemd/user/deep.service",
+            ),
+            (
+                "etc/systemd/user/default.target.wants/README",
+                "/usr/share/doc/README",
+            ),
+            (
+                "etc/systemd/system/multi-user.target.wants/ssh.service",
+                "/usr/lib/systemd/system/ssh.service",
+            ),
+        ] {
+            image
+                .link(&format!("/{path}"), target)
+                .expect("laid as a package lays it");
+        }
+        let changed = image.since(before).expect("this tree");
+        let taken = take_back_for_people(&mut image, &changed).expect("taken back");
+        assert_eq!(
+            taken,
+            [
+                "/etc/systemd/user/dbus-org.example.service",
+                "/etc/systemd/user/default.target.wants/filter-chain.service",
+                "/etc/systemd/user/sockets.target.wants/ssh-agent.socket",
+            ]
+        );
+        for kept in [
+            "/etc/systemd/user/masked.service",
+            "/etc/systemd/user/a/b.target.wants/deep.service",
+            "/etc/systemd/user/default.target.wants/README",
+            "/etc/systemd/system/multi-user.target.wants/ssh.service",
+        ] {
+            assert!(image.exists(kept), "{kept}");
+        }
+        // A link there before the run is no run's to take back.
+        let later = image.mark();
+        let unchanged = image.since(later).expect("this tree");
+        image
+            .link(
+                "/etc/systemd/user/sockets.target.wants/before.socket",
+                "/usr/lib/systemd/user/before.socket",
+            )
+            .expect("laid before");
+        assert_eq!(
+            take_back_for_people(&mut image, &unchanged).expect("nothing"),
+            Vec::<String>::new()
+        );
+        assert!(image.exists("/etc/systemd/user/sockets.target.wants/before.socket"));
     }
 }

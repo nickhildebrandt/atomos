@@ -34,7 +34,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
-use crate::rootfs::{Content, Rootfs};
+use crate::rootfs::{Content, Entry, Rootfs, UnitGrant};
 
 /// Where systemd reads a system's presets, in the order a file of one name
 /// in an earlier directory hides one of the same name in a later.
@@ -506,10 +506,16 @@ pub struct Applied {
 ///
 /// [`Error::Unlinkable`] for an enabled unit whose links this reader cannot
 /// make as systemd would, and [`Error::Tree`] for a link the image refuses.
+///
+/// What `systemctl preset` makes and takes lies in systemd's directories,
+/// which the unit builder alone writes: `grant` is its ([`UnitGrant`]),
+/// every link made noted in the tree's record of units
+/// ([`Rootfs::placed_units`]).
 pub fn apply(
     image: &mut Rootfs,
     presets: &Presets,
     units: &BTreeSet<String>,
+    grant: UnitGrant,
 ) -> Result<Applied, Error> {
     let mut applied = Applied::default();
     let mut disabled: BTreeSet<String> = BTreeSet::new();
@@ -537,7 +543,7 @@ pub fn apply(
             Verdict::Ignore => {}
         }
     }
-    applied.taken = unlink(image, &disabled)?;
+    applied.taken = unlink(image, &disabled, grant)?;
     let mut done: BTreeSet<String> = BTreeSet::new();
     while let Some((unit, instances)) = enabled.pop() {
         if !done.insert(unit.clone()) || masked(image, &unit) {
@@ -548,9 +554,11 @@ pub fn apply(
         };
         let install = Install::read(&text);
         for (link, target) in links_of(&unit, &path, &install, &instances)? {
-            image.link(&link, &target).map_err(refused(format!(
-                "linking {link} to {target}, as the presets enable {unit}"
-            )))?;
+            image
+                .place_unit(&link, Entry::symlink(target.clone()), grant)
+                .map_err(refused(format!(
+                    "linking {link} to {target}, as the presets enable {unit}"
+                )))?;
             applied.made.push((link, target));
         }
         enabled.extend(install.also.iter().map(|also| (also.clone(), Vec::new())));
@@ -568,7 +576,11 @@ fn refused(doing: String) -> impl FnOnce(crate::rootfs::Error) -> Error {
 /// Take every link under [`LINKS`] that starts one of `units`: one named as
 /// one of them is, or pointing at one's file; a mask is no such link.
 /// Answers the links taken, in the order of their paths.
-fn unlink(image: &mut Rootfs, units: &BTreeSet<String>) -> Result<Vec<String>, Error> {
+fn unlink(
+    image: &mut Rootfs,
+    units: &BTreeSet<String>,
+    grant: UnitGrant,
+) -> Result<Vec<String>, Error> {
     if units.is_empty() {
         return Ok(Vec::new());
     }
@@ -587,7 +599,7 @@ fn unlink(image: &mut Rootfs, units: &BTreeSet<String>) -> Result<Vec<String>, E
         })
         .collect();
     for link in &doomed {
-        image.remove(link).map_err(refused(format!(
+        image.remove_unit(link, grant).map_err(refused(format!(
             "taking {link}, as the presets disable what it starts"
         )))?;
     }
@@ -805,7 +817,26 @@ mod tests {
     use super::{
         Error, Install, Presets, Rule, Verb, Verdict, apply, fnmatch, read, split_instance,
     };
-    use crate::rootfs::Rootfs;
+    use crate::rootfs::{Rootfs, UnitGrant};
+
+    /// A tree open to systemd's directories, as a package's is: what these
+    /// tests lay a package's units, its links and its presets in.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays a tree as a package's, systemd's directories open to it (ci/owners.tsv)"
+    )]
+    fn packaged_tree() -> Rootfs {
+        Rootfs::payload()
+    }
+
+    /// The unit builder's grant, which [`apply`] takes.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test applies presets as the unit builder does, holding its grant (ci/owners.tsv)"
+    )]
+    const fn granted() -> UnitGrant {
+        UnitGrant::issue()
+    }
 
     /// `rules` as a preset file says them, a line each.
     fn said(rules: &[Rule]) -> String {
@@ -833,7 +864,7 @@ mod tests {
 
     /// An image with each `(unit, [Install] lines)` as a package's unit.
     fn image(units: &[(&str, &str)]) -> Rootfs {
-        let mut image = Rootfs::new();
+        let mut image = packaged_tree();
         for (unit, install) in units {
             image
                 .write(
@@ -967,7 +998,7 @@ mod tests {
 
     #[test]
     fn an_image_s_presets_are_read_in_the_order_of_their_names_the_earlier_directory_hiding() {
-        let mut image = Rootfs::new();
+        let mut image = packaged_tree();
         for (path, text) in [
             (
                 "/usr/lib/systemd/system-preset/90-systemd.preset",
@@ -1019,7 +1050,7 @@ mod tests {
             decided_in(&presets, "d.service"),
             Some("/usr/lib/systemd/system-preset/00-atomos.preset")
         );
-        let mut first = Rootfs::new();
+        let mut first = packaged_tree();
         first
             .write(
                 "/etc/systemd/system-preset/00-a.preset",
@@ -1041,12 +1072,12 @@ mod tests {
             Verdict::Disable
         );
         assert_eq!(
-            Presets::of_image(&Rootfs::new()).expect("read"),
+            Presets::of_image(&packaged_tree()).expect("read"),
             Presets::default()
         );
         // A mask in /etc hides the file of its name and holds no rule; it
         // is among the files in effect, in its place.
-        let mut masked = Rootfs::new();
+        let mut masked = packaged_tree();
         masked
             .write(
                 "/usr/lib/systemd/system-preset/00-b.preset",
@@ -1194,6 +1225,7 @@ mod tests {
                 "old@.service",
                 "gone.service",
             ]),
+            granted(),
         )
         .expect("applied");
         assert_eq!(
@@ -1243,8 +1275,13 @@ mod tests {
             "all but the mask, which stays"
         );
         // Applied again, it changes nothing.
-        let again =
-            apply(&mut image, &presets, &names(&["pk.service", "off.service"])).expect("applied");
+        let again = apply(
+            &mut image,
+            &presets,
+            &names(&["pk.service", "off.service"]),
+            granted(),
+        )
+        .expect("applied");
         assert_eq!(again.taken, Vec::<String>::new());
         assert_eq!(links(&image), wanted);
     }
@@ -1272,8 +1309,13 @@ mod tests {
             image.link(link, target).expect("linked");
         }
         let presets = presets("ignore ig.service\nenable a.service\ndisable *\n");
-        let applied =
-            apply(&mut image, &presets, &names(&["ig.service", "a.service"])).expect("applied");
+        let applied = apply(
+            &mut image,
+            &presets,
+            &names(&["ig.service", "a.service"]),
+            granted(),
+        )
+        .expect("applied");
         assert_eq!(applied.taken, Vec::<String>::new());
         let wants = |unit: &str| {
             (
@@ -1305,6 +1347,7 @@ mod tests {
             &mut specified,
             &presets("enable *\n"),
             &names(&["spec@.service"]),
+            granted(),
         )
         .expect_err("refused");
         assert!(matches!(error, Error::Unlinkable { .. }));
@@ -1320,8 +1363,13 @@ mod tests {
                 0o644,
             )
             .expect("written");
-        let error = apply(&mut image, &presets("enable *\n"), &names(&["pk.service"]))
-            .expect_err("refused");
+        let error = apply(
+            &mut image,
+            &presets("enable *\n"),
+            &names(&["pk.service"]),
+            granted(),
+        )
+        .expect_err("refused");
         let why = atomos_error::said(&error);
         assert!(
             why.starts_with(
@@ -1357,8 +1405,13 @@ mod tests {
             Some("/usr/lib/systemd/system/pk.service".to_owned())
         );
         assert_eq!(super::unit_file(&image, "none.service"), None);
-        let applied =
-            apply(&mut image, &presets("enable *\n"), &names(&["own.service"])).expect("applied");
+        let applied = apply(
+            &mut image,
+            &presets("enable *\n"),
+            &names(&["own.service"]),
+            granted(),
+        )
+        .expect("applied");
         assert_eq!(
             applied.made,
             [(
@@ -1544,7 +1597,7 @@ mod tests {
             }
             let text = said(&rules);
             let presets = presets(&text);
-            apply(&mut image, &presets, &names(&units)).expect("applied");
+            apply(&mut image, &presets, &names(&units), granted()).expect("applied");
             for unit in units {
                 let there = image.exists(&format!("/etc/systemd/system/multi-user.target.wants/{unit}"));
                 let wanted = match presets.verdict(unit) {
