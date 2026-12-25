@@ -311,8 +311,10 @@ together: neither may appear without the other.
 - **What the exception lifts:** the capability bounding set, the system
   call filter, `ProtectKernel*`, `ProtectControlGroups`,
   `RestrictNamespaces`, `PrivateDevices`, `PrivatePIDs` (it sees the
-  machine's processes), `/proc` as a whole; `Delegate=yes` (it owns its
-  cgroup subtree), `KillMode=process` (a restart of k3s leaves the
+  machine's processes), `/proc` as a whole; `Delegate=` (it owns its
+  cgroup subtree; the kubelet's controllers named, amended 2026-12-25 from
+  `yes`, which delegates the same four and `io`, [below](#the-workloads-layer-below-the-base)),
+  `KillMode=process` (a restart of k3s leaves the
   containers running, as Kubernetes expects), `TimeoutStartSec=infinity`
   (its start ends once its cluster answers, which takes as long as too
   few members are there; stopped at a time, it would only start over),
@@ -433,17 +435,73 @@ journal, the clock, the firewall or -- on a router member -- the routing.
   than the kubelet's own 100 MiB, beside its own thresholds of the disks.
   The kubelet bounds the pods' slice to what is left
   (`enforce-node-allocatable=pods`).
-- **The kubelet's controllers, enabled for it:** the kubelet refuses a
-  root of control groups that lacks a controller of its own list (`cpu`,
-  `cpuset`, `hugetlb`, `memory`, `pids`) the kernel has. systemd enables
-  for a slice the controllers it manages, and `hugetlb` is none of them,
-  so `atomos-node cluster-join` enables those of the list the kernel has
-  for the root's children and the workload's slice's
-  (`cgroup.subtree_control`, `atomos_node::kubelet::delegated`) before
-  k3s starts -- as runc enables every controller along a container's path.
-  systemd leaves a controller it does not manage as it is. Found by the
-  QEMU test: without it the kubelet stops at "cgroup [workload] has some
-  missing controllers: hugetlb".
+- **The kubelet's controllers, delegated by systemd alone** *(amended
+  2026-12-25, block cgroupwriter, roadmap M5.180)*: the kubelet refuses
+  a root of control groups that lacks any controller of its own list
+  (`cpu`, `cpuset`, `hugetlb`, `memory`, `pids`) that the kernel has (the
+  QEMU test: "cgroup [workload] has some missing controllers: hugetlb").
+  systemd is the one writer of the root and of the slices it made (its
+  single-writer rule, `CGROUP_DELEGATION.md`; the owner stays with systemd,
+  D-20261223-0720), so atomos writes none of them:
+  - k3s's unit is delegated the four controllers systemd manages by name
+    (`Delegate=cpu cpuset memory pids`,
+    `atomos_config::project::DELEGATED_CONTROLLERS`). systemd enables each
+    in every group from the root down to the unit, the workload's slice
+    (the kubelet's root) among them, and keeps them enabled through every
+    reload.
+  - `hugetlb` is a controller systemd does not manage. No unit can be
+    given it: systemd 257, the image's, logs "Invalid controller name
+    'hugetlb', ignoring" for `Delegate=cpu hugetlb` (measured with 257.13
+    on a build VM, 2026-12-25). A member's kernel turns the controller off
+    (`cgroup_disable=hugetlb`, a word of that image's command line alone,
+    `CLUSTER_COMMAND_LINE`). The kernel then lists it nowhere, and the
+    kubelet does not require it.
+  - **What a cluster cannot do because of it** (to be told to the owner,
+    2026-12-25; the coordinator's ruling on the block's review, not the
+    owner's acknowledgement): limit a pod's huge pages. Without the
+    controller no control group bounds them, and the memory controller
+    charges them only with `memory_hugetlb_accounting`, so a pod's huge
+    pages would escape the workload's slice's bound (decision 0152) and
+    take from the base's reserve. So a member has none: the hardening
+    module writes `vm.nr_hugepages = 0` and `vm.nr_overcommit_hugepages = 0`
+    on a member (`Config::cluster_sysctls`), in the file sysctl reads last.
+    No configuration can reserve one: no field sets a kernel setting, and a
+    copy into a `sysctl.d` directory or onto `/etc/sysctl.conf` is refused
+    on every machine. The claims `hardening:vm.nr_hugepages` and
+    `hardening:vm.nr_overcommit_hugepages` ask each count whole, broken by
+    reserving one page. A workload backed by huge pages (a KubeVirt guest,
+    a DPDK pod) therefore cannot run on a member until this is reopened.
+    What reopens it: systemd delegates `hugetlb` (no release does through
+    264), or k3s's own cgroup namespace (roadmap M11.22's form) works with
+    the kubelet, which kubevirtdevices measured as failing on systemd 257
+    ("failed to find cpu cgroup (v2)").
+  - The claim `k3s:controllers` asks four things, and takes nothing: k3s
+    runs on throughout (amended 2026-12-27, below). First, what the
+    kubelet requires on the member's kernel is exactly what k3s is
+    delegated. Second, after a `daemon-reload`, systemd reads k3s's
+    delegation (`DelegateControllers`) as exactly those controllers, each
+    one missing named. Third, the kubelet's root has each of them, each
+    one missing named. Fourth, the kubelet answers and its node is Ready.
+    Breaker: a drop-in of `Delegate=no`, laid and taken away with a
+    `daemon-reload` each, k3s left running.
+
+  This replaces `atomos_node::kubelet::delegated`. Before k3s started,
+  `atomos-node cluster-join` wrote `+cpu +cpuset +hugetlb +memory +pids`
+  into `cgroup.subtree_control` of the root and of the workload's slice.
+  Both are groups systemd made, and systemd's rule forbids writing to them
+  (initstudy, K finding 2). Upstream still writes there, which atomos does
+  not control:
+  - libcontainer's `fs2.CreateCgroupPath` writes every controller the root
+    lists into each group on the way to a group it makes, the root and the
+    slices included, in either driver.
+  - The kubelet runs it for its own slices at every start, and runc for
+    every container.
+
+  So the delegation is asked of systemd, not read from the kubelet's root.
+  The root holds the controllers after the kubelet's first start whatever
+  the unit says. Upstream's writes stay inside k3s's subtree only if k3s
+  runs in a cgroup namespace of its own. That is one form of the islands
+  option measured by roadmap M11.22 (kubevirtdevices).
 - **The layers** *(amended 2026-12-23, block layersintake2)*: decision
   0152's slices land with this one. k3s's unit names no layer, so the unit
   builder places it in the workload (`Slice=workload.slice`, 0152 §2); the
@@ -601,6 +659,29 @@ mark of good waiting for no voter -- is held to no such rule yet: a
 defect a person's real cluster can meet, two members published to one
 after the other ending the quorum and every server's k3s with it;
 roadmap M5.244.
+
+*Amended 2026-12-27 (train O's move onto train R, the coordinator's
+ruling on the two designs of `k3s:controllers`):* **a check only looks;
+what takes a voter says so and is asked while the quorum holds.** The
+block that brought `k3s:controllers` (cgroupwriter, 2026-12-25) had the
+claim's check restart k3s itself, to ask the kubelet's root after a
+restart -- a plain check that took this server's voter unsaid, which the
+rule above forbids. The claim now asks the kernel's requirement, systemd's
+delegation after a `daemon-reload`, the kubelet's root and the kubelet's
+answer on the running k3s, and restarts nothing. What it asked after a
+restart is asked where k3s restarts: the breaker of every claim of the
+running cluster stops k3s and starts it again, and the round's reboot
+starts the machine again; `k3s:controllers` comes after the running
+cluster's claims, so the breaking run asks it after each of their
+breakers has started k3s again, and the round after the reboot asks it
+with every claim. Its breaker, a drop-in of `Delegate=no` and a reload,
+leaves k3s running, and taking the drop-in away makes the claim hold
+again without a start of k3s, so the breaker takes nothing either. The
+test of a member's claims reads every plain check's command and every
+plain breaker's commands -- the check's own words where it is one
+command, a shell's script split as the shell splits it -- and refuses
+any that stops, starts again, freezes or kills k3s's unit without
+saying it takes the voter; the claim as it was is its red case.
 
 ### A workload's objects (amended 2026-12-25)
 
