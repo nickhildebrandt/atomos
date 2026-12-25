@@ -36,6 +36,7 @@ PerSourcePenalties yes
 LogLevel VERBOSE
 ClientAliveInterval 300
 ClientAliveCountMax 2
+Port 22
 PermitRootLogin no
 
 # Who may log in. Every account that is not named here is refused, whatever

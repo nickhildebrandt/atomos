@@ -12,11 +12,11 @@
 //! nothing about it looks wrong.
 
 use super::{
-    Breaker, Check, Expectation, Level, Origin, RESOLVER, Section, answers, dropped_in,
+    Breaker, Check, Expectation, Level, Origin, Section, answers, dropped_in,
     dropped_on_the_way_out, dropped_on_the_way_out_and, request_taken, told_the_resolver, world,
 };
 use crate::schema::Config;
-use crate::schema::dns::{Forwarding, Resolution};
+use crate::schema::dns::{Forwarding, RESOLVER_UNIT, Resolution};
 use crate::schema::networks::Role;
 
 /// The names the world answers, by what each is for.
@@ -315,7 +315,7 @@ fn refused(config: &Config, feed: atomos_feeds::feed::Feed) -> Expectation {
                      grep -q 'status: NXDOMAIN' && printf '%s\\n' \"$said\" | grep -q \
                      'flags: qr aa rd;' && {}",
                     super::reading::says(
-                        &format!("--boot --unit={RESOLVER} --output=cat"),
+                        &format!("--boot --unit={RESOLVER_UNIT} --output=cat"),
                         &[&super::quoted(&format!(
                             "rpz: applied [{word}] {canary}. rpz-nxdomain"
                         ))],
@@ -470,8 +470,8 @@ fn alone(config: &Config) -> Vec<Expectation> {
         Expectation {
             // Nobody to answer it.
             breaker: Breaker::Commands {
-                breaks: format!("systemctl stop {RESOLVER}"),
-                mends: format!("systemctl start {RESOLVER}"),
+                breaks: format!("systemctl stop {RESOLVER_UNIT}"),
+                mends: format!("systemctl start {RESOLVER_UNIT}"),
             },
             id: "dns:answers_its_own_name".to_owned(),
             level: Level::Three,
@@ -547,7 +547,7 @@ fn of_the_world(dns: &crate::schema::dns::Dns, block: Origin) -> Vec<Expectation
     // And the one that catches the whole thing from the other side: a query
     // for a name nobody here serves is answered, which is only true if the
     // forwarding works end to end.
-    let reload = format!("systemctl reload {RESOLVER}");
+    let reload = format!("systemctl reload {RESOLVER_UNIT}");
     out.push(Expectation {
         // Nothing asked beyond the machine reaches anyone, and what the
         // resolver remembers forgotten.
@@ -844,8 +844,8 @@ fn asks_itself(origin: Origin) -> Vec<Expectation> {
         // proves nothing.
         Expectation {
             breaker: Breaker::Commands {
-                breaks: format!("systemctl stop {RESOLVER}"),
-                mends: format!("systemctl start {RESOLVER}"),
+                breaks: format!("systemctl stop {RESOLVER_UNIT}"),
+                mends: format!("systemctl start {RESOLVER_UNIT}"),
             },
             id: "dns:resolves_through_itself".to_owned(),
             level: Level::Three,

@@ -281,7 +281,7 @@ fn the_sets_are_filled_by_a_unit_with_netlink_alone_whenever_the_ruleset_is_load
     let passwd = text(&image, "/etc/passwd");
     assert!(passwd.contains("\natomos-feeds-sets:"), "{passwd}");
     // A reload of the ruleset empties the sets, and restarts their unit.
-    let reloaded = text(&image, atomos_modules::threats::RELOADED);
+    let reloaded = text(&image, &atomos_modules::threats::reloaded());
     assert!(
         reloaded.contains("# A reload loads the ruleset again, which empties the sets: they are\n"),
         "{reloaded}"

@@ -20,7 +20,7 @@ fn a_browser_is_a_case_with_three_differences_and_one_call_more() {
     assert!(!rendered.contains_key("MemoryDenyWriteExecute"), "{unit}");
     assert!(!rendered.contains_key("ProcSubset"), "{unit}");
     assert!(rendered.contains_key("X-AtomosWholeProc"), "{unit}");
-    assert_eq!(rendered["RestrictNamespaces"], "user pid net");
+    assert_eq!(rendered["RestrictNamespaces"], "net pid user");
     assert!(
         unit.contains("SystemCallFilter=@system-service\nSystemCallFilter=chroot\n"),
         "the baseline's set and one call more, in that order: {unit}"
@@ -35,6 +35,37 @@ fn a_browser_is_a_case_with_three_differences_and_one_call_more() {
             continue;
         }
         assert_eq!(rendered.get(directive), Some(value), "{directive} moved");
+    }
+}
+
+/// Verifies: REQ-SEC-235. Technique: exhaustive. Oracle: specification.
+#[test]
+fn a_plain_unit_carries_the_one_baseline_and_a_browser_s_departs_from_it_by_its_table() {
+    // Requirement (§12; archreview-r5 R5-6): the unit module writes every
+    // service unit from the one baseline table the claims read back with
+    // `systemctl show`, and a browser's unit departs from it in exactly the
+    // directives of the table the kiosk's claim reads. Technique: exhaustive
+    // over both tables. Oracle: the tables, `UNIT_BASELINE` and `A_BROWSER`.
+    use atomos_config::expectations::{A_BROWSER, Departure, UNIT_BASELINE};
+
+    let written = directives(&unit_of(&plain()));
+    for &(directive, value) in UNIT_BASELINE {
+        assert_eq!(
+            written.get(directive).map(String::as_str),
+            Some(value),
+            "{directive}"
+        );
+    }
+    let browser = directives(&unit_of(&plain().excepted(Exception::Browser)));
+    for departure in A_BROWSER {
+        match *departure {
+            Departure::Lifted { directive, .. } => {
+                assert!(!browser.contains_key(directive), "{directive} is lifted");
+            }
+            Departure::Narrowed { directive, value } => {
+                assert_eq!(browser.get(directive).map(String::as_str), Some(value));
+            }
+        }
     }
 }
 

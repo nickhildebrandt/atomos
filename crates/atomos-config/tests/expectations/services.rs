@@ -849,7 +849,7 @@ fn own_unit_against(shown: &[(&str, &str)], present: &[&str]) -> (bool, String) 
 /// the test's own, systemd 257's words for each property.
 #[test]
 fn the_resolver_s_own_unit_is_claimed_and_each_departure_from_it_fails() {
-    use atomos_config::expectations::{RESOLVER_NOT_UNPACKED, RESOLVER_UNIT};
+    use atomos_config::expectations::{RESOLVER_NOT_UNPACKED, resolver_unit_file};
     // Claimed where the resolver is served, and nowhere else.
     assert!(
         !claims("")
@@ -869,8 +869,9 @@ fn the_resolver_s_own_unit_is_claimed_and_each_departure_from_it_fails() {
     let reload = "{ path=/usr/sbin/unbound-control ; argv[]=/usr/sbin/unbound-control reload ; \
                   ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; \
                   status=0/0 }";
+    let unit_file = resolver_unit_file();
     let atomos_s = [
-        ("FragmentPath", RESOLVER_UNIT),
+        ("FragmentPath", unit_file.as_str()),
         ("User", "unbound"),
         ("ExecStartPre", ""),
         ("ExecStopPost", ""),

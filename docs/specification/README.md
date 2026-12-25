@@ -582,10 +582,12 @@ at the rates that measurement assumes.
 | crates/atomos-config/src/expectations/hardening/mod.rs | critical | REQ-BOOT-37; REQ-PERM-126 | the confinement claims on every image |
 | crates/atomos-config/src/expectations/ingress.rs | critical | REQ-FIREWALL-137; REQ-FIREWALL-138; REQ-FIREWALL-142; REQ-FIREWALL-145 | claims the attached tag and that no process holds `CAP_BPF` |
 | crates/atomos-config/src/expectations/journal.rs | major | REQ-LOGIN-141 | asks a booted machine for no log file but the journal's and `wtmp.db` |
+| crates/atomos-config/src/expectations/kernel_settings.rs | critical | REQ-SEC-234 | the kernel settings every image holds, which the hardening module writes and the claims ask for |
 | crates/atomos-config/src/expectations/socket_started.rs | critical | REQ-BOOT-37; REQ-PERM-126 | the claims of a unit held under a ceiling that its socket starts: its socket active and listening where it is to |
 | crates/atomos-config/src/expectations/ssh.rs | critical | REQ-LOGIN-89; REQ-LOGIN-92; REQ-LOGIN-111 | the claims asked of a booted machine |
 | crates/atomos-config/src/expectations/state.rs | critical | REQ-PERM-155 | the claim's reads and writes in a kept place, as its owner and never root |
 | crates/atomos-config/src/expectations/traffic.rs | critical | Q-144 | looks through every captured frame for plaintext; a frame missed passes an image that leaks |
+| crates/atomos-config/src/expectations/unit_baseline.rs | critical | REQ-SEC-235 | the baseline every service unit carries and a browser's departures from it, which the unit module writes and the claims read back |
 | crates/atomos-config/src/expectations/updates/mod.rs | critical | REQ-UPDATE-55; REQ-UPDATE-68; REQ-UPDATE-78; REQ-UPDATE-85 | the claims `updates:slot`, `updates:blessed`, `updates:floor`, `updates:recorded`: a claim that passes wrongly lets a gate pass that should fail |
 | crates/atomos-config/src/expectations/updates/pushed.rs | critical | REQ-UPDATE-6; REQ-UPDATE-135; REQ-UPDATE-138; REQ-UPDATE-139; REQ-UPDATE-141 | the confinement claims of the writer and the receiver |
 | crates/atomos-config/src/expectations/vault.rs | critical | REQ-VAULT-82; REQ-VAULT-237 | the claims every machine with a vault makes |

@@ -153,7 +153,7 @@ part measured — Chromium does not start without it:
   runs them.
 - **`ProcSubset` lifted**: it reads the processor and the memory the machine has
   from `/proc`.
-- **`RestrictNamespaces` narrowed to `user pid net`**, not lifted: the three its
+- **`RestrictNamespaces` narrowed to `net pid user`**, not lifted: the three its
   sandbox confines every page in. With fewer it does not start.
 - **`chroot` allowed** beyond the baseline's system calls: its sandbox shuts each
   page's process out of the file system with it.

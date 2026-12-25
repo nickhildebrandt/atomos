@@ -720,7 +720,10 @@ pub fn table_markdown() -> String {
 }
 
 /// The port SSH answers on. Not configurable: a non-standard port is
-/// obscurity, and the firewall already decides who may reach it.
+/// obscurity, and the firewall already decides who may reach it. One
+/// number: the firewall opens it, the ssh module tells the server it as
+/// `Port`, and the claims ask the server's own reading and the network for
+/// it.
 pub const SSH_PORT: u16 = 22;
 
 /// The port the SSDP reflector sends its searches from, on each network
@@ -1124,7 +1127,7 @@ pub(crate) fn standby(config: &Config) -> bool {
     config
         .pair
         .as_ref()
-        .is_some_and(|pair| pair.member == crate::project::Member::B)
+        .is_some_and(|pair| pair.member.stands_by())
 }
 
 /// What the internet reaches on this machine (Q-336, STD-SEC-52): every

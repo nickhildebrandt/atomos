@@ -552,3 +552,19 @@ fn each_member_claims_its_failover_and_the_serving_member_alone_its_dhcp() {
         "{failover:?}"
     );
 }
+
+#[test]
+fn exactly_one_member_of_a_pair_stands_by_and_it_is_the_second() {
+    // Requirement (decision 0128): member A's DHCP servers serve while both
+    // run, member B's stand by -- one answer the networks module configures
+    // Kea's failover by and the claims and openings read (archreview-r5
+    // R5-6: the two once decided it apart). Technique: partition over the
+    // two members. Oracle: the decision's roles.
+    assert!(!Member::A.stands_by());
+    assert!(Member::B.stands_by());
+    assert!(
+        Member::BOTH
+            .into_iter()
+            .all(|member| member.stands_by() != member.partner().stands_by())
+    );
+}

@@ -186,6 +186,11 @@ on exactly the networks the configuration names.
 
 ## Hardening
 
+The baseline is one table, `atomos_config::expectations::UNIT_BASELINE`: this
+module writes every unit from it, and the claims read it back from `systemctl
+show` (a browser's departures from it are the table `A_BROWSER` beside it,
+which the kiosk's claim reads too).
+
 Every unit gets these, whatever the caller asked for:
 
 | Directive | Value | Why |
@@ -394,7 +399,7 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
   - `Exception::Browser` (Q-109), each part measured — Chromium does not start
     without it: `MemoryDenyWriteExecute` and `ProcSubset` lifted, because it
     compiles the pages' scripts and reads the processor and the memory from
-    `/proc`; `RestrictNamespaces` *narrowed* to `user pid net` rather than
+    `/proc`; `RestrictNamespaces` *narrowed* to `net pid user` rather than
     lifted, the three its sandbox confines each page in; and `chroot` allowed
     beyond `@system-service`, which the sandbox shuts each page out of the file
     system with.
@@ -506,7 +511,8 @@ written there without either breaks it.
 | `a_service_held_for_another_is_stopped_once_nothing_needs_it_and_never_by_default` | L1 | `StopWhenUnneeded=yes` in `[Unit]` for a held service, and never otherwise |
 | `a_held_snapshot_is_mounted_while_its_maker_runs_and_needed_and_enabled_by_nothing`, `a_held_mount_that_cannot_be_said_is_refused` | L1 | A held snapshot's and dataset's mount: bound to its maker, stopped when unneeded, root's directories, no `[Install]` and no link; a relative path, a name that is neither a dataset nor a snapshot, a holder that is no unit and an option that is not one refused |
 | `systemd_verifies_a_held_snapshot_s_mount_and_the_unit_that_takes_it` | oracle | `systemd-analyze verify` loads the held mount and the standing unit it is bound to |
-| `a_browser_is_a_case_with_three_differences_and_one_call_more` | L1 | The browser's case lifts `MemoryDenyWriteExecute` and `ProcSubset`, narrows `RestrictNamespaces` to `user pid net`, adds `chroot` right after the baseline's call set, says so, and every other directive stays |
+| `a_browser_is_a_case_with_three_differences_and_one_call_more` | L1 | The browser's case lifts `MemoryDenyWriteExecute` and `ProcSubset`, narrows `RestrictNamespaces` to `net pid user`, adds `chroot` right after the baseline's call set, says so, and every other directive stays |
+| `a_plain_unit_carries_the_one_baseline_and_a_browser_s_departs_from_it_by_its_table` | L1 | Every directive of `UNIT_BASELINE` is written into a plain unit with its value, and a browser's unit lifts and narrows exactly what `A_BROWSER` says: the tables the claims read |
 | `a_session_on_a_console_is_the_console_s_and_logind_s` | L1 | A session writes its PAM service, its console and everything around it, makes its getty make way, opens only its console of all devices — the render node beside it when granted — and gets `AF_UNIX AF_NETLINK` with whatever its network allows |
 | `a_mount_is_named_as_systemd_names_its_path_and_where_matches_it` | L1 | Dashes, a leading dot, characters beyond ASCII, doubled slashes and `.` are named as systemd names them, and `Where=` is the path the name says |
 | `a_mount_that_cannot_be_said_is_refused_and_nothing_is_written` | L1 | A relative path, `..`, something that is not a device, `%`, a line break, a trailing space or backslash, and an option with a comma, a space or nothing in it |

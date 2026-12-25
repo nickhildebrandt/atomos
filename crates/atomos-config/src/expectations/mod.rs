@@ -32,6 +32,7 @@ mod health;
 mod ingress;
 pub(crate) mod journal;
 mod k3s;
+mod kernel_settings;
 mod kiosk;
 mod layers;
 mod links;
@@ -56,6 +57,7 @@ mod telemetry;
 pub(crate) mod time;
 pub mod traffic;
 mod trust;
+mod unit_baseline;
 mod unit_files;
 mod updates;
 mod users;
@@ -66,25 +68,30 @@ pub mod world;
 
 use self::unit_files::{AddedUnit, DropIn, Section};
 use crate::schema::Config;
+use crate::schema::dns::RESOLVER_UNIT;
 use crate::schema::firewall::Port;
 
 pub use desktop::SCREEN_COMMAND_LINE;
+pub use firewall::BACKEND_AFTER_RULESET;
 pub use hardening::{
-    AS_SHIPPED, BACKEND_EXPOSURE, BASELINE_AS_SYSTEMD_SHOWS, BLUETOOTH_EXPOSURE, DHCP_EXPOSURE,
-    DRAWING_EXPOSURE, DRAWING_UNIT, DYNDNS_EXPOSURE, Debt, Excepted, GRAPHICS_DEVICE_RULES,
-    HARDENING_DROP_IN, INGRESS_ATTACH_EXPOSURE, INGRESS_CLIENTS_EXPOSURE, INGRESS_EXPOSURE,
-    K3S_AUTHORITIES_EXPOSURE, KERNEL_COMMAND_LINE, KEYRING_EXPOSURE, NAMING, NAMING_EXPOSURE,
-    NOTHING_DENIED, PERSON_UNITS, REALTIME_EXPOSURE, REALTIME_UNIT, REFLECT_MDNS_EXPOSURE,
-    REFLECT_SSDP_EXPOSURE, RESEARCHED, RESOLVER_EXPOSURE, RESOLVER_NOT_UNPACKED, RESOLVER_UNIT,
-    Researched, SCAN_EXPOSURE, SESSION_MANAGER_EXPOSURE, SESSION_MANAGER_UNIT, SIZING_EXPOSURE,
-    SMART_EXPOSURE, SUPPLICANT_EXPOSURE, TELEMETRY_EXPOSURE, THREATS_EXPOSURE,
-    THREATS_LOADER_EXPOSURE, THREATS_SETS_EXPOSURE, TIME_RETENTION_EXPOSURE, TIME_SERVER_EXPOSURE,
-    TIME_STEERER_EXPOSURE, TIME_SYNCHRONISER_EXPOSURE, TIME_WAITER_EXPOSURE, UDF_SIGNATURES,
-    UDISKS_MOUNT_OPTIONS, UNHELD, UNPROFILED, UNPROFILED_SERVICES, UnitHolding, ZED_EXPOSURE,
-    ceilings, graphics_device_rules, holding, pattern_matches, researched, udisks_mount_options,
-    unprofiled_on,
+    AS_SHIPPED, BACKEND_EXPOSURE, BLUETOOTH_EXPOSURE, DHCP_EXPOSURE, DRAWING_EXPOSURE,
+    DRAWING_UNIT, DYNDNS_EXPOSURE, Debt, Excepted, GRAPHICS_DEVICE_RULES, HARDENING_DROP_IN,
+    INGRESS_ATTACH_EXPOSURE, INGRESS_CLIENTS_EXPOSURE, INGRESS_EXPOSURE, K3S_AUTHORITIES_EXPOSURE,
+    KERNEL_COMMAND_LINE, KEYRING_EXPOSURE, NAMING, NAMING_EXPOSURE, NOTHING_DENIED, PERSON_UNITS,
+    REALTIME_EXPOSURE, REALTIME_UNIT, REFLECT_MDNS_EXPOSURE, REFLECT_SSDP_EXPOSURE, RESEARCHED,
+    RESOLVER_EXPOSURE, RESOLVER_NOT_UNPACKED, Researched, SCAN_EXPOSURE, SESSION_MANAGER_EXPOSURE,
+    SESSION_MANAGER_UNIT, SIZING_EXPOSURE, SMART_EXPOSURE, SUPPLICANT_EXPOSURE, TELEMETRY_EXPOSURE,
+    THREATS_EXPOSURE, THREATS_LOADER_EXPOSURE, THREATS_SETS_EXPOSURE, TIME_RETENTION_EXPOSURE,
+    TIME_SERVER_EXPOSURE, TIME_STEERER_EXPOSURE, TIME_SYNCHRONISER_EXPOSURE, TIME_WAITER_EXPOSURE,
+    UDF_SIGNATURES, UDISKS_MOUNT_OPTIONS, UNHELD, UNPROFILED, UNPROFILED_SERVICES, UnitHolding,
+    ZED_EXPOSURE, ceilings, graphics_device_rules, holding, pattern_matches, researched,
+    resolver_unit_file, udisks_mount_options, unprofiled_on,
 };
 pub use health::CRASH_STORE;
+pub use kernel_settings::{
+    FORWARDING, KERNEL_SETTINGS_FILE, KernelSetting, forwarding, kernel_settings,
+    kernel_settings_file,
+};
 pub use networks::{
     ASKING, Asking, DIALS_WITH_ITS_PASSWORD, HELD, KEA_SUBNETS, LEASE_NAMES, NEVER_GIVEN,
     PUBLISHED, kea_configuration, kea_interfaces, kea_subnet_file, kea_unit, lease_names_file,
@@ -95,9 +102,10 @@ pub use ssh::{
     SSH_HOST_KEY, SSH_HOST_KEY_AGENT, SSH_HOST_KEY_AGENT_SOCKET, SSH_HOST_KEY_DIRECTORY,
     SSH_HOST_KEY_HANDED, SSH_HOST_KEY_NONE, SSH_HOST_KEY_OPEN, SSH_HOST_KEY_REFUSED,
     SSH_HOST_KEY_SEAL, SSH_HOST_KEY_SEALED, SSH_KEX, SSH_KNOWN_HOSTS, SSH_MACS, SSH_POLICY,
-    SSH_REVOKED_HOSTS, SshDirective, authorised_keys,
+    SSH_REVOKED_HOSTS, SSH_SERVER_CONFIGURATION, SshDirective, authorised_keys,
 };
 pub use system::{SLEEP_CONFIGURATION, SLEEP_LOGIND};
+pub use unit_baseline::{A_BROWSER, Departure, UNIT_BASELINE, baseline_as_systemd_shows};
 
 /// How much a check proves (§7).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -1532,9 +1540,6 @@ fn dropped_on_the_way_out_and(matched: &str, then: Option<&str>) -> Breaker {
 /// what atomos wrote, from the directory Unbound's configuration reads last.
 const BROKEN_RESOLVER: &str = "/etc/unbound/atomos.d/zz-atomos-broken.conf";
 
-/// The resolver of a machine that runs its own: Unbound's unit.
-const RESOLVER: &str = "unbound.service";
-
 /// A breaker that tells the resolver `lines` for a moment -- a fragment of
 /// Unbound's configuration, read after what atomos wrote -- and takes them
 /// back: read again each time (`systemctl reload`), which forgets what it
@@ -1548,10 +1553,10 @@ fn told_the_resolver(lines: &[&str]) -> Breaker {
     Breaker::Commands {
         breaks: format!(
             "printf '%s\\n' {} > {BROKEN_RESOLVER} && chmod 0644 {BROKEN_RESOLVER} && systemctl \
-             reload {RESOLVER}",
+             reload {RESOLVER_UNIT}",
             words.join(" ")
         ),
-        mends: format!("rm {BROKEN_RESOLVER} && systemctl reload {RESOLVER}"),
+        mends: format!("rm {BROKEN_RESOLVER} && systemctl reload {RESOLVER_UNIT}"),
     }
 }
 

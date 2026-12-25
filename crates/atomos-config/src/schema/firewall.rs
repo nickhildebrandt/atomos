@@ -93,6 +93,16 @@ pub const TABLE_PROGRAM: &str = atomos_programs::CONNECTION_TABLE.path;
 /// writes it and the exposure ceiling that holds it.
 pub const TABLE_UNIT: &str = "atomos-connection-table.service";
 
+/// The unit that loads the ruleset, which comes with the package: the unit
+/// the firewall module enables and the network backend requires and starts
+/// after, and the claims and the threat feeds' loader reload.
+pub const RULESET_UNIT: &str = "nftables.service";
+
+/// The one file the ruleset lives in: the firewall module writes it,
+/// [`RULESET_UNIT`] loads it, a claim loads it again in a namespace of its
+/// own, and the coherence check knows it as the firewall's.
+pub const RULESET_FILE: &str = "/etc/nftables.conf";
+
 /// Every client's ceiling: forwarded connections at once, a sixteenth of
 /// the table -- sixteen clients at it fill the table, and no one client can.
 pub const CONCURRENT: u32 = CONNECTION_TABLE / 16;

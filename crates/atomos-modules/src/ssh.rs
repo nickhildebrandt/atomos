@@ -105,9 +105,10 @@ use atomos_config::expectations::{
     SSH_CLIENT_CONFIGURATION, SSH_HOST_CERTIFICATE, SSH_HOST_KEY, SSH_HOST_KEY_AGENT,
     SSH_HOST_KEY_AGENT_SOCKET, SSH_HOST_KEY_DIRECTORY, SSH_HOST_KEY_HANDED, SSH_HOST_KEY_OPEN,
     SSH_HOST_KEY_SEAL, SSH_HOST_KEY_SEALED, SSH_KNOWN_HOSTS, SSH_POLICY, SSH_REVOKED_HOSTS,
-    SshDirective,
+    SSH_SERVER_CONFIGURATION, SshDirective,
 };
 use atomos_config::layers::Layer;
+use atomos_config::openings::SSH_PORT;
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -130,15 +131,12 @@ pub const ID: ModuleId = ModuleId::new("ssh");
 const PACKAGE: &str = "openssh-server";
 
 /// The unit that comes with the package.
-const UNIT: &str = "ssh.service";
+const UNIT: &str = atomos_config::schema::SSH_UNIT;
 
 /// The package's own unit that makes this machine's host key, and never at
 /// build time. It is `WantedBy=ssh.service`, so that is where it is enabled:
 /// the key exists before anything answers with it.
 const KEYGEN: &str = "sshd-keygen.service";
-
-/// Where this project's settings go.
-const CONFIGURATION: &str = "/etc/ssh/sshd_config.d/10-atomos.conf";
 
 /// The one host key a machine has: Ed25519 alone, as whatever a machine makes
 /// is as strong as it can be (Q-128). Its name is the vault entry's, and the
@@ -275,7 +273,7 @@ impl Module for Ssh {
                 crate::limits::WRITES,
             )
             .reads_nothing()
-            .writes(Place::path(CONFIGURATION))
+            .writes(Place::path(SSH_SERVER_CONFIGURATION))
             .with("users", allowed.join(&SEPARATOR.to_string()))
             .with(CERTIFICATE, certificate.unwrap_or_default())
             .declared("ssh.users", Some(at(&ssh.users))),
@@ -307,6 +305,9 @@ impl Module for Ssh {
         for SshDirective { keyword, value, .. } in SSH_POLICY {
             let _ = writeln!(contents, "{keyword} {value}");
         }
+        // The port, said rather than left to sshd's default: the one the
+        // firewall opens and `ssh:policy` reads back.
+        let _ = writeln!(contents, "Port {SSH_PORT}");
         // Root only where `ssh.users` names it, and then by key alone
         // (Q-178): `AuthenticationMethods publickey` says so of everybody,
         // and this of root by name. Where it is not named, not at all -- and
@@ -356,7 +357,7 @@ impl Module for Ssh {
         systemfile::install(
             build.image,
             &SystemFile {
-                path: CONFIGURATION.to_owned(),
+                path: SSH_SERVER_CONFIGURATION.to_owned(),
                 contents,
                 because: "ssh.users, and the configuration from master prompt section 20"
                     .to_owned(),

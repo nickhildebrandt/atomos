@@ -65,7 +65,7 @@ use networks::{Network, Role};
 
 pub use delivery::{SETUP_TARGET, Target};
 pub use files::{FileCopy, UNIT_DIRECTORIES, parse_mode};
-pub use ssh::{GENERATE, Ssh, SshUser};
+pub use ssh::{GENERATE, SSH_UNIT, Ssh, SshUser};
 pub use system::Sleep;
 pub(crate) use users::SECURITY_KEY;
 pub use users::SHORTEST_RSA;
@@ -427,9 +427,17 @@ impl Config {
     /// where it has a pool, answers its names and routes it -- a router.
     #[must_use]
     pub fn provides_a_network(&self) -> bool {
+        self.first_provided_network().is_some()
+    }
+
+    /// The first network it provides ([`Self::provides_a_network`]): the
+    /// one that makes it a router, which a claim of what follows from that
+    /// names as its origin.
+    #[must_use]
+    pub fn first_provided_network(&self) -> Option<&Network> {
         self.networks
             .iter()
-            .any(|network| network.role.value == Role::Provider)
+            .find(|network| network.role.value == Role::Provider)
     }
 
     /// Whether it keeps its domain pointing at its public address (its

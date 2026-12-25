@@ -494,7 +494,7 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │ Description   gateway 2.4.1 [..]                                                                 │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  168                                                                                │
+│ Expectations  170                                                                                │
 │ Build steps   19                                                                                 │
 ├─ Variables ──────────────────────────────────────────────────────────────────────────────────────┤
 │ release   2.4.1         from a literal                                                           │
@@ -556,7 +556,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  407                                                                                │
+│ Expectations  409                                                                                │
 │ Build steps   38                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed to this machine's boot measurements -- by atomos Setup   │
@@ -1966,26 +1966,25 @@ directory left out of the paths:
 $ atomos test applied
 ...
 Test applied/router.atomos.yaml · 5 steps
-note: 321 claims, each said as it is answered
- ✓ [1/5] Start the prober on 2 wires                                                          57.6 s
+note: 349 claims, each said as it is answered
+ ✓ [1/5] Start the prober on 2 wires                                                          41.9 s
  ✓ [2/5] Start applied/router.atomos.yaml                                                      0.1 s
-     ✓ identity:image_id [atomos.project.yaml: machines.name:28] 1 of 321
+     ✓ identity:image_id [atomos.project.yaml: machines.name:30] 1 of 349
      ...
-     ✓ tests:the-sensor-was-started [atomos.project.yaml: tests.journal:100] 282 of 321
-     ✓ tests:the-sensor-said-it-started [atomos.project.yaml: tests.journal:104] 283 of 321
-     ✓ tests:the-sensor-said-nothing-critical [atomos.project.yaml: tests.journal:109] 284 of 321
+     ✓ tests:the-sensor-was-started [atomos.project.yaml: tests.journal:103:14] 309 of 349
+     ✓ tests:the-sensor-said-it-started [atomos.project.yaml: tests.journal:107:14] 310 of 349
+     ✓ tests:the-sensor-said-nothing-critical [atomos.project.yaml: tests.journal:112:14] 311 of 349
+ ✓ [3/5] Wait for its answers to what is asked from inside                                1 min 16 s
      ...
- ✓ [3/5] Wait for its answers to what is asked from inside                                1 min 21 s
-     ...
- ✓ [4/5] Wait for the prober's answers from every network                                     20.0 s
-     ✓ tests:the-sensor-is-up [atomos.project.yaml: tests.http:38] 310 of 321
-     ✓ tests:the-offset-is-a-half [atomos.project.yaml: tests.http:44] 311 of 321
-     ✓ tests:the-sensor-is-calibrated [atomos.project.yaml: tests.http:50] 312 of 321
-     ✓ tests:a-hall-sensor-is-listed [atomos.project.yaml: tests.http:58] 313 of 321
-     ✓ tests:no-sensor-is-faulty [atomos.project.yaml: tests.http:63] 314 of 321
-     ✓ tests:a-reading-is-put [atomos.project.yaml: tests.http:72] 315 of 321
-     ✓ tests:the-state-is-not-deleted [atomos.project.yaml: tests.http:79] 316 of 321
-     ✓ tests:the-clock-lasts-a-day [atomos.project.yaml: tests.tls:88] 317 of 321
+ ✓ [4/5] Wait for the prober's answers from every network                                     35.4 s
+     ✓ tests:the-sensor-is-up [atomos.project.yaml: tests.http:41:11] 338 of 349
+     ✓ tests:the-offset-is-a-half [atomos.project.yaml: tests.http:47:11] 339 of 349
+     ✓ tests:the-sensor-is-calibrated [atomos.project.yaml: tests.http:53:11] 340 of 349
+     ✓ tests:a-hall-sensor-is-listed [atomos.project.yaml: tests.http:61:11] 341 of 349
+     ✓ tests:no-sensor-is-faulty [atomos.project.yaml: tests.http:66:11] 342 of 349
+     ✓ tests:a-reading-is-put [atomos.project.yaml: tests.http:75:11] 343 of 349
+     ✓ tests:the-state-is-not-deleted [atomos.project.yaml: tests.http:82:11] 344 of 349
+     ✓ tests:the-clock-lasts-a-day [atomos.project.yaml: tests.tls:91:10] 345 of 349
  ✓ [5/5] Ask the prober the operator's tests it asks, once each                                2.0 s
 ...
 ```

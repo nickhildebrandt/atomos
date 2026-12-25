@@ -9,7 +9,7 @@
 
 use std::fmt::Write as _;
 
-use atomos_config::expectations::HARDENING_DROP_IN;
+use atomos_config::expectations::{HARDENING_DROP_IN, UNIT_BASELINE};
 use atomos_config::layers::Layer;
 use atomos_config::schema::update::FALLBACK;
 use atomos_modulekit::effects::Place;
@@ -18,7 +18,7 @@ use atomos_modulekit::rootfs::Rootfs;
 
 use super::escaping::command_line;
 use super::sayable::{is_condition, sayable_value};
-use super::{BASELINE, Capability, DIRECTORY, ID, PACKAGED};
+use super::{Capability, DIRECTORY, ID, PACKAGED};
 use crate::systemfile::{self, SystemFile};
 
 /// A daemon a package ships, and what it can live with (Q-091).
@@ -104,7 +104,7 @@ pub(super) fn unsayable_daemon(daemon: &Daemon<'_>) -> Option<String> {
     if let Some((directive, _)) = daemon
         .lifted
         .iter()
-        .find(|(directive, _)| !BASELINE.iter().any(|(baseline, _)| baseline == directive))
+        .find(|(directive, _)| !UNIT_BASELINE.iter().any(|(held, _)| held == directive))
     {
         return Some(format!("{directive} is not the baseline's to lift"));
     }
@@ -156,7 +156,7 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
     // The layer's slice, as every unit atomos writes is placed (decision
     // 0152).
     let _ = writeln!(out, "Slice={}", daemon.layer.slice());
-    for (directive, value) in BASELINE {
+    for (directive, value) in UNIT_BASELINE {
         if daemon.lifted.iter().any(|(lifted, _)| lifted == directive) {
             continue;
         }

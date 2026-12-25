@@ -48,6 +48,11 @@ use crate::error::Error;
 /// the one the claims about who may call it ask (decision 0243, point 9).
 pub const SUPPLICANT_BUS_NAME: &str = "fi.w1.wpa_supplicant1";
 
+/// The unit of the supplicant [`Hardware::Wifi`] brings, which the bus
+/// starts for [`SUPPLICANT_BUS_NAME`]: the unit the drivers module confines
+/// and the claims hold to their ceiling.
+pub const SUPPLICANT_UNIT: &str = "wpa_supplicant.service";
+
 /// A coarse category of hardware support.
 ///
 /// Ordered as the categories are declared here rather than as a file happens to
