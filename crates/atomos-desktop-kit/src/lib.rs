@@ -6,13 +6,12 @@
 //! - [`accessible`]: what GTK leaves a screen reader without, such as a
 //!   menu button's inner toggle's name;
 //! - [`program`]: what an app is -- its identifier, name, translation
-//!   domain, stylesheet, licence, origin, manual page, preferences, keys
-//!   and where its windows keep their size -- and the `adw::Application`
-//!   made of it: its messages bound, `--version`, its settings opened as
-//!   it is launched and handed to every start it serves, the actions every
-//!   app has (`app.quit`, `app.about`, `app.shortcuts`, `app.help`,
-//!   `app.preferences`, `window.close`) with their keys, and its main
-//!   windows' size remembered;
+//!   domain, stylesheet, licence, origin, manual page, preferences and
+//!   keys -- and the `adw::Application` made of it: its messages bound,
+//!   `--version`, its settings opened as it is launched and handed to every
+//!   start it serves, and the actions every app has (`app.quit`,
+//!   `app.about`, `app.shortcuts`, `app.help`, `app.preferences`,
+//!   `window.close`) with their keys;
 //! - [`label`]: a command's label -- a button's, a menu's entry's, a
 //!   dialog's response's, a shortcut's name -- which never ends in an
 //!   ellipsis;
@@ -28,7 +27,6 @@
 //!   have and GTK 4.18 deprecated;
 //! - [`layout`]: the smallest size and the three widths every window
 //!   rearranges at;
-//! - [`window_state`]: a window's size and maximised state, remembered;
 //! - [`tabs`]: the tabs a window closed, kept to open again, by one
 //!   policy and bound for every tabbed app;
 //! - [`numbers`]: the locale's radix and digit group separator, as the C
@@ -116,7 +114,6 @@ pub mod tabs;
 pub mod toast;
 pub mod translation;
 pub mod utility_pane;
-pub mod window_state;
 pub mod worker;
 
 mod application;

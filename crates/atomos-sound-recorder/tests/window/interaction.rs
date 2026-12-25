@@ -4,14 +4,13 @@
 //! check of the test kit at once -- its primary menu, its key table, its
 //! breakpoints, its page of the manual and its empty page at the smallest
 //! size -- its other pages at that size, its keys -- Space and Delete the
-//! window's own -- its size remembered, its preferences and its about
-//! dialog.
+//! window's own -- its preferences and its about dialog.
 
 use std::path::Path;
 
 use adw::prelude::*;
+use atomos_desktop_kit::about;
 use atomos_desktop_kit::layout::{MINIMUM_HEIGHT, MINIMUM_WIDTH};
-use atomos_desktop_kit::{about, program, window_state};
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{accessibility, conformance, layout, picture};
 use atomos_sound_recorder::application::PROGRAM;
@@ -24,7 +23,7 @@ use atomos_sound_recorder_model::profile::Profile;
 use super::recording::{finished, kept, started, undo_clicked};
 use super::rows::opened;
 use super::{
-    TONE, act, descendants, drained, fresh_settings, golden, names, part, places, registered, said,
+    act, descendants, drained, fresh_settings, golden, names, part, places, registered, said,
     scratch, three, until,
 };
 
@@ -53,7 +52,6 @@ pub(crate) fn interaction_tests() -> Vec<Test> {
             "the_preferences_show_only_over_the_recorder_s_window",
             preferences_elsewhere,
         ),
-        Test::new("the_window_s_size_is_remembered", remembered),
         Test::new(
             "the_about_dialog_names_upstream_as_its_dialog_does",
             about_upstream,
@@ -411,48 +409,6 @@ fn preferences_elsewhere() {
     drained();
     assert_eq!(gtk::Window::list_toplevels().len(), before);
     other.destroy();
-}
-
-/// The size a window closed in is the next one's, and a maximised one is
-/// maximised again, in the settings the kit keeps them in; a schema without
-/// the keys leaves a window its template's size.
-fn remembered() {
-    let settings = fresh_settings();
-    program::set_settings(&registered(), &settings);
-    let root = scratch("remembered-");
-    let places = places(root.path());
-    let first = Window::new(&registered(), &settings, &places, TONE);
-    assert_eq!(first.default_size(), (780, 480), "the template's size");
-    first.set_default_size(620, 410);
-    picture::presented(&first).unwrap_or_else(|error| panic!("{}", said(&error)));
-    first.close();
-    drained();
-    assert_eq!(
-        (
-            settings.int(window_state::WIDTH),
-            settings.int(window_state::HEIGHT),
-            settings.boolean(window_state::MAXIMIZED)
-        ),
-        (620, 410, false)
-    );
-    settings
-        .set_boolean(window_state::MAXIMIZED, true)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let second = Window::new(&registered(), &settings, &places, TONE);
-    assert_eq!(second.default_size(), (620, 410));
-    picture::presented(&second).unwrap_or_else(|error| panic!("{}", said(&error)));
-    until("a window remembered maximised is maximised", || {
-        second.is_maximized()
-    });
-    second.destroy();
-    program::set_settings(
-        &registered(),
-        &gio::Settings::new("org.gnome.desktop.a11y.interface"),
-    );
-    let plain = Window::new(&registered(), &settings, &places, TONE);
-    assert_eq!(plain.default_size(), (780, 480), "the template's size");
-    plain.destroy();
-    program::set_settings(&registered(), &fresh_settings());
 }
 
 /// The about dialog's legal section of upstream says its copyright as

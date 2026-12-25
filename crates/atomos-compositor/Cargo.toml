@@ -61,7 +61,8 @@ atomos-graphics = { workspace = true }
 atomos-hardware = { workspace = true }
 # A failure said whole, with every cause under it (section 5d rule 39).
 atomos-journal = { workspace = true }
-# A Varlink message's parameters, a JSON object (decision 0136).
+# A Varlink message's parameters, a JSON object (decision 0136), and the
+# record of the windows' layouts (`restoration`).
 atomos-json = { workspace = true }
 # A kiosk's administrator's chord and the longest its screen stays lit, in
 # the one form its configuration writes them.
@@ -108,9 +109,17 @@ atomos-wayland = { workspace = true }
 # The protocols' server side, generated from their XML and checked in
 # (roadmap M22.74).
 atomos-wayland-protocols = { features = ["server"], workspace = true }
+# A client's new session of windows named by random bytes in hexadecimal
+# (`desktop::restore`, decision 0361): the one place bytes are written as
+# hexadecimal (decision 0053).
+hex = { workspace = true }
 # libinput, through its udev backend: keyboards, mice and touchpads, each
 # device opened through logind.
 input = { workspace = true }
+# The record of the windows' layouts, kept in the person's state directory
+# (`restoration`, decision 0361): JSON read into closed shapes and written
+# whole, beside the old record, renamed over it.
+serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 wayland-server = { workspace = true }
 # The pointer's own image where no client sets one: an X cursor of the

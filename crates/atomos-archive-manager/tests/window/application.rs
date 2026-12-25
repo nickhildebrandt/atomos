@@ -19,11 +19,10 @@ use atomos_archive_manager::new_archive::NewArchive;
 use atomos_archive_manager::settings::keys as setting;
 use atomos_archive_manager::window::Window;
 use atomos_archive_manager_model::register::Partial;
-use atomos_desktop_kit::window_state as kept;
+use atomos_desktop_testkit::activation;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::wait::until_undrained;
-use atomos_desktop_testkit::{activation, window_state};
 use atomos_journal::Priority;
 
 use super::{
@@ -54,10 +53,6 @@ pub(crate) fn application_tests() -> Vec<Test> {
         Test::new("the_batch_s_failures_keep_the_window", batch_failures),
         Test::new("the_manual_that_cannot_open_is_said", manual),
         Test::new("quitting_closes_every_window_which_saves", quit),
-        Test::new(
-            "the_main_window_opens_at_the_size_the_last_one_closed_at",
-            reopened,
-        ),
         Test::new(
             "a_setting_s_action_follows_its_key_in_the_next_window_after_one_closed",
             setting_followed,
@@ -755,9 +750,12 @@ fn quit() {
     let application = registered();
     let first = window();
     first.present();
-    first.set_default_size(700, 500);
     let second = window();
     second.present();
+    // Both windows hold the schema's name column width; a value written
+    // now is overwritten by theirs as they close.
+    let settings = first.settings();
+    let _ = settings.set_int(setting::NAME_COLUMN_WIDTH, 1);
     // Dialogs over a window, one over the other, go with it.
     application.activate_action("shortcuts", None);
     let _: adw::Dialog = dialog(&second);
@@ -767,22 +765,7 @@ fn quit() {
     until("every window is closed", || {
         windows(&application).is_empty()
     });
-    assert_eq!(first.settings().int(kept::WIDTH), 700);
-}
-
-/// A window closed at a size leaves it in the settings, and the window
-/// opened next opens at it (the rulebook, R23.13): the kit's, through the
-/// Archive Manager's own window.
-fn reopened() {
-    let application = registered();
-    let settings = fresh_settings();
-    assert_eq!(
-        window_state::reopened(&application, &settings, || {
-            Window::new(&application, &settings, &linked_reader()).upcast()
-        }),
-        Vec::<String>::new()
-    );
-    fresh_settings();
+    assert_eq!(settings.int(setting::NAME_COLUMN_WIDTH), 250);
 }
 
 /// A setting's action follows its key in the window opened after one
