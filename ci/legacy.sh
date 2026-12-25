@@ -67,8 +67,8 @@ PIPELINE_ROOT="$REPO_ROOT"
 
 # The stages the driver still runs through this script, a job each, in
 # execution order; commit, format, lint, unsafe, secrets and docs are its own
-# since CI-3 (decision 0200).
-STAGES=(deps contract clippy docbuild affected mechanism coverage flakes fuzz effect package readme bench outstanding measurements mutation)
+# since CI-3 (decision 0200), and flakes since the block flakesbase.
+STAGES=(deps contract clippy docbuild affected mechanism coverage fuzz effect package readme bench outstanding measurements mutation)
 
 # Which tier runs which stage, and what a whole run of each is, is the
 # driver's (crates/atomos-ci/src/model.rs, decision 0200); TIER is the one it
@@ -486,8 +486,6 @@ cargo_step() {
 # never asks is a breaker nothing runs, which check_breaker_list refuses.
 BREAKERS=(
     "skip|breaker_skip_unlisted|-|no row of ci/skips-allowed.tsv allows it: the breaker's check: python3 is not installed"
-    "flakes_rounds|breaker_flakes_silent|-|ci/flakes.py ended with status 3 and named no test"
-    "flakes_rounds|breaker_flakes_named|-|flakes: the breaker a test"
     "fuzz_seeds|breaker_fuzz_seeds_silent|-|ci/fuzz-seeds.py ended with status 3 and named nothing"
     "fuzz_seeds|breaker_fuzz_seeds_named|-|→ its action"
     "check_epoch_unshipped|breaker_epoch_shipped|-|atomos-cli, a program a release ships, links atomos-epoch (atomos-cli -> atomos-tool -> atomos-epoch)"
@@ -2050,8 +2048,6 @@ stage_contract() {
         check_breaker_list \
         check_skips_allowed \
         check_host_tools
-    # The flakes stage's own breakers: it can fail, in every gate (§10).
-    flakes_rounds --breakers
     # And the fuzz stage's: its seeds' measure and its verdict on AFL's runs.
     fuzz_seeds breakers
 }
@@ -4186,7 +4182,7 @@ oracle_tests() {
 }
 
 # One group of ORACLE_GROUPS, $1, resolved for a run, as oracle_tests runs
-# it and the flakes stage runs it again: what it is called in ORACLE_LABEL,
+# it: what it is called in ORACLE_LABEL,
 # and what its run says where it ran nothing in ORACLE_NONE; in
 # ORACLE_NAMED, 1 where it names its tests, so that a run of none fails;
 # the environment its run is given, a command's
@@ -4535,160 +4531,6 @@ feature_gated_steps() {
         test_step_record 0 "${words[0]}'s tests with ${words[1]}" "they ran no test" \
             cargo test -p "${words[0]}" --features "${words[1]}" "${words[@]:2}"
     done <<<"$listing"
-}
-
-# The flakes stage (§10, roadmap M0.100, measurement 0154): the L1-L2 tests
-# of the crates changed since the last release -- since the tree parted
-# from FLAKES_BASE, `main`, which every release moves -- and of those
-# depending on them, and their oracle tests, run FLAKES_ROUNDS times, every
-# binary of a round beside others, each round under another row of
-# ci/flakes.py's conditions: the thread count, the zone, the umask, a
-# network of the binary's own with few ports. A test that fails in any
-# round fails the stage, named with the rounds, the conditions and the
-# processors' pressure it failed under, its log kept under target/flakes/.
-# A gate runs each test once, under one set of conditions; a test that
-# passes only now and then costs the block whose gate it fails in, which
-# changed nothing it reads -- three gate rounds of about 45 minutes each in
-# one night of 2026-12-20/21. The oracle groups that reach the internet are
-# left out, named: what fails there is the internet's as often as the
-# test's, and the stage varies nothing of it.
-FLAKES_BASE="${ATOMOS_FLAKES_BASE:-main}"
-FLAKES_ROUNDS="${ATOMOS_FLAKES_ROUNDS:-42}"
-# The rows a round may take, by number (ci/flakes.py's CONDITIONS): all of
-# them unless named -- one alone runs a failure's conditions again.
-FLAKES_ROWS="${ATOMOS_FLAKES_ROWS:-}"
-stage_flakes() {
-    if ! have_workspace; then skip "flakes: no workspace yet"; return 0; fi
-    # Since the two parted, as the mutation stage compares: what is on
-    # main alone is no change of this tree's.
-    local base
-    if ! base="$(git -C "$REPO_ROOT" merge-base "$FLAKES_BASE" HEAD)"; then
-        fail "flakes: git finds no commit $FLAKES_BASE and HEAD share"
-        action "name a base that exists in ATOMOS_FLAKES_BASE"
-        return 1
-    fi
-    affected_crates "flakes" "$base" ATOMOS_FLAKES_BASE || return 1
-    local crates=("${AFFECTED_CRATES[@]}")
-    if [ ${#crates[@]} -eq 0 ]; then
-        note "flakes: nothing changed since $FLAKES_BASE that a crate's test reads"
-        return 0
-    fi
-    if [ "${crates[*]}" = "*" ]; then
-        AFFECTED_SELECTION=(--workspace --lib --bins --tests)
-        note "flakes: a change since $FLAKES_BASE outside crates/ that tests read: every crate"
-    else
-        affected_selection "${crates[@]}"
-        note "flakes: the crates changed since $FLAKES_BASE and their dependents: ${crates[*]}"
-    fi
-    # The logs of the last runs are kept, four of them, and this one.
-    local out stamp kept
-    while IFS= read -r kept; do
-        rm -rf -- "$kept"
-    done < <(find "$REPO_ROOT/target/flakes" -mindepth 1 -maxdepth 1 -type d -name '20*Z' 2>/dev/null \
-        | sort | head -n -4)
-    stamp="$(date -u +%Y%m%dT%H%M%SZ)"
-    out="$REPO_ROOT/target/flakes/$stamp"
-    mkdir -p "$out" || { fail "flakes: $out could not be made"; return 1; }
-    # The plan: the L1-L2 tests, then each oracle group of the scope, a line
-    # a set, as ci/flakes.py reads it.
-    local plan="$out/plan.tsv"
-    if ! cargo test "${AFFECTED_SELECTION[@]}" --no-run --message-format=json \
-            >"$out/tests.json" 2>>"$out/build.log"; then
-        cat "$out/build.log" >&2
-        fail "flakes: the tests could not be built"
-        return 1
-    fi
-    flakes_plan_line tests "$out/tests.json" - - >"$plan"
-    local group number=0 words
-    oracle_groups
-    for group in "${ORACLE_GROUPS[@]}"; do
-        [ "${crates[*]}" = "*" ] || in_list "${group%%:*}" "${crates[@]}" || continue
-        oracle_group_resolved "$group" || continue
-        if [ "$ORACLE_NETWORK" -eq 1 ]; then
-            note "flakes: $ORACLE_LABEL left out: they reach the internet"
-            continue
-        fi
-        number=$((number + 1))
-        if ! "${ORACLE_RUN_ENVIRONMENT[@]}" cargo test "${ORACLE_CARGO[@]}" --no-run --message-format=json \
-                >"$out/oracles-$number.json" 2>>"$out/build.log"; then
-            cat "$out/build.log" >&2
-            fail "flakes: $ORACLE_LABEL could not be built"
-            return 1
-        fi
-        # The environment's assignments, `env` itself left out.
-        words="${ORACLE_RUN_ENVIRONMENT[*]:1}"
-        # A group that names its tests says so: its targets of harness =
-        # false run in the crate's general group alone, as oracle_tests runs
-        # them.
-        flakes_plan_line "oracles-$number" "$out/oracles-$number.json" "${words:--}" \
-            "$([ "$ORACLE_NAMED" -eq 0 ] && printf -- - || printf named)" "${ORACLE_ARGUMENTS[@]}" >>"$plan"
-        note "flakes: oracles-$number is $ORACLE_LABEL"
-    done
-    # A quarter of the processors' binaries at once, as the hunt ran them:
-    # each with its own threads, the machine loaded by the others. The
-    # orders are drawn from the commit and the run's moment, which the logs'
-    # directory is named by: a run of the same commit again draws others.
-    local jobs=$(( $(nproc) / 4 ))
-    [ "$jobs" -ge 1 ] || jobs=1
-    if ! flakes_rounds --plan "$plan" --rounds "$FLAKES_ROUNDS" ${FLAKES_ROWS:+--rows "$FLAKES_ROWS"} --jobs "$jobs" \
-            --deadline "$STEP_UNMEASURED" --floor "$STEP_FLOOR" \
-            --seed "${ATOMOS_COMMIT:-unstated}/$stamp" --out "$out"; then
-        action "each test named passes only under some conditions or in some order: run it under the round's conditions (ci/flakes.py --rows), find what it depends on, and mend that -- never a retry or a longer wait. One marked under overload met a bound of the wall clock on a machine the stage overcommitted: a bound of what the program does is counted on its own time (§5d rule 35), never lengthened by a guess"
-        return 1
-    fi
-}
-
-# A line of the flakes' plan, as ci/flakes.py reads it: the set's label $1,
-# cargo's messages $2, its environment $3 (`-` for none), `named` or `-` $4,
-# and its arguments after them -- with the words the run leaves out by
-# ci/obsolete.tsv (CONTRIBUTING §9) after its own, so that no round runs a
-# test left out.
-flakes_plan_line() {
-    local label="$1" messages="$2" environment="$3" named="$4"
-    shift 4
-    local -a arguments=("$@")
-    left_out_words
-    arguments+=("${LEFT_OUT[@]}")
-    printf '%s\t%s\t%s\t%s\t%s\n' "$label" "$messages" "$environment" "${arguments[*]}" "$named"
-}
-
-# ci/flakes.py run with the arguments given, what it says read: each FAIL
-# line a failure, every other line a note. Its status on a last line of its
-# own: a helper that ended in an error and named no test must not read as
-# rounds that found nothing. The flakes stage runs its rounds so, and the
-# contract stage its breakers (`--breakers`), so that every block's gate
-# proves the stage can fail.
-flakes_rounds() {
-    ask_breakers flakes_rounds || return 1
-    local line found=0 status=""
-    while IFS= read -r line; do
-        if [[ "$line" == FAIL$'\t'* ]]; then
-            fail "flakes: ${line#FAIL$'\t'}"
-            found=1
-        elif [[ "$line" == "status "* ]]; then
-            status="${line#status }"
-        else
-            note "$line"
-        fi
-    done < <(python3 -I "$REPO_ROOT/ci/flakes.py" "$@"; echo "status $?")
-    if [ "$status" != 0 ] && [ "$found" -eq 0 ]; then
-        fail "flakes: ci/flakes.py ended with status ${status:-none} and named no test; its error is above"
-        return 1
-    fi
-    [ "$found" -eq 0 ]
-}
-
-# The breakers of the reading: a helper that fails and names nothing, and
-# one that names a failure.
-breaker_flakes_silent() {
-    mkdir -p "$1/ci"
-    printf 'raise SystemExit(3)\n' >"$1/ci/flakes.py"
-    flakes_rounds --breakers
-}
-breaker_flakes_named() {
-    mkdir -p "$1/ci"
-    printf 'print("FAIL\\tthe breaker a test")\nraise SystemExit(1)\n' >"$1/ci/flakes.py"
-    flakes_rounds --breakers
 }
 
 # The performance of atomos, the release before and the candidate measured

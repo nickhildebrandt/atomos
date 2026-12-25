@@ -17,7 +17,7 @@ use atomos_system_monitor::window::Window;
 use atomos_system_monitor_model::proc::stat::State;
 use atomos_system_monitor_model::processes::{Column, Process as Value};
 
-use super::source::{ADA, BOOT, FIREFOX, Scripted};
+use super::source::{ADA, FIREFOX, Scripted, boot};
 use super::{activated, descendants, drained, fresh_settings, read, registered, said, scripted};
 
 /// The tests of this module.
@@ -162,7 +162,7 @@ fn editor() -> Value {
         shared_memory: 10_000_000,
         writable_memory: Some(250_000_000),
         cpu_time: 366_123,
-        started: BOOT,
+        started: boot(),
         nice: 5,
         priority: 25,
         disk_read: Some(1_500_000.0),
@@ -195,7 +195,7 @@ fn texts() {
         (Column::SharedMemory, "10.0\u{a0}MB".to_owned()),
         (Column::Cpu, "12.5 %".to_owned()),
         (Column::CpuTime, "1:01:01".to_owned()),
-        (Column::Started, dates::started(BOOT, &now)),
+        (Column::Started, dates::started(boot(), &now)),
         (Column::Nice, "5".to_owned()),
         (Column::Pid, "4242".to_owned()),
         (Column::SecurityContext, "unconfined".to_owned()),
@@ -220,7 +220,7 @@ fn texts() {
             "{column:?}"
         );
     }
-    assert!(dates::started(BOOT, &now).ends_with("2025"));
+    assert!(dates::started(boot(), &now).ends_with("2025"));
     assert_eq!(written(&value, Column::Started, units, None), NONE);
     let unknown = Value {
         writable_memory: None,

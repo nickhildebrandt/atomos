@@ -44,7 +44,7 @@ use std::fmt;
 use std::time::Duration;
 
 use crate::history::{Fields, Row};
-use crate::model::Stage;
+use crate::model::{Stage, Tier};
 
 /// How many of its last runs a deadline is drawn from.
 pub const WINDOW: usize = 5;
@@ -269,8 +269,9 @@ fn times_three(seconds: f64) -> Duration {
     Duration::try_from_secs_f64((FACTOR * seconds).trunc()).unwrap_or(Duration::MAX)
 }
 
-/// The flakes stage's rounds where none are asked, as `ci/legacy.sh`
-/// runs them (measurement 0154); a test holds the two the same.
+/// The release tier's flakes rounds where none are asked (measurement
+/// 0154), which the stage runs ([`crate::flakes`]) and its bounds are
+/// sized for.
 pub const FLAKES_ROUNDS: u32 = 42;
 
 /// More work than its default a person asked a stage for, by the
@@ -288,6 +289,9 @@ pub struct Work {
     /// Whether `ATOMOS_MUTATION_SCOPE` asks for the mutants of every file,
     /// not the core's or a change's.
     pub every_file: bool,
+    /// Whether the run's tier, the release tier, asks the flakes stage to
+    /// repeat every crate's tests, not a change's ([`crate::flakes`]).
+    pub every_test: bool,
 }
 
 impl Default for Work {
@@ -296,20 +300,28 @@ impl Default for Work {
             campaign: Duration::ZERO,
             rounds: 1,
             every_file: false,
+            every_test: false,
         }
     }
 }
 
 impl Work {
-    /// The work the variables `variable` gives the value of ask for. A
-    /// value that is no whole number asks nothing more: the stage then
-    /// refuses it, or runs its default, whose runs the history holds.
+    /// The work a run in `tier` asks for, with the variables `variable`
+    /// gives the value of. A value that is no whole number asks nothing
+    /// more: the stage then refuses it, or runs its default, whose runs the
+    /// history holds.
     #[must_use]
-    pub fn asked(variable: impl Fn(&str) -> Option<String>) -> Self {
+    pub fn asked(tier: Tier, variable: impl Fn(&str) -> Option<String>) -> Self {
         let number =
             |name| variable(name).and_then(|value: String| value.trim().parse::<u64>().ok());
+        // The flakes stage's rounds asked, over its tier's default.
+        let default = if tier == Tier::Release {
+            FLAKES_ROUNDS
+        } else {
+            crate::flakes::CHANGE_ROUNDS
+        };
         let rounds = number("ATOMOS_FLAKES_ROUNDS").map_or(1, |rounds| {
-            u32::try_from(rounds.div_ceil(u64::from(FLAKES_ROUNDS)))
+            u32::try_from(rounds.div_ceil(u64::from(default)))
                 .unwrap_or(u32::MAX)
                 .max(1)
         });
@@ -317,6 +329,7 @@ impl Work {
             campaign: number("ATOMOS_FUZZ_SECONDS").map_or(Duration::ZERO, Duration::from_secs),
             rounds,
             every_file: variable("ATOMOS_MUTATION_SCOPE").as_deref() == Some("all"),
+            every_test: tier == Tier::Release,
         }
     }
 }
@@ -366,13 +379,27 @@ pub fn bounds_of(stage: Stage, work: &Work) -> Bounds {
         // a deadline of its own, which names a hung test first where the
         // step started at least its own deadline before the stage's.
         Stage::Affected | Stage::Mechanism => Bounds::new(hours(2), hours(4)),
-        // Forty-two rounds of the changed tests under varied conditions,
-        // a night's eight hours where never measured; as many times that
-        // as the rounds asked are.
-        Stage::Flakes => Bounds::new(
+        // The rounds under varied conditions (crate::flakes): the release
+        // tier's forty-two of every test, a night's eight hours where
+        // never measured; as many times that as the rounds asked are.
+        Stage::Flakes if work.every_test => Bounds::new(
             hours(1).saturating_mul(work.rounds),
             hours(8).saturating_mul(work.rounds),
         ),
+        // A change's seven rounds of its own tests (stage 2): no program
+        // starts past their budget, and one started before it runs to its
+        // own bound, a test step's ([`STEP`]); so the job ends within the
+        // budget and that bound, twice that at the least, and within the
+        // tests' build before them too where never measured.
+        Stage::Flakes => {
+            let started = crate::flakes::CHANGE_BUDGET.saturating_add(STEP.unmeasured);
+            Bounds::new(
+                started.saturating_mul(2).saturating_mul(work.rounds),
+                started
+                    .saturating_add(crate::flakes::BUILT_WITHIN)
+                    .saturating_mul(work.rounds),
+            )
+        }
         // The mutants of the core: 4 576 in 1 h 51 at four at a time
         // (measurement 0062), a night where never measured. Every file's,
         // 2 079 files to the core's 87: about two days at that pace -- the
@@ -497,7 +524,11 @@ pub fn replay(history: &[Row]) -> Replay {
         if !(row.seconds.is_finite() && row.seconds >= 0.0) {
             continue;
         }
-        let within = of_job(stage, &row.tier, &history[..index], &Work::default()).within;
+        let work = Work {
+            every_test: row.tier == Tier::Release.word(),
+            ..Work::default()
+        };
+        let within = of_job(stage, &row.tier, &history[..index], &work).within;
         replay.runs += 1;
         if row.seconds > within.as_secs_f64() {
             replay.ended.push((row.clone(), within));
@@ -556,11 +587,11 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Basis, Bounds, COUNTED, Deadline, FLAKES_ROUNDS, STEP, Timed, Work, bounds_of, deadline,
-        drawn, of_job, passed, said,
+        Basis, Bounds, COUNTED, Deadline, STEP, Timed, Work, bounds_of, deadline, drawn, of_job,
+        passed, replay, said,
     };
     use crate::history::{Fields, Row, fields};
-    use crate::model::Stage;
+    use crate::model::{Stage, Tier};
 
     /// A run of `name` in the feature tier that took `seconds` and came
     /// out `result`.
@@ -752,6 +783,51 @@ mod tests {
         assert_eq!(bounds_of(Stage::Format, &Work::default()), STEP);
     }
 
+    // Requirement: REQ-CI-655 (stage 2's rounds within twenty minutes) and
+    // decision 0051, "a limit in hours is justified where it is set".
+    // Technique: partition over the tier. Oracle: the stage's budgets --
+    // a change's rounds end within their budget, a test step's bound and
+    // the tests' build, a hung first run of them within that and not the
+    // release tier's night; the release tier's are measurement 0154's.
+    #[test]
+    fn the_flakes_stage_is_bounded_by_its_tier_s_rounds() {
+        let release = Work::asked(Tier::Release, |_| None);
+        assert!(release.every_test);
+        assert_eq!(
+            bounds_of(Stage::Flakes, &release),
+            Bounds::new(Duration::from_hours(1), Duration::from_hours(8))
+        );
+        for tier in [Tier::Commit, Tier::Feature] {
+            let change = Work::asked(tier, |_| None);
+            assert_eq!(change, Work::default());
+            // A change's rounds asked count by its own default of seven.
+            let twice = Work::asked(tier, |name| {
+                (name == "ATOMOS_FLAKES_ROUNDS").then(|| "14".to_owned())
+            });
+            assert_eq!(twice.rounds, 2);
+            let bounds = bounds_of(Stage::Flakes, &change);
+            assert_eq!(
+                bounds.unmeasured,
+                crate::flakes::CHANGE_BUDGET + STEP.unmeasured + crate::flakes::BUILT_WITHIN
+            );
+            assert_eq!(
+                bounds.floor,
+                (crate::flakes::CHANGE_BUDGET + STEP.unmeasured) * 2
+            );
+        }
+        let hung = run(10_800.0, "timeout", "flakes");
+        assert_eq!(
+            of_job(Stage::Flakes, "feature", &[], &Work::default()).within,
+            Duration::from_mins(170)
+        );
+        let replayed = replay(&[Row {
+            tier: "release".to_owned(),
+            ..run(16_620.0, "ok", "flakes")
+        }]);
+        assert!(replayed.ended.is_empty(), "{replayed:?}");
+        assert_eq!(replay(&[hung]).ended.len(), 1);
+    }
+
     // Requirement: decision 0051, "work that grows with what it is asked
     // to do says by how much": a campaign, rounds or a scope asked raise
     // the bounds of their stage alone. Technique: partition (each variable
@@ -764,14 +840,18 @@ mod tests {
                 .iter()
                 .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
                 .collect();
-            Work::asked(|name| {
+            Work::asked(Tier::Release, |name| {
                 pairs
                     .iter()
                     .find(|(asked, _)| asked == name)
                     .map(|(_, value)| value.clone())
             })
         };
-        assert_eq!(asked(&[]), Work::default());
+        let plain = Work {
+            every_test: true,
+            ..Work::default()
+        };
+        assert_eq!(asked(&[]), plain);
         let more = asked(&[
             ("ATOMOS_FUZZ_SECONDS", " 3600\n"),
             ("ATOMOS_FLAKES_ROUNDS", "100"),
@@ -783,6 +863,7 @@ mod tests {
                 campaign: Duration::from_hours(1),
                 rounds: 3,
                 every_file: true,
+                every_test: true,
             }
         );
         for (name, value) in [
@@ -793,14 +874,13 @@ mod tests {
             ("ATOMOS_FLAKES_ROUNDS", "42"),
             ("ATOMOS_MUTATION_SCOPE", "core"),
         ] {
-            assert_eq!(asked(&[(name, value)]), Work::default(), "{name}={value}");
+            assert_eq!(asked(&[(name, value)]), plain, "{name}={value}");
         }
         assert_eq!(asked(&[("ATOMOS_FLAKES_ROUNDS", "43")]).rounds, 2);
         assert_eq!(
             asked(&[("ATOMOS_FLAKES_ROUNDS", "18446744073709551615")]).rounds,
             u32::MAX
         );
-        let plain = Work::default();
         let hour = Duration::from_hours(1);
         let day = Duration::from_hours(24);
         // Every bound of the stage asked for more is raised, its floor
@@ -827,6 +907,7 @@ mod tests {
             campaign: Duration::MAX,
             rounds: u32::MAX,
             every_file: true,
+            every_test: true,
         };
         assert!(bounds_of(Stage::Flakes, &most).unmeasured >= Duration::from_hours(8));
         assert_eq!(bounds_of(Stage::Fuzz, &most).unmeasured, Duration::MAX);
@@ -854,22 +935,6 @@ mod tests {
                 within: Duration::from_hours(24) * 4,
                 basis: Basis::Floor,
             }
-        );
-    }
-
-    // Requirement: the flakes stage's bounds are sized for the rounds
-    // `ci/legacy.sh` runs where none are asked, and grow by how many times
-    // those a person asks. Technique: consistency check of the two
-    // declarations. Oracle: the script's own assignment, read from it.
-    #[test]
-    fn the_default_rounds_are_the_script_s() {
-        let script =
-            std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/legacy.sh"))
-                .expect("the script read");
-        let assigned = format!("FLAKES_ROUNDS=\"${{ATOMOS_FLAKES_ROUNDS:-{FLAKES_ROUNDS}}}\"");
-        assert!(
-            script.lines().any(|line| line == assigned),
-            "ci/legacy.sh runs other rounds than {FLAKES_ROUNDS} where none are asked"
         );
     }
 

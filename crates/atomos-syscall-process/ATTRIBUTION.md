@@ -25,11 +25,14 @@ License's section 4(b) asks.
 ## Files
 
 - `rustix:src/backend/libc/io/errno.rs` -> `src/errno.rs` -- a newtype over the number; only the constants atomos names
+- `rustix:src/backend/libc/net/netdevice.rs` -> `src/raw/netdevice.rs`
 - `rustix:src/backend/libc/process/wait.rs` -> `src/process.rs` -- the `W*` options of `WaitIdOptions`; atomos-syscall's `waitid_pidfd` takes the same
 - `rustix:src/backend/libc/rand/syscalls.rs` -> `src/raw/random.rs`
 - `rustix:src/backend/libc/termios/syscalls.rs` -> `src/raw/termios.rs`
+- `rustix:src/backend/libc/thread/syscalls.rs` -> `src/raw/thread.rs`
 - `rustix:src/fs/openat2.rs` -> `src/file.rs` -- `struct open_how` as `OpenHow`; the typed interface, of `OFlags`, `Mode` and `ResolveFlags`, is atomos-syscall's `src/fs/mod.rs`
 - `rustix:src/io/errno.rs` -> `src/errno.rs`
+- `rustix:src/net/netdevice.rs` -> `src/netdevice.rs` -- a card's flags, read and set: atomos's own
 - `rustix:src/pid.rs` -> `src/process.rs`
 - `rustix:src/process/kill.rs` -> `src/process.rs`
 - `rustix:src/process/umask.rs` -> `src/process.rs` -- atomos-syscall's `process::umask` types it with `fs::Mode`
@@ -38,6 +41,7 @@ License's section 4(b) asks.
 - `rustix:src/signal.rs` -> `src/process.rs` -- the signals noted, the subreaper and the parent's death signal atomos's own
 - `rustix:src/termios/tc.rs` -> `src/termios.rs`
 - `rustix:src/termios/types.rs` -> `src/termios.rs`
+- `rustix:src/thread/setns.rs` -> `src/thread.rs` -- `unshare` safe, as no flag unshares the descriptor table: atomos's own
 - own -> `src/lib.rs`
 - own -> `src/locked.rs` -- a lock on a file by `flock(2)`, let go by `LOCK_UN`; the standard library's calls
 - own -> `src/raw/file.rs` -- `openat2(2)` through `syscall(2)`, as `rustix:src/backend/libc/fs/syscalls.rs` makes it, which atomos-syscall lists for its `src/raw/fs.rs`
