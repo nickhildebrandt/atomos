@@ -419,6 +419,7 @@ space of the identifiers here.
 | [`unbuilt-roles`](unbuilt-roles.md) | not built yet | The project's roles give nobody anything yet | held until acknowledged | -- |
 | [`unbuilt-encrypted-home`](unbuilt-encrypted-home.md) | not built yet | A person's home on an encrypted pool stays root's | held until acknowledged | -- |
 | [`debian-support-ending`](debian-support-ending.md) | the run | The Debian this atomos builds on nears the end of its security support | operational | -- |
+| [`stream-past-the-journal`](stream-past-the-journal.md) | reliability | A service of a package the project adds logs past the journal | operational | -- |
 | [`systemd-walls-open`](systemd-walls-open.md) | security | The image's systemd leaves /run writable to the services it confines | operational | -- |
 | [`no-rescue-shell`](no-rescue-shell.md) | the run | The initramfs carries no rescue shell | operational | -- |
 | [`indexes-unread`](indexes-unread.md) | the run | The archive's package indexes could not be read | operational | -- |
