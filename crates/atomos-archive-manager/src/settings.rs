@@ -10,10 +10,9 @@
 //! the View Options' -- the list's mode, the sort, hidden files -- the
 //! moment they change; whether the window's sidebar shows and its name
 //! column's width when the window closes, as upstream. The window's size
-//! and whether it is maximised are the kit's to keep (`window-width`,
-//! `window-height`, `window-maximized`;
-//! `atomos_desktop_kit::window_state`). The sidebar's width is read alone:
-//! the split view is not resized by hand, so it never changes.
+//! and whether it is maximised are the compositor's to keep, not the app's
+//! (decision 0361). The sidebar's width is read alone: the split view is
+//! not resized by hand, so it never changes.
 
 use atomos_archive_manager_model::codec::Level;
 
