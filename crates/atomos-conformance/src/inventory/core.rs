@@ -338,10 +338,10 @@ mod tests {
         tree.insert(
             LIST,
             "# kind: data\n# columns:\tpath\twhy\n\
-             ci/coverage.py\tthe coverage\ncrates/a/src/a.rs\ta\ncrates/a/src/a.rs\tb\n\
+             ci/flakes.py\tthe flakes\ncrates/a/src/a.rs\ta\ncrates/a/src/a.rs\tb\n\
              crates/a/src/a.rs\tc\ncrates/a/src/b.rs\t  \ncrates/a/src/a.rs\td\te\n",
         );
-        tree.insert("ci/coverage.py", "");
+        tree.insert("ci/flakes.py", "");
         tree.insert("crates/a/src/a.rs", "");
         tree.insert("crates/a/src/b.rs", "");
         let said: Vec<(usize, String)> = check(&tree)

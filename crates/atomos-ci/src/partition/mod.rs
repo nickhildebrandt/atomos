@@ -1145,7 +1145,7 @@ mod tests {
         Row {
             when: "1".to_owned(),
             tier: tier.to_owned(),
-            commit: "-".to_owned(),
+            tree: "-".to_owned(),
             seconds,
             result: result.to_owned(),
             name: name.to_owned(),
