@@ -40,6 +40,7 @@ crates/atomos-s3/src/operation/bindings.rs	cargo xtask generate s3	crates/atomos
 crates/atomos-s3/src/operation/catalogue.rs	cargo xtask generate s3	crates/atomos-s3/model/	the S3 operations atomos serves and every operation's rule, served or refused by its name, from AWS's pinned Smithy model (M23.1, decision 0348)
 crates/atomos-s3/src/operation/codes.rs	cargo xtask generate s3	crates/atomos-s3/model/	S3's error codes with their HTTP statuses, from AWS's documented table as s3s keeps it, pinned (M23.1, decision 0348)
 crates/atomos-s3/src/operation/enumerations.rs	cargo xtask generate s3	crates/atomos-s3/model/	the enumerations of the model the operations served reach, each value's word, from AWS's pinned Smithy model (M23.1, decision 0348)
+docs/warnings/journal/README.md	cargo xtask generate messages	crates/atomos-journal/src/message/	the journal's messages as the documentation's page, in the form of a finding's page, from the one catalogue (decision 0256)
 
 # Derived where a tree is put together, by `cargo xtask derive`; every tier fails a stale copy until the landing queue derives.
 crates/atomos-epoch/data/resolved-features.tsv	cargo xtask features regenerate	Cargo.toml, Cargo.lock and every member's manifest, as cargo tree resolves them offline	derived: read by the build scripts alone, never by a person; a stale copy makes the cache epochs take in every manifest, never a wrong epoch	what cargo resolves, the features each build root turns on, for the cache epochs, which no build script may ask cargo for (decision 0159)

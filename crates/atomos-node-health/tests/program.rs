@@ -49,7 +49,7 @@ fn words_it_does_not_take_are_refused_with_its_usage() {
         assert_eq!(out.status.code(), Some(2), "{words:?}");
         assert_eq!(
             String::from_utf8_lossy(&out.stderr),
-            "<3>atomos-node-health: it is run as `atomos-node-health`, without words\n"
+            "<3>[node-health-words-refused] atomos-node-health: it is run as `atomos-node-health`, without words\n"
         );
     }
 }
@@ -479,7 +479,7 @@ fn a_restart_says_nothing_again_and_a_moment_unreadable_is_said() {
         said,
         [
             format!(
-                "<4>atomos-node-health: the moment kept at {} cannot be read, and what stands is said anew: it is not what the watch writes",
+                "<4>[node-health-moment-unread] atomos-node-health: the moment kept at {} cannot be read, and what stands is said anew: it is not what the watch writes",
                 kept.display()
             ),
             fan.to_owned(),
@@ -512,7 +512,7 @@ fn a_moment_that_cannot_be_kept_is_said_once() {
     assert_eq!(unkept, 1, "{said:#?}");
     assert!(
         said[0].starts_with(&format!(
-            "<4>atomos-node-health: the moment cannot be kept at {}, and a restart says what stands anew: ",
+            "<4>[node-health-moment-not-kept] atomos-node-health: the moment cannot be kept at {}, and a restart says what stands anew: ",
             kept.display()
         )),
         "{said:#?}"

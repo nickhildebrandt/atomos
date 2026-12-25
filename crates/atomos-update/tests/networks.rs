@@ -253,7 +253,10 @@ fn a_network_brought_up_or_coming_up_is_no_fault() {
     );
     assert_eq!(code, 0, "{journal}");
     assert!(
-        journal.contains("<6>atomos-update: NetworkManager brought up lan's profile on its card\n"),
+        journal.contains(
+            "<6>[update-network-up] NetworkManager brought up lan's profile on its \
+             card\n"
+        ),
         "{journal}"
     );
     // `uplink` waiting for its DHCP answer (`ip-config`, 70) when the
@@ -267,8 +270,8 @@ fn a_network_brought_up_or_coming_up_is_no_fault() {
     assert_eq!(code, 0, "{journal}");
     assert!(
         journal.contains(
-            "<6>atomos-update: NetworkManager is bringing up uplink's profile on its card (state \
-             70)"
+            "<6>[update-network-up] NetworkManager is bringing up uplink's profile on its card \
+             (state 70)"
         ),
         "{journal}"
     );
@@ -297,8 +300,8 @@ fn a_device_failed_for_a_reason_of_the_configuration_s_fails_the_check() {
         assert_eq!(code, 1, "{reason:?}: {journal}");
         assert!(
             journal.contains(&format!(
-                "<3>atomos-update: NetworkManager failed uplink's profile on its card for a \
-                 reason of the configuration's, {} ({})",
+                "<3>[update-network-faulted] NetworkManager failed uplink's profile on its card \
+                 for a reason of the configuration's, {} ({})",
                 reason.word(),
                 reason as u32
             )),
@@ -306,7 +309,7 @@ fn a_device_failed_for_a_reason_of_the_configuration_s_fails_the_check() {
         );
         assert!(
             journal.contains(&format!(
-                "<3>atomos-update: {}\n",
+                "<3>[update-networks-check-failed] {}\n",
                 networks::failing(&["uplink"])
             )),
             "{journal}"
@@ -341,14 +344,17 @@ fn a_network_without_a_link_or_an_answer_is_no_fault() {
     assert_eq!(code, 0, "{journal}");
     for network in ["lan", "shop"] {
         assert!(
-            journal.contains(&format!("<4>atomos-update: {network}'s card has no link")),
+            journal.contains(&format!(
+                "<4>[update-network-unreached] {network}'s card has no \
+                 link"
+            )),
             "{journal}"
         );
     }
     assert!(
         journal.contains(
-            "<4>atomos-update: NetworkManager has not brought up uplink for a reason of the \
-             network's (5)"
+            "<4>[update-network-unreached] NetworkManager has not brought up uplink for a reason \
+             of the network's (5)"
         ),
         "{journal}"
     );
@@ -366,8 +372,8 @@ fn a_card_away_is_the_hardware_s_and_said_critically() {
     assert_eq!(code, 0, "{journal}");
     assert!(
         journal.contains(&format!(
-            "<2>atomos-update: {}: NetworkManager knows no device uplink within 0 s -- a fault \
-             of the machine's hardware",
+            "<2>[update-network-absent] {}: NetworkManager knows no device uplink within 0 s -- a \
+             fault of the machine's hardware",
             networks::absent("uplink")
         )),
         "{journal}"
@@ -387,7 +393,7 @@ fn a_card_away_is_the_hardware_s_and_said_critically() {
     );
     assert_eq!(code, 0, "{journal}");
     assert!(
-        journal.contains("<6>atomos-update: NetworkManager brought up lan's profile"),
+        journal.contains("<6>[update-network-up] NetworkManager brought up lan's profile"),
         "{journal}"
     );
 }
@@ -412,11 +418,11 @@ fn a_profile_not_loaded_a_card_left_alone_or_never_brought_up_fails_the_check() 
     );
     assert_eq!(code, 1, "{journal}");
     for line in [
-        "<3>atomos-update: NetworkManager has no profile of lan's loaded: the call was refused \
-         as org.freedesktop.NetworkManager.Settings.InvalidConnection",
-        "<3>atomos-update: NetworkManager has not brought up uplink's profile on its card, \
-         which has its link",
-        "<3>atomos-update: NetworkManager leaves dmz's card alone",
+        "<3>[update-network-faulted] NetworkManager has no profile of lan's loaded: the call was \
+         refused as org.freedesktop.NetworkManager.Settings.InvalidConnection",
+        "<3>[update-network-faulted] NetworkManager has not brought up uplink's profile on its \
+         card, which has its link",
+        "<3>[update-network-faulted] NetworkManager leaves dmz's card alone",
     ] {
         assert!(journal.contains(line), "{line}\n{journal}");
     }
@@ -437,7 +443,10 @@ fn a_network_manager_that_is_not_there_fails_the_check_and_words_asked_wrongly_a
     );
     let journal = String::from_utf8(journal).expect("text");
     assert!(
-        journal.contains("<3>atomos-update: NetworkManager has no profile of lan's loaded"),
+        journal.contains(
+            "<3>[update-network-faulted] NetworkManager has no profile of lan's \
+             loaded"
+        ),
         "{journal}"
     );
     let mut journal = Vec::new();
@@ -603,8 +612,8 @@ fn a_bus_that_ends_or_refuses_in_the_middle_of_the_check_fails_it_at_the_step_na
         assert_eq!(code, 1, "{journal}");
         assert!(
             journal.contains(&format!(
-                "<3>atomos-update: NetworkManager could not be asked for this version's networks: \
-                 {step}: "
+                "<3>[update-networks-unasked] NetworkManager could not be asked for this \
+                 version's networks: {step}: "
             )),
             "{step}: {journal}"
         );
@@ -666,7 +675,10 @@ fn what_the_check_does_not_follow_is_let_go_until_its_network_comes_up() {
     let (code, journal) = lan_checked(bus, Timeout::Answer.duration());
     assert_eq!(code, 0, "{journal}");
     assert!(
-        journal.contains("<6>atomos-update: NetworkManager brought up lan's profile on its card\n"),
+        journal.contains(
+            "<6>[update-network-up] NetworkManager brought up lan's profile on its \
+             card\n"
+        ),
         "{journal}"
     );
 }
@@ -688,8 +700,8 @@ fn a_card_that_has_not_come_up_when_the_bound_ends_is_judged_as_it_is() {
         assert_eq!(code, 1, "{patience:?}: {journal}");
         assert!(
             journal.contains(
-                "<3>atomos-update: NetworkManager has not brought up lan's profile on its card, \
-                 which has its link"
+                "<3>[update-network-faulted] NetworkManager has not brought up lan's profile on \
+                 its card, which has its link"
             ),
             "{patience:?}: {journal}"
         );
