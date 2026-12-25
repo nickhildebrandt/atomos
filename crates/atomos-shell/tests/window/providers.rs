@@ -698,7 +698,9 @@ fn the_overview_shows_each_provider_s_results_under_the_apps() {
     let overview = Overview::new(&registered(), &state);
     overview.set_default_size(1024, 640);
     overview.present();
-    state.search("no");
+    // Typed into the overview's entry, so that its picture shows what was
+    // searched for.
+    overview.search().set_text("no");
     until("the Files' section", || provided.sections().n_items() == 1);
     assert_eq!(
         found(&provided),

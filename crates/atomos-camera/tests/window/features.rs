@@ -41,9 +41,9 @@ use gstreamer::prelude::PluginFeatureExtManual as _;
 
 use super::capture::{Image, LIBVPX, discovered, draws_on};
 use super::{
-    Answers, BACK, FRONT, Plugged, Sends, TESTED, USB, act, asked_turn, closed, files,
-    fresh_settings, opened, opened_with, part, places, provider, recorded_for, running, said,
-    scratch, settled, streaming, toasted, turn, until,
+    Answers, BACK, FRONT, Plugged, Sends, TESTED, USB, act, asked_turn, closed, drawn_and_named,
+    files, fresh_settings, opened, opened_with, part, places, provider, recorded_for, running,
+    said, scratch, settled, streaming, toasted, turn, until,
 };
 
 /// The tests of the encoder the machine records a video with: the first
@@ -107,12 +107,24 @@ pub(crate) fn features_tests() -> Vec<Test> {
             gallery_at_start,
         ),
         Test::new(
+            "a_picture_taken_shows_at_the_bottom_left_as_the_last_capture",
+            last_capture_shown,
+        ),
+        Test::new(
+            "a_last_capture_no_app_opens_is_said_in_a_toast",
+            unopened_said,
+        ),
+        Test::new(
             "a_qr_code_of_a_link_is_offered_to_open_and_copied_as_it_is",
             link_code,
         ),
         Test::new(
             "a_qr_code_of_text_is_offered_only_to_copy_and_the_code_mode_takes_nothing",
             text_code,
+        ),
+        Test::new(
+            "a_qr_code_read_shows_its_text_with_copy_and_open_link",
+            code_shown,
         ),
         Test::new(
             "the_screen_is_held_on_while_the_camera_shows_and_the_session_while_it_records",
@@ -146,6 +158,10 @@ pub(crate) fn features_tests() -> Vec<Test> {
         Test::new(
             "the_menu_presents_the_preferences_and_a_window_without_a_camera_has_no_camera_rows",
             preferences_presented,
+        ),
+        Test::new(
+            "the_preferences_show_the_camera_s_rows_over_its_window",
+            preferences_drawn,
         ),
         Test::new(
             "a_mode_chosen_while_a_video_records_waits_for_the_camera_s_next_opening",
@@ -796,6 +812,46 @@ fn gallery_at_start() {
     settled();
 }
 
+/// A picture taken: the small picture at the bottom left shows it as the
+/// last capture, the round button ready for the next. Its picture waits
+/// for M22.412, which mends the last capture's size and the button's shape.
+fn last_capture_shown() {
+    let root = scratch("taken-");
+    let window = opened(places(root.path()), &[FRONT]);
+    assert_eq!(window.mode(), Mode::Picture);
+    let taken = super::capture::photographed(&window, &root.path().join("Pictures"));
+    assert_eq!(window.gallery().map(|capture| capture.path), Some(taken));
+    let button: gtk::Button = part(&window, "gallery_button");
+    assert!(button.is_visible() && button.is_sensitive());
+    assert!(
+        part::<gtk::Picture>(&window, "gallery_picture")
+            .paintable()
+            .is_some()
+    );
+    assert_eq!(
+        part::<gtk::Button>(&window, "shutter")
+            .tooltip_text()
+            .as_deref(),
+        Some(translated(messages::TAKE_PICTURE).as_str())
+    );
+    closed(&window);
+}
+
+/// The last capture pressed where no app opens a picture: a toast at the
+/// bottom of the window says it could not be opened. Its picture waits for
+/// M22.412, as the last capture's does.
+fn unopened_said() {
+    let root = scratch("unopened-");
+    assert_eq!(default_app("image/jpeg"), None);
+    let window = opened(places(root.path()), &[FRONT]);
+    let taken = super::capture::photographed(&window, &root.path().join("Pictures"));
+    assert_eq!(window.gallery().map(|capture| capture.path), Some(taken));
+    act(&window, "win.gallery", None);
+    toasted(&window, &translated(messages::GALLERY_FAILED));
+    assert!(part::<gtk::Button>(&window, "gallery_button").is_visible());
+    closed(&window);
+}
+
 /// The camera shows a QR code of a link: in the code mode it is read, its
 /// sheet opened with Open Link, and Copy puts the link on the clipboard.
 fn link_code() {
@@ -871,6 +927,35 @@ fn text_code() {
         files(&root.path().join("Pictures")),
         Vec::<std::path::PathBuf>::new()
     );
+    closed(&window);
+}
+
+/// A QR code of a link read in the code mode: the sheet at the bottom shows
+/// its text, with the buttons that copy it and open the link. Its picture
+/// waits for M22.412, which moves the mode buttons off the sheet.
+fn code_shown() {
+    let root = scratch("code-drawn-");
+    let settings = fresh_settings();
+    set(&settings, keys::CAPTURE_MODE, "qr-detection");
+    let camera = Plugged {
+        sends: Sends::Link,
+        ..USB
+    };
+    let window = shown_with(root.path(), &[camera], &settings);
+    until("the code is read", || window.code().is_some());
+    assert_eq!(
+        window.code(),
+        Some(Content::Link("https://example.org/atomos".to_owned()))
+    );
+    assert!(part::<adw::BottomSheet>(&window, "code_sheet").is_open());
+    assert_eq!(
+        part::<adw::ActionRow>(&window, "code_row")
+            .subtitle()
+            .as_deref(),
+        Some("https://example.org/atomos")
+    );
+    assert!(part::<gtk::Button>(&window, "open_code_button").is_visible());
+    assert!(!part::<gtk::Button>(&window, "shutter").is_visible());
     closed(&window);
 }
 
@@ -1436,6 +1521,41 @@ fn preferences_presented() {
     settled();
     assert_eq!(gtk::Window::list_toplevels().len(), before);
     other.destroy();
+    closed(&window);
+}
+
+/// The preferences opened from the main menu over a window showing the
+/// front camera: the general switches, then under the camera's name its
+/// resolution and frame rate, each automatic and the rate out of reach
+/// until a resolution is chosen, as a person sees them.
+fn preferences_drawn() {
+    let root = scratch("preferences-drawn-");
+    let window = opened(places(root.path()), &[FRONT]);
+    act(&window, "app.preferences", None);
+    let preferences = window
+        .visible_dialog()
+        .and_downcast::<Preferences>()
+        .unwrap_or_else(|| panic!("the preferences are presented"));
+    picture::dialog_opened(&preferences).unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert!(part::<adw::SwitchRow>(&preferences, "shutter_sound").is_active());
+    assert!(!part::<adw::SwitchRow>(&preferences, "guidelines").is_active());
+    assert!(part::<adw::SwitchRow>(&preferences, "mirror").is_active());
+    let camera: adw::PreferencesGroup = part(&preferences, "camera_group");
+    assert!(camera.is_visible());
+    assert_eq!(camera.title().as_str(), FRONT.description);
+    assert!(!part::<adw::ComboRow>(&preferences, "rate").is_sensitive());
+    let chosen = |identifier: &str| {
+        part::<adw::ComboRow>(&preferences, identifier)
+            .selected_item()
+            .and_downcast::<gtk::StringObject>()
+            .map(|item| item.string().to_string())
+    };
+    let automatic = Some(translated(messages::AUTOMATIC));
+    assert_eq!(chosen("resolution"), automatic);
+    assert_eq!(chosen("rate"), automatic);
+    drawn_and_named(&window, "preferences");
+    preferences.close();
+    settled();
     closed(&window);
 }
 

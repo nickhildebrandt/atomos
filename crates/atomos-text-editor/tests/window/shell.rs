@@ -45,8 +45,8 @@ use atomos_text_editor_model::session as model;
 
 use super::announcement::{Announcements, HeldHello};
 use super::{
-    activate, closed_all, descendants, fresh_settings, half_read, named, opened, page, registered,
-    said, scratch, session, settled, text_of, until, until_within, window, windows,
+    activate, closed_all, descendants, fresh_settings, golden, half_read, named, opened, page,
+    registered, said, scratch, session, settled, text_of, until, until_within, window, windows,
 };
 
 /// The tests of this part.
@@ -143,6 +143,10 @@ pub(super) fn shell_tests() -> Vec<Test> {
 fn closing_tests() -> Vec<Test> {
     vec![
         Test::new("a_modified_page_asks_before_its_tab_closes", tab_asks),
+        Test::new(
+            "the_question_before_a_modified_tab_closes_is_drawn",
+            tab_question_drawn,
+        ),
         Test::new(
             "pages_edited_while_the_window_saves_before_closing_are_asked_about_again",
             edited_while_closing,
@@ -889,6 +893,24 @@ fn tab_asks() {
     respond_with(&alert_headed(messages::SAVE_CHANGES), messages::DISCARD);
     until("the discarded page closing", || window.pages().is_empty());
     assert!(!draft.document().is_modified());
+    window.destroy();
+}
+
+/// The question a modified draft's tab asks before it closes, drawn over
+/// the window as a person sees it.
+fn tab_question_drawn() {
+    let window = window();
+    let draft = page(&window);
+    draft.document().insert_at_cursor("words not yet saved");
+    activate(&window, "win.close-current-page");
+    let question = alert_headed(messages::SAVE_CHANGES);
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let drawn = picture::rendered(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    picture::compare(&drawn, &golden("save-changes", "window.png"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    respond_with(&question, messages::CANCEL);
+    until("the question gone", || window.visible_dialog().is_none());
+    draft.document().set_modified(false);
     window.destroy();
 }
 

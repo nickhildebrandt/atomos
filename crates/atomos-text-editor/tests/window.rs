@@ -76,7 +76,15 @@ fn main() -> ExitCode {
         Test::new("a_window_without_documents_says_how_to_start", empty),
         Test::new("the_keyboard_reaches_every_control", keyboard_walk),
         Test::new("the_properties_are_shown_beside_the_text", properties),
+        Test::new(
+            "the_properties_panel_is_drawn_beside_the_text",
+            properties_drawn,
+        ),
         Test::new("the_preferences_are_drawn_and_named", preferences),
+        Test::new(
+            "the_preferences_dialog_is_drawn_over_the_window",
+            preferences_drawn,
+        ),
         Test::new("the_language_dialog_chooses_plain_text", language_dialog),
         Test::new("the_encoding_dialog_is_named", encoding_dialog),
         Test::new("the_search_bar_is_drawn_and_finds", search),
@@ -497,34 +505,52 @@ fn keyboard_walk() {
     window.destroy();
 }
 
-/// The properties beside the text, drawn and named.
+/// The properties beside the text, named.
 fn properties() {
     let window = window();
-    page(&window)
+    properties_shown(&window);
+    named(&window, "properties");
+    activate(&window, "win.toggle-properties");
+    assert!(!window.show_properties());
+    page(&window).document().set_modified(false);
+    window.destroy();
+}
+
+/// The properties beside the text, drawn as a person sees them.
+fn properties_drawn() {
+    let window = window();
+    properties_shown(&window);
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let drawn = picture::rendered(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    picture::compare(&drawn, &golden("properties", "window.png"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    page(&window).document().set_modified(false);
+    window.destroy();
+}
+
+/// Two lines typed into the window's page and its properties shown beside
+/// them, their counts made.
+fn properties_shown(window: &Window) {
+    page(window)
         .document()
         .insert_at_cursor("one two three\nfour\n");
-    activate(&window, "win.toggle-properties");
+    activate(window, "win.toggle-properties");
     assert!(window.show_properties());
     // The counts are made on a worker thread: their lines shown before the
     // tree is read.
-    let statistics = of_type::<atomos_text_editor::properties::Panel>(&window)
+    let statistics = of_type::<atomos_text_editor::properties::Panel>(window)
         .pop()
         .unwrap_or_else(|| panic!("the window has no properties panel"))
         .properties()
         .statistics();
     // The view's scrollbars show while its width changes, and rest after.
-    let shown = page(&window);
+    let shown = page(window);
     until("the statistics, and the scrollbars at rest", || {
         statistics.n_lines() == 2
             && of_type::<gtk::Scrollbar>(&shown)
                 .iter()
                 .all(|bar| !(bar.is_visible() && bar.is_child_visible()))
     });
-    named(&window, "properties");
-    activate(&window, "win.toggle-properties");
-    assert!(!window.show_properties());
-    page(&window).document().set_modified(false);
-    window.destroy();
 }
 
 /// The preferences dialog: named, and writing the settings.
@@ -536,6 +562,22 @@ fn preferences() {
         .visible_dialog()
         .unwrap_or_else(|| panic!("no preferences dialog"));
     named(&dialog, "preferences");
+    dialog.close();
+    settled();
+    window.destroy();
+}
+
+/// The preferences dialog over the window, drawn in the light style.
+fn preferences_drawn() {
+    let window = window();
+    activate(&window, "app.preferences");
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let dialog = window
+        .visible_dialog()
+        .unwrap_or_else(|| panic!("no preferences dialog"));
+    let drawn = picture::rendered(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    picture::compare(&drawn, &golden("preferences", "window.png"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
     dialog.close();
     settled();
     window.destroy();

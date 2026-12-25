@@ -31,6 +31,7 @@ mod desktop;
 mod generated;
 mod manual;
 mod oracles;
+mod pictures;
 mod site;
 mod wayland;
 
@@ -241,6 +242,10 @@ enum ManualTask {
     /// every link and anchor of the built pages, and two builds the same to
     /// the byte.
     Check,
+    /// Record the pixels of every picture `manual/pictures.yaml` names in
+    /// `manual/pictures.lock`, once its alt text and caption are read
+    /// against it: the build fails on a picture that changed since.
+    Pin,
     /// Follow every link and anchor of a manual built elsewhere -- the
     /// Debian package's, unpacked -- as `check` follows its own build's:
     /// every file a page loads or links to there, every fragment to an id,
@@ -358,6 +363,7 @@ fn run(
             ManualTask::Check => {
                 manual::check(source, &target.join("manual/check"), target, output)
             }
+            ManualTask::Pin => manual::pin(source, output),
             ManualTask::Links { directory } => manual::links(directory, output),
         }
         .map_err(Error::from),
@@ -635,6 +641,43 @@ mod tests {
             (&registry, &nothing),
         )
         .expect("checked");
+
+        // The pictures' words pinned to the pixels they were read against;
+        // a picture that cannot be read pins nothing.
+        let pictured = manual::pictured(manual::LISTED);
+        let pin = || {
+            run(
+                &task(ManualTask::Pin),
+                (&pictured.path().join("manual"), target.path()),
+                &output,
+                (&registry, &nothing),
+            )
+        };
+        pin().expect("pinned");
+        let lock =
+            std::fs::read_to_string(pictured.path().join("manual/pictures.lock")).expect("written");
+        assert_eq!(
+            lock.lines()
+                .filter(|line| !line.starts_with('#'))
+                .map(|line| line.split_once(' ').map(|(id, _)| id))
+                .collect::<Vec<_>>(),
+            [Some("app-main"), Some("desktop")]
+        );
+        std::fs::remove_file(
+            pictured
+                .path()
+                .join("crates/app/tests/golden/main/window.png"),
+        )
+        .expect("taken away");
+        assert!(matches!(
+            pin(),
+            Err(Error::Manual(manual::Error::Faults(_)))
+        ));
+        assert_eq!(
+            std::fs::read_to_string(pictured.path().join("manual/pictures.lock")).expect("kept"),
+            lock,
+            "nothing pinned"
+        );
     }
 
     /// What a page says of atomos to a search engine, a preview card and the
