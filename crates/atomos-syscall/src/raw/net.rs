@@ -73,18 +73,32 @@ pub(crate) fn shutdown(socket: BorrowedFd<'_>, how: i32) -> Result<(), Errno> {
     checked(unsafe { libc::shutdown(socket.as_raw_fd(), how) }).map(drop)
 }
 
-/// `accept4(2)`, the peer's address not asked for.
-pub(crate) fn accept4(socket: BorrowedFd<'_>, flags: i32) -> Result<OwnedFd, Errno> {
-    // SAFETY: SC-2; both pointers for the address are null, which the call
-    // takes as "not asked for"; SC-5 for what it returns.
-    owned(unsafe {
-        libc::accept4(
-            socket.as_raw_fd(),
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-            flags,
-        )
-    })
+/// `accept4(2)`, and the peer's address where `address` is given: the
+/// connection, and the address's length -- 0 where none was asked for.
+pub(crate) fn accept4(
+    socket: BorrowedFd<'_>,
+    flags: i32,
+    address: Option<&mut [u8; crate::net::LONGEST]>,
+) -> Result<(OwnedFd, usize), Errno> {
+    let (pointer, mut written) = match address {
+        Some(address) => {
+            let room = length(address)?;
+            (address.as_mut_ptr().cast(), Some(room))
+        }
+        None => (std::ptr::null_mut(), None),
+    };
+    let length_pointer = written
+        .as_mut()
+        .map_or(std::ptr::null_mut(), std::ptr::from_mut);
+    // SAFETY: SC-2; SC-6 -- the address's buffer and its length, which the
+    // call writes no further than and sets to what it wrote, clamped by the
+    // reader (`SocketAddrAny::written`), or two null pointers, which the
+    // call takes as "not asked for"; SC-5 for what it returns.
+    let accepted = unsafe { libc::accept4(socket.as_raw_fd(), pointer, length_pointer, flags) };
+    Ok((
+        owned(accepted)?,
+        written.map_or(0, |written| usize::try_from(written).unwrap_or(0)),
+    ))
 }
 
 /// `getsockname(2)`: the address's bytes the kernel wrote, and their
