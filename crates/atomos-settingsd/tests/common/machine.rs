@@ -6,6 +6,7 @@
 //! and the daemon itself on a thread, served until it ends.
 
 use std::convert::Infallible;
+use std::os::unix::net::UnixListener;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -34,15 +35,27 @@ use super::{Journal, Outcome};
 const NOTIFICATIONS: ReverseDomainName =
     ReverseDomainName::standard(Standard::FreeDesktop, atomos_settingsd::notices::SERVER);
 
-/// The daemon's waits in a test: a fifth of a second shown, the power
-/// service and the sound server asked again after a twentieth and at most
-/// a tenth, the sound server's answer waited for a fifth.
+/// The daemon's waits in a test: a fifth of a second shown, the sound
+/// server asked again after a twentieth and at most a tenth, its answer
+/// waited for a fifth.
 pub(crate) const PACE: Pace = Pace {
     shown: Duration::from_millis(200),
     retry_first: Duration::from_millis(50),
     retry_longest: Duration::from_millis(100),
     answer: Duration::from_millis(200),
 };
+
+/// The power service's socket, at `power` in the machine's directory.
+pub(crate) enum Socket {
+    /// Nothing the machine lays there: none, until the test puts one
+    /// there itself.
+    Left,
+    /// Bound and listening, as systemd holds it from `sockets.target` on,
+    /// no service started on it yet: in [`Machine::held`].
+    Held,
+    /// The power service played on it.
+    Served,
+}
 
 /// The person the daemon acts for.
 pub(crate) const UID: u32 = 1000;
@@ -57,8 +70,8 @@ pub(crate) struct Setup {
     pub(crate) said: Said,
     /// What the compositor offers.
     pub(crate) offered: Offered,
-    /// Whether the power service is there at the start.
-    pub(crate) power: bool,
+    /// The power service's socket at the start.
+    pub(crate) power: Socket,
     /// Whether a notification server is there.
     pub(crate) notifications: bool,
     /// The backlights: name, type, maximum and level of each.
@@ -112,7 +125,7 @@ impl Setup {
                 seat: true,
                 notifier: true,
             },
-            power: true,
+            power: Socket::Served,
             notifications: true,
             backlights: vec![("intel_backlight", "firmware", 1000, 505)],
             taken: false,
@@ -139,6 +152,9 @@ pub(crate) struct Machine {
     pub(crate) notifications: Option<Service>,
     /// The power service, where it is there.
     pub(crate) power: Option<Power>,
+    /// The power service's socket as systemd holds it, no service started
+    /// on it, where the machine was laid out so ([`Socket::Held`]).
+    pub(crate) held: Option<UnixListener>,
     /// The compositor.
     pub(crate) compositor: Compositor,
     /// A client of the daemon on the session bus.
@@ -207,7 +223,14 @@ impl Machine {
         let systemd = logind::systemd(&system, &setup.said);
         let notifications = setup.notifications.then(|| notification_server(&session));
         let power_place = directory.path().join("power");
-        let power = setup.power.then(|| Power::start(&power_place));
+        let (power, held) = match setup.power {
+            Socket::Left => (None, None),
+            Socket::Held => (
+                None,
+                Some(UnixListener::bind(&power_place).expect("the power service's socket")),
+            ),
+            Socket::Served => (Some(Power::start(&power_place)), None),
+        };
         let sound_place = directory.path().join(SOUND);
         let (sound_named, sound) = match setup.sound {
             Sounding::Unnamed => (None, None),
@@ -273,6 +296,7 @@ impl Machine {
             losses,
             notifications,
             power,
+            held,
             compositor,
             client,
             directory,

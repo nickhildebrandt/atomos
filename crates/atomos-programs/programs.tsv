@@ -36,7 +36,7 @@ atomos-picture-loader	atomos-picture-loader	usr/libexec/atomos	release	desktop
 atomos-polkit-agent	atomos-polkit-agent	usr/lib/atomos	release	none
 atomos-pools	atomos-pools	usr/lib/atomos	release	beside
 atomos-portal	atomos-portal	usr/lib/atomos	release	none
-atomos-power	atomos-power	usr/lib/atomos	release	none
+atomos-power	atomos-power	usr/lib/atomos	release	desktop
 atomos-printd	atomos-printd	usr/lib/atomos	release	none
 atomos-realtime	atomos-realtime	usr/lib/atomos	release	desktop
 atomos-reflect	atomos-reflect	usr/lib/atomos	release	beside

@@ -123,11 +123,16 @@ things Bluetooth does elsewhere are not done:
 
 ## When a service does not answer
 
-A page whose service is not running, or does not answer within ten
-seconds -- when the page opens, or later, as when you change something --
-says "The service that owns this setting does not answer." It
-asks the service again, after two seconds at first and then less often,
-up to once a minute, and fills in once the service answers.
+Most services a page reads are started by systemd when they are first
+asked: a page opened before its service runs waits for it, and fills in
+as soon as it answers. When a service stops or starts again while a page
+shows it, the page asks it again at once and fills in anew.
+
+A page whose service is not on the machine, or does not answer within
+ten seconds -- when the page opens, or later, as when you change
+something -- says "The service that owns this setting does not answer."
+It does not ask again by itself: once the service is back, close the
+Settings and open them again, and the page fills in.
 
 A page whose service refuses your account says "The service that owns
 this setting does not let this account read it." In this version the
