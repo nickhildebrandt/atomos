@@ -401,6 +401,7 @@ const UNBOUND: &[(&str, &str)] = &[
     ("dns:answers_for_the_world", NO_WORLD),
     ("dns:validates", NO_WORLD),
     ("dns:refuses_forgeries", NO_WORLD),
+    ("dns:explains_refusals", NO_WORLD),
     ("dns:threats/feodo", NO_WORLD),
     ("dns:threats/feodo/version", NO_WORLD),
     ("firewall:blocked/drop", NO_WORLD),
