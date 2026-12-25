@@ -10,7 +10,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=2; plural=n != 1;\n"
+"Plural-Forms: nplurals=2; plural=(n%10!=1 || n%100==11);\n"
 "X-Generator: Lokalize 21.12.3\n"
 
 msgid "Authentication Required"
@@ -32,11 +32,13 @@ msgstr "Lykilorð"
 msgid "Sorry, that didn’t work. Please try again."
 msgstr "Æ, þetta virkaði ekki. Endilega reyndu aftur."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Authentication is not available: the authentication service cannot be reached."
-msgstr ""
+msgstr "Auðkenning er ekki tiltæk: ekki næst samband við auðkenningarþjónustuna."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This answer cannot be given: it is too long or holds a line break."
-msgstr ""
+msgstr "Ekki er hægt að gefa þetta svar: það er of langt eða inniheldur línuskil."
 
 msgid "Identity"
 msgstr "Auðkenni"

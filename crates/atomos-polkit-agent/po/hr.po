@@ -32,11 +32,13 @@ msgstr "Lozinka"
 msgid "Sorry, that didn’t work. Please try again."
 msgstr "Nažalost, to ne radi. Pokušajte ponovno."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Authentication is not available: the authentication service cannot be reached."
-msgstr ""
+msgstr "Ovjera nije dostupna: nije moguće pristupiti usluzi ovjere."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This answer cannot be given: it is too long or holds a line break."
-msgstr ""
+msgstr "Ovaj odgovor nije moguće dati: predugačak je ili sadrži prijelom retka."
 
 msgid "Identity"
 msgstr "Identitet"
