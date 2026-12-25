@@ -246,6 +246,12 @@ atomos module list
 atomos module show
     <NAME>
 
+atomos protection
+
+atomos protection show
+    -p, --project <PATH>
+    -m, --machine <NAME>...
+
 atomos publish
     [CONFIG]
     --at <AT>  required
