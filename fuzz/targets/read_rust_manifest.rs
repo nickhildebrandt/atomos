@@ -24,8 +24,8 @@
 use atomos_engine::programs::toolchain;
 
 fn exercise(data: &[u8]) {
-    if let Ok(text) = std::str::from_utf8(data) {
-        for (artefact, hash) in toolchain::artefacts(text) {
+    if let Ok(table) = toolchain::table(data) {
+        for (artefact, hash) in toolchain::artefacts(&table) {
             let named = artefact.split_once(' ').is_some_and(|(package, target)| {
                 !package.is_empty() && ["x86_64-unknown-linux-gnu", "*"].contains(&target)
             });

@@ -328,6 +328,7 @@ dependencies = [
  "atomos-json",
  "atomos-tsv",
  "thiserror",
+ "toml",
 ]
 
 [[package]]
@@ -799,7 +800,6 @@ dependencies = [
  "atomos-base-line",
  "atomos-bus-policy",
  "atomos-cache",
- "atomos-cargo",
  "atomos-catalogue",
  "atomos-composition",
  "atomos-config",
@@ -845,6 +845,7 @@ dependencies = [
  "jiff",
  "serde",
  "thiserror",
+ "toml",
  "tracing",
 ]
 
