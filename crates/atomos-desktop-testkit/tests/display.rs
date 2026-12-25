@@ -508,8 +508,8 @@ fn failed_in(arguments: &[&str], run: Option<&Path>) -> String {
     let mut command = atomos_testkit::run::command(binary);
     command.args(arguments).env(EVIDENCE, "1");
     match run {
-        Some(run) => command.env(picture::RUN, run),
-        None => command.env_remove(picture::RUN),
+        Some(run) => command.env(atomos_testkit::driver_run::VARIABLE, run),
+        None => command.env_remove(atomos_testkit::driver_run::VARIABLE),
     };
     let output = command
         .output()

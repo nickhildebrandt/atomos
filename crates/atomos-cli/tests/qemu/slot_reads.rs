@@ -195,6 +195,11 @@ impl Reference {
             String::from_utf8_lossy(&out.stdout),
             String::from_utf8_lossy(&out.stderr)
         );
+        crate::acceptance::concordance::joined_to_its_run(
+            at,
+            &at.join("keys"),
+            &std::fs::read_to_string(at.join("image.manifest.json")).expect("the record"),
+        );
         let fitted = signed_as_built(
             at,
             &atomos_test_image::tested(

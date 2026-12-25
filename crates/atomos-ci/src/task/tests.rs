@@ -55,6 +55,13 @@ fn the_driver_closes_both_buses_at_the_testkit_s_own_closed_address() {
     assert_eq!(NO_BUS, atomos_testkit::bus::CLOSED);
 }
 
+#[test]
+fn the_driver_tells_its_jobs_their_run_s_directory_by_the_name_the_tests_read() {
+    // One name, said twice: the tests read it by the testkit's, which
+    // atomos-ci depends on for its tests alone.
+    assert_eq!(crate::inputs::RUN, atomos_testkit::driver_run::VARIABLE);
+}
+
 /// The plan of `asked` on a machine of 4 cores and 8 GiB.
 fn planned(asked: &Asked) -> plan::Plan {
     plan::plan(
