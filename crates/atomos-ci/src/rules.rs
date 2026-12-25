@@ -643,6 +643,10 @@ mod tests {
     /// line and each rule named with its id, its class and its paragraph
     /// (decision 0279's form).
     #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one index built and broken a rule at a time, its states read top to bottom"
+    )]
     fn the_rules_pass_a_clean_index_and_fail_a_broken_one() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
