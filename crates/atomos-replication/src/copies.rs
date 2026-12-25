@@ -44,6 +44,7 @@
 use std::collections::BTreeSet;
 
 use crate::generation::Generation;
+use crate::lease::Record;
 
 /// A snapshot of a replicated volume's dataset.
 ///
@@ -52,31 +53,103 @@ use crate::generation::Generation;
 /// snapshots of one generation are of one chain and compare by sequence; a
 /// later generation's snapshot is later than every snapshot of an earlier
 /// one.
+///
+/// ZFS orders a dataset's snapshots by the transaction group each was
+/// created in, but a transaction group is its pool's own count: a received
+/// snapshot is created in the receiving pool's, so two machines' groups
+/// say nothing of each other. What a raw send keeps across pools is the
+/// GUID, which names a snapshot and orders nothing; the chain's order is
+/// therefore the holder's own count, carried beside it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Snapshot {
+    generation: Generation,
+    sequence: u64,
+    guid: u64,
+}
+
+/// Why a listed snapshot is none of a volume's chain.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Unreadable {
+    /// Its place was nought: a chain counts its snapshots from one.
+    #[error("a snapshot's place in its volume's chain counts from one, not nought")]
+    Sequence,
+    /// Its GUID was nought, which ZFS never gives a snapshot.
+    #[error("a snapshot's GUID is never nought")]
+    Guid,
+}
+
+impl Snapshot {
+    /// The snapshot of the holder of `generation` that is `sequence`th in
+    /// the volume's chain, of ZFS's GUID `guid`: as a machine lists it.
+    ///
+    /// # Errors
+    ///
+    /// [`Unreadable`] where the place or the GUID is nought.
+    pub fn read(generation: Generation, sequence: u64, guid: u64) -> Result<Snapshot, Unreadable> {
+        if sequence == 0 {
+            return Err(Unreadable::Sequence);
+        }
+        if guid == 0 {
+            return Err(Unreadable::Guid);
+        }
+        Ok(Snapshot {
+            generation,
+            sequence,
+            guid,
+        })
+    }
+
     /// The generation of the holder that took it.
-    pub generation: Generation,
+    #[must_use]
+    pub fn generation(self) -> Generation {
+        self.generation
+    }
+
     /// Its place in the volume's chain: each snapshot a holder takes
     /// numbers one more than the newest it held.
-    pub sequence: u64,
+    #[must_use]
+    pub fn sequence(self) -> u64 {
+        self.sequence
+    }
+
     /// ZFS's GUID of it, which a raw send keeps.
-    pub guid: u64,
+    #[must_use]
+    pub fn guid(self) -> u64 {
+        self.guid
+    }
 }
 
 /// What a copy is pulled from: the source's own answer, and what the
 /// Lease says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Source<'a> {
-    /// The machine asked.
-    pub machine: &'a str,
-    /// The holder the Lease names, as the copy read it before it asked.
-    pub holder: Option<&'a str>,
-    /// The generation the Lease says.
-    pub lease: Generation,
-    /// The generation the source lists itself holding in.
-    pub listed: Generation,
-    /// The snapshots the source lists, in whatever order.
-    pub snapshots: &'a [Snapshot],
+    machine: &'a str,
+    holder: Option<&'a str>,
+    lease: Generation,
+    listed: Generation,
+    snapshots: &'a [Snapshot],
+}
+
+impl<'a> Source<'a> {
+    /// The answer of `machine`, which lists itself holding in `listed` and
+    /// lists `snapshots`, in whatever order -- asked by a copy that had
+    /// read the Lease as `lease` of the site of token `site` just before.
+    #[must_use]
+    pub fn answered(
+        machine: &'a str,
+        listed: Generation,
+        snapshots: &'a [Snapshot],
+        lease: &'a Record,
+        site: u32,
+    ) -> Source<'a> {
+        Source {
+            machine,
+            holder: lease.holder(),
+            lease: lease.generation(site),
+            listed,
+            snapshots,
+        }
+    }
 }
 
 /// What a copy does to be current.
@@ -255,8 +328,11 @@ mod tests {
     use proptest::sample::Index;
     use proptest::strategy::Strategy;
 
-    use super::{Kind, Pull, Refusal, Snapshot, Source, diverged, plan, promoted, received};
+    use super::{
+        Kind, Pull, Refusal, Snapshot, Source, Unreadable, diverged, plan, promoted, received,
+    };
     use crate::generation::Generation;
+    use crate::lease::Record;
 
     /// Generation `in_site` at the first site.
     fn generation(in_site: u32) -> Generation {
@@ -266,24 +342,62 @@ mod tests {
     /// A snapshot of generation `in_site`, numbered `sequence`, its GUID
     /// made of both.
     fn snapshot(in_site: u32, sequence: u64) -> Snapshot {
-        Snapshot {
-            generation: generation(in_site),
+        Snapshot::read(
+            generation(in_site),
             sequence,
-            guid: u64::from(in_site) * 1_000 + sequence,
-        }
+            u64::from(in_site) * 1_000 + sequence,
+        )
+        .expect("a place and a GUID")
     }
+
+    /// The Lease as a copy read it: naming `holder` at `in_site`.
+    fn lease(holder: Option<&str>, in_site: i32) -> Record {
+        Record::read(holder, Some(in_site), "7").expect("a Lease")
+    }
+
+    /// The Lease naming `b` at generation 2.
+    static B_HOLDS: std::sync::LazyLock<Record> = std::sync::LazyLock::new(|| lease(Some("b"), 2));
 
     /// The holder `b`, at generation 2, listing `snapshots`.
     fn from_b(snapshots: &[Snapshot]) -> Source<'_> {
-        Source {
-            machine: "b",
-            holder: Some("b"),
-            lease: generation(2),
-            listed: generation(2),
-            snapshots,
-        }
+        Source::answered("b", generation(2), snapshots, &B_HOLDS, 0)
     }
 
+    /// Verifies: REQ-REPLICATION-14. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_snapshot_has_a_place_from_one_and_a_guid_other_than_nought() {
+        assert_eq!(
+            Snapshot::read(generation(1), 0, 5),
+            Err(Unreadable::Sequence)
+        );
+        assert_eq!(Snapshot::read(generation(1), 1, 0), Err(Unreadable::Guid));
+        let first = Snapshot::read(generation(1), 1, 1).expect("the first of a chain");
+        assert_eq!(
+            (first.generation(), first.sequence(), first.guid()),
+            (generation(1), 1, 1)
+        );
+        assert_eq!(
+            Unreadable::Sequence.to_string(),
+            "a snapshot's place in its volume's chain counts from one, not nought"
+        );
+        assert_eq!(
+            Unreadable::Guid.to_string(),
+            "a snapshot's GUID is never nought"
+        );
+    }
+
+    /// Verifies: REQ-REPLICATION-14. Technique: partition. Oracle: specification.
+    #[test]
+    fn snapshots_are_ordered_by_generation_then_place_never_by_guid() {
+        let older_generation = Snapshot::read(generation(1), 9, 1).expect("a snapshot");
+        let newer_generation = Snapshot::read(generation(2), 3, 2).expect("a snapshot");
+        assert!(older_generation < newer_generation);
+        let earlier = Snapshot::read(generation(2), 3, 99).expect("a snapshot");
+        let later = Snapshot::read(generation(2), 4, 1).expect("a snapshot");
+        assert!(earlier < later);
+    }
+
+    /// Verifies: REQ-REPLICATION-14. Technique: partition. Oracle: specification.
     #[test]
     fn a_copy_holding_nothing_is_seeded_whole_with_the_newest() {
         let listed = [snapshot(2, 3), snapshot(1, 1), snapshot(2, 2)];
@@ -293,6 +407,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-REPLICATION-14. Technique: partition. Oracle: specification.
     #[test]
     fn a_copy_behind_pulls_from_the_newest_snapshot_both_hold() {
         let listed = [
@@ -311,6 +426,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-REPLICATION-14. Technique: partition. Oracle: specification.
     #[test]
     fn a_copy_holding_the_newest_pulls_nothing() {
         let listed = [snapshot(2, 4), snapshot(2, 3)];
@@ -328,6 +444,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-REPLICATION-14, REQ-REPLICATION-9. Technique: partition. Oracle: specification.
     #[test]
     fn a_former_holder_s_tail_is_set_aside_and_received_as_a_clone() {
         // `a` held at generation 1 and wrote snapshots 3 and 4 after the
@@ -350,6 +467,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-REPLICATION-14. Technique: partition. Oracle: specification.
     #[test]
     fn a_copy_sharing_nothing_with_its_holder_is_set_aside_and_seeded() {
         let listed = [snapshot(2, 1)];
@@ -364,11 +482,12 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-REPLICATION-6. Technique: partition. Oracle: specification.
     #[test]
     fn nothing_is_pulled_from_a_machine_the_lease_does_not_name() {
         let listed = [snapshot(2, 3)];
-        let mut source = from_b(&listed);
-        source.holder = Some("a");
+        let a_holds = lease(Some("a"), 2);
+        let source = Source::answered("b", generation(2), &listed, &a_holds, 0);
         let refused = plan(&source, &[], generation(0)).expect_err("refused");
         assert_eq!(
             refused,
@@ -381,18 +500,19 @@ mod tests {
             refused.to_string(),
             "b is not the volume's holder: the Lease names a"
         );
-        source.holder = None;
+        let nobody = lease(None, 2);
+        let source = Source::answered("b", generation(2), &listed, &nobody, 0);
         assert_eq!(
             plan(&source, &[], generation(0)).map_err(|refused| refused.to_string()),
             Err("b is not the volume's holder: the Lease names nobody".to_owned())
         );
     }
 
+    /// Verifies: REQ-REPLICATION-6. Technique: boundary. Oracle: specification.
     #[test]
     fn a_source_behind_the_lease_or_the_copy_is_refused_as_stale() {
         let listed = [snapshot(1, 3)];
-        let mut source = from_b(&listed);
-        source.listed = generation(1);
+        let source = Source::answered("b", generation(1), &listed, &B_HOLDS, 0);
         let refused = plan(&source, &[], generation(0)).expect_err("refused");
         assert_eq!(
             refused,
@@ -406,7 +526,8 @@ mod tests {
             "the source lists generation 0.1, below 0.2, which the Lease or this copy is at"
         );
         // The Lease read before a takeover, the copy already past it.
-        source.lease = generation(1);
+        let before = lease(Some("b"), 1);
+        let source = Source::answered("b", generation(1), &listed, &before, 0);
         assert_eq!(
             plan(&source, &[], generation(2)),
             Err(Refusal::Stale {
@@ -416,6 +537,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-REPLICATION-6. Technique: partition. Oracle: specification.
     #[test]
     fn a_list_that_contradicts_itself_is_refused() {
         let twice = [snapshot(2, 3), snapshot(2, 3)];
@@ -427,10 +549,7 @@ mod tests {
         );
         let one_guid = [
             snapshot(2, 3),
-            Snapshot {
-                sequence: 4,
-                ..snapshot(2, 3)
-            },
+            Snapshot::read(generation(2), 4, snapshot(2, 3).guid()).expect("a snapshot"),
         ];
         assert_eq!(
             plan(&from_b(&one_guid), &[], generation(0)),
@@ -446,6 +565,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-REPLICATION-14. Technique: partition. Oracle: specification.
     #[test]
     fn a_diverged_dataset_is_named_by_its_volume_and_generation() {
         assert_eq!(
@@ -454,6 +574,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-REPLICATION-14. Technique: partition. Oracle: specification.
     #[test]
     fn a_copy_is_read_only_and_quiet_and_a_promoted_one_writable() {
         assert_eq!(
@@ -507,9 +628,8 @@ mod tests {
             .take(usize::try_from(held).expect("small"))
             .collect();
         if held < fork {
-            own.extend((0..extra).map(|more| Snapshot {
-                guid: 90_000 + more,
-                ..snapshot(1, held + 1 + more)
+            own.extend((0..extra).map(|more| {
+                Snapshot::read(generation(1), held + 1 + more, 90_000 + more).expect("a snapshot")
             }));
         }
         (listed, own)
@@ -530,6 +650,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-REPLICATION-14. Technique: property, metamorphic. Oracle: relation.
         #[test]
         fn a_pull_is_the_same_whatever_order_either_list_comes_in(
             (length, fork, held, extra) in holding(),
@@ -549,6 +670,7 @@ mod tests {
             prop_assert_eq!(plan(&from_b(&shuffled_listed), &shuffled_own, generation(1)), ordered);
         }
 
+        /// Verifies: REQ-REPLICATION-14, REQ-REPLICATION-9. Technique: property. Oracle: invariant.
         #[test]
         fn a_pull_brings_the_copy_to_the_source_s_newest_without_losing_a_snapshot(
             (length, fork, held, extra) in holding(),
@@ -577,19 +699,15 @@ mod tests {
             }
         }
 
+        /// Verifies: REQ-REPLICATION-6. Technique: property. Oracle: invariant.
         #[test]
         fn a_source_listing_a_generation_below_what_the_copy_received_is_always_refused(
             listed in 0u32..5,
             highest in 0u32..5,
         ) {
             let snapshots = [snapshot(listed, 1)];
-            let source = Source {
-                machine: "b",
-                holder: Some("b"),
-                lease: generation(listed),
-                listed: generation(listed),
-                snapshots: &snapshots,
-            };
+            let read = lease(Some("b"), i32::try_from(listed).expect("small"));
+            let source = Source::answered("b", generation(listed), &snapshots, &read, 0);
             let planned = plan(&source, &[], generation(highest));
             prop_assert_eq!(planned.is_err(), listed < highest);
         }

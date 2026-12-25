@@ -45,7 +45,7 @@
 //! itself the moment it may hold no more -- a watchdog's time before the
 //! belief ends, not at its end -- so that its workload is stopped, and it
 //! pings again, before the watchdog's deadline: a healthy agent is never
-//! killed, and it seals its volume (a final snapshot of whatever was
+//! killed, and it quiesces its volume (a final snapshot of whatever was
 //! written) itself. For that the stop may take at most half the watchdog's
 //! time, the other half the agent's own lateness: the node agent ticks the
 //! decision at least twice a watchdog's interval, and on a timer at the
@@ -53,7 +53,9 @@
 //! watchdog shorter than a second against its own standard of three; this
 //! reasoning asks `2 m_stop <= w` instead.)
 //!
-//! [`Timing::check`] refuses timings this reasoning does not hold for.
+//! [`Timing::new`], the one way a caller makes a timing, refuses timings
+//! this reasoning does not hold for; the one timing the module makes
+//! itself, the standard, is held to the same check by its test.
 //! [`Timing::STANDARD`] is the review's but for the watchdog: a Lease of
 //! 15 s renewed every 5 s, margins of a second, a watchdog of 2 s and a
 //! drift of 10⁻³, which tolerates a renewal outage of almost 7 s -- above
@@ -107,6 +109,15 @@ impl Drift {
     pub fn hastened(self, span: Duration) -> Duration {
         scaled(span, MILLION + self.0, true)
     }
+
+    /// `span / (1 − d)`, rounded up: the most real time a span read on a
+    /// slow clock can be.
+    #[must_use]
+    pub fn stretched(self, span: Duration) -> Duration {
+        let product = span.as_nanos() * u128::from(MILLION);
+        let whole = product.div_ceil(u128::from(MILLION - self.0));
+        u64::try_from(whole).map_or(Duration::MAX, Duration::from_nanos)
+    }
 }
 
 /// `span · millionths / 1 000 000`, to the nanosecond, rounded as asked;
@@ -122,9 +133,23 @@ fn scaled(span: Duration, millionths: u32, up: bool) -> Duration {
     u64::try_from(rounded).map_or(Duration::MAX, Duration::from_nanos)
 }
 
-/// The times a Lease is held by.
+/// The times a Lease is held by: a timing the module's reasoning holds for,
+/// and no other -- [`Timing::new`] is the one way a caller makes one, and
+/// it refuses what is unsound; [`Timing::STANDARD`], the one the module
+/// makes itself, is held to the same check by its test.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Timing {
+    duration: Duration,
+    renewal: Duration,
+    holder_margin: Duration,
+    successor_margin: Duration,
+    watchdog: Duration,
+    drift: Drift,
+}
+
+/// The spans a [`Timing`] is made of, before they are checked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Spans {
     /// `L`: the Lease's duration, its `leaseDurationSeconds`.
     pub duration: Duration,
     /// `r`: how often the holder renews.
@@ -189,7 +214,7 @@ impl Timing {
     /// The review's timing (§2.4.2): a Lease of 15 s, renewed every 5 s,
     /// a second for a stop and a second more for a successor, and a drift of
     /// 10⁻³; with a watchdog of 2 s, twice the stop, where the review had
-    /// 3 s.
+    /// 3 s. Sound, as [`Timing::new`] would find it: its test holds it so.
     pub const STANDARD: Timing = Timing {
         duration: Duration::from_secs(15),
         renewal: Duration::from_secs(5),
@@ -224,6 +249,18 @@ impl Timing {
             .saturating_add(self.successor_margin)
     }
 
+    /// How long an answer to a takeover's question binds the machine that
+    /// gave it, on its own clock: `w / (1 − d) · (1 + d)`. The successor
+    /// weighs answers heard within `w` of its question by its clock, and
+    /// promotes on its compare-and-swap only where that answer, too, is
+    /// heard within `w` -- at most `w / (1 − d)` of real time after the
+    /// question, and so after every answer to it; this span lasts that
+    /// long in real time however fast the answering machine's clock runs.
+    #[must_use]
+    pub fn promise(&self) -> Duration {
+        self.drift.hastened(self.drift.stretched(self.watchdog))
+    }
+
     /// How long renewals may fail in a row, after one succeeded, before
     /// the holder fences itself: the belief less the renewal's period and
     /// the watchdog's.
@@ -244,14 +281,65 @@ impl Timing {
         belief_end.since(now) >= self.watchdog
     }
 
-    /// Holds the timing to the module's reasoning.
+    /// The timing of `spans`, held to the module's reasoning: the one way a
+    /// caller makes a [`Timing`].
     ///
     /// # Errors
     ///
     /// [`Unsound`] where a span is nought, a renewal buys no more than the
     /// time to the next, the holder would fence itself between renewals, or
     /// the watchdog could kill a healthy agent fencing itself.
-    pub fn check(&self) -> Result<(), Unsound> {
+    pub fn new(spans: Spans) -> Result<Timing, Unsound> {
+        let timing = Timing {
+            duration: spans.duration,
+            renewal: spans.renewal,
+            holder_margin: spans.holder_margin,
+            successor_margin: spans.successor_margin,
+            watchdog: spans.watchdog,
+            drift: spans.drift,
+        };
+        timing.check()?;
+        Ok(timing)
+    }
+
+    /// `L`: the Lease's duration, its `leaseDurationSeconds`.
+    #[must_use]
+    pub fn duration(&self) -> Duration {
+        self.duration
+    }
+
+    /// `r`: how often the holder renews.
+    #[must_use]
+    pub fn renewal(&self) -> Duration {
+        self.renewal
+    }
+
+    /// `m_stop`: the most a workload's stop may take.
+    #[must_use]
+    pub fn holder_margin(&self) -> Duration {
+        self.holder_margin
+    }
+
+    /// `m_take`: what a successor waits beyond the Lease's duration.
+    #[must_use]
+    pub fn successor_margin(&self) -> Duration {
+        self.successor_margin
+    }
+
+    /// `w`: the agent's unit's `WatchdogSec=`.
+    #[must_use]
+    pub fn watchdog(&self) -> Duration {
+        self.watchdog
+    }
+
+    /// `d`: how far a clock's rate may be from real time.
+    #[must_use]
+    pub fn drift(&self) -> Drift {
+        self.drift
+    }
+
+    /// Holds the timing to the module's reasoning, for [`Timing::new`].
+    fn check(&self) -> Result<(), Unsound> {
         for (what, span) in [
             ("duration", self.duration),
             ("renewal", self.renewal),
@@ -292,18 +380,36 @@ mod tests {
 
     use proptest::prelude::{prop_assert, proptest};
 
-    use super::{Drift, Timing, Unsound};
+    use super::{Drift, Spans, Timing, Unsound};
     use crate::clock::Moment;
 
+    /// The standard's spans, as [`Timing::STANDARD`] holds them.
+    const STANDARD: Spans = Spans {
+        duration: Duration::from_secs(15),
+        renewal: Duration::from_secs(5),
+        holder_margin: Duration::from_secs(1),
+        successor_margin: Duration::from_secs(1),
+        watchdog: Duration::from_secs(2),
+        drift: Drift::STANDARD,
+    };
+
+    /// Verifies: REQ-REPLICATION-10. Technique: boundary. Oracle: specification.
     #[test]
     fn the_standard_timing_is_sound_and_tolerates_almost_seven_seconds() {
         let standard = Timing::STANDARD;
-        assert_eq!(standard.check(), Ok(()));
+        assert_eq!(Timing::new(STANDARD), Ok(standard));
+        assert_eq!(standard.duration(), Duration::from_secs(15));
+        assert_eq!(standard.renewal(), Duration::from_secs(5));
+        assert_eq!(standard.holder_margin(), Duration::from_secs(1));
+        assert_eq!(standard.successor_margin(), Duration::from_secs(1));
+        assert_eq!(standard.watchdog(), Duration::from_secs(2));
+        assert_eq!(standard.drift(), Drift::STANDARD);
         assert_eq!(standard.belief(), Duration::from_millis(13_985));
         assert_eq!(standard.tolerated_outage(), Duration::from_millis(6_985));
         assert_eq!(standard.takeover_wait(), Duration::from_millis(16_015));
     }
 
+    /// Verifies: REQ-REPLICATION-10. Technique: boundary. Oracle: specification.
     #[test]
     fn a_belief_ends_its_span_after_the_renewal_was_sent() {
         let sent = Moment::since_boot(Duration::from_secs(100));
@@ -313,6 +419,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-REPLICATION-8. Technique: boundary. Oracle: specification.
     #[test]
     fn a_holder_holds_and_pings_only_while_the_belief_outlasts_the_watchdog() {
         let standard = Timing::STANDARD;
@@ -322,6 +429,7 @@ mod tests {
         assert!(!standard.holds(end, Moment::since_boot(Duration::from_secs(101))));
     }
 
+    /// Verifies: REQ-REPLICATION-10. Technique: boundary. Oracle: specification.
     #[test]
     fn a_drift_slows_down_and_hastens_up_to_the_nanosecond() {
         let drift = Drift::parts_per_million(3).expect("below a million");
@@ -339,58 +447,126 @@ mod tests {
             Duration::from_micros(1_000_003)
         );
         assert_eq!(Drift::STANDARD.hastened(Duration::MAX), Duration::MAX);
+        assert_eq!(
+            drift.stretched(Duration::from_nanos(1_000_001)),
+            Duration::from_nanos(1_000_005)
+        );
+        assert_eq!(Drift::STANDARD.stretched(Duration::MAX), Duration::MAX);
     }
 
+    /// Verifies: REQ-REPLICATION-3. Technique: boundary. Oracle: specification.
+    ///
+    /// The promise outlasts, in real time, the most the successor's window
+    /// can be: a watchdog's interval on a clock as slow as the drift lets
+    /// it run (2 s / 0.999 = 2.002002003 s, rounded up), read on a clock as
+    /// fast (times 1.001, rounded up); and without a drift it is the
+    /// watchdog's interval itself.
+    #[test]
+    fn an_answer_binds_its_machine_for_the_successor_s_whole_window_on_any_two_clocks() {
+        let standard = Timing::STANDARD;
+        let slowest = Drift::STANDARD.stretched(standard.watchdog());
+        assert_eq!(slowest, Duration::from_nanos(2_002_002_003));
+        assert_eq!(standard.promise(), Duration::from_nanos(2_004_004_006));
+        let exact = Timing::new(Spans {
+            drift: Drift::parts_per_million(0).expect("nought"),
+            ..STANDARD
+        })
+        .expect("sound");
+        assert_eq!(exact.promise(), exact.watchdog());
+    }
+
+    /// Verifies: REQ-REPLICATION-10. Technique: boundary. Oracle: specification.
     #[test]
     fn a_drift_of_a_million_parts_is_no_drift_a_clock_can_have() {
         assert_eq!(Drift::parts_per_million(1_000_000), None);
         assert!(Drift::parts_per_million(999_999).is_some());
     }
 
+    /// Verifies: REQ-REPLICATION-10. Technique: partition. Oracle: specification.
     #[test]
     fn a_timing_with_a_nought_span_is_refused_naming_it() {
-        let mut timing = Timing::STANDARD;
-        timing.successor_margin = Duration::ZERO;
-        assert_eq!(
-            timing.check(),
-            Err(Unsound::Nought {
-                what: "successor's margin"
-            })
-        );
-        timing = Timing::STANDARD;
-        timing.watchdog = Duration::ZERO;
-        let error = timing.check().expect_err("refused");
+        for (what, spans) in [
+            (
+                "duration",
+                Spans {
+                    duration: Duration::ZERO,
+                    ..STANDARD
+                },
+            ),
+            (
+                "renewal",
+                Spans {
+                    renewal: Duration::ZERO,
+                    ..STANDARD
+                },
+            ),
+            (
+                "holder's margin",
+                Spans {
+                    holder_margin: Duration::ZERO,
+                    ..STANDARD
+                },
+            ),
+            (
+                "successor's margin",
+                Spans {
+                    successor_margin: Duration::ZERO,
+                    ..STANDARD
+                },
+            ),
+            (
+                "watchdog",
+                Spans {
+                    watchdog: Duration::ZERO,
+                    ..STANDARD
+                },
+            ),
+        ] {
+            assert_eq!(Timing::new(spans), Err(Unsound::Nought { what }));
+        }
+        let error = Timing::new(Spans {
+            watchdog: Duration::ZERO,
+            ..STANDARD
+        })
+        .expect_err("refused");
         assert_eq!(
             error.to_string(),
             "the watchdog of a Lease's timing is nought"
         );
     }
 
+    /// Verifies: REQ-REPLICATION-10. Technique: boundary. Oracle: specification.
     #[test]
     fn a_renewal_that_buys_no_more_than_the_next_is_refused() {
-        let mut timing = Timing::STANDARD;
-        timing.renewal = Duration::from_secs(14);
         assert_eq!(
-            timing.check(),
+            Timing::new(Spans {
+                renewal: Duration::from_millis(13_985),
+                ..STANDARD
+            }),
             Err(Unsound::BeliefTooShort {
                 belief: Duration::from_millis(13_985),
-                renewal: Duration::from_secs(14)
+                renewal: Duration::from_millis(13_985)
             })
         );
-        timing = Timing::STANDARD;
-        timing.holder_margin = Duration::from_secs(20);
-        let error = timing.check().expect_err("refused");
+        let error = Timing::new(Spans {
+            holder_margin: Duration::from_secs(20),
+            ..STANDARD
+        })
+        .expect_err("refused");
         assert_eq!(
             error.to_string(),
             "a renewal buys a belief of 0ns, no longer than the 5s until the next one"
         );
     }
 
+    /// Verifies: REQ-REPLICATION-10, REQ-REPLICATION-8. Technique: boundary. Oracle: specification.
     #[test]
     fn a_watchdog_as_long_as_the_belief_beyond_a_renewal_is_refused() {
-        let mut timing = Timing::STANDARD;
-        timing.watchdog = Duration::from_millis(8_985);
-        let error = timing.check().expect_err("refused");
+        let error = Timing::new(Spans {
+            watchdog: Duration::from_millis(8_985),
+            ..STANDARD
+        })
+        .expect_err("refused");
         assert_eq!(
             error,
             Unsound::WatchdogTooLong {
@@ -402,13 +578,23 @@ mod tests {
             error.to_string(),
             "the watchdog's 8.985s is not shorter than the 8.985s between a renewal and the belief's end"
         );
+        assert!(
+            Timing::new(Spans {
+                watchdog: Duration::from_millis(8_984),
+                ..STANDARD
+            })
+            .is_ok()
+        );
     }
 
+    /// Verifies: REQ-REPLICATION-10, REQ-REPLICATION-8. Technique: boundary. Oracle: specification.
     #[test]
     fn a_stop_longer_than_half_the_watchdog_is_refused() {
-        let mut timing = Timing::STANDARD;
-        timing.watchdog = Duration::from_millis(1_999);
-        let error = timing.check().expect_err("refused");
+        let error = Timing::new(Spans {
+            watchdog: Duration::from_millis(1_999),
+            ..STANDARD
+        })
+        .expect_err("refused");
         assert_eq!(
             error,
             Unsound::StopTooLong {
@@ -424,6 +610,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-REPLICATION-10. Technique: property. Oracle: invariant.
         #[test]
         fn a_slowed_span_never_reads_more_and_a_hastened_never_less(
             nanos in 0u64..=u64::MAX / 2,
@@ -435,6 +622,7 @@ mod tests {
             prop_assert!(drift.hastened(span) >= span);
         }
 
+        /// Verifies: REQ-REPLICATION-10, REQ-REPLICATION-1. Technique: property. Oracle: invariant.
         #[test]
         fn a_sound_timing_leaves_real_time_between_a_holder_and_its_successor(
             duration in 1u64..120_000,
@@ -444,27 +632,27 @@ mod tests {
             watchdog in 1u64..30_000,
             parts in 0u32..100_000,
         ) {
-            let timing = Timing {
+            let made = Timing::new(Spans {
                 duration: Duration::from_millis(duration),
                 renewal: Duration::from_millis(renewal),
                 holder_margin: Duration::from_millis(holder),
                 successor_margin: Duration::from_millis(successor),
                 watchdog: Duration::from_millis(watchdog),
                 drift: Drift::parts_per_million(parts).expect("below a million"),
-            };
-            if timing.check().is_ok() {
+            });
+            if let Ok(timing) = made {
                 // The holder's clock at its slowest and the successor's at its
                 // fastest, in real nanoseconds: the holder is stopped by
                 // L·(1 − d) of its clock, the successor starts after
                 // L·(1 + d) + m_take of its own.
                 let million = 1_000_000u128;
-                let stopped = (timing.belief() + timing.holder_margin).as_nanos() * million
+                let stopped = (timing.belief() + timing.holder_margin()).as_nanos() * million
                     / (million - u128::from(parts));
                 let started = timing.takeover_wait().as_nanos() * million
                     / (million + u128::from(parts));
                 prop_assert!(stopped < started);
                 prop_assert!(!timing.tolerated_outage().is_zero());
-                prop_assert!(timing.holder_margin * 2 <= timing.watchdog);
+                prop_assert!(timing.holder_margin() * 2 <= timing.watchdog());
             }
         }
     }

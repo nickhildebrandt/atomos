@@ -71,8 +71,8 @@ confirm the Lease again, when it starts the workload where it was.
 1. It stops the workload's processes at once, by their control group's
    `cgroup.kill`, and confirms within half a watchdog interval that the
    group is empty.
-2. It **seals** the volume: sets its datasets read-only and snapshots what
-   was written since the newest snapshot, tagged with its generation.
+2. It **quiesces** the volume: sets its datasets read-only and snapshots
+   what was written since the newest snapshot, tagged with its generation.
 3. Where the stop is not confirmed in time -- a process stuck in the
    kernel -- it resets the machine.
 
@@ -84,7 +84,7 @@ twice an interval, and reports to the watchdog only while its belief lasts
 at least a whole interval more. A hung agent is therefore killed, with
 `SIGKILL`, no later than its belief ends, and the program its unit runs
 after it stops every workload the agent started. The agent, started anew,
-seals the volume as its first step, before it reads the Lease. A healthy
+quiesces the volume as its first step, before it reads the Lease. A healthy
 agent has fenced itself before the watchdog's time comes, so the watchdog
 never kills it. A hung kernel is reset by the machine's hardware
 watchdog. Where a machine has none, the kernel's software watchdog stands
@@ -101,7 +101,8 @@ A copy takes the volume over only when four things hold at once:
 - **The copy itself saw the record unchanged** for 16.015 seconds on its
   own boot clock: the Lease's fifteen seconds, with a margin for a clock
   that runs fast and a second more.
-- **No other machine reports a newer copy** than its own.
+- **No other machine reports a newer copy** than its own, in answer to a
+  question the copy asks once the first two hold.
 - **Its compare-and-swap succeeds**, naming it and raising the generation
   by one.
 
@@ -110,14 +111,49 @@ of real time, the successor's margin, whatever their clocks do while each
 runs within a thousand parts per million of real time. A record that no
 holder ever took is taken without the verdict and the wait.
 
+### Which read must be fresh
+
+The first two conditions may rest on what the agent's watch of Kubernetes
+delivered, however late. A record read late is caught by the
+compare-and-swap, which fails where the record changed since; a verdict
+read late is still a verdict on that record. The third is of another
+kind: it is an absence -- *no* machine has a newer copy -- and an absence
+seen once is not an absence later. A watch that stopped while the newest
+copy's machine was cut off would show its silence for as long as it stayed
+stopped, while that machine came back and said otherwise, and nothing the
+copy writes would catch it. So the copy weighs the copies only as the
+machines answer a question it asks once the first two conditions hold:
+each machine's own word on its pool, heard within a watchdog interval of
+asking, and its compare-and-swap goes out as it hears them. Raft, the
+consensus algorithm etcd runs, serves a read the same way, only after a
+round of answers to a question sent after the read arrived. A machine
+silent when asked is silent to the takeover, the loss the caveat
+[A copy that lags may take over further behind](replication-and-failover.md)
+describes.
+
+An answer is also a promise, as a vote is in Raft. Between the answers and
+the moment the takeover lands, the former holder may still hand out its
+final snapshot; a machine that took it would be ahead of what it answered,
+and the takeover would land behind it. So a machine that answers takes
+nothing from that holder for a watchdog interval after its answer,
+stretched a little for clocks that run fast or slow, and stops whatever it
+was taking from it before it answers. The copy that asked serves only if
+its takeover's answer came back within a watchdog interval of its
+question. A takeover whose answer came later, or not at all, is treated as
+a restart is, below. A machine that has just started, and so has forgotten
+what it answered, takes nothing from anyone for the same time.
+
 ### Confirmed before it serves
 
 An agent that finds the Lease naming it -- at start, or after it took it
--- writes the record once more and promotes the volume only on that
-answer: it loads the volume's key, sets the datasets writable, mounts them
-and releases the workload to its machine. An answer that leaves less than a
-watchdog interval of belief -- the machine frozen between the write and
-its answer -- promotes nothing. Every write carries the time of the
+-- first asks the machines for their copies, as a takeover does. Where its
+own is the newest, it writes the record once more and promotes the volume
+only on that answer: it loads the volume's key, sets the datasets
+writable, mounts them and releases the workload to its machine. Where
+another machine's copy is newer, it serves nothing and releases the Lease
+to nobody, for the newest copy to take at once. An answer that leaves less
+than a watchdog interval of belief -- the machine frozen between the write
+and its answer -- promotes nothing. Every write carries the time of the
 renewal, so that no write leaves the record as it was: a record written
 unchanged would answer with its old version, which a successor would not
 see as a renewal.
@@ -178,7 +214,11 @@ writer at every moment -- but for a machine resumed from a freeze, while
 its workload is being stopped in the moment it resumed -- no takeover of a
 holder not declared lost, no older copy promoted, a drain that loses
 nothing and a token that only rises. Seventeen mutants, each with one rule
-removed, each break the property that rule protects.
+removed, each break the property that rule protects. Beside the grid it
+runs schedules of up to four faults drawn by seed; they found the newest
+copy taken over behind when it was weighed from a stopped watch, which the
+fresh question of [Which read must be fresh](#which-read-must-be-fresh)
+mends, and the rules then held through four million of them.
 
 What the check does not prove is stated with it. Its time moves in ticks:
 a write is applied at the end of one and seen by the others at the next,
