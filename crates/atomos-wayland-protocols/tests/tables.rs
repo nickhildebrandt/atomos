@@ -81,6 +81,15 @@ const COMPILED: &[(&str, &[&Interface])] = &[
         "atomos_clipboard_history",
         &protocols::atomos_clipboard_history::interfaces::INTERFACES,
     ),
+    ("fifo", &protocols::fifo::interfaces::INTERFACES),
+    (
+        "commit_timing",
+        &protocols::commit_timing::interfaces::INTERFACES,
+    ),
+    (
+        "tearing_control",
+        &protocols::tearing_control::interfaces::INTERFACES,
+    ),
 ];
 
 /// A compiled table, as `wayland-backend` reads it, in the oracle's terms.
@@ -184,8 +193,11 @@ fn every_compiled_table_is_what_its_pinned_xml_says() {
     // more. ext_data_control, the clipboard history's, adds one protocol of
     // 4 interfaces and 17 messages (`grep -c` as above).
     // atomos_clipboard_history_v1, the history's keeping of a copy past its
-    // program, adds one protocol of 1 interface and 3 messages.
-    assert_eq!((sources.len(), interfaces, messages), (17, 64, 347));
+    // program, adds one protocol of 1 interface and 3 messages. Block
+    // presentpacing's fifo-v1, commit-timing-v1 and tearing-control-v1 add
+    // three protocols of 2 interfaces each and 5, 4 and 4 messages (the same
+    // `grep -c`).
+    assert_eq!((sources.len(), interfaces, messages), (20, 70, 360));
 }
 
 /// Verifies: M22.74 (the enumerations arguments are typed by are the
@@ -232,6 +244,8 @@ fn every_side_file_types_each_argument_by_the_enumeration_its_xml_names() {
     // takes its 4 side files away, with 10 of those fields and 5 of those
     // parameters. ext_data_control adds 8 side files and no such field or
     // parameter: its enumerations are its errors alone. So does
-    // atomos_clipboard_history, with 2 side files.
-    assert_eq!((files, typed), (100, 91));
+    // atomos_clipboard_history, with 2 side files. Block presentpacing's
+    // three protocols add 12 side files, with tearing-control's hint typed
+    // in 2 fields and sent as one parameter.
+    assert_eq!((files, typed), (112, 94));
 }
