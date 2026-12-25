@@ -20,12 +20,12 @@ use atomos_settingsd::interface::{INTERFACE, NAME, PATH};
 use atomos_settingsd::program::{Daemon, Error, Pace, Places};
 use atomos_testkit::timeout::Timeout;
 
-use super::Journal;
 use super::bus::{self, Bus};
 use super::compositor::{Compositor, Offered, Order};
 use super::logind::{self, Said};
 use super::peer::{Peer, Reply};
 use super::power::Power;
+use super::{Journal, Outcome};
 
 /// The daemon's waits in a test: a fifth of a second shown, the power
 /// service asked again after a twentieth and at most a tenth.
@@ -145,6 +145,15 @@ impl Supervisor for Watching {
     }
 }
 
+/// The daemon's thread's end, told to the journal's waits when dropped.
+struct Ending(Journal);
+
+impl Drop for Ending {
+    fn drop(&mut self) {
+        self.0.end();
+    }
+}
+
 impl Machine {
     /// The machine laid out as `setup` says, the daemon started on it --
     /// and not waited for.
@@ -202,6 +211,9 @@ impl Machine {
                 watchdog: setup.watchdog,
             };
             std::thread::spawn(move || {
+                // Told to every wait on the journal as the thread ends,
+                // with an error, a panic or none.
+                let _ending = Ending(journal.clone());
                 let mut daemon = Daemon::start(places, PACE, &mut journal)?;
                 loop {
                     daemon.serve_once(&mut journal, &mut watching)?;
@@ -224,13 +236,51 @@ impl Machine {
         }
     }
 
-    /// The machine laid out as `setup` says, its daemon serving.
+    /// The machine laid out as `setup` says, its daemon serving. Where it
+    /// did not come to serve, the failure says all the daemon said, and
+    /// why its thread ended -- its error, or its panic -- or, where it still
+    /// runs, every call logind, systemd and the notification server were
+    /// asked and answered, in order, and the idle notifications the
+    /// compositor was asked for. The bus's own calls (`AddMatch`,
+    /// `GetNameOwner`, `RequestName`) no stand-in answers, and none is
+    /// listed.
     pub(crate) fn serving(setup: Setup) -> Self {
-        let machine = Self::start(setup);
-        machine
+        let mut machine = Self::start(setup);
+        match machine
             .journal
-            .awaited("serving de.ts13.atomos.SettingsDaemon");
-        machine
+            .said_unless_ended("serving de.ts13.atomos.SettingsDaemon")
+        {
+            Outcome::Said => machine,
+            Outcome::Ended => {
+                let daemon = machine.daemon.take().expect("the daemon ran");
+                let why = match daemon.join() {
+                    Ok(Err(error)) => format!("with {}", atomos_error::said(&error)),
+                    Ok(Ok(never)) => match never {},
+                    Err(panic) => format!(
+                        "by a panic: {}",
+                        panic
+                            .downcast_ref::<String>()
+                            .map(String::as_str)
+                            .or_else(|| panic.downcast_ref::<&str>().copied())
+                            .unwrap_or("of no words")
+                    ),
+                };
+                panic!(
+                    "the daemon ended before it served, {why}; all it said: {}",
+                    machine.journal.text()
+                )
+            }
+            Outcome::Running => panic!(
+                "the daemon still runs and has not served within {:?}; all it said: {}; \
+                 logind and systemd were asked {:?}, the notification server {:?}; the \
+                 compositor was asked for idle notifications of {:?} ms",
+                Timeout::Answer.duration(),
+                machine.journal.text(),
+                machine.logind.asked(),
+                machine.notifications.as_ref().map(Peer::asked),
+                machine.compositor.asked()
+            ),
+        }
     }
 
     /// Why the daemon ended, waited for.

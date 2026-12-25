@@ -117,6 +117,16 @@ impl Peer {
             .collect()
     }
 
+    /// The members of every call answered so far, in order.
+    pub(crate) fn asked(&self) -> Vec<String> {
+        self.calls
+            .lock()
+            .expect("the calls")
+            .iter()
+            .map(|call| call.member().map_or_default(ToString::to_string))
+            .collect()
+    }
+
     /// Who made the calls of `member` so far, by their unique names.
     pub(crate) fn callers(&self, member: &str) -> Vec<String> {
         self.calls
