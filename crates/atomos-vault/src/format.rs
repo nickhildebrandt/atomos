@@ -9,35 +9,8 @@
 use std::collections::BTreeMap;
 
 use atomos_cryptography::password::{self, Cost, PHC_NAME, SALT, VERSION};
-use atomos_cryptography::{random, seal};
+use atomos_cryptography::{base64, random, seal};
 use atomos_secret::{KEY, Key, SecretBox};
-
-/// Base64 without its padding, which is what a PHC string uses and what keeps a
-/// `=` out of a file that is read by people: OpenSSL's, the padding taken off
-/// and put back.
-pub(crate) mod base64 {
-    /// `bytes`, written.
-    pub(crate) fn encode(bytes: &[u8]) -> String {
-        let mut text = atomos_cryptography::base64::encode(bytes);
-        text.truncate(text.trim_end_matches('=').len());
-        text
-    }
-
-    /// What `text` says, if it is written as [`encode`] writes it, and
-    /// nothing otherwise. OpenSSL's decoder takes more -- white space,
-    /// padding, bits a writer leaves zero -- and a reader that accepted more
-    /// shapes than this writes would be one accepting shapes nothing here
-    /// produces.
-    pub(crate) fn decode(text: &str) -> Option<Vec<u8>> {
-        let alphabet = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'+' || byte == b'/';
-        if text.len() % 4 == 1 || !text.bytes().all(alphabet) {
-            return None;
-        }
-        let padded = format!("{text}{}", "=".repeat((4 - text.len() % 4) % 4));
-        let bytes = atomos_cryptography::base64::decode(&padded).ok()?;
-        (encode(&bytes) == text).then_some(bytes)
-    }
-}
 
 /// The first line of every vault, which is how one is recognised. What it is,
 /// not which atomos wrote it: a vault carries no version (§13a).
@@ -234,7 +207,7 @@ pub(crate) fn header(cost: Cost, salt: &[u8]) -> String {
         cost.memory(),
         cost.passes(),
         cost.lanes(),
-        base64::encode(salt)
+        base64::encode_unpadded(salt)
     )
 }
 
@@ -286,7 +259,7 @@ pub(crate) fn parameters(header: &str) -> Result<(Cost, Vec<u8>), Error> {
     };
     let cost = Cost::new(memory, passes, lanes);
 
-    let salt = base64::decode(salt).ok_or_else(|| damaged("the salt is not base64"))?;
+    let salt = base64::decode_unpadded(salt).map_err(|_| damaged("the salt is not base64"))?;
     if salt.len() < SALT {
         return Err(damaged("the salt is shorter than a salt"));
     }
@@ -390,8 +363,8 @@ pub(crate) fn read(written: &str, half: Half) -> Result<File, Error> {
     };
 
     let wrapped = next().ok_or_else(|| damaged("there is no master key line"))?;
-    let wrapped =
-        base64::decode(wrapped).ok_or_else(|| damaged("the master key line is not base64"))?;
+    let wrapped = base64::decode_unpadded(wrapped)
+        .map_err(|_| damaged("the master key line is not base64"))?;
     // Told as the file is read, before any key is derived or tried: a vault
     // sealed otherwise -- by an atomos before, which is not read (decision
     // 0082) -- costs no derivation and is never taken for a wrong passphrase
@@ -420,8 +393,8 @@ pub(crate) fn read(written: &str, half: Half) -> Result<File, Error> {
         }
         if let Some(written_seal) = line.strip_prefix(SEAL) {
             seal = Some(Seal {
-                sealed: base64::decode(written_seal)
-                    .ok_or_else(|| damaged("the seal is not base64"))?,
+                sealed: base64::decode_unpadded(written_seal)
+                    .map_err(|_| damaged("the seal is not base64"))?,
                 over: covered(&written[..start]),
             });
             continue;
@@ -430,7 +403,7 @@ pub(crate) fn read(written: &str, half: Half) -> Result<File, Error> {
             what: format!("entry {} has no tab in it", number + 1),
         })?;
         usable_name(name)?;
-        let sealed_entry = base64::decode(sealed_entry).ok_or_else(|| Error::Damaged {
+        let sealed_entry = base64::decode_unpadded(sealed_entry).map_err(|_| Error::Damaged {
             what: format!("the entry {name:?} is not base64"),
         })?;
         // Twice is damage, not an update: a merge that kept both lines would
@@ -475,7 +448,7 @@ pub(crate) fn write(
         Half::Runtime => out.push_str(RUNTIME_MAGIC),
     }
     out.push('\n');
-    out.push_str(&base64::encode(wrapped));
+    out.push_str(&base64::encode_unpadded(wrapped));
     out.push('\n');
 
     // In name order, because a map's order is not a decision anybody made and
@@ -483,7 +456,7 @@ pub(crate) fn write(
     for (name, sealed) in entries {
         out.push_str(name);
         out.push(SEPARATOR);
-        out.push_str(&base64::encode(sealed));
+        out.push_str(&base64::encode_unpadded(sealed));
         out.push('\n');
     }
     out
@@ -492,7 +465,7 @@ pub(crate) fn write(
 /// A vault's lines, ended with the seal made over them.
 pub(crate) fn with_seal(mut lines: String, seal: &[u8]) -> String {
     lines.push_str(SEAL);
-    lines.push_str(&base64::encode(seal));
+    lines.push_str(&base64::encode_unpadded(seal));
     lines.push('\n');
     lines
 }
@@ -532,11 +505,10 @@ mod tests {
     use std::collections::BTreeMap;
 
     use atomos_cryptography::password::{self, Cost};
-    use atomos_cryptography::{random, seal};
+    use atomos_cryptography::{base64, random, seal};
 
     use super::{
-        Error, Half, MAGIC, WRAPPED, base64, header, parameters, read, usable_name, with_seal,
-        write,
+        Error, Half, MAGIC, WRAPPED, header, parameters, read, usable_name, with_seal, write,
     };
 
     #[test]
@@ -584,35 +556,6 @@ mod tests {
     /// A header a test can use, at the floor.
     fn a_header() -> String {
         header(Cost::FLOOR, &[7u8; 16])
-    }
-
-    #[test]
-    fn base64_is_rfc_4648_s_without_its_padding() {
-        // RFC 4648 section 10's vectors, the padding taken off.
-        for (bytes, text) in [
-            ("", ""),
-            ("f", "Zg"),
-            ("fo", "Zm8"),
-            ("foo", "Zm9v"),
-            ("foob", "Zm9vYg"),
-            ("fooba", "Zm9vYmE"),
-            ("foobar", "Zm9vYmFy"),
-        ] {
-            assert_eq!(base64::encode(bytes.as_bytes()), text);
-            assert_eq!(base64::decode(text).as_deref(), Some(bytes.as_bytes()));
-        }
-    }
-
-    #[test]
-    fn base64_is_read_only_as_it_is_written() {
-        // Each of these OpenSSL's decoder alone would take, or say something
-        // of: the padding, white space inside or around, the URL alphabet, a
-        // character too many, and bits past the last byte that are not zero.
-        for text in [
-            "Zg==", "Zm8=", "Zm9v Yg", "Zm9v\nYg", " Zm9v", "Zm9v\n", "Zm-_", "Zm9vY", "Zh", "Zm9",
-        ] {
-            assert_eq!(base64::decode(text), None, "{text:?}");
-        }
     }
 
     #[test]
@@ -708,7 +651,7 @@ mod tests {
     fn a_file_that_is_not_a_vault_says_so_before_anybody_is_asked_for_a_passphrase() {
         // The master key as this atomos wraps one, where a case is about a
         // line after it.
-        let key = base64::encode(&[0u8; WRAPPED]);
+        let key = base64::encode_unpadded(&[0u8; WRAPPED]);
         let head = "atomos vault\n$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA";
         for (broken, expected) in [
             ("something else entirely\n".to_owned(), "first line"),
@@ -787,7 +730,7 @@ mod tests {
         use atomos_cryptography::password::Cost;
         use proptest::prelude::*;
 
-        use crate::format::{Error, Half, MAGIC, WRAPPED, base64, header, read, with_seal, write};
+        use crate::format::{Error, Half, MAGIC, WRAPPED, header, read, with_seal, write};
 
         /// One line of something that looks like a vault, often enough that the
         /// reader gets past its first checks.
@@ -809,18 +752,6 @@ mod tests {
                 lines in prop::collection::vec(line(), 0..8)
             ) {
                 let _ = read(&lines.join("\n"), Half::Build);
-            }
-
-            #[test]
-            fn base64_reads_back_what_it_wrote_and_each_text_as_one_thing(
-                bytes in prop::collection::vec(any::<u8>(), 0..96),
-                text in "[A-Za-z0-9+/=\n ]{0,24}",
-            ) {
-                prop_assert_eq!(base64::decode(&base64::encode(&bytes)), Some(bytes));
-                // Whatever text is read is the one way of writing what it says.
-                if let Some(read) = base64::decode(&text) {
-                    prop_assert_eq!(base64::encode(&read), text);
-                }
             }
 
             #[test]

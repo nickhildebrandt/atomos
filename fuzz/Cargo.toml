@@ -1893,6 +1893,10 @@ name = "decode_key"
 path = "targets/decode_key.rs"
 
 [[bin]]
+name = "decode_base64"
+path = "targets/decode_base64.rs"
+
+[[bin]]
 name = "scrub_edid"
 path = "targets/scrub_edid.rs"
 
