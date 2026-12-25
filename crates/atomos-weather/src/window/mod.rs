@@ -10,7 +10,7 @@
 //!
 //! What is shown is written when it changes (`shown`, empty for the
 //! current location: gw#430), the view as it is switched (`view`: gw#231,
-//! gw#314), and the window's size by the kit as it closes (R23.13). The
+//! gw#314); the window's size is the compositor's to keep (R23.13). The
 //! places are read after the first frame (R16.2), and with them the city
 //! of the system's zone the welcome page offers (D4).
 //!

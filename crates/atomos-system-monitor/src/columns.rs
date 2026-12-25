@@ -21,7 +21,7 @@
 //! - **Widths**: `column-widths`, the widths of the columns a person
 //!   resized, written when the window closes ([`Kept::remember_widths`]):
 //!   a column being dragged wider is no setting, and a write per pixel no
-//!   change of one (R8.3's exception, the window size's).
+//!   change of one (a departure from R8.3, the port record's section 5).
 //! - **Sort**: `sort-column` and `sort-descending`, written when the
 //!   person sorts by another column or turns the order.
 //! - **Narrow**: below the compact width a table keeps only its compact
