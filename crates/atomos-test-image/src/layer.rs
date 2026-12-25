@@ -287,6 +287,17 @@ pub fn entries(
             Content::File(fixture.content.to_vec()),
         );
     }
+    // In a coverage run, each service measured told where its runtime
+    // writes what of its code ran (decision 0277 §9).
+    for service in &fitting.measured {
+        let (path, text) = measured_drop_in(service);
+        lay(
+            Fitting::Measured,
+            &path,
+            0o644,
+            Content::File(text.into_bytes()),
+        );
+    }
     // The test's line over the image's own, where `atomos-init` reads it:
     // the test image's kernel is given the test's line, and held to it.
     out.push(Entry {
@@ -296,6 +307,32 @@ pub fn entries(
         content: Content::File(line.as_bytes().to_vec()),
     });
     Ok(out)
+}
+
+/// The drop-in of a coverage run's over the unit of the machine's own
+/// service `service` (decision 0277 §9, roadmap M3.155), a path and its
+/// text: a state directory of the test's, which systemd makes the
+/// service's own whoever it runs as and leaves after it stops, and the
+/// variable that has Node.js write V8's coverage there as its process
+/// exits -- what the daemon reads once it stopped the service. Every
+/// service is told, whatever runs it: only the runtime the variable names
+/// reads it, and which runtime runs a service is the machine's to say
+/// ([`atomos_test_world::coverage`]). No line of atomos's is handed to an
+/// interpreter (CONTRIBUTING §3, "Nothing makeshift ships").
+#[must_use]
+pub fn measured_drop_in(service: &str) -> (String, String) {
+    let state = atomos_test_world::coverage::STATE;
+    (
+        format!("/etc/systemd/system/{service}.service.d/96-atomos-coverage.conf"),
+        format!(
+            "# Written by atomos for a coverage run: where the service's runtime writes\n\
+             # what of its code ran, which the test's daemon reads once it stopped it.\n\
+             [Service]\n\
+             StateDirectory={state}/{service}\n\
+             Environment=NODE_V8_COVERAGE={}\n",
+            atomos_test_world::coverage::directory(service)
+        ),
+    )
 }
 
 /// The assertion daemon, what it reads and its unit, by their paths on the
@@ -318,6 +355,9 @@ fn daemon(program: &[u8], said: Testable<'_>) -> [(String, u32, Content); 8] {
          # serial line and cannot log in to ask.\n\
          StandardOutput=journal+console\n\
          StandardError=journal+console\n\
+         # Every line it says reaches the harness: no rate of the journal's\n\
+         # drops a line of a long answer, a service's coverage.\n\
+         LogRateLimitIntervalSec=0\n\
          ExecStart={DAEMON} {CLAIMS}\n\
          {MACHINE_PIDS}=it answers claims about every process of the machine and runs breakers \
          against them\n\
@@ -774,6 +814,7 @@ mod tests {
             setup: false,
             updates_said: false,
             laid: &[],
+            measured: Vec::new(),
         };
         let held_back = |claims: &str| {
             let said = Testable {

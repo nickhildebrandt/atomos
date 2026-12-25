@@ -63,6 +63,11 @@ pub(crate) enum Command {
     Way(std::net::Ipv4Addr),
     /// What the machine holds, read out.
     ReadOut(ReadOut),
+    /// `coverage <unit>`, and after a tab each place of the project's files:
+    /// the code coverage of a service of the machine's own of its scripts
+    /// there, in a coverage run -- the service stopped, what its runtime
+    /// wrote converted and answered (decision 0277 §9).
+    Coverage(atomos_test_world::coverage::Ask),
 }
 
 /// What the machine holds that a line asks it to read out.
@@ -99,15 +104,20 @@ impl Service {
 }
 
 /// What the daemon prints for `asked` where its answer is one call that
+/// What the daemon prints for `asked` where its answer is one call that
 /// needs nothing of the round -- what the machine holds, read out from
 /// `from` (its connection table and its parts, as `crate::read_out` reads
-/// them) -- each line ended. Nothing for every command the daemon answers
-/// itself -- a round, a claim broken, mended or asked, the machine
-/// rebooted, filled or taken off the air, a way out asked -- or the
-/// prober's alone.
+/// them), a service's code coverage -- each line ended. Nothing for every
+/// command the daemon answers itself -- a round, a claim broken, mended or
+/// asked, the machine rebooted, filled or taken off the air, a way out
+/// asked -- or the prober's alone.
 pub(crate) fn answered(asked: &Command, from: (&str, &crate::memory::Machine<'_>)) -> String {
     match asked {
         Command::ReadOut(readout) => format!("{}\n", crate::read_out(*readout, from)),
+        // At the end of a coverage run: the service stopped, and what its
+        // runtime wrote answered (decision 0277 §9), a line of the answer
+        // each.
+        Command::Coverage(ask) => format!("{}\n", crate::coverage::answer(ask)),
         Command::Round
         | Command::Breaking
         | Command::Break(_)
@@ -159,6 +169,9 @@ pub(crate) fn command(line: &str) -> Option<Command> {
             } else {
                 Command::Back(service)
             })
+        }
+        Some((atomos_test_world::coverage::WORD, _)) => {
+            atomos_test_world::coverage::read_ask(line).map(Command::Coverage)
         }
         Some((word, id)) if !id.is_empty() && !id.contains(char::is_whitespace) => {
             let id = id.to_owned();
@@ -233,20 +246,24 @@ mod tests {
     use super::{Command, ReadOut, Service, command};
 
     /// The lines the specification shows, read from it.
-    fn documented() -> Vec<&'static str> {
+    fn documented() -> Vec<String> {
         include_str!("../../../docs/boot/testd.md")
             .lines()
             .skip_while(|line| *line != "### Asked on its line")
             .skip_while(|line| *line != "```")
             .skip(1)
             .take_while(|line| *line != "```")
+            .map(|line| line.replace("<TAB>", "\t"))
             .collect()
     }
 
     #[test]
     fn the_lines_the_specification_shows_are_read_as_what_it_says_they_ask() {
         assert_eq!(
-            documented().into_iter().map(command).collect::<Vec<_>>(),
+            documented()
+                .iter()
+                .map(|line| command(line))
+                .collect::<Vec<_>>(),
             [
                 Some(Command::Round),
                 Some(Command::Breaking),
@@ -269,18 +286,23 @@ mod tests {
                 Some(Command::Way(std::net::Ipv4Addr::new(9, 9, 9, 9))),
                 Some(Command::ReadOut(ReadOut::Tracked)),
                 Some(Command::ReadOut(ReadOut::Memory)),
+                Some(Command::Coverage(atomos_test_world::coverage::Ask {
+                    unit: "greeter.service".to_owned(),
+                    places: vec!["/srv/greeter".to_owned()],
+                })),
             ]
         );
     }
 
     #[test]
-    fn of_the_lines_the_specification_shows_the_read_outs_alone_are_answered_by_one_call() {
+    fn the_read_outs_and_a_service_s_coverage_are_answered_by_one_call() {
         // Technique: partition of the commands, every line the
         // specification shows. Oracle: docs/boot/testd.md -- `tracked` is
         // answered with one line, the table's two counts or why the kernel
         // does not say them, and `memory` with its lines ended by `TESTD
-        // memory done`; every other line is the daemon's own to answer, and
-        // nothing is printed for it here. The machine read is one of no
+        // memory done`; `coverage` of a service that never ran here, that
+        // none was recorded; every other line is the daemon's own to answer,
+        // and nothing is printed for it here. The machine read is one of no
         // files, so that nothing of the host is read.
         let absent = "/nonexistent/atomos-testd";
         let machine = crate::memory::Machine {
@@ -292,20 +314,25 @@ mod tests {
             groups: absent,
         };
         for line in documented() {
-            let asked = command(line).expect("a command");
+            let asked = command(&line).expect("a command");
             let said = super::answered(&asked, (absent, &machine));
-            if line == "tracked" {
-                assert!(
+            match asked {
+                Command::ReadOut(ReadOut::Tracked) => assert!(
                     said.starts_with("TESTD tracked ") && said.lines().count() == 1,
                     "{said:?}"
-                );
-                assert!(said.ends_with('\n'), "{said:?}");
-            } else if line == "memory" {
-                assert!(said.starts_with("TESTD memory "), "{said:?}");
-                assert!(said.ends_with("TESTD memory done\n"), "{said:?}");
-            } else {
-                assert_eq!(said, "", "{line}");
+                ),
+                Command::ReadOut(ReadOut::Memory) => assert!(
+                    said.starts_with("TESTD memory ") && said.ends_with("TESTD memory done\n"),
+                    "{said:?}"
+                ),
+                Command::Coverage(ask) => assert!(
+                    said.starts_with(&atomos_test_world::coverage::unrecorded(&ask.unit, ""))
+                        && said.lines().count() == 1,
+                    "{said:?}"
+                ),
+                _ => assert_eq!(said, "", "{line}"),
             }
+            assert!(said.is_empty() || said.ends_with('\n'), "{said:?}");
         }
     }
 
@@ -328,6 +355,9 @@ mod tests {
             "touch a",
             "reboot now",
             "tracked now",
+            "coverage",
+            "coverage a.service now",
+            "coverage a.service\tsrv/greeter",
             "at external",
             "at external nowhere",
             "at  203.0.113.3",

@@ -665,7 +665,7 @@ pub(super) fn fitted_for_a_test(
         )
         .context("making the image a test boots from the one that ships")
     };
-    if testd.places_files() {
+    if testd.made_for_the_run() {
         return made();
     }
     let directory = root.join(atomos_engine::store::TESTS);
@@ -1718,6 +1718,7 @@ mod tests {
                     anyhow::bail!("the build's own error");
                 }
                 Ok(crate::build::Made {
+                    measured: crate::testing::measuring::Measured::default(),
                     uki: std::path::PathBuf::from("prober.efi"),
                     warnings: Vec::new(),
                     vault: None,

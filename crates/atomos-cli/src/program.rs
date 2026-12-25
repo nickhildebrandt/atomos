@@ -440,6 +440,8 @@ fn build_and_test(
                 neighbours: &[],
                 found: testing::Found::default(),
                 sources: Some(&made.sources),
+                coverage: false,
+                measured: None,
             },
             output,
         ),
@@ -499,10 +501,11 @@ fn tested(
         keys,
         settings,
         peer,
+        coverage,
         ..
     } = arguments;
     let breaking = !leave_out.contains(&crate::command_line::arguments::LeftOut::Breaking);
-    let recording = testing::recording(report)?;
+    let recording = testing::recording(report, *coverage)?;
     let asked = testing::Asked {
         memory: *memory,
         testd: programs.program(atomos_programs::TESTD.name),
@@ -532,6 +535,8 @@ fn tested(
         // A configuration's own, where its image is built for the test; an
         // image tested as it is has none.
         sources: None,
+        coverage: *coverage,
+        measured: None,
     };
     let tested = tested_as_asked(places, &asked, asking, output);
     testing::recorded(recording.as_ref(), (tested, places))
@@ -802,7 +807,8 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<(), Error> {
     if places.len() > 1 {
         derived::for_the_project(&places, &asking, output)?;
     }
-    let recording = testing::recording(report)?;
+    // `build --test` is no coverage run: its test measures nothing.
+    let recording = testing::recording(report, false)?;
     // One hold on the cache for the command, its project's machines' alike,
     // and one collection once it ends ([`cache::Commanding`]): said whether
     // the builds went through or not, and never in place of what stopped

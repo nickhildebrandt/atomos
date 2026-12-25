@@ -87,6 +87,11 @@ pub enum Fitting {
     Laid,
     /// The files the operator's tests place (roadmap M3.151).
     Fixtures,
+    /// In a coverage run, a drop-in over each service of the machine's own
+    /// it measures: a state directory of the test's, and the variable that
+    /// has the service's runtime write what of its code ran there, which
+    /// the daemon reads once it stopped the service (decision 0277 §9).
+    Measured,
     /// The test's command line over the image's own in the initrd, where
     /// `atomos-init` reads the line it holds the kernel's to (decision
     /// 0102): the archive's last file. atomos Setup's profile is given a
@@ -103,7 +108,7 @@ pub enum Fitting {
 
 impl Fitting {
     /// Every fitting, in the order a test image applies them.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Breaking,
         Self::ShortPeriods,
         Self::Console,
@@ -119,6 +124,7 @@ impl Fitting {
         Self::SetupStandIn,
         Self::Laid,
         Self::Fixtures,
+        Self::Measured,
         Self::CommandLine,
         Self::Policy,
     ];
@@ -142,6 +148,7 @@ impl Fitting {
             Self::SetupStandIn => "decision 0258",
             Self::Laid => "roadmap M4.69",
             Self::Fixtures => "roadmap M3.151",
+            Self::Measured => "decision 0277",
         }
     }
 
@@ -165,6 +172,7 @@ impl Fitting {
             | Self::SetupStandIn
             | Self::Laid
             | Self::Fixtures
+            | Self::Measured
             | Self::CommandLine
             | Self::Policy => None,
         }
@@ -191,6 +199,7 @@ impl Fitting {
             | Self::SetupStandIn
             | Self::Laid
             | Self::Fixtures
+            | Self::Measured
             | Self::CommandLine => &[],
         }
     }
@@ -260,6 +269,10 @@ pub struct TestFitting<'a> {
     /// The files laid over the root that the test stands in with, or sets
     /// a part of the image aside with ([`Fitting::Laid`]).
     pub laid: &'a [Laid],
+    /// The services of the machine's own a coverage run measures, by name
+    /// ([`Fitting::Measured`]): each told by a drop-in of the test's where
+    /// its runtime writes what of its code ran. None in any other run.
+    pub measured: Vec<&'a str>,
 }
 
 impl std::fmt::Debug for TestFitting<'_> {
@@ -280,6 +293,7 @@ impl std::fmt::Debug for TestFitting<'_> {
                 "laid",
                 &self.laid.iter().map(|file| &file.path).collect::<Vec<_>>(),
             )
+            .field("measured", &self.measured)
             .finish()
     }
 }
@@ -299,6 +313,7 @@ impl<'a> TestFitting<'a> {
             setup: false,
             updates_said: false,
             laid: &[],
+            measured: Vec::new(),
         }
     }
 
@@ -576,8 +591,9 @@ mod tests {
             Fitting::SetupStandIn => 12,
             Fitting::Laid => 13,
             Fitting::Fixtures => 14,
-            Fitting::CommandLine => 15,
-            Fitting::Policy => 16,
+            Fitting::Measured => 15,
+            Fitting::CommandLine => 16,
+            Fitting::Policy => 17,
         }
     }
 
@@ -690,7 +706,8 @@ mod tests {
             shown,
             "TestFitting { daemon: 8 bytes, fixtures: [Fixture { to: \"/srv/import/key.pem\", \
              mode: 600, content: 25 bytes }], breaking: false, short_periods: false, vault: \
-             Some(\"the test's copy\"), aired: [], setup: false, updates_said: false, laid: [] }"
+             Some(\"the test's copy\"), aired: [], setup: false, updates_said: false, laid: [], \
+             measured: [] }"
         );
         let entries = [
             crate::layer::Entry {

@@ -17,18 +17,18 @@ crates/atomos-cli/src/machine.rs	15
 crates/atomos-cli/src/material.rs	7
 crates/atomos-cli/src/peers.rs	1
 crates/atomos-cli/src/placing.rs	1
-crates/atomos-cli/src/program.rs	48
+crates/atomos-cli/src/program.rs	50
 crates/atomos-cli/src/reading.rs	8
-crates/atomos-cli/src/testing/booting.rs	382
+crates/atomos-cli/src/testing/booting.rs	387
 crates/atomos-cli/src/testing/breaking.rs	174
 crates/atomos-cli/src/testing/building.rs	44
 crates/atomos-cli/src/testing/disturbing.rs	190
 crates/atomos-cli/src/testing/handing.rs	90
-crates/atomos-cli/src/testing/mod.rs	102
+crates/atomos-cli/src/testing/mod.rs	101
 crates/atomos-cli/src/testing/plan.rs	3
 crates/atomos-cli/src/testing/qemu.rs	48
 crates/atomos-cli/src/testing/report.rs	2
-crates/atomos-cli/src/testing/running.rs	151
+crates/atomos-cli/src/testing/running.rs	143
 crates/atomos-cli/src/testing/switch.rs	8
 crates/atomos-cli/src/testing/telling.rs	47
 crates/atomos-cli/src/validate.rs	5
@@ -104,7 +104,7 @@ crates/atomos-testd/src/breaking.rs	25
 crates/atomos-testd/src/dhcp.rs	5
 crates/atomos-testd/src/dns.rs	2
 crates/atomos-testd/src/full.rs	11
-crates/atomos-testd/src/main.rs	27	open: M0.101, the daemon in a booted test image only: the breaking run after the round (184-185) breaks the units of the machine it runs on; the arms of the line from the host (200-243) run only once a command arrives on the image's serial line, and reboot, set radios, fill places, read routes, ask, break and mend claims of that machine, and print what asked.rs answers by one call; the failing exit (247) ends the image's round; ask-time's answer (660) needs a time server on port 123 at the address given; the claims, breakers and atomos test in QEMU run them, and fill.rs, threads.rs and every verb a host can start are covered
+crates/atomos-testd/src/main.rs	27	open: M0.101, the daemon in a booted test image only: the breaking run after the round (185-186) breaks the units of the machine it runs on; the arms of the line from the host (201-244) run only once a command arrives on the image's serial line, and reboot, set radios, fill places, read routes, ask, break and mend claims of that machine, and print what asked.rs answers by one call; the failing exit (248) ends the image's round; ask-time's answer (661) needs a time server on port 123 at the address given; the claims, breakers and atomos test in QEMU run them, and fill.rs, threads.rs and every verb a host can start are covered
 crates/atomos-testd/src/probe/audits.rs	106
 crates/atomos-testd/src/probe/crossing.rs	59
 crates/atomos-testd/src/probe/dhcp.rs	133

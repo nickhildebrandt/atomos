@@ -18,6 +18,7 @@ use super::building::{CONSOLES, finished, prober};
 use super::connections::Windows;
 use super::disturbing::{Disturbance, Disturbed};
 use super::handing::{copied, devices, instance_root, logins, stood_for};
+use super::measuring::{recorded, services};
 use super::record::{Phase, Recorder};
 use super::report::{Answer, Broken};
 use super::{
@@ -97,7 +98,8 @@ fn asked_and_recorded(
     let enrolled = enrolling::told(asked.building.keys, (&display, carried), output)?;
     let root = crate::program::cache_root(asked.building.cache)?;
     let testd = crate::program::shipped_program(asked.testd, atomos_programs::TESTD.name)?;
-    let disturbing = Disturbance::chosen(asked.left_out, carried.world_beside(asked.neighbours));
+    let every = Disturbance::chosen(asked.left_out, carried.world_beside(asked.neighbours));
+    let (disturbing, restarting) = Disturbance::measurable(every, asked.measured.is_some());
     let ((left, left_ids), (unbroken, unbroken_ids)) = chosen(asked, carried, &display)?;
     let capture = capturing(carried, &left);
     // The copy of its vault the image opens instead of the operator's, made
@@ -114,38 +116,26 @@ fn asked_and_recorded(
     // The files its tests place, read from the project before anything
     // boots, and said (roadmap M3.151).
     let laid = super::fixtures::noted(&carried.world, asked.sources, (&display, output))?;
-    let boot = Boot {
-        path,
-        display: &display,
-        carried,
+    let made = Made {
         root: &root,
-        testd: super::fixtures::Daemon::of(&testd, &laid),
+        testd: super::fixtures::Daemon::of(&testd, &laid).measuring(services(asked.measured)),
         shadow: shadow.as_ref(),
         prober: prober.as_ref(),
-        keys: Beside {
-            authority: authority.as_deref(),
-            devices: devices.as_deref(),
-            logins: logins.as_deref(),
-            stood: Some(&stood),
-            left_out: (!left_ids.is_empty()).then_some(left_ids.as_str()),
-            unbroken: (!unbroken_ids.is_empty()).then_some(unbroken_ids.as_str()),
-            ..Beside::default()
-        },
-        unbroken: &unbroken,
+        keys: (authority.as_deref(), devices.as_deref(), logins.as_deref()),
+        stood: &stood,
         enrolled: &enrolled,
-        memory: asked.memory,
         capture,
-        neighbours: asked.neighbours,
-        found: asked.found,
-        recorder,
     };
+    // The claims left out and left unbroken, each by its id.
+    let ids = ((left_ids.as_str(), unbroken_ids.as_str()), &unbroken);
+    let boot = boot((path, &display, carried), (asked, recorder), &made, ids);
 
     let mut windows = Windows::of(run, carried.wires.len(), capture);
-    let (image_said, prober_said, disturbed) =
+    let (image_said, prober_said, disturbed, answers) =
         boot.booted(run, false, |image, prober, beside| {
             asked_by_both(
                 output,
-                (&display, &disturbing, &left),
+                (&display, &disturbing, &left, asked.measured),
                 carried,
                 (run, &mut windows),
                 (image, prober),
@@ -164,8 +154,13 @@ fn asked_and_recorded(
     output.summary(&summary(&display, plan::networks(&carried.wires), &claims));
     // Whether every claim held or not: what the run saw of the surface is
     // taken into the record -- a claim that does not hold said before a
-    // record that could not be written.
+    // record that could not be written -- and in a coverage run what of
+    // its services' code ran, which holds nothing back (F1 (b)).
+    let host = carried.host_name();
+    let measured = (asked.measured, answers.as_slice(), restarting.as_slice());
     let seen = seen((&display, carried), &windows, recorder, output);
+    let machine = (display.as_str(), host.as_deref());
+    let seen = seen.and(recorded(measured, machine, recorder, output));
     if prober_doubts_itself(&prober_said) {
         crate::reading::warn(output, &doubting(run));
     }
@@ -188,6 +183,66 @@ fn asked_and_recorded(
         broke(output, &boot, run, &prober_said)?;
     }
     Ok(())
+}
+
+/// What a boot of the image is made from before it starts, beside what was
+/// asked.
+struct Made<'a> {
+    /// The cache's root.
+    root: &'a Path,
+    /// The daemon laid over it, the files its tests place, and in a coverage
+    /// run the services it measures.
+    testd: super::fixtures::Daemon<'a>,
+    /// The copy of its vault it opens.
+    shadow: Option<&'a super::Shadow>,
+    /// The prober.
+    prober: Option<&'a super::building::Prober>,
+    /// What the prober is handed from the keys directory: the instance's
+    /// root, the devices, and the logins.
+    keys: (Option<&'a str>, Option<&'a str>, Option<&'a str>),
+    /// What of the world the prober stands for.
+    stood: &'a super::handing::Stood,
+    /// The firmware that trusts its db key, and the run's own key.
+    enrolled: &'a enrolling::Enrolled,
+    /// Whether the run keeps what crossed the wires.
+    capture: bool,
+}
+
+/// The boot of the image at `path`, called `display`, with what it
+/// `carried`: what was `made` for it handed on as made, and the claims left
+/// out and left unbroken handed to both machines only where there are any.
+fn boot<'a>(
+    (path, display, carried): (&'a Path, &'a str, &'a Carried),
+    (asked, recorder): (&Asked<'a>, &'a Recorder<'a>),
+    made: &Made<'a>,
+    ((left_ids, unbroken_ids), unbroken): ((&'a str, &'a str), &'a BTreeMap<String, String>),
+) -> Boot<'a> {
+    let (authority, devices, logins) = made.keys;
+    Boot {
+        path,
+        display,
+        carried,
+        root: made.root,
+        testd: made.testd,
+        shadow: made.shadow,
+        prober: made.prober,
+        keys: Beside {
+            authority,
+            devices,
+            logins,
+            stood: Some(made.stood),
+            left_out: (!left_ids.is_empty()).then_some(left_ids),
+            unbroken: (!unbroken_ids.is_empty()).then_some(unbroken_ids),
+            ..Beside::default()
+        },
+        unbroken,
+        enrolled: made.enrolled,
+        memory: asked.memory,
+        capture: made.capture,
+        neighbours: asked.neighbours,
+        found: asked.found,
+        recorder,
+    }
 }
 
 /// The claim the run answers itself, of what crossed the wires (round 14's
@@ -454,6 +509,76 @@ mod tests {
         frame
     }
 
+    /// Verifies: REQ-VAULT-238. Technique: partition -- with the vault's
+    /// copy and without, with claims left out and unbroken and without.
+    /// Oracle: specification. A boot hands on the vault's copy made for the
+    /// run, never another, and the claims' ids only where there are any.
+    #[test]
+    fn a_boot_hands_on_what_was_made_for_it_as_made() {
+        use atomos_config::schema::vault::Unlock;
+        use atomos_secret::SecretBox;
+        let directory = super::super::tests::a_project_s_directory(&[]);
+        let at = directory.path();
+        let path = at.join("image.efi");
+        let carried = wired("", "", Vec::new());
+        let asking = crate::vault::Asking::new(true);
+        let asked = asked_plainly(&asking);
+        let enrolled =
+            crate::testing::enrolling::enrolled(Some(&at.join("keys")), "files").expect("enrolled");
+        let recorder = Recorder::new(None, Subject::new("files", (&path, None, None), at), "");
+        let stood = super::super::handing::Stood {
+            provided: None,
+            fed: None,
+        };
+        let passphrase: SecretBox<str> = SecretBox::from(String::from("a test's own"));
+        let vault =
+            atomos_vault::Vault::create(&passphrase, atomos_cryptography::password::Cost::FLOOR)
+                .expect("a vault");
+        let shadow = super::super::Shadow {
+            written: String::new(),
+            passphrase,
+            way: Unlock::Tpm,
+            vault,
+        };
+        let unbroken = BTreeMap::new();
+        let made = |shadow, capture| super::Made {
+            root: at,
+            testd: super::super::fixtures::Daemon::of(&[], &[]),
+            shadow,
+            prober: None,
+            keys: (Some("authority"), None, None),
+            stood: &stood,
+            enrolled: &enrolled,
+            capture,
+        };
+        let kept = super::boot(
+            (&path, "files.efi", &carried),
+            (&asked, &recorder),
+            &made(Some(&shadow), true),
+            (("wire:a\n", "wire:b\n"), &unbroken),
+        );
+        assert!(
+            kept.shadow
+                .is_some_and(|handed| std::ptr::eq(handed, &raw const shadow))
+        );
+        assert_eq!(kept.keys.authority, Some("authority"));
+        assert!(kept.keys.stood.is_some());
+        assert_eq!(
+            (kept.keys.left_out, kept.keys.unbroken),
+            (Some("wire:a\n"), Some("wire:b\n"))
+        );
+        assert!(kept.capture);
+        let plain = super::boot(
+            (&path, "files.efi", &carried),
+            (&asked, &recorder),
+            &made(None, false),
+            (("", ""), &unbroken),
+        );
+        assert!(plain.shadow.is_none());
+        assert_eq!((plain.keys.left_out, plain.keys.unbroken), (None, None));
+        assert_eq!(plain.display, "files.efi");
+    }
+
     #[test]
     fn a_prober_that_doubts_itself_is_warned_of_with_where_it_said_so() {
         // Oracle: docs/warnings, prober-doubts-itself -- the warning names
@@ -705,7 +830,7 @@ mod tests {
              \"test\": \"tests:releases\",\n      \"network\": \"home\",\n      \
              \"port\": \"tcp/80\"\n    },\n    {\n      \"machine\": \"nas\",\n      \
              \"test\": \"tests:shares\",\n      \"network\": \"home\",\n      \
-             \"port\": \"tcp/445\"\n    }\n  ]\n}\n"
+             \"port\": \"tcp/445\"\n    }\n  ],\n  \"services\": []\n}\n"
         );
     }
 
@@ -753,7 +878,7 @@ mod tests {
         recording.finished().expect("written");
         assert_eq!(
             std::fs::read_to_string(&file).expect("read"),
-            "{\n  \"connections\": []\n}\n"
+            "{\n  \"connections\": [],\n  \"services\": []\n}\n"
         );
         // A capture the run kept that is not there is said by its file.
         let mut asked = Windows::of(directory.path(), 1, true);

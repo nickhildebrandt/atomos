@@ -19,25 +19,54 @@ use atomos_config::expectations::wire::Fixture;
 use atomos_config::inputs::TestSource;
 use atomos_modulekit::sources::{self, Source};
 
-/// The daemon a test image is made with, and the files its tests place, as
-/// read for its layer.
+/// The daemon a test image is made with, the files its tests place, as read
+/// for its layer, and in a coverage run the services it measures.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Daemon<'a> {
     /// The daemon's program.
     program: &'a [u8],
     /// The files the image's tests place.
     fixtures: &'a [Laid],
+    /// The machine's own services a coverage run measures, by name: none in
+    /// any other run (decision 0277 §9).
+    measured: &'a [String],
 }
 
 impl<'a> Daemon<'a> {
     /// The daemon `program`, and the files `fixtures` an image's tests place.
     pub(crate) fn of(program: &'a [u8], fixtures: &'a [Laid]) -> Self {
-        Self { program, fixtures }
+        Self {
+            program,
+            fixtures,
+            measured: &[],
+        }
     }
 
-    /// The same daemon, for another image whose tests place `fixtures`.
+    /// The same daemon, for another image whose tests place `fixtures`:
+    /// a machine booted beside the one under test, which no coverage run
+    /// measures.
     pub(crate) fn with(self, fixtures: &'a [Laid]) -> Self {
-        Self { fixtures, ..self }
+        Self {
+            fixtures,
+            measured: &[],
+            ..self
+        }
+    }
+
+    /// The same daemon, its image measuring `services` -- none for a boot
+    /// that measures nothing, the breaking run's.
+    pub(crate) fn measuring(self, services: &'a [String]) -> Self {
+        Self {
+            measured: services,
+            ..self
+        }
+    }
+
+    /// The same daemon for a boot of the machine under test: measuring
+    /// nothing where it is the breaking run's -- what a coverage run
+    /// measures is the first boot's, which breaks nothing.
+    pub(crate) fn booted(self, breaking: bool) -> Self {
+        if breaking { self.measuring(&[]) } else { self }
     }
 
     /// The test fitting of the daemon and its tests' files, the rest of
@@ -45,14 +74,15 @@ impl<'a> Daemon<'a> {
     pub(crate) fn fitting(self) -> atomos_test_image::fitting::TestFitting<'a> {
         atomos_test_image::fitting::TestFitting {
             fixtures: self.fixtures.iter().map(Laid::part).collect(),
+            measured: self.measured.iter().map(String::as_str).collect(),
             ..atomos_test_image::fitting::TestFitting::alone(self.program)
         }
     }
 
-    /// Whether the image's tests place files: an image made with them is the
-    /// run's own, and never kept.
-    pub(crate) fn places_files(self) -> bool {
-        !self.fixtures.is_empty()
+    /// Whether the image made with it is the run's own, and never kept: its
+    /// tests place files, or it measures services.
+    pub(crate) fn made_for_the_run(self) -> bool {
+        !self.fixtures.is_empty() || !self.measured.is_empty()
     }
 }
 
@@ -362,9 +392,20 @@ mod tests {
             content: b"x".to_vec(),
         }];
         let alone = Daemon::of(b"the daemon", &[]);
-        assert!(!alone.places_files());
+        assert!(!alone.made_for_the_run());
         let placing = alone.with(&laid);
-        assert!(placing.places_files());
+        assert!(placing.made_for_the_run());
+        // And one that measures services (decision 0277 §9): its layer
+        // tells each where its runtime writes, and a machine booted beside
+        // it measures none.
+        let services = ["greeter".to_owned()];
+        let measuring = alone.measuring(&services);
+        assert!(measuring.made_for_the_run());
+        assert_eq!(measuring.fitting().measured, ["greeter"]);
+        assert_eq!(measuring.with(&[]).fitting().measured, Vec::<&str>::new());
+        assert!(!measuring.measuring(&[]).made_for_the_run());
+        assert_eq!(measuring.booted(false).fitting().measured, ["greeter"]);
+        assert!(!measuring.booted(true).made_for_the_run());
         // As the test's layer takes it: the program, and each file's place,
         // mode and bytes.
         let fitting = placing.fitting();

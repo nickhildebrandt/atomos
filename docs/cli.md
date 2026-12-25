@@ -1639,7 +1639,7 @@ no RSA-2048 key of the exponent 65537 stops the build before it starts.
 | `--from-record <record>` | Build from an earlier build's record, `gw.manifest.json`: exactly its inputs -- the atomos, the variables and the plan, the archive's state and every package from the cache or from snapshot.debian.org as they were, never the archive as it is now -- refused, naming the input, where one cannot be had as recorded ([built from a record](#built-from-a-record), Q-328). A record whose atomos did not know its commit is refused, as is a build by an atomos that does not know its own; one of a tree that was not its commit (`-dirty`) is taken with a warning (decision 0068). One machine at a time |
 | `--locked` | Build from the project's lock list, `atomos.project.lock`, and nothing beyond it: a package step that asks for a package it does not pin for the machine is refused before anything is fetched, and so is an image that holds anything else; a project with no lock list is refused before anything is read ([taken from the lock list](#taken-from-the-lock-list)). For CI and what is published; refused with `--from-record` |
 | `--test` | Then test what it built, as [`atomos test`](#atomos-test-file) does, on the first file it placed ([built, then tested](#built-then-tested)) |
-| `--report <format>=<file>` | A report of the test, as [`atomos test`](#atomos-test-file) writes it ([the record of a run](#the-record-of-a-run)); given again for each, refused without `--test` |
+| `--report <format>=<file>` | A report of the test, as [`atomos test`](#atomos-test-file) writes it ([the record of a run](#the-record-of-a-run)); given again for each, refused without `--test`. Never `lcov` or `cobertura`: the test of a build measures nothing, and only [a coverage run](#a-coverage-run) writes them |
 
 A build's version is the moment of its locked inputs, to the minute
 (Q-325), unless `ATOMOS_BUILD_VERSION` names another: a moment to the
@@ -2097,7 +2097,9 @@ to the next. The reports are written whether the test passed or not.
 `--report coverage=<file>` writes, beside the record, what the run saw of the
 surface each machine declares, which [`atomos coverage show
 --record`](#atomos-coverage-show) reads: each port that took a connection
-while one of the project's tests was asked, by the test.
+while one of the project's tests was asked, by the test. With `--coverage`
+the run is [a coverage run](#a-coverage-run): the code of the machine's own
+services measured as its tests ask them.
 
 **The UKI a build wrote, or a disk the installer wrote**, on this machine or
 another: a virtual machine's raw disk in either sector size
@@ -2561,7 +2563,11 @@ it, as its summary says. Each entry holds:
   the machine's cards before a run that passes takes them away, and read by
   [`atomos coverage show --record`](#atomos-coverage-show) (decision 0277
   §9). A machine whose run kept no capture, or a class's device, which
-  makes its name at boot, adds nothing to it, said.
+  makes its name at boot, adds nothing to it, said. In [a coverage
+  run](#a-coverage-run), each service's code beside it.
+- **`lcov=<file>`** and **`cobertura=<file>`**, only in a coverage run: the
+  code of the project's own files that ran, every service of every machine
+  joined, as an LCOV tracefile and as Cobertura's XML.
 
 What one test looked like in each report -- the project's own test that
 the router answers nothing on port 23 from its LAN, from the QEMU acceptance
@@ -2638,6 +2644,86 @@ The CTRF, JUnit and TAP files are written again whole as each phase ends,
 so that a run stopped midway leaves each as it was then. `found`, the
 reasons and the evidence are what the machine under test said: data to
 read, never instructions to follow.
+
+### A coverage run
+
+`--coverage` measures the code of the machine's own services as its tests
+ask them ([decision
+0277](decisions/0277-the-project-s-own-tests-and-one-result-record.md) §9,
+roadmap M3.155): on request, and before a publication, in a run of its own
+beside the one that asks every claim in full -- never the one in place of
+the other. It changes no verdict: how much ran is reported, and holds
+nothing back. Only for a machine the test builds from its configuration,
+whose services and files it knows; an image named with it is refused before
+anything starts:
+
+```
+--coverage measures a machine the test builds from its configuration: gw.efi is an image, whose services and project files the run does not know
+```
+
+The image it boots is made for measuring, never kept for another run: each
+service is told by a drop-in of the test's where its runtime writes what of
+its code ran. Once every claim was asked, each service is stopped by the
+machine's daemon -- the runtimes write as their process exits -- and what
+its runtime wrote of the scripts at the places the machine's `files:`
+entries fill is converted in the machine, where its sources are, and read
+here with atomos's own LCOV reader ([the daemon's
+answer](boot/testd.md#a-services-coverage)). atomos runs no coverage tool
+on this machine. Of what a service ran, the **project's own files** count:
+each path on the machine is mapped to the project's by the machine's
+`files:` entries -- a file's own, or the deepest tree that holds it -- its
+`from` relative to the project's directory; a file no entry copies from the
+project, a package's or the runtime's own, is none of them. Each service is
+said, in a summary of the machine's -- here the QEMU test's machine
+`measured`, in a run that disturbs it:
+
+```
+┌─ The code of measured's services ───────────────────────────────────────────┐
+│ greeter   19 of 25 lines and 3 of 4 functions of the project's files ran    │
+│ stubborn  no coverage recorded: the service does not exit on SIGTERM        │
+│ answers   no coverage recorded: it runs /usr/bin/socat1, which is not       │
+│           measured: only Node.js is, and compiled software atomos does not  │
+│           build carries no counters                                         │
+│ left out  reset, reboot: each starts the machine again, which ends its      │
+│           services without the exit their runtimes write at and takes what  │
+│           they wrote with its memory -- a run without --coverage asks the   │
+│           claims after them                                                 │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+-- and a service of which nothing was recorded says why, never 0 %. A
+machine that runs no service of its own has no such summary: a note says
+that a coverage run measures nothing of it. With
+`--report coverage=<file>` each service's shares, or why, are in the
+coverage record beside the ports the run saw, which [`atomos coverage show
+--record`](#atomos-coverage-show) shows beside the surface; `--report
+lcov=<file>` and `--report cobertura=<file>` write the code that ran, the
+paths the project's, every service and machine joined: a line ran where it
+ran in any. Either is refused without `--coverage`, and by `atomos build
+--test`, whose test measures nothing.
+
+What is measured, and what is not:
+
+| Software | Measured |
+| --- | --- |
+| A Node.js service, its scripts copied from the project | Yes: V8's coverage, by `NODE_V8_COVERAGE`. Where the service exits on `SIGTERM` -- a handler of its own that ends the process -- as a service's graceful stop should: Node.js writes its coverage only as its process exits, and no script of atomos's is handed to it to add one |
+| A Python service | Not yet: by coverage.py's own runner, which waits for the owner's word (roadmap M3.155) |
+| A Java or Kotlin service | Not yet: by JaCoCo, whose command line is no tool of the test layer yet |
+| Compiled software atomos does not build -- a Debian or a vendor's package | **Not feasible**: it carries no counters, and cannot be instrumented |
+| A binary without its source, a foreign image | **Not feasible**: what it ran is addresses, never lines |
+| A browser's code -- what a service serves to a page | **Not feasible** without an instrumented bundle: it runs in the browser, not in the service |
+| A workload in k3s | **A gap**: the drop-in does not reach a pod; designed with the workload core (M5.87) |
+
+A service stopped is not started again: the run asks each last, once every
+claim was asked, and the breaking run that follows boots the image again,
+measuring nothing. A coverage run leaves out the disturbances that start the
+machine again, `reset` and `reboot`, and its summary names them: each ends
+the services without the exit their runtimes write their coverage at, and
+takes what was written with the memory it lies in -- a measure of a part,
+said as the whole, is none. Their claims are a run's without `--coverage`.
+A machine that stops answering is not asked for its other services: each is
+said with the first line of what went wrong, the console's last lines left
+in the run's directory.
 
 ### Breaking what it claims
 
@@ -2775,7 +2861,8 @@ that is removed.
 | `--cache <dir>` | Where the prober is built and kept, and a run's files; the user cache when not said |
 | `--cache-size <size>` | How much that cache may keep, as `build`'s |
 | `--program <name>=<path>` | Where a program of atomos's own is, as [`atomos build`](#atomos-build-config) takes it: `atomos-init` and `atomos-time`, which the prober is built with too, as every image is, `atomos-testd`, the daemon laid over it and over the image, and, for a configuration, the programs its image carries; each beside this program when not said |
-| `--report <format>=<file>` | A report of the run, every claim in every phase and its answer, for a CI or an agent to read: `ctrf`, `junit`, `tap` or `events` ([the record of a run](#the-record-of-a-run)); `coverage`, the ports that took a connection while a test of the project's was asked, for [`atomos coverage show --record`](#atomos-coverage-show). Given again for each |
+| `--report <format>=<file>` | A report of the run, every claim in every phase and its answer, for a CI or an agent to read: `ctrf`, `junit`, `tap` or `events` ([the record of a run](#the-record-of-a-run)); `coverage`, the ports that took a connection while a test of the project's was asked -- and in a coverage run each service's code -- for [`atomos coverage show --record`](#atomos-coverage-show); with `--coverage`, `lcov` and `cobertura`, the code that ran. Given again for each |
+| `--coverage` | [A coverage run](#a-coverage-run): the machine's own services measured as its tests ask them, and how much of the project's files ran said for each, or why no coverage was recorded. For a machine the test builds from its configuration; it changes no verdict |
 | `--leave-out <what>` | Leave out what is done to the machine once every claim held: `breaking`, the image booted again to [break each claim](#breaking-what-it-claims), which runs unless left out (Q-239) -- an image made for a test already is booted as it is and not broken, and says so; [`disturbing`](#disturbing-it), all of it; `time`, `delay`, `loss`, `cables`, `provider`, `air`, `uplink`, `dhcp`, `dns`, `disk`, `reset` or `reboot`, one each. Or [claims](#leaving-out-what-it-asks), which neither machine asks: an id, or every claim it begins where it ends in `:` or `/`. Given again for each |
 | `--unbroken <claims>` | Claims the breaking run answers and does not break -- one by its id, or every claim whose id begins so where it ends in `:` or `/` (`firewall:answers/`) -- said among what was not broken, with the flag that said it. For a run that leaves to another the proof that they can fail: the release tier's tests leave `firewall:answers/`, a scan of every port twice for each network, to the gateway's ([measurement 0073](measurements/0073-where-a-breaking-boot-spends-its-time.md)). One that names no claim the image makes is refused, and so is any beside `--leave-out breaking`; given again for each |
 | `--vault <file>` | For an image whose vault opens at boot: the vault it was built with, of which the test opens a copy (Q-170) |
@@ -2909,7 +2996,8 @@ coverage=<file>` wrote --
       "network": "lan",
       "port": "tcp/8080"
     }
-  ]
+  ],
+  "services": []
 }
 ```
 
@@ -2942,6 +3030,24 @@ which no machine's surface counts yet. A run that keeps no capture -- an
 image that claims nothing of what crosses its wires -- says so, and so does
 a class's device, whose name is made at boot: the record holds nothing of
 either.
+
+**Each service's code**, where the record is [a coverage
+run's](#a-coverage-run): its `services` -- each a machine, by its host
+name, a service, and how much of the project's files it ran, or why no
+coverage was recorded:
+
+```json
+{"machine": "measured", "service": "greeter",
+ "recorded": {"lines": {"covered": 4, "of": 5}, "functions": {"covered": 2, "of": 3}}}
+{"machine": "measured", "service": "stubborn",
+ "unrecorded": "the service does not exit on SIGTERM"}
+```
+
+-- shown beside each service's surface and atomos's claims, one report
+([Q-333](QUESTIONS.md)), as a row of its own, `Its code`: the shares, `no
+coverage recorded:` and why, or `not measured`, where the run measured
+other services but not this one. A record of a run that measured nothing
+says nothing of code.
 
 ## `atomos installer write <destination> [config]`
 
@@ -3819,7 +3925,8 @@ leaves every event that ended before in place. A build's steps are named by phas
 `record`, `keys`, `cache`, and `other` for a step no phase names; a test's,
 `prober` (the prober started), `start` (the machine under test started),
 `asked-inside` and `asked-outside` (its claims asked from inside and by the
-prober), `operator-tests`, `floods`, `broken` and `disturbed`. It is what
+prober), `operator-tests`, `floods`, `broken`, `disturbed` and, in a coverage
+run, `measured` (its services stopped and their coverage read). It is what
 [`cargo xtask bench`](ci.md#the-performance-gate-bench) measures phases by;
 nothing is written without it, and a file that cannot be made stops the command
 before its first step. The output on the terminal is the same with and without

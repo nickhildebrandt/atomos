@@ -112,6 +112,29 @@ impl Disturbance {
             .collect()
     }
 
+    /// Of `chosen`, those a run does, and those it leaves out: in a coverage
+    /// run, `measuring`, each that starts the machine again -- the reset
+    /// button, a reboot -- which ends every process without the exit its
+    /// runtime writes its coverage at, and takes what was written with the
+    /// memory it lies in (the coordinator's ruling of 2026-12-25): a
+    /// coverage run measures the whole of what the claims ran, or nothing
+    /// of a service. In any other run, none.
+    pub(crate) fn measurable(chosen: Vec<Self>, measuring: bool) -> (Vec<Self>, Vec<Self>) {
+        chosen
+            .into_iter()
+            .partition(|disturbance| !measuring || !disturbance.restarts())
+    }
+
+    /// Whether it starts the machine again.
+    const fn restarts(self) -> bool {
+        matches!(self, Self::Reset | Self::Reboot)
+    }
+
+    /// The word `--leave-out` names it by.
+    pub(crate) fn word(self) -> &'static str {
+        self.left_out_by().word().unwrap_or_default()
+    }
+
     /// Whether there is anything to do for it on a machine that depends on
     /// `world`.
     fn applies(self, world: World) -> bool {
@@ -1120,6 +1143,36 @@ mod tests {
             why.to_string(),
             "a place it writes to was not filled, or not seen full: pool data at /srv/home: not \
              full after 300 s, 52428800 bytes in"
+        );
+    }
+
+    #[test]
+    fn a_coverage_run_leaves_out_each_disturbance_that_starts_the_machine_again_and_no_other() {
+        // Technique: equivalence partitions of the run -- one that measures
+        // coverage, one that does not -- over every disturbance. Oracle: the
+        // coordinator's ruling of 2026-12-25 on projecttests7b's review,
+        // finding 2: the reset button and a reboot left out of a coverage
+        // run, each said by the word that leaves it out, and nothing else.
+        let every = Disturbance::ALL.to_vec();
+        let (done, left) = Disturbance::measurable(every.clone(), true);
+        assert_eq!(left, [Disturbance::Reset, Disturbance::Reboot]);
+        assert_eq!(
+            done,
+            every
+                .iter()
+                .copied()
+                .filter(|disturbance| !left.contains(disturbance))
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(
+            left.iter()
+                .map(|disturbance| disturbance.word())
+                .collect::<Vec<_>>(),
+            ["reset", "reboot"]
+        );
+        assert_eq!(
+            Disturbance::measurable(every.clone(), false),
+            (every, Vec::new())
         );
     }
 

@@ -95,6 +95,7 @@ fn every_fitting() -> TestFitting<'static> {
         // holds: a test of their own lays them
         // (`a_test_lays_the_files_it_stands_in_with_each_once_...`).
         laid: &[],
+        measured: vec!["greeter"],
     }
 }
 
@@ -454,6 +455,13 @@ fn specified_every() -> Vec<(&'static str, u32, Fitting)> {
                 0o100_640,
                 Fitting::Fixtures,
             ),
+            // In a coverage run, the service measured told where its
+            // runtime writes what of its code ran (decision 0277 §9).
+            (
+                "atomos/test/etc/systemd/system/greeter.service.d/96-atomos-coverage.conf",
+                0o100_644,
+                Fitting::Measured,
+            ),
             ("atomos/cmdline", 0o100_644, Fitting::CommandLine),
         ])
         .collect()
@@ -491,6 +499,7 @@ fn a_test_image_is_the_shipped_image_and_exactly_its_declared_fittings() {
                     Fitting::Vault,
                     Fitting::Radios,
                     Fitting::SetupStandIn,
+                    Fitting::Measured,
                 ],
                 specified_every(),
             ),
@@ -2126,4 +2135,66 @@ fn uki_around(image: &Rootfs, init: &[u8], rescued: bool) -> Result<Vec<u8>, del
         },
         common::policy_key(),
     )
+}
+
+/// Verifies: REQ-TESTIMAGE-3. Technique: partition. Oracle: specification.
+///
+/// Decision 0277 §9, roadmap M3.155: a coverage run's test image tells
+/// each service it measures, by a drop-in of the test's in its layer, the
+/// state directory and the variable Node.js writes V8's coverage by; a run
+/// that measures nothing lays no such drop-in; and the daemon's own unit
+/// lets no line of its answers be dropped by the journal's rate.
+/// Equivalence partitions (two services, none); the oracle is the test
+/// layer read as `cpio(5)`, and systemd.exec(5)'s `StateDirectory=` below
+/// `/var/lib`.
+#[test]
+fn a_coverage_run_tells_each_measured_service_where_its_runtime_writes_and_no_other_run_does() {
+    let shipped = uki(&bootable(CAPABLE), b"the root filesystem", true).expect("an image");
+    let layer = |measured: Vec<&'static str>| {
+        let tested = atomos_test_image::tested(
+            &shipped,
+            &TestFitting {
+                measured,
+                ..TestFitting::alone(b"a daemon")
+            },
+        )
+        .expect("a test image");
+        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+        moded_entries_of(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
+    };
+    let drop_in = |service: &str| {
+        format!(
+            "{}/etc/systemd/system/{service}.service.d/96-atomos-coverage.conf",
+            deliver::TEST_LAYER
+        )
+    };
+    let measured = layer(vec!["greeter", "stubborn"]);
+    for service in ["greeter", "stubborn"] {
+        let (_, mode, text) = measured
+            .iter()
+            .find(|(name, _, _)| *name == drop_in(service))
+            .unwrap_or_else(|| panic!("no drop-in over {service}.service"));
+        assert_eq!(*mode, 0o100_644);
+        assert!(
+            String::from_utf8_lossy(text).ends_with(&format!(
+                "[Service]\nStateDirectory=atomos-coverage/{service}\n\
+                 Environment=NODE_V8_COVERAGE=/var/lib/atomos-coverage/{service}\n"
+            )),
+            "{}",
+            String::from_utf8_lossy(text)
+        );
+    }
+    let unit = measured
+        .iter()
+        .find(|(name, mode, _)| name.ends_with("/atomos-testd.service") && *mode == 0o100_644)
+        .map(|(_, _, text)| String::from_utf8_lossy(text).into_owned())
+        .expect("the daemon's unit");
+    assert!(unit.contains("\nLogRateLimitIntervalSec=0\n"), "{unit}");
+    let unmeasured = layer(Vec::new());
+    assert!(
+        unmeasured
+            .iter()
+            .all(|(name, _, _)| !name.ends_with("/96-atomos-coverage.conf")),
+        "{unmeasured:?}"
+    );
 }

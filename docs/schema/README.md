@@ -2555,6 +2555,20 @@ information, [`test-repeats-a-claim`](../warnings/test-repeats-a-claim.md),
 and counts for nothing: each property is tested once (Q-566), and the claim
 already asks it.
 
+**How much of your own code your tests run** is what a coverage run says,
+`atomos test --coverage` ([a coverage run](../cli.md#a-coverage-run),
+decision 0277 §9): on request, and in the run before a publication, gating
+nothing. It measures each `services` entry as your tests ask it -- of your
+project's own files, those `files:` copies from the project -- and says for
+each how much ran, or why no coverage was recorded, never 0 %. A Node.js
+service is measured where it exits on `SIGTERM`; Python and Java services
+are not measured yet. What cannot be measured is said so, and no field of
+the configuration changes that: compiled software atomos does not build --
+a Debian or a vendor's package -- which carries no counters; a binary
+without its source, or a foreign image, whose code is addresses, never
+lines; a browser's code without a bundle built to be measured; and a
+workload in k3s, which the coverage run does not reach (roadmap M5.87).
+
 ## The project's administrators
 
 The project's file lists its administrators (decision 0057), and nothing
