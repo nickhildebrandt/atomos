@@ -10,7 +10,8 @@ use atomos_testkit::qemu::{self, Machine, bench, booted_from, described, plain, 
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{
-    every_claim_it_makes_about_itself, it_handed_over, nothing_failed_to_start, reported, tail,
+    every_claim_it_makes_about_itself, it_handed_over, nothing_failed_to_start, reported,
+    reported_at, tail,
 };
 use crate::acceptance::building::{
     build_from, created_on_its_member, enrolled_firmware, its_raw_disk, signing_keys, started_from,
@@ -113,11 +114,14 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
                 .into_iter()
                 .collect(),
             disks: [vec![booted_from(&started_from(&at))], beside.to_vec()].concat(),
+            // Its daemon's line, which its answers come back on.
+            ports: vec![qemu::asked(&at)],
             ..described(&at)
         },
     );
+    let answered = reported_at(&machine, 0, Timeout::Boot.duration());
     let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
+        &["Reached target multi-user.target"],
         Timeout::Boot.duration(),
     ));
 
@@ -132,11 +136,11 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
     // Asked, and answered: not only claims that did not fail.
     for claim in ANSWERED_ON_ITS_DISK {
         assert!(
-            reported(&said)
+            reported(&answered)
                 .iter()
                 .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
             "{claim} was not answered:\n{}",
-            tail(&said)
+            tail(&answered)
         );
     }
     // The pool created on the partition the installer marked as its member,
@@ -144,7 +148,7 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
     // made, the pool's and both filesystems somebody else made.
     created_on_its_member(&said, "data", &file, "/dev/vda");
     nothing_failed_to_start(&said);
-    every_claim_it_makes_about_itself(&said, &UNSET_ON_A_BENCH, 30);
+    every_claim_it_makes_about_itself(&answered, &UNSET_ON_A_BENCH, 30);
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));

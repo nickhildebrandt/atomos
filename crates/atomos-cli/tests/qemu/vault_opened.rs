@@ -14,7 +14,7 @@ use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::atomos_test::{declined_for, provider_saw};
 use crate::acceptance::booted::{
-    every_claim_it_makes_about_itself, it_handed_over, reported, tail,
+    every_claim_it_makes_about_itself, it_handed_over, reported, reported_at, tail,
 };
 use crate::acceptance::building::{enrolled_firmware, its_raw_disk, on_its_floor, started_from};
 use crate::acceptance::kept::said_times;
@@ -57,18 +57,19 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
                 .collect(),
         ),
     );
+    let answered = reported_at(&machine, 0, Timeout::Boot.duration());
     let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
+        &["Reached target multi-user.target"],
         Timeout::Boot.duration(),
     ));
     it_handed_over(&said);
     for claim in VAULTED_CLAIMS {
         assert!(
-            reported(&said)
+            reported(&answered)
                 .iter()
                 .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
             "{claim} was not answered:\n{}",
-            tail(&said)
+            tail(&answered)
         );
     }
     let failures: Vec<&str> = said
@@ -79,7 +80,7 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
         failures.is_empty(),
         "something failed to start: {failures:?}"
     );
-    every_claim_it_makes_about_itself(&said, BEHIND_THE_PROVIDER, 20);
+    every_claim_it_makes_about_itself(&answered, BEHIND_THE_PROVIDER, 20);
     assert!(
         !said.contains("the ISP's password"),
         "the secret itself reached the console"
@@ -99,8 +100,13 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
+    stopped_by_a_credential_that_is_not_the_passphrase(&at);
+    the_vaulted_machine_as_atomos_test_tests_it(&at, &configuration);
+}
 
-    // The same disk, and a credential that is not the passphrase.
+/// The disk of the machine of `at`, started with a credential that is not
+/// the passphrase: the machine stops, said, before its daemon starts.
+fn stopped_by_a_credential_that_is_not_the_passphrase(at: &std::path::Path) {
     let wrong = at.join("wrong");
     std::fs::create_dir_all(&wrong).expect("a directory for the second machine");
     let machine = Machine::start(
@@ -108,9 +114,11 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
         &wrong,
         &machine::Machine {
             memory: atomos_qemu::machine::mebibytes(2048),
-            disks: vec![booted_from(&started_from(&at))],
+            disks: vec![booted_from(&started_from(at))],
             cards: vec![vaulted_card()],
             credentials: vec![credential("atomos.vault", "not the passphrase")],
+            // Its daemon's line, which would carry its answers.
+            ports: vec![qemu::asked(&wrong)],
             ..described(&wrong)
         },
     );
@@ -121,8 +129,10 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
         ],
         Timeout::Boot.duration(),
     ));
-    assert!(
-        !said.contains("TESTD summary"),
+    // Stopped before its daemon starts: nothing said on the daemon's line.
+    assert_eq!(
+        machine.answered(),
+        "",
         "a machine whose vault did not open went on to answer its claims:\n{}",
         tail(&said)
     );
@@ -138,8 +148,6 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     // Halted, it holds its memory until it is gone: gone before the test
     // boots two more.
     drop(machine);
-
-    the_vaulted_machine_as_atomos_test_tests_it(&at, &configuration);
 }
 
 /// What the vaulted machine `said` as it booted holds no ordering cycle:
@@ -220,31 +228,32 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     )]
     std::thread::sleep(Duration::from_secs(1));
     machine.type_line(&own);
-    let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
+    let answered = reported_at(&machine, 0, Timeout::Boot.duration());
+    let _ = machine.until(
+        &["Reached target multi-user.target"],
         Timeout::Boot.duration(),
-    ));
+    );
     for claim in [
         "vault:held_open/passphrase",
         "vault:opened_by/passphrase",
         "vault:not_opened_halts/passphrase",
     ] {
         assert!(
-            reported(&said)
+            reported(&answered)
                 .iter()
                 .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
             "{claim} was not answered:\n{}",
-            tail(&said)
+            tail(&answered)
         );
     }
-    every_claim_it_makes_about_itself(&said, BEHIND_THE_PROVIDER, 20);
+    every_claim_it_makes_about_itself(&answered, BEHIND_THE_PROVIDER, 20);
     declined_for(&provider.seen(), Proof::MsChapV1, Proof::Chap);
     assert!(
-        reported(&said)
+        reported(&answered)
             .iter()
             .any(|line| line.starts_with("TESTD ok networks:pppoe_authentication/external ")),
         "the profile does not admit PAP as acknowledged:\n{}",
-        tail(&said)
+        tail(&answered)
     );
     // REQ: A-7, Q-547's answer -- PAP admitted is PAP agreed to where the
     // concentrator takes nothing else. Technique: state transition (hung
@@ -264,6 +273,8 @@ const PAP_ACKNOWLEDGED: &str = "acknowledge:\n  - warning: pppoe-password-in-the
      6b5c0d4096f55b66689e74feb92c6ea944c6fcb7c87dee3f7308050934e440b4\n    because: a test of a \
      line whose concentrator may ask for PAP\n";
 
+/// Verifies: REQ-TEST-2, REQ-TEST-3. Technique: fault-injection. Oracle: invariant (summary's count read).
+///
 /// REQ: A-7, Q-547's answer -- a line whose configuration does not
 /// acknowledge `pppoe-password-in-the-clear` never sends its password in
 /// the clear, even to a concentrator that takes PAP alone: the session stays
@@ -274,10 +285,15 @@ const PAP_ACKNOWLEDGED: &str = "acknowledge:\n  - warning: pppoe-password-in-the
 /// level; NetworkManager ends each attempt after its 30 seconds and says
 /// the connection failed with the reason `ppp-failed` (seen on the run of
 /// 2026-12-23, its serial log kept with the run's evidence).
+///
+/// And, beside it, the daemon's line against the serial console's loss
+/// (docs/boot/testd.md, "Said on its line"): its operator's tests flood the
+/// console and start its getty again within the round ([`FLOODED`]), and
+/// every answer the summary counts is read whole all the same.
 #[test]
 fn a_line_without_the_acknowledgement_stays_down_against_a_concentrator_that_takes_pap_alone() {
     let at = workspace();
-    let configuration = vaulted(&at, |fixture| fixture + FAILED_SAID);
+    let configuration = vaulted(&at, |fixture| fixture + FAILED_SAID + FLOODED);
     let own = vaulted_built(&at, &configuration);
     its_raw_disk(&at);
 
@@ -296,13 +312,26 @@ fn a_line_without_the_acknowledgement_stays_down_against_a_concentrator_that_tak
                 vaulted_office(),
             ],
             credentials: vec![credential("atomos.vault", &own)],
+            // Its daemon's line, which its answers come back on.
+            ports: vec![qemu::asked(&at)],
             ..described(&at)
         },
     );
-    let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
+    // Every answer the summary counts read whole off the daemon's line
+    // (`reported_at`), the console flooded and its getty started again
+    // while the daemon had its last test and its summary still to say.
+    let answered = reported_at(&machine, 0, Timeout::Boot.duration());
+    assert!(
+        reported(&answered)
+            .iter()
+            .any(|line| line.starts_with("TESTD ok tests:the-console-flooded-and-hung-up ")),
+        "the console was not flooded and hung up within the round:\n{}",
+        tail(&answered)
+    );
+    let _ = machine.until(
+        &["Reached target multi-user.target"],
         Timeout::Boot.duration(),
-    ));
+    );
     let seen = provider.seen();
     assert!(
         seen.iter().any(|saw| saw == "LCP asked for PAP again"),
@@ -312,20 +341,20 @@ fn a_line_without_the_acknowledgement_stays_down_against_a_concentrator_that_tak
         !seen.iter().any(|saw| saw.starts_with("PAP ")),
         "the machine sent its password in the clear: {seen:?}"
     );
-    let reported = reported(&said);
+    let reported = reported(&answered);
     assert!(
         reported
             .iter()
             .any(|line| line.starts_with("TESTD failed networks:pppoe_session/external ")),
         "the session is not reported down:\n{}",
-        tail(&said)
+        tail(&answered)
     );
     assert!(
         reported
             .iter()
             .any(|line| line.starts_with("TESTD ok tests:the-session-failed-on-the-line ")),
         "the journal does not say the session failed:\n{}",
-        tail(&said)
+        tail(&answered)
     );
 }
 
@@ -338,6 +367,21 @@ fn a_line_without_the_acknowledgement_stays_down_against_a_concentrator_that_tak
 const FAILED_SAID: &str = "\ntests:\n  - name: the-session-failed-on-the-line\n    journal: \
      NetworkManager.service\n    contains: \"device (external): state change: config -> failed \
      (reason 'ppp-failed'\"\n";
+
+/// The operator's test, beside [`FAILED_SAID`] in its list, that loses what
+/// the serial console carries as it was lost there (00-testgpu,
+/// 2026-12-24): 32 KiB written to `/dev/ttyS0`, its getty started again --
+/// whose `TTYReset=` resets the line (and, as inferred from those
+/// captures, flushes what it has not sent yet) and whose `TTYVHangup=`
+/// hangs up every description of it once it runs, up to five
+/// seconds after it was started (`Type=idle`, while the daemon's own start
+/// is under way) -- and 64 KiB more, which the hangup may cut short. It
+/// holds where the getty started again; the daemon says its answer, what
+/// is left of its round and its summary on its own line meanwhile.
+const FLOODED: &str = "  - name: the-console-flooded-and-hung-up\n    timeout: 2min\n    command: \
+     [/usr/bin/sh, -c, \"yes the serial console flooded | head -c 32768 > /dev/ttyS0; systemctl \
+     restart serial-getty@ttyS0.service && { yes the serial console flooded again | head -c \
+     65536 > /dev/ttyS0 || true; }\"]\n";
 
 /// The vaulted machine on its floor, on its provider's wire and the
 /// office's, handed `credentials`: the one machine both tests start first.
@@ -355,6 +399,8 @@ fn behind(at: &Path, provider: &Concentrator, credentials: Vec<Credential>) -> m
                 vaulted_office(),
             ],
             credentials,
+            // Its daemon's line, which its answers come back on.
+            ports: vec![qemu::asked(at)],
             ..described(at)
         },
     )

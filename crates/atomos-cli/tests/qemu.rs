@@ -179,9 +179,9 @@ use acceptance::atomos_test::{
     reported_alike, the_prober_held_its_own_claims,
 };
 use acceptance::booted::{
-    beside_its_own, claim_held, every_claim_it_makes_about_itself, hashed_by, it_handed_over,
-    nothing_failed_to_start, nothing_failed_to_start_but, pool_disks, pool_listed, reported, tail,
-    the_system_came_up,
+    beside_its_own, claim_held, every_answer_the_summary_counts, every_claim_it_makes_about_itself,
+    hashed_by, it_handed_over, nothing_failed_to_start, nothing_failed_to_start_but, pool_disks,
+    pool_listed, reported, reported_at, tail, the_system_came_up,
 };
 use acceptance::building::{
     SIGNED_CONFIGURATION, Starting, after_staging, around, build_for_with_its_compositor,
@@ -211,7 +211,7 @@ use acceptance::projects::{
 use acceptance::rights::{
     RETIRED_PRINCIPAL, admitted_to_diagnose, refused_by_key, refused_through_a_relay,
 };
-use acceptance::slots::on_the_esp;
+use acceptance::slots::{on_the_esp, until_said};
 use acceptance::threats::refused_and_let_through;
 use acceptance::variants::{VARIANTS_AT_ONCE, booted, to_boot};
 use acceptance::vaulted::{PASSPHRASE, RADIO_CONFIGURATION, admitted, atomos_typed};
@@ -273,6 +273,8 @@ fn starts_with_every_claim_held(at: &Path, processor: Processor) {
                 &UNSET_WITHOUT_ITS_NETWORKS.map(|(claim, _)| claim),
             ))
             .collect(),
+        // Its daemon's line, which its answers come back on.
+        ports: vec![qemu::asked(at)],
         ..described(at)
     };
     let machine = Machine::start(&enrolled_firmware(&at.join("keys"), at), at, &description);
@@ -283,11 +285,24 @@ fn starts_with_every_claim_held(at: &Path, processor: Processor) {
     //
     // Without the terminal's own half of it: a boot is coloured, and a test
     // asserting on a sentence with escape sequences in the middle of it is a
-    // test about a terminal.
-    let started = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration() * 2,
-    ));
+    // test about a terminal. Its daemon's answers on its own line: the
+    // start after the one the stand-in staged in is its daemon's first,
+    // by index -- the stand-in runs before `sysinit.target` and its success
+    // starts the reboot, which ends every start still queued behind it,
+    // the daemon's among them (it starts after `multi-user.target`), so the
+    // staged start's daemon never begins, and nothing it could have said is
+    // read as the start after's.
+    until_said(
+        &machine,
+        atomos_engine::deliver::SETUP_STAGED,
+        Timeout::Boot.duration(),
+    );
+    let answered = &reported_at(&machine, 0, Timeout::Boot.duration() * 2);
+    let _ = machine.waiting_for(Timeout::Boot.duration(), |said| {
+        after_staging(&plain(said)).contains("Reached target multi-user.target")
+    });
+    let every_answer = machine.answered();
+    let started = plain(&machine.said());
     let said = after_staging(&started);
 
     it_handed_over(said);
@@ -333,27 +348,27 @@ fn starts_with_every_claim_held(at: &Path, processor: Processor) {
         "vault:sealed_in_full/tpm",
     ] {
         assert!(
-            reported(said)
+            reported(answered)
                 .iter()
                 .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
             "{claim} was not answered:\n{}",
-            tail(said)
+            tail(answered)
         );
     }
     // Nothing failed to start at either start: the one the stand-in staged
     // in, whose reboot may come while the pool is created, and the one
     // after -- but the instances its untrue claims were asked in, which
-    // fail as their report.
+    // fail as their report, at whichever start its daemon answered them.
     for (claim, why) in UNSET_WITHOUT_ITS_NETWORKS {
         assert!(
-            reported(said)
+            reported(answered)
                 .iter()
                 .any(|line| line.starts_with(&format!("TESTD failed {claim} "))),
             "{claim} is not untrue, where {why}:\n{}",
-            tail(said)
+            tail(answered)
         );
     }
-    nothing_failed_to_start_but(&started, &UNSET_WITHOUT_ITS_NETWORKS);
+    nothing_failed_to_start_but(&started, &every_answer, &UNSET_WITHOUT_ITS_NETWORKS);
 }
 
 /// What the gateway built without its settings claims untrue: no network
@@ -442,11 +457,15 @@ fn a_kiosk_starts_from_its_disk_into_the_page_it_shows() {
             disks: vec![booted_from(&disk)],
             cards: vec![card(NETWORK_CARD, None, user_network())],
             display: Display::for_screen(true),
+            ports: vec![qemu::asked(&at)],
             ..described(&at)
         },
     );
+    // Its one start's, every answer its summary counts read; systemd reached
+    // its target before the daemon, which starts after it, answered.
+    let answered = reported_at(&machine, 0, Timeout::Boot.duration());
     let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
+        &["Reached target multi-user.target"],
         Timeout::Boot.duration(),
     ));
 
@@ -469,7 +488,7 @@ fn a_kiosk_starts_from_its_disk_into_the_page_it_shows() {
         failures.is_empty(),
         "something failed to start: {failures:?}"
     );
-    every_claim_it_makes_about_itself(&said, &[], 40);
+    every_claim_it_makes_about_itself(&answered, &[], 40);
 
     // The page on the screen, in the machine's language.
     on_the_screen(&machine, IN_ITS_LANGUAGE, "the page, in German", &said);
@@ -778,6 +797,7 @@ fn a_login_that_fills_memory_takes_itself_down_and_nothing_else() {
         "what the login that was killed wrote is still there: {after}"
     );
     let again = plain(&machine.ask_again(Timeout::Scenario.duration()));
+    every_answer_the_summary_counts(&again);
     every_claim_it_makes_about_itself(&again, &[], 20);
     drop(machine);
 }
@@ -1052,10 +1072,11 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
                 file,
             })
             .collect(),
+            ports: vec![qemu::asked(&prober_at)],
             ..described(&prober_at)
         },
     );
-    let standing = prober.until(&["TESTD probing"], Timeout::Boot.duration());
+    let standing = prober.until_answered(&["TESTD probing"], Timeout::Boot.duration());
     assert!(
         standing.contains("TESTD probing"),
         "the prober did not stand on its wires:\n{}",
@@ -1081,12 +1102,14 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
                 // On the prober's wires: started in the test's workspace, which
                 // holds both machines' directories.
                 directory: enclosing(&[&prober_at, &gateway_at]),
+                ports: vec![qemu::asked(&gateway_at)],
                 ..described(&gateway_at)
             },
         ),
     );
-    let gateway_said = gateway.until(&["TESTD summary"], Timeout::Boot.duration());
-    let prober_said = prober.until(&["TESTD probed summary"], Timeout::Scenario.duration());
+    let gateway_said = reported_at(&gateway, 0, Timeout::Boot.duration());
+    let prober_said =
+        prober.until_answered(&["TESTD probed summary"], Timeout::Scenario.duration());
 
     every_claim_it_makes_about_itself(&gateway_said, &[], 40);
     every_claim_it_makes_about_itself(&prober_said, &[], 10);
@@ -1167,16 +1190,18 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
         &machine::Machine {
             memory: atomos_qemu::machine::mebibytes(2048),
             disks: vec![booted_from(&started_from(&at))],
+            ports: vec![qemu::asked(&tested_at)],
             ..described(&tested_at)
         },
     );
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let answered = reported_at(&machine, 0, Timeout::Boot.duration());
+    let said = plain(&machine.said());
     assert!(
         said.contains("Secure boot enabled"),
         "the kernel did not find Secure Boot on:\n{}",
         tail(&said)
     );
-    every_claim_it_makes_about_itself(&said, &[], 10);
+    every_claim_it_makes_about_itself(&answered, &[], 10);
     drop(machine);
 
     // The UKI on its own, one byte of its initramfs at its end changed: the

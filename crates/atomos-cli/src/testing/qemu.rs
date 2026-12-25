@@ -29,6 +29,15 @@
 //! there; this process reaches each through the directory's descriptor
 //! ([`atomos_qemu::directory`]): a run's directory under a deep cache and a
 //! machine's long name together are longer than a socket's address holds.
+//!
+//! A machine says what it says on two lines. Its serial console carries
+//! what the kernel, systemd and the journal say -- a passphrase asked for,
+//! a halt -- and is never read for an answer: they write into it where they
+//! please, and a line read back from it had another's words in it, or was
+//! gone. Its test daemon says each of its lines as a record on a line of
+//! its own, the port `de.ts13.atomos.testd` (docs/boot/testd.md, "Said on its
+//! line"), which QEMU logs as it hands it over: what a run reads its
+//! answers from ([`super::daemon_line`]).
 
 use std::fs::File;
 use std::io::Write as _;
@@ -49,6 +58,8 @@ use atomos_qemu::machine::{
 use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_LOCALCA, SWTPM_SETUP, Tpm};
 use atomos_qemu::{SECURE_FIRMWARE, VARIABLES, monitor};
 use atomos_secret::SecretBox;
+
+use super::daemon_line::Line;
 
 /// Where KVM is.
 const KVM: &str = "/dev/kvm";
@@ -238,8 +249,9 @@ pub(crate) struct Beside {
 /// by default.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Lines {
-    /// Whether its daemon is asked on one (docs/boot/testd.md, "Asked on its
-    /// line").
+    /// Whether its daemon is asked on one, and says on it what it says
+    /// (docs/boot/testd.md, "Asked on its line", "Said on its line"): a
+    /// machine without one is never waited for to say a daemon's line.
     pub(crate) asked: bool,
     /// The hypervisor's socket of the machine on the virtual clock whose
     /// time it keeps as the world's, where it keeps one: a port the harness
@@ -342,19 +354,28 @@ pub(crate) struct Running {
     guest: Child,
     /// Its TPM, stopped after the machine when this is dropped.
     tpm: Emulator,
+    /// Its serial console's log: what the kernel, systemd and the journal
+    /// said there.
     serial: PathBuf,
     errors: PathBuf,
     /// Its hypervisor's socket.
     qmp: PathBuf,
     typing: Option<Typing>,
-    /// The line to its daemon, where it has one: its socket, connected the
-    /// first time something is said on it.
-    asked: Option<(PathBuf, Option<UnixStream>)>,
+    /// The line to its daemon, where it has one ([`super::daemon_line`]).
+    daemon: Option<Line>,
     /// The clock it keeps, which what is waited for is waited for by.
     clock: Clock,
     /// Whether a reboot it asks for still starts it again in place: until
     /// the start after the stand-in for atomos Setup's ([`Opened::Staged`]).
     staged: bool,
+}
+
+/// Which of a machine's lines a watch reads: its serial console, or its
+/// daemon's own line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Heard {
+    Console,
+    Daemon,
 }
 
 impl Machine<'_> {
@@ -400,9 +421,12 @@ impl Machine<'_> {
             .map_err(|error| anyhow!("{}: {}", self.name, said(&error)))?
             .spawn()
             .with_context(|| format!("starting {QEMU} for {}", self.name))?;
-        let asked = described
+        // Connected at once: the daemon's first word waits for it.
+        let daemon = described
             .port(TESTD_PORT)
-            .map(|port| (port.socket.clone(), None));
+            .and_then(|port| Some((port.socket.clone(), port.log.clone()?)))
+            .map(|(socket, log)| Line::connected(directory, socket, log))
+            .transpose()?;
         self.timekept(directory, &described)?;
         let (serial, socket) = match described.serial {
             Serial::Socket { socket, log, .. } => (log, Some(socket)),
@@ -417,7 +441,7 @@ impl Machine<'_> {
             errors,
             qmp: described.monitor,
             typing: Typing::at(self.vault, socket),
-            asked,
+            daemon,
             clock: self.clock,
             staged: matches!(self.vault, Some(Opened::Staged(_))),
         })
@@ -540,6 +564,9 @@ impl Machine<'_> {
             .map(|(_, name, socket)| Port {
                 name: name.to_owned(),
                 socket: file(socket),
+                // What its daemon says comes back on its line, a record a
+                // line (docs/boot/testd.md, "Said on its line").
+                log: (name == TESTD_PORT).then(|| file("testd.log")),
             })
             .collect(),
             display: self.display,
@@ -550,8 +577,8 @@ impl Machine<'_> {
 }
 
 impl Running {
-    /// Type the passphrase where `said` -- everything it said -- asks for it
-    /// and it was not typed yet.
+    /// Type the passphrase where `said` -- everything its console said --
+    /// asks for it and it was not typed yet.
     fn answer(&mut self, said: &str) -> Result<(), std::io::Error> {
         let Self {
             typing: Some(typing),
@@ -599,13 +626,24 @@ impl Running {
         self.hypervisor(|qmp| monitor::cable(qmp, &format!("card{index}"), plugged))
     }
 
-    /// Press its reset button: started again at once, nothing shut down.
+    /// Press its reset button: started again at once, nothing shut down --
+    /// declared on its daemon's line first, as the reset may cut the record
+    /// in flight there ([`Line::resetting`]).
     ///
     /// # Errors
     ///
     /// When its hypervisor cannot be asked.
-    pub(crate) fn reset(&self) -> Result<(), Error> {
+    pub(crate) fn reset(&mut self) -> Result<(), Error> {
+        if let Some(daemon) = &mut self.daemon {
+            daemon.resetting();
+        }
         self.hypervisor(monitor::reset)
+    }
+
+    /// Whether QEMU has ended: what its daemon's line logged is then all it
+    /// ever will.
+    fn ended(&mut self) -> bool {
+        matches!(self.guest.try_wait(), Ok(Some(_)))
     }
 
     /// Have a reboot it asks for start it again in place, or end it, as it
@@ -650,15 +688,15 @@ impl Running {
     ///
     /// # Errors
     ///
-    /// It has no line to its daemon, or the line cannot be written; or as
-    /// [`Self::until`].
+    /// It has no line to its daemon, the line cannot be written, or what its
+    /// daemon said cannot be read ([`Self::said`]); or as [`Self::until`].
     pub(crate) fn told(
         &mut self,
         line: &str,
         patience: Duration,
         answered: impl Fn(&str) -> bool,
     ) -> Result<String, Error> {
-        let from = self.said().len();
+        let from = self.said()?.len();
         self.tell(line)?;
         let found = |said: &str| -> Option<String> {
             let since = said.get(from..)?;
@@ -671,38 +709,76 @@ impl Running {
         found(&said).ok_or_else(|| anyhow::anyhow!("{line:?} was answered and then not"))
     }
 
-    /// Say `line` to its daemon (docs/boot/testd.md, "Asked on its line").
+    /// Say `line` to its daemon (docs/boot/testd.md, "Asked on its line"):
+    /// once its line is connected, which it is waited for.
     ///
     /// # Errors
     ///
-    /// It has no line to its daemon, or the line cannot be written.
+    /// It has no line to its daemon, the line could not be connected, or it
+    /// cannot be written.
     pub(crate) fn tell(&mut self, line: &str) -> Result<(), Error> {
-        let Some((socket, stream)) = &mut self.asked else {
+        let Some(daemon) = &mut self.daemon else {
             bail!("{} has no line to its daemon", self.name);
         };
-        if stream.is_none() {
-            *stream = Some(
-                self.directory
-                    .address(socket)
-                    .map_err(std::io::Error::from)
-                    .and_then(UnixStream::connect)
-                    .with_context(|| format!("the line to {}'s daemon", self.name))?,
-            );
-        }
-        if let Some(stream) = stream {
-            stream
-                .write_all(format!("{line}\n").as_bytes())
-                .with_context(|| format!("saying {line:?} to {}'s daemon", self.name))?;
-        }
-        Ok(())
+        daemon.tell(&self.name, line)
     }
 
-    /// Everything it has said on its serial line so far.
-    pub(crate) fn said(&self) -> String {
+    /// Everything its daemon has said on its line so far, each line whole
+    /// and ended (docs/boot/testd.md, "Said on its line"): nothing where it
+    /// has no line.
+    ///
+    /// # Errors
+    ///
+    /// The line's log holds what is no record, as [`Line::said`] says.
+    pub(crate) fn said(&mut self) -> Result<String, Error> {
+        let ended = self.ended();
+        match &self.daemon {
+            Some(daemon) => daemon.said(&self.name, ended),
+            None => Ok(String::new()),
+        }
+    }
+
+    /// Everything said on its serial console so far: the kernel's, systemd's
+    /// and the journal's lines, never read for an answer.
+    pub(crate) fn console(&self) -> String {
         String::from_utf8_lossy(&std::fs::read(&self.serial).unwrap_or_default()).into_owned()
     }
 
-    /// Wait until `enough` is true of what it said, and answer what it said.
+    /// What its daemon has said on its line, read for a watch: every whole
+    /// record.
+    ///
+    /// # Errors
+    ///
+    /// It has no line, the line could not be connected, or its log holds
+    /// what is no record ([`Line::said`]).
+    fn heard(&mut self) -> Result<String, Error> {
+        let ended = self.ended();
+        let Some(daemon) = &mut self.daemon else {
+            bail!("{} has no line its daemon says anything on", self.name);
+        };
+        daemon.heard(&self.name, ended)
+    }
+
+    /// What it said last on its console, and its daemon on its line, and
+    /// where all of each is: for why a wait ended without what it waited
+    /// for.
+    fn last_words(&self) -> String {
+        let (daemon_said, daemon_in) = match &self.daemon {
+            Some(daemon) => (
+                said_last(&daemon.whole(), "its daemon said last"),
+                format!("\nall its daemon said is in {}", daemon.log().display()),
+            ),
+            None => (String::new(), String::new()),
+        };
+        format!(
+            "{}{daemon_said}\nall its console said is in {}{daemon_in}",
+            said_last(&self.console(), "its console said last"),
+            self.serial.display()
+        )
+    }
+
+    /// Wait until `enough` is true of what its daemon said, and answer what
+    /// its console asks.
     ///
     /// # Errors
     ///
@@ -711,27 +787,43 @@ impl Running {
     /// and QEMU goes on running it, so its kernel's last line, [`HALTED`], is
     /// an end as QEMU's own is -- never `patience` waited out on a machine
     /// that a failed unit's `FailureAction=halt` stopped seconds into its
-    /// boot.
+    /// boot. Or what its daemon said could not be read, as
+    /// [`Self::watched`] says.
     pub(crate) fn until(
         &mut self,
         waiting_for: &str,
         patience: Duration,
         enough: impl FnMut(&str) -> bool,
     ) -> Result<String, Error> {
-        match self.watched(waiting_for, patience, enough)? {
+        self.until_heard(Heard::Daemon, waiting_for, patience, enough)
+    }
+
+    /// [`Self::until`], `enough` asked of what `heard` reads.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::until`].
+    fn until_heard(
+        &mut self,
+        heard: Heard,
+        waiting_for: &str,
+        patience: Duration,
+        enough: impl FnMut(&str) -> bool,
+    ) -> Result<String, Error> {
+        match self.watched(heard, waiting_for, patience, enough)? {
             Watched::Enough(said) => Ok(said),
-            Watched::Waited(said) => bail!(
-                "{} did not get as far as {waiting_for} in {}{}\nall it said is in {}",
+            Watched::Waited(_) => bail!(
+                "{} did not get as far as {waiting_for} in {}{}",
                 self.name,
                 atomos_output::duration(patience * self.clock.slower()),
-                said_last(&said, "it said last"),
-                self.serial.display()
+                self.last_words()
             ),
         }
     }
 
-    /// [`Self::watched`], as a line of the hub's ([`super::pulling::Watch`]):
-    /// everything it said, however the watch ended.
+    /// [`Self::watched`] of its daemon's line, as a line of the hub's
+    /// ([`super::pulling::Watch`]): everything its daemon said, however the
+    /// watch ended.
     ///
     /// # Errors
     ///
@@ -742,49 +834,57 @@ impl Running {
         patience: Duration,
         enough: &mut dyn FnMut(&str) -> bool,
     ) -> Result<String, Error> {
-        self.watched(waiting_for, patience, enough)
+        self.watched(Heard::Daemon, waiting_for, patience, enough)
             .map(Watched::said)
     }
 
-    /// Watch what it says until `enough` is true of it or `patience` is over,
-    /// answering what it said as [`Self::until`] does: everything it said,
-    /// and which of the two ended the watch.
+    /// Watch what `heard` reads -- its daemon's line, or its console -- until
+    /// `enough` is true of it or `patience` is over, answering what its
+    /// console asks as [`Self::until`] does: everything read, and which of
+    /// the two ended the watch. The console is read either way, for what it
+    /// asks, a halt and the start after the stand-in for atomos Setup's.
     ///
     /// # Errors
     ///
-    /// It stopped or halted, as [`Self::until`] says it; or a passphrase it
-    /// asked for could not be typed.
-    pub(crate) fn watched(
+    /// It stopped or halted, as [`Self::until`] says it; a passphrase it
+    /// asked for could not be typed; or what its daemon said cannot be read:
+    /// it has no line, the line could not be connected, or its log holds
+    /// what is no record ([`Self::heard`]).
+    fn watched(
         &mut self,
+        heard: Heard,
         waiting_for: &str,
         patience: Duration,
         mut enough: impl FnMut(&str) -> bool,
     ) -> Result<Watched, Error> {
         let deadline = Instant::now() + patience * self.clock.slower();
         loop {
-            let said = self.said();
-            self.answer(&said)
+            let console = self.console();
+            self.answer(&console)
                 .with_context(|| format!("typing at {}'s console", self.name))?;
-            self.past_the_staged_start(&said)?;
+            self.past_the_staged_start(&console)?;
+            let halted = console.contains(HALTED);
+            let said = match heard {
+                Heard::Console => console,
+                Heard::Daemon => self.heard()?,
+            };
             if enough(&said) {
                 return Ok(Watched::Enough(said));
             }
             if let Ok(Some(status)) = self.guest.try_wait() {
                 let qemu = std::fs::read_to_string(&self.errors).unwrap_or_default();
                 bail!(
-                    "{} stopped ({status}) before {waiting_for}{}{}\nall it said is in {}",
+                    "{} stopped ({status}) before {waiting_for}{}{}",
                     self.name,
                     said_last(&qemu, "QEMU said"),
-                    said_last(&said, "it said last"),
-                    self.serial.display()
+                    self.last_words()
                 );
             }
-            if said.contains(HALTED) {
+            if halted {
                 bail!(
-                    "{} halted before {waiting_for}{}\nall it said is in {}",
+                    "{} halted before {waiting_for}{}",
                     self.name,
-                    said_last(&said, "it said last"),
-                    self.serial.display()
+                    self.last_words()
                 );
             }
             if Instant::now() > deadline {
@@ -803,8 +903,12 @@ impl Running {
 /// A machine whose daemon is asked on its line, as one under QEMU is
 /// ([`Running`]): what a round, and a disturbance, ask it through.
 pub(crate) trait Asked {
-    /// Everything it said so far.
-    fn said(&self) -> String;
+    /// Everything its daemon said so far, a line each.
+    ///
+    /// # Errors
+    ///
+    /// When what it said cannot be read whole.
+    fn said(&mut self) -> Result<String, Error>;
 
     /// Say `line` to its daemon.
     ///
@@ -813,8 +917,8 @@ pub(crate) trait Asked {
     /// When it cannot be said.
     fn tell(&mut self, line: &str) -> Result<(), Error>;
 
-    /// Wait, within `patience`, until `enough` is true of what it said, and
-    /// what it said.
+    /// Wait, within `patience`, until `enough` is true of what its daemon
+    /// said, and what it said.
     ///
     /// # Errors
     ///
@@ -842,7 +946,7 @@ pub(crate) trait Asked {
 
 /// A machine under QEMU, as a round asks it.
 impl Asked for Running {
-    fn said(&self) -> String {
+    fn said(&mut self) -> Result<String, Error> {
         Running::said(self)
     }
 
@@ -871,9 +975,9 @@ impl Asked for Running {
 
 impl Running {
     /// Once the start after the stand-in for atomos Setup's is under way, in
-    /// what it `said`, a reboot it asks for ends QEMU again, as every other
-    /// machine's does: a machine that starts again when nobody asked it to
-    /// ends its test.
+    /// what its console `said`, a reboot it asks for ends QEMU again, as
+    /// every other machine's does: a machine that starts again when nobody
+    /// asked it to ends its test.
     ///
     /// # Errors
     ///
@@ -893,15 +997,17 @@ impl Running {
 const STAGED_START: Duration = Duration::from_mins(5);
 
 /// `running`, each machine the test stands in for atomos Setup for waited
-/// for past the start after its stand-in's ([`Running::until`]), after which
-/// a reboot it asks for ends it.
+/// for past the start after its stand-in's, as its console says it
+/// ([`Running::until`]), after which a reboot it asks for ends it: a
+/// machine with no line to its daemon too.
 ///
 /// # Errors
 ///
 /// One stopped, halted or did not start again in [`STAGED_START`].
 pub(crate) fn past_their_staged_starts(mut running: Vec<Running>) -> Result<Vec<Running>, Error> {
     for machine in running.iter_mut().filter(|machine| machine.staged) {
-        machine.until(
+        machine.until_heard(
+            Heard::Console,
             "its start after the stand-in for atomos Setup",
             STAGED_START,
             started_again_after_staging,
@@ -918,8 +1024,8 @@ pub(crate) fn started_again_after_staging(said: &str) -> bool {
 }
 
 /// What a watch of a machine that neither stopped nor halted came to:
-/// everything it said, once that was enough, or once the watch's patience
-/// was over.
+/// everything read of it, once that was enough, or once the watch's
+/// patience was over.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Watched {
     /// What it said was enough.
@@ -1121,7 +1227,7 @@ fn said_last(said: &str, label: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::num::NonZeroU32;
     use std::path::{Path, PathBuf};
 
@@ -1135,9 +1241,10 @@ mod tests {
     use atomos_secret::SecretBox;
     use atomos_testkit::timeout::Timeout;
 
+    use super::super::daemon_line::tests::{records, say, unconnected, written};
     use super::{
-        ASKED, Asked, Emulator, Lines, Machine, Opened, READ_AFTER, Running, Typing, Watched,
-        said_last,
+        ASKED, Asked, Emulator, Heard, Line, Lines, Machine, Opened, READ_AFTER, Running, Typing,
+        Watched, said_last,
     };
 
     /// A process to stand for a machine's TPM, its state named in `at`.
@@ -1181,10 +1288,18 @@ mod tests {
             errors: at.join("qemu.log"),
             qmp: at.join("qmp.sock"),
             typing: None,
-            asked: None,
+            daemon: None,
             clock: super::Clock::Real,
             staged: false,
         }
+    }
+
+    /// [`running_on_a_stand_in`], its daemon saying what it says in
+    /// `testd.log` beside `serial`.
+    pub(in crate::testing) fn heard_on_a_stand_in(at: &Path, serial: PathBuf) -> Running {
+        let mut running = running_on_a_stand_in(at, serial);
+        running.daemon = Some(unconnected(at.join("testd.log")));
+        running
     }
 
     #[test]
@@ -1436,7 +1551,8 @@ mod tests {
                 // A line to its daemon.
                 ports: vec![Port {
                     name: "de.ts13.atomos.testd".to_owned(),
-                    socket: PathBuf::from("/run/gw.asked.sock")
+                    socket: PathBuf::from("/run/gw.asked.sock"),
+                    log: Some(PathBuf::from("/run/gw.testd.log")),
                 }],
                 display: Display::None,
                 measurement: None,
@@ -1554,13 +1670,16 @@ mod tests {
             format!("atomos-init: the machine ID is 0123\n{SETUP_STAGED}\n"),
         )
         .expect("written");
-        let mut running = running_on_a_stand_in(&run, serial.clone());
+        let mut running = heard_on_a_stand_in(&run, serial.clone());
         running.staged = true;
         running.qmp = run.join("gw.qmp.sock");
         let said = running
-            .until("its line", Timeout::Answer.duration(), |said| {
-                said.contains(SETUP_STAGED)
-            })
+            .until_heard(
+                Heard::Console,
+                "its line",
+                Timeout::Answer.duration(),
+                |said| said.contains(SETUP_STAGED),
+            )
             .expect("said");
         assert!(said.contains(SETUP_STAGED));
         assert!(running.staged, "still to start again");
@@ -1589,12 +1708,15 @@ mod tests {
             &serial,
             format!(
                 "atomos-init: the machine ID is 0123\n{SETUP_STAGED}\nBdsDxe: loading\n\
-                 atomos-init: the machine ID is 0123\nTESTD summary\n"
+                 atomos-init: the machine ID is 0123\n"
             ),
         )
         .expect("written");
-        // Waited for as a machine beside the image is, with one that the
-        // test stands in for nothing for, which is not waited for.
+        say(&run.join("testd.log"), &["TESTD summary"]);
+        // Waited for as a machine beside the image is, by its console, with
+        // one that the test stands in for nothing for, which is not waited
+        // for -- and a machine with no line to its daemon, as most beside
+        // it are, is waited for as well.
         let other = tempfile::tempdir().expect("a directory of the test's own");
         let unstaged = running_on_a_stand_in(other.path(), other.path().join("serial.log"));
         let mut both =
@@ -1613,6 +1735,27 @@ mod tests {
             })
             .expect("said");
         drop(running);
+    }
+
+    /// Verifies: REQ-TEST-3. Technique: fault-injection. Oracle: specification (a run's directory that does not open).
+    /// A machine started in a run's directory that is not there is not
+    /// started: the directory named, and why.
+    #[test]
+    fn a_machine_whose_run_s_directory_does_not_open_is_not_started() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let firmware = super::Firmware {
+            variables: b"the store".to_vec(),
+        };
+        let gone = temporary.path().join("gone");
+        let refused = gateway(&firmware)
+            .start(&gone, temporary.path())
+            .expect_err("no directory");
+        assert!(
+            atomos_error::said(refused.as_ref())
+                .starts_with(&format!("opening {}: ", gone.display())),
+            "{}",
+            atomos_error::said(refused.as_ref())
+        );
     }
 
     #[test]
@@ -1778,7 +1921,7 @@ mod tests {
                 answered: 0,
                 asked: None,
             }),
-            asked: None,
+            daemon: None,
             clock: super::Clock::Real,
             staged: false,
         };
@@ -1815,24 +1958,23 @@ mod tests {
     /// line for the claim, which is the claim's answer.
     #[test]
     fn the_end_of_a_run_asks_the_image_once_more_what_apparmor_refused() {
-        use std::io::{BufRead as _, Write as _};
+        use std::io::BufRead as _;
         let temporary = tempfile::Builder::new()
             .prefix("atomos-denied-")
             .tempdir()
             .expect("a directory of the test's own");
         let at = temporary.path();
-        let serial = at.join("serial.log");
-        std::fs::write(
-            &serial,
-            "TESTD ok hardening:apparmor/nothing_denied [hardening:-]\n",
-        )
-        .expect("what it said first");
+        let log = at.join("testd.log");
+        say(
+            &log,
+            &["TESTD ok hardening:apparmor/nothing_denied [hardening:-]"],
+        );
         let socket = at.join("asked.sock");
         let directory = Directory::open(at).expect("the run's directory");
         let listener =
             std::os::unix::net::UnixListener::bind(directory.address(&socket).expect("an address"))
                 .expect("the line to its daemon");
-        let said = serial.clone();
+        let said = log.clone();
         // The daemon, asked on its line: a refusal since the first answer.
         let daemon = std::thread::spawn(move || {
             let (line, _) = listener.accept().expect("connected");
@@ -1840,20 +1982,13 @@ mod tests {
             std::io::BufReader::new(line)
                 .read_line(&mut asked)
                 .expect("asked");
-            std::fs::OpenOptions::new()
-                .append(true)
-                .open(&said)
-                .and_then(|mut file| {
-                    file.write_all(
-                        b"TESTD failed hardening:apparmor/nothing_denied [hardening:-]\t\
-                          AppArmor refused, in this boot:\n",
-                    )
-                })
-                .expect("answered");
+            let refused = "TESTD failed hardening:apparmor/nothing_denied [hardening:-]\t\
+                           AppArmor refused, in this boot:";
+            say(&said, &[refused]);
             asked
         });
-        let mut running = running_on_a_stand_in(at, serial);
-        running.asked = Some((socket, None));
+        let mut running = running_on_a_stand_in(at, at.join("serial.log"));
+        running.daemon = Some(Line::connected(at, socket, log).expect("connecting"));
         let claims = "hardening:apparmor/nothing_denied\tthree\thardening:-\n";
         let carried = super::super::tests::wired("", claims, Vec::new());
         let told =
@@ -1887,43 +2022,307 @@ mod tests {
             .expect("a directory of the test's own");
         let at = temporary.path();
         let serial = at.join("serial.log");
-        std::fs::write(&serial, "booting\nTESTD ok a:one [a:1]\n").expect("written");
-        let mut running = running_on_a_stand_in(at, serial.clone());
+        std::fs::write(&serial, "booting\n").expect("written");
+        say(&at.join("testd.log"), &["TESTD ok a:one [a:1]"]);
+        let mut running = heard_on_a_stand_in(at, serial.clone());
         assert_eq!(
             running
-                .watched("its answer", Timeout::Answer.duration(), |said| said
-                    .contains("TESTD ok a:one"))
+                .watched(
+                    Heard::Daemon,
+                    "its answer",
+                    Timeout::Answer.duration(),
+                    |said| said.contains("TESTD ok a:one")
+                )
                 .expect("watched"),
-            Watched::Enough("booting\nTESTD ok a:one [a:1]\n".to_owned())
+            Watched::Enough("TESTD ok a:one [a:1]\n".to_owned())
         );
         assert_eq!(
             running
-                .watched("a summary", std::time::Duration::ZERO, |said| said
-                    .contains("summary"))
+                .watched(
+                    Heard::Daemon,
+                    "a summary",
+                    std::time::Duration::ZERO,
+                    |said| said.contains("summary")
+                )
                 .expect("watched"),
-            Watched::Waited("booting\nTESTD ok a:one [a:1]\n".to_owned())
+            Watched::Waited("TESTD ok a:one [a:1]\n".to_owned())
         );
-        // As a hub's line: what it said, however the watch ended.
+        // As a hub's line: what its daemon said, however the watch ended.
         assert_eq!(
             running
                 .watch("anything", std::time::Duration::ZERO, &mut |_| true)
                 .expect("watched"),
-            "booting\nTESTD ok a:one [a:1]\n"
+            "TESTD ok a:one [a:1]\n"
         );
         assert_eq!(
             running
                 .watch("a summary", std::time::Duration::ZERO, &mut |_| false)
                 .expect("watched"),
-            "booting\nTESTD ok a:one [a:1]\n"
+            "TESTD ok a:one [a:1]\n"
         );
         std::fs::write(&serial, "[    8.7] reboot: System halted\n").expect("written");
         let halted = running
             .watch("an answer", Timeout::Boot.duration(), &mut |_| false)
             .expect_err("a halted machine says nothing more")
             .to_string();
+        // What both its lines said last, and where all of each is.
+        assert_eq!(
+            halted,
+            format!(
+                "gw halted before an answer\nits console said last:\n  [    8.7] reboot: System \
+                 halted\nits daemon said last:\n  TESTD ok a:one [a:1]\nall its console said is \
+                 in {}\nall its daemon said is in {}",
+                serial.display(),
+                at.join("testd.log").display()
+            )
+        );
+        drop(running);
+    }
+
+    /// Verifies: REQ-TEST-3. Technique: partition. Oracle: specification (a watch of the daemon's line reads none of the console).
+    #[test]
+    fn what_its_console_says_is_never_read_as_its_daemon_s_answer() {
+        // Requirement: answers come from the daemon's own line alone
+        // (docs/boot/testd.md, "Said on its line"). Technique: partition --
+        // an answer on the console only, then on the daemon's line. Oracle:
+        // what a watch of the daemon's line reads.
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let at = temporary.path();
+        let serial = at.join("serial.log");
+        std::fs::write(
+            &serial,
+            "[ 5.1] atomos-testd[9]: TESTD ok a:one [a:1]\nTESTD summary 1 answered\n",
+        )
+        .expect("written");
+        std::fs::write(at.join("testd.log"), b"").expect("written");
+        let mut running = heard_on_a_stand_in(at, serial);
+        assert_eq!(
+            running
+                .watched(
+                    Heard::Daemon,
+                    "its summary",
+                    std::time::Duration::ZERO,
+                    |said| said.contains("TESTD")
+                )
+                .expect("watched"),
+            Watched::Waited(String::new())
+        );
+        assert_eq!(running.said().expect("read whole"), "");
+        // Its console is read as its console, for what it asks.
+        assert!(running.console().contains("TESTD summary"));
+        say(&at.join("testd.log"), &["TESTD summary 1 answered"]);
+        assert_eq!(
+            running.said().expect("read whole"),
+            "TESTD summary 1 answered\n"
+        );
+        drop(running);
+    }
+
+    /// Verifies: REQ-TEST-3. Technique: fault-injection. Oracle: specification (damage fails the watch, naming the log, where and why; the record the test's own reset cut is excused).
+    #[test]
+    fn a_watch_fails_on_damage_on_the_daemon_s_line_but_for_the_record_its_reset_cut() {
+        // Requirement: damage on the daemon's line fails what reads it,
+        // unless the reset the test pressed caused it. Technique: fault
+        // injection -- octets of another writer before the answer; then a
+        // record cut short by the reset button the test pressed through a
+        // stand-in hypervisor, and the next boot's records. Oracle: the
+        // watch's error, as a read's; the answer past the reset's cut.
+        use std::io::{BufRead as _, BufReader, Write as _};
+
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let at = temporary.path();
+        let log = at.join("testd.log");
+        let mut bytes = b"stray".to_vec();
+        bytes.extend_from_slice(&records(&["TESTD summary 1 answered"]));
+        std::fs::write(&log, &bytes).expect("written");
+        let mut running = heard_on_a_stand_in(at, at.join("serial.log"));
+        let refused = running
+            .until("its summary", Timeout::Answer.duration(), |said| {
+                said.contains("TESTD summary")
+            })
+            .expect_err("damaged");
+        let refused = atomos_error::said(refused.as_ref());
+        assert_eq!(
+            refused,
+            format!(
+                "gw's daemon said what is no record on its line, in {}, which no reset the test \
+                 caused explains:\n  octets 0 to 5: octets that begin no record",
+                log.display()
+            )
+        );
+        let read = running.said().expect_err("damaged");
+        assert_eq!(atomos_error::said(read.as_ref()), refused);
+        drop(running);
+        // Its reset button pressed by the test: declared before it is.
+        let other = tempfile::tempdir().expect("a directory of the test's own");
+        let at = other.path();
+        let log = at.join("testd.log");
+        say(&log, &["TESTD summary 1 answered"]);
+        let mut running = heard_on_a_stand_in(at, at.join("serial.log"));
+        let listener = std::os::unix::net::UnixListener::bind(
+            running.directory.address(&running.qmp).expect("an address"),
+        )
+        .expect("bound");
+        let qemu = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().expect("connected");
+            let mut writer = stream.try_clone().expect("cloned");
+            let mut reader = BufReader::new(stream);
+            writer
+                .write_all(b"{\"QMP\": {\"version\": {}}}\n")
+                .expect("greeted");
+            let mut heard = Vec::new();
+            for _ in 0..2 {
+                let mut line = String::new();
+                reader.read_line(&mut line).expect("heard");
+                heard.push(line.trim().to_owned());
+                writer.write_all(b"{\"return\": {}}\n").expect("answered");
+            }
+            heard
+        });
+        running.reset().expect("pressed");
+        assert_eq!(
+            qemu.join().expect("asked")[1],
+            r#"{"execute":"system_reset"}"#
+        );
+        let cut = records(&[&format!("TESTD ok a:long [a:{}]", "9".repeat(200))]);
+        written(&log, &cut[..40]);
+        say(&log, &["TESTD booted 2", "TESTD summary 1 answered"]);
+        assert_eq!(
+            running
+                .until("its summary again", Timeout::Answer.duration(), |said| {
+                    said.matches("TESTD summary").count() == 2
+                })
+                .expect("past the reset's cut"),
+            "TESTD summary 1 answered\nTESTD booted 2\nTESTD summary 1 answered\n"
+        );
+        drop(running);
+    }
+
+    /// Verifies: REQ-TEST-3. Technique: partition. Oracle: specification (no line: nothing said, a watch refused at once, the console still watched).
+    #[test]
+    fn a_machine_without_a_line_to_its_daemon_is_never_waited_for_to_say_one() {
+        // Partition: no daemon's line, where a neighbour that is no hub has
+        // none. Oracle: `said` is nothing, a watch of the daemon's line an
+        // error at once, a tell refused -- and its console watched still.
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let at = temporary.path();
+        let serial = at.join("serial.log");
+        std::fs::write(&serial, "atomos-init: up\n").expect("written");
+        let mut running = running_on_a_stand_in(at, serial);
+        assert_eq!(running.said().expect("nothing to read"), "");
+        let started = std::time::Instant::now();
+        let refused = running
+            .until("its summary", Timeout::Boot.duration(), |_| true)
+            .expect_err("no line")
+            .to_string();
+        assert!(started.elapsed() < Timeout::Answer.duration());
+        assert_eq!(refused, "gw has no line its daemon says anything on");
+        assert_eq!(
+            running.tell("ask").expect_err("no line").to_string(),
+            "gw has no line to its daemon"
+        );
+        assert_eq!(
+            running
+                .until_heard(
+                    Heard::Console,
+                    "its start",
+                    Timeout::Answer.duration(),
+                    |said| said.contains("atomos-init")
+                )
+                .expect("its console"),
+            "atomos-init: up\n"
+        );
+        // Waited out on its console: its console's words alone.
+        let waited = running
+            .until_heard(Heard::Console, "a halt", std::time::Duration::ZERO, |_| {
+                false
+            })
+            .expect_err("waited out")
+            .to_string();
+        assert_eq!(
+            waited,
+            format!(
+                "gw did not get as far as a halt in 0.0 s\nits console said last:\n  \
+                 atomos-init: up\nall its console said is in {}",
+                at.join("serial.log").display()
+            )
+        );
+        drop(running);
+    }
+
+    /// Verifies: REQ-TEST-3. Technique: partition. Oracle: specification (QEMU's words and both lines; a record left unfinished by it an error).
+    #[test]
+    fn a_machine_whose_qemu_stopped_is_said_with_qemu_s_words_and_both_lines() {
+        // Partition of how a watch ends: QEMU stopped -- its daemon's last
+        // record whole, then not. Oracle: `until`'s contract -- what QEMU
+        // said, and what both lines said last; REQ-TEST-3 -- a record a
+        // machine that ended left unfinished fails the read.
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let at = temporary.path();
+        std::fs::write(at.join("qemu.log"), "qemu: could not open the disk\n").expect("written");
+        let mut running = heard_on_a_stand_in(at, at.join("serial.log"));
+        let mut stopped = atomos_testkit::run::command("true")
+            .spawn()
+            .expect("true runs");
+        stopped.wait().expect("ended");
+        let _ = running.guest.kill();
+        let _ = running.guest.wait();
+        running.guest = stopped;
+        let said = running
+            .until("its summary", Timeout::Answer.duration(), |_| false)
+            .expect_err("stopped")
+            .to_string();
+        assert_eq!(
+            said,
+            format!(
+                "gw stopped (exit status: 0) before its summary\nQEMU said:\n  qemu: could not \
+                 open the disk\nall its console said is in {}\nall its daemon said is in {}",
+                at.join("serial.log").display(),
+                at.join("testd.log").display()
+            )
+        );
+        // Its daemon's last record left unfinished as QEMU ended: no more of
+        // it comes, and a read and a watch alike fail on it.
+        let summary = records(&["TESTD summary 1 answered"]);
+        written(&at.join("testd.log"), &summary[..10]);
+        let unfinished = format!(
+            "gw's daemon said what is no record on its line, in {}, which no reset the test \
+             caused explains:\n  octets 0 to 10: a record not whole where the machine's QEMU \
+             has ended",
+            at.join("testd.log").display()
+        );
+        let read = running.said().expect_err("unfinished");
+        assert_eq!(atomos_error::said(read.as_ref()), unfinished);
+        let watched = running
+            .until("its summary", Timeout::Answer.duration(), |_| true)
+            .expect_err("unfinished");
+        assert_eq!(atomos_error::said(watched.as_ref()), unfinished);
+        drop(running);
+    }
+
+    /// Verifies: REQ-TEST-3. Technique: partition. Oracle: specification (one error, said by a tell and a watch alike).
+    #[test]
+    fn a_line_to_its_daemon_never_connected_refuses_a_tell_and_a_watch_alike() {
+        // Partition: the line's socket outside the run's directory, which
+        // its thread never connects. Oracle: one error, said by both.
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let at = temporary.path();
+        let mut running = running_on_a_stand_in(at, at.join("serial.log"));
+        let elsewhere = PathBuf::from("/elsewhere/asked.sock");
+        running.daemon =
+            Some(Line::connected(at, elsewhere, at.join("testd.log")).expect("connecting"));
+        let refused =
+            atomos_error::said(running.tell("ask").expect_err("never connected").as_ref());
+        let watched = atomos_error::said(
+            running
+                .until("its summary", Timeout::Answer.duration(), |_| true)
+                .expect_err("never connected")
+                .as_ref(),
+        );
+        assert_eq!(watched, refused);
         assert!(
-            halted.starts_with("gw halted before an answer\n"),
-            "{halted}"
+            refused.starts_with("the line to gw's daemon at /elsewhere/asked.sock: "),
+            "{refused}"
         );
         drop(running);
     }
@@ -1956,7 +2355,7 @@ mod tests {
         )
         .expect("written");
         // QEMU goes on running a halted machine.
-        let mut running = running_on_a_stand_in(at, serial);
+        let mut running = heard_on_a_stand_in(at, serial);
         let started = std::time::Instant::now();
         let refused = running
             .until(
@@ -2074,6 +2473,27 @@ mod tests {
             said.contains("a TPM cannot be called \"g,w.tpm\""),
             "{said}"
         );
+    }
+
+    /// Verifies: REQ-TEST-3. Technique: partition. Oracle: relation (what is missing here, against what is absent of the needed files).
+    /// What is missing for a machine here: each needed file that is not
+    /// there, said with its package, and nothing but those, a clock that is
+    /// none atomos knows and KVM that cannot be opened.
+    #[test]
+    fn what_is_missing_here_is_each_needed_file_absent_and_nothing_else() {
+        let missing = super::missing();
+        for absent in super::absent(&super::NEEDED) {
+            assert!(missing.contains(&absent), "{absent} not said: {missing:?}");
+        }
+        let absent = super::absent(&super::NEEDED);
+        for said in &missing {
+            assert!(
+                absent.contains(said)
+                    || said.starts_with(&format!("{} cannot be opened (", super::KVM))
+                    || super::Clock::chosen().is_err_and(|why| &why == said),
+                "{said}"
+            );
+        }
     }
 
     #[test]
@@ -2426,15 +2846,15 @@ mod tests {
         let run = deep_run(&temporary);
         let at = run.as_path();
         let socket = at.join(format!("{}.asked.sock", longest_name()));
-        let serial = at.join("serial.log");
+        let testd = at.join("testd.log");
         // Said before the line was: not its answer.
-        std::fs::write(&serial, "TESTD broke a:b\n").expect("written");
+        say(&testd, &["TESTD broke a:b"]);
         let directory = Directory::open(at).expect("the run's directory");
         let listener =
             std::os::unix::net::UnixListener::bind(directory.address(&socket).expect("an address"))
                 .expect("the line");
         let daemon = {
-            let serial = serial.clone();
+            let testd = testd.clone();
             std::thread::spawn(move || {
                 let (stream, _) = listener.accept().expect("connected");
                 let mut heard = String::new();
@@ -2443,11 +2863,13 @@ mod tests {
                     .expect("a line");
                 let mut log = std::fs::OpenOptions::new()
                     .append(true)
-                    .open(&serial)
+                    .open(&testd)
                     .expect("the log");
-                // A line the console cut, and then the whole answer.
-                log.write_all(b"[ 41.2] TESTD broke a:b\tit could not be broken: ")
-                    .expect("written");
+                // A record not whole yet, as QEMU hands it over in parts,
+                // and then the rest of it.
+                let answer = records(&["TESTD broke a:b\tit could not be broken: no"]);
+                let (first, rest) = answer.split_at(answer.len() - 3);
+                log.write_all(first).expect("written");
                 log.flush().expect("flushed");
                 #[expect(
                     clippy::disallowed_methods,
@@ -2456,7 +2878,7 @@ mod tests {
                               no one"
                 )]
                 std::thread::sleep(std::time::Duration::from_millis(300));
-                log.write_all(b"no\n").expect("written");
+                log.write_all(rest).expect("written");
                 heard
             })
         };
@@ -2468,23 +2890,20 @@ mod tests {
                 .spawn()
                 .expect("sleep runs"),
             tpm: stand_in_tpm(at),
-            serial,
+            serial: at.join("serial.log"),
             errors: at.join("qemu.log"),
             qmp: at.join("qmp.sock"),
             typing: None,
-            asked: Some((socket, None)),
+            daemon: Some(Line::connected(at, socket, testd).expect("connecting")),
             clock: super::Clock::Real,
             staged: false,
         };
         let answer = running
             .told("break a:b", Timeout::Answer.duration(), |line| {
-                line.contains("TESTD broke a:b")
+                line.starts_with("TESTD broke a:b")
             })
             .expect("answered");
-        assert_eq!(
-            answer,
-            "[ 41.2] TESTD broke a:b\tit could not be broken: no"
-        );
+        assert_eq!(answer, "TESTD broke a:b\tit could not be broken: no");
         assert_eq!(daemon.join().expect("the daemon"), "break a:b\n");
         drop(running);
     }
@@ -2494,8 +2913,9 @@ mod tests {
         // Requirement: a round and a disturbance ask a machine under QEMU
         // through [`Asked`] (M3.175), as they ask a stand-in. Technique:
         // interface test against a stand-in daemon on the machine's line;
-        // oracle: what the daemon heard and what its console says.
-        use std::io::{BufRead as _, Write as _};
+        // oracle: what the daemon heard and what it said on its line, its
+        // console's lines none of it.
+        use std::io::BufRead as _;
 
         let temporary = tempfile::Builder::new()
             .prefix("atomos-asked-")
@@ -2504,32 +2924,29 @@ mod tests {
         let at = temporary.path();
         let socket = at.join("gw.asked.sock");
         let serial = at.join("serial.log");
+        let testd = at.join("testd.log");
         std::fs::write(&serial, "[ 1.0] booted\n").expect("written");
         let listener = std::os::unix::net::UnixListener::bind(&socket).expect("the line");
         let daemon = {
-            let serial = serial.clone();
+            let testd = testd.clone();
             std::thread::spawn(move || {
                 let (stream, _) = listener.accept().expect("connected");
                 let mut heard = Vec::new();
                 for line in std::io::BufReader::new(stream).lines().take(2) {
                     let line = line.expect("a line");
                     let answer = if line == "ask" {
-                        "[ 2.0] TESTD summary 1\n".to_owned()
+                        "TESTD summary 1".to_owned()
                     } else {
-                        format!("[ 3.0] TESTD ok {}\n", line.trim_start_matches("ask "))
+                        format!("TESTD ok {}", line.trim_start_matches("ask "))
                     };
-                    let mut log = std::fs::OpenOptions::new()
-                        .append(true)
-                        .open(&serial)
-                        .expect("the log");
-                    log.write_all(answer.as_bytes()).expect("written");
+                    say(&testd, &[&answer]);
                     heard.push(line);
                 }
                 heard
             })
         };
         let mut running = running_on_a_stand_in(at, serial);
-        running.asked = Some((socket, None));
+        running.daemon = Some(Line::connected(at, socket, testd).expect("connecting"));
         let asked: &mut dyn Asked = &mut running;
         asked.tell("ask").expect("said");
         let round = asked
@@ -2537,16 +2954,16 @@ mod tests {
                 said.contains("TESTD summary")
             })
             .expect("its round");
-        assert!(round.ends_with("[ 2.0] TESTD summary 1\n"), "{round}");
+        assert_eq!(round, "TESTD summary 1\n");
         let answer = asked
             .told("ask a:b", Timeout::Answer.duration(), &|line| {
-                line.contains("TESTD ok a:b")
+                line.starts_with("TESTD ok a:b")
             })
             .expect("answered");
-        assert_eq!(answer, "[ 3.0] TESTD ok a:b");
+        assert_eq!(answer, "TESTD ok a:b");
         assert_eq!(
-            asked.said(),
-            "[ 1.0] booted\n[ 2.0] TESTD summary 1\n[ 3.0] TESTD ok a:b\n"
+            asked.said().expect("read whole"),
+            "TESTD summary 1\nTESTD ok a:b\n"
         );
         assert_eq!(daemon.join().expect("the daemon"), ["ask", "ask a:b"]);
         drop(running);

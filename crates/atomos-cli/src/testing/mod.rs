@@ -14,6 +14,7 @@ mod booting;
 mod breaking;
 mod building;
 mod connections;
+mod daemon_line;
 mod disturbing;
 pub(crate) mod enrolling;
 mod failing_over;

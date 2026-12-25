@@ -10,7 +10,7 @@ use atomos_qemu::machine::{self, Card};
 use atomos_testkit::qemu::{self, Machine, booted_from, credential, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::booted::{claim_held, it_handed_over, reported, tail};
+use crate::acceptance::booted::{claim_held, it_handed_over, reported, reported_at, tail};
 use crate::acceptance::building::{enrolled_firmware, its_raw_disk, on_its_floor, started_from};
 use crate::acceptance::vaulted::{
     BEHIND_THE_PROVIDER, its_provider, named, vaulted, vaulted_built, vaulted_card, vaulted_office,
@@ -28,7 +28,8 @@ const HARDWARE: [&str; 4] = [
 /// The vaulted machine built in `at`, its own vault's passphrase `own`,
 /// booted in `memory` mebibytes -- on its floor where `floored` -- behind its
 /// provider, from its overlay in `at`, its own files in `at`'s `name`: what
-/// it said until its daemon summed its claims up.
+/// its daemon answered on its own line, up to its summary and every answer
+/// the summary counts read.
 fn the_vaulted_machine_booted(
     at: &std::path::Path,
     name: &str,
@@ -52,6 +53,8 @@ fn the_vaulted_machine_booted(
         credentials: std::iter::once(credential("atomos.vault", own))
             .chain(qemu::failing(&behind_the_provider))
             .collect(),
+        // Its daemon's line, which its answers come back on.
+        ports: vec![qemu::asked(&here)],
         ..described(&here)
     };
     let described = if floored {
@@ -64,15 +67,16 @@ fn the_vaulted_machine_booted(
         &here,
         &described,
     );
+    let answered = reported_at(&started, 0, Timeout::Boot.duration());
     let said = plain(&started.until(
-        &["TESTD summary", "Reached target multi-user.target"],
+        &["Reached target multi-user.target"],
         Timeout::Boot.duration(),
     ));
     it_handed_over(&said);
     started
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
-    said
+    answered
 }
 
 /// Verifies: REQ-PLANE-14, REQ-PLANE-15. Technique: boundary-value. Oracle: specification.

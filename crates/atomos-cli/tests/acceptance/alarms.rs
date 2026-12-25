@@ -29,7 +29,7 @@ use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, asked, booted_from, card, described, plain};
 use atomos_testkit::timeout::Timeout;
 
-use super::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};
+use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported_at, tail};
 use super::building::{built_with_its_desktop, enrolled_firmware, started_from};
 use super::kept::with_ssh_forwarded;
 use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY, logged_in_as, ssh_as, written_as};
@@ -225,9 +225,9 @@ pub(crate) fn a_desktop_with(
             },
         )
     });
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
-    it_handed_over(&said);
-    every_claim_it_makes_about_itself(&said, &[], 20);
+    let answered = reported_at(&machine, 0, Timeout::Boot.duration());
+    it_handed_over(&plain(&machine.said()));
+    every_claim_it_makes_about_itself(&answered, &[], 20);
     let until = std::time::Instant::now() + Timeout::Boot.duration();
     while !logged_in_as("ada", port, &key, "true").0 {
         assert!(

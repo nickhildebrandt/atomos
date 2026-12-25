@@ -5,7 +5,6 @@
 //! the router measurement 0176 boots on QEMU's user network, too.
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use atomos_qemu::machine::{self, Handed, Network};
 use atomos_testkit::qemu::{
@@ -13,7 +12,10 @@ use atomos_testkit::qemu::{
 };
 use atomos_testkit::timeout::Timeout;
 
-use super::booted::{every_claim_it_makes_about_itself, reported, tail};
+use super::booted::{
+    every_answer_the_summary_counts, every_claim_it_makes_about_itself, reported, reported_at,
+    starts_answered,
+};
 use super::building::{built, built_answering, on_its_floor, started_from, wire};
 use super::kept::vault_secret;
 use super::prober::{PROBER_CONFIGURATION, handed, the_world_handed};
@@ -236,6 +238,8 @@ pub(crate) fn the_world(world_at: &Path, router: &Path) -> machine::Machine {
         disks: vec![booted_from(&started_from(world_at))],
         cards: vec![card(WORLD_CARD, None, wire(world_at, 0, true))],
         handed,
+        // Its daemon's line, which the prober's lines come back on.
+        ports: vec![asked(world_at)],
         ..described(world_at)
     }
 }
@@ -307,6 +311,7 @@ pub(crate) fn settings_binding(
 /// every claim holds again.
 pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
     let settled = plain(&router.ask_again(Timeout::Scenario.duration()));
+    every_answer_the_summary_counts(&settled);
     every_claim_it_makes_about_itself(&settled, &[], 30);
 
     for card in [1, 2] {
@@ -315,6 +320,7 @@ pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
             .unwrap_or_else(|why| panic!("pulling the cable of card {card}: {why}"));
     }
     let pulled = plain(&router.ask_again(Timeout::Scenario.duration()));
+    every_answer_the_summary_counts(&pulled);
     assert!(
         reported(&pulled)
             .iter()
@@ -328,33 +334,17 @@ pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
             .unwrap_or_else(|why| panic!("plugging the cable of card {card} in: {why}"));
     }
     let back = plain(&router.ask_again(Timeout::Scenario.duration()));
+    every_answer_the_summary_counts(&back);
     every_claim_it_makes_about_itself(&back, &[], 30);
 
     // Reset: the machine starts again, nothing shut down, and its daemon
-    // answers on the way up as at its first boot.
-    let from = router.said().len();
+    // answers on the way up as at its first boot -- its next start, counted
+    // before the button is pressed, while this start's daemon, which has
+    // said it began, is idle on its line.
+    let start = starts_answered(router);
     router
         .reset()
         .unwrap_or_else(|why| panic!("pressing the reset button: {why}"));
-    let started = std::time::Instant::now();
-    let again = loop {
-        let said = router.said();
-        let since = said.get(from..).unwrap_or_default();
-        if let Some(at) = since.find("TESTD summary ")
-            && since[at..].contains('\n')
-        {
-            break plain(since);
-        }
-        assert!(
-            started.elapsed() < Timeout::Scenario.duration(),
-            "it did not answer again after its reset:\n{}",
-            tail(since)
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): testd's summary after the reset, the console's log read again every half second; the event it should wait on instead: the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once"
-        )]
-        std::thread::sleep(Duration::from_millis(500));
-    };
+    let again = reported_at(router, start, Timeout::Scenario.duration());
     every_claim_it_makes_about_itself(&again, &[], 30);
 }

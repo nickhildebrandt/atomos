@@ -410,7 +410,7 @@ fn lived(image: &mut Running) -> Result<(), Error> {
 /// them, a degraded link's rounds first, which the run's record reads.
 fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<Disturbed, Error> {
     let image = &mut *machines.image;
-    let from = image.said().len();
+    let from = image.said()?.len();
     // Where each session is now, which one dialled again after the
     // disturbance is not.
     let before: Vec<_> = machines
@@ -544,7 +544,7 @@ fn asked_across(
         return Ok(String::new());
     };
     told_where(prober, dialled)?;
-    let from = prober.said().len();
+    let from = prober.said()?.len();
     prober.tell("ask")?;
     let said = prober.until(&format!("the prober's round {when}"), RECOVERING, &|said| {
         said.get(from..)
@@ -644,7 +644,7 @@ fn asked_beside(
     (dialled, tests): (&[(&str, &Concentrator)], &[String]),
     when: &str,
 ) -> Result<String, Error> {
-    let from = image.said().len();
+    let from = image.said()?.len();
     image.tell("ask")?;
     let across = asked_across(prober, dialled, tests, when)?;
     let said = image.until(
@@ -691,7 +691,7 @@ fn filled(
     held: &BTreeMap<String, String>,
 ) -> Result<String, Error> {
     let line = image.told("full", FILLED, |line| line.contains("TESTD full done"))?;
-    let said = image.said();
+    let said = image.said()?;
     each_filled(said.get(from..).unwrap_or(&line), &pools_of(held))
 }
 
@@ -715,7 +715,7 @@ const ROOM_CLAIM: &str = "storage:room/";
 fn each_filled(since: &str, pools: &[&str]) -> Result<String, Error> {
     let said: Vec<&str> = since
         .lines()
-        .filter_map(|line| line.split_once("TESTD full ").map(|(_, after)| after))
+        .filter_map(|line| line.strip_prefix("TESTD full "))
         .filter(|after| *after != "done")
         .collect();
     let unfilled: Vec<&str> = said
@@ -729,17 +729,10 @@ fn each_filled(since: &str, pools: &[&str]) -> Result<String, Error> {
             unfilled.join("; ").replace('\t', ": ")
         );
     }
-    // Each once, though the console may carry a line twice: as the daemon
-    // said it, and as the journal gives it back.
-    let mut places: Vec<&str> = Vec::new();
-    for place in said
+    let places: Vec<&str> = said
         .iter()
         .filter_map(|after| after.rsplit_once(' ').map(|(place, _)| place))
-    {
-        if !places.contains(&place) {
-            places.push(place);
-        }
-    }
+        .collect();
     let unsaid: Vec<&str> = pools
         .iter()
         .copied()
@@ -766,7 +759,7 @@ fn each_filled(since: &str, pools: &[&str]) -> Result<String, Error> {
 fn served(prober: &mut Running, word: &str, service: &str) -> Result<(), Error> {
     let told = format!("TESTD probed {word} {service}");
     let line = prober.told(&format!("{word} {service}"), A_TEST, |line| {
-        line.contains(&told)
+        line.starts_with(&told)
     })?;
     if let Some((_, why)) = line.split_once('\t') {
         anyhow::bail!("the prober could not do {word} {service}: {why}");
@@ -779,11 +772,10 @@ fn served(prober: &mut Running, word: &str, service: &str) -> Result<(), Error> 
 fn aired(image: &mut Running, on: bool) -> Result<(), Error> {
     let word = if on { "on" } else { "off" };
     let told = format!("TESTD air {word}");
-    // Where the console has it, after the journal's stamp: the whole of it,
-    // or with why after a tab.
+    // The whole of it, or with why after a tab.
     let after = |line: &str| {
-        line.split_once(&told)
-            .map(|(_, after)| after.to_owned())
+        line.strip_prefix(&told)
+            .map(str::to_owned)
             .filter(|after| after.is_empty() || after.starts_with('\t'))
     };
     let line = image.told(&format!("air {word}"), A_TEST, |line| after(line).is_some())?;
@@ -892,7 +884,7 @@ fn told_where(prober: &mut dyn Asked, dialled: &[(&str, &Concentrator)]) -> Resu
         let Some(at) = at else { continue };
         let told = format!("TESTD probed at {network} {at}");
         let line = prober.told(&format!("at {network} {at}"), A_TEST, &|line| {
-            line.contains(&told)
+            line.starts_with(&told)
         })?;
         if let Some((_, why)) = line.split_once('\t') {
             anyhow::bail!("the prober could not follow the machine to {at} on {network}: {why}");
@@ -985,7 +977,7 @@ impl failing_over::Wire for Running {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::collections::BTreeMap;
 
     use atomos_output::Summary;
@@ -993,12 +985,27 @@ mod tests {
     use super::super::impairment::Impairment;
     use super::{Disturbance, Disturbed, Held, LeftOut, Meanwhile, World, summary};
 
+    /// What came of `what` where each claim of `lost`, by its id and where
+    /// it was written, did not hold again: nothing measured, nothing said.
+    pub(in crate::testing) fn disturbed(what: Disturbance, lost: &[(&str, &str)]) -> Disturbed {
+        Disturbed {
+            what,
+            lost: lost
+                .iter()
+                .map(|(id, origin)| ((*id).to_owned(), (*origin).to_owned()))
+                .collect(),
+            meanwhile: None,
+            took: None,
+            said: String::new(),
+        }
+    }
+
     #[test]
     fn each_place_the_daemon_filled_is_said_and_one_it_could_not_with_why() {
-        // Each line as the daemon said it, and once more as the journal
-        // gives it back to the console.
-        let filled = "TESTD full upper 1073741824\r\n\
-                      [ 9.1] atomos-testd[1]: TESTD full upper 1073741824\r\n\
+        // Each line as the daemon said it on its line; a console's line is
+        // none of its.
+        let filled = "TESTD full upper 1073741824\n\
+                      [ 9.1] atomos-testd[1]: TESTD full lower 1073741824\n\
                       TESTD full pool data at /srv/home 1006632960\nTESTD full done\n";
         assert_eq!(
             super::each_filled(filled, &["data"]).expect("each filled"),
@@ -1544,7 +1551,7 @@ mod tests {
     impl Scripted {
         fn saying(answers: &[&'static str]) -> Self {
             Self {
-                said: "[ 1.0] booted\n".to_owned(),
+                said: String::new(),
                 answers: answers.iter().copied().collect(),
                 told: Vec::new(),
             }
@@ -1552,8 +1559,8 @@ mod tests {
     }
 
     impl super::Asked for Scripted {
-        fn said(&self) -> String {
-            self.said.clone()
+        fn said(&mut self) -> Result<String, anyhow::Error> {
+            Ok(self.said.clone())
         }
 
         fn tell(&mut self, line: &str) -> Result<(), anyhow::Error> {

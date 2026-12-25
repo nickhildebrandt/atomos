@@ -66,6 +66,11 @@ atomos-secret = { workspace = true }
 # its process group killed whole (the run module).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# The record each line the test daemon says travels to the harness in, read
+# by the one definition the daemon writes it by: a machine's answers read
+# from QEMU's log of the daemon's own line (docs/boot/testd.md, "Said on
+# its line").
+atomos-test-world = { workspace = true }
 # A USB interface's pipe, which the IPP-over-USB simulator's interfaces
 # are (ippusb.rs).
 atomos-usb = { workspace = true }

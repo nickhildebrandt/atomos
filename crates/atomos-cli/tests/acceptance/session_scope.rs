@@ -24,11 +24,11 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_qemu::machine::{self, Display};
-use atomos_testkit::qemu::{Machine, NETWORK_CARD, booted_from, card, described, plain};
+use atomos_testkit::qemu::{Machine, NETWORK_CARD, asked, booted_from, card, described, plain};
 use atomos_testkit::served::Served;
 use atomos_testkit::timeout::Timeout;
 
-use super::booted::{it_handed_over, tail};
+use super::booted::{it_handed_over, reported_at, tail};
 use super::building::{Starting, around, build_for_with_its_compositor, enrolled_firmware, output};
 use super::kept::with_ssh_forwarded;
 use super::kiosk::{KIOSK_PAGE, PAGE};
@@ -112,12 +112,15 @@ pub(crate) fn a_kiosk_to_log_in_to(at: &Path) -> Kiosk {
                 disks: vec![booted_from(&disk)],
                 cards: vec![card(NETWORK_CARD, None, network)],
                 display: Display::for_screen(true),
+                // Its daemon's line, which its answers come back on.
+                ports: vec![asked(at)],
                 ..described(at)
             },
         )
     });
+    reported_at(&machine, 0, Timeout::Boot.duration());
     let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
+        &["Reached target multi-user.target"],
         Timeout::Boot.duration(),
     ));
     it_handed_over(&said);

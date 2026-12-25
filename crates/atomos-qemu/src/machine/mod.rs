@@ -874,12 +874,22 @@ impl Credential {
 
 /// A virtio-serial port of a machine: `/dev/virtio-ports/<name>` inside it,
 /// a socket QEMU listens on outside.
+///
+/// The machine's end waits to write while nobody is connected to the
+/// socket (Linux's `virtio_console` holds a write until the host's end is
+/// open), so a harness that reads what is said on it connects for the
+/// machine's life.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Port {
     /// Its name.
     pub name: String,
     /// The socket.
     pub socket: PathBuf,
+    /// Where QEMU writes everything the machine says on it, as it hands it
+    /// to whoever is connected -- the test daemon's records (docs/boot/
+    /// testd.md, "Said on its line") -- or none: emptied as QEMU starts, as
+    /// the serial line's log is.
+    pub log: Option<PathBuf>,
 }
 
 /// A machine's screen. Nothing of it is shown on this host: what a person
@@ -1162,6 +1172,7 @@ mod tests {
             ports: vec![Port {
                 name: TESTD_PORT.to_owned(),
                 socket: PathBuf::from("/run/m/testd.sock"),
+                log: None,
             }],
             disks: vec![disk("/run/m/disk.raw", Bus::Virtio)],
             cards: vec![card("52:54:00:00:00:01", None)],
@@ -1792,10 +1803,12 @@ mod tests {
                 Port {
                     name: TESTD_PORT.to_owned(),
                     socket: PathBuf::from("/run/m/m,1/asked.sock"),
+                    log: Some(PathBuf::from("/run/m/m,1/answers.log")),
                 },
                 Port {
                     name: "de.ts13.atomos.other".to_owned(),
                     socket: PathBuf::from("/run/m/other.sock"),
+                    log: None,
                 },
             ],
             identity: Identity::Bench {
@@ -1811,7 +1824,8 @@ mod tests {
         );
         assert!(told(&machine).ends_with(
             "-device virtio-serial-pci,addr=0x1e -chardev \
-             socket,id=port0,path=m,,1/asked.sock,server=on,wait=off -device \
+             socket,id=port0,path=m,,1/asked.sock,server=on,wait=off,\
+             logfile=/run/m/m,,1/answers.log -device \
              virtserialport,chardev=port0,name=de.ts13.atomos.testd -chardev \
              socket,id=port1,path=other.sock,server=on,wait=off -device \
              virtserialport,chardev=port1,name=de.ts13.atomos.other -device i6300esb,addr=0x1d \
@@ -1838,6 +1852,7 @@ mod tests {
             ports: vec![Port {
                 name: TESTD_PORT.to_owned(),
                 socket: PathBuf::from("/run/m/asked.sock"),
+                log: None,
             }],
             identity: Identity::Bench {
                 table: PathBuf::from("/run/m/bios.smbios"),
@@ -1973,6 +1988,7 @@ mod tests {
                 ports: vec![Port {
                     name: TESTD_PORT.to_owned(),
                     socket: PathBuf::from("/run/m/asked.sock"),
+                    log: None,
                 }],
                 ..bare()
             },
@@ -2025,6 +2041,7 @@ mod tests {
             ports: vec![Port {
                 name: TESTD_PORT.to_owned(),
                 socket: PathBuf::from("/run/m/port.sock"),
+                log: None,
             }],
             ..bare()
         };
@@ -2298,6 +2315,7 @@ mod tests {
                 ports: vec![Port {
                     name: TESTD_PORT.to_owned(),
                     socket: odd.clone(),
+                    log: None,
                 }],
                 ..bare()
             },
@@ -2371,6 +2389,7 @@ mod tests {
                 ports: vec![Port {
                     name: TESTD_PORT.to_owned(),
                     socket: elsewhere.clone(),
+                    log: None,
                 }],
                 ..bare()
             },
@@ -2573,6 +2592,7 @@ mod tests {
                 .map(|_| Port {
                     name: TESTD_PORT.to_owned(),
                     socket: named.join("port.sock"),
+                    log: None,
                 })
                 .collect(),
             display: Display::for_screen(screen),

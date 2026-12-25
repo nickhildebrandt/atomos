@@ -28,9 +28,10 @@ use atomos_qemu::directory::Directory;
 use atomos_qemu::monitor;
 use atomos_test_world::clock::serve;
 
-/// How long the prober's QEMU is given to listen on the port's socket once
-/// it was started.
-const LISTENING: Duration = Duration::from_secs(30);
+/// How long a machine's QEMU is given to listen on a port's socket once it
+/// was started: the prober's clock port here, any machine's daemon's line
+/// ([`super::qemu`]).
+pub(super) const LISTENING: Duration = Duration::from_secs(30);
 
 /// The world's clock answered on `port`, the socket of the prober's port in
 /// `directory`, the run's, from a thread of its own until the prober's QEMU
@@ -101,9 +102,10 @@ fn world(host: SystemTime, behind: Option<i64>) -> Result<u128, String> {
         })
 }
 
-/// The prober's port at `socket` in `directory`, connected to once its QEMU
-/// listens -- tried until `until`.
-fn listened(
+/// A machine's port at `socket` in `directory` -- the prober's clock port,
+/// a daemon's line -- connected to once its QEMU listens, tried until
+/// `until`.
+pub(super) fn listened(
     directory: &Directory,
     socket: &Path,
     until: Instant,

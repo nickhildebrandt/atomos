@@ -14,12 +14,12 @@
 
 use std::path::Path;
 
-use atomos_testkit::qemu::workspace;
+use atomos_testkit::qemu::{asked, workspace};
 
 use crate::{
     Machine, Timeout, acceptance, booted_from, build_from, card, changed_in_its_project,
     claim_held, described, enrolled_firmware, every_claim_it_makes_about_itself, host_keys_at,
-    it_handed_over, machine, on_the_esp, plain, signing_keys, started_from, tail,
+    it_handed_over, machine, on_the_esp, plain, reported_at, signing_keys, started_from, tail,
     with_ssh_forwarded,
 };
 
@@ -50,7 +50,7 @@ fn a_machine_whose_vault_keeps_no_key_keeps_it_sealed_to_its_tpm_across_reboots(
     let (kept, other) = (at.join("kept"), at.join("other"));
 
     // Made once, sealed.
-    let (first, key) = booted_sealing(&at, "first", Some(&kept));
+    let (first, first_answered, key) = booted_sealing(&at, "first", Some(&kept));
     // Its directory on the ESP made first, by the unit that does nothing
     // else, and the key sealed into it.
     for line in [
@@ -74,10 +74,10 @@ fn a_machine_whose_vault_keeps_no_key_keeps_it_sealed_to_its_tpm_across_reboots(
         "nothing to open on a first boot:\n{}",
         tail(&first)
     );
-    sealed_and_held(&first, "first");
+    sealed_and_held(&first_answered, "first");
 
     // Opened, and nothing made.
-    let (again, kept_key) = booted_sealing(&at, "again", Some(&kept));
+    let (again, again_answered, kept_key) = booted_sealing(&at, "again", Some(&kept));
     assert_eq!(
         kept_key, key,
         "the second boot answered with another host key"
@@ -98,11 +98,11 @@ fn a_machine_whose_vault_keeps_no_key_keeps_it_sealed_to_its_tpm_across_reboots(
     ] {
         assert!(!again.contains(line), "{line}:\n{}", tail(&again));
     }
-    sealed_and_held(&again, "again");
+    sealed_and_held(&again_answered, "again");
 
     // Another TPM: nothing opens, which the console says; a key anew,
     // sealed in the old one's place.
-    let (elsewhere, other_key) = booted_sealing(&at, "elsewhere", Some(&other));
+    let (elsewhere, elsewhere_answered, other_key) = booted_sealing(&at, "elsewhere", Some(&other));
     assert_ne!(other_key, key, "another TPM opened the key");
     for line in [
         "Failed to start atomos-ssh-host-key-open.service",
@@ -113,16 +113,16 @@ fn a_machine_whose_vault_keeps_no_key_keeps_it_sealed_to_its_tpm_across_reboots(
     }
     // The claim says the machine answers with another key than it had.
     assert!(
-        !claim_held(&elsewhere, "ssh:host_key_sealed"),
+        !claim_held(&elsewhere_answered, "ssh:host_key_sealed"),
         "{}",
-        tail(&elsewhere)
+        tail(&elsewhere_answered)
     );
-    assert!(claim_held(&elsewhere, "ssh:sealed_moment_closed"));
+    assert!(claim_held(&elsewhere_answered, "ssh:sealed_moment_closed"));
 
     unkept_without_a_tpm(&at, &other_key);
 
     // The TPM back: the key it keeps, opened again.
-    let (back, back_key) = booted_sealing(&at, "back", Some(&other));
+    let (back, back_answered, back_key) = booted_sealing(&at, "back", Some(&other));
     assert_eq!(
         back_key, other_key,
         "the TPM's key did not survive a boot without it"
@@ -132,7 +132,7 @@ fn a_machine_whose_vault_keeps_no_key_keeps_it_sealed_to_its_tpm_across_reboots(
         "{}",
         tail(&back)
     );
-    sealed_and_held(&back, "back");
+    sealed_and_held(&back_answered, "back");
 
     refused_where_planted(&at, &other, other_key);
 }
@@ -143,7 +143,7 @@ fn a_machine_whose_vault_keeps_no_key_keeps_it_sealed_to_its_tpm_across_reboots(
 fn unkept_without_a_tpm(at: &Path, kept: &str) {
     let mut unkept = Vec::new();
     for name in ["without-a-tpm", "without-a-tpm-again"] {
-        let (said, made) = booted_sealing(at, name, None);
+        let (said, answered, made) = booted_sealing(at, name, None);
         for line in [
             "Finished sshd-keygen.service",
             "this machine has no TPM to seal its SSH host key to",
@@ -152,9 +152,9 @@ fn unkept_without_a_tpm(at: &Path, kept: &str) {
             assert!(said.contains(line), "{line} on {name}:\n{}", tail(&said));
         }
         assert!(
-            !claim_held(&said, "ssh:host_key_sealed"),
+            !claim_held(&answered, "ssh:host_key_sealed"),
             "{name}:\n{}",
-            tail(&said)
+            tail(&answered)
         );
         unkept.push(made);
     }
@@ -187,7 +187,7 @@ fn refused_where_planted(at: &Path, tpm: &Path, key: String) {
         ),
     ] {
         planted(at, name, credential);
-        let (said, made) = booted_sealing(at, name, Some(tpm));
+        let (said, said_on_its_line, made) = booted_sealing(at, name, Some(tpm));
         for line in [
             &format!("atomos-init: the SSH host key sealed on the ESP is refused, as {why}"),
             "unmet condition check ConditionPathExists=/run/atomos-init/ssh-host-key.tpm",
@@ -205,9 +205,9 @@ fn refused_where_planted(at: &Path, tpm: &Path, key: String) {
         // is held word for word where the claim's script is tested; the
         // daemon's line here shortens what the claim said.
         assert!(
-            !claim_held(&said, "ssh:host_key_sealed"),
+            !claim_held(&said_on_its_line, "ssh:host_key_sealed"),
             "{name}:\n{}",
-            tail(&said)
+            tail(&said_on_its_line)
         );
         assert!(
             !answered.contains(&made),
@@ -238,12 +238,13 @@ fn planted(at: &Path, name: &str, credential: &[u8]) {
 }
 
 /// What the machine built in `at` said on its console while starting as
-/// `name`, on the TPM whose directory is `tpm` or on none, and the one
-/// Ed25519 host key it showed a client before it was powered off: each TPM
+/// `name`, on the TPM whose directory is `tpm` or on none, what its daemon
+/// answered on its own line, and the one Ed25519 host key it showed a
+/// client before it was powered off: each TPM
 /// in a directory of its own, the machines started on it below it, as QEMU
 /// reaches every socket of a machine's by its name in the machine's
 /// directory.
-fn booted_sealing(at: &Path, name: &str, tpm: Option<&Path>) -> (String, String) {
+fn booted_sealing(at: &Path, name: &str, tpm: Option<&Path>) -> (String, String, String) {
     let directory = tpm.map_or_else(|| at.join(name), Path::to_path_buf);
     let workspace = directory.join(name);
     std::fs::create_dir_all(&workspace).expect("a directory for the machine");
@@ -259,12 +260,15 @@ fn booted_sealing(at: &Path, name: &str, tpm: Option<&Path>) -> (String, String)
                     atomos_qemu::tpm::Tpm::named(directory, "tpm").expect("a name")
                 }),
                 directory: directory.clone(),
+                // Its daemon's line, which its answers come back on.
+                ports: vec![asked(&workspace)],
                 ..described(&workspace)
             },
         )
     });
+    let answered = reported_at(&machine, 0, Timeout::Boot.duration());
     let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
+        &["Reached target multi-user.target"],
         Timeout::Boot.duration(),
     ));
     it_handed_over(&said);
@@ -306,12 +310,13 @@ fn booted_sealing(at: &Path, name: &str, tpm: Option<&Path>) -> (String, String)
             .filter(|line| line.contains("Esys_PolicyPCR() Esys Finish ErrorCode (0x00000128)"))
             .count()
     );
-    (said, keys[0].clone())
+    (said, answered, keys[0].clone())
 }
 
-/// That the boot of `name` which `said` it holds its host key sealed to
-/// its TPM, in the agent, withheld from sshd -- and every other claim.
-fn sealed_and_held(said: &str, name: &str) {
+/// That the boot of `name` whose daemon `answered` it holds its host key
+/// sealed to its TPM, in the agent, withheld from sshd -- and every other
+/// claim.
+fn sealed_and_held(answered: &str, name: &str) {
     for claim in [
         "ssh:host_key_sealed",
         "ssh:sealed_moment_closed",
@@ -320,10 +325,10 @@ fn sealed_and_held(said: &str, name: &str) {
         "ssh:host_key_withheld",
     ] {
         assert!(
-            claim_held(said, claim),
+            claim_held(answered, claim),
             "{claim} on {name}:\n{}",
-            tail(said)
+            tail(answered)
         );
     }
-    every_claim_it_makes_about_itself(said, &[], 20);
+    every_claim_it_makes_about_itself(answered, &[], 20);
 }

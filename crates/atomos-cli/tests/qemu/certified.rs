@@ -14,14 +14,14 @@
 
 use std::path::{Path, PathBuf};
 
-use atomos_testkit::qemu::workspace;
+use atomos_testkit::qemu::{asked, workspace};
 
 use crate::common::administrator::acknowledging;
 use crate::common::fixtures::{BY_STICK, bounded_updated_by_stick};
 use crate::{
     Machine, PASSPHRASE, Timeout, acceptance, admitted, atomos_typed, booted_from, built_answering,
     card, changed_in_its_project, claim_held, described, enrolled_firmware, host_keys_at,
-    it_handed_over, machine, on_the_esp, plain, signing_keys, started_from, tail,
+    it_handed_over, machine, on_the_esp, plain, reported_at, signing_keys, started_from, tail,
     with_ssh_forwarded,
 };
 
@@ -228,9 +228,9 @@ fn rebuilt_keeping_the_esp(at: &Path, build: &dyn Fn()) {
 }
 
 /// The machine built in `at` started as `name` on the TPM whose directory is
-/// `tpm`: what it said on its console, the Ed25519 host key it showed a
-/// client, and what `ssh -v` said connecting as `bounded` with `known` as
-/// its one `known_hosts`, `StrictHostKeyChecking yes`.
+/// `tpm`: what its daemon answered on its own line, the Ed25519 host key it
+/// showed a client, and what `ssh -v` said connecting as `bounded` with
+/// `known` as its one `known_hosts`, `StrictHostKeyChecking yes`.
 fn started_and_asked(at: &Path, name: &str, tpm: &Path, known: &Path) -> (String, String, String) {
     let workspace = tpm.join(name);
     std::fs::create_dir_all(&workspace).expect("a directory for the machine");
@@ -244,12 +244,15 @@ fn started_and_asked(at: &Path, name: &str, tpm: &Path, known: &Path) -> (String
                 cards: vec![card("52:54:00:00:04:05", Some(0x10), network)],
                 tpm: Some(atomos_qemu::tpm::Tpm::named(tpm, "tpm").expect("a name")),
                 directory: tpm.to_path_buf(),
+                // Its daemon's line, which its answers come back on.
+                ports: vec![asked(&workspace)],
                 ..described(&workspace)
             },
         )
     });
+    let answered = reported_at(&machine, 0, Timeout::Boot.duration());
     let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
+        &["Reached target multi-user.target"],
         Timeout::Boot.duration(),
     ));
     it_handed_over(&said);
@@ -286,5 +289,5 @@ fn started_and_asked(at: &Path, name: &str, tpm: &Path, known: &Path) -> (String
     {
         eprintln!("{name}:   {line}");
     }
-    (said, keys[0].clone(), client)
+    (answered, keys[0].clone(), client)
 }

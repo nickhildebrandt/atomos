@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! One machine, booted, and everything it said on its serial line.
+//! One machine, booted, everything it said on its serial line, and what its
+//! test daemon said on its own line.
 //!
 //! The acceptance tests are the only place this project finds out whether an
 //! image is a system rather than a plausible pile of bytes, so the thing that
@@ -11,10 +12,16 @@
 //! this does is start a machine, wait for it to say something, and stop it
 //! again — including when the caller panics halfway, because a guest left
 //! running holds a gigabyte of somebody's memory until they notice.
+//!
+//! What its test daemon says and is told on its own line is read in a module
+//! of its own, `answers`.
+
+mod answers;
 
 use std::num::{NonZeroU32, NonZeroU64};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use atomos_qemu::directory::Directory;
@@ -325,12 +332,15 @@ pub fn enclosing(directories: &[&Path]) -> PathBuf {
 
 /// The line to the daemon of the machine of `workspace`, which
 /// [`Machine::ask_again`] asks on (docs/boot/testd.md, "Asked on its
+/// line"), and which everything the daemon says comes back on, a record a
+/// line, logged by QEMU in [`TESTD_LOG`] (docs/boot/testd.md, "Said on its
 /// line").
 #[must_use]
 pub fn asked(workspace: &Path) -> Port {
     Port {
         name: TESTD_PORT.to_owned(),
         socket: workspace.join(ASKED),
+        log: Some(workspace.join(TESTD_LOG)),
     }
 }
 
@@ -368,6 +378,10 @@ pub fn bench(workspace: &Path) -> Identity {
 /// The socket of the line to the daemon, in the machine's workspace.
 const ASKED: &str = "asked.sock";
 
+/// The log of what the daemon said on its line, in the machine's workspace:
+/// its records, as QEMU handed them on.
+pub const TESTD_LOG: &str = "testd.log";
+
 /// A running machine: a PC under Secure Boot, on [`Firmware`] that enrols a
 /// db certificate, with a TPM, `swtpm`, its state in its workspace (decision
 /// 0063). Stopping it is [`Drop`]'s business.
@@ -382,8 +396,18 @@ pub struct Machine {
     /// Its QMP socket's address, which what is on its screen is asked
     /// through, and what is done to its hardware.
     qmp: PathBuf,
-    /// The line to its daemon, where it is asked again.
+    /// The line to its daemon, where it is asked again, connected for its
+    /// life and read for it: the daemon waits to say a line while nobody
+    /// is connected to it.
     asked: Option<std::os::unix::net::UnixStream>,
+    /// Where QEMU logs what the daemon says on its line, a record a line
+    /// ([`TESTD_LOG`]): what [`Self::answered`] reads. None where it was
+    /// started without that line ([`asked`]).
+    answers: Option<PathBuf>,
+    /// The log's length at each reset the test declared
+    /// ([`Self::declare_reset`]), in order: each accounts for the one
+    /// stretch of the log the reset may cut, which fails no reading.
+    resets: Mutex<Vec<usize>>,
     /// Where a picture of its screen is written.
     picture: PathBuf,
     /// The emulator its TPM is: stopped with it.
@@ -434,27 +458,25 @@ impl Machine {
 
         // Connected once, for the machine's life, and read for it: a client
         // that came and went to type a line left the line refusing what the
-        // machine said after it, file and all. Read and let go, so that the
-        // machine never waits for room on it; the file is what is read.
+        // machine said after it, file and all. Read and let go ([`drained`]),
+        // so that the machine never waits for room on it; the file is what
+        // is read.
         let line = prepared
             .typed
             .as_ref()
             .and_then(|typed| connected(typed, &mut guest));
-        if let Some(line) = &line {
-            let mut reading = line
-                .try_clone()
-                .expect("the serial line can be read and written at once");
-            std::thread::spawn(move || {
-                let _ = std::io::copy(&mut reading, &mut std::io::sink());
-            });
-        }
+        line.iter().for_each(drained);
 
-        // Connected for its life as well, where it is asked again: the daemon
-        // reads nothing from a port with nobody on the other end.
+        // Connected for its life as well, where it is asked again, and read
+        // for it: the daemon reads nothing from a port with nobody on the
+        // other end, and waits to say a line while nobody reads it (Linux's
+        // virtio_console). What it says QEMU logs as it hands it on; the log
+        // is what is read ([`Self::answered`]).
         let asked = prepared
             .testd
             .as_ref()
             .and_then(|testd| connected(testd, &mut guest));
+        asked.iter().for_each(drained);
 
         Self {
             guest,
@@ -462,71 +484,11 @@ impl Machine {
             line,
             qmp: prepared.qmp,
             asked,
+            answers: prepared.answers,
+            resets: Mutex::default(),
             picture: workspace.join("screen.ppm"),
             tpm,
             _directory: prepared.directory,
-        }
-    }
-
-    /// Every claim answered again, in a round of its own (docs/boot/testd.md,
-    /// "Asked on its line"): what the machine said from the round's line to its
-    /// summary's, which the round's answers are in.
-    ///
-    /// # Panics
-    ///
-    /// Where it was not started to be asked again ([`asked`]), or no
-    /// round ended within `patience`.
-    pub fn ask_again(&mut self, patience: Duration) -> String {
-        self.told("ask", round_in, patience)
-    }
-
-    /// Each place it writes to filled until a write is refused, held full
-    /// and emptied, by its daemon
-    /// (docs/boot/testd.md, "Asked on its line"; Q-265): what it said of
-    /// each place, `TESTD full <place> <bytes>` or why after a tab, to its
-    /// `TESTD full done`.
-    ///
-    /// # Panics
-    ///
-    /// Where it was not started to be asked again ([`asked`]), or the
-    /// daemon did not say it was done within `patience`.
-    pub fn filled(&mut self, patience: Duration) -> String {
-        self.told("full", filled_in, patience)
-    }
-
-    /// `line` told the daemon on its line, and what the machine said from
-    /// then that `answered` finds the whole answer in -- once it does,
-    /// within `patience`.
-    fn told(
-        &mut self,
-        line: &str,
-        answered: fn(&str) -> Option<&str>,
-        patience: Duration,
-    ) -> String {
-        let from = self.said().len();
-        std::io::Write::write_all(
-            self.asked
-                .as_mut()
-                .expect("a machine started to be asked again: its ports hold qemu::asked"),
-            format!("{line}\n").as_bytes(),
-        )
-        .expect("the line to the daemon");
-        let deadline = Instant::now() + patience;
-        loop {
-            let said = self.said();
-            if let Some(answer) = said.get(from..).and_then(answered) {
-                return answer.to_owned();
-            }
-            assert!(
-                Instant::now() < deadline,
-                "{}",
-                crate::timed::unanswered(line, patience, said.get(from..).unwrap_or_default())
-            );
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): a poll of what the serial line said until a round is in it; the event is the reader thread's word on a channel as it appends a line"
-            )]
-            std::thread::sleep(Duration::from_millis(200));
         }
     }
 
@@ -551,12 +513,15 @@ impl Machine {
         monitor::Qmp::connect(&self.qmp)
     }
 
-    /// Press its reset button: started again at once, nothing shut down.
+    /// Press its reset button: started again at once, nothing shut down --
+    /// declared first ([`Self::declare_reset`]), as it may cut a record its
+    /// daemon was writing.
     ///
     /// # Errors
     ///
     /// When QEMU cannot be asked.
     pub fn reset(&self) -> Result<(), monitor::Error> {
+        self.declare_reset();
         monitor::reset(&self.qmp)
     }
 
@@ -593,11 +558,14 @@ impl Machine {
     /// Shut the machine down as its power button does, and wait until it has
     /// stopped: what a test that looks at its disk afterwards needs, the
     /// guest's filesystems committed and unmounted rather than cut off.
+    /// Declared first ([`Self::declare_reset`]): the daemon stopped on the
+    /// way down may be stopped within a record's write.
     ///
     /// # Errors
     ///
     /// When QEMU cannot be asked, or the machine has not stopped in time.
     pub fn power_off(&mut self, patience: Duration) -> Result<String, Unstopped> {
+        self.declare_reset();
         monitor::power_button(&self.qmp)?;
         let said = self.finished(patience);
         match self.guest.try_wait() {
@@ -629,7 +597,10 @@ impl Machine {
         self.guest.id()
     }
 
-    /// Everything the machine has said so far.
+    /// Everything the machine has said on its serial line so far: its
+    /// firmware, kernel, systemd, what the journal forwards and its login
+    /// prompts -- never its daemon's answers, which are said on the
+    /// daemon's own line ([`Self::answered`]).
     #[must_use]
     pub fn said(&self) -> String {
         heard(&self.serial)
@@ -1372,6 +1343,8 @@ struct Prepared {
     serial: PathBuf,
     typed: Option<(PathBuf, PathBuf)>,
     testd: Option<(PathBuf, PathBuf)>,
+    /// The log QEMU keeps of what the daemon says on its line.
+    answers: Option<PathBuf>,
     qmp: PathBuf,
     directory: Directory,
 }
@@ -1414,12 +1387,14 @@ fn prepared(described: &machine::Machine) -> Prepared {
     let testd = described
         .port(TESTD_PORT)
         .map(|port| addressed(&port.socket));
+    let answers = described.port(TESTD_PORT).and_then(|port| port.log.clone());
     let (_, qmp) = addressed(&described.monitor);
     Prepared {
         arguments,
         serial,
         typed,
         testd,
+        answers,
         qmp,
         directory,
     }
@@ -1452,23 +1427,16 @@ fn connected(
     }
 }
 
-/// What the daemon said of the places it filled in `said`: from its first
-/// `TESTD full ` line to its `TESTD full done` line, once that has ended.
-fn filled_in(said: &str) -> Option<&str> {
-    let from = said.find("TESTD full ")?;
-    let done = from + said[from..].find("TESTD full done")?;
-    let to = done + said[done..].find('\n')? + 1;
-    Some(&said[from..to])
-}
-
-/// The first round of answers in `said` that has ended: from the line that
-/// starts it to the end of its summary's, wherever on a line of a console
-/// either stands.
-fn round_in(said: &str) -> Option<&str> {
-    let from = said.find("TESTD round ")?;
-    let summary = from + said[from..].find("TESTD summary ")?;
-    let to = summary + said[summary..].find('\n')? + 1;
-    Some(&said[from..to])
+/// `line` read on a thread of its own for as long as it carries anything,
+/// and what it carries let go: the machine's end of it never waits for room
+/// on it, and QEMU logs what it hands on, which is what is read.
+fn drained(line: &std::os::unix::net::UnixStream) {
+    let mut reading = line
+        .try_clone()
+        .expect("a machine's line can be read and written at once");
+    std::thread::spawn(move || {
+        let _ = std::io::copy(&mut reading, &mut std::io::sink());
+    });
 }
 
 #[cfg(test)]
@@ -1484,8 +1452,9 @@ mod tests {
 
     use super::{
         Firmware, Machine, Served, asked, bench, beside, booted_from, card, connected, credential,
-        deeper_than_an_address, described, emulated, enclosing, esp, failing, heard, manufactured,
-        named_for, plain, prepared, socket_opened, stopped, user_network, waited, whole_lines,
+        deeper_than_an_address, described, drained, emulated, enclosing, esp, failing, heard,
+        manufactured, named_for, plain, prepared, socket_opened, stopped, user_network, waited,
+        whole_lines,
     };
 
     /// A caller in a source file of its own, beside this one: the name of a
@@ -1520,6 +1489,7 @@ mod tests {
                 .expect("by the directory's descriptor")
                 .to_owned()
         };
+        assert_eq!(prepared.answers, Some(at.join("testd.log")));
         for (socket, name) in [
             (prepared.typed.as_ref().expect("typed at"), "serial.sock"),
             (prepared.testd.as_ref().expect("asked"), "asked.sock"),
@@ -1541,6 +1511,7 @@ mod tests {
         };
         let prepared = super::prepared(&connecting);
         assert!(prepared.typed.is_none() && prepared.testd.is_none());
+        assert_eq!(prepared.answers, None);
     }
 
     #[test]
@@ -1659,8 +1630,9 @@ mod tests {
     }
 
     /// A machine whose QEMU ended before it opened its serial line, as
-    /// [`Machine::start`] returns one, that said `said` first.
-    fn ended_before_its_line(workspace: &std::path::Path, said: &str) -> Machine {
+    /// [`Machine::start`] returns one, that said `said` first -- started
+    /// with its daemon's line ([`asked`]), whose log QEMU never began.
+    pub(super) fn ended_before_its_line(workspace: &std::path::Path, said: &str) -> Machine {
         let serial = workspace.join("serial.log");
         std::fs::write(&serial, said).expect("what it said");
         Machine {
@@ -1670,9 +1642,43 @@ mod tests {
             line: None,
             qmp: workspace.join("qmp.sock"),
             asked: None,
+            answers: asked(workspace).log,
+            resets: std::sync::Mutex::default(),
             picture: workspace.join("screen.ppm"),
             tpm: Some(ended_at_once()),
         }
+    }
+
+    /// A machine whose QEMU still runs -- a process of the test's own that
+    /// waits, standing for it -- that said `said` on its serial line, and
+    /// whose daemon said `answered` on its own line, as QEMU logs it.
+    pub(super) fn running(workspace: &std::path::Path, said: &str, answered: &[u8]) -> Machine {
+        let mut machine = ended_before_its_line(workspace, said);
+        stopped(&mut machine.guest);
+        machine.guest = crate::run::command("sleep")
+            .arg("600")
+            .spawn()
+            .expect("sleep runs");
+        std::fs::write(workspace.join(super::TESTD_LOG), answered).expect("its log");
+        machine
+    }
+
+    /// `lines` as the daemon says them on its line: a record each.
+    pub(super) fn records(lines: &[&str]) -> Vec<u8> {
+        lines
+            .iter()
+            .flat_map(|line| atomos_test_world::record::encoded(line).expect("a short line"))
+            .collect()
+    }
+
+    /// `bytes` added to the end of the file at `path`, in one write.
+    pub(super) fn appended(path: &std::path::Path, bytes: &[u8]) {
+        std::fs::OpenOptions::new()
+            .append(true)
+            .open(path)
+            .expect("the log")
+            .write_all(bytes)
+            .expect("added");
     }
 
     #[test]
@@ -1695,6 +1701,29 @@ mod tests {
         assert!(socket.exists(), "bound where its directory is");
         assert!(connected(&line, &mut running).is_some());
         stopped(&mut running);
+    }
+
+    /// Verifies: REQ-TEST-3. Technique: boundary. Oracle: observation (sixteen mebibytes written within a bound).
+    /// Boundary value, oracle `unix(7)`: far more than a socket's buffer
+    /// holds is written on a line drained ([`drained`]) without its writer
+    /// waiting for room -- as the machine's end of its daemon's line, which
+    /// nobody reads but the drain, never waits.
+    #[test]
+    fn a_drained_line_takes_more_than_its_buffer_holds_without_its_writer_waiting() {
+        let (mut machine_s_end, ours) =
+            std::os::unix::net::UnixStream::pair().expect("a pair of sockets");
+        drained(&ours);
+        // Written on a thread of its own, its end waited for within a bound:
+        // a line nobody drained would hold the writer for good.
+        let (written, end) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = written.send(machine_s_end.write_all(&vec![b'x'; 16 << 20]).is_ok());
+        });
+        assert_eq!(
+            end.recv_timeout(crate::timeout::Timeout::Answer.duration()),
+            Ok(true),
+            "sixteen mebibytes written, read and let go as they came"
+        );
     }
 
     #[test]
@@ -2647,89 +2676,6 @@ mod tests {
                 ))
             );
             assert_eq!(failing(&[]), None);
-        }
-    }
-
-    mod told {
-        use std::io::{BufRead as _, Write as _};
-        use std::time::Duration;
-
-        use crate::qemu::filled_in;
-
-        #[test]
-        fn what_the_daemon_said_of_the_places_it_filled_is_read_to_its_done_s_line_end() {
-            let said = "[ 9.0] boot\nTESTD full upper 1048576\n[ 9.4] atomos-testd[1]: TESTD full \
-                        pool data at /srv\tnot full\nTESTD full done";
-            assert_eq!(filled_in(said), None, "its done line has not ended");
-            let ended = format!("{said}\n[ 9.5] after\n");
-            assert_eq!(
-                filled_in(&ended),
-                Some(
-                    "TESTD full upper 1048576\n[ 9.4] atomos-testd[1]: TESTD full pool data at \
-                     /srv\tnot full\nTESTD full done\n"
-                )
-            );
-            assert_eq!(filled_in("TESTD full done\n"), Some("TESTD full done\n"));
-            assert_eq!(filled_in("TESTD round 1\n"), None, "nothing filled");
-        }
-
-        #[test]
-        fn a_line_told_the_daemon_is_on_its_line_and_its_answer_read_from_after_it() {
-            let temporary = tempfile::tempdir().expect("a directory of the test's own");
-            let mut machine = super::ended_before_its_line(temporary.path(), "TESTD full old\n");
-            let (ours, daemon) = std::os::unix::net::UnixStream::pair().expect("a line");
-            machine.asked = Some(ours);
-            let serial = machine.serial.clone();
-            // The daemon: reads what it is told, then says its answer on the
-            // console after what was said before.
-            let answering = std::thread::spawn(move || {
-                let mut heard = String::new();
-                std::io::BufReader::new(daemon)
-                    .read_line(&mut heard)
-                    .expect("a line told");
-                let mut console = std::fs::OpenOptions::new()
-                    .append(true)
-                    .open(&serial)
-                    .expect("the console");
-                console
-                    .write_all(b"TESTD full upper 7\nTESTD full done\n")
-                    .expect("said");
-                heard
-            });
-            let answer = machine.filled(crate::timeout::Timeout::Answer.duration());
-            assert_eq!(answering.join().expect("it answered"), "full\n");
-            // What was said before the line is no answer to it.
-            assert_eq!(answer, "TESTD full upper 7\nTESTD full done\n");
-        }
-
-        #[test]
-        #[should_panic(expected = "no answer to \"ask\" within")]
-        fn a_line_the_daemon_never_answers_ends_in_a_panic_that_says_which() {
-            let temporary = tempfile::tempdir().expect("a directory of the test's own");
-            let mut machine = super::ended_before_its_line(temporary.path(), "");
-            let (ours, _daemon) = std::os::unix::net::UnixStream::pair().expect("a line");
-            machine.asked = Some(ours);
-            let _ = machine.ask_again(Duration::ZERO);
-        }
-    }
-
-    mod rounds {
-        use crate::qemu::round_in;
-
-        #[test]
-        fn a_round_is_read_from_its_line_to_its_summary_s_once_that_has_ended() {
-            let said = "[ 40.1] boot\n[ 41.0] TESTD round 2\nTESTD ok a:b [c:1]\n\
-                    [ 41.2] atomos-testd[612]: TESTD round 2\nTESTD summary 1 answered";
-            assert_eq!(round_in(said), None, "its summary has not ended");
-            let ended = format!("{said}, 0 failed\nTESTD summary 1 answered, 0 failed\n");
-            assert_eq!(
-                round_in(&ended),
-                Some(
-                    "TESTD round 2\nTESTD ok a:b [c:1]\n[ 41.2] atomos-testd[612]: TESTD round \
-                 2\nTESTD summary 1 answered, 0 failed\n"
-                )
-            );
-            assert_eq!(round_in("TESTD summary 1 answered\n"), None, "no round");
         }
     }
 }

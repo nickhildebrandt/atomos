@@ -16,7 +16,7 @@ use atomos_testkit::qemu::{
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{
-    every_claim_it_makes_about_itself, it_handed_over, nothing_failed_to_start, tail,
+    every_claim_it_makes_about_itself, it_handed_over, nothing_failed_to_start, reported_at, tail,
 };
 use super::building::{
     built_answering, created_on_its_member, enrolled_firmware, output, signing_keys, started_from,
@@ -32,10 +32,11 @@ const POOLED_CONFIGURATION: &str = "data/machines/pooled/pooled.atomos.yaml";
 
 /// The pooled machine built in `at` and booted under Secure Boot, once
 /// every claim it makes about itself held and root logs in: the machine,
-/// the port its SSH is reached at, root's key, and what it said.
-pub(crate) fn booted_on_its_pool(at: &Path) -> (Machine, u16, PathBuf, String) {
+/// the port its SSH is reached at, root's key, what it said on its serial
+/// console, and what its daemon answered on its own line.
+pub(crate) fn booted_on_its_pool(at: &Path) -> (Machine, u16, PathBuf, String, String) {
     let booted = started_on_its_pool(at, None);
-    every_claim_it_makes_about_itself(&booted.3, &[], 20);
+    every_claim_it_makes_about_itself(&booted.4, &[], 20);
     booted
 }
 
@@ -44,17 +45,20 @@ pub(crate) fn booted_on_its_pool(at: &Path) -> (Machine, u16, PathBuf, String) {
 /// ran off while the machine was off -- and at the host's moment otherwise:
 /// once it answered its claims and root logs in, whether they held left to
 /// the caller, which may read the machine first. The machine, the port its
-/// SSH is reached at, root's key, and what it said.
+/// SSH is reached at, root's key, what it said on its serial console until
+/// its daemon's first summary, and what its daemon answered on its own
+/// line (`Machine::answered`).
 pub(crate) fn started_on_its_pool(
     at: &Path,
     clock: Option<&machine::Moment>,
-) -> (Machine, u16, PathBuf, String) {
+) -> (Machine, u16, PathBuf, String, String) {
     let own = pooled_built(at);
     let (machine, port) = pooled_started(at, at, &own, clock);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let answered = reported_at(&machine, 0, Timeout::Boot.duration());
+    let said = plain(&machine.said());
     let root = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &root);
-    (machine, port, root, said)
+    (machine, port, root, said, answered)
 }
 
 /// The pooled machine built in `at` for a test, signed with the same key
@@ -140,15 +144,20 @@ pub(crate) fn kept_as_its_own_after_a_reboot_asked_while_it_is_created(at: &Path
     machine
         .press_together(&["ctrl", "alt", "delete"])
         .unwrap_or_else(|why| panic!("Ctrl-Alt-Del: {why}"));
-    let said = plain(&machine.until(&[RESTARTING, "TESTD summary"], Timeout::Boot.duration() * 2));
+    let said = plain(&machine.until(&[RESTARTING], Timeout::Boot.duration() * 2));
     assert!(
         said.contains(RESTARTING),
         "the reboot asked was not done:\n{}",
         tail(&said)
     );
+    // Its daemon answers at the start after alone, its first start by
+    // index: the first start was asked to reboot while it created its
+    // pool, long before the daemon starts.
+    let answered = reported_at(&machine, 0, Timeout::Boot.duration() * 2);
+    let said = plain(&machine.said());
     it_handed_over(&said);
-    every_pool_claim_holds(&said);
-    every_claim_it_makes_about_itself(&said, &[], 20);
+    every_pool_claim_holds(&answered);
+    every_claim_it_makes_about_itself(&answered, &[], 20);
     // Both starts, the shutdown between them included.
     nothing_failed_to_start(&said);
 }
@@ -162,7 +171,7 @@ pub(crate) fn kept_as_its_own_after_a_reboot_asked_while_it_is_created(at: &Path
 ///
 /// Where any of that is not so, naming what was found.
 pub(crate) fn loads_the_openzfs_its_build_signed(at: &Path) {
-    let (machine, port, root, said) = booted_on_its_pool(at);
+    let (machine, port, root, said, answered_first) = booted_on_its_pool(at);
     assert!(
         said.contains("Secure boot enabled"),
         "the kernel did not find Secure Boot on:\n{}",
@@ -221,7 +230,7 @@ pub(crate) fn loads_the_openzfs_its_build_signed(at: &Path) {
         mounted && answered.contains("data/srv zfs"),
         "not mounted:\n{answered}"
     );
-    every_pool_claim_holds(&said);
+    every_pool_claim_holds(&answered_first);
     drop(machine);
 }
 
@@ -286,7 +295,7 @@ pub(crate) fn answers_the_backup_s_calls_as_openzfs_was_recorded(at: &Path) {
     // The calls ended by coreutils' `timeout` on the machine, a scenario's
     // bound: a call that hangs fails the test there, never the tier's.
     let limit = Timeout::Scenario.duration().as_secs();
-    let (machine, port, root, _) = booted_on_its_pool(at);
+    let (machine, port, root, _, _) = booted_on_its_pool(at);
     let (ran, said) = handed_as(
         "root",
         port,
@@ -394,13 +403,13 @@ fn kept_on_the_pool(port: u16, root: &Path, line: &str) {
 ///
 /// Where any of that is not so, naming what was found.
 pub(crate) fn keeps_its_journal_on_the_pool_across_a_restart(at: &Path) {
-    let (machine, port, root, said) = booted_on_its_pool(at);
+    let (machine, port, root, _, answered) = booted_on_its_pool(at);
     assert!(
-        super::booted::reported(&said)
+        super::booted::reported(&answered)
             .iter()
             .any(|line| line.starts_with("TESTD ok journal:read_by_whom ")),
         "journal:read_by_whom was not answered:\n{}",
-        tail(&said)
+        tail(&answered)
     );
     assert_eq!(
         as_root(port, &root, "findmnt -n -o SOURCE /var/log/journal").trim(),
