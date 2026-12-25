@@ -25,13 +25,16 @@
 //!
 //! A test of the project's that asks exactly what a derived claim asks
 //! repeats it (Q-566: every property tested once): said as information
-//! naming the claim ([`repeated`]), never a finding held until acknowledged
+//! naming the claim ([`findings`]), never a finding held until acknowledged
 //! (decision 0154), since a repetition has no bearing on security,
 //! reliability or correctness -- and it reaches nothing: what it asks, the
 //! claim asks already. The share of the surface the project's tests
-//! reach is reported and holds nothing back; whether an application with no
-//! test of its behaviour is a finding is the owner's open question (F5,
-//! roadmap M3.162).
+//! reach is reported and holds nothing back (F1 (b)). A service none of
+//! whose parts any test of the machine's reaches, on a machine the risk
+//! analysis rates elevated or above, is a finding held until acknowledged,
+//! one for each service (`application-without-tests`, [`findings`]; the
+//! owner's F5 (a), roadmap M3.162) -- never a gate of its own, and on a
+//! machine of low risk nothing at all.
 
 mod asking;
 mod proposals;
@@ -98,6 +101,26 @@ impl Item {
             | Self::Unit { service, .. }
             | Self::Path { service, .. }
             | Self::Dataset { service, .. } => service,
+        }
+    }
+
+    /// What it is, as the facts a finding about it is acknowledged for
+    /// ([`crate::warnings::Warning::held`]): its kind and its values alone,
+    /// apart from how a person reads it, so that a rewording lapses no
+    /// acknowledgement -- `port tcp/8080 plant`, `unit readings.service`,
+    /// `path /srv/readings`, `dataset tank/readings /srv/readings`.
+    #[must_use]
+    fn fact(&self) -> String {
+        match self {
+            Self::Port { network, port, .. } => format!("port {} {network}", port.written()),
+            Self::Unit { unit, .. } => format!("unit {unit}"),
+            Self::Path { path, .. } => format!("path {path}"),
+            Self::Dataset {
+                pool,
+                dataset,
+                path,
+                ..
+            } => format!("dataset {pool}/{dataset} {path}"),
         }
     }
 }
@@ -417,13 +440,25 @@ pub fn repeats(claims: &[Expectation]) -> Vec<Repeated> {
         .collect()
 }
 
-/// The information that a test of `config`'s repeats a derived claim, one
-/// note for each such test, at its name: what `validate` and `build` say
-/// among the findings of the configuration.
+/// What `config`'s own tests leave, from one derivation of its claims: what
+/// `validate` and `build` say among the findings of the configuration --
+/// the information that a test repeats a derived claim
+/// (`test-repeats-a-claim`), and each application of the project's own no
+/// test of the machine's asks, where the risk analysis rates the machine
+/// elevated or above (`application-without-tests`).
 #[must_use]
-pub fn repeated(config: &Config) -> Vec<Warning> {
-    repeats(&crate::expectations::derive(config))
-        .into_iter()
+pub fn findings(config: &Config) -> Vec<Warning> {
+    let coverage = covered(config, &crate::expectations::derive(config));
+    let mut found = repeated(config, &coverage.repeated);
+    found.extend(untested(config, &coverage, &crate::risk::assess(config)));
+    found
+}
+
+/// The information that a test of `config`'s repeats a derived claim, one
+/// note for each of `repeats`, at the test's name.
+fn repeated(config: &Config, repeats: &[Repeated]) -> Vec<Warning> {
+    repeats
+        .iter()
         .filter_map(|repeated| {
             let name = repeated.test.strip_prefix(OPERATORS_TEST)?;
             let test = config.tests.iter().find(|test| test.name.value == name)?;
@@ -438,6 +473,98 @@ pub fn repeated(config: &Config) -> Vec<Warning> {
                     ),
                 )
                 .at("tests.name", crate::schema::at(&test.name)),
+            )
+        })
+        .collect()
+}
+
+/// Each service of `config` none of whose parts a test of the project's
+/// reaches by `coverage`'s static map -- every test that counts, those that
+/// repeat a derived claim not among them -- a finding held until
+/// acknowledged, at its name and of it as its subject, where `assessment`
+/// rates the machine elevated or above (decision 0277 §9: the owner's F5
+/// (a), roadmap M3.162); none where its risk is low, not even a note. What
+/// atomos derives shows that the service runs, is confined and is reached
+/// where it is declared and nowhere else; what it answers, only a test of
+/// its author's shows. Its facts are the service's surface, so that a part
+/// declared since lapses its acknowledgement; its way forward is the test
+/// `atomos coverage show` proposes for each part, or why none is.
+fn untested(
+    config: &Config,
+    coverage: &Coverage,
+    assessment: &crate::risk::Assessment,
+) -> Vec<Warning> {
+    if !assessment.elevated() {
+        return Vec::new();
+    }
+    config
+        .services
+        .iter()
+        .filter_map(|service| {
+            let name = &service.name.value;
+            let parts: Vec<&Covered> = coverage
+                .items
+                .iter()
+                .filter(|covered| covered.item.service() == name)
+                .collect();
+            if parts.iter().any(|covered| !covered.tests.is_empty()) {
+                return None;
+            }
+            let surface = parts
+                .iter()
+                .map(|covered| covered.item.to_string())
+                .collect::<Vec<_>>()
+                .join(", ");
+            let facts = parts
+                .iter()
+                .map(|covered| covered.item.fact())
+                .collect::<Vec<_>>()
+                .join("; ");
+            let proposed: Vec<String> = parts
+                .iter()
+                .filter_map(|covered| covered.proposal.as_ref())
+                .map(|proposal| {
+                    format!("{}, its {} {}", proposal.name, proposal.open, proposal.asks)
+                })
+                .collect();
+            // A part no test reaches is proposed a test or says why none
+            // is, and every service has its unit: where nothing is
+            // proposed, there is a reason.
+            let forward = if proposed.is_empty() {
+                let mut why: Vec<&str> = Vec::new();
+                for reason in parts
+                    .iter()
+                    .filter_map(|covered| covered.unproposed.map(Unproposed::why))
+                {
+                    if !why.contains(&reason) {
+                        why.push(reason);
+                    }
+                }
+                format!("nothing is proposed for it: {}", why.join("; "))
+            } else {
+                format!(
+                    "`atomos coverage show -m {}` proposes the tests to copy into its `tests` -- \
+                     {}",
+                    coverage.machine,
+                    proposed.join("; ")
+                )
+            };
+            Some(
+                Warning::held(
+                    &warnings::APPLICATION_WITHOUT_TESTS,
+                    format!("services.{name}: {facts}"),
+                    format!(
+                        "no test of the machine's asks anything of the service {name} -- \
+                         {surface} -- beyond what atomos derives, which shows that it runs, is \
+                         confined and is reached where it is declared and nowhere else, never \
+                         what it answers; {}, and on such a machine an application of the \
+                         project's own is held to a test of its behaviour (decision 0277 §9): \
+                         {forward}",
+                        assessment.said()
+                    ),
+                )
+                .at("services.name", crate::schema::at(&service.name))
+                .of(name.clone()),
             )
         })
         .collect()

@@ -36,15 +36,22 @@ services:
 
 /// [`NARROWED`]'s page acknowledged where the internet reaches it: software
 /// the catalogue does not describe, judged by nobody (Q-336, Q-479), and
-/// what it is said. The digest of its facts: the framed digest
-/// (`digest::framed`, domain "atomos finding facts") of
-/// "reached-from-the-internet", "service page", "speaks: tcp/8443", as an
+/// what it is said -- and acknowledged untested, a stand-in with no
+/// behaviour of its own (decision 0277 §9, `application-without-tests`).
+/// The digests of their facts: the framed digest (`digest::framed`, domain
+/// "atomos finding facts") of "reached-from-the-internet", "service page",
+/// "speaks: tcp/8443", and of "application-without-tests", "page",
+/// "services.page: port tcp/8443 uplink; unit page.service", as an
 /// independent implementation (Python's hashlib over the length-prefixed
-/// fields) computes it.
+/// fields) computes them.
 pub(crate) const NARROWED_ACKNOWLEDGED: &str = "  - warning: reached-from-the-internet
     subject: service page
     digest: cca2a4a036f0729fba4152c390ad0e818307d6f599615399f2578b0d29bc3ac0
     because: a stand-in that accepts and answers nothing, for the narrowing to countries alone
+  - warning: application-without-tests
+    subject: page
+    digest: f21457e91d770cebc390d5ca60733ba288e7a8c06802824b3ca6d07ff0dcbcae
+    because: a stand-in that answers nothing has no behaviour to test; the acceptance test asks its narrowing
 ";
 
 /// The set of [`NARROWED`]'s countries.
