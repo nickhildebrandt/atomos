@@ -900,7 +900,7 @@ impl<'a> Base<'a> {
         let metadata = learnt
             .metadata
             .get_or_insert_with(|| {
-                crate::deps::metadata::asked(self.root, "the workspace", &Program::cargo())
+                crate::deps::metadata::asked(self.root, "the workspace", &Program::cargo(), None)
                     .map_err(|error| Unanswered::Graph(Arc::new(error)))
             })
             .as_ref()
