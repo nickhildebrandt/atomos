@@ -31,14 +31,8 @@
 //!
 //! [`loader::source`]: crate::xdp::loader::source
 
-#![expect(
-    clippy::disallowed_types,
-    reason = "a watch of its own of the leases' directory, its mask named until 04-servingusers4 takes it onto atomos-event-loop's FileWatch (ci/owners.tsv, roadmap M22.622)"
-)]
-
 use std::collections::BTreeSet;
-use std::os::fd::OwnedFd;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
 use atomos_error::said;
@@ -49,6 +43,7 @@ use atomos_journal::message::ingress::{
     INGRESS_ASKED_WRONGLY, LEASE_HOLDERS_NOT_TOLD, LEASE_HOLDERS_TOLD, LEASES_NOT_WATCHED,
 };
 use atomos_journal::notify::Supervisor;
+use atomos_syscall::fs::inotify::Directory;
 
 use crate::program::{Asked, Context};
 use crate::xdp::loader;
@@ -260,7 +255,7 @@ pub fn run<T: Table, W: Watch>(
 }
 
 /// `clients <attachment>...` on the machine: [`run`] on the attachments
-/// `words` names, its rounds woken by [`Inotify`] on Kea's state directory
+/// `words` names, its rounds woken by [`Directory`] on Kea's state directory
 /// of `context`, and `supervisor` told -- for ever, or for a test's
 /// `rounds`. 2 where it was asked wrongly, 1 where the directory cannot be
 /// watched.
@@ -278,7 +273,7 @@ pub fn serve<T: Table>(
             return 2;
         }
     };
-    match Inotify::on(&context.kea) {
+    match Directory::on(&context.kea) {
         Ok(mut watch) => run(
             &served,
             context,
@@ -301,96 +296,23 @@ pub fn serve<T: Table>(
     }
 }
 
-/// Kea's state directory watched by inotify(7): what it writes, renames
-/// and removes there -- and, until the first Kea makes it and it is the
-/// writer's to read, the directory above it, for its making and for its
-/// owner and mode: systemd makes it as root's, then hands it to Kea's
-/// account (the router's boot, 2026-12-16, read it in between).
-#[derive(Debug)]
-pub struct Inotify {
-    descriptor: OwnedFd,
-    directory: PathBuf,
-    watching: bool,
-}
-
-impl Inotify {
-    /// What is written in `directory` watched, or its making where it is
-    /// not there yet.
-    ///
-    /// # Errors
-    ///
-    /// Where the kernel watches neither it nor the directory above it.
-    pub fn on(directory: &Path) -> Result<Self, std::io::Error> {
-        use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "a watch of its own of the leases' directory, granted until 04-servingusers4 takes it onto atomos-event-loop's FileWatch (ci/owners.tsv, roadmap M22.622)"
-        )]
-        let descriptor = inotify::init(CreateFlags::NONBLOCK)?;
-        let mut watch = Self {
-            descriptor,
-            directory: directory.to_path_buf(),
-            watching: false,
-        };
-        if !watch.watched()? {
-            let above = directory.parent().unwrap_or(Path::new("/"));
-            inotify::add_watch(
-                &watch.descriptor,
-                above,
-                WatchFlags::CREATE | WatchFlags::MOVED_TO | WatchFlags::ATTRIB,
-            )?;
-        }
-        Ok(watch)
-    }
-
-    /// The directory watched, where it is there now and the writer may read
-    /// it: whether it is.
-    fn watched(&mut self) -> Result<bool, std::io::Error> {
-        use atomos_syscall::fs::inotify::{self, WatchFlags};
-        if self.watching {
-            return Ok(true);
-        }
-        match inotify::add_watch(
-            &self.descriptor,
-            &self.directory,
-            WatchFlags::MODIFY
-                | WatchFlags::CLOSE_WRITE
-                | WatchFlags::CREATE
-                | WatchFlags::DELETE
-                | WatchFlags::MOVED_FROM
-                | WatchFlags::MOVED_TO,
-        ) {
-            Ok(_) => {
-                self.watching = true;
-                Ok(true)
-            }
-            Err(atomos_syscall_process::Errno::NOENT | atomos_syscall_process::Errno::ACCESS) => {
-                Ok(false)
-            }
-            Err(error) => Err(error.into()),
-        }
-    }
-}
-
-impl Watch for Inotify {
+/// Kea's state directory watched by inotify(7), the one watch of it
+/// ([`Directory`]): what it writes, renames and removes there, and its
+/// making until the first Kea makes it and hands it to Kea's account.
+impl Watch for Directory {
     fn wait(&mut self, longest: Option<Duration>) -> Result<(), std::io::Error> {
         use atomos_syscall::event::{PollFd, PollFlags, poll};
         use atomos_syscall::time::Timespec;
         let timeout = longest.map(Timespec::from);
-        let mut watched = [PollFd::new(&self.descriptor, PollFlags::IN)];
+        let mut watched = [PollFd::new(&*self, PollFlags::IN)];
         poll(&mut watched, timeout.as_ref())?;
-        // Whatever it was, the next round reads every file again: the
-        // events are read away, until none is left.
-        atomos_syscall::fs::inotify::drained(&self.descriptor, drop)?;
-        // Made meanwhile: watched from now on.
-        self.watched().map(drop)
+        Ok(self.drained()?)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
-    use std::os::unix::fs::PermissionsExt;
     use std::time::Duration;
 
     use atomos_ingress_definition::attachment::read;
@@ -401,7 +323,7 @@ mod tests {
     use atomos_journal::notify::Told;
     use atomos_journal::{Priority, Recording};
 
-    use super::{Inotify, Table, Watch, held, run, serve, wanted, written};
+    use super::{Directory, Table, Watch, held, run, serve, wanted, written};
     use crate::program::Context;
     use crate::xdp::loader::source;
 
@@ -773,42 +695,13 @@ mod tests {
     #[test]
     fn the_watch_is_back_once_kea_writes_or_its_time_has_passed() {
         let directory = tempfile::tempdir().expect("a directory");
-        let mut watch = Inotify::on(directory.path()).expect("watched");
+        let mut watch = Directory::on(directory.path()).expect("watched");
         // Nothing written: back once its time has passed.
         watch.wait(Some(Duration::ZERO)).expect("back");
         std::fs::write(directory.path().join("kea-leases4-lan.csv"), "written").expect("written");
         // Written: back at once, the events drained.
         watch.wait(None).expect("back");
         watch.wait(Some(Duration::ZERO)).expect("back");
-        assert!(Inotify::on(&directory.path().join("none").join("kea")).is_err());
-    }
-
-    #[test]
-    fn a_directory_not_there_yet_is_watched_for_from_above_until_it_is_made() {
-        let directory = tempfile::tempdir().expect("a directory");
-        let kea = directory.path().join("kea");
-        let mut watch = Inotify::on(&kea).expect("watched from above");
-        watch.wait(Some(Duration::ZERO)).expect("back");
-        std::fs::create_dir(&kea).expect("made by the first Kea");
-        // Its making wakes the watch, which watches it from then on.
-        watch.wait(None).expect("back");
-        std::fs::write(kea.join("kea-leases4-lan.csv"), "written").expect("written");
-        watch.wait(None).expect("back");
-        // Made as somebody else's first, then handed over: watched once it
-        // is the writer's to read.
-        let handed = directory.path().join("handed");
-        std::fs::create_dir(&handed).expect("made");
-        std::fs::set_permissions(&handed, std::fs::Permissions::from_mode(0o000))
-            .expect("nobody's yet");
-        let mut watch = Inotify::on(&handed).expect("watched from above");
-        assert!(!watch.watching);
-        std::fs::set_permissions(&handed, std::fs::Permissions::from_mode(0o750))
-            .expect("handed over");
-        watch.wait(None).expect("back");
-        assert!(watch.watching);
-        // A directory that is a file is watched as one: no events.
-        let file = directory.path().join("file");
-        std::fs::write(&file, "").expect("a file");
-        assert!(Inotify::on(&file.join("kea")).is_err());
+        assert!(Directory::on(&directory.path().join("none").join("kea")).is_err());
     }
 }
