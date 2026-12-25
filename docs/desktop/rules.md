@@ -60,6 +60,10 @@ says so (§19).
   - "GNOME" is a trademark of the GNOME Foundation and is never part of a
     product's name. It is named as the origin, in the about dialog and in
     the crate's `ATTRIBUTION.md`.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0103](../decisions/0103-the-desktop-s-licence-boundary.md); CONTRIBUTING §11 "The atomos Desktop's licence boundary"; decided.md "Round 15"; Q-301; M12.1 | in force | interaction.appropriateness-recognisability | minor | inspection: the product's and each app's name, the about dialog and `ATTRIBUTION.md`, by review; test: scenario |
 - **R1.2 Licence** *(extends §11; decision 0103).*
   - A crate that ports or derives from GNOME's code, interface definitions,
     assets or translations is GPL-3.0-or-later from its first commit. Its
@@ -70,7 +74,15 @@ says so (§19).
     kit, the harness and `atomos-gettext`.
   - An Apache-2.0 crate may depend on a GPL crate; every program that
     links it is conveyed under the GPL and declares so (CONTRIBUTING §11).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0103](../decisions/0103-the-desktop-s-licence-boundary.md); CONTRIBUTING §11 "The atomos Desktop's licence boundary"; M12.7 | in force | functional.correctness | major | analysis: the `deps` stage's licence rule over what Cargo resolved (no Apache-2.0 member reaches a GPL crate) and the `lint` stage's SPDX headers (atomos-conformance `licence_headers`); inspection: each `ATTRIBUTION.md` by review |
 - **R1.3 Every app is always fully translated**: §9.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0105](../decisions/0105-the-message-catalogues-are-ours.md); CONTRIBUTING §1; M12.1; M12.36; M22.293 | in force; not met until M22.293 | localisation | major | test: partition |
 - **R1.4 Later work constrains today's design:**
   - per-app isolation that is fast and not Flatpak or Snap;
   - screenshots, screen recording and screen sharing;
@@ -85,17 +97,33 @@ says so (§19).
   project's sites, and never leaving the device for anything central --
   and an app reaches it only through the portal's Location, which a
   confinement mediates as above (§14).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | Q-591; Q-592; Q-630; [0201](../decisions/0201-the-location-service.md); [0227](../decisions/0227-the-portal-front-end-is-atomos-s-own.md), amended 2026-12-23; M22.3; CONTRIBUTING §8 | in force | security | major | inspection: each interface an app reaches, by review (a D-Bus interface or a portal a confinement can mediate, never another program's files) |
 - **R1.5 Accessibility, a middle ground** (the owner, 2026-12-18): what
   GTK 4 and libadwaita provide (accessible roles, names and states,
   keyboard navigation and focus, the high-contrast style, large text)
   is used, tested (§11) and follows the GNOME HIG. No screen reader
   integration or assistive feature of atomos's own is built for now.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md), amended 2026-12-22; [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23; Q-644; M22.18; CONTRIBUTING §7 | in force | interaction.inclusivity | major | test: scenario |
 - **R1.6 Out everywhere** (the owner, 2026-12-18): digital wellbeing and
   screen time, parental controls and night light. No crate,
   setting, Settings page, D-Bus name or schema key exists for them; a port
   drops upstream's pages for them and its porting record says so (§19).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0217](../decisions/0217-atomos-system-settings-and-its-page-to-service-map.md), amended by [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md); M22.19; M22.76; CONTRIBUTING §8 | in force | functional.appropriateness | minor | test: scenario; inspection: each port record's dropped pages, by review |
 - **R1.7** The shell and Settings are held to the acceptance criteria of
   §21, and everything that draws to the fluidity rules of §20.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M12.1; [0225](../decisions/0225-the-fluidity-harness.md), amended 2026-12-22; CONTRIBUTING §7 | in force | interaction | major | test: scenario |
 - **R1.8 GNOME's customisability is the upper bound** *(extends §11b,
   which states the rule: Nick, 2026-12-23 02:51, D-20261223-0251-3; of
   the look only the background picture, 07:42, D-20261223-0742).* A
@@ -136,6 +164,10 @@ says so (§19).
     GNOME Settings' panel over the service that owns it, which no pin of
     GNOME's keys can name. The table holds the Settings' own schema.
 
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §11b; M0.223 | in force | functional.appropriateness | minor | inspection: each change that adds a schema key or a Settings row, by review against CONTRIBUTING §11b (decision 0279 §7) |
+
 ## 2. Targets and bindings
 
 Debian 13 is what every image is made of, and its versions are the ceiling:
@@ -150,12 +182,20 @@ Debian 13 is what every image is made of, and its versions are the ceiling:
 
 - **R2.1** Every desktop crate takes these from `[workspace.dependencies]`,
   under the names in the table.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md), amended 2026-12-22; [0120](../decisions/0120-the-c-library-s-text-domains-bound-by-atomos-s-own-binding.md); M12.7 | in force | maintainability | minor | inspection: each desktop crate's manifest against `[workspace.dependencies]`, by review |
 - **R2.2** The feature levels are what makes the `deprecated` lint fire.
   gtk-rs marks a deprecated item `#[cfg_attr(feature = "vN", deprecated)]`,
   and clippy's `-D warnings` turns it into an error. So nothing deprecated
   up to GTK 4.18 and libadwaita 1.7 compiles. Interface definitions are
   held to the same standard by review against the table in §5, and by the
   construct test of each template.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md), amended 2026-12-22; M12.7 | in force | maintainability.modifiability | minor | analysis: clippy's `deprecated` lint under `-D warnings` at the table's feature levels; test: scenario |
 - **R2.3** A libadwaita widget newer than 1.7 does not exist here. Where
   upstream or this rulebook needs one, the kit provides a stand-in in the
   newer widget's shape -- its types, properties, methods, signals and
@@ -174,6 +214,10 @@ Debian 13 is what every image is made of, and its versions are the ceiling:
     may be subclassed (R6.3); page mode builds its groups anew when the
     sections change; and an item that is not `enabled` can be neither
     selected, activated nor focused, even where code asks.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md), amended 2026-12-22; M12.17 | in force | maintainability.modifiability | minor | test: scenario; inspection: the stand-ins' module documentation, by review |
 
 ## 3. The workspace and the crates
 
@@ -226,12 +270,24 @@ Debian 13 is what every image is made of, and its versions are the ceiling:
   helper as their own binary linked under its name.
   The direction table in `ci/legacy.sh` and CONTRIBUTING §5 say it, and
   the `contract` stage holds it.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §5; CONTRIBUTING §3 "What the ban is about, and the one module it does not reach"; [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md), amended 2026-12-22; [0114](../decisions/0114-the-archive-manager-reads-archives-in-rust.md), amended by [0300](../decisions/0300-the-exit-from-debian.md); [0235](../decisions/0235-files-decodes-thumbnails-in-rust-and-reads-gio-s-unix-half.md); [0247](../decisions/0247-the-decode-helper.md); [0205](../decisions/0205-the-central-search-s-names-index.md), amended by [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md); [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md), amended by [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md); Q-541; Q-609; Q-629; M12.24; M12.26; M22.112; M22.46; M22.57; M22.179 | in force | security.resistance | critical | analysis: the contract stage's direction table (`ci/dependency-direction.tsv`, atomos-conformance `direction`); test: decision-table, fault-injection, syntax |
 - **R3.2** A model crate is a library tested like every atomos library:
   unit, property, oracle and fuzz tests, every line covered (§15). Its
   user-visible text is message identifiers, not translations (§9).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §5d; CONTRIBUTING §7; M12.7 | in force | maintainability.testability | minor | analysis: the coverage and fuzz stages over each model crate |
 - **R3.3** *(CONTRIBUTING §5d rule 4.)* The program is `src/main.rs`. A
   `src/lib.rs` beside it exists only for what its `harness = false` tests
   or a fuzz target must link, and its `//!` says which.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §5d; M12.7 | in force | maintainability.modularity | minor | inspection: each program crate's `src/lib.rs` and its `//!`, by review |
 - **R3.4** *(§5d rule 7.)* What a crate compiles in is in its `data/`, never
   under `src/`:
 
@@ -258,10 +314,18 @@ Debian 13 is what every image is made of, and its versions are the ceiling:
       <topic>.rs  fixtures/<topic>/  golden/<id>/
   ```
 
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §5d; [0109](../decisions/0109-an-app-s-own-icons-and-sounds-are-a-compiled-gresource.md); M12.7 | in force | maintainability.modularity | minor | inspection: each app crate's tree against R3.4's layout, by review |
+
 - **R3.5** A widget type is one module: `src/<widget>/mod.rs` holds the
   public wrapper (`glib::wrapper!`) and its methods, and
   `src/<widget>/imp.rs` the private subclass. Its template is
   `data/ui/<widget>.ui`.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §5d; M12.7 | in force | maintainability.modularity | minor | inspection: each widget's module, `imp.rs` and template, by review |
 
 ## 4. Model, ViewModel and View
 
@@ -273,6 +337,10 @@ Model-View-ViewModel.)*
   needs no widget lives there: parsing, evaluating, formatting, undo and
   redo, the state of an editor, file formats. It holds no GObject and
   emits no signal, and every decision is unit-tested without a display.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §5; M12.7 | in force | maintainability.testability | minor | analysis: the contract stage's direction table (no GTK or GLib in a model); inspection: no GObject or signal in a model, by review |
 - **R4.2 ViewModel**: GObject types (§6) that hold a model value and
   expose it to the view:
   - its state as properties, `#[derive(glib::Properties)]` with
@@ -287,6 +355,10 @@ Model-View-ViewModel.)*
 
   A ViewModel holds no widget, and is tested without a window wherever it
   needs none.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §5; M12.7 | in force | maintainability.modularity | minor | test: state-transition; inspection: ViewModels by review |
 - **R4.3 View**: GtkBuilder templates (§5), bound declaratively:
   - in the template, `<binding name="...">` with `<lookup>` and, for a
     transform, `<closure>`;
@@ -299,11 +371,19 @@ Model-View-ViewModel.)*
     `gtk::SortListModel` and `gtk::FilterListModel`;
   - settings through `gio::Settings::bind` to a ViewModel's or a widget's
     property.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §5; M12.7 | in force | maintainability.modularity | minor | inspection: templates and bindings, by review |
 - **R4.4 Commands are actions** *(extends §6b)*. A button or a menu item
   names its `action-name` (and `action-target`) in its template; a key is
   the action's accelerator (§7); whether a command is available is the
   action's enabled state (undo, redo). No `clicked` handler calls the
   model.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §6b; M12.7 | in force | maintainability.modularity | minor | test: scenario; inspection: no `clicked` handler calls the model, by review |
 - **R4.5** A mirror function, code that copies ViewModel state into a
   widget when a property notifies, exists only where no binding can
   express it, one per widget, and carries a `//` comment saying why. The
@@ -325,18 +405,30 @@ Model-View-ViewModel.)*
 
   A handler that is not a mirror is a line or two that calls a method
   returning `Result` (§13).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §5; M12.7 | in force | maintainability.analysability | minor | inspection: each mirror function and its `//` reason, by review |
 - **R4.6** A model's work is bounded: in time, by a cancel flag the
   program pulls when the person moves on, and by a deadline where the
   caller has one (a search, a test, a file read at start); in memory, by
   limits on input, digits and intermediate sizes; and in depth, by a
   recursion limit. A model never spawns a thread; the ViewModel runs it on
   one (§12).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §14; [0262](../decisions/0262-apps-contribute-to-the-shell-as-declared-providers.md), amended by [0329](../decisions/0329-apps-offer-actions-on-files-a-kind-of-0262-s-providers.md); M12.7 | in force | performance.resource-utilisation | major | test: boundary, property |
 - **R4.7 Not Relm4.** Relm4's Elm-style message loop is not GNOME's idiom:
   it puts a layer of its own between GTK and the app, hides properties and
   templates behind its macros, and makes every port a rewrite rather than
   a line-by-line reading of upstream's Vala, whose classes are already
   GObjects with properties, templates and actions. GTK Inspector, GNOME's
   documentation and upstream's own code all speak MVVM's terms.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md), amended 2026-12-22; M12.7 | in force | maintainability | minor | inspection: the workspace's dependencies, by review |
 
 ## 5. Interface definitions
 
@@ -348,6 +440,10 @@ Model-View-ViewModel.)*
   expansion included. That is an external command on a build path (§3).
   An upstream `.blp` is converted once with `blueprint-compiler compile` as
   a developer's step. The XML is what is reviewed, tested and committed.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §3; [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md), amended 2026-12-22; M12.7 | in force | reproducibility | minor | inspection: no `.blp` file and no `blueprint` feature in the tree, by review |
 - **R5.2** *(extends §3)* A template is embedded with
   `#[template(file = "../../data/ui/<name>.ui")]` in
   `src/<widget>/imp.rs` (R3.5): the path is `include_bytes!`'s underneath,
@@ -355,6 +451,10 @@ Model-View-ViewModel.)*
   are not in a GResource, and there is no build script (decision 0104);
   the one GResource an app may have holds its own icons and sounds, compiled
   as a developer's step (R10.3, decision 0109).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §3; CONTRIBUTING §5d; [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md), amended 2026-12-22; [0109](../decisions/0109-an-app-s-own-icons-and-sounds-are-a-compiled-gresource.md); M12.7 | in force | reproducibility | minor | inspection: each template's `#[template(file = ...)]` and no build script, by review |
 - **R5.3** Every interface of an app opens
   `<interface domain="atomos-<app>">`, so that GtkBuilder translates it in
   the app's own domain, whatever another crate in the process binds.
@@ -372,8 +472,16 @@ Model-View-ViewModel.)*
     its app only as it is rooted would find none. Each watches its window's
     `application` and, when it is set, says its texts again and binds the
     app's operations again (the kit's `application::Watch`).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md), amended 2026-12-22; M12.17 | in force | localisation | major | test: scenario; analysis: the test kit's `translations` reading each interface's domain |
 - **R5.4** A translatable string keeps upstream's exact text, context and
   comments, so that upstream's translations apply (§9).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0105](../decisions/0105-the-message-catalogues-are-ours.md); M12.1 | in force | localisation | major | test: partition |
 - **R5.5 Nothing deprecated**, as of GTK 4.18 and libadwaita 1.7:
 
   | Deprecated | Use |
@@ -393,8 +501,16 @@ Model-View-ViewModel.)*
   | `AdwAboutWindow`, `AdwMessageDialog`, `AdwPreferencesWindow` | `adw::AboutDialog` (the kit's), `adw::AlertDialog`, `adw::PreferencesDialog` |
   | `AdwLeaflet`, `AdwFlap`, `AdwSqueezer`, `AdwViewSwitcherTitle` | `adw::NavigationSplitView`, `OverlaySplitView`, `adw::Breakpoint`, `adw::ViewSwitcher` |
 
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md), amended 2026-12-22; M12.14 | in force | maintainability.modifiability | minor | analysis: clippy's `deprecated` lint at the table's feature levels; inspection: interface definitions against R5.5's table, by review |
+
 - **R5.6** Every template is constructed by a test (§15), so a template that
   names a missing property, signal or child fails a test.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md), amended 2026-12-22; CONTRIBUTING §7; M12.7 | in force | maintainability.testability | minor | test: scenario |
 
 ## 6. GObject types
 
@@ -411,6 +527,10 @@ Model-View-ViewModel.)*
   `gtk4paintablesink` 0.13.5 imports a camera's DMA-BUF only under caps no
   installed element writes for it. Registered in-process, the element
   reaches no other program and needs no plugin path in the sandbox.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md), amended 2026-12-22; [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md), amended by [0330](../decisions/0330-the-camera-s-video-encoder-chosen-by-the-machine.md); M22.167; CONTRIBUTING §6 | in force | maintainability | minor | inspection: each GObject subclass and its reason, by review |
 - **R6.2** The idioms:
   - an `imp` struct with `#[glib::object_subclass]`;
   - `glib::wrapper!` with its complete `@extends` and `@implements` lists;
@@ -420,6 +540,10 @@ Model-View-ViewModel.)*
 
   A custom type a template names is registered with `ensure_type()` in the
   `class_init` of the template that uses it.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §6; [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md), amended 2026-12-22; M12.7 | in force | maintainability.analysability | minor | inspection: by review |
 - **R6.3** *(extends §3)* `#![forbid(unsafe_code)]` holds in every desktop crate
   but §3's boundary crates (`atomos-graphics`, `atomos-textdomain`,
   `atomos-multiprecision`, `atomos-giac`:
@@ -432,10 +556,18 @@ Model-View-ViewModel.)*
   | A GObject interface of our own | a Rust trait and an enum over the types |
   | `set_data`, `data`, `steal_data` | a typed field of the `imp` struct |
 
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §3; CONTRIBUTING §15; [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md), amended 2026-12-22; [0113](../decisions/0113-the-graphics-exception-crate.md), amended 2026-12-22; [0120](../decisions/0120-the-c-library-s-text-domains-bound-by-atomos-s-own-binding.md); [0131](../decisions/0131-multiprecision-adopted-from-rug.md), amended by [0300](../decisions/0300-the-exit-from-debian.md); [0204](../decisions/0204-giac-through-caseval-in-a-helper-process.md); M22.1; M12.56 | in force | security.integrity | major | analysis: the `unsafe` stage's rule of §3 (atomos-conformance `unsafety`: every crate root forbids `unsafe_code`, the boundary crates deny it with one `raw` module that lifts it) |
+
 - **R6.4** A closure that outlives its scope holds a widget by `#[weak]`.
   One that returns a value says what it returns where the upgrade fails,
   with `#[upgrade_or]`, `#[upgrade_or_else]` or `#[upgrade_or_default]`.
   `#[upgrade_or_panic]` is a panic outside a test and is never written.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §6; M12.7 | in force | reliability.faultlessness | major | inspection: each closure's `#[weak]` and its upgrade's fallback, by review (no check holds `#[upgrade_or_panic]` out) |
 - **R6.5 gtk-rs macros are an allow-list** (desktop-quality US-16). Their
   expansions carry `unsafe` that `#![forbid(unsafe_code)]` lets through as
   another crate's, so only the macros `ci/gtk-macros.tsv` names are
@@ -443,6 +575,10 @@ Model-View-ViewModel.)*
   A new one is a decision: a line there with its reason. The `unsafe`
   stage holds every source to the list (`atomos-conformance`'s rule R6.5); the
   expansions' `unsafe` is counted again at each gtk-rs upgrade.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M22.1; CONTRIBUTING §10 | in force | security.integrity | major | analysis: the `unsafe` stage's rule R6.5 (atomos-conformance `gtk`, `ci/gtk-macros.tsv`) |
 - **R6.6 A property whose setter tells its change names that setter**
   *(extends §6)*. A property flagged `explicit_notify` is told by its
   setter alone -- GObject sends no `notify` for it -- and the setter
@@ -464,6 +600,10 @@ Model-View-ViewModel.)*
   turned was never told to its view, which kept its upright width, and
   its reference pictures held that stale layout (block scannerload,
   2026-12-23; measurement 0226).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §6; M0.254; [0226](../measurements/0226-the-document-scanner-s-pictures-under-load.md) | in force | functional.correctness | major | test: state-transition, boundary |
 
 ## 7. Actions and keys
 
@@ -504,10 +644,18 @@ Model-View-ViewModel.)*
     Work still running once no window is left is cancelled, and the app
     ends when the last of it has ended: closing a window lets work that
     writes run on, quitting does not (R23.5).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §6b; [0140](../decisions/0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md), amended by [0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md); M12.14 | in force | interaction.operability | major | test: scenario, state-transition |
 - **R7.2** An action of a window or a widget is installed on its class:
   `install_action`, `install_action_async`, `install_property_action`. An
   `app.*` action beyond the kit's is a `gio::ActionEntry`. Action names are
   kebab-case.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §6b; M12.7 | in force | maintainability.analysability | minor | inspection: by review |
 - **R7.3** An app's keys are one table of the kit's
   `shortcuts::Shortcut`: action, keys, the section and the title the
   shortcuts dialog shows, the last two `atomos_gettext::Message`s, the one
@@ -520,12 +668,20 @@ Model-View-ViewModel.)*
   dialog, and every key to the HIG: a standard key keeps its standard
   meaning, and a key the system reserves (`Alt+Tab`, `Alt+F4`, `Super`) is
   never taken.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §6b; M12.14 | in force | interaction.operability | major | test: decision-table |
 - **R7.4** The shortcuts dialog is the kit's (`shortcuts::dialog`):
   `adw::Dialog`, a `PreferencesGroup` per section, a row per shortcut, and
   the keys GTK names in the user's language. An item names its action, and
   the dialog shows the keys the application has at the time, not a copy.
   It has `AdwShortcutsDialog`'s shape, so the move to libadwaita 1.8 swaps
   one for the other.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §6b; [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md), amended 2026-12-22; M12.7 | in force | interaction.user-assistance | major | test: scenario |
 
 ## 8. Settings
 
@@ -536,15 +692,27 @@ Model-View-ViewModel.)*
   Every key has a summary and a description. An enumeration is a schema
   `<enum>`, mirrored by a `#[derive(glib::Enum)]` type whose nicks a test
   holds to the schema's.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §6; CONTRIBUTING §5d; M12.7 | in force | maintainability.analysability | minor | test: partition; analysis: `glib-compile-schemas --strict` over the fixture |
 - **R8.2** Settings are opened through `atomos_desktop_kit::settings::open`,
   never `gio::Settings::new`, which aborts the process where the schema is
   not installed. A missing schema is an error the app says.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §6; M12.7 | in force | reliability.fault-tolerance | major | test: fault-injection |
 - **R8.3** A setting is written when the user changes it: no `delay()` and
   no `apply()` at shutdown, which lose every change on a crash. A value that
   came from the command line is not saved as the next default.
   - The one exception is a window's size and maximised state (R23.13),
     written when the window closes: a window being resized is not a
     person's setting, and a write per pixel of a drag is not one either.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §6; M12.14 | in force | reliability.recoverability | major | test: scenario |
 - **R8.4** *(extends §5d rule 32)* Tests open settings from a compiled fixture,
   `tests/fixtures/settings/gschemas.compiled`, which the harness names
   through `GSETTINGS_SCHEMA_DIR`, in GLib's memory backend:
@@ -552,6 +720,10 @@ Model-View-ViewModel.)*
     `glib-compile-schemas --strict` (§5d rule 32).
   - An oracle test compiles it again and holds the committed file to the
     result.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §5d; M12.7 | in force | maintainability.testability | minor | test: differential |
 
 ## 9. Translations
 
@@ -565,6 +737,10 @@ Model-View-ViewModel.)*
     unsafe while threads run.
   - The domain is bound once, before the window is made, with
     `translation::bind(domain, Path::new(program::LOCALE_DIRECTORY))`.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §6; [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md), amended 2026-12-22; [0120](../decisions/0120-the-c-library-s-text-domains-bound-by-atomos-s-own-binding.md) | in force | localisation | major | test: scenario |
 - **R9.2** *(extends §6)* A placeholder is `printf`'s, as upstream's
   are: `%s`, `%d`, `%1$s` where a translation reorders them, and a width
   the `0` flag pads with zeros (`%02u`, GNOME System Monitor's durations).
@@ -577,10 +753,18 @@ Model-View-ViewModel.)*
   - A message comment tells translators what each placeholder stands for.
   - `filled` works in one pass and never reads a value for placeholders,
     so text a person typed cannot become one.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §6; M12.7 | in force | localisation | major | test: property, syntax |
 - **R9.3** *(extends §6)* Every message the code can show is a constant of
   one module, a model's message identifier from its listing function
   (R3.2), or the kit's (`translation::MESSAGES`). Nothing is extracted by
   parsing source.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §6; M12.7 | in force | localisation | minor | test: partition; inspection: by review |
 - **R9.4** *(extends §7 and §5d rule 32)* `po/atomos-<app>.pot` is the
   template.
   - A test makes it, with the test kit's `translations` (one reader of
@@ -596,6 +780,10 @@ Model-View-ViewModel.)*
   - Each `po/<language>.po` holds exactly the template's messages,
     translations taken from upstream's catalogue by context and identifier.
   - The catalogues are read and written by `atomos-gettext` (decision 0105).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §7; CONTRIBUTING §5d; [0105](../decisions/0105-the-message-catalogues-are-ours.md); M12.7 | in force | localisation | major | test: differential |
 - **R9.5 Always fully translated** *(extends §1 and §7)*. The catalogues
   are the one kind of file whose text is not English (§1).
   - `po/LINGUAS` lists the languages that ship.
@@ -616,6 +804,10 @@ Model-View-ViewModel.)*
     why in its port document, in the words "`po/LINGUAS` names no
     language:" followed by the reason, and only while it is so; the
     `lint` stage holds both (atomos-conformance's rule of R9.5).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §1; CONTRIBUTING §7; CONTRIBUTING §9; [0105](../decisions/0105-the-message-catalogues-are-ours.md) | in force | localisation | major | test: partition; analysis: the `lint` stage's rule of R9.5 and the commit stage's `Languages-Dropped` trailer (atomos-conformance `desktop`, `commits`) |
 - **R9.6** *(extends §7)* The harness runs its tests in a messages locale of its own,
   `qaa` (ISO 639-2 reserves it for local use; the C library translates
   nothing in `C.UTF-8`).
@@ -623,6 +815,10 @@ Model-View-ViewModel.)*
     catalogue with `atomos_desktop_testkit::translations::compiled` and
     binding the domain to it.
   - It binds the domain back afterwards.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §7; [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md), amended 2026-12-22 | in force | maintainability.testability | minor | test: scenario |
 
 ## 10. Stylesheets and icons
 
@@ -632,11 +828,19 @@ Model-View-ViewModel.)*
   `Program::stylesheet` with `include_str!`. The kit puts its own
   stylesheet and the app's on every open display, above libadwaita's and
   below the user's.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §5d; [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md), amended 2026-12-22; M12.7 | in force | interaction.user-engagement | minor | inspection: by review; test: scenario |
 - **R10.2** Adwaita's style classes come first: `boxed-list`, `card`,
   `title-1` to `title-4`, `dim-label`, `error`, `success`, `warning`,
   `accent`, `flat`, `pill`, `suggested-action`, `destructive-action`,
   `numeric`, `monospace`. A class of the app's own is kebab-case and named
   for what it styles.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §5d; M12.7 | in force | interaction.user-engagement | minor | inspection: by review |
 - **R10.3** Icons come from the Adwaita icon theme, which libadwaita requires
   anyway. The app's own icons are its two app icons, installed by the image
   as `de.ts13.atomos.<App>.svg` and `-symbolic.svg`. An icon of its own
@@ -646,6 +850,10 @@ Model-View-ViewModel.)*
   embedded with `include_bytes!`, registered with `gio::resources_register`
   and `IconTheme::add_resource_path`, and held to the compiler's output by an
   oracle test, as R8.4's fixture is.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §5d; [0109](../decisions/0109-an-app-s-own-icons-and-sounds-are-a-compiled-gresource.md); M12.7 | in force | interaction.user-engagement | minor | test: differential |
 
 ## 11. Accessibility
 
@@ -680,26 +888,50 @@ reader integration.)*
     its toggle by the window's primary menu button, whose menu it opens, as
     the window is realized.
   - A key hint goes into the `Description` property, not into the name.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §7; [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md), amended 2026-12-22; M22.125 | in force | interaction.inclusivity | major | test: scenario |
 - **R11.2** A custom widget sets its role in `class_init`, keeps its states
   current (`Checked`, `Expanded`, `Invalid`), is focusable, is activated by
   Enter and Space, and shows a focus ring.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §7; [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md), amended 2026-12-22; M12.7 | in force | interaction.inclusivity | major | test: scenario, state-transition |
 - **R11.3** A result that appears where the focus is not is announced with
   `announce` (GTK 4.14), politely. An error is never shown by colour alone:
   the text says it, and the widget's `Invalid` state is set.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §7; M12.7 | in force | interaction.inclusivity | major | test: scenario; inspection: errors shown by text and `Invalid`, by review |
 - **R11.4** Everything is reachable by keyboard: rows of lists and popovers,
   completion, panels of toggles.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §7; M12.7 | in force | interaction.inclusivity | major | test: scenario |
 - **R11.5** Tests, through `atomos_desktop_testkit::accessibility`:
   - `unnamed(&window)` is empty for every window and dialog: it finds a
     control without a name, and a composite control's part its control
     does not label;
   - `tree(&window)` is held to a golden for each;
   - the keyboard path is walked with `child_focus`.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §7; [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md), amended 2026-12-22; M22.125 | in force | interaction.inclusivity | major | test: scenario |
 - **R11.6 Contrast.** Text and controls use Adwaita's named colours and
   classes (§10), which meet the HIG's contrast. Every window has a reference
   picture in the high-contrast style (`ADW_DEBUG_HIGH_CONTRAST=1`) and one
   in the dark style (`ADW_DEBUG_COLOR_SCHEME=prefer-dark`), and a window
   test sets GTK's text scaling to 1.5 and asserts nothing is cut off or
   overlaps.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §7; Q-644; [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | in force | interaction.inclusivity | major | test: scenario |
 
 ## 12. Async work and threads
 
@@ -712,18 +944,34 @@ reader integration.)*
   - `gio::spawn_blocking` for what computes.
 
   There is no tokio and no executor of our own.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §14; [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md), amended 2026-12-22 | in force | concurrency | minor | analysis: `deny.toml`'s ban of `tokio` in the `deps` stage; inspection: no executor of our own, by review |
 - **R12.2** A `gio::spawn_blocking` result is matched three ways: the
   value, the error, and the panic, which becomes an error. It is never
   unwrapped.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §14; [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md), amended 2026-12-22 | in force | reliability.fault-tolerance | major | inspection: each `spawn_blocking` result matched three ways, by review |
 - **R12.3** Every task is cancelled when what it serves goes away: on a new
   input, on Clear, on the window's close -- but for work that writes, which
   serves the person's files rather than the window and runs to its end as
   an operation of the app (R23.5). It is cancelled through the
   model's cancel flag, a `gio::Cancellable` or `JoinHandle::abort`. A task
   holds widgets by `#[weak]`.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §14; [0140](../decisions/0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md), amended by [0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md) | in force | integrity | critical | test: state-transition, fault-injection |
 - **R12.4** No synchronous file, D-Bus or network call is made on the main
   thread. Nothing but the settings is read before the first frame; an
   app's own files are read after it.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §14; M12.7 | in force | performance.time-behaviour | major | inspection: no synchronous file, D-Bus or network call on the main thread, by review |
 - **R12.5** *(added 2026-12-22, after Files' search aborted as its window
   closed.)* A worker thread holds no GObject of the app's, strong or weak.
   What it finds reaches the main thread as data, through the kit's
@@ -743,6 +991,10 @@ reader integration.)*
   holds no object and stays as it is. A worker's panic is said to the
   journal by `worker` with its message, and answered as an error (R12.2).
 
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §14; [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md), amended 2026-12-22; M0.196 | in force | concurrency | major | analysis: clippy's `disallowed-types` refusing `glib::SendWeakRef`, named once under `expect` by the kit's test; test: scenario |
+
 ## 13. Errors
 
 *(extends §6 and §5d rule 39.)*
@@ -750,6 +1002,10 @@ reader integration.)*
 - **R13.1** Every fallible operation returns `Result<_, Error>` with a
   `thiserror` enum. A handler calls one method that returns it, and the
   error is handled at one boundary per window.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §6; CONTRIBUTING §5d; M12.7 | in force | maintainability.analysability | minor | inspection: by review |
 - **R13.2** At that boundary the error goes to the journal through
   `atomos_desktop_kit::journal::failed`, which says it whole (§5d rules 27
   and 39). It is shown to the person as the HIG says:
@@ -759,9 +1015,17 @@ reader integration.)*
 
   The person reads a translated message that says what failed and what to
   do, never an error's debug form.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §6; CONTRIBUTING §5d; M12.7 | in force | interaction.user-assistance | major | test: scenario; inspection: messages by review |
 - **R13.3** *(extends §6b)* A program says what it says on its command line through
   `gio::ApplicationCommandLine::print_literal` and `printerr_literal`. It
   exits with 0 for success and 1 for an error.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §6b; M12.7 | in force | compatibility.interoperability | major | test: scenario, partition |
 
 ## 14. D-Bus
 
@@ -772,6 +1036,10 @@ reader integration.)*
   - The introspection XML is a `const`.
   - A test parses it and holds each method to its enum variant.
   - Errors are `glib::ErrorDomain` enums.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0041](../decisions/0041-libdbus.md), amended 2026-12-21; [0150](../decisions/0150-atomos-dbus.md), amended by [0228](../decisions/0228-the-d-bus-broker-s-core.md); Q-552; M22.1 | in force | compatibility.interoperability | major | test: syntax |
 - **R14.2 In force: decision 0041 as amended by decision 0150.** 0041
   gave atomos's D-Bus to `dbus` over Debian's libdbus, synchronous, for
   the keyring. Its reason was that atomos's daemons have no main loop. A
@@ -796,6 +1064,10 @@ reader integration.)*
   desktop-quality research, §1.3 row 9); the D-Bus broker design put
   atomos's own client in libdbus's place for the rest (its section 7).
 
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0041](../decisions/0041-libdbus.md), amended 2026-12-21; [0150](../decisions/0150-atomos-dbus.md), amended by [0228](../decisions/0228-the-d-bus-broker-s-core.md); [0215](../decisions/0215-the-settings-daemon-without-glib.md), amended by [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md); Q-552; Q-590; M22.1 | in force | maintainability.modularity | minor | analysis: `deny.toml`'s ban of `zbus` in the `deps` stage; inspection: by review |
+
 - **R14.3 An app's action on files** ([decision 0329](../decisions/0329-apps-offer-actions-on-files-a-kind-of-0262-s-providers.md)).
   An app offers an action on files by its desktop entry alone:
   `Implements=de.ts13.atomos.FileAction1` and the group of that name with
@@ -806,6 +1078,10 @@ reader integration.)*
   A declaration that does not read is refused whole and said to the
   journal. Each provider's window tests hold its entry to what Files reads
   and runs (`atomos_shell_interface::file_actions::violations`).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0329](../decisions/0329-apps-offer-actions-on-files-a-kind-of-0262-s-providers.md), amended 2026-12-24; [0262](../decisions/0262-apps-contribute-to-the-shell-as-declared-providers.md), amended by [0329](../decisions/0329-apps-offer-actions-on-files-a-kind-of-0262-s-providers.md); M22.154 | in force | security.integrity | major | test: decision-table, syntax |
 
 ## 15. Tests
 
@@ -825,6 +1101,10 @@ Every test kind that applies is written (CONTRIBUTING §7, the owner's
     (`#[ignore = "an oracle: needs <program>, and the mechanism stage runs
     it"]`).
   - A fuzz target for every parser and state machine.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §7; CONTRIBUTING §5d; M12.7 | in force | maintainability.testability | minor | analysis: the coverage, fuzz and contract stages; inspection: fixture rows and their upstream lines, by review |
 - **R15.2 Window tests** *(extends §7 and §5d rule 33; decision 0104).*
   - They run in a `harness = false` target whose `main` hands its tests to
     `atomos_desktop_testkit::harness::Harness`, with `.data(<the crate's
@@ -848,6 +1128,10 @@ Every test kind that applies is written (CONTRIBUTING §7, the owner's
   - An oracle or a measurement is `Test::ignored(name, reason, body)`, the
     reason in rule 33's words. The `contract` stage reads it from the call
     as it reads `#[ignore = "..."]`.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §7; CONTRIBUTING §5d; [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md), amended 2026-12-22; M12.7 | in force | maintainability.testability | minor | analysis: the contract stage reading `Test::ignored` reasons (atomos-conformance `testing::gates`); test: scenario |
 - **R15.3 What a window test covers**, for every window and dialog:
   - it is constructed;
   - it keeps §23: the test kit's `conformance::violations` on the main
@@ -863,6 +1147,10 @@ Every test kind that applies is written (CONTRIBUTING §7, the owner's
 
   A program's command line is tested through the built binary
   (`env!("CARGO_BIN_EXE_<name>")`).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §7; [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md), amended 2026-12-22; M12.14 | in force | maintainability.testability | minor | analysis: the contract stage failing an app on the kit whose tests do not call `conformance::violations`; inspection: each window's tests, by review |
 - **R15.4 Reference pictures.**
   - `picture::presented(&window)` waits until two frames in a row draw the
     same.
@@ -876,11 +1164,19 @@ Every test kind that applies is written (CONTRIBUTING §7, the owner's
   - Pictures are blessed only with `ATOMOS_BLESS=1`. Every blessed picture
     is looked at before it is committed, and the tests are then run three
     times without blessing to prove they are stable.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §7; [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md), amended 2026-12-22; M0.115 | in force | maintainability.testability | minor | inspection: each blessed picture looked at before it is committed, and three unblessed runs, by its author; test: scenario |
 - **R15.5** Every line of `src/` is covered by tests that assert. A line
   only a branch nobody can reach would cover is removed by restructuring
   the code, not by folding the branch into the line before. Iterating
   `gdk::DisplayManager::list_displays()` instead of matching on
   `Display::default()` is such a restructuring.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §7; M12.7 | in force | maintainability.testability | minor | analysis: the coverage stage |
 
 ## 16. Performance
 
@@ -893,16 +1189,28 @@ Every test kind that applies is written (CONTRIBUTING §7, the owner's
 
   The port must not be slower or larger than upstream; where it is, the
   measurement says why and what is done about it.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M12.1; M12.7; M22.59 | in force | performance.time-behaviour | major | test: boundary; analysis: each app's start and memory measured against its GNOME counterpart in docs/measurements |
 - **R16.2** What makes the first frame fast:
   - templates and stylesheets compiled in;
   - panels and dialogs built when first shown, not at startup;
   - no I/O before the first frame but the settings;
   - list views with factories for long lists.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md), amended 2026-12-22; M12.7; M22.32 | in force | performance.time-behaviour | major | test: boundary; inspection: the four practices, by the coordinator's review of each port |
 - **R16.3** The absolute budgets of R22.9 apply as well: warm start
   ≤ 220 ms, cold ≤ 320 ms, PSS with a typical document ≤ 150 MiB. The
   stricter of R16.1 and R22.9 governs; R22.7 holds each by its class
   with its noise model -- the starts, waits on the wall clock,
   measurements; the PSS, a count of bytes, a gate.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M22.32; M0.142; ESC-2 | in force; not met until M0.142 | performance.time-behaviour | major | test: boundary |
 
 ## 17. Names
 
@@ -933,11 +1241,23 @@ GTK's `Center` covers every app.
 - **R18.1** An app runs as the user, never as root. It needs nothing beyond
   what its function needs, so that a later confinement takes nothing away
   that it uses.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | Q-591; M4.79; M22.3 | in force | security | critical | test: decision-table, fault-injection |
 - **R18.2** Input from outside is untrusted and bounded: a pasted text, a
   file, a command-line argument, a D-Bus call. A parser of it is fuzzed.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0114](../decisions/0114-the-archive-manager-reads-archives-in-rust.md), amended by [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md); [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md), amended by [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md); M12.24; M12.25; M12.26; M22.148 | in force | security.integrity | critical | test: syntax, property, boundary, fault-injection |
 - **R18.3** No app opens a network connection unless its function is
   networking. The Calculator's currency conversion, which downloaded rates
   from four providers, is not ported for that reason among others.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0108](../decisions/0108-the-clocks-places-are-libgweather-s.md), amended by [0205](../decisions/0205-the-central-search-s-names-index.md); [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md), amended by [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md); Q-601; M22.53; M22.56 | in force | security.confidentiality | major | test: scenario, fault-injection; inspection: an app's declared network, by review |
 - **R18.4 The terminal stays fully usable** (the owner, voice, 2026-12-20
   ~18:50; Q-575): the terminal must stay fully usable. The tight
   sandbox -- Landlock, a seccomp allow-list, the descriptor map -- is for
@@ -950,6 +1270,10 @@ GTK's `Center` covers every app.
   confinement class of their own and tests the developer workflows; ptrace
   scope is 1 where a desktop session is configured and 2 elsewhere (Q-577, the coordinator's
   decision of 2026-12-20, which follows from this rule).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | Q-575; Q-577; M4.79; M22.3 | in force | interaction.operability | major | test: scenario |
 - **R18.5 Which layer confines what** (Q-576: the coordinator's decision
   of 2026-12-20 19:25, delegated by the owner the same evening, refined at
   20:05).
@@ -979,12 +1303,20 @@ GTK's `Center` covers every app.
     (R18.4).
   - Chromium's nested user namespaces are allowed only in its own profile
     (Q-579).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0227](../decisions/0227-the-portal-front-end-is-atomos-s-own.md), amended 2026-12-23; Q-576; Q-579; Q-590; Q-591; M4.9; M22.3; M22.42 | in force; not met until M22.3 | security | critical | test: decision-table, fault-injection; analysis: the generated AppArmor profiles compiled against the image's kernel |
 - **R18.6 Trusted prompts, and no secure attention key** (Q-616: the owner,
   voice, 2026-12-20, between about 20:55 and 21:40, answering DQ-15). While a trusted prompt is up,
   every output is dimmed, full-screen clients included, and the top bar is
   shown with a secure badge no client can overlap (SE-32). There is no
   secure attention key: Ctrl+Alt+Del stays unbound, as D-16 and roadmap
   M12.11 have it, and SE-32's secure-attention half is dropped.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0116](../decisions/0116-the-compositor-s-input-through-logind-and-libinput.md), amended 2026-12-22; [0297](../decisions/0297-one-protected-dialog-for-every-secret-and-approval.md); Q-616; M12.11; M22.11; M22.174 | in force; not met until M22.174 | security.authenticity | critical | test: state-transition, fault-injection |
 - **R18.7 One sound stack, PipeWire** (Q-593: the owner, voice, 2026-12-20
   ~20:55, ~21:00 and ~21:02). Every capture and every playback of a
   person's programs goes through PipeWire: no program of theirs opens
@@ -996,6 +1328,10 @@ GTK's `Center` covers every app.
   so. No other sound server ships, and `validate` refuses a project that
   adds one to an image, or warns clearly, as the risk analysis decides,
   naming PipeWire's layer as the way.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0143](../decisions/0143-the-sound-recorder-s-capture-settings.md); [0220](../decisions/0220-the-media-stack-is-a-module-of-its-own.md), amended by [0253](../decisions/0253-realtime-scheduling-is-granted-by-a-service-of-its-own.md); [0241](../decisions/0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md), amended 2026-12-22; Q-593; M22.75; M22.93; M22.147 | in force; not met until M22.147 | security.confidentiality | critical | test: decision-table, fault-injection; analysis: validate's refusal of a second sound server |
 - **R18.8 An app's network** (Q-595: the owner, voice, 2026-12-20 ~21:25
   and ~21:28). An app that declares no network gets none -- a network
   namespace of its own with nothing in it, as a Flatpak without
@@ -1005,6 +1341,10 @@ GTK's `Center` covers every app.
   the local networks; reaching a local network is declared per app in its
   profile, as browsers' Private Network Access asks a page to. A missing
   declaration fails clearly, and a QEMU claim per app holds it.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md), amended by [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md); Q-595; M22.61; M22.157 | in force; not met until M22.157 | security.confidentiality | critical | test: decision-table, fault-injection |
 - **R18.9 Files handed to an app** ([decision 0329](../decisions/0329-apps-offer-actions-on-files-a-kind-of-0262-s-providers.md)).
   Only an entry the image installed declares an action on files -- its
   file beneath the image's read-only `/usr`, never in the person's own
@@ -1017,6 +1357,10 @@ GTK's `Center` covers every app.
   Once an app is confined (M22.3), what it is handed is the document
   store's grant for those files alone (M22.43, R22.14).
 
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0329](../decisions/0329-apps-offer-actions-on-files-a-kind-of-0262-s-providers.md), amended 2026-12-24; M22.43; M22.312 | in force | security.confidentiality | critical | test: decision-table, fault-injection |
+
 ## 19. Upstream, afterwards
 
 *(extends §8: what is recorded, and where.)*
@@ -1024,13 +1368,25 @@ GTK's `Center` covers every app.
 - **R19.1** `ATTRIBUTION.md` records the upstream version ported. A file
   taken over names its origin in its `//!` (a ported module) or in
   `ATTRIBUTION.md` (data).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §11 "The atomos Desktop's licence boundary"; [0103](../decisions/0103-the-desktop-s-licence-boundary.md); M12.7 | in force | maintainability.analysability | major | analysis: the deps stage's rule §11 (a GPL crate without ATTRIBUTION.md); inspection: the version ported and each file's origin, by the coordinator's review |
 - **R19.2** Every bug of upstream the port fixes, and every behaviour it
   changes on purpose, is listed in the porting record of the app's commit
   and in its test rows with the reason.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M12.7 | in force | maintainability.analysability | minor | inspection: the porting record and its test rows, by the coordinator's review |
 - **R19.3** A new upstream release is read for what it fixes and changes,
   and the port follows where that is an improvement. The version in
   `ATTRIBUTION.md` moves with it. The porting record's interaction review (R23.14) is
   renewed with it.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M12.7; M12.14 | in force | maintainability.modifiability | minor | inspection: the porting record and its interaction review at each upstream release, by the coordinator |
 
 ## 20. Fluidity and rendering
 
@@ -1060,6 +1416,10 @@ everywhere. The numbers are desktop-quality FL-3, FL-4, FL-13 and FL-17.)*
     demand, for full-screen video; tearing is honoured only for full-screen
     games; 90 and 165 Hz are supported and recorded, and gated once a
     reference panel exists (DQ-19 (Q-616, the research's recommendation, in the coordinator's disposition of 2026-12-20)).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md), amended 2026-12-22; Q-616; M12.7 | in force | performance.time-behaviour | major | test: scenario; inspection: no renderer variable and no gsk::Renderer::realize outside the test kit, by review |
 - **R20.2 Frame-time budgets.** At 60 / 120 / 144 Hz a refresh lasts
   16.7 / 8.3 / 6.9 ms. An app's work for a frame (the frame clock's
   update, layout and snapshot on the CPU, measured from GDK's frame
@@ -1067,6 +1427,10 @@ everywhere. The numbers are desktop-quality FL-3, FL-4, FL-13 and FL-17.)*
   compositor's budget is FL-13's: CPU ≤ 2.0 / 1.5 / 1.2 ms and GPU
   ≤ 3.0 / 2.5 / 2.0 ms (p99). The rest of the refresh is margin. The
   numbers are calibrated on the first hardware run, on the test laptop (DQ-8 answered by the owner, 2026-12-18 ~19:10: the test laptop runs the hardware tests).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | Q-586; M12.7; M22.33 | in force; not met until M22.33 | performance.time-behaviour | major | test: boundary |
 - **R20.3 No dropped frames.** Every reference animation (FL-4: workspace
   switch, window open, close and minimise, dock launch, notification in
   and out, quick settings, alt-tab, lock and unlock, the calendar popover,
@@ -1082,14 +1446,26 @@ everywhere. The numbers are desktop-quality FL-3, FL-4, FL-13 and FL-17.)*
     images keep Debian's kernel (DQ-7 (Q-616, the research's recommendation, in the coordinator's disposition of 2026-12-20)).
   - Hardware gates 60 Hz on the test laptop (DQ-8 answered by the owner, 2026-12-18 ~19:10: the test laptop runs the hardware tests); 120 and 144 Hz
     need an external monitor, a purchase not yet decided.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0225](../decisions/0225-the-fluidity-harness.md), amended 2026-12-21; Q-586; Q-616; M22.31; M22.33; M22.101; M22.103 | in force; not met until M22.101 | performance.time-behaviour | major | test: boundary, scenario |
 - **R20.4** A widget changes its look per frame only from
   `add_tick_callback` or an `adw::Animation`, which follows
   `gtk-enable-animations`; never from `timeout_add`. A tick callback does
   no I/O and builds no widget (R22.10). An app that shows nothing changing
   commits no frame (R22.11).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M12.7; M22.103 | in force | performance.resource-utilisation | major | test: scenario; inspection: no timeout_add that changes a look, by review |
 - **R20.5** Animations, springs and durations are libadwaita's
   (`adw::TimedAnimation`, `adw::SpringAnimation`) with the HIG's curves;
   an app writes no easing of its own.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0257](../decisions/0257-the-desktop-s-one-motion.md), amended 2026-12-23; M12.78 | in force | interaction.user-engagement | minor | analysis: the lint of CONTRIBUTING §5d rule 49 and atomos_desktop_testkit::motion::coded |
 
 ### The one motion (decision 0257)
 
@@ -1130,6 +1506,10 @@ test kit's conformance check holds every app to it.
   - Choosing a subpanel from a sibling subpanel pushes it over the panel's
     page in one motion; one reached from another panel arrives with the
     crossfade to its panel.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0257](../decisions/0257-the-desktop-s-one-motion.md), amended 2026-12-23; M12.78 | in force | interaction.user-engagement | minor | test: scenario; analysis: atomos_desktop_testkit::motion::violations |
 - **R20.7 One duration, two curves.** Every transition of atomos's own
   lasts `atomos_motion::MILLISECONDS`, 200 ms -- the default of GTK's
   stack and of libadwaita's view stack, Material 3's `short4` -- and a
@@ -1147,6 +1527,10 @@ test kit's conformance check holds every app to it.
   `enable-transitions`, as a property, by a breakpoint's setter or by a
   binding, and no app's code calls their setters or makes a stack
   (`atomos_desktop_testkit::motion::templates`, `::coded`).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0257](../decisions/0257-the-desktop-s-one-motion.md), amended 2026-12-23; CONTRIBUTING §5d; M12.78 | in force | interaction.user-engagement | minor | analysis: atomos_desktop_testkit::motion::templates and ::coded, and the lint of CONTRIBUTING §5d rule 49 |
 - **R20.8 Every stack declares its kind.** Every `GtkStack` and
   `AdwViewStack` of an app is made in a template, with an identifier, and
   given its motion by the kit, by name, in the code of the widget the
@@ -1162,12 +1546,20 @@ test kit's conformance check holds every app to it.
   inside their own widgets are theirs and move as their library has them.
   Whether a stack is a view's content or a control's face is the
   reviewer's to judge; the check cannot.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0257](../decisions/0257-the-desktop-s-one-motion.md), amended 2026-12-23; M12.78 | in force | maintainability.analysability | minor | analysis: atomos_desktop_testkit::motion::declared and ::violations; inspection: a stack's kind, by the reviewer |
 - **R20.9 Input never waits.** A change takes input from its first frame:
   the view coming in is the one shown, and the view fading out takes none
   -- GTK draws and picks among both while they cross, the later child
   first, so without this a click could reach the view going away. A
   reload's view takes input at every opacity. Focus moves with the view,
   as GTK's and libadwaita's stacks move it.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0257](../decisions/0257-the-desktop-s-one-motion.md), amended 2026-12-23; M12.78 | in force | interaction.user-error-protection | major | test: scenario, state-transition |
 - **R20.10 Reduced motion.** Every transition follows the person's "reduce
   animation" setting (`gtk-enable-animations`): off, every change is at
   once, libadwaita's animations and GTK's stack and revealer ending on
@@ -1176,6 +1568,10 @@ test kit's conformance check holds every app to it.
   which atomos's portal already serves) needs GTK's
   `gtk-interface-reduced-motion`, which GTK 4.18 does not have; until the
   toolkit has it, "reduce" means "off" (decision 0257).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0257](../decisions/0257-the-desktop-s-one-motion.md), amended 2026-12-23; M12.78 | in force | interaction.inclusivity | major | test: partition |
 - **R20.11 Frames.** A transition draws every frame of its duration at
   60 Hz on hardware of the test laptop's class within R20.2's budget. The kit's tests record
   each kind's frames and the app's work for each from GDK's frame clock
@@ -1184,12 +1580,20 @@ test kit's conformance check holds every app to it.
   which a headless display under a shared build machine's load cannot
   judge. The budget's gate, judged by the kernel on hardware, is
   M22.103's, through M22.31's harness.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0257](../decisions/0257-the-desktop-s-one-motion.md), amended 2026-12-23; M12.78; M22.103 | in force; not met until M22.103 | performance.time-behaviour | major | test: scenario, boundary |
 - **R20.12 Nothing else moves content.** A view's content never changes
   by replacing a widget in place (`set_child`, `set_content` on a shown
   container, or a sibling's visibility) where one of R20.6's kinds
   applies: new data in the same view is a reload. The checks cannot see
   such a change; the review holds it. A new kind of change is a new row
   of R20.6, made in the kit with its test; no app invents one.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0257](../decisions/0257-the-desktop-s-one-motion.md), amended 2026-12-23; M12.78 | in force | interaction.user-engagement | minor | inspection: each app's view changes, by the coordinator's review |
 
 ## 21. Acceptance criteria for the shell and Settings
 
@@ -1208,6 +1612,10 @@ the shell's or Settings' block before it lands, in the kind named.)*
     here; `Super+V`, GNOME's other binding for the date menu, opens the
     clipboard history (roadmap M22.161).
   - Everything in it is reachable by keyboard and named (§11).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0110](../decisions/0110-the-clocks-clock-is-the-kernel-s-timers.md), amended by [0138](../decisions/0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md); Q-648; M22.12; M22.31; M22.161 | in force; not met until M22.12 | interaction.operability | major | test: scenario, state-transition, boundary |
 - **R21.2 Notifications.**
   - The shell serves `org.freedesktop.Notifications` and GTK's
     `org.gtk.Notifications`, and apps send through `gio::Notification` or
@@ -1228,12 +1636,20 @@ the shell's or Settings' block before it lands, in the kind named.)*
     and the count alone, no titles -- the research's recommendation for
     DQ-15, taken in the coordinator's disposition of 2026-12-20 (Q-616) --
     and never the text (R22.36).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0274](../decisions/0274-one-permission-model-one-store-two-ways-to-grant.md), amended by [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md); Q-616; M22.11; M22.12; M22.44 | in force; not met until M22.12 | functional.completeness | major | test: scenario, boundary, syntax, fault-injection |
 - **R21.3 Do Not Disturb.**
   - One switch, in the notification list and in Settings.
   - While it is on: no banners and no sounds, every notification goes to
     the list, and a mark in the top bar says so. Critical urgency (a low
     battery) still shows, as in GNOME.
   - It survives a log-out and a restart.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M22.12 | in force; not met until M22.12 | functional.correctness | major | test: state-transition |
 - **R21.4 Power management.**
   - Power profiles through atomos's own power service
     (`de.ts13.atomos.Power`, decision 0202, which replaces SP-19's
@@ -1273,6 +1689,10 @@ the shell's or Settings' block before it lands, in the kind named.)*
   - Battery life against GNOME 48 on the same machine: ≤ 0.9× its power at
     idle, ≤ 1.0× for video, browsing and typing (SP-20), measured on the
     test laptop (DQ-8 answered by the owner, 2026-12-18 ~19:10: the test laptop runs the hardware tests).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0202](../decisions/0202-atomos-s-own-power-service.md), amended by [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md); [0215](../decisions/0215-the-settings-daemon-without-glib.md), amended by [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md); Q-586; Q-616; M12.48; M12.49; M12.50; M12.51; M12.69; M22.19; M22.32; M22.33; M22.73 | in force; not met until M12.51 | performance.resource-utilisation | major | test: boundary, state-transition, scenario |
 - **R21.5 Screenshots and screen recording.**
   - `Print` opens the screenshot interface: area, screen or window,
     screenshot or recording, the pointer shown or not. `Shift+Print` takes
@@ -1291,6 +1711,10 @@ the shell's or Settings' block before it lands, in the kind named.)*
     the lock screen, prompts and other trusted surfaces are never in a
     picture (R22.37).
   - Recording drops no frame of the desktop it records (R20.3).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0118](../decisions/0118-one-consent-for-everything-proprietary.md), amended 2026-12-24; [0219](../decisions/0219-the-compositor-s-privileged-interfaces.md), amended 2026-12-23; Q-521; Q-592; M3.77; M22.13; M22.44; M22.81; M22.83 | in force; not met until M22.13 | functional.completeness | major | test: scenario, partition |
 - **R21.6 The apps' providers** ([decision 0262](../decisions/0262-apps-contribute-to-the-shell-as-declared-providers.md)).
   - An app contributes to the shell through one interface per kind,
     declared by its desktop entry's `Implements=`: search
@@ -1309,6 +1733,10 @@ the shell's or Settings' block before it lands, in the kind named.)*
   - Every answer is read within the bounds of
     `atomos-shell-model::provided` or refused whole, and said to the
     journal (R18.2).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0205](../decisions/0205-the-central-search-s-names-index.md), amended by [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md); [0262](../decisions/0262-apps-contribute-to-the-shell-as-declared-providers.md), amended 2026-12-24; Q-609; M22.48; M22.50; M22.52; M22.60; M22.154 | in force; not met until M22.154 | compatibility.interoperability | major | test: syntax, property, boundary, fault-injection |
 - **R21.7 The overview and the window switcher** (the owner, 2026-12-23
   07:42, after using the laptop, D-20261223-0742-2; built by the block
   overviewpolish, roadmap M22.152 and M22.153). The rules are the
@@ -1362,6 +1790,10 @@ the shell's or Settings' block before it lands, in the kind named.)*
     close button at the top right for good, amends that rule and stops
     forwarding the setting.
 
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0232](../decisions/0232-the-compositor-draws-the-overview.md); M22.152; M22.153 | in force; not met until M22.153 | interaction.operability | major | test: state-transition, scenario |
+
 ## 22. Quality rules
 
 *(desktop-quality research §15, rules 1 to 59 and the scan service's
@@ -1386,25 +1818,49 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   `atomos-multiprecision/src/raw.rs` (decision 0131) and
   `atomos-giac/src/raw.rs` (decision 0204), the five exceptions
   CONTRIBUTING §3 now names.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §3; [0113](../decisions/0113-the-graphics-exception-crate.md), amended 2026-12-22; [0120](../decisions/0120-the-c-library-s-text-domains-bound-by-atomos-s-own-binding.md); [0131](../decisions/0131-multiprecision-adopted-from-rug.md), amended by [0300](../decisions/0300-the-exit-from-debian.md); [0204](../decisions/0204-giac-through-caseval-in-a-helper-process.md); M12.56; M22.1 | in force | security.integrity | major | analysis: the unsafe stage (forbid in every crate root, the named raw modules) |
 - **R22.2** [A] GObject practice is §6; the gtk-rs macro allow-list is R6.5
   (US-16).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M12.7; M22.1 | in force | maintainability.modifiability | minor | analysis: the lint stage's gtk-rs macro allow-list (atomos-conformance, ci/gtk-macros.tsv); inspection: GObject practice, by review |
 - **R22.3** [A] No `std::env::set_var` and no `setlocale`: GTK sets the
   locale (R9.1), the test runner the environment.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md), amended 2026-12-22; M12.7 | in force | reliability.faultlessness | minor | inspection: no set_var and no setlocale in desktop code, by review |
 - **R22.4** [A] Never poll for state: subscribe (inotify, netlink, udev,
   logind and D-Bus signals, `timerfd` with `TFD_TIMER_CANCEL_ON_SET`)
   (SP-11).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0110](../decisions/0110-the-clocks-clock-is-the-kernel-s-timers.md), amended by [0138](../decisions/0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md); [0215](../decisions/0215-the-settings-daemon-without-glib.md), amended by [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md); M22.19; M22.32 | in force | performance.resource-utilisation | major | test: boundary; inspection: no polling, by review |
 - **R22.5** [A] Idle means silent: with nothing changing, no process wakes
   more than once a minute, the compositor at most six times. A timer that
   must exist is one-shot or coarse, never a sub-second poll (SP-11,
   SP-13).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0110](../decisions/0110-the-clocks-clock-is-the-kernel-s-timers.md), amended by [0138](../decisions/0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md); [0215](../decisions/0215-the-settings-daemon-without-glib.md), amended by [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md); M22.19; M22.32; M22.72 | in force | performance.resource-utilisation | major | test: boundary |
 - **R22.6** [A] Every parser has an afl.rs `read_*` or `check_*` target the
-  day it is written; atomos writes no media parser of its own (ST-21,
-  ME-17) -- for pixels: a picture's metadata structure is read by the one
-  reader of decision 0233, `atomos-metadata`, run in the decode helper
-  and in Files's thumbnailer; a project file's PNG structure -- its
-  chunks, walked by the one reader of a PNG's framing (decision 0251), its
-  header and their order, no pixel -- by `atomos-openraster` before
-  decoding (decision 0248).
+  day it is written; atomos writes no media parser of its own but the
+  Camera RAW decoder of M22.162 (ST-21, ME-17) -- for pixels: a picture's
+  metadata structure is read by the one reader of decision 0233,
+  `atomos-metadata`, run in the decode helper and in Files's thumbnailer;
+  a project file's PNG structure -- its chunks, walked by the one reader
+  of a PNG's framing (decision 0251), its header and their order, no
+  pixel -- by `atomos-openraster` before decoding (decision 0248).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0233](../decisions/0233-one-metadata-reader.md); [0235](../decisions/0235-files-decodes-thumbnails-in-rust-and-reads-gio-s-unix-half.md); [0248](../decisions/0248-the-project-file-is-openraster-with-atomos-s-namespace.md); [0251](../decisions/0251-one-reader-of-a-png-s-framing.md); M12.7; M22.112; M22.119; M22.162 | in force | security.integrity | major | test: syntax, property; analysis: the fuzz targets' stage |
 - **R22.7** [A] Every performance budget has a stated noise model and is
   held by the class CONTRIBUTING §5d rule 45 gives it: a count or a
   processor time a gate, a slowdown an A/B regression, and a wait on the
@@ -1414,33 +1870,69 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   `ci/budgets.tsv`, the apps' still to move there (roadmap M0.391); a
   change of a budget carries its measurement (SP-23).
 
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M0.142; M22.32; M22.121 | in force; not met until M22.32 | performance.time-behaviour | minor | analysis: each budget's gate and its stated noise model |
+
 **Apps**
 
 - **R22.8** [A] The window is presented first; work the first frame does
   not need runs after it (SP-5, SP-11; R16.2).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M12.7; M22.32 | in force | performance.time-behaviour | major | test: boundary, scenario |
 - **R22.9** [A] Warm start ≤ 220 ms, cold ≤ 320 ms, PSS with a typical
   document ≤ 150 MiB, each app's numbers rows of `ci/budgets.tsv`
   (roadmap M0.391); the stricter of these and R16.1 governs (SP-5,
   SP-22; R16.3).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M22.32; M0.142; M0.391; ESC-2 | in force; not met until M0.142 | performance.time-behaviour | major | test: boundary |
 - **R22.10** [A] A widget changes its look per frame only from
   `add_tick_callback` or an `adw::Animation` (respecting
   `enable-animations`), never from `timeout_add`; a tick callback does no
   I/O and builds no widget (FL-17; R20.4).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M12.7; M22.31; M22.103 | in force | performance.time-behaviour | major | test: scenario; inspection: no timeout_add that changes a look, by review |
 - **R22.11** [A] An app that shows nothing changing commits no frames;
   spinners only while work runs (FL-5).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M22.6 | in force | performance.resource-utilisation | major | test: scenario, boundary |
 - **R22.12** [A] Each app's reference interaction (scroll, open, search)
   is in the fluidity harness with zero dropped frames as its budget
   (FL-17; R20.3).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0225](../decisions/0225-the-fluidity-harness.md), amended 2026-12-21; M22.31; M22.103 | in force; not met until M22.103 | performance.time-behaviour | major | test: boundary, scenario |
 - **R22.13** [A] (DQ-5 (Q-616, the research's recommendation, in the coordinator's disposition of 2026-12-20)) Every app with user data autosaves a
   draft ≤ 2 s after the last edit and restores it without a dialog
   (ST-11).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | Q-616; M22.25; M22.27; M22.119 | in force; not met until M22.119 | reliability.recoverability | critical | test: state-transition, boundary, fault-injection |
 - **R22.14** [A] Every app ships `sandbox.toml` beside its manifest; every
   declared right is exercised by a test; no network unless declared with a
   reason; user files only through the document portal or the file chooser
   (SE-13, SE-6).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0329](../decisions/0329-apps-offer-actions-on-files-a-kind-of-0262-s-providers.md), amended 2026-12-24; Q-595; M22.3; M22.43 | in force; not met until M22.3 | security | critical | test: decision-table, fault-injection |
 - **R22.15** [A] An app's seccomp allow-list is regenerated from its QEMU
   trace; a new system call fails the build until the profile changes
   (SE-7).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md), amended by [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md); M12.24; M22.3 | in force; not met until M22.3 | security.integrity | critical | test: fault-injection; analysis: the seccomp allow-list regenerated from the QEMU trace at the build |
 - **R22.16** [A] Apps never shell out; programs start only through GIO's
   launching or D-Bus activation, helpers only through the sandbox
   helper's nested mechanism. Console's own window is sandboxed, and the
@@ -1457,9 +1949,17 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   `ci/owners.tsv`, each proven live by the desktop kit's test
   `every_decoder_the_workspace_refuses_is_named_and_decodes_a_picture`
   (a check of class S, decision 0279; added 2026-12-24).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §3 "What the ban is about, and the one module it does not reach"; [0114](../decisions/0114-the-archive-manager-reads-archives-in-rust.md), amended by [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md); [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md), amended by [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md); [0235](../decisions/0235-files-decodes-thumbnails-in-rust-and-reads-gio-s-unix-half.md); [0238](../decisions/0238-apps-are-launched-by-d-bus-activation.md), amended 2026-12-23; [0246](../decisions/0246-the-document-scanner-s-pages-decoded-in-process-encoded-by-gdkpixbuf.md); [0247](../decisions/0247-the-decode-helper.md); Q-575; Q-576; Q-616; M12.24; M12.26; M12.58; M22.24; M22.26; M22.27; M22.112; M22.134; M22.140 | in force; not met until M22.3 | security.integrity | critical | test: decision-table, fault-injection; analysis: Clippy's disallowed-methods and the lint stage's rule §3 starters |
 - **R22.17** [A] Video and camera frames go through `GtkGraphicsOffload`
   with offload enabled (`GtkVideo`'s default is off) and nothing that
   defeats it (FL-7, ME-7).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md), amended by [0330](../decisions/0330-the-camera-s-video-encoder-chosen-by-the-machine.md); M22.9; M22.28; M22.33; M22.167 | in force; not met until M22.28 | performance.resource-utilisation | major | test: scenario |
 - **R22.18** [A] (DQ-2 answered by Q-521, the one consent, 2026-12-18) Media plays through GStreamer
   (`GstPlay` or `playbin3`), the sink `gtk4paintablesink` on
   `memory:DMABuf`, no element touching the frame between its source and
@@ -1470,9 +1970,17 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   bundles codecs; `va*dec` first, then avdec or
   dav1d; never libvpx, openh264 or libde265 for playback; libaom only
   while no dav1d element ships (ME-5, ME-10).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0111](../decisions/0111-the-sound-recorder-records-through-gstreamer.md), amended by [0143](../decisions/0143-the-sound-recorder-s-capture-settings.md); [0118](../decisions/0118-one-consent-for-everything-proprietary.md), amended 2026-12-24; [0220](../decisions/0220-the-media-stack-is-a-module-of-its-own.md), amended by [0253](../decisions/0253-realtime-scheduling-is-granted-by-a-service-of-its-own.md); [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md), amended by [0330](../decisions/0330-the-camera-s-video-encoder-chosen-by-the-machine.md); Q-521; M3.77; M22.21; M22.28; M22.85; M22.146; M22.167 | in force; not met until M22.28 | performance.resource-utilisation | major | test: scenario, partition; analysis: the media module's package closure |
 - **R22.19** [A] Each app's GStreamer plugin allow-list lives in its
   sandbox profile; no network source unless the app's purpose is network
   media (ME-2).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0111](../decisions/0111-the-sound-recorder-records-through-gstreamer.md), amended by [0143](../decisions/0143-the-sound-recorder-s-capture-settings.md); [0220](../decisions/0220-the-media-stack-is-a-module-of-its-own.md), amended by [0253](../decisions/0253-realtime-scheduling-is-granted-by-a-service-of-its-own.md); M22.21; M22.28; M22.84; M22.92 | in force; not met until M22.84 | security.resistance | major | test: decision-table, fault-injection |
 - **R22.20** [A] Apps record royalty-free by default, the Camera's video
   excepted where the project consents (below). In a project that
   takes nothing proprietary (`proprietary: false`, Q-521, decision 0118 --
@@ -1488,44 +1996,100 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   ([decision 0296](../decisions/0296-files-is-the-one-place-for-work-on-a-person-s-files.md)):
   by default an app records and converts to the format its purpose
   needs, within what the consent (decision 0118) allows.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0118](../decisions/0118-one-consent-for-everything-proprietary.md), amended 2026-12-24; [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md), amended by [0330](../decisions/0330-the-camera-s-video-encoder-chosen-by-the-machine.md); [0296](../decisions/0296-files-is-the-one-place-for-work-on-a-person-s-files.md); [0330](../decisions/0330-the-camera-s-video-encoder-chosen-by-the-machine.md); Q-521; M3.77; M22.13; M22.30; M22.91; M22.146 | in force; not met until M3.77 | functional.appropriateness | major | test: decision-table, partition |
 - **R22.21** [A] A player never requests a small PipeWire quantum;
   software decoders run with the fewest threads that keep real time;
   players report decoder, QoS drops and presented frames on their debug
   interface (ME-9, ME-13).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M22.21; M22.28; M22.33; M22.86 | in force; not met until M22.86 | performance.resource-utilisation | major | test: boundary, scenario |
 - **R22.22** [A] The camera only through the Camera portal and PipeWire
   (ME-15).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md), amended by [0330](../decisions/0330-the-camera-s-video-encoder-chosen-by-the-machine.md); M22.30; M22.44; M22.178 | in force | security.confidentiality | critical | test: decision-table, fault-injection |
 - **R22.23** [A] Scanning only through `de.ts13.atomos.Scanner`; pages arrive
   as file descriptors and are streamed; devices that scan lossy only are
   shown as such; every device error is a translated sentence saying what
   to do (SC-9 to SC-11, SC-21).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md), amended by [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md); M22.22; M22.25; M22.96; M22.148 | in force | functional.correctness | major | test: scenario, partition, fault-injection |
 - **R22.24** [A] Settings loads a page's code when the page opens (SP-6).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M22.18 | in force | performance.time-behaviour | major | test: scenario, boundary |
 
 **Compositor and shell**
 
 - **R22.25** Every visual change is driven by the frame clock; animation
   time is the predicted presentation time; animations are pure functions
   of time in milliseconds (FL-1, FL-16).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M22.6; M22.241; M22.355 | in force; not met until M22.6 | performance.time-behaviour | major | test: property, scenario |
 - **R22.26** Dispatch against a deadline from measured CPU and GPU time
   plus a margin; dispatch at once after idle; two frames in flight only
   above one refresh, never with scanout, VRR or tearing (FL-2, FL-19).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M22.6; M22.241; M22.358 | in force; not met until M22.6 | performance.time-behaviour | major | test: boundary, state-transition |
 - **R22.27** No heap allocation per frame once warm; no file, network or
   D-Bus I/O and no fence waits on the main, render or KMS threads (FL-11,
   FL-12).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M22.6 | in force; not met until M22.6 | performance.time-behaviour | major | test: boundary, scenario |
 - **R22.28** Only the KMS thread touches the DRM file descriptor; the
   cursor never waits for a scene frame (FL-8, FL-10).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0289](../decisions/0289-the-pointer-on-the-cursor-plane-committed-at-the-latch-s-deadline.md); M22.9; M22.102 | in force; not met until M22.9 | performance.time-behaviour | major | test: boundary, scenario |
 - **R22.29** No damage, no render, no commit; exact `FB_DAMAGE_CLIPS` on
   every commit; frame callbacks only to visible surfaces on lit outputs
   (FL-5, SP-12, SP-14).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M22.6; M22.9 | in force; not met until M22.6 | performance.resource-utilisation | major | test: boundary, property |
 - **R22.30** An output that is off owns no timer and no frame clock; a
   pending frame waits for the power-on event (SP-13).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M22.9 | in force; not met until M22.9 | performance.resource-utilisation | major | test: state-transition |
 - **R22.31** Every plane rejection is logged with its reason and counted;
   frame statistics from day one (FL-7, FL-15).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M22.6; M22.9; M22.31 | in force; not met until M22.9 | maintainability.analysability | major | test: scenario |
 - **R22.32** The compositor is built with `release-compositor`
   (`panic = "unwind"`), catches panics per client dispatch, validates
   before it mutates, uses poison-tolerant locks and the pure-Rust Wayland
   backend (ST-8).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0318](../decisions/0318-one-build-for-every-image.md); M22.8 | in force; not met until M22.8 | reliability.fault-tolerance | major | test: fault-injection, scenario |
 - **R22.33** Every per-client resource has a named quota constant with a
   test; `EMFILE`, `ENFILE`, `ENOMEM` and `EAGAIN` are never fatal (ST-7).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0112](../decisions/0112-atomos-s-own-smithay-fork.md), amended 2026-12-21; M12.9; M22.5 | in force | reliability.fault-tolerance | major | test: boundary, fault-injection |
 - **R22.34** The public Wayland socket advertises no privileged global;
   each privileged global belongs to exactly one role. Shell clients are
   started by the compositor on a pre-connected socket
@@ -1539,6 +2103,10 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   pre-connected socket, and are GTK `xdg_toplevel`s the compositor places
   and stacks by their role. The compositor offers no layer shell, as
   GNOME's does not (the owner, 2026-12-23 02:51, D-20261223-0251-2).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §3 "What the ban is about, and the one module it does not reach"; CONTRIBUTING §15; [0222](../decisions/0222-input-methods.md), amended 2026-12-22; Q-576; Q-616; Q-641; M22.5; M22.12; M22.24; M22.71; M22.82; M22.90 | in force | security | critical | test: decision-table, fault-injection |
 - **R22.35** A privileged D-Bus or Varlink method checks its caller through
   a pidfd: the unit, not transient, its fragment under `/usr`, the pidfd
   alive after the check; never a bus name or a pid alone (SE-18).
@@ -1549,6 +2117,10 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   trusted prompt and kept by the permission service -- never by the
   unit's name or group, and never by anything the person's processes may
   write. A system unit of the image keeps the rule whole.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0138](../decisions/0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md); [0201](../decisions/0201-the-location-service.md), amended by [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md); [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md), amended 2026-12-23; [0219](../decisions/0219-the-compositor-s-privileged-interfaces.md), amended 2026-12-23; [0274](../decisions/0274-one-permission-model-one-store-two-ways-to-grant.md), amended by [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md); M12.34; M12.35; M12.63; M22.2; M22.10; M22.29; M22.126; M22.168 | in force | security.authenticity | critical | test: decision-table, fault-injection |
 - **R22.36** `locked`, `LockedHint` and the release of the sleep inhibitor
   wait for a flip-completed lock frame on every output. While locked: no
   capture, whitelisted shortcuts only, no notification text, an empty
@@ -1558,6 +2130,10 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   2026-12-23 (decision 0303, the owner's choice of 2026-12-22):* the
   empty clipboard is literal: the clipboard and the primary selection are
   emptied when the lock engages, and none is set while locked.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0303](../decisions/0303-the-selections-are-emptied-when-the-session-locks.md); M22.11; M22.16; M22.109 | in force; not met until M22.11 | security.confidentiality | critical | test: state-transition, decision-table, fault-injection |
 - **R22.37** The compositor never stores selection contents; capture always
   shows its indicator; trusted surfaces are excluded from every capture;
   password, PIN and sensitive fields never reach the input method (SE-25
@@ -1571,43 +2147,83 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   `TextState::is_sensitive` names -- is never offered to it. Every
   atomos program that copies a secret from anything but such a field
   offers `x-kde-passwordManagerHint` with the value `secret`.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0219](../decisions/0219-the-compositor-s-privileged-interfaces.md), amended 2026-12-23; [0222](../decisions/0222-input-methods.md), amended 2026-12-22; [0303](../decisions/0303-the-selections-are-emptied-when-the-session-locks.md); Q-648; M22.5; M22.10; M22.14; M22.81; M22.83; M22.93; M22.161 | in force; not met until M22.83 | security.confidentiality | critical | test: decision-table, state-transition, fault-injection |
 - **R22.38** (DQ-23, Q-576; its §3 clause with M22.3) Shell components are
   separate processes, restarted with backoff (100 ms to 5 s, at most 5 in
   60 s), then the built-in fallback and the emergency launcher; a UI
   process holds no state that is not in a daemon or on disk (ST-1, ST-2,
   ST-4).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0232](../decisions/0232-the-compositor-draws-the-overview.md); Q-576; Q-616; Q-641; M22.12; M22.13; M22.90 | in force; not met until M22.13 | reliability.recoverability | major | test: state-transition, boundary, fault-injection |
 - **R22.39** `Type=notify` and `WatchdogSec=20s` with a ping gated on
   progress (ST-9). The socket in systemd's file descriptor store; after a
   crash the compositor restarts into the locked state and the apps are
   started again automatically after the unlock, once a spike has shown
   that the store survives with `FileDescriptorStorePreserve=` on systemd
   257 (DQ-5 (Q-616, the research's recommendation, in the coordinator's disposition of 2026-12-20); ST-12).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0215](../decisions/0215-the-settings-daemon-without-glib.md), amended by [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md); Q-616; M22.8; M22.72 | in force; not met until M22.8 | reliability.recoverability | critical | test: state-transition, fault-injection |
 - **R22.40** Robust EGL contexts, the reset status checked every frame, a
   full rebuild on reset, the software fallback when the GPU is gone
   (ST-13, ST-14).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M22.8; M22.133 | in force; not met until M22.133 | reliability.recoverability | major | test: fault-injection |
 - **R22.41** Monitor configurations keyed by connector, vendor, product
   and serial; hotplug coalesced within 200 ms, at most 5 modesets per
   connector per second; windows return to their preferred monitor; EDID
   read by the fuzzed `read_edid` (ST-15 to ST-17, ST-20).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M22.9 | in force; not met until M22.9 | reliability.fault-tolerance | major | test: boundary, syntax, property |
 - **R22.42** Never map an unsealed client pool (`pread` instead), never
   install a SIGBUS handler, never hold a Rust reference to memory another
   process can write, never `mmap` a client file descriptor outside
   `atomos-graphics` (US-6, US-7).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0112](../decisions/0112-atomos-s-own-smithay-fork.md), amended 2026-12-21; [0113](../decisions/0113-the-graphics-exception-crate.md), amended 2026-12-22; M12.9; M22.6 | in force | security.integrity | critical | test: fault-injection; analysis: the unsafe stage and review of atomos-graphics' raw module |
 - **R22.43** GL effects only through `atomos-graphics`' safe effect API; no
   `dlopen`; no C compiled at build time (US-4, US-17, US-18).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0113](../decisions/0113-the-graphics-exception-crate.md), amended 2026-12-22; M22.1; M22.6 | in force | security.integrity | major | analysis: the deps stage (no libloading, no cc) and the unsafe stage |
 - **R22.44** Compositor state and the GL context live on the main thread;
   only the KMS thread touches the DRM file descriptor; the KMS thread and
   the workers receive owned data through channels (US-19).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M12.7; M22.9 | in force; not met until M22.9 | reliability.faultlessness | major | inspection: the compositor's threads and their channels, by review |
 
 **Session, login and power**
 
 - **R22.45** The first frame comes first: no non-essential service starts
   before the session's first commit; no unit on the login path waits for
   the network (SP-3, SP-4).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M22.16; M22.32 | in force; not met until M22.16 | performance.time-behaviour | major | test: scenario, boundary |
 - **R22.46** Every app runs in its service in `app.slice`; desktop
   infrastructure, portal back-ends included, in `session.slice`;
   background work in `background.slice` or with `CPUWeight=idle`;
   `user.slice` weighted over the system's background work (SP-8, SE-1).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0138](../decisions/0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md); [0238](../decisions/0238-apps-are-launched-by-d-bus-activation.md), amended 2026-12-23; M22.3; M22.107; M22.134 | in force; not met until M22.107 | performance.resource-utilisation | major | test: scenario |
 - **R22.47** The compositor's and the greeter's `oom_score_adj` are set
   for them (`OOMScoreAdjust=` of their system units, DQ-3), and the KMS
   thread's realtime priority is granted on the compositor's request after
@@ -1617,14 +2233,30 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   RealtimeKit's interface, which the sound server's data threads ask too
   ([decision 0253](../decisions/0253-realtime-scheduling-is-granted-by-a-service-of-its-own.md),
   in place of the login daemon and its Varlink interface).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0220](../decisions/0220-the-media-stack-is-a-module-of-its-own.md), amended by [0253](../decisions/0253-realtime-scheduling-is-granted-by-a-service-of-its-own.md); [0253](../decisions/0253-realtime-scheduling-is-granted-by-a-service-of-its-own.md); Q-616; M22.16; M22.100; M22.102; M22.150; M22.182 | in force; not met until M22.16 | reliability.availability | major | test: decision-table, fault-injection |
 - **R22.48** Lock before sleep ≤ 200 ms with the flip waited for; the
   first frame after resume is the lock screen. (DQ-6 (Q-616, the research's recommendation, in the coordinator's disposition of 2026-12-20)) An alarm
   wake is a dark resume followed by power-off, unless a `shutdown` block
   inhibitor is held: then the alarm is re-armed and the machine suspends
   again (SP-15, SP-18).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0138](../decisions/0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md); Q-616; M12.35; M22.11; M22.16; M22.109 | in force; not met until M22.109 | security.confidentiality | critical | test: state-transition, boundary, fault-injection |
 - **R22.49** A discrete GPU is never kept awake (SP-21).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M22.33 | in force; not met until M22.33 | performance.resource-utilisation | major | test: scenario |
 - **R22.50** A compositor's non-zero exit or signal is a crash: the
   journal, a core, a counter (ST-28).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M22.16 | in force; not met until M22.16 | maintainability.analysability | major | test: fault-injection |
 - **R22.51** The image boots with `cgroup_favordynmods=true`.
   Trusted session services are system units with `User=` (DQ-3, decided
   in the confinement architecture for every one of them, Q-576, after a
@@ -1632,26 +2264,54 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   `TakeDevice` needs). The user manager reads units only from the image, and
   trusted units inherit no loader or module paths (SE-4, SE-14).
 
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | Q-576; Q-591; M22.3; M22.16 | in force; not met until M22.3 | security.integrity | critical | test: decision-table, fault-injection; analysis: the image's command line and units |
+
 **Tests**
 
 - **R22.52** Sandbox, lock and caller-check code carries breaker tests,
   each with a control that removes the check and shows the attack
   succeeding (SE §8).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0138](../decisions/0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md); [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md), amended by [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md); M12.24; M12.26; M22.3 | in force | maintainability.testability | major | analysis: the breakers and their controls, by the test strategy's checks; inspection: by review |
 - **R22.53** (DQ-7 (Q-616, the research's recommendation, in the coordinator's disposition of 2026-12-20)) Every change on the frame path runs the
   vkms harness; a dropped frame in a reference animation fails it at
   60 Hz, and at 120 Hz once calibrated (FL-3; R20.3).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0225](../decisions/0225-the-fluidity-harness.md), amended 2026-12-21; Q-616; M22.31; M22.101 | in force; not met until M22.101 | performance.time-behaviour | major | test: boundary, scenario |
 - **R22.54** (DQ-7 (Q-616, the research's recommendation, in the coordinator's disposition of 2026-12-20)) Hotplug tests use virtio-gpu heads through
   QEMU's D-Bus display; frame tests the test kernel's vkms (ST-15,
   FL-20).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | Q-616; M22.31; M22.101 | in force; not met until M22.101 | maintainability.testability | minor | inspection: the hotplug and frame tests' displays, by review |
 - **R22.55** A suspend test trusts the hypervisor's or the wall clock's
   view of sleep, never the guest's counters (SP-16).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0263](../decisions/0263-the-hardware-test-harness.md), amended 2026-12-23; M22.33 | in force | maintainability.testability | minor | inspection: each suspend test's oracle, by review |
 - **R22.56** Reference media and scans are made by committed scripts or
   recorded once by the owner, with pinned hashes; nothing copyrighted is
   downloaded (ME, SC-13).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M12.7; M22.22 | in force | maintainability.testability | minor | inspection: each reference medium's script or pinned hash, by review |
 - **R22.57** The compositor and graphics suites pass valgrind's memcheck
   on llvmpipe with zero errors and zero suppressions. Coverage on llvmpipe
   is necessary; the same suite on a real GPU is required, on the test
   laptop (DQ-8 answered by the owner, 2026-12-18 ~19:10: the test laptop runs the hardware tests) (US-9).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0113](../decisions/0113-the-graphics-exception-crate.md), amended 2026-12-22; Q-586; M22.6; M22.33 | in force; not met until M22.33 | reliability.faultlessness | major | test: scenario |
 - **R22.58** *(corrected 2026-12-22: the owner's Secret Service decision,
   option (c), replaces "secrets never travel on the session bus")* An app
   reaches its secrets through the standard Secret Service interface on the
@@ -1662,12 +2322,20 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   The security boundary is the bus broker's policy -- no other connection
   hears the call -- and the per-app access; the interface's encrypted
   session stays because the standard's clients negotiate it (SE-34).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0242](../decisions/0242-atomos-s-own-secret-service.md); [0274](../decisions/0274-one-permission-model-one-store-two-ways-to-grant.md), amended by [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md); Q-366; M12.4 | in force; not met until M12.4 | security.confidentiality | critical | test: decision-table, fault-injection |
 - **R22.59** A host-access app (Console, System Monitor, Files with
   Disks) uses its named profile and nothing broader (SE-35). **Amended
   2026-12-24** ([decision 0296](../decisions/0296-files-is-the-one-place-for-work-on-a-person-s-files.md)
   point 2): Disks is an app of its own and holds no device access, so it
   has no host-access profile: every act of it is a call to the media
   service. "Files with Disks" reads "Files".
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0296](../decisions/0296-files-is-the-one-place-for-work-on-a-person-s-files.md); M22.23; M22.24; M22.29; M22.126 | in force; not met until M22.3 | security | critical | test: decision-table, fault-injection |
 
 **The scan service** (they move to its own rules page under
 `docs/modules/` once it is named)
@@ -1683,6 +2351,10 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   device driver ported (the owner, 2026-12-18); should a GPL driver come
   after 1.0, it lives in its own crate and process with its
   `ATTRIBUTION.md`.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md), amended by [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md); M22.22; M22.95; M22.96; M22.97; M22.130; M22.131; M22.141 | in force | reliability | major | test: scenario, fault-injection, syntax |
 
 **The screen lock**
 
@@ -1776,6 +2448,10 @@ own test.
     carries its own primary menu button and header indicator. Every primary
     button of a window holds the same menu. A utility pane moves neither
     the menu nor the indicator.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0140](../decisions/0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md), amended by [0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md); M12.14; M12.15; M12.17 | in force | interaction.learnability | major | test: scenario; analysis: menu::violations, operations::violations, location::violations and sidebar::violations in every app's window tests (the contract stage of ci/legacy.sh) |
 - **R23.2 The primary menu.** One `GtkMenuButton` per window is
   `primary` (F10), with `open-menu-symbolic` and the tooltip and accessible
   name "Main Menu". Its menu is at most five groups, 3 to 12 items, in this
@@ -1811,6 +2487,10 @@ own test.
     app as their target, named in the apps' words without an access key,
     the rest under the one submenu **More Actions**; empty where nothing
     fits (the test kit's menu check holds it apart there alone).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0329](../decisions/0329-apps-offer-actions-on-files-a-kind-of-0262-s-providers.md), amended 2026-12-24; M12.14; M12.15 | in force | interaction.learnability | major | test: scenario; analysis: menu::violations (the contract stage of ci/legacy.sh) |
 - **R23.3 Tabs** only where a window holds several documents or locations
   of one kind that a person switches between: the Text Editor, the
   Calculator, each tab a workspace (the owner, 2026-12-20, 22:17), later
@@ -1831,6 +2511,10 @@ own test.
     `AdwTabOverview`;
   - a tab's menu follows the HIG: Move to New Window, Close last, and no
     "left" or "right" in its wording.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | Q-627; M12.14; M12.15; M12.54 | in force | interaction.operability | major | test: scenario, state-transition |
 - **R23.4 Search, find and view options.**
   - Search filters, find moves and highlights.
   - Enter in a search acts on what is typed. GTK says a search entry's
@@ -1879,6 +2563,10 @@ own test.
     control: a menu button at the content header's end whose menu is the
     app's, each item a stateful action of the app's (radio items for the
     sort, toggles for the rest).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M12.14; M12.18 | in force | interaction.operability | major | test: scenario; analysis: location::violations |
 - **R23.5 Long work** (the owner: "one central, Nautilus-like operations
   indicator, everywhere";
   [decision 0140](../decisions/0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md),
@@ -1965,6 +2653,10 @@ own test.
     that knows how far it is, in whole percent and only when the percent
     changes or the progress shows or goes; no `count`. The dock accepts it
     only from the app the broker identifies (roadmap M12.33).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0140](../decisions/0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md), amended by [0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md); [0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md), amended 2026-12-23; Q-602; Q-629; M12.17; M12.32; M12.33; M12.39 | in force; not met until M12.33 | integrity | critical | test: state-transition, decision-table, fault-injection; analysis: operations::violations |
 - **R23.6 Empty, loading and error states.** An empty view is the kit's
   `empty_state::EmptyState` (the owner, 2026-12-22; [decision
   0267](../decisions/0267-one-overview-shape.md)), one shape in every view
@@ -1980,6 +2672,10 @@ own test.
   in the list's place; a view that cannot be shown says what failed and
   what to do. A failed action is a toast, a lasting state a banner, a
   decision an alert (R13.2).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0267](../decisions/0267-one-overview-shape.md), amended 2026-12-23; M12.79; M12.89 | in force; not met until M12.89 | interaction.user-assistance | major | test: scenario |
 - **R23.7 Adaptive layout: one set of widths.** Every window works at
   360×294 (the HIG's phone size) in every view and mode, and sets that as
   its `width-request` and `height-request` -- no exception (the owner,
@@ -2003,11 +2699,19 @@ own test.
     what the content leaves, a few pixels at 360 -- takes any width
     without a warning, scrolled sideways (`hscrollbar-policy` `external`)
     where its own minimum is wider.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M12.14; M12.15; M12.18 | in force | interaction.operability | major | test: boundary; analysis: layout::conditions, layout::coded and layout::fits |
 - **R23.8 Dialogs and sheets.** Only `AdwDialog`, `AdwAlertDialog` and
   `AdwPreferencesDialog`, which become bottom sheets on a narrow window by
   themselves; no dialog wider than libadwaita's defaults, and every child's
   minimum fits in 360; at most one dialog deep, a file chosen through
   `gtk::FileDialog`; a confirmation only where undo is impossible.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M12.14 | in force | interaction.operability | major | test: scenario, boundary |
 - **R23.9 Keyboard** *(extends R7).* The kit installs the common keys
   (R7.1); each app's table adds its own and lists the common ones with the
   kit's keys, so that the shortcuts dialog shows them. The meanings are
@@ -2017,6 +2721,10 @@ own test.
   fullscreen, `Ctrl+plus`, `Ctrl+minus` and `Ctrl+0` zoom, `F10` the
   primary menu. The action names are uniform: `app.help`,
   `app.preferences`, `app.new-window`, `app.about`, `app.shortcuts`.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M12.14; M12.15 | in force | interaction.learnability | major | test: scenario; analysis: keys::violations |
 - **R23.10 Preferences.** An `AdwPreferencesDialog` exists only where the
   app has settings that change how it behaves across sessions: formats,
   devices, locations, an editor's behaviour. Never in an app: light, dark
@@ -2035,6 +2743,10 @@ own test.
   background picture (R1.8; Nick, 2026-12-23 07:42, D-20261223-0742).
   The style, the accent colour and the interface's font are fixed, not
   settings the system's Settings own; an app still offers none of them.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M12.14; M22.127 | in force | interaction.appropriateness-recognisability | major | inspection: each app's preferences, by the interaction review |
 - **R23.11 Help** (the owner, 2026-12-20; F1 to the program in a terminal, 2026-12-22, D-20261222-0425). There is no Help app. The one
   atomos manual is the only documentation, and each app has its page,
   `manual/src/desktop/<app>.md`, named by `Program::manual`. F1 and the
@@ -2048,6 +2760,10 @@ own test.
   installed" in a toast, rather than a browser's "file not found". No
   online address is ever opened, and no app carries one. The manual stays
   English (Q2); the apps stay translated.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | Q-528; M12.14; M12.16 | in force | interaction.user-assistance | major | test: scenario, partition; analysis: manual::missing |
 - **R23.12 About** (the owner, 2026-12-20, Q3). The kit's
   `AdwAboutDialog`, laid out as every GNOME app's, the same for every app:
   - the app's name, icon and summary in the person's language, followed by
@@ -2069,6 +2785,10 @@ own test.
     atomos -- its version, the commit it was built from and that commit's
     day (decision 0068) -- the versions of GTK and libadwaita and the
     app's identifier.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §11 "The atomos Desktop's licence boundary"; [0068](../decisions/0068-every-program-names-its-commit.md), amended 2026-12-20; [0103](../decisions/0103-the-desktop-s-licence-boundary.md); M12.14 | in force | interaction.user-assistance | major | test: scenario |
 - **R23.13 Window state.** The kit remembers a main window's size and
   maximised state in the app's own schema, `window-width`,
   `window-height` and `window-maximized`, written when the window closes
@@ -2078,6 +2798,10 @@ own test.
     window's size and maximised state in its session instead, with the
     window it belongs to (the Text Editor): one mechanism per app, never
     both.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M12.14 | in force | interaction.operability | major | test: state-transition |
 - **R23.14 The interaction review** *(extends R19).* Every porting record
   has a section "Interaction review": the app's header layout, primary
   menu, keys, breakpoints, search and long work, held to this section and
@@ -2085,6 +2809,10 @@ own test.
   fixed. It is written with the port, renewed at each upstream release
   (R19.3), and the coordinator's review of a port checks it as it checks
   the porting record.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | Q-628; M12.14 | in force | maintainability.analysability | minor | inspection: the porting record's interaction review, by the coordinator |
 - **R23.15 Holding the session off** (the owner, Q-629;
   [decision 0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md)).
   An app holds off what would end or interrupt a person's work with the
@@ -2108,6 +2836,10 @@ own test.
     `expect` (decision 0259 §14, in place of the `contract` stage's scan).
     Its tests read it back from the test kit's session manager fake
     (`session::Services`).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md), amended 2026-12-23; [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23; Q-629; M12.40; M22.94 | in force; not met until M22.94 | integrity | critical | test: state-transition, decision-table, fault-injection; analysis: Clippy's disallowed-methods on GtkApplicationExt::inhibit and uninhibit |
 - **R23.16 Label colours** (the owner, 2026-12-22; decision 0267). An item
   a person names -- an alarm, a stopwatch, a timer -- may carry a colour,
   one of libadwaita's nine accent colours (`AdwAccentColor`: blue, teal,
@@ -2129,6 +2861,10 @@ own test.
   (decision 0262's `colour`), whose top bar marks it with the kit's swatch
   alone, held to 3:1 on every fill of the bar's buttons, its text the
   bar's white (amended 2026-12-23).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0262](../decisions/0262-apps-contribute-to-the-shell-as-declared-providers.md), amended 2026-12-24; [0267](../decisions/0267-one-overview-shape.md), amended 2026-12-23; M12.79 | in force | interaction.inclusivity | major | test: partition, boundary |
 - **R23.17 Actions apps offer on files** ([decision 0329](../decisions/0329-apps-offer-actions-on-files-a-kind-of-0262-s-providers.md)).
   Files's context menus, in one section after the menu's first, and the
   main menu of every app that shows a file -- the Text Editor, and a
@@ -2176,6 +2912,10 @@ own test.
   opens with a grab, is not shown on the widget tests' display, which
   grants a grab only to a press. A text field's own menu is GTK's: the
   desktop's QEMU test holds the Text Editor's first one to its picture.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0329](../decisions/0329-apps-offer-actions-on-files-a-kind-of-0262-s-providers.md), amended 2026-12-24; M22.312 | in force | interaction.operability | major | test: decision-table, scenario, fault-injection |
 
 ## What this page adds to CONTRIBUTING
 

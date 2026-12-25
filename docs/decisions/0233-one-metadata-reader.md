@@ -34,6 +34,14 @@ R22.6's "atomos writes no media parser of its own" stands for pixels; the
 metadata structure -- JPEG segments, PNG chunks, the TIFF directories of
 EXIF -- is read by this one reader under this decision.
 
+> **Amended 2026-12-25** (M0.129 fix round 1, the review's pair 2): R22.6's
+> "atomos writes no media parser of its own" (the desktop foundation, a
+> lane, 2026-12-18) is superseded for Camera RAW by roadmap M22.162 and
+> IQ-3 (the owner's voice, 2026-12-21, about 04:45 and 04:55), an owner's
+> decision over a lane's: libopenraw is adopted as atomos's own code and
+> ported to Rust, so RAW pixels are parsed by atomos's own code; for every
+> other format the clause stands for pixels as written above.
+
 ## Alternatives
 
 - Adopt gufo and delete this reader once the helper exists (option b):
