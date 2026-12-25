@@ -566,6 +566,26 @@ pub const KEYRING: Program = Program {
     opens_beneath: false,
 };
 
+/// `atomos-lease-names`, built by `crates/atomos-lease-names`.
+pub const LEASE_NAMES: Program = Program {
+    name: "atomos-lease-names",
+    package: "atomos-lease-names",
+    role: Role::Service,
+    path: "/usr/lib/atomos/atomos-lease-names",
+    identifier: None,
+    data: &[],
+    desktop: false,
+    set: None,
+    needs: &[],
+    packages: &[],
+    opens: &[],
+    reach: Reach::Carried,
+    plane: false,
+    profile: "release",
+    undumpable: false,
+    opens_beneath: false,
+};
+
 /// `atomos-location`, built by `crates/atomos-location`.
 pub const LOCATION: Program = Program {
     name: "atomos-location",
@@ -1256,6 +1276,7 @@ pub const PROGRAMS: &[Program] = &[
     INIT,
     INSTANCE_LISTENER,
     KEYRING,
+    LEASE_NAMES,
     LOCATION,
     LOGIN,
     NETWORK_MANAGER,
