@@ -1,6 +1,7 @@
 ---
 type: reference
 area: desktop
+offscreen: [Not yet, Keys]
 ---
 
 # System Monitor
@@ -16,6 +17,14 @@ It opens at the page it showed when it was last closed, or at the page
 its command line names: `atomos-system-monitor -r` (Resources), `-p`
 (Processes) or `-f` (File Systems). A page the command line chose is not
 remembered as the one to open at next time.
+
+{{#picture system-monitor-resources}}
+
+Like every app of the desktop, System Monitor takes its light or dark
+style from the system ([The look comes from the
+system](index.md#the-look-comes-from-the-system)). In the dark style:
+
+{{#picture system-monitor-dark}}
 
 ## Resources
 
@@ -37,11 +46,15 @@ point a second -- or as many points, as often, as the preferences say:
 - **Disk**: what the disks read and write each second, and the totals since
   the computer started.
 
-The view options beside the page's name choose how the graphs are drawn:
+{{#picture system-monitor-all-graphs}}
+
+The view options beside the main menu choose how the graphs are drawn:
 as smooth curves or as straight lines from point to point, the processors'
 lines stacked into one area, and the memory and swap on a logarithmic
 scale, which spreads out the small values. Each choice is kept for the
 next time.
+
+{{#picture system-monitor-stacked}}
 
 The network graph counts the network interfaces that are a device of the
 machine, such as an Ethernet port or a Wi-Fi card. A VPN, a bridge, the
@@ -66,6 +79,8 @@ disk each second. Click a column's heading to sort by it, and again to
 reverse the order. The list is updated every few seconds; the process you
 selected stays selected and in view.
 
+{{#picture system-monitor-processes}}
+
 ### Choose the columns
 
 **Information Fields** in the view options, or right-clicking any
@@ -81,6 +96,8 @@ and written since it started. In a narrow window only the name and the
 processor's share are shown; the other columns come back when the window
 is wider.
 
+{{#picture system-monitor-columns}}
+
 ### See which process started which
 
 **Show Dependencies** in the view options, or Ctrl+D, lists each process
@@ -88,6 +105,8 @@ under the process that started it. A process whose parent is not listed --
 another user's, or one the search leaves out -- is listed at the top. The
 branch of the kernel's own threads is closed at first; click its arrow to
 open it.
+
+{{#picture system-monitor-dependencies}}
 
 ### Look into a process
 
@@ -106,10 +125,16 @@ from the menu that right-clicking the process opens:
   addresses and ports, as numbers: System Monitor never asks a name server
   who an address is, so looking at a process tells the network nothing.
 
+{{#picture system-monitor-properties}}
+
+{{#picture system-monitor-open-files}}
+
 Memory maps and open files are shown only for your own processes: the
 system shows them to nobody but the process's owner. Both are read again
 every five seconds while they are open. Once the process has ended, the
 dialog says so and keeps what it showed last.
+
+{{#picture system-monitor-refused}}
 
 The view options beside the main menu, shown on this page, choose which
 processes are listed. At first they are your own processes; the other
@@ -135,6 +160,8 @@ list shows the processes whose name, user or command line holds what you
 typed, in any case, or whose process ID it is. Escape closes the search
 and shows every process again.
 
+{{#picture system-monitor-search}}
+
 ### End, stop and continue a process
 
 Select one or more processes and choose **End Process** in the bar
@@ -153,6 +180,8 @@ each can lose data, unless the preferences turn the question off. Resume
 does not ask. Its key, Ctrl+C, resumes only
 while the list has the focus: in the search, Ctrl+C copies the text
 selected there, as everywhere else.
+
+{{#picture system-monitor-end-question}}
 
 Only your own processes can be ended, stopped or resumed: for a process of
 another user or of the system, the actions are not offered. System Monitor
@@ -178,6 +207,8 @@ system whose space cannot be read, such as another user's mount, is left
 out, without a warning. **Information Fields** chooses the columns, among
 them the free space, which includes what only the administrator may use.
 
+{{#picture system-monitor-file-systems}}
+
 ## Preferences
 
 **Preferences** in the main menu, or Ctrl+, (Ctrl and the comma), sets
@@ -196,6 +227,8 @@ for each page how often it is read, in seconds, and:
 - **File Systems**: how often the list is read.
 
 Every change takes effect at once and is kept.
+
+{{#picture system-monitor-preferences}}
 
 ## Not yet
 
