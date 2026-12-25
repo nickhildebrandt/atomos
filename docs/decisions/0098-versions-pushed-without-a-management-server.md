@@ -65,6 +65,22 @@ vault key and its pin go, the machine judged by its device proof)
 > keeps the system written in part, and the run again hands it over from
 > where the machine holds it.
 
+> **Amended 2026-12-25** (roadmap M9.61, brief leanconsumers; project-core
+> §4.6.1, Q-511): **the receiver listens on the named networks' interfaces
+> alone.** In place of `atomos-update-receive.socket` on TCP port 7443 of
+> every interface, one socket on each interface of the networks
+> `updates.reachable_from` names -- `atomos-update-receive@<interface>.socket`,
+> bound to it (`BindToDevice=`), upheld by the interface's device, each
+> starting an instance of the one template `atomos-update-receive@.service`
+> -- 16 connections at once on each, 4 from one address, so that a flood
+> on one network takes none of another's; and all the instances together,
+> whichever socket accepted them, held in the slice they share to what 16
+> hold, 1 GiB (`MemoryMax=1024M`) and 64 tasks (`TasksMax=64`): **the
+> total of this decision is unchanged**, whatever the number of networks
+> named, and the owner's bound is not raised. A network a
+> person joins on another interface is never listened on, whatever the
+> firewall says; the firewall still opens the port on those networks
+> alone. Claimed by `image:receiver_only_on_named_networks`.
 > **Amended 2026-12-26** (the coordinator's ruling on the review of block
 > pushpeak, measurement 0240 amended the same day): **a machine takes one
 > publication at a time.** The receiver's socket admits 16 connections, 4
