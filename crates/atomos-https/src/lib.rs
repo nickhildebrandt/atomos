@@ -5,12 +5,13 @@
 //! this crate's connections: its own TCP step, and its TLS step over the
 //! one TLS client atomos has, [`atomos_cryptography::tls::Client`] -- the
 //! machine's own trust store wherever its distribution keeps it, the host
-//! name checked, TLS 1.2 at the least, the key agreed in the hybrid
-//! X25519MLKEM768 wherever the server has it (decision 0066), `http/1.1`
-//! offered by ALPN and the protocol agreed read here, the one place it is.
-//! No list of roots is compiled in: a second trust store ages on its own
-//! schedule, and the operator's is the one every other tool on the machine
-//! honours.
+//! name checked, TLS 1.3 alone and the key agreed post-quantum, as the
+//! policy's profile for a server that is not atomos's says (decision 0066;
+//! D-20261222-2056-2) -- less only for a server atomos approves below it or
+//! one a declared exception names (D-20261227-2253-12) -- `http/1.1`
+//! offered by ALPN and the protocol agreed read here, the one place it is. No list of roots is compiled in: a second
+//! trust store ages on its own schedule, and the operator's is the one
+//! every other tool on the machine honours.
 //!
 //! The driver holds no TLS and no network of its own, so that a program
 //! that relays HTTP over a device's links -- IPP over USB -- asks through
