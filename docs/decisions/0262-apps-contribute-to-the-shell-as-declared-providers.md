@@ -21,7 +21,8 @@ a kind more, actions on files, offered by Files and the viewers; what an
 installed entry declares read once for the shell and Files
 (`atomos-shell-interface::declaration`) · **Amended 2026-12-24** by 0329
 point 2 (the coordinator's ruling): an entry declares only where its file
-lies beneath the image's read-only `/usr`
+lies beneath the image's read-only `/usr` · **Amended 2026-12-25** (block
+onepalette): a live item's label colour is `atomos-palette`'s `Accent`
 
 ## Context
 
@@ -118,7 +119,7 @@ the two standard interfaces (M22.12); the dock reads
    | `stands-at` | `x` | a count held: the nanoseconds it shows |
    | `zone` | `s` | a clock: an IANA time zone, whose wall time the shell shows |
    | `at` | `x` | a moment of the wall clock, in seconds since the Unix epoch: shown as the time of day it falls at, in the person's zone and format, never counted (the next alarm) |
-   | `colour` | `s` | the label colour the person gave it (decision 0267): a word of `atomos-label-colour`'s palette, any other word refusing the item (amended 2026-12-23, below) |
+   | `colour` | `s` | the label colour the person gave it (decision 0267): a word of `atomos-palette`'s accents, any other word refusing the item (amended 2026-12-23 and 2026-12-25, below) |
    | `urgent` | `b` | it asks for attention: an alarm ringing |
    | `action` | `s` | what a click on it does: a detailed action name, `app.show-timer::<id>` |
    | `buttons` | `a(ss)` | at most three buttons: a label and a detailed action name each |
@@ -252,7 +253,8 @@ their stopwatches.
 - **One palette, one type.** The nine words and their `Colour` are the
   leaf crate `atomos-label-colour`'s, which the desktop kit draws (as
   libadwaita's accent colours), an app's model keeps and the shell's model
-  reads; no crate holds a list of its own (CONTRIBUTING §5).
+  reads; no crate holds a list of its own (CONTRIBUTING §5). *(Amended
+  2026-12-25, below: the type is `atomos-palette`'s `Accent`.)*
 - **Read as a name, not as a text.** A word that is no colour's refuses
   the item, and so its list, as a zone that is no name does (point 7): a
   provider that says one has a fault to be seen, not a colour to guess.
@@ -271,3 +273,14 @@ their stopwatches.
 - **The lock screen** (point 8) shows no colour: it shows an item's icon
   and time alone, and a colour the person chose says something of what
   they named.
+
+## Amendment (2026-12-25, block onepalette): the palette's one home
+
+The nine words and their type moved into `atomos-palette` as its
+`Accent`, beside each accent's sRGB bytes, which the compositor draws and
+the portal tells apps by. `atomos-label-colour` held
+the nine by their words while `atomos-palette` held them by their names
+and bytes, and a test held the two lists equal; one type now gives both,
+and the leaf crate and its test are gone. A live item's `colour` is read
+by `Accent::of_word` and said by `Accent::word`, as before: the words on
+the bus are unchanged.

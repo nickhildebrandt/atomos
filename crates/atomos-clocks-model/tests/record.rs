@@ -16,7 +16,7 @@ use atomos_clocks_model::sound::Sound;
 use atomos_clocks_model::stopwatch::{Kept, LAP_LIMIT, Named, State};
 use atomos_clocks_model::timer::{self, MAXIMUM, Timer};
 use atomos_clocks_model::weekdays::Weekdays;
-use atomos_label_colour::Colour;
+use atomos_palette::Accent;
 use proptest::prelude::*;
 
 /// An hour, the unit the tests move their clocks and spans by.
@@ -70,8 +70,8 @@ fn now() -> Moment {
 }
 
 /// No colour, or any colour of the palette.
-fn colour() -> impl Strategy<Value = Option<Colour>> {
-    proptest::option::of(proptest::sample::select(Colour::ALL.to_vec()))
+fn colour() -> impl Strategy<Value = Option<Accent>> {
+    proptest::option::of(proptest::sample::select(Accent::ALL.to_vec()))
 }
 
 /// Any stopwatch a person keeps.

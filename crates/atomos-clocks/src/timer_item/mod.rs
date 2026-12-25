@@ -26,7 +26,7 @@ use atomos_clocks_model::record;
 use atomos_clocks_model::timer::{self, State, Timer};
 use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
-use atomos_label_colour::Colour;
+use atomos_palette::Accent;
 use glib::subclass::prelude::*;
 
 use crate::alarm_service::AlarmService;
@@ -127,7 +127,7 @@ impl TimerItem {
 
     /// Names and colours it anew: asked of the service, which keeps its
     /// countdown, and shown once the service says it.
-    pub fn edit(&self, name: &str, colour: Option<Colour>) {
+    pub fn edit(&self, name: &str, colour: Option<Accent>) {
         let service = self.imp().service.borrow().clone();
         if let Some(service) = service
             && let Some(now) = service.moment(&self.clock())

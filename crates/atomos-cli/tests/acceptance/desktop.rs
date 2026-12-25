@@ -16,7 +16,7 @@ use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use atomos_palette::{ACCENT, BACKDROP, BACKGROUND};
+use atomos_palette::{Accent, BACKDROP, BACKGROUND};
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, asked, booted_from, card, described, plain};
 use atomos_testkit::screen::Picture;
@@ -2503,7 +2503,8 @@ pub(crate) fn the_overview_and_the_switcher(machine: &Machine, port: u16, key: &
     );
     // The apps draw in the accent colour themselves: the outline is what
     // the highlight adds to it.
-    let accent_before = desktop.share_of(ACCENT, 8);
+    let accent = Accent::DEFAULT.srgb();
+    let accent_before = desktop.share_of(accent, 8);
     let pressed = Instant::now();
     machine
         .press(&["meta_l"])
@@ -2530,8 +2531,8 @@ pub(crate) fn the_overview_and_the_switcher(machine: &Machine, port: u16, key: &
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let highlighted = settled(machine, "the window under the pointer");
     let (unlit, lit) = (
-        overview.share_of(ACCENT, 8),
-        highlighted.share_of(ACCENT, 8),
+        overview.share_of(accent, 8),
+        highlighted.share_of(accent, 8),
     );
     println!(
         "the accent colour: {accent_before:.4} of the desktop, {unlit:.4} of the overview, \

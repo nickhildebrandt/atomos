@@ -24,7 +24,7 @@ use atomos_desktop_testkit::colour as measured;
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::{accessibility, layout, picture};
 use atomos_error::said;
-use atomos_label_colour::Colour;
+use atomos_palette::Accent;
 
 use app::{drained, eventually, in_window, unwarned};
 use pictures::golden;
@@ -280,7 +280,7 @@ fn drawn_in(scheme: adw::ColorScheme, dark: bool) {
     row.append(&swatch);
     row.append(&title);
     let window = in_window(&PROGRAM, &row, 360, 294);
-    for colour in Colour::ALL {
+    for colour in Accent::ALL {
         colour::apply(&row, Some(colour));
         picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
         let expected = measured::standalone(colour, dark);
@@ -343,9 +343,9 @@ fn colours_applied() {
         .css_classes(["title"])
         .build()
         .upcast();
-    colour::apply(&widget, Some(Colour::Teal));
+    colour::apply(&widget, Some(Accent::Teal));
     assert_eq!(colour_classes(&widget), ["colour-teal"]);
-    colour::apply(&widget, Some(Colour::Slate));
+    colour::apply(&widget, Some(Accent::Slate));
     assert_eq!(colour_classes(&widget), ["colour-slate"]);
     colour::apply(&widget, None);
     assert_eq!(colour_classes(&widget), Vec::<String>::new());

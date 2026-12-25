@@ -23,7 +23,7 @@ use atomos_clocks_model::alarm::new_id;
 use atomos_clocks_model::moment::Moment;
 use atomos_clocks_model::stopwatch::{self, Lap, Named, State, Stopwatch};
 use atomos_clocks_model::text::Text;
-use atomos_label_colour::Colour;
+use atomos_palette::Accent;
 use gio::prelude::*;
 use glib::subclass::prelude::*;
 
@@ -59,7 +59,7 @@ impl StopwatchItem {
     fn of(
         id: String,
         name: String,
-        colour: Option<Colour>,
+        colour: Option<Accent>,
         stopwatch: Stopwatch,
         clock: &Clock,
     ) -> Self {
@@ -87,7 +87,7 @@ impl StopwatchItem {
         Named {
             id: self.identifier(),
             name: self.name(),
-            colour: Colour::of_word(&self.colour()),
+            colour: Accent::of_word(&self.colour()),
             kept: self.imp().stopwatch.borrow().kept(now),
         }
     }

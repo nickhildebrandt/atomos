@@ -11,7 +11,7 @@ mod imp;
 
 use adw::prelude::*;
 use atomos_clocks_model::record::NAME_LIMIT;
-use atomos_label_colour::Colour;
+use atomos_palette::Accent;
 use glib::subclass::prelude::*;
 
 use crate::colour;
@@ -38,7 +38,7 @@ impl StopwatchSetupDialog {
             dialog.set_title(&translated(messages::EDIT_STOPWATCH));
             imp.add_button.set_label(&translated(messages::DONE));
             imp.name_entry.set_text(&item.name());
-            colour::choose(&imp.colour_row, Colour::of_word(&item.colour()));
+            colour::choose(&imp.colour_row, Accent::of_word(&item.colour()));
         }
         dialog
     }
@@ -51,7 +51,7 @@ impl StopwatchSetupDialog {
 
     /// The colour chosen.
     #[must_use]
-    pub fn colour(&self) -> Option<Colour> {
+    pub fn colour(&self) -> Option<Accent> {
         colour::chosen(&self.imp().colour_row)
     }
 

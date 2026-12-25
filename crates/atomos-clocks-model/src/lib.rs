@@ -27,7 +27,7 @@
 //!   `atomos-places` and in its sun's light;
 //! - [`sound`], [`alarm`] and [`record`] are the alarms, their sounds and
 //!   the records alarms, timers and stopwatches are kept in, with the
-//!   colour a person may give their names (`atomos-label-colour`'s, by its
+//!   colour a person may give their names (`atomos-palette`'s accent, by its
 //!   word); [`timer`] and
 //!   [`stopwatch`] are the two state machines over the time since boot, and
 //!   [`moment`] the moment on both clocks they are kept by across a restart;
