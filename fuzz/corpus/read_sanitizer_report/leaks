@@ -1,0 +1,11 @@
+==3900490==ERROR: LeakSanitizer: detected memory leaks
+
+Direct leak of 4096 byte(s) in 1 object(s) allocated from:
+    #0 0x5588fb94a7e7 in malloc /rustc/llvm/src/llvm-project/compiler-rt/lib/asan/asan_malloc_linux.cpp:109:3
+    #1 0x7fcd1f8b3bab in operator new(unsigned long) (/lib/x86_64-linux-gnu/libstdc++.so.6+0xb3bab) (BuildId: 133b71e0013695cc7832680a74edb51008c4fc4c)
+    #2 0x0001ffffffff  (<unknown module>)
+
+Indirect leak of 64 byte(s) in 1 object(s) allocated from:
+    #0 0x5588fb94a7e7 in malloc /rustc/llvm/src/llvm-project/compiler-rt/lib/asan/asan_malloc_linux.cpp:109:3
+
+SUMMARY: AddressSanitizer: 4160 byte(s) leaked in 2 allocation(s).
