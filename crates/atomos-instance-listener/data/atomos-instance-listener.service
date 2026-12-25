@@ -1,0 +1,64 @@
+# The node's listener of the instance channel (decision 0374, research
+# stateless-ha section 4.2): the one process of the node that reads what a
+# guest sends. It reads each request as a frame of the channel, names the
+# instance by the context ID the host's kernel reported for its connection,
+# and asks the issuer for it over the issuer's Varlink interface at
+# /run/atomos-issuer/de.ts13.atomos.InstanceIssuer, the answer back. It
+# holds what the issuer holds none of: no device -- the node's TPM least --
+# no credential of the cluster, no network but its vsock socket and the
+# issuer's Unix socket, no privilege.
+[Unit]
+Description=The node's listener of the instance channel
+Requires=atomos-instance-listener.socket
+After=atomos-instance-listener.socket
+
+[Service]
+Type=exec
+ExecStart=/usr/lib/atomos/atomos-instance-listener
+DynamicUser=yes
+# The thread that accepts, one for each of the 16 connections it answers
+# at once (CONNECTIONS), and as many again: a thread gives its place back
+# before it has ended, and the next connection's thread is made meanwhile.
+# Past that a thread is not made: the connection is closed, its place given
+# back, and that said.
+TasksMax=33
+
+# Decided by atomos, not by the service (§12): the baseline every atomos
+# unit has, no device at all, and the one family of socket it makes, the
+# issuer's Unix socket -- the vsock socket is systemd's, handed over, which
+# the family filter does not reach (systemd.exec(5)), so that the one
+# process reading a guest's bytes opens no vsock connection of its own --,
+# in a network namespace of its own with no network in it (vsock is no
+# network's).
+RestrictAddressFamilies=AF_UNIX
+PrivateNetwork=yes
+CapabilityBoundingSet=
+PrivateDevices=yes
+# The cluster's credentials are no part of its view: k3s's configuration
+# and state, the kubelet's (the service account tokens of every pod) and
+# the container runtime's sockets.
+InaccessiblePaths=-/etc/rancher -/var/lib/rancher -/var/lib/kubelet -/run/k3s -/run/containerd
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed

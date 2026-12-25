@@ -113,6 +113,8 @@ members = [
     "crates/atomos-bus",
     "crates/atomos-places",
     "crates/atomos-forecasts",
+    "crates/atomos-instance-channel",
+    "crates/atomos-instance-listener",
     "crates/atomos-weather-model",
     "crates/atomos-weather",
     "crates/atomos-wake",
@@ -499,6 +501,7 @@ atomos-ruleset = { path = "crates/atomos-ruleset", version = "0.1.0" }
 atomos-yaml = { path = "crates/atomos-yaml", version = "0.1.0" }
 atomos-ingress = { path = "crates/atomos-ingress", version = "0.1.0" }
 atomos-node = { path = "crates/atomos-node", version = "0.1.0" }
+atomos-instance-channel = { path = "crates/atomos-instance-channel", version = "0.1.0" }
 atomos-places = { path = "crates/atomos-places", version = "0.1.0" }
 atomos-ntp = { path = "crates/atomos-ntp", version = "0.1.0" }
 atomos-oci = { path = "crates/atomos-oci", version = "0.1.0" }

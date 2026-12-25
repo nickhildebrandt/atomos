@@ -1,0 +1,37 @@
+[package]
+name = "atomos-instance-channel"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The channel between a virtual machine instance of atomos's own cluster and its node (decision 0374): its vsock port and its wire format -- canonical frames carrying the enrolment's messages, each field bounded -- and the issuer's Varlink interface, over which the node's listener asks it"
+
+[dependencies]
+# Base64, as the issuer's interface carries the TPM's structures in it
+# (decision 0074: OpenSSL's, through its one crate).
+atomos-cryptography = { workspace = true }
+# The issuer's interface's name, its methods' and its socket's (decision
+# 0319).
+atomos-namespace = { workspace = true }
+# The issuer's interface: its description, its calls and replies (decision
+# 0136).
+atomos-varlink = { workspace = true }
+# A call's and a reply's parameters, as atomos-varlink holds them.
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error said with every cause under it, where systemd's Varlink tool
+# cannot be run (§5d rule 39).
+atomos-error = { workspace = true }
+# systemd's Varlink tool, which reads the issuer's description, run within
+# a bound.
+atomos-testkit = { workspace = true }
+# Every message drawn from the bounds of its fields, and any bytes, held to
+# the reader (§7); the afl targets are fuzz/targets/read_instance_*.rs.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

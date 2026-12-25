@@ -30,7 +30,8 @@ use crate::raw;
 
 pub(crate) use address::LONGEST;
 pub use address::{
-    SocketAddrAlg, SocketAddrAny, SocketAddrLink, SocketAddrPppoe, SocketAddrUnix, SocketAddress,
+    SocketAddrAlg, SocketAddrAny, SocketAddrLink, SocketAddrPppoe, SocketAddrUnix, SocketAddrVsock,
+    SocketAddress,
 };
 pub use message::{MAX_DESCRIPTORS, Received, SendFlags, recvmsg, sendmsg, sendmsg_to};
 
@@ -54,6 +55,9 @@ impl AddressFamily {
     /// `AF_PPPOX`: a PPP session over another network's frames -- PPPoE's,
     /// whose protocol, `PX_PROTO_OE`, is the family's own, nought.
     pub const PPPOX: Self = Self::of(libc::AF_PPPOX);
+    /// `AF_VSOCK`: a connection between a virtual machine and its host
+    /// (vsock(7)), each end named by its machine's context ID and a port.
+    pub const VSOCK: Self = Self::of(libc::AF_VSOCK);
 
     /// The family of the C library's number.
     #[expect(
@@ -270,7 +274,23 @@ pub fn shutdown_reading(socket: impl AsFd) -> Result<(), Errno> {
 /// What the kernel answered: [`Errno::INVAL`] for a socket that does not
 /// listen.
 pub fn accept(socket: impl AsFd) -> Result<OwnedFd, Errno> {
-    raw::net::accept4(socket.as_fd(), libc::SOCK_CLOEXEC)
+    raw::net::accept4(socket.as_fd(), libc::SOCK_CLOEXEC, None).map(|(accepted, _)| accepted)
+}
+
+/// `accept4(2)`: [`accept`], and the peer's address as the kernel wrote it
+/// at the connection -- for a vsock connection the context ID the host's
+/// kernel gave the peer's machine ([`SocketAddrVsock::cid`]), which no peer
+/// says of itself.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::INVAL`] for a socket that does not
+/// listen.
+pub fn accept_from(socket: impl AsFd) -> Result<(OwnedFd, SocketAddrAny), Errno> {
+    let mut bytes = [0_u8; LONGEST];
+    let (accepted, length) =
+        raw::net::accept4(socket.as_fd(), libc::SOCK_CLOEXEC, Some(&mut bytes))?;
+    Ok((accepted, SocketAddrAny::written(bytes, length)))
 }
 
 /// `getsockname(2)`: the address the socket is bound to.
@@ -440,7 +460,7 @@ mod tests {
     use super::netlink::SocketAddrNetlink;
     use super::{
         AddressFamily, Received, RecvFlags, Shutdown, SocketAddrAlg, SocketAddrLink,
-        SocketAddrUnix, SocketType, Waiting, eth, filter, ipproto, sockopt,
+        SocketAddrUnix, SocketAddrVsock, SocketType, Waiting, eth, filter, ipproto, sockopt,
     };
     use crate::event::{PollFd, PollFlags};
     use crate::time::{ClockId, Timespec};
@@ -575,6 +595,69 @@ mod tests {
             super::send(&client, b"late"),
             Err(Errno::from_raw_os_error(libc::EPIPE))
         );
+    }
+
+    /// Verifies: REQ-SYSCALL-106. Technique: scenario. Oracle: observation.
+    /// The kernel says the peer's address: the one its socket is bound to.
+    #[test]
+    fn a_connection_accepted_with_its_address_names_the_peer_s_own() {
+        let listener = super::socket(AddressFamily::INET, SocketType::STREAM, None).expect("made");
+        super::bind(&listener, &SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0)).expect("bound");
+        super::listen(&listener, 1).expect("listening");
+        let at = super::getsockname(&listener).expect("its address");
+        let client = super::socket(AddressFamily::INET, SocketType::STREAM, None).expect("made");
+        super::connect(&client, &at).expect("connected");
+        let (accepted, from) = super::accept_from(&listener).expect("accepted");
+        assert_eq!(
+            SocketAddrV4::try_from(from),
+            SocketAddrV4::try_from(super::getsockname(&client).expect("its address"))
+        );
+        assert_eq!(super::send(&client, b"one"), Ok(3));
+        let mut buffer = [0_u8; 3];
+        assert_eq!(
+            super::recv(&accepted, &mut buffer, RecvFlags::empty()),
+            Ok((3, 3))
+        );
+        // A socket that does not listen accepts nothing, with or without
+        // the address asked for.
+        let lone = super::socket(AddressFamily::INET, SocketType::STREAM, None).expect("made");
+        assert_eq!(super::accept_from(&lone).map(drop), Err(Errno::INVAL));
+    }
+
+    /// Verifies: REQ-SYSCALL-106. Technique: boundary. Oracle: observation.
+    /// The kernel, against vsock(7): a port below 1024 is bound only with
+    /// `CAP_NET_BIND_SERVICE`, and `VMADDR_PORT_ANY` is one it chooses
+    /// above them.
+    #[test]
+    fn a_vsock_port_below_1024_is_bound_only_with_the_capability_and_any_port_above_them() {
+        let chosen = super::socket(AddressFamily::VSOCK, SocketType::STREAM, None).expect("made");
+        super::bind(
+            &chosen,
+            &SocketAddrVsock::new(SocketAddrVsock::ANY_CID, SocketAddrVsock::ANY_PORT),
+        )
+        .expect("bound");
+        let bound = SocketAddrVsock::try_from(super::getsockname(&chosen).expect("its address"))
+            .expect("a vsock address");
+        assert_eq!(bound.cid(), SocketAddrVsock::ANY_CID);
+        assert!(
+            (1024..SocketAddrVsock::ANY_PORT).contains(&bound.port()),
+            "{bound:?}"
+        );
+        // Without the capability, whoever runs the test: port 1023, the
+        // last reserved one, is refused (port 1024 and above are anyone's,
+        // and another program's on this machine may hold one).
+        let status = crate::raw::process::forked(|| {
+            crate::thread::without_capabilities()
+                && super::socket(AddressFamily::VSOCK, SocketType::STREAM, None).is_ok_and(
+                    |reserved| {
+                        super::bind(
+                            &reserved,
+                            &SocketAddrVsock::new(SocketAddrVsock::ANY_CID, 1023),
+                        ) == Err(Errno::ACCESS)
+                    },
+                )
+        });
+        assert_eq!(status, 0);
     }
 
     #[test]

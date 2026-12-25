@@ -436,6 +436,87 @@ impl SocketAddress for SocketAddrPppoe {
     }
 }
 
+/// The bytes of a vsock address, `struct sockaddr_vm`: its family, two
+/// reserved, the port, the context ID, the flags and three of nought.
+const VSOCK: usize = 16;
+
+/// A vsock address, `struct sockaddr_vm` (vsock(7)): a machine's context ID
+/// and a port on it. The host's kernel gives every virtual machine its
+/// context ID; an address the kernel wrote at a connection
+/// ([`accept_from`](super::accept_from)) names the peer's machine by it,
+/// whatever the peer says of itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct SocketAddrVsock {
+    cid: u32,
+    port: u32,
+}
+
+impl SocketAddrVsock {
+    /// `VMADDR_CID_ANY`: every context ID of this machine, as a listener
+    /// binds.
+    pub const ANY_CID: u32 = u32::MAX;
+    /// `VMADDR_CID_LOCAL`: this machine itself, over the loopback transport
+    /// -- the context ID a caller on the listener's own machine has.
+    pub const LOCAL_CID: u32 = 1;
+    /// `VMADDR_CID_HOST`: the host, as a virtual machine names it.
+    pub const HOST_CID: u32 = 2;
+    /// `VMADDR_PORT_ANY`: a port the kernel chooses, as a bind takes it.
+    pub const ANY_PORT: u32 = u32::MAX;
+
+    /// The port `port` of the machine whose context ID is `cid`.
+    #[must_use]
+    pub const fn new(cid: u32, port: u32) -> Self {
+        Self { cid, port }
+    }
+
+    /// The machine's context ID.
+    #[must_use]
+    pub const fn cid(&self) -> u32 {
+        self.cid
+    }
+
+    /// The port.
+    #[must_use]
+    pub const fn port(&self) -> u32 {
+        self.port
+    }
+}
+
+impl TryFrom<SocketAddrAny> for SocketAddrVsock {
+    type Error = Errno;
+
+    /// The address, where it is a vsock address of `sockaddr_vm`'s length.
+    fn try_from(address: SocketAddrAny) -> Result<Self, Errno> {
+        let bytes = address.bytes();
+        if address.family() != Some(AddressFamily::VSOCK) || bytes.len() < VSOCK {
+            return Err(Errno::INVAL);
+        }
+        let word = |at: usize| {
+            u32::from_ne_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
+        };
+        Ok(Self::new(word(8), word(4)))
+    }
+}
+
+impl sealed::Sealed for SocketAddrVsock {}
+
+impl SocketAddress for SocketAddrVsock {
+    fn encoded(&self) -> Encoded {
+        // `svm_reserved1` nought; the port and the context ID in the
+        // machine's order; `svm_flags` nought (no `VMADDR_FLAG_TO_HOST`:
+        // the connection goes where its context ID says) and `svm_zero`.
+        Encoded::of(
+            AddressFamily::VSOCK,
+            &[
+                &[0; 2],
+                &self.port.to_ne_bytes(),
+                &self.cid.to_ne_bytes(),
+                &[0; 4],
+            ],
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::mem::{offset_of, size_of};
@@ -446,7 +527,7 @@ mod tests {
 
     use super::{
         LONGEST, SocketAddrAlg, SocketAddrAny, SocketAddrLink, SocketAddrPppoe, SocketAddrUnix,
-        SocketAddress,
+        SocketAddrVsock, SocketAddress,
     };
     use crate::net::AddressFamily;
     use crate::net::netlink::SocketAddrNetlink;
@@ -546,6 +627,54 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SYSCALL-106. Technique: partition, boundary. Oracle: specification.
+    /// The specification is `linux/vm_sockets.h`'s `struct sockaddr_vm`.
+    #[test]
+    fn a_vsock_address_is_the_kernel_s_sockaddr_vm_and_is_read_back_from_it() {
+        // `struct sockaddr_vm`: `sa_family_t svm_family`, `unsigned short
+        // svm_reserved1`, `unsigned int svm_port`, `unsigned int svm_cid`,
+        // `__u8 svm_flags` and three bytes of nought -- the C library names
+        // the last four `svm_zero` -- sixteen bytes, `struct sockaddr`'s.
+        let address = SocketAddrVsock::new(0x0102_0304, 0x0a0b_0c0d);
+        let encoded = address.encoded();
+        let bytes = encoded.bytes();
+        assert_eq!(bytes.len(), size_of::<libc::sockaddr_vm>());
+        assert_eq!(bytes.len(), 16);
+        assert_eq!(offset_of!(libc::sockaddr_vm, svm_port), 4);
+        assert_eq!(offset_of!(libc::sockaddr_vm, svm_cid), 8);
+        assert_eq!(offset_of!(libc::sockaddr_vm, svm_zero), 12);
+        assert_eq!(&bytes[..2], &AddressFamily::VSOCK.raw().to_ne_bytes());
+        assert_eq!(&bytes[2..4], &[0; 2], "svm_reserved1");
+        assert_eq!(&bytes[4..8], &0x0a0b_0c0d_u32.to_ne_bytes());
+        assert_eq!(&bytes[8..12], &0x0102_0304_u32.to_ne_bytes());
+        assert_eq!(&bytes[12..], &[0; 4], "no flag, svm_zero");
+        assert_eq!(SocketAddrVsock::try_from(round_trip(&address)), Ok(address));
+        assert_eq!(address.cid(), 0x0102_0304);
+        assert_eq!(address.port(), 0x0a0b_0c0d);
+        // The kernel's own numbers for the context IDs and the port.
+        assert_eq!(SocketAddrVsock::ANY_CID, libc::VMADDR_CID_ANY);
+        assert_eq!(SocketAddrVsock::LOCAL_CID, libc::VMADDR_CID_LOCAL);
+        assert_eq!(SocketAddrVsock::HOST_CID, libc::VMADDR_CID_HOST);
+        assert_eq!(SocketAddrVsock::ANY_PORT, libc::VMADDR_PORT_ANY);
+        assert_eq!(
+            AddressFamily::VSOCK.raw(),
+            u16::try_from(libc::AF_VSOCK).expect("small")
+        );
+        // Another family, or a form one byte short of sixteen, is no vsock
+        // address; sixteen bytes are.
+        let v4 = round_trip(&SocketAddrV4::new(Ipv4Addr::LOCALHOST, 9));
+        assert_eq!(SocketAddrVsock::try_from(v4), Err(Errno::INVAL));
+        let whole = round_trip(&address);
+        assert_eq!(
+            SocketAddrVsock::try_from(SocketAddrAny::written(whole.bytes, 15)),
+            Err(Errno::INVAL)
+        );
+        assert_eq!(
+            SocketAddrVsock::try_from(SocketAddrAny::written(whole.bytes, 16)),
+            Ok(address)
+        );
+    }
+
     /// An address is read from the bytes in its wire form, and bytes longer
     /// than any address are refused rather than read past.
     ///
@@ -631,6 +760,13 @@ mod tests {
             assert_eq!(SocketAddrV6::try_from(round_trip(&v6)), Ok(v6));
             let v4 = SocketAddrV4::new(Ipv4Addr::new(octets[0], octets[1], octets[2], octets[3]), port);
             assert_eq!(SocketAddrV4::try_from(round_trip(&v4)), Ok(v4));
+        }
+
+        /// Verifies: REQ-SYSCALL-106. Technique: property. Oracle: relation.
+        #[test]
+        fn any_vsock_address_is_read_back_as_it_was_written(cid in any::<u32>(), port in any::<u32>()) {
+            let vsock = SocketAddrVsock::new(cid, port);
+            assert_eq!(SocketAddrVsock::try_from(round_trip(&vsock)), Ok(vsock));
         }
 
         #[test]

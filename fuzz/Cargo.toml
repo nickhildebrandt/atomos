@@ -37,6 +37,9 @@ atomos-kiosk-options = { path = "../crates/atomos-kiosk-options" }
 atomos-bus = { path = "../crates/atomos-bus" }
 # A root of the cache, and a step's references (`read_cache_root`).
 atomos-cache = { path = "../crates/atomos-cache" }
+# The instance channel's frames, as the node's listener reads a guest's
+# and the issuer's (`read_instance_frames`, decision 0374).
+atomos-instance-channel = { path = "../crates/atomos-instance-channel" }
 # The CI's driver (decision 0200): a run's times judged against a machine's
 # history (`judge_ci_times`), the list of the host's tools
 # (`read_tool_list`), what Git answers when the index is read
@@ -1964,3 +1967,7 @@ path = "targets/read_unbound_control_reply.rs"
 [[bin]]
 name = "read_kernel_uevent"
 path = "targets/read_kernel_uevent.rs"
+
+[[bin]]
+name = "read_instance_frames"
+path = "targets/read_instance_frames.rs"
