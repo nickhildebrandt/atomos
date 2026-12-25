@@ -108,9 +108,10 @@ mod tests {
         format!("{SAID_AS}{record}").into_bytes()
     }
 
+    /// Verifies: REQ-TIME-178. Technique: partition. Oracle: specification.
     #[test]
     fn a_step_and_each_state_are_read_back_as_the_steerer_says_them() {
-        // Oracle: the steerer's own words (decision 0207's journal lines),
+        // Judged by the steerer's own words (decision 0207's journal lines),
         // as the year-behind boot of 2026-12-22 left them.
         assert_eq!(
             Record::read(b"atomos-time: the clock stepped by 21869450160035716 nanoseconds"),
@@ -132,6 +133,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-178. Technique: partition, syntax. Oracle: specification.
     #[test]
     fn every_other_line_is_no_record() {
         // Partition: the steerer's other lines, another program's, a
@@ -155,9 +157,10 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-83, REQ-TIME-94. Technique: partition. Oracle: specification.
     #[test]
     fn a_step_and_a_synchronised_state_set_the_clock_and_unsynchronised_does_not() {
-        // Oracle: decision 0207 -- the clock is set by its step, or by the
+        // Judged by decision 0207 -- the clock is set by its step, or by the
         // steerer marking it synchronised.
         assert!(Record::Stepped(1_000_000_000).sets());
         assert!(Record::Stepped(-1_000_000_000).sets());
@@ -169,6 +172,8 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-TIME-178. Technique: property, syntax. Oracle: relation.
+        ///
         /// Property: every record the steerer writes is read back as
         /// itself (round trip); a step spelled any way is read where `i64`
         /// writes it so, as the very line it was read from, and is no
