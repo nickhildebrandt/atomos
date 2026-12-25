@@ -1470,6 +1470,7 @@ at the rates that measurement assumes.
 | crates/atomos-operations/src/journal_store.rs | critical | REQ-OPS-2; REQ-OPS-14; REQ-OPS-15 | the service's own folder of journals; a fault loses a work's record or keeps one of no work |
 | crates/atomos-operations/src/lib.rs | critical | REQ-OPS-1 | the crate's surface |
 | crates/atomos-operations/src/main.rs | major | REQ-OPS-17 | the program's start, its descriptors and its version |
+| crates/atomos-operations/src/proof.rs | critical | REQ-OPS-5; REQ-OPS-13 | what an app proved it may do beneath the destination, read from the items it made and removed there; a fault grants a helper what the app itself may not |
 | crates/atomos-operations/src/recovery.rs | critical | REQ-OPS-3; REQ-OPS-15 | what a work cut short does at the next start; a fault goes on with work the person was to be asked about |
 | crates/atomos-operations/src/running.rs | critical | REQ-OPS-5; REQ-OPS-16 | each job's helper, confined before it reads a byte; a fault lets a job reach beyond the folders it was handed |
 | crates/atomos-operations/src/service.rs | critical | REQ-OPS-10; REQ-OPS-13; REQ-OPS-14; REQ-OPS-15; REQ-OPS-16 | who may ask for work and act on it, and each work's states; a fault lets an app see or act on another's work |

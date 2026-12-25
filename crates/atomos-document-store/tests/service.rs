@@ -19,6 +19,7 @@ mod common;
 use std::fs::{self, File, OpenOptions};
 use std::os::fd::OwnedFd;
 use std::os::unix::ffi::OsStrExt as _;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -37,10 +38,10 @@ use atomos_document_store::service::{
     FAILED, INTROSPECTION, NAME, PATIENCE, Places, Store, VIEWS, VIEWS_PER_APP,
 };
 use atomos_document_store::view::VALID;
-use atomos_syscall::fs::CWD;
+use atomos_syscall::fs::{CWD, Mode, OFlags};
 use atomos_syscall::mount::{
-    MountAttributes, UnmountFlags, fsconfig_create, fsconfig_set_string, fsmount, fsopen,
-    mount_bind, move_mount_attach, unmount,
+    MountAttributes, MountFlags, UnmountFlags, fsconfig_create, fsconfig_set_string, fsmount,
+    fsopen, mount_bind, move_mount_attach, unmount,
 };
 use atomos_testkit::bus::Bus;
 use libtest_mimic::{Arguments, Failed, Trial};
@@ -65,7 +66,7 @@ fn main() -> ExitCode {
     } else {
         common::entered()
     };
-    let tests: [(&str, fn()); 16] = [
+    let tests: [(&str, fn()); 17] = [
         (
             "what_is_not_served_is_refused_and_a_call_that_wants_no_answer_gets_none",
             what_is_not_served_is_refused_and_a_call_that_wants_no_answer_gets_none,
@@ -113,6 +114,10 @@ fn main() -> ExitCode {
         (
             "an_app_is_given_at_most_its_share_of_views",
             an_app_is_given_at_most_its_share_of_views,
+        ),
+        (
+            "a_path_descriptor_on_a_read_only_mount_proves_reading_alone",
+            a_path_descriptor_on_a_read_only_mount_proves_reading_alone,
         ),
         (
             "a_caller_where_apps_run_that_is_no_app_is_refused",
@@ -694,7 +699,10 @@ fn an_app_is_granted_what_its_descriptor_proves_and_passes_on_only_what_it_holds
     stopped(bus, store);
 }
 
-/// Verifies: REQ-DOC-3, REQ-DOC-4. Technique: decision-table. Oracle: specification.
+/// Verifies: REQ-DOC-3, REQ-DOC-4. Technique: decision-table, attack (an
+/// app that reaches a file reuses the document the person gave another
+/// app, to take that grant back or pass the document on). Oracle:
+/// specification (decision 0334, amended 2026-12-24).
 fn an_app_reusing_a_document_may_not_delete_it_and_a_call_refused_makes_none() {
     let bus = Bus::start("documents");
     let home = common::directory();
@@ -703,7 +711,8 @@ fn an_app_reusing_a_document_may_not_delete_it_and_a_call_refused_makes_none() {
     let path = file(home.path(), "shared.txt", b"shared");
     let read_only = OpenOptions::new().read(true).clone();
     // The host's document for another app, reused by the editor: it is
-    // granted to read and pass on, never to delete what is not its own.
+    // granted to read, never to pass on, take back or delete what the
+    // person gave another.
     let full = |app: &str, words: &[&str], fds: Vec<OwnedFd>, flags: u32| {
         let indices = (0..fds.len())
             .map(|index| Value::UnixFd(u32::try_from(index).expect("few")))
@@ -745,14 +754,23 @@ fn an_app_reusing_a_document_may_not_delete_it_and_a_call_refused_makes_none() {
         ),
         NOT_ALLOWED
     );
+    for (member, app) in [
+        ("RevokePermissions", VIEWER_ID),
+        ("GrantPermissions", "org.example.Third"),
+    ] {
+        let asked = call(
+            DOCUMENTS,
+            member,
+            vec![reused.as_str().into(), app.into(), strings(&["read"])],
+            Vec::new(),
+        );
+        assert_eq!(refusal(&mut client, &asked), NOT_ALLOWED, "{member}");
+    }
     now_running_in(home.path(), HOST);
     assert_eq!(
         info(&mut client, &reused).1,
         [
-            (
-                EDITOR_ID.to_owned(),
-                vec!["read".to_owned(), "grant-permissions".to_owned()]
-            ),
+            (EDITOR_ID.to_owned(), vec!["read".to_owned()]),
             (VIEWER_ID.to_owned(), vec!["read".to_owned()])
         ]
     );
@@ -1007,6 +1025,102 @@ fn an_app_s_view_is_handed_over_and_reads_its_document_until_it_is_taken_back() 
         journal.contains(&format!("app {EDITOR_ID} was given its view")),
         "{journal}"
     );
+}
+
+/// Verifies: REQ-DOC-3. Technique: attack (an app whose folder is
+/// mounted read-only in its view of the machine -- as M22.3 grants a
+/// folder for reading -- opens a file there as a path alone, which no
+/// confinement refuses, and calls `Add` and `AddNamed`), with its control
+/// (the same file on the person's own read-write mount). Oracle:
+/// specification (decision 0334, amended 2026-12-24: what an app may not
+/// write is a matter of its mounts, and a path descriptor proves no write
+/// its own mount refuses) and the view the app is then given.
+fn a_path_descriptor_on_a_read_only_mount_proves_reading_alone() {
+    let bus = Bus::start("documents");
+    let home = common::directory();
+    let store = serving(&bus, places(home.path(), EDITOR));
+    let mut client = bus.connect();
+    let lower = home.path().join("lower");
+    fs::create_dir(&lower).expect("made");
+    file(&lower, "kept.txt", b"kept");
+    // The folder read-only: an overlay of it and an empty folder, with no
+    // layer to write in -- which the kernel mounts read-only, and which
+    // takes two layers at the least.
+    let read_only = home.path().join("read-only");
+    let empty = home.path().join("empty");
+    fs::create_dir(&read_only).expect("made");
+    fs::create_dir(&empty).expect("made");
+    atomos_syscall::mount::mount(
+        "overlay",
+        &read_only,
+        "overlay",
+        MountFlags::RDONLY,
+        format!("lowerdir={}:{}", lower.display(), empty.display()),
+    )
+    .expect("mounted");
+    let path_alone = |path: &Path| {
+        atomos_syscall::fs::open(path, OFlags::PATH | OFlags::CLOEXEC, Mode::empty())
+            .expect("opened")
+    };
+    let named = |folder: &Path, name: &str| {
+        call(
+            DOCUMENTS,
+            "AddNamed",
+            vec![
+                Value::UnixFd(0),
+                bytes(Path::new(name)),
+                false.into(),
+                false.into(),
+            ],
+            vec![path_alone(folder)],
+        )
+    };
+    let read = vec![
+        "read".to_owned(),
+        "grant-permissions".to_owned(),
+        "delete".to_owned(),
+    ];
+    let both: Vec<String> = ["read", "write", "grant-permissions", "delete"]
+        .map(str::to_owned)
+        .to_vec();
+    let mut ids = Vec::new();
+    for (asked, granted) in [
+        (add(path_alone(&read_only.join("kept.txt")), false), &read),
+        (named(&read_only, "kept.txt"), &read),
+        (named(&read_only, "new.txt"), &read),
+        // The control: the very file, and the folder, on the person's own
+        // mount prove writing.
+        (add(path_alone(&lower.join("kept.txt")), false), &both),
+        (named(&lower, "kept.txt"), &both),
+    ] {
+        let id = string(&values(&mut client, &asked));
+        now_running_in(home.path(), HOST);
+        assert_eq!(
+            info(&mut client, &id).1,
+            [(EDITOR_ID.to_owned(), granted.clone())]
+        );
+        now_running_in(home.path(), EDITOR);
+        ids.push(id);
+    }
+    // The view it is given reads the file and writes nothing.
+    let (_, mut fds) = answer(&mut client, &call(STORE, "Mount", Vec::new(), Vec::new()));
+    let mounted = fds.pop().expect("a mount");
+    let place = home.path().join("view");
+    fs::create_dir(&place).expect("made");
+    move_mount_attach(&mounted, CWD, &place).expect("attached");
+    let seen = place.join(&ids[0]).join("kept.txt");
+    assert_eq!(fs::read(&seen).expect("read"), b"kept");
+    assert_eq!(
+        fs::metadata(&seen).expect("status").permissions().mode() & 0o777,
+        0o400
+    );
+    assert!(
+        OpenOptions::new().write(true).open(&seen).is_err(),
+        "written through a read-only proof"
+    );
+    unmount(&place, UnmountFlags::DETACH).expect("detached");
+    unmount(&read_only, UnmountFlags::DETACH).expect("detached");
+    stopped(bus, store);
 }
 
 /// Verifies: REQ-DOC-1. Technique: partition. Oracle: specification.

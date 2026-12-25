@@ -9,8 +9,9 @@
 //!   again, and says a state or none (`recovery::state`);
 //! - `1`: the rest as a D-Bus message an app sends, its body read as a
 //!   `Copy`'s, a `Resume`'s and a `Discard`'s arguments: a work read is
-//!   one that may start, hands a descriptor for each of its folders, and
-//!   reads as itself when written as an app writes it, its proof among them;
+//!   one that may start, hands a descriptor for each of its folders and
+//!   at most one proof of each kind, and each call reads as itself when
+//!   written as an app writes it, its proofs among them;
 //! - `2`: the rest as what a job's helper says on its channel, through
 //!   `Report::read`: a report read takes no more than the bytes and reads
 //!   as itself when written again;
@@ -24,6 +25,7 @@
 use atomos_dbus::message::Message;
 use atomos_operations::interface;
 use atomos_operations::journal;
+use atomos_operations::proof::PROOFS;
 use atomos_operations::recovery;
 use atomos_operations::running::{Report, Request};
 use atomos_operations::work::Kind;
@@ -68,21 +70,35 @@ fn call(rest: &[u8]) {
             copy.folders().len(),
             "a descriptor read for other than each folder"
         );
+        assert!(
+            handles.proofs.len() <= PROOFS,
+            "more proofs read than kinds"
+        );
         assert_eq!(
-            interface::read(&interface::written(&work)).map(|(again, _)| again),
-            Ok(work),
+            interface::read(&interface::written(&work, handles.proofs.len()))
+                .map(|(again, read)| (again, read.proofs.len())),
+            Ok((work, handles.proofs.len())),
             "a work written again reads as another"
         );
     }
     if let Ok((id, handles)) = interface::resumption(arguments) {
+        let counts = (handles.proofs.len(), handles.folders.len());
         assert_eq!(
-            interface::resumption(&interface::resumed(&id, handles.folders.len()))
-                .map(|(again, read)| (again, read.folders.len())),
-            Ok((id, handles.folders.len())),
+            interface::resumption(&interface::resumed(&id, counts.0, counts.1))
+                .map(|(again, read)| (again, (read.proofs.len(), read.folders.len()))),
+            Ok((id, counts)),
             "a resumption written again reads as another"
         );
     }
-    let _ = interface::discarding(arguments);
+    if let Ok((id, handles)) = interface::discarding(arguments) {
+        let proofs = handles.proofs.len();
+        assert_eq!(
+            interface::discarding(&interface::discarded(&id, proofs))
+                .map(|(again, read)| (again, read.proofs.len())),
+            Ok((id, proofs)),
+            "a discarding written again reads as another"
+        );
+    }
 }
 
 /// The rest as what a helper says.

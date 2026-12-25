@@ -36,10 +36,8 @@
 //! until its connection goes.
 
 use std::collections::BTreeMap;
-use std::ffi::OsString;
 use std::io;
-use std::os::fd::{AsFd, AsRawFd as _, BorrowedFd, OwnedFd};
-use std::os::unix::ffi::OsStringExt as _;
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
@@ -51,20 +49,29 @@ use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_event_loop::Ping;
 use atomos_journal::Priority;
-use atomos_syscall::fs::{CWD, FileType, Mode, OFlags};
-use atomos_syscall_process::Errno;
+use atomos_syscall::fs::{Mode, OFlags};
+use atomos_syscall::landlock::AccessFs;
 
 use crate::copying::{Control, End, Progress, Settings};
 use crate::executor::{self, Queues};
 use crate::interface::{self, CHANGED, Description, Handles, INTERFACE, PATH, REMOVED, Shown};
 use crate::journal::{self, Boot, Cause, Outcome, Owner, Record};
 use crate::journal_store::Journals;
+use crate::proof;
 use crate::recovery::{self, Disposition, Interruption, Phase};
-use crate::running::{Handed, Ran, Request, Runner};
+use crate::running::{Handed, Operation, Ran, Request, Runner};
 use crate::work::{Kind, Work};
 
-/// How many connections watch at once at the most.
-pub const WATCHERS: usize = 16;
+/// How many connections watch at once at the most, in all: a bound of
+/// the service's own memory and of its match rules on the bus.
+pub const WATCHERS: usize = 64;
+
+/// How many connections of one unit -- an app's own, a login's session or
+/// a terminal's shell -- watch at once at the most: each caller's share
+/// of [`WATCHERS`], so that no caller takes all of them from the others
+/// (an app's processes, each with a connection of its own, and room for
+/// one gone and come back).
+pub const WATCHERS_PER_UNIT: usize = 4;
 
 /// How many pieces of work one caller holds at once at the most -- until
 /// it dismisses ended ones: each holds a descriptor of its destination and
@@ -132,8 +139,21 @@ impl Caller {
     }
 }
 
-/// The folders a piece of work was handed: the destination, and each
-/// folder its sources are in.
+/// A caller as the kernel placed it: who it is, and the unit its process
+/// runs in -- an app's own (`app-<id>.service`), a login's session scope
+/// or a terminal's shell --, by which its share of what all callers share
+/// is counted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Judged {
+    /// Who it is.
+    pub caller: Caller,
+    /// Its unit.
+    pub unit: String,
+}
+
+/// The folders a piece of work was handed -- the destination, and each
+/// folder its sources are in --, the proofs the app handed with them, and
+/// what those prove it may do beneath the destination.
 #[derive(Debug)]
 pub struct Files {
     /// The destination.
@@ -142,13 +162,18 @@ pub struct Files {
     ///
     /// [`Copy::folders`]: crate::work::Copy::folders
     pub folders: Vec<OwnedFd>,
+    /// The proofs ([`proof`]).
+    pub proofs: Vec<OwnedFd>,
+    /// What they prove beneath the destination ([`proof::proven`]).
+    pub proven: AccessFs,
 }
 
 /// The service manager's store of descriptors (`FileDescriptorStoreMax=`,
-/// `sd_pid_notify_with_fds(3)`): each piece of work's folders kept there,
-/// each under a name of its own -- the work's id and the folder's place,
-/// `<id>.0` the destination and `<id>.1` on each source folder in
-/// [`Copy::folders`]' order ([`stored`]) --, so that a start after the
+/// `sd_pid_notify_with_fds(3)`): each piece of work's folders and proofs
+/// kept there, each under a name of its own -- the work's id and the
+/// place, `<id>.0` the destination, `<id>.1` on each source folder in
+/// [`Copy::folders`]' order, and each proof after them ([`stored`]) --,
+/// so that a start after the
 /// service's own crash is handed them again (`LISTEN_FDNAMES`) and knows
 /// each by its name: the store keeps no order, and hands its descriptors
 /// back newest first. Without a socket -- a start by no service manager
@@ -187,15 +212,21 @@ impl Store {
     /// again through itself, as a description of its own, since the
     /// service manager keeps one description once alone, under the first
     /// name it was handed with -- the same folder handed twice, or for two
-    /// works, would be missing.
+    /// works, would be missing --; each proof as it was handed, as only
+    /// the app's own description proves what the app may (a proof is one
+    /// work's alone: [`Service::unshared`]).
     fn keep(&self, id: &str, files: &Files) -> Result<(), io::Error> {
         let folders = std::iter::once(&files.destination).chain(&files.folders);
-        for (place, folder) in folders.enumerate() {
+        let mut kept = Vec::new();
+        for folder in folders {
+            kept.push(again(folder)?);
+        }
+        for proof in &files.proofs {
+            kept.push(proof.try_clone()?);
+        }
+        for (place, descriptor) in kept.iter().enumerate() {
             let name = stored(id, place);
-            self.said(
-                &format!("FDSTORE=1\nFDNAME={name}"),
-                &[again(folder)?.as_fd()],
-            )?;
+            self.said(&format!("FDSTORE=1\nFDNAME={name}"), &[descriptor.as_fd()])?;
         }
         Ok(())
     }
@@ -209,16 +240,20 @@ impl Store {
     }
 }
 
-/// The name work `id`'s folder at `place` is kept under: `<id>.<place>`,
-/// the destination's place 0 and each source folder's after it.
+/// The name work `id`'s folder or proof at `place` is kept under:
+/// `<id>.<place>`, the destination's place 0, each source folder's after
+/// it, and each proof's after those.
 #[must_use]
 pub fn stored(id: &str, place: usize) -> String {
     format!("{id}.{place}")
 }
 
-/// The names work `id`'s `count` folders are kept under.
+/// The names work `id`'s `count` folders, and the proofs after them,
+/// are kept under.
 fn names(id: &str, count: usize) -> Vec<String> {
-    (0..count).map(|place| stored(id, place)).collect()
+    (0..count + proof::PROOFS)
+        .map(|place| stored(id, place))
+        .collect()
 }
 
 /// How many folders work `work` holds: its destination and each folder
@@ -226,6 +261,30 @@ fn names(id: &str, count: usize) -> Vec<String> {
 fn folders(work: &Work) -> usize {
     let Kind::Copy(copy) = &work.kind;
     1 + copy.folders().len()
+}
+
+/// Work `id`'s files as the service manager kept them, `kept` by their
+/// places, the work holding `count` folders: whole -- a folder at each of
+/// its places and its proofs after them, proving again what they proved
+/// --, or the names they were kept under, to be let go.
+fn whole(id: &str, count: usize, kept: BTreeMap<usize, OwnedFd>) -> Result<Files, Vec<String>> {
+    let names: Vec<String> = kept.keys().map(|place| stored(id, *place)).collect();
+    let whole = kept.keys().copied().eq(0..kept.len())
+        && (count + 1..=count + proof::PROOFS).contains(&kept.len());
+    if !whole {
+        return Err(names);
+    }
+    let mut kept: Vec<OwnedFd> = kept.into_values().collect();
+    let proofs = kept.split_off(count);
+    let destination = kept.remove(0);
+    proof::proven(&destination, &proofs)
+        .map(|proven| Files {
+            destination,
+            folders: kept,
+            proofs,
+            proven,
+        })
+        .map_err(|_| names)
 }
 
 /// The folder `folder` opened again through itself: the same folder, a
@@ -318,7 +377,8 @@ pub struct Service<R: Runner> {
     /// How many runs have begun and not yet said how they ended: those of
     /// the queues, and those that remove what an ended work left.
     runs: usize,
-    watchers: BTreeMap<String, Caller>,
+    /// Each watching connection's caller, by its unique name.
+    watchers: BTreeMap<String, Judged>,
     sender: mpsc::Sender<Ended>,
     receiver: mpsc::Receiver<Ended>,
     ping: Ping,
@@ -430,24 +490,18 @@ impl<R: Runner> Service<R> {
             let Some(state) = self.read(&id) else {
                 continue;
             };
-            // Kept whole -- a folder at each of its places, and no more --,
-            // or let go.
+            // Kept whole -- a folder at each of its places and its proofs
+            // after them, proving again what they proved --, or let go.
             let count = folders(&state.work);
-            let files = files.remove(&id).and_then(|kept| {
-                if kept.keys().copied().eq(0..count) {
-                    let mut kept = kept.into_values();
-                    let destination = kept.next()?;
-                    Some(Arc::new(Files {
-                        destination,
-                        folders: kept.collect(),
-                    }))
-                } else {
-                    let names: Vec<String> =
-                        kept.into_keys().map(|place| stored(&id, place)).collect();
-                    self.released(&id, &names);
-                    None
-                }
-            });
+            let files = files
+                .remove(&id)
+                .and_then(|kept| match whole(&id, count, kept) {
+                    Ok(files) => Some(Arc::new(files)),
+                    Err(names) => {
+                        self.released(&id, &names);
+                        None
+                    }
+                });
             let disposition = match recovery::disposition(&state, self.boot) {
                 Disposition::Resume if files.is_none() => Disposition::Ask(Interruption::Released),
                 disposition => disposition,
@@ -546,7 +600,7 @@ impl<R: Runner> Service<R> {
         &mut self,
         call: &Message,
         descriptors: Vec<OwnedFd>,
-        judged: Result<Caller, String>,
+        judged: Result<Judged, String>,
     ) -> Answer {
         let (interface, member) = match (call.interface(), call.member()) {
             (Some(interface), Some(member)) => (interface.as_ref(), member.as_ref()),
@@ -558,28 +612,8 @@ impl<R: Runner> Service<R> {
         let outcome = match (interface == INTERFACE, judged) {
             (false, _) => Err(Refused::UnknownMethod),
             (true, Err(why)) => Err(Refused::AccessDenied(why)),
-            (true, Ok(caller)) => match member {
-                "Copy" => self.copy(&caller, arguments, &mut descriptors),
-                "List" => Ok(vec![interface::listed(&self.described(&caller))]),
-                "Watch" => self.watch(call, caller, &mut answer),
-                "Resume" => interface::resumption(arguments)
-                    .map_err(|_| Refused::InvalidArgs)
-                    .and_then(|(id, handles)| {
-                        let files = taken(&mut descriptors, &handles)?;
-                        self.resume(&caller, &id, files)
-                    }),
-                "Discard" => interface::discarding(arguments)
-                    .map_err(|_| Refused::InvalidArgs)
-                    .and_then(|(id, handles)| {
-                        let files = taken(&mut descriptors, &handles)?;
-                        self.discard(&caller, &id, files)
-                    }),
-                "Cancel" | "Dismiss" => match arguments {
-                    [Value::String(id)] => self.asked(&caller, member, id),
-                    _ => Err(Refused::InvalidArgs),
-                },
-                _ => Err(Refused::UnknownMethod),
-            },
+            (true, Ok(judged)) if member == "Watch" => self.watch(call, judged, &mut answer),
+            (true, Ok(judged)) => self.called(member, &judged.caller, arguments, &mut descriptors),
         };
         let reply = match outcome {
             Ok(body) => Message::method_return(call).and_then(|reply| reply.with_body(body)),
@@ -590,6 +624,69 @@ impl<R: Runner> Service<R> {
         }
         answer.messages.extend(self.told());
         answer
+    }
+
+    /// `member`, but `Watch`, called by `caller` with `arguments` and
+    /// `descriptors`: the reply's body, or why it is refused.
+    fn called(
+        &mut self,
+        member: &str,
+        caller: &Caller,
+        arguments: &[Value],
+        descriptors: &mut [Option<OwnedFd>],
+    ) -> Result<Vec<Value>, Refused> {
+        match member {
+            "Copy" => self.copy(caller, arguments, descriptors),
+            "List" => Ok(vec![interface::listed(&self.described(caller))]),
+            "Resume" => interface::resumption(arguments)
+                .map_err(|_| Refused::InvalidArgs)
+                .and_then(|(id, handles)| {
+                    let files = self.unshared(taken(descriptors, &handles)?)?;
+                    self.resume(caller, &id, files)
+                }),
+            "Discard" => interface::discarding(arguments)
+                .map_err(|_| Refused::InvalidArgs)
+                .and_then(|(id, handles)| {
+                    let files = self.unshared(taken(descriptors, &handles)?)?;
+                    self.discard(caller, &id, files)
+                }),
+            "Cancel" | "Dismiss" => match arguments {
+                [Value::String(id)] => self.asked(caller, member, id),
+                _ => Err(Refused::InvalidArgs),
+            },
+            _ => Err(Refused::UnknownMethod),
+        }
+    }
+
+    /// `files`, where none of its proofs is one another work holds: the
+    /// service manager keeps a description once alone, so that a proof
+    /// two works hold would be missing from the second's kept set after a
+    /// crash, and that work go on proving less than it was handed.
+    fn unshared(&self, files: Files) -> Result<Files, Refused> {
+        let identity = |proof: &OwnedFd| {
+            atomos_syscall::fs::fstat(proof)
+                .ok()
+                .map(|status| (status.st_dev, status.st_ino))
+        };
+        let held: Vec<_> = self
+            .works
+            .values()
+            .filter_map(|held| held.files.as_ref())
+            .flat_map(|files| files.proofs.iter().map(identity))
+            .collect();
+        if files
+            .proofs
+            .iter()
+            .map(identity)
+            .any(|proof| proof.is_none() || held.contains(&proof))
+        {
+            Err(Refused::AccessDenied(
+                "a proof handed is another work's: each work is proven by proofs of its own"
+                    .to_owned(),
+            ))
+        } else {
+            Ok(files)
+        }
     }
 
     /// `Copy`: the work started, or queued.
@@ -613,7 +710,7 @@ impl<R: Runner> Service<R> {
             return Err(Refused::Works);
         }
         let (work, handles) = interface::read(arguments).map_err(|_| Refused::InvalidArgs)?;
-        let files = taken(descriptors, &handles)?;
+        let files = self.unshared(taken(descriptors, &handles)?)?;
         // 64 random bits; where the kernel has none to give, the process's
         // number, which no other running service has: the journal's file,
         // made only where its name is free, refuses a token twice.
@@ -659,11 +756,12 @@ impl<R: Runner> Service<R> {
         Ok(vec![id.into()])
     }
 
-    /// `Watch`: what `List` answers, and the caller followed.
+    /// `Watch`: what `List` answers, and the caller followed -- within its
+    /// unit's share, [`WATCHERS_PER_UNIT`], and all callers' [`WATCHERS`].
     fn watch(
         &mut self,
         call: &Message,
-        caller: Caller,
+        judged: Judged,
         answer: &mut Answer,
     ) -> Result<Vec<Value>, Refused> {
         let sender = call
@@ -671,13 +769,21 @@ impl<R: Runner> Service<R> {
             .map(|sender| sender.as_ref().to_owned())
             .ok_or(Refused::InvalidArgs)?;
         if !self.watchers.contains_key(&sender) {
+            let own = self
+                .watchers
+                .values()
+                .filter(|watcher| watcher.unit == judged.unit)
+                .count();
+            if own >= WATCHERS_PER_UNIT {
+                return Err(Refused::UnitWatchers(judged.unit));
+            }
             if self.watchers.len() >= WATCHERS {
                 return Err(Refused::Watchers);
             }
             answer.watching = Some(sender.clone());
         }
-        let listed = interface::listed(&self.described(&caller));
-        self.watchers.insert(sender, caller);
+        let listed = interface::listed(&self.described(&judged.caller));
+        self.watchers.insert(sender, judged);
         Ok(vec![listed])
     }
 
@@ -840,7 +946,7 @@ impl<R: Runner> Service<R> {
         let messages: Vec<Message> = self
             .watchers
             .iter()
-            .filter(|(_, caller)| caller.sees(owner))
+            .filter(|(_, watcher)| watcher.caller.sees(owner))
             .filter_map(|(watcher, _)| {
                 Message::signal(PATH, INTERFACE, REMOVED)
                     .and_then(|signal| signal.with_destination(watcher))
@@ -885,7 +991,15 @@ impl<R: Runner> Service<R> {
         if held.shown == Shown::Queued {
             held.shown = Shown::Running;
         }
+        // A run that only removes what an ended work staged is granted
+        // that alone.
+        let operation = if held.cleaning || discarded {
+            Operation::Clean
+        } else {
+            Operation::Copy
+        };
         let request = Request {
+            operation,
             resumed: held.resumed.take(),
             settings: Settings {
                 streams: executor::streams(held.device),
@@ -909,6 +1023,7 @@ impl<R: Runner> Service<R> {
                             journal: journal.as_fd(),
                             destination: files.destination.as_fd(),
                             folders: &folders,
+                            proven: files.proven,
                         },
                         &request,
                         &control,
@@ -1082,7 +1197,7 @@ impl<R: Runner> Service<R> {
             for (watcher, _) in self
                 .watchers
                 .iter()
-                .filter(|(_, caller)| caller.sees(&owner))
+                .filter(|(_, watcher)| watcher.caller.sees(&owner))
             {
                 messages.extend(
                     Message::signal(PATH, INTERFACE, CHANGED)
@@ -1110,10 +1225,10 @@ impl<R: Runner> Service<R> {
     }
 }
 
-/// The folders `handles` name, taken out of `descriptors`, each once, and
-/// held to what the app itself may do there (decision 0335): each folder
-/// opened for reading ([`readable`]), and the destination proven
-/// writable ([`writable`]).
+/// The folders and proofs `handles` name, taken out of `descriptors`,
+/// each once, and held to what the app itself may do there (decision
+/// 0335 §3): each folder opened for reading ([`proof::readable`]), and
+/// what the proofs prove beneath the destination ([`proof::proven`]).
 fn taken(descriptors: &mut [Option<OwnedFd>], handles: &Handles) -> Result<Files, Refused> {
     let mut take = |handle: u32| {
         usize::try_from(handle)
@@ -1123,109 +1238,27 @@ fn taken(descriptors: &mut [Option<OwnedFd>], handles: &Handles) -> Result<Files
             .ok_or(Refused::InvalidArgs)
     };
     let destination = take(handles.destination)?;
-    let proof = take(handles.proof)?;
+    let proofs = handles
+        .proofs
+        .iter()
+        .map(|&handle| take(handle))
+        .collect::<Result<Vec<_>, _>>()?;
     let folders = handles
         .folders
         .iter()
         .map(|&handle| take(handle))
         .collect::<Result<Vec<_>, _>>()?;
-    let denied = |error: Unproven| Refused::AccessDenied(atomos_error::said(&error));
-    for folder in std::iter::once(&destination).chain(&folders) {
-        readable(folder).map_err(denied)?;
+    let denied = |error: proof::Unproven| Refused::AccessDenied(atomos_error::said(&error));
+    for folder in &folders {
+        proof::readable(folder).map_err(denied)?;
     }
-    writable(&destination, &proof).map_err(denied)?;
+    let proven = proof::proven(&destination, &proofs).map_err(denied)?;
     Ok(Files {
         destination,
         folders,
+        proofs,
+        proven,
     })
-}
-
-/// Why a descriptor a call hands is not taken: it does not show that the
-/// app itself may do there what the work does (decision 0335).
-#[derive(Debug, thiserror::Error)]
-enum Unproven {
-    /// A descriptor's flags could not be read.
-    #[error("a handed descriptor's flags could not be read")]
-    Flags(#[source] Errno),
-    /// A descriptor could not be looked at.
-    #[error("a handed descriptor could not be looked at")]
-    Looked(#[source] Errno),
-    /// A descriptor's name could not be read.
-    #[error("a handed descriptor's name could not be read")]
-    Unnamed(#[source] Errno),
-    /// A folder opened as a path alone.
-    #[error(
-        "a folder handed as a path alone (O_PATH), which says nothing of what the app may read there"
-    )]
-    PathAlone,
-    /// A file handed as a folder.
-    #[error("a file handed as a folder")]
-    NoFolder,
-    /// The proof is not open for writing.
-    #[error("the destination is not proven writable: its proof is not open for writing")]
-    NotWriting,
-    /// The proof is a named file, or none on the destination's file system.
-    #[error(
-        "the destination is not proven writable: its proof is no unnamed file on its file system"
-    )]
-    Named,
-    /// The proof was made in another folder.
-    #[error("the destination is not proven writable: its proof was made in another folder")]
-    Elsewhere,
-}
-
-/// Whether `folder` is a folder the app opened to read -- which its own
-/// confinement let it --: why not, where it was opened as a path alone
-/// (`O_PATH`), which no confinement refuses, or is no folder.
-fn readable(folder: &OwnedFd) -> Result<(), Unproven> {
-    let flags = atomos_syscall::fs::fcntl_getfl(folder).map_err(Unproven::Flags)?;
-    if flags.contains(OFlags::PATH) {
-        return Err(Unproven::PathAlone);
-    }
-    let status = atomos_syscall::fs::fstat(folder).map_err(Unproven::Looked)?;
-    if FileType::from_raw_mode(status.st_mode) == FileType::Directory {
-        Ok(())
-    } else {
-        Err(Unproven::NoFolder)
-    }
-}
-
-/// Whether `proof` proves that the app may write files beneath
-/// `destination`: an unnamed file (`O_TMPFILE`) open for writing, made in
-/// that very folder -- the kernel names such a file `#<inode> (deleted)`
-/// in the folder it was made in (`d_tmpfile`), which the service's own
-/// `/proc/self/fd` reads, as it reads the folder's name --; why not
-/// where it does not.
-fn writable(destination: &OwnedFd, proof: &OwnedFd) -> Result<(), Unproven> {
-    let flags = atomos_syscall::fs::fcntl_getfl(proof).map_err(Unproven::Flags)?;
-    if flags.contains(OFlags::PATH) || !flags.intersects(OFlags::WRONLY | OFlags::RDWR) {
-        return Err(Unproven::NotWriting);
-    }
-    let status = atomos_syscall::fs::fstat(proof).map_err(Unproven::Looked)?;
-    let folder = atomos_syscall::fs::fstat(destination).map_err(Unproven::Looked)?;
-    if FileType::from_raw_mode(status.st_mode) != FileType::RegularFile
-        || status.st_nlink != 0
-        || status.st_dev != folder.st_dev
-    {
-        return Err(Unproven::Named);
-    }
-    // The root's name ends in its `/` already.
-    let name = named(destination)?.into_vec();
-    let mut expected = name.strip_suffix(b"/").unwrap_or(&name).to_vec();
-    expected.extend_from_slice(format!("/#{} (deleted)", status.st_ino).as_bytes());
-    if named(proof)?.into_vec() == expected {
-        Ok(())
-    } else {
-        Err(Unproven::Elsewhere)
-    }
-}
-
-/// The name the kernel gives the file `file` is, as the service's own
-/// `/proc/self/fd` reads it.
-fn named(file: &OwnedFd) -> Result<OsString, Unproven> {
-    let link = format!("/proc/self/fd/{}", file.as_raw_fd());
-    let path = atomos_syscall::fs::readlinkat(CWD, link.as_str()).map_err(Unproven::Unnamed)?;
-    Ok(path.into_os_string())
 }
 
 /// Why a call is refused.
@@ -1244,8 +1277,10 @@ enum Refused {
     State(&'static str),
     /// The session ends.
     Stopping,
-    /// As many watch as may.
+    /// As many watch as may, in all.
     Watchers,
+    /// As many of this unit's connections watch as one unit's may.
+    UnitWatchers(String),
     /// The caller holds as much work as it may.
     Works,
     /// The work's journal could not be begun or written: why.
@@ -1266,7 +1301,9 @@ impl Refused {
                 atomos_namespace::reverse_domain!("Operations1", "Error", "WrongState")
             }
             Self::Stopping => atomos_namespace::reverse_domain!("Operations1", "Error", "Stopping"),
-            Self::Watchers | Self::Works => "org.freedesktop.DBus.Error.LimitsExceeded",
+            Self::Watchers | Self::UnitWatchers(_) | Self::Works => {
+                "org.freedesktop.DBus.Error.LimitsExceeded"
+            }
             Self::Failed(_) => "org.freedesktop.DBus.Error.Failed",
         }
     }
@@ -1280,7 +1317,12 @@ impl Refused {
             Self::Unknown => format!("{method} names no work of the caller's"),
             Self::State(state) => format!("{method} does not apply to work that is {state}"),
             Self::Stopping => "the session ends, and no work starts".to_owned(),
-            Self::Watchers => format!("{WATCHERS} connections watch already"),
+            Self::Watchers => {
+                format!("{WATCHERS} connections watch already, as many as watch at once in all")
+            }
+            Self::UnitWatchers(unit) => format!(
+                "{WATCHERS_PER_UNIT} connections of {unit} watch already, as many as one unit's watch at once"
+            ),
             Self::Works => format!(
                 "the caller holds {WORKS} pieces of work already: ended ones are dismissed first"
             ),
