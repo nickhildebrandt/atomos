@@ -786,7 +786,7 @@ pub fn world(config: &Config) -> String {
 /// pool gives it, or the least a pool is, which a test lays on the disk it
 /// starts the machine from as the installer lays it (§14a, decision 0141).
 fn pools_on_disks(out: &mut String, config: &Config) {
-    if config.target.value == crate::schema::Target::Vm {
+    if config.target.value.virtual_machine() {
         for partition in config.virtual_partitions() {
             world_line(
                 out,

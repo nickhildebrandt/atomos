@@ -108,7 +108,7 @@ pub(crate) struct Judged {
     pub(crate) tests: usize,
     /// Each kind's answers, by verdict, in [`Verdict::ALL`]'s order: a
     /// claim without a kind under `-`.
-    pub(crate) counts: BTreeMap<String, [u64; 5]>,
+    pub(crate) counts: BTreeMap<String, [u64; Verdict::ALL.len()]>,
     /// Each record that does not keep its answers, and why.
     pub(crate) unkept: Vec<String>,
 }
@@ -248,7 +248,10 @@ struct Kept {
 
 /// The record at `test` counted into `counts`; why it does not keep its
 /// machines' answers, a finding each -- none where it does.
-fn record(test: &Path, counts: &mut BTreeMap<String, [u64; 5]>) -> Result<Vec<String>, Error> {
+fn record(
+    test: &Path,
+    counts: &mut BTreeMap<String, [u64; Verdict::ALL.len()]>,
+) -> Result<Vec<String>, Error> {
     let transcripts = in_transcripts(test)?;
     let path = test.join(CLAIMS);
     let said = match std::fs::read_to_string(&path) {
@@ -704,8 +707,8 @@ mod tests {
         assert_eq!(
             came.counts.into_iter().collect::<Vec<_>>(),
             [
-                ("-".to_owned(), [1, 0, 0, 0, 0]),
-                ("k".to_owned(), [4, 0, 0, 0, 0])
+                ("-".to_owned(), [1, 0, 0, 0, 0, 0]),
+                ("k".to_owned(), [4, 0, 0, 0, 0, 0])
             ]
         );
     }
@@ -753,7 +756,7 @@ mod tests {
         assert_eq!(came.unkept, expected);
         assert_eq!(
             came.counts.into_iter().collect::<Vec<_>>(),
-            [("k".to_owned(), [18, 0, 0, 0, 0])]
+            [("k".to_owned(), [18, 0, 0, 0, 0, 0])]
         );
     }
 
@@ -853,9 +856,9 @@ mod tests {
         assert_eq!(
             came.counts.into_iter().collect::<Vec<_>>(),
             [
-                ("-".to_owned(), [0, 1, 0, 0, 0]),
-                ("file-equals".to_owned(), [1, 1, 0, 0, 0]),
-                ("nts-time".to_owned(), [1, 0, 0, 0, 0]),
+                ("-".to_owned(), [0, 1, 0, 0, 0, 0]),
+                ("file-equals".to_owned(), [1, 1, 0, 0, 0, 0]),
+                ("nts-time".to_owned(), [1, 0, 0, 0, 0, 0]),
             ]
         );
     }
@@ -1093,13 +1096,13 @@ mod tests {
 
     #[test]
     fn the_table_says_each_kind_s_answers_under_its_verdicts() {
-        // Oracle: the table's layout -- a header of the five verdicts, a
+        // Oracle: the table's layout -- a header of the six verdicts, a
         // row a kind, the columns aligned.
         let came = Judged {
             tests: 3,
             counts: [
-                ("file-equals".to_owned(), [120, 1, 0, 0, 0]),
-                ("port-open".to_owned(), [0, 0, 7, 0, 0]),
+                ("file-equals".to_owned(), [120, 1, 0, 0, 0, 0]),
+                ("port-open".to_owned(), [0, 0, 7, 0, 0, 2]),
             ]
             .into_iter()
             .collect(),
@@ -1107,10 +1110,10 @@ mod tests {
         };
         assert_eq!(
             table(&came),
-            "claims judged on machines: 128 answers in 3 test records, by kind\n  \
-             kind               ok    failed elsewhere   unbuilt  unjudged\n  \
-             file-equals       120         1         0         0         0\n  \
-             port-open           0         0         7         0         0\n"
+            "claims judged on machines: 130 answers in 3 test records, by kind\n  \
+             kind               ok    failed elsewhere   unbuilt  unjudged   skipped\n  \
+             file-equals       120         1         0         0         0         0\n  \
+             port-open           0         0         7         0         0         2\n"
         );
     }
 }

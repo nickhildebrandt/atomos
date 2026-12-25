@@ -160,6 +160,7 @@ it is one of a closed set, `block` where it holds others.
 | `tests.journal` | fact | text | none: a kind of test, one of which each test writes |
 | `tests.postgres` | removed | none | none: refused wherever it is written -- the query of a machine's own PostgreSQL went with the native module (Q-362) |
 | `tests.logged_by` | removed | none | none: refused wherever it is written -- a command and the line a unit logs after it are a test's steps (decision 0277 §2-§3) |
+| `tests.report` | fact | text | none: the command's own end is its verdict; beside `command`, the suite's report it is held to |
 | `tests.contains` | fact | text | none: whatever the answer holds |
 | `tests.value` | fact | text | none; beside `sysctl`, which needs it, refused without; beside `json`, any node the query selects |
 | `tests.method` | fact | text | GET: the request curl sends, a page asked for |
@@ -328,7 +329,7 @@ it is one of a closed set, `block` where it holds others.
 | `mounts.subvolume` | fact | text | its top |
 | `journal` | removed | none | none: refused wherever it is written: the journal is security evidence, kept for the period the project's `retention.security_evidence` writes once for every machine (decision 0160), and its share of the pool, a tenth at most 4 GiB, is the standard's bound (Q-518) |
 | `file_cache` | choice | share | choice-not-written: on every machine with a pool, the share of the memory ZFS's file cache may take; 50% is recommended; refused on a machine without one |
-| `target` | choice | `installation`, `vm` | choice-not-written: on every machine; installation is recommended |
+| `target` | choice | `installation`, `vm`, `test_world` | choice-not-written: on every machine; installation is recommended |
 | `updates` | feature | block | choice-not-written: on a single machine on the project's networks where it admits an administrator, who could sign a version -- its `reachable_from`; nothing elsewhere; refused where the project admits none, and naming a network on a class |
 | `updates.reachable_from` | opening | list of text | Refused: the block's one field: `updates` written says where its receiver answers; written empty, nowhere, and versions reach the machine by stick alone (`updates-by-stick-alone`) |
 | `acknowledge` | list | list of block | none: nothing acknowledged, so each held warning a line of this file raises stops the build |
@@ -449,6 +450,7 @@ it is one of a closed set, `block` where it holds others.
 | `tests.journal` | fact | text | none: a kind of test, one of which each test writes |
 | `tests.postgres` | removed | none | none: refused wherever it is written -- the query of a machine's own PostgreSQL went with the native module (Q-362) |
 | `tests.logged_by` | removed | none | none: refused wherever it is written -- a command and the line a unit logs after it are a test's steps (decision 0277 §2-§3) |
+| `tests.report` | fact | text | none: the command's own end is its verdict; beside `command`, the suite's report it is held to |
 | `tests.contains` | fact | text | none: whatever the answer holds |
 | `tests.value` | fact | text | none; beside `sysctl`, which needs it, refused without; beside `json`, any node the query selects |
 | `tests.method` | fact | text | GET: the request curl sends, a page asked for |

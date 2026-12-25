@@ -33,6 +33,7 @@ mod network_plan;
 mod pair;
 pub mod placement;
 pub mod plane;
+mod test_world;
 pub mod told;
 mod types;
 
@@ -68,6 +69,26 @@ pub use types::{
     Attachment, DEVICE, Entry, FILE, ImageFile, Instances, Project, ProjectNetwork, Site,
     Tunnelled, image, image_with, read, read_with,
 };
+
+/// Whether the machine of `file` is delivered: every machine's but one of
+/// the test world alone (decision 0277 §5), whose file may leave its target
+/// to be read as an installation's.
+fn delivered(file: &ImageFile) -> bool {
+    file.target
+        .as_ref()
+        .is_none_or(|target| target.value.delivered())
+}
+
+/// Each machine of `read` as the addresses derived from names read it
+/// ([`network_plan::addresses_from_names`]): its entry, the networks its
+/// file attaches it to, and whether it is delivered.
+fn attached<'r>(
+    read: &'r [(&'r Entry, String, ImageFile)],
+) -> Vec<(&'r Entry, &'r [Attachment], bool)> {
+    read.iter()
+        .map(|(entry, _, machine)| (*entry, machine.networks.as_slice(), delivered(machine)))
+        .collect()
+}
 
 /// A refusal of one field of the project file.
 fn refused(
