@@ -116,3 +116,8 @@ A second implementation of cryptography stays out as before: every
 cryptographic package of either lock is a row of `ci/cryptography-crates.tsv`
 with its kind, held by the contract stage's audit, and no list of forbidden
 crates stands beside it (the coordinator's ruling of 2026-12-24).
+
+*Amended 2026-12-25 (declaredtls12):* the exception is built, and granted by
+nothing but a project's acknowledgement of `tls-1-2-alone` for one measured
+service ([decision 0066](0066-post-quantum-key-exchange.md)'s amendment of
+that day).
