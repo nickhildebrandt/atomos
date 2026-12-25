@@ -15,7 +15,7 @@ description = "The Settings of the atomos Desktop: GNOME Settings ported to Rust
 data = ["entry", "icons", "schema", "catalogue"]
 domain = "desktop/apps/system-settings"
 identifier = "de.ts13.atomos.SystemSettings"
-needs = ["atomos-picture-loader"]
+needs = ["atomos-picture-loader", "atomos-power"]
 role = "app"
 
 [package.metadata.atomos.origin]
@@ -93,6 +93,9 @@ atomos-picture-loader = { workspace = true }
 # The PNGs of the colour types GDK does not write -- a palette, grey of
 # four bits -- framed by the one framing writer, for the pixel oracle.
 atomos-png = { workspace = true }
+# The power service's own place, which the power page's is held to
+# (decision 0202).
+atomos-power = { workspace = true }
 # The bounds of the tests' waits (§5d rule 35).
 atomos-testkit = { workspace = true }
 # The directories the tests' services listen in (§5d rule 31).

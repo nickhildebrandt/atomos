@@ -103,7 +103,7 @@ pub fn local_zone() -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{ANSWER, Sources, local_zone, machine_release};
+    use super::{ANSWER, POWER, Sources, local_zone, machine_release};
 
     #[test]
     fn the_machine_names_itself() {
@@ -114,6 +114,21 @@ mod tests {
     #[test]
     fn the_local_zone_has_a_name() {
         assert_ne!(local_zone(), "");
+    }
+
+    /// Requirement: the power page calls the power service where it
+    /// serves: the socket systemd holds for it is the program's own place
+    /// (decision 0202); a page calling elsewhere is said once as a service
+    /// not there and never asked again (decision 0217 as amended
+    /// 2026-12-24). Technique: equivalence of the two places. Oracle: the
+    /// power service's own constant (`atomos_power::program::SOCKET`).
+    #[test]
+    fn the_power_page_calls_the_socket_the_power_service_serves() {
+        assert_eq!(POWER, atomos_power::program::SOCKET);
+        assert_eq!(
+            Sources::machine().power,
+            std::path::Path::new(atomos_power::program::SOCKET)
+        );
     }
 
     #[test]
