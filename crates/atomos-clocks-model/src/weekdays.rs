@@ -80,7 +80,7 @@ impl Weekdays {
 
     /// Whether the two sets share a day.
     #[must_use]
-    pub fn overlaps(self, other: Self) -> bool {
+    pub(crate) fn overlaps(self, other: Self) -> bool {
         self.0 & other.0 != 0
     }
 
