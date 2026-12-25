@@ -170,6 +170,7 @@
   - [Updates and boot assessment](concepts/updates-and-boot-assessment.md)
   - [The velocity brake](concepts/the-velocity-brake.md)
   - [The project ledger](concepts/the-project-ledger.md)
+  - [The project store](concepts/the-project-store.md)
 - [The network and its protection](concepts/the-network-and-its-protection.md)
   - [The network manager](concepts/the-network-manager.md)
   - [Closed by default](concepts/closed-by-default.md)
