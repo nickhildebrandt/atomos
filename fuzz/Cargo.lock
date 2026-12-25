@@ -363,6 +363,7 @@ dependencies = [
  "atomos-directories",
  "atomos-dns",
  "atomos-error",
+ "atomos-example-operation",
  "atomos-frametrace",
  "atomos-intake",
  "atomos-output",
@@ -814,6 +815,10 @@ dependencies = [
  "atomos-syscall-process",
  "thiserror",
 ]
+
+[[package]]
+name = "atomos-example-operation"
+version = "0.1.0"
 
 [[package]]
 name = "atomos-exchange-rates"
