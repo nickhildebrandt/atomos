@@ -37,6 +37,9 @@ pub(crate) struct Seat {
     pub(crate) active: Arc<Mutex<&'static str>>,
     /// The session's `LockedHint`.
     pub(crate) locked: Arc<AtomicBool>,
+    /// Whether the session is still opening, its `State` `opening` rather
+    /// than `active`: changed unannounced, as logind changes it.
+    pub(crate) opening: Arc<AtomicBool>,
     /// The manager's `PreparingForSleep`.
     pub(crate) sleeping: Arc<AtomicBool>,
     /// logind's end of each `delay` inhibitor handed out -- kept once the
@@ -211,7 +214,12 @@ fn answered(call: &Message, seat: &Seat) -> Message {
         ]),
         "Class" => "user".into(),
         "Type" => "wayland".into(),
-        "State" => "active".into(),
+        "State" => if seat.opening.load(Ordering::SeqCst) {
+            "opening"
+        } else {
+            "active"
+        }
+        .into(),
         "Remote" => false.into(),
         "LockedHint" => seat.locked.load(Ordering::SeqCst).into(),
         "PreparingForSleep" => seat.sleeping.load(Ordering::SeqCst).into(),

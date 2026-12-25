@@ -215,11 +215,13 @@ pub fn read(image: &str, effective: &str) -> Result<Options, Error> {
         setup,
         ..Options::default()
     };
-    for (name, value) in parameters(image) {
-        if name == UPPER_SIZE {
+    for (name, value) in parameters(image.as_bytes()) {
+        if name == UPPER_SIZE.as_bytes() {
             // Named with nothing after it is there and wrong, like any other
-            // value that is not a size.
-            options.upper_size = parse_size(value.unwrap_or_default())?;
+            // value that is not a size; one the kernel cut inside a
+            // character holds the replacement character, which is no size
+            // either.
+            options.upper_size = parse_size(&String::from_utf8_lossy(value.unwrap_or_default()))?;
         }
     }
     Ok(options)
@@ -229,8 +231,10 @@ pub fn read(image: &str, effective: &str) -> Result<Options, Error> {
 /// part, said; and whether it is atomos Setup's, the image's and
 /// [`SETUP_PARAMETER`] after it.
 fn held_to(image: &str, effective: &str) -> Result<bool, Departure> {
-    let mine: Vec<Parameter<'_>> = parameters(image).filter(|found| !rescue(*found)).collect();
-    let mut given: Vec<Parameter<'_>> = parameters(effective)
+    let mine: Vec<Parameter<'_>> = parameters(image.as_bytes())
+        .filter(|found| !rescue(*found))
+        .collect();
+    let mut given: Vec<Parameter<'_>> = parameters(effective.as_bytes())
         .filter(|found| !rescue(*found))
         .collect();
     let setup = asks_for_setup(effective);
@@ -254,18 +258,24 @@ fn held_to(image: &str, effective: &str) -> Result<bool, Departure> {
 }
 
 /// A parameter as the kernel reads it: its name, and its value where it has
-/// one.
-type Parameter<'a> = (&'a str, Option<&'a str>);
+/// one. Bytes, not text: the kernel splits the line at a byte UTF-8 puts
+/// inside characters ([`kernel_space`]).
+type Parameter<'a> = (&'a [u8], Option<&'a [u8]>);
 
 /// Whether `parameter` is the request for the rescue shell.
 fn rescue(parameter: Parameter<'_>) -> bool {
-    parameter == (RESCUE, None)
+    parameter == (RESCUE.as_bytes(), None)
 }
 
-/// `parameter` as it is written, for a person: escaped and cut short as
+/// `parameter` as it is written, for a person: a byte that is no UTF-8
+/// shown as the replacement character, and escaped and cut short as
 /// [`printable`] does.
 fn written((name, value): Parameter<'_>) -> String {
-    printable(&value.map_or_else(|| name.to_owned(), |value| format!("{name}={value}")))
+    let name = String::from_utf8_lossy(name);
+    printable(&value.map_or_else(
+        || name.clone().into_owned(),
+        |value| format!("{name}={}", String::from_utf8_lossy(value)),
+    ))
 }
 
 /// How many characters of a line a message shows at most.
@@ -305,30 +315,26 @@ pub fn text(bytes: &[u8]) -> String {
 /// and the value after its first `=` when there is one.
 ///
 /// `/proc/cmdline` is the text as it was given, quotes and all, and the kernel
-/// splits it its own way (`next_arg` in `lib/cmdline.c`): at whitespace that is
-/// not inside double quotes, with the quotes around a value -- or around the
-/// whole parameter -- taken off. Split at every space instead, a quoted value
-/// with `atomos.rescue` in it would have been a request for the rescue shell,
-/// and `atomos.upper_size="4G"` not a size.
-fn parameters(cmdline: &str) -> impl Iterator<Item = Parameter<'_>> {
-    // What the kernel's `isspace` is among ASCII's characters, which is
-    // one more than Rust's `is_ascii_whitespace`: the vertical tab.
-    let space = |c: char| matches!(c, ' ' | '\t' | '\n' | '\x0b' | '\x0c' | '\r');
+/// splits it its own way (`next_arg` in `lib/cmdline.c`): at a byte of its
+/// [`kernel_space`] that is not inside double quotes, with the quotes around
+/// a value -- or around the whole parameter -- taken off. Split at every
+/// space instead, a quoted value with `atomos.rescue` in it would have been a
+/// request for the rescue shell, and `atomos.upper_size="4G"` not a size.
+fn parameters(cmdline: &[u8]) -> impl Iterator<Item = Parameter<'_>> {
     let mut rest = cmdline;
     std::iter::from_fn(move || {
-        rest = rest.trim_start_matches(space);
-        if rest.is_empty() {
-            return None;
-        }
-        let quoted = rest.starts_with('"');
+        let start = rest.iter().position(|byte| !kernel_space(*byte))?;
+        rest = &rest[start..];
+        let quoted = rest.first() == Some(&b'"');
         let start = usize::from(quoted);
         let mut in_quote = quoted;
         let length = rest[start..]
-            .find(|c: char| {
-                if space(c) && !in_quote {
+            .iter()
+            .position(|byte| {
+                if kernel_space(*byte) && !in_quote {
                     return true;
                 }
-                if c == '"' {
+                if *byte == b'"' {
                     in_quote = !in_quote;
                 }
                 false
@@ -340,12 +346,29 @@ fn parameters(cmdline: &str) -> impl Iterator<Item = Parameter<'_>> {
     })
 }
 
+/// Whether the kernel's `isspace` (`lib/ctype.c`) holds for `byte`, the
+/// bytes it splits its line and a module's parameters at: ASCII's white
+/// space, the vertical tab among them, which Rust's own idea of whitespace
+/// leaves out, and Latin-1's no-break space 0xA0 -- a byte UTF-8 puts inside
+/// characters, `\u{a0}` and `\u{e0}` among them, where the kernel splits
+/// all the same.
+fn kernel_space(byte: u8) -> bool {
+    matches!(byte, b'\t'..=b'\r' | b' ' | 0xa0)
+}
+
 /// One parameter, its quotes taken off the way the kernel takes them off: the
 /// one opening a value with the one closing the parameter, and otherwise the
 /// one closing a parameter that opened with one -- never both.
-fn as_the_kernel_reads(token: &str, quoted: bool) -> (&str, Option<&str>) {
-    let closed = token.ends_with('"');
-    let Some((name, value)) = token.split_once('=') else {
+fn as_the_kernel_reads(token: &[u8], quoted: bool) -> Parameter<'_> {
+    let closed = token.ends_with(b"\"");
+    // The kernel takes the first `=` after the name's first byte for the
+    // value's start: `=x` is a name, and `=x=y` the name `=x` with `y`.
+    let Some(equals) = token
+        .iter()
+        .skip(1)
+        .position(|byte| *byte == b'=')
+        .map(|at| at + 1)
+    else {
         let name = if quoted && closed {
             &token[..token.len() - 1]
         } else {
@@ -353,8 +376,9 @@ fn as_the_kernel_reads(token: &str, quoted: bool) -> (&str, Option<&str>) {
         };
         return (name, None);
     };
-    let value = match value.strip_prefix('"') {
-        Some(inside) => inside.strip_suffix('"').unwrap_or(inside),
+    let (name, value) = (&token[..equals], &token[equals + 1..]);
+    let value = match value.strip_prefix(b"\"") {
+        Some(inside) => inside.strip_suffix(b"\"").unwrap_or(inside),
         None if quoted && closed => &value[..value.len() - 1],
         None => value,
     };
@@ -383,7 +407,7 @@ pub fn echoed(priority: u8, printk: &str) -> bool {
 /// would turn the shell off exactly when it was asked for.
 #[must_use]
 pub fn asks_for_rescue(cmdline: &str) -> bool {
-    parameters(cmdline).any(rescue)
+    parameters(cmdline.as_bytes()).any(rescue)
 }
 
 /// Whether the kernel's line `cmdline` ends in atomos Setup's
@@ -393,8 +417,88 @@ pub fn asks_for_rescue(cmdline: &str) -> bool {
 /// (roadmap M8.32).
 #[must_use]
 pub fn asks_for_setup(cmdline: &str) -> bool {
-    parameters(cmdline).filter(|found| !rescue(*found)).last()
-        == Some((SETUP_PARAMETER.0, Some(SETUP_PARAMETER.1)))
+    parameters(cmdline.as_bytes())
+        .filter(|found| !rescue(*found))
+        .last()
+        == Some((
+            SETUP_PARAMETER.0.as_bytes(),
+            Some(SETUP_PARAMETER.1.as_bytes()),
+        ))
+}
+
+/// The parameters the kernel's line `cmdline` gives the module in `file`
+/// (its path in `modules.dep`), as `modprobe` hands them to the kernel when
+/// it loads one: the kernel applies its line to the modules built into it
+/// alone, and one loaded later learns of its parameters from the loader
+/// only -- `usbcore.authorized_default=0`, which holds every new USB device
+/// (decision 0310), held nothing while `usbcore` was a module loaded
+/// without it. Each `<module>.<option>[=<value>]` of the line as the kernel
+/// reads it (its `next_arg`), before a bare `--` (the rest is the init's),
+/// the module named as `modprobe` names it, with `-` and `_` as one, written
+/// `<option>[=<value>]`, spaced, a value with a byte the kernel's `isspace`
+/// holds for (0xA0 among them) quoted, so that the kernel's reading of what
+/// is written gives back exactly the line's options for the module. The
+/// line as bytes, as the kernel splits it: at a byte UTF-8 puts inside a
+/// character too. An option with a quote of its own in its name or its
+/// value is left out, as is one whose name holds such a space -- which only
+/// a parameter quoted whole can carry, and which the module would read as
+/// two -- and a bare `--`: no writing of any of them reaches the module as
+/// that option.
+/// Empty, for a line with a NUL in it, which no kernel's line holds.
+#[must_use]
+pub fn module_parameters(cmdline: &[u8], file: &str) -> std::ffi::CString {
+    if cmdline.contains(&0) {
+        return std::ffi::CString::default();
+    }
+    let module = file
+        .rsplit('/')
+        .next()
+        .and_then(|name| name.split('.').next())
+        .unwrap_or_default()
+        .replace('-', "_");
+    let named = |owner: &[u8]| {
+        owner.len() == module.len()
+            && owner.iter().zip(module.bytes()).all(|(given, own)| {
+                if *given == b'-' {
+                    own == b'_'
+                } else {
+                    *given == own
+                }
+            })
+    };
+    let quote = |bytes: &[u8]| bytes.contains(&b'"');
+    let mut given = Vec::new();
+    for (name, value) in parameters(cmdline).take_while(|parameter| *parameter != (b"--", None)) {
+        let Some(dot) = name.iter().position(|byte| *byte == b'.') else {
+            continue;
+        };
+        let (owner, option) = (&name[..dot], &name[dot + 1..]);
+        if !named(owner)
+            || option.is_empty()
+            || quote(option)
+            || option.iter().any(|byte| kernel_space(*byte))
+            || value.is_some_and(quote)
+            || (option, value) == (b"--", None)
+        {
+            continue;
+        }
+        if !given.is_empty() {
+            given.push(b' ');
+        }
+        given.extend_from_slice(option);
+        if let Some(value) = value {
+            let spaced = value.iter().any(|byte| kernel_space(*byte));
+            given.push(b'=');
+            if spaced {
+                given.push(b'"');
+            }
+            given.extend_from_slice(value);
+            if spaced {
+                given.push(b'"');
+            }
+        }
+    }
+    std::ffi::CString::new(given).unwrap_or_default()
 }
 
 /// `80%`, or a byte count with an optional `K`, `M` or `G`.
@@ -495,6 +599,85 @@ mod tests {
         read,
     };
 
+    /// Verifies: REQ-PERIPHERAL-21, decision 0310 ("the switch"). Technique:
+    /// equivalence partitioning of the line's words. Oracle: kmod's reading
+    /// of the kernel's line (`modprobe`'s module options from `/proc/cmdline`),
+    /// split where the kernel's `next_arg` splits.
+    #[test]
+    fn a_module_is_given_the_parameters_the_kernel_s_line_names_for_it_alone() {
+        let given =
+            |cmdline: &[u8], file: &str| super::module_parameters(cmdline, file).into_bytes();
+        let usbcore = "kernel/drivers/usb/core/usbcore.ko.xz";
+        let line = b"quiet usbcore.authorized_default=0 usbhid.mousepoll=4 usbcore.autosuspend \
+                    usbcore=1 usbcore.=2 lockdown=integrity";
+        assert_eq!(given(line, usbcore), b"authorized_default=0 autosuspend");
+        assert_eq!(
+            given(line, "kernel/drivers/hid/usbhid/usbhid.ko"),
+            b"mousepoll=4"
+        );
+        assert_eq!(given(line, "kernel/drivers/usb/storage/uas.ko.zst"), b"");
+        // modprobe names a module with `-` and `_` as one.
+        assert_eq!(
+            given(
+                b"snd-hda-intel.power_save=0",
+                "kernel/sound/snd_hda_intel.ko"
+            ),
+            b"power_save=0"
+        );
+        assert_eq!(
+            given(b"snd_hda_intel.model=auto", "snd-hda-intel.ko.xz"),
+            b"model=auto"
+        );
+        // A value with a space keeps its quotes; what follows a bare `--`
+        // is the init's.
+        assert_eq!(
+            given(
+                b"usbcore.quirks=\"a b\" -- usbcore.authorized_default=1",
+                usbcore
+            ),
+            b"quirks=\"a b\""
+        );
+        // A value with a tab is quoted too, the kernel splitting at it as
+        // at a space; one with a quote of its own is left out, in its value
+        // or in its name, and so is a bare `--` of the module's, at which
+        // the kernel would stop reading the module's parameters.
+        assert_eq!(
+            given(
+                b"usbcore.quirks=\"a\tb\" usbcore.y=1 usbcore.x=\"a\"b\" usbcore.a\"b=1 \
+                  usbcore.-- usbcore.z",
+                usbcore
+            ),
+            b"quirks=\"a\tb\" y=1 z"
+        );
+        // The kernel's `isspace` holds for 0xA0, which UTF-8 puts inside
+        // `\u{e0}` (C3 A0) and `\u{a0}` (C2 A0): the line is split there, as
+        // the kernel splits it, and a quoted value holding it stays one
+        // value, quoted.
+        assert_eq!(
+            given("usbcore.q=x\u{e0}usbcore.r=1".as_bytes(), usbcore),
+            b"q=x\xc3 r=1"
+        );
+        assert_eq!(
+            given("usbcore.q=1\u{a0}usbcore.r=2".as_bytes(), usbcore),
+            b"q=1\xc2 r=2"
+        );
+        assert_eq!(given(b"usbcore.q=1\xa0usbcore.r=2", usbcore), b"q=1 r=2");
+        assert_eq!(
+            given("usbcore.q=\"x\u{e0}b\"".as_bytes(), usbcore),
+            "q=\"x\u{e0}b\"".as_bytes()
+        );
+        // A name with a space in it, which only a parameter quoted whole
+        // carries, is the kernel's one parameter and would be the module's
+        // two: left out.
+        assert_eq!(
+            given(b"\"usbcore.x authorized_default=1\" usbcore.y", usbcore),
+            b"y"
+        );
+        // A NUL in the line gives nothing at all, wherever it is.
+        assert_eq!(given(b"usbcore.authorized_default=0\0", usbcore), b"");
+        assert_eq!(given(b"usbcore.a \0", usbcore), b"");
+    }
+
     #[test]
     fn it_runs_as_a_program_by_its_word_or_as_any_process_but_the_first() {
         use std::ffi::OsString;
@@ -528,6 +711,7 @@ mod tests {
 
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-BOOT-32. Technique: property. Oracle: invariant (no panic).
         #[test]
         fn any_command_line_is_read_without_a_panic(cmdline in "\\PC*") {
             // Whatever the bootloader was given: quotes left open, an `=`
@@ -538,6 +722,8 @@ mod tests {
             let _ = super::asks_for_rescue(&cmdline);
         }
 
+        /// Verifies: REQ-BOOT-32. Technique: property. Oracle: specification (the kernel's
+        /// `next_arg` without quotes: split at whitespace, then at the first `=`).
         #[test]
         fn plain_words_are_the_parameters_they_look_like(
             words in proptest::collection::vec("[a-z._]{1,8}(=[a-z0-9%]{0,6})?", 0..8),
@@ -552,33 +738,86 @@ mod tests {
                 .zip(&gaps)
                 .flat_map(|(word, gap)| [word.as_str(), gap.as_str()])
                 .collect();
-            let read: Vec<(&str, Option<&str>)> = super::parameters(&cmdline).collect();
-            let expected: Vec<(&str, Option<&str>)> = words
+            let read: Vec<super::Parameter<'_>> = super::parameters(cmdline.as_bytes()).collect();
+            let expected: Vec<super::Parameter<'_>> = words
                 .iter()
                 .map(|word| match word.split_once('=') {
-                    Some((name, value)) => (name, Some(value)),
-                    None => (word.as_str(), None),
+                    Some((name, value)) => (name.as_bytes(), Some(value.as_bytes())),
+                    None => (word.as_bytes(), None),
                 })
                 .collect();
             proptest::prop_assert_eq!(read, expected);
         }
 
+        /// Verifies: REQ-BOOT-32. Technique: property. Oracle: specification.
         #[test]
         fn a_quoted_value_with_spaces_is_one_value(
             name in "[a-z.]{1,8}",
             value in "[a-z0-9 ]{0,12}",
         ) {
             let cmdline = format!("ro {name}=\"{value}\" quiet");
-            let read: Vec<(&str, Option<&str>)> = super::parameters(&cmdline).collect();
+            let read: Vec<super::Parameter<'_>> = super::parameters(cmdline.as_bytes()).collect();
             proptest::prop_assert_eq!(
                 read,
-                vec![("ro", None), (name.as_str(), Some(value.as_str())), ("quiet", None)]
+                vec![
+                    (&b"ro"[..], None),
+                    (name.as_bytes(), Some(value.as_bytes())),
+                    (&b"quiet"[..], None),
+                ]
             );
+        }
+
+        /// Verifies: REQ-PERIPHERAL-21, decision 0310 ("the switch").
+        /// Technique: property-based, over lines of words: each maybe
+        /// opened by a quote, of the module, another or none, an option and
+        /// maybe a value of the bytes that matter to the kernel's split
+        /// (quotes, `=`, `.`, `-`, its spaces 0xA0 among them, and a UTF-8
+        /// lead byte), spaced by the kernel's spaces. Oracle: the kernel's
+        /// reading ([`super::parameters`], `next_arg`) of what the module is
+        /// given is exactly the line's options for the module, those no
+        /// writing carries left out.
+        #[test]
+        fn the_kernel_reads_back_exactly_the_line_s_options_for_the_module(
+            words in proptest::collection::vec(
+                (
+                    proptest::bool::ANY,
+                    proptest::sample::select(&["usbcore.", "usbhid.", "", "usb-core."][..]),
+                    proptest::collection::vec(
+                        proptest::sample::select(&b"ab-_.=\" \t\x0b\xa0\xc3"[..]),
+                        0..8,
+                    ),
+                    proptest::sample::select(vec![&b" "[..], &b"\t"[..], &b"\xa0"[..], &b"\x0b"[..]]),
+                ),
+                0..8,
+            ),
+        ) {
+            let line: Vec<u8> = words
+                .iter()
+                .flat_map(|(quoted, owner, rest, space)| {
+                    let opened: &[u8] = if *quoted { b"\"" } else { b"" };
+                    [opened, owner.as_bytes(), rest.as_slice(), *space].concat()
+                })
+                .collect();
+            let given = super::module_parameters(&line, "kernel/usbcore.ko").into_bytes();
+            let read: Vec<super::Parameter<'_>> = super::parameters(&given).collect();
+            let expected: Vec<super::Parameter<'_>> = super::parameters(&line)
+                .take_while(|parameter| *parameter != (&b"--"[..], None))
+                .filter_map(|(name, value)| {
+                    let option = name.strip_prefix(&b"usbcore."[..])?;
+                    let quoted = option.contains(&b'"')
+                        || value.is_some_and(|value| value.contains(&b'"'));
+                    let spaced = option.iter().any(|byte| super::kernel_space(*byte));
+                    (!option.is_empty() && !quoted && !spaced && (option, value) != (&b"--"[..], None))
+                        .then_some((option, value))
+                })
+                .collect();
+            proptest::prop_assert_eq!(read, expected, "{:?}", String::from_utf8_lossy(&line));
         }
     }
 
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-BOOT-32. Technique: property. Oracle: specification.
         #[test]
         fn an_image_s_line_holds_against_itself_and_the_rescue_shell_anywhere(
             words in proptest::collection::vec("[a-z._]{1,8}(=[a-z0-9%]{0,6})?", 0..8),
@@ -594,6 +833,8 @@ mod tests {
             proptest::prop_assert!(options.is_ok_and(|options| options.rescue));
         }
 
+        /// Verifies: REQ-BOOT-32. Technique: property. Oracle: relation (the image's own
+        /// options, the start said to be Setup's).
         #[test]
         fn any_image_s_line_holds_as_atomos_setup_s_with_its_target_last(
             words in proptest::collection::vec("[a-z._]{1,8}(=[a-z0-9%]{0,6})?", 0..8),
@@ -613,6 +854,7 @@ mod tests {
             proptest::prop_assert!(!asks_for_setup(&followed));
         }
 
+        /// Verifies: REQ-BOOT-33. Technique: property. Oracle: specification.
         #[test]
         fn a_parameter_added_taken_away_or_changed_is_a_departure(
             words in proptest::collection::vec("[a-z._]{1,8}=[a-z0-9]{1,6}", 1..8),
@@ -636,8 +878,8 @@ mod tests {
         }
     }
 
-    /// The command line the kernel was given on the test laptop (QA,
-    /// 2026-12-17): the 24 bytes of vendor data an HP firmware's entry for
+    /// The command line the kernel was given on the test laptop (ESC-3,
+    /// docs/escapes.md): the 24 bytes of vendor data an HP firmware's entry for
     /// a disk hands what it starts, taken by systemd's stub for a command
     /// line where Secure Boot is off and converted by the kernel's EFI stub
     /// from UTF-16 -- the GUID `8108ac4e-9f11-4d59-850e-e21a522c59b2` that
@@ -656,6 +898,7 @@ mod tests {
     const IMAGE: &str = "atomos.upper_size=50% lockdown=integrity module.sig_enforce=1 \
                          init_on_free=1 roothash=00 systemd.gpt_auto=0";
 
+    /// Verifies: REQ-BOOT-33. Technique: partition. Oracle: specification. Escape: ESC-3.
     #[test]
     fn a_line_firmware_put_in_the_image_s_place_is_refused_and_shown() {
         let given = firmware_s_vendor_data();
@@ -678,6 +921,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-BOOT-33. Technique: partition. Oracle: specification.
     #[test]
     fn where_the_kernel_s_line_parts_from_the_image_s_is_said() {
         assert_eq!(
@@ -728,6 +972,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-32. Technique: syntax. Oracle: specification.
     #[test]
     fn the_lines_are_compared_as_the_kernel_reads_them() {
         // Quotes the kernel takes off, and white space of any width, differ
@@ -740,6 +985,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-32, REQ-BOOT-63. Technique: partition. Oracle: specification.
     #[test]
     fn the_rescue_shell_is_asked_for_by_either_line_and_changes_nothing_else() {
         assert!(read(IMAGE, &format!("atomos.rescue {IMAGE}")).is_ok_and(|options| options.rescue));
@@ -754,6 +1000,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-32, REQ-BOOT-33. Technique: partition. Oracle: specification.
     #[test]
     fn atomos_setup_s_profile_ends_the_image_s_line_with_its_target_and_nothing_else() {
         // The UKI's Setup profile: the image's line and the one parameter
@@ -799,6 +1046,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-33. Technique: partition. Oracle: specification (cut after 96
+    /// characters).
     #[test]
     fn a_long_line_is_cut_short_where_it_is_shown() {
         let given = "x".repeat(200);
@@ -814,6 +1063,7 @@ mod tests {
         assert_eq!(shown, format!("{}...", "\\u{ac4e}".repeat(12)));
     }
 
+    /// Verifies: REQ-BOOT-32. Technique: syntax. Oracle: specification.
     #[test]
     fn a_quoted_value_is_read_the_way_the_kernel_reads_it() {
         // `/proc/cmdline` keeps the quotes the kernel took off; a value
@@ -840,11 +1090,16 @@ mod tests {
     fn every_blank_of_the_kernel_s_isspace_parts_two_parameters() {
         for gap in [" ", "\t", "\n", "\x0b", "\x0c", "\r"] {
             let cmdline = format!("ro{gap}root=x");
-            let read: Vec<(&str, Option<&str>)> = super::parameters(&cmdline).collect();
-            assert_eq!(read, [("ro", None), ("root", Some("x"))], "{gap:?}");
+            let read: Vec<super::Parameter<'_>> = super::parameters(cmdline.as_bytes()).collect();
+            assert_eq!(
+                read,
+                [(&b"ro"[..], None), (&b"root"[..], Some(&b"x"[..]))],
+                "{gap:?}"
+            );
         }
     }
 
+    /// Verifies: REQ-BOOT-34. Technique: syntax. Oracle: specification.
     #[test]
     fn a_word_inside_another_parameters_quotes_is_not_a_parameter() {
         // One parameter, whose value happens to mention ours: split at every
@@ -856,8 +1111,23 @@ mod tests {
         // And one the kernel splits at a vertical tab, which Rust's ASCII
         // white space does not include.
         assert!(super::asks_for_rescue("ro\x0batomos.rescue"));
+        // And at the byte 0xA0 its `isspace` holds for, which UTF-8 puts
+        // inside the no-break space and inside `\u{e0}`.
+        assert!(super::asks_for_rescue("ro\u{a0}atomos.rescue"));
+        assert!(super::asks_for_rescue("note=\u{e0}atomos.rescue"));
+        // An `=` that opens a parameter opens no value: the kernel reads
+        // it as part of the name.
+        assert_eq!(
+            super::parameters(b"=atomos.rescue \"=x\" =a=b").collect::<Vec<_>>(),
+            [
+                (&b"=atomos.rescue"[..], None),
+                (&b"=x"[..], None),
+                (&b"=a"[..], Some(&b"b"[..]))
+            ]
+        );
     }
 
+    /// Verifies: REQ-BOOT-35. Technique: partition. Oracle: specification.
     #[test]
     fn the_size_named_with_nothing_after_it_is_refused() {
         let error = own("quiet atomos.upper_size ro").unwrap_err();
@@ -868,6 +1138,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-36. Technique: partition. Oracle: specification.
     #[test]
     fn a_command_line_with_nothing_of_ours_on_it_gives_the_defaults() {
         // The usual case: the kernel's parameters and the operator's, and
@@ -883,6 +1154,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-36. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_share_and_a_size_are_both_understood() {
         for (written, expected) in [
@@ -900,6 +1172,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-BOOT-35. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_value_that_is_there_and_wrong_is_refused_rather_than_defaulted() {
         // Falling back would give a machine that boots with a setting nobody
@@ -928,6 +1201,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-BOOT-34. Technique: partition. Oracle: specification.
     #[test]
     fn a_byte_that_is_not_utf_8_is_somebody_else_s_problem() {
         // A boot loader's Latin-1 in its own parameter leaves ours readable.
@@ -941,6 +1215,7 @@ mod tests {
         assert!(super::asks_for_rescue(&cmdline));
     }
 
+    /// Verifies: REQ-BOOT-63. Technique: partition. Oracle: specification.
     #[test]
     fn the_rescue_shell_is_asked_for_even_beside_a_parameter_that_is_wrong() {
         let cmdline = "quiet atomos.upper_size=4GB atomos.rescue";
@@ -952,6 +1227,7 @@ mod tests {
         assert!(!super::asks_for_rescue("quiet atomos.upper_size=4G"));
     }
 
+    /// Verifies: REQ-BOOT-63. Technique: partition. Oracle: specification.
     #[test]
     fn the_rescue_shell_is_off_unless_it_is_asked_for_by_name() {
         assert!(!own("quiet ro").unwrap().rescue);
@@ -962,6 +1238,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-36. Technique: partition. Oracle: specification.
     #[test]
     fn a_later_value_wins_over_an_earlier_one() {
         // Which is how the kernel treats its own parameters, and how anyone
@@ -970,6 +1247,7 @@ mod tests {
         assert_eq!(options.upper_size, UpperSize::Bytes(2 * 1024 * 1024 * 1024));
     }
 
+    /// Verifies: REQ-BOOT-36. Technique: partition. Oracle: specification.
     #[test]
     fn a_share_is_handed_to_tmpfs_as_a_share() {
         // Resolving it here would cap the overlay against the number we read
@@ -978,6 +1256,7 @@ mod tests {
         assert_eq!(UpperSize::Bytes(4096).mount_option(), "size=4096");
     }
 
+    /// Verifies: REQ-BOOT-147. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn the_kernel_says_a_line_on_the_console_only_above_the_console_s_level() {
         use super::echoed;

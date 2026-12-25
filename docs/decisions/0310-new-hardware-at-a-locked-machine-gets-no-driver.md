@@ -206,9 +206,154 @@ lies below it. A "hub" any other driver would take waits.
 ### The switch (item 8)
 
 Until the laptop proves it, no shipped image carries
-`usbcore.authorized_default=0`; the decision is built and tested. Its
-switch into images, the unit and the QEMU world are the next part (see the
-roadmap's M4.98).
+`usbcore.authorized_default=0`; the decision is built and tested. **Built
+2026-12-24:** the switch is one constant, `USB_HOLDING_SHIPPED` in
+`atomos_config::expectations`, whose words every shipped image's line
+carries -- none today -- and no setting of a project's or a person's. A
+test fits its image with the word itself (`atomos_engine::deliver::Usb::Held`):
+the QEMU world below, and nothing `atomos test` runs. The laptop's image
+waits for the owner's yes, which flips the constant or has a test build
+fitted with the word.
+
+**Found by the QEMU world's first run (2026-12-24):** the word held
+nothing. Debian's kernel has `usbcore` as a module, which PID 1 loads, and
+the kernel applies its line to the modules built into it alone -- a
+loaded one learns of its parameters from the loader, as `modprobe` reads
+them off `/proc/cmdline`. PID 1 loaded every module with none, so
+`authorized_default` read `1` under a line saying `0`, and the stick
+plugged at power-on got `usb-storage` before the service held its
+controller. PID 1 now gives every module it loads the parameters the
+line names for it, as `modprobe` does
+(`atomos_init::boot::module_parameters`); the QEMU world reads the
+parameter back as `0`.
+
+**Found by the same world:** a person who logged in counted as present
+only at the next round something else made due -- a device plugged in, a
+lock. systemd's logind tells of a session it starts as the seat's active
+one by the seat's `ActiveSession` alone (`session_start`), while the
+session's scope is still being started -- its `State` `opening` -- and of
+the end of that by no signal at all (`session_get_state`): the service
+heard its sessions' properties and not its seats', and nothing would have
+told it the session opened. It now hears the seats' as they change, which
+make a round due and tell the latch nothing
+(`atomos_hotplug::presence::logind::rules`), and asks again every two
+seconds while the seat's active session is opening
+(`atomos_hotplug::presence::logind::Logind::opening`).
+
+### The unit (amended 2026-12-24)
+
+The coordinator's rulings of 2026-12-24 03:21 and 10:05 and archreview-r46 R46-6.
+`atomos-hotplug.service`, written by the hardening module on every image
+and started only where the kernel holds new devices
+(`ConditionKernelCommandLine=usbcore.authorized_default=0`), before any
+login (`Before=systemd-user-sessions.service`):
+
+- **Root, for the ownership of what it writes alone** -- sysfs's switches
+  are root's files: a root case of its own (`Root::Peripherals`,
+  CONTRIBUTING §12b), with no capability, no device (`PrivateDevices=yes`,
+  `DevicePolicy=closed`) and the baseline's filter, plus the three
+  Landlock calls, which `@system-service` does not hold.
+- **The kernel's announcements and the system bus:** `AF_NETLINK` beside
+  `AF_UNIX`, in a network namespace of its own (`PrivateNetwork=yes`; the
+  coordinator's ruling of 2026-12-24 10:05, which amends the one of 03:21:
+  its premise, that the kernel announces devices in the machine's
+  namespace alone, was wrong). Since Linux 4.18 the kernel sends its
+  announcements into every network namespace the initial user namespace
+  owns (`uevent_net_init`), and a system unit's own is one: the QEMU world
+  measures that the service's namespace is not PID 1's and that it hears
+  every device plugged in. So netlink reaches no route, socket or peer of
+  the machine's, nor `AF_UNIX` its abstract sockets, should Landlock be
+  refused. The socket is receive-only by construction: the
+  program's type of it sends nothing, and the kernel refuses a message to
+  the group of announcements from a process without `CAP_NET_ADMIN`.
+- **The first of its own PID namespace** (`PrivatePIDs=yes`), the one root
+  unit that keeps running so: it handles its stop itself, `SIGTERM` read
+  from a `signalfd`, as the kernel gives such a process no signal it has
+  no handler for.
+- **Its `/run`** is a file system of its own holding the system bus's
+  socket and systemd's readiness socket alone, and its runtime directory
+  (`RuntimeDirectoryPreserve=yes`, mode 0700); systemd's private socket is
+  not there, and the journal hears it on the standard error systemd
+  connects. **Departure from R46-6, accepted for this block alone** (the
+  coordinator, 2026-12-24 10:05, as nothing but the QEMU world sets the
+  line): R46-6 asks for no `/run/dbus`; the system bus's socket is shown,
+  as logind -- presence, the latch, sleep -- is heard on that bus alone.
+  **The risk:** root with the system bus in reach is a full administrator:
+  systemd and polkit grant a process of root's on the bus what it asks,
+  whatever its capabilities (§12b), so a service taken over could have
+  systemd start a unit with every capability, outside the Landlock domain,
+  the empty bounding set and `PrivateDevices=`: the confinement bounds what
+  the program does, not a takeover of it. **The condition:** no image
+  carries the switch before presence reaches the service from a process
+  that is not root and the socket leaves its `/run` (roadmap M4.176); until
+  then the image build refuses an image whose own command line holds the
+  word (`USB_HOLDING_UNRELAYED`), and only a test's fitting adds it.
+- **Started again at once** (`Restart=always`), kept out of the
+  out-of-memory killer's reach (`OOMScoreAdjust=-1000`), and, failed for
+  good, `atomos-hotplug-open.service` (`OnFailure=`): `Root::PeripheralsOpening`,
+  no socket at all, its `/run` the runtime directory alone, read-only, and
+  writing what the service writes and `usbcore`'s default.
+
+**Where it writes, narrowest.** A device's `authorized` switch is made by
+the kernel as the device appears, below its controller's place in
+`/sys/devices`, and the unit's paths are fixed before the machine's
+controllers are known: one build for every image cannot name them, and
+`ReadWritePaths=` on a path that is not there yet binds nothing. So the
+unit makes `/sys/devices` and the bus's `drivers_probe` writable
+(`Root::PeripheralsOpening` also `usbcore`'s default), and the program
+narrows that at its start with a Landlock domain
+(`atomos_hotplug::confinement`): writes below each USB controller's root
+hub it found, to `drivers_probe` and to its runtime directory, nothing
+else, no file executed, no TCP port, no signal or abstract socket outside
+itself. A controller that comes later lies outside the domain, which can
+be narrowed and never widened: the service ends, marked as a device that
+ended it, and systemd starts it again around it; nothing below the new
+controller is configured meanwhile. The mark keeps the gates shut should
+controllers come again and again until the unit fails for good: a dock
+cannot plug its way into the opening. A start whose domain reaches a
+marked controller removes its mark, said: what it ended that start has
+mended, and a mark left over would keep the gates shut when the service
+fails for good hours later for another cause. Where the kernel refuses the domain,
+the service says so as an error and runs on, bounded by its unit alone --
+the gates matter more than the narrowing.
+
+What stays writable beyond `authorized`, by class:
+
+| Class | Where | Bounded by | What a service taken over could do with it |
+| --- | --- | --- | --- |
+| USB devices' and interfaces' attributes | below a controller's root hub | the domain | configure, authorize or take away a device, its power policy, its port's `disable`: the power over USB devices `authorized` already gives -- a device's driver or none, and denial of a device |
+| what drivers make below a USB device -- a SCSI device's `delete`, `rescan` and `state`, a block device's `queue/*`, an input device's `inhibited`, an LED's `brightness` and `trigger` | below a controller's root hub | the domain, which Landlock cannot narrow below a directory it grants | more than `authorized` gives: take a USB disk away from the kernel -- on a machine that starts from USB (decision 0102, the test laptop) the system's own, which ends the machine's run until it starts again --, slow or stall its queue, silence a USB keyboard at the lock without leaving a trace in `authorized`, light or dark an LED; nothing read, nothing executed, no other device |
+| a controller's defaults | its root hub | the domain | `authorized_default`, `interface_authorized_default`: the same |
+| `drivers_probe` | `/sys/bus/usb` | the domain | ask the kernel to bind an admitted interface's driver |
+| its runtime directory | `/run/atomos-hotplug` | the domain | its marks, latch and memories |
+| every other device's attributes -- a PCI device's `remove`, `rescan`, `driver_override`, `reset` and power control, a processor's `online`, a memory block's `state`, a disk's `delete`, a TPM's `ppi` | `/sys/devices` | the domain alone | nothing while the domain stands; where the kernel refuses it, everything a root process without capability may write there (said as an error) |
+| `usbcore`'s default | `/sys/module` | the unit (only `open` has it) | every new device admitted |
+
+A breaker in the QEMU world tries, from inside a copy of the unit, a PCI
+device's power control: let by the unit alone, refused once the domain is
+laid.
+
+**The QEMU world** (`atomos-cli`'s `qemu::admitted`): a desktop machine
+fitted with the switch, a stick in it at power-on -- a disk of the machine's
+on a port of QEMU's xHCI controller, as atomos-qemu lays every USB stick
+(`Bus::Usb`) -- and devices plugged into the controller's free ports
+through QMP while it runs: the kernel holds the stick of power-on, refusing its
+driver, and every controller its new interfaces -- the system on the
+machine's own disk, PID 1 looks through no stick; with the session locked a keyboard is admitted, as
+input, and a stick gets no driver; unlocked, the stick that came while
+locked still waits -- the question after the unlock is not built -- and
+one plugged in now is admitted and read; the unit's confinement is broken
+from inside it; and its end opens nothing where a mark is there, and every
+gate, loudly, where none is. A second machine starts from a USB disk,
+as the test laptop does: PID 1 admits it and a stick beside it to look for
+the system on, holds the stick again once the system is found on the
+other, and the stick waits as one that came while locked. PID 1's opening
+where a controller cannot be held is proven by its unit test alone, as no
+machine refuses that. A breaker also lists every socket of the unit's
+`/run`, which must be the system bus's and the readiness's alone, and the
+world reads that the service's network namespace is not PID 1's while it
+hears every device plugged in. That the keyboard reaches the password field
+alone is M22.163's and M22.109's: not on develop.
 
 ## Threat model (STRIDE, per boundary)
 
@@ -223,6 +368,8 @@ roadmap's M4.98).
 | Same port, another device | **Spoofing** of what was there at the lock | port, descriptors and serial must all match: the same trust as the kernel's `persist`; a perfect clone passes (stated in the manual) |
 | Service → kernel | **Tampering** by a device swapped between decision and write | every write through the handle of the directory the facts were read from; the kernel refuses a write to a device that is gone |
 | Journal | **Repudiation** | every verdict said with port, state and why, once for as long as it stands |
+| Service → kernel (sysfs) | **Elevation** by a service taken over: what root writes in `/sys/devices` beyond USB -- a PCI device removed, a processor taken offline | the Landlock domain: below the USB controllers alone (table above); the unit: no capability, no device, two address families |
+| Device → service (controllers) | **Denial of service** to force the opening: a dock plugged in again and again, each time a new controller, until the unit fails for good | each controller that ends the service leaves a mark, which keeps `open` from opening |
 | Initramfs | **Information disclosure** of a stick's partition table to the kernel's parsers at power-on; a lying "hub" read as a disk | residual, named above |
 | logind → service | **Spoofing** by omission: a `Lock` sent while the service was down or its connection to logind was being made again | the latch kept across both; while logind cannot be heard nobody is present; **residual:** a `Lock` sent in that gap is not heard, and the session counts as locked once its hint shows the lock |
 | Person's processes → held device | **Elevation** through usbfs: a held device is configured, so its node under `/dev/bus/usb` answers control transfers on endpoint 0 (no interface can be claimed while it is held) | **open:** control transfers need the node opened for writing, which udev's default rules leave to root unless a rule's `uaccess` gives the session access; no `uaccess` before admission is the next part's (below) |
@@ -274,15 +421,16 @@ roadmap's M4.98).
   present), so after the login they wait for the person's answer -- which
   needs the question and the known devices (item 3, the next part). Until
   those exist, a webcam or a USB network adapter left plugged in works only
-  after it is plugged in again: the switch goes on no image, not even a
-  test image's, before the known devices do.
+  after it is plugged in again: the switch goes on no image before the
+  known devices do -- no test image's either but the QEMU world's own,
+  which plugs in what it needs (amended 2026-12-24).
 - **Sleep without a lock client.** Sleep latches the session until its lock
   is shown and taken away; atomos locks before it sleeps (M22.11). Until
   the lock client is on develop, a machine that woke counts as locked until
   the person locks and unlocks once -- another reason the switch waits.
-- **The unit** (the next part) runs in the initial network namespace: the
-  kernel announces devices there alone, so `PrivateNetwork=` would leave
-  the service deaf.
+- **The unit** runs in a network namespace of its own since the
+  coordinator's ruling of 2026-12-24 10:05 ("The unit"): `PrivateNetwork=`
+  was thought to leave the service deaf, and does not since Linux 4.18.
 - **"Known":** remembered as port and a digest of descriptors and serial,
   in the service's state, removed by the person in Settings; forgeable,
   and the manual says so. Not built yet (the next part).
