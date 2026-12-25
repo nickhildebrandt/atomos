@@ -42,7 +42,7 @@ entered by the block that adds it.
 | [0021](../decisions/0021-a-value-is-one-value.md) | amended by [0126](../decisions/0126-atomos-yaml.md) | in force in part; superseded in part by [0126](../decisions/0126-atomos-yaml.md) | owed: CONFIG |
 | [0022](../decisions/0022-the-order-is-worked-out.md) | amended by [0229](../decisions/0229-ssh-keys-are-declared-and-outside-the-home.md) | in force | owed: BUILD, MODULE |
 | [0023](../decisions/0023-the-command-line-shows-and-says.md) | amended 2026-10-19 | in force in part; superseded in part by [0028](../decisions/0028-one-way-of-speaking.md), Q-205 | REQ-ARG-10, REQ-ARG-11; owed: CLI |
-| [0024](../decisions/0024-a-verifier-of-our-own.md) | amended 2026-12-13 | in force in part; superseded in part by [0040](../decisions/0040-openssl-everywhere.md) | REQ-SIGN-8, REQ-SIGN-9, REQ-SIGN-10, REQ-SIGN-11, REQ-SIGN-12, REQ-SIGN-13, REQ-SIGN-14, REQ-SIGN-15, REQ-SIGN-16, REQ-SIGN-17, REQ-SIGN-18, REQ-SIGN-19, REQ-SIGN-20, REQ-SIGN-21, REQ-SIGN-22, REQ-SIGN-23, REQ-SIGN-24, REQ-SIGN-25, REQ-SIGN-26 |
+| [0024](../decisions/0024-a-verifier-of-our-own.md) | amended 2026-12-13 | in force in part; superseded in part by [0040](../decisions/0040-openssl-everywhere.md) | REQ-SIGN-8, REQ-SIGN-9, REQ-SIGN-10, REQ-SIGN-11, REQ-SIGN-12, REQ-SIGN-13, REQ-SIGN-14, REQ-SIGN-15, REQ-SIGN-16, REQ-SIGN-17, REQ-SIGN-18, REQ-SIGN-19, REQ-SIGN-20, REQ-SIGN-21, REQ-SIGN-22, REQ-SIGN-23, REQ-SIGN-24, REQ-SIGN-25, REQ-SIGN-26, REQ-SIGN-201 |
 | [0025](../decisions/0025-each-package-checksummed-and-an-sbom.md) | amended by [0046](../decisions/0046-cyclonedx-only.md) | in force in part; superseded in part by [0046](../decisions/0046-cyclonedx-only.md), [0039](../decisions/0039-linked-against-debian.md) | REQ-SIGN-27; owed: DEP |
 | [0026](../decisions/0026-the-accounts-debian-makes.md) | - | in force | REQ-PERM-2, REQ-PERM-3, REQ-PERM-4, REQ-PERM-5; owed: CONFIG |
 | [0027](../decisions/0027-every-disk-from-one-layout.md) | amended by [0141](../decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md) | in force in part; superseded in part by Q-324, Q-427, [0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md) | owed: IMAGE |
@@ -147,7 +147,7 @@ entered by the block that adds it.
 | [0131](../decisions/0131-multiprecision-adopted-from-rug.md) | - | in force | REQ-NUM-1, REQ-NUM-2, REQ-NUM-3, REQ-NUM-4, REQ-NUM-5, REQ-NUM-6, REQ-NUM-7; owed: DESKTOP, DEP |
 | [0132](../decisions/0132-the-world-keeps-the-machine-s-clock.md) | - | in force | owed: TEST |
 | [0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md) | amended by [0141](../decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md) | in force | REQ-SIGN-62, REQ-SIGN-63, REQ-SIGN-68, REQ-UPDATE-16; owed: INSTALL, IMAGE, CLI |
-| [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md) | - | in force | REQ-SEC-25; owed: FORMAT |
+| [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md) | amended 2026-12-25 | in force | REQ-SEC-25, REQ-SIGN-201, REQ-SIGN-202; owed: FORMAT |
 | [0136](../decisions/0136-varlink-synchronous-for-the-network-manager-s-model.md) | - | in force | REQ-NAMESPACE-4, REQ-PERM-66; owed: NET, BUS |
 | [0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md) | - | in force | owed: NET |
 | [0138](../decisions/0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md) | - | in force | REQ-PERM-67, REQ-PERM-68, REQ-PERM-69; owed: DESKTOP |
