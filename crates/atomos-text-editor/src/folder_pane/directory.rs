@@ -3,8 +3,9 @@
 //! One directory of the folder pane's tree: its entries, listed without
 //! waiting and followed by a file monitor ([`super::listing`]), filtered
 //! by its `.gitignore` files and by what the pane shows, and sorted
-//! folders first and then by name as a person reads numbers in
-//! names (GLib's file name collation, `file2` before `file10`).
+//! folders first and then by name in the desktop's one order of names
+//! ([`atomos_matching::compare_names`], decision 0205: `file2` before
+//! `file10`).
 //!
 //! A directory's entries are a list model that GTK's tree asks for when
 //! the directory is expanded and lets go when it is collapsed: the model
@@ -559,7 +560,7 @@ fn rules_of(text: Result<Option<Vec<u8>>, std::io::Error>) -> Option<Rules> {
 }
 
 /// The order of a directory's entries: its subdirectories first, then the
-/// rest, each by the name shown, as GLib collates file names.
+/// rest, each by the name shown, in the desktop's one order of names.
 fn sorter() -> gtk::Sorter {
     let folders_first = gtk::CustomSorter::new(|first, second| {
         let directory = |item: &glib::Object| {
@@ -577,11 +578,9 @@ fn sorter() -> gtk::Sorter {
                 .map_or_default(|info| info.display_name().to_string())
         },
     );
-    let by_name = gtk::StringSorter::new(Some(name));
-    by_name.set_collation(gtk::Collation::Filename);
     let sorter = gtk::MultiSorter::new();
     sorter.append(folders_first);
-    sorter.append(by_name);
+    sorter.append(atomos_desktop_kit::order::names(name));
     sorter.upcast()
 }
 
