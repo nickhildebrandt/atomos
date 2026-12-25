@@ -2649,7 +2649,11 @@ A single binary, linked dynamically against Debian's libraries (§3).
 what each binary crate declares in `[package.metadata.atomos]` -- `role`,
 `data`, `needs`, `identifier`, `desktop` (taken by the atomos Desktop
 root whatever app is chosen), `carried`, `tested_on_machines`, `profile`,
-or `host`
+`undumpable` (laid `0711`, executable and not readable by those who run
+it, so that the kernel starts it undumpable from its `execve(2)` on,
+before it could make itself so: a program handed something at its start
+that no other process of its user may reach, the compositor its lock's
+record), or `host`
 for a program of the build host (the command line, `command-line`; the
 workspace's tools, `tool`) -- and never typed by hand: a binary crate that
 declares neither is refused by the table's test, and so is an installed
@@ -2667,7 +2671,8 @@ programs an image carries are need edges: a module names the program it
 runs, the Desktop root takes its session's services and the apps with
 what each needs, and a program no root reaches yet declares
 `carried = false`; one of them a machine's test runs declares
-`tested_on_machines = true` too, and the effect stage builds it as it would
+`tested_on_machines = true` too -- the table's one `reach` of three --, and
+the effect stage builds it as it would
 ship, after the release's programs and apart from them -- no package carries
 it, and a test takes every program of atomos's through the table, which
 names one built for no test (`atomos_testkit::measured::program`). Those the Desktop root does not take are separate files

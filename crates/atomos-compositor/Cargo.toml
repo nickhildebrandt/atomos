@@ -16,6 +16,7 @@ desktop = true
 needs = ["atomos-realtime"]
 profile = "release-compositor"
 role = "service"
+undumpable = true
 
 [dependencies]
 # logind over the system bus, atomos's own client (decision 0150): the
