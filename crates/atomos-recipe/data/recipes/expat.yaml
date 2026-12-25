@@ -19,15 +19,11 @@
 # DTD, general entities and namespaces stay on, as upstream defines them
 # unconditionally (configure.ac:421-426) -- fontconfig and Mesa need them.
 #
-# FORMAT GAP (reported, not in the switches): `--disable-static`. libtool's
-# LT_INIT (configure.ac:120) records whether a static archive is built in
-# no automake conditional, no config.h definition and no summary line, so
-# the switch cannot name a symbol and the format refuses it. The evidence
-# build passed it (no libexpat.a was installed); the plan cannot, so its
-# install adds /usr/lib/libexpat.a, which the outputs below declare. What
-# it would take: a fourth autotools symbol, libtool's own `checking whether
-# to build static libraries... no` result (config.log, configure:15165 at
-# this release), or a libtool kind of record.
+# `--disable-static`: libtool's LT_INIT (configure.ac:120) records whether
+# a static archive is built in no automake conditional, config.h
+# definition or summary line, but configure logs the result of its check
+# (`checking whether to build static libraries... no`), which the switch
+# is held to.
 #
 # The signing key expires on 2026-12-28 (four days after this recipe):
 # the verifier must decide whether a signature made before the expiry is
@@ -95,6 +91,14 @@ build:
         verified_in: [configure.ac:431-442]
         reason: {row: M24.18}
         define: XML_DEV_URANDOM
+      # libtool keeps whether it builds a static archive in its own script
+      # and in the result configure logs for its check, which the switch is
+      # held to: no archive is built, none installed.
+      - disable: static
+        verified_in: ["configure.ac:120", "m4/ltoptions.m4:215-246"]
+        reason: {row: M24.18}
+        checked: whether to build static libraries
+        records: "no"
 check:
   command: [make, check]
 outputs:
@@ -112,9 +116,6 @@ outputs:
       mode: "0644"
     - link: /usr/lib/libexpat.so
       target: libexpat.so.1.14.0
-    # The FORMAT GAP above: built because --disable-static cannot be held.
-    - file: /usr/lib/libexpat.a
-      mode: "0644"
     # libtool's archive: the install leaves it and no switch omits it.
     - file: /usr/lib/libexpat.la
       mode: "0644"

@@ -37,7 +37,9 @@
 //! recipe declares since its kind says it: its **effective switches**
 //! ([`effective`]): what the build system's own record says it took, read,
 //! held to every switch the recipe asks -- the build fails where one
-//! differs -- and kept in [`plan::SWITCHES`], never shipped.
+//! differs -- and kept in [`plan::SWITCHES`], never shipped. A `configure`
+//! that refuses no unknown option is held before it runs to taking every
+//! switch asked, read from its own text ([`options`]).
 //!
 //! What a recipe does not say is the line's ([`Line`]): the processor's
 //! level, which is one value for all of atomos
@@ -87,6 +89,7 @@ pub mod checks;
 pub mod compiler;
 pub mod effective;
 pub mod line;
+pub mod options;
 pub mod outputs;
 pub mod plan;
 pub mod profile;
@@ -105,7 +108,7 @@ use self::compiler::Compiler;
 use self::outputs::{Kind, Outputs};
 use self::profile::{BuildProfile, Changes, Language};
 use self::source::Source;
-use self::system::{Build, Check};
+use self::system::{Build, Check, Directory};
 use self::value::{Citations, Licence, Moment, Name, Version, Word};
 use self::watch::Watch;
 
@@ -203,6 +206,12 @@ pub enum Contradiction {
          climbs no higher than that directory"
     )]
     FromOutsideSource(String),
+    /// A check by a Makefile's targets where no Makefile builds.
+    #[error(
+        "a check by targets is made with a Makefile build's directory and variables: only a \
+         makefile build has them, every other kind is checked by its command"
+    )]
+    CheckTargets,
     /// No output at all.
     #[error("a recipe makes something: its runtime and its development outputs are both empty")]
     NothingMade,
@@ -219,6 +228,9 @@ impl TryFrom<RawRecipe> for Recipe {
             return Err(Contradiction::KernelProfile);
         }
         raw.profile.fit(language, &line::BASE.profile)?;
+        if matches!(raw.check, Check::Targets { .. }) && !matches!(raw.build, Build::Makefile(_)) {
+            return Err(Contradiction::CheckTargets);
+        }
         let cargo = matches!(raw.build, Build::Cargo(_));
         // How deep in the release's directory the cargo build runs: so far
         // and no farther may a file's `from` climb.
@@ -340,6 +352,49 @@ pub struct Layout {
     pub state: &'static str,
     /// The runtime state.
     pub runtime: &'static str,
+}
+
+impl Layout {
+    /// Where it puts `directory`.
+    #[must_use]
+    pub fn place(&self, directory: Directory) -> &'static str {
+        match directory {
+            Directory::Prefix => self.prefix,
+            Directory::Libdir => self.libraries,
+            Directory::Sysconfdir => self.configuration,
+            Directory::Localstatedir => self.state,
+            Directory::Runstatedir => self.runtime,
+        }
+    }
+
+    /// Where it puts `directory`, relative to its prefix, as a Makefile
+    /// that joins a directory to its prefix takes it (libcap's
+    /// `$(lib_prefix)/$(lib)`): its parts below the prefix (`lib` for
+    /// `/usr/lib` under `/usr`), climbing out of the prefix by `..` where
+    /// it lies elsewhere (`../etc` for `/etc`) -- so that the prefix
+    /// joined to it names the directory in any layout.
+    #[must_use]
+    pub fn relative(&self, directory: Directory) -> String {
+        let parts = |path: &'static str| {
+            path.split('/')
+                .filter(|part| !part.is_empty())
+                .collect::<Vec<&str>>()
+        };
+        let from = parts(self.prefix);
+        let to = parts(self.place(directory));
+        let common = from
+            .iter()
+            .zip(&to)
+            .take_while(|(above, below)| above == below)
+            .count();
+        let mut path = vec![".."; from.len() - common];
+        path.extend(&to[common..]);
+        if path.is_empty() {
+            ".".to_owned()
+        } else {
+            path.join("/")
+        }
+    }
 }
 
 /// The base line: what every recipe of it is built with besides itself.
