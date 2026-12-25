@@ -211,7 +211,7 @@ pub(crate) fn a_desktop_machine_showing_asking(
 /// holds the unit to, and [`the_compositor_is_told_its_session_by_systemd`]
 /// the booted machine's unit file.
 const SESSION_S_WORDS: &str = "--bus unix:path=/run/atomos-desktop/bus \
-    --session-target atomos-desktop.target --state /run/atomos-desktop/state";
+    --session-target atomos-desktop.target --state /run/atomos-desktop/state/atomos-compositor";
 
 /// The drop-in over the session's unit that starts its compositor with
 /// `asked` as its first words, which it reads there alone, then the
