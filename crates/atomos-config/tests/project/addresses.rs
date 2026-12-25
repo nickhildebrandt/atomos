@@ -264,6 +264,31 @@ fn a_class_on_a_provided_network_is_still_handed_its_address_by_dhcp() {
 }
 
 #[test]
+fn a_machine_s_own_address_is_its_host_alone_and_none_where_dhcp_hands_it_out() {
+    // Verifies: REQ-SEC-236
+    // Class: C.
+    // Technique: equivalence partitioning, an address the machine holds and
+    // one handed out (oracle: the assembled address above, 192.168.10.252/24
+    // and dhcp; RFC 4632's prefix length is the part after the slash).
+    let machines = office(&[
+        ("gw", ROUTER),
+        ("files", SERVER),
+        ("desk", KIOSK),
+        ("kiosk", KIOSK),
+    ])
+    .expect("the office assembles");
+    let own = |machine: &atomos_config::schema::Config| {
+        machine
+            .networks
+            .iter()
+            .find(|network| network.name.value == "lan")
+            .and_then(atomos_config::schema::networks::Network::own_address)
+    };
+    assert_eq!(own(&machines[2]).as_deref(), Some("192.168.10.252"));
+    assert_eq!(own(&machines[3]), None);
+}
+
+#[test]
 fn an_absent_address_on_a_network_nobody_provides_is_taken_by_dhcp() {
     // Nothing derives one there, and DHCP is what a machine on somebody
     // else's network does: the default, which nobody writes.

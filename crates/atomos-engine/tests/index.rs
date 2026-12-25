@@ -292,8 +292,93 @@ fn record() -> atomos_engine::manifest::Manifest {
             hardware_warnings: atomos_config::requirements::Acknowledged {
                 reasons: std::collections::BTreeMap::new(),
             },
+            services: answered_on(),
         }
     }
+}
+
+/// What the image answers on, as a record keeps it, port by port: SSH on
+/// the project's own network at a written address and on a second one, and
+/// an operator's service named so too on the first; the resolver there
+/// over UDP and TCP; an operator's service on a way out whose address is
+/// handed out; the backup's endpoint for its hub; and a cluster's ports
+/// for two other members, over TCP and the tunnel's UDP.
+fn answered_on() -> Vec<atomos_engine::manifest::Service> {
+    use atomos_config::openings::Direction;
+    use atomos_engine::manifest::{Peer, Service};
+    let lan = Service {
+        name: "ssh".to_owned(),
+        runs_from_atomos: true,
+        network: "lan".to_owned(),
+        protocol: "tcp",
+        port: 22,
+        address: Some("192.168.10.1".to_owned()),
+        authenticated: Some(true),
+        trust_boundary: true,
+        peer: None,
+    };
+    let peered = |name: &str, protocol, port, (address, flow, data)| Service {
+        name: name.to_owned(),
+        protocol,
+        port,
+        // A cluster's API port answers some paths to anyone.
+        authenticated: Some(name != "cluster"),
+        trust_boundary: false,
+        peer: Some(Peer {
+            address: (address as &str).to_owned(),
+            flow,
+            data,
+        }),
+        ..lan.clone()
+    };
+    let both = Direction::BiDirectional;
+    let (third, fourth) = ("192.168.10.3", "192.168.10.4");
+    vec![
+        lan.clone(),
+        Service {
+            network: "lab".to_owned(),
+            address: Some("192.168.20.1".to_owned()),
+            ..lan.clone()
+        },
+        Service {
+            runs_from_atomos: false,
+            port: 2222,
+            authenticated: None,
+            ..lan.clone()
+        },
+        Service {
+            name: "resolver".to_owned(),
+            protocol: "udp",
+            port: 53,
+            authenticated: Some(false),
+            ..lan.clone()
+        },
+        Service {
+            name: "resolver".to_owned(),
+            port: 53,
+            authenticated: Some(false),
+            ..lan.clone()
+        },
+        Service {
+            name: "releases".to_owned(),
+            runs_from_atomos: false,
+            network: "uplink".to_owned(),
+            port: 443,
+            address: None,
+            authenticated: None,
+            ..lan.clone()
+        },
+        peered(
+            "backup",
+            "tcp",
+            2022,
+            ("192.168.10.2", Direction::Outbound, "backups"),
+        ),
+        peered("cluster", "tcp", 6443, (third, both, "control-plane")),
+        peered("cluster", "tcp", 2379, (third, both, "control-plane")),
+        peered("cluster", "udp", 51820, (third, both, "pod-network")),
+        peered("cluster", "tcp", 6443, (fourth, both, "control-plane")),
+    ]
 }
 
 /// A package of the package tooling, as the record names one dpkg
@@ -899,6 +984,230 @@ fn every_package_names_its_source_and_what_it_was_built_using_as_its_ancestors()
     );
 }
 
+/// Verifies: REQ-SEC-236. Technique: partition of the services -- atomos's
+/// and the operator's, at a written address and at one handed out, for
+/// anyone and for other machines of the project, out of it and both ways,
+/// on one port and on several, one other machine and two. Oracle: CycloneDX
+/// 1.7's `service` and `serviceData`, the document written down by hand;
+/// and the product's one reader of CycloneDX (decision 0281, R1), which
+/// reads it back as written.
+#[test]
+fn the_bill_describes_every_service_the_image_answers_on_network_by_network() {
+    let written = atomos_engine::sbom::cyclonedx(&record());
+    let sbom: serde_json::Value = serde_json::from_str(&written).expect("JSON");
+    let ports = |ports: &[&str]| -> serde_json::Value {
+        ports
+            .iter()
+            .map(|port| serde_json::json!({"name": "atomos:port", "value": port}))
+            .collect()
+    };
+    let atomos = serde_json::json!({"name": "atomos"});
+    let both = |classification: &str, other: &str| {
+        serde_json::json!({"flow": "bi-directional", "classification": classification,
+                           "source": [other], "destination": [other]})
+    };
+    assert_eq!(
+        sbom["services"],
+        serde_json::json!([
+            {"bom-ref": "service-0-ssh-lan", "provider": atomos, "name": "ssh",
+             "endpoints": ["tcp://192.168.10.1:22"], "authenticated": true,
+             "x-trust-boundary": true, "trustZone": "lan",
+             "properties": ports(&["tcp/22"])},
+            {"bom-ref": "service-1-ssh-lab", "provider": atomos, "name": "ssh",
+             "endpoints": ["tcp://192.168.20.1:22"], "authenticated": true,
+             "x-trust-boundary": true, "trustZone": "lab",
+             "properties": ports(&["tcp/22"])},
+            {"bom-ref": "service-2-ssh-lan", "name": "ssh",
+             "endpoints": ["tcp://192.168.10.1:2222"],
+             "x-trust-boundary": true, "trustZone": "lan",
+             "properties": ports(&["tcp/2222"])},
+            {"bom-ref": "service-3-resolver-lan", "provider": atomos, "name": "resolver",
+             "endpoints": ["udp://192.168.10.1:53", "tcp://192.168.10.1:53"],
+             "authenticated": false, "x-trust-boundary": true, "trustZone": "lan",
+             "properties": ports(&["udp/53", "tcp/53"])},
+            {"bom-ref": "service-4-releases-uplink", "name": "releases",
+             "x-trust-boundary": true, "trustZone": "uplink",
+             "properties": ports(&["tcp/443"])},
+            {"bom-ref": "service-5-backup-lan", "provider": atomos, "name": "backup",
+             "endpoints": ["tcp://192.168.10.1:2022"], "authenticated": true,
+             "x-trust-boundary": false, "trustZone": "lan",
+             "data": [{"flow": "outbound", "classification": "backups",
+                       "destination": ["tcp://192.168.10.2"]}],
+             "properties": ports(&["tcp/2022"])},
+            {"bom-ref": "service-6-cluster-lan", "provider": atomos, "name": "cluster",
+             "endpoints": ["tcp://192.168.10.1:6443", "tcp://192.168.10.1:2379",
+                           "udp://192.168.10.1:51820"],
+             "authenticated": false, "x-trust-boundary": false, "trustZone": "lan",
+             "data": [both("control-plane", "tcp://192.168.10.3"),
+                      both("pod-network", "udp://192.168.10.3"),
+                      both("control-plane", "tcp://192.168.10.4")],
+             "properties": ports(&["tcp/6443", "tcp/2379", "udp/51820"])}
+        ])
+    );
+}
+
+/// Verifies: REQ-SEC-236. Technique: partition, as in
+/// [`the_bill_describes_every_service_the_image_answers_on_network_by_network`].
+/// Oracle: the product's one reader of CycloneDX (decision 0281, R1), which
+/// reads each service back as the document was written down by hand
+/// there.
+#[test]
+fn the_one_reader_reads_the_bill_s_services_back_as_written() {
+    use atomos_security_documents::evidence::{Reference, Writer};
+    let written = atomos_engine::sbom::cyclonedx(&record());
+    // Read back by the one reader, as atomos's: what the document says of
+    // each service, atomos's properties among it.
+    let read = atomos_security_documents::cyclonedx::read(written.as_bytes())
+        .and_then(|unattributed| unattributed.attributed(Writer::Atomos))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let said: Vec<_> = read
+        .services
+        .iter()
+        .map(|one| {
+            (
+                one.reference.clone(),
+                one.name.as_str(),
+                one.endpoints.join(" "),
+                one.authenticated,
+                one.trust_boundary,
+                one.trust_zone.as_deref(),
+                one.properties
+                    .iter()
+                    .filter_map(|property| property.value.as_deref())
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            )
+        })
+        .collect();
+    let own = |reference: &str| Some(Reference::Own(reference.to_owned()));
+    let text = str::to_owned;
+    assert_eq!(
+        said,
+        [
+            (
+                own("service-0-ssh-lan"),
+                "ssh",
+                text("tcp://192.168.10.1:22"),
+                Some(true),
+                Some(true),
+                Some("lan"),
+                text("tcp/22")
+            ),
+            (
+                own("service-1-ssh-lab"),
+                "ssh",
+                text("tcp://192.168.20.1:22"),
+                Some(true),
+                Some(true),
+                Some("lab"),
+                text("tcp/22")
+            ),
+            (
+                own("service-2-ssh-lan"),
+                "ssh",
+                text("tcp://192.168.10.1:2222"),
+                None,
+                Some(true),
+                Some("lan"),
+                text("tcp/2222")
+            ),
+            (
+                own("service-3-resolver-lan"),
+                "resolver",
+                text("udp://192.168.10.1:53 tcp://192.168.10.1:53"),
+                Some(false),
+                Some(true),
+                Some("lan"),
+                text("udp/53 tcp/53")
+            ),
+            (
+                own("service-4-releases-uplink"),
+                "releases",
+                String::new(),
+                None,
+                Some(true),
+                Some("uplink"),
+                text("tcp/443")
+            ),
+            (
+                own("service-5-backup-lan"),
+                "backup",
+                text("tcp://192.168.10.1:2022"),
+                Some(true),
+                Some(false),
+                Some("lan"),
+                text("tcp/2022")
+            ),
+            (
+                own("service-6-cluster-lan"),
+                "cluster",
+                text("tcp://192.168.10.1:6443 tcp://192.168.10.1:2379 udp://192.168.10.1:51820"),
+                Some(false),
+                Some(false),
+                Some("lan"),
+                text("tcp/6443 tcp/2379 udp/51820")
+            ),
+        ]
+    );
+}
+
+/// Verifies: REQ-SEC-236. Technique: boundary values -- a service's ports
+/// all proven, one unknown, one taken from anyone; one port open to anyone
+/// beside one for a peer; and an image that answers on nothing. Oracle:
+/// CycloneDX 1.7's `authenticated`, "requires authentication prior to
+/// use", which a service has only where every port of it does; and its
+/// `services`, whose absence says nothing.
+#[test]
+fn a_service_is_as_proven_as_its_weakest_port_and_nothing_answered_on_is_said() {
+    let record = record();
+    // A service whose callers are proven on one port and unknown on
+    // another is said as unknown, and one proven on one and taken from
+    // anyone on another as not authenticated: the weakest its ports say.
+    for (other, said) in [
+        (None, serde_json::Value::Null),
+        (Some(false), serde_json::json!(false)),
+    ] {
+        let mut mixed = record.clone();
+        mixed.services.truncate(1);
+        mixed.services.push(atomos_engine::manifest::Service {
+            port: 2222,
+            authenticated: other,
+            ..mixed.services[0].clone()
+        });
+        let sbom: serde_json::Value =
+            serde_json::from_str(&atomos_engine::sbom::cyclonedx(&mixed)).expect("JSON");
+        assert_eq!(sbom["services"][0]["authenticated"], said, "{other:?}");
+        assert_eq!(sbom["services"].as_array().map(Vec::len), Some(1));
+    }
+    // A service one of whose ports is open to anyone crosses the boundary,
+    // though the others are opened for other machines of the project alone.
+    let mut opened = record.clone();
+    opened.services.retain(|served| served.name == "backup");
+    opened.services.push(atomos_engine::manifest::Service {
+        port: 2023,
+        trust_boundary: true,
+        peer: None,
+        ..opened.services[0].clone()
+    });
+    let sbom: serde_json::Value =
+        serde_json::from_str(&atomos_engine::sbom::cyclonedx(&opened)).expect("JSON");
+    assert_eq!(
+        (
+            &sbom["services"][0]["x-trust-boundary"],
+            sbom["services"].as_array().map(Vec::len)
+        ),
+        (&serde_json::json!(true), Some(1))
+    );
+    // An image that answers on nothing says so.
+    let quiet = atomos_engine::manifest::Manifest {
+        services: Vec::new(),
+        ..record
+    };
+    let sbom: serde_json::Value =
+        serde_json::from_str(&atomos_engine::sbom::cyclonedx(&quiet)).expect("JSON");
+    assert_eq!(sbom["services"], serde_json::json!([]), "{sbom}");
+}
+
 #[test]
 fn the_sbom_is_valid_cyclonedx() {
     // CycloneDX's own schema, as published and pinned, read by the checker
@@ -970,8 +1279,27 @@ fn the_sbom_is_valid_cyclonedx() {
     let mut broken = document;
     broken["components"][0]["type"] = "software".into();
     broken["serialNumber"] = "urn:uuid:not-one".into();
+    // A service's flow of data that says not what it is, and a zone of
+    // trust that is no name.
+    broken["services"][5]["data"][0]
+        .as_object_mut()
+        .expect("a flow")
+        .remove("classification");
+    broken["services"][0]["trustZone"] = 7.into();
     let found = violations(&broken);
-    assert_eq!(found.len(), 2, "{found:#?}");
+    assert_eq!(found.len(), 4, "{found:#?}");
+    assert!(
+        found
+            .iter()
+            .any(|said| said.starts_with("/services/5/data/0")),
+        "{found:#?}"
+    );
+    assert!(
+        found
+            .iter()
+            .any(|said| said.starts_with("/services/0/trustZone: ")),
+        "{found:#?}"
+    );
     assert!(
         found
             .iter()

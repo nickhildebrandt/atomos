@@ -390,6 +390,18 @@ pub enum Isolation {
 }
 
 impl Network {
+    /// The machine's own address on it, without its prefix length, where
+    /// the file writes it: none where the network's DHCP or a dialled
+    /// session hands it out. The one reading of it, for the bill, the
+    /// neighbours told and every claim that names it.
+    #[must_use]
+    pub fn own_address(&self) -> Option<String> {
+        self.address
+            .value
+            .fixed()
+            .map(|fixed| fixed.host().to_string())
+    }
+
     /// The rates what its clients start through this machine is held to,
     /// each way; `None` where it is held to none.
     #[must_use]

@@ -169,16 +169,7 @@ pub fn served_addresses(config: &super::Config) -> Vec<String> {
             .pair
             .as_ref()
             .and_then(|pair| pair.on(&network.name.value));
-        let own = shared.map_or_else(
-            || {
-                network
-                    .address
-                    .value
-                    .fixed()
-                    .map(|fixed| fixed.host().to_string())
-            },
-            |shared| Some(shared.own.clone()),
-        );
+        let own = shared.map_or_else(|| network.own_address(), |shared| Some(shared.own.clone()));
         for address in [own, config.served_address(network)].into_iter().flatten() {
             if !out.contains(&address) {
                 out.push(address);

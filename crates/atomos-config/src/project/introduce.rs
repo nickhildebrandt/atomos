@@ -17,7 +17,6 @@ use std::collections::BTreeMap;
 
 use super::{Entry, Instances};
 use crate::error::{Error, Location};
-use crate::openings::Of;
 use crate::schema::firewall::Protocol;
 use crate::schema::networks::Role;
 use crate::schema::{Config, at};
@@ -372,8 +371,7 @@ fn provider_s_address(machines: &[(&Entry, String, Config)], network: &str) -> O
             .networks
             .iter()
             .find(|own| own.name.value == network && own.role.value == Role::Provider)
-            .and_then(|own| own.address.value.fixed())
-            .map(|fixed| fixed.host().to_string())
+            .and_then(crate::schema::networks::Network::own_address)
     })
 }
 
@@ -468,7 +466,7 @@ fn neighbour(entry: &Entry, machine: &Config, network: &str) -> Option<(usize, N
         .iter()
         .enumerate()
         .find(|(_, attachment)| attachment.name.value == network)?;
-    let address = own_address(attachment);
+    let address = attachment.own_address();
     Some((
         there,
         Neighbour {
@@ -483,16 +481,6 @@ fn neighbour(entry: &Entry, machine: &Config, network: &str) -> Option<(usize, N
     ))
 }
 
-/// A machine's own address on a network it is on, without its prefix
-/// length: none where it takes one by DHCP or from a session.
-fn own_address(attachment: &crate::schema::networks::Network) -> Option<String> {
-    attachment
-        .address
-        .value
-        .fixed()
-        .map(|fixed| fixed.host().to_string())
-}
-
 /// What `machine` answers on from `network`: its openings there, each with
 /// the one address it is narrowed to, where it is.
 fn reached(machine: &Config, network: &str) -> Vec<Reached> {
@@ -502,10 +490,7 @@ fn reached(machine: &Config, network: &str) -> Vec<Reached> {
         .map(|opening| Reached {
             protocol: opening.protocol(),
             port: opening.port(),
-            source: match opening.of() {
-                Of::Backup(address) | Of::Failover(address) => Some(address.clone()),
-                _ => None,
-            },
+            source: opening.of().peer().map(str::to_owned),
             because: opening.because().to_owned(),
         })
         .collect();
@@ -607,7 +592,7 @@ fn unreachable_apart(machines: &[(&Entry, String, Config)]) -> Result<(), Error>
             let Some(first) = reached(machine, on).into_iter().next() else {
                 continue;
             };
-            if !class && own_address(attachment).is_some() {
+            if !class && attachment.own_address().is_some() {
                 continue;
             }
             let protocol = first.protocol.word();

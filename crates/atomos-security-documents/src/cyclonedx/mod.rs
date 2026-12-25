@@ -80,6 +80,12 @@ pub const UNKNOWN: &str = "unknown";
 /// word of a [`Relation`].
 pub const RELATION: &str = "atomos:relation";
 
+/// The property naming a port a service of an image answers on, after its
+/// transport as a configuration writes it, `tcp/22`, once for each port
+/// (roadmap M4.113): what it is reached on where no endpoint can say it,
+/// the machine's address being handed out on the network.
+pub const PORT: &str = "atomos:port";
+
 /// The property of a vulnerability naming its statement's justification in
 /// CISA's words, where CycloneDX's own justification says less: a
 /// component that is not present, which CycloneDX's `code_not_present`
@@ -492,6 +498,9 @@ pub struct Service {
     /// Whether calling it crosses a boundary of trust, where the document
     /// says.
     pub trust_boundary: Option<bool>,
+    /// The zone of trust it is in, by the name the document gives it,
+    /// where it says.
+    pub trust_zone: Option<String>,
     /// Its properties: none of atomos's namespace in a third party's
     /// document.
     pub properties: Vec<Property>,
@@ -1068,6 +1077,7 @@ impl Attribution {
                 endpoints: one.endpoints,
                 authenticated: one.authenticated,
                 trust_boundary: one.trust_boundary,
+                trust_zone: one.trust_zone,
                 properties: self.properties(one.properties),
             });
             self.services(one.services, services);
@@ -1823,15 +1833,15 @@ mod tests {
     #[test]
     fn services_and_dependencies_are_read_with_their_references() {
         // Requirement: services and dependencies are read, every reference in
-        // the document's namespace (decision 0281, R2). Technique: an example
-        // of each member, nested. Oracle: CycloneDX 1.7's `services` and
-        // `dependencies`.
+        // the document's namespace (decision 0281, R2), a service's zone of
+        // trust with it (REQ-SEC-236). Technique: an example of each member,
+        // nested. Oracle: CycloneDX 1.7's `services` and `dependencies`.
         let document = conforming(
             r#"{"bomFormat": "CycloneDX", "specVersion": "1.7",
               "components": [{"type": "application", "name": "app", "bom-ref": "app"}],
               "services": [{"bom-ref": "api", "name": "api", "version": "2",
                             "endpoints": ["https://api.example.invalid/v2"],
-                            "authenticated": true, "x-trust-boundary": true,
+                            "authenticated": true, "x-trust-boundary": true, "trustZone": "dmz",
                             "properties": [{"name": "atomos:part", "value": "x"}, {"name": "tier", "value": "1"}],
                             "services": [{"name": "inner"}]}],
               "dependencies": [{"ref": "app", "dependsOn": ["api"]}, {"ref": "api"}]}"#,
@@ -1850,7 +1860,8 @@ mod tests {
                 api.version.as_deref(),
                 api.endpoints.as_slice(),
                 api.authenticated,
-                api.trust_boundary
+                api.trust_boundary,
+                api.trust_zone.as_deref()
             ),
             (
                 Some(namespaced("api")),
@@ -1858,7 +1869,8 @@ mod tests {
                 Some("2"),
                 ["https://api.example.invalid/v2".to_owned()].as_slice(),
                 Some(true),
-                Some(true)
+                Some(true),
+                Some("dmz")
             )
         );
         assert_eq!(
@@ -1869,7 +1881,14 @@ mod tests {
             ["tier"],
             "atomos's namespace stripped"
         );
-        assert_eq!(theirs.services[1].name, "inner");
+        assert_eq!(
+            (
+                theirs.services[1].name.as_str(),
+                &theirs.services[1].trust_zone
+            ),
+            ("inner", &None),
+            "a zone where the service says none"
+        );
         assert_eq!(theirs.dependencies[0].reference, namespaced("app"));
         assert_eq!(theirs.dependencies[0].depends_on, [namespaced("api")]);
         assert_eq!(theirs.dependencies[1].depends_on, []);

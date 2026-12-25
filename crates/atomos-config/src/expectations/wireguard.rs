@@ -225,8 +225,8 @@ fn beside_the_wire(config: &Config, access: &WireGuard, device: &str) -> Vec<Exp
         .networks
         .iter()
         .find(|declared| declared.name.value == *network)
-        .and_then(|declared| declared.address.value.fixed())
-        .map_or_else(String::new, |fixed| fixed.host().to_string());
+        .and_then(crate::schema::networks::Network::own_address)
+        .unwrap_or_default();
     out.push(Expectation {
         breaker: Breaker::Commands {
             breaks: format!("nmcli connection down {}", quoted(device)),
