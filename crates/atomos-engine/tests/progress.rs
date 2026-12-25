@@ -110,7 +110,8 @@ impl Module for Installs {
                 "install something",
                 atomos_modulekit::limit::Limit::minutes(1),
             )
-            .writes_anything(),
+            .writes_anything()
+            .bounded(atomos_modulekit::room::Room::mebibytes(64, 4096)),
         ])
     }
     fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), atomos_modulekit::module::Error> {
@@ -161,7 +162,8 @@ impl Module for Signs {
                 "build and sign",
                 atomos_modulekit::limit::Limit::minutes(1),
             )
-            .writes_anything(),
+            .writes_anything()
+            .bounded(atomos_modulekit::room::Room::mebibytes(64, 4096)),
         ])
     }
     fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), atomos_modulekit::module::Error> {

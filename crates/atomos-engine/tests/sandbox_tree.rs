@@ -16,7 +16,7 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::PathBuf;
 
 use atomos_engine::sandbox::{
-    Manifest, Staged, fold, materialise, read_upper, stage, sync, take_ownership,
+    Manifest, Staged, materialise, read_upper, stage, sync, take_ownership,
 };
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 
@@ -593,9 +593,9 @@ fn given_an_acl(path: &std::path::Path) {
 }
 
 #[test]
-fn what_the_programs_changed_is_read_off_the_upper_layer_and_folded_in_as_they_saw_it() {
+fn what_the_programs_changed_is_read_off_the_upper_layer_and_reaches_the_tree_as_they_saw_it() {
     use std::os::unix::fs::PermissionsExt as _;
-    let workspace = common::directory("fold");
+    let workspace = common::directory("programs");
     let base = workspace.path().join("root");
     let tree = more();
     let manifest = materialise(&tree, &base).expect("written out");
@@ -661,14 +661,21 @@ fn what_the_programs_changed_is_read_off_the_upper_layer_and_folded_in_as_they_s
         "overlayfs's marks are not the image's, nor is an access control list"
     );
 
+    // The image undergoes what came back; the tree on disk is brought up to
+    // date from the image, as for what modules change (Q-308: the upper
+    // layer is on a tmpfs, gone with the run, which no file is moved from).
     let mut expected = Rootfs::seeded(tree.entries().clone()).expect("the same tree");
+    let before = expected.mark();
     expected
         .undergo(
             &changes.gone,
             changes.kept.entries().clone().into_iter().collect(),
         )
         .expect("a tree");
-    fold(&base, &upper, &changes).expect("folded in");
+    let differences = expected.since(before).expect("the same tree");
+    let staged = workspace.path().join("staged");
+    let (manifest, record) = stage(&expected, &differences, &staged).expect("staged");
+    sync(&base, &staged, &manifest, &record).expect("brought up to date");
 
     let on_disk = read_back(&base).expect("read back");
     assert_eq!(meaning(&on_disk), meaning(&expected));
@@ -692,11 +699,12 @@ fn what_the_programs_changed_is_read_off_the_upper_layer_and_folded_in_as_they_s
 
 /// Verifies: REQ-SEC-3. Technique: partition. Oracle: specification.
 #[test]
-fn a_set_id_file_a_program_left_is_read_back_and_folded_in_without_its_bits() {
+fn a_set_id_file_a_program_left_is_read_back_and_reaches_the_tree_without_its_bits() {
     use std::os::unix::fs::PermissionsExt as _;
     let workspace = common::directory("set-id");
     let base = workspace.path().join("root");
-    let manifest = materialise(&more(), &base).expect("written out");
+    let tree = more();
+    let manifest = materialise(&tree, &base).expect("written out");
     take_ownership(&base, &manifest).expect("applied");
     // What a maintainer script made set-user-ID, and a directory it made
     // set-group-ID, which hands down its group and raises nothing.
@@ -722,10 +730,23 @@ fn a_set_id_file_a_program_left_is_read_back_and_folded_in_without_its_bits() {
     let mode = |path: &str| changes.kept.entry(path).map(|entry| entry.mode);
     assert_eq!(mode("/usr/bin/elevated"), Some(0o755), "not read back");
     assert_eq!(mode("/var/mail"), Some(0o2775), "a directory's is");
-    fold(&base, &upper, &changes).expect("folded in");
+    // The tree on disk brought up to date from the image, as for what
+    // modules change (the upper layer is on a tmpfs, gone with the run).
+    let mut image = Rootfs::seeded(tree.entries().clone()).expect("the same tree");
+    let before = image.mark();
+    image
+        .undergo(
+            &changes.gone,
+            changes.kept.entries().clone().into_iter().collect(),
+        )
+        .expect("a tree");
+    let differences = image.since(before).expect("the same tree");
+    let staged = workspace.path().join("staged");
+    let (manifest, record) = stage(&image, &differences, &staged).expect("staged");
+    sync(&base, &staged, &manifest, &record).expect("brought up to date");
     let on_disk = |path: &str| {
         fs::symlink_metadata(base.join(path))
-            .expect("folded in")
+            .expect("brought up to date")
             .permissions()
             .mode()
             & 0o7777
@@ -733,7 +754,7 @@ fn a_set_id_file_a_program_left_is_read_back_and_folded_in_without_its_bits() {
     assert_eq!(
         on_disk("usr/bin/elevated"),
         0o755,
-        "nor folded in: the next run's programs see the image"
+        "nor on disk: the next run's programs see the image"
     );
     assert_eq!(on_disk("var/mail"), 0o2775);
 }

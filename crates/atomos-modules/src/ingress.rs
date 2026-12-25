@@ -168,6 +168,17 @@ const COMPILED: &str = "ingress.o";
 /// it.
 const LIMIT: atomos_modulekit::limit::Limit = atomos_modulekit::limit::Limit::minutes(10);
 
+/// How much the step's programs may write, each run of them (Q-308): the
+/// largest is the one that installs the environment's compiler, clang and
+/// LLVM's libraries, over Debian's root, which held 406 MiB in 5,426 files;
+/// the compile writes one object. Five times that, rounded up to a power of
+/// two, as the limits are sized (measurement 0382).
+const ROOM: atomos_modulekit::room::Room = atomos_modulekit::room::Room::large(
+    2048,
+    32_768,
+    "a compiler's environment installed over Debian's root: clang and LLVM's libraries",
+);
+
 /// The module.
 #[derive(Debug)]
 pub struct Ingress;
@@ -242,6 +253,7 @@ impl Module for Ingress {
                     .map(|attachment| systemd::upholding(&device(&attachment.interface))),
             )
             .fold(step, Step::writes)
+            .bounded(ROOM)
             .writes(Place::path(OBJECT))
             .writes(Place::path(VLAN_OFFLOADS[0]))
             .writes(Place::path(VLAN_OFFLOADS[1]))

@@ -87,6 +87,7 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::migration::names::Name;
 use atomos_modulekit::migration::{Component, Migrations};
 use atomos_modulekit::module::{Error, Module, ModuleId};
+use atomos_modulekit::room::Room;
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 use atomos_modulekit::step::Step;
 
@@ -191,6 +192,20 @@ const KERNEL_MODULES: &[&str] = &["spl", "zfs"];
 /// a loaded machine (measurement 0087), rounded up. The packages the step
 /// installs into the image are allowed besides, as every step's are.
 const LIMIT: Limit = Limit::minutes(21);
+
+/// How much the step's programs may write, each run of them (Q-308): the
+/// largest is the one that installs the environment's compilers and the
+/// kernel's headers over Debian's root, which held 670 MiB in 34,928 files;
+/// OpenZFS's compile beside them held 93 MiB. Five times the largest,
+/// rounded up to a power of two, as the limits are sized (measurement
+/// 0382). The packages the step installs into the image are allowed
+/// besides, as every step's are.
+const ROOM: Room = Room::large(
+    4096,
+    262_144,
+    "an environment of its own to build OpenZFS in: the compilers and the kernel's headers \
+     installed over Debian's root",
+);
 
 /// What the package leaves out of what `make install` wrote, each with why.
 /// **Everything else it wrote is shipped** (the owner, 2026-12-20: all that
@@ -323,6 +338,7 @@ impl Module for Zfs {
                 // here.
                 DEPENDS.iter().copied(),
             )
+            .bounded(ROOM)
             .with("openzfs", VERSION)
             .with("sha256", SHA256),
         ])

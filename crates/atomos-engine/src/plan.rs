@@ -164,6 +164,24 @@ pub enum Error {
         declared: Option<Declared>,
     },
 
+    /// A step that runs programs in the build sandbox, and says nothing of
+    /// how much they may write (Q-308): one that installs packages, or one
+    /// of a module that builds from source.
+    #[error(
+        "planning: {module}'s step {summary:?}{} runs programs in the build sandbox and does \
+         not say how much they may write: every step that runs one declares its room \
+         (`Step::bounded`, Q-308), as it declares its limit",
+        declared_as(.declared.as_ref())
+    )]
+    Roomless {
+        /// Which module.
+        module: ModuleId,
+        /// The step.
+        summary: String,
+        /// Where the configuration asked for it.
+        declared: Option<Declared>,
+    },
+
     /// Something a step says it reads could not be read.
     #[error("planning: {name:?}, which a step reads{}", declared_as(.declared.as_ref()))]
     Unreadable {
@@ -409,6 +427,26 @@ fn wanted_once(
     Ok(())
 }
 
+/// A step that runs programs in the build sandbox, held to having said how
+/// much they may write (Q-308): one that installs packages -- by name, or
+/// as the root is laid, writing anything dpkg writes -- or one of a module
+/// that builds from source. Any other step that runs one without is refused
+/// when it does, by the sandbox; these are the ones a plan knows of before
+/// anything runs.
+fn roomed(module: &dyn atomos_modulekit::module::Module, step: &Step) -> Result<(), Error> {
+    let runs = !step.installs.is_empty()
+        || step.writes == Some(atomos_modulekit::effects::Places::Everything)
+        || module.builds_from_source();
+    if runs && step.room.is_none() {
+        return Err(Error::Roomless {
+            module: module.id(),
+            summary: step.summary.clone(),
+            declared: step.declared.clone(),
+        });
+    }
+    Ok(())
+}
+
 /// Work out everything the build will do.
 ///
 /// Every module is asked for its steps, and the order they run in is worked
@@ -432,6 +470,7 @@ pub fn derive(config: &Config, registry: &Registry, aux: &Auxiliary) -> Result<P
             .into_iter()
             .enumerate()
         {
+            roomed(module, &step)?;
             wanted_once(&mut downloads, module.id(), &step)?;
             for (name, pin) in &aux.pins {
                 step.pin(name, pin);

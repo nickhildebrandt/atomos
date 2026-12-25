@@ -1114,7 +1114,12 @@ mod tests {
             return;
         };
         let root = std::path::PathBuf::from(root);
-        let merged = super::super::lay_the_overlay(&root).expect("the overlay laid");
+        // A room of its own for the upper layer, as every run's (Q-308).
+        let given = super::super::room::Given::read(&super::super::room::written(
+            atomos_modulekit::room::Room::mebibytes(64, 4096),
+        ))
+        .expect("a room");
+        let merged = super::super::lay_the_overlay(&root, given).expect("the overlay laid");
         let started = atomos_testkit::run::Run::new(merged.join("program"))
             .output()
             .unwrap_or_else(|refused| {
@@ -1128,12 +1133,16 @@ mod tests {
                 )
             });
         assert!(started.status.success(), "{}", started.status);
-        // Taken down, so that the test's directory can go: the overlay's
-        // work directory is the kernel's, made unreadable to its owner.
+        // Taken down, so that the test's directory can go: the overlay,
+        // then the tmpfs its upper layer and its work directory are on
+        // (Q-308), which takes them with it.
         atomos_syscall::mount::unmount(&merged, atomos_syscall::mount::UnmountFlags::DETACH)
             .expect("the overlay taken down");
-        std::fs::remove_dir_all(root.join(super::super::OVERLAY))
-            .expect("its work directory removed");
+        atomos_syscall::mount::unmount(
+            root.join(super::super::LAYER),
+            atomos_syscall::mount::UnmountFlags::DETACH,
+        )
+        .expect("its upper layer taken down");
     }
 
     #[test]

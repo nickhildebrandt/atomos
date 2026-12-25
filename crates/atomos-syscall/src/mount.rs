@@ -139,6 +139,21 @@ pub fn mount_move(source: impl Argument, target: impl Argument) -> Result<(), Er
     })
 }
 
+/// `mount(2)` with `MS_REMOUNT`: the file system mounted at `target` given
+/// the options `data` in place of its own -- a tmpfs's `size=` and
+/// `nr_inodes=` -- its mount's flags cleared.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::INVAL`] for a tmpfs given less room
+/// than it holds already, [`Errno::PERM`] without `CAP_SYS_ADMIN` over its
+/// namespace.
+pub fn mount_remount(target: impl Argument, data: impl Argument) -> Result<(), Errno> {
+    target.with_c_str(|target| {
+        data.with_c_str(|data| raw::mount::mount(None, target, None, libc::MS_REMOUNT, Some(data)))
+    })
+}
+
 /// `mount(2)` changing a mount's propagation.
 ///
 /// # Errors
@@ -216,6 +231,35 @@ mod tests {
         assert_eq!(status, 0);
     }
 
+    /// Verifies: Q-308. Technique: boundary (its files, one more; less than it holds). Oracle: specification (tmpfs(5), `nr_inodes=`).
+    /// A tmpfs holds the files it was given and no more -- its root one of
+    /// them -- and a remount gives it more, never less than it holds.
+    #[test]
+    fn a_tmpfs_remounted_holds_what_its_new_options_say() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let place = directory.path().join("room");
+        std::fs::create_dir(&place).expect("made");
+        let status = forked(|| {
+            let made = |name: &str| std::fs::write(place.join(name), b"").is_ok();
+            in_namespaces()
+                && super::mount_change(
+                    "/",
+                    MountPropagationFlags::PRIVATE | MountPropagationFlags::REC,
+                )
+                .is_ok()
+                && super::mount("tmpfs", &place, "tmpfs", MountFlags::empty(), "nr_inodes=2")
+                    .is_ok()
+                && made("one")
+                && !made("two")
+                && super::mount_remount(&place, "nr_inodes=3").is_ok()
+                && made("two")
+                && !made("three")
+                && super::mount_remount(&place, "nr_inodes=2") == Err(Errno::INVAL)
+                && super::unmount(&place, UnmountFlags::empty()).is_ok()
+        });
+        assert_eq!(status, 0);
+    }
+
     #[test]
     fn mounting_without_the_right_to_is_refused() {
         // In a process that dropped every capability, as the build sandbox
@@ -229,6 +273,7 @@ mod tests {
                 && super::mount_bind(&place, &place) == Err(Errno::PERM)
                 && super::mount_move(&place, &place) == Err(Errno::PERM)
                 && super::mount_change(&place, MountPropagationFlags::PRIVATE) == Err(Errno::PERM)
+                && super::mount_remount(&place, "") == Err(Errno::PERM)
                 && super::unmount(&place, UnmountFlags::empty()) == Err(Errno::PERM)
         });
         assert_eq!(status, 0);
@@ -311,6 +356,7 @@ mod tests {
             (MountPropagationFlags::REC.bits(), kernel::MS_REC),
             (libc::MS_BIND, kernel::MS_BIND),
             (libc::MS_MOVE, kernel::MS_MOVE),
+            (libc::MS_REMOUNT, kernel::MS_REMOUNT),
         ] {
             assert_eq!(ours, u64::from(theirs));
         }

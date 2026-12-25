@@ -18,6 +18,7 @@ use std::sync::Mutex;
 
 use atomos_engine::sandbox::{self, Sandbox};
 use atomos_modulekit::facility::{Declared, Recipe, Source};
+use atomos_modulekit::room::Room;
 use atomos_modulekit::rootfs::{Entry, Owner, Rootfs};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 
@@ -42,6 +43,10 @@ mod module;
 /// it leading out.
 #[path = "sandbox/kept.rs"]
 mod kept;
+
+/// What a run's programs may write, held to their room (Q-308).
+#[path = "sandbox/rooms.rs"]
+mod rooms;
 
 /// What this binary answers to when it is the inside rather than the test.
 const SENTINEL: &str = "__sandbox";
@@ -80,6 +85,10 @@ const ANOTHER_PROGRAM: &str = "#!/bin/sh\nexit 97\n";
 /// from the image to execute, and a static binary is the only kind that works
 /// in a tree with nothing else in it.
 const SHELL: &str = "/usr/bin/busybox";
+
+/// How much a test's programs may write (Q-308): more than any of them
+/// writes but the tests of the room itself, which give their own.
+const ROOM: Room = Room::mebibytes(64, 4096);
 
 /// A test, given the directory it may work in.
 type Test = fn(&Path);
@@ -323,6 +332,21 @@ const TESTS: &[(&str, Test)] = &[
         "a run's first process whose starter was killed before it could end with it runs \
          nothing",
         a_first_process_left_runs_nothing,
+    ),
+    (
+        "a run's programs write their room's bytes and no more, and a run past it fails saying \
+         so and changes nothing",
+        rooms::held_to_its_bytes,
+    ),
+    (
+        "a run's programs make their room's files and no more, and a run past it fails saying \
+         so",
+        rooms::held_to_its_files,
+    ),
+    (
+        "a grant no step lent a room runs nothing, and a room past what the machine has free \
+         neither",
+        rooms::nothing_runs_without_a_room,
     ),
 ];
 
@@ -882,7 +906,7 @@ POSTINST
                  chmod 755 /var/lib/dpkg/info/demo.postinst
                  /var/lib/dpkg/info/demo.postinst configure",
             ),
-            &path_only(),
+            (&path_only(), ROOM),
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 
@@ -898,7 +922,9 @@ POSTINST
     }
 
     // On the build machine: root is the person building, every other id one
-    // of their range.
+    // of their range -- in the tree on disk, which what the programs made
+    // reaches before the next run.
+    laid_on_disk(&sandbox, &mut tree);
     let Ok([kept]) = <[PathBuf; 1]>::try_from(directories(work)) else {
         panic!("one sandbox, one directory");
     };
@@ -977,7 +1003,7 @@ fn under_no_new_privs(work: &Path) {
                     .expect("no_new_privs on this thread");
                 let mut tree = with_a_shell();
                 (
-                    sandbox.run(&mut tree, &shell("true"), &path_only()),
+                    sandbox.run(&mut tree, &shell("true"), (&path_only(), ROOM)),
                     sandbox.ready(),
                 )
             }))
@@ -1789,7 +1815,7 @@ fn answers(work: &Path) {
                 "two words".to_owned(),
                 "it's \"quoted\" $HOME".to_owned(),
             ],
-            &path_only(),
+            (&path_only(), ROOM),
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
@@ -1889,6 +1915,7 @@ fn handed_over_from_the_pool(work: &Path) {
         let given = Supplied {
             sandbox: &sandbox,
             supplies: Some(&supplies),
+            room: Some(ROOM),
         };
         given
             .fetch(std::slice::from_ref(&wanted))
@@ -1953,8 +1980,18 @@ impl Ran for Sandbox {
         commands: &[Vec<String>],
         environment: &BTreeMap<String, String>,
     ) -> Result<Rootfs, sandbox::Error> {
-        self.run(&mut tree, commands, environment).map(|()| tree)
+        self.run(&mut tree, commands, (environment, ROOM))
+            .map(|()| tree)
     }
+}
+
+/// What the last run's programs made, laid in the tree on disk: it reaches
+/// the tree staged before the next run, from the image (Q-308: their upper
+/// layer was a tmpfs, gone with them), so the next run lays it there.
+fn laid_on_disk(sandbox: &Sandbox, image: &mut Rootfs) {
+    sandbox
+        .run(image, &shell("true"), (&path_only(), ROOM))
+        .unwrap_or_else(|error| panic!("the next run: {}", atomos_error::said(&error)));
 }
 
 /// A sandbox of its own in `work`, beside any others there.
@@ -2431,7 +2468,9 @@ fn a_script_ended_past_its_limit(sandbox: &Sandbox) {
     }];
     let started = std::time::Instant::now();
     let (ran, overran) = watchdog::within(&bounds, (&Silent, sandbox), None, |progress| {
-        begun_once_started(progress, || sandbox.run(&mut image, &hangs, &path_only()))
+        begun_once_started(progress, || {
+            sandbox.run(&mut image, &hangs, (&path_only(), ROOM))
+        })
     });
     let took = started.elapsed();
     assert!(ran.is_err(), "a run whose programs were killed fails");
@@ -2454,7 +2493,7 @@ fn a_script_ended_past_its_limit(sandbox: &Sandbox) {
         "a run that was ended changes nothing"
     );
     sandbox
-        .run(&mut image, &shell("touch /after"), &path_only())
+        .run(&mut image, &shell("touch /after"), (&path_only(), ROOM))
         .unwrap_or_else(|error| panic!("the next run: {}", atomos_error::said(&error)));
     assert!(image.exists("/after"), "the next run runs");
 }
@@ -2527,8 +2566,9 @@ fn taken_away_whoever_owns_it(work: &Path) {
     let sandbox = sandbox_in(&beside);
     let mut image = with_a_shell();
     sandbox
-        .run(&mut image, &shell(OWNED_BY_THE_RANGE), &path_only())
+        .run(&mut image, &shell(OWNED_BY_THE_RANGE), (&path_only(), ROOM))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    laid_on_disk(&sandbox, &mut image);
     let Ok([kept]) = <[PathBuf; 1]>::try_from(directories(&beside)) else {
         panic!("one sandbox, one directory");
     };
@@ -2610,7 +2650,7 @@ fn killed_build(beside: &Path) -> ExitCode {
     let log = atomos_testkit::heard::listen();
     let sandbox = sandbox_in(beside);
     let mut image = with_a_shell();
-    if let Err(error) = sandbox.run(&mut image, &shell(OWNED_BY_THE_RANGE), &path_only()) {
+    if let Err(error) = sandbox.run(&mut image, &shell(OWNED_BY_THE_RANGE), (&path_only(), ROOM)) {
         eprintln!("{}", atomos_error::said(&error));
         return ExitCode::FAILURE;
     }
@@ -2619,7 +2659,7 @@ fn killed_build(beside: &Path) -> ExitCode {
             let _ = sandbox.run(
                 &mut image,
                 &shell(&format!("echo {STARTED}; exec busybox sleep 600")),
-                &path_only(),
+                (&path_only(), ROOM),
             );
         }));
         let until = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Start.duration();
@@ -2751,8 +2791,9 @@ fn its_warden_killed(work: &Path) {
     let sandbox = sandbox_in(&beside);
     let mut image = with_a_shell();
     sandbox
-        .run(&mut image, &shell(OWNED_BY_THE_RANGE), &path_only())
+        .run(&mut image, &shell(OWNED_BY_THE_RANGE), (&path_only(), ROOM))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    laid_on_disk(&sandbox, &mut image);
     let Ok([kept]) = <[PathBuf; 1]>::try_from(directories(&beside)) else {
         panic!("one sandbox, one directory");
     };

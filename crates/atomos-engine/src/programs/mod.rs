@@ -80,6 +80,7 @@ use atomos_modulekit::facility::Facility;
 use atomos_modulekit::limit::Limit;
 use atomos_modulekit::packages::Variant;
 use atomos_modulekit::registry::Registry;
+use atomos_modulekit::room::Room;
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 use atomos_modulekit::sandbox::{Refusal, SOURCE_DATE_EPOCH, Sandbox};
 use atomos_oci::digest::Digest;
@@ -172,6 +173,20 @@ fn target() -> String {
 fn toolchain(version: &str) -> String {
     format!("{RUSTUP_HOME}/toolchains/{version}-{}", toolchain::TARGET)
 }
+
+/// How much the programs of a build may write, each run of them (Q-308):
+/// the largest is the compile's, cargo's objects of every crate the image
+/// programs link, built for release -- the toolchain, the crates and the
+/// source are laid below, and the runs that lay the environment, Debian's
+/// root and its compilers, hold less. Bounded by a release build of the
+/// whole workspace, of which these programs are a part: 1,626 MiB in 7,627
+/// files, five times that rounded up to a power of two, as the limits are
+/// sized (measurement 0382). No build runs this yet, so none was measured.
+const ROOM: Room = Room::large(
+    8192,
+    65_536,
+    "cargo's release objects of every crate atomos's image programs link",
+);
 
 /// The stages of a build, in order, each with its limit (decision 0051):
 /// what a caller shows as the route, and holds each to.
@@ -451,6 +466,7 @@ fn built(inputs: &Inputs<'_>, means: &Means<'_>, progress: &dyn Progress) -> Res
             download: means.download,
             packages: means.packages,
             lay: means.lay,
+            room: ROOM,
         },
         &Shifted {
             first: 1,
@@ -485,6 +501,7 @@ fn built(inputs: &Inputs<'_>, means: &Means<'_>, progress: &dyn Progress) -> Res
         let facility = crate::run::Supplied {
             sandbox: means.sandbox,
             supplies: None,
+            room: Some(ROOM),
         };
         compiled(&facility, &mut environment, (&version, &variables))
     })?;
@@ -955,6 +972,7 @@ mod tests {
         let facility = crate::run::Supplied {
             sandbox,
             supplies: None,
+            room: None,
         };
         compiled(
             &facility,
