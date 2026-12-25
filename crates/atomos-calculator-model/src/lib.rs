@@ -19,10 +19,11 @@
 //! - [`lexer`] makes tokens of the text, [`parser`] a tree of the tokens,
 //!   and the evaluator a [`number::Number`] of the tree, bounded by a
 //!   [`budget::Budget`]; [`equation`] is the one call that does all three;
-//! - [`number`] is the arithmetic, [`serialiser`] writes a number out,
-//!   [`units`] and [`financial`] are the conversions and the financial
-//!   formulas, [`constants`], [`functions`] and [`variables`] the names an
-//!   expression may use;
+//! - [`number`] is the arithmetic, [`serialiser`] writes a number out, in
+//!   one of the [`form`]s a result is shown in, [`units`] and
+//!   [`financial`] are the conversions and the financial formulas,
+//!   [`constants`], [`functions`] and [`variables`] the names an expression
+//!   may use;
 //! - [`editor`] is the display's text and its editing, [`session`] what a
 //!   solve does with it, and [`history`] the calculations a tab keeps;
 //! - [`workspace`] is what a tab holds: its scope of names, the state of
@@ -44,6 +45,7 @@ pub mod equation;
 pub mod error;
 mod evaluation;
 pub mod financial;
+pub mod form;
 pub mod functions;
 pub mod history;
 pub mod lexer;
