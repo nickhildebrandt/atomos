@@ -279,6 +279,7 @@ mod tests {
         String::from_utf8(journal.to_vec()).expect("text")
     }
 
+    /// Verifies: REQ-TIME-165, REQ-TIME-202. Technique: partition. Oracle: relation.
     #[test]
     fn a_time_saved_reads_back_to_the_nanosecond() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -309,6 +310,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-202. Technique: partition. Oracle: observation.
     #[test]
     fn the_file_is_everyone_s_to_read_whatever_mode_it_was_made_with() {
         // Made under the service's UMask=0077, or by another hand: 0600.
@@ -324,6 +326,7 @@ mod tests {
         assert_eq!(mode & 0o777, 0o644);
     }
 
+    /// Verifies: REQ-TIME-71. Technique: boundary. Oracle: specification.
     #[test]
     fn a_time_outside_the_image_s_dates_is_not_saved() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -364,6 +367,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-201. Technique: fault-injection, partition. Oracle: specification.
     #[test]
     fn what_cannot_be_read_or_written_is_said_by_what_it_is() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -422,6 +426,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-244. Technique: boundary. Oracle: specification.
     #[test]
     fn a_moment_is_read_from_the_system_s_time_either_side_of_1970() {
         assert_eq!(
@@ -447,6 +452,7 @@ mod tests {
         assert_eq!(moment(early), Moment::of_nanoseconds_since_1970(i64::MIN));
     }
 
+    /// Verifies: REQ-TIME-71. Technique: state-transition, boundary. Oracle: specification.
     #[test]
     fn the_time_is_saved_while_synchronised_every_minute_and_as_it_stops() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -484,11 +490,12 @@ mod tests {
         assert_eq!(said(&journal), "");
     }
 
+    /// Verifies: REQ-TIME-203. Technique: boundary. Oracle: specification.
     #[test]
     fn a_synchronised_round_waits_no_longer_than_until_the_next_save() {
-        // Requirement: the time saved every minute while synchronised
-        // (decision 0207), however long a steady clock's round may wait.
-        // Technique: boundary values on a model clock. Oracle: the wait.
+        // The time saved every minute while synchronised (decision 0207),
+        // however long a steady clock's round may wait.
+        // Boundary values on a model clock, decided by the wait.
         let directory = tempfile::tempdir().expect("a directory");
         let mut saver = Saver::new(directory.path().join("clock"), Bounds::of_the_image(EPOCH));
         let longest = crate::synchronise::LAST_RETRY;
@@ -512,6 +519,7 @@ mod tests {
         assert_eq!(saver.within(true, start, short), short);
     }
 
+    /// Verifies: REQ-TIME-204. Technique: state-transition, fault-injection. Oracle: specification.
     #[test]
     fn a_time_that_cannot_be_saved_is_said_once_until_it_is_saved_again() {
         let directory = tempfile::tempdir().expect("a directory");
