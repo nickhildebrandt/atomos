@@ -496,9 +496,11 @@ fn every_call_of_a_copy_failing_once_and_a_cancel_at_every_step_leave_no_part_or
 }
 
 proptest! {
-    // Each case runs the copy once for every step it takes, twice: the
-    // case count of the tier would take minutes for nothing more found.
-    #![proptest_config(atomos_testkit::properties::with_cases(48))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        48,
+        "Each case runs the copy once for every step it takes, twice: the case count of the \
+         tier would take minutes for nothing more found."
+    ))]
 
     /// Verifies: REQ-OPS-8, REQ-OPS-9. Technique: property. Oracle:
     /// invariant.

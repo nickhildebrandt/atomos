@@ -922,14 +922,15 @@ mod tests {
         std::thread::spawn(move || {
             let _ = opened.send(std::fs::OpenOptions::new().write(true).open(writing));
         });
-        let held = open
-            .recv_timeout(atomos_testkit::timeout::Timeout::Start.duration())
+        let held = atomos_testkit::waited::received(&open, atomos_testkit::timeout::Timeout::Start)
             .expect("the program's open of the pipe, its word that it runs")
             .expect("the pipe opened for writing");
         let row = processes().into_iter().find(|each| each.id == child.id());
         // The pipe's end: the program reads it out and ends.
         drop(held);
-        let ended = child.wait().expect("the program ended");
+        let ended =
+            atomos_testkit::run::reaped(&mut child, atomos_testkit::timeout::Timeout::Answer)
+                .expect("the program ended");
         assert!(ended.success(), "{ended}");
         let row = row.expect("the child is seen as it is");
         let program = std::fs::canonicalize("/bin/cat").expect("real");

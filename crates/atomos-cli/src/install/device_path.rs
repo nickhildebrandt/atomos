@@ -532,11 +532,9 @@ mod tests {
         );
         let target = sysfs.made(&format!("{interface}/host2/target2:0:0"));
         // Searchable, so the disk beneath it is found, and not listed.
-        std::fs::set_permissions(&target, std::os::unix::fs::PermissionsExt::from_mode(0o100))
-            .expect("a mode");
+        atomos_testkit::mode::set(&target, 0o100).expect("a mode");
         let unlisted = of(&sysfs.devices(), (8, 32));
-        std::fs::set_permissions(&target, std::os::unix::fs::PermissionsExt::from_mode(0o755))
-            .expect("a mode");
+        atomos_testkit::mode::set(&target, 0o755).expect("a mode");
         assert!(
             unlisted
                 .as_ref()

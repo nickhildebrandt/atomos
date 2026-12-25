@@ -17,7 +17,6 @@ mod host;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_activation::Request;
@@ -27,7 +26,7 @@ use atomos_console::tab::Tab;
 use atomos_console::window::Window;
 use atomos_console_model::status::Status;
 use atomos_desktop_testkit::harness::{Harness, Test};
-use atomos_desktop_testkit::main_loop::{ran_for, settled, until};
+use atomos_desktop_testkit::main_loop::{settled, until};
 use atomos_desktop_testkit::{accessibility, activation, conformance, picture};
 use atomos_shell_interface::file_actions;
 use atomos_systemd_client::unit::Unit;
@@ -182,10 +181,61 @@ fn fresh_settings() -> gio::Settings {
     settings
 }
 
-/// Runs the main context for `time`.
-fn waited(time: Duration) {
-    ran_for(time);
-    settled();
+/// Waits until the host's service has answered a ping of the Console's
+/// own connection, sent now, and what came before it has run. The service
+/// answers on one connection, one call after another, so its answers to
+/// whatever the Console asked of it before -- a check of its owner, an
+/// inspection, an `Open` -- reach the Console first, and GDBus runs the
+/// answers on the main context in the order they came: once this one has
+/// run, they have, and the settling after it runs what they set off.
+fn host_answered_behind() {
+    let connection = APPLICATION
+        .with(Clone::clone)
+        .dbus_connection()
+        .expect("the Console's connection");
+    let answered = std::rc::Rc::new(std::cell::Cell::new(false));
+    let telling = std::rc::Rc::clone(&answered);
+    glib::spawn_future_local(async move {
+        let pinged = connection
+            .call_future(
+                Some(atomos_console_model::interface::NAME.word()),
+                atomos_console_model::interface::PATH,
+                atomos_console_model::interface::PEER,
+                atomos_console_model::interface::PING,
+                None,
+                None,
+                gio::DBusCallFlags::NONE,
+                -1,
+            )
+            .await;
+        if let Err(error) = pinged {
+            panic!("the host's service: {}", said(&error));
+        }
+        telling.set(true);
+    });
+    until("the host's answer behind the Console's calls", || {
+        answered.get()
+    });
+}
+
+/// Waits until the host's service has been asked to describe its unit
+/// more than `before` times -- the last step of a check of its owner --
+/// and the Console has run the answer ([`host_answered_behind`]).
+fn owner_checked_past(before: usize) {
+    until("the service's owner checked", || {
+        Host::get().state().described > before
+    });
+    host_answered_behind();
+}
+
+/// Waits until the host's service has answered `Inspect` more than
+/// `before` times, and the Console has run the answer
+/// ([`host_answered_behind`]).
+fn inspected_past(before: usize) {
+    until("the shell's unit inspected", || {
+        Host::get().state().inspected > before
+    });
+    host_answered_behind();
 }
 
 /// Every widget under `root`, depth first.
@@ -928,6 +978,11 @@ fn ends_with_codes() {
 /// An end of the shell said by another name than the service's is passed
 /// over: by a stranger, and by anyone while the name's owner is not the
 /// image's service; and one of another form than `Exited`'s by anyone.
+/// Error guessing, forged senders and forms; oracle the tab's rule that an
+/// end is taken from the owner it checked alone. Each forged end sets off a
+/// check of the name's owner, and the tab is held not ended once that check
+/// has been answered and run -- the form-less end, sent first by the same
+/// sender, has been run before it.
 fn stray_ends() {
     let (window, tab) = window();
     let unit = tab.unit().expect("its unit");
@@ -949,25 +1004,30 @@ fn stray_ends() {
     )
     .and_then(|signal| signal.with_body(vec![unit.as_str().into()]))
     .expect("a signal");
+    let before = Host::get().state().described;
     stranger
         .send(&formless, Timeout::Answer.duration())
         .expect("sent");
     stranger
         .send(&end, Timeout::Answer.duration())
         .expect("sent");
-    waited(Duration::from_millis(800));
+    owner_checked_past(before);
     assert!(
         !tab.ended(),
         "an end a stranger says, in its form or another"
     );
-    Host::get().state().unit = Unit {
-        transient: true,
-        ..host::installed()
+    let before = {
+        let mut state = Host::get().state();
+        state.unit = Unit {
+            transient: true,
+            ..host::installed()
+        };
+        state.described
     };
     stranger
         .send(&end, Timeout::Answer.duration())
         .expect("sent");
-    waited(Duration::from_millis(800));
+    owner_checked_past(before);
     assert!(!tab.ended(), "an end said while the owner is no image's");
     Host::get().state().unit = host::installed();
     typed(&tab, "exit\n");
@@ -978,6 +1038,11 @@ fn stray_ends() {
 /// A service started again -- after a crash, or a restart -- has another
 /// unique name: it is asked about a tab's shell, and believed on its
 /// shell's end, once the check admits it; and not while it does not.
+/// State transition through the service's restart; oracle the tab's rule
+/// that a service is asked only once its owner is checked. While the check
+/// refuses, the tab's own inspection -- `Tab::running`, which its timer
+/// runs and whose answer alone sets a status -- is asked by the test and
+/// answers nothing, so no inspection of the tab gives a status then.
 fn restarted() {
     let application = registered();
     let window = Window::new(&application, &fresh_settings());
@@ -1000,7 +1065,22 @@ fn restarted() {
     Host::get().restart();
     Host::get().state().status = Status::REMOTE;
     typed(&first, "x");
-    waited(Duration::from_millis(800));
+    let connection = application
+        .dbus_connection()
+        .expect("the Console's connection");
+    let found = std::rc::Rc::new(std::cell::RefCell::new(None));
+    glib::spawn_future_local({
+        let (first, found) = (first.clone(), std::rc::Rc::clone(&found));
+        async move {
+            found.replace(Some(first.running(&connection).await));
+        }
+    });
+    until("the tab's inspection answered", || found.borrow().is_some());
+    assert_eq!(
+        found.take(),
+        Some(None),
+        "no inspection from an owner the check refuses"
+    );
     assert_eq!(
         first.status(),
         0,
@@ -1027,17 +1107,23 @@ fn restarted() {
 }
 
 /// A tab closed while the owner of its service's name is checked asks for
-/// no shell: one would start for nobody.
+/// no shell: one would start for nobody. State transition, closed during
+/// the check; oracle the tab's rule. Held once the check has been answered
+/// and run, and once more the service has answered behind anything the
+/// check's end could have asked of it: an `Open` would have been answered
+/// by then.
 fn closed_while_checked() {
     let application = registered();
     let window = Window::new(&application, &fresh_settings());
+    let before = Host::get().state().described;
     let tab = window.add_tab(None, None, Some("Gone"));
     // Once: the check begins, and its first answer is still to come.
     glib::MainContext::default().iteration(false);
     let view = window.tab_view();
     view.close_page(&view.page(&tab));
     until("the tab closes", || tab.root().is_none());
-    waited(Duration::from_millis(200));
+    owner_checked_past(before);
+    host_answered_behind();
     assert!(
         Host::get().state().opened.is_empty(),
         "no shell for a closed tab"
@@ -1482,8 +1568,26 @@ fn show_in_files() {
     closed();
 }
 
+/// Waits until a read of `clipboard`'s text of the test's own, begun after
+/// the tab's paste began its read, has ended: the clipboard is this
+/// process's own, whose reads `GTask` ends on the main context in the order
+/// they began, so the paste's read has ended first, and the settling after
+/// runs what it set off.
+fn read_behind(clipboard: &gtk::gdk::Clipboard) {
+    let read = std::rc::Rc::new(std::cell::Cell::new(false));
+    let telling = std::rc::Rc::clone(&read);
+    let clipboard = clipboard.clone();
+    glib::spawn_future_local(async move {
+        let _ = clipboard.read_text_future().await;
+        telling.set(true);
+    });
+    until("the clipboard read behind the paste's", || read.get());
+}
+
 /// A clipboard that holds no text, or nothing, pastes nothing, and says
-/// so.
+/// so. Partition of the clipboard's contents (an image, text that is none,
+/// nothing); oracle the tab's paste rule. Each paste is let run to its end
+/// -- a read of the clipboard behind its own -- before the next.
 fn clipboard_without_text() {
     let (window, tab) = window();
     let clipboard = window.clipboard();
@@ -1496,12 +1600,12 @@ fn clipboard_without_text() {
     let nothing = gtk::gdk::ContentProvider::for_value(&None::<String>.to_value());
     clipboard.set_content(Some(&nothing)).expect("set");
     act(&tab, "term.paste");
-    waited(Duration::from_millis(200));
+    read_behind(&clipboard);
     clipboard
         .set_content(None::<&gtk::gdk::ContentProvider>)
         .expect("cleared");
     act(&tab, "term.paste");
-    waited(Duration::from_millis(200));
+    read_behind(&clipboard);
     closed();
 }
 
@@ -1533,18 +1637,30 @@ fn dropped() {
 }
 
 /// An inspection the service refuses leaves the status as it was, and a
-/// descriptor that is no terminal ends its tab.
+/// descriptor that is no terminal ends its tab. Error guessing, a refusal
+/// and an answer of another form; oracle the tab's rule that only an
+/// answer of the interface's form sets a status. Each is held once the
+/// service has answered an inspection of the tab's in that state and the
+/// tab has run the answer.
 fn refusals() {
     let (window, tab) = window();
-    Host::get().state().inspect_refusal = Some("not now".to_owned());
-    Host::get().state().status = Status::REMOTE;
+    let before = {
+        let mut state = Host::get().state();
+        state.inspect_refusal = Some("not now".to_owned());
+        state.status = Status::REMOTE;
+        state.inspected
+    };
     typed(&tab, "echo refused\n");
-    waited(Duration::from_millis(800));
+    inspected_past(before);
     assert_eq!(tab.status(), 0);
-    Host::get().state().inspect_refusal = None;
-    Host::get().state().fault = Fault::Malformed;
+    let before = {
+        let mut state = Host::get().state();
+        state.inspect_refusal = None;
+        state.fault = Fault::Malformed;
+        state.inspected
+    };
     typed(&tab, "echo malformed\n");
-    waited(Duration::from_millis(800));
+    inspected_past(before);
     assert_eq!(tab.status(), 0, "an answer of another form is no status");
     let malformed = window.add_tab(None, None, Some("Malformed"));
     until("the malformed answer", || malformed.ended());
@@ -1825,7 +1941,11 @@ fn handed_on(launch: std::process::Child) {
     until("the second launch ends", || waiting.is_finished());
     let (ended, mut launch) = waiting.join().expect("the wait");
     assert!(ended.expect("waited for"), "the second launch did not end");
-    assert!(launch.wait().expect("reaped").success());
+    assert!(
+        atomos_testkit::run::reaped(&mut launch, atomos_testkit::timeout::Timeout::Answer)
+            .expect("reaped")
+            .success()
+    );
 }
 
 /// The command's words are taken off before GLib reads the options, and

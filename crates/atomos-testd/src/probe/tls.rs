@@ -343,6 +343,7 @@ mod tests {
     use std::net::Ipv4Addr;
 
     use atomos_testkit::listening::{self, Transport};
+    use atomos_testkit::port::Port;
     use atomos_testkit::timeout::Timeout;
 
     use super::{Spoke, certificate_answer, s_client_asking, s_client_speaking, spoke};
@@ -565,7 +566,7 @@ mod tests {
         // port found free and taken in between had a parallel test's clear
         // text answer for OpenSSL's server, which had ended (QA,
         // 2026-12-14).
-        let on = |argv: &dyn Fn(u16) -> std::process::Command| {
+        let on = |argv: &dyn Fn(u16) -> atomos_testkit::run::Command| {
             listening::started(
                 Transport::Tcp,
                 |port| {
@@ -633,8 +634,7 @@ mod tests {
             spoken_on(nothing),
         ];
         for server in &mut servers {
-            let _ = server.kill();
-            let _ = server.wait();
+            atomos_testkit::run::stopped(server);
         }
         assert_eq!(found, [Ok(true), Ok(false)]);
         assert_eq!(
@@ -703,7 +703,7 @@ mod tests {
     /// port, and the thread it ends in.
     fn resetting_the_hello() -> (u16, std::thread::JoinHandle<()>) {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = Port::of_listener(&listener).expect("its port").number();
         let thread = std::thread::spawn(move || {
             use std::io::Read as _;
             let (mut stream, _) = listener.accept().expect("a client");
@@ -720,7 +720,7 @@ mod tests {
     /// and the thread it ends in.
     fn closing_after_the_hello() -> (u16, std::thread::JoinHandle<()>) {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = Port::of_listener(&listener).expect("its port").number();
         let thread = std::thread::spawn(move || {
             use std::io::Read as _;
             let (mut stream, _) = listener.accept().expect("a client");
@@ -831,8 +831,7 @@ mod tests {
         let trusted = asked("wiki.example", &certificate);
         let by_another = asked("wiki.example", &other);
         let for_another = asked("other.example", &certificate);
-        let _ = server.kill();
-        let _ = server.wait();
+        atomos_testkit::run::stopped(&mut server);
         assert!(trusted.0, "{}", trusted.1);
         for (worked, said) in [by_another, for_another] {
             assert!(!worked && said.contains("verify error:"), "{said}");
@@ -975,7 +974,7 @@ mod tests {
         clients: usize,
     ) -> (u16, std::thread::JoinHandle<()>) {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = Port::of_listener(&listener).expect("its port").number();
         let thread = std::thread::spawn(move || {
             for _ in 0..clients {
                 let (stream, _) = listener.accept().expect("a client");

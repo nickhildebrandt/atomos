@@ -376,7 +376,7 @@ fn unmarked(path: &Path, mode: u32) -> Result<(), io::Error> {
         }
     }
     if path.symlink_metadata()?.permissions().mode() & 0o7777 != mode {
-        fs::set_permissions(path, fs::Permissions::from_mode(mode))?;
+        super::tree::given_mode(path, mode)?;
     }
     Ok(())
 }
@@ -522,12 +522,7 @@ mod tests {
             );
             assert_eq!(
                 after("mode", |at| {
-                    use std::os::unix::fs::PermissionsExt as _;
-                    std::fs::set_permissions(
-                        at.join("etc"),
-                        std::fs::Permissions::from_mode(0o600),
-                    )
-                    .expect("a mode");
+                    atomos_testkit::mode::set(at.join("etc"), 0o600).expect("a mode");
                 }),
                 Some("/etc was changed".to_owned())
             );
@@ -565,9 +560,7 @@ mod tests {
             // The tree itself, which no name in it says.
             assert_eq!(
                 after("root", |at| {
-                    use std::os::unix::fs::PermissionsExt as _;
-                    std::fs::set_permissions(at, std::fs::Permissions::from_mode(0o700))
-                        .expect("a mode");
+                    atomos_testkit::mode::set(at, 0o700).expect("a mode");
                 }),
                 Some("/ was changed".to_owned())
             );

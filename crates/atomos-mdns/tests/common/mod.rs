@@ -16,6 +16,7 @@ use atomos_dns::name::Name;
 use atomos_error::said;
 use atomos_mdns::message;
 use atomos_syscall::net::{self, AddressFamily, SocketType, sockopt};
+use atomos_testkit::port::Port;
 use atomos_testkit::timeout::Timeout;
 
 /// `text` as a name, which it is.
@@ -196,7 +197,11 @@ impl Responder {
         interface: u32,
         mut answer: impl FnMut(&Message, SocketAddr, &UdpSocket) + Send + 'static,
     ) -> Self {
-        let address = socket.local_addr().expect("the responder's address");
+        // The socket, held by the responder's thread until it is told to
+        // end, holds the port.
+        let address = Port::of_datagrams(&socket)
+            .expect("the responder's address")
+            .address();
         let thread = std::thread::spawn(move || {
             let mut heard = Vec::new();
             let mut bounded = Uninterrupted::new(&socket, Timeout::Answer.duration());

@@ -342,7 +342,7 @@ fn checked(
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+    use std::os::unix::fs::MetadataExt as _;
     use std::path::{Path, PathBuf};
 
     use super::{JournalKey, Keyring, Refusal, checked};
@@ -444,7 +444,7 @@ mod tests {
             }
         };
         // Open to its group; too short; a link to a key; a directory.
-        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o640)).expect("mode");
+        atomos_testkit::mode::set(&file, 0o640).expect("mode");
         refused(
             &keyring,
             &file,
@@ -453,14 +453,14 @@ mod tests {
                 wanted: 0o600,
             },
         );
-        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).expect("mode");
+        atomos_testkit::mode::set(&file, 0o600).expect("mode");
         let key = std::fs::read(&file).expect("read");
         std::fs::write(&file, &key[..31]).expect("written");
         refused(&keyring, &file, Refusal::Length { length: 31 });
         std::fs::remove_file(&file).expect("removed");
         let elsewhere = state.path().join("elsewhere");
         std::fs::write(&elsewhere, &key).expect("written");
-        std::fs::set_permissions(&elsewhere, std::fs::Permissions::from_mode(0o600)).expect("mode");
+        atomos_testkit::mode::set(&elsewhere, 0o600).expect("mode");
         std::os::unix::fs::symlink(&elsewhere, &file).expect("linked");
         refused(&keyring, &file, Refusal::Linked);
         std::fs::remove_file(&file).expect("removed");
@@ -468,7 +468,7 @@ mod tests {
         refused(&keyring, &file, Refusal::Irregular);
         std::fs::remove_dir(&file).expect("removed");
         // Its directory open to others, a link, or a file.
-        std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o755)).expect("mode");
+        atomos_testkit::mode::set(&directory, 0o755).expect("mode");
         refused(
             &keyring,
             &directory,
@@ -537,7 +537,7 @@ mod tests {
         // A directory nobody may write to; root writes to it all the same.
         let closed = state.path().join("closed");
         std::fs::create_dir(&closed).expect("made");
-        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o500)).expect("mode");
+        atomos_testkit::mode::set(&closed, 0o500).expect("mode");
         let made = Keyring::at(closed.join("journal.key")).made();
         let root = atomos_syscall::process::geteuid().is_root();
         assert_eq!(made.is_ok(), root);
@@ -556,7 +556,7 @@ mod tests {
             "{:?}",
             made.as_ref().err().map(|error| atomos_error::said(error))
         );
-        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).expect("mode");
+        atomos_testkit::mode::set(&closed, 0o700).expect("mode");
         assert_eq!(names(&closed).len(), 2 * usize::from(root));
     }
 
@@ -639,7 +639,11 @@ mod tests {
             drop(maker.stdin.take());
         }
         for mut maker in makers {
-            assert!(maker.wait().expect("ended").success());
+            assert!(
+                atomos_testkit::run::reaped(&mut maker, atomos_testkit::timeout::Timeout::Answer)
+                    .expect("ended")
+                    .success()
+            );
         }
         let key = Keyring::at(state.path().join("atomos/journal.key"))
             .read()

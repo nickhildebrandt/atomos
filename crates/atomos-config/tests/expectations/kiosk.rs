@@ -308,6 +308,9 @@ fn the_page_is_claimed_shown_by_a_browser_of_the_account_s_with_its_address() {
         };
         atomos_testkit::run::command(&argv[0])
             .args(&argv[1..])
+            // A scan of every process of the machine: a program run through,
+            // which a loaded machine's thousands of processes make long.
+            .timeout(atomos_testkit::timeout::Timeout::Start)
             .status()
             .expect("sh runs")
             .success()
@@ -315,8 +318,7 @@ fn the_page_is_claimed_shown_by_a_browser_of_the_account_s_with_its_address() {
     let shown = asked(&account, url);
     let elsewhere = asked(&account, "https://example.com/other");
     let somebody_else = asked("nobodyatall", url);
-    let _ = browser.kill();
-    let _ = browser.wait();
+    atomos_testkit::run::stopped(&mut browser);
     assert!(shown, "the page, shown by {account}'s chromium");
     assert!(!elsewhere, "another page is not this one");
     assert!(!somebody_else, "nor is another account's browser");
@@ -362,14 +364,15 @@ fn an_application_is_found_by_its_program_behind_an_interpreter_and_with_a_space
         };
         atomos_testkit::run::command(&argv[0])
             .args(&argv[1..])
+            // A scan of every process of the machine, as above.
+            .timeout(atomos_testkit::timeout::Timeout::Start)
             .status()
             .expect("sh runs")
             .success()
     };
     let found = asked(&script);
     let elsewhere = asked("/opt/nothing/run.sh");
-    let _ = running.kill();
-    let _ = running.wait();
+    atomos_testkit::run::stopped(&mut running);
     assert!(
         found,
         "the script, behind its interpreter, with a space in its path"

@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine::{self, Handed, Network};
-use atomos_testkit::qemu::{Machine, booted_from, card, described};
+use atomos_testkit::qemu::{Machine, asked, booted_from, card, described};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{reported, tail};
@@ -111,7 +111,7 @@ pub(crate) fn gateway_as_it_ships(at: &Path) -> (PathBuf, String) {
     // under: firmware that trusts another would start nothing, and `atomos
     // test` refuses the image's boot loader before it boots (commit
     // 91718bcc).
-    std::fs::copy(
+    atomos_testkit::mode::copied(
         at.join("keys").join("secure-boot-db.crt"),
         at.join("atomos.project.keys").join("secure-boot-db.crt"),
     )
@@ -321,6 +321,8 @@ pub(crate) fn the_world(
         disks: vec![booted_from(&started_from(world_at))],
         cards: vec![card(its_card, None, wire(world_at, 0, true))],
         handed,
+        // Its daemon's line, which the prober's lines come back on.
+        ports: vec![asked(world_at)],
         ..described(world_at)
     }
 }
@@ -340,7 +342,7 @@ pub(crate) fn standing(world_at: &Path, described: &machine::Machine) -> Machine
         world_at,
         described,
     );
-    let standing = prober.until(&["TESTD probing"], Timeout::Boot.duration());
+    let standing = prober.until_answered(&["TESTD probing"], Timeout::Boot);
     assert!(
         standing.contains("TESTD probing"),
         "the prober did not stand on its wires:\n{}",

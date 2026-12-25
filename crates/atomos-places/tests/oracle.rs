@@ -303,6 +303,9 @@ fn every_zone_of_the_table_changes_as_zdump_says() {
         .args(["-v", "-c", "2026,2028"])
         .args(&zones)
         .env("LC_ALL", "C.UTF-8")
+        // A program run through every zone of the table: some 20 s on a build
+        // machine (2026-12-24), longer than an answer.
+        .timeout(atomos_testkit::timeout::Timeout::Start)
         .output()
         .unwrap_or_else(|error| panic!("zdump runs: {}", atomos_error::said(&error)));
     assert!(output.status.success(), "zdump succeeds");

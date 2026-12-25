@@ -381,7 +381,6 @@ impl Watch for Inotify {
 #[cfg(test)]
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
-    use std::os::unix::fs::PermissionsExt;
     use std::time::Duration;
 
     use atomos_journal::notify::Supervisor;
@@ -791,12 +790,10 @@ mod tests {
         // is the writer's to read.
         let handed = directory.path().join("handed");
         std::fs::create_dir(&handed).expect("made");
-        std::fs::set_permissions(&handed, std::fs::Permissions::from_mode(0o000))
-            .expect("nobody's yet");
+        atomos_testkit::mode::set(&handed, 0o000).expect("nobody's yet");
         let mut watch = Inotify::on(&handed).expect("watched from above");
         assert!(!watch.watching);
-        std::fs::set_permissions(&handed, std::fs::Permissions::from_mode(0o750))
-            .expect("handed over");
+        atomos_testkit::mode::set(&handed, 0o750).expect("handed over");
         watch.wait(None).expect("back");
         assert!(watch.watching);
         // A directory that is a file is watched as one: no events.

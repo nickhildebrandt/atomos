@@ -292,6 +292,10 @@ pub fn kept_in(directory: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf, Un
         });
     }
     let path = directory.join(name);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a capture is kept new at 0600, its user's alone: an archive, never a program"
+    )]
     std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -599,7 +603,7 @@ mod tests {
             Err(Unkept::Written { .. })
         ));
         // A directory others may read is refused.
-        std::fs::set_permissions(&captures, std::fs::Permissions::from_mode(0o755)).expect("set");
+        atomos_testkit::mode::set(&captures, 0o755).expect("set");
         let open = kept_in(&captures, "two.tar", b"archive").expect_err("open");
         assert_eq!(
             open.to_string(),

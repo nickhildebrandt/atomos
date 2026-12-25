@@ -610,10 +610,7 @@ fn nothing_changes_the_tree_a_mode_or_an_owner() {
         not_permitted
     );
     assert_eq!(
-        errno(fs::set_permissions(
-            &seen,
-            fs::Permissions::from_mode(0o777)
-        )),
+        errno(atomos_testkit::mode::set(&seen, 0o666)),
         not_permitted
     );
     assert_eq!(fs::read(&path).expect("read"), b"kept");
@@ -681,18 +678,19 @@ fn a_view_made_in_the_store_s_namespaces_is_used_in_an_app_s_sibling_ones() {
     );
 }
 
-/// How `child` ended, waited for -- by its pidfd -- no longer than the
-/// store's patience.
+/// How `child` ended, waited for -- by its pidfd -- no longer than an
+/// answer: the store's patience, a D-Bus reply's, is shorter.
 fn ended(mut child: Child) -> std::process::ExitStatus {
     assert!(
         atomos_testkit::processes::ended_within(
             child.id(),
-            atomos_document_store::service::PATIENCE
+            atomos_testkit::timeout::Timeout::Answer
         )
         .expect("waited for"),
         "a side never ended"
     );
-    child.wait().expect("reaped")
+    atomos_testkit::run::reaped(&mut child, atomos_testkit::timeout::Timeout::Answer)
+        .expect("reaped")
 }
 
 /// The store's side: the letter and a document not yet there, made by

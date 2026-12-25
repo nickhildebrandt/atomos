@@ -67,14 +67,11 @@ fn the_vaulted_machine_booted(
         &here,
         &described,
     );
-    let answered = reported_at(&started, 0, Timeout::Boot.duration());
-    let said = plain(&started.until(
-        &["Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    let answered = reported_at(&started, 0, Timeout::Boot);
+    let said = plain(&started.until(&["Reached target multi-user.target"], Timeout::Boot));
     it_handed_over(&said);
     started
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
     answered
 }

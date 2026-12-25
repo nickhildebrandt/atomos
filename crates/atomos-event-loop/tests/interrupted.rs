@@ -89,7 +89,8 @@ fn stop_while_waiting(held: Duration) -> JoinHandle<Instant> {
         let told = Instant::now();
         go.write_all(b"go\n").expect("the stopper told");
         drop(go);
-        let status = stopper.wait().expect("the stopper");
+        let status =
+            atomos_testkit::run::reaped(&mut stopper, Timeout::Answer).expect("the stopper");
         assert!(status.success(), "{status}");
         told
     })

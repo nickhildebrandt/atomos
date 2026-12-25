@@ -159,7 +159,7 @@ pub(crate) mod tests {
             let asked = until(
                 &questions,
                 WatchFlags::MOVED_TO | WatchFlags::CLOSE_WRITE,
-                Timeout::Answer.duration(),
+                Timeout::Answer,
                 || {
                     question = fs::read_dir(&questions)
                         .expect("the questions' directory")

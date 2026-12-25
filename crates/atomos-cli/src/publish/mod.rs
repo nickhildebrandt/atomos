@@ -1287,7 +1287,6 @@ mod tests {
 
     #[test]
     fn what_the_prune_cannot_take_away_never_fails_a_publication_whose_push_succeeded() {
-        use std::os::unix::fs::PermissionsExt as _;
         let project = Project::new();
         let machine = Machine::running(project.administrators.clone(), "20230101T0000Z");
         // What an earlier prune left aside, and cannot remove: a directory
@@ -1297,7 +1296,7 @@ mod tests {
         std::fs::create_dir_all(&locked).expect("made");
         std::fs::write(locked.join("held"), "").expect("written");
         let set = |mode| {
-            std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(mode)).expect("set");
+            atomos_testkit::mode::set(&locked, mode).expect("set");
         };
         set(0o500);
         let image = project.built("20240101T0000Z", "trixie", 1);
@@ -1384,6 +1383,14 @@ mod tests {
         assert_eq!(machine.written(), []);
     }
 
+    /// State transition of a publication across runs: one cut off after
+    /// its first hop is said not reached, and a run again waits for that
+    /// hop where the machine is, pushes it no second time, and goes on.
+    /// Oracle: the module's words -- a hop waited for until the machine runs
+    /// it, proven and marked good, within the patience. The machine is never
+    /// reached again within the first run's patience, however long it is:
+    /// the patience ends that wait by its cause, which the test asserts, and
+    /// load only ends it after fewer questions (§5d rule 45).
     #[test]
     fn a_publication_cut_off_goes_on_where_the_machine_is() {
         let project = Project::new();
@@ -1449,6 +1456,14 @@ mod tests {
         );
     }
 
+    /// Partition of the ends of a wait for a machine that does not settle
+    /// on a version: one that falls back is said fallen back, and one that
+    /// is never proven is waited for to the end of its patience and said
+    /// unsettled, with what it last said; nothing is pushed after either.
+    /// Oracle: the module's words. The machine that is never proven is
+    /// never proven, however long it is asked: its patience ends the wait
+    /// by its cause, which the test asserts, and load only ends it after
+    /// fewer questions (§5d rule 45).
     #[test]
     fn a_version_that_does_not_start_is_said_fallen_back_and_nothing_after_it_pushed() {
         let project = Project::new();

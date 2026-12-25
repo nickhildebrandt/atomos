@@ -886,6 +886,10 @@ fn nanoseconds(duration: SignedDuration) -> i64 {
 
 /// A UDP socket connected to `address`, its datagrams' arrival timed by the
 /// kernel, and the address it sends from.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the address the kernel chose to reach a server from, read from the service's own connected socket -- no port found free (CONTRIBUTING.md §5d rule 37)"
+)]
 fn connected(address: SocketAddr) -> Result<(UdpSocket, IpAddr), std::io::Error> {
     let local: SocketAddr = if address.is_ipv4() {
         (Ipv4Addr::UNSPECIFIED, 0).into()
@@ -1556,7 +1560,9 @@ mod tests {
     /// A responder on a port of the loopback, bound to port 0 and held.
     pub(super) fn responder() -> (UdpSocket, SocketAddr) {
         let socket = UdpSocket::bind(("127.0.0.1", 0)).expect("a port of the loopback");
-        let address = socket.local_addr().expect("its address");
+        let address = atomos_testkit::port::Port::of_datagrams(&socket)
+            .expect("its port")
+            .address();
         (socket, address)
     }
 
@@ -1698,7 +1704,9 @@ mod tests {
         ] {
             let directory = tempfile::tempdir().expect("a directory");
             let responder = UdpSocket::bind((loopback, 0)).expect("a port of the loopback");
-            let address = responder.local_addr().expect("its address");
+            let address = atomos_testkit::port::Port::of_datagrams(&responder)
+                .expect("its port")
+                .address();
             let mut journal = Vec::new();
             let mut synchroniser = synchroniser(&["localhost"], false, directory.path());
             let (agreed, opening, sealing) = agreed(8);
@@ -1919,7 +1927,12 @@ mod tests {
         let Standing::Asking(asked) = &synchroniser.servers[0].standing else {
             panic!("not asked");
         };
-        assert!(asked.socket.local_addr().expect("bound").is_ipv6());
+        assert!(
+            atomos_testkit::port::Port::of_datagrams(&asked.socket)
+                .expect("bound")
+                .address()
+                .is_ipv6()
+        );
 
         // An address no socket may be connected to: later, too.
         let broadcast: SocketAddr = ([255, 255, 255, 255], 123).into();

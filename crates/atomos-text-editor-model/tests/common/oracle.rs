@@ -33,8 +33,7 @@ pub(crate) fn ask(program: &str, requests: &[serde_json::Value]) -> Vec<serde_js
             });
         }
     });
-    let output = child
-        .wait_with_output()
+    let output = atomos_testkit::run::finished(child, atomos_testkit::timeout::Timeout::Answer)
         .unwrap_or_else(|error| panic!("the oracle answers: {}", atomos_error::said(&error)));
     assert!(output.status.success(), "the oracle ends well");
     assert!(writer.join().is_ok(), "every request is written");

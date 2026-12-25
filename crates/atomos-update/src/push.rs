@@ -700,8 +700,7 @@ mod tests {
                 .expect("asked");
             // Said nothing, the connection held open until the writer gave
             // up: its bound, not a closed stream, ends the read.
-            told.recv_timeout(Timeout::Answer.duration())
-                .expect("given up on");
+            atomos_testkit::waited::received(&told, Timeout::Answer).expect("given up on");
             asked
         });
         let idle = std::time::Duration::from_millis(50);

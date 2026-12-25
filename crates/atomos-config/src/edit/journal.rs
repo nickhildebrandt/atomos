@@ -1677,8 +1677,6 @@ mod tests {
 
     #[test]
     fn what_cannot_be_read_is_said_and_nothing_is_done() {
-        use std::os::unix::fs::PermissionsExt as _;
-
         let (at, user) = (directory_of_its_own(), User::new());
         let file = at.path().join("a file");
         std::fs::write(&file, "x").expect("written");
@@ -1697,7 +1695,7 @@ mod tests {
             .path()
             .join(format!(".atomos-edit.{}.staged.x", user.id()));
         std::fs::write(&closed, "x").expect("written");
-        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).expect("closed");
+        atomos_testkit::mode::set(&closed, 0o000).expect("closed");
         // Root reads it all the same, and takes it away.
         let unreadable = std::fs::read(&closed).is_err();
         assert_eq!(user.recovered(at.path()).is_err(), unreadable);

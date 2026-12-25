@@ -14,7 +14,6 @@
 //! freedesktop.org file manager interface for what Files is asked.
 
 use std::cell::RefCell;
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::rc::Rc;
 
@@ -567,8 +566,7 @@ fn followed() {
     place(root.path(), ".gitignore", "b.txt\ninner.txt\n");
     until_rows(&pane, "a rule written applied below too", &["sub", "a.txt"]);
     let rules = root.path().join(".gitignore");
-    std::fs::set_permissions(&rules, std::fs::Permissions::from_mode(0o600))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    atomos_testkit::mode::set(&rules, 0o600).unwrap_or_else(|error| panic!("{}", said(&error)));
     settled();
     assert_eq!(rows(&pane), ["sub", "a.txt"], "a mode changed the rules");
     std::fs::remove_file(&rules).unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -583,7 +581,7 @@ fn followed() {
     {
         let temporary = root.path().join("temporary");
         std::fs::write(&temporary, "1").unwrap_or_else(|error| panic!("{}", said(&error)));
-        std::fs::set_permissions(&temporary, std::fs::Permissions::from_mode(0o600))
+        atomos_testkit::mode::set(&temporary, 0o600)
             .unwrap_or_else(|error| panic!("{}", said(&error)));
         std::fs::remove_file(&temporary).unwrap_or_else(|error| panic!("{}", said(&error)));
     }

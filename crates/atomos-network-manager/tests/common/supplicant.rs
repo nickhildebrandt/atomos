@@ -356,8 +356,7 @@ impl Simulated {
         self.orders
             .send((order, done))
             .expect("the supplicant runs");
-        carried_out
-            .recv_timeout(PATIENCE)
+        atomos_testkit::waited::received(&carried_out, Timeout::Answer)
             .expect("the supplicant carries out its order");
     }
 

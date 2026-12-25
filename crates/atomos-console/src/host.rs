@@ -411,7 +411,8 @@ mod tests {
                 .expect("a pidfd");
         assert!(still_there(&process).is_ok());
         child.kill().expect("ended");
-        child.wait().expect("reaped");
+        atomos_testkit::run::reaped(&mut child, atomos_testkit::timeout::Timeout::Answer)
+            .expect("reaped");
         assert!(matches!(still_there(&process), Err(Error::OwnerEnded)));
     }
 }

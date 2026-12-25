@@ -13,6 +13,7 @@ use atomos_cryptography::tls::Uninterrupted;
 use atomos_http::{Head as _, Limits, Request};
 use atomos_modulekit::packages::Packages as _;
 use atomos_modulekit::sources::Sources;
+use atomos_testkit::port::Port;
 use atomos_testkit::timeout::Timeout;
 
 use common::build;
@@ -771,7 +772,7 @@ const ORACLE_PAGE: &str = "atomos-kiosk-oracle-page";
 )]
 fn served() -> u16 {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
-    let port = listener.local_addr().expect("its address").port();
+    let port = Port::of_listener(&listener).expect("its port").number();
     // A thread a connection, and none waited on for long: the browser opens
     // connections it sends nothing on.
     // A connection that could not be accepted is waited out as every server

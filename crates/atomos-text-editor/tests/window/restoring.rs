@@ -1339,8 +1339,7 @@ fn quit() {
     let scratch = scratch();
     let kept = scratch.path().join("kept");
     std::fs::create_dir(&kept).unwrap_or_else(|error| panic!("{}", said(&error)));
-    std::fs::set_permissions(&kept, std::fs::Permissions::from_mode(0o755))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    atomos_testkit::mode::set(&kept, 0o755).unwrap_or_else(|error| panic!("{}", said(&error)));
     let windows = own(&kept, true, false);
     windows.activate();
     until("the session started", || windows.list().len() == 1);
@@ -2614,8 +2613,7 @@ fn unsaved_at_quit() {
     // A folder the session's directory cannot be made in.
     let shut = scratch.path().join("shut");
     std::fs::create_dir(&shut).unwrap_or_else(|error| panic!("{}", said(&error)));
-    std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o555))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    atomos_testkit::mode::set(&shut, 0o555).unwrap_or_else(|error| panic!("{}", said(&error)));
     let blocked = shut.join("kept");
     let windows = own(&blocked, true, false);
     windows.activate();
@@ -2646,8 +2644,7 @@ fn unsaved_at_quit() {
         banner().is_some_and(|banner| !banner.is_revealed())
     });
     assert!(!blocked.exists(), "the session's directory was made");
-    std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o755))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    atomos_testkit::mode::set(&shut, 0o755).unwrap_or_else(|error| panic!("{}", said(&error)));
     session_ended(&windows);
     let kept = scratch.path().join("kept");
     let windows = own(&kept, true, false);
