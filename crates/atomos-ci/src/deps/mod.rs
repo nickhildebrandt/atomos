@@ -626,8 +626,9 @@ fn unshipped(workspace: &Metadata, said: &mut Said) {
 /// `static` on, or `zstd-sys` not asked for `pkg-config` -- read from what
 /// Cargo resolved, so that a feature turned on by a crate in between counts
 /// as much as one in our manifests. The other way a copy arrives, a
-/// library `pkg-config` did not find, each shipped program's
-/// `tests/linked.rs` asks.
+/// library `pkg-config` did not find, the effect stage holds on the bytes a
+/// release ships: every program the release ships needs exactly the shared
+/// objects its crate declares (`atomos_programs::LINKAGE`, REQ-BUILD-15).
 fn debian(tree: &Tree, workspace: &Metadata, said: &mut Said) {
     let mut found = false;
     for node in &workspace.resolve.nodes {

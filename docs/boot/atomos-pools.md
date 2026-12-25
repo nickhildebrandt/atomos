@@ -252,8 +252,8 @@ and the pool imported at the start after its creation
 The readers of a
 table's entries, a member's name, the labels, their configuration, the
 signatures, the arguments and the record are fuzzed
-(`fuzz/targets/read_esp.rs`). What it is linked against is held by
-`tests/linked.rs`.
+(`fuzz/targets/read_esp.rs`). What it is linked against is its crate's
+`libraries`, held on the release's bytes by the effect stage.
 
 ## Related
 

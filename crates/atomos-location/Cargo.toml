@@ -61,8 +61,8 @@ ureq = { workspace = true }
 # A request's head read by the one reader of HTTP/1.1's heads (decision
 # 0336).
 atomos-http = { workspace = true }
-# What the program is linked against, how long a test waits, and the
-# loopback server a test's lookup service is.
+# How long a test waits, and the loopback server a test's lookup service
+# is.
 atomos-testkit = { workspace = true }
 # Its readers and its decisions held to any input (§7); the afl targets
 # are fuzz/targets/read_location_*.rs.
