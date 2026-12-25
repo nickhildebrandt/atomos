@@ -1034,7 +1034,7 @@ mod tests {
     #[test]
     fn a_time_server_is_placed_once_where_the_world_has_it_or_in_a_testing_network() {
         let clocks: Vec<String> = [
-            "sth2.nts.netnod.se",
+            "gbg1.nts.netnod.se",
             "a.example",
             "A.Example",
             "a.root-servers.net",
@@ -1048,8 +1048,8 @@ mod tests {
             placed(&clocks, &[]),
             [
                 (
-                    "sth2.nts.netnod.se".to_owned(),
-                    Ipv4Addr::new(194, 58, 207, 74)
+                    "gbg1.nts.netnod.se".to_owned(),
+                    Ipv4Addr::new(192, 36, 133, 209)
                 ),
                 ("a.example".to_owned(), Ipv4Addr::new(198, 19, 0, 1)),
                 ("b.example".to_owned(), Ipv4Addr::new(198, 19, 0, 2)),
