@@ -654,7 +654,9 @@ pub(crate) fn the_program_cannot_reach_the_compositor(kiosk: &OneProgram, now: &
 pub(crate) fn a_compositor_killed_comes_back(kiosk: &OneProgram, before: &Running) -> Running {
     kiosk.as_root(&format!("kill -KILL {}", before.compositor));
     let killed = Instant::now();
-    let again = both_anew(kiosk, before, "killed");
+    let again = both_anew(kiosk, before, "compositor killed", |now| {
+        now.compositor != before.compositor && now.program != before.program
+    });
     println!(
         "the compositor killed: a new compositor and program {:?} after",
         killed.elapsed()
@@ -677,7 +679,9 @@ pub(crate) fn a_compositor_killed_comes_back(kiosk: &OneProgram, before: &Runnin
 pub(crate) fn a_stalled_compositor_comes_back(kiosk: &OneProgram, before: &Running) -> Running {
     kiosk.as_root(&format!("kill -STOP {}", before.compositor));
     let stopped = Instant::now();
-    let again = both_anew(kiosk, before, "stopped");
+    let again = both_anew(kiosk, before, "compositor stopped", |now| {
+        now.compositor != before.compositor && now.program != before.program
+    });
     println!(
         "the compositor stopped: a new compositor and program {:?} after",
         stopped.elapsed()
@@ -691,24 +695,68 @@ pub(crate) fn a_stalled_compositor_comes_back(kiosk: &OneProgram, before: &Runni
     again
 }
 
+/// The unit that holds the kiosk's console (decision 0293 rule 2): the
+/// session unit's name with `-console`.
+const HOLDER_UNIT: &str = "atomos-kiosk-console.service";
+
+/// The workload killed whole, as the layers' claim kills it
+/// (`layers:lower_layers_serve`, decision 0152): the session comes back, a
+/// new program filling the screen on the first console -- the compositor
+/// runs in its login session's scope, out of the workload's slice
+/// (Q-154), and is claimed neither killed nor kept -- and the console's
+/// holder, which stands in the agent's layer, is the same run of its unit
+/// and the same process before and after.
+pub(crate) fn the_workload_killed_leaves_the_holder(
+    kiosk: &OneProgram,
+    before: &Running,
+) -> Running {
+    let holder = || {
+        kiosk.as_root(&format!(
+            "systemctl show --value -p InvocationID -p MainPID {HOLDER_UNIT}"
+        ))
+    };
+    let held = holder();
+    assert!(
+        !held.split_whitespace().any(|value| value == "0"),
+        "the holder does not run: {held}"
+    );
+    kiosk.as_root("systemctl kill --signal=SIGKILL workload.slice");
+    let again = both_anew(kiosk, before, "session killed with the workload", |now| {
+        now.program != before.program
+    });
+    assert_eq!(
+        holder(),
+        held,
+        "the console's holder, its run and its process, the same after the workload was killed"
+    );
+    the_program_fills_the_screen(kiosk, "the session back after the workload was killed");
+    again
+}
+
 /// The longest the units wait before they start the compositor or its
 /// program again: the backoff's last step, `RECOVERY.last` of the module.
 const LONGEST_BACKOFF: Duration = Duration::from_secs(10);
 
-/// Waits for a new compositor and a new program after the compositor was
-/// `what`: within the backoff's longest wait and a boot's time to start
+/// Waits for what runs to be `anew` -- a new compositor and a new program,
+/// or a new program alone -- after `what`, the compositor or the workload
+/// set upon: within the backoff's longest wait and a boot's time to start
 /// them, on the first console.
-fn both_anew(kiosk: &OneProgram, before: &Running, what: &str) -> Running {
+fn both_anew(
+    kiosk: &OneProgram,
+    before: &Running,
+    what: &str,
+    anew: impl Fn(&Running) -> bool,
+) -> Running {
     let deadline = Instant::now() + LONGEST_BACKOFF + Timeout::Boot.duration();
     loop {
         let now = running(kiosk);
-        if now.compositor != before.compositor && now.program != before.program {
+        if anew(&now) {
             assert_eq!(now.console, "tty1", "{now:?}");
             return now;
         }
         assert!(
             Instant::now() < deadline,
-            "the compositor {what} did not come back with its program: {now:?}\n{}",
+            "the {what} did not come back: {before:?} before, {now:?} now\n{}",
             kiosk.as_root(&format!(
                 "journalctl -b -o cat --no-pager -u {UNIT} -u {PROGRAM_UNIT} | tail -n 40"
             ))

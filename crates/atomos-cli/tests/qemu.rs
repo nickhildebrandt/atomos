@@ -635,7 +635,9 @@ fn a_kiosk_shows_its_one_program_full_screen_and_lets_nobody_out() {
     // the program, an account of its own in a PID namespace of its own,
     // can neither stop the compositor nor end its session; the compositor
     // killed comes back with its program, and so does a compositor stopped,
-    // by systemd's watchdog; and the screen blanks when it is told to and
+    // by systemd's watchdog; the workload killed whole, the session comes
+    // back and the console's holder is the same run and process throughout;
+    // and the screen blanks when it is told to and
     // wakes to a key. How long
     // its first frame took, from the kernel's start and from power-on, and
     // how large the image is, said for the report.
@@ -645,7 +647,7 @@ fn a_kiosk_shows_its_one_program_full_screen_and_lets_nobody_out() {
         nothing_but_the_program, reachable, running,
         the_administrator_s_refused_key_leaves_the_screen_alone,
         the_program_cannot_reach_the_compositor, the_program_fills_the_screen,
-        the_screen_blanks_and_wakes,
+        the_screen_blanks_and_wakes, the_workload_killed_leaves_the_holder,
     };
     let at = workspace();
     let kiosk = a_kiosk_of_one_program(&at);
@@ -667,6 +669,7 @@ fn a_kiosk_shows_its_one_program_full_screen_and_lets_nobody_out() {
     the_program_cannot_reach_the_compositor(&kiosk, &now);
     let now = a_compositor_killed_comes_back(&kiosk, &now);
     let now = a_stalled_compositor_comes_back(&kiosk, &now);
+    let now = the_workload_killed_leaves_the_holder(&kiosk, &now);
     the_screen_blanks_and_wakes(&kiosk, &now);
 }
 

@@ -448,8 +448,38 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
     a_login_that_fills_memory_leaves_the_session(&machine, port, (&key, &root));
     a_second_account_meets_its_own_bound(&machine, port, (&key, &root));
     a_program_of_the_session_meets_the_logins_bound(&machine, port, (&key, &root));
+    // The round asked again kills the workload whole and stops it
+    // (`layers:lower_layers_serve`, decision 0152), the person's session
+    // with it: the session comes back -- every claim of the machine holds
+    // again, its desktop's among them -- and the console's holder, which
+    // stands in the agent's layer, is the same run of its unit and the same
+    // process before and after.
+    let holder = || {
+        acceptance::pooled::as_root(
+            port,
+            &root,
+            "systemctl show --value -p InvocationID -p MainPID atomos-desktop-console.service",
+        )
+    };
+    let held = holder();
+    assert!(
+        !held.split_whitespace().any(|value| value == "0"),
+        "the holder does not run: {held}"
+    );
     let again = plain(&machine.ask_again(Timeout::Scenario.duration()));
     every_claim_it_makes_about_itself(&again, &[], 30);
+    assert!(
+        reported(&again)
+            .iter()
+            .any(|line| line.starts_with("TESTD ok layers:lower_layers_serve ")),
+        "the round asked again did not kill the workload:\n{}",
+        tail(&again)
+    );
+    assert_eq!(
+        holder(),
+        held,
+        "the console's holder, its run and its process, the same after the workload was killed"
+    );
 }
 
 #[test]
