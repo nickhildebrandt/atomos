@@ -160,7 +160,7 @@ pub const CONSOLE: Program = Program {
     data: &[Datum::Entry, Datum::Icons, Datum::Schema, Datum::Catalogue],
     desktop: false,
     set: Some(Set::Utilities),
-    needs: &[],
+    needs: &[&CONSOLE_HOST],
     packages: &["libvte-2.91-gtk4-0"],
     opens: &[],
     carried: true,
@@ -181,7 +181,7 @@ pub const CONSOLE_HOST: Program = Program {
     needs: &[],
     packages: &[],
     opens: &[],
-    carried: false,
+    carried: true,
     tested_on_machines: false,
     profile: "release",
 };

@@ -13,6 +13,7 @@ description = "The power service of atomos (decision 0202): the power profiles w
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
 role = "service"
+serves = ["Power"]
 
 [dependencies]
 # systemd's manager asked to power the machine off at an empty battery,

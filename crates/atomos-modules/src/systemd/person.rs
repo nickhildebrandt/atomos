@@ -18,7 +18,7 @@
 //! the person, holds no right the person does not, and confines its units
 //! only as far as an unprivileged manager can -- an app's own confinement
 //! is the sandbox helper's (M22.3). What they are is a closed list of
-//! three, each said by what it is for, never by directive:
+//! four, each said by what it is for, never by directive:
 //!
 //! - [`Unit::App`]: an app of the person's graphical session, a D-Bus
 //!   service of its identifier, which the session bus starts for a
@@ -28,6 +28,11 @@
 //!   a D-Bus service started with the graphical session and by its name --
 //!   the Clocks' alarm service (decision 0138) -- which lays on itself all
 //!   an unprivileged process may lay on itself;
+//! - [`Unit::HostSpawn`]: a service that starts the person's own programs
+//!   outside an app's sandbox, for that app -- the Console's host-spawn
+//!   service (DQ-23, roadmap M22.24) -- a D-Bus service started by its
+//!   name alone, which lays on itself all an unprivileged process may and
+//!   a system-call allow list besides ([`HOST_SPAWN_CONFINEMENT`]);
 //! - [`Unit::Session`]: a desktop's session target, the apps it starts and
 //!   the graphical session bound to it, as `systemd.special(7)` has one,
 //!   started by the session's display server once it serves (roadmap
@@ -68,6 +73,31 @@ const UNPRIVILEGED_BASELINE: &[(&str, &str)] = &[
     ("RestrictSUIDSGID", "yes"),
     ("SystemCallArchitectures", "native"),
     ("UnsetEnvironment", "LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT"),
+];
+
+/// What a host-spawn service lays on itself beyond the baseline every unit
+/// of a person's service manager has: what confines such a unit without a
+/// namespace of its own -- seccomp's allow list of the
+/// calls a system service makes, without the privileged ones and those
+/// that raise a resource's limits, refused as `EPERM`, and the switches
+/// made of it -- the local sockets alone, no memory both written and run,
+/// no new namespace, files the person's alone (`UMask=0077`), and a kernel
+/// keyring of its own, where a person's unit shares the manager's. No
+/// namespace option: in a person's manager each puts the unit in a user
+/// namespace of its own, where a process of root's, such as `sudo`, reads
+/// as the overflow user, and the Console's header would not say that a
+/// shell runs with root's rights. `systemd-analyze security` scores the
+/// unit 5.7, which the desktop module's oracle holds; 8.2 without the allow
+/// list and its switches.
+pub const HOST_SPAWN_CONFINEMENT: &[(&str, &str)] = &[
+    ("RestrictAddressFamilies", "AF_UNIX"),
+    ("MemoryDenyWriteExecute", "yes"),
+    ("SystemCallFilter", "@system-service"),
+    ("SystemCallFilter", "~@privileged @resources"),
+    ("SystemCallErrorNumber", "EPERM"),
+    ("RestrictNamespaces", "yes"),
+    ("UMask", "0077"),
+    ("KeyringMode", "private"),
 ];
 
 /// A unit of a person's service manager.
@@ -112,6 +142,25 @@ pub enum Unit {
         /// each, above its slice.
         because: Vec<String>,
     },
+    /// A service that starts the person's own programs outside an app's
+    /// sandbox, for that app: `<name>.service`, in `app.slice` as a
+    /// person's service is by default, a D-Bus service that owns
+    /// `bus_name` (`Type=dbus`), started by its name alone -- nothing wants
+    /// it -- and ending by itself once idle. It runs nothing itself: it
+    /// asks the person's service manager to start each program as a unit
+    /// of its own, so it is confined by the baseline every unit of a
+    /// person's service manager has and [`HOST_SPAWN_CONFINEMENT`]
+    /// besides. Not started again: the bus starts it on the next call.
+    HostSpawn {
+        /// Its name, without `.service`.
+        name: String,
+        /// What it is.
+        description: String,
+        /// The name it owns on the session bus (`Type=dbus`).
+        bus_name: String,
+        /// Its program, by its absolute path, with no arguments.
+        program: String,
+    },
     /// A desktop's session target: `wants`, and the graphical session bound
     /// to it. No order to the graphical session: a target is ordered after
     /// what it wants, and an app is part of the graphical session, so an
@@ -133,7 +182,9 @@ impl Unit {
     pub fn file(&self) -> String {
         match self {
             Self::App { identifier, .. } => atomos_peer::unit::app_unit(identifier),
-            Self::Infrastructure { name, .. } => format!("{name}.service"),
+            Self::Infrastructure { name, .. } | Self::HostSpawn { name, .. } => {
+                format!("{name}.service")
+            }
             Self::Session { name, .. } => format!("{name}.target"),
         }
     }
@@ -143,12 +194,12 @@ impl Unit {
     fn started_with(&self) -> Option<&'static str> {
         match self {
             Self::Infrastructure { .. } => Some(GRAPHICAL),
-            Self::App { .. } | Self::Session { .. } => None,
+            Self::App { .. } | Self::HostSpawn { .. } | Self::Session { .. } => None,
         }
     }
 
     /// The unit file, of `person`'s service manager alone.
-    fn render(&self, person: &str) -> String {
+    pub(crate) fn render(&self, person: &str) -> String {
         let mut out = String::from("[Unit]\n");
         match self {
             Self::App {
@@ -195,6 +246,23 @@ impl Unit {
                     let _ = writeln!(out, "{directive}={value}");
                 }
             }
+            Self::HostSpawn {
+                description,
+                bus_name,
+                program,
+                ..
+            } => {
+                let _ = writeln!(out, "Description={}", description.replace('%', "%%"));
+                let _ = writeln!(out, "ConditionUser={person}");
+                let _ = writeln!(out, "\n[Service]");
+                let _ = writeln!(out, "Type=dbus");
+                let _ = writeln!(out, "BusName={bus_name}");
+                let _ = writeln!(out, "ExecStart={program}");
+                for (directive, value) in UNPRIVILEGED_BASELINE.iter().chain(HOST_SPAWN_CONFINEMENT)
+                {
+                    let _ = writeln!(out, "{directive}={value}");
+                }
+            }
             Self::Session {
                 description, wants, ..
             } => {
@@ -237,7 +305,10 @@ pub fn written_by(unit: &Unit) -> Vec<Place> {
 /// Where the file or the link cannot be written in the image.
 pub fn install(rootfs: &mut Rootfs, person: &str, unit: &Unit) -> Result<(), Error> {
     let file = unit.file();
-    if let Unit::App { program, .. } | Unit::Infrastructure { program, .. } = unit {
+    if let Unit::App { program, .. }
+    | Unit::Infrastructure { program, .. }
+    | Unit::HostSpawn { program, .. } = unit
+    {
         let name = program.rsplit('/').next().unwrap_or(program);
         // Written as it is: one word, a path, and no interpreter -- no
         // member of the closed list of makeshifts is a person's unit.
@@ -324,6 +395,30 @@ mod tests {
                 Place::path("/usr/lib/systemd/user/alarms.service"),
                 Place::path("/usr/lib/systemd/user/graphical-session.target.wants/alarms.service"),
             ]
+        );
+        let spawn = Unit::HostSpawn {
+            name: "spawn".to_owned(),
+            description: "Shells, 100%".to_owned(),
+            bus_name: "de.ts13.Spawn".to_owned(),
+            program: "/usr/lib/atomos/spawn".to_owned(),
+        };
+        assert_eq!(spawn.file(), "spawn.service");
+        assert_eq!(
+            spawn.render("ada"),
+            "[Unit]\nDescription=Shells, 100%%\nConditionUser=ada\n\n\
+             [Service]\nType=dbus\nBusName=de.ts13.Spawn\nExecStart=/usr/lib/atomos/spawn\n\
+             NoNewPrivileges=yes\nLockPersonality=yes\nRestrictRealtime=yes\n\
+             RestrictSUIDSGID=yes\nSystemCallArchitectures=native\n\
+             UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT\n\
+             RestrictAddressFamilies=AF_UNIX\nMemoryDenyWriteExecute=yes\n\
+             SystemCallFilter=@system-service\nSystemCallFilter=~@privileged @resources\n\
+             SystemCallErrorNumber=EPERM\nRestrictNamespaces=yes\nUMask=0077\n\
+             KeyringMode=private\n"
+        );
+        // Started by its name alone: nothing links it to a target.
+        assert_eq!(
+            written_by(&spawn),
+            [Place::path("/usr/lib/systemd/user/spawn.service")]
         );
         let session = Unit::Session {
             name: "desk".to_owned(),

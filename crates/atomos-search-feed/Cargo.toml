@@ -14,6 +14,7 @@ description = "The central search's one privileged step: a fanotify group markin
 [package.metadata.atomos]
 carried = false
 role = "service"
+serves = ["SearchFeed"]
 
 [dependencies]
 # A refusal and a failure said whole, each cause under it once (§5d rule

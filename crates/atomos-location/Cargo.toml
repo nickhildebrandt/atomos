@@ -14,6 +14,7 @@ description = "The location service of the atomos Desktop (decision 0201): where
 [package.metadata.atomos]
 carried = false
 role = "service"
+serves = ["Location"]
 
 [dependencies]
 # The machine's private randomness, which the offset is drawn from
