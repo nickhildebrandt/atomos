@@ -119,4 +119,8 @@ fn a_module_a_driver_needs_that_fails_stops_the_boot_naming_its_file() {
         !said.contains("did not load, which only"),
         "a required module was passed over as a soft dependency's:\n{said}"
     );
+    // Stopped at once, as every stop on purpose is: nothing holds a halt up
+    // (measurement 0358).
+    atomos_testkit::timed::stopped_within(&said, "cannot start this system")
+        .unwrap_or_else(|held| panic!("{}", atomos_error::said(&*held)));
 }
