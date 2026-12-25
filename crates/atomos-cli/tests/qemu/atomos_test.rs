@@ -48,6 +48,9 @@ use crate::common;
 /// reflector's, which the prober asks while they are broken.
 const BITTEN: &[&str] = &[
     "dns:refuses_forgeries",
+    // And its reason in the answer (roadmap M5.199), which only a forgery
+    // that reached the resolver is refused with.
+    "dns:explains_refusals",
     "networks:serves_nothing/uplink",
     "hardening:confinement/landlock",
     "hardening:confinement/seccomp",

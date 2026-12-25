@@ -623,9 +623,14 @@ needs `/var/lib/atomos-feeds/* r` beside what it allows.
   address with NXDOMAIN, answers a name never refused that a feed lists --
   by its name and by its address -- as if nothing listed it, lets an
   allowance through for its clients alone, reads a provider's zone through
-  atomos's, answers the versions' TXT, logs each refusal, and reads a
-  changed zone again
-  (`unbound_refuses_what_a_feed_lists_and_lets_through_what_is_allowed`);
+  atomos's, answers the versions' TXT, logs each refusal, reads a
+  changed zone again, and refuses a client of no network it serves with the
+  reason in the answer, Extended DNS Error 18 -- and, told `ede: no`, without
+  it (`unbound_refuses_what_a_feed_lists_and_lets_through_what_is_allowed`).
+  A feed's refusal carries no such reason: Unbound 1.26 has none for a
+  response policy's answer under the action atomos writes ([measurement
+  0374](../measurements/0374-extended-dns-errors-from-unbound-to-chromium.md),
+  roadmap M5.199);
   `systemd-analyze security` scores both units
   (`systemd_analyze_scores_the_fetcher_and_the_loader_under_their_ceilings`).
 - **Fuzz**: `read_threat_feeds` -- a provider's zone, a list of addresses,
