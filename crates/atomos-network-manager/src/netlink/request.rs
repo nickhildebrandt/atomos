@@ -11,8 +11,9 @@
 
 use std::net::IpAddr;
 
+use atomos_ip_address::{Family, Prefix};
 use atomos_netlink::route::{KernelRoute, KernelRule};
-use atomos_network_plan::{BondMode, Family, MacvlanMode, Prefix};
+use atomos_network_plan::{BondMode, MacvlanMode};
 use netlink_packet_core::{NLM_F_CREATE, NLM_F_EXCL, NLM_F_REPLACE};
 use netlink_packet_route::address::{
     AddressAttribute, AddressFlags, AddressHeaderFlags, AddressMessage, AddressProtocol,
@@ -207,15 +208,18 @@ fn address_message(index: u32, local: Prefix) -> AddressMessage {
         .attributes
         .push(AddressAttribute::Address(local.address()));
     match local.address() {
-        IpAddr::V4(own) => {
+        IpAddr::V4(_) => {
             message
                 .attributes
                 .push(AddressAttribute::Local(local.address()));
-            if local.length() <= 30 {
-                let host_bits = u32::MAX >> local.length();
-                message.attributes.push(AddressAttribute::Broadcast(
-                    (u32::from(own) | host_bits).into(),
-                ));
+            // The network's last address, its broadcast (RFC 919), where a
+            // /31 or a /32 has none (RFC 3021).
+            if let IpAddr::V4(broadcast) = local.last()
+                && local.length() <= 30
+            {
+                message
+                    .attributes
+                    .push(AddressAttribute::Broadcast(broadcast));
             }
         }
         IpAddr::V6(_) => {
@@ -305,10 +309,11 @@ mod tests {
     use std::iter;
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
+    use atomos_ip_address::{Family, Prefix};
     use atomos_netlink::route::{
         KernelAddress, KernelKind, KernelRoute, KernelRule, Observed, ObservedRule,
     };
-    use atomos_network_plan::{BondMode, Family, MacvlanMode, Prefix};
+    use atomos_network_plan::{BondMode, MacvlanMode};
     use netlink_packet_core::{
         NLM_F_CREATE, NLM_F_EXCL, NLM_F_REPLACE, NetlinkHeader, NetlinkMessage, NetlinkPayload,
     };

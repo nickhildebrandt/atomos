@@ -15,9 +15,11 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
-# The prefixes and families the route family's objects are said in: the
-# network plan's, so that what the kernel has and what the plan wants are
-# compared in one vocabulary (decision 0121).
+# The prefixes and families the route family's objects are said in, the
+# plan's own, so that what the kernel has and what the plan wants are
+# compared in one vocabulary (decisions 0121, 0364).
+atomos-ip-address = { workspace = true }
+# A bond's and a macvlan's modes, as the plan says them (decision 0121).
 atomos-network-plan = { workspace = true }
 # Netlink's messages and the route family's (decisions 0121, 0312).
 netlink-packet-core = { workspace = true }

@@ -25,6 +25,9 @@ atomos-http = { workspace = true }
 # The one client's driver, its machine, policies, pool and redirects, which
 # this crate gives its connections over the network (decision 0405).
 atomos-http-agent = { workspace = true }
+# A `no_proxy` network held and asked as the one vocabulary's prefix
+# (decision 0364).
+atomos-ip-address = { workspace = true }
 # A proxy's credentials are held as a secret: wiped when they go and never
 # printed (decision 0156).
 atomos-secret = { workspace = true }

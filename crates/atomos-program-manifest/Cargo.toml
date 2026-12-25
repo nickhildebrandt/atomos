@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "One manifest per program (decision 0323): identity -- one of atomos's own programs by its entry in their one table --, start and end, paths, devices, network and its address families, capabilities, system calls and the helpers that confine themselves, resources and credentials, the baseline, the facts a unit and its claims share, and the compiler that writes from it at build the unit's walls -- a leaf but for that table, nothing of it on the machine"
+description = "One manifest per program (decision 0323): identity -- one of atomos's own programs by its entry in their one table --, start and end, paths, devices, network and its address families, capabilities, system calls and the helpers that confine themselves, resources and credentials, the baseline, the facts a unit and its claims share, and the compiler that writes from it at build the unit's walls -- a leaf but for that table and the one vocabulary of an address's prefix (decision 0364), nothing of it on the machine"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -15,6 +15,9 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# The local networks a program's reach is held to, each the one
+# vocabulary's prefix (decision 0364): a leaf, which links nothing.
+atomos-ip-address = { workspace = true }
 # The one table of atomos's own programs: a manifest names one of them by
 # its entry, which alone says where it lies -- a leaf, which links nothing.
 atomos-programs = { workspace = true }

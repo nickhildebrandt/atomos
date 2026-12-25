@@ -70,11 +70,12 @@
 //!
 //! [decision 0148]: ../../../docs/decisions/0148-k3s-the-cluster-of-a-site.md
 
+use core::net::IpAddr;
 use std::fmt::Write as _;
 
 use atomos_config::project::{
     CLUSTER_DATA, CLUSTER_RESOLVER, K3S_PROGRAM, K3S_SETTINGS, K3S_SETTINGS_DROP_INS, K3S_SHA256,
-    K3S_SIZE, K3S_VERSION, POD_RANGE, PODS_RESOLVER, PODS_ROOT, SERVICE_RANGE,
+    K3S_SIZE, K3S_VERSION, POD_PREFIX, POD_RANGE, PODS_RESOLVER, PODS_ROOT, SERVICE_RANGE,
 };
 use atomos_config::requirements::K3S;
 use atomos_config::schema::networks::Role;
@@ -339,8 +340,8 @@ impl Legacy for K3s {
                 build,
                 &Pods {
                     network: network.clone(),
-                    address: address.clone(),
-                    range: POD_RANGE.to_owned(),
+                    address: pods_ask(address)?,
+                    range: POD_PREFIX,
                     served: input(SERVED)? == "true",
                 },
             )?;
@@ -375,6 +376,22 @@ impl Legacy for K3s {
         systemd::install(build.image, ID, &authorities())?;
         systemd::install(build.image, ID, &server(founder, &others))
     }
+}
+
+/// The member's address its pods ask, as a step names it ([`PODS_ASK`]).
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a text that is no address, which the planner
+/// does not produce.
+fn pods_ask(address: &str) -> Result<IpAddr, Error> {
+    address.parse().map_err(|_| Error::Unsupported {
+        module: ID,
+        problem: format!(
+            "a step whose {PODS_ASK} {address:?} is no address, which the planner does not \
+             produce"
+        ),
+    })
 }
 
 /// The files the module lays for the member `name` of the cluster's
@@ -899,9 +916,11 @@ fn requesters_excepted(out: &mut String) {
 
 #[cfg(test)]
 mod tests {
+    use core::net::IpAddr;
+
     use super::{
-        AUTHORITIES_UNIT, BINARY, Exception, SETTINGS, SHA256, SIZE, VERSION, pods_resolver,
-        server, settings,
+        AUTHORITIES_UNIT, BINARY, Exception, SETTINGS, SHA256, SIZE, VERSION, pods_ask,
+        pods_resolver, server, settings,
     };
 
     /// Verifies: STD-SEC-32 (CONTRIBUTING §15.17). Requirement: the one unit
@@ -961,6 +980,24 @@ mod tests {
             pods_resolver(None)
                 .lines()
                 .all(|line| line.starts_with("# "))
+        );
+    }
+
+    /// The member's address a step names for its pods is read as one, and
+    /// a step whose text is none is refused, naming it. Technique:
+    /// partition -- an address, a text that is none. Oracle: the planner
+    /// names the member's address on the cluster's network
+    /// (`Config::pods_resolver`).
+    #[test]
+    fn the_address_a_step_names_for_the_pods_is_read_or_refused() {
+        assert_eq!(
+            pods_ask("10.9.1.12").ok(),
+            Some(IpAddr::from([10, 9, 1, 12]))
+        );
+        let said = pods_ask("node2").expect_err("no address").to_string();
+        assert!(
+            said.contains("a step whose pods_ask \"node2\" is no address"),
+            "{said}"
         );
     }
 
