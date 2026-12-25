@@ -10,6 +10,13 @@
 //! [`fuzzy`](Pattern::fuzzy) -- a term's characters in order, anywhere --
 //! or [`contained`](Pattern::contained) -- a term as a whole, which a name
 //! index finds by a scan of its bytes; both on one scale (`scoring`).
+//!
+//! Beside its score, a match says its [`MatchKind`]: how closely the text
+//! follows what was typed -- each term a word's beginning, a part of a
+//! word, or characters spread out. A kind only
+//! falls as a person types on ([`Pattern::extends`]): what begins a word
+//! for `cal` began one for `ca`. The ranking from use (`usage`) orders
+//! by it, so that a result does not jump while a query grows.
 
 use std::cmp::Reverse;
 use std::ops::Range;
@@ -45,6 +52,63 @@ pub struct Match {
     /// The parts of the text the terms matched, in bytes, in order and
     /// merged where they touch.
     ranges: Vec<Range<usize>>,
+    /// How closely the text follows the terms: the least close of theirs.
+    kind: MatchKind,
+}
+
+/// How closely a text follows what was typed, the closer the greater: the
+/// least close of the pattern's terms, each the closest of its
+/// occurrences in the text's folding.
+///
+/// Each kind holds of a term whenever it holds of a term the first
+/// extends: a word that begins with `cal` begins with `ca`. So a match's
+/// kind never rises as a person types on ([`Pattern::extends`]). The start
+/// of the text is a word's start like any other, as GIO's search of the
+/// installed apps takes the words of a name alike: of matches of one kind,
+/// the earlier start ranks first by the [`Rank`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum MatchKind {
+    /// A term's characters are in the text in order, but not one after
+    /// another.
+    Subsequence,
+    /// Every term is in the text whole, inside a word for some.
+    Substring,
+    /// Every term is in the text whole at a place that earns a word's
+    /// bonus (`Candidate`): the text's start, a word's start, camel case,
+    /// or a character that is no part of a word.
+    WordPrefix,
+}
+
+impl MatchKind {
+    /// The word the kind is written with in a file.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Subsequence => "subsequence",
+            Self::Substring => "substring",
+            Self::WordPrefix => "word-prefix",
+        }
+    }
+
+    /// The closest kind of `term`'s occurrences in `candidate`, a term
+    /// of a pattern -- never empty -- that matched: a subsequence where it
+    /// does not occur whole.
+    fn of_term(term: &[char], candidate: &Candidate) -> Self {
+        let bonuses = candidate.bonuses();
+        let mut kind = Self::Subsequence;
+        for (start, window) in candidate.folded().windows(term.len()).enumerate() {
+            if window != term {
+                continue;
+            }
+            let here = if start == 0 || bonuses[start] > 0 {
+                Self::WordPrefix
+            } else {
+                Self::Substring
+            };
+            kind = kind.max(here);
+        }
+        kind
+    }
 }
 
 /// How a match ranks: the greater is the better -- the higher score, then
@@ -81,6 +145,32 @@ impl Pattern {
     /// The terms, folded, as a scan of folded text looks for them.
     pub fn terms(&self) -> impl Iterator<Item = String> + '_ {
         self.terms.iter().map(|term| term.iter().collect())
+    }
+
+    /// The terms, folded, as characters.
+    pub(crate) fn folded_terms(&self) -> &[Vec<char>] {
+        &self.terms
+    }
+
+    /// Whether this pattern is `earlier` typed on: every term of `earlier`
+    /// but its last the same, its last the beginning of this pattern's term
+    /// in its place, and perhaps further terms after it -- `ca` typed on
+    /// to `cal` or to `ca t`. A pattern extends itself.
+    ///
+    /// What matches a pattern matches every pattern it extends, and its
+    /// [`MatchKind`] there is no less close.
+    #[must_use]
+    pub fn extends(&self, earlier: &Self) -> bool {
+        earlier.terms.split_last().is_some_and(|(last, before)| {
+            self.terms.len() >= earlier.terms.len()
+                && self.terms[..before.len()] == *before
+                && self.terms[before.len()].starts_with(last)
+        })
+    }
+
+    /// How many characters the folded terms have together.
+    pub(crate) fn characters(&self) -> usize {
+        self.terms.iter().map(Vec::len).sum()
     }
 
     /// The match of every term, each fuzzily: its characters in order,
@@ -131,10 +221,12 @@ impl Pattern {
     ) -> Option<Match> {
         let mut score = 0;
         let mut places = Vec::new();
+        let mut kind = MatchKind::WordPrefix;
         for term in &self.terms {
             let alignment = align(term, candidate)?;
             score += alignment.score;
             places.extend(alignment.places);
+            kind = kind.min(MatchKind::of_term(term, candidate));
         }
         places.sort_unstable();
         places.dedup();
@@ -152,6 +244,7 @@ impl Pattern {
             start,
             length: candidate.len(),
             ranges,
+            kind,
         })
     }
 }
@@ -170,6 +263,12 @@ impl Match {
         &self.ranges
     }
 
+    /// How closely the text follows the terms.
+    #[must_use]
+    pub const fn kind(&self) -> MatchKind {
+        self.kind
+    }
+
     /// How the match ranks among others.
     #[must_use]
     pub const fn rank(&self) -> Rank {
@@ -185,8 +284,77 @@ impl Match {
 mod tests {
     use proptest::prelude::{any, proptest};
 
-    use super::{LONGEST_TERM, MOST_TERMS, Pattern};
+    use super::{LONGEST_TERM, MOST_TERMS, MatchKind, Pattern};
     use crate::Candidate;
+
+    /// The kind of `typed`'s fuzzy match in `text`.
+    fn kind(typed: &str, text: &str) -> Option<MatchKind> {
+        Pattern::new(typed)
+            .expect("terms")
+            .fuzzy(&Candidate::new(text))
+            .map(|found| found.kind())
+    }
+
+    /// Verifies: R21.8. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_match_is_of_the_closest_kind_of_its_terms_least_close() {
+        // A word's start: the text's, or one after white space, a
+        // delimiter, another character that is no part of a word, or by
+        // camel case.
+        for text in [
+            "Calendar",
+            "Big Calendar",
+            "work/calendar",
+            "my_calendar",
+            "myCalendar",
+        ] {
+            assert_eq!(kind("cal", text), Some(MatchKind::WordPrefix), "{text}");
+        }
+        assert_eq!(kind("CAL cAl", "Calendar"), Some(MatchKind::WordPrefix));
+        assert_eq!(kind("end", "Calendar"), Some(MatchKind::Substring));
+        assert_eq!(kind("cdr", "Calendar"), Some(MatchKind::Subsequence));
+        // The closest of a term's occurrences: `cal` inside `Decal`, and at
+        // the start of `Calendar`.
+        assert_eq!(kind("cal", "Decal Calendar"), Some(MatchKind::WordPrefix));
+        assert_eq!(kind("cal", "Decal"), Some(MatchKind::Substring));
+        // The least close of the terms.
+        assert_eq!(kind("cal dar", "Calendar"), Some(MatchKind::Substring));
+        assert_eq!(kind("cal big", "Big Calendar"), Some(MatchKind::WordPrefix));
+        assert_eq!(kind("cal cdr", "Calendar"), Some(MatchKind::Subsequence));
+        assert_eq!(kind("caf", "Caf\u{E9}"), Some(MatchKind::WordPrefix));
+        // A contained match is never a subsequence.
+        let contained = Pattern::new("lend")
+            .expect("a term")
+            .contained(&Candidate::new("Calendar"))
+            .expect("a match");
+        assert_eq!(contained.kind(), MatchKind::Substring);
+        assert_eq!(MatchKind::WordPrefix.word(), "word-prefix");
+        assert_eq!(MatchKind::Substring.word(), "substring");
+        assert_eq!(MatchKind::Subsequence.word(), "subsequence");
+        assert!(MatchKind::WordPrefix > MatchKind::Substring);
+        assert!(MatchKind::Substring > MatchKind::Subsequence);
+    }
+
+    /// Verifies: R21.8. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_pattern_extends_what_was_typed_before_it_and_itself() {
+        let extends = |later: &str, earlier: &str| {
+            Pattern::new(later)
+                .expect("terms")
+                .extends(&Pattern::new(earlier).expect("terms"))
+        };
+        assert!(extends("cal", "ca"));
+        assert!(extends("ca", "ca"));
+        assert!(extends("ca ", "ca"));
+        assert!(extends("ca t", "ca"));
+        assert!(extends("ca te", "ca t"));
+        assert!(extends("CA", "ca"));
+        assert!(!extends("ca", "cal"));
+        assert!(!extends("cb", "ca"));
+        assert!(!extends("ca x", "ca t"));
+        assert!(!extends("cal t", "ca t"));
+        assert!(!extends("ca", "ca t"));
+    }
 
     #[test]
     fn a_pattern_is_its_words_folded_and_none_without_one() {
@@ -350,6 +518,28 @@ mod tests {
             let Some(pattern) = Pattern::new(&typed) else { return Ok(()) };
             let general = pattern.contained(&Candidate::new(&text)).map(|found| found.rank());
             assert_eq!(pattern.contained_rank(&text), general);
+        }
+
+        /// Verifies: R21.8. Technique: property. Oracle: invariant.
+        #[test]
+        fn what_matches_a_text_typed_on_matches_the_text_before_and_no_less_closely(
+            typed in "[a-cA-C]{1,3}( [a-c]{1,2})?",
+            more in "[a-c ]{0,3}",
+            text in "[a-cA-C _/]{0,14}",
+        ) {
+            let before = Pattern::new(&typed).expect("terms");
+            let after = Pattern::new(&format!("{typed}{more}")).expect("terms");
+            assert!(after.extends(&before));
+            let candidate = Candidate::new(&text);
+            for (later, earlier) in [
+                (after.fuzzy(&candidate), before.fuzzy(&candidate)),
+                (after.contained(&candidate), before.contained(&candidate)),
+            ] {
+                if let Some(later) = later {
+                    let earlier = earlier.expect("the text before matches");
+                    assert!(earlier.kind() >= later.kind());
+                }
+            }
         }
 
         #[test]

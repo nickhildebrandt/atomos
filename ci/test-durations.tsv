@@ -262,6 +262,7 @@ crates/atomos-sound-recorder/tests/window.rs	Duration::from_hours(24)	a day, by 
 crates/atomos-archive-reader/tests/archives.rs	Duration::from_hours(24)	a file a day newer than the archive's entry, set as its modification time
 crates/atomos-archive-reader/tests/failures.rs	Duration::from_hours(24 * 3650)	ten years before 1970, a time neither a DOS time nor a ZIP extended timestamp holds
 crates/atomos-archive-reader/tests/budgets.rs	Duration::from_millis(10)	the budget of an archive's first entry, the 95th percentile the test measures and holds to it
+crates/atomos-matching/tests/budgets.rs	Duration::from_micros(8_333)	the budget of a keystroke into a search of a thousand results, half a frame at 60 Hz, the 95th percentile the test measures and holds to it
 crates/atomos-archive-reader/tests/confined.rs	Duration::from_millis(500)	the deadline of no progress a silent or a deaf reader is ended at, the subject the test measures; and the time a reader that works on is watched for before Stop, whose end is the control's success
 crates/atomos-compositor/tests/common/world.rs	Duration::from_millis(2)	the longest one sleep between the harness's exchanges lasts, so that a frame due sooner is not overslept; a poll interval, bounded by PATIENCE
 crates/atomos-compositor/tests/gtk.rs	Duration::from_micros(16_667)	one refresh at 60 Hz, the pace of a hand's motions a frame apart, which the menu test drives its clicks and drags at; a pause, bounded by PATIENCE

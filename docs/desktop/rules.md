@@ -1309,6 +1309,56 @@ the shell's or Settings' block before it lands, in the kind named.)*
     and `atomos-portal` forwards it to the apps; roadmap M22.317 puts the
     close button at the top right for good, amends that rule and stops
     forwarding the setting.
+- **R21.8 The search ranks from use** (roadmap M22.49, research
+  central-search §4.1 and §4.2; the owner's central search of 2026-12-20,
+  [decision 0205](../decisions/0205-the-central-search-s-names-index.md)).
+  The rules are `atomos_matching::usage`'s: a search of the desktop that
+  ranks by what a person used ranks by them, and no other way.
+  - **The order.** A match ranks by its latch, then by how closely it
+    follows what was typed -- each term begins a word of the text (its
+    first word among them), it holds a term inside a word, it holds a
+    term's characters spread out -- then by how much and how lately its
+    item was used, then by its score. Use orders matches of one closeness,
+    as gnome-shell orders by use the apps of one of GIO's groups; it never
+    lifts a match above a closer one. A latch may: the person chose it.
+  - **Use** weighs one a time and halves every 30 days (Firefox's
+    frecency), kept as one number an item, never rewritten as days pass.
+  - **Latching** (Alfred's): the text a person typed is bound to the item
+    they chose for it, the latest choice replacing an earlier one; it binds
+    the text typed on while the item matches it as closely as when it was
+    chosen, a longer text's latch before a shorter's. So `c` stays the
+    Calculator after the person chose it so, and `ca` the Calendar.
+  - **The top does not jump while typed.** For the text typed on, the
+    result on top -- what Enter opens -- stays on top while it matches as
+    closely as when it was shown, unless a latch made for a text longer
+    than the one it was shown for names another. For the same text, every
+    result shown keeps its place, and what a slower source adds comes
+    below. Another text, a character taken away among them, is ordered
+    afresh, and so are the results below the top of a text typed on. Each
+    section of a search is ordered so on its own: the results of the
+    shell's own sources ranked together, each provider's section by itself
+    in the order and the bounds of
+    [decision 0262](../decisions/0262-apps-contribute-to-the-shell-as-declared-providers.md),
+    so that a source answering later moves no other section's top.
+  - **The store** is each person's own: at most 1,024 items and 1,024
+    latches, the least used and the oldest leaving first; an item is
+    forgotten once its weight falls below 2^-10 -- 300 days after a single
+    use, later after more -- and a latch 300 days after it was chosen,
+    counting for nothing from then though the file still holds it. It is a
+    text of its own format, `atomos-search-usage`, read whole or refused (fuzzed,
+    `read_search_usage`), kept by the program that ranks -- the shell, in
+    `$XDG_STATE_HOME/atomos-shell/search-usage`, readable by the person
+    alone and replaced whole (CONTRIBUTING §5d rule 52); a file that cannot
+    be read is said to the journal, and the search starts from nothing used.
+    Nothing of it leaves the machine.
+  - **The budget.** A keystroke into a section of a thousand results --
+    each matched, ranked and put in its order -- takes at most half a
+    frame at 60 Hz of its thread's own time at the 95th percentile, in
+    the unoptimised test build (`atomos-matching`'s `tests/budgets.rs`).
+    The names index's scan of a person's home ranks an ASCII name by its
+    own path, unchanged ([measurement 0151](../measurements/0151-the-names-index-s-memory-and-speed.md)).
+  - Built are the rules and the store (M22.49); the overview's search ranks
+    by them, records each choice and keeps the file in M22.50.
 
 ## 22. Quality rules
 
@@ -2090,6 +2140,6 @@ own test.
 | R19.1-R19.3 | §8 | the upstream version recorded; fixes and departures recorded; upstream's releases read |
 | R20.1-R20.5 | §7, §14 | GSK's GPU renderers, no renderer variables; frame-time budgets; zero dropped frames at 60/120/144 Hz; tick callbacks and libadwaita's animations |
 | R20.6-R20.12 | §6b, decision 0257 | the one motion: kinds of change and their motion, one duration and two curves, every stack's kind declared through the kit, input never waiting, reduced motion, frames recorded; the test kit's checks that hold them |
-| R21.1-R21.7 | §7 | the shell's and Settings' acceptance criteria: top bar, notifications, Do Not Disturb, power, screenshots and recording, the apps' providers, the overview and the window switcher |
+| R21.1-R21.8 | §7 | the shell's and Settings' acceptance criteria: top bar, notifications, Do Not Disturb, power, screenshots and recording, the apps' providers, the overview and the window switcher, the search's ranking from use |
 | R22.1-R22.60 | §3, §6, §7, §14, §15 | desktop-quality §15's rules, those pending an owner question marked with its DQ number |
 | R23.1-R23.16 | §6b, §8 | the interaction patterns: header bars, the primary menu and its kit-made standard group, tabs, search in the kit's path bar and the View Options, long work as the kit's operations and its one indicator (decision 0140), the question at closing while work writes, the dock's progress and the one inhibitor through the session (decision 0209), states and the kit's one empty state with the label style (decision 0267), label colours from libadwaita's accent palette, the three widths and 360×294, dialogs, keys, preferences without look settings, help through the local manual, the about dialog, window state, the interaction review; the test kit's checks that hold them |
