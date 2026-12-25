@@ -17,6 +17,7 @@ data = ["entry", "icons", "schema", "catalogue", "activation"]
 domain = "desktop/apps/weather"
 identifier = "de.ts13.atomos.Weather"
 role = "app"
+set = "utilities"
 
 [package.metadata.atomos.origin]
 kind = "ported"

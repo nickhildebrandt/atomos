@@ -45,12 +45,22 @@
 //! for, so that the Settings' and the settings daemon's first call is
 //! answered whenever it comes.
 //!
+//! **The session runs, and each app it carries** (19-sessioncompose's
+//! claims, written here first, roadmap M22.298): the session's
+//! unit is active -- the person logged in and the compositor in the
+//! session -- and each app the Desktop root takes with the applications
+//! the block chooses, the Settings among them, is an active unit of the
+//! person's service manager, `app-<identifier>.service`, asked of that
+//! manager by systemd's own way to it (`--user --machine=<person>@.host`).
+//! The apps a machine claims are the ones it carries, so that the desktop
+//! alone claims the Settings alone and an application chosen claims it.
+//!
 //! A machine without a desktop session is claimed to have neither by having
 //! no claim of either: what it does not carry is the image's business, and
 //! the image tree's test holds it.
 
 use super::{AddedUnit, Breaker, Check, Expectation, Level, Origin, Section, Why};
-use crate::schema::desktop::{BROWSER, MANUAL, pages};
+use crate::schema::desktop::{BROWSER, MANUAL, SESSION, pages};
 use crate::schema::{Config, FileCopy};
 
 /// What the kernel's command line of a machine with a desktop session says
@@ -183,10 +193,29 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // Where the power service is laid: wherever the Desktop root takes a
     // program that needs it.
     out.extend(
-        atomos_programs::desktop()
+        atomos_programs::desktop_of(desktop.value.chosen())
             .contains(&&atomos_programs::POWER)
             .then(|| power_answers(origin())),
     );
+    // An application chosen is claimed at the line that chose it; the
+    // Settings, which every desktop carries, at the block's. The session
+    // opens for the block's first person.
+    let chosen = || match (&desktop.value.applications, &desktop.value.without) {
+        (Some(list), _) => Origin::placed("desktop.applications", list),
+        (None, Some(list)) => Origin::placed("desktop.without", list),
+        (None, None) => origin(),
+    };
+    let apps: Vec<(&atomos_programs::Program, Origin)> =
+        atomos_programs::desktop_of(desktop.value.chosen())
+            .into_iter()
+            .filter(|program| program.role == atomos_programs::Role::App)
+            .map(|app| (app, if app.desktop { origin() } else { chosen() }))
+            .collect();
+    out.extend(desktop.value.users.iter().take(1).flat_map(|person| {
+        apps.iter()
+            .filter_map(move |(app, origin)| app_runs(&person.value, app, origin.clone()))
+    }));
+    out.push(session_runs(origin()));
     out.push(Expectation {
         breaker: Breaker::Unbreakable(
             Why::SetAtStart,
@@ -235,6 +264,66 @@ fn power_answers(origin: Origin) -> Expectation {
             needle: "\"profile\"".to_owned(),
         },
     }
+}
+
+/// The session's unit is active: the person logged in on the first
+/// console, and the compositor in the session. Broken by stopping it, which
+/// logs the person out, and mended by starting it again.
+fn session_runs(origin: Origin) -> Expectation {
+    let unit = format!("{SESSION}.service");
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!("systemctl stop {unit}"),
+            mends: format!("systemctl start {unit}"),
+        },
+        id: "desktop:session".to_owned(),
+        level: Level::Three,
+        origin,
+        // `ActiveState=active` rather than `is-active` and "active": the
+        // word is inside "inactive".
+        check: Check::CommandOutputContains {
+            argv: ["systemctl", "show", "--property=ActiveState", unit.as_str()]
+                .map(str::to_owned)
+                .to_vec(),
+            needle: "ActiveState=active".to_owned(),
+        },
+    }
+}
+
+/// `app`, which the session carries, is an active unit of `person`'s
+/// service manager, asked of it as systemd's manual has root ask a person's
+/// manager (`--user --machine=<person>@.host`). Broken by masking the unit
+/// for as long as the machine runs and stopping it, so that nothing starts
+/// it again; mended by taking the mask away and starting it. None for a
+/// program with no identifier, which no app is.
+fn app_runs(person: &str, app: &atomos_programs::Program, origin: Origin) -> Option<Expectation> {
+    let unit = format!("app-{}.service", app.identifier?);
+    let manager = format!("--machine={person}@.host");
+    Some(Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!("systemctl --user {manager} mask --runtime --now {unit}"),
+            mends: format!(
+                "systemctl --user {manager} unmask --runtime {unit} && systemctl --user \
+                 {manager} start {unit}"
+            ),
+        },
+        id: format!("desktop:app/{}", crate::schema::desktop::name(app)),
+        level: Level::Three,
+        origin,
+        check: Check::CommandOutputContains {
+            argv: [
+                "systemctl",
+                "--user",
+                manager.as_str(),
+                "show",
+                "--property=ActiveState",
+                unit.as_str(),
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+            needle: "ActiveState=active".to_owned(),
+        },
+    })
 }
 
 /// systemd knows no kiosk unit on a desktop's machine. Broken by adding
