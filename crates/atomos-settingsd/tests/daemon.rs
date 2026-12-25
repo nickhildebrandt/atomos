@@ -23,7 +23,7 @@ use atomos_testkit::timeout::Timeout;
 use common::awaited;
 use common::compositor::{Offered, Order as Compositor};
 use common::logind::{Lost, Said, manager_changed, prepare_for_sleep, session_changed};
-use common::machine::{Machine, Setup, UID};
+use common::machine::{Machine, Setup, Socket, UID};
 use common::power::{Order as Power, answered_an_error, laptop, replied, saving};
 
 /// The notifications of the GNOME delays, in milliseconds: dim, lock,
@@ -414,30 +414,136 @@ fn mains_plugged_in_while_away_shows_the_panel_a_while() {
     );
 }
 
+/// The battery as the daemon publishes it: `Battery`, `Charging`,
+/// `OnBattery` and `Warning`. Each read is a call the daemon answers in a
+/// round of its own, after whatever it was doing when the call came.
+fn battery(machine: &mut Machine) -> [Value; 4] {
+    ["Battery", "Charging", "OnBattery", "Warning"].map(|name| machine.property(name))
+}
+
+/// How many connections the played power service has had, every one
+/// waiting on its socket counted.
+fn connections(machine: &Machine) -> usize {
+    machine
+        .power
+        .as_ref()
+        .expect("the power service")
+        .connections()
+}
+
+/// The battery not known, as the daemon publishes it.
+fn not_known() -> [Value; 4] {
+    [Value::Int32(-1), false.into(), false.into(), "none".into()]
+}
+
+/// Requirement: the daemon subscribes on the socket systemd holds for the
+/// power service, and a service started for that connection is waited
+/// for, not asked again (decision 0215 as amended 2026-12-24, roadmap
+/// M12.50). Technique: scenario -- the socket bound and listening before
+/// the daemon starts, the played service started on it only once the
+/// daemon subscribed. Oracle: systemd.socket(5), a listening socket
+/// queues a connection until it is accepted; the battery the service
+/// said, published; the service's connections, one.
 #[test]
-fn the_power_service_absent_gone_or_garbled_is_asked_again() {
+fn a_power_service_started_for_the_daemon_s_connection_is_waited_for() {
     let mut machine = Machine::serving(Setup {
-        power: false,
+        power: Socket::Held,
         ..Setup::laptop()
     });
-    // Asked again at doubling intervals, up to the longest.
-    machine
-        .journal
-        .awaited("the battery is not known, asked again in 0.05 s");
-    machine
-        .journal
-        .awaited("the battery is not known, asked again in 0.1 s");
-    let place = machine.directory.path().join("power");
-    machine.power = Some(common::power::Power::start(&place));
-    let subscribed = |machine: &Machine| {
-        machine
-            .power
-            .as_ref()
-            .expect("the power service")
-            .subscribed
-            .load(std::sync::atomic::Ordering::Relaxed)
-    };
-    awaited("the subscription", || subscribed(&machine) == 1);
+    // The daemon says it serves once it subscribed: its connection waits
+    // in the socket's queue, as systemd's waits while the service starts.
+    let held = machine.held.take().expect("the socket systemd holds");
+    machine.power = Some(common::power::Power::over(held));
+    let power = machine.power.as_ref().expect("the power service");
+    power.order(Power::State(laptop(false, 15, false)));
+    awaited("the battery published", || {
+        battery(&mut machine) == [Value::Int32(15), false.into(), true.into(), "low".into()]
+    });
+    assert_eq!(connections(&machine), 1);
+    let power = machine.power.as_ref().expect("the power service");
+    let calls = power.calls.lock().expect("the calls").clone();
+    assert_eq!(calls.len(), 1);
+    assert!(
+        calls[0].contains("\"de.ts13.atomos.Power.Subscribe\""),
+        "{calls:?}"
+    );
+}
+
+/// Requirement: a subscription that ends after its connection brought a
+/// state is made again at once, the battery kept as last said until the
+/// new state replaces it; where the socket is then gone, that is said
+/// once, the battery is not known, and nothing is asked again (decision
+/// 0215 as amended 2026-12-24). Technique: state transitions of the
+/// follower -- subscribed, ended after a state, subscribed again and
+/// served, ended with its socket removed. Oracle: the Varlink
+/// specification, a call with `more` answered by replies until one does
+/// not continue or the connection ends; the published battery and
+/// notices, the journal's lines counted, the service's connections
+/// counted.
+#[test]
+fn a_subscription_ended_after_a_state_is_made_again_at_once() {
+    let mut machine = laptop_serving();
+    let power = machine.power.as_ref().expect("the power service");
+    power.order(Power::State(laptop(false, 15, false)));
+    awaited("the low battery", || summaries(&machine) == ["Low Battery"]);
+    // The service stopped or started again: its connection ends.
+    let power = machine.power.as_ref().expect("the power service");
+    power.order(Power::End);
+    machine.journal.awaited(
+        "the power service's subscription ended (it ended the connection): subscribed again at once, the battery as it last said until it says its state",
+    );
+    // Meanwhile the battery as it last said: the warning stays shown.
+    assert_eq!(
+        battery(&mut machine),
+        [Value::Int32(15), false.into(), true.into(), "low".into()]
+    );
+    assert_eq!(
+        machine.notified("CloseNotification"),
+        Vec::<Vec<Value>>::new()
+    );
+    assert_eq!(connections(&machine), 2);
+    // The next service's state takes its place.
+    let power = machine.power.as_ref().expect("the power service");
+    power.order(Power::State(laptop(false, 30, false)));
+    awaited("the next service's state", || {
+        battery(&mut machine) == [Value::Int32(30), false.into(), true.into(), "none".into()]
+    });
+    // The socket gone -- its unit stopped or failed -- and the stream ended:
+    // the connect fails, and is said once.
+    std::fs::remove_file(machine.directory.path().join("power")).expect("the socket removed");
+    let power = machine.power.as_ref().expect("the power service");
+    power.order(Power::End);
+    machine.journal.awaited(&format!(
+        "the power service at {} is not there (No such file or directory (os error 2)): the battery is not known, asked no more",
+        machine.directory.path().join("power").display()
+    ));
+    assert_eq!(battery(&mut machine), not_known());
+    let text = machine.journal.text();
+    assert_eq!(
+        [
+            text.matches("the power service's subscription ended (")
+                .count(),
+            text.matches("is not there (").count(),
+        ],
+        [2, 1],
+        "{text}"
+    );
+    assert_eq!(connections(&machine), 2);
+}
+
+/// Requirement: a connection that ends before it brought a state -- the
+/// service stopped under the subscription -- is subscribed to once more;
+/// a second that ends so is a service that cannot serve: said once, the
+/// battery not known, asked no more -- a failing service is bounded by its
+/// unit's `Restart=` and start limit, and one that ends every connection
+/// so is not asked as fast as the daemon turns (decision 0215 as amended
+/// 2026-12-24). Technique: scenario, a state the daemon cannot read -- no
+/// state -- and the connection ended, twice in a row. Oracle: the
+/// journal's lines, each said once; the published battery; the service's
+/// connections, two.
+#[test]
+fn a_connection_ended_before_a_state_is_made_once_more_and_a_second_asks_no_more() {
+    let mut machine = laptop_serving();
     let power = machine.power.as_ref().expect("the power service");
     power.order(Power::Raw(
         b"{\"parameters\":{\"state\":{}},\"continues\":true}\0".to_vec(),
@@ -446,19 +552,92 @@ fn the_power_service_absent_gone_or_garbled_is_asked_again() {
         .journal
         .awaited("the power service's state is passed over");
     power.order(Power::End);
+    machine.journal.awaited(
+        "the power service's subscription ended (it ended the connection) before it said its state: subscribed once more",
+    );
+    assert_eq!(connections(&machine), 2);
+    let power = machine.power.as_ref().expect("the power service");
+    power.order(Power::End);
+    machine.journal.awaited(
+        "the power service is gone (it ended the connection) before it said its state: the battery is not known, asked no more",
+    );
+    assert_eq!(battery(&mut machine), not_known());
+    let text = machine.journal.text();
+    assert_eq!(
+        [
+            text.matches("before it said its state: subscribed once more")
+                .count(),
+            text.matches("the power service is gone (").count(),
+        ],
+        [1, 1],
+        "{text}"
+    );
+    assert_eq!(connections(&machine), 2);
+}
+
+/// Requirement: whether an end is a restart's is judged by the connection
+/// that ended: a new subscription a garbled message ends before its own
+/// state is a service that cannot serve, though the one before it brought
+/// a state;
+/// the battery is then not known, and a warning shown withdrawn (decision
+/// 0215 as amended 2026-12-24). Technique: state transitions -- served,
+/// ended after a state, subscribed again, ended by a message garbled
+/// before a state. Oracle: the notification server's withdrawal of the
+/// warning, the published battery, the service's connections counted.
+#[test]
+fn a_new_subscription_that_ends_before_its_own_state_is_asked_no_more() {
+    let mut machine = laptop_serving();
+    let power = machine.power.as_ref().expect("the power service");
+    power.order(Power::State(laptop(false, 15, false)));
+    awaited("the low battery", || summaries(&machine) == ["Low Battery"]);
+    let power = machine.power.as_ref().expect("the power service");
+    power.order(Power::End);
     machine
         .journal
-        .awaited("the power service is gone (it ended the connection)");
-    awaited("the second subscription", || subscribed(&machine) == 2);
+        .awaited("the power service's subscription ended (it ended the connection)");
+    // Answered in a round after the one that subscribed again.
+    assert_eq!(
+        battery(&mut machine),
+        [Value::Int32(15), false.into(), true.into(), "low".into()]
+    );
+    assert_eq!(connections(&machine), 2);
     let power = machine.power.as_ref().expect("the power service");
     power.order(Power::Raw(b"not a message\0".to_vec()));
-    awaited("the third subscription", || subscribed(&machine) == 3);
-    let gone = machine
+    machine
         .journal
-        .text()
-        .matches("the power service is gone (")
-        .count();
-    assert_eq!(gone, 2, "{}", machine.journal.text());
+        .awaited(") before it said its state: the battery is not known, asked no more");
+    awaited("the warning withdrawn", || {
+        machine.notified("CloseNotification") == [vec![Value::from(1_u32)]]
+    });
+    assert_eq!(battery(&mut machine), not_known());
+    assert_eq!(connections(&machine), 2);
+}
+
+/// Requirement: where the power service's socket is not there at the
+/// start -- the service not on the machine, its socket unit failed -- that
+/// is said once, the battery is not known, and the daemon asks no more
+/// (decision 0215 as amended 2026-12-24). Technique: scenario, no socket at
+/// the start, a service listening there afterwards. Oracle: the journal's
+/// line, word for word and once; the published battery; the later
+/// service's connections, none.
+#[test]
+fn a_power_service_without_its_socket_is_said_once_and_asked_no_more() {
+    let mut machine = Machine::serving(Setup {
+        power: Socket::Left,
+        ..Setup::laptop()
+    });
+    let place = machine.directory.path().join("power");
+    let said = format!(
+        "the power service at {} is not there (No such file or directory (os error 2)): the battery is not known, asked no more",
+        place.display()
+    );
+    let text = machine.journal.text();
+    assert_eq!(text.matches(&said).count(), 1, "{text}");
+    assert_eq!(battery(&mut machine), not_known());
+    machine.power = Some(common::power::Power::start(&place));
+    // A round of the daemon's after the socket came, answered.
+    assert_eq!(battery(&mut machine), not_known());
+    assert_eq!(connections(&machine), 0);
 }
 
 #[test]
@@ -671,15 +850,14 @@ fn a_call_from_the_power_service_is_passed_over_and_a_message_cut_short_ends_it(
     awaited("the low battery", || summaries(&machine) == ["Low Battery"]);
     power.order(Power::Raw(b"{\"parameters\":".to_vec()));
     power.order(Power::End);
-    machine.journal.awaited("the power service is gone (");
+    // Ended in the middle of a message: a failure, not the end between
+    // two; after the state, subscribed to again.
+    machine.journal.awaited(
+        "the power service's subscription ended (the peer ended the connection in the middle of a message): subscribed again at once",
+    );
     awaited("the second subscription", || {
         power.subscribed.load(std::sync::atomic::Ordering::Relaxed) == 2
     });
-    assert!(
-        !machine.journal.text().contains("it ended the connection"),
-        "{}",
-        machine.journal.text()
-    );
 }
 
 #[test]
@@ -775,32 +953,56 @@ fn a_compositor_s_socket_named_but_not_handed_ends_the_start() {
     );
 }
 
+/// Requirement: an error answered, or a reply that does not continue,
+/// after the connection brought a state ends the subscription, which is
+/// made again at once; the battery is kept as last said meanwhile, and a
+/// last reply's state is taken (decision 0215 as amended 2026-12-24).
+/// Technique: scenario, each end as the service's own code writes it.
+/// Oracle: the Varlink specification, an error reply and a reply without
+/// `continues` each the call's last; the published battery and notices,
+/// the service's connections counted.
 #[test]
-fn an_error_or_a_last_reply_of_the_power_service_ends_it_and_the_battery_is_forgotten() {
-    let machine = laptop_serving();
+fn an_error_or_a_last_reply_after_a_state_is_subscribed_to_again_the_battery_kept() {
+    let mut machine = laptop_serving();
     let power = machine.power.as_ref().expect("the power service");
-    let subscribed = || power.subscribed.load(std::sync::atomic::Ordering::Relaxed);
-    awaited("the subscription", || subscribed() == 1);
     power.order(Power::State(laptop(false, 15, false)));
     awaited("the low battery", || summaries(&machine) == ["Low Battery"]);
     // An error, as the service writes one.
+    let power = machine.power.as_ref().expect("the power service");
     power.order(Power::Raw(answered_an_error()));
     machine.journal.awaited(
-        "the power service is gone (it answered the error de.ts13.atomos.Power.ProfileNotOffered)",
+        "the power service's subscription ended (it answered the error de.ts13.atomos.Power.ProfileNotOffered): subscribed again at once",
     );
-    // Not known, the battery warns of nothing: the warning is withdrawn.
-    awaited("the warning withdrawn", || {
-        machine.notified("CloseNotification") == [vec![Value::from(1_u32)]]
-    });
-    awaited("the second subscription", || subscribed() == 2);
-    // A reply that does not continue, as the service writes the last.
-    power.order(Power::Raw(replied(laptop(false, 15, false), false)));
-    machine
-        .journal
-        .awaited("the power service is gone (it ended the subscription)");
+    // Kept as last said: the warning stays.
+    assert_eq!(
+        battery(&mut machine),
+        [Value::Int32(15), false.into(), true.into(), "low".into()]
+    );
+    assert_eq!(
+        machine.notified("CloseNotification"),
+        Vec::<Vec<Value>>::new()
+    );
+    assert_eq!(connections(&machine), 2);
+    // The new subscription runs, and a reply that does not continue, as
+    // the service writes the last, ends it.
+    let power = machine.power.as_ref().expect("the power service");
+    power.order(Power::State(laptop(false, 15, false)));
+    power.order(Power::Raw(replied(laptop(false, 4, false), false)));
+    machine.journal.awaited(
+        "the power service's subscription ended (it ended the subscription): subscribed again at once",
+    );
     // Its last state was taken all the same.
-    awaited("the low battery again", || summaries(&machine).len() == 2);
-    awaited("the third subscription", || subscribed() == 3);
+    assert_eq!(summaries(&machine), ["Low Battery", "Battery Almost Empty"]);
+    assert_eq!(
+        battery(&mut machine),
+        [
+            Value::Int32(4),
+            false.into(),
+            true.into(),
+            "critical".into()
+        ]
+    );
+    assert_eq!(connections(&machine), 3);
 }
 
 #[test]

@@ -168,6 +168,10 @@ mod backed_up;
 // Realtime scheduling, the sound server's alone (decision 0253).
 #[path = "qemu/realtime.rs"]
 mod realtime;
+// The power service on systemd's socket, started at boot and by a call
+// (decision 0202, roadmap M12.50).
+#[path = "qemu/power.rs"]
+mod power;
 // A machine on its pool: encrypted, its OpenZFS signed, rebooted while it
 // creates it, a mirror without a member, the journal and a router's kept
 // places on it (decisions 0054, 0094; Q-370).
