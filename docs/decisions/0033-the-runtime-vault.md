@@ -1,13 +1,32 @@
 # 0033 — The runtime vault
 
-**Date:** 2026-10-16 · **Status:** superseded in part; accepted; the HKDF
+**Date:** 2026-10-16 · **Status:** superseded in part; amended; accepted; the HKDF
 OpenSSL's since 2026-10-19 ([0040](0040-openssl-everywhere.md)), the key the
 same · **Questions:** Q-016, Q-128 · **Plan:** [the vault at
 boot](../planning/the-vault-at-boot.md), pieces 4 and 5 · **Superseded in
 part by:** [0040](0040-openssl-everywhere.md);
-[0125](0125-atomos-syscall.md) · **Amended by:** roadmap M3.33 (2026-12-25,
+[0125](0125-atomos-syscall.md) · **Amended 2026-12-24 (D-20261224-0120)**:
+the device vault's key is derived from the vault's unlock key, not its
+master key
+([below](#amended-2026-12-24-d-20261224-0120-the-device-vaults-key-from-the-unlock-key))
+· **Amended by:** roadmap M3.33 (2026-12-25,
 from Q-356: the runtime vault named the device vault, its first line and
 its key's label with it)
+
+> **Amended 2026-12-24** (the owner's D-20261224-0120; built by devicekey,
+> [decision 0258](0258-the-vault-sealed-to-the-tpm-at-installation.md) as
+> amended): the device vault's key is HKDF-SHA256 of the vault's **unlock
+> key** K, under the same label `atomos device vault`, no longer of its
+> master key. Where the TPM opens the vault, K is the device's own, made at
+> random as it is installed, so that no two installations of one image
+> share a device vault's key; where a passphrase or the hypervisor opens
+> it, K is the passphrase's Argon2id derivation at the vault's header. What
+> this record says of a vault opened "under any passphrase" giving one
+> device vault's key, and of a rebuild opening it "its passphrase changed
+> or not", no longer holds: a rebuild opens the device vault where it keeps
+> K -- the same seal, or the same passphrase and header. The format, the
+> first line, `Foreign` for another key's device vault, and the wiping
+> stand.
 
 > **Amended 2026-12-25** (roadmap M3.33; Q-356, and Q-357 as Q-487 changed
 > it): **the runtime vault is the device vault**, so that "runtime" means
@@ -183,3 +202,14 @@ machine makes a new one at every boot.
 vault's writes a table under `/etc/atomos/credentials.d/` and a drop-in with
 `LoadCredential=`; nothing else is needed, and nothing reaches a disk.
 NetworkManager stays with its secret agent (decision 0032).
+
+## Amended 2026-12-24 (D-20261224-0120): the device vault's key from the unlock key
+
+The owner, by voice, 2026-12-24 01:20: the vault's root key is random per
+installed device, never anything an image carries. The master key travels in
+the image, so a device vault's key derived from it was every installation's of
+one image alike; it is derived from the unlock key K instead, under the same
+label. Q-128 is amended with it, and REQ-VAULT-52 says so. The tests:
+`atomos-vault`'s `two_devices_of_one_image_open_its_vault_each_with_its_own_key_and_share_no_key`
+(each device's device vault opens under its own key alone) and the QEMU test
+`early_sealed::two_installations_of_one_image_each_make_a_key_of_their_own_and_open_no_pool_of_the_other`.
