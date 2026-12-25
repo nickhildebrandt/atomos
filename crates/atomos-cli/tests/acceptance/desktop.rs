@@ -820,7 +820,7 @@ fn timeline(taken: &[Taken]) -> String {
 
 /// The lines of `said` of the compositor, its shell and the session, for
 /// a failure's reader.
-fn the_session_s_lines(said: &str) -> String {
+pub(crate) fn the_session_s_lines(said: &str) -> String {
     said.lines()
         .filter(|line| {
             [
@@ -1332,87 +1332,6 @@ pub(crate) fn console_past(
 ) -> String {
     let since = |said: &str| plain(said.get(from..).unwrap_or_default());
     since(&machine.waiting_for(awaited, patience, |said| enough(&since(said))))
-}
-
-/// What `ada` reads of the session's unit: what systemd keeps for its
-/// compositor across a restart, and how often it was started again.
-const THE_UNIT_S_STORE: &str = "systemctl show -p FileDescriptorStoreMax -p NFileDescriptorStore \
-     -p NRestarts -p ActiveState atomos-desktop.service";
-
-/// What the compositor says once it took back the record of a session left
-/// unlocked (`atomos_compositor::lock_record`).
-const UNLOCKED_AGAIN: &str =
-    "the session starts unlocked, as its compositor before this one left it";
-
-/// A crash is no way past the lock (the security review's S3), and none
-/// into it either, held on the machine: systemd keeps the compositor's
-/// record of its lock -- one descriptor, in the session unit's store of
-/// one -- and the compositor killed by `SIGKILL`, by `ada` whose process it is,
-/// is started again, takes the record back, says that it starts unlocked
-/// as the session was, and keeps the record; the screen shows the session
-/// again, not a lock's solid colour. The case of a session killed while
-/// locked needs a lock client on the machine (roadmap M22.109); the
-/// compositor's own tests hold it (`tests/lock.rs`).
-pub(crate) fn a_killed_compositor_takes_its_lock_s_record_back(
-    machine: &Machine,
-    port: u16,
-    key: &Path,
-) {
-    // The session's own picture before the kill: its top bar drawn across
-    // its background, and no window, as the session opens no app at login
-    // -- waited for, as the bar's clock may change.
-    let before = super::desktop_shell::bar_drawn(
-        machine,
-        "the session's own picture before its compositor is killed",
-    );
-    let kept = as_ada(port, key, THE_UNIT_S_STORE, "the unit's store read");
-    for line in [
-        "FileDescriptorStoreMax=1",
-        "NFileDescriptorStore=1",
-        "ActiveState=active",
-    ] {
-        assert!(kept.lines().any(|kept| kept == line), "{line}: {kept}");
-    }
-    let restarts = |said: &str| {
-        unit_property(said, "NRestarts")
-            .and_then(|count| count.parse::<u32>().ok())
-            .unwrap_or_else(|| panic!("no restarts said: {said}"))
-    };
-    let first = restarts(&kept);
-    let from = console_end(machine);
-    as_ada(
-        port,
-        key,
-        "kill -KILL \"$(systemctl show -p MainPID --value atomos-desktop.service)\"",
-        "the compositor killed",
-    );
-    let said = console_past(
-        machine,
-        from,
-        (&format!("{UNLOCKED_AGAIN:?}"), Timeout::Boot.duration()),
-        |said| said.contains(UNLOCKED_AGAIN),
-    );
-    let lines = the_session_s_lines(&said);
-    assert!(said.contains(UNLOCKED_AGAIN), "{lines}");
-    let again = as_ada(port, key, THE_UNIT_S_STORE, "the unit's store read again");
-    assert_eq!(restarts(&again), first + 1, "{again}");
-    for line in ["NFileDescriptorStore=1", "ActiveState=active"] {
-        assert!(again.lines().any(|kept| kept == line), "{line}: {again}");
-    }
-    // The session's own picture, its top bar drawn over its background by
-    // the shell the session starts again for the new compositor, as before
-    // -- never the one colour of a lock held by no lock screen, which is
-    // the background's alone, and which a locked compositor never leaves.
-    let (colour_before, share_before) = before.commonest();
-    let (colour, share) = super::desktop_shell::bar_drawn(
-        machine,
-        "the session's own picture once its compositor was killed and is back",
-    )
-    .commonest();
-    println!(
-        "killed and back: the commonest colour {colour:?} at {share:.3} of the screen, \
-         {colour_before:?} at {share_before:.3} before"
-    );
 }
 
 /// What `ada` reads of a session that cannot start, and of the unit its
