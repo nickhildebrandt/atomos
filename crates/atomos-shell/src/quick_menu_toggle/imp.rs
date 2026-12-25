@@ -2,7 +2,7 @@
 
 //! The menu toggle's subclass.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 
 use glib::prelude::*;
 use glib::subclass::prelude::*;
@@ -26,9 +26,6 @@ pub struct QuickMenuToggle {
     /// (`menu-button-accessible-name`).
     #[property(get, set = Self::set_menu_button_accessible_name)]
     pub(super) menu_button_accessible_name: RefCell<String>,
-    /// Whether its menu is asked open.
-    #[property(get, set = Self::set_menu_open)]
-    pub(super) menu_open: Cell<bool>,
     /// The toggle.
     pub(super) toggle: gtk::ToggleButton,
     /// The arrow that opens the menu, beside a toggle that runs an action.
@@ -42,7 +39,6 @@ impl Default for QuickMenuToggle {
             title: RefCell::default(),
             toggle_action: RefCell::default(),
             menu_button_accessible_name: RefCell::default(),
-            menu_open: Cell::new(false),
             toggle: gtk::ToggleButton::new(),
             arrow: gtk::ToggleButton::builder()
                 .icon_name("go-next-symbolic")
@@ -72,19 +68,6 @@ impl QuickMenuToggle {
             .update_property(&[gtk::accessible::Property::Label(&name)]);
         self.menu_button_accessible_name.replace(name);
     }
-
-    /// Its menu is asked open or closed: the button that opens it shows
-    /// so, and says it.
-    fn set_menu_open(&self, open: bool) {
-        if self.menu_open.replace(open) == open {
-            return;
-        }
-        let obj = self.obj();
-        let opener = obj.opener();
-        opener.set_active(open);
-        opener.update_state(&[gtk::accessible::State::Expanded(Some(open))]);
-        obj.notify_menu_open();
-    }
 }
 
 #[glib::object_subclass]
@@ -113,14 +96,6 @@ impl ObjectImpl for QuickMenuToggle {
             self.arrow.set_visible(false);
             self.toggle.add_css_class("icon-button");
         }
-        let opener = obj.opener();
-        opener.update_property(&[gtk::accessible::Property::HasPopup(true)]);
-        opener.update_state(&[gtk::accessible::State::Expanded(Some(false))]);
-        opener.connect_toggled(glib::clone!(
-            #[weak]
-            obj,
-            move |opener| obj.set_menu_open(opener.is_active())
-        ));
     }
 }
 

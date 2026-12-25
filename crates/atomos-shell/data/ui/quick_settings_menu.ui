@@ -2,8 +2,9 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- The quick settings menu the top bar's system area opens: gnome-shell's
      QuickSettingsMenu (js/ui/quickSettings.js, main at 119761e), its
-     system row and power menu (js/ui/status/system.js), the brightness
-     slider (status/brightness.js) and Do Not Disturb
+     system row and power menu (js/ui/status/system.js), the volume's
+     sliders with their menus of devices (status/volume.js), the
+     brightness slider (status/brightness.js) and Do Not Disturb
      (status/doNotDisturb.js). No Lock until the compositor locks on
      logind's Lock (roadmap M22.109). The template holds each item once; the code
      lays the items shown into the grid's rows
@@ -234,6 +235,222 @@
                     <style>
                       <class name="popup-menu-item"/>
                     </style>
+                  </object>
+                </child>
+              </object>
+            </property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox" id="output">
+            <property name="spacing">6</property>
+            <style>
+              <class name="quick-slider"/>
+            </style>
+            <child>
+              <object class="GtkButton" id="output_mute">
+                <property name="valign">center</property>
+                <property name="action-name">quick-settings.output-mute</property>
+                <property name="child">
+                  <object class="GtkImage">
+                    <property name="accessible-role">presentation</property>
+                    <binding name="icon-name">
+                      <lookup name="output-icon" type="AtomosShellQuickSettings">
+                        <lookup name="quick-settings">AtomosShellQuickSettingsMenu</lookup>
+                      </lookup>
+                    </binding>
+                  </object>
+                </property>
+                <style>
+                  <class name="icon-button"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkScale" id="output_scale">
+                <property name="hexpand">true</property>
+                <property name="draw-value">false</property>
+                <property name="adjustment">
+                  <object class="GtkAdjustment">
+                    <property name="lower">0</property>
+                    <property name="upper">100</property>
+                    <property name="step-increment">10</property>
+                    <property name="page-increment">10</property>
+                  </object>
+                </property>
+                <accessibility>
+                  <property name="label" translatable="yes">Volume</property>
+                </accessibility>
+                <style>
+                  <class name="slider-bin"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkToggleButton" id="output_arrow">
+                <property name="valign">center</property>
+                <property name="icon-name">go-next-symbolic</property>
+                <binding name="visible">
+                  <lookup name="output-menu-enabled" type="AtomosShellQuickSettings">
+                    <lookup name="quick-settings">AtomosShellQuickSettingsMenu</lookup>
+                  </lookup>
+                </binding>
+                <accessibility>
+                  <property name="label" translatable="yes">Open menu</property>
+                </accessibility>
+                <style>
+                  <class name="icon-button"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkRevealer" id="output_menu">
+            <property name="transition-type">slide-down</property>
+            <property name="child">
+              <object class="GtkBox">
+                <property name="orientation">vertical</property>
+                <style>
+                  <class name="quick-toggle-menu"/>
+                </style>
+                <child>
+                  <object class="GtkBox">
+                    <property name="spacing">12</property>
+                    <style>
+                      <class name="header"/>
+                    </style>
+                    <child>
+                      <object class="GtkImage">
+                        <property name="icon-name">audio-headphones-symbolic</property>
+                        <property name="accessible-role">presentation</property>
+                        <style>
+                          <class name="icon"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label" translatable="yes">Sound Output</property>
+                        <property name="xalign">0</property>
+                        <style>
+                          <class name="title"/>
+                        </style>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkBox" id="output_devices">
+                    <property name="orientation">vertical</property>
+                  </object>
+                </child>
+              </object>
+            </property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox" id="input">
+            <property name="spacing">6</property>
+            <style>
+              <class name="quick-slider"/>
+            </style>
+            <child>
+              <object class="GtkButton" id="input_mute">
+                <property name="valign">center</property>
+                <property name="action-name">quick-settings.input-mute</property>
+                <property name="child">
+                  <object class="GtkImage">
+                    <property name="accessible-role">presentation</property>
+                    <binding name="icon-name">
+                      <lookup name="input-icon" type="AtomosShellQuickSettings">
+                        <lookup name="quick-settings">AtomosShellQuickSettingsMenu</lookup>
+                      </lookup>
+                    </binding>
+                  </object>
+                </property>
+                <style>
+                  <class name="icon-button"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkScale" id="input_scale">
+                <property name="hexpand">true</property>
+                <property name="draw-value">false</property>
+                <property name="adjustment">
+                  <object class="GtkAdjustment">
+                    <property name="lower">0</property>
+                    <property name="upper">100</property>
+                    <property name="step-increment">10</property>
+                    <property name="page-increment">10</property>
+                  </object>
+                </property>
+                <accessibility>
+                  <property name="label" translatable="yes">Microphone</property>
+                </accessibility>
+                <style>
+                  <class name="slider-bin"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkToggleButton" id="input_arrow">
+                <property name="valign">center</property>
+                <property name="icon-name">go-next-symbolic</property>
+                <binding name="visible">
+                  <lookup name="input-menu-enabled" type="AtomosShellQuickSettings">
+                    <lookup name="quick-settings">AtomosShellQuickSettingsMenu</lookup>
+                  </lookup>
+                </binding>
+                <accessibility>
+                  <property name="label" translatable="yes">Open menu</property>
+                </accessibility>
+                <style>
+                  <class name="icon-button"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkRevealer" id="input_menu">
+            <property name="transition-type">slide-down</property>
+            <property name="child">
+              <object class="GtkBox">
+                <property name="orientation">vertical</property>
+                <style>
+                  <class name="quick-toggle-menu"/>
+                </style>
+                <child>
+                  <object class="GtkBox">
+                    <property name="spacing">12</property>
+                    <style>
+                      <class name="header"/>
+                    </style>
+                    <child>
+                      <object class="GtkImage">
+                        <property name="icon-name">audio-input-microphone-symbolic</property>
+                        <property name="accessible-role">presentation</property>
+                        <style>
+                          <class name="icon"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label" translatable="yes">Sound Input</property>
+                        <property name="xalign">0</property>
+                        <style>
+                          <class name="title"/>
+                        </style>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkBox" id="input_devices">
+                    <property name="orientation">vertical</property>
                   </object>
                 </child>
               </object>

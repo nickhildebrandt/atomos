@@ -83,6 +83,21 @@ msgstr "ปิดเครื่อง…"
 msgid "Log Out…"
 msgstr "ออกจากระบบ…"
 
+msgid "Volume"
+msgstr "ความดังเสียง"
+
+msgid "Open menu"
+msgstr "เปิดเมนู"
+
+msgid "Sound Output"
+msgstr "ช่องเสียงออก"
+
+msgid "Microphone"
+msgstr "ไมโครโฟน"
+
+msgid "Sound Input"
+msgstr "ช่องเสียงเข้า"
+
 msgid "Brightness"
 msgstr "ความสว่าง"
 
@@ -271,3 +286,9 @@ msgstr ""
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "“%s” ไม่ตอบสนอง"
+
+msgid "Mute"
+msgstr "เงียบ"
+
+msgid "Unmute"
+msgstr "เลิกเงียบ"

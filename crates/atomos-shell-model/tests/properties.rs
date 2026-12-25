@@ -7,11 +7,12 @@
 //! grid is six whole weeks of days in a row around it; any list a provider
 //! sends is read within its bounds or refused whole, and a count's time
 //! never runs backwards; the quick settings' grid holds every item shown
-//! once, in the menu's order, within its columns, and the brightness slider
-//! asks back what the settings daemon shows without moving the panel; any
-//! file action's declaration is read within its bounds or refused, and what
-//! a menu offers of any actions for any selection keeps the menu's rule,
-//! whatever order the actions came in.
+//! once, in the menu's order, within its columns, the brightness slider
+//! asks back what the settings daemon shows without moving the panel, and
+//! the volume's icon rises with its level as a scroll moves it within its
+//! range; any file action's declaration is read within its bounds or
+//! refused, and what a menu offers of any actions for any selection keeps
+//! the menu's rule, whatever order the actions came in.
 
 use atomos_settingsd::backlight::{Backlight, Kind, STEPS, Scale};
 use atomos_shell_model::calendar;
@@ -21,7 +22,7 @@ use atomos_shell_model::file_action::{
 };
 use atomos_shell_model::launcher::{COUNT, Entry, Launchers, Value};
 use atomos_shell_model::provided::{self, Action, ITEMS, Item, Time};
-use atomos_shell_model::quick_settings::{self, COLUMNS, Span};
+use atomos_shell_model::quick_settings::{self, COLUMNS, Direction, Span, level_icon};
 use atomos_shell_model::{Date, Weekday};
 use proptest::prelude::*;
 
@@ -291,6 +292,36 @@ proptest! {
             prop_assert_eq!(backlight.percent(backlight.level(asked)), shown);
         }
     }
+
+    #[test]
+    fn the_volume_s_icon_rises_with_its_level_and_a_scroll_keeps_its_range(
+        level in 0_u8..=100,
+        other in 0_u8..=100,
+        steps in -60_i32..=60,
+    ) {
+        // Requirement: M22.12, the volume shown and scrolled as GNOME does.
+        // Technique: property. Oracle: StreamSlider.getIcon -- a louder
+        // level never a quieter icon, muted the quietest --, slider.js's
+        // scroll -- SLIDER_SCROLL_STEP a step, within the range.
+        let (low, high) = (level.min(other), level.max(other));
+        for direction in Direction::ALL {
+            let rank = |volume, muted| loudness(level_icon(direction, volume, muted));
+            prop_assert!(rank(low, false) <= rank(high, false));
+            prop_assert_eq!(rank(level, true), 0);
+            prop_assert_eq!(rank(level, false) == 0, level == 0);
+        }
+        let reached = quick_settings::scrolled(level, f64::from(steps));
+        let expected = (i32::from(level) - 2 * steps).clamp(0, 100);
+        prop_assert_eq!(i32::from(reached), expected);
+    }
+}
+
+/// How loud a level's icon says it is, from 0 for muted to 3 for high.
+fn loudness(icon: &str) -> usize {
+    ["-muted-", "-low-", "-medium-", "-high-"]
+        .iter()
+        .position(|word| icon.contains(word))
+        .unwrap_or_else(|| panic!("{icon} is no level's icon"))
 }
 
 /// A key of an item, of a description, or of none.
