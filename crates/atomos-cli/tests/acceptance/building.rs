@@ -14,9 +14,119 @@ use atomos_testkit::timeout::Timeout;
 use super::atomos_test::shared_with_every_test;
 use super::record::{
     every_file_is_the_one_the_record_names, the_build_said_what_it_built,
-    the_record_is_of_this_build, the_rescue_shell_runs, the_sbom_is_the_records,
+    the_record_is_of_this_build, the_sbom_is_the_records,
 };
 use crate::common::released;
+
+/// The boot image's initramfs holds no shell: no program but atomos-init
+/// and the loader and libraries it names, and those they name in turn (class
+/// S, STD-SEC-47 as worded since D-20261224-1352, CONTRIBUTING §15.3; reason:
+/// a shell in the initramfs is root at the console without a credential, on
+/// every machine whatever its configuration). Read of `uki`, the image a
+/// build wrote, where Debian's loader and C library are programs by their
+/// entry, as no stand-in of the engine's tests is. Technique: every member
+/// of the archive partitioned into the init, what it names, and the rest;
+/// oracle: the owner's words, "the old shell goes and nothing is added".
+pub(crate) fn the_boot_image_holds_no_shell(uki: &[u8]) {
+    let archive = atomos_image::uki::carried(uki, atomos_image::uki::Section::Initrd)
+        .expect("an initramfs in the image");
+    let members = newc_members(archive);
+    let file_name = |path: &str| path.rsplit('/').next().unwrap_or(path).to_owned();
+    // What the init names, and what that names, by the file's name as the
+    // loader finds it -- the archive's links to the same file are text.
+    let mut named = std::collections::BTreeSet::new();
+    let mut reading = vec!["init".to_owned()];
+    while let Some(path) = reading.pop() {
+        let Some((_, bytes)) = members.iter().find(|(name, _)| *name == path) else {
+            continue;
+        };
+        let Ok(program) = atomos_image::elf::read(bytes) else {
+            continue;
+        };
+        for name in program
+            .interpreter
+            .iter()
+            .map(|loader| file_name(loader))
+            .chain(program.needed)
+        {
+            if named.insert(name.clone()) {
+                reading.extend(
+                    members
+                        .iter()
+                        .filter(|(member, _)| file_name(member) == name)
+                        .map(|(member, _)| member.clone()),
+                );
+            }
+        }
+    }
+    // The init is linked against Debian's C library (decision 0039).
+    assert!(
+        named.contains("libc.so.6"),
+        "the init names no C library: {named:?}"
+    );
+    let programs: Vec<&str> = members
+        .iter()
+        .filter(|(name, bytes)| {
+            starts_as_a_program(bytes) && name != "init" && !named.contains(&file_name(name))
+        })
+        .map(|(name, _)| name.as_str())
+        .collect();
+    assert!(
+        programs.is_empty(),
+        "the boot image carries programs beside atomos-init and what it names: {programs:?}"
+    );
+}
+
+/// Every member of the uncompressed newc archives laid end to end in
+/// `archive` (`cpio(5)`, "New ASCII Format"), as the kernel unpacks them:
+/// its name and its bytes.
+fn newc_members(archive: &[u8]) -> Vec<(String, &[u8])> {
+    let mut members = Vec::new();
+    let mut at = 0;
+    while archive.get(at..at + 6) == Some(&b"070701"[..]) {
+        let field = |index: usize| {
+            let start = at + 6 + index * 8;
+            usize::from_str_radix(
+                std::str::from_utf8(&archive[start..start + 8]).expect("hex"),
+                16,
+            )
+            .expect("a number")
+        };
+        let (size, name_size) = (field(6), field(11));
+        let name_at = at + 110;
+        let name = String::from_utf8_lossy(&archive[name_at..name_at + name_size - 1]).into_owned();
+        let data_at = (name_at + name_size).div_ceil(4) * 4;
+        at = (data_at + size).div_ceil(4) * 4;
+        if name == "TRAILER!!!" {
+            // The next archive of the ones laid end to end -- the early
+            // one of the processor's microcode first -- past its padding.
+            while archive.get(at) == Some(&0) {
+                at += 1;
+            }
+        } else {
+            members.push((name, &archive[data_at..data_at + size]));
+        }
+    }
+    members
+}
+
+/// Whether `bytes` are a program a person could start, as the engine's
+/// tests tell one (`deliver.rs`, `starts_as_a_program`): a script, or an ELF
+/// executable -- of a fixed address, naming a loader, or a shared object
+/// with an entry, as a static PIE shell is and the C library's loader is.
+fn starts_as_a_program(bytes: &[u8]) -> bool {
+    let kind = bytes.get(16..18);
+    let entered = kind == Some(&3u16.to_le_bytes()[..])
+        && bytes
+            .get(24..32)
+            .is_some_and(|entry| entry.iter().any(|&byte| byte != 0));
+    bytes.starts_with(b"#!")
+        || (bytes.starts_with(b"\x7fELF")
+            && (kind == Some(&2u16.to_le_bytes()[..])
+                || entered
+                || atomos_image::elf::read(bytes)
+                    .is_ok_and(|program| program.interpreter.is_some())))
+}
 
 /// The flagship example: two networks, a firewall with a route, an account,
 /// SSH, and a clock. If anything in this project does not survive
@@ -385,7 +495,7 @@ fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &
         .expect("the bill of materials is beside the image");
     the_sbom_is_the_records(&sbom, &record, at);
     the_build_said_what_it_built(&said, &bytes, &record);
-    the_rescue_shell_runs(&bytes, at);
+    the_boot_image_holds_no_shell(&bytes);
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(configuration);
     let disk = a_virtual_machine(&source).map(|machine| {
         let disk = output(at, "img");

@@ -252,9 +252,8 @@ pub(crate) fn enter_root(path: &Path) -> Result<(), io::Error> {
     Ok(atomos_syscall::process::chdir("/")?)
 }
 
-/// Become another program, under `name` -- its `argv[0]`, which a program
-/// such as busybox reads to know what it is to be: `execv(3)`, by an
-/// absolute path and so no search of `PATH`. Returns only if it could not be
+/// Become another program, under `name` -- its `argv[0]`: `execv(3)`, by
+/// an absolute path and so no search of `PATH`. Returns only if it could not be
 /// started.
 #[expect(
     clippy::disallowed_methods,
@@ -268,19 +267,6 @@ pub(crate) fn exec(path: &Path, name: &str) -> io::Error {
         return io::Error::other("the name contains a NUL byte");
     };
     atomos_syscall::process::execv(&path, &[&name]).into()
-}
-
-/// Make the console this process's standard input, output and error.
-///
-/// The kernel hands PID 1 the console only when the initramfs carries a
-/// `/dev/console` to open; without it, the three are not open at all, and a
-/// program started from here reads nothing and writes nowhere.
-///
-/// # Errors
-///
-/// Whatever opening the console or the kernel said.
-pub(crate) fn console_as_standard_streams() -> Result<(), io::Error> {
-    as_standard_streams(Path::new("/dev/console"))
 }
 
 /// Put the virtual consoles on the screen: the framebuffer console takes
@@ -316,20 +302,6 @@ pub(crate) fn consoles_onto(path: &Path) -> String {
 fn map_consoles(path: &Path) -> Result<(), io::Error> {
     let device = std::fs::OpenOptions::new().write(true).open(path)?;
     Ok(atomos_syscall::fs::ioctl_fbioput_con2fbmap(&device, 1, 0)?)
-}
-
-/// Make the file at `path` this process's standard input, output and
-/// error: opened, copied onto all three, and kept open where it opened as
-/// one of them -- a process started with none of them open gets 0, 1 or 2
-/// for the first file it opens -- so that closing it never closes a stream.
-fn as_standard_streams(path: &Path) -> Result<(), io::Error> {
-    let file = std::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open(path)?;
-    Ok(atomos_syscall::io::as_standard_streams(OwnedFd::from(
-        file,
-    ))?)
 }
 
 /// Stop the machine: the processor stops and the screen keeps what was last
@@ -464,50 +436,5 @@ mod tests {
             atomos_init::verity::HEADER,
             atomos_syscall::device_mapper::HEADER
         );
-    }
-
-    /// The variable that makes the test below the started process: it names
-    /// the file it makes its streams.
-    const STARTED_WITH_NO_STREAMS: &str = "ATOMOS_INIT_TEST_STARTED_WITH_NO_STREAMS";
-
-    #[test]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the test's child writes to the standard streams it was started with, which is what the test reads back (CONTRIBUTING.md §6b)"
-    )]
-    fn a_process_started_with_no_standard_streams_gets_all_three_as_the_console() {
-        use std::io::Write as _;
-        // As the started process: none of 0 to 2 open when it began -- the
-        // standard library put /dev/null there before main, as it does --
-        // and every one of them the console now.
-        if let Some(console) = std::env::var_os(STARTED_WITH_NO_STREAMS) {
-            super::as_standard_streams(Path::new(&console)).expect("the streams made");
-            let console = atomos_syscall::fs::stat(&console).expect("the console");
-            for stream in 0..=2 {
-                let is = std::fs::metadata(format!("/proc/self/fd/{stream}")).expect("open");
-                assert_eq!(std::os::unix::fs::MetadataExt::ino(&is), console.st_ino);
-            }
-            writeln!(std::io::stdout(), "out").expect("written");
-            writeln!(std::io::stderr(), "error").expect("written");
-            return;
-        }
-        // PID 1 is started so where the initramfs has no console: the shell
-        // closes all three before it becomes this test binary, this test
-        // alone.
-        let directory = tempfile::tempdir().expect("a directory");
-        let console = directory.path().join("console");
-        std::fs::write(&console, b"").expect("made");
-        let test = std::env::current_exe().expect("this test binary");
-        let status = atomos_testkit::run::command("/bin/sh")
-            .arg("-c")
-            .arg(r#"exec 0<&- 1>&- 2>&-; exec "$0" --exact "$1" --test-threads=1 --quiet"#)
-            .arg(&test)
-            .arg("sys::tests::a_process_started_with_no_standard_streams_gets_all_three_as_the_console")
-            .env(STARTED_WITH_NO_STREAMS, &console)
-            .status()
-            .expect("started");
-        let said = std::fs::read_to_string(&console).expect("read");
-        assert!(status.success(), "{status}: {said}");
-        assert!(said.contains("out\nerror\n"), "{said}");
     }
 }

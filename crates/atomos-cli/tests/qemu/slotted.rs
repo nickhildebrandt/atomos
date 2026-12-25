@@ -96,8 +96,10 @@ fn a_system_spoiled_past_its_parity_is_refused_and_the_machine_says_so() {
     // two roots of parity repair -- each codeword wrong in every byte. Under
     // the policy the table is loaded with -- dm-verity's own, no restart and
     // no panic -- a block that is neither the tree's nor repairable is an
-    // I/O error: the root is never mounted, and the init says why and stops,
-    // at the rescue shell a test image asks for.
+    // I/O error: the root is never mounted, and the init says why in one
+    // sentence that names the version before or its atomos Setup in the
+    // boot menu as what comes next, and stops with it on the screen: no
+    // version before is on the disk to start by itself (D-20261224-1352).
     let at = workspace();
     let disk = with_its_system_spoiled(&at, |system| {
         for byte in system.iter_mut() {
@@ -113,7 +115,7 @@ fn a_system_spoiled_past_its_parity_is_refused_and_the_machine_says_so() {
         },
     );
     let said = plain(&machine.until_any(
-        &["A rescue shell was asked for", "TESTD summary"],
+        &["reboot: System halted", "TESTD summary"],
         Timeout::Boot.duration(),
     ));
     assert!(
@@ -126,10 +128,18 @@ fn a_system_spoiled_past_its_parity_is_refused_and_the_machine_says_so() {
         "dm-verity did not refuse the block:\n{}",
         tail(&said)
     );
+    let sentence = said
+        .lines()
+        .find(|line| line.starts_with("atomos cannot start: "))
+        .unwrap_or_default();
     assert!(
-        said.contains("cannot start this system")
-            && said.contains("while: mounting the root filesystem"),
-        "the init did not say what it could not do:\n{}",
+        sentence.starts_with("atomos cannot start: mounting the root filesystem failed (")
+            && sentence.ends_with(
+                "choose the version before or its atomos Setup in the boot menu, which \
+                 holding the space bar shows as the machine starts; if neither starts, start \
+                 the machine from an atomos installation medium."
+            ),
+        "the init did not say what it could not do and what comes next:\n{}",
         tail(&said)
     );
 }
@@ -190,9 +200,8 @@ fn a_version_pushed_that_never_starts_falls_back_to_the_version_before_said() {
     // Decisions 0061, 0067 and 0098, stage 3: a version spoiled past its
     // parity, its record holding it, pushed; each start fails, and PID 1
     // starts the machine again itself after a minute -- as a machine does,
-    // the rescue shell a test image asks for not started on trial: after
-    // three, the version before, kept, and the publication says it fell
-    // back.
+    // nobody typing: after three, the version before, kept, and the
+    // publication says it fell back (D-20261224-1352).
     let at = workspace();
     let update = updated(&at, Update::Spoiled);
     let Started { machine, port } = update.started(&at);

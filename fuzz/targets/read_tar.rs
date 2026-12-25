@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A tar archive, as the layer reader, the package reader, the rescue shell
-//! and the Archive Manager read one, before gzip or xz is in front of it
+//! A tar archive, as the layer reader, the package reader and the Archive
+//! Manager read one, before gzip or xz is in front of it
 //! (§7: every parser boundary): what a registry, Debian's archive or a file
 //! somebody opens holds, under the decompression -- ustar, pax and GNU's,
 //! sparse files in each of their forms.
