@@ -37,6 +37,7 @@ use crate::error::{Error, Location};
 pub(crate) use assemble::scale;
 pub use assemble::{
     Administration, FromTheProject, alone, alone_s, alone_with, assemble_every, lone,
+    written_in_the_project,
 };
 pub use check::one_provider_each;
 pub use cluster::{
