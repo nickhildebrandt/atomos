@@ -73,8 +73,8 @@ fn the_effect_stage_counts_the_claims_its_tests_judged_and_fails_a_test_that_kep
     assert!(
         said.all().ends_with(
             "note: claims judged on machines: 1 answer in 1 test record, by kind\n\
-             note:   kind               ok    failed elsewhere   unbuilt  unjudged\n\
-             note:   file-equals         1         0         0         0         0\n"
+             note:   kind               ok    failed elsewhere   unbuilt  unjudged   skipped\n\
+             note:   file-equals         1         0         0         0         0         0\n"
         ),
         "{said:?}"
     );
@@ -97,8 +97,8 @@ fn the_effect_stage_counts_the_claims_its_tests_judged_and_fails_a_test_that_kep
     assert!(
         said.all().ends_with(
             "note: claims judged on machines: 1 answer in 1 test record, by kind\n\
-             note:   kind               ok    failed elsewhere   unbuilt  unjudged\n\
-             note:   file-equals         1         0         0         0         0\n"
+             note:   kind               ok    failed elsewhere   unbuilt  unjudged   skipped\n\
+             note:   file-equals         1         0         0         0         0         0\n"
         ),
         "{said:?}"
     );

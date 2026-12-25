@@ -1,0 +1,9 @@
+<testsuites id="" name="" tests="2" failures="1" skipped="0" errors="0" time="4.2">
+<testsuite name="login.spec.ts" tests="2" failures="1" time="3.9">
+<testcase name="login &#8250; shows the form" classname="login.spec.ts" time="1.1"></testcase>
+<testcase name="login &#8250; signs in" classname="login.spec.ts" time="2.8">
+<failure message="login.spec.ts:12:5 signs in" type="FAILURE"><![CDATA[Error: expect(page).toHaveURL(expected) failed]]></failure>
+<system-out><![CDATA[[[ATTACHMENT|test-results/trace.zip]]]]></system-out>
+</testcase>
+</testsuite>
+</testsuites>

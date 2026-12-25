@@ -33,6 +33,12 @@ struct Found {
     at: Location,
 }
 
+/// Whether a hub pulls `config`'s pools: a machine with pools, of the
+/// field -- never one of the test world alone (decision 0277 §5).
+fn pulled(config: &Config) -> bool {
+    !config.pools.is_empty() && config.target.value.delivered()
+}
+
 /// Each machine of the project told what it is to the backup: the hub it is
 /// backed up to, or what it holds as one.
 ///
@@ -84,7 +90,7 @@ pub(super) fn derived(
             if index == found.index
                 || here != site
                 || entry.instances.value == Instances::Many
-                || config.pools.is_empty()
+                || !pulled(config)
             {
                 continue;
             }

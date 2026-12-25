@@ -29,7 +29,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_config::expectations::{self, Claimed};
 use atomos_config::project::plane::Management;
-use atomos_config::schema::{Config, Target};
+use atomos_config::schema::Config;
 use atomos_config::warnings::{self, Said, Warning};
 use atomos_gettext::Message;
 use atomos_image::disk::OwnedSystem;
@@ -1287,7 +1287,7 @@ fn bootable(
         kernel,
         delivery.init,
         deliver::Booted {
-            virtual_machine: config.target.value == Target::Vm,
+            virtual_machine: config.target.value.virtual_machine(),
             desktop: config.desktop.is_some(),
             ptrace: expectations::PtraceScope::of(config),
             cluster: config.cluster.is_some(),
