@@ -287,6 +287,8 @@ pub(crate) enum IntRequest {
     BlockSize,
     /// `VT_OPENQRY`: the first virtual console no process has open.
     FreeConsole,
+    /// `SIOCOUTQ`: what a socket wrote that its peer has not taken yet.
+    Unsent,
     /// `FIONREAD`: the bytes waiting to be read.
     Waiting,
 }
@@ -300,6 +302,9 @@ pub(crate) fn ioctl_int(file: BorrowedFd<'_>, request: IntRequest) -> Result<u32
     let request = match request {
         IntRequest::BlockSize => libc::BLKSSZGET,
         IntRequest::FreeConsole => VT_OPENQRY,
+        // `SIOCOUTQ` is `TIOCOUTQ` (`linux/sockios.h`), the name the
+        // `libc` crate has.
+        IntRequest::Unsent => libc::TIOCOUTQ,
         IntRequest::Waiting => libc::FIONREAD,
     };
     let mut answer: libc::c_int = 0;
