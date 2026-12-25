@@ -687,11 +687,13 @@ fn matches_identifier(fields: &[ExtensionField], wanted: &[u8]) -> Option<bool> 
 pub(crate) mod tests {
     use atomos_cryptography::nts::{Algorithm, Key};
     use proptest::collection::vec;
-    use proptest::prelude::{Strategy, any, prop_assert, prop_assert_eq, proptest};
+    use proptest::prelude::{
+        Just, Strategy, any, prop_assert, prop_assert_eq, prop_oneof, proptest,
+    };
 
     use super::{
-        Answer, Error, ExtensionField, Fields, NtpAssociationMode, NtpLeapIndicator, NtpPacket,
-        RequestIdentifier, read, read_unopened,
+        Answer, Error, ExtensionField, Fields, HEADER, NtpAssociationMode, NtpLeapIndicator,
+        NtpPacket, RequestIdentifier, UNIQUE_IDENTIFIER, read, read_unopened,
     };
     use crate::identifiers::ReferenceId;
     use crate::time::tests::{duration, timestamp};
@@ -759,6 +761,7 @@ pub(crate) mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-4. Technique: partition. Oracle: relation.
     #[test]
     fn a_request_carries_its_identifier_cookie_and_placeholders_sealed() {
         let (packet, identifier) =
@@ -782,6 +785,7 @@ pub(crate) mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-7, REQ-TIME-144, REQ-TIME-145. Technique: decision-table. Oracle: specification.
     #[test]
     fn an_answer_with_the_request_s_identifier_and_origin_answers_it() {
         let (request, identifier) =
@@ -828,6 +832,7 @@ pub(crate) mod tests {
         assert!(!packet.answers(&shifted));
     }
 
+    /// Verifies: REQ-TIME-5, REQ-TIME-8. Technique: partition. Oracle: specification.
     #[test]
     fn an_answer_whose_identifier_is_only_untrusted_answers_nothing_but_a_negative_one() {
         let (request, identifier) =
@@ -841,6 +846,7 @@ pub(crate) mod tests {
         assert!(!packet.is_kiss_deny() && !packet.is_kiss_rate() && !packet.is_kiss_rstr());
     }
 
+    /// Verifies: REQ-TIME-144. Technique: partition. Oracle: specification.
     #[test]
     fn a_time_answer_with_its_identifier_untrusted_answers_nothing() {
         let (request, identifier) =
@@ -857,6 +863,7 @@ pub(crate) mod tests {
         assert!(!packet.answers(&identifier));
     }
 
+    /// Verifies: REQ-TIME-7, REQ-TIME-61. Technique: partition. Oracle: specification.
     #[test]
     fn an_answer_carries_back_the_one_identifier_sent_in_the_clear_never_an_encrypted_one() {
         // RFC 8915 section 5.7: the answer's unique identifier is the
@@ -883,6 +890,7 @@ pub(crate) mod tests {
         assert_eq!(refused.fields.untrusted, [sent]);
     }
 
+    /// Verifies: REQ-TIME-146. Technique: decision-table. Oracle: specification.
     #[test]
     fn kiss_codes_are_told_apart() {
         let (request, _) =
@@ -910,6 +918,7 @@ pub(crate) mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-7, REQ-TIME-8. Technique: scenario. Oracle: specification.
     #[test]
     fn a_server_reads_a_request_unopened_and_answers_under_the_other_key() {
         let (request, identifier) =
@@ -944,6 +953,7 @@ pub(crate) mod tests {
         assert!(matches!(read_unopened(&[0; 10]), Err(Error::Length)));
     }
 
+    /// Verifies: REQ-TIME-5. Technique: partition. Oracle: specification.
     #[test]
     fn a_packet_under_another_key_is_refused_as_unauthenticated() {
         let (request, _) =
@@ -955,6 +965,88 @@ pub(crate) mod tests {
         assert!(error.to_string().contains("did not open"));
     }
 
+    /// Verifies: REQ-TIME-5. Technique: syntax. Oracle: specification.
+    ///
+    /// The productions of a sealed answer (RFC 8915 section 5.6, RFC 7822)
+    /// changed one at a time: the header and the unique identifier's field,
+    /// which the seal covers, and the authenticator's type, its nonce's
+    /// length, its ciphertext's length, its nonce and its ciphertext. A
+    /// change that leaves the framing whole leaves an authenticator that
+    /// does not open: refused as unauthenticated. A length that runs past
+    /// the field: refused as cut short. The authenticator retyped as a
+    /// field NTS does not name: no seal at all, every field untrusted, and
+    /// no answer to the request. The breaker: the answer as sealed opens
+    /// and answers.
+    #[test]
+    fn a_sealed_answer_with_any_of_its_productions_changed_is_refused() {
+        let (request, identifier) =
+            NtpPacket::nts_request(vec![4; 100], 0, PollInterval::default()).expect("randomness");
+        let sealed = answer(&request, said(), &[vec![6; 100]], &key());
+        // The authenticator follows the header and the identifier's field;
+        // its value starts with the two lengths, then the nonce of 16
+        // bytes, then the ciphertext to the end.
+        let authenticator = HEADER + 4 + UNIQUE_IDENTIFIER;
+        let lengths = authenticator + 4;
+        let nonce = lengths + 4;
+        let ciphertext = nonce + 16;
+        assert_eq!(sealed[authenticator..authenticator + 2], [0x04, 0x04]);
+        assert_eq!(sealed[lengths..lengths + 2], [0, 16]);
+        let ciphertext_length = u16::from_be_bytes([sealed[lengths + 2], sealed[lengths + 3]]);
+        assert_eq!(usize::from(ciphertext_length), sealed.len() - ciphertext);
+        let with = |at: usize, bytes: &[u8]| {
+            let mut changed = sealed.clone();
+            changed[at..at + bytes.len()].copy_from_slice(bytes);
+            changed
+        };
+        let flipped = |at: usize| with(at, &[!sealed[at]]);
+        assert!(
+            read(&sealed, &key())
+                .expect("the breaker")
+                .answers(&identifier)
+        );
+        for (production, bytes) in [
+            ("the header", flipped(1)),
+            ("the identifier's type", with(HEADER, &[0x20, 0x04])),
+            ("the identifier", flipped(HEADER + 4)),
+            (
+                "the nonce's length, shorter",
+                with(lengths, &12_u16.to_be_bytes()),
+            ),
+            (
+                "the ciphertext's length, shorter",
+                with(lengths + 2, &(ciphertext_length - 4).to_be_bytes()),
+            ),
+            ("the nonce", flipped(nonce)),
+            ("the ciphertext's tag", flipped(ciphertext)),
+            ("the ciphertext's last byte", flipped(sealed.len() - 1)),
+        ] {
+            assert!(
+                matches!(read(&bytes, &key()), Err(Error::Unauthenticated)),
+                "{production}"
+            );
+        }
+        for (production, bytes) in [
+            (
+                "the nonce's length, past the field",
+                with(lengths, &u16::MAX.to_be_bytes()),
+            ),
+            (
+                "the ciphertext's length, past the field",
+                with(lengths + 2, &(ciphertext_length + 4).to_be_bytes()),
+            ),
+        ] {
+            assert!(
+                matches!(read(&bytes, &key()), Err(Error::Length)),
+                "{production}"
+            );
+        }
+        let retyped = read(&with(authenticator, &[0x20, 0x05]), &key()).expect("no seal to fail");
+        assert_eq!(retyped.fields().authenticated, Vec::<ExtensionField>::new());
+        assert_eq!(retyped.fields().encrypted, Vec::<ExtensionField>::new());
+        assert!(!retyped.answers(&identifier));
+    }
+
+    /// Verifies: REQ-TIME-6. Technique: partition. Oracle: specification.
     #[test]
     fn short_packets_and_other_versions_are_refused() {
         assert!(matches!(read(&[0x23; 47], &key()), Err(Error::Length)));
@@ -966,6 +1058,7 @@ pub(crate) mod tests {
         ));
     }
 
+    /// Verifies: REQ-TIME-6, REQ-TIME-65, REQ-TIME-215. Technique: partition. Oracle: specification.
     #[test]
     fn a_server_reads_a_plain_request_of_version_3_or_4_and_answers_in_its_version() {
         for version in [3_u8, 4] {
@@ -1011,6 +1104,170 @@ pub(crate) mod tests {
         }
     }
 
+    /// A packet of `length` bytes of zeros but its first -- version
+    /// `version`, mode `mode` -- and `tail` after them.
+    fn framed(length: usize, version: u8, mode: u8, tail: &[u8]) -> Vec<u8> {
+        let mut bytes = vec![0_u8; length];
+        if let Some(first) = bytes.first_mut() {
+            *first = (version << 3) | mode;
+        }
+        bytes.extend_from_slice(tail);
+        bytes
+    }
+
+    /// What a reader made of a packet: read, refused as cut short, or
+    /// refused for its version.
+    fn framing(read: &Result<NtpPacket, Error>) -> &'static str {
+        match read {
+            Ok(_) => "read",
+            Err(Error::Length) => "cut short",
+            Err(Error::Version(_)) => "version",
+            Err(_) => "another refusal",
+        }
+    }
+
+    /// Verifies: REQ-TIME-6. Technique: decision-table. Oracle: specification.
+    ///
+    /// How a packet's framing is read, by three conditions: L, it holds
+    /// its 48-byte header whole; V, its version is one the reader reads --
+    /// 4 for a client's (`read`), 4 or 3 for a server's (`read_unopened`);
+    /// T, bytes follow a header of version 3, which has no extension fields
+    /// (RFC 7822 is version 4's), so that they are a message
+    /// authentication code (RFC 1305). The row: read where L and V and not
+    /// T; refused as cut short where not L, or where T; refused for its
+    /// version where L and not V. Rows (reader, length, version, tail):
+    /// 1 server, 48, 4, none -> read; 2 server, 47, 4 -> cut short;
+    /// 3 server, 48, 3, none -> read; 4 server, 47, 3 -> cut short;
+    /// 5 server, 48, 5 -> version; 6 server, 47, 5 -> cut short; 7 server,
+    /// 48, 3, a MAC of 20 bytes -> cut short; 8 server, 48, 3, an extension
+    /// field of 28 bytes -> cut short; 9 server, 48, 4, the same field ->
+    /// read; 10 client, 48, 4 -> read; 11 client, 47, 4 -> cut short;
+    /// 12 client, 48, 3 -> version. Pairs: L decides alone in rows 1/2,
+    /// 3/4, 5/6 and 10/11; V in rows 1/5, 10/12, and between 4 and 3 with
+    /// a tail in rows 9/8; T in rows 3/7. Version 4's tail is read as
+    /// extension fields: a MAC after it is not told apart here by its
+    /// length, and is no row of this table.
+    #[test]
+    fn each_condition_of_a_packet_s_framing_decides_its_reading_alone() {
+        let mac = [[0_u8, 0, 0, 1].as_slice(), [0xAB; 16].as_slice()].concat();
+        let field = [[0x20_u8, 0x05, 0, 28].as_slice(), [0; 24].as_slice()].concat();
+        let server = |bytes: Vec<u8>| framing(&read_unopened(&bytes));
+        let client = |bytes: Vec<u8>| framing(&read(&bytes, &key()));
+        for (row, found, expected) in [
+            ("1: server, L, V", server(framed(48, 4, 3, &[])), "read"),
+            (
+                "2: server, not L",
+                server(framed(47, 4, 3, &[])),
+                "cut short",
+            ),
+            (
+                "3: server, L, V of 3",
+                server(framed(48, 3, 3, &[])),
+                "read",
+            ),
+            (
+                "4: server, not L, 3",
+                server(framed(47, 3, 3, &[])),
+                "cut short",
+            ),
+            (
+                "5: server, L, not V",
+                server(framed(48, 5, 3, &[])),
+                "version",
+            ),
+            (
+                "6: server, not L, not V",
+                server(framed(47, 5, 3, &[])),
+                "cut short",
+            ),
+            (
+                "7: server, 3, T (a MAC)",
+                server(framed(48, 3, 3, &mac)),
+                "cut short",
+            ),
+            (
+                "8: server, 3, T (a field)",
+                server(framed(48, 3, 3, &field)),
+                "cut short",
+            ),
+            (
+                "9: server, 4, a field",
+                server(framed(48, 4, 3, &field)),
+                "read",
+            ),
+            ("10: client, L, V", client(framed(48, 4, 4, &[])), "read"),
+            (
+                "11: client, not L",
+                client(framed(47, 4, 4, &[])),
+                "cut short",
+            ),
+            (
+                "12: client, L, not V",
+                client(framed(48, 3, 4, &[])),
+                "version",
+            ),
+        ] {
+            assert_eq!(found, expected, "{row}");
+        }
+    }
+
+    /// Verifies: REQ-TIME-6. Technique: syntax. Oracle: specification.
+    ///
+    /// The header's grammar (RFC 5905 section 7.3): a first byte of leap
+    /// indicator, version and mode, then fields of 1, 1, 1, 4, 4, 4, 8, 8,
+    /// 8 and 8 bytes. A header cut at every field's edge short of its 48th
+    /// byte is refused as cut short by both readers; every first byte --
+    /// each version under each leap indicator and mode -- is read where
+    /// the reader reads its version and refused for it elsewhere; and a
+    /// header of version 3 followed by RFC 1305's message authentication
+    /// code, a key identifier and a digest of MD5 or SHA-1 (20 or 24
+    /// bytes), is refused by a server's reader.
+    #[test]
+    fn a_header_cut_at_any_field_or_of_any_first_byte_reads_as_its_grammar_says() {
+        let whole = framed(48, 4, 3, &[]);
+        for cut in [0, 1, 2, 3, 4, 8, 12, 16, 24, 32, 40, 47] {
+            let short = &whole[..cut];
+            assert!(matches!(read_unopened(short), Err(Error::Length)), "{cut}");
+            assert!(matches!(read(short, &key()), Err(Error::Length)), "{cut}");
+        }
+        for first in 0..=u8::MAX {
+            let mut bytes = whole.clone();
+            bytes[0] = first;
+            let version = (first >> 3) & 0b111;
+            let server = read_unopened(&bytes);
+            let client = read(&bytes, &key());
+            match version {
+                3 => {
+                    assert_eq!(server.expect("read").version(), 3);
+                    assert!(matches!(client, Err(Error::Version(3))), "{first}");
+                }
+                4 => {
+                    assert_eq!(server.expect("read").version(), 4);
+                    assert_eq!(client.expect("read").version(), 4);
+                }
+                _ => {
+                    assert!(
+                        matches!(server, Err(Error::Version(found)) if found == version),
+                        "{first}"
+                    );
+                    assert!(
+                        matches!(client, Err(Error::Version(found)) if found == version),
+                        "{first}"
+                    );
+                }
+            }
+        }
+        for digest in [16, 20] {
+            let mac = [[0_u8, 0, 0, 1].as_slice(), vec![0xAB; digest].as_slice()].concat();
+            let bytes = framed(48, 3, 3, &mac);
+            assert!(
+                matches!(read_unopened(&bytes), Err(Error::Length)),
+                "{digest}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-TIME-133. Technique: exhaustive. Oracle: relation.
     #[test]
     fn every_mode_and_leap_reads_back_as_written() {
         for bits in 0..8u8 {
@@ -1024,6 +1281,7 @@ pub(crate) mod tests {
         assert!(!NtpLeapIndicator::Unsynchronised.is_synchronised());
     }
 
+    /// Verifies: REQ-TIME-251. Technique: partition. Oracle: specification.
     #[test]
     fn errors_say_what_was_wrong() {
         for (error, said) in [
@@ -1040,6 +1298,7 @@ pub(crate) mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-TIME-133. Technique: property. Oracle: relation.
         #[test]
         fn any_packet_reads_back_as_it_was_written(
             stratum: u8,
@@ -1064,6 +1323,7 @@ pub(crate) mod tests {
             prop_assert_eq!(read(&bytes, &key()).expect("read"), packet);
         }
 
+        /// Verifies: REQ-TIME-5. Technique: property. Oracle: invariant.
         #[test]
         fn any_changed_byte_of_a_sealed_packet_is_never_read_as_authentic_and_unchanged(
             at in 0..400usize,
@@ -1079,6 +1339,7 @@ pub(crate) mod tests {
             prop_assert!(read(&bytes, &key()).map_or(true, |packet| !packet.answers(&identifier)));
         }
 
+        /// Verifies: REQ-TIME-61. Technique: property. Oracle: relation.
         #[test]
         fn an_answer_s_length_counted_is_the_length_written(
             identifier in vec(any::<u8>(), 0..80),
@@ -1096,6 +1357,88 @@ pub(crate) mod tests {
             prop_assert_eq!(request.answer_length(cookies, cookie), written.len());
         }
 
+        /// Verifies: REQ-TIME-7. Technique: property. Oracle: specification.
+        ///
+        /// Any request read under the client-to-server key -- any unique
+        /// identifier of 32 bytes or more, any placeholders, any transmit
+        /// timestamp -- answered with any cookies (RFC 8915 section 5.7):
+        /// the answer opens under the server-to-client key and not under
+        /// the client-to-server one, carries the request's one unique
+        /// identifier back authenticated and its transmit timestamp as the
+        /// origin, the cookies handed in inside the authenticator, each as
+        /// it was, and nothing untrusted.
+        #[test]
+        fn any_answer_carries_the_identifier_back_and_its_cookies_under_the_other_key(
+            identifier in (8..17usize).prop_flat_map(|words| vec(any::<u8>(), words * 4)),
+            placeholders in 0..8u8,
+            cookies in vec((1..40usize).prop_flat_map(|words| vec(any::<u8>(), words * 4)), 0..9),
+            transmit: u64,
+        ) {
+            let server_to_client =
+                Key::new(Algorithm::SivCmac256, atomos_secret::bytes(&[3; 32])).expect("a key");
+            let (mut request, _) =
+                NtpPacket::nts_request(vec![1; 100], placeholders, PollInterval::default())
+                    .expect("randomness");
+            request.header.transmit_timestamp = timestamp(transmit);
+            request.fields.authenticated[0] = ExtensionField::UniqueIdentifier(identifier.clone());
+            let bytes = request.write(Some(&key())).expect("written");
+            let opened = read(&bytes, &key()).expect("read under the client-to-server key");
+            let answer = opened.answer(&said(), &cookies, &server_to_client).expect("written");
+            let back = read(&answer, &server_to_client).expect("opened under the other key");
+            prop_assert_eq!(
+                &back.fields().authenticated,
+                &[ExtensionField::UniqueIdentifier(identifier)]
+            );
+            prop_assert_eq!(back.header.origin_timestamp, timestamp(transmit));
+            prop_assert_eq!(back.new_cookies().map(<[u8]>::to_vec).collect::<Vec<_>>(), cookies);
+            prop_assert!(back.fields().untrusted.is_empty());
+            prop_assert!(matches!(read(&answer, &key()), Err(Error::Unauthenticated)));
+        }
+
+        /// Verifies: REQ-TIME-6. Technique: property. Oracle: invariant.
+        ///
+        /// Any header, whole or cut short, with bytes after it or none: a
+        /// packet either reader reads holds its 48-byte header whole and a
+        /// version the reader reads -- 4 for a client's, 4 or 3 for a
+        /// server's -- and a server's of version 3 has nothing after its
+        /// header; anything shorter than the header is refused as cut
+        /// short; and a whole header with nothing after it is read exactly
+        /// where its version is one the reader reads.
+        #[test]
+        fn no_packet_is_read_short_of_its_header_or_of_a_version_not_read(
+            header in vec(any::<u8>(), 48),
+            tail in prop_oneof![Just(Vec::new()), vec(any::<u8>(), 1..52)],
+            cut in proptest::option::of(0..48usize),
+        ) {
+            let mut bytes = [header, tail].concat();
+            if let Some(cut) = cut {
+                bytes.truncate(cut);
+            }
+            let version = bytes.first().map(|first| (first >> 3) & 0b111);
+            let client = read(&bytes, &key());
+            let server = read_unopened(&bytes);
+            if bytes.len() < HEADER {
+                prop_assert!(matches!(client, Err(Error::Length)));
+                prop_assert!(matches!(server, Err(Error::Length)));
+            }
+            if let Ok(packet) = &client {
+                prop_assert!(bytes.len() >= HEADER);
+                prop_assert_eq!(Some(packet.version()), version);
+                prop_assert_eq!(packet.version(), 4);
+            }
+            if let Ok(packet) = &server {
+                prop_assert!(bytes.len() >= HEADER);
+                prop_assert_eq!(Some(packet.version()), version);
+                prop_assert!(matches!(packet.version(), 3 | 4));
+                prop_assert!(packet.version() == 4 || bytes.len() == HEADER);
+            }
+            if bytes.len() == HEADER {
+                prop_assert_eq!(server.is_ok(), matches!(version, Some(3 | 4)));
+                prop_assert_eq!(client.is_ok(), version == Some(4));
+            }
+        }
+
+        /// Verifies: REQ-TIME-134. Technique: property. Oracle: invariant.
         #[test]
         fn reading_any_bytes_never_panics(bytes in vec(any::<u8>(), 0..300)) {
             let _ = read(&bytes, &key());
