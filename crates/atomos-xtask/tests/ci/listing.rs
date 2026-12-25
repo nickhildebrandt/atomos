@@ -2,8 +2,9 @@
 
 //! The tests a stage runs of a test program, end to end: what its listing
 //! names less what it ignores, the measurements stage's ignored alone, a
-//! listing the driver's `gating` cannot read refused, and the one
-//! acceptance test of `ci/legacy.sh` run with `--ignored` or without.
+//! listing the driver's `gating` cannot read refused, and the effect
+//! stage's runner, `cargo xtask acceptance`, run with `--ignored` or
+//! without, a test born in its group, and a run asked out of its form.
 
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
@@ -209,51 +210,78 @@ fn the_driver_s_gating_refuses_what_is_no_listing() {
     );
 }
 
-/// The one acceptance test `ONE_ACCEPTANCE_TEST` of the repository's own
-/// `ci/legacy.sh` runs, in no run's control groups, on a program that writes down what it was
-/// asked: with `--ignored` handed as its seventh argument, the program is
-/// asked for the ignored test it names and keeps what it prints, and
-/// without it the test alone -- the measurements stage's runs, and the
-/// effect stage's; and either way it is named the file it tells the case
-/// it ran in (`atomos_testkit::case`), beside its log.
+/// `cargo xtask acceptance`, the effect stage's runner, in no run's
+/// control groups, on a program that writes down what it was asked: with
+/// `--ignored`, the program is asked for the ignored test it names and
+/// keeps what it prints, and without it the test alone -- the measurements
+/// stage's runs, and the effect stage's; each told the run's broker and
+/// its account at it and the file it tells the case it ran in
+/// (`atomos_testkit::case`), beside its log, how it came out written beside
+/// what it said, and the most that ran at once answered. A command line out
+/// of its form, or a list of tests that does not read, is refused with 3.
 #[test]
 fn a_measurement_is_run_with_ignored_and_an_acceptance_test_without() {
-    let script =
-        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/legacy.sh"))
-            .expect("ci/legacy.sh read");
-    let start = script
-        .find("\nONE_ACCEPTANCE_TEST='")
-        .expect("ci/legacy.sh defines ONE_ACCEPTANCE_TEST")
-        + "\nONE_ACCEPTANCE_TEST='".len();
-    let one = &script[start..start + script[start..].find('\'').expect("its end")];
+    let fixture = Fixture::new(TOOLS);
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let program = directory.path().join("qemu-0123");
     atomos_testkit::executable::write(
         &program,
         format!(
-            "#!/bin/sh\nprintf '%s\\n' \"$@\" \"${}\" >\"$0.asked\"\necho 'test result: ok. 1 \
-             passed; 0 failed; 0 ignored;'\n",
+            "#!/bin/sh\nprintf '%s\\n' \"$@\" \"${}\" >\"$0.asked\"\n\
+             printf '%s %s\\n' \"${{ATOMOS_MEMORY_BROKER:+broker}}\" \"$ATOMOS_MEMORY_ACCOUNT\" \
+             >\"$0.told\"\n\
+             echo 'test result: ok. 1 passed; 0 failed; 0 ignored;'\n",
             atomos_testkit::case::VARIABLE
         ),
         0o755,
     );
+    let place = |path: &std::path::Path| path.to_str().expect("a path in UTF-8").to_owned();
+    let (memory, here, binary) = (
+        place(&directory.path().join("memory.tsv")),
+        place(directory.path()),
+        place(&program),
+    );
     let asked = |ignored: &[&str]| {
-        let said: Said = Run::new("bash")
-            .args(["-c", one, "_"])
-            .args([directory.path()])
-            .args([&program])
-            .args(["real_world::asks"])
-            .args([directory.path()])
-            .args(["", "60"])
-            .args(ignored)
-            .timeout(Timeout::Start)
-            .output()
-            .expect("bash ran")
-            .into();
-        assert_eq!(said.code, Some(0), "{said:?}");
+        let mut arguments = vec![
+            "acceptance",
+            &memory,
+            "feature",
+            "2",
+            "8192",
+            "-",
+            &here,
+            &binary,
+            &here,
+        ];
+        arguments.extend(ignored);
+        let said = Said::from(
+            fixture
+                .command(&arguments)
+                .env("XDG_RUNTIME_DIR", directory.path())
+                .stdin(b"60\treal_world::asks\n")
+                .output()
+                .expect("ran"),
+        );
+        assert_eq!(
+            (said.code, said.output.as_str()),
+            (Some(0), "1\n"),
+            "{said:?}"
+        );
         let done = std::fs::read_to_string(directory.path().join("real_world::asks.done"))
             .expect("its end written");
-        assert!(done.starts_with("0 "), "{done}");
+        let fields: Vec<&str> = done.split_whitespace().collect();
+        assert!(
+            matches!(fields.as_slice(), ["0", _, "-", "0.000"]),
+            "{done}"
+        );
+        let log = std::fs::read_to_string(directory.path().join("real_world::asks.log"))
+            .expect("what it said");
+        assert!(log.contains("test result: ok."), "{log}");
+        assert_eq!(
+            std::fs::read_to_string(directory.path().join("qemu-0123.told"))
+                .expect("what it was told"),
+            "broker 0\n"
+        );
         std::fs::read_to_string(directory.path().join("qemu-0123.asked")).expect("its arguments")
     };
     let case = format!("{}/real_world::asks.case\n", directory.path().display());
@@ -265,8 +293,126 @@ fn a_measurement_is_run_with_ignored_and_an_acceptance_test_without() {
         asked(&[]),
         format!("--exact\nreal_world::asks\n--test-threads=1\n{case}")
     );
-    assert_eq!(
-        asked(&[""]),
-        format!("--exact\nreal_world::asks\n--test-threads=1\n{case}")
+}
+
+/// `cargo xtask control-groups exec`: the driver enters the test's groups
+/// of a run's tree and becomes the program; one that cannot be run leaves
+/// it there, saying why, with 127, and a test entered twice is refused
+/// with 2, as its group is there already.
+#[test]
+fn a_test_is_born_in_its_group_by_the_driver_becoming_its_program() {
+    let fixture = Fixture::new(TOOLS);
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let scope = directory.path().join("scope");
+    for group in ["tests", "builds"] {
+        std::fs::create_dir_all(scope.join(group)).expect("made");
+    }
+    let place = scope.to_str().expect("a path in UTF-8");
+    let nowhere = directory.path().join("no-such-program");
+    let nowhere = nowhere.to_str().expect("a path in UTF-8");
+    let born = |arguments: &[&str]| Said::from(fixture.command(arguments).output().expect("ran"));
+    let said = born(&[
+        "control-groups",
+        "exec",
+        place,
+        "a_test",
+        "--",
+        nowhere,
+        "--exact",
+    ]);
+    assert_eq!(said.code, Some(127), "{said:?}");
+    assert!(
+        said.errors
+            .contains("no-such-program --exact could not be started"),
+        "{said:?}"
+    );
+    let procs = std::fs::read_to_string(scope.join("tests/a_test/cgroup.procs")).expect("entered");
+    assert!(
+        procs.trim_end().parse::<u32>().is_ok(),
+        "the driver's own ID: {procs:?}"
+    );
+    assert!(scope.join("builds/a_test").is_dir());
+    let said = born(&["control-groups", "exec", place, "a_test", "--", nowhere]);
+    assert_eq!(said.code, Some(2), "{said:?}");
+    assert!(said.errors.contains("could not be made"), "{said:?}");
+}
+
+/// `cargo xtask acceptance` refuses a command line out of its form, and a
+/// list of tests that does not read, with 3; a history of what the tests
+/// held that cannot be read, and results that cannot be written, are said,
+/// with 1.
+#[test]
+fn an_acceptance_run_asked_out_of_its_form_runs_nothing() {
+    let fixture = Fixture::new(TOOLS);
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let here = directory
+        .path()
+        .to_str()
+        .expect("a path in UTF-8")
+        .to_owned();
+    let memory = format!("{here}/memory.tsv");
+    let binary = format!("{here}/nothing");
+    // The whole form, its jobs at 2 in a room of 8 GiB.
+    let whole = |jobs: &str, room: &str, memory: &str| -> Vec<String> {
+        [
+            "acceptance",
+            memory,
+            "feature",
+            jobs,
+            room,
+            "-",
+            &here,
+            &binary,
+            &here,
+        ]
+        .map(str::to_owned)
+        .to_vec()
+    };
+    let asked = |arguments: &[String], input: &[u8]| {
+        let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+        Said::from(
+            fixture
+                .command(&arguments)
+                .stdin(input)
+                .output()
+                .expect("ran"),
+        )
+    };
+    for (arguments, input) in [
+        (
+            vec!["acceptance".to_owned(), memory.clone()],
+            &b"60\ta\n"[..],
+        ),
+        (whole("two", "8192", &memory), &b"60\ta\n"[..]),
+        (whole("2", "much", &memory), &b"60\ta\n"[..]),
+        // A cap on how many run at once is no leave to leave the memory
+        // uncounted: the room is always one (review of guestmemory, 2).
+        (whole("2", "-", &memory), &b"60\ta\n"[..]),
+        (whole("2", "8192", &memory), &b"sixty\ta\n"[..]),
+        (whole("2", "8192", &memory), &b"60\t\n"[..]),
+    ] {
+        let said = asked(&arguments, input);
+        assert_eq!(said.code, Some(3), "{arguments:?}: {said:?}");
+        assert!(
+            said.errors.contains("acceptance takes <memory>"),
+            "{said:?}"
+        );
+    }
+    // A history that cannot be read is said, and nothing runs.
+    let said = asked(&whole("2", "8192", &here), b"60\ta\n");
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(said.errors.contains("could not be read"), "{said:?}");
+    // A run whose results cannot be written fails, saying where.
+    std::fs::write(&memory, "").expect("an empty history");
+    let mut unwritable = whole("2", "8192", &memory);
+    let gone = format!("{here}/gone");
+    *unwritable.last_mut().expect("its results") = gone.clone();
+    let said = asked(&unwritable, b"60\ta\n");
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.errors.contains(&format!(
+            "how a came out could not be written to {gone}/a.log"
+        )),
+        "{said:?}"
     );
 }
