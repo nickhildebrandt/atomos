@@ -6,6 +6,7 @@
 
 use atomos_camera_model::naming::{Kind, Moment, file_name, stamp};
 use atomos_camera_model::text::{PHOTO_FROM, RECORDING_FROM};
+use atomos_gettext::Pseudolocale;
 use proptest::prelude::*;
 
 /// Upstream's example moment (`src/utils.rs:21-22`): 2023-05-21 11:05:59.
@@ -47,7 +48,7 @@ fn a_capture_is_named_by_its_message_and_its_format_s_extension() {
     );
     // Upstream's German catalogue's translations (po/de.po).
     assert_eq!(
-        file_name(Kind::Picture, "Foto von {date}", &at, 1, "png"),
+        file_name(Kind::Picture, "Foto von %s", &at, 1, "png"),
         "Foto von 2023-05-21 11-05-59.012345.png"
     );
     assert_eq!(Kind::ALL.map(Kind::message), [PHOTO_FROM, RECORDING_FROM]);
@@ -71,11 +72,12 @@ fn a_translation_that_cannot_name_a_file_gives_way_to_english() {
     let at = stamp(&MOMENT);
     for broken in [
         "Foto",
-        "Foto von {date} {date}",
-        "Foto/{date}",
-        "Foto von {datum} {date}",
-        "Foto {date}}",
-        "Foto\0{date}",
+        "Foto von %s %s",
+        "Foto/%s",
+        "Foto von %d",
+        "Foto von %s, 100%",
+        "Foto\0%s",
+        "Foto von {date}",
         "",
     ] {
         assert_eq!(
@@ -83,6 +85,27 @@ fn a_translation_that_cannot_name_a_file_gives_way_to_english() {
             "Photo from 2023-05-21 11-05-59.012345.jpeg",
             "{broken:?}"
         );
+    }
+}
+
+/// Verifies: R9.2, R9.7. Technique: partition. Oracle: specification (a
+/// placeholder is kept through every translation, the pseudo-locales'
+/// too, and filled with the time).
+#[test]
+fn a_pseudo_locale_s_message_names_a_file_with_its_time() {
+    let at = stamp(&MOMENT);
+    for pseudolocale in Pseudolocale::ALL {
+        for (kind, message) in [(Kind::Picture, PHOTO_FROM), (Kind::Video, RECORDING_FROM)] {
+            let translated = pseudolocale.translated(message.identifier);
+            let name = file_name(kind, &translated, &at, 1, "jpeg");
+            assert_eq!(
+                name,
+                format!("{}.jpeg", translated.replace("%s", &at)),
+                "{}",
+                Pseudolocale::plain(&translated)
+            );
+            assert!(pseudolocale.marked(&name), "{}", Pseudolocale::plain(&name));
+        }
     }
 }
 
