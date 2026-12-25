@@ -37,7 +37,6 @@ atomos-config	until: 2027-03-24	row: M0.397	its root documentation shows no exam
 atomos-confinement	until: 2027-03-24	row: M0.397	its root documentation shows no example a caller can run yet
 atomos-conformance	until: 2027-03-24	row: M0.397	its root documentation shows no example a caller can run yet
 atomos-console-model	until: 2027-03-24	row: M0.397	its root documentation shows no example a caller can run yet
-atomos-crc	until: 2027-03-24	row: M0.397	its root documentation shows no example a caller can run yet
 atomos-cryptography	until: 2027-03-24	row: M0.397	its root documentation shows no example a caller can run yet
 atomos-cyclonedx	until: 2027-03-24	row: M0.397	its root documentation shows no example a caller can run yet
 atomos-dbus	until: 2027-03-24	row: M0.397	its root documentation shows no example a caller can run yet
