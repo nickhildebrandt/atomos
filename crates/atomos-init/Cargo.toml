@@ -21,8 +21,8 @@ kind = "own"
 [dependencies]
 atomos-error = { workspace = true }
 # Where the initramfs carries the image's own command line and a test's
-# layer, and the rescue shell's parameter, written once for the build, the
-# test fitting and PID 1 alike: a leaf that depends on nothing.
+# layer, written once for the build, the test fitting and PID 1 alike: a
+# leaf that depends on nothing.
 atomos-image-names = { workspace = true }
 atomos-journal = { workspace = true }
 # The kernel's modules as `depmod` describes them, read as the build lays
