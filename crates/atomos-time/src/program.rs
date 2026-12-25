@@ -6,9 +6,10 @@
 //! - `check [FILE]`: the configuration the build wrote read as the service
 //!   reads it, and refused as it would refuse it -- what the build's own
 //!   tests ask of every file it writes (CONTRIBUTING §7);
-//! - `status`: the record the synchronising process keeps, printed whole;
-//! - `wait SECONDS`: until the kernel says the clock is synchronised, or
-//!   the seconds are up;
+//! - `status`: what the synchronising process knows of the clock, asked
+//!   over its interface and printed whole;
+//! - `wait SECONDS`: until the time service says the clock is
+//!   synchronised, or the seconds are up ([`crate::waiting`]);
 //! - `steer`: the steerer, on the socket systemd hands it;
 //! - `retain-journal DAYS steered|unsettable [-]DIRECTORY...`: the
 //!   journal kept for its days by the clock as the time service set it
@@ -21,15 +22,13 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::fs::{FileTypeExt as _, MetadataExt as _};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_publicsuffix::SuffixList;
 use atomos_syscall::net::{RecvFlags, accept, recv, send};
-use atomos_syscall::time;
 use atomos_syscall_process::Errno;
-use atomos_time_record::Status;
 
 use crate::configuration::{self, Configuration};
 use crate::lookup;
@@ -37,7 +36,6 @@ use crate::record::{Record, SAID_AS};
 use crate::retention;
 use crate::saved;
 use crate::steering::{self, Bounds, Kernel, Leap, Refusal, Reply, Request, Steerer};
-use crate::waiting;
 
 /// Why a file the program reads is not what it reads.
 #[derive(Debug, thiserror::Error)]
@@ -68,23 +66,29 @@ pub enum Error {
         /// The file.
         path: PathBuf,
     },
-    /// The status record is none.
-    #[error("{path} is no status record of the time service's")]
-    Status {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        source: atomos_time_record::Malformed,
-    },
 }
+
+/// The synchronising process's runtime directory on the machine, where its
+/// interface's socket and the steerer's lie.
+pub const RUNTIME: &str = "/run/atomos-time";
+
+/// How long the time service is given to answer a call: its start, where
+/// a call started it ([`atomos_time_interface`]'s socket activation), and a
+/// round of its own.
+pub const ANSWERED_WITHIN: Duration = Duration::from_secs(10);
 
 /// The places the program reads and writes, the machine's or a test's.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Context {
     /// The configuration, [`configuration::FILE`] on the machine.
     pub configuration: PathBuf,
-    /// The status record, [`atomos_time_record::FILE`] on the machine.
-    pub status: PathBuf,
+    /// The synchronising process's runtime directory, `/run/atomos-time`
+    /// on the machine: what it leaves there for a process of its own
+    /// started again in the same boot ([`crate::synchronise`]'s `set`).
+    pub runtime: PathBuf,
+    /// Where the time service's interface is asked,
+    /// [`atomos_time_interface::SOCKET`] on the machine.
+    pub interface: PathBuf,
     /// The steerer's socket, [`steering::SOCKET`] on the machine.
     pub socket: PathBuf,
     /// Where the machine names its resolvers, [`lookup::RESOLV_CONF`] on
@@ -107,7 +111,8 @@ impl Context {
     pub fn of_the_machine() -> Self {
         Self {
             configuration: PathBuf::from(configuration::FILE),
-            status: PathBuf::from(atomos_time_record::FILE),
+            runtime: PathBuf::from(RUNTIME),
+            interface: PathBuf::from(atomos_time_interface::SOCKET),
             socket: PathBuf::from(steering::SOCKET),
             resolvers: PathBuf::from(lookup::RESOLV_CONF),
             suffixes: PathBuf::from(atomos_publicsuffix::DEBIAN),
@@ -226,24 +231,15 @@ pub fn check(path: &Path, suffixes: &Path, journal: &mut dyn Write) -> ExitCode 
     }
 }
 
-/// `atomos-time status`: the record printed whole on `out`, as it was
-/// read -- or why there is none.
-pub fn status(context: &Context, out: &mut dyn Write, journal: &mut dyn Write) -> ExitCode {
-    let path = &context.status;
-    let read = std::fs::read_to_string(path)
-        .map_err(|source| Error::Unread {
-            path: path.clone(),
-            source,
-        })
-        .and_then(|text| {
-            Status::read(&text).map_err(|source| Error::Status {
-                path: path.clone(),
-                source,
-            })
-        });
-    match read {
-        Ok(record) => {
-            if out.write_all(record.written().as_bytes()).is_err() {
+/// `atomos-time status`: what the time service at `interface` knows of
+/// the clock, asked over its interface within [`ANSWERED_WITHIN`] and
+/// printed whole on `out` -- or why it said nothing.
+pub fn status(interface: &Path, out: &mut dyn Write, journal: &mut dyn Write) -> ExitCode {
+    let asked = atomos_time_interface::client::Client::connect(interface)
+        .and_then(|mut client| client.status(ANSWERED_WITHIN));
+    match asked {
+        Ok(synchronisation) => {
+            if out.write_all(synchronisation.written().as_bytes()).is_err() {
                 return ExitCode::FAILURE;
             }
             ExitCode::SUCCESS
@@ -252,107 +248,11 @@ pub fn status(context: &Context, out: &mut dyn Write, journal: &mut dyn Write) -
             say(
                 journal,
                 Priority::Error,
-                format_args!("no status of the time service: {}", said(&error)),
-            );
-            ExitCode::FAILURE
-        }
-    }
-}
-
-/// `atomos-time wait SECONDS`: the kernel asked by `read` -- whether the
-/// clock is marked unsynchronised, and its maximum error -- until it says
-/// the clock is synchronised ([`time::synchronised`]), asked first and
-/// then again each time `woken` says something happened that may have
-/// changed it ([`waiting::Watched`]); or until `within` is up, or the
-/// synchronising process said that nothing can set the clock
-/// ([`waiting::UNSETTABLE`]), either of which it ends with
-/// [`waiting::NOT_YET`] -- never taken for synchronised.
-pub fn wait(
-    within: Duration,
-    read: &mut dyn FnMut() -> Result<(bool, i64), Errno>,
-    woken: &mut dyn waiting::Woken,
-    journal: &mut dyn Write,
-) -> ExitCode {
-    let started = Instant::now();
-    loop {
-        match read() {
-            Ok((unsynchronised, maximum_error))
-                if time::synchronised(unsynchronised, maximum_error) =>
-            {
-                say(
-                    journal,
-                    Priority::Info,
-                    format_args!("the clock is synchronised, within {maximum_error} microseconds"),
-                );
-                return ExitCode::SUCCESS;
-            }
-            Ok(_) => {}
-            Err(error) => {
-                say(
-                    journal,
-                    Priority::Error,
-                    format_args!(
-                        "the kernel would not say how the clock stands: {}",
-                        said(&error)
-                    ),
-                );
-                return ExitCode::FAILURE;
-            }
-        }
-        if !woken.settable() {
-            say(
-                journal,
-                Priority::Warning,
-                "the clock is not synchronised, and nothing this machine reaches can set it: no \
-                 server to ask, and no hypervisor's clock (`atomos-time status` says why)",
-            );
-            return ExitCode::from(waiting::NOT_YET);
-        }
-        let left = within.saturating_sub(started.elapsed());
-        match woken.woken(left) {
-            Ok(true) => {}
-            Ok(false) => {
-                say(
-                    journal,
-                    Priority::Warning,
-                    format_args!(
-                        "the clock is not synchronised after {} s: no source met the quorum yet",
-                        within.as_secs()
-                    ),
-                );
-                return ExitCode::from(waiting::NOT_YET);
-            }
-            Err(error) => {
-                say(
-                    journal,
-                    Priority::Error,
-                    format_args!(
-                        "the clock's changes could not be waited for: {}",
-                        said(&error)
-                    ),
-                );
-                return ExitCode::FAILURE;
-            }
-        }
-    }
-}
-
-/// [`wait`] on the machine, woken by the events of `directory`, the time
-/// service's runtime directory, and of the clock: watched before the
-/// kernel is asked the first time, so that nothing between is missed.
-pub fn wait_on(
-    directory: &Path,
-    within: Duration,
-    read: &mut dyn FnMut() -> Result<(bool, i64), Errno>,
-    journal: &mut dyn Write,
-) -> ExitCode {
-    match waiting::Watched::of(directory) {
-        Ok(mut watched) => wait(within, read, &mut watched, journal),
-        Err(error) => {
-            say(
-                journal,
-                Priority::Error,
-                format_args!("the clock's changes could not be watched: {}", said(&error)),
+                format_args!(
+                    "no status of the time service at {}: {}",
+                    interface.display(),
+                    said(&error)
+                ),
             );
             ExitCode::FAILURE
         }

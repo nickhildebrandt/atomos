@@ -88,7 +88,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-node | yes | yes | yes | yes |
 | atomos-ntp | yes | yes | yes | yes |
 | atomos-time | yes | yes | yes | yes |
-| atomos-time-record | yes | no -- one record, its reader and its writer, held by its unit tests on files of a directory of the test's own; the time service's and atomos-testd's tests hold it as each writes and reads it | yes | yes |
+| atomos-time-interface | yes | yes | yes | yes |
 | atomos-engine | yes | yes | yes | yes |
 | atomos-error | yes | no -- one function over the standard library's `Error`, held by its unit tests and by every report of the workspace's that says through it | no -- it reads nothing: it says an error it is handed, whose chain its unit tests build by hand | yes |
 | atomos-cryptography | yes | yes | yes | yes |

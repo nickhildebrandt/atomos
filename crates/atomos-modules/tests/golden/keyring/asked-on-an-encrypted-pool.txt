@@ -232,6 +232,7 @@ enable systemd-pstore.service
 # The units the time module runs:
 enable atomos-time-steer.socket
 enable atomos-time.service
+enable atomos-time.socket
 
 # The units the updates module runs:
 enable systemd-boot-check-no-failures.service

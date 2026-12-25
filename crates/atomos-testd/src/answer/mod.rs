@@ -204,7 +204,7 @@ pub(crate) fn about(claim: &Claim) -> Answer {
     if let Some(answer) = crate::sshd::about(kind, &fields) {
         return answer;
     }
-    if let Some(answer) = crate::time_record::about(kind, &fields) {
+    if let Some(answer) = crate::time_source::about(kind, &fields) {
         return answer;
     }
     if let Some(answer) = crate::interfaces::about(kind, &fields) {

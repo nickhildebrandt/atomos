@@ -1897,7 +1897,7 @@ at the rates that measurement assumes.
 | crates/atomos-text-editor/src/window/ | major | M22.3 | the window |
 | crates/atomos-text-editor/src/worker.rs | major | M22.3 | work on GIO's pool |
 | crates/atomos-textdomain/ | major | [0120](../decisions/0120-the-c-library-s-text-domains-bound-by-atomos-s-own-binding.md) | binds the C library's message domains; an error shows untranslated text |
-| crates/atomos-time-record/ | major | [0207](../decisions/0207-the-time-service.md) | the time service's status record, its types, reader and writer; a fault misreports the clock's state, which the server then refuses to answer by |
+| crates/atomos-time-interface/ | major | [0207](../decisions/0207-the-time-service.md) | the time service's interface, de.ts13.atomos.Time: its types, reader, client and server; a fault misreports the clock's state to every waiter and to the server, which then refuses to answer by it, or lets a caller crowd out the system's own |
 | crates/atomos-time/ | major | [0207](../decisions/0207-the-time-service.md) | the time service; its critical modules are named one by one |
 | crates/atomos-time/src/configuration.rs | major | [0207](../decisions/0207-the-time-service.md) | what the build tells the time service; a misread is refused at the start |
 | crates/atomos-time/src/hypervisor.rs | major | [0207](../decisions/0207-the-time-service.md); M5.7 | the hypervisor's clock as a source; a fault is a source refused, visible |

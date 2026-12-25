@@ -92,6 +92,13 @@ const SET_AFTER_THE_KEYS: Duration = Duration::from_secs(3);
 /// What the steerer says of each step it refuses.
 const REFUSED_A_STEP: &str = "refused a step of ";
 
+/// How the time service's units stand after the boot: the waiter's
+/// result, the target's state, and what the time service says. The order
+/// they started in is the journal's (`UNITS`).
+const BOOT_ORDER: &str = "echo \"waiter $(systemctl show -P Result atomos-time-wait.service)\"; \
+                          echo \"target $(systemctl show -P ActiveState time-sync.target)\"; \
+                          /usr/lib/atomos/atomos-time status";
+
 /// The time service's units, whose journal is the oracle.
 const UNITS: &str = "--unit=atomos-time-steer.service --unit=atomos-time.service \
                      --unit=atomos-time-wait.service";
@@ -243,7 +250,7 @@ fn set_once_and_slewed_after(at: &Path, off: Off) {
             "journalctl --boot --no-pager --output=short-monotonic {UNITS}; echo \"time-sync.target \
              $(systemctl show -P ActiveEnterTimestampMonotonic time-sync.target)\"; \
              /usr/lib/atomos/atomos-time status; /usr/lib/atomos/atomos-time wait 0 && echo \
-             'marked synchronised'"
+             'waited synchronised'"
         ),
     );
     eprintln!("the time service's journal and status:\n{journal}");
@@ -269,11 +276,12 @@ fn set_once_and_slewed_after(at: &Path, off: Off) {
         stepped_at <= reached,
         "time-sync.target reached at {reached} us, before the step at {stepped_at} us"
     );
-    // The kernel marks it set, the time service says so, and the hypervisor's
-    // clock -- its one source -- is the one it follows.
+    // The time service says it is synchronised -- which it says only where
+    // the kernel marks it so too -- a wait for it ends at once, and the
+    // hypervisor's clock -- its one source -- is the one it follows.
     for said in [
-        "marked synchronised",
-        "synchronised yes",
+        "waited synchronised",
+        "clock synchronised",
         "source hypervisor kvm agreeing ",
     ] {
         assert!(journal.contains(said), "{said:?} is missing:\n{journal}");
@@ -658,8 +666,9 @@ fn slewed_after_a_pause(machine: &Machine, port: u16, root: &Path) {
     );
 }
 
-/// What the time service and the kernel say of the clock: the status, and
-/// what `atomos-time wait 0` exits with -- 3, not yet synchronised.
+/// What the time service says of the clock: the status, and what
+/// `atomos-time wait 0`, which asks it, exits with -- 3, not yet
+/// synchronised.
 const BEHIND_THE_HYPERVISOR: &str =
     "/usr/lib/atomos/atomos-time status; /usr/lib/atomos/atomos-time wait 0; echo \"waited $?\"";
 
@@ -914,6 +923,73 @@ fn a_machine_started_with_its_clock_days_ahead_is_stepped_back_once_and_slewed_a
     // and no second step is asked for.
     let at = workspace();
     set_once_and_slewed_after(&at, Off::Ahead(Duration::from_hours(72)));
+}
+
+#[test]
+fn the_waiter_starts_before_the_time_service_and_is_released_once_it_says_the_clock_is_synchronised()
+ {
+    // Decision 0207 as amended for its interface (the owner's
+    // D-20261224-1329-4: programs learn the clock's state through an
+    // interface of the time service, not through files). Technique: the
+    // boot's order as the waiter's case -- `atomos-time-wait.service`
+    // starts before the synchronising process, connects to its socket,
+    // which systemd holds and which starts the process (socket
+    // activation), and waits on it; oracles: the units' starts and the
+    // waiter's end as the journal holds them -- the waiter started first
+    // and released only after the process started -- the waiter's result
+    // and `time-sync.target`'s state, what the time service says, and the
+    // clock's claims. Which want started the process the journal does not
+    // say at its default level; the units' `TriggeredBy=` is their
+    // configuration, which the module's own tests hold, and proves nothing
+    // here.
+    let at = workspace();
+    let (machine, port, root, said) = started_on_its_pool(&at, None);
+    let order = as_root(port, &root, BOOT_ORDER);
+    let journal = as_root(
+        port,
+        &root,
+        &format!("journalctl --boot --no-pager --output=short-monotonic {UNITS}"),
+    );
+    eprintln!("the time service's units at the boot:\n{order}\n{journal}");
+    // The boot's order as the journal holds it: the units' own properties
+    // name their last start, and the claims after the boot start the
+    // synchronising process again.
+    let at = |text: &str| -> f64 {
+        journal
+            .lines()
+            .find(|line| line.contains(text))
+            .and_then(|line| line.strip_prefix('[')?.split_once(']'))
+            .and_then(|(seconds, _)| seconds.trim().parse().ok())
+            .unwrap_or_else(|| panic!("{text:?} never happened:\n{journal}"))
+    };
+    let (waiter, synchroniser, released) = (
+        at("Starting atomos-time-wait.service"),
+        at("Starting atomos-time.service"),
+        at("Finished atomos-time-wait.service"),
+    );
+    assert!(
+        waiter < synchroniser,
+        "the waiter started at {waiter} s, after the synchronising process at {synchroniser} \
+         s:\n{journal}"
+    );
+    // And it waited on the socket for the process: released only after the
+    // process started, which answered it.
+    assert!(
+        synchroniser < released,
+        "the waiter was released at {released} s, before the synchronising process started \
+         at {synchroniser} s:\n{journal}"
+    );
+    for line in ["waiter success", "target active", "clock synchronised"] {
+        assert!(
+            order.lines().any(|said| said == line),
+            "{line:?} is missing:\n{order}"
+        );
+    }
+    each_held(
+        &said,
+        &["time:kept", "time:synchronised", "time:sync_target"],
+    );
+    drop(machine);
 }
 
 #[test]

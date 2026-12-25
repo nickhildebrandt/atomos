@@ -223,12 +223,14 @@ SupplementaryGroups=tss
 Environment=TPM2TOOLS_TCTI=device:/dev/tpmrm0
 RuntimeDirectory=atomos-update-floor
 RuntimeDirectoryPreserve=yes
+TemporaryFileSystem=/run
+BindReadOnlyPaths=-/run/atomos-time/de.ts13.atomos.Time
 TimeoutStartSec=5min
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
 IPAddressDeny=any
-RestrictAddressFamilies=none
+RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
 DeviceAllow=/dev/tpmrm0 rw
 NoNewPrivileges=yes
@@ -512,12 +514,14 @@ SupplementaryGroups=tss
 Environment=TPM2TOOLS_TCTI=device:/dev/tpmrm0
 RuntimeDirectory=atomos-update-floor
 RuntimeDirectoryPreserve=yes
+TemporaryFileSystem=/run
+BindReadOnlyPaths=-/run/atomos-time/de.ts13.atomos.Time
 TimeoutStartSec=1200s
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
 IPAddressDeny=any
-RestrictAddressFamilies=none
+RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
 DeviceAllow=/dev/tpmrm0 rw
 NoNewPrivileges=yes
@@ -835,6 +839,7 @@ enable atomos-time-serve.service
 enable atomos-time-serve.socket
 enable atomos-time-steer.socket
 enable atomos-time.service
+enable atomos-time.socket
 
 # The units the updates module runs:
 enable atomos-update-fallback.timer
