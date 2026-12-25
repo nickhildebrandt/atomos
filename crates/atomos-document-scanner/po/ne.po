@@ -424,6 +424,14 @@ msgstr ""
 msgid "View Options"
 msgstr ""
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "आदेशहरू खोजी गर्नुहोस्"
+
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
+msgid "No Results Found"
+msgstr "नतिजा भेटिएन"
+
 msgid "Make a digital copy of your photos and documents"
 msgstr "तपाईँको फोटो र कागजातको डिजिटल प्रतिलिपि बनाउनुहोस्"
 

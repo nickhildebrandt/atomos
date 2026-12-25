@@ -731,6 +731,10 @@ msgstr "Размяшчэнне"
 msgid "View Options"
 msgstr "Параметры прагляду"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Пошук каманд"
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "Гадзіннік з паказам часу ў розных кутках свету, будзільнікам, таймерам і секундамерам"
 

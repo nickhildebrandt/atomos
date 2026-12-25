@@ -2186,6 +2186,14 @@ msgstr "Umístění"
 msgid "View Options"
 msgstr "Volby zobrazení"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Hledat příkazy"
+
+# Taken from GNOME's gnome-calculator catalogue (main, d534812b06ba).
+msgid "No Results Found"
+msgstr "Nenalezeny žádné výsledky"
+
 msgid "A_bout Calculator"
 msgstr "O _aplikaci Kalkulačka"
 

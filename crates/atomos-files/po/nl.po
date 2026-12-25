@@ -361,6 +361,13 @@ msgstr "Zoekopdracht"
 msgid "View Options"
 msgstr "Weergaveopties"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Opdrachten doorzoeken"
+
+msgid "No Results Found"
+msgstr "Geen resultaten gevonden"
+
 msgid "Access and organize files"
 msgstr "Gebruik en organiseer bestanden"
 
@@ -417,9 +424,6 @@ msgstr "_Hernoem"
 
 msgid "Folder is Empty"
 msgstr "Map is leeg"
-
-msgid "No Results Found"
-msgstr "Geen resultaten gevonden"
 
 msgid "Trash is Empty"
 msgstr "Prullenbak is leeg"

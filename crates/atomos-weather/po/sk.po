@@ -622,6 +622,14 @@ msgstr "Umiestnenie"
 msgid "View Options"
 msgstr "Voľby zobrazenia"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Vyhľadať príkazy"
+
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
+msgid "No Results Found"
+msgstr "Nenašli sa žiadne výsledky"
+
 msgid "Show weather conditions and forecast"
 msgstr "Zobrazuje poveternostné podmienky a predpoveď počasia"
 

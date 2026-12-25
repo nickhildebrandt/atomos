@@ -521,6 +521,14 @@ msgstr ""
 msgid "View Options"
 msgstr ""
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Leita í skipunum"
+
+# Taken from GNOME's gnome-text-editor catalogue (main, 385b97f31f8c).
+msgid "No Results Found"
+msgstr "Engar niðurstöður fundust"
+
 msgid "View current processes and monitor system state"
 msgstr "Skoða stöðu kerfisins og keyrandi ferli"
 
