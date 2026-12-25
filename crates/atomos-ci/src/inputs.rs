@@ -152,12 +152,6 @@ pub const INPUTS: &[Input] = &[
         reason: "a machine whose test programs contend with other runs",
         effect: "how many test programs run at once (default: a quarter of the cores)",
     },
-    Input {
-        name: "ATOMOS_VARIANT",
-        reason: "a variant that failed, booted again in the tier it failed in",
-        effect: "the one pairwise variant the acceptance tests boot, by name (default: every \
-                 one in the release tier, the day's in another)",
-    },
 ];
 
 /// The variables of the project's own the driver reads itself, and no job

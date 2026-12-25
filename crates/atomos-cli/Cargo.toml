@@ -122,6 +122,14 @@ name = "variants"
 harness = false
 name = "vault"
 
+# The pairwise variants booted, a test each, made from their rows as the
+# program runs (atomos_testkit::variants::booted): refused without `qemu`,
+# never run as none.
+[[test]]
+harness = false
+name = "variants_booted"
+required-features = ["qemu"]
+
 [dependencies]
 anyhow = { workspace = true }
 # What `atomos brake` signs, and holds to the project (decision 0097).
@@ -322,6 +330,10 @@ atomos-yaml = { workspace = true }
 # with gzip as DB-IP packs its own, by Debian's zlib as every gzip the
 # workspace writes is (decision 0039).
 flate2 = { workspace = true }
+# The harness of the `harness = false` target that boots the pairwise
+# variants, a test each, made from their rows as it runs (decision 0104):
+# a development dependency only (§5d rule 3).
+libtest-mimic = { workspace = true }
 # The search of a booted machine's journal, its disk and its system for the
 # secrets of its vault, a substring search over gigabytes: the workspace's
 # own (decision 0205).
