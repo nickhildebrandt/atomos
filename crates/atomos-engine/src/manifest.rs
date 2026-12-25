@@ -15,8 +15,6 @@
 //! back and builds from exactly those inputs ([`crate::recorded`]). It is
 //! plain JSON, which carries no version (§13a).
 
-use std::io::Write;
-
 use atomos_cryptography::digest::Sha256;
 use atomos_debian::relation::{Operator, Relation};
 use atomos_debian::status;
@@ -976,71 +974,6 @@ pub(crate) fn built_using(relations: &[Relation]) -> Vec<Source> {
         .collect()
 }
 
-/// A writer that hashes what goes through it, so that the image's digest is
-/// known without reading the image back -- and what was written is known to
-/// be what was hashed.
-pub struct Hashing<'w, W: Write> {
-    inner: &'w mut W,
-    hasher: Sha256,
-}
-
-impl<W: Write> std::fmt::Debug for Hashing<'_, W> {
-    /// Said by its name alone: what it has hashed so far is no one's to read
-    /// before [`Hashing::sha256`].
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.debug_struct("Hashing").finish_non_exhaustive()
-    }
-}
-
-impl<'w, W: Write> Hashing<'w, W> {
-    /// A writer that hashes what it passes on to `inner`.
-    pub fn new(inner: &'w mut W) -> Self {
-        Self {
-            inner,
-            hasher: Sha256::new(),
-        }
-    }
-
-    /// The SHA-256 of everything written, as hexadecimal.
-    #[must_use]
-    pub fn sha256(self) -> String {
-        hex::encode(self.hasher.finish())
-    }
-}
-
-/// How much has to be written at once before it is hashed on a thread of its
-/// own while it is written: an image goes through in one piece, and a thread
-/// for a header is more work than hashing the header.
-const TOGETHER: usize = 1 << 20;
-
-impl<W: Write> Write for Hashing<'_, W> {
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        let written = self.inner.write(bytes)?;
-        self.hasher.update(&bytes[..written]);
-        Ok(written)
-    }
-
-    /// Hashed while it is written rather than after: for an image of a few
-    /// hundred megabytes the two take about as long as each other, and neither
-    /// needs to wait for the other. A write that fails leaves a hash of bytes
-    /// that were not all written, which nothing reads: the build fails.
-    fn write_all(&mut self, bytes: &[u8]) -> std::io::Result<()> {
-        let Self { inner, hasher } = self;
-        if bytes.len() < TOGETHER {
-            hasher.update(bytes);
-            return inner.write_all(bytes);
-        }
-        std::thread::scope(|scope| {
-            scope.spawn(crate::threads::inherited(|| hasher.update(bytes)));
-            inner.write_all(bytes)
-        })
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        self.inner.flush()
-    }
-}
-
 /// The SHA-256 of these bytes, as lower-case hexadecimal: how the manifest,
 /// and every sum the build writes down or compares, spells a digest.
 pub(crate) fn digest(bytes: &[u8]) -> String {
@@ -1048,16 +981,15 @@ pub(crate) fn digest(bytes: &[u8]) -> String {
 }
 
 /// The SHA-256 of all `read` holds, spelled as [`Output::sha256`] is, read a
-/// stretch at a time: a system image is gigabytes.
+/// piece at a time ([`Sha256::update_from`]): a system image is gigabytes.
 ///
 /// # Errors
 ///
 /// What reading it said.
 pub fn digest_of(read: &mut dyn std::io::Read) -> Result<String, std::io::Error> {
-    let mut sink = std::io::sink();
-    let mut hashing = Hashing::new(&mut sink);
-    std::io::copy(read, &mut hashing)?;
-    Ok(hashing.sha256())
+    let mut hasher = Sha256::new();
+    hasher.update_from(read)?;
+    Ok(hex::encode(hasher.finish()))
 }
 
 /// What a finished build is held to before it is installed from (`atomos
@@ -1115,9 +1047,7 @@ impl Finished {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use std::io::Write as _;
-
-    use super::{Finished, Hashing, TOGETHER, digest, digest_of, generations};
+    use super::{Finished, digest, digest_of, generations};
 
     /// The record of a build of `gw`, a machine alone in its project, begun
     /// as a build begins it ([`super::Manifest::of`]) from a UKI and a
@@ -1393,37 +1323,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_hashing_writer_says_its_name_and_nothing_of_what_it_hashed() {
-        let mut out = Vec::new();
-        let mut hashing = Hashing::new(&mut out);
-        hashing.write_all(b"a secret").expect("written");
-        assert_eq!(format!("{hashing:?}"), "Hashing { .. }");
-    }
-
-    #[test]
-    fn the_digest_is_of_everything_written_in_order_however_it_was_written() {
-        let large: Vec<u8> = (0..TOGETHER * 3)
-            .map(|index| index.to_le_bytes()[0])
-            .collect();
-        let mut out = Vec::new();
-        let mut hashing = Hashing::new(&mut out);
-        hashing.write_all(b"a header").expect("written");
-        hashing.write_all(&large).expect("written");
-        let _ = hashing.write(b"a tail").expect("written");
-        hashing.flush().expect("flushed");
-        // Said by its name alone, never by what it has hashed so far.
-        assert_eq!(format!("{hashing:?}"), "Hashing { .. }");
-        let hashed = hashing.sha256();
-
-        assert_eq!(
-            hashed,
-            hex::encode(atomos_cryptography::digest::sha256(&out))
-        );
-        assert_eq!(hashed, digest(&out));
-        assert_eq!(out.len(), 8 + large.len() + 6);
-    }
-
-    #[test]
     fn a_digest_is_sha256_as_hexadecimal_and_a_build_is_dated_and_versioned_in_utc() {
         // FIPS 180-2's first example.
         assert_eq!(
@@ -1633,7 +1532,9 @@ pub(crate) mod tests {
             "{}",
             atomos_error::said(&unread)
         );
-        let large: Vec<u8> = (0..TOGETHER * 3).map(|at| at.to_le_bytes()[1]).collect();
+        let large: Vec<u8> = (0..atomos_cryptography::digest::PIECE * 3)
+            .map(|at| at.to_le_bytes()[1])
+            .collect();
         assert_eq!(
             digest_of(&mut large.as_slice()).expect("read"),
             digest(&large)
