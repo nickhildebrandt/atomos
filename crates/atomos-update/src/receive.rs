@@ -74,6 +74,9 @@ pub enum Error {
     /// The receiver could not be made of it.
     #[error("the receiver")]
     Unmade(#[source] atomos_cryptography::tls::Error),
+    /// The receiver's certificate could not be made over its key.
+    #[error("the receiver's certificate")]
+    Uncertified(#[source] atomos_pki::profile::Unissued),
     /// The free slot's writer, or the report, could not be reached.
     #[error("reaching {socket}")]
     Unreached {
@@ -213,8 +216,15 @@ fn serving<S: Read + Write + Bounded>(
                 source,
             }
         })?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| {
+            i64::try_from(since.as_secs()).unwrap_or(i64::MAX)
+        });
+    let certificate = atomos_pki::profile::pinned(&name, pem.expose_secret().as_bytes(), now)
+        .map_err(Error::Uncertified)?;
     let receiver = Receiver::new(
-        &name,
+        &certificate,
         &pem,
         admitted(machine)?,
         vec![push::update_principal(&name), push::report_principal(&name)],

@@ -209,8 +209,11 @@ mod tests {
         serve: impl FnOnce(tls::Stream<TcpStream>) + Send + 'static,
     ) -> (u16, Pin) {
         let (key, _) = Identity::generated().expect("a key");
+        let certificate =
+            atomos_pki::profile::pinned("gw", key.expose_secret().as_bytes(), super::now())
+                .expect("a certificate");
         let receiver = tls::Receiver::new(
-            "gw",
+            &certificate,
             &key,
             vec![Admitted {
                 name: "ada".to_owned(),

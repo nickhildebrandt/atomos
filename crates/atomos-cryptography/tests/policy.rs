@@ -5,9 +5,25 @@
 //! the code stands, and the rows this crate holds say what the profile its
 //! code reads says, and are held by it alone.
 
+use atomos_cryptography::key::{Kind, RsaBits};
 use atomos_cryptography::password::Cost;
 use atomos_cryptography::policy::{self, Exception, Profile, Purpose, Status};
 use atomos_cryptography::{chap, derive, digest, mac, password, seal, tls};
+
+/// The internal CA's profile (decision 0346).
+const P384: policy::CertificateProfile = policy::INTERNAL_CERTIFICATES;
+
+/// The same, of Ed25519 keys.
+const ED25519: policy::CertificateProfile = policy::CertificateProfile {
+    key: Kind::Ed25519,
+    ..P384
+};
+
+/// The same, of RSA keys.
+const RSA: policy::CertificateProfile = policy::CertificateProfile {
+    key: Kind::Rsa(RsaBits::B4096),
+    ..P384
+};
 
 #[test]
 fn every_purpose_has_its_one_row_in_the_standard_s_order() {
@@ -113,6 +129,22 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
             "{purpose:?}"
         );
     }
+    // The internal CA's profile (decision 0346): its algorithm by its key's
+    // kind, every kind said, and its lifetimes.
+    for (profile, said) in [
+        (&P384, "ECDSA P-384 with SHA-384"),
+        (&ED25519, "Ed25519"),
+        (&RSA, "RSA, PKCS #1 v1.5 with SHA-256"),
+    ] {
+        assert_eq!(Profile::Certificates(profile).primary(), said);
+    }
+    assert_eq!(
+        Profile::Certificates(&P384).parameters().as_deref(),
+        Some(
+            "a root valid 3650 days, until 2035-12-31 at the latest; intermediates 365 days; \
+             serials of 159 bits; name constraints"
+        )
+    );
     assert_eq!(
         Profile::TlsClient(&policy::TLS_CLIENT).primary(),
         "TLS 1.2 at the least, the groups *X25519MLKEM768:*X25519:secp384r1:secp256r1"

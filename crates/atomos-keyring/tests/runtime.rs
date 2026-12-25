@@ -860,7 +860,13 @@ fn a_unit_the_table_names_is_given_the_intermediate_issued_at_start() {
     let root_certificate = Certificate::read_pem(root_pem.as_bytes()).expect("a root");
     let servers = Certificate::read_pem(servers_pem.as_bytes()).expect("an intermediate");
     // Signed by the root, and chaining to it alone.
-    certificate::verify(&servers, &[], &[root_certificate], None).expect("signed by the root");
+    certificate::verify(
+        &servers,
+        &[],
+        &[root_certificate],
+        &certificate::Verification::default(),
+    )
+    .expect("signed by the root");
     let key = PrivateKey::read_pem(key_pem.as_bytes()).expect("a key");
     assert!(servers.certifies(&key));
 }
@@ -928,8 +934,13 @@ fn a_unit_the_table_names_is_given_a_server_s_certificate_for_its_names() {
     // Signed by the intermediate, which chains to the root.
     let anchor = Certificate::read_pem(root.certificate().expect("its certificate").as_bytes())
         .expect("the root");
-    certificate::verify(server, std::slice::from_ref(intermediate), &[anchor], None)
-        .expect("signed by the intermediate");
+    certificate::verify(
+        server,
+        std::slice::from_ref(intermediate),
+        &[anchor],
+        &certificate::Verification::default(),
+    )
+    .expect("signed by the intermediate");
     assert_eq!(
         server.dns_names(),
         ["gw.office.example.com", "gw.lan.office.example.com"]
@@ -1010,10 +1021,20 @@ fn a_pair_member_is_given_its_certificate_and_its_pair_s_authority_alone() {
     let anchor = Certificate::read_pem(anchor.as_bytes()).expect("the authority");
     // The peers' intermediate is signed by the pair's authority, and the
     // member's certificate by the peers' intermediate.
-    certificate::verify(peers, &[], std::slice::from_ref(&anchor), None)
-        .expect("the peers' intermediate is signed by the pair's authority");
-    certificate::verify(member, std::slice::from_ref(peers), &[anchor], None)
-        .expect("the member's certificate is signed by the peers' intermediate");
+    certificate::verify(
+        peers,
+        &[],
+        std::slice::from_ref(&anchor),
+        &certificate::Verification::default(),
+    )
+    .expect("the peers' intermediate is signed by the pair's authority");
+    certificate::verify(
+        member,
+        std::slice::from_ref(peers),
+        &[anchor],
+        &certificate::Verification::default(),
+    )
+    .expect("the member's certificate is signed by the peers' intermediate");
     assert_eq!(member.dns_names(), ["gw-a.lan.office.example.com"]);
     let key = PrivateKey::read_pem(key_pem.as_bytes()).expect("a key");
     assert!(member.certifies(&key));

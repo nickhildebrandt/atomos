@@ -12,7 +12,7 @@
 
 use std::time::Duration;
 
-use atomos_vault::authority::INTERMEDIATE_DAYS;
+use atomos_cryptography::policy::INTERNAL_CERTIFICATES;
 
 /// The variable that makes the periods short.
 pub const VARIABLE: &str = "ATOMOS_PERIODS";
@@ -39,7 +39,7 @@ pub struct Periods {
 impl Periods {
     /// As an image ships them.
     pub const SHIPPED: Self = Self {
-        lasts: INTERMEDIATE_DAYS * DAY,
+        lasts: INTERNAL_CERTIFICATES.intermediate_days * DAY,
         renewed: crate::watch::RENEWED * DAY,
         every: crate::watch::EVERY,
     };

@@ -22,25 +22,22 @@
 use std::fmt;
 use std::io::{Read, Write};
 
-use atomos_openssl::asn1::Asn1Time;
-use atomos_openssl::bn::BigNum;
-use atomos_openssl::ec::{EcGroup, EcKey};
-use atomos_openssl::hash::MessageDigest;
-use atomos_openssl::nid::Nid;
 use atomos_openssl::pkey::{PKey, PKeyRef, Private};
 use atomos_openssl::ssl::{
     SslAcceptor, SslAcceptorBuilder, SslMethod, SslOptions, SslSessionCacheMode, SslVerifyMode,
     SslVersion,
 };
-use atomos_openssl::x509::extension::SubjectAlternativeName;
-use atomos_openssl::x509::{X509, X509NameBuilder, X509Ref};
+use atomos_openssl::x509::{X509, X509Ref};
 
 use super::{Error, Fingerprint, Stream, roots, unmade};
+use crate::Refused;
+use crate::certificate::{self, AlternativeName, Certificate, Issuer, Request, Role, Serial};
+use crate::key::{Kind, PrivateKey};
 use crate::policy;
 
-/// How long a [`Server`]'s certificate is valid, in days from when it is
-/// made: a day, which no test outlives.
-const VALID_DAYS: u32 = 1;
+/// How long a [`Server`]'s certificate is valid, in seconds from when it
+/// is made: a day, which no test outlives.
+const VALID: i64 = 24 * 60 * 60;
 
 /// A TLS server under a certificate of its own for one name: TLS 1.3 alone,
 /// the key agreed in [`policy::TLS_SERVER`]'s hybrid groups alone, under
@@ -85,11 +82,11 @@ impl Server {
         name: &str,
         protocol: Option<&'static [u8]>,
     ) -> Result<Self, Error> {
+        let key = PrivateKey::generate(Kind::EcdsaP384).map_err(|why| Error::Unmade { why })?;
+        let certificate = certified(name, &key).map_err(|why| Error::Unmade { why })?;
         let made = (|| {
-            let curve = EcGroup::from_curve_name(Nid::SECP384R1)?;
-            let key = PKey::from_ec_key(EcKey::generate(&curve)?)?;
-            let certificate = certified(name, &key)?;
-            let mut acceptor = acceptor(&certificate, &key)?;
+            let certificate = &certificate.x509;
+            let mut acceptor = acceptor(certificate, &key.key)?;
             if let Some(protocol) = protocol {
                 acceptor.set_alpn_select_callback(move |_, offered| {
                     among(offered, protocol).ok_or(atomos_openssl::ssl::Unagreed::ALERT_FATAL)
@@ -239,28 +236,35 @@ pub(super) fn acceptor(
     Ok(acceptor)
 }
 
-/// A certificate for `name` that `key` signs, with SHA-384: version 3, its
-/// subject and issuer `name`, and `name` its one DNS name, valid for
-/// [`VALID_DAYS`] from now.
-pub(super) fn certified(
-    name: &str,
-    key: &PKeyRef<Private>,
-) -> Result<X509, atomos_openssl::error::ErrorStack> {
-    let mut subject = X509NameBuilder::new()?;
-    subject.append_entry_by_nid(Nid::COMMONNAME, name)?;
-    let subject = subject.build()?;
-    let mut builder = X509::builder()?;
-    builder.set_version(2)?;
-    builder.set_serial_number(BigNum::from_u32(1)?.to_asn1_integer()?.as_ref())?;
-    builder.set_subject_name(&subject)?;
-    builder.set_issuer_name(&subject)?;
-    builder.set_pubkey(key)?;
-    builder.set_not_before(Asn1Time::days_from_now(0)?.as_ref())?;
-    builder.set_not_after(Asn1Time::days_from_now(VALID_DAYS)?.as_ref())?;
-    let alternative = SubjectAlternativeName::new().dns(name).build()?;
-    builder.append_extension(alternative)?;
-    builder.sign(key, MessageDigest::sha384())?;
-    Ok(builder.build())
+/// The test's server's certificate for `name`, signed by its own `key`:
+/// `name` its subject's common name and its one DNS name, a leaf, valid
+/// for [`VALID`] from now. A world's server, not one of a project's: the
+/// one encoder makes it here, below `atomos-pki`'s profiles, which this
+/// crate cannot reach (decision 0346).
+pub(super) fn certified(name: &str, key: &PrivateKey) -> Result<Certificate, Refused> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| {
+            i64::try_from(since.as_secs()).unwrap_or(i64::MAX)
+        });
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test world's TLS server, in the crate below atomos-pki's profiles (decision 0346)"
+    )]
+    certificate::issue(
+        &Request {
+            subject: Some(name),
+            serial: Serial::Fixed(1),
+            from: now,
+            until: now.saturating_add(VALID),
+            role: Role::Leaf,
+            usage: None,
+            names: &[AlternativeName::Dns(name)],
+            permitted: None,
+        },
+        &key.public()?,
+        Issuer::Itself(key),
+    )
 }
 
 #[cfg(test)]

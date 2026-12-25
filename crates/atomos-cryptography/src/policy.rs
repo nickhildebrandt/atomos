@@ -17,6 +17,7 @@
 //! [`Status::Held`] only with the profile the code reads, and its words are
 //! held to that profile's by this crate's tests.
 
+use crate::key::Kind;
 use crate::nts::Algorithm;
 use crate::password::Cost;
 
@@ -154,6 +155,8 @@ pub enum Profile {
     TlsServer(&'static TlsServerProfile),
     /// [`crate::chap`]'s: MD5, as CHAP fixes it, for its response alone.
     Chap,
+    /// `atomos-pki`'s profiles: the project CA's certificates.
+    Certificates(&'static CertificateProfile),
 }
 
 /// CHAP's row's algorithm (A-7): what [`Profile::Chap`] says.
@@ -184,6 +187,11 @@ impl Profile {
                 format!("TLS 1.3 alone, the groups {}", server.groups)
             }
             Self::Chap => CHAP_PRIMARY.to_owned(),
+            Self::Certificates(certificates) => match certificates.key {
+                Kind::EcdsaP384 => "ECDSA P-384 with SHA-384".to_owned(),
+                Kind::Ed25519 => "Ed25519".to_owned(),
+                Kind::Rsa(_) => "RSA, PKCS #1 v1.5 with SHA-256".to_owned(),
+            },
         }
     }
 
@@ -218,6 +226,14 @@ impl Profile {
                 server.tls13_suites
             )),
             Self::Chap => Some(CHAP_PARAMETERS.to_owned()),
+            Self::Certificates(certificates) => Some(format!(
+                "a root valid {} days, until {} at the latest; intermediates {} days; serials \
+                 of {} bits; name constraints",
+                certificates.root_days,
+                certificates.root_latest_day,
+                certificates.intermediate_days,
+                certificates.serial_bits
+            )),
             Self::Digest(_) | Self::Randomness => None,
         }
     }
@@ -436,6 +452,44 @@ pub const TLS_CLIENT: TlsClientProfile = TlsClientProfile {
     oldest: TlsVersion::Tls12,
     groups: "*X25519MLKEM768:*X25519:secp384r1:secp256r1",
     tls12_suites: "ECDHE+AESGCM:ECDHE+CHACHA20",
+};
+
+/// What the project CA's certificates are made with (Q-202, Q-485,
+/// NIST IR 8547): the key of every authority and leaf it makes, how long a
+/// root and an intermediate may live, and how many random bits a serial
+/// has. `atomos-pki`'s profiles read it; a certificate's algorithm and
+/// lifetime are written nowhere else (decision 0346).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CertificateProfile {
+    /// The kind of every key the CA makes, its own and its intermediates'.
+    pub key: Kind,
+    /// How many days a root lives at the most (Q-162, Q-201).
+    pub root_days: i64,
+    /// The last second a root may be valid in, since 1970: the end of the
+    /// day after which NIST IR 8547 disallows the key's algorithm.
+    pub root_latest: i64,
+    /// That day, as the standard writes it.
+    pub root_latest_day: &'static str,
+    /// How many days an intermediate lives at the most, never past its
+    /// root.
+    pub intermediate_days: i64,
+    /// How many random bits a serial has: positive and below 2^159, as
+    /// RFC 5280, 4.1.2.2 allows twenty octets.
+    pub serial_bits: i32,
+}
+
+/// The project CA's certificates (the row [`Purpose::InternalCertificates`]):
+/// ECDSA over P-384 with SHA-384, every TLS client's (Q-202); a root ten
+/// years (Q-162, Q-201), until 2035-12-31 at the latest; intermediates a
+/// year; serials of 159 bits.
+pub const INTERNAL_CERTIFICATES: CertificateProfile = CertificateProfile {
+    key: Kind::EcdsaP384,
+    root_days: 3650,
+    // 2035-12-31 23:59:59 UTC.
+    root_latest: 2_082_758_399,
+    root_latest_day: "2035-12-31",
+    intermediate_days: 365,
+    serial_bits: 159,
 };
 
 /// How a TLS server of atomos's speaks, as the standard says it: TLS 1.3
@@ -899,7 +953,7 @@ const PURPOSES: [Row; 31] = [
         exception: Some(Exception::Ex2),
         status: Status::Planned {
             item: "phase 2, item 18",
-            today: None,
+            today: Some(Profile::Certificates(&INTERNAL_CERTIFICATES)),
         },
     },
     Row {
