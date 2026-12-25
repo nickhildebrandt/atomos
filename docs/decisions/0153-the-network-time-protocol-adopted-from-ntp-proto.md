@@ -290,8 +290,8 @@ take, and `ci/adopted/ntp-proto.units` records those units.
   centres lie outside each other's intervals, set nothing; two of unequal
   width agree where the narrow centre lies within the wide one's standard
   deviation, the narrow one giving the time (amended 2026-12-31). A clock
-  left alone a while is the lesser harm, and three operators by default
-  (decision 0207) make the case rare.
+  left alone a while is the lesser harm, and five operators by default
+  (decision 0207, three until 2026-12-31) make the case rare.
 
 ## Amendment of 2026-12-29 (timerefusals, roadmap M5.277)
 
