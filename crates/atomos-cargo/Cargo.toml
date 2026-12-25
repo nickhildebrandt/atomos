@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Cargo's files a shipped program reads, each without a reading of TOML -- the lock, read strictly line by line as cargo writes it, the workspace's one reader of a Cargo.lock; the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- the checksum file of a crate laid as a directory source, and the one reader of Cargo's configuration, `.cargo/config.toml`, the keys the repository's configuration may hold read strictly and every other line refused: a leaf, which the cache epochs' crate, the CI's driver, the recipes, the recipe runner, the repository's rules and a project's pinned dependencies (atomos-ecosystem) read and write with"
+description = "Cargo's files a shipped program reads, each without a reading of TOML -- the lock, read strictly line by line as cargo writes it, the workspace's one reader of a Cargo.lock; the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- the checksum file of a crate laid as a directory source, and the one reader of Cargo's configuration, `.cargo/config.toml`, the keys the repository's configuration may hold read strictly and every other line refused; and what of a caller's environment a build never inherits: a leaf, which the cache epochs' crate, the CI's driver, the recipes, the recipe runner, the repository's rules and a project's pinned dependencies (atomos-ecosystem) read and write with, and the harness reads"
 
 [package.metadata.atomos]
 # Read by the build's cache epochs and by the CI's driver alike.
