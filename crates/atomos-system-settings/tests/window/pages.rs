@@ -18,12 +18,13 @@ use atomos_system_settings_model::panel::{ALL, Panel};
 use atomos_system_settings_model::text::Text;
 use atomos_system_settings_model::view::{Group, Kind, Row, View};
 use atomos_system_settings_model::{datetime, keyboard};
+use atomos_time_interface::Standing;
 use atomos_varlink::message::Reply;
 
 use super::services::reply;
 use super::{
-    Buses, MOMENT, NOW, Place, Service, act, descendants, drawn_and_named, fresh_interface,
-    fresh_settings, nowhere, scratch, settled, texts, until, window_on,
+    Buses, MOMENT, NOW, Place, Service, TimeService, act, descendants, drawn_and_named,
+    fresh_interface, fresh_settings, nowhere, scratch, settled, standing, texts, until, window_on,
 };
 
 /// The tests of this module.
@@ -66,10 +67,6 @@ pub(crate) fn pages_tests() -> Vec<Test> {
         Test::new(
             "the_keyboard_page_names_the_layouts_in_the_person_s_language",
             keyboard_translated,
-        ),
-        Test::new(
-            "the_clock_s_synchronisation_is_asked_of_timedated_each_minute",
-            synchronisation,
         ),
         Test::new(
             "a_layout_list_that_cannot_be_read_leaves_the_codes",
@@ -471,15 +468,19 @@ fn first_answered() {
     window.destroy();
 }
 
-/// The Date & Time page: the machine's zone, and the clock format chosen
-/// with the toggles, written where every clock of the desktop reads it,
-/// and followed where it changes elsewhere.
+/// The Date & Time page: the clock synchronised, as the time service
+/// says, the machine's zone, and the clock format chosen with the toggles,
+/// written where every clock of the desktop reads it, and followed where
+/// it changes elsewhere.
 fn datetime() {
+    let time = TimeService::start(standing(Standing::Synchronised));
     let directory = scratch("sources-");
-    let window = window_on(nowhere(directory.path()));
+    let mut sources = nowhere(directory.path());
+    sources.time = time.address();
+    let window = window_on(sources);
     let page = fed(&window, Panel::DateTime);
     assert!(texts(&page).iter().any(|text| text == "Europe/Berlin"));
-    until("timedated's word is shown", || {
+    until("the time service's word is shown", || {
         texts(&page).iter().any(|text| text == "Synchronised")
     });
     let toggles: adw::ToggleGroup = descendants(page.upcast_ref())
@@ -677,55 +678,17 @@ fn keyboard_translated() {
     ));
 }
 
-/// The Date & Time page asks timedated whether the clock is synchronised
-/// as it opens and at each minute's start: a change is shown at the next,
-/// and a refusal of this account is said in the row's line.
-fn synchronisation() {
-    let buses = Buses::get();
-    let directory = scratch("sources-");
-    let window = window_on(nowhere(directory.path()));
-    let page = fed(&window, Panel::DateTime);
-    until("the clock is said synchronised", || {
-        texts(&page).iter().any(|text| text == "Synchronised")
-    });
-    // A minute on, at its last second as before, so that the next minute's
-    // start is a second away each time.
-    buses.synchronised(false);
-    NOW.store(MOMENT + 60, Ordering::SeqCst);
-    until("the next minute says it is not", || {
-        texts(&page).iter().any(|text| text == "Not synchronised")
-    });
-    buses.time_refusing(true);
-    until(
-        "the next minute says timedated refuses this account",
-        || {
-            synchronisation_said(&page)
-                == Some((
-                    Kind::Value(Some(Text::of(datetime::messages::UNKNOWN))),
-                    Some(Text::of(atomos_system_settings_model::waiting::DENIED)),
-                ))
-        },
-    );
-    buses.time_refusing(false);
-    NOW.store(MOMENT, Ordering::SeqCst);
-    buses.synchronised(true);
-    window.destroy();
-}
-
-/// What the Date & Time page's synchronisation row says, and its line.
-fn synchronisation_said(page: &Page) -> Option<(Kind, Option<Text>)> {
-    page.view()
-        .row("date-time", "synchronisation")
-        .map(|row| (row.kind.clone(), row.subtitle.clone()))
-}
-
 /// Without a bus: the Keyboard page says localed does not answer; the
-/// Date & Time page, which needs no bus, shows the machine's zone.
+/// Date & Time page, which needs no bus -- its zone the C library's, the
+/// clock's synchronisation the time service's, over its socket -- shows
+/// both.
 fn busless() {
+    let time = TimeService::start(standing(Standing::Synchronised));
     let directory = scratch("sources-");
     let mut sources = nowhere(directory.path());
     // The starter bus, which no process of the tests' was started by.
     sources.bus = gio::BusType::Starter;
+    sources.time = time.address();
     let window = window_on(sources);
     let page = fed(&window, Panel::Keyboard);
     assert!(
@@ -741,12 +704,13 @@ fn busless() {
             .map(|row| row.kind.clone()),
         Some(Kind::Value(Some(Text::verbatim("Europe/Berlin"))))
     );
-    until("timedated is said not to answer", || {
-        synchronisation_said(&page)
-            == Some((
-                Kind::Value(Some(Text::of(datetime::messages::UNKNOWN))),
-                Some(Text::of(atomos_system_settings_model::waiting::UNREACHABLE)),
-            ))
+    until("the time service's word is shown", || {
+        page.view()
+            .row("date-time", "synchronisation")
+            .map(|row| row.kind.clone())
+            == Some(Kind::Value(Some(Text::of(
+                datetime::messages::SYNCHRONISED,
+            ))))
     });
     window.destroy();
 }
