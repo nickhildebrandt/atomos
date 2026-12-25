@@ -33,6 +33,8 @@ use atomos_testkit::timeout::Timeout;
 
 #[path = "conformance/declared.rs"]
 mod declared;
+#[path = "conformance/pseudolocale.rs"]
+mod pseudolocale;
 
 fn main() -> ExitCode {
     let mut tests = menu_tests();
@@ -115,6 +117,7 @@ fn main() -> ExitCode {
     tests.extend(context_menu_tests());
     tests.extend(label_tests());
     tests.extend(layout_tests());
+    tests.extend(pseudolocale::pseudolocale_tests());
     Harness::new(tests)
         .run()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
@@ -1092,7 +1095,8 @@ fn too_wide_working() {
     let fixed = gtk::Box::builder().width_request(330).build();
     content.append(&fixed);
     content.append(&Indicator::new(Placement::Header));
-    let (application, window) = app_window(&WORKING, content.upcast_ref());
+    let application = registered(&WORKING);
+    let window = windowed(&application, content.upcast_ref());
     let operations = atomos_desktop_kit::operations::Operations::of(&application)
         .unwrap_or_else(|| panic!("the kit's app has no operations"));
     assert_eq!(layout::fits(&window, 360, 294), Vec::<String>::new());
@@ -1103,7 +1107,16 @@ fn too_wide_working() {
         "{found:?}"
     );
     assert!(!operations.active(), "the check's work is let go");
-    let drawn: Vec<String> = conformance::violations(&WORKING, &application, &window, &app_crate())
+    // The conformance's own window, made as the first is.
+    let made = || {
+        let content = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        content.append(&gtk::Box::builder().width_request(330).build());
+        content.append(&Indicator::new(Placement::Header));
+        windowed(&application, content.upcast_ref())
+    };
+    let (its, said) = conformance::violations(&WORKING, &application, &made, &app_crate());
+    its.destroy();
+    let drawn: Vec<String> = said
         .into_iter()
         .filter(|found| found.starts_with("the window is drawn "))
         .collect();
@@ -1629,13 +1642,8 @@ fn coded() {
     );
 }
 
-/// The application of `program`, registered, and its main window: a
-/// header with the primary menu, which the kit completes when the window
-/// is drawn, over `content`.
-fn app_window(
-    program: &'static Program,
-    content: &gtk::Widget,
-) -> (adw::Application, adw::ApplicationWindow) {
+/// The application of `program`, registered under its identifier.
+fn registered(program: &'static Program) -> adw::Application {
     // Registered under its identifier, as a launcher reaches it.
     let application = program::application(program, gtk::gio::ApplicationFlags::empty());
     application.connect_activate(|application| {
@@ -1646,19 +1654,25 @@ fn app_window(
     application
         .register(gtk::gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    application
+}
+
+/// A window of `application` showing `content` under a header bar with
+/// its primary menu, at the smallest size, presented.
+fn windowed(application: &adw::Application, content: &gtk::Widget) -> adw::ApplicationWindow {
     let header = adw::HeaderBar::new();
     header.pack_end(&primary(&gtk::gio::Menu::new()));
     let view = adw::ToolbarView::new();
     view.add_top_bar(&header);
     view.set_content(Some(content));
     let window = adw::ApplicationWindow::builder()
-        .application(&application)
+        .application(application)
         .width_request(360)
         .height_request(294)
         .content(&view)
         .build();
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    (application, window)
+    window
 }
 
 /// The fixture app's crate.
@@ -1666,18 +1680,24 @@ fn app_crate() -> PathBuf {
     fixture("app/crates/conforming")
 }
 
+/// The conforming app's content: a status page whose title is a message
+/// of its domain.
+fn status_page() -> gtk::Widget {
+    adw::StatusPage::builder()
+        .title(translation::text(CONFORMING.domain, "Fits"))
+        .build()
+        .upcast()
+}
+
 fn conforming() {
-    let (application, window) = app_window(
+    let application = registered(&CONFORMING);
+    let (window, found) = conformance::violations(
         &CONFORMING,
-        adw::StatusPage::builder()
-            .title("Fits")
-            .build()
-            .upcast_ref(),
+        &application,
+        &|| windowed(&application, &status_page()),
+        &app_crate(),
     );
-    assert_eq!(
-        conformance::violations(&CONFORMING, &application, &window, &app_crate()),
-        Vec::<String>::new()
-    );
+    assert_eq!(found, Vec::<String>::new());
     assert_eq!(
         (window.width(), window.height()),
         (MINIMUM_SIZE.width, MINIMUM_SIZE.height)
@@ -1690,12 +1710,21 @@ fn conforming() {
     reason = "a test makes stacks to prove the test kit's checks of them (rulebook R20.8)"
 )]
 fn departing() {
-    let content = gtk::Box::builder().width_request(420).build();
-    // A stack of the app's the kit gave no motion.
-    content.append(&identified::<gtk::Stack>("GtkStack", "pages"));
-    let (application, window) = app_window(&DEPARTING, content.upcast_ref());
+    let content = || {
+        let content = gtk::Box::builder().width_request(420).build();
+        // A stack of the app's the kit gave no motion.
+        content.append(&identified::<gtk::Stack>("GtkStack", "pages"));
+        content.upcast::<gtk::Widget>()
+    };
+    let application = registered(&DEPARTING);
+    let (window, found) = conformance::violations(
+        &DEPARTING,
+        &application,
+        &|| windowed(&application, &content()),
+        &app_crate(),
+    );
     assert_eq!(
-        conformance::violations(&DEPARTING, &application, &window, &app_crate()),
+        found,
         vec![
             "a key without an action: \"<Alt>Tab\" is a key the system reserves".to_owned(),
             "the manual has no page desktop/departing.md".to_owned(),
