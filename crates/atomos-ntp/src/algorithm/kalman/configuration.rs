@@ -108,6 +108,7 @@ impl Default for AlgorithmConfiguration {
 mod tests {
     use super::AlgorithmConfiguration;
 
+    /// Verifies: REQ-TIME-181, REQ-TIME-221. Technique: boundary. Oracle: specification.
     #[test]
     fn the_defaults_steer_under_the_kernel_s_bound() {
         let configuration = AlgorithmConfiguration::default();
