@@ -13,8 +13,8 @@
 //! [`Fitting::left_out`]. A difference no fitting names cannot be written,
 //! and what a [`TestFitting`] asks for is what the test image carries.
 
+use atomos_image::initramfs::Content;
 use atomos_image::uki::Section;
-use atomos_modulekit::rootfs::Content;
 
 /// One way a test image differs from the image it is made from, named by
 /// the decision that makes it ([`Fitting::decision`]).
@@ -560,9 +560,10 @@ mod tests {
             Fitting::Vault => 9,
             Fitting::Radios => 10,
             Fitting::SetupStandIn => 11,
-            Fitting::Fixtures => 12,
-            Fitting::CommandLine => 13,
-            Fitting::Policy => 14,
+            Fitting::Laid => 12,
+            Fitting::Fixtures => 13,
+            Fitting::CommandLine => 14,
+            Fitting::Policy => 15,
         }
     }
 
