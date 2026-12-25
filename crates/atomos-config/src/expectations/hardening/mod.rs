@@ -1652,6 +1652,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("atomos-ingress-clients.service"),
     unprofiled(crate::schema::dyndns::UNIT),
     unprofiled(crate::schema::telemetry::UNIT),
+    unprofiled(crate::schema::telemetry::SECURITY_UNIT),
     unprofiled("atomos-node-metrics.service"),
     unprofiled("atomos-brake-metrics@*.service"),
     unprofiled("atomos-feeds-metrics@*.service"),
@@ -2226,6 +2227,25 @@ fn ingress(config: &Config) -> Vec<(String, u32)> {
     held
 }
 
+/// The units of atomos-node a machine runs (roadmap M7.5, M7.55): the
+/// journal's shipper where the journal is shipped, and beside it the unit
+/// that sends the security events where the project names a security
+/// receiver -- the same program, under the same hardening.
+fn shippers(config: &Config) -> Vec<&'static str> {
+    let mut out = Vec::new();
+    if config.ships_its_journal() {
+        out.push(crate::schema::telemetry::UNIT);
+        if config
+            .telemetry
+            .as_ref()
+            .is_some_and(|telemetry| telemetry.value.security.is_some())
+        {
+            out.push(crate::schema::telemetry::SECURITY_UNIT);
+        }
+    }
+    out
+}
+
 /// The daemons of Debian's this image runs under a drop-in of atomos's, and
 /// the ceiling each is held under (Q-091): the clock on every machine --
 /// the time service's units ([`timekeeping`]) --, the disks' watch and the
@@ -2371,21 +2391,19 @@ fn radios(config: &Config) -> Vec<(String, u32)> {
     daemons
 }
 
-/// The shipper of the journal, where it is shipped, and of the metrics of
-/// atomos's own programs, where one reports them, each with its ceiling.
+/// The shipper of the journal, where it is shipped, of the security events
+/// ([`shippers`]), and of the metrics of atomos's own programs, where one
+/// reports them, each with its ceiling.
 fn shipping(config: &Config) -> Vec<(String, u32)> {
-    let mut daemons = Vec::new();
-    if config.ships_its_journal() {
+    let mut daemons: Vec<(String, u32)> = shippers(config)
+        .into_iter()
+        .map(|unit| (unit.to_owned(), TELEMETRY_EXPOSURE))
+        .collect();
+    if config.ships_its_journal() && !crate::schema::telemetry::providers(config).is_empty() {
         daemons.push((
-            crate::schema::telemetry::UNIT.to_owned(),
-            TELEMETRY_EXPOSURE,
+            crate::schema::telemetry::METRICS_UNIT.to_owned(),
+            TELEMETRY_METRICS_EXPOSURE,
         ));
-        if !crate::schema::telemetry::providers(config).is_empty() {
-            daemons.push((
-                crate::schema::telemetry::METRICS_UNIT.to_owned(),
-                TELEMETRY_METRICS_EXPOSURE,
-            ));
-        }
     }
     daemons
 }

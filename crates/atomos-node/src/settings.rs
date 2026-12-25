@@ -29,8 +29,12 @@
 //! the certificate the machine shows the receiver, and its key, are a
 //! credential the keyring gives the unit ([`CREDENTIAL`]).
 
-/// Where the settings are.
+/// Where the settings of the journal's shipper are.
 pub const FILE: &str = "/etc/atomos/telemetry";
+
+/// Where the settings of the security events' shipper are: the same
+/// settings, of the project's security receiver (`telemetry.security`).
+pub const SECURITY_FILE: &str = "/etc/atomos/telemetry-security";
 
 /// The name of the credential the keyring gives the shipper's unit: the
 /// machine's certificate for the receiver, the chain above it, and its key,
