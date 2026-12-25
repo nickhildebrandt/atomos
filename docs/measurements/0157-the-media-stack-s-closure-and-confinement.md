@@ -288,3 +288,125 @@ which it logs as an error) and when the node is paused and prepared again;
 neither left a trace at the journal's default level. Telling which takes
 PipeWire's own log at its debug level for `spa.alsa` on a machine as loaded,
 a block of its own.
+
+## Amendment of 2026-12-25: interruptions where the host did not run the guest
+
+The interrupted window of run 4 above was misread in two points. PipeWire's
+count of the sink, 0, was read by `pw-top -b -n 3`. That reads when a node
+joins a driver as well as every second, so its three readings came within
+the first tenth of a second of the stream, at 90.03 s of the boot clock at
+the latest. The interruptions came at 90.81 s and 91.70 s, so the count said
+nothing of them. Second, "no underrun in sight" judged the frames queued a
+reading before each interruption. The host took 4.6 s of the window's 6 s,
+so that reading said nothing of the moment the card ran dry. PipeWire 1.4.2
+logs an xrun (`XRun!`, `node_xrun`) at its info level, which is below the
+journal's default warning level. So the journal at that level showed
+nothing either.
+
+PipeWire 1.4.2's source (`alsa-pcm.c`, `alsa_recover`) handles a stream the
+kernel stopped at an xrun (`-EPIPE`) in this order:
+
+1. It counts the xrun.
+2. It drops the stream.
+3. It prepares the stream again.
+4. It lays silence before the stream (start delay, threshold and headroom).
+5. It starts the stream again.
+
+A reading taken between two of these finds the stream running anew, with no
+stop in between. WirePlumber 0.5.8 configures a PCI card in a virtual
+machine with a period of 1024 frames and a headroom of 2048
+(`alsa-vm.conf`). The stream had a buffer of 32,768 frames, and its stop
+threshold was the whole buffer. So the kernel stops the stream when the
+card reaches PipeWire's pointer. PipeWire kept some 4,096 frames (85 ms)
+ahead of the card, at a quantum of 2048 frames, later 1024.
+
+The sound test was run again, its windows read for the steal of each
+interruption's interval and for PipeWire's pointer before it (the test's
+change of this day). `pw-top` ran from before the stream opened until one
+of its intervals after the window. In some runs, PipeWire also logged
+`spa.alsa` at its debug level. The data loop's threads were traced by the
+guest's own `ftrace` (scheduling, system calls) in two variants: the
+image's voluntary preemption, and full preemption (`preempt=full`, which
+the kernel confirmed as `Dynamic Preempt: full`). Each set was ten runs,
+beside the rest of the QEMU tier at twenty tests at once, as above:
+
+| Set (2026-12-25) | Windows interrupted | Steal in each interrupted window |
+| --- | --- | --- |
+| debug log, atomos-build13 | 2 of 28 | 0, 0 |
+| traced, voluntary preemption, atomos-build13 | 1 of 30 | 2,930 ms |
+| traced, full preemption, atomos-build14 (other lanes' load besides, 3.7 a processor) | 4 of 21 | 0; 1,980; 3,870; 1,050 ms |
+
+A run ends at its first failing window, so a set holds fewer than thirty
+windows. One run of the third set failed before any window, in building its
+image under that load.
+
+Each interruption was an xrun of the card, as PipeWire's log at debug level
+said. Mostly this was its `XRun!` line. In one window, its rate limit of one
+line in 2 s held that line back after its graph's own late cycles; there,
+the log showed the drop, prepare and start of its recovery instead. Where
+the readings caught it, the kernel's pointer for PipeWire stood still while
+the card's ran on past it. In the two steal-less windows logged at debug
+level, PipeWire's main loop and its data loop were both silent for 120 to
+140 ms.
+
+The traced one (full preemption, run 1) shows the stall directly. One of
+the guest's two processors ran the compositor, at an ordinary priority,
+from 70.896 s to 71.001 s of its boot clock. PipeWire's data loop, at
+`SCHED_RR` 20, was woken onto that processor at 70.912 s. It ran only at
+71.001 s, after the processor's `migration/1`, and the card's xrun came at
+71.001 s. Under full preemption, the wakeup's reschedule interrupt preempts
+an ordinary task at once, and so does the processor's next tick. The trace
+had recorded 105 events on that processor in the 100 ms before, the soft
+interrupts of its ticks among them, and none in these 104 ms. A guest
+processor that takes neither for 89 ms is one its host did not run, or one
+whose kernel held interrupts off that long. The trace recorded no
+interrupts, and the host counted no steal: the three steal-less windows are
+unexplained.
+
+The hosts were short of memory throughout. Transparent huge pages were
+always on, with defragmentation for `madvise` regions such as a guest's
+memory, and there was no swap. atomos-build13 counted 334,945 compaction
+stalls in its first 1.5 h; atomos-build14 counted 14,000 in 10 s under
+this load. A guest processor whose host thread waits in a page fault, in
+reclaim or compaction, is running as far as the host knows, and so counts
+no steal. That is a question, not an explanation. An A/B of preallocated
+guest memory (`-mem-prealloc`) on atomos-build19 was stopped after three
+runs, as that host thrashed (load 347 a processor, its ssh unanswered). Its
+runs cannot be told apart. The A/B of transparent huge pages on a build
+host with nothing else running is a block of its own (hoststalls).
+
+Unloaded, the traced runs had all six windows uninterrupted. The data
+loop's wakeup still waited up to 148 ms (full preemption) and 90 ms
+(voluntary), each while PipeWire set the stream up, before the card's
+stream had started: 58.10 s to 58.24 s, with the stream started at 58.45 s,
+and 42.32 s to 42.41 s, with the stream started at 42.49 s. The three
+steal-less stalls under load came at such a change of the graph too: the
+stream's start (0.1 s before) and, twice, the link of the sink's monitor to
+the recorder. With the guest's QEMU in a CPU quota of one processor,
+or of 60 % of one, every run was interrupted, and PipeWire's count rose to
+21 in one window.
+
+So no setting of the guest's sound stack causes them. A larger headroom than
+WirePlumber's 2048 frames for a card in a virtual machine would bridge a
+longer stall, at the price of latency. That is a wider bound, and it was not
+taken. Two settings were tested and play no part:
+
+- **Preemption:** full preemption did not remove the stalls.
+- **The realtime grant (decision 0253):** it plays no part. The data loop
+  ran at `SCHED_RR` 20 throughout, under `RLIMIT_RTTIME` of 200,000 us
+  soft and hard. It was never demoted and never killed. A thread at any
+  priority waits while its processor is not run.
+
+The interruptions are a gap a person hears. That a stream plays without
+one is a speed bound, and a QEMU guest cannot hold it: it cannot know
+whether its processors were run. So the coordinator revised its ruling of
+2026-12-23 on 2026-12-25. In QEMU the test claims that the stream ran,
+came back from each interruption and went on. It says each interruption
+with its interval, the frames PipeWire was ahead before it and the host's
+steal between, and calls one unexplained where the host took less than one
+quantum of the guest's processors over it. "No interruption" is the test
+laptop's claim under load, run by QA (block streamlaptop, after
+soundlaptop's way to ask the laptop). On a machine without a host, only
+the machine's own work can hold the data loop's processor, and at
+`SCHED_RR` the data loop preempts that work; the laptop's run shows whether
+this holds.
