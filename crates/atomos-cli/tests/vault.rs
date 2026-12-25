@@ -209,10 +209,7 @@ fn the_check_step_resolves_a_reference_against_the_vault() {
         said.contains("no vault at ./atomos.project.vault"),
         "{said}"
     );
-    assert!(
-        said.contains("`atomos vault init ./atomos.project.yaml` makes one"),
-        "{said}"
-    );
+    assert!(said.contains(NO_OWNER_YET), "{said}");
 
     // With a vault that does not hold it: an error, with the line.
     run(&at, &ADA, &[PHRASE, PHRASE]);
@@ -242,22 +239,51 @@ fn the_check_step_resolves_a_reference_against_the_vault() {
     );
 }
 
+/// What makes the vault of a project that lists no administrator yet, as
+/// every command that lacks it says: the step that admits the first, which
+/// makes the vault -- never `atomos vault init`, which refuses such a
+/// project.
+const NO_OWNER_YET: &str = "./atomos.project.yaml lists no administrator yet: `atomos admin init \
+                            ./atomos.project.yaml <your name> --mail <address>` admits you as its \
+                            first and makes the vault";
+
 fn a_vault_that_is_not_there_is_named_with_what_makes_one() {
-    // Before a passphrase is asked for, and with the command that answers it.
+    // Before a passphrase is asked for, and with the command that answers
+    // it: by each vault verb, and by `atomos validate`'s note.
+    // Technique: partition -- a project that lists no administrator yet, as
+    // an example is checked out, and one whose owner is admitted and whose
+    // vault is not there, one not committed. Oracle: CONTRIBUTING §6, an
+    // error names the next step exactly -- `atomos vault init` refuses a
+    // project without an owner.
     let at = project_of_gw("absent");
-    for arguments in [
-        &["vault", "set", "gw.atomos.yaml", "pppoe-isp"][..],
-        &["vault", "remove", "gw.atomos.yaml", "pppoe-isp"][..],
-        &["vault", "list", "gw.atomos.yaml"][..],
-    ] {
-        let (ok, said) = run(&at, arguments, &[]);
-        assert!(!ok, "{arguments:?}: {said}");
+    let said_by_each = |at: &Path, expected: &str| {
+        for arguments in [
+            &["vault", "set", "gw.atomos.yaml", "pppoe-isp"][..],
+            &["vault", "remove", "gw.atomos.yaml", "pppoe-isp"][..],
+            &["vault", "list", "gw.atomos.yaml"][..],
+        ] {
+            let (ok, said) = run(at, arguments, &[]);
+            assert!(!ok, "{arguments:?}: {said}");
+            assert!(said.contains(expected), "{arguments:?}: {said}");
+            assert!(!said.contains("passphrase"), "asked for nothing: {said}");
+        }
+        let (ok, said) = run(at, &["validate", "gw.atomos.yaml"], &[]);
+        assert!(ok, "{said}");
         assert!(
-            said.contains("atomos vault init ./atomos.project.yaml"),
-            "{arguments:?}: {said}"
+            said.contains(&format!(
+                "note[no-vault-to-check-against]: the secrets' names would be checked against a \
+                 vault without a passphrase; {expected}"
+            )),
+            "{said}"
         );
-        assert!(!said.contains("passphrase"), "asked for nothing: {said}");
-    }
+    };
+    said_by_each(&at, NO_OWNER_YET);
+    let (ok, said) = run(&at, &ADA, &[PHRASE, PHRASE]);
+    assert!(ok, "{said}");
+    pushed_on(&at, "gw", "wan");
+    as_its_bench(&at);
+    std::fs::remove_file(at.join("atomos.project.vault")).expect("the vault taken away");
+    said_by_each(&at, "`atomos vault init ./atomos.project.yaml` makes one");
 }
 
 fn an_empty_passphrase_makes_no_key() {
@@ -422,7 +448,11 @@ fn a_passphrase_from_a_script_with_windows_line_endings_is_the_same_one() {
 fn an_image_whose_vault_opens_at_boot_is_not_built_without_the_vault() {
     // The machine opens the vault the image carries (Q-115): built without
     // one, it would stop at its first boot, asking for a passphrase nothing
-    // opens. Refused before anything is fetched, saying how to make one.
+    // opens. Refused before anything is fetched, saying how to make one --
+    // of a project that admits nobody, as an example is checked out, the
+    // step that admits its first administrator and makes the vault, which
+    // `atomos vault init` would refuse to make there.
+    // Technique: partition, the project's class without an owner.
     let at = project_of_gw("carried");
     // Of a project that admits nobody, which pushes it no version: its
     // fixture's `updates`, written for the administrator its tests admit,
@@ -432,15 +462,61 @@ fn an_image_whose_vault_opens_at_boot_is_not_built_without_the_vault() {
         .filter(|line| !line.starts_with("updates:"))
         .flat_map(|line| [line, "\n"])
         .collect();
+    let said = vaulted_built_without_its_vault(&at, &vaulted, &[]);
+    assert!(
+        said.contains(&format!(
+            "{NO_OWNER_YET}, and `atomos vault set` puts the entries in"
+        )),
+        "{said}"
+    );
+}
+
+fn an_image_whose_vault_opens_at_boot_is_not_built_without_the_vault_and_its_owner_is_told_to_make_it()
+ {
+    // The same refusal, of a project whose owner is admitted and whose vault
+    // is not there -- one not committed: the step that makes it for them.
+    // Technique: partition, the project's class with an owner.
+    let at = project_of_gw("owned");
+    let vaulted = include_str!("../data/machines/vaulted/vaulted.atomos.yaml");
+    let admitted = [
+        "admin",
+        "init",
+        "vaulted.atomos.yaml",
+        "ada",
+        "--mail=ada@example.org",
+    ];
+    let said = vaulted_built_without_its_vault(&at, vaulted, &admitted);
+    assert!(
+        said.contains(
+            "`atomos vault init ./atomos.project.yaml` makes one, and `atomos vault set` puts \
+             the entries in"
+        ),
+        "{said}"
+    );
+}
+
+/// The vaulted fixture's project in `at`, its machine's file `vaulted`;
+/// where `admitted` is an `atomos admin init`, its first administrator
+/// admitted by it, with the choices written that apply from the admission
+/// on, and the vault the admission made taken away again: what `atomos
+/// build` of its machine said, which is a refusal, before anybody was asked
+/// anything or anything was fetched.
+fn vaulted_built_without_its_vault(at: &Path, vaulted: &str, admitted: &[&str]) -> String {
     std::fs::write(at.join("vaulted.atomos.yaml"), vaulted).expect("a configuration");
     std::fs::write(
         at.join("atomos.project.yaml"),
         include_str!("../data/machines/vaulted/atomos.project.yaml"),
     )
     .expect("its project");
+    if !admitted.is_empty() {
+        let (ok, said) = run(at, admitted, &[PHRASE, PHRASE]);
+        assert!(ok, "{said}");
+        atomos_config::recommended::write(at).expect("its choices written");
+        std::fs::remove_file(at.join("atomos.project.vault")).expect("the vault taken away");
+    }
     std::fs::write(at.join("program"), a_static_program()).expect("a program");
     let (ok, said) = run(
-        &at,
+        at,
         &common::stood_in("build", Some("vaulted.atomos.yaml"), &[]),
         &[],
     );
@@ -449,9 +525,9 @@ fn an_image_whose_vault_opens_at_boot_is_not_built_without_the_vault() {
         said.contains("there is no vault to make it from at ./atomos.project.vault"),
         "{said}"
     );
-    assert!(said.contains("atomos vault init"), "{said}");
     assert!(!said.contains("passphrase:"), "nobody was asked: {said}");
     assert!(!at.join("cache").exists(), "nothing was fetched: {said}");
+    said
 }
 
 fn an_image_that_keeps_its_domain_is_not_built_without_the_program_that_keeps_it() {
@@ -2041,6 +2117,11 @@ const TESTS: &[Test] = &[
     Test {
         name: "an_image_whose_vault_opens_at_boot_is_not_built_without_the_vault",
         body: an_image_whose_vault_opens_at_boot_is_not_built_without_the_vault,
+    },
+    Test {
+        name: "an_image_whose_vault_opens_at_boot_is_not_built_without_the_vault_and_its_owner_is_told_to_make_it",
+        body:
+            an_image_whose_vault_opens_at_boot_is_not_built_without_the_vault_and_its_owner_is_told_to_make_it,
     },
     Test {
         name: "an_image_that_keeps_its_domain_is_not_built_without_the_program_that_keeps_it",
