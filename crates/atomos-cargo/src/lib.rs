@@ -9,7 +9,9 @@
 //! epochs read them ([`resolved`]), and what `cargo tree` answers they are
 //! read from ([`tree`]); Cargo's configuration, `.cargo/config.toml`, the
 //! keys the repository's configuration may hold each read strictly and
-//! every other line refused ([`configuration`]); and FNV-1a ([`fnv`]).
+//! every other line refused ([`configuration`]); and FNV-1a ([`fnv`]). And
+//! what of a caller's environment a build of the workspace never inherits
+//! ([`environment`]), the release's and a test's alike.
 //!
 //! A leaf, depending on nothing of this project (the architecture review's
 //! R9-4): the cache epochs' crate, `atomos-epoch`, reads the workspace with
@@ -20,11 +22,15 @@
 //! product does not; the image programs' build reads the configuration
 //! with it too, and hands it the processor baseline rather than have it
 //! link the baseline's crate. One reader of each file, one writer of the
-//! resolved features and one hash, for all of them (§5d rule 28).
+//! resolved features and one hash, for all of them (§5d rule 28). The
+//! harness, `atomos-testkit`, links it for the list of what a build never
+//! inherits alone, which the driver may not reach through the harness
+//! (§5d rule 3).
 
 #![forbid(unsafe_code)]
 
 pub mod configuration;
+pub mod environment;
 pub mod fnv;
 pub mod lock;
 pub mod manifest;
