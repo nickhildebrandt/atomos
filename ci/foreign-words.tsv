@@ -68,7 +68,7 @@ crates/atomos-clocks-alarms/src/clocks.rs:canceled	atomos-syscall's Errno::CANCE
 crates/atomos-time/src/waiting.rs:canceled	atomos-syscall's Errno::CANCELED, the kernel's ECANCELED, the wall clock's timer cancelled as the clock is set
 crates/atomos-clocks-alarms/src/wake.rs:err	GLib's IOCondition::ERR, G_IO_ERR
 crates/atomos-manual-build/src/site/pictures.rs:color	image-webp's ColorType, the kind of pixels its WebPEncoder::encode is given (ColorType::Rgb8, ColorType::Rgba8)
-crates/atomos-files-model/src/order.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust, and its trait UnicodeNormalization
+crates/atomos-matching/src/collation.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust, and its trait UnicodeNormalization
 crates/atomos-conformance/src/documents/mod.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust, and its trait UnicodeNormalization
 maximize	the Wayland protocols' xdg-shell.xml, whose xdg_toplevel.wm_capabilities entry maximize the generated WmCapabilities::Maximize names (atomos-wayland-protocols)
 minimize	the Wayland protocols' xdg-shell.xml, whose xdg_toplevel.wm_capabilities entry minimize the generated WmCapabilities::Minimize names (atomos-wayland-protocols)

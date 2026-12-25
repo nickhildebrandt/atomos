@@ -200,6 +200,21 @@ fn the_list_leaves_out_infrared_and_duplicates_and_orders_by_location_and_name()
     assert_eq!(listed(Vec::new()), Vec::<Camera>::new());
 }
 
+/// Verifies: R23.4. Technique: partition. Oracle: specification (the one
+/// order of names, decision 0205: numbers by value, accents after the
+/// letters).
+#[test]
+fn cameras_of_one_location_are_in_the_desktops_one_order_of_names() {
+    let cameras = vec![
+        camera("c", "Webcam 10", Location::Unknown),
+        camera("b", "Webcam 2", Location::Unknown),
+        camera("a", "\u{C9}cran", Location::Unknown),
+        camera("d", "ecran", Location::Unknown),
+    ];
+    let keys: Vec<String> = listed(cameras).into_iter().map(|found| found.key).collect();
+    assert_eq!(keys, ["d", "a", "b", "c"]);
+}
+
 #[test]
 fn of_one_device_listed_twice_the_least_description_stays_in_every_order() {
     let turned = Camera {

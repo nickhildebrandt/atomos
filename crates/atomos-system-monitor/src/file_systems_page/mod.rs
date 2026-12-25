@@ -5,8 +5,10 @@
 //!
 //! The list is a `gio::ListStore` of [`FileSystem`] items under a
 //! `gtk::SortListModel` whose sorter is the column view's; each column
-//! sorts by its item's property, a string's by `gtk::StringSorter` and a
-//! size's by `gtk::NumericSorter`, as upstream's do (the rulebook, R4.3).
+//! sorts by its item's property, a string's in the desktop's one order of
+//! names (`atomos_desktop_kit::order::names`, decision 0205) where
+//! upstream's collates by the language, and a size's by
+//! `gtk::NumericSorter`, as upstream's does (the rulebook, R4.3).
 //! Which file systems are listed is the model's to decide
 //! ([`atomos_system_monitor_model::file_systems::listed`]). Which columns
 //! are shown, their order, widths and the sort are kept by [`Kept`].
@@ -56,7 +58,7 @@ impl FileSystemsPage {
             let order: gtk::Sorter = if numeric {
                 gtk::NumericSorter::new(Some(expression)).upcast()
             } else {
-                gtk::StringSorter::new(Some(expression)).upcast()
+                atomos_desktop_kit::order::names(expression)
             };
             column.set_sorter(Some(&order));
         }
