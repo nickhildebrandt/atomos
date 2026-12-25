@@ -1762,10 +1762,22 @@ which made Unbound's remote control over its local socket a client of
 atomos's own, `atomos-unbound-control`, in place of Debian's
 `unbound-control` that the threat feeds' loader started for each zone, so
 that every program that tells the resolver writes one protocol with one
-client and starts no program: the loader now, the lease names and
-Unbound's reload once they are Rust (until then the lease names' shell
-program and Unbound's unit still start `unbound-control`, M21.21, ending
-no later than 2027-01-15), and the Network Manager to come;
+client and starts no program: the loader and the lease names now,
+Unbound's reload once it is too (until then Unbound's unit still starts
+`unbound-control`, ending no later than 2027-01-15), and the Network
+Manager to come;
+and [decision 0076](docs/decisions/0076-lease-names-read-from-kea-s-leases.md),
+which made the names of the addresses DHCP hands out a program of its
+own, `atomos-lease-names`, in place of the shell program that started
+`unbound-control` for each name: a source of leases -- Kea's files today,
+the Network Manager's model later (M21.21) -- a pure policy over each
+network's file of names, whose one writer the build calls and whose one
+reader the program reads with, and the resolver told over its control
+socket by `atomos-unbound-control`, so that what a lease may be named is
+decided once, whichever source gives the leases -- the file's definition a
+crate of its own, `atomos-lease-names-definition`, as the ingress
+program's is, so that the configuration and the build link none of the
+program and, through it, none of the ingress program's loader;
 and [decision
 0319](docs/decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md),
 which made the owner's one namespace of Q-417 -- `atomos.ts13.de` and
@@ -1962,6 +1974,8 @@ can test.
 | `atomos-ccitt` | The one decoder of CCITT fax pictures (decision 0254), adopted from hayro-ccitt: ITU-T T.4's Group 3 and T.6's Group 4 coding, under every parameter of ISO 32000-2's Table 11, rows kept one bit a pixel and reserved in strips, every row fuelled |
 | `atomos-jpeg` | The one JPEG decoder (decisions 0247 and 0254, C-FORMATS-1): a JPEG's header read and its samples decoded by `zune-jpeg` for a screen or as its components, transformed or as stored, whole or at the smallest scale of the inverse DCT that holds a size, its damage refused or concealed, every byte reserved from a budget before the decode allocates it and its work spent once a row of blocks |
 | `atomos-pdf-image` | The image filters of PDF on atomos's codecs (decision 0254): `DCTDecode`, `JPXDecode`, `JBIG2Decode` and `CCITTFaxDecode` read with their parameters, the syntax's one codec of an image, made for one image and the size it is drawn at, each decode budgeted and fuelled |
+| `atomos-lease-names` | The names of the addresses DHCP hands out (decision 0076): one program whose leases come from Kea's files today and the Network Manager's model later, each held to what a lease may be named by a pure policy over each network's file of names, and told to the resolver over its control socket by atomos's own client, everything again once the resolver read its configuration again |
+| `atomos-lease-names-definition` | What a network's leases may be named (decision 0076), as the build writes it and the lease names' program reads it: each network's file of names, where it lies, its one writer and its one reader -- data and a pure reader, none of the program and no call to the kernel |
 | `atomos-network-manager` | The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, telling systemd when it holds it, and serving its model over Varlink -- a stream of whole objects, the facts agents tell and the enforcement they ask for, each made in one transaction (decision 0136); and Wi-Fi Personal over wpa_supplicant's D-Bus interface, each network joined under an address of its own (decisions 0243, 0137), the profiles a person keeps (decision 0245), and a link's engine: the parser of one link's protocols, with no capability, on the sockets the reconciler hands it at fixed slots, confined so that none of them sends by another card (roadmap M21.6) |
 | `atomos-intrusion-detection` | The own intrusion detection engine's packet path (roadmap M5.256): a copy of each served network's frames read by AF_PACKET many to a call from sockets the reconciler hands it, decoded from Ethernet to TCP, UDP and ICMP with every anomaly a typed event, followed in one flow table for every network within a memory bound, and IPv4 and IPv6 fragments joined by the target's policy |
 | `atomos-wake-interface` | What the broker that wakes a suspended machine and a person's alarm service speak (decision 0138): where the broker listens, the one unit it answers, and the eight bytes of a request and the byte of its answer, written and read |
@@ -2036,7 +2050,7 @@ can test.
 | `atomos-image-names` | The test-image paths and names one side writes into an image and the other reads -- the image's own command line and the test's layer in its initramfs, the breaking run's parameter, the root's writable layer shown and the test's parts listed, and where the ESP is mounted -- each written once, for the build, atomos-init, the test fitting and the test daemon alike |
 | `atomos-test-image` | The image a machine under test boots, made from the image that ships: the test fitting, every way the two differ declared once with the decision that makes it, and the test's layer, for `atomos test` and the acceptance tests -- test code, never in an image that ships |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
-| `atomos-cargo` | Cargo's files a shipped program reads, each without a reading of TOML -- the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- the checksum file of a crate laid as a directory source, and the one reader of Cargo's configuration, `.cargo/config.toml`, the keys the repository's configuration may hold read strictly and every other line refused: a leaf, which the cache epochs' crate, the CI's driver, the recipes, the recipe runner and the repository's rules read and write with |
+| `atomos-cargo` | Cargo's files a shipped program reads, each without a reading of TOML -- the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- the checksum file of a crate laid as a directory source, and the one reader of Cargo's configuration, `.cargo/config.toml`, the keys the repository's configuration may hold read strictly and every other line refused; and what of a caller's environment a build never inherits: a leaf, which the cache epochs' crate, the CI's driver, the recipes, the recipe runner and the repository's rules read and write with, and the harness reads |
 | `atomos-cargo-workspace` | The workspace as Cargo declares and locks it -- a manifest, the lock and the workspace's members as Cargo finds them, read on the `toml` crate's document, which Cargo reads them with: a leaf of the development tools, which the CI's driver, the repository's rules and the cache epochs' build dependency read with, and which no shipped program links |
 | `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the modules a kind of result's code reaches, read from the source, the crates beneath them by the manifests and the lock, closed over on `atomos-graph`, the features cargo resolves in them as the CI's driver writes them down, and the one framed SHA-256 over every file they compile, each path and its bytes a field |
 | `atomos-tree-digest` | The content digest of a tree of files: every entry -- its path, its kind, its permission bits, its owner, its time, its extended attributes and the digest of its content -- in one canonical form under the one framed SHA-256, whatever order the tree was read in, so that one tree has one name wherever it is read |
@@ -2272,9 +2286,10 @@ inherited from the workspace, each by the crate it is:
   `atomos-dyndns`, `atomos-login`, `atomos-node`, `atomos-node-health`,
   `atomos-forecasts`, `atomos-tpm`, `atomos-signer`, `atomos-device-signer`,
   `atomos-device-plugin`, `atomos-kubernetes`, `atomos-db`,
-  `atomos-exchange-rates`, `atomos-installer`, `atomos-setup`,
-  `atomos-test-setup`, `atomos-instance-channel` and
-  `atomos-instance-listener` depend on nothing from the build side.
+  `atomos-exchange-rates`, `atomos-installer`, `atomos-lease-names`,
+  `atomos-lease-names-definition`, `atomos-setup`, `atomos-test-setup`,
+  `atomos-instance-channel` and `atomos-instance-listener` depend on nothing
+  from the build side.
   They run on the target
   system and must stay small and independently auditable.
 - `atomos-pools-model` depends on `atomos-init`, whose reader of a partition
@@ -2776,8 +2791,9 @@ inherited from the workspace, each by the crate it is:
 - `atomos-ingress-definition` depends on `atomos-programs`, whose one
   table says where the loader lies, and on `atomos-network-plan`, whose one
   rule of a socket's name (`is_socket`) an attachment's socket is held to,
-  and on nothing else of this project; of the libraries, on `thiserror`
-  alone. It holds the XDP ingress program's
+  and on nothing else of this project; of the libraries, on `hex`, which
+  writes a hardware address as Kea writes one, and `thiserror` alone. It
+  holds the XDP ingress program's
   one definition -- its sources and the layout of its maps and pins, the
   budgets, a network's attachment and its reader, Kea's leases, each
   network's statement and the units' names -- as data and pure readers,
@@ -2795,6 +2811,34 @@ inherited from the workspace, each by the crate it is:
   crate; `atomos-testd` reads the definition, and the loader too, which it
   loads an instance of its own with, and what the assessment says of a
   network not there.
+- `atomos-lease-names-definition` depends on `atomos-dns`, whose one name
+  type holds every name of the file to RFC 1035's bounds (decision 0271),
+  on `atomos-ingress-definition`, whose hardware address as Kea writes one
+  a machine of the project is bound by, and on nothing else of this
+  project; of the libraries, on `thiserror` alone. It holds each
+  network's file of names -- where it lies, its one writer and its one
+  reader -- as data and a pure reader, so that what the build writes and
+  what the program reads are one format, and the configuration and the
+  build link none of the program (decision 0076).
+- `atomos-lease-names` depends on `atomos-lease-names-definition`, whose
+  one reader of each network's file of names it reads them with, on
+  `atomos-ingress-definition`, whose one reader of Kea's lease files it
+  reads the leases with, on `atomos-ingress`, whose watch of Kea's state directory it follows them
+  by (decision 0086), on `atomos-dns`, whose one name type holds a
+  lease's name to RFC 1035's bounds (decision 0271), on
+  `atomos-unbound-control`, over which it tells the resolver the names
+  (decision 0313), on `atomos-journal`, `atomos-error` and
+  `atomos-version`, and on `atomos-syscall` and `atomos-syscall-process`,
+  whose signalfd and wait it hears systemd's signals by beside Kea's
+  directory (decision 0125). It runs on the target, as the unit of the
+  `kea` module asks it, in Kea's group and Unbound's and nothing else
+  (decision 0076). `atomos-config` reads where each network's file of
+  names is, and `atomos-modules` writes that file, by
+  `atomos-lease-names-definition` alone, never this crate: the watch of
+  Kea's directory it links is the ingress program's, whose loader neither
+  the configuration nor the build links (decision 0086), which
+  `ci/dependency-direction.tsv` holds through every crate between
+  (`unreached:`).
 - `atomos-node` depends on `atomos-https`, which it ships over with the
   machine's certificate, and `atomos-http-agent`, the policy, bounded read
   and failures it ships with (decision 0405), on `atomos-cryptography`, whose TLS holds that
@@ -3266,9 +3310,9 @@ inherited from the workspace, each by the crate it is:
   command carries (decision 0313). It speaks Unbound's control protocol
   over a local socket with the standard library's and does nothing else --
   no process, no configuration read, no address family but the local one
-  -- so that the threat feeds' loader, and the programs that are to tell
-  the resolver after it (the lease names, the Network Manager), do so with
-  one client and inherit nothing through it.
+  -- so that the threat feeds' loader and `atomos-lease-names`, and the
+  program that is to tell the resolver after them (the Network Manager),
+  do so with one client and inherit nothing through it.
   `atomos-modules` reads where the socket is (`SOCKET`) -- a constant, no
   process -- so that the resolver's configuration names the socket the
   client tells it over.
@@ -4484,7 +4528,10 @@ inherited from the workspace, each by the crate it is:
   `atomos-output`, the one writer of a timeline, and
   `atomos-secret-patterns`, the secrets scan, the one redaction of evidence
   -- a leaf on `regex` alone, never the repository's rules, which every
-  crate's tests would reach through it; the table in `ci/dependency-direction.tsv` permits those edges alone: one to
+  crate's tests would reach through it, and, for a program of the
+  workspace a test builds, `atomos-cargo`, whose list of what a build never
+  inherits is the release's too, read there because the CI's driver may
+  not link the harness (§5d rule 3); the table in `ci/dependency-direction.tsv` permits those edges alone: one to
   `atomos-init` is added there when it is made. The publisher a scan's tests fetch their feeds from is the harness's
   too, and links what it publishes by: `atomos-cryptography`'s TLS (decision
   0074) and `atomos-archive`'s ZIP writer, OSV's archive written by the one
@@ -4914,7 +4961,10 @@ index, as TOML, as the stage's other rules of the manifests read them, and
 fails on any edge a build links -- `[dependencies]` and
 `[build-dependencies]`, a target's among them, by the package each is,
 however the entry or the workspace renamed it -- that its crate's row does
-not permit, on a member that is no row and on a row that is no member. The
+not permit, on a member that is no row and on a row that is no member, and
+on a chain of such edges, through any crates between, from a crate to one
+its row says it never reaches (`unreached:`: the configuration, the build
+and the engine reach no program's loader, decision 0086). The
 `lint` stage's processor rule C-PROCESSOR-1 fails when `.cargo/config.toml`, read by its one
 reader (`atomos-cargo`'s `configuration`) held to the baseline, does not name
 `x86-64-v3` for the target, for rustc, for rustdoc and for C, or names anything else but the
@@ -5461,7 +5511,7 @@ it.
     A crate whose modules are its vocabulary has `pub` modules and at its root
     only what `lib.rs` defines: access, accounts, acme, archive, attestation, authority-model, archive-read, compliance, config, confinement,
     cryptography, db, desktop-entry, dns, dyndns, engine, escl, etcd, hardware, image, init,
-    kernel-modules, keyring, location, mdns, migrate, migrate-simulator, modulekit, modules, netlink,
+    kernel-modules, keyring, lease-names, location, mdns, migrate, migrate-simulator, modulekit, modules, netlink,
     oci, oscal, paint, peer, permissions, plugin-registries, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, trusted-list, unbound-control, uri, diagram. A crate with a small surface keeps its modules private behind the root: cbor, cyclonedx-form, http, https, jinja,
     network-pppoe, output, provider-simulator, resample, settings, statistics, template, terminal-text, uri, view. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a
@@ -5471,7 +5521,7 @@ it.
     and `steering` beside its engine at the root and its private rest,
     http's `client`, `server` and `forwarding` machines and its `multipart` reader beside its messages
     at the root, http-agent's `policy` beside its driver at the root, matching's `usage` beside its matching at the root, xml's `document` and `canonical` beside its reader at the root, ecosystem's `npm` beside its pins at the root, directories' `user` beside the
-    base directories at the root -- and escl-simulator, font, revision, tui and version are one file each.
+    base directories at the root -- and escl-simulator, font, lease-names-definition, revision, tui and version are one file each.
 12. **A struct's fields are all public — a record — or all private — a type
     with an invariant.**
 13. **Every item visible beyond its module** (C-RUSTDOC-2) (`pub`, `pub(crate)`,

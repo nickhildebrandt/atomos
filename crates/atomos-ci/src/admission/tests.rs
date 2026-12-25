@@ -1577,8 +1577,8 @@ fn a_program_the_driver_starts_sees_what_cargo_s_own_test_run_gives_it() {
     let target = root.path().join("target");
     // The cargo that built these tests, handed none of the flags of the
     // build that runs them -- the coverage stage's among them
-    // (`crate::release::build::UNINHERITED`).
-    let cargo = crate::release::build::UNINHERITED
+    // (`atomos_cargo::environment::UNINHERITED`).
+    let cargo = atomos_cargo::environment::UNINHERITED
         .iter()
         .fold(
             crate::process::Program::cargo(),
