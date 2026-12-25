@@ -10,6 +10,9 @@
 //! ([`keep_the_stream`]) writes its plain lines there as text, and still
 //! sends an entry of the catalogue, or one with fields of its own, by the
 //! native protocol, which alone carries them.
+//! A test whose program says through the
+//! process's journal -- an app's window, in the test's own process -- gives
+//! that journal another place first ([`say_to`]), and asks it what was said.
 //!
 //! `JOURNAL_STREAM` is how systemd tells a program that its standard error
 //! is the journal (`systemd.exec(5)`): the device and inode of the stream,
@@ -58,10 +61,26 @@ impl<W: Write + ?Sized> Journal for W {
     }
 }
 
+/// The stream: the process's standard error, as a [`Journal`] -- each entry
+/// as its [text](Entry::text), which journald takes with its priority where
+/// the stream is its own, and a person reads at a terminal.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Stream;
+
+impl Journal for Stream {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the journal's text where journald does not take it goes to standard error, which the unit that runs the program reads: the one place a program inside an image speaks (decision 0256, CONTRIBUTING.md §6b)"
+    )]
+    fn record(&mut self, entry: &Entry<'_>) {
+        std::io::stderr().lock().record(entry);
+    }
+}
+
 /// The journal of the process: journald's, by its native protocol, where
-/// standard error is journald's stream; standard error where it is not.
-/// Each line of the source says at most its share ([`crate::limit`]).
-#[derive(Debug)]
+/// standard error is journald's stream; standard error where it is not, or
+/// the place a test gave it ([`say_to`]). Each line of the source says at
+/// most its share ([`crate::limit`]).
 pub struct System {
     /// journald's socket, connected, where entries go to it.
     native: Option<UnixDatagram>,
@@ -73,13 +92,32 @@ pub struct System {
     identifier: String,
     /// What each line said.
     limiter: Limiter,
+    /// Where an entry goes that journald does not take: [`Stream`],
+    /// or the journal a test gave the process.
+    stream: Box<dyn Journal + Send>,
+}
+
+impl std::fmt::Debug for System {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("System")
+            .field("native", &self.native)
+            .field("stream_kept", &self.stream_kept)
+            .field("identifier", &self.identifier)
+            .field("limiter", &self.limiter)
+            .finish_non_exhaustive()
+    }
 }
 
 impl System {
     /// The process's journal, as its environment and standard error say.
     fn of_the_process() -> Self {
         let named = std::env::var("JOURNAL_STREAM").ok();
-        Self::over(native(named.as_deref(), Path::new(SOCKET)), program())
+        Self::over(
+            native(named.as_deref(), Path::new(SOCKET)),
+            program(),
+            Box::new(Stream),
+        )
     }
 
     /// The journal of a process that keeps the stream ([`keep_the_stream`]):
@@ -90,7 +128,11 @@ impl System {
         let named = std::env::var("JOURNAL_STREAM").ok();
         Self {
             stream_kept: true,
-            ..Self::over(native(named.as_deref(), Path::new(SOCKET)), program())
+            ..Self::over(
+                native(named.as_deref(), Path::new(SOCKET)),
+                program(),
+                Box::new(Stream),
+            )
         }
     }
 
@@ -100,33 +142,32 @@ impl System {
     ///
     /// Where `socket` takes no datagram.
     pub fn to(socket: &Path, identifier: &str) -> Result<Self, io::Error> {
-        Ok(Self::over(Some(connected(socket)?), identifier.to_owned()))
+        Ok(Self::over(
+            Some(connected(socket)?),
+            identifier.to_owned(),
+            Box::new(Stream),
+        ))
     }
 
-    fn over(native: Option<UnixDatagram>, identifier: String) -> Self {
+    fn over(
+        native: Option<UnixDatagram>,
+        identifier: String,
+        stream: Box<dyn Journal + Send>,
+    ) -> Self {
         Self {
             native,
             stream_kept: false,
             identifier,
             limiter: Limiter::default(),
+            stream,
         }
     }
 
-    /// Says `entry` where it goes, and if journald refused it, as text on
-    /// standard error.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the journal's text where journald does not take it goes to standard error, which the unit that runs the program reads: the one place a program inside an image speaks (decision 0256, CONTRIBUTING.md §6b)"
-    )]
-    fn write(&self, entry: &Entry<'_>) {
-        self.write_or(entry, &mut std::io::stderr().lock());
-    }
-
-    /// Says `entry` to journald, or where it does not go there, to `stream`
-    /// as text. Where the stream is kept, a plain line goes to `stream`
+    /// Says `entry` to journald, or where it does not go there, to its
+    /// stream. Where the stream is kept, a plain line goes to the stream
     /// first: text carries all of it, and the console's copy of the stream
     /// shows it.
-    fn write_or(&self, entry: &Entry<'_>, stream: &mut dyn Write) {
+    fn write(&mut self, entry: &Entry<'_>) {
         let plain = entry.identity.is_none() && entry.fields.is_empty();
         if let Some(socket) = &self.native
             && !(self.stream_kept && plain)
@@ -134,7 +175,7 @@ impl System {
         {
             return;
         }
-        stream.record(entry);
+        self.stream.record(entry);
     }
 }
 
@@ -163,7 +204,7 @@ impl System {
     }
 
     /// Says what `left_out` counts, at the line that said too much.
-    fn write_left_out(&self, left_out: &LeftOut) {
+    fn write_left_out(&mut self, left_out: &LeftOut) {
         let text = format!(
             "{} entries of {}:{} were left out in {} s, beyond the {} a line says",
             left_out.count,
@@ -264,6 +305,19 @@ pub fn keep_the_stream() -> bool {
         .is_ok()
 }
 
+/// Makes `journal` the place of the process's journal: every entry the
+/// process says goes to it, under each line's limit, and none to journald
+/// or standard error. Called first in a test's process whose code says
+/// through the process's journal -- an app's window tests, which run the
+/// app in the test's own process (`atomos-desktop-testkit`'s journal) --
+/// so that the test asks what was said; false where the process's journal
+/// was made before.
+pub fn say_to(journal: impl Journal + Send + 'static) -> bool {
+    PROCESS
+        .set(Mutex::new(System::over(None, program(), Box::new(journal))))
+        .is_ok()
+}
+
 /// The process's journal, as a [`Journal`] a program hands through its
 /// code: every entry to the one [`System`] of the process, so that a program
 /// has one journal, one socket and one limit however many parts say.
@@ -297,6 +351,7 @@ mod tests {
     use std::os::fd::AsFd as _;
     use std::os::linux::fs::MetadataExt as _;
     use std::os::unix::net::UnixDatagram;
+    use std::sync::{Arc, Mutex, PoisonError};
     use std::time::Instant;
 
     use super::{Journal, System, native, stream_is_the_journal};
@@ -357,7 +412,7 @@ mod tests {
         journal.record(&Entry::new(Priority::Notice, "ready").of(&ENTRIES_LEFT_OUT));
         let datagrams = received(&socket);
         assert_eq!(datagrams.len(), 1);
-        assert!(datagrams[0].starts_with("PRIORITY=5\nSYSLOG_IDENTIFIER=atomos-test\n"));
+        assert!(datagrams[0].starts_with("SYSLOG_IDENTIFIER=atomos-test\nPRIORITY=5\n"));
         assert!(datagrams[0].contains(&format!("MESSAGE_ID={}\n", ENTRIES_LEFT_OUT.id())));
         assert!(datagrams[0].ends_with("MESSAGE=ready\n"));
     }
@@ -436,20 +491,51 @@ mod tests {
         }
     }
 
+    /// A stream of the test's own: each entry's text, kept.
+    #[derive(Clone, Default)]
+    struct Kept(Arc<Mutex<Vec<u8>>>);
+
+    impl Journal for Kept {
+        fn record(&mut self, entry: &Entry<'_>) {
+            self.0
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .record(entry);
+        }
+    }
+
+    impl Kept {
+        /// What was said to it.
+        fn text(&self) -> String {
+            String::from_utf8_lossy(&self.0.lock().unwrap_or_else(PoisonError::into_inner))
+                .into_owned()
+        }
+    }
+
     #[test]
-    fn a_journal_that_refuses_an_entry_leaves_it_to_standard_error() {
+    fn a_journal_that_refuses_an_entry_leaves_it_to_its_stream() {
         let directory = temporary();
         let (socket, path) = journald(&directory);
-        let mut journal = System::to(&path, "atomos-test")
+        let stream = Kept::default();
+        let mut journal = System::over(
+            Some(
+                super::connected(&path)
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+            ),
+            "atomos-test".to_owned(),
+            Box::new(stream.clone()),
+        );
+        let mut standard = System::to(&path, "atomos-test")
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         drop(socket);
         // Nobody reads the socket any more: the entry goes to the stream as
-        // text, and nothing fails.
-        let mut stream = Vec::new();
-        journal.write_or(&Entry::new(Priority::Info, "said anyway"), &mut stream);
-        assert_eq!(stream, b"<6>said anyway\n");
-        journal.record(&Entry::new(Priority::Info, "and on standard error"));
+        // text, and nothing fails -- the stream a test gave, or standard
+        // error, every journal's own.
+        journal.record(&Entry::new(Priority::Info, "said anyway"));
+        assert_eq!(stream.text(), "<6>said anyway\n");
+        standard.record(&Entry::new(Priority::Info, "and on standard error"));
         assert!(System::to(&path, "atomos-test").is_err());
+        assert!(format!("{journal:?}").starts_with("System { native: Some("));
     }
 
     /// A program that keeps the stream says a plain line there as text, and
@@ -462,21 +548,21 @@ mod tests {
     fn a_kept_stream_takes_plain_lines_and_the_socket_takes_what_text_cannot_carry() {
         let directory = temporary();
         let (socket, path) = journald(&directory);
-        let mut journal = System::to(&path, "atomos-test")
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let stream = Kept::default();
+        let mut journal = System::over(
+            Some(
+                super::connected(&path)
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+            ),
+            "atomos-test".to_owned(),
+            Box::new(stream.clone()),
+        );
         journal.stream_kept = true;
         let own = [(FieldName::new("ATOMOS_OWN"), "value")];
-        let mut stream = Vec::new();
-        journal.write_or(&Entry::new(Priority::Info, "plain"), &mut stream);
-        journal.write_or(
-            &Entry::new(Priority::Notice, "catalogued").of(&ENTRIES_LEFT_OUT),
-            &mut stream,
-        );
-        journal.write_or(
-            &Entry::new(Priority::Info, "fielded").with(&own),
-            &mut stream,
-        );
-        assert_eq!(stream, b"<6>plain\n");
+        journal.write(&Entry::new(Priority::Info, "plain"));
+        journal.write(&Entry::new(Priority::Notice, "catalogued").of(&ENTRIES_LEFT_OUT));
+        journal.write(&Entry::new(Priority::Info, "fielded").with(&own));
+        assert_eq!(stream.text(), "<6>plain\n");
         let datagrams = received(&socket);
         assert_eq!(datagrams.len(), 2, "{datagrams:?}");
         assert!(datagrams[0].contains(&format!("MESSAGE_ID={}\n", ENTRIES_LEFT_OUT.id())));
@@ -484,14 +570,11 @@ mod tests {
         assert!(datagrams[1].contains("ATOMOS_OWN=value\n"));
         assert!(datagrams[1].ends_with("MESSAGE=fielded\n"));
         // Without the socket, the stream takes it all, as text.
-        let mut without = System::over(None, "atomos-test".to_owned());
+        let stream = Kept::default();
+        let mut without = System::over(None, "atomos-test".to_owned(), Box::new(stream.clone()));
         without.stream_kept = true;
-        let mut stream = Vec::new();
-        without.write_or(
-            &Entry::new(Priority::Notice, "catalogued").of(&ENTRIES_LEFT_OUT),
-            &mut stream,
-        );
-        assert_eq!(stream, b"<5>[entries-left-out] catalogued\n");
+        without.write(&Entry::new(Priority::Notice, "catalogued").of(&ENTRIES_LEFT_OUT));
+        assert_eq!(stream.text(), "<5>[entries-left-out] catalogued\n");
     }
 
     #[test]

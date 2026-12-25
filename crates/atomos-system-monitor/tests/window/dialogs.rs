@@ -12,7 +12,9 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::{accessibility, picture};
+use atomos_journal::Priority;
 use atomos_system_monitor::messages::{self, Units};
 use atomos_system_monitor::process_dialog;
 use atomos_system_monitor::process_listing::{self, Listing, ProcessListing};
@@ -293,8 +295,9 @@ fn properties_late() {
 }
 
 /// A failure is journalled once while the banner says it, as an open
-/// dialog reads its process again with every table; another, or the same
-/// once the banner was hidden, is said anew.
+/// dialog reads its process again with every table: a refusal said twice
+/// is one warning in the journal. Another, or the same once the banner was
+/// hidden, is said anew.
 fn journalled_once() {
     let banner = adw::Banner::new("");
     let refused = reader::Error::Refused { pid: 7 };
@@ -303,6 +306,13 @@ fn journalled_once() {
     assert_eq!(
         banner.title(),
         "The process cannot be read: Permission denied"
+    );
+    // Journalled once for the two refusals.
+    let failure = journal::awaited(Sought::Failure("a process's files could not be read"));
+    assert_eq!(failure.priority(), Priority::Warning);
+    assert_eq!(
+        journal::count(Sought::Failure("a process's files could not be read")),
+        1
     );
     let gone = reader::Error::Gone { pid: 7 };
     assert!(process_dialog::say(&banner, &gone));

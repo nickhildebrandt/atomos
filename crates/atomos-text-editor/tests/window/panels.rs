@@ -14,8 +14,10 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::typing;
 use atomos_gettext::Message;
+use atomos_journal::Priority;
 use atomos_text_editor::application;
 use atomos_text_editor::messages::{self, translated};
 use atomos_text_editor::open_popover::OpenPopover;
@@ -240,7 +242,8 @@ fn panel_edits() {
 }
 
 /// A document whose file is remote names it and its folder by address;
-/// its folder cannot be shown by GTK's launcher, which is said in an alert.
+/// its folder cannot be shown by GTK's launcher, which is said in an alert
+/// and in the journal as a warning.
 fn remote_folder() {
     let window = window();
     let page = page(&window);
@@ -259,6 +262,8 @@ fn remote_folder() {
         alert_body(&window, properties::OPEN_FOLDER_FAILED),
         "the folder could not be opened"
     );
+    let failure = journal::awaited(Sought::Failure("opening a document's folder"));
+    assert_eq!(failure.priority(), Priority::Warning);
     activate(&window, "win.toggle-properties");
     document.set_modified(false);
     window.destroy();
@@ -1078,7 +1083,7 @@ fn print_cancelled() {
 }
 
 /// A draft printed into a folder that is not there fails, and the window
-/// says so, with GTK's reason.
+/// says so, with GTK's reason, as the journal does as a warning.
 fn print_failed() {
     forget_print_settings();
     let scratch = scratch();
@@ -1094,6 +1099,8 @@ fn print_failed() {
         body.contains(target.to_string_lossy().as_ref()),
         "the print's failure is not said by its cause: {body}"
     );
+    let failure = journal::awaited(Sought::Failure("printing a document: the print failed"));
+    assert_eq!(failure.priority(), Priority::Warning);
     assert!(!scratch.path().join("missing").exists());
     page.document().set_modified(false);
     window.destroy();
@@ -1103,7 +1110,8 @@ fn print_failed() {
 /// A remote document is printed, but where the settings cannot be kept --
 /// a file stands where their folder would be made -- the window says so,
 /// translated, headed as settings not kept over that it was printed and
-/// why: no heading says it was not printed.
+/// why: no heading says it was not printed. The journal holds it as a
+/// warning.
 fn print_unkept() {
     forget_print_settings();
     let output = scratch();
@@ -1127,6 +1135,10 @@ fn print_unkept() {
         body.starts_with(&unkept) && body.contains("(os error"),
         "the settings' failure is not said as printed, by its cause: {body}"
     );
+    let failure = journal::awaited(Sought::Failure(
+        "printing a document: the print settings could not be kept",
+    ));
+    assert_eq!(failure.priority(), Priority::Warning);
     assert_eq!(
         files_in(output.path()).len(),
         1,

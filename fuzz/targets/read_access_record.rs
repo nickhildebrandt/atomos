@@ -52,7 +52,7 @@ fn exercise(data: &[u8]) {
     record.say(&mut heard);
     let [written] = <[_; 1]>::try_from(heard.0).expect("one entry");
     let identity = format!("\nMESSAGE_ID={}\n", ACCESS_DECISION.id());
-    assert!(written.starts_with(b"PRIORITY="));
+    assert!(written.starts_with(b"SYSLOG_IDENTIFIER=atomos-authority\nPRIORITY="));
     assert!(
         written
             .windows(identity.len())
