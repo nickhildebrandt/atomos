@@ -1348,6 +1348,23 @@ fn a_keymap_is_read_as_the_character_each_key_plainly_makes() {
     );
 }
 
+/// Requirement decision 0277 §3: partition of a test of steps' kinds,
+/// each the one word `atomos_test_world::steps` defines for the build
+/// and the daemon alike -- the run's to do and ask, never the machine's.
+/// Oracle: docs/boot/testd.md's kinds.
+#[test]
+fn a_test_of_steps_and_its_acts_are_the_run_s_by_the_world_s_own_words() {
+    use atomos_test_world::steps::{DISTURB, RESTART, STEPS, UPGRADE};
+
+    for kind in [STEPS, RESTART, DISTURB, UPGRADE] {
+        assert!(
+            matches!(super::of_the_run(kind), Some(Answer::Elsewhere(_))),
+            "{kind}"
+        );
+    }
+    assert_eq!(super::of_the_run("file-exists"), None);
+}
+
 #[test]
 fn what_this_machine_cannot_answer_is_named_rather_than_passed() {
     for kind in [
@@ -1405,6 +1422,12 @@ fn what_this_machine_cannot_answer_is_named_rather_than_passed() {
         "mode-from-source",
         "tree-matches-source",
         "artefact",
+        // A test's steps and its acts, which the run does and asks
+        // (decision 0277 §3).
+        "steps",
+        "restart",
+        "disturb",
+        "upgrade",
     ] {
         let Answer::Elsewhere(who) = about(&claim(kind, &["a", "b"])) else {
             panic!("{kind} is not a question for the machine itself");
