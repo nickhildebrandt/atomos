@@ -42,9 +42,7 @@ use atomos_testkit::timed::kernel_time;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};
-use super::building::{
-    Starting, around, build_for_with_its_compositor, output, say_what_was_built,
-};
+use super::building::{Starting, around, built_for, output, say_what_was_built};
 use super::kept::{SSHD, with_ssh_forwarded};
 use super::kiosk_world;
 use super::login::logged_in_as;
@@ -163,7 +161,7 @@ pub(crate) fn a_kiosk_of(workspace: &Workspace, configuration: &str) -> OneProgr
     let (at, world_at) = (workspace.directory("kiosk"), workspace.directory("world"));
     let file = lobby_kiosk_reached_as_root(&at, configuration);
     let image = kiosk_world::built_beside_its_world(&world_at, || {
-        build_for_with_its_compositor(
+        built_for(
             &at,
             file.to_str().expect("a path that is text"),
             &kiosk_world::settings(),
