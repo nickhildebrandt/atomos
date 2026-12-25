@@ -71,8 +71,15 @@ mathdisplay textview text {
   font-size: 0;
 }
 
-.display-scrolled + button {
+.display-scrolled ~ button {
   margin: 6px;
+}
+
+/* The marker of an approximate result: the display's size, on its line. */
+.approximate-marker {
+  font-size: 1.4em;
+  margin-top: 8px;
+  margin-left: 14px;
 }
 
 .info-view {
