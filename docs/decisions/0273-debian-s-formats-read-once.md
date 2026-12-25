@@ -1,6 +1,7 @@
 # 0273 -- Debian's own formats, read once: `atomos-debian`
 
-**Date:** 2026-12-22 · **Status:** proposed (the debianformats block, from
+**Date:** 2026-12-22 · **Status:** accepted 2026-12-25 (the coordinator, on the
+review of M0.129: built, a detail of the implementation); before: proposed (the debianformats block, from
 the architecture review's second round, finding F3; for the coordinator's
 acceptance) · **Amends:** [decision 0200](0200-the-ci-in-rust.md) (what
 the CI's driver links) · **Paragraphs:** §4, §5, §5d rule 28, §7
