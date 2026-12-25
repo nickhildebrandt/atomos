@@ -99,6 +99,7 @@ struct Parsed {
     plural: Option<String>,
     translations: Vec<String>,
     fuzzy: bool,
+    comments: Vec<String>,
     notes: Vec<String>,
     last: Option<Field>,
 }
@@ -123,9 +124,11 @@ impl Parsed {
     }
 }
 
-/// Reads a PO file: every entry but the obsolete ones (`#~`), its flags
-/// read for `fuzzy` and its extracted comments (`#.`) kept, in the order
-/// the file lists them.
+/// Reads a PO file: every entry but the obsolete ones (`#~`, whose
+/// comments, notes and flags go with them), its flags read for `fuzzy`, and
+/// its translator's comments (`#` and any text but `,` `.` `:` `|` `~`
+/// after it, its leading blanks taken off) and extracted comments (`#.`)
+/// kept, in the order the file lists them.
 ///
 /// # Errors
 ///
@@ -142,6 +145,7 @@ pub fn read(written: &[u8]) -> Result<Catalogue, Error> {
     let mut catalogue = Catalogue::default();
     let mut entry = Parsed::default();
     let mut fuzzy_next = false;
+    let mut comments_next = Vec::new();
     let mut notes_next = Vec::new();
     for (index, line) in text.lines().enumerate() {
         let number = index + 1;
@@ -158,6 +162,15 @@ pub fn read(written: &[u8]) -> Result<Catalogue, Error> {
             }
             if let Some(note) = comment.strip_prefix('.') {
                 notes_next.push(note.strip_prefix(' ').unwrap_or(note).to_owned());
+            }
+            if comment.starts_with('~') {
+                // An obsolete entry's line: what was gathered for the next
+                // entry was the obsolete one's, which is not read.
+                comments_next.clear();
+                notes_next.clear();
+                fuzzy_next = false;
+            } else if !comment.starts_with([',', '.', ':', '|']) {
+                comments_next.push(comment.trim_start().to_owned());
             }
             continue;
         }
@@ -182,6 +195,7 @@ pub fn read(written: &[u8]) -> Result<Catalogue, Error> {
         if !entry.begun() {
             entry.began = number;
             entry.fuzzy = std::mem::take(&mut fuzzy_next);
+            entry.comments = std::mem::take(&mut comments_next);
             entry.notes = std::mem::take(&mut notes_next);
         }
         let value = unquoted(rest.trim(), number)?;
@@ -270,6 +284,7 @@ fn finish(catalogue: &mut Catalogue, entry: &mut Parsed) -> Result<(), Error> {
         plural: done.plural,
         translations: done.translations,
         fuzzy: done.fuzzy,
+        comments: done.comments,
         notes: done.notes,
     };
     if catalogue
@@ -394,6 +409,9 @@ msgstr ""
 
 #: src/window.c:10
 #. Translators: the menu
+# From GNOME Files.
+#
+#| msgid "Files"
 msgid "File"
 msgstr "Datei"
 
@@ -421,6 +439,23 @@ msgstr ""
 #~ msgstr "Weg"
 "#;
 
+    /// Verifies: R9.5. Technique: error guessing -- the comments, note and
+    /// flag of an obsolete entry before a live one, and a comment with no
+    /// space after its mark. Oracle: GNU gettext's reading -- an obsolete
+    /// entry's lines are its own, and a line of the mark and any text but
+    /// `,` `.` `:` `|` `~` a translator's comment.
+    #[test]
+    fn an_obsolete_entry_s_comments_stay_with_it() {
+        let read = catalogue(
+            "#,fuzzy\n# Its comment.\n#. Its note.\n#~ msgid \"Gone\"\n#~ msgstr \"Weg\"\n\n\
+             #Unspaced.\nmsgid \"Open\"\nmsgstr \"\u{d6}ffnen\"\n",
+        );
+        assert_eq!(read.entries.len(), 1);
+        assert_eq!(read.entries[0].comments, ["Unspaced."]);
+        assert_eq!(read.entries[0].notes, Vec::<String>::new());
+        assert!(!read.entries[0].fuzzy);
+    }
+
     #[test]
     fn a_catalogue_is_read_entry_by_entry_with_its_flags() {
         let read = catalogue(GERMAN);
@@ -438,6 +473,16 @@ msgstr ""
         );
         assert_eq!(read.entries[1].translations, ["Datei"]);
         assert!(!read.entries[1].fuzzy);
+        // A translator's comment is a line that begins with the mark and no
+        // other mark; a reference (`#:`), a previous identifier (`#|`), a
+        // flag and a note are none.
+        assert_eq!(
+            read.entries[0].comments,
+            ["German translation.", "Copyright (C) the translators."]
+        );
+        assert_eq!(read.entries[1].comments, ["From GNOME Files.", ""]);
+        assert_eq!(read.entries[1].notes, ["Translators: the menu"]);
+        assert_eq!(read.entries[2].comments, Vec::<String>::new());
         assert!(read.entries[2].fuzzy);
         assert_eq!(read.entries[3].translations, ["Offnen…"]);
         assert_eq!(read.entries[4].plural.as_deref(), Some("%d files"));

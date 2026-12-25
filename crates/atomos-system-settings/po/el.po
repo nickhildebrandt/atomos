@@ -58,11 +58,13 @@ msgstr "διαμοιρασμός;κοινή;χρήση;κοινοποίηση;κ
 msgid "Displays"
 msgstr "Οθόνες"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Choose how to use connected monitors and projectors"
-msgstr ""
+msgstr "Επιλέξτε πώς θα χρησιμοποιούνται οι συνδεδεμένες οθόνες και οι προβολείς"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
-msgstr ""
+msgstr "Πίνακας;Προβολέας;Οθόνη;Ανάλυση;Ανανέωση;Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
 
 msgid "Sound"
 msgstr "Ήχος"
@@ -196,11 +198,13 @@ msgstr "Η λειτουργία επιδόσεων ενεργοποιήθηκε 
 msgid "Wired"
 msgstr "Ενσύρματη σύνδεση"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "These networks are part of the system configuration and change with a new version of it."
-msgstr ""
+msgstr "Αυτά τα δίκτυα είναι μέρος της διαμόρφωσης του συστήματος και αλλάζουν με μια νέα έκδοσή της."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No wired network is configured."
-msgstr ""
+msgstr "Δεν έχει διαμορφωθεί ενσύρματο δίκτυο."
 
 msgid "Connected"
 msgstr "Συνδεδεμένο"
@@ -247,8 +251,9 @@ msgstr "Ημερομηνία και ώ_ρα"
 msgid "Time Z_one"
 msgstr "Ζώ_νη ώρας"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration"
-msgstr ""
+msgstr "Ορίζεται από τη διαμόρφωση του συστήματος"
 
 msgid "Time _Format"
 msgstr "_Μορφή ώρας"
@@ -270,14 +275,17 @@ msgstr "%e %B %Y, %R"
 msgid "Automatic _Date &amp; Time"
 msgstr "Αυτόματη _ημερομηνία και ώρα"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Kept by the time service, from time servers over NTS"
-msgstr ""
+msgstr "Διατηρείται από την υπηρεσία ώρας, από διακομιστές ώρας μέσω NTS"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Synchronised"
-msgstr ""
+msgstr "Συγχρονισμένο"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Not synchronised"
-msgstr ""
+msgstr "Μη συγχρονισμένο"
 
 msgid "Unknown"
 msgstr "Άγνωστο"
@@ -285,8 +293,9 @@ msgstr "Άγνωστο"
 msgid "Input Sources"
 msgstr "Πηγές εισόδου"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The keyboard layouts are part of the system configuration."
-msgstr ""
+msgstr "Οι διατάξεις πληκτρολογίου είναι μέρος της διαμόρφωσης του συστήματος."
 
 msgid "Output"
 msgstr "Έξοδος"
@@ -330,8 +339,9 @@ msgstr "Ένταση"
 msgid "_Name"
 msgstr "Ό_νομα"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
+msgstr "Ορίζεται από τη διαμόρφωση του συστήματος ή την υπηρεσία ταυτότητας του οργανισμού"
 
 msgid "No Bluetooth Found"
 msgstr "Δεν βρέθηκε Bluetooth"
@@ -342,31 +352,38 @@ msgstr "Συνδέστε έναν προσαρμογέα για να χρησι�
 msgid "Bluetooth Turned Off"
 msgstr "Το Bluetooth είναι ανενεργό"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Turn on to connect devices"
-msgstr ""
+msgstr "Ενεργοποιήστε για να συνδέσετε συσκευές"
 
 msgid "Devices"
 msgstr "Συσκευές"
 
+# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Searching for devices…"
-msgstr ""
+msgstr "Αναζήτηση για συσκευές…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Bluetooth device"
 msgid "Disconnected"
-msgstr ""
+msgstr "Αποσυνδεδεμένη"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
-msgstr ""
+msgstr "Δεν έχει ρυθμιστεί"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."
-msgstr ""
+msgstr "Αυτή η ρύθμιση δεν είναι ακόμα διαθέσιμη."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The service that owns this setting does not answer."
-msgstr ""
+msgstr "Η υπηρεσία στην οποία ανήκει αυτή η ρύθμιση δεν αποκρίνεται."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The service that owns this setting does not let this account read it."
-msgstr ""
+msgstr "Η υπηρεσία στην οποία ανήκει αυτή η ρύθμιση δεν επιτρέπει σε αυτόν τον λογαριασμό να τη διαβάσει."
 
 msgid "Keyboard Shortcuts"
 msgstr "Συντομεύσεις πληκτρολογίου"
@@ -377,8 +394,9 @@ msgstr ""
 " Ευστάθιος Ιωσηφίδης <iosifidis@opensuse.org>\n"
 " Δημήτριος Σπέντζος <jimspentzos2000@gmail.com>"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Preferences"
-msgstr ""
+msgstr "_Προτιμήσεις"
 
 msgid "_Keyboard Shortcuts"
 msgstr "Συντομεύσεις _πληκτρολογίου"
@@ -386,99 +404,124 @@ msgstr "Συντομεύσεις _πληκτρολογίου"
 msgid "_Help"
 msgstr "_Βοήθεια"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Μέρος του atomos Desktop."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Αυτό το πρόγραμμα παρέχεται χωρίς καμία απολύτως εγγύηση. Μπορείτε να το διαμοιραστείτε και να το τροποποιήσετε σύμφωνα με τους όρους της <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Διατίθεται υπό τους όρους της <a href=\"%1$s\">%2$s</a>. Το atomos Desktop το τροποποίησε το %3$s και η τροποποιημένη έκδοση διατίθεται υπό τους όρους της <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Οι άδειες και οι συγγραφείς της αναφέρονται στο <a href=\"%s\">αρχείο πνευματικών δικαιωμάτων</a> της."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Συγγραφείς του %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "Γενική δημόσια άδεια GNU, έκδοση 2 ή νεότερη"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "Γενική δημόσια άδεια GNU, έκδοση 3 ή νεότερη"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "Γενική δημόσια άδεια βιβλιοθήκης GNU, έκδοση 2 ή νεότερη"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "Γενική ελάσσων δημόσια άδεια GNU, έκδοση 2.1 ή νεότερη"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "Γενική ελάσσων δημόσια άδεια GNU, έκδοση 3 ή νεότερη"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Άδεια Apache, Έκδοση 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Το εγχειρίδιο δεν είναι εγκατεστημένο"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Αδυναμία ανοίγματος του εγχειριδίου"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Εργασίες"
 
 msgid "Cancel"
 msgstr "Ακύρωση"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Ολοκληρώθηκε"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Ακυρώθηκε"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Ολοκληρώθηκε %d εργασία"
+msgstr[1] "Ολοκληρώθηκαν %d εργασίες"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Εκτελούνται εργασίες"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Η εργασία εκτελείται ακόμα"
+msgstr[1] "Οι εργασίες εκτελούνται ακόμα"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Μπορεί να συνεχίσει να εκτελείται αφού κλείσει το παράθυρο, και μια ειδοποίηση θα σας ενημερώσει όταν ολοκληρωθεί."
+msgstr[1] "Μπορούν να συνεχίσουν να εκτελούνται αφού κλείσει το παράθυρο, και μια ειδοποίηση θα σας ενημερώσει όταν ολοκληρωθούν."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Συνέχιση εκτέλεσης"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "_Ακύρωση εργασίας"
+msgstr[1] "_Ακύρωση εργασιών"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_Πίσω"
 
 msgid "Location"
 msgstr "Τοποθεσία"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Εμφάνιση επιλογών"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Configure your system"
-msgstr ""
+msgstr "Διαμορφώστε το σύστημά σας"
 
 msgid "_About Settings"
 msgstr "_Σχετικά με τις Ρυθμίσεις"
@@ -495,12 +538,14 @@ msgstr "Αναζήτηση συμβολοσειράς"
 msgid "Panel to display"
 msgstr "Περιοχή προς εμφάνιση"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the panel name the command line gave.
 msgid "There is no panel named “%s”."
-msgstr ""
+msgstr "Δεν υπάρχει περιοχή με το όνομα «%s»."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The setting could not be changed"
-msgstr ""
+msgstr "Δεν ήταν δυνατή η αλλαγή της ρύθμισης"
 
 msgctxt "shortcuts dialog"
 msgid "General"
@@ -534,9 +579,10 @@ msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Ακύρωση αναζήτησης"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Close window"
-msgstr ""
+msgstr "Κλείσιμο παραθύρου"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"
@@ -548,23 +594,30 @@ msgstr "Οι Ρυθμίσεις είναι το κύριο περιβάλλον 
 msgid "The identifier for the last Settings panel to be opened"
 msgstr "Το αναγνωριστικό της τελευταίας περιοχής των Ρυθμίσεων που θα ανοίξει"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
-msgstr ""
+msgstr "Το αναγνωριστικό της τελευταίας περιοχής των Ρυθμίσεων που άνοιξε. Οι μη αναγνωρισμένες τιμές θα αγνοούνται και θα επιλέγεται η περιοχή Δίκτυο."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Πλάτος παραθύρου"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Το πλάτος του κύριου παραθύρου όταν έκλεισε την τελευταία φορά, χωρίς μεγιστοποίηση· -1 αν δεν έχει κλείσει ποτέ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Ύψος παραθύρου"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Το ύψος του κύριου παραθύρου όταν έκλεισε την τελευταία φορά, χωρίς μεγιστοποίηση· -1 αν δεν έχει κλείσει ποτέ."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "Μεγιστοποιημένο παράθυρο"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "Αν το κύριο παράθυρο ήταν μεγιστοποιημένο όταν έκλεισε την τελευταία φορά."

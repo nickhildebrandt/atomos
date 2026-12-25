@@ -37,11 +37,13 @@ msgstr "รหัสผ่าน"
 msgid "Sorry, that didn’t work. Please try again."
 msgstr "ขออภัย ยังไม่ผ่าน โปรดลองใหม่"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Authentication is not available: the authentication service cannot be reached."
-msgstr ""
+msgstr "ไม่สามารถยืนยันตัวบุคคลได้: ติดต่อบริการยืนยันตัวบุคคลไม่ได้"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This answer cannot be given: it is too long or holds a line break."
-msgstr ""
+msgstr "ไม่สามารถใช้คำตอบนี้ได้: ยาวเกินไปหรือมีการขึ้นบรรทัดใหม่"
 
 msgid "Identity"
 msgstr "ข้อมูลบุคคล"

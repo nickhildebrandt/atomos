@@ -13,8 +13,9 @@ msgstr ""
 msgid "Inverse Modifier [Shift]"
 msgstr "Модификатор за обратна функция [Shift]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Inverse Modifier"
-msgstr ""
+msgstr "Модификатор за обратна функция"
 
 msgid "Sine"
 msgstr "Синус"
@@ -68,8 +69,9 @@ msgstr "Корен квадратен"
 msgid "Exponent [^ or **]"
 msgstr "Степен [^ или **]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Exponent"
-msgstr ""
+msgstr "Степен"
 
 msgid "Nth Root"
 msgstr "N-ти корен"
@@ -123,8 +125,9 @@ msgstr "Абсолютна стойност"
 msgid "Factorial [!]"
 msgstr "Факториел [!]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Factorial"
-msgstr ""
+msgstr "Факториел"
 
 msgid "Pi [Ctrl+P]"
 msgstr "Пи [Ctrl+P]"
@@ -353,26 +356,33 @@ msgstr "Брой аргументи"
 msgid "Add function"
 msgstr "Добавяне на функция"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Copy _Result"
-msgstr ""
+msgstr "Копиране на _резултата"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Copy _Calculation"
-msgstr ""
+msgstr "Копиране на _изчислението"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search History"
-msgstr ""
+msgstr "Търсене в историята"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "History"
-msgstr ""
+msgstr "История"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No History"
-msgstr ""
+msgstr "Няма история"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Solved calculations appear here"
-msgstr ""
+msgstr "Решените изчисления се появяват тук"
 
+# Taken from GNOME's gnome-characters catalogue (main, 173b822a1e42).
 msgid "No Results"
-msgstr ""
+msgstr "Няма резултати"
 
 msgid "Superscript Mode [Ctrl]"
 msgstr "Режим за горен индекс [Ctrl]"
@@ -415,14 +425,16 @@ msgstr "Умножение (×)"
 msgid "Subtract [-]"
 msgstr "Изваждане [-]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Subtract"
-msgstr ""
+msgstr "Изваждане"
 
 msgid "Add [+]"
 msgstr "Събиране [+]"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Add"
-msgstr ""
+msgstr "Добавяне"
 
 msgid "Modulus Divide"
 msgstr "Остатък от делене"
@@ -430,14 +442,16 @@ msgstr "Остатък от делене"
 msgid "Percentage [%]"
 msgstr "Процент [%]"
 
+# Taken from GNOME's gnome-power-manager catalogue (main, 43c9a5977a60).
 msgid "Percentage"
-msgstr ""
+msgstr "Процент"
 
 msgid "Group [()]"
 msgstr "Група [()]"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Group"
-msgstr ""
+msgstr "Група"
 
 #. Translators: Label on the solve button (clicking this solves the displayed calculation)
 msgid "="
@@ -501,20 +515,23 @@ msgstr "Побитово „изключващо ИЛИ“"
 msgid "Left Shift [<<]"
 msgstr "Преместване наляво [<<]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Left Shift"
-msgstr ""
+msgstr "Преместване наляво"
 
 msgid "Right Shift [>>]"
 msgstr "Преместване надясно [>>]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Right Shift"
-msgstr ""
+msgstr "Преместване надясно"
 
 msgid "Unsigned Right Shift [>>>]"
 msgstr "Преместване надясно без знак [>>>]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Unsigned Right Shift"
-msgstr ""
+msgstr "Преместване надясно без знак"
 
 msgid "Binary Logarithm"
 msgstr "Двоичен логаритъм"
@@ -609,32 +626,39 @@ msgstr "Име на променлива"
 msgid "Store value into existing or new variable"
 msgstr "Запазване на стойността в съществуваща или нова променлива"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_New Window"
-msgstr "_Нов прозорец"
+msgstr "Н_ов прозорец"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "New _Tab"
-msgstr ""
+msgstr "Нов _подпрозорец"
 
 msgid "_Clear History"
 msgstr "_Изчистване на историята"
 
+# Taken from GNOME's gnome-text-editor catalogue (main, 385b97f31f8c).
 msgid "_Move to New Window"
-msgstr ""
+msgstr "Преместване в нов _прозорец"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Close"
-msgstr ""
+msgstr "_Затваряне"
 
 msgid "Calculator"
 msgstr "Калкулатор"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "View"
-msgstr ""
+msgstr "Изглед"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Calculate"
-msgstr ""
+msgstr "Изчисляване"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keypad"
-msgstr ""
+msgstr "_Бутони"
 
 msgid "Undo"
 msgstr "Отмяна"
@@ -648,8 +672,9 @@ msgstr "Основно меню"
 msgid "%s"
 msgstr "%s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A worksheet holds at most %s functions: delete one first"
-msgstr ""
+msgstr "Работният лист съдържа най-много %s функции: първо изтрийте някоя"
 
 msgid "Acres"
 msgstr "акри"
@@ -804,11 +829,13 @@ msgstr "Ерга"
 msgid "Error: the number of periods must be positive"
 msgstr "Грешка: броят на периодите трябва да е положителен"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Evaluation requires too many steps"
-msgstr ""
+msgstr "Изчислението изисква прекалено много стъпки"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Evaluation timed out"
-msgstr ""
+msgstr "Времето за изчисление изтече"
 
 msgid "Exabits"
 msgstr "ексабитове"
@@ -825,11 +852,13 @@ msgstr "ексбибайтове"
 msgid "Exponent is too large"
 msgstr "Прекалено голяма експонента"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Expression is too complex"
-msgstr ""
+msgstr "Изразът е прекалено сложен"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Expression is too long"
-msgstr ""
+msgstr "Изразът е прекалено дълъг"
 
 msgid "Factorial is too large"
 msgstr "Прекалено голям факториел"
@@ -870,8 +899,9 @@ msgstr "Липсват аргументи за функцията „%s“"
 msgid "Function “%s” is not defined"
 msgstr "Функцията „%s“ не е дефинирана"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Function “%s” recursion is too deep"
-msgstr ""
+msgstr "Рекурсията на функцията „%s“ е прекалено дълбока"
 
 msgid "Function “%s” takes %d argument"
 msgid_plural "Function “%s” takes %d arguments"
@@ -887,8 +917,9 @@ msgstr "Функцията „%s“ приема 1 или 2 аргумента"
 msgid "Function “%s” takes at least 2 arguments"
 msgstr "Функцията „%s“ приема най-малко 2 аргумента"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Function “%s” would call itself: %s"
-msgstr ""
+msgstr "Функцията „%s“ би извикала себе си: %s"
 
 msgid "Gibibits"
 msgstr "гибибитове"
@@ -1034,8 +1065,9 @@ msgstr "Логаритмите с база нула или единица са �
 msgid "Malformed expression"
 msgstr "Неправилен израз"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Malformed number “%s”"
-msgstr ""
+msgstr "Неправилно число „%s“"
 
 msgid "Mass"
 msgstr "маса"
@@ -1178,8 +1210,9 @@ msgstr "Няма история за отмяна на действие"
 msgid "Number Base"
 msgstr "Бройна система"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operand is too large"
-msgstr ""
+msgstr "Операндът е прекалено голям"
 
 msgid "Ounces"
 msgstr "унции"
@@ -1259,8 +1292,9 @@ msgstr "радиани"
 msgid "Rankine"
 msgstr "ранкин"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Result is too large"
-msgstr ""
+msgstr "Резултатът е прекалено голям"
 
 msgid "Root is too large"
 msgstr "Прекалено голям корен"
@@ -1355,8 +1389,9 @@ msgstr "терабайтове"
 msgid "Terahertz"
 msgstr "терахерц"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The base has no inverse modulo the modulus"
-msgstr ""
+msgstr "Основата няма обратен елемент по дадения модул"
 
 msgid "The power of zero is undefined for a negative exponent"
 msgstr "Степен с основа нула и отрицателен степенен показател е неопределена"
@@ -1364,11 +1399,13 @@ msgstr "Степен с основа нула и отрицателен степ
 msgid "The result is too long to display in fixed format. Try other result formats"
 msgstr "Резултатът е твърде дълъг за извеждане във фиксиран формат. Пробвайте с друг."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The value to convert is not a number"
-msgstr ""
+msgstr "Стойността за преобразуване не е число"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The value to convert is too long"
-msgstr ""
+msgstr "Стойността за преобразуване е прекалено дълга"
 
 msgid "The zeroth root of a number is undefined"
 msgstr "Корен нулев е неопределена операция"
@@ -1454,8 +1491,9 @@ msgstr "в"
 msgid "to"
 msgstr "към"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "“%s” is a function and cannot be assigned"
-msgstr ""
+msgstr "„%s“ е функция и не може да ѝ се присвои стойност"
 
 msgctxt "unit-symbols"
 msgid "Bar,bar"
@@ -1965,8 +2003,9 @@ msgctxt "unit-symbols"
 msgid "zettabyte,zettabytes,ZB"
 msgstr "zettabyte,zettabytes,ZB,сетабайт,сетабайта,сетабайтове,СБ"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Клавишни комбинации"
 
 msgid "translator-credits"
 msgstr ""
@@ -1992,99 +2031,126 @@ msgstr "_Клавишни комбинации"
 msgid "_Help"
 msgstr "Помо_щ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Част от работната среда atomos."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Тази програма идва без абсолютно никакви гаранции. Можете да я разпространявате и променяте според условията на <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Програмата е лицензирана според условията на <a href=\"%1$s\">%2$s</a>. Работната среда atomos я промени през %3$s, а променената версия е лицензирана според условията на <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Лицензите и авторите ѝ са посочени във <a href=\"%s\">файла ѝ с авторските права</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Автори на %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "Общ публичен лиценз на GNU (GNU GPL), версия 2 или по-нова"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "Общ публичен лиценз на GNU (GNU GPL), версия 3 или по-нова"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "Библиотечен общ публичен лиценз на GNU (GNU LGPL), версия 2 или по-нова"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "По-малък общ публичен лиценз на GNU (GNU LGPL), версия 2.1 или по-нова"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "По-малък общ публичен лиценз на GNU (GNU LGPL), версия 3 или по-нова"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Лиценз на Apache, версия 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Ръководството не е инсталирано"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Ръководството не може да бъде отворено"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Операции"
 
+# Taken from GNOME's gcr catalogue (main, f54fba95d659).
 msgid "Cancel"
-msgstr ""
+msgstr "Отмяна"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Завърши"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Отказано"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d операция завърши"
+msgstr[1] "%d операции завършиха"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Изпълняват се операции"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Операцията още се изпълнява"
+msgstr[1] "Операциите още се изпълняват"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Тя може да продължи да се изпълнява след затварянето на прозореца, а известие ще ви уведоми, когато завърши."
+msgstr[1] "Те могат да продължат да се изпълняват след затварянето на прозореца, а известие ще ви уведоми, когато завършат."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Продължаване"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "_Отмяна на операцията"
+msgstr[1] "_Отмяна на операциите"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "На_зад"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Search"
-msgstr ""
+msgstr "Търсене"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "Местоположение"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Настройки на изглед"
 
 msgid "A_bout Calculator"
 msgstr "О_тносно „Калкулатор“"
@@ -2095,8 +2161,9 @@ msgstr "Извършване на аритметични, научни или ф
 msgid "Basic"
 msgstr "Основен"
 
+# Taken from GNOME's gtksourceview catalogue (main, 1a330d36c680).
 msgid "Scientific"
-msgstr ""
+msgstr "Научно представяне"
 
 msgid "Financial"
 msgstr "Финансов"
@@ -2104,27 +2171,34 @@ msgstr "Финансов"
 msgid "Conversion"
 msgstr "Преобразуване"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Arithmetic and percentages"
-msgstr ""
+msgstr "Аритметика и проценти"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Functions, powers, logarithms and complex numbers"
-msgstr ""
+msgstr "Функции, степени, логаритми и комплексни числа"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bases, bitwise operations and word sizes"
-msgstr ""
+msgstr "Бройни системи, побитови операции и размери на думата"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Interest, depreciation and payments"
-msgstr ""
+msgstr "Лихви, амортизация и плащания"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Units of length, area, mass, time and more"
-msgstr ""
+msgstr "Мерни единици за дължина, площ, маса, време и др."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is the number of the tab in its window, such as 2.
 msgid "Worksheet %d"
-msgstr ""
+msgstr "Работен лист %d"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Start in given view (basic, scientific, programming, financial, conversion)"
-msgstr ""
+msgstr "Стартиране в зададения изглед (basic, scientific, programming, financial, conversion)"
 
 msgid "Solve given equation"
 msgstr "Решаване на уравнение"
@@ -2148,29 +2222,36 @@ msgid_plural "%d-bit"
 msgstr[0] "%d-бит"
 msgstr[1] "%d-бита"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is the place of the bit in the word, from 0 to 63.
 msgid "Bit %d"
-msgstr ""
+msgstr "Бит %d"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The calculation failed"
-msgstr ""
+msgstr "Изчислението е неуспешно"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the file the unreadable windows are kept in, such as windows.unreadable.
 msgid "The windows of the last session could not be read and were kept as “%s”"
-msgstr ""
+msgstr "Прозорците от последната сесия не може да бъдат прочетени и са запазени като „%s“"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The windows of the last session could not be read, and these windows will not be kept"
-msgstr ""
+msgstr "Прозорците от последната сесия не може да бъдат прочетени и тези прозорци няма да бъдат запазени"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The windows could not be kept"
-msgstr ""
+msgstr "Прозорците не може да бъдат запазени"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the most tabs the windows hold, such as 256.
 msgid "The windows hold at most %s tabs: close one first"
-msgstr ""
+msgstr "Прозорците съдържат най-много %s подпрозореца: първо затворете някой"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The clipboard holds no text to paste"
-msgstr ""
+msgstr "В буфера за обмен няма текст за поставяне"
 
 msgid "Edit"
 msgstr "Редактиране"
@@ -2219,25 +2300,30 @@ msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "Отваряне на нов прозорец"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
+msgstr "Отваряне на нов подпрозорец"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgctxt "shortcuts dialog"
 msgid "Close Current Tab"
-msgstr ""
+msgstr "Затваряне на подпрозорец"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Reopen the Closed Tab"
-msgstr ""
+msgstr "Повторно отваряне на затворения подпрозорец"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to the Next Tab"
-msgstr ""
+msgstr "Преминаване към следващия подпрозорец"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
-msgstr ""
+msgstr "Преминаване към предишния подпрозорец"
 
 msgctxt "shortcuts dialog"
 msgid "Quit the Application"
@@ -2259,41 +2345,49 @@ msgctxt "shortcuts dialog"
 msgid "Keyboard Shortcuts"
 msgstr "Клавишни комбинации"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Show History"
-msgstr ""
+msgstr "Показване на историята"
 
 msgctxt "shortcuts dialog"
 msgid "Clear History"
 msgstr "Изчистване на историята"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switching Views"
-msgstr ""
+msgstr "Превключване на изгледите"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Basic View"
-msgstr ""
+msgstr "Превключване към основния изглед"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Scientific View"
-msgstr ""
+msgstr "Превключване към научния изглед"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Programming View"
-msgstr ""
+msgstr "Превключване към програмисткия изглед"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Financial View"
-msgstr ""
+msgstr "Превключване към финансовия изглед"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Conversion View"
-msgstr ""
+msgstr "Превключване към изгледа за преобразуване"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Show or Hide the Keypad"
-msgstr ""
+msgstr "Показване или скриване на бутоните"
 
 msgctxt "shortcuts dialog"
 msgid "Programming Mode"
@@ -2387,14 +2481,17 @@ msgstr "Режимът „Финансов“ поддържа множеств�
 msgid "Programming mode supports calculations using common bases (binary, octal, decimal, and hexadecimal), bitwise operations, two’s complement, character to character code conversion, and more."
 msgstr "Режимът „Програмиране“ поддържа преобразуване между често използвани бройни системи (двоична, осмична, десетична и шестнайсетична), булева алгебра, преобразуване в допълнителен код, преобразуване на знак в код и др."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Conversion mode supports conversions between common units and number bases."
-msgstr ""
+msgstr "Режимът „Преобразуване“ поддържа преобразуване между често използвани мерни единици и бройни системи."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show the history"
-msgstr ""
+msgstr "Показване на историята"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the history pane is shown beside the keys where the window is wide enough for both. Written when the history is shown or hidden in such a window; a narrow window overlays the history and writes nothing."
-msgstr ""
+msgstr "Дали панелът с историята да се показва до бутоните, когато прозорецът е достатъчно широк и за двете. Записва се, когато историята бъде показана или скрита в такъв прозорец; в тесен прозорец историята се показва върху бутоните и нищо не се записва."
 
 msgid "Accuracy value"
 msgstr "Стойност на точността"

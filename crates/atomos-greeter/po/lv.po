@@ -8,7 +8,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n != 0 ? 1 : 2);\n"
+"Plural-Forms: nplurals=3; plural=(n%10==0 || (n%100>=11 && n%100<=19) ? 2 : n%10==1 && n%100!=11 ? 0 : 1);\n"
 
 #. translators: this message is shown below the user list on the login screen. It can be activated to reveal an entry for manually entering the username.
 msgid "Not listed?"
@@ -71,9 +71,11 @@ msgstr "Izslēgšana izvēlne"
 msgid "%b %-e_%R"
 msgstr "%-e_ %b, %R"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. The time left, as minutes and seconds: 4:05.
 msgid "Too many failed attempts. Try again in %s."
-msgstr ""
+msgstr "Pārāk daudz neveiksmīgu mēģinājumu. Mēģiniet vēlreiz pēc %s."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The session could not be started."
-msgstr ""
+msgstr "Sesiju nevarēja palaist."

@@ -56,11 +56,13 @@ msgstr "ᱦᱟᱹᱴᱤᱧ;ᱦᱟᱹᱴᱤᱧ;ᱵᱞᱩᱴᱩᱛᱷ;ᱚᱵᱮᱠ
 msgid "Displays"
 msgstr "ᱩᱫᱩᱜ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Choose how to use connected monitors and projectors"
-msgstr ""
+msgstr "ᱡᱚᱯᱲᱟᱣ ᱟᱠᱟᱱ ᱢᱚᱱᱤᱴᱚᱨ ᱟᱨ ᱯᱨᱚᱡᱮᱠᱴᱚᱨ ᱠᱚ ᱪᱮᱫ ᱞᱮᱠᱟ ᱵᱮᱵᱷᱟᱨ ᱦᱩᱭᱩᱜᱼᱟ ᱚᱱᱟ ᱵᱟᱪᱷᱟᱣ ᱢᱮ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
-msgstr ""
+msgstr "ᱯᱮᱱᱮᱞ;ᱯᱨᱚᱡᱮᱠᱴᱚᱨ;xrandr;ᱥᱠᱨᱤᱱ;ᱨᱤᱡᱚᱞᱩᱥᱚᱱ;ᱨᱤᱯᱷᱨᱮᱥ;ᱢᱚᱱᱤᱴᱚᱨ;"
 
 msgid "Sound"
 msgstr "ᱟᱚᱭᱟᱡ"
@@ -194,11 +196,13 @@ msgstr "ᱯᱟᱨᱯᱷᱚᱨᱢᱮᱱᱥ ᱢᱚᱰ ᱫᱚ “%s” ᱦᱚᱛᱮ
 msgid "Wired"
 msgstr "ᱛᱟᱨ ᱟᱠᱟᱱ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "These networks are part of the system configuration and change with a new version of it."
-msgstr ""
+msgstr "ᱱᱚᱶᱟ ᱱᱮᱴᱣᱟᱨᱠ ᱠᱚ ᱫᱚ ᱥᱤᱥᱴᱚᱢ ᱠᱚᱱᱯᱷᱤᱜᱟᱨᱮᱥᱚᱱ ᱨᱮᱭᱟᱜ ᱦᱟᱹᱴᱤᱧ ᱠᱟᱱᱟ ᱟᱨ ᱚᱱᱟ ᱨᱮᱭᱟᱜ ᱱᱟᱶᱟ ᱵᱷᱟᱨᱥᱚᱱ ᱥᱟᱶ ᱵᱚᱫᱚᱞᱚᱜᱼᱟ ᱾"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No wired network is configured."
-msgstr ""
+msgstr "ᱪᱮᱫ ᱦᱚᱸ ᱛᱟᱨ ᱟᱠᱟᱱ ᱱᱮᱴᱣᱟᱨᱠ ᱵᱟᱝ ᱠᱚᱱᱯᱷᱤᱜᱟᱨ ᱟᱠᱟᱱᱟ ᱾"
 
 msgid "Connected"
 msgstr "ᱡᱚᱯᱲᱟᱣ ᱟᱠᱟᱱᱟ"
@@ -245,8 +249,9 @@ msgstr "ᱢᱟᱹᱦᱤᱛ &amp; _ᱚᱠᱛᱚ"
 msgid "Time Z_one"
 msgstr "ᱚᱠᱛᱚ ᱡᱮᱰ_ᱢᱤᱫ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration"
-msgstr ""
+msgstr "ᱥᱤᱥᱴᱚᱢ ᱠᱚᱱᱯᱷᱤᱜᱟᱨᱮᱥᱚᱱ ᱦᱚᱛᱮᱛᱮ ᱥᱮᱴ ᱟᱠᱟᱱᱟ"
 
 msgid "Time _Format"
 msgstr "ᱚᱠᱛᱚ _ᱨᱩᱯ"
@@ -268,14 +273,17 @@ msgstr "%e %B %Y, %R"
 msgid "Automatic _Date &amp; Time"
 msgstr "ᱟᱡ ᱛᱮ ᱪᱟᱞᱟᱜ _ᱢᱟᱹᱦᱤᱛ &amp; ᱚᱠᱛᱚ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Kept by the time service, from time servers over NTS"
-msgstr ""
+msgstr "NTS ᱦᱚᱛᱮᱛᱮ ᱚᱠᱛᱚ ᱥᱟᱨᱵᱷᱟᱨ ᱠᱚ ᱠᱷᱚᱱ, ᱚᱠᱛᱚ ᱥᱮᱣᱟ ᱦᱚᱛᱮᱛᱮ ᱴᱷᱤᱠ ᱫᱚᱦᱚ ᱟᱠᱟᱱᱟ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Synchronised"
-msgstr ""
+msgstr "ᱥᱤᱝᱠ ᱟᱠᱟᱱᱟ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Not synchronised"
-msgstr ""
+msgstr "ᱥᱤᱝᱠ ᱵᱟᱝ ᱦᱩᱭ ᱟᱠᱟᱱᱟ"
 
 msgid "Unknown"
 msgstr "ᱵᱟᱝ ᱵᱟᱰᱟᱭᱟᱜ"
@@ -283,8 +291,9 @@ msgstr "ᱵᱟᱝ ᱵᱟᱰᱟᱭᱟᱜ"
 msgid "Input Sources"
 msgstr "ᱤᱱᱯᱩᱴ ᱥᱚᱨᱥ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The keyboard layouts are part of the system configuration."
-msgstr ""
+msgstr "ᱠᱤᱵᱚᱨᱰ ᱞᱮᱣᱩᱴ ᱠᱚ ᱫᱚ ᱥᱤᱥᱴᱚᱢ ᱠᱚᱱᱯᱷᱤᱜᱟᱨᱮᱥᱚᱱ ᱨᱮᱭᱟᱜ ᱦᱟᱹᱴᱤᱧ ᱠᱟᱱᱟ ᱾"
 
 msgid "Output"
 msgstr "ᱟᱩᱴᱯᱩᱴ"
@@ -328,8 +337,9 @@ msgstr "ᱥᱟᱰᱮ"
 msgid "_Name"
 msgstr "_ᱧᱩᱛᱩᱢ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
+msgstr "ᱥᱤᱥᱴᱚᱢ ᱠᱚᱱᱯᱷᱤᱜᱟᱨᱮᱥᱚᱱ ᱟᱨᱵᱟᱝ ᱜᱟᱶᱛᱟ ᱨᱮᱭᱟᱜ ᱪᱤᱱᱦᱟᱹᱯ ᱥᱮᱣᱟ ᱦᱚᱛᱮᱛᱮ ᱥᱮᱴ ᱟᱠᱟᱱᱟ"
 
 msgid "No Bluetooth Found"
 msgstr "ᱵᱞᱩᱴᱩᱛᱷ ᱵᱟᱝ ᱧᱟᱢ ᱟᱠᱟᱱᱟ"
@@ -340,31 +350,38 @@ msgstr "ᱵᱞᱩᱴᱩᱛᱷ ᱵᱮᱵᱷᱟᱨ ᱞᱟᱹᱜᱤᱫ ᱰᱚᱝᱜ
 msgid "Bluetooth Turned Off"
 msgstr "ᱵᱞᱩᱴᱩᱛᱷ ᱵᱚᱱᱫᱚ ᱮᱱᱟ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Turn on to connect devices"
-msgstr ""
+msgstr "ᱰᱤᱵᱷᱟᱭᱤᱥ ᱡᱚᱯᱲᱟᱣ ᱞᱟᱹᱜᱤᱫ ᱪᱟᱹᱞᱩ ᱢᱮ"
 
 msgid "Devices"
 msgstr "ᱥᱟᱫᱷᱚᱱ ᱠᱚ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Searching for devices…"
-msgstr ""
+msgstr "ᱰᱤᱵᱷᱟᱭᱤᱥ ᱥᱮᱸᱫᱽᱨᱟ ᱦᱩᱭᱩᱜ ᱠᱟᱱᱟ…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Bluetooth device"
 msgid "Disconnected"
-msgstr ""
+msgstr "ᱵᱟᱝ ᱡᱚᱯᱲᱟᱣ ᱟᱠᱟᱱᱟ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
-msgstr ""
+msgstr "ᱥᱮᱴᱟᱯ ᱵᱟᱝ ᱦᱩᱭ ᱟᱠᱟᱱᱟ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."
-msgstr ""
+msgstr "ᱱᱚᱶᱟ ᱥᱮᱴᱤᱝ ᱫᱚ ᱱᱤᱛ ᱦᱟᱹᱵᱤᱡ ᱵᱟᱝ ᱧᱟᱢᱚᱜ ᱠᱟᱱᱟ ᱾"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The service that owns this setting does not answer."
-msgstr ""
+msgstr "ᱡᱟᱦᱟᱸ ᱥᱮᱣᱟ ᱫᱚ ᱱᱚᱶᱟ ᱥᱮᱴᱤᱝ ᱨᱮᱭᱟᱜ ᱢᱟᱞᱤᱠ ᱠᱟᱱᱟ, ᱚᱱᱟ ᱫᱚ ᱛᱮᱞᱟ ᱵᱟᱝ ᱮᱢ ᱮᱫᱟ ᱾"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The service that owns this setting does not let this account read it."
-msgstr ""
+msgstr "ᱡᱟᱦᱟᱸ ᱥᱮᱣᱟ ᱫᱚ ᱱᱚᱶᱟ ᱥᱮᱴᱤᱝ ᱨᱮᱭᱟᱜ ᱢᱟᱞᱤᱠ ᱠᱟᱱᱟ, ᱚᱱᱟ ᱫᱚ ᱱᱚᱶᱟ ᱮᱠᱟᱣᱩᱱᱴ ᱛᱮ ᱱᱚᱶᱟ ᱯᱟᱲᱦᱟᱣ ᱞᱟᱹᱜᱤᱫ ᱵᱟᱝ ᱮᱢ ᱮᱫᱟ ᱾"
 
 msgid "Keyboard Shortcuts"
 msgstr "ᱠᱟᱹᱴᱷᱤ ᱵᱚᱰ ᱠᱷᱟᱴᱚᱢᱟᱪᱷᱟᱠᱚ"
@@ -372,8 +389,9 @@ msgstr "ᱠᱟᱹᱴᱷᱤ ᱵᱚᱰ ᱠᱷᱟᱴᱚᱢᱟᱪᱷᱟᱠᱚ"
 msgid "translator-credits"
 msgstr "ᱛᱚᱨᱡᱚᱢᱟ-ᱠᱨᱮᱰᱤᱴ"
 
+# Taken from GNOME's gnome-calculator catalogue (main, d534812b06ba).
 msgid "_Preferences"
-msgstr ""
+msgstr "_ᱠᱩᱥᱤᱭᱟᱜᱠᱚ"
 
 msgid "_Keyboard Shortcuts"
 msgstr "ᱠᱟᱹᱴᱷᱤ ᱵᱚᱰ ᱠᱷᱟᱴᱚᱢᱟᱪᱷᱟᱠᱚ"
@@ -381,103 +399,128 @@ msgstr "ᱠᱟᱹᱴᱷᱤ ᱵᱚᱰ ᱠᱷᱟᱴᱚᱢᱟᱪᱷᱟᱠᱚ"
 msgid "_Help"
 msgstr "_ᱜᱚᱲᱚ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "atomos ᱰᱮᱥᱠᱴᱚᱯ ᱨᱮᱭᱟᱜ ᱦᱟᱹᱴᱤᱧ ᱾"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "ᱱᱚᱶᱟ ᱯᱨᱚᱜᱽᱨᱟᱢ ᱥᱟᱶ ᱪᱮᱫ ᱦᱚᱸ ᱣᱟᱨᱮᱱᱴᱤ ᱵᱟᱹᱱᱩᱜᱼᱟ ᱾ <a href=\"%1$s\">%2$s</a> ᱨᱮᱭᱟᱜ ᱥᱚᱨᱛᱚ ᱞᱮᱠᱟᱛᱮ ᱟᱢ ᱱᱚᱶᱟ ᱦᱟᱹᱴᱤᱧ ᱟᱨ ᱵᱚᱫᱚᱞ ᱫᱟᱲᱮᱭᱟᱜᱼᱟᱢ ᱾"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "<a href=\"%1$s\">%2$s</a> ᱞᱟᱛᱟᱨ ᱨᱮ ᱞᱟᱭᱥᱮᱱᱥ ᱮᱢ ᱟᱠᱟᱱᱟ ᱾ atomos ᱰᱮᱥᱠᱴᱚᱯ ᱫᱚ %3$s ᱨᱮ ᱱᱚᱶᱟ ᱵᱚᱫᱚᱞ ᱞᱮᱫᱟ, ᱟᱨ ᱵᱚᱫᱚᱞ ᱟᱠᱟᱱ ᱵᱷᱟᱨᱥᱚᱱ ᱫᱚ <a href=\"%4$s\">%5$s</a> ᱞᱟᱛᱟᱨ ᱨᱮ ᱞᱟᱭᱥᱮᱱᱥ ᱮᱢ ᱟᱠᱟᱱᱟ ᱾"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "ᱱᱚᱶᱟ ᱨᱮᱭᱟᱜ ᱞᱟᱭᱥᱮᱱᱥ ᱠᱚ ᱟᱨ ᱚᱞᱤᱭᱟᱹ ᱠᱚ ᱫᱚ <a href=\"%s\">ᱱᱚᱶᱟ ᱨᱮᱭᱟᱜ ᱠᱚᱯᱤᱨᱟᱭᱤᱴ ᱨᱮᱫᱽ</a> ᱨᱮ ᱚᱞ ᱟᱠᱟᱱᱟ ᱾"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s ᱨᱮᱭᱟᱜ ᱚᱞᱤᱭᱟᱹ ᱠᱚ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU ᱡᱮᱱᱟᱨᱟᱞ ᱯᱟᱵᱞᱤᱠ ᱞᱟᱭᱥᱮᱱᱥ, ᱵᱷᱟᱨᱥᱚᱱ ᱒ ᱵᱟᱝᱠᱷᱟᱱ ᱛᱟᱭᱚᱢ ᱨᱮᱱᱟᱜ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU ᱡᱮᱱᱟᱨᱟᱞ ᱯᱟᱵᱞᱤᱠ ᱞᱟᱭᱥᱮᱱᱥ, ᱵᱷᱟᱨᱥᱚᱱ ᱓ ᱵᱟᱝᱠᱷᱟᱱ ᱛᱟᱭᱚᱢ ᱨᱮᱱᱟᱜ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU ᱞᱟᱭᱵᱨᱮᱨᱤ ᱡᱮᱱᱟᱨᱟᱞ ᱯᱟᱵᱞᱤᱠ ᱞᱟᱭᱥᱮᱱᱥ, ᱵᱷᱟᱨᱥᱚᱱ ᱒ ᱵᱟᱝᱠᱷᱟᱱ ᱛᱟᱭᱚᱢ ᱨᱮᱱᱟᱜ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU ᱞᱮᱥᱟᱨ ᱡᱮᱱᱟᱨᱟᱞ ᱯᱟᱵᱞᱤᱠ ᱞᱟᱭᱥᱮᱱᱥ, ᱵᱷᱟᱨᱥᱚᱱ ᱒.᱑ ᱵᱟᱝᱠᱷᱟᱱ ᱛᱟᱭᱚᱢ ᱨᱮᱱᱟᱜ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU ᱞᱮᱥᱟᱨ ᱡᱮᱱᱟᱨᱟᱞ ᱯᱟᱵᱞᱤᱠ ᱞᱟᱭᱥᱮᱱᱥ, ᱵᱷᱟᱨᱥᱚᱱ ᱓ ᱵᱟᱝᱠᱷᱟᱱ ᱛᱟᱭᱚᱢ ᱨᱮᱱᱟᱜ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache ᱞᱟᱭᱥᱮᱱᱥ, ᱵᱷᱟᱨᱥᱚᱱ ᱒.᱐"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "ᱢᱮᱱᱩᱣᱟᱞ ᱵᱟᱝ ᱵᱚᱦᱟᱞ ᱟᱠᱟᱱᱟ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "ᱢᱮᱱᱩᱣᱟᱞ ᱵᱟᱝ ᱡᱷᱤᱡᱽ ᱫᱟᱲᱮᱭᱟᱜ ᱠᱟᱱᱟ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "ᱠᱟᱹᱢᱤ ᱠᱚ"
 
 msgid "Cancel"
 msgstr "ᱵᱟᱹᱰᱨᱟᱹ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Finished"
-msgstr ""
+msgstr "ᱪᱟᱵᱟ ᱮᱱᱟ"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "ᱵᱟᱝ ᱦᱩᱭ ᱟᱠᱟᱱᱟ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "%d ᱠᱟᱹᱢᱤ ᱪᱟᱵᱟ ᱮᱱᱟ"
+msgstr[1] "%d ᱠᱟᱹᱢᱤ ᱠᱤᱱ ᱪᱟᱵᱟ ᱮᱱᱟ"
+msgstr[2] "%d ᱠᱟᱹᱢᱤ ᱠᱚ ᱪᱟᱵᱟ ᱮᱱᱟ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "ᱠᱟᱹᱢᱤ ᱠᱚ ᱪᱟᱹᱞᱩ ᱠᱟᱱᱟ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "ᱠᱟᱹᱢᱤ ᱱᱤᱛ ᱦᱚᱸ ᱪᱟᱹᱞᱩ ᱜᱮᱭᱟ"
+msgstr[1] "ᱠᱟᱹᱢᱤ ᱠᱤᱱ ᱱᱤᱛ ᱦᱚᱸ ᱪᱟᱹᱞᱩ ᱜᱮᱭᱟ"
+msgstr[2] "ᱠᱟᱹᱢᱤ ᱠᱚ ᱱᱤᱛ ᱦᱚᱸ ᱪᱟᱹᱞᱩ ᱜᱮᱭᱟ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "ᱡᱷᱚᱨᱠᱟ ᱵᱚᱱᱫᱚ ᱛᱟᱭᱚᱢ ᱦᱚᱸ ᱱᱚᱶᱟ ᱪᱟᱹᱞᱩ ᱛᱟᱦᱮᱸ ᱫᱟᱲᱮᱭᱟᱜᱼᱟ, ᱟᱨ ᱪᱟᱵᱟ ᱞᱮᱱᱠᱷᱟᱱ ᱢᱤᱫ ᱠᱷᱚᱵᱚᱨ ᱛᱮ ᱞᱟᱹᱭ ᱦᱩᱭᱩᱜᱼᱟ ᱾"
+msgstr[1] "ᱡᱷᱚᱨᱠᱟ ᱵᱚᱱᱫᱚ ᱛᱟᱭᱚᱢ ᱦᱚᱸ ᱱᱚᱶᱟ ᱠᱤᱱ ᱪᱟᱹᱞᱩ ᱛᱟᱦᱮᱸ ᱫᱟᱲᱮᱭᱟᱜᱼᱟ, ᱟᱨ ᱪᱟᱵᱟ ᱞᱮᱱᱠᱷᱟᱱ ᱢᱤᱫ ᱠᱷᱚᱵᱚᱨ ᱛᱮ ᱞᱟᱹᱭ ᱦᱩᱭᱩᱜᱼᱟ ᱾"
+msgstr[2] "ᱡᱷᱚᱨᱠᱟ ᱵᱚᱱᱫᱚ ᱛᱟᱭᱚᱢ ᱦᱚᱸ ᱱᱚᱶᱟ ᱠᱚ ᱪᱟᱹᱞᱩ ᱛᱟᱦᱮᱸ ᱫᱟᱲᱮᱭᱟᱜᱼᱟ, ᱟᱨ ᱪᱟᱵᱟ ᱞᱮᱱᱠᱷᱟᱱ ᱢᱤᱫ ᱠᱷᱚᱵᱚᱨ ᱛᱮ ᱞᱟᱹᱭ ᱦᱩᱭᱩᱜᱼᱟ ᱾"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_ᱪᱟᱹᱞᱩ ᱫᱚᱦᱚᱭ ᱢᱮ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "ᱠᱟᱹᱢᱤ _ᱵᱟᱹᱰᱨᱟᱹ"
+msgstr[1] "ᱠᱟᱹᱢᱤ ᱠᱤᱱ _ᱵᱟᱹᱰᱨᱟᱹ"
+msgstr[2] "ᱠᱟᱹᱢᱤ ᱠᱚ _ᱵᱟᱹᱰᱨᱟᱹ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Back"
-msgstr ""
+msgstr "_ᱨᱩᱣᱟᱹᱲᱚᱜ ᱢᱮ"
 
 msgid "Location"
 msgstr "ᱴᱷᱟᱶ"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "ᱟᱯᱱᱟᱨ ᱢᱚᱱᱮ ᱛᱮᱭᱟᱜ ᱠᱚ ᱧᱮᱞ ᱢᱮ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Configure your system"
-msgstr ""
+msgstr "ᱟᱢᱟᱜ ᱥᱤᱥᱴᱚᱢ ᱠᱚᱱᱯᱷᱤᱜᱟᱨ ᱢᱮ"
 
 msgid "_About Settings"
 msgstr "_ᱥᱮᱴᱤᱝ ᱵᱟᱨᱮᱛᱮ"
@@ -494,12 +537,14 @@ msgstr "ᱥᱴᱨᱤᱝ ᱞᱟᱹᱜᱤᱫ ᱥᱮᱸᱫᱽᱨᱟ ᱢᱮ"
 msgid "Panel to display"
 msgstr "ᱩᱫᱩᱜ ᱞᱟᱹᱜᱤᱫ ᱯᱮᱱᱮᱞ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the panel name the command line gave.
 msgid "There is no panel named “%s”."
-msgstr ""
+msgstr "“%s” ᱧᱩᱛᱩᱢ ᱨᱮ ᱪᱮᱫ ᱦᱚᱸ ᱯᱮᱱᱮᱞ ᱵᱟᱹᱱᱩᱜᱼᱟ ᱾"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The setting could not be changed"
-msgstr ""
+msgstr "ᱥᱮᱴᱤᱝ ᱵᱟᱝ ᱵᱚᱫᱚᱞ ᱫᱟᱲᱮᱭᱟᱜ ᱠᱟᱱᱟ"
 
 msgctxt "shortcuts dialog"
 msgid "General"
@@ -533,9 +578,10 @@ msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "ᱥᱮᱸᱫᱽᱨᱟ ᱵᱚᱱᱫᱚᱭ ᱢᱮ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Close window"
-msgstr ""
+msgstr "ᱡᱷᱚᱨᱠᱟ ᱵᱚᱱᱫᱚ ᱢᱮ"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"
@@ -547,23 +593,30 @@ msgstr "ᱟᱢᱟᱜ ᱥᱤᱥᱴᱚᱢ ᱠᱚᱱᱯᱷᱤᱜᱟᱨ ᱞᱟᱹᱜ
 msgid "The identifier for the last Settings panel to be opened"
 msgstr "ᱢᱩᱪᱟᱹᱫ ᱥᱮᱴᱤᱝ ᱯᱮᱱᱮᱞ ᱞᱟᱹᱜᱤᱫ ᱩᱨᱩᱢ ᱡᱷᱤᱡᱽ ᱦᱩᱭᱩᱜᱼᱟ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
-msgstr ""
+msgstr "ᱢᱩᱪᱟᱹᱫ ᱡᱷᱤᱡᱽ ᱟᱠᱟᱱ ᱥᱮᱴᱤᱝ ᱯᱮᱱᱮᱞ ᱨᱮᱭᱟᱜ ᱩᱨᱩᱢ ᱪᱤᱱᱦᱟᱹ ᱾ ᱵᱟᱝ ᱩᱨᱩᱢ ᱟᱠᱟᱱ ᱜᱚᱱᱚᱝ ᱠᱚ ᱫᱚ ᱵᱟᱹᱜᱤ ᱦᱩᱭᱩᱜᱼᱟ ᱟᱨ ᱱᱮᱴᱣᱟᱨᱠ ᱯᱮᱱᱮᱞ ᱵᱟᱪᱷᱟᱣᱚᱜᱼᱟ ᱾"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "ᱡᱷᱚᱨᱠᱟ ᱚᱥᱟᱨ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "ᱢᱩᱪᱟᱹᱫ ᱫᱷᱟᱣ ᱵᱚᱱᱫᱚ ᱚᱠᱛᱚ ᱢᱩᱬ ᱡᱷᱚᱨᱠᱟ ᱨᱮᱭᱟᱜ ᱚᱥᱟᱨ, ᱢᱟᱨᱟᱝ ᱪᱷᱚ ᱵᱟᱝ ᱠᱟᱛᱮ; ᱡᱩᱫᱤ ᱚᱱᱟ ᱫᱚ ᱛᱤᱥ ᱦᱚᱸ ᱵᱟᱝ ᱵᱚᱱᱫᱚ ᱞᱮᱱ ᱠᱷᱟᱱ -᱑ ᱾"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "ᱡᱷᱚᱨᱠᱟ ᱩᱥᱩᱞ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "ᱢᱩᱪᱟᱹᱫ ᱫᱷᱟᱣ ᱵᱚᱱᱫᱚ ᱚᱠᱛᱚ ᱢᱩᱬ ᱡᱷᱚᱨᱠᱟ ᱨᱮᱭᱟᱜ ᱩᱥᱩᱞ, ᱢᱟᱨᱟᱝ ᱪᱷᱚ ᱵᱟᱝ ᱠᱟᱛᱮ; ᱡᱩᱫᱤ ᱚᱱᱟ ᱫᱚ ᱛᱤᱥ ᱦᱚᱸ ᱵᱟᱝ ᱵᱚᱱᱫᱚ ᱞᱮᱱ ᱠᱷᱟᱱ -᱑ ᱾"
 
+# Taken from GNOME's gnome-calculator catalogue (main, d534812b06ba).
 msgid "Window maximized"
-msgstr ""
+msgstr "ᱡᱷᱚᱨᱠᱟ ᱢᱟᱨᱟᱝ ᱪᱷᱚ ᱮᱱᱟ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "ᱢᱩᱪᱟᱹᱫ ᱫᱷᱟᱣ ᱵᱚᱱᱫᱚ ᱚᱠᱛᱚ ᱢᱩᱬ ᱡᱷᱚᱨᱠᱟ ᱫᱚ ᱢᱟᱨᱟᱝ ᱪᱷᱚ ᱛᱟᱦᱮᱸ ᱠᱟᱱᱟ ᱥᱮ ᱵᱟᱝᱟ ᱾"

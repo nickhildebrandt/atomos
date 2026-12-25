@@ -13,8 +13,9 @@ msgstr ""
 msgid "Inverse Modifier [Shift]"
 msgstr "Käänteinen [Shift]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Inverse Modifier"
-msgstr ""
+msgstr "Käänteinen"
 
 msgid "Sine"
 msgstr "Sini"
@@ -68,8 +69,9 @@ msgstr "Neliöjuuri"
 msgid "Exponent [^ or **]"
 msgstr "Eksponentti [^ tai **]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Exponent"
-msgstr ""
+msgstr "Eksponentti"
 
 msgid "Nth Root"
 msgstr "Juuri"
@@ -123,8 +125,9 @@ msgstr "Itseisarvo"
 msgid "Factorial [!]"
 msgstr "Kertoma [!]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Factorial"
-msgstr ""
+msgstr "Kertoma"
 
 msgid "Pi [Ctrl+P]"
 msgstr "Pii [Ctrl+P]"
@@ -353,26 +356,33 @@ msgstr "Valitse argumenttien määrä"
 msgid "Add function"
 msgstr "Lisää funktio"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Copy _Result"
-msgstr ""
+msgstr "Kopioi _tulos"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Copy _Calculation"
-msgstr ""
+msgstr "Kopioi _laskutoimitus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search History"
-msgstr ""
+msgstr "Etsi historiasta"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "History"
-msgstr ""
+msgstr "Historia"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No History"
-msgstr ""
+msgstr "Ei historiaa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Solved calculations appear here"
-msgstr ""
+msgstr "Ratkaistut laskutoimitukset näkyvät tässä"
 
+# Taken from GNOME's gnome-characters catalogue (main, 173b822a1e42).
 msgid "No Results"
-msgstr ""
+msgstr "Ei tuloksia"
 
 msgid "Superscript Mode [Ctrl]"
 msgstr "Yläindeksitila [Ctrl]"
@@ -415,14 +425,16 @@ msgstr "Kerro (×)"
 msgid "Subtract [-]"
 msgstr "Vähennä [-]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Subtract"
-msgstr ""
+msgstr "Vähennä"
 
 msgid "Add [+]"
 msgstr "Lisää [+]"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Add"
-msgstr ""
+msgstr "Lisää"
 
 msgid "Modulus Divide"
 msgstr "Modulusjakolasku"
@@ -430,14 +442,16 @@ msgstr "Modulusjakolasku"
 msgid "Percentage [%]"
 msgstr "Prosentti [%]"
 
+# Taken from GNOME's gnome-power-manager catalogue (main, 43c9a5977a60).
 msgid "Percentage"
-msgstr ""
+msgstr "Latausaste"
 
 msgid "Group [()]"
 msgstr "Ryhmä [()]"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Group"
-msgstr ""
+msgstr "Ryhmä"
 
 #. Translators: Label on the solve button (clicking this solves the displayed calculation)
 msgid "="
@@ -501,20 +515,23 @@ msgstr "Bittioperaatio poissulkeva NOR"
 msgid "Left Shift [<<]"
 msgstr "Vasen siirto [<<]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Left Shift"
-msgstr ""
+msgstr "Vasen siirto"
 
 msgid "Right Shift [>>]"
 msgstr "Oikea siirto [>>]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Right Shift"
-msgstr ""
+msgstr "Oikea siirto"
 
 msgid "Unsigned Right Shift [>>>]"
 msgstr "Allekirjoittamaton oikea siirto [>>>]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Unsigned Right Shift"
-msgstr ""
+msgstr "Etumerkitön oikea siirto"
 
 msgid "Binary Logarithm"
 msgstr "Binäärinen logaritmi"
@@ -612,29 +629,37 @@ msgstr "Talleta arvo olemassa olevaan tai uuteen arvoon"
 msgid "_New Window"
 msgstr "_Uusi ikkuna"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "New _Tab"
-msgstr ""
+msgstr "Uusi _välilehti"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Clear History"
-msgstr "_Tyhjennä historia"
+msgstr "Tyhjennä _historia"
 
+# Taken from GNOME's gnome-text-editor catalogue (main, 385b97f31f8c).
 msgid "_Move to New Window"
-msgstr ""
+msgstr "_Siirrä uuteen ikkunaan"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Close"
-msgstr ""
+msgstr "S_ulje"
 
 msgid "Calculator"
 msgstr "Laskin"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "View"
-msgstr ""
+msgstr "Näytä"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Calculate"
-msgstr ""
+msgstr "Laskenta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keypad"
-msgstr ""
+msgstr "_Näppäimet"
 
 msgid "Undo"
 msgstr "Kumoa"
@@ -648,8 +673,9 @@ msgstr "Päävalikko"
 msgid "%s"
 msgstr "%s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A worksheet holds at most %s functions: delete one first"
-msgstr ""
+msgstr "Työarkissa voi olla enintään %s funktiota: poista ensin yksi"
 
 msgid "Acres"
 msgstr "Eekkeri"
@@ -804,11 +830,13 @@ msgstr "Ergit"
 msgid "Error: the number of periods must be positive"
 msgstr "Virhe: maksujaksojen määrän pitää olla positiivinen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Evaluation requires too many steps"
-msgstr ""
+msgstr "Laskenta vaatii liian monta vaihetta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Evaluation timed out"
-msgstr ""
+msgstr "Laskennan aikaraja ylittyi"
 
 msgid "Exabits"
 msgstr "Eksabitti"
@@ -825,11 +853,13 @@ msgstr "Eksbitavu"
 msgid "Exponent is too large"
 msgstr "Eksponentti on liian suuri"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Expression is too complex"
-msgstr ""
+msgstr "Lauseke on liian monimutkainen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Expression is too long"
-msgstr ""
+msgstr "Lauseke on liian pitkä"
 
 msgid "Factorial is too large"
 msgstr "Kertoma on liian suuri"
@@ -870,8 +900,9 @@ msgstr "Funktiolta “%s” puuttuu argumentteja"
 msgid "Function “%s” is not defined"
 msgstr "Funktiota “%s” ei ole määritelty"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Function “%s” recursion is too deep"
-msgstr ""
+msgstr "Funktion “%s” rekursio on liian syvä"
 
 msgid "Function “%s” takes %d argument"
 msgid_plural "Function “%s” takes %d arguments"
@@ -887,8 +918,9 @@ msgstr "Funktio “%s” ottaa 1 tai 2 argumenttia"
 msgid "Function “%s” takes at least 2 arguments"
 msgstr "Funktio “%s” ottaa vähintään 2 argumenttia"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Function “%s” would call itself: %s"
-msgstr ""
+msgstr "Funktio “%s” kutsuisi itseään: %s"
 
 msgid "Gibibits"
 msgstr "Gibibitti"
@@ -1034,8 +1066,9 @@ msgstr "Logaritmi, jonka kantaluku on 0 tai 1, ei ole määritelty"
 msgid "Malformed expression"
 msgstr "Virheellinen lauseke"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Malformed number “%s”"
-msgstr ""
+msgstr "Virheellinen luku “%s”"
 
 msgid "Mass"
 msgstr "Massa"
@@ -1178,8 +1211,9 @@ msgstr "Ei perumishistoriaa"
 msgid "Number Base"
 msgstr "Lukujärjestelmä"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operand is too large"
-msgstr ""
+msgstr "Operandi on liian suuri"
 
 msgid "Ounces"
 msgstr "Unssi"
@@ -1259,8 +1293,9 @@ msgstr "Radiaanit"
 msgid "Rankine"
 msgstr "Rankine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Result is too large"
-msgstr ""
+msgstr "Tulos on liian suuri"
 
 msgid "Root is too large"
 msgstr "Juuri on liian suuri"
@@ -1355,8 +1390,9 @@ msgstr "Teratavu"
 msgid "Terahertz"
 msgstr "Terahertsi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The base has no inverse modulo the modulus"
-msgstr ""
+msgstr "Kantaluvulla ei ole käänteisalkiota modulin suhteen"
 
 msgid "The power of zero is undefined for a negative exponent"
 msgstr "Nollan potensseja ei ole määritelty negatiivisilla eksponenteilla"
@@ -1364,11 +1400,13 @@ msgstr "Nollan potensseja ei ole määritelty negatiivisilla eksponenteilla"
 msgid "The result is too long to display in fixed format. Try other result formats"
 msgstr "Tulos on liian pitkä näytettäväksi kiinteässä muodossa. Yritä eri tulosmuotoa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The value to convert is not a number"
-msgstr ""
+msgstr "Muunnettava arvo ei ole luku"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The value to convert is too long"
-msgstr ""
+msgstr "Muunnettava arvo on liian pitkä"
 
 msgid "The zeroth root of a number is undefined"
 msgstr "Numeron nollatta juurta ei ole määritelty"
@@ -1454,8 +1492,9 @@ msgstr "yksikköön"
 msgid "to"
 msgstr "yksikköön"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "“%s” is a function and cannot be assigned"
-msgstr ""
+msgstr "“%s” on funktio, eikä sille voi antaa arvoa"
 
 msgctxt "unit-symbols"
 msgid "Bar,bar"
@@ -1965,8 +2004,9 @@ msgctxt "unit-symbols"
 msgid "zettabyte,zettabytes,ZB"
 msgstr "tsettatavu,tsettatavua,ZB"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Pikanäppäimet"
 
 msgid "translator-credits"
 msgstr ""
@@ -1998,99 +2038,126 @@ msgstr "_Pikanäppäimet"
 msgid "_Help"
 msgstr "_Ohje"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Osa atomos-työpöytää."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Tälle ohjelmalle ei anneta minkäänlaista takuuta. Voit jakaa ja muokata sitä lisenssin <a href=\"%1$s\">%2$s</a> ehtojen mukaisesti."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Lisenssi: <a href=\"%1$s\">%2$s</a>. atomos-työpöytä muutti ohjelmaa vuonna %3$s, ja muutetun version lisenssi on <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Sen lisenssit ja tekijät on lueteltu <a href=\"%s\">tekijänoikeustiedostossa</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Ohjelman %s tekijät"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU General Public -lisenssi (GPL), versio 2 tai myöhempi"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU General Public -lisenssi (GPL), versio 3 tai myöhempi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public -lisenssi (LGPL), versio 2 tai myöhempi"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Lesser General Public -lisenssi (GPL), versio 2.1 tai myöhempi"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public -lisenssi (GPL), versio 3 tai myöhempi"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache-lisenssi, versio 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Ohjekirjaa ei ole asennettu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Ohjekirjaa ei voitu avata"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Toiminnot"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "Peru"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Valmis"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Peruttu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d toiminto on päättynyt"
+msgstr[1] "%d toimintoa on päättynyt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Toimintoja on käynnissä"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Toiminto on yhä käynnissä"
+msgstr[1] "Toimintoja on yhä käynnissä"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Se voi jatkua ikkunan sulkemisen jälkeen, ja ilmoitus kertoo, kun se on päättynyt."
+msgstr[1] "Ne voivat jatkua ikkunan sulkemisen jälkeen, ja ilmoitus kertoo, kun ne ovat päättyneet."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Anna jatkua"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "_Peru toiminto"
+msgstr[1] "_Peru toiminnot"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_Edellinen"
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Search"
-msgstr ""
+msgstr "Etsi"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "Sijainti"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Näkymävalinnat"
 
 msgid "A_bout Calculator"
 msgstr "_Tietoja - Laskin"
@@ -2101,8 +2168,9 @@ msgstr "Suorita aritmeettisia, tieteellisiä tai talouslaskutoimituksia"
 msgid "Basic"
 msgstr "Perustila"
 
+# Taken from GNOME's gtksourceview catalogue (main, 1a330d36c680).
 msgid "Scientific"
-msgstr ""
+msgstr "Tieteellinen"
 
 msgid "Financial"
 msgstr "Taloustila"
@@ -2110,27 +2178,34 @@ msgstr "Taloustila"
 msgid "Conversion"
 msgstr "Muunnos"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Arithmetic and percentages"
-msgstr ""
+msgstr "Peruslaskut ja prosentit"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Functions, powers, logarithms and complex numbers"
-msgstr ""
+msgstr "Funktiot, potenssit, logaritmit ja kompleksiluvut"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bases, bitwise operations and word sizes"
-msgstr ""
+msgstr "Lukujärjestelmät, bittioperaatiot ja sanakoot"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Interest, depreciation and payments"
-msgstr ""
+msgstr "Korot, poistot ja maksut"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Units of length, area, mass, time and more"
-msgstr ""
+msgstr "Pituuden, pinta-alan, massan, ajan ja muiden suureiden yksiköt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is the number of the tab in its window, such as 2.
 msgid "Worksheet %d"
-msgstr ""
+msgstr "Työarkki %d"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Start in given view (basic, scientific, programming, financial, conversion)"
-msgstr ""
+msgstr "Käynnistä annetussa näkymässä (basic, scientific, programming, financial, conversion)"
 
 msgid "Solve given equation"
 msgstr "Ratkaise annettu yhtälö"
@@ -2154,29 +2229,36 @@ msgid_plural "%d-bit"
 msgstr[0] "%d-bit"
 msgstr[1] "%d-bit"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is the place of the bit in the word, from 0 to 63.
 msgid "Bit %d"
-msgstr ""
+msgstr "Bitti %d"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The calculation failed"
-msgstr ""
+msgstr "Laskenta epäonnistui"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the file the unreadable windows are kept in, such as windows.unreadable.
 msgid "The windows of the last session could not be read and were kept as “%s”"
-msgstr ""
+msgstr "Edellisen istunnon ikkunoita ei voitu lukea, ja ne säilytettiin nimellä “%s”"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The windows of the last session could not be read, and these windows will not be kept"
-msgstr ""
+msgstr "Edellisen istunnon ikkunoita ei voitu lukea, eikä näitä ikkunoita säilytetä"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The windows could not be kept"
-msgstr ""
+msgstr "Ikkunoita ei voitu säilyttää"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the most tabs the windows hold, such as 256.
 msgid "The windows hold at most %s tabs: close one first"
-msgstr ""
+msgstr "Ikkunoissa voi olla enintään %s välilehteä: sulje ensin yksi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The clipboard holds no text to paste"
-msgstr ""
+msgstr "Leikepöydällä ei ole liitettävää tekstiä"
 
 msgid "Edit"
 msgstr "Muokkaa"
@@ -2225,25 +2307,30 @@ msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "Avaa uusi ikkuna"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
+msgstr "Avaa uusi välilehti"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgctxt "shortcuts dialog"
 msgid "Close Current Tab"
-msgstr ""
+msgstr "Sulje nykyinen välilehti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Reopen the Closed Tab"
-msgstr ""
+msgstr "Avaa suljettu välilehti uudelleen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to the Next Tab"
-msgstr ""
+msgstr "Siirry seuraavaan välilehteen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
-msgstr ""
+msgstr "Siirry edelliseen välilehteen"
 
 msgctxt "shortcuts dialog"
 msgid "Quit the Application"
@@ -2265,41 +2352,49 @@ msgctxt "shortcuts dialog"
 msgid "Keyboard Shortcuts"
 msgstr "Pikanäppäimet"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Show History"
-msgstr ""
+msgstr "Näytä historia"
 
 msgctxt "shortcuts dialog"
 msgid "Clear History"
 msgstr "Tyhjennä historia"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switching Views"
-msgstr ""
+msgstr "Näkymien vaihtaminen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Basic View"
-msgstr ""
+msgstr "Vaihda perusnäkymään"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Scientific View"
-msgstr ""
+msgstr "Vaihda tieteelliseen näkymään"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Programming View"
-msgstr ""
+msgstr "Vaihda ohjelmointinäkymään"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Financial View"
-msgstr ""
+msgstr "Vaihda talousnäkymään"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Conversion View"
-msgstr ""
+msgstr "Vaihda muunnosnäkymään"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Show or Hide the Keypad"
-msgstr ""
+msgstr "Näytä tai piilota näppäimet"
 
 msgctxt "shortcuts dialog"
 msgid "Programming Mode"
@@ -2393,14 +2488,17 @@ msgstr "Taloustila tukee monenlaisia laskuja, kuten säännöllinen korkotaso, n
 msgid "Programming mode supports calculations using common bases (binary, octal, decimal, and hexadecimal), bitwise operations, two’s complement, character to character code conversion, and more."
 msgstr "Ohjelmointitila tukee laskutoimituksia käyttäen yleisiä lukujärjestelmiä (binääri, oktaali, desimaali ja heksadesimaali), Boolen algebraa, kahden komplementtia, merkin muuntamista merkkikoodiksi ja muuta."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Conversion mode supports conversions between common units and number bases."
-msgstr ""
+msgstr "Muunnostila tukee muunnoksia yleisten yksiköiden ja lukujärjestelmien välillä."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show the history"
-msgstr ""
+msgstr "Näytä historia"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the history pane is shown beside the keys where the window is wide enough for both. Written when the history is shown or hidden in such a window; a narrow window overlays the history and writes nothing."
-msgstr ""
+msgstr "Näytetäänkö historiapaneeli näppäinten vieressä, kun ikkuna on riittävän leveä molemmille. Arvo tallennetaan, kun historia näytetään tai piilotetaan tällaisessa ikkunassa; kapeassa ikkunassa historia näytetään näppäinten päällä eikä mitään tallenneta."
 
 msgid "Accuracy value"
 msgstr "Tarkkuusarvo"
