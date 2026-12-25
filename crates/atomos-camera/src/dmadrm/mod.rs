@@ -285,7 +285,8 @@ mod tests {
 
     /// `GStreamer`, started.
     fn started() {
-        if let Err(error) = gstreamer::init() {
+        atomos_gstreamer::start();
+        if let Err(error) = atomos_gstreamer::started() {
             panic!("GStreamer does not start: {}", atomos_error::said(&error));
         }
     }
