@@ -7,6 +7,7 @@
 //! ask as a machine's.
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use atomos_output::Summary;
 
@@ -222,6 +223,7 @@ fn each_disturbance_is_a_step_of_its_own_said_as_done_and_left_out_by_its_own_wo
             }),
             took: None,
             said: "TESTD ok tests:a [tests.a:1:3]\n".to_owned(),
+            endured: None,
         };
         assert_eq!(done.word().parse::<LeftOut>(), Ok(what.left_out_by()));
         let lost: Vec<String> = done.lost_ids().into_iter().collect();
@@ -330,6 +332,7 @@ fn each_round_after_a_disturbance_is_its_entries_by_its_word() {
         meanwhile: None,
         took: None,
         said: "TESTD failed a:one [a.one:1]\t/a holds \"0\"\nTESTD ok a:two [a.two:2]\n".to_owned(),
+        endured: None,
     }];
     let after: Vec<(String, Phase, Outcome, String)> = super::after_each(&done, &subject, &first)
         .into_iter()
@@ -618,6 +621,7 @@ fn what_did_not_hold_again_is_named_with_where_it_was_written_and_what_was_done(
             meanwhile: None,
             took: None,
             said: String::new(),
+            endured: None,
         },
         Disturbed {
             what: Disturbance::Reset,
@@ -628,6 +632,7 @@ fn what_did_not_hold_again_is_named_with_where_it_was_written_and_what_was_done(
             meanwhile: None,
             took: None,
             said: String::new(),
+            endured: None,
         },
         Disturbed {
             what: Disturbance::Uplink,
@@ -635,6 +640,7 @@ fn what_did_not_hold_again_is_named_with_where_it_was_written_and_what_was_done(
             meanwhile: None,
             took: Some("out by lte in 2.1 s, back by fibre in 1.0 s".to_owned()),
             said: String::new(),
+            endured: None,
         },
     ];
     let mut expected = Summary::new("Disturbing FAILED");
@@ -726,6 +732,7 @@ fn a_degraded_link_s_summary_says_what_it_did_what_held_meanwhile_and_what_canno
             }),
             took: Some("812 frames held 75 to 124 ms, 100 ms on average".to_owned()),
             said: String::new(),
+            endured: None,
         },
         Disturbed {
             what: Disturbance::Degraded(Impairment::LOSS),
@@ -736,6 +743,7 @@ fn a_degraded_link_s_summary_says_what_it_did_what_held_meanwhile_and_what_canno
             }),
             took: Some("9 of 900 frames lost, 1.00 %".to_owned()),
             said: String::new(),
+            endured: None,
         },
     ];
     assert!(came[0].recovered(), "what cannot hold fails nothing");
@@ -1050,6 +1058,165 @@ impl super::Asked for Scripted {
             .map(str::to_owned)
             .ok_or_else(|| anyhow::anyhow!("{line}: not answered"))
     }
+}
+
+/// What a daemon says of its long run where its resources last: the
+/// machine's own, a unit's memory and descriptors, the journal and a
+/// file system, and the summary.
+const LASTING: &str = "TESTD endured lasts memory machine\tlevel and slope\n\
+    TESTD endured lasts threads machine\tlevel and slope\n\
+    TESTD endured lasts memory system.slice/a.service\tlevel and slope\n\
+    TESTD endured lasts descriptors system.slice/a.service\tlevel and slope\n\
+    TESTD endured lasts journal /var/log/journal\tlevel and slope\n\
+    TESTD endured lasts disk /\tlevel and slope\n\
+    TESTD endured summary 6 last, 0 exhausts, 0 unjudged\n";
+
+/// And where the machine's memory is exhausted, no file system was
+/// judged, and the summary counts a judgement more than was said.
+const EXHAUSTING: &str = "TESTD endured exhausts memory machine\tlevel and slope\n\
+    TESTD endured lasts threads machine\tlevel and slope\n\
+    TESTD endured lasts memory system.slice/a.service\tlevel and slope\n\
+    TESTD endured lasts descriptors system.slice/a.service\tlevel and slope\n\
+    TESTD endured lasts journal /var/log/journal\tlevel and slope\n\
+    TESTD endured summary 5 last, 1 exhausts, 0 unjudged\n";
+
+#[test]
+fn the_long_run_samples_the_machine_judges_its_resources_and_asks_every_claim_again() {
+    // Requirement (M0.138): through the long run each resource sampled,
+    // each judged by its slope; a growth that would exhaust its budget
+    // within thirty days fails. Technique: state transition over the
+    // daemon's line -- sample, endured, ask. Oracle: the specification
+    // of the lines (docs/boot/testd.md).
+    let mut image = Scripted::saying(&["TESTD sampling every 600 s\n", LASTING, "TESTD round 2\n"]);
+    let endured = super::lived(&mut image, Duration::ZERO).expect("lived");
+    assert_eq!(image.told, ["sample", "endured", "ask"]);
+    assert_eq!(
+        endured,
+        super::Endurance {
+            counted: atomos_test_world::endurance::Summary {
+                lasting: 6,
+                exhausting: 0,
+                unjudged: 0,
+            },
+            unproven: Vec::new(),
+        }
+    );
+
+    // One exhausting, and a judgement the console lost.
+    let mut image = Scripted::saying(&["TESTD sampling every 600 s\n", EXHAUSTING]);
+    let endured = super::lived(&mut image, Duration::ZERO).expect("lived");
+    assert_eq!(endured.counted.lasting, 5);
+    assert_eq!(endured.unproven.len(), 3, "{:?}", endured.unproven);
+    assert_eq!(
+        endured.unproven[1],
+        ("disk".to_owned(), "judged of nothing".to_owned())
+    );
+    assert_eq!(
+        endured.unproven.first(),
+        Some(&(
+            "memory machine".to_owned(),
+            "exhausts: level and slope".to_owned()
+        ))
+    );
+    assert_eq!(
+        endured.unproven.last(),
+        Some(&(
+            "its judgements".to_owned(),
+            "6 said, 5 read: the console lost the rest".to_owned()
+        ))
+    );
+
+    // A summary whose counts no count holds: lost, never an overflow,
+    // which aborts the host's release build.
+    let beyond = super::Endurance::of(
+        &[],
+        atomos_test_world::endurance::Summary {
+            lasting: usize::MAX,
+            exhausting: 1,
+            unjudged: 0,
+        },
+    );
+    assert_eq!(
+        beyond.unproven.last(),
+        Some(&(
+            "its judgements".to_owned(),
+            "more than can be counted said, 0 read: the console lost the rest".to_owned()
+        ))
+    );
+}
+
+#[test]
+fn a_long_run_whose_daemon_does_not_sample_or_judge_is_no_long_run() {
+    // Technique: partition of the daemon's refusals. Oracle: no verdict
+    // without samples and their judgement.
+    let mut refusing = Scripted::saying(&["TESTD sampling\tno thread to sample in\n"]);
+    let refused = super::lived(&mut refusing, Duration::ZERO).expect_err("refused");
+    assert!(
+        atomos_error::said(refused.as_ref()).contains("not sampled: TESTD sampling\tno thread"),
+        "{}",
+        atomos_error::said(refused.as_ref())
+    );
+    let mut silent = Scripted::saying(&[
+        "TESTD sampling every 600 s\n",
+        "TESTD endured lasts memory machine\tx\n",
+    ]);
+    let silence = super::lived(&mut silent, Duration::ZERO).expect_err("not judged");
+    assert!(
+        atomos_error::said(silence.as_ref()).contains("each resource judged by its slope"),
+        "{}",
+        atomos_error::said(silence.as_ref())
+    );
+}
+
+#[test]
+fn the_long_run_s_summary_says_what_lasts_and_names_what_does_not() {
+    // Technique: decision table -- every resource lasts, one does not.
+    // Oracle: the row's rule: one resource not shown to last fails the
+    // run, named with why.
+    let long_run = |unproven: Vec<(String, String)>| Disturbed {
+        what: Disturbance::Time,
+        lost: Vec::new(),
+        meanwhile: None,
+        took: None,
+        said: String::new(),
+        endured: Some(super::Endurance {
+            counted: atomos_test_world::endurance::Summary {
+                lasting: 137 - unproven.len(),
+                exhausting: unproven.len(),
+                unjudged: 3,
+            },
+            unproven,
+        }),
+    };
+    let lasting = [long_run(Vec::new())];
+    assert!(lasting[0].recovered());
+    let mut expected = Summary::new("Disturbing passed");
+    expected.row(["Image", "gw.qcow2"]).row([
+        "some eight hours of its own passed",
+        "137 resources last thirty days by their slope, 0 exhaust, 3 lived too short to judge; \
+         every claim held again",
+    ]);
+    assert_eq!(summary("gw.qcow2", &lasting), expected);
+    let exhausting = [long_run(vec![(
+        "descriptors system.slice/a.service".to_owned(),
+        "exhausts: gone in 3.0 days".to_owned(),
+    )])];
+    assert!(!exhausting[0].recovered());
+    let mut expected = Summary::new("Disturbing FAILED");
+    expected
+        .row(["Image", "gw.qcow2"])
+        .row([
+            "some eight hours of its own passed",
+            "136 resources last thirty days by their slope, 1 exhaust, 3 lived too short to \
+             judge; every claim held again",
+        ])
+        .section("Not shown to last thirty days");
+    expected.table(["Resource", "Why", "Disturbance"]).row([
+        "descriptors system.slice/a.service",
+        "exhausts: gone in 3.0 days",
+        "some eight hours of its own passed",
+    ]);
+    assert_eq!(summary("gw.qcow2", &exhausting), expected);
 }
 
 #[test]
