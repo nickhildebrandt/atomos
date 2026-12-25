@@ -8,14 +8,20 @@ Kind: [refused](README.md#four-kinds) -- an error, never acknowledged.
 A value fits the schema's shape and is still not one its key takes: a
 cache smaller than one image's packages, a desktop session for nobody, a
 name given twice in one list, a name a resolver's certificate cannot
-prove. Said as an error at the value's line and column, with the field,
-what is wrong, what was expected, what was found and what to write:
+prove. Said as an error at the value's line and column, with the field and
+what is wrong, the line shown with every value masked and the value
+marked, what was expected, what was found and what to write
+(D-20261225-0413-6):
 
 ```text
-error[value-refused]: gw.atomos.yaml:9:9: cache.size: smaller than one image's packages and blocks
-  expected: 1GiB at least: 20GiB, 80GiB
-  found:    "512MiB"
-  no smaller than a gibibyte, or every build would take from the cache what the next one asks for; leave it out, and what no image uses goes and nothing else
+error[value-refused]: networks.network: a network the project does not declare
+  --> ./gw01.atomos.yaml:49:14
+   |
+49 |   - network: ****
+   |              ^^^^
+   = expected: one of the project's networks: private, admin, external
+   = found:    "admn"
+   = help: did you mean `admin`? A network is declared once, in the project, and a machine says here that it is on it
 ```
 
 It is one of the kinds of refusal every configuration error is ([decision

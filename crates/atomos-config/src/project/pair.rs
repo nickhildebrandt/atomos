@@ -413,7 +413,9 @@ fn nothing_of_one_machine(
 /// The virtual address of each network a member's file provides: the
 /// provider's, as the project gives it -- written, or the range's first host
 /// -- with where it is said, and whether the file writes it. Nothing for a
-/// machine of no pair.
+/// machine of no pair. `declared` is the project's network each attachment
+/// names, in their order, as every one was found before any machine is
+/// assembled.
 ///
 /// # Errors
 ///
@@ -421,23 +423,20 @@ fn nothing_of_one_machine(
 /// [`Error::Invalid`] at a provided network without a range, which each
 /// member's own address is derived from.
 pub(super) fn virtual_addresses(
-    project: &Project,
     path: &str,
     entry: &Entry,
     attachments: &[super::Attachment],
+    declared: &[&super::ProjectNetwork],
 ) -> Result<Vec<(String, String, Location, bool)>, Error> {
     let Some(membership) = &entry.pair else {
         return Ok(Vec::new());
     };
     let mut out = Vec::new();
-    for attachment in attachments
+    for (attachment, declared) in attachments
         .iter()
-        .filter(|attachment| attachment.provides())
+        .zip(declared)
+        .filter(|(attachment, _)| attachment.provides())
     {
-        // A network the project lacks is refused as the networks are read.
-        let Some(declared) = project.network(&attachment.network.value) else {
-            continue;
-        };
         if declared.range.is_none() {
             return Err(refused(
                 path,

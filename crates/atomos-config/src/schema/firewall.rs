@@ -540,11 +540,13 @@ fn validate_rated(path: &str, rated: Rated<'_>, at_field: &str) -> Result<(), Er
             path: path.to_owned(),
             problem: "a rate held both ways alike and one way apart".to_owned(),
             primary: crate::error::Anchor {
+                file: None,
                 location: at(alike),
                 field: format!("{at_field}.rate"),
                 note: "holds both ways alike".to_owned(),
             },
             related: vec![crate::error::Anchor {
+                file: None,
                 location: at(apart),
                 field: format!(
                     "{at_field}.{}",

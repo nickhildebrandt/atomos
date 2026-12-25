@@ -1,0 +1,10 @@
+Validate ./gw01.atomos.yaml · 6 steps
+ ✓ [1/6] Read configuration and resolve variables [..] s
+   [2/6] Check schema and coherence                                               failed after [..] s
+error[schema-mismatch]: users.service: expected true or false here, and found text
+  --> ./gw01.atomos.yaml:36:14
+   |
+36 |     service: *****
+   |              ^^^^^
+   = help: write `true` or `false`, without quotes
+error: refused: 1 refusal above

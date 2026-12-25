@@ -4507,13 +4507,37 @@ something does not work — implemented as solidly as the build itself, so that
 atomos is usable and what it did can be followed. A message that leaves its
 reader guessing is a defect, like a wrong result.
 
-**The place, not the text.** An error quotes the value of the field it is
-about, which the schema knows is not a secret, and names what was typed when it
-is a name — a field, a variable, a module. It does not quote the lines around a
-mistake or the values in scope: any of them can be a secret written where a
-`vault:` reference belongs, and an error goes to terminals, CI logs and
-screenshots. The person has the file open; file, line and column are enough
-([decision 0018](docs/decisions/0018-what-a-template-error-says.md)).
+**The line, every value masked** (D-20261225-0413-6, the owner's: a
+configuration's refusal helps as Rust's compiler does -- the faulty line, the
+place, a suggestion for the mend, never a secret;
+[decision 0018](docs/decisions/0018-what-a-template-error-says.md), amended
+2026-12-25). A refusal of a configuration is shown as a compiler shows a
+diagnostic, by its one renderer (`atomos_config::diagnostic`): the label and
+the field's path, the file, line and column, the line itself with what is
+refused marked beneath it -- for a contradiction each of its places with its
+own line -- what was expected, what was found, and `help:` with the mend where
+one is known: the nearest key of the block, the nearest name the project
+gives, the words a choice has (`atomos_yaml::near`, the one function every
+suggestion is made by). In the line every value and every comment is
+asterisks, the keys, the indentation and the punctuation as written
+(`atomos_yaml::excerpt`): one asterisk a character, and a fixed number under a
+field a secret is referred to in and under every key of the file its block
+does not take, so that not even a secret's length is shown; past the last
+thing the reader read in a line that stopped it, everything, as that fixed
+number. The words of a refusal quote the value of
+the field it is about only where the schema knows that field holds no secret,
+and name what was typed when it is a name -- a key, a variable, a module;
+never the text after `vault:` of a refused reference, where a person who
+mistypes pastes the secret itself. Every refusal a reading can tell apart is
+said -- every file of a project read whatever another says, every key nobody
+knows in one file, every machine assembled whatever another's assembly says
+-- and their count after the last; a refusal that follows from one said, a
+field missing for a key mistyped, a type's check of itself once a field of it
+was refused, is not said again. A removed key is refused at the key, its
+reason the mend. The checks of one machine's coherence still stop at their
+first contradiction (roadmap M3.293, Left). A
+file template is no configuration's YAML: its errors still quote no line
+(0018).
 
 **A refusal names its place: file, line and column, in every text format**
 (C-REFUSALS-1; archreview-r33 R33-12; libwayland's scanner, which names `file:line:` and

@@ -1,0 +1,14 @@
+Validate ./gw01.atomos.yaml · 6 steps
+ ✓ [1/6] Read configuration and resolve variables [..] s
+   [2/6] Check schema and coherence                                               failed after [..] s
+error[contradiction]: 192.168.10.1 is the address of two hosts on "private": the provider gw01 and the machine files
+  --> ./files.atomos.yaml:10:14
+   |
+10 |     address: ************
+   |              ^^^^^^^^^^^^ networks.address: files's address on "private"
+  ::: ./atomos.project.yaml:21:12
+   |
+21 |     range: ***************
+   |            --------------- networks.range: its first host is gw01's address: gw01 provides "private" and writes none
+   = help: the provider's address -- its range's first host unless its file writes one -- is the gateway, resolver and clock every client on the network is told: give the other machine an address of its own, or `address: dhcp`
+error: refused: 1 refusal above

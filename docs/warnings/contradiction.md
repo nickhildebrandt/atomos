@@ -9,14 +9,21 @@ Two or more declarations are each valid on their own terms and cannot all
 hold: a desktop session beside a kiosk, DynDNS with nothing that says
 where the public address comes from, an acknowledgement of a finding with
 a digest that is no digest. Said as an error at the declaration reported
-first, then every line it disagrees with, each with what it contributes,
-and what to do:
+first, then every line it disagrees with -- in its own file, where that is
+another -- each shown with its values masked and what it contributes, and
+what to do (D-20261225-0413-6):
 
 ```text
-error[contradiction]: desk.atomos.yaml:14:1: a desktop session beside a kiosk
-  line 14: desktop: people sit at the machine and use it
-  line 9: kiosk: and the screen shows one thing, to whoever walks past
-  a machine's screen is a kiosk's or a desktop's: keep `kiosk` for a machine that shows one thing, or `desktop` for one people work at
+error[contradiction]: 192.168.10.1 is the address of two hosts on "private": the provider gw01 and the machine files
+  --> ./files.atomos.yaml:10:14
+   |
+10 |     address: ************
+   |              ^^^^^^^^^^^^ networks.address: files's address on "private"
+  ::: ./atomos.project.yaml:21:12
+   |
+21 |     range: ***************
+   |            --------------- networks.range: its first host is gw01's address: gw01 provides "private" and writes none
+   = help: the provider's address -- its range's first host unless its file writes one -- is the gateway, resolver and clock every client on the network is told: give the other machine an address of its own, or `address: dhcp`
 ```
 
 Where the other half is an absence -- something the file does not say --

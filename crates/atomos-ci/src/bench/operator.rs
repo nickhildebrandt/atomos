@@ -195,15 +195,48 @@ fn file(path: &Path, what: &'static str) -> impl FnOnce(std::io::Error) -> Unope
 
 /// The refusals in what `atomos` said: each line that begins with `error`,
 /// as a refusal's header or one of several said together, without its
-/// `error:`.
+/// `error:`, and the lines of its place below it as a compiler draws them
+/// (`-->`, `:::`, the line, `=`); the count of the refusals after the last
+/// is none.
 fn refusals(said: &str) -> Vec<&str> {
-    said.lines()
-        .map(str::trim_start)
-        .filter_map(|line| match line.strip_prefix("error:") {
-            Some(rest) => Some(rest.trim_start()),
-            None => line.starts_with("error[").then_some(line),
-        })
+    let mut found: Vec<(usize, usize)> = Vec::new();
+    // Whether the lines read since the last header are all its place's.
+    let mut drawing = false;
+    let mut at = 0;
+    for line in said.split_inclusive('\n') {
+        let text = line.trim_start();
+        let from = at + (line.len() - text.len());
+        let end = at + line.trim_end().len();
+        let header = match text.strip_prefix("error:") {
+            Some(rest) => Some(from + (text.len() - rest.trim_start().len())),
+            None => text.starts_with("error[").then_some(from),
+        };
+        if let Some(header) = header {
+            found.push((header, end));
+            drawing = true;
+        } else if let Some(last) = found.last_mut().filter(|_| drawing && is_drawn(text)) {
+            last.1 = end;
+        } else {
+            drawing = false;
+        }
+        at += line.len();
+    }
+    found
+        .into_iter()
+        .map(|(from, to)| &said[from..to])
+        .filter(|refusal| !refusal.starts_with("refused: "))
         .collect()
+}
+
+/// Whether `line`, its indentation taken off, is one of the lines a
+/// refusal's place is drawn in: `-->`, `:::`, `|`, `=`, or a line's number
+/// and `|`.
+fn is_drawn(line: &str) -> bool {
+    let numbered = line.trim_start_matches(|character: char| character.is_ascii_digit());
+    ["-->", ":::", "|", "="]
+        .iter()
+        .any(|mark| line.starts_with(mark))
+        || (numbered.len() < line.len() && numbered.starts_with(" |"))
 }
 
 /// The vault entry a refusal says the vault does not hold.
@@ -520,6 +553,10 @@ esac
                          no entry called \"uplink\"\n   remedy: atomos vault generate\n";
     const SOCKET: &str = "error: ./desk.atomos.yaml:9:14: the network staff is bound to no \
                           socket, and this image is stateless\n";
+    const DRAWN: &str = "error[contradiction]: the network staff is bound to no socket\n \
+                         --> ./desk.atomos.yaml:9:14\n  |\n9 |   - network: *****\n  |              \
+                         ^^^^^ networks.name: declared, and nowhere bound\n  = help: give it a \
+                         `socket:`\nerror: refused: 1 refusal above\n";
 
     #[test]
     fn every_refusal_is_answered_by_its_write_and_nothing_unasked_is_written() {
@@ -741,6 +778,18 @@ esac
             ]
         );
         assert_eq!(entry_asked(refusals(ENTRY)[0]), Some("uplink"));
+        // A refusal drawn as a compiler draws it: its place with it, the
+        // count after the last none.
+        assert_eq!(
+            refusals(DRAWN),
+            [
+                "error[contradiction]: the network staff is bound to no socket\n --> \
+                 ./desk.atomos.yaml:9:14\n  |\n9 |   - network: *****\n  |              ^^^^^ \
+                 networks.name: declared, and nowhere bound\n  = help: give it a `socket:`",
+            ]
+        );
+        let socket = &OPERATION.writes[2];
+        assert!(socket.answers(refusals(DRAWN)[0]));
         assert_eq!(entry_asked("the vault holds no entry called \"cut"), None);
         assert_eq!(entry_asked(CHOICE), None);
     }

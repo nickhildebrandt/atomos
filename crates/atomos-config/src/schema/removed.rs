@@ -11,7 +11,8 @@
 //! numbers, where `speaks` names the protocol (Q-336). Either way the key
 //! stays a field of its block, of a type
 //! that is never read. Absent, it is nothing; written, with a value or with
-//! none, it is refused where its value begins. A refusal of a key nobody
+//! none, it is refused at the key (D-20261225-0413-6: the place the person
+//! wrote), what is under it masked as a secret's, its reason the mend. A refusal of a key nobody
 //! knows offers the keys its block takes, and a removed key is none of them;
 //! a key nobody knows that is near a removed key its block refuses says that
 //! key's refusal too ([`meant`]). A removal is a key of the blocks that
@@ -29,8 +30,9 @@ use serde::de::{Deserialize, Deserializer, Error};
 pub trait Removal {
     /// The key, as a file writes it: one of [`REMOVALS`].
     const KEY: &'static str;
-    /// The refusal, said where the key's value begins: the decision that
-    /// took the key, and what to write instead or what to wait for.
+    /// The refusal, said at the key: `<key> is no key any more`, then
+    /// after `: ` the decision that took the key, and what to write instead
+    /// or what to wait for -- the mend a diagnostic says as `help:`.
     const WHY: &'static str;
     /// Keys every block that refuses it takes beside it, which tell such a
     /// block apart from one that takes the word as a key of its own: none
@@ -98,6 +100,41 @@ pub fn is_removed(key: &str, expected: &[&str]) -> bool {
         .any(|removal| removal.key == key && removal.refused_among(expected))
 }
 
+/// Whether the reader's refusal `kind` is of a key its block does not take:
+/// one nobody knows, or one a removal refuses with its reason.
+#[must_use]
+pub fn not_taken(kind: &atomos_yaml::Kind) -> bool {
+    match kind {
+        atomos_yaml::Kind::UnknownField { .. } => true,
+        atomos_yaml::Kind::Custom(said) => REMOVALS.iter().any(|removal| removal.why == said),
+        _ => false,
+    }
+}
+
+/// Whether `kind` is a removed key's refusal: said of the key, not of
+/// what is written under it.
+#[must_use]
+pub fn is_removal(kind: &atomos_yaml::Kind) -> bool {
+    matches!(kind, atomos_yaml::Kind::Custom(said) if REMOVALS.iter().any(|removal| removal.why == said))
+}
+
+/// A removed key's refusal `said` as a diagnostic says it: what is
+/// refused -- the key, by its name `key` where the refusal begins with the
+/// path `field` or the key -- and its mend, the rest; `None` where `said`
+/// is no removal's.
+#[must_use]
+pub fn said_and_mend(said: &str, field: &str) -> Option<(String, &'static str)> {
+    let removal = REMOVALS.iter().find(|removal| removal.why == said)?;
+    let (refused, mend) = removal.why.split_once(": ")?;
+    let key = field.rsplit('.').next().unwrap_or(field);
+    let named = refused
+        .strip_prefix(field)
+        .or_else(|| refused.strip_prefix(key))
+        .filter(|rest| rest.starts_with(' '))
+        .map_or_else(|| refused.to_owned(), |rest| format!("`{key}`{rest}"));
+    Some((named, mend))
+}
+
 /// Whether the field at `path` of `file`'s section -- `machine` or
 /// `project` -- is a removal's.
 #[must_use]
@@ -110,7 +147,7 @@ pub fn is_removed_at(file: &str, path: &str) -> bool {
 /// The refusal of the removed key `field` was probably meant as, where it
 /// is none and a block refused it as a key nobody knows: a removal its
 /// block still refuses (`expected`, the keys the block reads) and
-/// [`crate::near::NEAR`] edits or fewer from it -- `client_group` for
+/// [`atomos_yaml::near::NEAR`] edits or fewer from it -- `client_group` for
 /// `client_groups`. So that a near miss hears why the key went, not only
 /// that the word is unknown.
 #[must_use]
@@ -118,7 +155,7 @@ pub fn meant(field: &str, expected: &[&str]) -> Option<&'static str> {
     let refused = REMOVALS
         .iter()
         .filter(|removal| removal.refused_among(expected));
-    let near = crate::near::nearest(field, refused.clone().map(|removal| removal.key));
+    let near = atomos_yaml::near::nearest(field, refused.clone().map(|removal| removal.key));
     refused
         .filter(|removal| near.contains(&removal.key))
         .map(|removal| removal.why)
@@ -319,4 +356,56 @@ impl Removal for ServicePorts {
          1.0 (decision 0082). Write `speaks`";
     const BESIDE: &'static [&'static str] = &["speaks"];
     const PATHS: &'static [(&'static str, &'static str)] = &[("machine", "services.ports")];
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{REMOVALS, is_removal, not_taken, said_and_mend};
+
+    /// Every removal's refusal splits into what is refused and its mend,
+    /// the key named once; a type's own words are no removal's.
+    #[test]
+    fn a_removal_is_said_as_its_key_refused_and_its_mend() {
+        for removal in REMOVALS {
+            let kind = atomos_yaml::Kind::Custom(removal.why.to_owned());
+            assert!(is_removal(&kind), "{}", removal.key);
+            let (refused, mend) =
+                said_and_mend(removal.why, removal.key).expect("a removal's refusal");
+            assert!(!refused.is_empty() && !mend.is_empty(), "{}", removal.why);
+            assert!(!refused.contains(": "), "{refused}");
+        }
+        let (refused, mend) = said_and_mend(
+            REMOVALS
+                .iter()
+                .find(|removal| removal.key == "feeds_key")
+                .expect("feeds_key")
+                .why,
+            "dns.feeds_key",
+        )
+        .expect("a removal's");
+        assert_eq!(refused, "`feeds_key` is no key any more");
+        assert!(mend.starts_with("a feed needing an account"), "{mend}");
+        assert!(!is_removal(&atomos_yaml::Kind::Custom(
+            "own words".to_owned()
+        )));
+        assert_eq!(said_and_mend("own words", "a"), None);
+    }
+
+    /// Partition of the reader's refusals: a key nobody knows, a removed
+    /// key's reason, a type's own words, and a value of another kind.
+    #[test]
+    fn a_key_not_taken_is_one_nobody_knows_or_one_removed() {
+        let unknown = atomos_yaml::Kind::UnknownField {
+            field: "domian".to_owned(),
+            expected: &["domain"],
+        };
+        assert!(not_taken(&unknown));
+        assert!(not_taken(&atomos_yaml::Kind::Custom(
+            REMOVALS[0].why.to_owned()
+        )));
+        assert!(!not_taken(&atomos_yaml::Kind::Custom(
+            "a type's own words".to_owned()
+        )));
+        assert!(!not_taken(&atomos_yaml::Kind::NoValue));
+    }
 }

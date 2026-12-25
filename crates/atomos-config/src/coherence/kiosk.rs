@@ -92,6 +92,7 @@ fn refused(
         path: path.to_owned(),
         problem: problem.to_owned(),
         primary: Anchor {
+            file: None,
             location: at,
             field: field.to_owned(),
             note: note.to_owned(),
@@ -251,11 +252,13 @@ fn it_runs_as_a_service_user(
             named.value
         ),
         primary: Anchor {
+            file: None,
             location: location(named),
             field: "kiosk.user".to_owned(),
             note: "the kiosk is shown to whoever walks past".to_owned(),
         },
         related: vec![Anchor {
+            file: None,
             location: location(&account.name),
             field: "users.name".to_owned(),
             note: "and this account is one somebody could log in as".to_owned(),

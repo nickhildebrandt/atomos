@@ -470,6 +470,33 @@ fn a_pair_provides_only_networks_the_project_ranges() {
     );
     let refusal = refused(paired(&undeclared));
     assert_eq!(refusal.field, "networks.network", "{refusal:?}");
+    // And the pair's virtual address written on a network the project lacks:
+    // the network refused at the line that names it, and no address read.
+    let addressed = PAIR.replace(
+        "  - network: uplink\n",
+        "  - network: video\n    role: provider\n    address: 10.30.0.254\n  - network: \
+         uplink\n",
+    );
+    let refusal = refused(paired(&addressed));
+    assert_eq!(
+        (
+            refusal.field.as_str(),
+            refusal.problem.as_str(),
+            refusal.found.as_str(),
+            refusal.location.line,
+        ),
+        (
+            "networks.network",
+            "a network the project does not declare",
+            "\"video\"",
+            7,
+        ),
+        "{refusal:?}"
+    );
+    assert_eq!(
+        refusal.expected, "one of the project's networks: uplink, lan, voice",
+        "{refusal:?}"
+    );
 }
 
 #[test]

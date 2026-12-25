@@ -12,8 +12,15 @@
 //! command says it with carries its identifier -- `error[value-refused]:` --
 //! taken from the entry where the command says it
 //! ([`Error::diagnostics`]), never written into its text a second time.
+//!
+//! What an error is shown as to a person -- its line, masked, and what is
+//! refused marked beneath it -- is [`crate::diagnostic`]'s: an error carries
+//! its places, and its text says what is wrong, never where a second time.
+//! Its `Display` is the same in one paragraph without the lines, for a log.
 
 use std::fmt;
+
+use crate::diagnostic::{Diagnostic, Place};
 
 /// A position in a configuration file, one-based, as a reader counts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,14 +41,27 @@ impl fmt::Display for Location {
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The YAML did not fit the schema.
-    #[error("{path}{}: {message}", Opt(*location))]
+    #[error("{path}{}: {}{message}", Opt(*location), Field(field))]
     Parse {
         /// The file the source came from.
         path: String,
         /// Where in it, when the parser could say.
         location: Option<Location>,
+        /// The field it is at, as the configuration names a field: empty
+        /// where the grammar refused the text before any field was known.
+        /// Boxed, as `help` is, so that the error every reading returns
+        /// stays small.
+        field: Box<str>,
         /// What the parser objected to.
         message: String,
+        /// What to write, where a mend is known: the key a key nobody
+        /// knows was probably meant to be, the words a choice has.
+        help: Option<Box<str>>,
+        /// Whether `field` is a key its block does not take -- one nobody
+        /// knows, or one the language removed: what is written under it
+        /// may be a secret's field mistyped, and is shown as a secret's,
+        /// and the refusal is said of the block the key is in.
+        withheld: bool,
     },
 
     /// A single declaration is not valid on its own terms. Level one.
@@ -67,6 +87,40 @@ pub enum Error {
     /// answers, and each refused one.
     #[error(transparent)]
     Unacknowledged(#[from] Box<crate::warnings::Unacknowledged>),
+
+    /// Every refusal one reading of a project said, independent of each
+    /// other, two at least, in the order the files were read
+    /// (D-20261225-0413-6): what a person mends in one pass.
+    #[error("{}", Listed(.0))]
+    Refusals(Vec<Error>),
+}
+
+/// Several refusals, each on its paragraph.
+struct Listed<'a>(&'a [Error]);
+
+impl fmt::Display for Listed<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for (index, error) in self.0.iter().enumerate() {
+            if index > 0 {
+                f.write_str("\n")?;
+            }
+            write!(f, "{error}")?;
+        }
+        Ok(())
+    }
+}
+
+/// A field's path before what is said of it: nothing where there is none.
+struct Field<'a>(&'a str);
+
+impl fmt::Display for Field<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.0.is_empty() {
+            Ok(())
+        } else {
+            write!(f, "{}: ", self.0)
+        }
+    }
 }
 
 impl Error {
@@ -79,28 +133,148 @@ impl Error {
             Self::Contradiction(_) => &crate::warnings::CONTRADICTION,
             Self::Unwritten(_) => &crate::warnings::CHOICE_NOT_WRITTEN,
             Self::Unacknowledged(_) => &crate::warnings::FINDING_NOT_ACKNOWLEDGED,
+            Self::Refusals(refusals) => refusals
+                .first()
+                .map_or(&crate::warnings::SCHEMA_MISMATCH, Self::entry),
+        }
+    }
+
+    /// `refusals`, each of them: the one alone where there is one, every
+    /// one -- each of several flattened into its own -- where there are
+    /// more; `None` where there is none.
+    #[must_use]
+    pub fn every(refusals: Vec<Self>) -> Option<Self> {
+        let mut refusals = refusals.into_iter();
+        let first = refusals.next()?;
+        Some(Self::several(first, refusals.collect()))
+    }
+
+    /// `first` and the refusals after it, as [`Error::every`] says them.
+    #[must_use]
+    pub fn several(first: Self, rest: Vec<Self>) -> Self {
+        let mut flat: Vec<Self> = Vec::new();
+        for refused in std::iter::once(first).chain(rest) {
+            match refused {
+                Self::Refusals(several) => flat.extend(several),
+                one => flat.push(one),
+            }
+        }
+        match flat.pop() {
+            Some(last) if flat.is_empty() => last,
+            Some(last) => {
+                flat.push(last);
+                Self::Refusals(flat)
+            }
+            None => Self::Refusals(flat),
         }
     }
 
     /// Each diagnostic it is, with the entry its label names: one for each
-    /// choice not written and each finding that stops the command, each a
-    /// diagnostic of its own as a compiler says several (decision 0154),
-    /// and the error whole for the rest.
+    /// choice not written, each finding that stops the command and each
+    /// refusal of several, each a diagnostic of its own as a compiler says
+    /// several (decision 0154), and the error whole for the rest.
     #[must_use]
-    pub fn diagnostics(&self) -> Vec<(&'static atomos_catalogue::Entry, String)> {
+    pub fn diagnostics(&self) -> Vec<Diagnostic> {
         match self {
             Self::Unwritten(unwritten) => unwritten
                 .missing
                 .iter()
-                .map(|missing| (&crate::warnings::CHOICE_NOT_WRITTEN, missing.to_string()))
+                .map(|missing| {
+                    Diagnostic::new(&crate::warnings::CHOICE_NOT_WRITTEN, missing.to_string())
+                })
                 .collect(),
             Self::Unacknowledged(unacknowledged) => unacknowledged
                 .findings
                 .iter()
-                .map(|stopped| (stopped.entry(), stopped.to_string()))
+                .map(|stopped| Diagnostic::new(stopped.entry(), stopped.to_string()))
                 .collect(),
-            Self::Parse { .. } | Self::Invalid(_) | Self::Contradiction(_) => {
-                vec![(self.entry(), self.to_string())]
+            Self::Refusals(refusals) => {
+                let mut said: Vec<Diagnostic> =
+                    refusals.iter().flat_map(Self::diagnostics).collect();
+                // What is under every key a file's block does not take is
+                // a secret's in each line of that file shown, not only in
+                // its own refusal's: another refusal's line may hold it.
+                let withheld: Vec<(String, String)> = said
+                    .iter()
+                    .filter_map(|one| {
+                        one.primary
+                            .as_ref()
+                            .map(|place| (&place.path, &one.withheld))
+                    })
+                    .flat_map(|(path, fields)| {
+                        fields.iter().map(|field| (path.clone(), field.clone()))
+                    })
+                    .collect();
+                for one in &mut said {
+                    let path = one.primary.as_ref().map(|place| place.path.clone());
+                    for (file, field) in &withheld {
+                        if path.as_ref() == Some(file) && !one.withheld.contains(field) {
+                            one.withheld.push(field.clone());
+                        }
+                    }
+                }
+                said
+            }
+            Self::Parse {
+                path,
+                location,
+                field,
+                message,
+                help,
+                withheld,
+            } => {
+                let said_of: &str = if *withheld {
+                    field.rsplit_once('.').map_or("", |(block, _)| block)
+                } else {
+                    field
+                };
+                // A removed key's refusal: the key refused, said of its
+                // block, and its mend as `help:`.
+                let removal = crate::schema::removed::said_and_mend(message, field);
+                let header = removal
+                    .as_ref()
+                    .map_or(message.as_str(), |(refused, _)| refused.as_str());
+                let mut said = Diagnostic::new(self.entry(), format!("{}{header}", Field(said_of)));
+                said.primary = Some(Place {
+                    path: path.clone(),
+                    location: *location,
+                    note: None,
+                });
+                said.help = removal
+                    .map(|(_, mend)| mend.to_owned())
+                    .or_else(|| help.as_deref().map(str::to_owned));
+                said.withheld = withheld.then(|| field.to_string()).into_iter().collect();
+                vec![said]
+            }
+            Self::Invalid(invalid) => {
+                let mut said = Diagnostic::new(
+                    self.entry(),
+                    format!("{}{}", Field(&invalid.field), invalid.problem),
+                );
+                said.primary = Some(Place {
+                    path: invalid.path.clone(),
+                    location: Some(invalid.location),
+                    note: None,
+                });
+                said.expected = Some(invalid.expected.clone());
+                said.found = Some(invalid.found.clone());
+                said.help = Some(invalid.remedy.clone());
+                vec![said]
+            }
+            Self::Contradiction(contradiction) => {
+                let place = |anchor: &Anchor| Place {
+                    path: anchor
+                        .file
+                        .clone()
+                        .unwrap_or_else(|| contradiction.path.clone()),
+                    location: Some(anchor.location),
+                    note: Some(format!("{}: {}", anchor.field, anchor.note)),
+                };
+                let mut said = Diagnostic::new(self.entry(), contradiction.problem.clone());
+                said.primary = Some(place(&contradiction.primary));
+                said.related = contradiction.related.iter().map(place).collect();
+                said.help = Some(contradiction.remedy.clone());
+                vec![said]
             }
         }
     }
@@ -123,6 +297,7 @@ impl Error {
                 .first()
                 .and_then(|stopped| stopped.warning.at.as_ref())
                 .map_or("acknowledge", |(field, _)| field.as_str()),
+            Self::Refusals(refusals) => refusals.first().map_or("syntax", Self::field),
         }
     }
 }
@@ -130,6 +305,8 @@ impl Error {
 /// One place in the file that a contradiction involves.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Anchor {
+    /// The file it is in, where it is another than the contradiction's own.
+    pub file: Option<String>,
     /// Where it was written.
     pub location: Location,
     /// The field path, as the user wrote it.
@@ -138,12 +315,27 @@ pub struct Anchor {
     pub note: String,
 }
 
+impl Anchor {
+    /// Its field, its file before it where that is another than the
+    /// contradiction's own -- `atomos.project.yaml: networks.range` -- as a
+    /// refusal said in one paragraph names it.
+    #[must_use]
+    pub fn qualified_field(&self) -> String {
+        match &self.file {
+            Some(file) => format!("{file}: {}", self.field),
+            None => self.field.clone(),
+        }
+    }
+}
+
 impl fmt::Display for Anchor {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
             "line {}: {}: {}",
-            self.location.line, self.field, self.note
+            self.location.line,
+            self.qualified_field(),
+            self.note
         )
     }
 }
@@ -243,19 +435,73 @@ mod tests {
         let error = Error::Parse {
             path: "gw.yaml".to_owned(),
             location: None,
+            field: Box::default(),
             message: "not YAML".to_owned(),
+            help: None,
+            withheld: false,
         };
         assert_eq!(error.to_string(), "gw.yaml: not YAML");
-        assert_eq!(
-            error
-                .diagnostics()
-                .into_iter()
-                .map(|(entry, text)| (entry.id, text))
-                .collect::<Vec<_>>(),
-            [("schema-mismatch", "gw.yaml: not YAML".to_owned())]
-        );
+        let said = error.diagnostics();
+        assert_eq!(said.len(), 1);
+        assert_eq!(said[0].entry.id, "schema-mismatch");
+        assert_eq!(said[0].message, "not YAML");
+        assert_eq!(said[0].rendered(&|_: &str| None).body, [" --> gw.yaml"]);
         assert_eq!(error.field(), "syntax");
         assert_eq!(error.entry().id, "schema-mismatch");
+    }
+
+    /// Partition of how refusals are put together: none, one, several,
+    /// several of several, and an empty several. Oracle: the refusals
+    /// handed in, each once, in their order.
+    #[test]
+    fn every_refusal_of_a_reading_is_one_error_whose_diagnostics_are_each() {
+        let parse = |line: u64, field: &str| Error::Parse {
+            path: "gw.yaml".to_owned(),
+            location: Some(Location { line, column: 1 }),
+            field: field.into(),
+            message: "unknown field".to_owned(),
+            help: Some("did you mean `a`?".into()),
+            withheld: field.contains('.'),
+        };
+        assert!(Error::every(Vec::new()).is_none());
+        let one = Error::every(vec![parse(1, "b")]).expect("one");
+        assert!(matches!(one, Error::Parse { .. }), "{one}");
+        assert_eq!(one.field(), "syntax");
+        let several = Error::every(vec![
+            parse(1, "b"),
+            Error::Refusals(vec![parse(2, "c"), parse(3, "e.d")]),
+        ])
+        .expect("several");
+        let Error::Refusals(flat) = &several else {
+            panic!("{several}");
+        };
+        assert_eq!(flat.len(), 3);
+        assert_eq!(several.field(), "syntax");
+        assert_eq!(several.entry().id, "schema-mismatch");
+        assert_eq!(
+            several.to_string(),
+            "gw.yaml:1:1: b: unknown field\ngw.yaml:2:1: c: unknown field\n\
+             gw.yaml:3:1: e.d: unknown field"
+        );
+        let said = several.diagnostics();
+        assert_eq!(
+            said.iter()
+                .map(|said| said.message.as_str())
+                .collect::<Vec<_>>(),
+            ["b: unknown field", "c: unknown field", "e: unknown field"]
+        );
+        // What is written under a key nobody knows is shown as a secret's,
+        // and its refusal is said of the block it is in.
+        // Every refusal of the file hides what is under each key not taken
+        // in it: `b` and `c` are in no block, so only `e.d` is withheld.
+        assert_eq!(said[0].withheld, ["e.d"]);
+        assert_eq!(said[2].withheld, ["e.d"]);
+        assert_eq!(said[0].help.as_deref(), Some("did you mean `a`?"));
+        // Several of none is still the refusal it was handed.
+        let empty = Error::several(Error::Refusals(Vec::new()), Vec::new());
+        assert!(matches!(&empty, Error::Refusals(none) if none.is_empty()));
+        assert_eq!(empty.field(), "syntax");
+        assert_eq!(empty.entry().id, "schema-mismatch");
     }
 
     #[test]
@@ -283,6 +529,7 @@ mod tests {
             path: "gw.yaml".to_owned(),
             problem: "two things".to_owned(),
             primary: Anchor {
+                file: None,
                 location: place,
                 field: "pools".to_owned(),
                 note: "one".to_owned(),
@@ -296,6 +543,50 @@ mod tests {
             contradiction.to_string(),
             "gw.yaml:3:5: two things\n  line 3: pools: one\n  say one"
         );
+        let said = invalid.diagnostics();
+        assert_eq!(
+            (
+                said[0].message.as_str(),
+                said[0].expected.as_deref(),
+                said[0].found.as_deref(),
+                said[0].help.as_deref()
+            ),
+            (
+                "hostname: too long",
+                Some("a name"),
+                Some("x"),
+                Some("shorten it")
+            )
+        );
+        let other = Anchor {
+            file: Some("atomos.project.yaml".to_owned()),
+            location: Location { line: 9, column: 1 },
+            field: "networks".to_owned(),
+            note: "two".to_owned(),
+        };
+        assert_eq!(
+            other.to_string(),
+            "line 9: atomos.project.yaml: networks: two"
+        );
+        let Error::Contradiction(mut contradiction) = contradiction else {
+            panic!("a contradiction");
+        };
+        contradiction.related.push(other);
+        let said = Error::Contradiction(contradiction).diagnostics();
+        let places: Vec<(&str, Option<&str>)> = said[0]
+            .primary
+            .iter()
+            .chain(&said[0].related)
+            .map(|place| (place.path.as_str(), place.note.as_deref()))
+            .collect();
+        assert_eq!(
+            places,
+            [
+                ("gw.yaml", Some("pools: one")),
+                ("atomos.project.yaml", Some("networks: two"))
+            ]
+        );
+        assert_eq!(said[0].help.as_deref(), Some("say one"));
     }
 
     /// Partition of the errors by their kind (decision 0282, E1): each
@@ -334,6 +625,7 @@ mod tests {
             path: "gw.yaml".to_owned(),
             problem: "two things".to_owned(),
             primary: Anchor {
+                file: None,
                 location: Location { line: 1, column: 1 },
                 field: "name".to_owned(),
                 note: "one".to_owned(),
@@ -342,5 +634,31 @@ mod tests {
             remedy: "say one".to_owned(),
         };
         assert_eq!(write!(Refusing, "{contradiction}"), Err(fmt::Error));
+    }
+
+    /// Technique: error guessing (two refusals on one line, one a key
+    /// nobody knows). Oracle: the line of the other refusal shows what is
+    /// under that key as a secret's -- the fixed number of asterisks.
+    #[test]
+    fn a_key_not_taken_is_withheld_in_every_line_its_file_shows() {
+        let text = "pppoe: {user: [x], pasword: S3cretS3cret}\n";
+        let refused = |column: u64, field: &str, withheld: bool| Error::Parse {
+            path: "gw.yaml".to_owned(),
+            location: Some(Location { line: 1, column }),
+            field: field.into(),
+            message: "refused".to_owned(),
+            help: None,
+            withheld,
+        };
+        let both = Error::several(
+            refused(15, "pppoe.user", false),
+            vec![refused(20, "pppoe.pasword", true)],
+        );
+        let said = both.diagnostics();
+        let source = |path: &str| (path == "gw.yaml").then(|| text.to_owned());
+        let user = said[0].rendered(&source).body.join("\n");
+        let whole = "*".repeat(atomos_yaml::excerpt::WHOLE);
+        assert!(user.contains(&format!("pasword: {whole}}}")), "{user}");
+        assert!(!user.contains("S3cret"), "{user}");
     }
 }

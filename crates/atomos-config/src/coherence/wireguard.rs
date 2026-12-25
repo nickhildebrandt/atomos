@@ -66,6 +66,7 @@ fn a_whole_tunnel_has_a_way_out(
             peer.name.value, access.network.value
         ),
         primary: Anchor {
+            file: None,
             location: location(tunnel),
             field: "wireguard.peers.tunnel".to_owned(),
             note: "full: everything through the tunnel".to_owned(),
@@ -114,6 +115,7 @@ fn a_generated_peer_knows_where_to_reach(path: &str, config: &Config) -> Result<
         .domain
         .as_ref()
         .map(|domain| Anchor {
+            file: None,
             location: location(domain),
             field: "domain".to_owned(),
             note: format!(
@@ -131,6 +133,7 @@ fn a_generated_peer_knows_where_to_reach(path: &str, config: &Config) -> Result<
             peer.name.value, access.network.value
         ),
         primary: Anchor {
+            file: None,
             location: location(&peer.key),
             field: "wireguard.peers.key".to_owned(),
             note: "generate: the build makes its pair and its file".to_owned(),
@@ -404,6 +407,7 @@ fn one_access_a_port(path: &str, config: &Config) -> Result<(), Error> {
 
 fn anchor(location: Location, field: &str, note: &str) -> Anchor {
     Anchor {
+        file: None,
         location,
         field: field.to_owned(),
         note: note.to_owned(),

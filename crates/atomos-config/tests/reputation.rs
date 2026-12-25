@@ -669,10 +669,10 @@ fn countries_on_a_port_the_machine_sends_from_are_refused() {
          would drop the answers of a peer outside the countries"
     );
     assert_eq!(contradiction.primary.field, "services.countries");
-    let fields: Vec<&str> = contradiction
+    let fields: Vec<String> = contradiction
         .related
         .iter()
-        .map(|anchor| anchor.field.as_str())
+        .map(atomos_config::error::Anchor::qualified_field)
         .collect();
     assert_eq!(
         fields,

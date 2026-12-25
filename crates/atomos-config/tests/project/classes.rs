@@ -289,6 +289,7 @@ fn a_class_s_file_is_refused_a_host_name_of_its_own() {
         path,
         location,
         message,
+        ..
     }) = of_shared(SHARED, "kiosk", &kiosk("hostname: kiosk01\n"))
     else {
         panic!("a host name in a class's file");

@@ -37,6 +37,7 @@ fn it_is_for_one_person_until_the_login_screen(
         problem: "a desktop session for more than one person, which has no login screen yet"
             .to_owned(),
         primary: Anchor {
+            file: None,
             location: location(second),
             field: "desktop.users".to_owned(),
             note: "a second person: the session opens at boot, for one".to_owned(),
@@ -63,11 +64,13 @@ fn it_shares_no_screen_with_a_kiosk(
         path: path.to_owned(),
         problem: "a desktop session beside a kiosk".to_owned(),
         primary: Anchor {
+            file: None,
             location: location(desktop),
             field: "desktop".to_owned(),
             note: "people sit at the machine and use it".to_owned(),
         },
         related: vec![Anchor {
+            file: None,
             location: location(kiosk),
             field: "kiosk".to_owned(),
             note: "and the screen shows one thing, to whoever walks past".to_owned(),
@@ -105,6 +108,7 @@ fn it_is_for_a_person(path: &str, config: &Config, named: &Spanned<String>) -> R
                 named.value
             ),
             primary: Anchor {
+                file: None,
                 location: location(named),
                 field: "desktop.users".to_owned(),
                 note: "this is a reference, never a declaration (§11c)".to_owned(),
@@ -133,11 +137,13 @@ fn it_is_for_a_person(path: &str, config: &Config, named: &Spanned<String>) -> R
             named.value
         ),
         primary: Anchor {
+            file: None,
             location: location(named),
             field: "desktop.users".to_owned(),
             note: "a desktop session is a person's".to_owned(),
         },
         related: vec![Anchor {
+            file: None,
             location: location(&account.name),
             field: "users.name".to_owned(),
             note: "and this account has no password, shell or home: nobody logs in as it"

@@ -43,7 +43,7 @@ source that owes them named in the inventory.
 | CRYPTO | Cryptography: the policy, the primitives, TLS, randomness | `REQ-CRYPTO-<n>` | -- | `atomos-cryptography`, `atomos-https`, `atomos-secret` |
 | TPM | The TPM and its signer: the storage parent, the moment's policy, the journal's anchor key, the device signer, its protocol and its unit | `REQ-TPM-<n>` | [tpm.md](tpm.md) | `atomos-tpm`, `atomos-signer`, `atomos-device-signer`; `crates/atomos-cryptography/src/tpm/`, `crates/atomos-modules/src/signer.rs` |
 | SECRETS | A person's Secret Service | `REQ-SECRETS-<n>` | [secrets.md](secrets.md) | `atomos-secret-service` |
-| CONFIG | The configuration language, its schema and validation | `REQ-CONFIG-<n>` | -- | `atomos-config`, `atomos-yaml`, `atomos-jinja`, `atomos-template`, `atomos-settings` |
+| CONFIG | The configuration language, its schema and validation | `REQ-CONFIG-<n>` | [configuration.md](configuration.md) | `atomos-config`, `atomos-yaml`, `atomos-jinja`, `atomos-template`, `atomos-settings` |
 | CLI | The command line, and how every tool speaks | `REQ-CLI-<n>` | -- | `atomos-cli`, `atomos-output`, `atomos-tui`, `atomos-error`, `atomos-version` |
 | BUILD | The build: engine, cache, sandbox, reproducibility | `REQ-BUILD-<n>` | [build.md](build.md) | `atomos-engine`, `atomos-cache`, `atomos-epoch`, `atomos-graph`, `atomos-revision`, `atomos-removal`, `atomos-composition` |
 | RESOURCE | The resource vocabulary: what a module declares, the objects each declaration claims, and the canonical text a machine's declarations are kept in | `REQ-RESOURCE-<n>` | [resources.md](resources.md) | `atomos-composition` |
@@ -578,6 +578,7 @@ at the rates that measurement assumes.
 | crates/atomos-config/src/coverage/ | major | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) | the surface a configuration declares and how its tests reach it; a fault is a wrong report |
 | crates/atomos-config/src/debian.rs | major | [0044](../decisions/0044-one-debian-trixie.md) | the one Debian built on, another refused |
 | crates/atomos-config/src/decisions.rs | major | [0100](../decisions/0100-no-implicit-choices.md) | what follows from a configuration without being written |
+| crates/atomos-config/src/diagnostic.rs | critical | REQ-CONFIG-708 | the one renderer of a configuration's refusals and the one predicate of what its line shows; a fault shows a secret in a terminal, a CI log or a screenshot |
 | crates/atomos-config/src/edit/ | critical | [0101](../decisions/0101-the-configuration-editor.md) | edits a file a person also edits, every untouched byte kept and each change proved by reading it again; a fault silently corrupts the person's configuration |
 | crates/atomos-config/src/edit/key.rs | critical | REQ-PERM-157 | the journal key that seals every write of the editor |
 | crates/atomos-config/src/error.rs | major | CONTRIBUTING §6 | errors and their source locations |
@@ -604,7 +605,6 @@ at the rates that measurement assumes.
 | crates/atomos-config/src/makeshift.rs | critical | CONTRIBUTING §3; M4.148 | the closed list of what an image still ships against the owner's hard rule, which only shrinks; a member missed lets a makeshift ship unlisted |
 | crates/atomos-config/src/media.rs | major | [0220](../decisions/0220-the-media-stack-is-a-module-of-its-own.md) | where a machine plays and records media |
 | crates/atomos-config/src/memory.rs | major | Q-229 | what logins may hold of memory beside the services' reserve; a fault is a visible overload |
-| crates/atomos-config/src/near.rs | minor | CONTRIBUTING §6 | suggests the name a typo probably meant in an error, cosmetic |
 | crates/atomos-config/src/openings.rs | critical | CONTRIBUTING §11c; [0086](../decisions/0086-xdp-and-the-dhcp-limit.md); REQ-FIREWALL-15; REQ-FIREWALL-31; REQ-FIREWALL-32; REQ-FIREWALL-33; REQ-FIREWALL-34; REQ-FIREWALL-35; REQ-FIREWALL-36; REQ-FIREWALL-37; REQ-FIREWALL-38; REQ-FIREWALL-39; REQ-FIREWALL-40 | every port the ruleset opens on each network, decided once; a port opened by mistake exposes a service |
 | crates/atomos-config/src/os_release.rs | major | M24.56; [0068](../decisions/0068-every-program-names-its-commit.md) | the system's name and release as `os-release` says them; a wrong name shows in every program that reads it |
 | crates/atomos-config/src/project/ | major | Q-274; [0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md) | the project's machines, sites, links, pairs and network plan; a fault refuses the project, visibly |
@@ -2056,3 +2056,15 @@ at the rates that measurement assumes.
 | crates/atomos-xtask/ | minor | [0200](../decisions/0200-the-ci-in-rust.md) | the entry to the workspace's own tasks, never shipped |
 | crates/atomos-xtask/src/main.rs | critical | [0200](../decisions/0200-the-ci-in-rust.md); CONTRIBUTING §10; REQ-CI-343; REQ-CI-370 | hands the command line to atomos-ci and returns its exit code, so an error lets every gate pass that should fail |
 | crates/atomos-yaml/ | major | [0126](../decisions/0126-atomos-yaml.md) | the one YAML reader of every configuration, settings file and template; a refusal is said at its line and column |
+| crates/atomos-yaml/src/de.rs | major | [0126](../decisions/0126-atomos-yaml.md) | the deserializer over a text's nodes, passing over a node already refused; a fault refuses a valid file or reads a value into another field, said at the build |
+| crates/atomos-yaml/src/document.rs | major | [0126](../decisions/0126-atomos-yaml.md); [0282](../decisions/0282-the-configuration-language-general-words-closed-shapes-rules-held-by-checks.md) section 4 | a text read once, its scalars open to substitution, every refusal of it told apart; a fault leaves a refusal unsaid until the next run |
+| crates/atomos-yaml/src/elsewhere.rs | minor | [0126](../decisions/0126-atomos-yaml.md) | names what other readers take a plain scalar for; cosmetic |
+| crates/atomos-yaml/src/error.rs | major | [0126](../decisions/0126-atomos-yaml.md); CONTRIBUTING §6 | why and where a text was refused, and the mend a closed type has; a wrong place sends the reader to another line |
+| crates/atomos-yaml/src/events/ | major | [0126](../decisions/0126-atomos-yaml.md) | the grammar the deserializer, the editor and the excerpt read; a fault refuses or misreads a text, visibly |
+| crates/atomos-yaml/src/excerpt.rs | critical | REQ-CONFIG-708 | the refused line with every value masked; a fault shows a secret or its length beside a refusal |
+| crates/atomos-yaml/src/lib.rs | major | [0126](../decisions/0126-atomos-yaml.md) | the crate's surface |
+| crates/atomos-yaml/src/location.rs | major | [0126](../decisions/0126-atomos-yaml.md) | a byte range's line and column; a fault names another place |
+| crates/atomos-yaml/src/near.rs | minor | CONTRIBUTING §6 | suggests the name a typo probably meant in an error, cosmetic |
+| crates/atomos-yaml/src/resolution.rs | major | [0126](../decisions/0126-atomos-yaml.md) | what a plain scalar is; a fault reads a word as another kind, refused at the build |
+| crates/atomos-yaml/src/spanned.rs | major | [0126](../decisions/0126-atomos-yaml.md) | a value with its place; a fault names another place |
+| crates/atomos-yaml/src/tree.rs | major | [0126](../decisions/0126-atomos-yaml.md) | a text's nodes with their places; a fault refuses or misreads a text, visibly |

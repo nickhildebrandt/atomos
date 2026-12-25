@@ -73,6 +73,7 @@ fn a_way_to_the_address(path: &str, config: &Config, dyndns: &Dyndns) -> Result<
 
 fn anchor(location: crate::error::Location, field: &str, note: &str) -> Anchor {
     Anchor {
+        file: None,
         location,
         field: field.to_owned(),
         note: note.to_owned(),

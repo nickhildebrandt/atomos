@@ -1,0 +1,3 @@
+Validate ./gw01.atomos.yaml · 6 steps
+   [1/6] Read configuration and resolve variables                                 failed after [..] s
+error: cannot read ./files.atomos.yaml: No such file or directory (os error 2)

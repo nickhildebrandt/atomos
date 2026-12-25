@@ -143,7 +143,10 @@ fn an_upstream_resolver_cannot_be_this_machine() {
             c.problem
         );
         assert_eq!(c.primary.field, "dns.upstream");
-        assert_eq!(c.related[0].field, "atomos.project.yaml: networks.range");
+        assert_eq!(
+            (c.related[0].file.as_deref(), c.related[0].field.as_str()),
+            (Some("atomos.project.yaml"), "networks.range")
+        );
     }
 }
 
@@ -650,7 +653,13 @@ fn a_wireless_network_needs_the_machine_to_say_it_has_a_wireless_card() {
     );
     assert!(refused.remedy.contains("`wifi`"), "{}", refused.remedy);
     assert_eq!(refused.related.len(), 1);
-    assert_eq!(refused.related[0].field, "gw.atomos.yaml: hardware");
+    assert_eq!(
+        (
+            refused.related[0].file.as_deref(),
+            refused.related[0].field.as_str()
+        ),
+        (Some("gw.atomos.yaml"), "hardware")
+    );
     assert_eq!(refused.related[0].location.line, 1);
 
     // With no `hardware` at all, there is no line to point at but the network.
@@ -731,8 +740,12 @@ fn ssh_behind_somebody_else_s_router_is_accepted_from_a_subnet_that_is_written()
         ("networks.internet", 3)
     );
     assert_eq!(
-        (c.related[0].field.as_str(), c.related[0].location.line),
-        ("gw.atomos.yaml: networks.address", 2)
+        (
+            c.related[0].file.as_deref(),
+            c.related[0].field.as_str(),
+            c.related[0].location.line
+        ),
+        (Some("gw.atomos.yaml"), "networks.address", 2)
     );
     assert!(
         c.remedy

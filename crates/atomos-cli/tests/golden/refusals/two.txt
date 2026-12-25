@@ -1,0 +1,22 @@
+Validate ./gw01.atomos.yaml · 6 steps
+ ✓ [1/6] Read configuration and resolve variables [..] s
+   [2/6] Check schema and coherence                                               failed after [..] s
+error[schema-mismatch]: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, desktop, ssh, dyndns, services, vault, pools, mounts, file_cache, target, updates, acknowledge
+  --> ./gw01.atomos.yaml:22:1
+   |
+22 | keybord: ********
+   | ^^^^^^^
+   = help: did you mean `keyboard`?
+error[schema-mismatch]: users.service: expected true or false here, and found text
+  --> ./gw01.atomos.yaml:36:14
+   |
+36 |     service: *****
+   |              ^^^^^
+   = help: write `true` or `false`, without quotes
+error[schema-mismatch]: networks: unknown field `adress`, expected one of network, role, address, pppoe, socket, tagged, way_out, gateway, priority
+  --> ./files.atomos.yaml:10:5
+   |
+10 |     adress: ********
+   |     ^^^^^^
+   = help: did you mean `address`?
+error: refused: 3 refusals above, each of them to mend

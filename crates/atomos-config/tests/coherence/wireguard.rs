@@ -304,7 +304,13 @@ fn a_network_of_the_vpn_s_own_has_no_pool_and_no_socket() {
         ),
     );
     assert!(wired.problem.contains("a socket"), "{wired:?}");
-    assert_eq!(wired.related[0].field, "atomos.project.yaml: networks.name");
+    assert_eq!(
+        (
+            wired.related[0].file.as_deref(),
+            wired.related[0].field.as_str()
+        ),
+        (Some("atomos.project.yaml"), "networks.name")
+    );
 }
 
 #[test]

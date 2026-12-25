@@ -290,8 +290,8 @@ fn the_refusal_says_each_line_where_it_goes_and_why_and_the_command() {
     assert!(
         diagnostics
             .iter()
-            .all(|(entry, text)| entry.id == CHOICE_NOT_WRITTEN.id
-                && text.contains("is not written"))
+            .all(|said| said.entry.id == CHOICE_NOT_WRITTEN.id
+                && said.message.contains("is not written"))
     );
     // A file with nothing in it takes its lines at its start.
     let empty = missing_of(
@@ -545,7 +545,7 @@ fn each_removed_field_is_refused_at_its_line_with_what_follows_it() {
             plain.clone(),
             "journal:\n  keep: 90d\n",
             "journal",
-            2,
+            1,
             "`retention: { security_evidence: 90d }` in atomos.project.yaml",
         ),
         (
@@ -580,11 +580,12 @@ fn each_removed_field_is_refused_at_its_line_with_what_follows_it() {
             project_with("firewall:\n  threat_protection: false\n"),
             "",
             "firewall",
-            10,
+            9,
             "the firewall drops by",
         ),
     ] {
-        // Refused as the file is read: no value of it is ever taken.
+        // Refused as the file is read, at the key: no value of it is ever
+        // taken.
         let Err(Error::Parse {
             location, message, ..
         }) = validated(&project_source, &[machine])

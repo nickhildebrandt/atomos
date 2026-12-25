@@ -102,19 +102,38 @@ pub fn read<'a, T: Deserialize<'a>>(
         }
         substituting.scalar(scalar)
     })?;
-    let read = document.read_as().map_err(|error| {
-        let location = crate::parser_location(&error);
-        match substituting.put.get(&(location.line, location.column)) {
-            Some(name) => Error::Parse {
-                path: path.to_owned(),
-                location: Some(location),
-                message: format!(
-                    "{} -- the value `${{{name}}}` put in here",
-                    crate::parser_said(&error)
-                ),
-            },
-            None => unreadable(path, &error),
-        }
+    let read = document.read_every().map_err(|refusals| {
+        let said = |error: &atomos_yaml::Error| {
+            let location = crate::parser_location(error);
+            match (
+                substituting.put.get(&(location.line, location.column)),
+                unreadable(path, error),
+            ) {
+                (
+                    Some(name),
+                    Error::Parse {
+                        path,
+                        location,
+                        field,
+                        message,
+                        help,
+                        withheld,
+                    },
+                ) => Error::Parse {
+                    path,
+                    location,
+                    field,
+                    message: format!("{message} -- the value `${{{name}}}` put in here"),
+                    help,
+                    withheld,
+                },
+                (_, refused) => refused,
+            }
+        };
+        Error::several(
+            said(refusals.first()),
+            refusals.iter().skip(1).map(said).collect(),
+        )
     })?;
     Ok((read, substituting.used))
 }
@@ -123,8 +142,24 @@ pub fn read<'a, T: Deserialize<'a>>(
 pub(crate) fn unreadable(path: &str, error: &atomos_yaml::Error) -> Error {
     Error::Parse {
         path: path.to_owned(),
-        location: Some(crate::parser_location(error)),
+        // A removed key is refused at the key, which is what is wrong,
+        // not at what is written under it.
+        location: Some(
+            error
+                .key()
+                .filter(|_| crate::schema::removed::is_removal(error.kind()))
+                .map_or_else(
+                    || crate::parser_location(error),
+                    |key| crate::error::Location {
+                        line: key.line(),
+                        column: key.column(),
+                    },
+                ),
+        ),
+        field: error.field().into(),
         message: crate::parser_said(error),
+        help: crate::parser_help(error).map(String::into_boxed_str),
+        withheld: crate::schema::removed::not_taken(error.kind()),
     }
 }
 
@@ -351,7 +386,7 @@ impl<'s> Substituting<'_, 's> {
                     .map(|theirs| theirs.value.name.value.as_str()),
             )
             .collect();
-        let near = crate::near::nearest(name, known.iter().copied());
+        let near = atomos_yaml::near::nearest(name, known.iter().copied());
         Err(refused(
             "a variable no file declares here",
             if known.is_empty() {

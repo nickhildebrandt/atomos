@@ -792,11 +792,13 @@ impl Project {
             path: path.to_owned(),
             problem: format!("{:?} names a machine and a network", machine.name.value),
             primary: crate::error::Anchor {
+                file: None,
                 location: at(&machine.name),
                 field: "machines.name".to_owned(),
                 note: format!("the machine {:?}", machine.name.value),
             },
             related: vec![crate::error::Anchor {
+                file: None,
                 location: at(&network.name),
                 field: "networks.name".to_owned(),
                 note: format!("the network {:?}", network.name.value),
@@ -1410,7 +1412,7 @@ pub fn alone_s(name: &str) -> String {
 /// address no machine wrote is said: the project's, its network's range's
 /// or the machine's name's.
 fn networks(
-    project: &Project,
+    declared: &[&ProjectNetwork],
     path: &str,
     attachments: Vec<Attachment>,
     many: bool,
@@ -1418,12 +1420,12 @@ fn networks(
 ) -> Result<(Vec<Network>, Vec<FromTheProject>), Error> {
     let mut networks = Vec::with_capacity(attachments.len());
     let mut derived = Vec::new();
-    for (index, attachment) in attachments.into_iter().enumerate() {
+    for ((index, attachment), declared) in attachments.into_iter().enumerate().zip(declared) {
         let from_its_name = named
             .iter()
             .position(|named| named.attachment == index)
             .map(|at| named.swap_remove(at));
-        let network = network(project, path, attachment, many, from_its_name)?;
+        let network = network(declared, path, attachment, many, from_its_name)?;
         // An address the project's file says: derived from the network's
         // range or the machine's name. One the network hands out, or a
         // session's, is said at the machine's own line.
@@ -1511,13 +1513,13 @@ fn assemble_one(
     project: &Project,
     project_path: &str,
     (entry, machine, chosen): (&Entry, MachineFile, crate::choices::Chosen),
-    path: &str,
+    (path, declared): (&str, &[&ProjectNetwork]),
     (named, management): (Vec<network_plan::FromAName>, plane::Management),
 ) -> Result<Config, Error> {
     let many = entry.instances.value == Instances::Many;
     pair::held(project, path, entry, &machine)?;
-    let shared = pair::virtual_addresses(project, path, entry, &machine.networks)?;
-    let (networks, derived) = networks(project, path, machine.networks, many, named)?;
+    let shared = pair::virtual_addresses(path, entry, &machine.networks, declared)?;
+    let (networks, derived) = networks(declared, path, machine.networks, many, named)?;
     let pair = pair::shared(entry, shared, &networks);
     let wireguard = tunnel_ends(project, &networks);
     let ssh_hosts = project.ssh_hosts(entry, &host_keys::subdomains(&networks));
@@ -2056,48 +2058,96 @@ fn attributed(error: Error, (project, machine): (&str, &str), owned: &[FromThePr
                     renamed(&mut anchor.field, owned);
                 }
                 if theirs.is_some() != primary.is_some() {
-                    anchor.field = format!("{other}: {}", anchor.field);
+                    anchor.file = Some(other.to_owned());
                 }
             }
             Error::Contradiction(contradiction)
         }
-        // Nothing of another machine's file to attribute.
-        other @ (Error::Parse { .. } | Error::Unwritten(_) | Error::Unacknowledged(_)) => other,
+        // Nothing of another machine's file to attribute: an assembled
+        // configuration's checks say one refusal, and several are said only
+        // of the files' reading, before any machine is assembled.
+        other @ (Error::Parse { .. }
+        | Error::Unwritten(_)
+        | Error::Unacknowledged(_)
+        | Error::Refusals(_)) => other,
     }
+}
+
+/// The project's network each attachment of each machine names, in the
+/// order they are written: what every inference of the project from its
+/// machines' networks reads.
+///
+/// # Errors
+///
+/// Every attachment that names a network the project does not declare,
+/// each at the line of the machine's file that names it, with the
+/// project's network nearest the name as the mend.
+fn declared_networks<'p>(
+    project: &'p Project,
+    machines: &[(&Entry, String, MachineFile)],
+) -> Result<Vec<Vec<&'p ProjectNetwork>>, Error> {
+    let mut declared = Vec::with_capacity(machines.len());
+    let mut refusals = Vec::new();
+    // A line refused once: the members of a pair are read from one file.
+    let mut said = BTreeSet::new();
+    for (_, path, machine) in machines {
+        let mut found = Vec::with_capacity(machine.networks.len());
+        for attachment in &machine.networks {
+            match project.network(&attachment.network.value) {
+                Some(network) => found.push(network),
+                None if said.insert((path, attachment.network.defined)) => {
+                    refusals.push(undeclared(project, path, attachment));
+                }
+                None => {}
+            }
+        }
+        declared.push(found);
+    }
+    Error::every(refusals).map_or(Ok(declared), Err)
+}
+
+/// The refusal of `attachment`, which names a network the project does not
+/// declare: at its line, the project's networks offered, the nearest as the
+/// mend.
+fn undeclared(project: &Project, path: &str, attachment: &Attachment) -> Error {
+    let known: Vec<&str> = project
+        .networks
+        .iter()
+        .map(|network| network.name.value.as_str())
+        .collect();
+    let near = atomos_yaml::near::nearest(&attachment.network.value, known.iter().copied());
+    let remedy = if near.is_empty() {
+        "declare the network once, in the project, and say here that the machine is on it"
+            .to_owned()
+    } else {
+        format!(
+            "did you mean {}? A network is declared once, in the project, and a machine says \
+             here that it is on it",
+            atomos_yaml::near::either(&near)
+        )
+    };
+    crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(&attachment.network),
+        field: "networks.network".to_owned(),
+        problem: "a network the project does not declare".to_owned(),
+        expected: format!("one of the project's networks: {}", known.join(", ")),
+        found: format!("{:?}", attachment.network.value),
+        remedy,
+    }
+    .at()
 }
 
 /// One network as the machine is on it: the project's network, and the
 /// machine's attachment to it -- at the address its name leads to, where
 /// the project derives one.
 fn network(
-    project: &Project,
+    declared: &ProjectNetwork,
     path: &str,
     attachment: Attachment,
     many: bool,
     from_its_name: Option<network_plan::FromAName>,
 ) -> Result<Network, Error> {
-    let Some(declared) = project.network(&attachment.network.value) else {
-        let known: Vec<&str> = project
-            .networks
-            .iter()
-            .map(|network| network.name.value.as_str())
-            .collect();
-        return Err(refused(
-            path,
-            at(&attachment.network),
-            "networks.network",
-            (
-                "a network the project does not declare",
-                "one of the project's networks",
-            ),
-            format!(
-                "{:?}; the project's are {}",
-                attachment.network.value,
-                known.join(", ")
-            ),
-            "declare the network once, in the project, and say here that the machine is on it",
-        ));
-    };
     if many && attachment.provides() {
         return Err(refused(
             path,
@@ -2379,11 +2429,13 @@ fn dialled(
                 attachment.network.value
             ),
             primary: crate::error::Anchor {
+                file: None,
                 location: at(written),
                 field: "networks.address".to_owned(),
                 note: format!("address: {}", written.value),
             },
             related: vec![crate::error::Anchor {
+                file: None,
                 location: at(&session.username),
                 field: "networks.pppoe".to_owned(),
                 note: "a PPPoE session, which hands the address".to_owned(),
@@ -2428,6 +2480,10 @@ pub fn assemble_every<'p>(
     project_path: &str,
     read: Vec<(&'p Entry, String, MachineFile)>,
 ) -> Result<Vec<(&'p Entry, String, Config)>, Error> {
+    // A machine's own references first, every one refused at the line that
+    // writes it: what is inferred of the project from its machines'
+    // networks is inferred only from networks it has.
+    let declared = declared_networks(project, &read)?;
     one_provider_each(&read)?;
     every_variable_used(project, project_path, &read)?;
     // Every choice written where it applies, every one missing said at once
@@ -2454,15 +2510,37 @@ pub fn assemble_every<'p>(
             .collect();
         plane::managed(project, &files)
     };
-    let mut assembled = read
+    // Every machine assembled, each one refused said: one machine's
+    // mistake is no reason to keep quiet about another's.
+    let mut assembled = Vec::new();
+    let mut refused = Vec::new();
+    for ((((entry, path, machine), declared), told), chosen) in read
         .into_iter()
+        .zip(declared)
         .zip(named.into_iter().zip(management))
         .zip(settled.machines)
-        .map(|(((entry, path, machine), told), chosen)| {
-            assemble_one(project, project_path, (entry, machine, chosen), &path, told)
-                .map(|config| (entry, path, config))
-        })
-        .collect::<Result<Vec<_>, _>>()?;
+    {
+        match assemble_one(
+            project,
+            project_path,
+            (entry, machine, chosen),
+            (&path, &declared),
+            told,
+        ) {
+            Ok(config) => assembled.push((entry, path, config)),
+            // A router pair's two machines are assembled from one file: a
+            // refusal of that file is said once.
+            Err(error) => {
+                let said = error.to_string();
+                if !refused.iter().any(|one: &Error| one.to_string() == said) {
+                    refused.push(error);
+                }
+            }
+        }
+    }
+    if let Some(refused) = Error::every(refused) {
+        return Err(refused);
+    }
     network_plan::addresses_held_once(project, project_path, &assembled)?;
     network_plan::vlans_apart_on_each_site(project, project_path, &assembled)?;
     network_plan::subdomains_hide_no_name(project, project_path, &assembled)?;
@@ -2657,11 +2735,13 @@ pub fn one_provider_each(machines: &[(&Entry, String, MachineFile)]) -> Result<(
                         attachment.network.value
                     ),
                     primary: crate::error::Anchor {
+                        file: None,
                         location: at(&attachment.role()),
                         field: "networks.role".to_owned(),
                         note: format!("{name} provides it"),
                     },
                     related: vec![crate::error::Anchor {
+                        file: None,
                         location: at(&earlier.role()),
                         field: format!("{first}'s networks.role"),
                         note: "and so does this machine".to_owned(),

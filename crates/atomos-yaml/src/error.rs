@@ -3,13 +3,14 @@
 //! Why a text was refused, where, in the words of the file rather than of
 //! YAML's grammar or of the program reading it.
 //!
-//! An error never quotes the text around a mistake: any of it may be a
-//! secret written where a reference belongs, and an error goes to
-//! terminals, logs and screenshots (CONTRIBUTING.md §6). It names what was
-//! typed only where that is a name -- a key -- or one of the short words
-//! other readers of YAML misread, and says the place, which is enough for a
-//! person who has the file open. A word none of a choice's is a value, and
-//! is said by its kind.
+//! An error's words never quote a value: any value may be a secret written
+//! where a reference belongs, and an error goes to terminals, logs and
+//! screenshots (CONTRIBUTING.md §6). It names what was typed only where that
+//! is a name -- a key -- or one of the short words other readers of YAML
+//! misread, and says the place and the field. The line itself is shown by
+//! whoever shows the refusal, every value in it masked
+//! ([`crate::excerpt`]). A word none of a choice's is a value, and is said
+//! by its kind.
 
 use std::fmt;
 
@@ -43,14 +44,53 @@ pub const LONGEST_NAMED_WORD: usize = 8;
 #[error("{location}: {kind}")]
 pub struct Error {
     location: Location,
-    kind: Kind,
+    /// Boxed, so that every `Result` the reader returns stays small.
+    kind: Box<Kind>,
+    field: String,
+    key: Option<Location>,
 }
 
 impl Error {
     /// A refusal of `kind` at `location`.
     #[must_use]
-    pub const fn new(location: Location, kind: Kind) -> Self {
-        Self { location, kind }
+    pub fn new(location: Location, kind: Kind) -> Self {
+        Self {
+            location,
+            kind: Box::new(kind),
+            field: String::new(),
+            key: None,
+        }
+    }
+
+    /// Where the key is written whose value was refused, where the value
+    /// is an entry's: what a refusal of the key itself, rather than of
+    /// what is written under it, is said at.
+    #[must_use]
+    pub const fn key(&self) -> Option<Location> {
+        self.key
+    }
+
+    /// The refusal of the value of the key at `key`.
+    #[must_use]
+    pub(crate) const fn with_key(mut self, key: Option<Location>) -> Self {
+        self.key = key;
+        self
+    }
+
+    /// The path of the field it is at, as the configuration names a field
+    /// ([`crate::document::field`]): `networks.pppoe.password`; empty at the
+    /// text's root, and where the refusal is the grammar's, before any
+    /// field is known.
+    #[must_use]
+    pub fn field(&self) -> &str {
+        &self.field
+    }
+
+    /// The refusal at the field `field`.
+    #[must_use]
+    pub(crate) fn at_field(mut self, field: String) -> Self {
+        self.field = field;
+        self
     }
 
     /// Where the text was refused; [`Location::UNKNOWN`] where a value
@@ -63,7 +103,7 @@ impl Error {
     /// Why, without the place: what a caller says after the file's name and
     /// the place, in its own form.
     #[must_use]
-    pub const fn kind(&self) -> &Kind {
+    pub fn kind(&self) -> &Kind {
         &self.kind
     }
 
@@ -78,7 +118,7 @@ impl Error {
     }
 
     /// A refusal of `kind` without its place yet.
-    pub(crate) const fn unplaced(kind: Kind) -> Self {
+    pub(crate) fn unplaced(kind: Kind) -> Self {
         Self::new(Location::UNKNOWN, kind)
     }
 }
@@ -109,8 +149,11 @@ impl serde::de::Error for Error {
         })
     }
 
-    fn unknown_variant(_variant: &str, expected: &'static [&'static str]) -> Self {
-        Self::unplaced(Kind::UnknownVariant { expected })
+    fn unknown_variant(variant: &str, expected: &'static [&'static str]) -> Self {
+        Self::unplaced(Kind::UnknownVariant {
+            expected,
+            nearest: crate::near::nearest(variant, expected.iter().copied()),
+        })
     }
 
     fn unknown_field(field: &str, expected: &'static [&'static str]) -> Self {
@@ -126,6 +169,58 @@ impl serde::de::Error for Error {
 
     fn duplicate_field(field: &'static str) -> Self {
         Self::unplaced(Kind::DuplicateField(field))
+    }
+}
+
+/// Every refusal one reading said of a text: one at least, in the order of
+/// the text ([`crate::document::Document::read_every`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Refusals {
+    first: Error,
+    rest: Vec<Error>,
+}
+
+impl Refusals {
+    /// `first`, and the refusals after it.
+    pub(crate) fn of(first: Error, mut rest: Vec<Error>) -> Self {
+        // Refusals at one place stay in the order they were found in: a
+        // key nobody knows before the field missing beside it.
+        rest.insert(0, first);
+        rest.sort_by_key(|refused| refused.location().offset());
+        let first = rest.remove(0);
+        Self { first, rest }
+    }
+
+    /// The first, in the order of the text.
+    #[must_use]
+    pub const fn first(&self) -> &Error {
+        &self.first
+    }
+
+    /// Each, in the order of the text.
+    pub fn iter(&self) -> impl Iterator<Item = &Error> {
+        std::iter::once(&self.first).chain(&self.rest)
+    }
+
+    /// How many: one at least.
+    #[must_use]
+    pub const fn len(&self) -> usize {
+        1 + self.rest.len()
+    }
+
+    /// Never: a reading refused says one at least.
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        false
+    }
+}
+
+impl IntoIterator for Refusals {
+    type Item = Error;
+    type IntoIter = std::iter::Chain<std::iter::Once<Error>, std::vec::IntoIter<Error>>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        std::iter::once(self.first).chain(self.rest)
     }
 }
 
@@ -255,6 +350,9 @@ pub enum Kind {
     UnknownVariant {
         /// The choice's words.
         expected: &'static [&'static str],
+        /// Those of them nearest the word written ([`crate::near`]): what
+        /// it was probably meant to be, which names nothing of the word.
+        nearest: Vec<&'static str>,
     },
     /// A field the table needs, not written.
     MissingField(&'static str),
@@ -262,6 +360,26 @@ pub enum Kind {
     DuplicateField(&'static str),
     /// A type's own refusal, in its words.
     Custom(String),
+}
+
+impl Kind {
+    /// What to write instead, where the reader knows it: a word of the
+    /// choice near the one written, or the truth values. A key nobody knows
+    /// is the caller's to suggest for, which knows the keys a block no
+    /// longer takes.
+    #[must_use]
+    pub fn help(&self) -> Option<String> {
+        match self {
+            Self::UnknownVariant { nearest, .. } if !nearest.is_empty() => {
+                Some(format!("did you mean {}?", crate::near::either(nearest)))
+            }
+            Self::Mismatch {
+                expected: Expected::Boolean,
+                found: Found::Shaped(_),
+            } => Some("write `true` or `false`, without quotes".to_owned()),
+            _ => None,
+        }
+    }
 }
 
 impl fmt::Display for Kind {
@@ -427,7 +545,7 @@ impl fmt::Display for Kind {
                     )
                 }
             }
-            Self::UnknownVariant { expected } => {
+            Self::UnknownVariant { expected, .. } => {
                 if expected.is_empty() {
                     formatter.write_str("a word where there are no words to choose from")
                 } else {

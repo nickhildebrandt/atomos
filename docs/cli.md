@@ -3894,17 +3894,22 @@ $ atomos validate docs/listings/refused/codeset/gw.atomos.yaml
 Validate docs/listings/refused/codeset/gw.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables                                             [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
-error[value-refused]: docs/listings/refused/codeset/gw.atomos.yaml:4:9: locale: missing the codeset
-                        expected: language_TERRITORY.UTF-8, such as de_DE.UTF-8, with an optional @modifier last, such as sr_RS.UTF-8@latin; or C.UTF-8
-                        found:    "de_DE"
-                        a codeset is required, and it must be UTF-8
+error[value-refused]: locale: missing the codeset
+ --> docs/listings/refused/codeset/gw.atomos.yaml:4:9
+  |
+4 | locale: *****
+  |         ^^^^^
+  = expected: language_TERRITORY.UTF-8, such as de_DE.UTF-8, with an optional @modifier last, such as sr_RS.UTF-8@latin; or C.UTF-8
+  = found:    "de_DE"
+  = help: a codeset is required, and it must be UTF-8
+error: refused: 1 refusal above
 ```
 
 The step that failed says so in its place on the route, and the route stops
 there. Then the error: its identifier in the catalogue, whose page
-`docs/warnings/<id>.md` says more; file, line and column; the field by the
-name you wrote it under; what was expected against what was found; and what
-to do. That shape is required of every
+`docs/warnings/<id>.md` says more, and the field by the name you wrote it
+under; file, line and column; the line with what is refused marked beneath
+it; what was expected against what was found; and what to do. That shape is required of every
 error in the project (CONTRIBUTING.md §6), and the exit code is non-zero.
 
 A key misspelling is answered with the set of keys that would have worked
@@ -3916,13 +3921,23 @@ $ atomos validate docs/listings/refused/misspelled/gw.atomos.yaml
 Validate docs/listings/refused/misspelled/gw.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables                                             [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
-error[schema-mismatch]: docs/listings/refused/misspelled/gw.atomos.yaml:3:1: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, desktop, ssh, dyndns, services, vault, pools, mounts, file_cache, target, updates, acknowledge
+error[schema-mismatch]: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, desktop, ssh, dyndns, services, vault, pools, mounts, file_cache, target, updates, acknowledge
+ --> docs/listings/refused/misspelled/gw.atomos.yaml:3:1
+  |
+3 | keybord: ********
+  | ^^^^^^^
+  = help: did you mean `keyboard`?
+error: refused: 1 refusal above
 ```
 
-The lines around a mistake are not quoted. Any of them could be a secret written
-where a `vault:` reference belongs — under a misspelled key, in a flow mapping,
-as a block scalar — and an error goes to terminals and CI logs; the file, line
-and column are where to look.
+The refusal shows its line as a compiler does, with what is refused marked
+beneath it and the nearest key as `help:` (D-20261225-0413-6; CONTRIBUTING §6,
+"The line, every value masked"). Every value and comment in the line is
+asterisks -- any of them could be a secret written where a `vault:` reference
+belongs, and a refusal goes to terminals and CI logs -- and a value under a
+field a secret is referred to in, or under a key its block does not take, is
+the same number of asterisks whatever its length. Every refusal of the files
+read is said, each once, and their count after the last.
 
 A server the internet reaches is judged by what it speaks, never by a port
 (Q-336; [the catalogue](schema/protocols.md)): its pages over HTTP, HTTPS
@@ -3947,6 +3962,7 @@ error[finding-not-acknowledged]: docs/listings/refused/public/web.atomos.yaml: w
                                             subject: service console
                                             digest: 359151ade0142cf68cb33729245e29753610f0297aba0bf6357a2f58499758aa
                                             because: <why it is right anyway>
+error: refused: 1 refusal above
 ```
 
 ## Not yet implemented

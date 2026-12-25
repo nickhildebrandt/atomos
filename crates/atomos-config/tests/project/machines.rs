@@ -257,6 +257,7 @@ fn what_is_the_project_s_is_refused_in_a_machine_s_file() {
             path,
             location,
             message,
+            ..
         }) = of_the_office("files", source)
         else {
             panic!("{source}: refused as no field of a machine's file");
@@ -273,7 +274,12 @@ fn what_is_the_project_s_is_refused_in_a_machine_s_file() {
         "networks:\n  - network: dmz\n    role: consumer\n",
     ));
     assert_eq!(unknown.field, "networks.network", "{unknown}");
-    assert!(unknown.found.contains("uplink, lan"), "{}", unknown.found);
+    assert_eq!(unknown.found, "\"dmz\"");
+    assert!(
+        unknown.expected.contains("uplink, lan"),
+        "{}",
+        unknown.expected
+    );
 }
 
 #[test]
@@ -390,7 +396,7 @@ fn a_refusal_of_the_assembled_machine_names_the_file_each_line_is_in() {
         contradiction
             .related
             .iter()
-            .all(|anchor| !anchor.field.contains("gw.atomos.yaml")),
+            .all(|anchor| anchor.file.is_none()),
         "{contradiction}"
     );
     // A machine's written address is its file's, beside the project's run.
@@ -406,7 +412,7 @@ fn a_refusal_of_the_assembled_machine_names_the_file_each_line_is_in() {
         contradiction
             .related
             .iter()
-            .any(|anchor| anchor.field.starts_with("gw.atomos.yaml: ")),
+            .any(|anchor| anchor.file.as_deref() == Some("gw.atomos.yaml")),
         "{contradiction}"
     );
 }

@@ -82,6 +82,7 @@ fn what_needs_a_vault_says_how_it_opens(path: &str, config: &Config) -> Result<(
         problem: "something here is kept in the vault, and nothing says how the vault opens"
             .to_owned(),
         primary: Anchor {
+            file: None,
             location: at,
             field: field.to_owned(),
             note,
@@ -112,6 +113,7 @@ fn a_vault_opens_for_something(path: &str, config: &Config) -> Result<(), Error>
         path: path.to_owned(),
         problem: "the vault is said to open, and nothing references a secret in it".to_owned(),
         primary: Anchor {
+            file: None,
             location: location(&vault.value.unlock),
             field: "vault.unlock".to_owned(),
             note: format!("{}: opened at every boot", vault.value.unlock.value.word()),
@@ -146,6 +148,7 @@ fn the_way_it_opens_is_the_targets(path: &str, config: &Config) -> Result<(), Er
         return Ok(());
     }
     let related = vec![Anchor {
+        file: None,
         location: location(&config.target),
         field: "target".to_owned(),
         note: format!("{}: this image's", target.word()),
@@ -158,6 +161,7 @@ fn the_way_it_opens_is_the_targets(path: &str, config: &Config) -> Result<(), Er
             target.word(),
         ),
         primary: Anchor {
+            file: None,
             location: location(unlock),
             field: "vault.unlock".to_owned(),
             note: format!("{}: for target {} alone", unlock.value.word(), needs.word()),

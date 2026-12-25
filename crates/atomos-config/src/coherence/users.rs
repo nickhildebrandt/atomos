@@ -16,10 +16,11 @@
 //! else's dependency. That is the build's to find out, in the image, and its
 //! refusal names the package.
 
+use atomos_yaml::near;
+
 use super::{Anchor, Contradiction, location};
 use crate::accounts::{self, Kind, Maker};
 use crate::error::Error;
-use crate::near;
 use crate::schema::Config;
 
 /// Every account check.
@@ -50,6 +51,7 @@ fn accounts_join_no_circle_of_groups(path: &str, config: &Config) -> Result<(), 
         None,
         |contradiction: Option<Contradiction>, (user, group)| {
             let anchor = Anchor {
+                file: None,
                 location: location(group),
                 field: "users.groups".to_owned(),
                 note: format!("{} joins {}'s group", user.name.value, group.value),
@@ -211,11 +213,13 @@ fn files_belong_to_accounts_the_image_has(path: &str, config: &Config) -> Result
                     file.to.value, name.value
                 ),
                 primary: Anchor {
+                    file: None,
                     location: location(name),
                     field: field.to_owned(),
                     note: format!("names {:?}", name.value),
                 },
                 related: vec![Anchor {
+                    file: None,
                     location: location(&file.to),
                     field: "files.to".to_owned(),
                     note: "the file copied here".to_owned(),

@@ -528,6 +528,7 @@ pub(crate) fn project_read(
     ),
     Error,
 > {
+    as_read(display, source);
     let declared = atomos_config::schema::variables::declared(display, source)?;
     // No context of its own: the error starts with the file, line and column
     // of the variable, and says which variable and what it was doing.
@@ -695,6 +696,7 @@ impl Resolution {
         Error,
     > {
         let mut read = Vec::with_capacity(self.machines.len());
+        let mut refused = Vec::new();
         for (entry, written) in self.project.machines.iter().zip(&self.machines) {
             let scope = atomos_config::substitution::Scope {
                 own: Some(&written.variables.values),
@@ -704,9 +706,15 @@ impl Resolution {
                     values: &self.variables.values,
                 }),
             };
-            let machine =
-                atomos_config::project::machine_with(&written.display, &written.source, &scope)?;
-            read.push((entry, written.display.clone(), machine));
+            // Every file's refusals, each file read whatever another's says:
+            // what a person mends in one pass (D-20261225-0413-6).
+            match atomos_config::project::machine_with(&written.display, &written.source, &scope) {
+                Ok(machine) => read.push((entry, written.display.clone(), machine)),
+                Err(error) => refused.push(error),
+            }
+        }
+        if let Some(refused) = atomos_config::error::Error::every(refused) {
+            return Err(refused.into());
         }
         Ok(read)
     }
@@ -1554,7 +1562,7 @@ pub(crate) fn hand_written(path: &Path) -> Result<String, Error> {
     finished_beside(path)?;
     let display = path.display();
     let bytes = std::fs::read(path).with_context(|| format!("cannot read {display}"))?;
-    String::from_utf8(bytes).map_err(|error| {
+    let text = String::from_utf8(bytes).map_err(|error| {
         let before = error
             .as_bytes()
             .get(..error.utf8_error().valid_up_to())
@@ -1572,7 +1580,24 @@ pub(crate) fn hand_written(path: &Path) -> Result<String, Error> {
             "{display}:{line}:{column}: not UTF-8 from here -- saved in another encoding, or \
              not text at all; save it as UTF-8"
         )
-    })
+    })?;
+    as_read(&display.to_string(), &text);
+    Ok(text)
+}
+
+/// `text` kept as what the file `display` names was read as: the text a
+/// refusal of it shows its lines from ([`failed`]), the last read of it --
+/// a text changed before it is written, as an edit reads it, among them.
+fn as_read(display: &str, text: &str) {
+    READ.with_borrow_mut(|read| read.insert(display.to_owned(), text.to_owned()));
+}
+
+thread_local! {
+    /// Every text this thread's reads read ([`as_read`]), by the name the
+    /// commands give its file: where a refusal's lines are shown from
+    /// ([`failed`]) -- the text the command read, never the file again.
+    static READ: std::cell::RefCell<std::collections::BTreeMap<String, String>> =
+        const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
 }
 
 /// What this thread's reads found beside the files they read
@@ -1674,17 +1699,23 @@ pub(crate) fn warn(output: &Output, warning: &Warning) {
 /// Why a command failed, said as its last word (§5d rule 39): a
 /// configuration's error as each diagnostic it is, under its entry's label
 /// -- `error[value-refused]:`, the identifier said once, by the label
-/// (roadmap M3.114) -- after what the layers above it add; any other failure
-/// whole, every cause once, as an error.
+/// (roadmap M3.114) -- its line shown, masked, from the text the command
+/// read (`atomos_config::diagnostic`), after what the layers above it add,
+/// and how many there were after the last (D-20261225-0413-6); any other
+/// failure whole, every cause once, as an error.
 pub(crate) fn failed(output: &Output, error: &anyhow::Error) {
     let mut above: Vec<String> = Vec::new();
     for cause in error.chain() {
         if let Some(refused) = cause.downcast_ref::<atomos_config::error::Error>() {
-            for (entry, text) in refused.diagnostics() {
-                above.push(text);
-                output.finding(entry, &above.join(": "));
+            let source = |file: &str| READ.with_borrow(|read| read.get(file).cloned());
+            let diagnostics = refused.diagnostics();
+            for diagnostic in &diagnostics {
+                let rendered = diagnostic.rendered(&source);
+                above.push(rendered.header);
+                output.diagnostic(diagnostic.entry, &above.join(": "), &rendered.body);
                 above.pop();
             }
+            output.error(&counted(diagnostics.len()));
             return;
         }
         above.push(cause.to_string());
@@ -1725,6 +1756,14 @@ pub(crate) fn chosen(places: Vec<Place>, machines: &[String]) -> Result<Vec<Plac
         .collect())
 }
 
+/// How many refusals were said, as the last line after them says it.
+fn counted(refusals: usize) -> String {
+    match refusals {
+        1 => "refused: 1 refusal above".to_owned(),
+        many => format!("refused: {many} refusals above, each of them to mend"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::{Path, PathBuf};
@@ -1732,8 +1771,9 @@ mod tests {
     use atomos_config::warnings::{self, Said, Warning};
 
     use super::{
-        Absent, Place, Reading, assembled, backing_up, checked, chosen, hand_written, linking,
-        named_by_its_file, places, project_cache, read_off, restoring, warned,
+        Absent, Place, READ, Reading, assembled, backing_up, checked, chosen, hand_written,
+        linking, named_by_its_file, places, project_cache, project_read, read_off, restoring,
+        warned,
     };
 
     #[test]
@@ -1887,6 +1927,31 @@ mod tests {
             journal,
         )
         .expect("written");
+    }
+
+    #[test]
+    fn a_refusal_shows_the_text_that_was_read_and_not_the_file_on_disk() {
+        // An edit reads the project's file as it would be, before it is
+        // written: a refusal of that text shows that text's line.
+        let at = tempfile::Builder::new()
+            .prefix("atomos-reading-as-read-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let project = at.path().join("atomos.project.yaml");
+        std::fs::write(
+            &project,
+            "name: on-disk
+",
+        )
+        .expect("written");
+        let display = project.display().to_string();
+        hand_written(&project).expect("read");
+        let changed = "name: as-it-would-be
+domian: x
+";
+        project_read(&project, &display, changed).expect_err("refused");
+        let shown = READ.with_borrow(|read| read.get(&display).cloned());
+        assert_eq!(shown.as_deref(), Some(changed));
     }
 
     #[test]

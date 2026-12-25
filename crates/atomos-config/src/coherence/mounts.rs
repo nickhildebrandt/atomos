@@ -45,6 +45,7 @@ fn a_mount_hides_no_system_path(path: &str, config: &Config) -> Result<(), Error
             path: path.to_owned(),
             problem: format!("{} is mounted over {at}", what(mount)),
             primary: Anchor {
+                file: None,
                 location: location(&mount.path),
                 field: "mounts.path".to_owned(),
                 note: if itself {
@@ -91,11 +92,13 @@ fn one_path_is_one_mount(path: &str, config: &Config) -> Result<(), Error> {
                 path: path.to_owned(),
                 problem: format!("two filesystems are mounted at {at}"),
                 primary: Anchor {
+                    file: None,
                     location: location(&mount.path),
                     field: "mounts.path".to_owned(),
                     note: what(mount),
                 },
                 related: vec![Anchor {
+                    file: None,
                     location: *said,
                     field: (*field).to_owned(),
                     note: other.clone(),
@@ -125,11 +128,13 @@ fn a_mount_hides_no_copied_file(path: &str, config: &Config) -> Result<(), Error
                 path: path.to_owned(),
                 problem: format!("{to} is written into the image and then covered by a mount"),
                 primary: Anchor {
+                    file: None,
                     location: location(&file.to),
                     field: "files.to".to_owned(),
                     note: format!("copied from {}", file.from.value),
                 },
                 related: vec![Anchor {
+                    file: None,
                     location: location(&mount.path),
                     field: "mounts.path".to_owned(),
                     note: format!("{at} is {}", what(mount)),

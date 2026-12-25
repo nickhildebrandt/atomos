@@ -43,6 +43,7 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
 
 fn anchor(location: crate::error::Location, field: &str, note: &str) -> Anchor {
     Anchor {
+        file: None,
         location,
         field: field.to_owned(),
         note: note.to_owned(),

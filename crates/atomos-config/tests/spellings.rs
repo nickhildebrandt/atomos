@@ -18,28 +18,42 @@ use common::projects::{FILE, on};
 use common::refusals::{expect_invalid, expect_invalid_on};
 
 /// A machine's file, refused as it is read: the parser's words, and the
-/// line they are at.
+/// line they are at -- of the key the test writes, where the file says more
+/// than one refusal: a fragment misses fields a whole file has, and every
+/// refusal of a reading is said (D-20261225-0413-6).
 fn refused_as_read(source: &str) -> (String, u64) {
-    match project::machine(FILE, source) {
-        Err(Error::Parse {
-            message,
-            location: Some(location),
-            ..
-        }) => (message, location.line),
-        other => panic!("refused as it is read: {source}\n{other:?}"),
-    }
+    the_key_s(source, project::machine(FILE, source).map(|_| ()))
 }
 
 /// A project file, refused as it is read: the parser's words and their line.
 fn project_refused_as_read(source: &str) -> (String, u64) {
-    match project::read(project::FILE, source) {
-        Err(Error::Parse {
-            message,
-            location: Some(location),
-            ..
-        }) => (message, location.line),
-        other => panic!("refused as it is read: {source}\n{other:?}"),
-    }
+    the_key_s(source, project::read(project::FILE, source).map(|_| ()))
+}
+
+/// Of `read`'s refusals as it is read, the first of a key written rather
+/// than a field missing, where there is one: its words and its line.
+fn the_key_s(source: &str, read: Result<(), Error>) -> (String, u64) {
+    let refusals = match read {
+        Err(Error::Refusals(refusals)) => refusals,
+        Err(one) => vec![one],
+        Ok(()) => panic!("read: {source}"),
+    };
+    let said: Vec<(String, u64)> = refusals
+        .iter()
+        .filter_map(|refused| match refused {
+            Error::Parse {
+                message,
+                location: Some(location),
+                ..
+            } => Some((message.clone(), location.line)),
+            _ => None,
+        })
+        .collect();
+    said.iter()
+        .find(|(message, _)| !message.starts_with("missing field"))
+        .or_else(|| said.first())
+        .cloned()
+        .unwrap_or_else(|| panic!("refused as it is read: {source}\n{refusals:?}"))
 }
 
 /// The parser's `refused` words, at `at`: `field` no key of its block, at
@@ -177,10 +191,9 @@ fn postgres_is_no_key_and_cloudnativepg_in_k3s_is_said() {
     // A key whose function left the language (Q-362): no successor to
     // offer, so the refusal names the decision and the roadmap row that
     // follows it -- written as a block, written empty, and as a test's kind,
-    // each where its value begins, as every value refused is: a block's on
-    // its first line, below the key.
+    // each at its key, which is what is wrong, whatever is written under it.
     for (source, line) in [
-        ("postgres:\n  databases:\n    - name: notes\n", 2),
+        ("postgres:\n  databases:\n    - name: notes\n", 1),
         ("locale: C.UTF-8\npostgres:\n", 2),
         (
             "tests:\n  - name: notes\n    postgres: SELECT true\n    database: notes\n",
@@ -248,7 +261,7 @@ fn client_groups_are_no_key_and_a_network_of_their_own_is_said() {
     // 2026-12-16): atomos manages networks alone. No successor to offer, so
     // the refusal names the decision and what follows it -- the firewall's
     // groups, a route's narrowing to them and an allowance's scope, each
-    // where its value begins, in a machine's file and in the project's.
+    // at its key, in a machine's file and in the project's.
     let parts = [
         "client_groups is no key any more",
         "802.1X certificate or its port",
@@ -258,7 +271,7 @@ fn client_groups_are_no_key_and_a_network_of_their_own_is_said() {
     for (source, line) in [
         (
             "firewall:\n  client_groups:\n    - name: printers\n      network: lan\n",
-            3,
+            2,
         ),
         ("firewall:\n  client_groups: []\n", 2),
         (

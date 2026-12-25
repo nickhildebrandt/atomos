@@ -238,6 +238,7 @@ fn unacknowledgeable(id: &str, entry: &atomos_catalogue::Entry) -> Option<(Strin
 
 fn anchor(location: crate::error::Location, field: &str, note: &str) -> Anchor {
     Anchor {
+        file: None,
         location,
         field: field.to_owned(),
         note: note.to_owned(),
