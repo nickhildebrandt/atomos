@@ -8,10 +8,11 @@
 //! The dialog reads the list on a worker as it opens and again every five
 //! seconds while it is open, as upstream's did; the timer stops when it
 //! closes. A row is its texts with the number each numeric column sorts
-//! by; the columns sort as upstream's do, texts by the locale's collation
-//! (`GtkStringSorter`) and numbers by value (`GtkNumericSorter`). Once the
-//! process has ended, or where its files cannot be read, the banner says
-//! so and the last list stays.
+//! by; the columns sort texts in the desktop's one order of names
+//! (`atomos_desktop_kit::order::names`, decision 0205), where upstream's
+//! collate by the language, and numbers by value (`GtkNumericSorter`), as
+//! upstream's do. Once the process has ended, or where its files cannot
+//! be read, the banner says so and the last list stays.
 
 mod imp;
 
@@ -391,7 +392,7 @@ impl ProcessListing {
 
 /// The column of `heading`, the `index`th of its listing: a label of the
 /// field's text, a number's aligned to the end; sorted by the field's
-/// number or by its text in the locale's collation.
+/// number or by its text in the desktop's one order of names.
 fn column((index, heading): (usize, &Heading)) -> gtk::ColumnViewColumn {
     let numeric = heading.numeric;
     // A cell's label is bound to its row's field through a closure, as
@@ -435,7 +436,7 @@ fn column((index, heading): (usize, &Heading)) -> gtk::ColumnViewColumn {
         )))
         .upcast()
     } else {
-        gtk::StringSorter::new(Some(gtk::ClosureExpression::with_callback(
+        atomos_desktop_kit::order::names(gtk::ClosureExpression::with_callback(
             [] as [gtk::Expression; 0],
             move |values: &[glib::Value]| {
                 field(
@@ -444,8 +445,7 @@ fn column((index, heading): (usize, &Heading)) -> gtk::ColumnViewColumn {
                 )
                 .text
             },
-        )))
-        .upcast()
+        ))
     };
     shown.set_sorter(Some(&sorter));
     shown

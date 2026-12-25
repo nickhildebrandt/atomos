@@ -36,8 +36,6 @@ upstream writes it, and the modules it became.
   a folder's `.hidden` file); `src/nautilus-file.c` also -> `order`
   (`nautilus_file_compare_for_sort`) and `thumbnail`
   (`nautilus_file_should_show_thumbnail`).
-- GLib's `g_utf8_collate_key_for_filename` (`glib/gunicollate.c`) ->
-  `order` (`NameKey`).
 - `src/nautilus-location-entry.c` (SPDX-FileCopyrightText: 2000 Eazel,
   Inc.), with GIO's `g_file_parse_name`, `g_file_resolve_relative_path`
   and GLib's `g_filename_from_uri` and `g_filename_to_uri` -> `location`.

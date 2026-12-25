@@ -8,8 +8,9 @@
 //! `src/alarm-sound-model.vala`).
 //!
 //! Upstream ordered the sounds by `strcmp` of their translated names; here
-//! they are collated in the user's language. The preview stops when the
-//! page is left. A preview whose stream fails is no longer marked as
+//! they are in the desktop's one order of names
+//! ([`atomos_matching::compare_names`], decision 0205). The preview stops
+//! when the page is left. A preview whose stream fails is no longer marked as
 //! playing, and a toast of the page says that the sound could not be
 //! played (R31-10); the bell says why in the journal.
 
@@ -36,8 +37,9 @@ impl SoundChooser {
     fn fill(&self) {
         let imp = self.imp();
         let mut items: Vec<SoundItem> = Sound::ALL.into_iter().map(SoundItem::new).collect();
-        // Silence first, then the sounds collated by their names.
-        items[1..].sort_by_cached_key(|item| glib::CollationKey::from(item.label().as_str()));
+        // Silence first, then the sounds in the one order of their names.
+        items[1..]
+            .sort_by(|one, other| atomos_matching::compare_names(&one.label(), &other.label()));
         for (index, item) in items.iter().enumerate() {
             let group = if index == 0 {
                 &imp.silent_group

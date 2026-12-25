@@ -6,14 +6,21 @@ M22.46 and M22.47 built; M22.48 to M22.55 open) · **Amends:**
 search folds through `atomos-matching`), [decision
 0125](0125-atomos-syscall.md) (SC-10, a descriptor passed over a socket);
 the records' "no indexer" (decided.md, roadmap M22.23) is reversed by the
-owner · **Measurement:** [0151](../measurements/0151-the-names-index-s-memory-and-speed.md)
+owner · **Measurements:** [0151](../measurements/0151-the-names-index-s-memory-and-speed.md), [0393](../measurements/0393-the-rank-for-files-search-and-the-kit-s-sorter-of-names.md)
 · **Paragraphs:** §4, §5, §7, §13a · **Amended by:**
-[0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
+[0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md); 2026-12-25 (the order of names, 5.)
 
 **Amended 2026-12-23** by [decision
 0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
 (Q-417): the feed's interface, now `de.ts13.atomos.SearchFeed`, and its socket, now `/run/atomos-search-feed/de.ts13.atomos.SearchFeed` -- built from atomos's one namespace, `de.ts13.atomos`, and
 the former name read nowhere (decision 0082).
+
+**Amended 2026-12-25** (roadmap M22.368; the coordinator's answer to
+archreview-r3's Q-C2, 2026-12-22 15:20: "one matching" includes the
+order of names): the one matching orders names too, by one collation in
+`atomos-matching` that every list of the desktop ordering names uses
+(5. below); the 2026-12-22 amendment's "the order of names (a collation)"
+among what stays apart is struck.
 
 ## Context
 
@@ -160,8 +167,12 @@ depends on -- a model crate may (R3.1 amended).
    > search of text: the Calculator's units and functions, which it looks
    > up and completes, being identifiers (the angstrom `\u{C5}` and the
    > ampere `A` are two), the Archive Manager's "Files:" patterns, which
-   > choose the files an extraction or a deletion takes, and the order of
-   > names (a collation). Still apart
+   > choose the files an extraction or a deletion takes, ~~and the order of
+   > names (a collation)~~ (struck 2026-12-25: the order of names is within
+   > the one matching, by the coordinator's answer to Q-C2 of 2026-12-22
+   > 15:20; the reason it stood here -- a collation orders, it does not
+   > match -- gave way to one order the search and the lists agree on,
+   > 5.). Still apart
    > until their rows: the overview's search of the apps, GLib's
    > `g_desktop_app_info_search` with GLib's folding (M22.50), and the
    > search within a document -- the Text Editor's search bar and the
@@ -170,6 +181,63 @@ depends on -- a model crate may (R3.1 amended).
    > -- the soft hyphen U+00AD among them, which GNOME Settings drops --
    > it drops since 2026-12-23, save the zero-width joiner and non-joiner
    > (the amendment to 1., roadmap M22.290).
+
+5. **One order of names** (amended 2026-12-25, roadmap M22.368; the
+   coordinator's answer to Q-C2): `compare_names`, and `NameKey`, what a
+   name sorts by, made once. Every list of the desktop that orders names
+   orders them so -- Files' views, the dock, the System Monitor's columns
+   and its dialogs' lists, the greeter's people, the Clocks' alarm
+   sounds, the Calculator's converter's categories, the Text Editor's
+   encodings, its folder pane and its language dialog, the shell's
+   providers and the actions apps offer on files, the Settings' networks,
+   the microphones offered, the Camera's cameras and the places' ties --
+   and a list of GTK's by the kit's sorter of names
+   (`atomos_desktop_kit::order::names`) where `gtk::StringSorter`
+   collated by the language: GTK's string sorter over each name's
+   collation key (`collation_key`, a text whose order as bytes is the one
+   order), made once for each item of a sort as GTK makes its own keys
+   (measurement 0393). It orders as GLib documents its filename
+   collation (`g_utf8_collate_key_for_filename`), which Files had ported:
+   a name is read as parts -- text, numbers and dots --, a number by its
+   value (`file2` before `file10`) and a dot before anything else
+   (`event.c`, `event.h`, `eventgenerator.c`). It is written anew in the
+   Apache-2.0 crate, not moved from Files' port, which is GPL (decision
+   0103: the desktop takes Apache-2.0 code, never the other way). A name
+   is folded character by character (1.), and each character the folding
+   makes is a unit -- a full stop, a digit, or a letter --, the stacking
+   marks the folding removes kept with the unit before them: so a
+   full-width digit is a digit, `\u{2026}` three full stops, a soft hyphen
+   nothing, and a Hindi vowel sign a letter (`kitab` and `katib` differ by
+   their letters, not by an accent). Two names are compared at four
+   levels, each deciding only where every level before found them alike,
+   as the Unicode Collation Algorithm's levels do (UTS #10 §1.1): the
+   parts -- full stops, numbers by value, texts by their folded letters;
+   then the marks, unit by unit, in canonical order, a unit without marks
+   first; then the case, unit by unit, lower case first; then the
+   numbers' leading zeros (`file1` before `file01`); and last the bytes,
+   so that the order is total. Two names that fold alike are alike at the
+   first level, so that only names of the same letters and numbers can
+   sort between them. That each level spans the whole name is a
+   consequence of the levels, and where the order departs from GLib's:
+   GLib weighs a part's every level before the next part's, so that
+   `Resume 10` comes before `R\u{E9}sum\u{E9} 2` there, the accent of the
+   first part deciding before the numbers; here the letters and numbers
+   of the whole name decide first, and `R\u{E9}sum\u{E9} 2` comes first, 2
+   being less than 10. As built, the letters are in the order of their
+   code points, the same in every language and on every machine. Whether
+   a person's own language decides the alphabetical order instead --
+   Swedish's `\u{E5}`, `\u{E4}`, `\u{F6}` after `z`, where GLib's lists
+   followed the C library's collation of the person's language -- is
+   **open** until the owner answers [Q-701](../QUESTIONS.md): (a) as
+   built, (b) the Unicode Collation Algorithm with CLDR's root and its
+   per-language tailorings inside `atomos-matching`. This landing builds
+   (a), the coordinator's ruling for it. Two names are compared at the
+   first level as they are folded, without a key, which decides most
+   comparisons a list makes; the keys are made only where it does not.
+   Still apart: the Calculator's functions and variables, identifiers it
+   looks up and completes (4.); the Archive Manager's two orders, until
+   Files takes its archives (M12.32); and the login daemon's list of
+   accounts, which no person sees before the greeter orders it.
 
 ### The names index: `atomos-search`
 
