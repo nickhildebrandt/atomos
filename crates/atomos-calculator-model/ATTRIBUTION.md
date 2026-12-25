@@ -1,5 +1,9 @@
 # Attribution
 
+| Upstream | Source | Version | Follows | Licence |
+| --- | --- | --- | --- | --- |
+| gnome-calculator | git+https://gitlab.gnome.org/GNOME/gnome-calculator | 51.1 | 51.1 | GPL-3.0-or-later |
+
 This crate, the engine of the Calculator of the atomos Desktop, is a port of
 the library of **GNOME Calculator 51.1** (`lib/`; repository
 <https://gitlab.gnome.org/GNOME/gnome-calculator>) to Rust. GNOME is named

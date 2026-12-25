@@ -8,6 +8,15 @@ repository.workspace = true
 rust-version.workspace = true
 description = "A picture a program must not trust, opened through the decode helper: the protocol the helper answers in, and the parent's side of it -- the helper started, asked for a frame at the size it is shown at, and its answer held to the protocol before a pixel is read"
 
+[package.metadata.atomos.origin]
+kind = "studied"
+
+[[package.metadata.atomos.origin.upstream]]
+licence = "MPL-2.0 OR LGPL-2.1-or-later"
+name = "glycin"
+source = "git+https://gitlab.gnome.org/GNOME/glycin"
+version = "2.2.6"
+
 [dependencies]
 # The helper started with its map of descriptors, waited for and ended
 # (decision 0139).

@@ -15,6 +15,9 @@ description = "The weather forecasts of a desktop machine (decision 0206): MET N
 carried = false
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }

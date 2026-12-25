@@ -12,6 +12,9 @@ description = "The service that decides which interface of a USB device gets its
 carried = false
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # Its systemd D-Bus client of logind, the one codec and client (decision
 # 0150).

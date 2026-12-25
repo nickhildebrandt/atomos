@@ -1,5 +1,9 @@
 # Attribution
 
+| Upstream | Source | Version | Follows | Licence |
+| --- | --- | --- | --- | --- |
+| gnome-system-monitor | git+https://gitlab.gnome.org/GNOME/gnome-system-monitor | d464bed88296cf219564e28a1232d151f801ab50 | d464bed88296cf219564e28a1232d151f801ab50 | GPL-2.0-or-later |
+
 This crate, the model of the System Monitor of the atomos Desktop, is a
 port of parts of **GNOME System Monitor**, as its `main` branch stands at
 commit **d464bed8** (2026-12-10; repository

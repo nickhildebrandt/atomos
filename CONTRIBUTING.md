@@ -212,8 +212,8 @@ GI, OS -- the prefixes of their preconditions):
   one, or a few whose precondition is theirs together -- and each
   `SAFETY:` comment names the preconditions (MP-1 to MP-9) it relies on.
   The crate is rug and gmp-mpfr-sys adopted and, like `atomos-syscall`,
-  watched upstream ([decision 0125](docs/decisions/0125-atomos-syscall.md)'s
-  `ci/adopted.tsv`).
+  watched upstream ([decision 0125](docs/decisions/0125-atomos-syscall.md);
+  its manifest's `[package.metadata.atomos.origin]`, §5d rule 47).
 - `atomos-giac`, its `raw` module (`src/raw.rs`): the one call atomos makes
   into Debian's Giac, the computer algebra the Calculator's algebra is
   computed by (the owner, 2026-12-20, Q-601; decision 0204). It declares
@@ -3864,11 +3864,82 @@ class C).
     atomos uses, held to every rule, and owing upstream no compatibility, as
     `atomos-syscall` adopts rustix (decision 0125), `atomos-wayland`
     Smithay's protocol frontend (decision 0112) and `atomos-event-loop`
-    calloop (decision 0149). Adopted code whose files follow another's
-    crate's is watched: `ci/adopted.tsv` names the version taken and the
-    version followed, with that `.crate`'s checksum,
-    `ci/adopted/<crate>.sha256` the upstream files the code follows, and the
-    crate's `ATTRIBUTION.md` the same files.
+    calloop (decision 0149).
+
+    **Every crate declares what it is** (C-ORIGIN-1), once, in its
+    manifest's `[package.metadata.atomos.origin]`: its `kind`, one of five,
+    each decided by the brief that creates or changes the crate and
+    recorded there by its author:
+
+    - **`own`**: atomos's own code. Data or test fixtures of others a crate
+      carries (a table generated from the Unicode database, a compliance
+      suite) leave it `own`; its `ATTRIBUTION.md` names them.
+    - **`adopted`**: another's source files taken in and followed file by
+      file, whatever the source language -- a Rust crate's files
+      restructured, a C library's functions rewritten line by line -- each
+      file of the crate listed against the upstream file it follows, and
+      each upstream file kept by its SHA-256 (below).
+    - **`ported`**: another's program re-implemented, followed as a whole
+      release by release (the desktop's ports, rulebook R19): its behaviour
+      and documentation the reference, a module taken over naming its
+      origin in its `//!` (R19.1), and no upstream file kept by its hash.
+    - **`studied`**: another's work read for its design, and no line of it
+      translated.
+    - **`generated`**: code generated from another's data (the Wayland
+      protocols' XML).
+
+    Every kind but `own` names each upstream in a
+    `[[package.metadata.atomos.origin.upstream]]`: its `name` (a crates.io
+    crate's, else its repository's), its `source` (`crates.io`, or
+    `git+<URL>` of the repository, no commit), the `version` the code comes
+    from (a release, or a tag or commit of a Git source), the `licence` as
+    upstream states it (SPDX), and for adopted and ported code the release
+    or commit it `follows` now -- read, and where it mattered taken over;
+    an adopted crates.io upstream adds the `checksum` of that release's
+    `.crate`, as a lock names it. An adopted Git upstream that publishes
+    its crate on crates.io too names the release `published` nearest below
+    the commit it follows, and that release's `checksum`: no advisory
+    database names a commit, so the code is judged by that release, a fix
+    the commit already has cleared by a row of
+    `ci/adopted-advisories.tsv`. One typed reader in `atomos-conformance`
+    reads the table: a missing table, an unknown key, a kind of another
+    name and a field a kind does not take are each its error.
+
+    **The `ATTRIBUTION.md` template.** A crate of any kind but `own` has an
+    `ATTRIBUTION.md` beside its manifest, which begins, after its title,
+    with its head: a table of the columns `Upstream`, `Source`, `Version`,
+    `Follows` (`-` for studied and generated code) and `Licence`, a row
+    for each upstream in the manifest's order, saying what the manifest
+    says. The prose follows -- what was taken, from where, by whom, what was
+    left out and why, and upstream's notices word for word. An adopted
+    crate's ends with its file list, `## Files`, total over its `src/`:
+    one line for each pair of an upstream file and the file that follows
+    it, `` - `<upstream>:<path>` -> `<file>` ``, the path as the upstream's
+    release or repository has it and the file from the crate's directory;
+    `` - own -> `<file>` `` for a file no line of which was translated; a
+    remark after ` -- `. `ci/adopted/<upstream>.sha256` keeps the SHA-256
+    of each upstream file followed, at the version followed, as `sha256sum`
+    writes them in the unpacked release or the checkout at the commit; over
+    every crate that adopts one upstream, the files listed are exactly
+    those it keeps, each listed by one crate. **An adopted crate states
+    what of its upstream it did not take, and why**: before its file list,
+    `## Not taken` names each unit of the upstream no file of which is
+    followed, `` - `<upstream>:<unit>` -- <why> ``, a unit a file or a
+    directory ending in `/`. `ci/adopted/<upstream>.units` records the
+    upstream's units at the version followed, one a line, none inside
+    another -- of a crate `src/`'s entries, its top-level modules, and
+    where a module is a collection of independent ones its entries instead
+    (Smithay's `src/utils/` and `src/wayland/`, a module a protocol); of a
+    project that is no crate the directories or files its code is cut from
+    (quirc's `lib/` files, libwayland's `src/scanner.c` and
+    `protocol/wayland.dtd`) -- so that the rule reads no network: each unit
+    holds a file kept or is said not taken, never both, by one crate. A
+    kept file and a unit may be any path from the upstream's root, and
+    none outside it: no `/` before it, no segment `..`, `.` or empty. A
+    release that changes a kept file is read before it is followed:
+    `cargo xtask adopted compare <root> <upstream> <release.sha256>` holds
+    the kept files to the release's, as `sha256sum` writes them over its
+    tree, and fails each one changed or gone.
 
     - **Taken in at the full standard** (Nick, 2026-12-23 06:59,
       D-20261223-0659): from its first commit, with no lower stage and
@@ -3925,12 +3996,23 @@ targets' own package: Cargo makes any path dependency inside the
 workspace's directory a member, and `cargo deny` refuses an unknown
 registry or git source, but not a path. `deny.toml` bans tracing's `log`
 feature (`[[bans.features]]`), the one change a fork once made, and
-`cargo deny` holds both locks to it. Its `check_adopted` (`cargo xtask
-adopted check`, a job of the CI driver, decision 0200) judges the tree as
-recorded, offline -- it asks nothing of the network -- and fails adopted
-code whose list disagrees with itself or its `ATTRIBUTION.md`. Its
-`check_adopted_advisories` fails a vulnerability or an unsound advisory
-against a version followed, read from the run's advisory snapshot, unless a
+`cargo deny` holds both locks to it. Stage 1's conformance rule
+C-ORIGIN-1 (the `deps` stage's rules, `atomos-conformance`'s `origin`)
+fails a member whose manifest declares no origin that can be read, a crate
+of any kind but `own` without its `ATTRIBUTION.md` or with a head that says
+other than its manifest, an adopted crate's file of `src/` its list names
+in no line, an upstream declared two ways by the crates that adopt it, an
+upstream file listed and not kept or kept and not listed, one listed by two
+crates, a unit of the upstream neither followed nor said not taken, or
+said not taken and followed, a kept file or a unit outside its upstream's
+root, and a record of `ci/adopted/` of no adopted upstream. The
+register of adopted code is derived from the manifests (`cargo xtask
+adopted register`), never kept beside them. The `deps` stage's
+`check_adopted_advisories` (the CI driver's `adopted` job, decision 0200)
+fails a vulnerability or an unsound advisory
+against a version followed -- or, for an upstream followed at a Git commit,
+against the release it names as `published` nearest below the commit -- read
+from the run's advisory snapshot, unless a
 row of `ci/adopted-advisories.tsv` clears it and holds: the fix taken over
 in a commit of the history that changes the adopting crate, or the
 advisory's file one the crate does not follow. It also fails a snapshot that
@@ -3939,8 +4021,12 @@ snapshot's index entries), and says an unmaintained advisory or a notice
 without failing it. What the snapshot cannot judge -- every version
 followed where no snapshot is current, the yanked versions of a crate whose
 index entry it does not keep -- it names crate by crate as a skip
-(`cargo xtask adopted unjudged`), never a pass. A newer upstream release fails no tree: `ci/adopted.py
-watch`, a scheduled job outside the stages, makes it a dated work item, due
+(`cargo xtask adopted unjudged`), never a pass; each upstream followed at a
+Git commit it says in a note, judged by its published release or, where it
+names none, by nothing, and a yank of a release only nearest below the
+commit is a note too, since the commit is not withdrawn with it. A newer upstream release fails no tree: `ci/adopted.py
+watch`, a scheduled job outside the stages, reads each crates.io release
+followed once, however many crates follow it, and makes a newer one a dated work item, due
 in 14 days, or in 2 where the release speaks of security or changes a safety
 comment, or where the version followed is yanked, not the file recorded, or
 recorded with files not its own (decision 0125 §6, changed 2026-12-22).
@@ -6076,7 +6162,7 @@ them side by side as the machine has room, and says one outcome:
 | `cargo xtask ci --list` | the stages, in execution order, and the tiers that run each |
 | `cargo xtask ci --plan [...]` | the jobs a run would start, in order, each with what it needs of the machine and why it runs, and the stages it leaves out and why -- nothing started |
 | `cargo xtask judge` | the judge of times below, on a run's results; `--replay` over a history |
-| `cargo xtask adopted check .` | adopted code's record held to itself, as the `deps` stage asks it (§5d rule 47, decision 0125); `lock`, `unjudged` and `advisories` are the stage's other three questions |
+| `cargo xtask adopted register .` | the crates.io releases adopted code follows, derived from the members' manifests (§5d rule 47, decision 0125); `lock`, `unjudged` and `advisories` are the `deps` stage's questions of them, and `compare` holds the files kept to an upstream release's |
 | `cargo xtask conservation <run> <lcov> <tools>` | a coverage run's processes that ended inside a call, each profile evaluated alone and set apart (§7); the coverage stage starts it |
 | `cargo xtask setup [--check]` | what this machine lacks of `ci/tools.tsv`, installed (§2) |
 | `cargo xtask fold rows\|locks\|numbers <path>...` | a path a pick left in conflict, merged three ways from the versions the index holds (§9, decision 0252) |
@@ -6138,7 +6224,7 @@ than after a QEMU boot, and the tiers that run each:
 | `format` | rustfmt | commit, feature, release |
 | `lint` | the order rules -- derive order, import groups --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (§7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), one file asking the service manager for a transient unit, no starter's system-call number and no starter declared again (§3 starters), every YAML file beneath a place of the YAML differential (§5d.32), no secret printed (§5d.48), the desktop's one motion (§5d.49), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (§7a.1, §7a.2, §7a.10) --, no conflict's marker (§9), the records level with one another, an index's id naming one row among them (§8 records), the program behaviour catalogue held to the lock and to its controls (§13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (§10); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (§1), the processor level (§5), the data's places (§5d rules 7 and 32), the licence notices (§11), the apps' conformance call and the manual's directory (the desktop's rulebook, §23), the languages an app ships (R9.5) and the module contract's test (Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (§6); an error's form: no binding `e` or `err` and its name (§5d rule 16), its derive (§5d rule 22 impls), a library's error typed (§5d rule 22 strings), its cause said once (§6 causes), said whole where reported (§5d rule 39) and no error a secret passes through holding a cause that could echo it (§6 secret causes); how a test is written: its name a sentence (§5d rule 21), its one module (§5d rules 20 and 29), a helper written once (§5d rule 30), an ignored test an oracle a group runs or a measurement (§5d rule 33); the names of §5d rules 14 to 19, a suppression's reason (§5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (§5d rule 26), every source file's `//!` and every item's doc beyond its module (§5d rules 5 and 13), one public path an item (§5d rule 11), no file over 3,000 lines but those listed (§5d rule 10) and no path of the test build's directory in a source but those listed (§10 own binaries), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (§5d rule 46 macros) and generated code in the protocols' crate alone (M22.74), a helper two places need written once (§5d rules 8, 27, 28 and 32, §7 unit verifier), a name made by the one framed digest (§13 digests) and the hardening of the units atomos writes (§12); and the tests' inventory: every module's golden cases (Q-230), every module named by a test (§7 test levels), the core paths (§7 core), and the test kinds' table (§7 test kinds); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44), and no deadline on the clock in a window test (§5d rule 44 deadlines); a float drawn in a property test by `atomos_testkit::floats::within`, never by proptest's range of floats (§5d rule 34): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment, only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), and every precondition of an exception crate held by a running test (C-UNSAFE-2), read from the tokens of every Rust file the index holds | commit, feature, release |
-| `deps` | the dependency rules of `atomos-conformance` over the index (§4, §5, §5d, §11's fence, and §4's two fences around the cryptography crate, C-CRYPTO-1 and C-CRYPTO-2), and since CI-5c (M0.86) the crates' direction by `ci/dependency-direction.tsv` (§5); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence boundary, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; adopted code (`ci/adopted.py`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
+| `deps` | the dependency rules of `atomos-conformance` over the index (§4, §5, §5d, §11's fence, and §4's two fences around the cryptography crate, C-CRYPTO-1 and C-CRYPTO-2), and since CI-5c (M0.86) the crates' direction by `ci/dependency-direction.tsv` (§5); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence boundary, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; the advisories against adopted code (`cargo xtask adopted`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-conformance`'s scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
 | `docs` | the documentation's structure: links, references and heading jumps, every module's page and its cut to atomos (§12e), the warnings catalogue, the API and database standards' tables, `atomos-conformance`'s rules read from the files the index holds; and the manual's style by Vale over the working tree (§8a) | commit, feature, release |
 | `contract` | the contracts between configuration, modules, plan and documentation; every test target in the stages of its suite (below, "Every test target is run") | feature, release |

@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The kernel's modules as depmod and the modules themselves describe them, read by one pure reader for both sides of the workspace: modules.dep, the soft and weak dependencies, the aliases, the modules built in and a module's .modinfo with the firmware it may ask for; what a name resolves to, the order modprobe loads a module in, and the modules a set of roots carries"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 thiserror = { workspace = true }
 

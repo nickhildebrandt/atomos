@@ -1,5 +1,11 @@
 # Attribution
 
+| Upstream | Source | Version | Follows | Licence |
+| --- | --- | --- | --- | --- |
+| gnome-settings-daemon | git+https://gitlab.gnome.org/GNOME/gnome-settings-daemon | 8b867c53ec10c7a4765013b581fb3eaa70d21dc6 | 8b867c53ec10c7a4765013b581fb3eaa70d21dc6 | GPL-2.0-or-later |
+| mutter | git+https://gitlab.gnome.org/GNOME/mutter | d90c6c67131da2da8c1871f9767b5f757b353ef3 | d90c6c67131da2da8c1871f9767b5f757b353ef3 | GPL-2.0-or-later |
+| gnome-shell | git+https://gitlab.gnome.org/GNOME/gnome-shell | 119761e55a61a56d1098ef1bb402cd7da60bf3cf | 119761e55a61a56d1098ef1bb402cd7da60bf3cf | GPL-2.0-or-later |
+
 This crate, the settings daemon of the atomos Desktop, ports the power
 policy of **gnome-settings-daemon**'s power plugin (repository
 <https://gitlab.gnome.org/GNOME/gnome-settings-daemon>, branch `main` at

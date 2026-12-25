@@ -17,6 +17,16 @@ identifier = "de.ts13.atomos.ArchiveManager"
 needs = ["atomos-archive-reader"]
 role = "app"
 
+[package.metadata.atomos.origin]
+kind = "ported"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "44.8"
+licence = "GPL-2.0-or-later"
+name = "file-roller"
+source = "git+https://gitlab.gnome.org/GNOME/file-roller"
+version = "44.8"
+
 # The window, its dialogs and the command line on a headless display: GTK
 # on one thread, the harness's (decision 0104).
 [[test]]

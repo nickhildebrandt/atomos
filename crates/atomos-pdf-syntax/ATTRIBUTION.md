@@ -1,5 +1,10 @@
 # Attribution
 
+| Upstream | Source | Version | Follows | Licence |
+| --- | --- | --- | --- | --- |
+| hayro-syntax | crates.io | 0.10.0 | 0.10.0 | Apache-2.0 OR MIT |
+| hayro-postscript | crates.io | 0.2.0 | 0.2.0 | Apache-2.0 OR MIT |
+
 This crate, the syntax of atomos's PDF engine, is adopted code: the syntax
 and the PostScript lexer of **hayro** (repository
 <https://github.com/LaurenzV/hayro>), its crates `hayro-syntax` and
@@ -16,7 +21,8 @@ is atomos's own, and compatible with nothing upstream.
 commits carry: BrotliDecode (#2175), inline images found in linear time
 (#1979), self-invoking content streams skipped (#2171) and `XRef` without
 locks (#2177). The watch follows releases, as crates.io publishes them:
-`ci/adopted.tsv` names **`hayro-syntax` 0.10.0** (crates.io's
+the crate's manifest declares, in `[package.metadata.atomos.origin]`,
+**`hayro-syntax` 0.10.0** (crates.io's
 `hayro-syntax-0.10.0.crate`, SHA-256
 `c55fe29b7de834c2dd0f248c06ac6f2d67e6943ddfecfc409bdba7d58fdc4f9e`) and
 **`hayro-postscript` 0.2.0**, the release hayro-interpret 0.10.0 depends on
@@ -26,8 +32,11 @@ both the version taken from and the version followed. The commit is newer
 than both releases, so the next release's watch flags every file named
 below that upstream changed since 0.10.0 and 0.2.0 -- the commits this
 crate already took among them -- and each is read against what is here:
-`ci/adopted.py` fails the `deps` stage where a newer release changes a
-file named below, or where an advisory names the version followed. The
+the CI driver (`cargo xtask adopted`) fails the `deps` stage where an
+advisory names the version followed, a newer release that changes a file
+listed below is a dated work item, and the files followed are hashed in
+`ci/adopted/hayro-syntax.sha256` and `ci/adopted/hayro-postscript.sha256`,
+which stage 1's conformance rule C-ORIGIN-1 holds equal to the list. The
 watch reads upstream's commit subjects too (Q13): hayro writes
 `<crate>: <summary>`, and those of `hayro-syntax:` and
 `hayro-postscript:` are this crate's to read.
@@ -83,13 +92,12 @@ The other entries pertain to nothing here, so they do not travel with it:
 hayro's `transform` module carries "Copyright 2018 the Kurbo Authors";
 it is not taken (below), so that line is not needed here either.
 
-## What was taken, file by file
+## What was taken
 
-One line per upstream file and the module of this crate that follows it,
-the module named by its path in the crate (`xref::repair` is the file
-src/xref/repair.rs). The upstream files are named as the release
-followed has them; where upstream moved a file between that release and
-the commit taken, the line says so. What is atomos's own throughout: the
+The file list below pairs each upstream file with the file of this crate
+that follows it. The upstream files are named as the release followed has
+them; where upstream moved a file between that release and the commit
+taken, the line says so. What is atomos's own throughout: the
 document's budget (`atomos-budget`) asked before every allocation larger
 than a small fixed amount, the context that carries it, typed errors
 (`error`) and identified diagnostics with byte offsets (`diagnostic`, its
@@ -98,87 +106,78 @@ catalogue `docs/pdf/diagnostics.md`) in place of hayro's silent `None`,
 FxHash on keys a document chooses, checked arithmetic on every size read
 from a file, and the code base's names.
 
-hayro-syntax:
+Not taken within the files followed: `filter::dct`, `filter::jpx`,
+`filter::jbig2` and `filter::ccitt`, the image codecs, M22.188's, behind
+the codec interface `filter` defines; `object::tuple`, removed upstream
+after 0.10.0 with the type parameter of `MaybeRef`; and the `unsafe`
+feature and every path it switched on (`zlib-rs`, the codecs' SIMD,
+`memchr`'s search under that feature alone), and `rustc-hash` and
+`smallvec` (decision 0254, its dependencies).
 
-- `src/lib.rs` -> the crate root: the crate's description and its modules;
-  the root re-exports none of another crate's items.
-- `src/pdf.rs` -> `document`: a document opened from its bytes and a
-  context; encryption recognised and refused by name (M22.189) in place of
-  hayro's decryption; the page index.
-- `src/xref.rs` -> `xref`, `xref::section`, `xref::repair` and
-  `xref::revision`: cross-reference tables (entries of 19, 20 and 21
-  bytes), streams and hybrids, object streams, `/Prev` walked with a cycle
-  check; hayro's repair rebuilt as one deterministic pass with scored
-  candidates, each choice a diagnostic; the revisions of a file with their
-  byte offsets atomos's own.
-- `src/reader.rs` and `src/byte_reader.rs` -> `reader` (upstream merged
-  the two into its `reader` after 0.10.0).
-- `src/trivia.rs` -> `trivia`.
-- `src/bit_reader.rs` -> `bit_reader`.
-- `src/data.rs` -> `data`: the file's bytes held once and shared.
-- `src/util.rs` -> `scan`: the needle searches, by `memchr`'s two-way
-  search alone; its float and byte-buffer helpers went where they are used.
-- `src/page.rs` -> `page`: the page tree walked with a cycle check; the
-  self-referential page cache (a `transmute` to `&'static XRef`) replaced
-  by a page index resolved per call.
-- `src/object/mod.rs`, `src/object/bool.rs` and `src/object/indirect.rs`
-  -> `object` (upstream folded the latter two into its `object` after
-  0.10.0); `src/object/array.rs` -> `object::array`; `src/object/date.rs`
-  -> `object::date`; `src/object/dict.rs` -> `object::dict` and `object::keys`;
-  `src/object/name.rs` -> `object::name`; `src/object/null.rs` ->
-  `object::null`; `src/object/number.rs` -> `object::number`;
-  `src/object/rect.rs` -> `object::rect`; `src/object/ref.rs` ->
-  `object::ref`; `src/object/stream.rs` -> `object::stream`;
-  `src/object/string.rs` -> `object::string`. `object::origin` follows the
-  commit's `object::origin`, which is new since 0.10.0.
-- `src/filter/mod.rs` -> `filter`: the filter chain, each stage writing
-  into the one budgeted output (`filter::output`, atomos's own); the image
-  filters handed to the codec interface M22.188 implements.
-- `src/filter/ascii_hex.rs` -> `filter::ascii_hex`;
-  `src/filter/ascii_85.rs` -> `filter::ascii_85`;
-  `src/filter/run_length.rs` -> `filter::run_length`.
-- `src/filter/lzw_flate.rs` -> `filter::lzw` (LZW with `EarlyChange`) and
-  `filter::flate` (on `flate2`, in place of `miniz_oxide` and `zlib-rs`).
-- `src/filter/predictor.rs` -> `filter::predictor` (its parameters; the
-  predictors themselves written anew, above).
-- `filter::brotli` follows the commit's `filter::brotli` (BrotliDecode,
-  #2175), which is new since 0.10.0, on `brotli-decompressor` without its
-  `unsafe` feature.
+## Not taken
 
-hayro-postscript:
+What of its upstreams' `src/` the crate did not take, a unit each, and why
+(CONTRIBUTING §5d rule 47; the units are `ci/adopted/hayro-syntax.units`
+and `ci/adopted/hayro-postscript.units`).
 
-- `src/lib.rs` -> `postscript`: the lexer of the PostScript that CMaps and
-  Type 4 functions are written in, here so that the fonts and the
-  interpreter reach it in the lowest crate both depend on.
-- `src/reader.rs` -> `postscript::reader`; `src/token.rs` ->
-  `postscript::token`; `src/error.rs` -> `postscript::error`.
-- `src/name.rs` -> `postscript::name`; `src/number.rs` ->
-  `postscript::number`; `src/procedure.rs` -> `postscript::procedure`.
-- `src/string.rs` -> `postscript::string`; `src/string/literal.rs` ->
-  `postscript::string::literal`; `src/string/ascii_hex.rs` ->
-  `postscript::string::ascii_hex`; `src/string/ascii_85.rs` ->
-  `postscript::string::ascii_85`.
+- `hayro-syntax:src/content/` -- the content stream's operators, their generated table and its generator: the interpreter's, M22.192
+- `hayro-syntax:src/crypto/` -- AES, MD5, RC4, SHA-256, SHA-384 and SHA-512, ported from pdf.js: deleted; PDF's security handlers are M22.189's, on the purpose-bound PDF module of `atomos-cryptography` (decision 0254 section 4)
+- `hayro-syntax:src/metadata.rs` -- the document's Info dictionary is read by the crates that show it, from the trailer this crate gives
+- `hayro-syntax:src/sync.rs` -- its lock types served the `XRef` that upstream itself made lock-free (#2177); where this crate shares state between threads, it uses the standard library's types
+- `hayro-syntax:src/transform.rs` -- a page's transform is the interpreter's (M22.192)
 
-Atomos's own, with no upstream file: `context`, `diagnostic`, `error` and
-`filter::output`.
+## Files
 
-Not taken, each named by its upstream module:
-
-- `content` (the content stream's operators, their generated table and its
-  generator): the interpreter's, M22.192.
-- `crypto` (AES, MD5, RC4, SHA-256, SHA-384, SHA-512, ported from pdf.js):
-  deleted; PDF's security handlers are M22.189's, on the purpose-bound PDF
-  module of `atomos-cryptography` (decision 0254 section 4).
-- `filter::dct`, `filter::jpx`, `filter::jbig2` and `filter::ccitt`: the
-  image codecs, M22.188's, behind the codec interface `filter` defines.
-- `sync`: its lock types served the `XRef` that upstream itself made
-  lock-free (#2177); where this crate shares state between threads, it
-  uses the standard library's types.
-- `metadata`: the document's Info dictionary is read by the crates that
-  show it, from the trailer this crate gives.
-- `transform`: a page's transform is the interpreter's (M22.192).
-- `object::tuple`: removed upstream after 0.10.0, with the type parameter
-  of `MaybeRef`.
-- the `unsafe` feature and every path it switched on (`zlib-rs`, the
-  codecs' SIMD, `memchr`'s search under that feature alone), and
-  `rustc-hash` and `smallvec` (decision 0254, its dependencies).
+- `hayro-syntax:src/lib.rs` -> `src/lib.rs` -- the crate's description and its modules; the root re-exports none of another crate's items
+- `hayro-syntax:src/pdf.rs` -> `src/document.rs` -- a document opened from its bytes and a context; encryption recognised and refused by name (M22.189) in place of hayro's decryption; the page index
+- `hayro-syntax:src/xref.rs` -> `src/xref/mod.rs` -- cross-reference tables, streams and hybrids, object streams, `/Prev` walked with a cycle check
+- `hayro-syntax:src/xref.rs` -> `src/xref/section.rs` -- the sections, entries of 19, 20 and 21 bytes, walked without recursion
+- `hayro-syntax:src/xref.rs` -> `src/xref/repair.rs` -- hayro's repair rebuilt as one deterministic pass with scored candidates, each choice a diagnostic
+- `hayro-syntax:src/xref.rs` -> `src/xref/revision.rs` -- the revisions of a file with their byte offsets, atomos's own
+- `hayro-syntax:src/reader.rs` -> `src/reader.rs`
+- `hayro-syntax:src/byte_reader.rs` -> `src/reader.rs` -- upstream merged the two into its `reader` after 0.10.0
+- `hayro-syntax:src/trivia.rs` -> `src/trivia.rs`
+- `hayro-syntax:src/bit_reader.rs` -> `src/bit_reader.rs`
+- `hayro-syntax:src/data.rs` -> `src/data.rs` -- the file's bytes held once and shared
+- `hayro-syntax:src/util.rs` -> `src/scan.rs` -- the needle searches, by `memchr`'s two-way search alone; its float and byte-buffer helpers went where they are used
+- `hayro-syntax:src/page.rs` -> `src/page.rs` -- the page tree walked with a cycle check; the self-referential page cache (a `transmute` to `&'static XRef`) replaced by a page index resolved per call
+- `hayro-syntax:src/object/mod.rs` -> `src/object/mod.rs`
+- `hayro-syntax:src/object/bool.rs` -> `src/object/mod.rs` -- upstream folded it into its `object` after 0.10.0
+- `hayro-syntax:src/object/indirect.rs` -> `src/object/mod.rs` -- upstream folded it into its `object` after 0.10.0
+- `hayro-syntax:src/object/array.rs` -> `src/object/array.rs`
+- `hayro-syntax:src/object/date.rs` -> `src/object/date.rs`
+- `hayro-syntax:src/object/dict.rs` -> `src/object/dict.rs`
+- `hayro-syntax:src/object/dict.rs` -> `src/object/keys.rs` -- the list of common dictionary keys, adapted by hayro from PDFBox (above)
+- `hayro-syntax:src/object/name.rs` -> `src/object/name.rs`
+- `hayro-syntax:src/object/null.rs` -> `src/object/null.rs`
+- `hayro-syntax:src/object/number.rs` -> `src/object/number.rs`
+- `hayro-syntax:src/object/rect.rs` -> `src/object/rect.rs`
+- `hayro-syntax:src/object/ref.rs` -> `src/object/ref.rs`
+- `hayro-syntax:src/object/stream.rs` -> `src/object/stream.rs`
+- `hayro-syntax:src/object/string.rs` -> `src/object/string.rs`
+- `hayro-syntax:src/filter/mod.rs` -> `src/filter/mod.rs` -- the filter chain, each stage writing into the one budgeted output; the image filters handed to the codec interface M22.188 implements
+- `hayro-syntax:src/filter/ascii_hex.rs` -> `src/filter/ascii_hex.rs`
+- `hayro-syntax:src/filter/ascii_85.rs` -> `src/filter/ascii_85.rs`
+- `hayro-syntax:src/filter/run_length.rs` -> `src/filter/run_length.rs`
+- `hayro-syntax:src/filter/lzw_flate.rs` -> `src/filter/lzw.rs` -- LZW with `EarlyChange`
+- `hayro-syntax:src/filter/lzw_flate.rs` -> `src/filter/flate.rs` -- on `flate2`, in place of `miniz_oxide` and `zlib-rs`
+- `hayro-syntax:src/filter/predictor.rs` -> `src/filter/predictor.rs` -- its parameters; the predictors themselves written anew (above)
+- own -> `src/object/origin.rs` -- follows the commit's `object::origin`, which is new since 0.10.0 and so in no release followed
+- own -> `src/filter/brotli.rs` -- follows the commit's `filter::brotli` (BrotliDecode, #2175), new since 0.10.0, on `brotli-decompressor` without its `unsafe` feature
+- own -> `src/context.rs` -- the context that carries the document's budget
+- own -> `src/diagnostic.rs` -- identified diagnostics with byte offsets, catalogued in `docs/pdf/diagnostics.md`
+- own -> `src/error.rs` -- typed errors in place of hayro's silent `None`
+- own -> `src/filter/output.rs` -- the one budgeted output every filter writes into
+- own -> `src/held.rs` -- lists and tallies whose memory is reserved from the document's budget before it grows
+- `hayro-postscript:src/lib.rs` -> `src/postscript/mod.rs` -- the lexer of the PostScript that CMaps and Type 4 functions are written in, here so that the fonts and the interpreter reach it in the lowest crate both depend on
+- `hayro-postscript:src/lib.rs` -> `src/postscript/lexer.rs` -- its `Scanner`, with one reading method
+- `hayro-postscript:src/reader.rs` -> `src/postscript/reader.rs`
+- `hayro-postscript:src/token.rs` -> `src/postscript/token.rs`
+- `hayro-postscript:src/error.rs` -> `src/postscript/error.rs`
+- `hayro-postscript:src/name.rs` -> `src/postscript/name.rs`
+- `hayro-postscript:src/number.rs` -> `src/postscript/number.rs`
+- `hayro-postscript:src/procedure.rs` -> `src/postscript/procedure.rs`
+- `hayro-postscript:src/string.rs` -> `src/postscript/string/mod.rs`
+- `hayro-postscript:src/string/literal.rs` -> `src/postscript/string/literal.rs`
+- `hayro-postscript:src/string/ascii_hex.rs` -> `src/postscript/string/ascii_hex.rs`
+- `hayro-postscript:src/string/ascii_85.rs` -> `src/postscript/string/ascii_85.rs`

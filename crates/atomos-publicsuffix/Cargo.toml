@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The Public Suffix List as Debian's `publicsuffix` installs it: its one reader, which tells whether a name is a public suffix -- refused as a search domain by the DHCP client -- and the registrable domain a name lies in, a time server's operator (decision 0207)"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 thiserror = { workspace = true }
 

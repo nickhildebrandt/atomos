@@ -16,6 +16,16 @@ carried = false
 data = ["catalogue"]
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "ported"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "119761e55a61a56d1098ef1bb402cd7da60bf3cf"
+licence = "GPL-2.0-or-later"
+name = "gnome-shell"
+source = "git+https://gitlab.gnome.org/GNOME/gnome-shell"
+version = "119761e55a61a56d1098ef1bb402cd7da60bf3cf"
+
 # The agent on a bus of the test's own, its polkitd and its helper the
 # test's, its dialog on a headless display: GTK on one thread, the
 # harness's (decision 0104).

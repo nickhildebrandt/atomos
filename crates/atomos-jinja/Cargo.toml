@@ -8,6 +8,17 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The template engine: Jinja2's language, atomos's own (decision 0030)"
 
+[package.metadata.atomos.origin]
+kind = "adopted"
+
+[[package.metadata.atomos.origin.upstream]]
+checksum = "86886cf6dbf4e614b19c9a1eec9775f021869d7eadde0fc73921a81b90c9b4c9"
+follows = "2.24.0"
+licence = "Apache-2.0"
+name = "minijinja"
+source = "crates.io"
+version = "2.24.0"
+
 [dev-dependencies]
 # An error a test reports, said with every cause under it
 # (§5d rule 39).

@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The settings file: the machine's own bindings, with a parser and a writer"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # A network profile's uuid, derived rather than drawn (§13): SHA-256, the
 # policy's (decision 0074).

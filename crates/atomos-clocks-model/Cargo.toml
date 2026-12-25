@@ -8,6 +8,16 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The Clocks' engine, without a screen: GNOME Clocks' world clocks, times, alarms, timers and stopwatch ported, every place's time computed over the system's tz database"
 
+[package.metadata.atomos.origin]
+kind = "ported"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "51.0"
+licence = "GPL-2.0-or-later"
+name = "gnome-clocks"
+source = "git+https://gitlab.gnome.org/GNOME/gnome-clocks"
+version = "51.0"
+
 [dependencies]
 # The desktop's one printf-style filler of a message's placeholders, which
 # the program fills translations with too: Apache-licensed and GTK-free, so

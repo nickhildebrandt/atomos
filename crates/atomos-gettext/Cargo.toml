@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "GNU gettext's message catalogues: a PO file read and held complete, and the MO file the C library looks a translation up in, written"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 thiserror = { workspace = true }
 

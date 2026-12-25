@@ -1,0 +1,8 @@
+src/decode.rs
+src/detect.rs
+src/geometry.rs
+src/identify/
+src/lib.rs
+src/prepare.rs
+src/test_data/
+src/version_db.rs

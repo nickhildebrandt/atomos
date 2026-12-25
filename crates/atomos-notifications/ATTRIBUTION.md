@@ -1,5 +1,9 @@
 # Attribution
 
+| Upstream | Source | Version | Follows | Licence |
+| --- | --- | --- | --- | --- |
+| gnome-shell | git+https://gitlab.gnome.org/GNOME/gnome-shell | 9f080c5995282071e9c42c5e1e44ff40330c0cde | 9f080c5995282071e9c42c5e1e44ff40330c0cde | GPL-2.0-or-later |
+
 This crate, the notification daemon of the atomos Desktop -- the list, Do
 Not Disturb and the unread count, held in a process without GTK -- is a
 port of **GNOME Shell**'s notification daemon to Rust: the behaviour of its

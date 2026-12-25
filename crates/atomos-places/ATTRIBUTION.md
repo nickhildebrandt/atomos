@@ -1,5 +1,10 @@
 # Attribution
 
+| Upstream | Source | Version | Follows | Licence |
+| --- | --- | --- | --- | --- |
+| libgweather | git+https://gitlab.gnome.org/GNOME/libgweather | 4.4.4 | 4.4.4 | GPL-2.0-or-later |
+| gnome-clocks | git+https://gitlab.gnome.org/GNOME/gnome-clocks | 51.0 | 51.0 | GPL-2.0-or-later |
+
 This crate, the places of the atomos Desktop, holds the table of places of
 **libgweather 4.4.4** (repository
 <https://gitlab.gnome.org/GNOME/libgweather>, tag `4.4.4`), its search and

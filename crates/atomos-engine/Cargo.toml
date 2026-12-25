@@ -11,6 +11,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "Planner, cache keys, execution, build sandbox and delivery, and what Debian's archive signs about itself, checked by atomos's own OpenPGP verifier (decision 0024)"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [[test]]
 # Both halves in one binary, as the sandbox's own tests are: a whole build
 # runs its package step in the build sandbox, whose inside this binary is.

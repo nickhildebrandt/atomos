@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The one permission model of atomos (decision 0274): which app, service or program of a person's may have a sensitive resource -- by the person's consent, asked once and remembered, or by the project's grant in the signed image --, in one vocabulary, one table format, one decision and one access history"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The one reader of an app's and a terminal's unit (decision 0227): a unit
 # of the person's own is never one it reads as theirs.

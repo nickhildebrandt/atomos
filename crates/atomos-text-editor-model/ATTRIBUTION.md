@@ -1,5 +1,9 @@
 # Attribution
 
+| Upstream | Source | Version | Follows | Licence |
+| --- | --- | --- | --- | --- |
+| gnome-text-editor | git+https://gitlab.gnome.org/GNOME/gnome-text-editor | 51.0 | 51.0 | GPL-3.0-or-later |
+
 This crate, the model of the Text Editor of the atomos Desktop, ports the
 parts of **GNOME Text Editor 51.0** (repository
 <https://gitlab.gnome.org/GNOME/gnome-text-editor>) that need no toolkit to

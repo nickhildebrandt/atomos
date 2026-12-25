@@ -17,6 +17,9 @@ description = "The time service (decision 0207): the clock kept over NTS from se
 [package.metadata.atomos]
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [[test]]
 harness = false
 name = "stopped"

@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The composition model's vocabulary and record (decisions 0264 and 0275): what an image is made of -- artefacts, roots of intent, components, the interfaces they need and provide, the objects a resource owns, and files -- with every edge's derivation and evidence, one table of namespaces, a file's owner and its writer apart, a resource's provenance, the accounts and groups Debian makes, and the record in one canonical text with its digest, read back by a fuzzed reader; and the resource vocabulary modules declare in (decision 0275, M3.136): the closed set of resource kinds with validated parameters, each kind's footprint, place and grants derived, objects in one spelling with containment, the locked core's mark, and a machine's catalogue of declarations in one canonical text with its digest -- pure, no input or output"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 atomos-cryptography = { workspace = true }
 atomos-graph = { workspace = true }

@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "An error said whole, as one line, each cause under it once (§5d rule 39): the leaf every program's last word and the CI's driver share, which each names here"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dev-dependencies]
 # Errors of the tests' own, written as every crate of atomos writes its
 # errors (§5d rule 22).

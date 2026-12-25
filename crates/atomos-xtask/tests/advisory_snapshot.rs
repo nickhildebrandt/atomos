@@ -7,7 +7,7 @@
 //! workspace's brings them. Run end to end by the driver's program, on a
 //! home of the test's own, with `cargo-deny` and `cargo-audit` stand-ins
 //! that do what the refresh asks of them without the network, and a
-//! checkout whose `ci/adopted.tsv` names two crates and whose
+//! checkout whose manifests declare two adopted crates and whose
 //! `rust-toolchain.toml` pins a release. The cases are those the shell's
 //! job was held to (`ci/advisory-snapshot.py`, block laneuids), each kept.
 
@@ -51,9 +51,22 @@ sed -n 's/^name = "\(.*\)"$/\1/p' "$lock" | while read -r name; do
 done
 "#;
 
-/// The checkout's `ci/adopted.tsv`: the versions adopted code follows.
-const ADOPTED: &str = "crates/atomos-multiprecision\trug\t1.27.0\t1.28.0\t0000000000000000000000000000000000000000000000000000000000000000\ta why\n\
-                       crates/atomos-event-loop\tcalloop\t0.14.3\t0.14.3\t1111111111111111111111111111111111111111111111111111111111111111\ta why\n";
+/// The checkout's adopted crates, each its manifest: the versions adopted
+/// code follows, as each declares them.
+const ADOPTED: [(&str, &str); 2] = [
+    (
+        "crates/atomos-multiprecision/Cargo.toml",
+        "[package]\nname = \"atomos-multiprecision\"\n\n[package.metadata.atomos.origin]\nkind = \"adopted\"\n\n\
+         [[package.metadata.atomos.origin.upstream]]\nchecksum = \"0000000000000000000000000000000000000000000000000000000000000000\"\n\
+         follows = \"1.28.0\"\nlicence = \"LGPL-3.0+\"\nname = \"rug\"\nsource = \"crates.io\"\nversion = \"1.27.0\"\n",
+    ),
+    (
+        "crates/atomos-event-loop/Cargo.toml",
+        "[package]\nname = \"atomos-event-loop\"\n\n[package.metadata.atomos.origin]\nkind = \"adopted\"\n\n\
+         [[package.metadata.atomos.origin.upstream]]\nchecksum = \"1111111111111111111111111111111111111111111111111111111111111111\"\n\
+         follows = \"0.14.3\"\nlicence = \"MIT\"\nname = \"calloop\"\nsource = \"crates.io\"\nversion = \"0.14.3\"\n",
+    ),
+];
 
 /// A lock handed to `--adopted`: a crate more, and a newer version of one
 /// recorded.
@@ -87,7 +100,12 @@ impl Place {
         }
         atomos_testkit::executable::write(place.bin().join("cargo-deny"), DENY, 0o755);
         atomos_testkit::executable::write(place.bin().join("cargo-audit"), AUDIT, 0o755);
-        std::fs::write(place.checkout().join("ci/adopted.tsv"), ADOPTED).expect("adopted.tsv");
+        for (manifest, text) in ADOPTED {
+            let manifest = place.checkout().join(manifest);
+            std::fs::create_dir_all(manifest.parent().expect("a crate's directory"))
+                .expect("a crate's directory");
+            std::fs::write(manifest, text).expect("a manifest");
+        }
         std::fs::write(
             place.checkout().join("rust-toolchain.toml"),
             "[toolchain]\nchannel = \"1.100.1\"\n",
@@ -306,11 +324,18 @@ fn the_refresh_keeps_the_index_entries_the_yanked_check_reads() {
 
     // A checkout that gives nothing: said, and the recorded crates
     // refreshed.
-    std::fs::write(checkout.join("ci/adopted.tsv"), "no list\n").expect("adopted.tsv");
+    std::fs::write(
+        checkout.join("crates/atomos-event-loop/Cargo.toml"),
+        "[package]\nname = \"atomos-event-loop\"\n",
+    )
+    .expect("a manifest");
     let (status, said) = at.run(&[&checkout], false);
     assert_eq!(status, 0, "{said}");
     assert!(
-        said.contains("gives no adopted crates or no Rust release (the checkout's adopted code could not be read: ci/adopted.tsv: \"no list\" has 1 fields, not 5 and why): the crates recorded are refreshed")
+        said.contains("gives no adopted crates or no Rust release (the checkout's adopted code could not be read: the register of adopted code could not be derived")
+            && said.contains("the origin crates/atomos-event-loop/Cargo.toml declares could not be read: declares no \
+                 [package.metadata.atomos.origin]")
+            && said.contains("): the crates recorded are refreshed")
             && said.contains("the index entries of 3 crate(s) refreshed"),
         "{said}"
     );

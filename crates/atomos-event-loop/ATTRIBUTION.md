@@ -1,5 +1,9 @@
 # Attribution
 
+| Upstream | Source | Version | Follows | Licence |
+| --- | --- | --- | --- | --- |
+| calloop | crates.io | 0.14.5 | 0.14.5 | MIT |
+
 This crate, the atomos compositor's event loop, is adopted code: the part of
 **calloop** 0.14.5 (repository <https://github.com/Smithay/calloop>,
 crates.io's `calloop-0.14.5.crate`, SHA-256
@@ -8,9 +12,12 @@ compositor and atomos-wayland use, taken in, restructured and cut down, as
 decision 0149 records. calloop is named here as the origin only; the code is
 atomos's own, held to atomos's whole standard, and compatible with nothing
 upstream. Upstream is watched: the CI driver (`cargo xtask adopted`) fails
-the `deps` stage where an advisory names the version followed
-(`ci/adopted.tsv`), and `ci/adopted.py watch` makes a newer calloop release
-a dated work item, to be read for what changed in the files named below.
+the `deps` stage where an advisory names the version followed, and a newer
+calloop release that changes a file named below is a dated work item. The
+crate's origin is declared in its manifest's
+`[package.metadata.atomos.origin]`, the upstream files it follows are hashed
+in `ci/adopted/calloop.sha256`, and stage 1's conformance rule C-ORIGIN-1
+holds the three equal.
 
 ## Licence
 
@@ -44,46 +51,41 @@ contributors. atomos's changes are licensed Apache-2.0, atomos's own licence
 notice above travels with the crate in this file. Every source file says in
 its header which part of calloop it follows and what is atomos's own.
 
-## What was taken, file by file
+## What was taken
 
-One line per module of this crate and the upstream files it follows. Where
-calloop reached the kernel through the `polling` and `nix` crates, this
-crate calls `atomos-syscall`'s safe functions instead -- `epoll_pwait2(2)`
-for every wait, one `timerfd_create(2)` descriptor every timed wait ends by,
-`signalfd(2)` and `pthread_sigmask(3)`, and `eventfd(2)` for a ping -- and
-says no `unsafe` of its own.
+Where calloop reached the kernel through the `polling` and `nix` crates,
+this crate calls `atomos-syscall`'s safe functions instead --
+`epoll_pwait2(2)` for every wait, one `timerfd_create(2)` descriptor every
+timed wait ends by, `signalfd(2)` and `pthread_sigmask(3)`, and
+`eventfd(2)` for a ping -- and says no `unsafe` of its own.
 
-- the crate root -- `src/lib.rs` (the crate's description; its sources
-  re-exported at the root).
-- `error` -- `src/error.rs` (one error type, its kinds atomos's own; no
-  `InsertError`: a refused source is dropped).
-- `event_loop` -- `src/loop_logic.rs`, `src/list.rs` (`EventLoop`,
-  `LoopHandle`, the places of the sources and their generations; no idle
-  callbacks, no `LoopSignal`, no `run`, no futures, no logging).
-- `poll` -- `src/sys.rs` (the epoll instance and the timers' heap; read
-  interest alone, level-triggered; the timer descriptor stays in the epoll
-  set and is armed only when the end of a wait changes, so a dispatch of a
-  ready descriptor makes two calls where calloop's made five, measurement
-  0137).
-- `source` -- `src/sources/mod.rs` (`EventSource` without metadata, an error
-  type or the extra lifecycle events; `PostAction` without `Disable`).
-- `generic` -- `src/sources/generic.rs` (no interest or mode to choose: a
-  descriptor is read, and paused by leaving the epoll set).
-- `timer` -- `src/sources/timer.rs` (`Timer` from a duration;
-  `TimeoutAction` without `ToInstant`; the heap's counter 64 bits wide).
-- `signals` -- `src/sources/signals.rs` (the signals as atomos-syscall's
-  `Signal`; the mask restored where the signalfd cannot be made).
-- `token` -- `src/token.rs` (the token laid out on 64 bits on every target;
-  the exhaustion of a registration's parts an error, not a panic).
-- `ping` -- `src/sources/ping.rs`, `src/sources/ping/eventfd.rs` (the
-  eventfd counted up by a ping and by the last handle's end, told apart by
-  its lowest bit; made over atomos-syscall's eventfd, on the `Generic`
-  source; no pipe or IOCP backend).
-- `channel` -- `src/sources/channel.rs` (a standard channel whose sends
-  ping the loop; always bounded, a send into a full channel refused and its
-  value handed back rather than waited for; at most the bound handed over
-  at one dispatch).
-
-Not taken, as nothing of atomos uses them: its adapter of I/O to futures,
-its macros, its unbounded channel, its executor of futures, the pipe and
+Not taken within the modules followed, as nothing of atomos uses them --
+the modules left out whole are under [Not taken](#not-taken): its unbounded
+channel, its executor of futures, the pipe and
 IOCP backends of its ping, and its stream and transient sources.
+
+## Not taken
+
+What of its upstream's `src/` the crate did not take, a unit each, and why
+(CONTRIBUTING §5d rule 47; the units are `ci/adopted/<upstream>.units`).
+
+- `calloop:src/io.rs` -- its adapter of I/O to futures; nothing of atomos uses it
+- `calloop:src/macros.rs` -- its macros; nothing of atomos uses them
+
+## Files
+
+- `calloop:src/error.rs` -> `src/error.rs` -- one error type, its kinds atomos's own; no `InsertError`: a refused source is dropped
+- `calloop:src/lib.rs` -> `src/lib.rs` -- the crate's description; its sources re-exported at the root
+- `calloop:src/list.rs` -> `src/event_loop.rs` -- the places of the sources and their generations
+- `calloop:src/loop_logic.rs` -> `src/event_loop.rs` -- `EventLoop` and `LoopHandle`; no idle callbacks, no `LoopSignal`, no `run`, no futures, no logging; every failure returned rather than logged
+- `calloop:src/loop_logic.rs` -> `src/token.rs` -- its token types
+- `calloop:src/sources/channel.rs` -> `src/channel.rs` -- a standard channel whose sends ping the loop; always bounded, a send into a full channel refused and its value handed back rather than waited for; at most the bound handed over at one dispatch
+- `calloop:src/sources/generic.rs` -> `src/generic.rs` -- no interest or mode to choose: a descriptor is read, and paused by leaving the epoll set
+- `calloop:src/sources/mod.rs` -> `src/source.rs` -- `EventSource` without metadata, an error type or the extra lifecycle events; `PostAction` without `Disable`
+- `calloop:src/sources/ping.rs` -> `src/ping.rs` -- the eventfd counted up by a ping and by the last handle's end, told apart by its lowest bit; on the `Generic` source; no pipe or IOCP backend
+- `calloop:src/sources/ping/eventfd.rs` -> `src/ping.rs` -- made over atomos-syscall's eventfd
+- `calloop:src/sources/signals.rs` -> `src/signals.rs` -- the signals as atomos-syscall's `Signal`; on atomos-syscall's signalfd rather than nix's; the mask restored where the signalfd cannot be made
+- `calloop:src/sources/timer.rs` -> `src/timer.rs` -- `Timer` from a duration; `TimeoutAction` without `ToInstant`; the heap's counter 64 bits wide
+- `calloop:src/sys.rs` -> `src/poll.rs` -- the epoll instance and the timers' heap; read interest alone, level-triggered; the timer descriptor stays in the epoll set and is armed only when the end of a wait changes, so a dispatch of a ready descriptor makes two calls where calloop's made five (measurement 0137)
+- `calloop:src/sys.rs` -> `src/token.rs` -- its token types
+- `calloop:src/token.rs` -> `src/token.rs` -- the token laid out on 64 bits on every target; the exhaustion of a registration's parts an error, not a panic

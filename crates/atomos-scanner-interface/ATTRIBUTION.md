@@ -1,5 +1,9 @@
 # Attribution
 
+| Upstream | Source | Version | Follows | Licence |
+| --- | --- | --- | --- | --- |
+| simple-scan | git+https://gitlab.gnome.org/GNOME/simple-scan | 8c6534208ed9881b1f42c79a69eac652e9944e1e | 8c6534208ed9881b1f42c79a69eac652e9944e1e | GPL-3.0-or-later |
+
 This crate, the Document Scanner's client of the atomos scan service, is
 part of the atomos Desktop's port of **GNOME Document Scanner**
 (simple-scan), as its `main` branch stands at commit **8c65342**

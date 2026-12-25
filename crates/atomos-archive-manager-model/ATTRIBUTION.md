@@ -1,5 +1,9 @@
 # Attribution
 
+| Upstream | Source | Version | Follows | Licence |
+| --- | --- | --- | --- | --- |
+| file-roller | git+https://gitlab.gnome.org/GNOME/file-roller | 44.8 | 44.8 | GPL-2.0-or-later |
+
 This crate, the archive engine of the Archive Manager of the atomos Desktop,
 ports the behaviour of **File Roller 44.8** (repository
 <https://gitlab.gnome.org/GNOME/file-roller>) to Rust. GNOME is named here

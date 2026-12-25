@@ -14,6 +14,9 @@ description = "Assertion daemon running inside the guest"
 [package.metadata.atomos]
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The machine's /etc/passwd and /etc/group read by the one reader of
 # them (decision 0290): an owner named by its account or group.

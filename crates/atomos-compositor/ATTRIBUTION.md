@@ -1,5 +1,10 @@
 # Attribution
 
+| Upstream | Source | Version | Follows | Licence |
+| --- | --- | --- | --- | --- |
+| mutter | git+https://gitlab.gnome.org/GNOME/mutter | 41875922dabba1b03afd2edf3a5b5da8ad02ef9a | 41875922dabba1b03afd2edf3a5b5da8ad02ef9a | GPL-2.0-or-later |
+| gnome-shell | git+https://gitlab.gnome.org/GNOME/gnome-shell | 9f080c5995282071e9c42c5e1e44ff40330c0cde | 9f080c5995282071e9c42c5e1e44ff40330c0cde | GPL-2.0-or-later |
+
 This crate, the atomos Desktop's compositor, is a port of **Mutter 51.1**
 (repository <https://gitlab.gnome.org/GNOME/mutter>, the tree of commit
 `41875922dabba1b03afd2edf3a5b5da8ad02ef9a`) and, in later parts, of

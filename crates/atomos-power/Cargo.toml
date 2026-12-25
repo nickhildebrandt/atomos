@@ -15,6 +15,9 @@ description = "The power service of atomos (decision 0202): the power profiles w
 carried = false
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # systemd's manager asked to power the machine off at an empty battery,
 # on its private socket (roadmap M22.73): D-Bus as atomos speaks it

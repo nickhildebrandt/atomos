@@ -17,6 +17,16 @@ data = ["entry", "icons", "schema", "catalogue"]
 identifier = "de.ts13.atomos.DocumentScanner"
 role = "app"
 
+[package.metadata.atomos.origin]
+kind = "ported"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "8c6534208ed9881b1f42c79a69eac652e9944e1e"
+licence = "GPL-3.0-or-later"
+name = "simple-scan"
+source = "git+https://gitlab.gnome.org/GNOME/simple-scan"
+version = "8c6534208ed9881b1f42c79a69eac652e9944e1e"
+
 # The window, its pages and dialogs on a headless display, scanning from a
 # scan service of the tests' own: GTK on one thread, the harness's
 # (decision 0104).

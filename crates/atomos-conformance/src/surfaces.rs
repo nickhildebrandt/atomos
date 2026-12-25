@@ -47,6 +47,10 @@
 //! through a glob of a module, a `pub use` a macro expands to, and an
 //! import that names an item of its own module by its bare name, which
 //! this reading takes for a foreign crate's, as the shell's did.
+//!
+//! The same walk is the one reader of a library's public items
+//! ([`public_items`]), which rules over a crate's surface read: each item a
+//! caller can name, by the path it names it by.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -320,6 +324,74 @@ struct Module {
     /// Whether a `mod name;` of it was walked: its file is read once,
     /// however often it is declared.
     file_walked: bool,
+    /// The items it declares `pub`, but the tests'.
+    items: Vec<Declared>,
+}
+
+/// What a public item is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ItemKind {
+    /// A module.
+    Module,
+    /// A function.
+    Function,
+    /// A function of an inherent `impl` block, named `<Type>::<name>`.
+    Method,
+    /// A constant, of a module or of an inherent `impl` block.
+    Constant,
+    /// A static.
+    Static,
+    /// A structure.
+    Struct,
+    /// An enumeration.
+    Enum,
+    /// A union.
+    Union,
+    /// A trait.
+    Trait,
+    /// A type alias.
+    Type,
+    /// A `macro_rules!` macro exported at the crate's root.
+    Macro,
+}
+
+/// An item a module declares `pub`.
+#[derive(Debug, Clone)]
+struct Declared {
+    /// Its name: `<Type>::<name>` for a method or constant of an inherent
+    /// `impl` block.
+    name: String,
+    /// What it is.
+    kind: ItemKind,
+    /// The file it is declared in.
+    file: String,
+    /// The line of its name, from one.
+    line: usize,
+}
+
+/// An item a caller of a library can name.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct PublicItem {
+    /// The path a caller names it by, from the crate's name:
+    /// `atomos_qr::decode::read`, `atomos_qr::Grid::new`.
+    pub path: String,
+    /// What it is.
+    pub kind: ItemKind,
+    /// The file it is declared in, from the repository's root.
+    pub file: String,
+    /// The line of its name, from one.
+    pub line: usize,
+}
+
+/// Why a library's public items could not be read.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unwalked {
+    /// The directory holds no `src/lib.rs`.
+    #[error("{0} holds no src/lib.rs: only a library has public items")]
+    Rootless(String),
+    /// A file of the walk could not be read, or a module's file found.
+    #[error("{} of its files could not be read: {}", .0.len(), .0.iter().map(ToString::to_string).collect::<Vec<_>>().join("; "))]
+    Unread(Vec<Finding>),
 }
 
 /// One path a `pub use` names.
@@ -422,6 +494,88 @@ struct Source<'a> {
     lines: Vec<&'a str>,
 }
 
+/// The module `declared` declares in `module`, of `source`, walked into
+/// its child -- its items inline, or its file beneath `directory` -- and
+/// named among `module`'s items where it is `pub`.
+fn walk_module(
+    source: &Source<'_>,
+    declared: &syn::ItemMod,
+    module: &mut Module,
+    directory: &str,
+    findings: &mut Vec<Finding>,
+) {
+    let name = declared.ident.unraw().to_string();
+    let path = [module.path.as_slice(), std::slice::from_ref(&name)].concat();
+    let public = matches!(declared.vis, syn::Visibility::Public(_));
+    let beneath = format!("{directory}/{name}");
+    if public {
+        module.items.push(Declared {
+            name: name.clone(),
+            kind: ItemKind::Module,
+            file: source.file.to_owned(),
+            line: place(declared.ident.span()).0,
+        });
+    }
+    let child = module
+        .children
+        .entry(name.clone())
+        .or_insert_with(|| Module {
+            path,
+            ..Module::default()
+        });
+    child.declared_public |= public;
+    if let Some((_, inline)) = &declared.content {
+        walk(source, inline, child, &beneath, findings);
+    } else if !child.file_walked {
+        child.file_walked = true;
+        let unread = |message: String| {
+            let (line, column) = place(declared.ident.span());
+            Finding {
+                path: source.file.to_owned(),
+                line,
+                column,
+                rule: PARAGRAPH,
+                message,
+            }
+        };
+        if declared
+            .attrs
+            .iter()
+            .any(|attribute| attribute.path().is_ident("path"))
+        {
+            findings.push(unread(format!(
+                "declares the module {name} by a path attribute, which the rule does \
+                 not follow: name the module's file by the module's name"
+            )));
+        } else {
+            let candidates = [
+                format!("{directory}/{name}.rs"),
+                format!("{beneath}/mod.rs"),
+            ];
+            // The first of the two the tree holds, as rustc
+            // looks: a file, or a symbolic link, which `links`
+            // finds, and which is no module's absence.
+            match candidates.iter().find_map(|candidate| {
+                source
+                    .tree
+                    .file(candidate)
+                    .map(|bytes| Some((candidate, bytes)))
+                    .or_else(|| is_link(source.tree, candidate).then_some(None))
+            }) {
+                Some(Some((file, bytes))) => {
+                    walked(source.tree, file, bytes, child, &beneath, findings);
+                }
+                Some(None) => {}
+                None => findings.push(unread(format!(
+                    "declares the module {name}, whose file is neither {} nor {} in \
+                     the tree: the compiler would not find it either",
+                    candidates[0], candidates[1]
+                ))),
+            }
+        }
+    }
+}
+
 /// The modules and re-exports of `items`, of `source`, into `module`,
 /// whose directory -- where its `mod name;` files are -- is `directory`;
 /// every place it cannot read into `findings`.
@@ -435,68 +589,10 @@ fn walk(
     for item in items {
         match item {
             syn::Item::Mod(declared) if !is_test(&declared.attrs) => {
-                let name = declared.ident.unraw().to_string();
-                let path = [module.path.as_slice(), std::slice::from_ref(&name)].concat();
-                let public = matches!(declared.vis, syn::Visibility::Public(_));
-                let beneath = format!("{directory}/{name}");
-                let child = module
-                    .children
-                    .entry(name.clone())
-                    .or_insert_with(|| Module {
-                        path,
-                        ..Module::default()
-                    });
-                child.declared_public |= public;
-                if let Some((_, inline)) = &declared.content {
-                    walk(source, inline, child, &beneath, findings);
-                } else if !child.file_walked {
-                    child.file_walked = true;
-                    let unread = |message: String| {
-                        let (line, column) = place(declared.ident.span());
-                        Finding {
-                            path: source.file.to_owned(),
-                            line,
-                            column,
-                            rule: PARAGRAPH,
-                            message,
-                        }
-                    };
-                    if declared
-                        .attrs
-                        .iter()
-                        .any(|attribute| attribute.path().is_ident("path"))
-                    {
-                        findings.push(unread(format!(
-                            "declares the module {name} by a path attribute, which the rule does \
-                             not follow: name the module's file by the module's name"
-                        )));
-                    } else {
-                        let candidates = [
-                            format!("{directory}/{name}.rs"),
-                            format!("{beneath}/mod.rs"),
-                        ];
-                        // The first of the two the tree holds, as rustc
-                        // looks: a file, or a symbolic link, which `links`
-                        // finds, and which is no module's absence.
-                        match candidates.iter().find_map(|candidate| {
-                            source
-                                .tree
-                                .file(candidate)
-                                .map(|bytes| Some((candidate, bytes)))
-                                .or_else(|| is_link(source.tree, candidate).then_some(None))
-                        }) {
-                            Some(Some((file, bytes))) => {
-                                walked(source.tree, file, bytes, child, &beneath, findings);
-                            }
-                            Some(None) => {}
-                            None => findings.push(unread(format!(
-                                "declares the module {name}, whose file is neither {} nor {} in \
-                                 the tree: the compiler would not find it either",
-                                candidates[0], candidates[1]
-                            ))),
-                        }
-                    }
-                }
+                walk_module(source, declared, module, directory, findings);
+            }
+            syn::Item::Impl(block) if block.trait_.is_none() && !is_test(&block.attrs) => {
+                declared_methods(source.file, block, &mut module.items);
             }
             syn::Item::Use(syn::ItemUse {
                 attrs,
@@ -517,8 +613,101 @@ fn walk(
                         commented,
                     }));
             }
-            _ => {}
+            other => {
+                if let Some((name, kind)) = declared(other) {
+                    let (line, _) = place(name.span());
+                    module.items.push(Declared {
+                        name: name.unraw().to_string(),
+                        kind,
+                        file: source.file.to_owned(),
+                        line,
+                    });
+                }
+            }
         }
+    }
+}
+
+/// The name and kind of `item` where it is public and no test's: declared
+/// `pub`, or a `macro_rules!` macro exported by `#[macro_export]`.
+fn declared(item: &syn::Item) -> Option<(&syn::Ident, ItemKind)> {
+    let public = |visibility: &syn::Visibility, attributes: &[syn::Attribute]| {
+        matches!(visibility, syn::Visibility::Public(_)) && !is_test(attributes)
+    };
+    match item {
+        syn::Item::Fn(function) if public(&function.vis, &function.attrs) => {
+            Some((&function.sig.ident, ItemKind::Function))
+        }
+        syn::Item::Const(constant) if public(&constant.vis, &constant.attrs) => {
+            Some((&constant.ident, ItemKind::Constant))
+        }
+        syn::Item::Static(value) if public(&value.vis, &value.attrs) => {
+            Some((&value.ident, ItemKind::Static))
+        }
+        syn::Item::Struct(structure) if public(&structure.vis, &structure.attrs) => {
+            Some((&structure.ident, ItemKind::Struct))
+        }
+        syn::Item::Enum(enumeration) if public(&enumeration.vis, &enumeration.attrs) => {
+            Some((&enumeration.ident, ItemKind::Enum))
+        }
+        syn::Item::Union(union) if public(&union.vis, &union.attrs) => {
+            Some((&union.ident, ItemKind::Union))
+        }
+        syn::Item::Trait(declared) if public(&declared.vis, &declared.attrs) => {
+            Some((&declared.ident, ItemKind::Trait))
+        }
+        syn::Item::Type(alias) if public(&alias.vis, &alias.attrs) => {
+            Some((&alias.ident, ItemKind::Type))
+        }
+        syn::Item::Macro(syn::ItemMacro {
+            ident: Some(name),
+            attrs,
+            ..
+        }) if attrs
+            .iter()
+            .any(|attribute| attribute.path().is_ident("macro_export"))
+            && !is_test(attrs) =>
+        {
+            Some((name, ItemKind::Macro))
+        }
+        _ => None,
+    }
+}
+
+/// The public functions and constants of the inherent `impl` block
+/// `block`, of `file`, into `items`, each named `<Type>::<name>` by the last
+/// segment of the type's path; a block of a type that is no path names none.
+fn declared_methods(file: &str, block: &syn::ItemImpl, items: &mut Vec<Declared>) {
+    let owner = match &*block.self_ty {
+        syn::Type::Path(implemented) => implemented.path.segments.last(),
+        _ => None,
+    };
+    let Some(owner) = owner else {
+        return;
+    };
+    let owner = owner.ident.unraw().to_string();
+    for item in &block.items {
+        let (name, kind) = match item {
+            syn::ImplItem::Fn(function)
+                if matches!(function.vis, syn::Visibility::Public(_))
+                    && !is_test(&function.attrs) =>
+            {
+                (&function.sig.ident, ItemKind::Method)
+            }
+            syn::ImplItem::Const(constant)
+                if matches!(constant.vis, syn::Visibility::Public(_))
+                    && !is_test(&constant.attrs) =>
+            {
+                (&constant.ident, ItemKind::Constant)
+            }
+            _ => continue,
+        };
+        items.push(Declared {
+            name: format!("{owner}::{}", name.unraw()),
+            kind,
+            file: file.to_owned(),
+            line: place(name.span()).0,
+        });
     }
 }
 
@@ -593,27 +782,14 @@ struct Judged<'a> {
 impl Judged<'_> {
     /// What is wrong with `export`, of `module`; none where nothing is.
     fn judged(&self, module: &Module, export: &Export) -> Option<Wrong> {
-        let (first, rest) = export.segments.split_first()?;
-        let absolute = match first.as_str() {
-            "crate" => rest.to_vec(),
-            "self" => [module.path.as_slice(), rest].concat(),
-            "super" => {
-                let up = export
-                    .segments
-                    .iter()
-                    .take_while(|segment| *segment == "super")
-                    .count();
-                let kept = module.path.len().saturating_sub(up);
-                [&module.path[..kept], &export.segments[up..]].concat()
-            }
-            child if module.children.contains_key(child) => {
-                [module.path.as_slice(), &export.segments].concat()
-            }
-            other if self.workspace.contains(other) => return Some(Wrong::Workspace),
-            other if STANDARD.contains(&other) => return None,
-            _ if !module.path.is_empty() => return Some(Wrong::Foreign),
-            _ if !export.commented => return Some(Wrong::Unsaid),
-            _ => return None,
+        let (first, _) = export.segments.split_first()?;
+        let absolute = match inward(module, &export.segments) {
+            Some(absolute) => absolute,
+            None if self.workspace.contains(first) => return Some(Wrong::Workspace),
+            None if STANDARD.contains(&first.as_str()) => return None,
+            None if !module.path.is_empty() => return Some(Wrong::Foreign),
+            None if !export.commented => return Some(Wrong::Unsaid),
+            None => return None,
         };
         if !self.library || !module.public {
             return None;
@@ -626,6 +802,112 @@ impl Judged<'_> {
             Wrong::Twice(public.join("::"))
         })
     }
+}
+
+/// The path from the crate's root that `segments`, a path a `pub use` of
+/// `module` names, names, where it names one of the crate's own: by
+/// `crate::`, `self::`, `super::` or a child module's name.
+fn inward(module: &Module, segments: &[String]) -> Option<Vec<String>> {
+    let (first, rest) = segments.split_first()?;
+    match first.as_str() {
+        "crate" => Some(rest.to_vec()),
+        "self" => Some([module.path.as_slice(), rest].concat()),
+        "super" => {
+            let up = segments
+                .iter()
+                .take_while(|segment| *segment == "super")
+                .count();
+            let kept = module.path.len().saturating_sub(up);
+            Some([&module.path[..kept], &segments[up..]].concat())
+        }
+        child if module.children.contains_key(child) => {
+            Some([module.path.as_slice(), segments].concat())
+        }
+        _ => None,
+    }
+}
+
+/// Every item a caller of the library in `directory` -- `crates/<name>` --
+/// can name: each item declared `pub` in a module a caller can reach, and
+/// each of the crate's own items a reachable module re-exports, under the
+/// re-export's path (a glob's every public item of its module), with its
+/// inherent `impl` blocks' public functions and constants; `#[macro_export]`
+/// macros at the root. Sorted by path. Read by the walk rule 11 reads
+/// modules with, so that what it cannot see is the same: a `pub use` a
+/// macro expands to, and an item a rename re-exports, which is named by its
+/// own name. A method is named by its type's name as the `impl` block
+/// writes it.
+///
+/// # Errors
+///
+/// [`Unwalked`]: no `src/lib.rs`, or a file the walk could not read.
+pub fn public_items(tree: &Tree, directory: &str) -> Result<Vec<PublicItem>, Unwalked> {
+    let root = format!("{directory}/src/lib.rs");
+    let bytes = tree
+        .file(&root)
+        .ok_or_else(|| Unwalked::Rootless(directory.to_owned()))?;
+    let mut top = Module {
+        public: true,
+        ..Module::default()
+    };
+    let mut findings = Vec::new();
+    walked(
+        tree,
+        &root,
+        bytes,
+        &mut top,
+        &format!("{directory}/src"),
+        &mut findings,
+    );
+    if !findings.is_empty() {
+        return Err(Unwalked::Unread(findings));
+    }
+    reached(&mut top);
+    let name = directory
+        .rsplit('/')
+        .next()
+        .unwrap_or(directory)
+        .replace('-', "_");
+    let named = |module: &[String], item: &Declared, as_named: &str| PublicItem {
+        path: std::iter::once(name.as_str())
+            .chain(module.iter().map(String::as_str))
+            .chain(std::iter::once(as_named))
+            .collect::<Vec<_>>()
+            .join("::"),
+        kind: item.kind,
+        file: item.file.clone(),
+        line: item.line,
+    };
+    let mut items = BTreeSet::new();
+    for module in modules(&top).into_iter().filter(|module| module.public) {
+        for item in &module.items {
+            let at: &[String] = if item.kind == ItemKind::Macro {
+                &[]
+            } else {
+                &module.path
+            };
+            items.insert(named(at, item, &item.name));
+        }
+        for export in &module.exports {
+            // A path into the crate whose module the walk read; a foreign
+            // crate's item is no item of this surface.
+            let resolved = inward(module, &export.segments).and_then(|absolute| {
+                let (last, owner) = absolute.split_last()?;
+                Some((last.clone(), find(&top, owner)?))
+            });
+            let Some((last, owner)) = resolved else {
+                continue;
+            };
+            for item in &owner.items {
+                let exported =
+                    last == "*" || item.name == last || item.name.starts_with(&format!("{last}::"));
+                if exported {
+                    items.insert(named(&module.path, item, &item.name));
+                }
+            }
+        }
+    }
+    Ok(items.into_iter().collect())
 }
 
 /// Whether `tree` holds a symbolic link at `path`.
@@ -712,8 +994,104 @@ mod tests {
 
     use atomos_testkit::timeout::Timeout;
 
-    use super::{RULE, commented, root};
+    use super::{ItemKind, RULE, Unwalked, commented, public_items, root};
     use crate::Tree;
+
+    /// A library of every kind of item, public and not, in a module of its
+    /// file, an inline one and a private one it re-exports from.
+    fn library() -> Tree {
+        let mut tree = Tree::new();
+        tree.insert(
+            "crates/atomos-x/src/lib.rs",
+            b"pub mod shapes;\nmod hidden;\npub use hidden::{Opened, open};\npub use crate::hidden::glob::*;\n// A foreign item, no item of this surface.\npub use std::fmt::Write;\n\
+              pub(crate) fn internal() {}\nfn private() {}\npub const LIMIT: u8 = 1;\npub static NAME: &str = \"x\";\n\
+              pub type Alias = u8;\npub union Bits { a: u8 }\npub trait Read {}\npub enum Way { A }\n\
+              #[macro_export]\nmacro_rules! said { () => {}; }\nmacro_rules! local { () => {}; }\n\
+              #[cfg(test)]\nmod tests {\n    pub fn helper() {}\n}\n",
+        );
+        tree.insert(
+            "crates/atomos-x/src/shapes.rs",
+            b"pub struct Square;\nimpl Square {\n    pub fn new() -> Self { Self }\n    pub const SIDES: u8 = 4;\n    fn area(&self) {}\n}\n\
+              impl Read for Square {}\nimpl dyn Read {\n    pub fn erased() {}\n}\npub fn draw() {}\npub mod inner {\n    pub fn deep() {}\n}\nmod closed {\n    pub fn unseen() {}\n}\n",
+        );
+        tree.insert(
+            "crates/atomos-x/src/hidden.rs",
+            b"pub struct Opened;\nimpl Opened {\n    pub fn close(self) {}\n}\npub fn open() {}\npub fn kept() {}\npub mod glob {\n    pub fn globbed() {}\n}\n",
+        );
+        tree
+    }
+
+    /// Verifies: REQ-CI-639 (the one reader of a library's public items).
+    /// Technique: partition, each kind of item, each visibility, a public,
+    /// a private and an inline module, a re-export by name and by glob, a
+    /// test module. Oracle: specification (the Reference's visibility
+    /// rules: an item a caller can name is `pub` in a module whose every
+    /// ancestor is `pub`, or re-exported from one; `#[macro_export]` puts a
+    /// macro at the root).
+    #[test]
+    fn every_item_a_caller_can_name_is_read_by_its_path() {
+        let items = public_items(&library(), "crates/atomos-x").expect("read");
+        let said: Vec<(&str, ItemKind)> = items
+            .iter()
+            .map(|item| (item.path.as_str(), item.kind))
+            .collect();
+        assert_eq!(
+            said,
+            [
+                ("atomos_x::Alias", ItemKind::Type),
+                ("atomos_x::Bits", ItemKind::Union),
+                ("atomos_x::LIMIT", ItemKind::Constant),
+                ("atomos_x::NAME", ItemKind::Static),
+                ("atomos_x::Opened", ItemKind::Struct),
+                ("atomos_x::Opened::close", ItemKind::Method),
+                ("atomos_x::Read", ItemKind::Trait),
+                ("atomos_x::Way", ItemKind::Enum),
+                ("atomos_x::globbed", ItemKind::Function),
+                ("atomos_x::open", ItemKind::Function),
+                ("atomos_x::said", ItemKind::Macro),
+                ("atomos_x::shapes", ItemKind::Module),
+                ("atomos_x::shapes::Square", ItemKind::Struct),
+                ("atomos_x::shapes::Square::SIDES", ItemKind::Constant),
+                ("atomos_x::shapes::Square::new", ItemKind::Method),
+                ("atomos_x::shapes::draw", ItemKind::Function),
+                ("atomos_x::shapes::inner", ItemKind::Module),
+                ("atomos_x::shapes::inner::deep", ItemKind::Function),
+            ]
+        );
+        let new = items
+            .iter()
+            .find(|item| item.path == "atomos_x::shapes::Square::new")
+            .expect("the method");
+        assert_eq!(
+            (new.file.as_str(), new.line),
+            ("crates/atomos-x/src/shapes.rs", 3)
+        );
+    }
+
+    /// Verifies: REQ-CI-639. Technique: partition, a binary's directory,
+    /// a module whose file is missing. Oracle: specification (only a
+    /// library has public items; a walk that cannot read a module reads
+    /// no surface).
+    #[test]
+    fn a_tree_the_walk_cannot_read_is_the_reader_s_error() {
+        let mut tree = Tree::new();
+        tree.insert("crates/atomos-y/src/main.rs", b"fn main() {}\n");
+        assert_eq!(
+            public_items(&tree, "crates/atomos-y"),
+            Err(Unwalked::Rootless("crates/atomos-y".to_owned()))
+        );
+        tree.insert("crates/atomos-z/src/lib.rs", b"pub mod gone;\n");
+        let unread = public_items(&tree, "crates/atomos-z").expect_err("no module file");
+        assert!(
+            matches!(&unread, Unwalked::Unread(findings) if findings.len() == 1),
+            "{unread:?}"
+        );
+        let said = atomos_error::said(&unread);
+        assert!(
+            said.starts_with("1 of its files could not be read: "),
+            "{said}"
+        );
+    }
 
     /// The findings of the breaker `case`, as they are said.
     fn said(case: usize) -> Vec<String> {

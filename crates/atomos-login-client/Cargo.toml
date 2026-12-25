@@ -8,6 +8,16 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The login daemon's client of the atomos Desktop: the connection a session's leader hands on, watched on GLib's main loop, and GNOME Shell's prompt of a login conversation, which the greeter and the lock screen show"
 
+[package.metadata.atomos.origin]
+kind = "ported"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "119761e55a61a56d1098ef1bb402cd7da60bf3cf"
+licence = "GPL-2.0-or-later"
+name = "gnome-shell"
+source = "git+https://gitlab.gnome.org/GNOME/gnome-shell"
+version = "48.7"
+
 # A password entry's text kept as a secret: masked for GTK, read in
 # place, wiped where it is taken away, on a headless display.
 [[test]]

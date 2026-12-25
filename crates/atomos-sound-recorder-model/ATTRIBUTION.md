@@ -1,5 +1,9 @@
 # Attribution
 
+| Upstream | Source | Version | Follows | Licence |
+| --- | --- | --- | --- | --- |
+| vocalis | git+https://gitlab.gnome.org/World/vocalis | 902c7ee099f63c91d5c8b901987825b869c0fffa | 902c7ee099f63c91d5c8b901987825b869c0fffa | GPL-2.0-or-later |
+
 This crate, the model of the Sound Recorder of the atomos Desktop, is a port
 of parts of **GNOME Sound Recorder**, as its `main` branch stands at commit
 **902c7ee** (2026-09-03), where the project is named Vocalis (repository

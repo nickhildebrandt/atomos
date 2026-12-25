@@ -153,7 +153,12 @@ licence of the one crate that links it, `atomos-calculator-model`. `rug`,
    2026-12-20 -- casts renamed, MPC 1.4's `exp2`, `exp10` and `log2`
    (Debian 13 has MPC 1.3.1), operators of the `Mini` types, the
    copyright's years -- with nothing to take over, so the code follows
-   `rug` 1.30.0 and `gmp-mpfr-sys` 1.7.1.
+   `rug` 1.30.0 and `gmp-mpfr-sys` 1.7.1. *Amended 2026-12-24* (block
+   originmanifest, roadmap M0.377; [decision 0125](0125-atomos-syscall.md)'s
+   amendment of that day): `ci/adopted.tsv` is deleted and `cargo xtask
+   adopted check` with it; the two upstreams are declared in the crate's
+   manifest, `[package.metadata.atomos.origin]`, and stage 1's rule
+   C-ORIGIN-1 holds `ATTRIBUTION.md` to them and to the `.sha256` files.
 
 ## Consequences
 

@@ -1,32 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Adopted code: its upstream's releases as work items, and its record written (decision 0125).
+"""Adopted code: its upstream's releases as work items (decision 0125).
 
 Adopted code is another project's code taken into a crate of atomos's own and
 held to the whole standard there -- never a copy kept as it was published,
 which CONTRIBUTING §5d rule 47 leaves no room for (decision 0149) -- and
-compatible with nothing upstream. What is kept of the source is a list:
-ci/adopted.tsv names each adopted crate, the upstream crate and the version it
-was taken from, and the version its code follows now, with that .crate file's
-checksum; ci/adopted/<upstream>.sha256 is the SHA-256 of every upstream file
-the crate's code follows, at that version, as sha256sum writes it; the crate's
-ATTRIBUTION.md names the same files.
-
-The `deps` stage judges that record, offline, in the CI driver
-(crates/atomos-ci/src/adopted.rs, `cargo xtask adopted`): whether it agrees
-with itself, and the advisories of the run's snapshot against the versions
-followed. This script keeps what is no check of the tree:
-
-  adopted.py record <root> <upstream>-<version>.crate
-                            ci/adopted/<upstream>.sha256 written from the
-                            .crate, once its SHA-256 is the checksum
-                            ci/adopted.tsv names
+compatible with nothing upstream. What it follows is declared in the adopting
+crate's manifest, [package.metadata.atomos.origin]: each upstream, the version
+taken from, the version followed and that .crate file's checksum;
+ci/adopted/<upstream>.sha256 is the SHA-256 of every upstream file the
+crate's code follows, at that version, as sha256sum writes it; the crate's
+ATTRIBUTION.md names the same files. Stage 1's conformance rule C-ORIGIN-1
+holds the three equal, and the CI driver derives the register from the
+manifests (`cargo xtask adopted register <root>`, a line each crates.io
+release followed: the directories of the crates that follow it, joined by
+" and ", upstream, version taken, version followed, checksum), which this
+script reads, each release once.
 
 A newer upstream release is a work item, not a failure of the tree. A
 scheduled job outside the stages asks for it:
 
-  adopted.py watch <root> <items.tsv>
+  adopted.py watch <root> <register.tsv> <items.tsv>
                             asks crates.io for every release after the
-                            version followed and keeps <items.tsv>, the open
+                            version <register.tsv> says each crate follows
+                            (what `cargo xtask adopted register <root>`
+                            said) and keeps <items.tsv>, the open
                             work items: each release read against the one
                             before it, dated when first found, due 14 days
                             later, or 2 where a line it changes in a followed
@@ -104,19 +101,16 @@ ITEMS_HEADER = """\
 """
 
 
-def registry(root):
-    """ci/adopted.tsv's rows: directory, upstream, base, follows, checksum."""
+def registry(path):
+    """The register's rows, as `cargo xtask adopted register` says them:
+    the directories that follow the release, upstream, version taken,
+    version followed, checksum."""
     rows = []
-    for line in open(os.path.join(root, "ci/adopted.tsv"), encoding="utf-8"):
-        line = line.rstrip("\n")
-        if not line or line.startswith("#"):
-            continue
-        # A debt's and a grant's columns, which the driver's rule C-LISTS-1
-        # holds (CONTRIBUTING §10), passed over.
-        fields = [field for field in line.split("\t") if not field.startswith(("until: ", "row: ", "granted: "))]
-        if len(fields) != 6 or not fields[5].strip():
-            raise ValueError(f"ci/adopted.tsv: {line!r} has {len(fields)} fields, not 5 and why")
-        rows.append(fields[:5])
+    for line in open(path, encoding="utf-8"):
+        fields = line.rstrip("\n").split("\t")
+        if len(fields) != 5:
+            raise ValueError(f"{path}: {line!r} has {len(fields)} fields, not 5")
+        rows.append(fields)
     return rows
 
 
@@ -163,7 +157,7 @@ def followed(entries, follows, checksum):
     if found[0].get("yanked"):
         return f"{follows} is yanked"
     if found[0].get("cksum") != checksum:
-        return f"{follows}'s .crate has the checksum {found[0].get('cksum')}, not the {checksum} ci/adopted.tsv records"
+        return f"{follows}'s .crate has the checksum {found[0].get('cksum')}, not the {checksum} the manifest declares"
     return None
 
 
@@ -237,12 +231,12 @@ def assess(directory, upstream, version, paths, before, release):
         what = (
             f"{upstream} {version} changes {len(touched)} file(s) {directory} follows "
             f"({', '.join(touched)}): read them for what {directory} has to take over, then follow "
-            f"{version} (ci/adopted.tsv, adopted.py record)"
+            f"{version} (the crate's manifest and ci/adopted/<upstream>.sha256)"
         )
     else:
         what = (
             f"{upstream} {version} changes no file {directory} follows: "
-            f"follow it (ci/adopted.tsv, adopted.py record)"
+            f"follow it (the crate's manifest and ci/adopted/<upstream>.sha256)"
         )
     if evidence:
         what += f"; it speaks of security ({evidence})"
@@ -260,7 +254,7 @@ def fetch_crate(fetch, upstream, version, checksum):
 def survey(rows, kept_files, fetch):
     """The work the upstream releases make, as a list of (key, urgency,
     work), and the crates whose releases could not be read, as (directory,
-    upstream): `rows` ci/adopted.tsv's, `kept_files` each upstream's kept
+    upstream): `rows` the register's, `kept_files` each upstream's kept
     paths and their SHA-256, `fetch` what reads a URL's bytes."""
     found, unread = [], set()
     for directory, upstream, _base, follows, checksum in rows:
@@ -278,7 +272,7 @@ def survey(rows, kept_files, fetch):
             continue
         base = crate_contents(fetch_crate(fetch, upstream, follows, checksum))
         # What the offline check cannot see: the files recorded as followed
-        # are that version's, as adopted.py record writes them.
+        # are that version's.
         recorded = kept_files[upstream]
         base_digests = digests(base)
         unlike = sorted(path for path, digest in recorded.items() if base_digests.get(path) != digest)
@@ -291,7 +285,7 @@ def survey(rows, kept_files, fetch):
         if problems:
             found.append(((directory, upstream, follows), "security",
                           f"{directory} follows {upstream} {follows}, and {'; and '.join(problems)}: read why, "
-                          f"take over what matters, and record a release that stands (adopted.py record)"))
+                          f"take over what matters, and record a release that stands (the crate's manifest and ci/adopted/<upstream>.sha256)"))
         before = base
         for entry in newer(entries, follows):
             release = crate_contents(fetch_crate(fetch, upstream, entry["vers"], entry["cksum"]))
@@ -481,7 +475,7 @@ FIXED = [
      "1.1.66 is no release crates.io's index lists"),
     ("followed", ([{"vers": "1.1.6", "cksum": "a", "yanked": True}], "1.1.6", "a"), "1.1.6 is yanked"),
     ("followed", ([{"vers": "1.1.6", "cksum": "b", "yanked": False}], "1.1.6", "a"),
-     "1.1.6's .crate has the checksum b, not the a ci/adopted.tsv records"),
+     "1.1.6's .crate has the checksum b, not the a the manifest declares"),
     ("index_path", ("rustix",), "ru/st/rustix"),
     ("index_path", ("Cc",), "2/cc"),
     ("index_path", ("syn",), "3/s/syn"),
@@ -537,26 +531,26 @@ FIXED = [
     ("surveyed", (), ([
         (("crates/atomos-lib", "lib", "1.1.0"), "security",
          "lib 1.1.0 changes 1 file(s) crates/atomos-lib follows (src/a.rs): read them for what "
-         "crates/atomos-lib has to take over, then follow 1.1.0 (ci/adopted.tsv, adopted.py record); "
+         "crates/atomos-lib has to take over, then follow 1.1.0 (the crate's manifest and ci/adopted/<upstream>.sha256); "
          "it speaks of security (src/a.rs: // Soundness: a's length checked.)"),
         (("crates/atomos-lib", "lib", "1.2.0"), "security",
-         "lib 1.2.0 changes no file crates/atomos-lib follows: follow it (ci/adopted.tsv, adopted.py "
-         "record); it speaks of security (CHANGES.md: Fixes CVE-2099-0001.)"),
+         "lib 1.2.0 changes no file crates/atomos-lib follows: follow it (the crate's manifest and "
+         "ci/adopted/<upstream>.sha256); it speaks of security (CHANGES.md: Fixes CVE-2099-0001.)"),
         (("crates/atomos-lib", "lib", "1.3.0"), "routine",
-         "lib 1.3.0 changes no file crates/atomos-lib follows: follow it (ci/adopted.tsv, adopted.py record)"),
+         "lib 1.3.0 changes no file crates/atomos-lib follows: follow it (the crate's manifest and ci/adopted/<upstream>.sha256)"),
         (("crates/atomos-old", "old", "2.0.0"), "security",
          "crates/atomos-old follows old 2.0.0, and 2.0.0 is yanked: read why, take over what matters, and "
-         "record a release that stands (adopted.py record)"),
+         "record a release that stands (the crate's manifest and ci/adopted/<upstream>.sha256)"),
         (("crates/atomos-old", "old", "2.1.0"), "routine",
          "old 2.1.0 changes 1 file(s) crates/atomos-old follows (src/o.rs): read them for what "
-         "crates/atomos-old has to take over, then follow 2.1.0 (ci/adopted.tsv, adopted.py record)"),
+         "crates/atomos-old has to take over, then follow 2.1.0 (the crate's manifest and ci/adopted/<upstream>.sha256)"),
         (("crates/atomos-gone", "gone", "3.0.0"), "security",
          "crates/atomos-gone follows gone 3.0.0, and 3.0.0 is no release crates.io's index lists: read why "
          "upstream withdrew or changed it, take over what matters, and follow a release that stands"),
         (("crates/atomos-rec", "rec", "4.0.0"), "security",
          "crates/atomos-rec follows rec 4.0.0, and ci/adopted/rec.sha256 holds 1 file(s) not as 4.0.0 has "
          "them (src/r.rs), so 4.0.0 was recorded without being read: read why, take over what matters, and "
-         "record a release that stands (adopted.py record)"),
+         "record a release that stands (the crate's manifest and ci/adopted/<upstream>.sha256)"),
     ], {("crates/atomos-gone", "gone")})),
     # Items: one new, routine, due in 14 days; one new, urgent, in 2; one
     # kept keeps its day and deadline, its work said anew; one raised is
@@ -643,8 +637,8 @@ def fetch(url):
         return response.read()
 
 
-def watch(root, items_path):
-    rows = registry(root)
+def watch(root, register_path, items_path):
+    rows = registry(register_path)
     kept_files = {upstream: kept(os.path.join(root, "ci/adopted", f"{upstream}.sha256"))
                   for _directory, upstream, *_rest in rows}
     current, unread = survey(rows, kept_files, fetch)
@@ -659,47 +653,20 @@ def watch(root, items_path):
         print(f"{word}\t{item.urgency}\t{item.deadline.isoformat()}\t{item.what}")
 
 
-def record(root, crate_file):
-    """Writes ci/adopted/<upstream>.sha256 from `crate_file` for the files it
-    keeps already, once its SHA-256 is the checksum ci/adopted.tsv names."""
-    name = os.path.basename(crate_file).removesuffix(".crate")
-    rows = [row for row in registry(root) if f"{row[1]}-{row[3]}" == name]
-    if not rows:
-        print(f"adopted.py: ci/adopted.tsv follows no {name}", file=sys.stderr)
-        return 2
-    _directory, upstream, _base, _follows, checksum = rows[0]
-    data = open(crate_file, "rb").read()
-    if hashlib.sha256(data).hexdigest() != checksum:
-        print(f"adopted.py: {crate_file} is not the .crate of checksum {checksum}", file=sys.stderr)
-        return 2
-    sums = os.path.join(root, "ci/adopted", f"{upstream}.sha256")
-    files, release = kept(sums), digests(crate_contents(data))
-    gone = sorted(set(files) - set(release))
-    if gone:
-        print(f"adopted.py: {name} has no {', '.join(gone)}", file=sys.stderr)
-        return 2
-    with open(sums, "w", encoding="utf-8") as out:
-        for inside in sorted(files):
-            out.write(f"{release[inside]}  {inside}\n")
-    return 0
-
-
 def main(argv):
     if not selftest():
         return 1
     try:
-        if len(argv) == 4 and argv[1] == "watch":
-            watch(argv[2], argv[3])
+        if len(argv) == 5 and argv[1] == "watch":
+            watch(argv[2], argv[3], argv[4])
             return 0
-        if len(argv) == 4 and argv[1] == "record":
-            return record(argv[2], argv[3])
     except Exception as error:
         # A truncated download, an index line without a field, an archive
         # laid out otherwise: whatever it is, what was asked could not be,
         # and the job fails rather than keeping a list that is not current.
         print(f"adopted.py: {type(error).__name__}: {error}", file=sys.stderr)
         return 2
-    print("usage: adopted.py watch <root> <items.tsv> | adopted.py record <root> <crate>.crate", file=sys.stderr)
+    print("usage: adopted.py watch <root> <register.tsv> <items.tsv>", file=sys.stderr)
     return 3
 
 

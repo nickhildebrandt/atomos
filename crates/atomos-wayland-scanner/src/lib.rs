@@ -7,8 +7,8 @@
 //! macro, which no reader of the repository can read and no review can see
 //! change.
 //!
-//! wayland-scanner 0.31.11 adopted (CONTRIBUTING.md §5d rule 47,
-//! `ci/adopted.tsv`): its model, its reader and its generators, followed
+//! wayland-scanner 0.31.11 adopted (CONTRIBUTING.md §5d rule 47, declared
+//! in the crate's manifest): its model, its reader and its generators, followed
 //! file by file and held to atomos's rules. What differs, each where it is
 //! made:
 //!

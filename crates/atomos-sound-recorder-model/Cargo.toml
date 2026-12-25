@@ -8,6 +8,16 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The Sound Recorder's model, without a screen: GNOME Sound Recorder's clock, ages, names, profiles, waveforms and the states of recording and playback ported, its waveform cache read and written"
 
+[package.metadata.atomos.origin]
+kind = "ported"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "902c7ee099f63c91d5c8b901987825b869c0fffa"
+licence = "GPL-2.0-or-later"
+name = "vocalis"
+source = "git+https://gitlab.gnome.org/World/vocalis"
+version = "902c7ee099f63c91d5c8b901987825b869c0fffa"
+
 [dependencies]
 # The desktop's one message type and its one printf-style filler of a
 # message's placeholders, which the program names and fills translations

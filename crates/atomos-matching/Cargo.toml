@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "How every list, filter and search of the atomos Desktop matches what a person types: one folding of case, accents and compatibility forms, the words of a text, and one score for a fuzzy or a contained match, the same for every source"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # Unicode's canonical and compatibility decompositions and its marks, which
 # the one folding is made of (decision 0205).

@@ -13,6 +13,9 @@ description = "The atomos Manual built and checked, the atomos Desktop gathered 
 [package.metadata.atomos]
 host = "tool"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [[bin]]
 name = "atomos-manual-build"
 path = "src/main.rs"

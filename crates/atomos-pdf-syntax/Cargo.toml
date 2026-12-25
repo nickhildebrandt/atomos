@@ -8,6 +8,25 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The PDF engine's syntax (decision 0254), adopted from hayro-syntax and hayro-postscript: objects, cross-reference data, the revisions of a file with their byte offsets, one deterministic repair that says each choice, the filters and predictors, the PostScript lexer of CMaps and Type 4 functions, every decode budgeted before it allocates"
 
+[package.metadata.atomos.origin]
+kind = "adopted"
+
+[[package.metadata.atomos.origin.upstream]]
+checksum = "c55fe29b7de834c2dd0f248c06ac6f2d67e6943ddfecfc409bdba7d58fdc4f9e"
+follows = "0.10.0"
+licence = "Apache-2.0 OR MIT"
+name = "hayro-syntax"
+source = "crates.io"
+version = "0.10.0"
+
+[[package.metadata.atomos.origin.upstream]]
+checksum = "bc2d80da85f31c3fdc0366431f44cfd645a9da1e242ed1f4a61f213d9765660f"
+follows = "0.2.0"
+licence = "Apache-2.0 OR MIT"
+name = "hayro-postscript"
+source = "crates.io"
+version = "0.2.0"
+
 [dependencies]
 atomos-budget = { workspace = true }
 # BrotliDecode (the PDF Association's extension of 2026): the decoder half

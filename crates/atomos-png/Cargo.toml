@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The one reader of a PNG's framing: its signature and its chunks, each held to its length bound, its four letters and its CRC-32, up to its end and what follows it, and a chunk framed for writing"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # A chunk's CRC-32, the one CRC of atomos (decision 0234).
 atomos-crc = { workspace = true }

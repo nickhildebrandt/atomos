@@ -1,5 +1,9 @@
 # Attribution
 
+| Upstream | Source | Version | Follows | Licence |
+| --- | --- | --- | --- | --- |
+| console | git+https://gitlab.gnome.org/GNOME/console | 51.0 | 51.0 | GPL-3.0-or-later |
+
 This crate, the host service of the Console of the atomos Desktop, ports
 to Rust what **GNOME Console** (kgx) **51.0**
 (<https://gitlab.gnome.org/GNOME/console>) does outside its window when it

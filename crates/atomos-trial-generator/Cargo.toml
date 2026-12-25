@@ -14,6 +14,9 @@ description = "The systemd generator that, on a boot systemd-boot counts, lays t
 [package.metadata.atomos]
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 atomos-error = { workspace = true }
 # The names of the boot loader's variables, the ESP's places and a UKI's

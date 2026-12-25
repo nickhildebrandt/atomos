@@ -71,9 +71,10 @@ event, value or enumeration, and an interleaved one is refused.
 
 ## The generator
 
-`atomos-wayland-scanner` is wayland-scanner adopted (CONTRIBUTING.md §3,
-`ci/adopted.tsv`): its model and generators followed file by file and held
-to atomos's rules, its upstream watched by the `deps` stage. Where it
+`atomos-wayland-scanner` is wayland-scanner adopted (CONTRIBUTING.md §5d
+rule 47, declared in the crate's manifest): its model and generators
+followed file by file and held to atomos's rules, its upstream watched by
+the scheduled watch. Where it
 differs from upstream, and why:
 
 - **A strict reader.** An element, attribute or value `wayland.dtd` does

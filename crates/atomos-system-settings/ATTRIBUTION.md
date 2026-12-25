@@ -1,5 +1,9 @@
 # Attribution
 
+| Upstream | Source | Version | Follows | Licence |
+| --- | --- | --- | --- | --- |
+| gnome-control-center | git+https://gitlab.gnome.org/GNOME/gnome-control-center | 636312669359ad271317248032734f688c822da2 | 636312669359ad271317248032734f688c822da2 | GPL-2.0-or-later |
+
 This crate, the Settings of the atomos Desktop, is a port of **GNOME
 Settings** (gnome-control-center), as its `main` branch stands at version
 **52.alpha**, commit **6363126** (2026-12-18), repository

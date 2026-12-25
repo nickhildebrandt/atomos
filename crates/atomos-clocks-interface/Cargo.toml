@@ -8,6 +8,16 @@ repository.workspace = true
 rust-version.workspace = true
 description = "What the atomos Clocks and their alarm service share: the service's interface on the session bus, the engine's records as GVariants, and the files of a person's state"
 
+[package.metadata.atomos.origin]
+kind = "ported"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "51.0"
+licence = "GPL-2.0-or-later"
+name = "gnome-clocks"
+source = "git+https://gitlab.gnome.org/GNOME/gnome-clocks"
+version = "51.0"
+
 [dependencies]
 # The records' meaning, and the identity of a boot (decision 0138).
 atomos-clocks-model = { workspace = true }
