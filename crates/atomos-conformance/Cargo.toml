@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The repository's rules as pure functions over the tree a commit holds, each read from the syntax tree of its files -- Rust by syn, Markdown by its CommonMark parser -- each with the breakers that show it can fail"
+description = "The repository's rules as pure functions over the tree a commit holds, each read from the syntax tree of its files -- Rust by syn, Markdown by its CommonMark parser, a settings schema by the one XML reader -- each with the breakers that show it can fail"
 
 [package.metadata.atomos]
 domain = "tools"
@@ -18,9 +18,10 @@ atomos-cargo-configuration = { workspace = true }
 # An error a finding says, said with every cause under it (§5d rule 39):
 # a leaf.
 atomos-error = { workspace = true }
-# An interface definition of the desktop read by atomos's one XML reader
-# (decision 0248), for the signals it binds on a search entry (R23.4): a
-# leaf.
+# The desktop's interface definitions, for the signals they bind on a search
+# entry (R23.4), and its schemas, whose keys the table of the desktop's
+# settings is held to (R1.8), read by atomos's one XML reader (decision
+# 0248): a leaf.
 atomos-xml = { workspace = true }
 # The calendar a debt's last day is read and counted in: the workspace's
 # one calendar, in place of one written here.
