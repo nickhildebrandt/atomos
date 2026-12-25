@@ -91,7 +91,7 @@ msgstr "Rādīt _slēptās datnes"
 msgid "_Open"
 msgstr "_Atvērt"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr "Atvēr_t jaunā cilnē"
 
 msgid "Open in New _Window"
@@ -118,7 +118,7 @@ msgstr "_Dzēst pavisam"
 msgid "_Star"
 msgstr ""
 
-msgid "Un_star"
+msgid "_Unstar"
 msgstr ""
 
 msgid "_Earlier Versions"
