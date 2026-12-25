@@ -182,12 +182,15 @@ impl Record {
     }
 
     /// The generation it names at the site of token `site`.
+    ///
+    /// # Panics
+    ///
+    /// Never: [`Record::read`] holds the transitions to what a Lease
+    /// counts, [`MOST_IN_SITE`], so [`Generation::of_lease`] gives one.
     #[must_use]
     pub fn generation(&self, site: u32) -> Generation {
-        Generation {
-            site,
-            in_site: self.transitions,
-        }
+        Generation::of_lease(site, self.transitions)
+            .expect("a Lease's transitions as read are at most MOST_IN_SITE")
     }
 
     /// Whether it names `machine`.
@@ -738,13 +741,13 @@ impl Agent {
             | State::Acquiring { .. }
             | State::Fencing { .. } => Vec::new(),
             State::Holding(held) => {
-                if record.transitions < held.generation.in_site {
+                if record.transitions < held.generation.in_site() {
                     // A stale read: the admission policy only ever raises
                     // the generation.
                     return Vec::new();
                 }
                 let mine =
-                    record.names(&self.machine) && record.transitions == held.generation.in_site;
+                    record.names(&self.machine) && record.transitions == held.generation.in_site();
                 if mine {
                     held.version = Some(record.version.clone());
                     return asked_for_the_handover(held, watchdog, now);
@@ -971,7 +974,7 @@ impl Agent {
                         Vec::new()
                     }
                     Answer::Written(record)
-                        if names_me && record.transitions == held.generation.in_site =>
+                        if names_me && record.transitions == held.generation.in_site() =>
                     {
                         held.version = Some(record.version.clone());
                         held.belief_end = held.belief_end.max(self.timing.belief_end(sent));
@@ -1050,7 +1053,7 @@ impl Agent {
                 expected: version.clone(),
                 record: Record {
                     holder: Some(self.machine.clone()),
-                    transitions: held.generation.in_site,
+                    transitions: held.generation.in_site(),
                     version: version.clone(),
                 },
             });
@@ -1153,7 +1156,7 @@ fn handed(held: &Held, record: &Record) -> bool {
     held.drain.as_ref().is_some_and(|drain| {
         matches!(drain.phase, Phase::Handing(_))
             && record.names(&drain.target)
-            && Some(record.transitions) == held.generation.taken_over().map(|next| next.in_site)
+            && Some(record.transitions) == held.generation.taken_over().map(Generation::in_site)
     })
 }
 
@@ -1202,7 +1205,7 @@ fn handed_or_pulled(held: &mut Held, survey: &Survey, now: Moment) -> Vec<Action
         expected: version.clone(),
         record: Record {
             holder: Some(drain.target.clone()),
-            transitions: next.in_site,
+            transitions: next.in_site(),
             version: version.clone(),
         },
     }]
@@ -1228,7 +1231,7 @@ mod tests {
 
     /// Generation `in_site` at the first site.
     fn generation(in_site: u32) -> Generation {
-        Generation { site: 0, in_site }
+        Generation::of_lease(0, in_site).expect("a Lease counts so far")
     }
 
     /// A record naming `holder` at `transitions`, of version `version`.
@@ -1355,10 +1358,7 @@ mod tests {
         );
         assert_eq!(
             read.generation(4),
-            Generation {
-                site: 4,
-                in_site: 3
-            }
+            Generation::of_lease(4, 3).expect("a Lease counts so far")
         );
         // An empty identity is nobody's, and transitions never counted are
         // nought.
