@@ -1653,7 +1653,7 @@ can test.
 | `atomos-accounts` | The one reader of the account databases' lines: an entry of passwd(5) and of group(5) read into its fields and written back, and the system accounts sysusers.d(5) declares with the four databases they make, as text, without input or output |
 | `atomos-camera-model` | The Camera's model, without a screen: GNOME Camera's choice of a camera and its mode, the pictures' and videos' names and profiles, their orientation and the states of capture ported |
 | `atomos-camera` | The Camera of the atomos Desktop: GNOME Camera ported to Rust on GTK 4, libadwaita and GStreamer, reaching the camera through the Camera portal and PipeWire |
-| `atomos-matching` | How every list, filter and search of the atomos Desktop matches what a person types: one folding of case, accents and compatibility forms, the words of a text, and one score for a fuzzy or a contained match, the same for every source |
+| `atomos-matching` | How every list, filter and search of the atomos Desktop matches what a person types: one folding of case, accents and compatibility forms, the words of a text, one score for a fuzzy or a contained match, the same for every source, and the ranking from what a person used and chose before |
 | `atomos-search` | The atomos Desktop's central search: every name of a person's home and the datasets beneath it held in memory, kept current by the fanotify feed atomos-search-feed relays, and searched by the one match of atomos-matching as the shell's search provider |
 | `atomos-search-feed` | The central search's one privileged step: a fanotify group marking a person's home dataset and its child datasets, granted over Varlink where the home is a home dataset atomos made and the person's, its events relayed after every capability is given up |
 | `atomos-document-scanner-model` | The Document Scanner's model, without a screen: GNOME Document Scanner's page sets, rotation, crop and saving ported, and the records of the scans it asks of the scan service |
@@ -3130,8 +3130,9 @@ inherited from the workspace, each by the crate it is:
   `atomos-gettext` depends on nothing of this project: the catalogues are a
   file format both a test and, once the desktop module installs an app, the
   build write.
-  `atomos-matching` depends on nothing of this project: a folding and a
-  score are pure.
+  `atomos-matching` depends on nothing of this project: a folding, a
+  score and a ranking from use are pure -- the store of a person's use a
+  value whose file its keeper reads and replaces.
   `atomos-arguments` depends on nothing of this project: it reads words,
   and every program with a command line may depend on it.
   `atomos-password-policy` depends on `atomos-cryptography`, whose SHA-256
@@ -3728,7 +3729,8 @@ it.
     have a module of each kind -- vault's `authority` is `pub` beside a
     private rest, jsonpath's `iregexp` beside its query's private modules, device-simulator's `usb` beside its
     server at the root, cache's `arriving`, `collection`, `lease`, `roots` and
-    `usage` beside its store at the root -- and escl-simulator, https, revision, tui and version are one file each.
+    `usage` beside its store at the root, matching's `usage` beside its
+    matching at the root -- and escl-simulator, https, revision, tui and version are one file each.
 12. **A struct's fields are all public — a record — or all private — a type
     with an invariant.**
 13. **Every item visible beyond its module** (C-RUSTDOC-2) (`pub`, `pub(crate)`,
