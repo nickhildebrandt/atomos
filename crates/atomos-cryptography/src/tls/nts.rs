@@ -32,6 +32,7 @@ use atomos_openssl::nid::Nid;
 use atomos_openssl::pkey::PKey;
 use atomos_openssl::ssl::{
     SslAcceptor, SslConnector, SslConnectorBuilder, SslMethod, SslVerifyMode, SslVersion, Unagreed,
+    select_next_proto,
 };
 use atomos_openssl::x509::{X509, X509StoreContextRef};
 use atomos_secret::SecretString;
@@ -469,18 +470,10 @@ impl NtsServer {
 
 /// [`NTS_PROTOCOL`] among the protocols a client `offered` by ALPN, as its
 /// list writes them (RFC 7301 section 3.1), each after the byte of its
-/// length: the entry in the list, or none where it is not there -- nor
-/// after an entry the list cuts short, where reading ends.
+/// length (`SSL_select_next_proto`): the entry in the list, or none where
+/// it is not there -- nor after an entry the list cuts short.
 fn agreed(offered: &[u8]) -> Option<&[u8]> {
-    let mut rest = offered;
-    while let Some((&length, after)) = rest.split_first() {
-        let (protocol, next) = after.split_at_checked(usize::from(length))?;
-        if protocol == NTS_PROTOCOL {
-            return Some(protocol);
-        }
-        rest = next;
-    }
-    None
+    select_next_proto(OFFERED, offered)
 }
 
 /// The machine's clock, in seconds since 1970: nought for a clock before

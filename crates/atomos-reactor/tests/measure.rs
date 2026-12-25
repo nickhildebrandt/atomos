@@ -1,0 +1,380 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The httpcore study's race, case A, on the reactor and on a bare epoll
+//! loop of the same interest: HTTP/1.1 over the policy's TLS 1.3,
+//! connections kept alive, a small answer, four threads -- the requests a
+//! second each serves, the processor time its threads spend a hundred
+//! thousand requests, and the reactor held to within 3 % of the bare
+//! loop's requests a processor second (decision 0381, measurement 0395).
+//! A measurement, run by hand on a quiet machine and recorded; never a
+//! gate.
+
+use std::io::{Read as _, Write as _};
+use std::net::{Ipv4Addr, SocketAddr, TcpStream};
+use std::os::fd::{AsFd as _, OwnedFd};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+use atomos_cryptography::tls::nonblocking::{Acceptor, Session, Step};
+use atomos_cryptography::tls::{Client, Uninterrupted};
+use atomos_reactor::{Config, Handler, Io, Phase, Reactor, Service, Verdict};
+use atomos_syscall::event::epoll::{self, Event, EventFlags, Events};
+use atomos_syscall::net::{self, Waiting, sockopt};
+use atomos_syscall::time::Timespec;
+use atomos_testkit::timeout::Timeout;
+
+/// How long the load runs, every request of it counted: 64 handshakes
+/// are a share of its processor time below a thousandth.
+const MEASURED: Duration = Duration::from_secs(10);
+
+/// How many rounds each variant runs, interleaved: the median is kept.
+const ROUNDS: usize = 5;
+
+/// The reactor's bar: its requests a processor second at least this share
+/// of the bare loop's.
+const BAR: f64 = 0.97;
+
+/// The answer's head and body.
+const HEAD: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 13\r\n\r\n";
+const BODY: &[u8] = b"Hello, world!";
+
+/// Every request answered with the same small page.
+struct Page {
+    body: Arc<[u8]>,
+}
+
+/// One connection of [`Page`].
+struct Answering {
+    body: Arc<[u8]>,
+}
+
+impl Service for Page {
+    type Handler = Answering;
+
+    fn connected(&self, _thread: usize, _peer: SocketAddr) -> Answering {
+        Answering {
+            body: Arc::clone(&self.body),
+        }
+    }
+}
+
+impl Handler for Answering {
+    fn serve(&mut self, io: &mut Io<'_>) -> Verdict {
+        while let Some(end) = io.input().windows(4).position(|four| four == b"\r\n\r\n") {
+            io.consume(end + 4);
+            io.served();
+            if io.send(HEAD).is_err() || io.send_shared(Arc::clone(&self.body)).is_err() {
+                return Verdict::Close;
+            }
+            io.phase(Phase::Idle);
+        }
+        Verdict::Keep
+    }
+}
+
+/// The processor time, in seconds, the threads of this process whose
+/// names begin with `prefix` spent, from their `stat` in procfs.
+fn threads_seconds(prefix: &str) -> f64 {
+    let ticks: u64 = std::fs::read_dir("/proc/self/task")
+        .expect("the process's threads")
+        .filter_map(Result::ok)
+        .filter(|task| {
+            std::fs::read_to_string(task.path().join("comm"))
+                .is_ok_and(|name| name.starts_with(prefix))
+        })
+        .map(|task| {
+            let stat = std::fs::read_to_string(task.path().join("stat")).expect("its stat");
+            let after_name = &stat[stat.rfind(')').expect("its name's end") + 2..];
+            let fields: Vec<&str> = after_name.split(' ').collect();
+            // utime and stime, the stat's 14th and 15th fields.
+            fields[11].parse::<u64>().expect("utime") + fields[12].parse::<u64>().expect("stime")
+        })
+        .sum();
+    // The kernel's USER_HZ: a hundred ticks a second on x86-64.
+    real(ticks) / 100.0
+}
+
+/// A count as a real number.
+fn real(count: u64) -> f64 {
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a run's counts, exact below 2^53"
+    )]
+    let real = count as f64;
+    real
+}
+
+/// A variant of case A's server: its name, and how it is started over an
+/// acceptor's TLS.
+type Variant = (&'static str, fn(Acceptor) -> Box<dyn Served>);
+
+/// A server of case A on processors 0-3, as one variant runs it.
+trait Served {
+    /// Where it listens.
+    fn address(&self) -> SocketAddr;
+    /// The prefix its threads' names begin with.
+    fn threads(&self) -> &'static str;
+    /// It stopped, its threads ended.
+    fn stop(self: Box<Self>);
+}
+
+impl Served for Reactor {
+    fn address(&self) -> SocketAddr {
+        Reactor::address(self)
+    }
+
+    fn threads(&self) -> &'static str {
+        "reactor-"
+    }
+
+    fn stop(self: Box<Self>) {
+        Reactor::stop(*self).expect("stopped");
+    }
+}
+
+/// The reactor serving [`Page`] on processors 0-3 over `acceptor`'s TLS.
+fn reactor(acceptor: Acceptor) -> Box<dyn Served> {
+    let mut config = Config::new(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)));
+    config.processors = Some(vec![0, 1, 2, 3]);
+    config.tls = Some(acceptor);
+    let page = Page {
+        body: Arc::from(BODY),
+    };
+    Box::new(Reactor::start(config, page).expect("started"))
+}
+
+/// The bare loop the reactor is held to, as the httpcore prototype's
+/// racer ran it with level-triggered input alone: four threads on
+/// processors 0-3, each with its own listener of one `SO_REUSEPORT` group
+/// and its own epoll instance, waiting for input alone on each
+/// connection, a TLS session a connection and the same answer -- and no
+/// bound, deadline, pool, wheel or count.
+struct Bare {
+    address: SocketAddr,
+    stop: Arc<AtomicBool>,
+    threads: Vec<JoinHandle<()>>,
+}
+
+impl Served for Bare {
+    fn address(&self) -> SocketAddr {
+        self.address
+    }
+
+    fn threads(&self) -> &'static str {
+        "bare-"
+    }
+
+    fn stop(self: Box<Self>) {
+        self.stop.store(true, Ordering::Relaxed);
+        for thread in self.threads {
+            thread.join().expect("a bare thread");
+        }
+    }
+}
+
+/// The listener's number among a bare thread's events.
+const LISTENER: u64 = u64::MAX;
+
+/// How long a bare thread waits for events at most, so that it sees its
+/// stop: a tenth of a second.
+const TURN: Timespec = Timespec {
+    tv_sec: 0,
+    tv_nsec: 100_000_000,
+};
+
+/// The bare loop over `acceptor`'s TLS.
+fn bare(acceptor: Acceptor) -> Box<dyn Served> {
+    let any = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
+    let (listeners, address) =
+        atomos_reactor::sockets::listeners(any, 4, 1_024, None).expect("the listeners");
+    let acceptor = Arc::new(acceptor);
+    let stop = Arc::new(AtomicBool::new(false));
+    let threads = listeners
+        .into_iter()
+        .enumerate()
+        .map(|(processor, listener)| {
+            let (acceptor, stop) = (Arc::clone(&acceptor), Arc::clone(&stop));
+            std::thread::Builder::new()
+                .name(format!("bare-{processor}"))
+                .spawn(move || {
+                    let thread = atomos_syscall::thread::gettid().expect("the thread's ID");
+                    atomos_syscall::process::sched_setaffinity(thread, &[processor])
+                        .expect("pinned");
+                    bare_thread(&acceptor, &listener, &stop);
+                })
+                .expect("a bare thread")
+        })
+        .collect();
+    Box::new(Bare {
+        address,
+        stop,
+        threads,
+    })
+}
+
+/// A bare thread's loop on `listener`, until `stop`.
+fn bare_thread(acceptor: &Acceptor, listener: &OwnedFd, stop: &AtomicBool) {
+    let poll = epoll::create().expect("an epoll instance");
+    let input = |data| Event {
+        flags: EventFlags::IN,
+        data,
+    };
+    epoll::add(&poll, listener, input(LISTENER)).expect("the listener watched");
+    let mut connections: Vec<Option<(Session<TcpStream>, Vec<u8>)>> = Vec::new();
+    let mut events = Events::with_capacity(256);
+    let mut room = vec![0; 16_384];
+    let answer = [HEAD, BODY].concat();
+    while !stop.load(Ordering::Relaxed) {
+        // An interrupted wait is waited again.
+        if epoll::wait(&poll, &mut events, Some(&TURN)).is_err() {
+            continue;
+        }
+        for event in events.iter() {
+            if event.data == LISTENER {
+                while let Ok((socket, _)) = net::accept_from(listener, Waiting::Returns) {
+                    sockopt::set_tcp_nodelay(&socket, true).expect("sent at once");
+                    let place = connections.iter().position(Option::is_none);
+                    let place = place.unwrap_or_else(|| {
+                        connections.push(None);
+                        connections.len() - 1
+                    });
+                    let number = u64::try_from(place).expect("a number");
+                    epoll::add(&poll, socket.as_fd(), input(number)).expect("watched");
+                    let session = acceptor
+                        .session(TcpStream::from(socket))
+                        .expect("a session");
+                    connections[place] = Some((session, Vec::new()));
+                }
+                continue;
+            }
+            let place = usize::try_from(event.data).expect("a place");
+            let Some((session, asked)) = connections[place].as_mut() else {
+                continue;
+            };
+            if !answered(session, asked, &mut room, &answer) {
+                let socket = session.get_ref().as_fd();
+                epoll::delete(&poll, socket).expect("no longer watched");
+                connections[place] = None;
+            }
+        }
+    }
+}
+
+/// A bare connection's turn: its handshake, or a read and `answer` to
+/// each request it completed in `asked` -- whether it goes on.
+fn answered(
+    session: &mut Session<TcpStream>,
+    asked: &mut Vec<u8>,
+    room: &mut [u8],
+    answer: &[u8],
+) -> bool {
+    if !session.is_established() {
+        return session.handshake().is_ok();
+    }
+    let count = match session.read(room) {
+        Ok(Step::Done(0)) | Err(_) => return false,
+        Ok(Step::Wants(_)) => return true,
+        Ok(Step::Done(count)) => count,
+    };
+    asked.extend_from_slice(&room[..count]);
+    while let Some(end) = asked.windows(4).position(|four| four == b"\r\n\r\n") {
+        asked.drain(..end + 4);
+        // One request in flight a connection: an answer of 79 bytes never
+        // waits for room in the socket.
+        let written = session.write(answer).expect("answered");
+        assert_eq!(written, Step::Done(answer.len()), "the answer waited");
+    }
+    true
+}
+
+/// One round of case A against `served`: 64 connections of blocking TLS
+/// clients on the processors past 3, each asking and reading its answer
+/// for [`MEASURED`]. Requests a second, processor seconds of the server's
+/// threads a hundred thousand requests, and requests a processor second.
+fn round(served: &dyn Served, root: &str) -> (f64, f64, f64) {
+    let address = served.address();
+    // The load on the other processors: the server's four are its own.
+    let thread = atomos_syscall::thread::gettid().expect("the thread's ID");
+    let others: Arc<[usize]> = atomos_syscall::process::sched_getaffinity(thread)
+        .expect("the processors")
+        .into_iter()
+        .filter(|&processor| processor >= 4)
+        .collect();
+    let client = Arc::new(Client::trusting_only(root.as_bytes()).expect("a client"));
+    let answered = Arc::new(AtomicU64::new(0));
+    let seconds_before = threads_seconds(served.threads());
+    let started = Instant::now();
+    let request = b"GET / HTTP/1.1\r\nHost: race.test\r\n\r\n";
+    let loaders: Vec<_> = (0..64)
+        .map(|_| {
+            let (client, answered, others) = (
+                Arc::clone(&client),
+                Arc::clone(&answered),
+                Arc::clone(&others),
+            );
+            std::thread::spawn(move || {
+                let thread = atomos_syscall::thread::gettid().expect("the thread's ID");
+                atomos_syscall::process::sched_setaffinity(thread, &others).expect("pinned");
+                let stream = TcpStream::connect(address).expect("connected");
+                stream.set_nodelay(true).expect("sent at once");
+                let stream = Uninterrupted::new(stream, Timeout::Answer.duration());
+                let mut stream = client.connect("race.test", stream).expect("shaken");
+                let mut answer = vec![0; HEAD.len() + BODY.len()];
+                while started.elapsed() < MEASURED {
+                    stream.write_all(request).expect("asked");
+                    stream.read_exact(&mut answer).expect("answered");
+                    answered.fetch_add(1, Ordering::Relaxed);
+                }
+            })
+        })
+        .collect();
+    for loader in loaders {
+        loader.join().expect("a loader");
+    }
+    let elapsed = started.elapsed().as_secs_f64();
+    let seconds = threads_seconds(served.threads()) - seconds_before;
+    let requests = real(answered.load(Ordering::Relaxed));
+    (
+        requests / elapsed,
+        seconds / requests * 100_000.0,
+        requests / seconds,
+    )
+}
+
+/// The median of `figures`, by requests a processor second.
+fn median(mut figures: Vec<(f64, f64, f64)>) -> (f64, f64, f64) {
+    figures.sort_by(|one, other| one.2.total_cmp(&other.2));
+    figures[figures.len() / 2]
+}
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when the reactor's case A is measured again, with --nocapture in a release build on a quiet machine of 16 processors or more (measurement 0395)"]
+fn case_a_the_reactor_serves_within_three_percent_of_a_bare_epoll_loop() {
+    let variants: [Variant; 2] = [
+        ("epoll, level-triggered in", bare),
+        ("atomos-reactor", reactor),
+    ];
+    let mut figures = [Vec::new(), Vec::new()];
+    // Rounds interleave the variants, so that a drift of the machine
+    // falls on both.
+    for _ in 0..ROUNDS {
+        for ((_, start), kept) in variants.iter().zip(&mut figures) {
+            let acceptor = Acceptor::self_certified("race.test", &[], None).expect("an acceptor");
+            let root = acceptor.certificate().to_owned();
+            let served = start(acceptor);
+            kept.push(round(served.as_ref(), &root));
+            served.stop();
+        }
+    }
+    println!("| variant | requests/s | CPU s / 100k | requests / CPU s |");
+    println!("| --- | --- | --- | --- |");
+    let [bare, reactor] = figures.map(median);
+    for ((name, _), (rate, spent, per)) in variants.iter().zip([bare, reactor]) {
+        println!("| {name} | {rate:.0} | {spent:.4} | {per:.0} |");
+    }
+    let against = (reactor.2 / bare.2 - 1.0) * 100.0;
+    println!("the reactor against the bare loop: {against:+.2} %");
+    assert!(reactor.2 >= bare.2 * BAR, "{against:+.2} %");
+}

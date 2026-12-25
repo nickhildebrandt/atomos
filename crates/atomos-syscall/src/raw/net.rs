@@ -87,6 +87,33 @@ pub(crate) fn accept4(socket: BorrowedFd<'_>, flags: i32) -> Result<OwnedFd, Err
     })
 }
 
+/// `accept4(2)`, the peer's address written into `address`: the
+/// connection, and the address's length.
+pub(crate) fn accept4_from(
+    socket: BorrowedFd<'_>,
+    flags: i32,
+    address: &mut [u8; crate::net::LONGEST],
+) -> Result<(OwnedFd, usize), Errno> {
+    let mut length = length(address)?;
+    // SAFETY: SC-2; SC-6 -- the address's buffer and its length, which the
+    // call writes no further than and sets to what it wrote, clamped below;
+    // SC-5 for what it returns.
+    let connection = owned(unsafe {
+        libc::accept4(
+            socket.as_raw_fd(),
+            address.as_mut_ptr().cast(),
+            &raw mut length,
+            flags,
+        )
+    })?;
+    Ok((
+        connection,
+        usize::try_from(length)
+            .unwrap_or(0)
+            .min(crate::net::LONGEST),
+    ))
+}
+
 /// `getsockname(2)`: the address's bytes the kernel wrote, and their
 /// length.
 pub(crate) fn getsockname(
@@ -283,6 +310,233 @@ pub(crate) fn recvmsg(
     })
 }
 
+/// `sendmsg(2)` of `parts` in their order as one send, with no control
+/// data and no address, never raising `SIGPIPE`: how many bytes went.
+/// At most `UIO_MAXIOV` parts are handed over; those past it are not sent.
+pub(crate) fn sendmsg_vectored(
+    socket: BorrowedFd<'_>,
+    parts: &[std::io::IoSlice<'_>],
+) -> Result<usize, Errno> {
+    let parts = &parts[..parts.len().min(MOST_PARTS)];
+    let mut message: libc::msghdr = zeroed();
+    // An `IoSlice` is a `struct iovec` on Unix, the standard library's
+    // promise: the slice is the array the kernel reads.
+    message.msg_iov = parts.as_ptr().cast_mut().cast();
+    message.msg_iovlen = parts.len();
+    // SAFETY: SC-2; SC-4 -- a `msghdr` of this frame whose one pointer is
+    // `parts`, an array of `struct iovec` (std's `IoSlice` is
+    // ABI-compatible with it) of the length it is told, each element a
+    // borrowed slice and its length, which the kernel only reads.
+    counted(unsafe { libc::sendmsg(socket.as_raw_fd(), &raw const message, libc::MSG_NOSIGNAL) })
+}
+
+/// `UIO_MAXIOV`: the most parts one `sendmsg(2)` takes.
+const MOST_PARTS: usize = 1024;
+
+/// The most messages one [`recvmmsg`] or [`sendmmsg`] makes room for.
+pub(crate) const MOST_MESSAGES: usize = 64;
+
+/// What `recvmmsg(2)` wrote of one message: the bytes that came, the
+/// sender's address's length, the control data's length, each clamped to
+/// its room, and the message's flags.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct Told {
+    /// The bytes put in its room.
+    pub(crate) length: usize,
+    /// The sender's address's length.
+    pub(crate) address: usize,
+    /// The control data's length.
+    pub(crate) control: usize,
+    /// `msg_flags`: `MSG_TRUNC`, `MSG_CTRUNC`.
+    pub(crate) flags: i32,
+}
+
+impl Told {
+    /// Whether the message was longer than its room, and cut
+    /// (`MSG_TRUNC`).
+    pub(crate) const fn cut(&self) -> bool {
+        self.flags & libc::MSG_TRUNC != 0
+    }
+}
+
+/// `recvmmsg(2)` with `MSG_DONTWAIT` and no timeout: up to as many messages
+/// as `told` has room for, at most [`MOST_MESSAGES`], each into its
+/// `size` bytes of `data`, its sender's address into its slot of
+/// `addresses` and its control data into its `control_size` bytes of
+/// `control`; how many came, each said in `told`.
+pub(crate) fn recvmmsg(
+    socket: BorrowedFd<'_>,
+    data: &mut [u8],
+    size: usize,
+    addresses: &mut [[u8; crate::net::LONGEST]],
+    control: &mut [u8],
+    control_size: usize,
+    told: &mut [Told],
+) -> Result<usize, Errno> {
+    if size == 0 || control_size == 0 {
+        return Err(Errno::INVAL);
+    }
+    let count = told
+        .len()
+        .min(MOST_MESSAGES)
+        .min(data.len() / size)
+        .min(addresses.len())
+        .min(control.len() / control_size);
+    let mut vectors = [libc::iovec {
+        iov_base: std::ptr::null_mut(),
+        iov_len: 0,
+    }; MOST_MESSAGES];
+    let mut headers: [libc::mmsghdr; MOST_MESSAGES] = std::array::from_fn(|_| libc::mmsghdr {
+        msg_hdr: zeroed(),
+        msg_len: 0,
+    });
+    if count == 0 {
+        return Ok(0);
+    }
+    let address_length =
+        libc::socklen_t::try_from(crate::net::LONGEST).map_err(|_| Errno::INVAL)?;
+    for ((vector, header), ((room, address), control)) in vectors
+        .iter_mut()
+        .zip(headers.iter_mut())
+        .zip(
+            data.chunks_exact_mut(size)
+                .zip(addresses.iter_mut())
+                .zip(control.chunks_exact_mut(control_size)),
+        )
+        .take(count)
+    {
+        vector.iov_base = room.as_mut_ptr().cast();
+        vector.iov_len = room.len();
+        header.msg_hdr.msg_name = address.as_mut_ptr().cast();
+        header.msg_hdr.msg_namelen = address_length;
+        header.msg_hdr.msg_iov = std::ptr::from_mut(vector);
+        header.msg_hdr.msg_iovlen = 1;
+        header.msg_hdr.msg_control = control.as_mut_ptr().cast();
+        header.msg_hdr.msg_controllen = control.len();
+    }
+    let vlen = libc::c_uint::try_from(count).map_err(|_| Errno::INVAL)?;
+    // SAFETY: SC-2; SC-3 -- each message's one `iovec` is its own disjoint
+    // chunk of `data` and that chunk's length, and the kernel writes no
+    // further; SC-4 -- the `mmsghdr`s of this frame, `count` of them, each
+    // pointing at its own chunks, borrowed mutably for the call alone;
+    // SC-6 -- each address's buffer and its length, which the kernel sets
+    // to what it wrote, clamped below; SC-10 -- each control buffer its own
+    // chunk and its length, clamped below; the timeout is null, which the
+    // call takes as none.
+    let came = checked(unsafe {
+        libc::recvmmsg(
+            socket.as_raw_fd(),
+            headers.as_mut_ptr(),
+            vlen,
+            libc::MSG_DONTWAIT,
+            std::ptr::null_mut(),
+        )
+    })?;
+    let came = usize::try_from(came).unwrap_or(0).min(count);
+    for (said, header) in told.iter_mut().zip(&headers).take(came) {
+        *said = Told {
+            length: usize::try_from(header.msg_len).unwrap_or(0).min(size),
+            address: usize::try_from(header.msg_hdr.msg_namelen)
+                .unwrap_or(0)
+                .min(crate::net::LONGEST),
+            control: header.msg_hdr.msg_controllen.min(control_size),
+            flags: header.msg_hdr.msg_flags,
+        };
+    }
+    Ok(came)
+}
+
+/// One message [`sendmmsg`] sends: its bytes, the address it goes to and
+/// its control data, each in the kernel's form.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Outgoing<'a> {
+    /// What it carries.
+    pub(crate) data: &'a [u8],
+    /// Where it goes, an address's bytes (SC-6).
+    pub(crate) address: &'a [u8],
+    /// Its control data (SC-10), empty for none.
+    pub(crate) control: &'a [u8],
+}
+
+/// `sendmmsg(2)` with `MSG_DONTWAIT`: up to [`MOST_MESSAGES`] of
+/// `messages` sent in their order; how many went.
+pub(crate) fn sendmmsg(socket: BorrowedFd<'_>, messages: &[Outgoing<'_>]) -> Result<usize, Errno> {
+    let count = messages.len().min(MOST_MESSAGES);
+    let mut vectors = [libc::iovec {
+        iov_base: std::ptr::null_mut(),
+        iov_len: 0,
+    }; MOST_MESSAGES];
+    let mut headers: [libc::mmsghdr; MOST_MESSAGES] = std::array::from_fn(|_| libc::mmsghdr {
+        msg_hdr: zeroed(),
+        msg_len: 0,
+    });
+    for ((vector, header), message) in vectors
+        .iter_mut()
+        .zip(headers.iter_mut())
+        .zip(messages)
+        .take(count)
+    {
+        vector.iov_base = message.data.as_ptr().cast_mut().cast();
+        vector.iov_len = message.data.len();
+        header.msg_hdr.msg_name = message.address.as_ptr().cast_mut().cast();
+        header.msg_hdr.msg_namelen = length(message.address)?;
+        header.msg_hdr.msg_iov = std::ptr::from_mut(vector);
+        header.msg_hdr.msg_iovlen = 1;
+        if !message.control.is_empty() {
+            header.msg_hdr.msg_control = message.control.as_ptr().cast_mut().cast();
+            header.msg_hdr.msg_controllen = message.control.len();
+        }
+    }
+    let vlen = libc::c_uint::try_from(count).map_err(|_| Errno::INVAL)?;
+    // SAFETY: SC-2; SC-4 -- the `mmsghdr`s of this frame, `count` of them,
+    // each pointing at one message's data and its one `iovec`, its address
+    // and its control data, each borrowed for the call with its length,
+    // which the kernel only reads (it writes `msg_len` alone, a field of
+    // the frame's own headers); SC-6 for each address; SC-10 for each
+    // control data, written by `net::datagrams`.
+    let sent = checked(unsafe {
+        libc::sendmmsg(
+            socket.as_raw_fd(),
+            headers.as_mut_ptr(),
+            vlen,
+            libc::MSG_DONTWAIT,
+        )
+    })?;
+    Ok(usize::try_from(sent).unwrap_or(0).min(count))
+}
+
+/// `SO_ATTACH_REUSEPORT_CBPF` (the kernel's `asm-generic/socket.h`, 51),
+/// which the C library's headers and `libc` do not name for x86-64.
+pub(crate) const SO_ATTACH_REUSEPORT_CBPF: libc::c_int = 51;
+
+/// `setsockopt(SO_ATTACH_REUSEPORT_CBPF)` of `program`, a classic BPF
+/// program whose every instruction is one `net::filter::Instruction`
+/// makes: the filter of the socket's whole `SO_REUSEPORT` group.
+pub(crate) fn attach_reuseport_filter(
+    socket: BorrowedFd<'_>,
+    program: &[libc::sock_filter],
+) -> Result<(), Errno> {
+    let fprog = libc::sock_fprog {
+        len: u16::try_from(program.len()).map_err(|_| Errno::INVAL)?,
+        filter: program.as_ptr().cast_mut(),
+    };
+    let length = length_of::<libc::sock_fprog>()?;
+    // SAFETY: as `attach_filter`'s: SC-2; SC-4 -- a `struct sock_fprog`,
+    // borrowed for the call, and its size; SC-7's rule for an address
+    // beside its count -- its filter is `program`'s address and length,
+    // borrowed for the call, which the kernel only reads and copies.
+    checked(unsafe {
+        libc::setsockopt(
+            socket.as_raw_fd(),
+            libc::SOL_SOCKET,
+            SO_ATTACH_REUSEPORT_CBPF,
+            (&raw const fprog).cast(),
+            length,
+        )
+    })
+    .map(drop)
+}
+
 /// `setsockopt(SO_ATTACH_FILTER)` of `program`, a classic BPF program
 /// whose every instruction is one `net::filter::Instruction` makes.
 pub(crate) fn attach_filter(
@@ -366,24 +620,54 @@ pub(crate) fn setsockopt<T: OptionValue>(
     .map(drop)
 }
 
-/// `setsockopt(SO_BINDTODEVICE)` of a network card's name, its bytes
-/// without a NUL; none for no card.
-pub(crate) fn bind_to_device(socket: BorrowedFd<'_>, name: &[u8]) -> Result<(), Errno> {
-    let length = length(name)?;
-    // SAFETY: SC-2; SC-4 -- `SO_BINDTODEVICE` is defined with a card's name,
-    // bytes of the length it is told, which the kernel copies -- never more
-    // than that length, and never more than 15 of them -- and only reads;
-    // the bytes are borrowed for the call.
+/// `setsockopt(2)` of an option whose value is bytes of the length it is
+/// told -- a network card's name (`SO_BINDTODEVICE`), a congestion
+/// control's (`TCP_CONGESTION`) -- without a NUL.
+pub(crate) fn setsockopt_bytes(
+    socket: BorrowedFd<'_>,
+    level: i32,
+    name: i32,
+    bytes: &[u8],
+) -> Result<(), Errno> {
+    let length = length(bytes)?;
+    // SAFETY: SC-2; SC-4 -- an option defined with bytes of the length it
+    // is told, which the kernel copies -- never more than that length,
+    // and never more than its own bound (15 bytes of a card's name, 15 of
+    // a congestion control's) -- and only reads; the bytes are borrowed
+    // for the call.
     checked(unsafe {
         libc::setsockopt(
             socket.as_raw_fd(),
-            libc::SOL_SOCKET,
-            libc::SO_BINDTODEVICE,
-            name.as_ptr().cast(),
+            level,
+            name,
+            bytes.as_ptr().cast(),
             length,
         )
     })
     .map(drop)
+}
+
+/// `getsockopt(2)` of an option whose value is bytes (`TCP_CONGESTION`)
+/// into `bytes`: how many the kernel wrote.
+pub(crate) fn getsockopt_bytes(
+    socket: BorrowedFd<'_>,
+    level: i32,
+    name: i32,
+    bytes: &mut [u8],
+) -> Result<usize, Errno> {
+    let mut length = length(bytes)?;
+    // SAFETY: SC-2; SC-3 -- a buffer and its length, which the kernel
+    // writes no further than and sets to what it wrote, clamped below.
+    checked(unsafe {
+        libc::getsockopt(
+            socket.as_raw_fd(),
+            level,
+            name,
+            bytes.as_mut_ptr().cast(),
+            &raw mut length,
+        )
+    })?;
+    Ok(usize::try_from(length).unwrap_or(0).min(bytes.len()))
 }
 
 /// `getsockopt(2)` of an option whose value is an array of group IDs
