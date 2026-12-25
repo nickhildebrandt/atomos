@@ -22,11 +22,13 @@ use std::fmt::Write as _;
 use atomos_engine::deliver;
 use atomos_image::initramfs::Content;
 use atomos_image::uki::{Section, carried, carried_in};
+use atomos_keyring::configuration::{self, Configuration};
+use atomos_keyring::periods::Periods;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_test_image::Error;
 use atomos_test_image::fitting::{
-    ALWAYS, Aired, Fitting, Fixture, Laid, SETUP_CREDENTIAL, SETUP_STAGED, SHORT_PERIODS,
-    TestFitting, fitted_for_a_test, simulated_radio,
+    ALWAYS, Aired, Fitting, Fixture, Laid, SETUP_CREDENTIAL, SETUP_STAGED, TestFitting,
+    fitted_for_a_test, simulated_radio,
 };
 use atomos_test_image::layer::Entry;
 
@@ -415,6 +417,13 @@ fn specified_every() -> Vec<(&'static str, u32, Fitting)> {
             drop_in("atomos/test/usr/lib/atomos/test-world/hosts"),
             drop_in("atomos/test/usr/lib/atomos/test-world/2e4a99b4.0"),
             drop_in("atomos/test/usr/lib/atomos/test-world/authority.pem"),
+            // The long run's short periods, the keyring's configuration in
+            // the keyring's own place (Q-266).
+            (
+                "atomos/test/etc/atomos/keyring.yaml",
+                0o100_644,
+                Fitting::ShortPeriods,
+            ),
             // Each slot's writer says what it does on the console (0098).
             (
                 "atomos/test/etc/systemd/system/atomos-update-push-a@.service.d/95-atomos-test.conf",
@@ -493,8 +502,8 @@ fn a_test_image_is_the_shipped_image_and_exactly_its_declared_fittings() {
                 EVERY_WORLD,
                 vec![
                     Fitting::Breaking,
-                    Fitting::ShortPeriods,
                     Fitting::Devices,
+                    Fitting::ShortPeriods,
                     Fitting::UpdatesSaid,
                     Fitting::Vault,
                     Fitting::Radios,
@@ -1664,21 +1673,6 @@ fn a_test_image_that_breaks_what_it_asked_says_so_and_carries_how() {
         !String::from_utf8_lossy(carried(&asking, Section::Cmdline).expect("a command line"))
             .contains("atomos.break")
     );
-    // The long run's short periods (Q-266): the word only where asked for.
-    let short = atomos_test_image::tested(
-        &shipped,
-        &TestFitting {
-            short_periods: true,
-            ..TestFitting::alone(b"a daemon")
-        },
-    )
-    .expect("a test image");
-    let said = |image: &[u8]| {
-        String::from_utf8_lossy(carried(image, Section::Cmdline).expect("a command line"))
-            .into_owned()
-    };
-    assert!(said(&short).contains(SHORT_PERIODS), "{}", said(&short));
-    assert!(!said(&asking).contains("ATOMOS_PERIODS"));
 }
 
 /// An image as a build lays one out, of the sections `claims` and
@@ -1949,15 +1943,39 @@ proptest::proptest! {
     }
 }
 
-/// Verifies: REQ-TESTIMAGE-2. Technique: partition. Oracle: reference.
+/// Verifies: REQ-VAULT-147. Technique: partition. Oracle: the keyring's
+/// own reader.
 #[test]
-fn the_long_run_s_short_periods_are_the_keyring_s_word() {
-    // Q-266: the word the test fitting writes on the command line is the one
-    // the keyring reads its short periods by.
-    assert_eq!(
-        SHORT_PERIODS.trim_start(),
-        atomos_keyring::periods::SHORT_WORD
-    );
+fn the_long_run_s_short_periods_are_the_keyring_s_configuration_in_the_test_image_alone() {
+    // Q-266 and decision 0318: the keyring keeps the long run's short
+    // periods where its configuration says so, which the test fitting
+    // writes for a machine under test on the virtual clock, and the
+    // shipped periods otherwise. Technique: the partition of the switch
+    // (asked, not asked). Oracle: the keyring's own entry point,
+    // `Configuration::at`, reading the place the keyring reads as the test
+    // layer lays it over the root.
+    let shipped = uki_of(&bootable(CAPABLE), b"the root", true, "the world\n").expect("an image");
+    let place = format!("{}{}", deliver::TEST_LAYER, configuration::FILE);
+    let kept = |short_periods| {
+        let tested = atomos_test_image::tested(
+            &shipped,
+            &TestFitting {
+                short_periods,
+                ..TestFitting::alone(b"a daemon")
+            },
+        )
+        .expect("a test image");
+        let root = tempfile::tempdir().expect("a directory");
+        let file = root.path().join("keyring.yaml");
+        for (name, _, content) in moded_entries_of(&layer_of(&shipped, &tested)) {
+            if name == place {
+                std::fs::write(&file, content).expect("laid");
+            }
+        }
+        Configuration::at(&file).expect("the keyring's").periods
+    };
+    assert_eq!(kept(true), Periods::Short);
+    assert_eq!(kept(false), Periods::Shipped);
 }
 
 /// Verifies: REQ-TESTIMAGE-2. Technique: partition. Oracle: specification.
