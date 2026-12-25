@@ -203,8 +203,13 @@ fn unsayable_commands(service: &Service) -> Option<String> {
     service
         .then_starts
         .as_ref()
-        .filter(|then| !is_unit_name(then) || then.ends_with('@'))
-        .map(|then| format!("{then:?} is not a service's name"))
+        .filter(|then| {
+            ![".service", ".target"].iter().any(|kind| {
+                then.strip_suffix(kind)
+                    .is_some_and(|stem| is_unit_name(stem) && !stem.ends_with('@'))
+            })
+        })
+        .map(|then| format!("{then:?} is not a service's or a target's name"))
 }
 
 /// A command of `service`'s whose program is not named by its path, said,
@@ -288,6 +293,13 @@ fn unsayable_run(service: &Service) -> Option<String> {
     {
         return Some(
             "its runtime directory is its own alone, and its group's to reach as well".to_owned(),
+        );
+    }
+    if service.program.directories.state_entered == super::Entered::OwnAlone
+        && service.program.directories.group_access != super::GroupAccess::None
+    {
+        return Some(
+            "its state directory is its own alone, and its group's to reach as well".to_owned(),
         );
     }
     if let Some(name) =
@@ -450,6 +462,25 @@ fn unsayable_effects(service: &Service) -> Option<String> {
     None
 }
 
+/// Whether a unit of root's of `case` is the one case that opens a local
+/// socket beside those its case argues (§12b): the updater's minimum units
+/// asking the time service whether the clock is set ([`Root::Update`]).
+/// No socket of systemd's or D-Bus's is open to it: of `/run` one of its
+/// own (`own_run`) that shows the time service's socket and nothing else
+/// beside it; local sockets in a network namespace of its own
+/// ([`Network::Unix`]), which holds the abstract sockets it reaches; and a
+/// PID namespace of its own, so that no `/proc/<pid>/root` leads to the
+/// machine's `/run`.
+fn asks_the_time_service_alone(service: &Service, case: Root) -> bool {
+    let socket = atomos_time::program::Context::of_the_machine().interface;
+    case == Root::Update
+        && service.program.own_run.as_ref().is_some_and(|shown| {
+            matches!(shown.as_slice(), [only] if std::path::Path::new(&only.path) == socket)
+        })
+        && service.program.network == Network::Unix
+        && case.shares_processes().is_none()
+}
+
 /// What in who a service runs as a unit may not say, if anything: root by a
 /// name, root with any socket, and a declaration that it leaves nothing
 /// behind from anybody but a user of the moment, or one that is not a line.
@@ -466,7 +497,10 @@ fn unsayable_user(service: &Service) -> Option<String> {
         // socket or D-Bus for an administrator, whatever its capabilities,
         // and starts what it asks for outside every confinement; a socket
         // of any family is a way there -- taken by the cases that answer or
-        // ask over a local one, and only those.
+        // ask over a local one, the admission service, which hears the
+        // kernel's announcements beside it, and the one unit that asks the
+        // time service alone ([`asks_the_time_service_alone`]), and only
+        // those, each as its case says.
         // The container host is root, keeps running and reaches the network
         // by its case, and its case alone (Q-550); and no other case is
         // the container host's.
@@ -490,13 +524,18 @@ fn unsayable_user(service: &Service) -> Option<String> {
         }
         User::Root(case)
             if families.as_slice() != Network::None.families()
-                && !(case.local_sockets() && families.as_slice() == Network::Unix.families()) =>
+                && !case.sockets().is_some_and(|network| {
+                    service.program.network == network && families.as_slice() == network.families()
+                })
+                && !(asks_the_time_service_alone(service, *case)
+                    && families.as_slice() == Network::Unix.families()) =>
         {
             return Some(format!(
                 "it runs as root and may open sockets ({}), and a process of root's that \
                  reaches systemd or D-Bus is an administrator, whatever its capabilities: root \
-                 reaches no network, and a local socket only where its case says why, or the \
-                 service runs as an account of its own (§12b)",
+                 reaches no network, and a local socket only where its case says why or it asks \
+                 the time service alone, a /run of its own showing that socket and nothing \
+                 else, or the service runs as an account of its own (§12b)",
                 families
                     .iter()
                     .map(|family| family.word())
@@ -511,6 +550,7 @@ fn unsayable_user(service: &Service) -> Option<String> {
         // of one.
         User::Root(case)
             if case.shares_processes().is_none()
+                && !case.handles_its_stop()
                 && !matches!(
                     service.program.kind,
                     Kind::Oneshot | Kind::Standing | Kind::Held
@@ -519,7 +559,22 @@ fn unsayable_user(service: &Service) -> Option<String> {
             return Some(
                 "it runs as root and keeps running, and root runs each process the first of a \
                  PID namespace of its own, which no signal reaches that it has no handler for: \
-                 root runs what runs to its end (§12b)"
+                 root runs what runs to its end, but the case that handles its own stop (§12b)"
+                    .to_owned(),
+            );
+        }
+        // A case whose argument is ownership alone holds nothing else: no
+        // capability, and a `/dev` of its own with no device of the
+        // machine's in it.
+        User::Root(case)
+            if case.holds_nothing()
+                && (!service.program.capabilities.is_empty()
+                    || !service.program.devices.is_empty()
+                    || !service.program.private_devices) =>
+        {
+            return Some(
+                "it runs as root for the ownership of what it writes alone, so it holds no \
+                 capability and no device, and sees a /dev of its own (§12b)"
                     .to_owned(),
             );
         }
