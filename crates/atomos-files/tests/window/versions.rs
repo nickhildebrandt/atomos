@@ -18,6 +18,11 @@
 //! booted desktop's case (crates/atomos-cli, the desktop acceptance's
 //! earlier versions).
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a test reads the stacks of an app's templates (rulebook R20.8)"
+)]
+
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 

@@ -14,6 +14,28 @@
 //!   stack in a row or a dialog no test shows is held too;
 //! - [`coded`]: no Rust code of an app gives a motion, or makes a stack.
 //!
+//! Beneath [`coded`], Clippy refuses the types `gtk::Stack` and
+//! `adw::ViewStack` by their resolved paths (`ci/owners.tsv`,
+//! CONTRIBUTING.md §7a rule 17) but where a row grants a lift -- the
+//! module of a template's widget's struct, which holds its stacks, the
+//! kit's motion and this module, and tests -- so that every way to make
+//! a stack that writes its type is refused: `new`, `builder`, `Default`,
+//! `glib::Object::new::<gtk::Stack>()`. The lift of a template's widget
+//! is its module's, since gtk4-macros' `CompositeTemplate` names each
+//! child's type again in an impl beside the struct; there [`coded`]'s
+//! words are what is read. The review holds what neither sees: a stack
+//! made by `glib::Object::new` in such a module, one whose type the
+//! compiler infers from a function that takes a stack
+//! (`motion::content(&glib::Object::new())`, a view switcher's
+//! `set_stack`), and one made from its type's name
+//! (`glib::Type::from_name`) or from an interface definition written in
+//! code. In Clocks' window, `let pages: adw::ViewStack =
+//! glib::Object::new();` handed to `set_child` passes Clippy, [`coded`]
+//! and [`violations`]; roadmap M12.106 narrows a template's lift to its
+//! struct and derive. The test kit's conformance test
+//! `a_stack_made_by_object_new_is_refused` is the
+//! refusal's breaker.
+//!
 //! A stack the kit was not given -- a `GtkStack` or an `AdwViewStack` as
 //! GTK and libadwaita make one -- is a violation, so that every change of
 //! a view's content is one of the standard's: an app cannot switch its
@@ -22,15 +44,20 @@
 //! The stacks GTK and libadwaita make inside their own widgets move as
 //! their library has them, and are not the app's: the ones a library makes
 //! in code have no identifier, which every stack of an app's has
-//! ([`templates`], [`coded`]), and the ones a library's template makes are
-//! [`LIBRARY_STACKS`], by their widget and identifier (GTK 4.18's and
-//! libadwaita 1.7's sources). A revealer is checked in the templates and the code
-//! alone: libadwaita's own differ from GTK's duration (`AdwTabBar`'s,
-//! 200 ms), and an app sets none.
+//! ([`templates`], [`coded`], and the refusal above), and the ones a
+//! library's template makes are [`LIBRARY_STACKS`], by their widget and
+//! identifier (GTK 4.18's and libadwaita 1.7's sources). A revealer is
+//! checked in the templates and the code alone: libadwaita's own differ
+//! from GTK's duration (`AdwTabBar`'s, 200 ms), and an app sets none.
 //!
 //! And [`recorded`]: the frames a transition draws, and the app's work for
 //! each, from GDK's frame clock (R20.2's measure); and [`animated`], a test
 //! run with animations on, as on a desktop.
+
+#![expect(
+    clippy::disallowed_types,
+    reason = "the test kit reads the kind each stack of a window was given (rulebook R20.8)"
+)]
 
 use std::cell::RefCell;
 use std::path::Path;
@@ -239,7 +266,10 @@ fn attribute(tag: &str, name: &str) -> Option<String> {
 }
 
 /// The words by which Rust code gives a stack or a revealer a motion, or
-/// makes a stack, which an app's templates make with an identifier.
+/// makes a stack, which an app's templates make with an identifier. Clippy
+/// refuses a stack's type outside the modules `ci/owners.tsv` grants it to;
+/// in a module of a template's widget, which it grants, these words are
+/// what is read.
 const CODED_WORDS: [&str; 11] = [
     "set_transition_type",
     "set_transition_duration",

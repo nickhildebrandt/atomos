@@ -9,6 +9,11 @@
 //! boot by the time since boot and across one by the wall clock (decision
 //! 0138, section 4).
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a test reads the stacks of an app's templates (rulebook R20.8)"
+)]
+
 use std::cell::Cell;
 use std::path::Path;
 use std::rc::Rc;
