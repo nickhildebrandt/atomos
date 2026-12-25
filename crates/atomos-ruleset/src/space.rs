@@ -49,6 +49,8 @@ pub enum Dimension {
     IcmpType,
     /// Its TCP flags, `fin` the lowest bit to `urg` the sixth.
     Flags,
+    /// The window its TCP header announces.
+    Window,
     /// Its connection's state as the tracker gives it.
     State,
     /// Which way of its connection it goes: 0 the original, 1 the reply.
@@ -67,7 +69,7 @@ pub enum Dimension {
 }
 
 /// Every dimension, in the order a class holds them.
-pub const DIMENSIONS: [Dimension; 20] = [
+pub const DIMENSIONS: [Dimension; 21] = [
     Dimension::InputInterface,
     Dimension::OutputInterface,
     Dimension::Family,
@@ -81,6 +83,7 @@ pub const DIMENSIONS: [Dimension; 20] = [
     Dimension::OriginalDestinationPort,
     Dimension::IcmpType,
     Dimension::Flags,
+    Dimension::Window,
     Dimension::State,
     Dimension::Direction,
     Dimension::Mark,
@@ -113,9 +116,10 @@ impl Dimension {
             Self::Protocol | Self::IcmpType => up_to(255),
             Self::Ipv4Source | Self::Ipv4Destination | Self::Mark => up_to(u32::MAX.into()),
             Self::Ipv6Source | Self::Ipv6Destination => up_to(u128::MAX),
-            Self::SourcePort | Self::DestinationPort | Self::OriginalDestinationPort => {
-                up_to(65_535)
-            }
+            Self::SourcePort
+            | Self::DestinationPort
+            | Self::OriginalDestinationPort
+            | Self::Window => up_to(65_535),
             Self::Flags => (0..64).map(Interval::of).collect(),
             Self::State => points(&[
                 states::INVALID,
