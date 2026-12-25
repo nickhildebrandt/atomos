@@ -279,7 +279,20 @@ pub fn shipped(directory: &Path) -> Result<Vec<String>, Error> {
 ///
 /// When the PO file cannot be read, or the directory cannot be written.
 pub fn compiled(po: &Path, domain: &str, under: &Path) -> Result<TempDir, Error> {
-    let catalogue = read(po)?;
+    compiled_from(&read(po)?, domain, under)
+}
+
+/// [`compiled`], of a catalogue already read or made: a pseudo-locale's,
+/// made from the app's template ([`crate::pseudolocale`]).
+///
+/// # Errors
+///
+/// When the directory cannot be written.
+pub fn compiled_from(
+    catalogue: &atomos_gettext::Catalogue,
+    domain: &str,
+    under: &Path,
+) -> Result<TempDir, Error> {
     let directory = tempfile::Builder::new()
         .prefix("locale-")
         .tempdir_in(under)
