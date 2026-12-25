@@ -1449,7 +1449,14 @@ IR-15's one statement form -- canonical lines, a namespace per kind, the
 signature list -- a leaf every ledger's reader and verifier depends on, and
 the project ledger -- its kinds, verification at a position and the rights
 folded from it -- a crate of its own, which the command line, the
-Management Server and a device judge a project's acts by alike.
+Management Server and a device judge a project's acts by alike;
+and the architecture review's round 5 (R5-8, roadmap M3.97, Q-339's split
+by job), which moved the configuration editor of [decision
+0101](docs/decisions/0101-the-configuration-editor.md) out of
+`atomos-config`, whose schema it never used, into `atomos-yaml-edit` beside
+the reader it lays a file out from (decision 0126): a crate of its own, not
+a module of `atomos-yaml`, because the editor writes files and the reader
+reaches no file, process or clock.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -1469,7 +1476,7 @@ can test.
 | Crate | Responsibility |
 | --- | --- |
 | `atomos-cli` | Command line that builds bootable Debian system images from one YAML file |
-| `atomos-config` | Configuration schema, parsing and validation |
+| `atomos-config` | Configuration schema, parsing and validation: a project's files read and checked, each machine's configuration assembled from them, the claims it makes about the finished system, and the entries of the one catalogue of findings (decision 0154) |
 | `atomos-engine` | Planner, cache keys, execution, build sandbox and delivery, and what Debian's archive signs about itself, checked by atomos's own OpenPGP verifier (decision 0024) |
 | `atomos-modulekit` | Traits and helpers that modules are written against |
 | `atomos-modules` | The module standard library |
@@ -1530,6 +1537,7 @@ can test.
 | `atomos-template` | Rendering a file template with a set of values: the pure half, with no process and no filesystem. The configuration is never rendered; its variables are substituted by `atomos-config` |
 | `atomos-jinja` | The template engine: Jinja2's language, atomos's own (decision 0030) |
 | `atomos-yaml` | atomos's own YAML reader: the subset every configuration and settings file is written in, read by one grammar into events with their places for the editor and the substitution of variables, and through serde into typed values, every refusal at its line and column in the file's terms |
+| `atomos-yaml-edit` | atomos's own editor of a YAML file a person also edits (decision 0101): seven operations, each one replacement of a range of the text in the file's own style, laid out from atomos-yaml's events and proved by reading the result again, and every file of a change put in place together or none, through a journal sealed under a key of the user's own |
 | `atomos-jsonpath` | RFC 9535 JSONPath over a JSON value: a query read and held to its type system, the nodes it selects with their Normalized Paths within a bounded amount of work, and RFC 9485 I-Regexp matched in linear time |
 | `atomos-code-coverage` | Code coverage of the software a project brings: line, function, branch and condition counts by source file, read from LCOV's tracefile and V8's coverage, joined, and written as LCOV and as Cobertura's XML |
 | `atomos-output` | How every atomos tool shows what it does: the route, its steps, the log and the summary (§6b) |
@@ -2361,6 +2369,14 @@ inherited from the workspace, each by the crate it is:
   the workspace -- the build's configuration and the target's settings file
   -- so it carries nothing either side could not, and no process, file or
   clock (decision 0126).
+- `atomos-yaml-edit` depends of this project on `atomos-yaml`, whose
+  events it lays a file out from and reads every edit back with, and on
+  `atomos-cryptography`, `atomos-secret`, `atomos-syscall`,
+  `atomos-syscall-process` and `atomos-error`, by which it puts the files
+  of a change in place whole under a sealed journal (decision 0101). It
+  reaches nothing of the configuration -- what a file means is its
+  caller's, `atomos-cli` its one today -- and the reader stays a language
+  that reaches no file.
 - `atomos-jsonpath` depends of this project on `atomos-matching` alone,
   for atomos's one Unicode version (`UNICODE_VERSION`), which its General
   Category table is generated for and asserts as it is built, and of the

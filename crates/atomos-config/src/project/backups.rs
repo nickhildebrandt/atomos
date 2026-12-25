@@ -17,11 +17,11 @@
 
 use atomos_yaml::Spanned;
 
-use super::{Entry, Instances, Project, at, refused};
+use super::{Entry, Instances, Project, refused};
 use crate::error::{Error, Location};
-use crate::schema::Config;
 use crate::schema::backup::{Backup, Holding, Holds, Hub, Source, invalid, receive_account};
 use crate::schema::units::Duration;
+use crate::schema::{Config, at};
 
 /// A hub as found: the index of its machine, its pool, and its `holds`'s
 /// place in the hub's file.

@@ -444,9 +444,6 @@ dependencies = [
  "atomos-password-policy",
  "atomos-program-manifest",
  "atomos-programs",
- "atomos-secret",
- "atomos-syscall",
- "atomos-syscall-process",
  "atomos-test-world",
  "atomos-vault",
  "atomos-yaml",
@@ -958,6 +955,7 @@ dependencies = [
  "atomos-weather-model",
  "atomos-xml",
  "atomos-yaml",
+ "atomos-yaml-edit",
  "hex",
  "http",
  "jiff",
@@ -2512,6 +2510,20 @@ name = "atomos-yaml"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-yaml-edit"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-secret",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-yaml",
+ "hex",
  "thiserror",
 ]
 

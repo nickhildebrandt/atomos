@@ -20,7 +20,7 @@
 //! ([`renew`]); `list` shows who is one, and when each key expires.
 //!
 //! The project's file is changed by the configuration editor
-//! (`atomos_config::edit`, decision 0101), so that what is written around
+//! (`atomos_yaml_edit`, decision 0101), so that what is written around
 //! the list -- comments, order, the rest of the file -- stays as it was;
 //! each change is held to its intended reading, the file is read as a
 //! project before it is written, and every file a command changes is put in
@@ -33,13 +33,13 @@ pub(crate) mod renew;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
-use atomos_config::edit::{
-    self, Document, Operation, Path as At, Placement, Replacement, Scalar, Value,
-};
 use atomos_output::{Output, Summary};
 use atomos_vault::administrator::rights::Grants;
 use atomos_vault::administrator::{self, Administrator, Appointment, Day, PrivateKey, PublicKey};
 use atomos_vault::project;
+use atomos_yaml_edit::{
+    self as edit, Document, Operation, Path as At, Placement, Replacement, Scalar, Value,
+};
 
 use crate::vault::{self, Asking};
 
@@ -1600,8 +1600,8 @@ fn without_renewals(source: &str, name: &str) -> Result<String, Error> {
 
 #[cfg(test)]
 mod tests {
-    use atomos_config::edit::Replacement;
     use atomos_vault::administrator::{Administrator, Appointment, PrivateKey};
+    use atomos_yaml_edit::Replacement;
 
     use super::{
         ADMITTING, admitted_in, applied, confirmation, expiry, keep_key, listed, public_file,
@@ -2004,7 +2004,7 @@ mod tests {
             std::fs::read_to_string(&file).expect("read"),
             "name: changed\n"
         );
-        let unrestored = atomos_config::edit::Error::Unrestored {
+        let unrestored = atomos_yaml_edit::Error::Unrestored {
             path: "a".to_owned(),
             why: "b: gone".to_owned(),
             source: std::io::Error::other("full"),
@@ -2012,7 +2012,7 @@ mod tests {
         let said = atomos_error::said(undone(unrestored, ADMITTING).as_ref());
         assert!(said.starts_with("put the project's file"), "{said}");
         // Put in place and not synced: done, said as done.
-        let undurable = atomos_config::edit::Error::Undurable {
+        let undurable = atomos_yaml_edit::Error::Undurable {
             path: "a".to_owned(),
             source: std::io::Error::other("full"),
         };
@@ -2038,7 +2038,7 @@ mod tests {
             &mut document,
             (&entry, "the entry of \"nick\""),
             "key",
-            atomos_config::edit::Scalar::Text("ssh-ed25519 AAAA".to_owned()),
+            atomos_yaml_edit::Scalar::Text("ssh-ed25519 AAAA".to_owned()),
         )
         .expect_err("filled by a variable");
         let said = atomos_error::said(refused.as_ref());
@@ -2055,7 +2055,7 @@ mod tests {
             &mut document,
             (&entry, "the entry of \"nick\""),
             "name",
-            atomos_config::edit::Scalar::Plain("a: b".to_owned()),
+            atomos_yaml_edit::Scalar::Plain("a: b".to_owned()),
         )
         .expect_err("not plain");
         assert!(
