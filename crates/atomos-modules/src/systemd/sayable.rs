@@ -329,10 +329,18 @@ fn unsayable_reach(network: Network) -> Option<String> {
 /// What in a service's socket ([`Service::listening`], [`Service::accepting`])
 /// a socket unit cannot say as it was given, if anything: both at once, a
 /// service that accepts connections wanted by a target, a path outside
-/// `/run` or one a unit file would read otherwise, a mode no socket has, a
-/// limit no socket keeps, an owner that is root -- whose a socket is where
-/// none is named -- or no account's name.
+/// `/run` or one a unit file would read otherwise, a path in a directory
+/// the updater's units keep for one another ([`in_the_updater_s_keeping`]),
+/// a mode no socket has, a limit no socket keeps, an owner that is root --
+/// whose a socket is where none is named -- or no account's name.
 fn unsayable_listening(service: &Service) -> Option<String> {
+    if let Some(path) = in_the_updater_s_keeping(service) {
+        return Some(format!(
+            "{path:?} is in a directory the updater's units keep for one another, which a \
+             writer of a push, root, is shown beside the time service's socket (§12b): no \
+             socket is listened on there"
+        ));
+    }
     if let Some(accepting) = &service.accepting {
         if service.listening.is_some() {
             return Some(
@@ -375,6 +383,30 @@ fn unsayable_listening(service: &Service) -> Option<String> {
         ));
     }
     (listening.mode > 0o777).then(|| format!("{:o} is not a socket's mode", listening.mode))
+}
+
+/// The path of `service`'s socket -- one it listens on, or accepts
+/// connections on -- where it lies in a directory the updater's units keep
+/// for one another ([`super::KEPT_BY_THE_UPDATER`]): what a writer of a
+/// push, root, with local sockets, is shown beside the time service's
+/// socket, which §12b admits only as no socket is there to reach.
+fn in_the_updater_s_keeping(service: &Service) -> Option<&str> {
+    let listened = service
+        .listening
+        .as_ref()
+        .map(|listening| listening.path.as_str());
+    let accepted = service
+        .accepting
+        .as_ref()
+        .and_then(|accepting| match &accepting.at {
+            super::accepting::Address::Path { path, .. } => Some(path.as_str()),
+            super::accepting::Address::Port { .. } => None,
+        });
+    listened.into_iter().chain(accepted).find(|path| {
+        super::KEPT_BY_THE_UPDATER
+            .iter()
+            .any(|kept| std::path::Path::new(path).starts_with(kept))
+    })
 }
 
 /// What of what a service does beyond its process a unit may not say, if
@@ -457,19 +489,27 @@ fn unsayable_effects(service: &Service) -> Option<String> {
 }
 
 /// Whether a unit of root's of `case` is the one case that opens a local
-/// socket beside those its case argues (§12b): the updater's minimum units
-/// asking the time service whether the clock is set ([`Root::Update`]).
-/// No socket of systemd's or D-Bus's is open to it: of `/run` one of its
-/// own (`own_run`) that shows the time service's socket and nothing else
-/// beside it; local sockets in a network namespace of its own
-/// ([`Network::Unix`]), which holds the abstract sockets it reaches; and a
-/// PID namespace of its own, so that no `/proc/<pid>/root` leads to the
-/// machine's `/run`.
+/// socket beside those its case argues (§12b): the updater's units asking
+/// the time service whether the clock is set ([`Root::Update`]; the
+/// owner's D-20261225-0926-5, the updater may always ask the time service
+/// of its machine). No socket of systemd's or D-Bus's is open to it: of
+/// `/run` one of its own (`own_run`) that shows the time service's socket
+/// and, beside it, only the directories the updater's units keep
+/// ([`super::KEPT_BY_THE_UPDATER`]) -- the one socket there to reach; local
+/// sockets in a network namespace of its own ([`Network::Unix`]), which
+/// holds the abstract sockets it reaches; and a PID namespace of its own,
+/// so that no `/proc/<pid>/root` leads to the machine's `/run`.
 fn asks_the_time_service_alone(service: &Service, case: Root) -> bool {
     let socket = atomos_time::program::Context::of_the_machine().interface;
     case == Root::Update
         && service.own_run.as_ref().is_some_and(|shown| {
-            matches!(shown.as_slice(), [only] if std::path::Path::new(&only.path) == socket)
+            shown
+                .iter()
+                .any(|path| std::path::Path::new(&path.path) == socket)
+                && shown.iter().all(|path| {
+                    std::path::Path::new(&path.path) == socket
+                        || super::KEPT_BY_THE_UPDATER.contains(&path.path.as_str())
+                })
         })
         && service.network == Network::Unix
         && case.shares_processes().is_none()
@@ -526,7 +566,8 @@ fn unsayable_user(service: &Service) -> Option<String> {
                  reaches systemd or D-Bus is an administrator, whatever its capabilities: root \
                  reaches no network, and a local socket only where its case says why or it asks \
                  the time service alone, a /run of its own showing that socket and nothing \
-                 else, or the service runs as an account of its own (§12b)",
+                 else but what the updater's units keep, or the service runs as an account of \
+                 its own (§12b)",
                 families(service)
             ));
         }

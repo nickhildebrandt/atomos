@@ -22,13 +22,13 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::fs::{FileTypeExt as _, MetadataExt as _};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::Duration;
 
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_publicsuffix::SuffixList;
 use atomos_syscall::net::{RecvFlags, accept, recv, send};
 use atomos_syscall_process::Errno;
+use atomos_time_interface::client::ANSWERED_WITHIN;
 
 use crate::configuration::{self, Configuration};
 use crate::lookup;
@@ -71,11 +71,6 @@ pub enum Error {
 /// The synchronising process's runtime directory on the machine, where its
 /// interface's socket and the steerer's lie.
 pub const RUNTIME: &str = "/run/atomos-time";
-
-/// How long the time service is given to answer a call: its start, where
-/// a call started it ([`atomos_time_interface`]'s socket activation), and a
-/// round of its own.
-pub const ANSWERED_WITHIN: Duration = Duration::from_secs(10);
 
 /// The places the program reads and writes, the machine's or a test's.
 #[derive(Debug, Clone, PartialEq, Eq)]

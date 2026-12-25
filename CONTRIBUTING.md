@@ -1804,11 +1804,12 @@ inherited from the workspace, each by the crate it is:
   interface's name and its socket's (decision 0319). It is the time service's interface's one
   definition -- its types, their wire form and printed form, its one
   client and its one server -- which the synchronising process serves,
-  `atomos-time wait`, `status` and `serve` ask, and `atomos-testd` serves
-  for the world's time servers (decision 0132) and asks for a claim of a
-  source's part in the clock: two programs serve it and
-  more ask it, so it is a crate of its own, and whoever serves or asks the
-  interface inherits nothing of the time service through it.
+  `atomos-time wait`, `status` and `serve` ask, `atomos-update` asks
+  whether the clock is set that it judges by (D-20261224-1329-4), and
+  `atomos-testd` serves for the world's time servers (decision 0132) and
+  asks for a claim of a source's part in the clock: two programs serve it
+  and more ask it, so it is a crate of its own, and whoever serves or asks
+  the interface inherits nothing of the time service through it.
 - `atomos-release-index` depends on nothing of this project but
   `atomos-cryptography`, whose composite signs each note under a namespace
   of its own and whose SHA-512 names an index in its timestamp, and
@@ -8825,10 +8826,17 @@ named user; root with the network, or with netlink or a local socket its
 case gives no reason for -- netlink beside local sockets is the admission
 service's case alone, in a network namespace of its own, and a local socket
 its case gives no reason for the updater's units' alone that ask the time
-service whether the clock is set (`Root::Update`), with a `/run` of their
-own (`TemporaryFileSystem=/run`) that shows the time service's socket and no
-other path, and a network and a PID namespace of their own, so that no
-socket of systemd's or D-Bus's is there to reach; root of the admission
+service whether the clock is set (`Root::Update`; the owner's
+D-20261225-0926-5, the update service may always ask the time service of
+its machine), with a `/run` of their own (`TemporaryFileSystem=/run`) that
+shows the time service's socket and, beside it, only the directories the
+updater's own units keep for one another -- the minimum's read, the
+hardware's record and the velocity brake's clock, each a runtime directory
+of a unit of the case, which no other unit atomos writes may write, and
+in which no unit listens on a socket, as the updates module's tests hold
+on every kind of machine (`atomos_modules::systemd::KEPT_BY_THE_UPDATER`,
+the one list) -- and a network and a PID namespace of their own, so
+that no socket of systemd's or D-Bus's is there to reach; root of the admission
 service's two cases, which hold nothing but ownership, with a capability, a
 device or the machine's `/dev`; a user of the moment that
 reaches ZFS or may write a path beside its own directories without its

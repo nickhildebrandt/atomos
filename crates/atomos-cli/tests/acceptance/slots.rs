@@ -2232,7 +2232,7 @@ pub(crate) fn recorded_again_by_an_update(update: &Updated, started: Started, at
 
 /// The updater's claims held, as the daemon `answered` them on its own line -- its
 /// writer's confinement, that the writer reaches no manager and may ask the
-/// kernel whether the clock is set, the receiver's confinement, as its unit
+/// time service whether the clock is set, the receiver's confinement, as its unit
 /// says it and as its sandbox finds it, and that the sockets it hands a
 /// connection on to are its alone -- and each of `claims` besides.
 pub(crate) fn held_with_the_updater(answered: &str, claims: &[&str]) {

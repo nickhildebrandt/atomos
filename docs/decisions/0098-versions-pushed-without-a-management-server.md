@@ -227,7 +227,27 @@ assessment](../../manual/src/concepts/updates-and-boot-assessment.md#pushed-hop-
   day). Refused as before where the clock is not set; `updates:writer_clock`
   asks the kernel in the writer's sandbox, and
   `updates:clock_wait_unprivileged` holds every process of the updater's
-  units to no capability while the minimum's read waits.
+  units to no capability while the minimum's read waits. **Amended
+  2026-12-25** (block `clockjudge`; the owner's D-20261224-1329-4 and
+  D-20261225-0926-5, the update service may always ask the time service of
+  its machine): the writer asks the time service's interface by its one
+  client as the push arrives -- its first answer, no wait -- in place of the
+  kernel, and a clock counts as set where the service says `synchronised`
+  alone ([decision 0078](0078-the-tpm-anchored-minimum-version.md)'s
+  amendment of the same day). Where the service would not say at all --
+  out of the sandbox's reach, or taking the question and never answering
+  -- the writer fails, said at an alert's priority, rather than refuse as
+  for a clock not set, which its unit counts a success: every push refused
+  for a service out of reach, and nobody told, would be no update. Its
+  unit opens local sockets alone
+  (`RestrictAddressFamilies=AF_UNIX`, in its own network namespace) and sees
+  of `/run` the interface's socket beside what the minimum's, the
+  hardware's and the brake's units left there, no socket of systemd's or
+  D-Bus's (§12b); the clock's discipline is closed to it again
+  (`ProtectClock=yes`). `updates:writer_clock` asks the service in the
+  writer's sandbox, broken by taking its local sockets away
+  (`RestrictAddressFamilies=none`); `updates:writer_unreached` finds the
+  time service's socket in its `/run` and no other.
 - **Units.** The receiver's socket and template; per slot a push socket
   and its writer template, `OnSuccess=` a reboot unit that restarts the
   machine only where the writer wrote; the report socket
@@ -498,7 +518,8 @@ instead.
   the same, and `/run`, measured by a shell in an instance's own sandbox --
   `updates:receive_reached` -- the push and report sockets are
   `atomos-receive`'s alone, mode 0600 -- `updates:writer_clock` -- the
-  writer hears, in its sandbox, that the kernel says the clock is set --
+  writer hears, in its sandbox, that the time service says the clock is set
+  (amended 2026-12-25) --
   and
   `updates:by_stick_alone`, each with its breaker.
 - Stage 3 holds the identity: every hop of the chain is a reboot the

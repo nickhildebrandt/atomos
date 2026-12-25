@@ -102,7 +102,8 @@ impl std::io::Write for Closed {
 }
 
 /// The clocks the program reads itself on [`today`]: noon by the wall
-/// clock, an hour into the boot, the kernel not saying the clock is set.
+/// clock, an hour into the boot, the time service not saying the clock is
+/// set.
 pub(crate) fn now() -> atomos_update::braked::Clocks {
     atomos_update::braked::Clocks {
         wall: 1_797_163_200_000,
@@ -111,29 +112,73 @@ pub(crate) fn now() -> atomos_update::braked::Clocks {
     }
 }
 
-/// The clocks read as a machine reads them, the kernel saying the clock is
-/// set -- a [`atomos_update::program::Context`]'s reader of the clocks.
-pub(crate) fn clock_set() -> Result<atomos_update::braked::Clocks, atomos_syscall_process::Errno> {
-    atomos_update::braked::Clocks::read().map(|now| atomos_update::braked::Clocks {
-        synchronised: true,
-        ..now
-    })
+std::thread_local! {
+    /// The spans each asking of the clock on this thread was given, in
+    /// order ([`asked_within`]).
+    static ASKED: std::cell::RefCell<Vec<std::time::Duration>> =
+        const { std::cell::RefCell::new(Vec::new()) };
 }
 
-/// The same, the kernel saying the clock is not set.
-pub(crate) fn clock_unset() -> Result<atomos_update::braked::Clocks, atomos_syscall_process::Errno>
-{
-    atomos_update::braked::Clocks::read().map(|now| atomos_update::braked::Clocks {
-        synchronised: false,
-        ..now
-    })
+/// The time service saying the clock is synchronised, today the context's
+/// day -- a [`atomos_update::program::Context`]'s asking of the clock -- the
+/// span it was given recorded.
+pub(crate) fn clock_set(
+    context: &atomos_update::program::Context,
+    within: std::time::Duration,
+) -> Result<atomos_update::floor::Clock, atomos_update::clock::Error> {
+    answered(
+        within,
+        Ok(atomos_update::floor::Clock::Synchronised(context.today)),
+    )
+}
+
+/// The same, the time service not saying the clock is synchronised within
+/// the span.
+pub(crate) fn clock_unset(
+    _: &atomos_update::program::Context,
+    within: std::time::Duration,
+) -> Result<atomos_update::floor::Clock, atomos_update::clock::Error> {
+    answered(within, Ok(atomos_update::floor::Clock::Unsynchronised))
+}
+
+/// The same, the time service taking the question and never answering it.
+pub(crate) fn clock_unsaid(
+    context: &atomos_update::program::Context,
+    within: std::time::Duration,
+) -> Result<atomos_update::floor::Clock, atomos_update::clock::Error> {
+    answered(
+        within,
+        Err(atomos_update::clock::Error::Unanswered {
+            at: atomos_update::clock::interface(&context.root),
+            within: within.max(atomos_time_interface::client::ANSWERED_WITHIN),
+        }),
+    )
+}
+
+/// `said`, as the time service answered an asking given `within`: the
+/// span recorded for [`asked_within`].
+fn answered(
+    within: std::time::Duration,
+    said: Result<atomos_update::floor::Clock, atomos_update::clock::Error>,
+) -> Result<atomos_update::floor::Clock, atomos_update::clock::Error> {
+    ASKED.with_borrow_mut(|asked| asked.push(within));
+    said
 }
 
 /// [`clock_set`] where `set`, [`clock_unset`] where not.
-pub(crate) fn clocks(
+pub(crate) fn clock(
     set: bool,
-) -> fn() -> Result<atomos_update::braked::Clocks, atomos_syscall_process::Errno> {
+) -> fn(
+    &atomos_update::program::Context,
+    std::time::Duration,
+) -> Result<atomos_update::floor::Clock, atomos_update::clock::Error> {
     if set { clock_set } else { clock_unset }
+}
+
+/// The spans the clock was asked for on this thread since the last call,
+/// in order: how long each judgement let the time service be followed.
+pub(crate) fn asked_within() -> Vec<std::time::Duration> {
+    ASKED.with_borrow_mut(std::mem::take)
 }
 
 /// A pass of the writer's on [`today`], the clocks reading [`now`].

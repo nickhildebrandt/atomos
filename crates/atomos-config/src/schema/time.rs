@@ -78,6 +78,12 @@ pub const ACCOUNT: &str = "atomos-time";
 /// own account, the internet and no capability (decision 0207).
 pub const SYNCHRONISER_UNIT: &str = "atomos-time.service";
 
+/// Its interface's socket (`de.ts13.atomos.Time`, decision 0207): the
+/// program's own place for it, which a test of the `updates` module holds
+/// this to, as this crate reads no program's -- what a claim finds the one
+/// socket of a sandbox that asks the time service by.
+pub const INTERFACE: &str = "/run/atomos-time/de.ts13.atomos.Time";
+
 /// Its socket unit, where its interface is (`de.ts13.atomos.Time`):
 /// listening from the start of the boot, it starts [`SYNCHRONISER_UNIT`] at
 /// the first connection -- so that whatever stops the synchronising

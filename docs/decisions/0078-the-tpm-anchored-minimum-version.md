@@ -526,6 +526,39 @@ machine reaches can set its clock". `Outside::AsksTheClock` left the closed
 list. The claim `updates:clock_wait_unprivileged` holds every process of
 the updater's units to no capability while the floor's unit waits.
 
+**Amended 2026-12-25 (block `clockjudge`), the updater asks the time
+service itself:** the owner's D-20261224-1329-4 (programs learn the clock's
+state through an interface of the time service, never a file) and
+D-20261225-0926-5 (the update service may always ask the time service of
+its machine). `atomos-update` asks the time service's interface
+(`de.ts13.atomos.Time`, [decision 0207](0207-the-time-service.md)) by its
+one client and follows it (`Watch`) as long as each judgement may wait
+(`atomos_update::clock`); no `atomos-time wait` runs beside it, it reads
+the kernel's discipline of the clock no more, and no unit of the updater's
+is granted that reading (`ProtectClock=yes` again, the baseline's).
+`atomos-update floor held` asks only where the version that runs is of a
+day before the minimum -- the one case of the table above that needs the
+clock -- and follows the service two minutes at most; of the minimum's day
+or later, the boot's assessment waits for no clock, so the cost named
+below falls away on every start but those. The raise's second condition is
+`atomos-update floor clocked`, five minutes at most: a clock not set skips
+the pass, said -- "nothing this machine reaches can set the clock" and the
+service's reason where it says so, the words the amendment of 2026-12-18
+asked for and that of 2026-12-23 lost -- and a service that would not say
+how the clock stands fails the unit at an alert's priority, as a minimum
+never raised and nobody told would be no minimum. A clock counts as set
+where the service says `synchronised` alone: `holdover`, set since the boot
+and its keeper's word lost, may be a clock another moved since. Where nothing the machine reaches can set the clock, as the
+build judges it from the configuration (the step's input `clock`), both
+ask once, the service's first answer (`floor held once`, `floor clocked
+once`): the service is given every server the project names, those the
+machine has no way to among them, and would say only "not yet" for the
+whole wait. A service that took the question and never answered is no
+answer: the raise's unit fails. The table above reads "the
+time service says the clock is synchronised" for "the kernel says the
+clock is set". `updates:clock_wait_unprivileged` finds the raise's waiting
+`atomos-update`.
+
 ### The boot assessment by role
 
 systemd's own: `boot-complete.target` requires each check, and
@@ -697,7 +730,10 @@ once, and started by hand from the boot menu it is said so.
   holds it to swtpm: another counter counted and taken away, atomos's
   defined above it, ahead.
 - **The cost of the clock rule**: every start of the floor's unit waits
-  until chrony set the clock, two minutes at most -- on a counted start,
+  until the time service says the clock is synchronised, two minutes at
+  most (amended 2026-12-25: only a start whose version is of a day before
+  the minimum, the one that needs the clock, above; it read "until chrony
+  set the clock" before) -- on a counted start,
   the time the boot's assessment completes later; on others, nothing waits
   on it that does not wait for the clock anyway. And a machine whose
   minimum is ahead, offline or refused by its servers through a trial,
