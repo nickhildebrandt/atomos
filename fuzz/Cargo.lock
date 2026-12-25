@@ -311,6 +311,7 @@ dependencies = [
 name = "atomos-ci"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive-decoder",
  "atomos-cargo",
  "atomos-conformance",
  "atomos-debian",
@@ -329,6 +330,7 @@ dependencies = [
  "atomos-statistics",
  "atomos-synthetic",
  "atomos-syscall-process",
+ "atomos-test-world",
  "atomos-toolchain-file",
  "atomos-tsv",
  "jiff",
@@ -2590,6 +2592,7 @@ name = "atomos-test-world"
 version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
+ "hex",
  "thiserror",
 ]
 
@@ -2664,6 +2667,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-test-harness",
+ "atomos-test-world",
  "atomos-version",
  "flate2",
  "hex",
