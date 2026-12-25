@@ -29,38 +29,37 @@
 //! ([`SignedData::certificate`]), never trusted.
 //!
 //! ```
-//! use atomos_cryptography::certificate::{self, Issuer, Request, Role, Serial};
+//! use atomos_cryptography::certificate::Certificate;
 //! use atomos_cryptography::cms::{self, Attributes, Content, Draft, Identifier, Key, Signer};
-//! use atomos_cryptography::key::{Kind, PrivateKey};
+//! use atomos_cryptography::key::PrivateKey;
 //!
-//! let key = PrivateKey::generate(Kind::EcdsaP384)?;
-//! let request = Request {
-//!     subject: "a signer",
-//!     serial: Serial::Fixed(1),
-//!     from: 0,
-//!     until: 86_400,
-//!     role: Role::Leaf,
-//!     purpose: None,
-//!     names: &[],
-//!     permitted: None,
-//! };
-//! let certificate = certificate::issue(&request, &key.public()?, Issuer::Itself(&key))?;
-//! let signer = Signer {
-//!     identifier: Identifier::of(&certificate)?,
-//!     algorithm: Key::Private(&key).algorithm().ok_or("a key the policy signs CMS with")?,
-//! };
-//! let draft = Draft::new(
-//!     Content::Detached(b"a document"),
-//!     vec![signer],
-//!     &[&certificate.der()?],
-//!     Attributes::Signed,
-//! )?;
-//! let signed = cms::read(&draft.sign(&[Key::Private(&key)])?)?;
-//! // The key the reader trusts, known before the SignedData came -- never
-//! // one a certificate the SignedData carries holds, which its writer chose.
-//! let trusted = key.public()?;
-//! signed.verify(0, Some(&b"a document"[..]), cms::Verifying::Key(&trusted))?;
-//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! /// `document` signed by `key`, the signer's whose certificate is
+//! /// `certificate` -- one atomos-pki's profile issued -- and read back and
+//! /// verified as its reader would.
+//! fn signed(
+//!     certificate: &Certificate,
+//!     key: &PrivateKey,
+//!     document: &[u8],
+//! ) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+//!     let signer = Signer {
+//!         identifier: Identifier::of(certificate)?,
+//!         algorithm: Key::Private(key).algorithm().ok_or("a key the policy signs CMS with")?,
+//!     };
+//!     let draft = Draft::new(
+//!         Content::Detached(document),
+//!         vec![signer],
+//!         &[&certificate.der()?],
+//!         Attributes::Signed,
+//!     )?;
+//!     let written = draft.sign(&[Key::Private(key)])?;
+//!     let signed = cms::read(&written)?;
+//!     // The key the reader trusts, known before the SignedData came -- never
+//!     // one a certificate the SignedData carries holds, which its writer
+//!     // chose.
+//!     let trusted = key.public()?;
+//!     signed.verify(0, Some(document), cms::Verifying::Key(&trusted))?;
+//!     Ok(written)
+//! }
 //! ```
 
 mod read;
@@ -276,9 +275,9 @@ mod tests {
         COMPOSITE, Content, ContentType, Identifier, Signer, digest_arcs, digest_of, indirect_data,
         signature_arcs,
     };
-    use crate::certificate::{self, Certificate, Issuer, Request, Role, Serial};
+    use crate::certificate::{Certificate, Issuer, Request, Role, Serial};
     use crate::der;
-    use crate::key::{Kind, PrivateKey};
+    use crate::key::{Kind, PrivateKey, RsaBits};
     use crate::policy::{CMS, CmsProfile, CmsSignature, Digest};
 
     /// The policy's profile once the owner's switch is set: the composite
@@ -297,18 +296,22 @@ mod tests {
     pub(super) fn certified(kind: Kind, serial: u32) -> (PrivateKey, Certificate) {
         let key = PrivateKey::generate(kind).expect("a key");
         let request = Request {
-            subject: "a signer",
+            subject: Some("a signer"),
             serial: Serial::Fixed(serial),
             from: 0,
             until: 86_400,
             role: Role::Leaf,
-            purpose: None,
+            usage: None,
             names: &[],
             permitted: None,
         };
         let public = key.public().expect("its public half");
-        let certificate =
-            certificate::issue(&request, &public, Issuer::Itself(&key)).expect("issued");
+        let certificate = crate::certificate::tests::issued_below_the_profiles(
+            &request,
+            &public,
+            Issuer::Itself(&key),
+        )
+        .expect("issued");
         (key, certificate)
     }
 
@@ -443,5 +446,72 @@ mod tests {
             Identifier::SubjectKeyIdentifier(vec![1]).written(),
             [0x80, 1, 1]
         );
+    }
+
+    /// Whether `openssl cms -verify` believes the `SignedData` in `signed` over
+    /// `content`, its signer's certificate `certificate`.
+    fn openssl_believes(
+        at: &std::path::Path,
+        signed: &[u8],
+        content: &[u8],
+        certificate: &Certificate,
+    ) -> bool {
+        std::fs::write(at.join("signed.p7s"), signed).expect("written");
+        std::fs::write(at.join("content"), content).expect("written");
+        std::fs::write(at.join("signer.pem"), certificate.pem().expect("PEM")).expect("written");
+        let done = atomos_testkit::run::command("openssl")
+            .args([
+                "cms",
+                "-verify",
+                "-binary",
+                "-inform",
+                "DER",
+                "-noverify",
+                "-nointern",
+                "-in",
+                "signed.p7s",
+                "-content",
+                "content",
+                "-certfile",
+                "signer.pem",
+                "-out",
+                "/dev/null",
+            ])
+            .current_dir(at)
+            .output()
+            .expect("openssl is installed; the mechanism stage checks for it");
+        done.status.success()
+    }
+
+    /// Verifies: REQ-SIGN-198. Technique: differential. Oracle: reference.
+    /// OpenSSL's `cms -verify`, the standard tool that reads CMS (REQ-SIGN-138).
+    #[test]
+    #[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
+    fn openssl_cms_believes_what_the_module_writes_in_each_written_signature_and_nothing_changed() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        for (kind, algorithm) in [
+            (Kind::Rsa(RsaBits::B2048), CmsSignature::RsaPkcs1Sha256),
+            (Kind::Rsa(RsaBits::B4096), CmsSignature::RsaPkcs1Sha256),
+            (Kind::EcdsaP384, CmsSignature::EcdsaP384Sha384),
+        ] {
+            let (key, certificate) = certified(kind, 1);
+            for attributes in [super::Attributes::Signed, super::Attributes::None] {
+                let by = named(&certificate, algorithm);
+                let signed =
+                    super::Draft::new(Content::Detached(b"a document"), vec![by], &[], attributes)
+                        .expect("a draft")
+                        .sign(&[super::Key::Private(&key)])
+                        .expect("signed");
+                assert!(
+                    openssl_believes(at, &signed, b"a document", &certificate),
+                    "{kind:?} {attributes:?}"
+                );
+                assert!(
+                    !openssl_believes(at, &signed, b"a documenT", &certificate),
+                    "{kind:?} {attributes:?}: a changed content is believed"
+                );
+            }
+        }
     }
 }
