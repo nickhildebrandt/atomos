@@ -5,7 +5,8 @@
 // this crate's ATTRIBUTION.md; changed for atomos as that file records.
 
 //! Message digests of OpenSSL's digest interface (`EVP_MD`): the algorithm
-//! as a value, and the digest of bytes in one call.
+//! as a value, the digest of bytes in one call, and one fed piece by piece
+//! ([`Hasher`]).
 //!
 //! ```
 //! use atomos_openssl::hash::{MessageDigest, hash};
@@ -201,11 +202,91 @@ pub fn hash(algorithm: MessageDigest, data: &[u8]) -> Result<DigestBytes, ErrorS
     })
 }
 
+/// A digest fed piece by piece (`EVP_DigestInit_ex`, `EVP_DigestUpdate`,
+/// `EVP_DigestFinal_ex`): for bytes that are not in memory at once, or not
+/// in one place -- a file as it is read, a signed message and the trailer
+/// a signature hashes after it.
+///
+/// It is finished once: [`Hasher::finish`] takes it, so no byte is fed
+/// after the digest was read, and nothing is reset or reused. It is
+/// neither `Send` nor `Sync`: OS-9 would allow a digest context to move to
+/// another thread, and nothing of atomos moves one, so no `unsafe` says so.
+pub struct Hasher {
+    /// The digest context, owned: freed when the hasher is dropped.
+    context: *mut ffi::EVP_MD_CTX,
+}
+
+impl Drop for Hasher {
+    fn drop(&mut self) {
+        // SAFETY: OS-5: the hasher owns the context and frees it once, here.
+        unsafe { ffi::EVP_MD_CTX_free(self.context) };
+    }
+}
+
+impl fmt::Debug for Hasher {
+    /// The type's name alone: its state is no value to anyone reading.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_struct("Hasher").finish_non_exhaustive()
+    }
+}
+
+impl Hasher {
+    /// A digest of nothing yet under `algorithm`.
+    ///
+    /// # Errors
+    ///
+    /// OpenSSL's error stack where it cannot make the context or set it up
+    /// for the algorithm.
+    pub fn new(algorithm: MessageDigest) -> Result<Hasher, ErrorStack> {
+        ffi::init();
+        // SAFETY: OS-2: initialised above. OS-4: the pointer is checked for
+        // null, and `new` hands its one reference over to the hasher, which
+        // frees it (OS-5) -- on the error below too, by its drop.
+        let context = crate::cvt_p(unsafe { ffi::EVP_MD_CTX_new() })?;
+        let hasher = Hasher { context };
+        // SAFETY: OS-3: the context is the hasher's own and live; the
+        // algorithm is one of OpenSSL's static objects; no engine is named.
+        cvt(unsafe {
+            ffi::EVP_DigestInit_ex(hasher.context, algorithm.as_ptr(), ptr::null_mut())
+        })?;
+        Ok(hasher)
+    }
+
+    /// `data` fed in, after what was before.
+    ///
+    /// # Errors
+    ///
+    /// OpenSSL's error stack where it refuses the bytes.
+    pub fn update(&mut self, data: &[u8]) -> Result<(), ErrorStack> {
+        // SAFETY: OS-3: the context is the hasher's own, set up by `new`,
+        // and reached through `&mut self`. OS-6: OpenSSL reads `data` as
+        // its length.
+        cvt(unsafe { ffi::EVP_DigestUpdate(self.context, data.as_ptr().cast(), data.len()) })?;
+        Ok(())
+    }
+
+    /// The digest of everything fed in.
+    ///
+    /// # Errors
+    ///
+    /// OpenSSL's error stack where it cannot finish the digest.
+    pub fn finish(self) -> Result<DigestBytes, ErrorStack> {
+        DigestBytes::written(|buffer, length| {
+            // SAFETY: OS-3: the context is the hasher's own, set up by
+            // `new`, and finished once, as `finish` takes the hasher. OS-6:
+            // OpenSSL writes the digest into the room `written` hands over,
+            // `EVP_MAX_MD_SIZE` bytes, the most any digest has, saying how
+            // many in `length`.
+            cvt(unsafe { ffi::EVP_DigestFinal_ex(self.context, buffer, length) })
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::ffi::c_uint;
 
-    use super::{DigestBytes, MAXIMUM, MessageDigest, hash};
+    use super::{DigestBytes, Hasher, MAXIMUM, MessageDigest, hash};
     use crate::error::{ErrorStack, Refusal};
 
     /// The digest of `data`, a hexadecimal text, under `algorithm`, in
@@ -270,6 +351,47 @@ mod tests {
             assert_eq!(digest(algorithm, "616263"), expected, "{algorithm:?}");
             assert_eq!(algorithm.size(), size, "{algorithm:?}");
         }
+    }
+
+    /// Technique: equivalence of the two interfaces, over each split of
+    /// FIPS 180-4's two-block message. Oracle: `EVP_Digest` of the whole,
+    /// itself held to FIPS 180-4's answers above.
+    #[test]
+    fn a_digest_fed_piece_by_piece_is_the_digest_of_the_whole() {
+        let message = b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
+        for algorithm in [
+            MessageDigest::sha1(),
+            MessageDigest::sha224(),
+            MessageDigest::sha256(),
+            MessageDigest::sha384(),
+            MessageDigest::sha512(),
+        ] {
+            let whole = hash(algorithm, message).expect("a digest");
+            for at in 0..=message.len() {
+                let (first, rest) = message.split_at(at);
+                let mut hasher = Hasher::new(algorithm).expect("a hasher");
+                hasher.update(first).expect("fed");
+                hasher.update(&[]).expect("nothing fed");
+                hasher.update(rest).expect("fed");
+                assert_eq!(
+                    *hasher.finish().expect("finished"),
+                    *whole,
+                    "{algorithm:?} {at}"
+                );
+            }
+            let empty = Hasher::new(algorithm).expect("a hasher");
+            assert_eq!(
+                *empty.finish().expect("finished"),
+                *hash(algorithm, b"").expect("a digest")
+            );
+        }
+        assert_eq!(
+            format!(
+                "{:?}",
+                Hasher::new(MessageDigest::sha256()).expect("a hasher")
+            ),
+            "Hasher { .. }"
+        );
     }
 
     #[test]
