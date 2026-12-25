@@ -73,28 +73,198 @@ pub struct Pool {
     #[serde(default)]
     pub capacity: Option<Spanned<super::units::Size>>,
 
-    /// What the pool holds besides its datasets: `backups`, which makes its
-    /// machine the backup hub of its site (Q-454, decision 0058). Nothing
-    /// unless written.
+    /// What the pool holds besides its datasets: a set of [`Holds`], each
+    /// word at most once (`holds: [builds, tests]`, decision 0282 S1 and
+    /// S4: one shape, a list), and one word at least where it is written.
+    /// Nothing unless written; read it through [`Pool::held`].
     #[serde(default)]
-    pub holds: Option<Spanned<super::backup::Holds>>,
+    pub holds: Option<Spanned<Vec<Spanned<Holds>>>>,
+
+    /// How its file writes `holds`, where it does: read with the file
+    /// (`project::machine`), so that a line proposed in its place takes the
+    /// place of all of it and keeps what stands beside it. Never in the
+    /// file.
+    #[serde(skip)]
+    pub holds_written: Option<HoldsWritten>,
+}
+
+/// How a pool's `holds` is written in its file, whatever its shape -- in
+/// brackets or a block, over one line or several, on its pool's `- ` line
+/// or in braces: the lines it takes, from its key's to its value's last,
+/// what stands on them beside it, and the comments among them, which a
+/// line written in its place keeps (decision 0282 C1).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct HoldsWritten {
+    /// The line of its key, and the line its value ends on.
+    pub lines: (u64, u64),
+    /// What the first line holds before the key: the indent, a `- `, a
+    /// brace's other entries.
+    pub before: String,
+    /// What the last line holds after the value, its comment taken off: a
+    /// brace's other entries, a `}`.
+    pub after: String,
+    /// Each comment written on those lines, what follows its `#`.
+    pub comments: Vec<String>,
+}
+
+/// Each of `pools`' `holds` as `source`, the text they were read from,
+/// writes it ([`HoldsWritten`]).
+pub(crate) fn lay_out_holds(source: &str, pools: &mut [Pool]) {
+    let events = atomos_yaml::events::read(source).unwrap_or_default();
+    let lines = atomos_yaml::Lines::of(source);
+    for pool in pools {
+        pool.holds_written = pool
+            .holds
+            .as_ref()
+            .and_then(|list| holds_written(source, (&lines, &events), list.defined.offset()));
+    }
+}
+
+/// How `source` writes the list that begins at `offset` and the key before
+/// it, by its events.
+fn holds_written(
+    source: &str,
+    (lines, events): (
+        &atomos_yaml::Lines<'_>,
+        &[(atomos_yaml::events::Event<'_>, atomos_yaml::Span)],
+    ),
+    offset: usize,
+) -> Option<HoldsWritten> {
+    use atomos_yaml::events::Event;
+    let start = events.iter().position(|(event, span)| {
+        matches!(event, Event::SequenceStart(_)) && span.start == offset
+    })?;
+    // The key: the last scalar before the list, comments passed over.
+    let key = events[..start]
+        .iter()
+        .rev()
+        .find(|(event, _)| matches!(event, Event::Scalar { .. }))?
+        .1;
+    // The value's end: where the end of the list that starts it stands.
+    let mut depth = 0_usize;
+    let end = events[start..].iter().find_map(|(event, span)| {
+        match event {
+            Event::SequenceStart(_) | Event::MappingStart(_) => depth += 1,
+            Event::SequenceEnd | Event::MappingEnd => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        (depth == 0).then_some(span.end)
+    })?;
+    let first = source[..key.start].rfind('\n').map_or(0, |at| at + 1);
+    let last = end.saturating_sub(1);
+    let line_end = source[last..]
+        .find('\n')
+        .map_or(source.len(), |at| last + at);
+    let mut comments: Vec<(usize, &str)> = events
+        .iter()
+        .filter_map(|(event, span)| match event {
+            Event::Comment(text) if (first..line_end).contains(&span.start) => {
+                Some((span.start, *text))
+            }
+            _ => None,
+        })
+        .collect();
+    comments.sort_unstable();
+    // What follows the value on its last line, to its comment.
+    let cut = comments
+        .iter()
+        .map(|(at, _)| *at)
+        .find(|at| *at >= end)
+        .unwrap_or(line_end);
+    Some(HoldsWritten {
+        lines: (
+            lines.location(key.start).line(),
+            lines.location(last).line(),
+        ),
+        before: source[first..key.start].to_owned(),
+        after: source
+            .get(end..cut)
+            .unwrap_or_default()
+            .trim_end()
+            .to_owned(),
+        comments: comments
+            .iter()
+            .map(|(_, text)| text.trim().to_owned())
+            .filter(|text| !text.is_empty())
+            .collect(),
+    })
+}
+
+/// What a pool holds besides its datasets: each a choice of decision 0100,
+/// written on the pool where its consequence lands -- the disks that keep
+/// it (ms-refinement §3.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Holds {
+    /// The backups of its site's machines: its machine is the site's hub
+    /// (Q-454, decision 0058). A choice, written on one pool of a site
+    /// (Q-518): the site's `backup.every` and `backup.keep` follow it.
+    Backups,
+    /// The machine's own state -- its journal, its runtime vault, what its
+    /// services keep -- where it has several pools: a choice, written on
+    /// one of them (Q-518). On a machine with one pool, its state is there,
+    /// which follows.
+    State,
+    /// The project's builds: the cache of tens of gibibytes its images are
+    /// built from lives here, so its machine builds them (Q-472, W-1:
+    /// each build in a disposable VM of its own). A choice, written by hand
+    /// as every powerful role is (Q-394): a builder's compromise is an
+    /// image's. Refused in an image project, where the administrator's
+    /// computer builds, on a class and on a router pair. In a managed
+    /// project, once the plane's scheduler is built (roadmap M9.24,
+    /// [`crate::project::placement::UNPLACED`]), a pool of a single machine
+    /// holds it, or it is a choice not written naming the machine the
+    /// placement model recommends (roadmap M9.35).
+    Builds,
+    /// The project's tests: `atomos test`'s simulation of the whole
+    /// infrastructure runs here, and the newest real backups are restored
+    /// into it (Q-386) -- production data, which is why it is a choice of
+    /// its own beside `builds`, taken knowingly. As `builds`: refused in an
+    /// image project, on a class and on a router pair, required in a
+    /// managed project once the plane's scheduler is built.
+    Tests,
+}
+
+impl Holds {
+    /// The word a file writes.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Backups => "backups",
+            Self::State => "state",
+            Self::Builds => "builds",
+            Self::Tests => "tests",
+        }
+    }
 }
 
 impl Pool {
+    /// The words its `holds` writes: none where it writes none.
+    #[must_use]
+    pub fn held(&self) -> &[Spanned<Holds>] {
+        self.holds
+            .as_ref()
+            .map_or(&[], |list| list.value.as_slice())
+    }
+
+    /// Where the pool says it holds `what`, if it does.
+    #[must_use]
+    pub fn holding(&self, what: Holds) -> Option<&Spanned<Holds>> {
+        self.held().iter().find(|held| held.value == what)
+    }
+
+    /// Whether the pool holds `what`.
+    #[must_use]
+    pub fn holds(&self, what: Holds) -> bool {
+        self.holding(what).is_some()
+    }
+
     /// Whether the pool is encrypted, written or defaulted.
     #[must_use]
     pub fn is_encrypted(&self) -> bool {
         self.encrypted
             .as_ref()
             .is_some_and(|encrypted| encrypted.value)
-    }
-
-    /// Whether the pool holds its site's backups (`holds: backups`).
-    #[must_use]
-    pub fn holds_backups(&self) -> bool {
-        self.holds
-            .as_ref()
-            .is_some_and(|holds| holds.value == super::backup::Holds::Backups)
     }
 
     /// Whether the pool's members may be on a disk anybody can take out,
@@ -981,6 +1151,7 @@ pub(super) fn validate(path: &str, pools: &[Pool]) -> Result<(), Error> {
     for pool in pools {
         validate_pool_name(path, &pool.name)?;
         validate_disk_count(path, pool)?;
+        validate_holds(path, pool)?;
         for dataset in &pool.datasets {
             validate_dataset_name(path, &dataset.name)?;
             let mounted_at = &dataset.path;
@@ -1066,6 +1237,34 @@ fn validate_dataset_name(path: &str, name: &Spanned<String>) -> Result<(), Error
     .at())
 }
 
+/// A pool's `holds`: each word once, and one at least -- a list of none
+/// says nothing, which no `holds` says already (rules.md, §11b).
+fn validate_holds(path: &str, pool: &Pool) -> Result<(), Error> {
+    let Some(list) = &pool.holds else {
+        return Ok(());
+    };
+    if list.value.is_empty() {
+        return Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: at(list),
+            field: "pools.holds".to_owned(),
+            problem: "a list of nothing".to_owned(),
+            expected: "one word at least: backups, state, builds or tests".to_owned(),
+            found: "[]".to_owned(),
+            remedy: "take it out: a pool that holds nothing but its datasets writes no `holds`"
+                .to_owned(),
+        }
+        .at());
+    }
+    // Each word as the file writes it, for the refusal to say.
+    let words: Vec<Spanned<&str>> = list
+        .value
+        .iter()
+        .map(|word| Spanned::new(word.value.word(), word.defined))
+        .collect();
+    super::once(path, &words, "pools.holds", "word")
+}
+
 /// One disk is a pool. Zero is not, and a number large enough to be a typo is
 /// more likely a typo than a plan.
 fn validate_disk_count(path: &str, pool: &Pool) -> Result<(), Error> {
@@ -1130,7 +1329,7 @@ mod tests {
         let encrypted = if vault { "    encrypted: true\n" } else { "" };
         let mut source = format!(
             "pools:\n  - name: data\n    disks: {disks}\n    \
-             mirrored: {mirrored}\n{encrypted}    holds: state\n    datasets:\n      - name: srv\n        \
+             mirrored: {mirrored}\n{encrypted}    holds: [state]\n    datasets:\n      - name: srv\n        \
              path: /srv\n  - name: tank\n    disks: 1\n    mirrored: false\n    \
              datasets:\n      - name: more\n        path: /more\n"
         );

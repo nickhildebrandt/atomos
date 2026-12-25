@@ -137,6 +137,182 @@ firewall, DHCP and DNS never depend on the plane: the upper layer runs in
 a limited slice of its own, and stopping it leaves the lower layers
 serving (Q-623).
 
+## Where its builds and tests run
+
+A managed project builds its images and tests every version on machines
+it writes by hand (Q-472). Each build runs in a disposable VM of its own,
+and each test is `atomos test`'s simulation of the whole infrastructure
+(W-1). Neither runs on a machine because atomos chose it. A builder's
+compromise is an image's compromise, and a test machine receives
+production data, so each is a powerful role, assigned as the plane is
+(Q-394).
+
+The place is a pool, because the consequence lands on its disks:
+
+```text
+# nas.atomos.yaml: a machine that builds and tests
+pools:
+  - name: tank
+    disks: 2
+    holds: [builds, tests]
+```
+
+- **`builds`** says the build cache of tens of gibibytes lives on this
+  pool, and so the machine builds.
+- **`tests`** says the newest real backups are restored onto this pool
+  for the simulation (Q-386). That is production data, which is why
+  `tests` is a choice of its own: a developer's workstation may build and
+  never receive personal data.
+
+`holds` is a set of words, written as a list: `backups` (the site's backup
+hub), `state` (the machine's own state, on one of several pools), `builds`
+and `tests`, each at most once.
+
+**In a managed project both are required, once the plane builds.**
+Without a builder the plane can neither publish nor make security
+updates, and nothing untested is published (Q-358). That reason holds
+only once the plane's scheduler hands out builds and tests (roadmap
+M9.24). Until then the administrator's computer builds and tests every
+project, and a managed project that places neither is not refused. Once
+the scheduler is built, where no pool holds `builds`, or none holds
+`tests`, `atomos validate` refuses the files as a choice not written.
+The refusal names the machine the placement model recommends, its pool
+and the line to write. For a `nas.atomos.yaml` whose pool `tank` is
+named on line 4 and holds nothing:
+
+```text
+error[choice-not-written]: nas.atomos.yaml: `pools.holds` is not written
+  --> nas.atomos.yaml, after line 4
+   |
+   |     holds: [builds, tests]  # builds: the image cache, so it builds; tests: restored production data
+   |
+```
+
+Where the pool already holds something, the line takes the place of the
+lines its `holds` is written on, whatever their shape -- a block, brackets
+over several lines, a pool in braces -- with every word kept, what stands
+beside it on those lines, and its comments, ahead of the line's reason;
+where another choice proposes a line on the same pool, such as `state`,
+the two are one line. Where no single machine of the project has a pool,
+the files are refused, asking for one.
+
+**It is refused at its line** in three places. In an image project, which
+has no plane, the administrator's computer builds and tests, so the words
+would do nothing. On a class, `instances: many`, because a builder is
+enrolled and attested on its own, and a class's devices are any number.
+On a router pair, whose two machines are built from one file, as the
+plane is never placed on one.
+
+An image project's machine whose pool says it holds builds:
+
+```yaml refused pools.holds
+{{#include ../../listings/refused/builds-in-an-image-project/lab.atomos.yaml}}
+```
+
+is refused at the word:
+
+<!-- listing: refused/builds-in-an-image-project -->
+```console
+$ atomos validate
+? failed
+Validate ./lab.atomos.yaml · 6 steps
+ ✓ [1/6] Read configuration and resolve variables [..] s
+   [2/6] Check schema and coherence                                               failed after [..] s
+error[value-refused]: ./lab.atomos.yaml:20:13: pools.holds: builds in an image project
+                        expected: builds and tests on a pool of a single machine of a managed project
+                        found:    builds, on lab
+                        an image project has no atomos Management Plane, and its images are built and tested on the administrator's computer: take it out, as a field that does nothing where it is written is refused (rules.md, §11b)
+```
+
+The words of `holds` are a set, written as one list: a word written
+twice, and a list of nothing, are refused where they stand.
+
+```yaml refused pools.holds
+{{#include ../../listings/refused/holds-written-twice/lab.atomos.yaml}}
+```
+
+<!-- listing: refused/holds-written-twice -->
+```console
+$ atomos validate
+? failed
+Validate ./lab.atomos.yaml · 6 steps
+ ✓ [1/6] Read configuration and resolve variables [..] s
+   [2/6] Check schema and coherence                                               failed after [..] s
+error[value-refused]: ./lab.atomos.yaml:23:20: pools.holds: the same word twice
+                        expected: each word once
+                        found:    "state"
+                        delete one of them: naming it twice adds nothing, and a list with a repeat in it is usually two lists merged where the other said something else as well
+```
+
+```yaml refused pools.holds
+{{#include ../../listings/refused/holds-of-nothing/lab.atomos.yaml}}
+```
+
+<!-- listing: refused/holds-of-nothing -->
+```console
+$ atomos validate
+? failed
+Validate ./lab.atomos.yaml · 6 steps
+ ✓ [1/6] Read configuration and resolve variables [..] s
+   [2/6] Check schema and coherence                                               failed after [..] s
+error[value-refused]: ./lab.atomos.yaml:23:12: pools.holds: a list of nothing
+                        expected: one word at least: backups, state, builds or tests
+                        found:    []
+                        take it out: a pool that holds nothing but its datasets writes no `holds`
+```
+
+In a managed project, builds on a class are refused at the word -- here
+on `desks`, a class of desktops whose pool says it holds them:
+
+<!-- listing: refused/builds-on-a-class -->
+```console
+$ atomos validate
+? failed
+Validate ./lab.atomos.yaml · 6 steps
+ ✓ [1/6] Read configuration and resolve variables [..] s
+   [2/6] Check schema and coherence                                               failed after [..] s
+error[value-refused]: ./desks.atomos.yaml:20:13: pools.holds: builds on a class
+                        expected: builds and tests on a pool of a single machine of a managed project
+                        found:    builds, on desks
+                        a machine that builds or tests is enrolled and attested on its own, and a class's devices are any number, told apart only by the installer: hold it on a pool of a single machine
+```
+
+and so are builds on a router pair, `gw`, whose pool says it holds them:
+
+<!-- listing: refused/builds-on-a-router-pair -->
+```console
+$ atomos validate
+? failed
+Validate ./gw.atomos.yaml · 6 steps
+ ✓ [1/6] Read configuration and resolve variables [..] s
+   [2/6] Check schema and coherence                                               failed after [..] s
+error[value-refused]: ./gw.atomos.yaml:32:13: pools.holds: builds on a router pair
+                        expected: builds and tests on a pool of a single machine of a managed project
+                        found:    builds, on gw-a
+                        a machine that builds or tests is one, enrolled and attested on its own, and a router pair is two machines built from one file, as the plane is never placed on one: hold it on a pool of a single machine
+```
+
+**The placement model** that places the plane recommends the machine
+for builds and tests too, by the same facts with two of its own. In
+order:
+
+1. Off the perimeter: builds run foreign maintainers' scripts, and tests
+   hold production data.
+2. No desktop session.
+3. Never sleeps. A machine that sleeps may build, but its job then moves
+   to another machine. One that writes no `sleep` and provides nothing
+   counts as one that may: `sleep: allowed` is what is recommended for it.
+4. Installed on its own hardware, where the processor gives `/dev/kvm`.
+   On a virtual machine, `/dev/kvm` needs nested virtualisation, which
+   nothing in the files promises.
+
+The memory the plane's machine is held to (16 GiB, below) is the
+plane's own and says nothing of what a build beside it has, so the model
+does not read it. Only a single machine with a pool is a
+candidate, and ties go to the machine listed first. A redundant pool does not count here: a cache is
+rebuilt from its inputs, and a test's restored data is thrown away with
+the test.
+
 ## What its machine is held to
 
 The plane's machine provides to the whole project, so it never sleeps:
@@ -234,6 +410,15 @@ one, with its plane.
   2), the test that stopping the plane leaves routing serving among them.
   The plane's place is checked, and its machine held to its floor, today;
   the plane itself does not run yet.
+- **Built** (roadmap M9.35): `builds` and `tests` in a pool's `holds`,
+  their refusals in an image project, on a class and on a router pair, and the placement
+  model's choice of a machine for them. The refusal of a managed project
+  that places either nowhere is built and tested, and waits to be
+  switched on with the scheduler (roadmap M9.24).
+- **Not built**: what holding them does on the machine. The builder, its
+  users and its key (roadmap M9.23, M9.36), and the scheduler that hands
+  out the jobs (roadmap M9.24) come later. Until then the words place
+  the work that comes, and nothing builds or tests there yet.
 - **Not built**: the guided move from an image project to a managed one
   (roadmap M9.59), and the measurement that replaces the floor (roadmap
   M9.57).

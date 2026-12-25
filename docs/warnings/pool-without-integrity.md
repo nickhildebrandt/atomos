@@ -24,7 +24,7 @@ that
   not count;
 - serves a network, and so carries others' traffic;
 - hosts services; or
-- holds its site's backups: a pool of it `holds: backups`.
+- holds its site's backups: a pool of it `holds: [backups]`.
 
 On any other machine `mirrored: false` raises nothing: a machine nobody else
 depends on needs no mirror (Q-337), and one with a single disk could not have

@@ -1,0 +1,23 @@
+# lab -- one machine of an image project: a virtual machine, its disk in
+# QEMU's format, whose pool writes a list of nothing.
+
+# How the image reaches its machine: as the disk of a virtual machine.
+target: vm
+
+# The keyboard and the language of the console.
+keyboard: gb
+locale: en_GB.UTF-8
+
+# Whether a lid, a sleep key or idle time may suspend it.
+sleep: allowed
+
+# The share of the memory left that its file cache may take.
+file_cache: 50%
+
+# A pool on the virtual disk.
+pools:
+  - name: tank
+    disks: 1
+    mirrored: false
+    capacity: 32GiB
+    holds: []

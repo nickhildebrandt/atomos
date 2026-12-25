@@ -7,7 +7,7 @@ the configuration](README.md#acknowledging-a-finding).
 ## What it says
 
 The machine keeps data on a pool, and no hub of its site pulls it. A site's
-hub is the machine with a pool that `holds: backups`: it pulls every single
+hub is the machine with a pool that `holds: [backups]`: it pulls every single
 machine of its site that has a pool ([`backup`](../modules/backup.md),
 [decision 0058](../decisions/0058-the-backup-role.md), Q-454). It is raised
 where no other machine of the machine's site has such a pool, and the
@@ -37,7 +37,7 @@ encrypted:
 pools:
   - name: backups
     disks: 2
-    holds: backups
+    holds: [backups]
 ```
 
 A class's devices are never pulled: keep what matters on a single machine

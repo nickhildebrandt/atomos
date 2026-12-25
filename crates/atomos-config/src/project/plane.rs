@@ -19,7 +19,7 @@
 //! explicitly in the YAML"; Q-394: never placed by atomos): the project's
 //! `plane`, the one field naming the machine it runs on. Where it is not written,
 //! [`crate::choices`] refuses the files with the triggers and the machine
-//! best suited ([`best`]); where it is, the project is managed by it -- there
+//! best suited ([`super::placement::best`]); where it is, the project is managed by it -- there
 //! is no plane of an image project to write. A second plane cannot be
 //! written: `plane` is one field, and names one machine -- a second `plane`
 //! is a key written twice, and a list or a block where the machine's name
@@ -31,8 +31,9 @@
 //! provides: a plane is chosen in writing, and it has no file to write one
 //! in ([`Project::lone`]).
 //!
-//! **Where it runs best** is one placement model ([`best`]), from facts
-//! the configuration has, in this order: a machine the internet does not
+//! **Where it runs best** is the one placement model's
+//! ([`super::placement::best`], which places the project's builds and tests
+//! too), from facts the configuration has, in this order: a machine the internet does not
 //! reach and that serves no network to others -- a plane on the perimeter
 //! is where an attack arrives first (Q-345's precedent, read without kinds
 //! of machine, D-20261223-0828); one with no desktop session, as the people
@@ -49,10 +50,10 @@ use std::fmt;
 
 use atomos_yaml::Spanned;
 
+use super::placement::{self, Facts, Placement};
 use super::{Entry, Instances, MachineFile, Project, refused};
 use crate::error::{Error, Location};
-use crate::schema::networks::Internet;
-use crate::schema::{Sleep, at};
+use crate::schema::at;
 
 /// Why a project is managed: one fact of its files (Q-511, Q-515, Q-621).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -172,7 +173,7 @@ pub fn triggers(project: &Project, files: &[(&Entry, &str, &MachineFile)]) -> Ve
         if file
             .pools
             .iter()
-            .any(crate::schema::storage::Pool::holds_backups)
+            .any(|pool| pool.holds(crate::schema::storage::Holds::Backups))
         {
             add(Trigger::Backups { machine: machine() });
         }
@@ -257,17 +258,22 @@ pub fn managed(project: &Project, files: &[(&Entry, &str, &MachineFile)]) -> Vec
         return files.iter().map(|_| Management::Image).collect();
     };
     let on = plane;
-    let perimeter = || {
-        let (_, _, file) = files
+    let perimeter_of = |name: &str| {
+        files
             .iter()
-            .find(|(entry, ..)| entry.name.value == on.value)?;
-        let why = Facts::of(project, file).perimeter;
+            .find(|(entry, ..)| entry.name.value == name)
+            .map(|(entry, _, file)| {
+                Facts::of(project, (entry.name.value.as_reference(), file), None).perimeter
+            })
+    };
+    let perimeter = || {
+        let why = perimeter_of(&on.value)?;
         if why.is_empty() {
             return None;
         }
-        let instead = best(project, files)?;
-        Facts::of_named(project, files, &instead)
-            .is_some_and(|facts| facts.perimeter.is_empty())
+        let instead = placement::best(project, files, Placement::Plane, None)?;
+        perimeter_of(&instead)
+            .is_some_and(|there| there.is_empty())
             .then(|| Perimeter {
                 why,
                 instead,
@@ -288,135 +294,6 @@ pub fn managed(project: &Project, files: &[(&Entry, &str, &MachineFile)]) -> Vec
             }
         })
         .collect()
-}
-
-/// What the placement model reads of one machine: each fact a reason
-/// against it, said as a person reads it.
-#[derive(Debug, Default)]
-struct Facts {
-    /// What the internet reaches of it, what it serves to others: the
-    /// perimeter's.
-    perimeter: Vec<String>,
-    /// A desktop session it carries.
-    desktop: bool,
-    /// None of its pools is redundant.
-    unmirrored: bool,
-    /// It may sleep.
-    sleeps: bool,
-}
-
-impl Facts {
-    /// The facts of the machine whose file `file` is, of `project`.
-    fn of(project: &Project, file: &MachineFile) -> Self {
-        let mut perimeter = Vec::new();
-        for attachment in &file.networks {
-            let network = &attachment.network.value;
-            if attachment.provides() {
-                perimeter.push(format!("it serves {network}"));
-            } else if attachment.pppoe.is_some()
-                || project
-                    .network(network)
-                    .and_then(|declared| declared.internet.as_ref())
-                    .is_some_and(|internet| internet.value == Internet::Exposed)
-            {
-                perimeter.push(format!("the internet reaches it on {network}"));
-            }
-        }
-        Self {
-            perimeter,
-            desktop: file.desktop.is_some(),
-            unmirrored: !file
-                .pools
-                .iter()
-                .any(|pool| pool.mirrored.value && pool.disks.value >= 2),
-            sleeps: file
-                .sleep
-                .as_ref()
-                .is_some_and(|sleep| sleep.value == Sleep::Allowed),
-        }
-    }
-
-    /// The facts of the machine `name` of `files`, where it is read.
-    fn of_named(
-        project: &Project,
-        files: &[(&Entry, &str, &MachineFile)],
-        name: &str,
-    ) -> Option<Self> {
-        files
-            .iter()
-            .find(|(entry, ..)| entry.name.value == name)
-            .map(|(_, _, file)| Self::of(project, file))
-    }
-
-    /// Its place in the model's order: lower is better.
-    fn rank(&self) -> (bool, bool, bool, bool) {
-        (
-            !self.perimeter.is_empty(),
-            self.desktop,
-            self.unmirrored,
-            self.sleeps,
-        )
-    }
-
-    /// Why it is recommended, as the refusal says it.
-    fn said(&self) -> String {
-        let mut said = vec![if self.perimeter.is_empty() {
-            "the internet reaches nothing of it and it serves no network".to_owned()
-        } else {
-            format!(
-                "no machine of the project stands off the perimeter, and on it {}",
-                self.perimeter.join(", ")
-            )
-        }];
-        if !self.desktop {
-            said.push("nobody works at it in a desktop session".to_owned());
-        }
-        if !self.unmirrored {
-            said.push("a pool of it is redundant".to_owned());
-        }
-        // A machine that writes `sleep: allowed` is the model's last resort:
-        // the line goes with the plane, said at once so that the choices the
-        // refusal proposes hold together.
-        said.push(if self.sleeps {
-            "it writes `sleep: allowed`, which goes once the plane is written there, as the \
-             plane's machine never sleeps"
-                .to_owned()
-        } else {
-            "it never sleeps".to_owned()
-        });
-        said.join("; ")
-    }
-}
-
-/// The machine of `files` the placement model puts the plane of `project`
-/// on: a single machine (`instances: one`), the best by the model's order,
-/// the first the project lists among equals. None where no single machine
-/// is read.
-#[must_use]
-pub fn best(project: &Project, files: &[(&Entry, &str, &MachineFile)]) -> Option<String> {
-    candidates(project, files)
-        .min_by_key(|(_, facts)| facts.rank())
-        .map(|(entry, _)| entry.name.value.to_string())
-}
-
-/// Why the placement model recommends the machine `name` of `files`.
-pub(crate) fn recommended_because(
-    project: &Project,
-    files: &[(&Entry, &str, &MachineFile)],
-    name: &str,
-) -> String {
-    Facts::of_named(project, files, name).map_or_else(String::new, |facts| facts.said())
-}
-
-/// Every single machine of `files`, with its facts, in the project's order.
-fn candidates<'a>(
-    project: &'a Project,
-    files: &'a [(&'a Entry, &'a str, &'a MachineFile)],
-) -> impl Iterator<Item = (&'a Entry, Facts)> + 'a {
-    files
-        .iter()
-        .filter(|(entry, ..)| entry.instances.value == Instances::One)
-        .map(move |(entry, _, file)| (*entry, Facts::of(project, file)))
 }
 
 impl Project {

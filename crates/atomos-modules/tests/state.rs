@@ -164,7 +164,7 @@ vault:
 pools:
   - name: backups
     disks: 2
-    holds: backups
+    holds: [backups]
 ";
 
 /// A machine of its own with a desktop session, which shares no screen with
