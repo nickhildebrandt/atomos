@@ -54,6 +54,29 @@ const CLIENT: &str = indoc! {"
       - network: uplink
 "};
 
+/// How a test starts the network's unit of `interface` again: the refusal
+/// of a restart by hand, which the unit holds as one that holds a
+/// protection (decision 0086 as amended 2026-12-24), lifted by a drop-in of
+/// its own for that restart alone.
+fn restarted(interface: &str) -> String {
+    lifted_for(interface, "systemctl restart")
+}
+
+/// [`restarted`], the restart queued and not waited for.
+fn queued(interface: &str) -> String {
+    lifted_for(interface, "systemctl --no-block restart")
+}
+
+fn lifted_for(interface: &str, restart: &str) -> String {
+    let directory = format!("/run/systemd/system/atomos-ingress@{interface}.service.d");
+    let file = format!("'{directory}/atomos-restarting.conf'");
+    format!(
+        "mkdir -p '{directory}' && printf %s '[Unit]\nRefuseManualStop=no\n' > {file} && \
+         systemctl daemon-reload && {{ {restart} 'atomos-ingress@{interface}.service'; \
+         restarted=$?; rm {file} && systemctl daemon-reload && [ \"$restarted\" = 0 ]; }}"
+    )
+}
+
 fn words(config: &atomos_config::schema::Config) -> Vec<String> {
     atomos_config::ingress::attachments(config)
         .iter()
@@ -133,7 +156,19 @@ fn the_program_is_claimed_on_every_interface_and_a_flood_where_it_limits_dhcp() 
             "ingress:vlan_remade/lan",
             "ingress:dhcp_flood/lan",
             "ingress:dhcp_flood_spoofed_source/lan",
-            "ingress:dhcp_flood_double_tagged/lan"
+            "ingress:dhcp_flood_double_tagged/lan",
+            // Each unit that holds the program kept on while the machine
+            // runs (decision 0086 as amended 2026-12-24).
+            "ingress:kept_on/atomos-ingress.service",
+            "ingress:kept_through_isolation/atomos-ingress.service",
+            "ingress:kept_on/atomos-ingress@lan.service",
+            "ingress:kept_through_isolation/atomos-ingress@lan.service",
+            "ingress:kept_on/atomos-ingress@servers.service",
+            "ingress:kept_through_isolation/atomos-ingress@servers.service",
+            "ingress:kept_on/atomos-ingress@uplink.service",
+            "ingress:kept_through_isolation/atomos-ingress@uplink.service",
+            "ingress:kept_on/run/atomos-ingress/bpf",
+            "ingress:kept_through_isolation/run/atomos-ingress/bpf"
         ]
     );
     // Broken by the pin of the link on the network's port taken away, which
@@ -151,7 +186,7 @@ fn the_program_is_claimed_on_every_interface_and_a_flood_where_it_limits_dhcp() 
         Breaker::Commands {
             breaks: "rm /run/atomos-ingress/bpf/links/$(cat /sys/class/net/'lan'/iflink)"
                 .to_owned(),
-            mends: "systemctl restart 'atomos-ingress@lan.service'".to_owned(),
+            mends: restarted("lan"),
         }
     );
     assert_eq!(attached.origin.field, "networks.role");
@@ -166,19 +201,22 @@ fn the_program_is_claimed_on_every_interface_and_a_flood_where_it_limits_dhcp() 
     // it, so that its Kea serves it -- which lets it all through; mended
     // with the network's Kea's leases forgotten, and both started again.
     let starved = Breaker::Commands {
-        breaks: "mkdir -p '/run/systemd/system/atomos-ingress@lan.service.d' && printf %s \
-                 '[Service]\nExecStart=\nExecStart=/usr/lib/atomos/atomos-ingress attach \
-                 1:lan/10=early,storm\n' > \
-                 '/run/systemd/system/atomos-ingress@lan.service.d/atomos-broken.conf' && \
-                 systemctl daemon-reload && systemctl restart 'atomos-ingress@lan.service'"
-            .to_owned(),
-        mends: "rm '/run/systemd/system/atomos-ingress@lan.service.d/atomos-broken.conf' && \
-                systemctl daemon-reload && systemctl stop 'atomos-kea@lan.service' && rm -f \
-                '/var/lib/kea/kea-leases4-lan.csv' '/var/lib/kea/kea-leases4-lan.csv.2' \
-                '/var/lib/kea/kea-leases4-lan.csv.1' '/var/lib/kea/kea-leases4-lan.csv.completed' \
-                && systemctl restart 'atomos-ingress@lan.service' && systemctl start \
-                'atomos-kea@lan.service'"
-            .to_owned(),
+        breaks: format!(
+            "mkdir -p '/run/systemd/system/atomos-ingress@lan.service.d' && printf %s \
+             '[Service]\nExecStart=\nExecStart=/usr/lib/atomos/atomos-ingress attach \
+             1:lan/10=early,storm\n' > \
+             '/run/systemd/system/atomos-ingress@lan.service.d/atomos-broken.conf' && \
+             systemctl daemon-reload && {}",
+            restarted("lan")
+        ),
+        mends: format!(
+            "rm '/run/systemd/system/atomos-ingress@lan.service.d/atomos-broken.conf' && \
+             systemctl daemon-reload && systemctl stop 'atomos-kea@lan.service' && rm -f \
+             '/var/lib/kea/kea-leases4-lan.csv' '/var/lib/kea/kea-leases4-lan.csv.2' \
+             '/var/lib/kea/kea-leases4-lan.csv.1' '/var/lib/kea/kea-leases4-lan.csv.completed' \
+             && {} && systemctl start 'atomos-kea@lan.service'",
+            restarted("lan")
+        ),
     };
     for (id, flood) in [
         ("ingress:dhcp_flood/lan", Flood::MadeUp),
@@ -249,15 +287,19 @@ fn a_tagged_network_is_claimed_judged_as_its_own_broken_by_its_unit_attaching_th
     assert_eq!(
         judged.breaker,
         Breaker::Commands {
-            breaks: "mkdir -p '/run/systemd/system/atomos-ingress@lan.service.d' && printf %s \
-                     '[Service]\nExecStart=\nExecStart=/usr/lib/atomos/atomos-ingress attach \
-                     1:lan/11=early,dhcp,storm@192.168.10.0\n' > \
-                     '/run/systemd/system/atomos-ingress@lan.service.d/atomos-broken.conf' && \
-                     systemctl daemon-reload && systemctl restart 'atomos-ingress@lan.service'"
-                .to_owned(),
-            mends: "rm '/run/systemd/system/atomos-ingress@lan.service.d/atomos-broken.conf' && \
-                    systemctl daemon-reload && systemctl restart 'atomos-ingress@lan.service'"
-                .to_owned(),
+            breaks: format!(
+                "mkdir -p '/run/systemd/system/atomos-ingress@lan.service.d' && printf %s \
+                 '[Service]\nExecStart=\nExecStart=/usr/lib/atomos/atomos-ingress attach \
+                 1:lan/11=early,dhcp,storm@192.168.10.0\n' > \
+                 '/run/systemd/system/atomos-ingress@lan.service.d/atomos-broken.conf' && \
+                 systemctl daemon-reload && {}",
+                restarted("lan")
+            ),
+            mends: format!(
+                "rm '/run/systemd/system/atomos-ingress@lan.service.d/atomos-broken.conf' && \
+                 systemctl daemon-reload && {}",
+                restarted("lan")
+            ),
         }
     );
     // The last VLAN moved to the first, never past the last there is.
@@ -400,10 +442,11 @@ fn a_card_plugged_in_and_a_vlan_made_again_are_broken_by_the_image_s_rule_held_a
         ),
         mends: format!(
             "{} && mv /run/atomos-held-ingress.rules /etc/udev/rules.d/90-atomos-ingress.rules \
-             && systemctl daemon-reload && udevadm control --reload && systemctl restart \
-             'atomos-ingress@lan.service' 'atomos-ingress@servers.service' \
-             'atomos-ingress@uplink.service'",
-            mends.join(" && ")
+             && systemctl daemon-reload && udevadm control --reload && {} && {} && {}",
+            mends.join(" && "),
+            restarted("lan"),
+            restarted("servers"),
+            restarted("uplink")
         ),
     };
     assert_eq!(late.breaker, held);
@@ -473,6 +516,86 @@ fn a_card_plugged_in_is_claimed_on_a_network_whose_port_is_a_card() {
 }
 
 #[test]
+fn a_bond_s_card_plugged_in_again_is_claimed_once_on_a_bond_of_two_cards() {
+    // The claim the bond's half of REQ-FIREWALL-198 is held to: once a
+    // machine, on the first network Kea serves on a bond of two cards or
+    // more -- one card taken off, the bond stays -- and none where no
+    // network served is on such a bond.
+    let bonded = |bond: &str, cards: &[&str], sockets: &[(&str, &str)]| -> Vec<Expectation> {
+        let mut config = on(PROJECT, ROUTER).expect("the router");
+        config.machine = Some(atomos_config::machine::Machine {
+            hostname: "gw".to_owned(),
+            profiles: Vec::new(),
+            bound: vec!["lan".to_owned(), "servers".to_owned(), "uplink".to_owned()],
+            tagged: Vec::new(),
+            bonds: vec![atomos_config::machine::Bonded {
+                network: bond.to_owned(),
+                mode: "802.3ad".to_owned(),
+                sockets: cards.iter().map(|card| (*card).to_owned()).collect(),
+            }],
+            sockets: sockets
+                .iter()
+                .map(|(network, socket)| ((*network).to_owned(), (*socket).to_owned()))
+                .collect(),
+        });
+        atomos_config::expectations::derive(&config)
+            .into_iter()
+            .filter(|claim| claim.id.starts_with("ingress:bond_card/"))
+            .collect()
+    };
+    let two = ["52:54:00:00:30:01", "52:54:00:00:30:02"];
+    let ids = |claims: Vec<Expectation>| -> Vec<String> {
+        claims.into_iter().map(|claim| claim.id).collect()
+    };
+    // `lan` bonded itself.
+    let [bond] = <[Expectation; 1]>::try_from(bonded("lan", &two, &[]))
+        .unwrap_or_else(|claims| panic!("one claim: {claims:?}"));
+    assert_eq!(bond.id, "ingress:bond_card/lan");
+    assert_eq!(
+        bond.check,
+        Check::IngressBondCard {
+            interface: "lan".to_owned()
+        }
+    );
+    assert_eq!(bond.level, Level::Four);
+    assert_eq!(bond.origin.field, "networks.dhcp");
+    // Broken as a card plugged in is: the image's rule held aside, so that
+    // nothing reloads the network's unit as the card comes back.
+    assert_eq!(
+        bond.breaker,
+        claim(&claims_on(PROJECT, ROUTER), "ingress:late_port/lan").breaker
+    );
+    // `lan` a VLAN on the bond `servers` is, the bond's socket named as the
+    // settings name it.
+    assert_eq!(
+        ids(bonded(
+            "servers",
+            &two,
+            &[("servers", "trunk"), ("lan", "trunk")]
+        )),
+        ["ingress:bond_card/lan"]
+    );
+    // `lan` on a card of its own, beside the bond: no network served is on
+    // the bond.
+    assert_eq!(
+        ids(bonded(
+            "servers",
+            &two,
+            &[("servers", "trunk"), ("lan", "52:54:00:00:30:03")]
+        )),
+        [] as [String; 0]
+    );
+    // A bond of one card goes with it: nothing is plugged in again.
+    assert_eq!(ids(bonded("lan", &two[..1], &[])), [] as [String; 0]);
+    // The router whose networks are on cards of their own.
+    assert!(
+        claims_on(PROJECT, ROUTER)
+            .iter()
+            .all(|claim| !claim.id.starts_with("ingress:bond_card/"))
+    );
+}
+
+#[test]
 fn a_card_plugged_in_names_every_network_kea_serves_on_it() {
     let project = indoc! {"
         domain: home.arpa
@@ -535,34 +658,28 @@ fn a_card_plugged_in_names_every_network_kea_serves_on_it() {
 }
 
 #[test]
-fn kea_held_back_is_broken_by_its_binding_to_the_network_s_unit_taken_out() {
+fn kea_held_back_is_read_off_its_binding_and_broken_by_the_binding_taken_out() {
     let claims = claims_on(PROJECT, ROUTER);
-    // The network's unit held in its start by a drop-in of its own -- its
-    // Kea stopped with it and waiting behind it -- and released, by the
-    // scripts the claim hands the machine.
+    // Read, never tried: the Kea's unit bound to the network's unit, so
+    // that it does not run while the program does not protect the network.
     let held = claim(&claims, "ingress:dhcp_held_back/lan");
     assert_eq!(
         held.check,
-        Check::DhcpHeldBack {
-            interface: "lan".to_owned(),
-            holding: "mkdir -p '/run/systemd/system/atomos-ingress@lan.service.d' && printf %s \
-                      '[Service]\nExecStart=\nExecStart=/usr/bin/sleep \
-                      infinity\nTimeoutStartSec=infinity\n' > \
-                      '/run/systemd/system/atomos-ingress@lan.service.d/atomos-held-back.conf' \
-                      && systemctl daemon-reload && systemctl --no-block restart \
-                      'atomos-ingress@lan.service'"
-                .to_owned(),
-            releasing: "rm -f \
-                        '/run/systemd/system/atomos-ingress@lan.service.d/atomos-held-back.conf' \
-                        && systemctl daemon-reload && systemctl restart \
-                        'atomos-ingress@lan.service'"
-                .to_owned(),
+        Check::CommandOutputContains {
+            argv: vec![
+                "systemctl".to_owned(),
+                "show".to_owned(),
+                "--property=BindsTo".to_owned(),
+                "atomos-kea@lan.service".to_owned(),
+            ],
+            needle: "atomos-ingress@lan.service".to_owned(),
         }
     );
     assert_eq!(held.level, Level::Three);
     assert_eq!(held.origin.field, "networks.dhcp");
     // A dependency no drop-in takes away: the unit file itself changed, kept
-    // under /run, and put back.
+    // under /run, and put back -- nothing started again, since the claim
+    // reads what systemd says.
     assert_eq!(
         held.breaker,
         Breaker::Commands {
@@ -574,10 +691,36 @@ fn kea_held_back_is_broken_by_its_binding_to_the_network_s_unit_taken_out() {
                      '/etc/systemd/system/atomos-kea@lan.service' && systemctl daemon-reload"
                 .to_owned(),
             mends: "mv '/run/atomos-broken-atomos-kea@lan.service' \
-                    '/etc/systemd/system/atomos-kea@lan.service' && systemctl daemon-reload && \
-                    systemctl restart 'atomos-ingress@lan.service'"
+                    '/etc/systemd/system/atomos-kea@lan.service' && systemctl daemon-reload"
                 .to_owned(),
         }
+    );
+}
+
+#[test]
+fn the_program_is_held_back_and_released_by_the_scripts_the_test_daemon_runs() {
+    // The network's unit held in its start by a drop-in of its own -- its
+    // Kea stopped with it and waiting behind it -- and released: what the
+    // test daemon's `held-back` runs, asked by the QEMU test of the gateway
+    // alone.
+    assert_eq!(
+        atomos_config::expectations::holding_back("lan"),
+        format!(
+            "mkdir -p '/run/systemd/system/atomos-ingress@lan.service.d' && printf %s \
+             '[Service]\nExecStart=\nExecStart=/usr/bin/sleep \
+             infinity\nTimeoutStartSec=infinity\n' > \
+             '/run/systemd/system/atomos-ingress@lan.service.d/atomos-held-back.conf' \
+             && systemctl daemon-reload && {}",
+            queued("lan")
+        )
+    );
+    assert_eq!(
+        atomos_config::expectations::releasing("lan"),
+        format!(
+            "rm -f '/run/systemd/system/atomos-ingress@lan.service.d/atomos-held-back.conf' \
+             && {}",
+            restarted("lan")
+        )
     );
 }
 
@@ -620,7 +763,13 @@ fn a_machine_without_a_network_kea_serves_is_claimed_no_flood_no_hold_and_no_lat
         [
             "ingress:verdicts",
             "ingress:privilege_unheld",
-            "ingress:attached/uplink"
+            "ingress:attached/uplink",
+            "ingress:kept_on/atomos-ingress.service",
+            "ingress:kept_through_isolation/atomos-ingress.service",
+            "ingress:kept_on/atomos-ingress@uplink.service",
+            "ingress:kept_through_isolation/atomos-ingress@uplink.service",
+            "ingress:kept_on/run/atomos-ingress/bpf",
+            "ingress:kept_through_isolation/run/atomos-ingress/bpf"
         ]
     );
 }

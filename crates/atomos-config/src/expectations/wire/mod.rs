@@ -860,11 +860,27 @@ fn check(check: &Check) -> Vec<String> {
             &vlan.to_string(),
         ),
         Check::IngressServed { interface } => vec!["xdp-served".to_owned(), interface.clone()],
-        Check::DhcpHeldBack {
+        Check::DhcpRestarted {
             interface,
-            holding,
-            releasing,
-        } => three("dhcp-held-back", interface, holding, releasing),
+            taking_down,
+            bringing_up,
+            stopping,
+            starting,
+            beside,
+        } => [
+            "dhcp-restarted",
+            interface,
+            taking_down,
+            bringing_up,
+            stopping,
+            starting,
+            &beside.network,
+            &beside.address,
+            &beside.stopping,
+            &beside.starting,
+        ]
+        .map(str::to_owned)
+        .to_vec(),
         Check::IngressLatePort {
             interface,
             networks,
@@ -873,6 +889,9 @@ fn check(check: &Check) -> Vec<String> {
             interface,
             remaking,
         } => two("xdp-vlan-remade", interface, remaking),
+        Check::IngressBondCard { interface } => {
+            vec!["xdp-bond-card".to_owned(), interface.clone()]
+        }
         Check::IngressPrivilegeUnheld => vec!["bpf-unheld".to_owned()],
         Check::HardwareSeen { unit, record } => two("hardware-seen", unit, record),
         Check::MemoryPeak { unit, most } => two("memory-peak", unit, &most.to_string()),

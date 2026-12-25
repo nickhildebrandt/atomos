@@ -1259,6 +1259,16 @@ fn a_memory_peak_is_its_unit_and_the_most_bytes() {
 }
 
 #[test]
+fn a_bond_s_card_plugged_in_again_is_asked_of_its_network_s_interface() {
+    assert!(
+        write(&[claim(Check::IngressBondCard {
+            interface: "private".to_owned(),
+        })])
+        .ends_with("\txdp-bond-card\tprivate\n")
+    );
+}
+
+#[test]
 fn a_flood_a_forger_and_a_bogon_are_their_networks_and_then_the_port() {
     let port = crate::schema::firewall::Port::tcp(443);
     let line = |check: Check| write(&[claim(check)]);
@@ -1329,14 +1339,6 @@ fn a_flood_a_forger_and_a_bogon_are_their_networks_and_then_the_port() {
         .ends_with("\txdp-judged\tguests\t3\t20\n")
     );
     assert!(line(Check::IngressPrivilegeUnheld).ends_with("\tbpf-unheld\n"));
-    assert!(
-        line(Check::DhcpHeldBack {
-            interface: "guests".to_owned(),
-            holding: "hold\nback".to_owned(),
-            releasing: "release".to_owned(),
-        })
-        .ends_with("\tdhcp-held-back\tguests\thold\\nback\trelease\n")
-    );
     for (flood, written) in [
         (Flood::MadeUp, "made-up"),
         (Flood::SpoofedSource, "spoofed-source"),
@@ -1625,11 +1627,6 @@ fn of_the_ingress() -> Vec<Check> {
         Check::IngressServed {
             interface: String::new(),
         },
-        Check::DhcpHeldBack {
-            interface: String::new(),
-            holding: String::new(),
-            releasing: String::new(),
-        },
         Check::IngressLatePort {
             interface: String::new(),
             networks: Vec::new(),
@@ -1637,6 +1634,9 @@ fn of_the_ingress() -> Vec<Check> {
         Check::IngressVlanRemade {
             interface: String::new(),
             remaking: String::new(),
+        },
+        Check::IngressBondCard {
+            interface: String::new(),
         },
         Check::IngressJudged {
             interface: String::new(),

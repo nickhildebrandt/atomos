@@ -138,7 +138,11 @@ fn a_system_spoiled_past_its_parity_is_refused_and_the_machine_says_so() {
 fn a_version_pushed_into_the_other_slot_starts_and_is_marked_good() {
     // Decisions 0061, 0067 and 0098, stage 3: a newer version pushed with
     // `atomos publish`, written, started by systemd-boot after the restart,
-    // marked good, kept -- and the publication waits for it.
+    // marked good, kept -- and the publication waits for it. The restart
+    // stops the firewall, which every machine keeps on while it runs
+    // (decision 0086 as amended 2026-12-24): the machine's own stop is not
+    // refused.
+    // Verifies: REQ-FIREWALL-198
     pushed_started_and_marked_good(
         &workspace(),
         (atomos_image::sector::Size::Bytes512, Laying::ByTheTest),
