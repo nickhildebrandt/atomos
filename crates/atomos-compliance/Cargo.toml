@@ -1,0 +1,36 @@
+[package]
+name = "atomos-compliance"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The one compliance data set of decision 0088 and roadmap M4.8, M14.30 and M17.30: every requirement of a framework atomos follows -- ISO/IEC 27001:2022 Annex A, the BSI's Grundschutz++ pinned by its catalogue's digest -- mapped once to the decisions and claims that carry it, the gap and the row that closes it, or what the operator answers"
+
+[dependencies]
+# The digest a release of the Grundschutz++ catalogue is pinned by (decision
+# 0074).
+atomos-cryptography = { workspace = true }
+# The catalogue's OSCAL document, read to pin a release of it.
+atomos-oscal = { workspace = true }
+hex = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The velocity brake's limits a machine a project publishes to counts by,
+# its defaults, for the claims such a machine is asked.
+atomos-brake = { workspace = true }
+# The claims a row names, held to those the reference projects' machines are
+# asked (crates/atomos-config/src/expectations).
+atomos-config = { features = ["recommended"], workspace = true }
+# A refusal said whole in a test's failure (§5d rule 39).
+atomos-error = { workspace = true }
+# The SSH host authority and the recovery key a fixture machine binds, as
+# the build binds them from beside the project.
+atomos-vault = { workspace = true }
+# A catalogue for the tests of a pin, written as OSCAL's JSON writes one.
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,7 @@
+{"catalog":{"uuid":"a101d59a-e82a-48e2-bd7e-9fc9266c3fe3","metadata":{"title":"T","last-modified":"2026-12-18T06:16:05Z","version":"2026-12-18","oscal-version":"1.2.3"},
+"controls":[{"id":"top","title":"Top","props":[{"name":"label","value":"TOP.1"}]}],
+"groups":[{"id":"op","title":"Operation","props":[{"name":"label","value":"OP"}],"groups":[{"title":"Inner","controls":[{"id":"op-2","title":"Two"}]}],
+"controls":[{"id":"op-1","class":"Kernel","title":"One","props":[{"name":"label","value":"OP.1"},{"name":"alt-identifier","value":"80351189-6ffc-495e-a995-6219b9704724"},{"name":"sec_level","ns":"https://publisher.example/levels","value":"normal"}],
+"parts":[{"id":"op-1_smt","name":"statement","prose":"Text."}],
+"controls":[{"id":"op-1.1","title":"Enhancement","controls":[{"id":"op-1.1.1","title":"Deeper"}]}]}]}],
+"back-matter":{"resources":[]}}}

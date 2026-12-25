@@ -1125,6 +1125,10 @@ fn reached_by_nobody(host: &str) -> bool {
             // compared as text, never fetched (decision 0369).
             "www.gesmes.org",
             "www.ecb.int",
+            // OSCAL's namespace, `http://csrc.nist.gov/ns/oscal`: the name a
+            // catalogue's property is in, compared as text, never fetched
+            // (roadmap M14.30).
+            "csrc.nist.gov",
         ]
         .contains(&host)
         || Feed::ALL.iter().any(|feed| feed.host() == Some(host))

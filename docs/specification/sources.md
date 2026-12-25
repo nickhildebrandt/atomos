@@ -106,7 +106,7 @@ entered by the block that adds it.
 | [0085](../decisions/0085-atomos-as-a-switch.md) | amended 2026-12-20 | in force | REQ-FIREWALL-150, REQ-FIREWALL-151; owed: NET, IDENTITY |
 | [0086](../decisions/0086-xdp-and-the-dhcp-limit.md) | amended 2026-12-25 | in force | REQ-FIREWALL-87, REQ-FIREWALL-98, REQ-FIREWALL-124, REQ-FIREWALL-126, REQ-FIREWALL-127, REQ-FIREWALL-128, REQ-FIREWALL-129, REQ-FIREWALL-130, REQ-FIREWALL-131, REQ-FIREWALL-132, REQ-FIREWALL-133, REQ-FIREWALL-134, REQ-FIREWALL-135, REQ-FIREWALL-136, REQ-FIREWALL-137, REQ-FIREWALL-138, REQ-FIREWALL-139, REQ-FIREWALL-140, REQ-FIREWALL-141, REQ-FIREWALL-142, REQ-FIREWALL-143, REQ-FIREWALL-144, REQ-FIREWALL-145, REQ-FIREWALL-146, REQ-FIREWALL-147, REQ-FIREWALL-148, REQ-FIREWALL-149, REQ-FIREWALL-150, REQ-FIREWALL-152, REQ-FIREWALL-214, REQ-SYSCALL-105; owed: NET |
 | [0087](../decisions/0087-the-documentation-explains-the-principles.md) | amended 2026-12-21 | in force | owed: DOCS |
-| [0088](../decisions/0088-the-norms-atomos-follows.md) | amended 2026-12-20 | in force | owed: SEC, DOCS |
+| [0088](../decisions/0088-the-norms-atomos-follows.md) | amended 2026-12-20 | in force | REQ-COMPLIANCE-1, REQ-COMPLIANCE-5, REQ-COMPLIANCE-6, REQ-COMPLIANCE-9, REQ-COMPLIANCE-11, REQ-COMPLIANCE-12; owed: SEC, DOCS |
 | [0089](../decisions/0089-dns-threat-feeds.md) | amended 2026-12-20 | in force in part; superseded in part by Q-569, Q-496, [0160](../decisions/0160-three-retention-classes.md) | REQ-FIREWALL-121, REQ-UNBOUND-5; owed: NET |
 | [0090](../decisions/0090-socket2-for-a-socket-bound-to-its-device.md) | - | in force | owed: TEST |
 | [0091](../decisions/0091-the-cache-kept-by-reachability.md) | - | in force | owed: BUILD |
@@ -1228,7 +1228,7 @@ entered by the block that adds it.
 | M4.5 | 2026-12-22 | superseded by [0162](../decisions/0162-one-software-advisory-step.md) | owed: SCAN, CONFIG |
 | M4.6 | 2026-12-20 | in force | owed: SCAN, CONFIG |
 | M4.7 | 2026-12-20 | in force | owed: TEST, SEC |
-| M4.8 | 2026-12-20 | in force | owed: DOCS, SEC |
+| M4.8 | 2026-12-20 | in force | REQ-COMPLIANCE-2; owed: DOCS, SEC |
 | M4.9 | 2026-12-20 | in force | REQ-SIGN-39; owed: SEC |
 | M4.10 | - | in force | REQ-SIGN-46; owed: IMAGE |
 | M4.11 | 2026-12-22 | superseded by M4.73 | owed: MODULE, SEC |
@@ -1831,7 +1831,7 @@ entered by the block that adds it.
 | M14.27 | - | in force | owed: DOCS |
 | M14.28 | - | in force | owed: DOCS |
 | M14.29 | - | in force | owed: DOCS |
-| M14.30 | amended 2026-12-20 | in force | owed: DOCS, FLEET |
+| M14.30 | amended 2026-12-20 | in force | REQ-COMPLIANCE-1, REQ-COMPLIANCE-2, REQ-COMPLIANCE-3, REQ-COMPLIANCE-4, REQ-COMPLIANCE-5, REQ-COMPLIANCE-6, REQ-COMPLIANCE-7, REQ-COMPLIANCE-8, REQ-COMPLIANCE-10, REQ-COMPLIANCE-12; owed: DOCS, FLEET |
 | M14.31 | - | in force | owed: DOCS, OBSERVE |
 | M14.32 | amended 2026-12-20 | in force | owed: DOCS, CLI |
 | M14.33 | - | in force | owed: DOCS |
@@ -1955,7 +1955,7 @@ entered by the block that adds it.
 | M17.27 | - | in force | owed: FLEET, OBSERVE |
 | M17.28 | - | in force | owed: FLEET, SCAN, DEP |
 | M17.29 | - | in force | owed: FLEET, SCAN |
-| M17.30 | - | in force | owed: FLEET |
+| M17.30 | - | in force | REQ-COMPLIANCE-2; owed: FLEET |
 | M17.31 | - | in force | owed: FLEET, OBSERVE |
 | M17.32 | - | in force | owed: FLEET |
 | M17.33 | - | in force | REQ-LOGIN-118, REQ-LOGIN-119; owed: FLEET |
@@ -2302,7 +2302,7 @@ entered by the block that adds it.
 
 | Source | Newest amendment | Status | Yields |
 | --- | --- | --- | --- |
-| CONTRIBUTING §1 | amended 2026-12-18 | in force | owed: DOCS |
+| CONTRIBUTING §1 | amended 2026-12-18 | in force | REQ-COMPLIANCE-9; owed: DOCS |
 | CONTRIBUTING §2 | - | in force | REQ-CI-535; owed: BUILD |
 | CONTRIBUTING §2 "The build machine" | - | in force | REQ-CI-354, REQ-CI-379, REQ-CI-381, REQ-CI-382, REQ-CI-502; owed: BUILD |
 | CONTRIBUTING §3 | amended 2026-12-20 | in force | REQ-BOOT-23, REQ-BOOT-148, REQ-CI-523, REQ-CI-524, REQ-CI-525, REQ-CI-526, REQ-PERM-122, REQ-PERM-124, REQ-PERM-125; owed: SYSCALL, DESKTOP |
@@ -2326,7 +2326,7 @@ entered by the block that adds it.
 | CONTRIBUTING §5b "The inside is large on purpose, and that is not a contradiction" | - | in force | owed: MODULE |
 | CONTRIBUTING §5b "What does not have two levels" | - | in force | owed: MODULE, SEC |
 | CONTRIBUTING §5c | amended 2026-12-22 | in force | REQ-CI-500, REQ-CI-537 |
-| CONTRIBUTING §5d | - | in force | REQ-VAULT-41, REQ-VAULT-43, REQ-VAULT-44 |
+| CONTRIBUTING §5d | - | in force | REQ-COMPLIANCE-10, REQ-VAULT-41, REQ-VAULT-43, REQ-VAULT-44 |
 | CONTRIBUTING §5d "The workspace" | - | in force | REQ-CI-538, REQ-CI-539, REQ-CI-540, REQ-CI-541, REQ-CI-542; owed: DEP |
 | CONTRIBUTING §5d "A crate" | - | in force | none: every area it names records why it yields none there |
 | CONTRIBUTING §5d "Modules and files" | - | in force | REQ-CI-543 |
@@ -2373,7 +2373,7 @@ entered by the block that adds it.
 | CONTRIBUTING §10 "Three stages" | amended 2026-12-20 | in force | REQ-CI-330, REQ-CI-331, REQ-CI-332, REQ-CI-333, REQ-CI-334, REQ-CI-335, REQ-CI-336, REQ-CI-337, REQ-CI-338, REQ-CI-339, REQ-CI-340, REQ-CI-341, REQ-CI-343, REQ-CI-346, REQ-CI-386, REQ-CI-415, REQ-CI-429, REQ-CI-430, REQ-CI-431, REQ-CI-435, REQ-CI-439, REQ-CI-440, REQ-CI-442, REQ-CI-443, REQ-CI-484, REQ-CI-485, REQ-CI-486, REQ-CI-487, REQ-CI-495, REQ-CI-500, REQ-CI-502, REQ-CI-558, REQ-SIGN-127, REQ-SIGN-128; owed: RELEASE |
 | CONTRIBUTING §10 "A test that passes now and then is found before it costs a gate" | - | in force | REQ-CI-445, REQ-CI-446, REQ-CI-447, REQ-CI-448, REQ-CI-449, REQ-CI-450, REQ-CI-452, REQ-CI-564, REQ-CI-565, REQ-CI-566; owed: TEST |
 | CONTRIBUTING §10 "Nothing disables itself silently" | amended 2026-12-20 | in force | REQ-CI-359, REQ-CI-360, REQ-CI-361, REQ-CI-364, REQ-CI-370, REQ-CI-371, REQ-CI-372, REQ-CI-373, REQ-CI-374, REQ-CI-375, REQ-CI-411, REQ-CI-412, REQ-CI-413, REQ-CI-563 |
-| CONTRIBUTING §11 | amended 2026-12-21 | in force | REQ-CI-529, REQ-CI-530, REQ-CI-531; owed: DEP |
+| CONTRIBUTING §11 | amended 2026-12-21 | in force | REQ-CI-529, REQ-CI-530, REQ-CI-531, REQ-COMPLIANCE-9, REQ-COMPLIANCE-12; owed: DEP |
 | CONTRIBUTING §11 "The atomos Desktop's licence boundary" | - | in force | owed: DEP, DESKTOP |
 | CONTRIBUTING §11a | - | in force | none: a ranking that guides trade-offs in design, with no verifiable property of its own |
 | CONTRIBUTING §11b | - | in force | REQ-BOOT-9; owed: CONFIG, MODULE |
