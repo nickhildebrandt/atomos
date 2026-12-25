@@ -18,7 +18,7 @@ use atomos_calculator_model::number::AngleUnit;
 use atomos_calculator_model::workspace::view as model;
 
 /// The schema's identifier: the application's.
-pub const SCHEMA: &str = "de.ts13.atomos.Calculator";
+pub const SCHEMA: atomos_namespace::ReverseDomainName = atomos_namespace::name!("Calculator");
 
 /// The keys of the schema: the person's preferences, which every
 /// workspace shares. What belongs to a workspace -- its view, angle unit,

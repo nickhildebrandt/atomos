@@ -17,18 +17,19 @@
 //! never GLib's unmapped error of a quark.
 
 use atomos_clocks_model::record::Record;
+use atomos_namespace::{ReverseDomainName, name, reverse_domain};
 use glib::prelude::*;
 
 use crate::records;
 
 /// The service's name on the session bus.
-pub const NAME: &str = "de.ts13.atomos.Clocks.Alarms";
+pub const NAME: ReverseDomainName = name!("Clocks", "Alarms");
 
 /// The object the interface is served at.
-pub const PATH: &str = "/de/ts13/atomos/Clocks/Alarms";
+pub const PATH: &str = atomos_namespace::reverse_domain_path!("Clocks", "Alarms");
 
 /// The interface's name.
-pub const INTERFACE: &str = "de.ts13.atomos.Clocks.Alarms";
+pub const INTERFACE: ReverseDomainName = name!("Clocks", "Alarms");
 
 /// The signal that says every alarm and timer after a change.
 pub const CHANGED: &str = "Changed";
@@ -37,11 +38,14 @@ pub const CHANGED: &str = "Changed";
 /// where it serves the freedesktop `org.freedesktop.Application` interface,
 /// as every `GApplication` does, at the path `atomos_activation` makes of it
 /// (decision 0239).
-pub const CLOCKS: &str = "de.ts13.atomos.Clocks";
+pub const CLOCKS: ReverseDomainName = name!("Clocks");
 
 /// The interface's introspection, as GDBus serves it.
-pub const XML: &str = r#"<node>
-  <interface name="de.ts13.atomos.Clocks.Alarms">
+pub const XML: &str = concat!(
+    r#"<node>
+  <interface name=""#,
+    reverse_domain!("Clocks", "Alarms"),
+    r#"">
     <method name="Get">
       <arg name="alarms" type="aa{sv}" direction="out"/>
       <arg name="timers" type="aa{sv}" direction="out"/>
@@ -82,7 +86,8 @@ pub const XML: &str = r#"<node>
       <arg name="timers" type="aa{sv}"/>
     </signal>
   </interface>
-</node>"#;
+</node>"#
+);
 
 /// A call of the interface, its arguments read.
 #[derive(Debug, Clone, PartialEq)]
@@ -157,7 +162,7 @@ impl gio::prelude::DBusMethodCall for Call {
         method: &str,
         parameters: glib::Variant,
     ) -> Result<Self, glib::Error> {
-        if interface.is_some_and(|name| name != INTERFACE) {
+        if interface.is_some_and(|name| name != INTERFACE.word()) {
             return Err(refused(gio::DBusError::UnknownInterface, interface));
         }
         let identifier = || {
@@ -213,13 +218,13 @@ pub enum Refusal {
 impl Refusal {
     /// The D-Bus error's name.
     #[must_use]
-    pub fn word(self) -> &'static str {
+    pub fn name(self) -> ReverseDomainName {
         match self {
-            Self::Unknown => "de.ts13.atomos.Clocks.Alarms.Error.Unknown",
-            Self::NotRinging => "de.ts13.atomos.Clocks.Alarms.Error.NotRinging",
-            Self::Full => "de.ts13.atomos.Clocks.Alarms.Error.Full",
-            Self::Malformed => "de.ts13.atomos.Clocks.Alarms.Error.Malformed",
-            Self::Failed => "de.ts13.atomos.Clocks.Alarms.Error.Failed",
+            Self::Unknown => name!("Clocks", "Alarms", "Error", "Unknown"),
+            Self::NotRinging => name!("Clocks", "Alarms", "Error", "NotRinging"),
+            Self::Full => name!("Clocks", "Alarms", "Error", "Full"),
+            Self::Malformed => name!("Clocks", "Alarms", "Error", "Malformed"),
+            Self::Failed => name!("Clocks", "Alarms", "Error", "Failed"),
         }
     }
 }
@@ -245,7 +250,7 @@ pub fn info() -> Result<gio::DBusInterfaceInfo, glib::Error> {
 /// The interface [`INTERFACE`] an introspection describes.
 fn info_of(xml: &str) -> Result<gio::DBusInterfaceInfo, glib::Error> {
     gio::DBusNodeInfo::for_xml(xml)?
-        .lookup_interface(INTERFACE)
+        .lookup_interface(INTERFACE.word())
         .ok_or_else(|| {
             glib::Error::new(
                 gio::DBusError::UnknownInterface,
@@ -303,7 +308,7 @@ mod tests {
 
     #[test]
     fn the_clocks_identifier_is_a_valid_application_identifier() {
-        assert!(gio::Application::id_is_valid(CLOCKS));
+        assert!(gio::Application::id_is_valid(CLOCKS.word()));
     }
 
     #[test]
@@ -311,7 +316,7 @@ mod tests {
         let node = gio::DBusNodeInfo::for_xml(XML)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let interface = node
-            .lookup_interface(INTERFACE)
+            .lookup_interface(INTERFACE.word())
             .unwrap_or_else(|| panic!("the introspection names {INTERFACE}"));
         let calls = calls();
         assert_eq!(
@@ -333,7 +338,7 @@ mod tests {
                 "{}",
                 call.method()
             );
-            let read = Call::parse_call("/", Some(INTERFACE), call.method(), parameters)
+            let read = Call::parse_call("/", Some(INTERFACE.word()), call.method(), parameters)
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             assert_eq!(read, call);
         }
@@ -368,7 +373,8 @@ mod tests {
             "PauseTimer",
             "ResetTimer",
         ] {
-            let wrong = Call::parse_call("/", Some(INTERFACE), method, (7_i32,).to_variant());
+            let wrong =
+                Call::parse_call("/", Some(INTERFACE.word()), method, (7_i32,).to_variant());
             assert!(
                 wrong
                     .as_ref()
@@ -402,11 +408,12 @@ mod tests {
         ] {
             assert!(
                 refusal
+                    .name()
                     .word()
                     .starts_with("de.ts13.atomos.Clocks.Alarms.Error."),
                 "{refusal:?}"
             );
-            assert!(gio::dbus_is_error_name(refusal.word()));
+            assert!(gio::dbus_is_error_name(refusal.name().word()));
         }
     }
 }

@@ -47,8 +47,10 @@ use std::time::{Duration, Instant};
 
 use atomos_dbus::authentication::Server;
 use atomos_dbus::message::{Flags, Kind, Message};
-use atomos_dbus::names::BusName;
+use atomos_dbus::names::{BusName, ErrorName};
+use atomos_dbus::specified::{self, BUS, BUS_PATH, NAME_HAS_NO_OWNER};
 use atomos_dbus::value::Value;
+use atomos_namespace::ReverseDomainName;
 
 use crate::identity::{Identity, Unidentified};
 use crate::matches::Rules;
@@ -64,12 +66,6 @@ pub use outbox::{Chunk, FRAME_COST, Outbox};
 pub use peer::{Ending, Violation};
 pub use policy::{Ownership, Unlisted};
 pub use scope::{Instance, Monitoring, Options, Scope};
-
-/// The bus's own name, and the sender of what it says.
-pub const BUS_NAME: &str = "org.freedesktop.DBus";
-
-/// The bus's own object.
-pub const BUS_PATH: &str = "/org/freedesktop/DBus";
 
 /// A connection's number on its bus, which its unique name, `:1.N`, says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -304,11 +300,12 @@ impl Broker {
 
     /// The start of `name` it asked failed, as the error `error` saying
     /// `text`: every call and `StartServiceByName` that waited for it
-    /// answered so, every signal dropped. What began to wait after that
-    /// start was asked waits on, and is asked for.
-    pub fn activation_failed(&mut self, name: &str, error: &str, text: &str) {
+    /// answered so, the name relayed as it came (decision 0319), every
+    /// signal dropped. What began to wait after that start was asked waits
+    /// on, and is asked for.
+    pub fn activation_failed(&mut self, name: &str, error: &ErrorName, text: &str) {
         for waiting in self.activations.failed(name) {
-            self.refuse_waiting(waiting, error, text);
+            self.refuse_waiting(waiting, Named::Relayed(error), text);
         }
         self.settle();
     }
@@ -438,7 +435,7 @@ impl Broker {
                 ACTIVATION_PATIENCE.as_secs()
             );
             for waiting in waiting {
-                self.refuse_waiting(waiting, TIMED_OUT, &text);
+                self.refuse_waiting(waiting, Named::Coined(specified::TIMED_OUT), &text);
             }
         }
         let mut stalled = Vec::new();
@@ -510,7 +507,7 @@ impl Broker {
             self.refuse_to(
                 caller,
                 serial,
-                "org.freedesktop.DBus.Error.NoReply",
+                Named::Coined(specified::NO_REPLY),
                 "the connection called left the bus without replying",
             );
         }
@@ -537,7 +534,7 @@ impl Broker {
             .with_sender(&peer.unique_name())
             .map_err(Violation::Message)?;
         match message.destination().map(ToString::to_string) {
-            Some(destination) if destination == BUS_NAME => {
+            Some(destination) if destination == BUS.word() => {
                 self.watched(&message);
                 self.driver(peer, &message);
             }
@@ -585,7 +582,7 @@ impl Broker {
                     self.watch(&message, &frame);
                 }
                 if !delivered && let Some(serial) = reply {
-                    self.refuse_to(callee, serial, NO_ROOM.0, NO_ROOM.1);
+                    self.refuse_to(callee, serial, Named::Coined(NO_ROOM.0), NO_ROOM.1);
                 }
             }
             Err((name, text)) => {
@@ -606,24 +603,21 @@ impl Broker {
         destination: &str,
         message: &Message,
         cost: Cost,
-    ) -> Result<PeerId, (&'static str, &'static str)> {
+    ) -> Result<PeerId, (ReverseDomainName, &'static str)> {
         let callee = if destination.starts_with(':') {
             PeerId::of(destination)
                 .filter(|id| self.peers.get(id).is_some_and(Peer::is_registered))
-                .ok_or((
-                    "org.freedesktop.DBus.Error.NameHasNoOwner",
-                    "the destination is not connected",
-                ))?
+                .ok_or((NAME_HAS_NO_OWNER, "the destination is not connected"))?
         } else {
             self.names.owner(destination).ok_or(
                 if message.flags().contains(Flags::NO_AUTO_START) {
                     (
-                        "org.freedesktop.DBus.Error.NameHasNoOwner",
+                        NAME_HAS_NO_OWNER,
                         "the name has no owner, and the message asks that none be started",
                     )
                 } else {
                     (
-                        SERVICE_UNKNOWN,
+                        specified::SERVICE_UNKNOWN,
                         "the name has no owner and is not activatable",
                     )
                 },
@@ -636,7 +630,7 @@ impl Broker {
                 .is_some_and(|callee| callee.unix_fds)
         {
             return Err((
-                "org.freedesktop.DBus.Error.NotSupported",
+                specified::NOT_SUPPORTED,
                 "the destination does not take descriptors",
             ));
         }
@@ -663,7 +657,7 @@ impl Broker {
         peer: PeerId,
         callee: PeerId,
         message: &Message,
-    ) -> Option<(&'static str, &'static str)> {
+    ) -> Option<(ReverseDomainName, &'static str)> {
         let serial = message.serial().unwrap_or(NonZeroU32::MIN);
         if message.kind() == Kind::MethodCall
             && expects_reply(message)
@@ -754,16 +748,16 @@ impl Broker {
     /// The bus's own refusal of `peer`'s `message`, the error `name` saying
     /// `text`: answered ([`Broker::answer_refused`]), and recorded where the
     /// bus denied it.
-    fn refuse(&mut self, peer: PeerId, message: &Message, name: &str, text: &str) {
-        if name == ACCESS_DENIED {
+    fn refuse(&mut self, peer: PeerId, message: &Message, name: ReverseDomainName, text: &str) {
+        if name == specified::ACCESS_DENIED {
             self.refusals.push((peer, text.to_owned()));
         }
-        self.answer_refused(peer, message, name, text);
+        self.answer_refused(peer, message, Named::Coined(name), text);
     }
 
     /// The error `name` saying `text`, from the bus, to `peer` for its
     /// method call `message` -- where it is one that waits for a reply.
-    fn answer_refused(&mut self, peer: PeerId, message: &Message, name: &str, text: &str) {
+    fn answer_refused(&mut self, peer: PeerId, message: &Message, name: Named<'_>, text: &str) {
         if message.kind() == Kind::MethodCall && expects_reply(message) {
             let serial = message.serial().unwrap_or(NonZeroU32::MIN);
             self.refuse_to(peer, serial, name, text);
@@ -772,10 +766,16 @@ impl Broker {
 
     /// The error `name` saying `text`, from the bus, to `peer` for its call
     /// `serial`.
-    fn refuse_to(&mut self, peer: PeerId, serial: NonZeroU32, name: &str, text: &str) {
+    fn refuse_to(&mut self, peer: PeerId, serial: NonZeroU32, name: Named<'_>, text: &str) {
+        let destination = peer.unique_name();
         self.send(
             peer,
-            Message::error_to(&peer.unique_name(), serial, name, text),
+            match name {
+                Named::Coined(name) => Message::error_to(&destination, serial, name, text),
+                Named::Relayed(name) => {
+                    Message::relaying_error_to(&destination, serial, name, text)
+                }
+            },
         );
     }
 
@@ -793,7 +793,7 @@ impl Broker {
     /// A signal of the bus's, `member` with `body`, to `peer` alone, or to
     /// every connection with a rule for it where `peer` is `None`.
     fn signal(&mut self, peer: Option<PeerId>, member: &str, body: Vec<Value>) -> Option<()> {
-        let made = Message::signal(BUS_PATH, BUS_NAME, member)
+        let made = Message::signal(BUS_PATH, BUS, member)
             .and_then(|signal| match peer {
                 Some(peer) => signal.with_destination(&peer.unique_name()),
                 None => Ok(signal),
@@ -802,8 +802,9 @@ impl Broker {
         if let Some(peer) = peer {
             return self.send(peer, made);
         }
-        let mut signal = made.and_then(|signal| signal.with_sender(BUS_NAME)).ok()?;
-        let recipients = self.rules.recipients(&signal, &[BUS_NAME]);
+        let bus = BUS.word();
+        let mut signal = made.and_then(|signal| signal.with_sender(bus)).ok()?;
+        let recipients = self.rules.recipients(&signal, &[bus]);
         let serial = self.next_serial();
         let frame = Self::frame(&mut signal, serial)?;
         self.watch(&signal, &frame);
@@ -839,7 +840,7 @@ impl Broker {
             && let (full, Waiting::Message { message, .. }) = *refused
         {
             self.watched(&message);
-            self.refuse(peer, &message, LIMITS_EXCEEDED, &full.text(name));
+            self.refuse(peer, &message, specified::LIMITS_EXCEEDED, &full.text(name));
         }
     }
 
@@ -865,7 +866,7 @@ impl Broker {
 
     /// `waiting`, for a name whose start failed, refused as the error
     /// `name` saying `text`, where its sender waits for an answer.
-    fn refuse_waiting(&mut self, waiting: Waiting, name: &str, text: &str) {
+    fn refuse_waiting(&mut self, waiting: Waiting, name: Named<'_>, text: &str) {
         match waiting {
             // Answered, never recorded as the bus's own refusal: a start
             // refused `AccessDenied` refused the launcher, not the caller.
@@ -969,31 +970,22 @@ impl Broker {
     }
 }
 
-/// The error a call is refused by that the bus's policy, or its rules,
-/// do not let its sender make.
-const ACCESS_DENIED: &str = "org.freedesktop.DBus.Error.AccessDenied";
-
-/// The error a call is refused by that is over a budget or a bound.
-const LIMITS_EXCEEDED: &str = "org.freedesktop.DBus.Error.LimitsExceeded";
-
-/// The error what waited for a name's start is refused by once the start
-/// took longer than [`ACTIVATION_PATIENCE`], as `dbus-daemon` refuses it,
-/// and the launcher by a start job that timed out.
-pub(crate) const TIMED_OUT: &str = "org.freedesktop.DBus.Error.TimedOut";
-
-/// The error a name the bus does not start is answered with: no service
-/// file names it.
-pub(crate) const SERVICE_UNKNOWN: &str = "org.freedesktop.DBus.Error.ServiceUnknown";
-
-/// The error what waited for a name's start is refused by where its start
-/// failed for a reason no error of systemd's names.
-pub(crate) const SPAWN_FAILED: &str = "org.freedesktop.DBus.Error.Spawn.Failed";
+/// An error's name the bus answers a call with: one it coins, fixed as the
+/// program is compiled, or one it relays as it was read off the wire --
+/// systemd's, which the launcher met starting a name (decision 0319).
+#[derive(Debug, Clone, Copy)]
+enum Named<'name> {
+    /// The bus's own.
+    Coined(ReverseDomainName),
+    /// Another program's, as it came.
+    Relayed(&'name ErrorName),
+}
 
 /// What a call of a serial that waits for its reply already is answered
 /// with. A reply no call waits for is dropped: a reply is answered by
 /// nothing.
-const WAITING: (&str, &str) = (
-    ACCESS_DENIED,
+const WAITING: (ReverseDomainName, &str) = (
+    specified::ACCESS_DENIED,
     "a call of that serial waits for its reply already",
 );
 
@@ -1001,31 +993,31 @@ const WAITING: (&str, &str) = (
 /// outbox: the error `dbus-broker` refuses a unicast over its sender's
 /// quota with ("Sending user's quota exceeded"). A signal so refused goes
 /// to nobody, there being nobody to tell.
-const FULL: (&str, &str) = (
-    "org.freedesktop.DBus.Error.LimitsExceeded",
+const FULL: (ReverseDomainName, &str) = (
+    specified::LIMITS_EXCEEDED,
     "the sender's share of the destination's outbox is full: the destination has not read \
      what the sender sent it",
 );
 
 /// What a call is answered with by the bus where its reply has no room in
 /// the caller's outbox: the caller holds a budget of replies unread.
-const NO_ROOM: (&str, &str) = (
-    "org.freedesktop.DBus.Error.LimitsExceeded",
+const NO_ROOM: (ReverseDomainName, &str) = (
+    specified::LIMITS_EXCEEDED,
     "the reply has no room in the caller's outbox: the caller has not read as many replies as \
      it may hold",
 );
 
 /// What a call is refused with by a caller that waits for as many replies
 /// as its budget lets it.
-const REPLIES: (&str, &str) = (
-    "org.freedesktop.DBus.Error.LimitsExceeded",
+const REPLIES: (ReverseDomainName, &str) = (
+    specified::LIMITS_EXCEEDED,
     "the connection waits for as many replies as it may",
 );
 
 /// What a message is refused with that its sender's name, which the bus
 /// writes into it, makes longer than a message may be.
-const TOO_LONG: (&str, &str) = (
-    "org.freedesktop.DBus.Error.LimitsExceeded",
+const TOO_LONG: (ReverseDomainName, &str) = (
+    specified::LIMITS_EXCEEDED,
     "the message is too long to be written with its sender's name",
 );
 
@@ -1034,11 +1026,11 @@ fn is_hello(message: &Message) -> bool {
     message.kind() == Kind::MethodCall
         && message
             .destination()
-            .is_some_and(|name| **name == *BUS_NAME)
+            .is_some_and(|name| **name == *BUS.word())
         && message.member().is_some_and(|member| **member == *"Hello")
         && message
             .interface()
-            .is_none_or(|interface| **interface == *BUS_NAME)
+            .is_none_or(|interface| **interface == *BUS.word())
 }
 
 /// Whether `message` waits for a reply.

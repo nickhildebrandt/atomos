@@ -29,8 +29,9 @@
 
 use atomos_dbus::message::{self, Flags, Message};
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified::{INVALID_ARGS, LIMITS_EXCEEDED, UNKNOWN_METHOD};
 use atomos_dbus::value::{self, Array, Value};
-use atomos_namespace::ReverseDomainName;
+use atomos_namespace::{ReverseDomainName, Standard};
 
 use crate::names::Kind;
 use crate::provider::{self, Meta};
@@ -40,7 +41,7 @@ use crate::provider::{self, Meta};
 pub const NAME: ReverseDomainName = atomos_namespace::name!("Search");
 
 /// Its object.
-pub const PATH: &str = "/de/ts13/atomos/Search";
+pub const PATH: &str = atomos_namespace::reverse_domain_path!("Search");
 
 /// The interface the shell asks: GNOME's, decision 0262.
 pub const INTERFACE: &str = "org.gnome.Shell.SearchProvider2";
@@ -53,23 +54,28 @@ pub const INDEX: &str = atomos_namespace::reverse_domain!("Search", "Index1");
 pub const CATCH_UP: &str = "CatchUp";
 
 /// What the object says of itself (`Introspect`).
-pub const INTROSPECTION: &str = include_str!("../data/de.ts13.atomos.Search.xml");
+pub const INTROSPECTION: &str = include_str!(concat!(
+    "../data/",
+    atomos_namespace::reverse_domain!("Search"),
+    ".xml"
+));
 
 /// The standard interface of an object's description.
-pub const INTROSPECTABLE: &str = "org.freedesktop.DBus.Introspectable";
+pub const INTROSPECTABLE: &str = atomos_dbus::specified::INTROSPECTABLE.word();
 
 /// The standard interface of a connection's liveness.
-pub const PEER: &str = "org.freedesktop.DBus.Peer";
+pub const PEER: &str = atomos_dbus::specified::PEER.word();
 
 /// Files, which opens what is found: its name on the session bus.
 pub const FILES: ReverseDomainName = atomos_namespace::name!("Files");
 
 /// Files' object, where its application interface is.
-pub const FILES_PATH: &str = "/de/ts13/atomos/Files";
+pub const FILES_PATH: &str = atomos_namespace::reverse_domain_path!("Files");
 
 /// The interface an app is asked to act by (the Desktop Entry
 /// Specification's D-Bus activation).
-pub const APPLICATION: &str = "org.freedesktop.Application";
+pub const APPLICATION: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.Application");
 
 /// Files' action that opens a `file:` URI as Files opens an item.
 pub const OPEN_FILE: &str = "open-file";
@@ -94,21 +100,6 @@ pub const IDENTIFIERS: usize = provider::RESULTS;
 /// The most bytes of an identifier: a path of 4096 bytes, each written in
 /// three, and the URI's start.
 pub const IDENTIFIER_BYTES: usize = 3 * 4096 + 64;
-
-/// The standard error of arguments a method does not take.
-pub const INVALID_ARGS: &str = "org.freedesktop.DBus.Error.InvalidArgs";
-
-/// The standard error of a call past a bound.
-pub const LIMITS_EXCEEDED: &str = "org.freedesktop.DBus.Error.LimitsExceeded";
-
-/// The standard error of a method an interface does not have.
-pub const UNKNOWN_METHOD: &str = "org.freedesktop.DBus.Error.UnknownMethod";
-
-/// The standard error of an interface an object does not have.
-pub const UNKNOWN_INTERFACE: &str = "org.freedesktop.DBus.Error.UnknownInterface";
-
-/// The standard error of a path no object is at.
-pub const UNKNOWN_OBJECT: &str = "org.freedesktop.DBus.Error.UnknownObject";
 
 /// Why an answer or a message to Files could not be made.
 #[derive(Debug, thiserror::Error)]
@@ -185,7 +176,7 @@ pub enum Refused {
 impl Refused {
     /// The standard error a refusal is answered with.
     #[must_use]
-    pub const fn error_name(&self) -> &'static str {
+    pub const fn error_name(&self) -> ReverseDomainName {
         match self {
             Self::UnknownMethod(_) => UNKNOWN_METHOD,
             Self::Arguments { .. } => INVALID_ARGS,

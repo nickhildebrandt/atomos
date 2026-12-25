@@ -19,7 +19,7 @@ use atomos_encoding::step::{Kind as Of, Step};
 use gio::prelude::SettingsExt as _;
 
 /// The schema's identifier: the application's.
-pub const SCHEMA: &str = "de.ts13.atomos.Camera";
+pub const SCHEMA: atomos_namespace::ReverseDomainName = atomos_namespace::name!("Camera");
 
 /// The keys of the schema.
 pub mod keys {

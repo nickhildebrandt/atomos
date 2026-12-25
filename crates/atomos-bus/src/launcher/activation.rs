@@ -56,13 +56,15 @@ use std::os::fd::{AsFd as _, BorrowedFd};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use atomos_dbus::connection::{BUS, Connection};
+use atomos_dbus::connection::Connection;
 use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::names::ErrorName;
 use atomos_dbus::service::{self, Activation};
+use atomos_dbus::specified::{BUS, SERVICE_UNKNOWN, SPAWN_FAILED, TIMED_OUT};
+use atomos_namespace::ReverseDomainName;
 use atomos_systemd_client::Answer;
 use atomos_systemd_client::manager::{self, Job, JobRemoved, Mode};
 
-use crate::broker::{SERVICE_UNKNOWN, SPAWN_FAILED, TIMED_OUT};
 use crate::controller::LONGEST_TEXT;
 
 /// Where the image lays the service files of a person's bus.
@@ -193,22 +195,31 @@ fn one(path: &Path, person: u32) -> Result<Option<(String, String)>, LeftOut> {
 /// with, and its text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Failure {
-    /// The error's name.
-    pub error: String,
+    /// The error's name: the launcher's own, or systemd's as it came.
+    pub error: ErrorName,
     /// What it says, cut to [`LONGEST_TEXT`] bytes.
     pub text: String,
 }
 
 impl Failure {
-    /// The failure `error`, saying `text`, cut at a character's end.
+    /// The launcher's own failure `error`, a name it coins, saying `text`,
+    /// cut at a character's end.
     #[must_use]
-    pub fn new(error: &str, text: &str) -> Self {
+    pub fn new(error: ReverseDomainName, text: &str) -> Self {
+        Self::relayed(&ErrorName::from(error), text)
+    }
+
+    /// The failure systemd answered a start with, the error `error` read
+    /// off its wire, relayed as it came (decision 0319), saying `text`
+    /// cut at a character's end.
+    #[must_use]
+    pub fn relayed(error: &ErrorName, text: &str) -> Self {
         let mut end = text.len().min(LONGEST_TEXT);
         while !text.is_char_boundary(end) {
             end -= 1;
         }
         Self {
-            error: error.to_owned(),
+            error: error.clone(),
             text: text[..end].to_owned(),
         }
     }
@@ -253,10 +264,18 @@ struct Starting {
 }
 
 impl Starting {
-    /// It failed with `error`, saying `text`.
-    fn failed(self, error: &str, text: &str) -> Outcome {
+    /// It failed with the launcher's own `error`, saying `text`.
+    fn failed(self, error: ReverseDomainName, text: &str) -> Outcome {
         Outcome::Failed {
             failure: Failure::new(error, text),
+            name: self.name,
+        }
+    }
+
+    /// It failed as systemd said, the error `error` saying `text`.
+    fn relayed(self, error: &ErrorName, text: &str) -> Outcome {
+        Outcome::Failed {
+            failure: Failure::relayed(error, text),
             name: self.name,
         }
     }
@@ -363,7 +382,7 @@ impl Starts {
         let answered = matches!(message.kind(), Kind::MethodReturn | Kind::Error)
             && message
                 .sender()
-                .is_some_and(|sender| **sender == *self.owner || **sender == *BUS);
+                .is_some_and(|sender| **sender == *self.owner || **sender == *BUS.word());
         let Some((starting, answer)) = message
             .reply_serial()
             .filter(|_| answered)
@@ -380,8 +399,11 @@ impl Starts {
                 Vec::new()
             }
             (Kind::Error, Err(_)) => {
-                let error = message.error_name().map_or(SPAWN_FAILED, |name| &**name);
-                vec![starting.failed(error, message.error_text().unwrap_or_default())]
+                let text = message.error_text().unwrap_or_default();
+                vec![match message.error_name() {
+                    Some(error) => starting.relayed(error, text),
+                    None => starting.failed(SPAWN_FAILED, text),
+                }]
             }
             (_, Err(why)) => {
                 let text = format!(
@@ -597,12 +619,13 @@ mod tests {
     use atomos_dbus::message::Message;
     use atomos_dbus::names::ObjectPath;
     use atomos_dbus::service;
+    use atomos_dbus::specified::{ACCESS_DENIED, BUS, BUS_PATH, SPAWN_FAILED, TIMED_OUT};
     use atomos_dbus::value::Value;
+    use atomos_namespace::{ReverseDomainName, Standard};
     use atomos_systemd_client::manager::{self, Mode};
     use atomos_testkit::bus::{Client, Scripted};
 
     use super::{Activator, Failure, Outcome, RETURN, Starting, Starts, compiled};
-    use crate::broker::{SPAWN_FAILED, TIMED_OUT};
     use crate::controller::LONGEST_TEXT;
 
     /// The person the tests compile for.
@@ -752,7 +775,7 @@ mod tests {
             "x".repeat(LONGEST_TEXT - 1)
         );
         let unknown = Failure::unknown("org.example.Gone");
-        assert_eq!(unknown.error, "org.freedesktop.DBus.Error.ServiceUnknown");
+        assert_eq!(*unknown.error, *"org.freedesktop.DBus.Error.ServiceUnknown");
         assert!(
             unknown
                 .text
@@ -860,8 +883,14 @@ mod tests {
         assert_eq!(
             said(outcomes.clone()),
             [
-                ("org.example.B".to_owned(), Some(SPAWN_FAILED.to_owned())),
-                ("org.example.A".to_owned(), Some(SPAWN_FAILED.to_owned())),
+                (
+                    "org.example.B".to_owned(),
+                    Some(SPAWN_FAILED.word().to_owned())
+                ),
+                (
+                    "org.example.A".to_owned(),
+                    Some(SPAWN_FAILED.word().to_owned())
+                ),
             ]
         );
         assert!(matches!(
@@ -919,7 +948,7 @@ mod tests {
     }
 
     /// `call` refused by `sender` as `error`, saying `text`.
-    fn refused(call: &Message, sender: &str, error: &str, text: &str) -> Message {
+    fn refused(call: &Message, sender: &str, error: ReverseDomainName, text: &str) -> Message {
         Message::error(call, error, text)
             .and_then(|reply| reply.with_sender(sender))
             .expect("an error")
@@ -929,7 +958,7 @@ mod tests {
     fn removed(sender: &str, number: u32, unit: &str, result: &str) -> Message {
         Message::signal(
             "/org/freedesktop/systemd1",
-            "org.freedesktop.systemd1.Manager",
+            ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.systemd1.Manager"),
             "JobRemoved",
         )
         .and_then(|signal| signal.with_sender(sender))
@@ -947,20 +976,16 @@ mod tests {
     /// The bus's word that systemd's name, `from`'s, is `to`'s now: `""`
     /// for none.
     fn moved(from: &str, to: &str) -> Message {
-        Message::signal(
-            "/org/freedesktop/DBus",
-            "org.freedesktop.DBus",
-            "NameOwnerChanged",
-        )
-        .and_then(|signal| signal.with_sender("org.freedesktop.DBus"))
-        .and_then(|signal| {
-            signal.with_body(vec![
-                "org.freedesktop.systemd1".into(),
-                from.into(),
-                to.into(),
-            ])
-        })
-        .expect("a signal")
+        Message::signal(BUS_PATH, BUS, "NameOwnerChanged")
+            .and_then(|signal| signal.with_sender(BUS.word()))
+            .and_then(|signal| {
+                signal.with_body(vec![
+                    "org.freedesktop.systemd1".into(),
+                    from.into(),
+                    to.into(),
+                ])
+            })
+            .expect("a signal")
     }
 
     /// What `outcomes` say: each name, and its error where it failed.
@@ -969,7 +994,7 @@ mod tests {
             .into_iter()
             .map(|outcome| match outcome {
                 Outcome::Started { name, .. } => (name, None),
-                Outcome::Failed { name, failure } => (name, Some(failure.error)),
+                Outcome::Failed { name, failure } => (name, Some(failure.error.to_string())),
             })
             .collect()
     }
@@ -1006,11 +1031,11 @@ mod tests {
             [
                 (
                     "org.example.Miner".to_owned(),
-                    Some(SPAWN_FAILED.to_owned())
+                    Some(SPAWN_FAILED.word().to_owned())
                 ),
                 (
                     "org.example.Control".to_owned(),
-                    Some(SPAWN_FAILED.to_owned())
+                    Some(SPAWN_FAILED.word().to_owned())
                 ),
             ]
         );
@@ -1029,7 +1054,10 @@ mod tests {
             );
             assert_eq!(
                 said(starts.heard(&removed(MANAGER, number, "a@1000.service", result))),
-                [("org.example.A".to_owned(), error.map(str::to_owned))],
+                [(
+                    "org.example.A".to_owned(),
+                    error.map(|error| error.word().to_owned())
+                )],
                 "{result}"
             );
         }
@@ -1047,14 +1075,19 @@ mod tests {
         // answer by another, passed over.
         let call = ask(&mut starts, "org.example.B", "b@1000.service", 12);
         assert_eq!(
-            starts.heard(&refused(&call, ":1.9", "org.example.Error", "not yours")),
+            starts.heard(&refused(
+                &call,
+                ":1.9",
+                atomos_namespace::name!("Test", "Error"),
+                "not yours"
+            )),
             Vec::<Outcome>::new()
         );
         assert_eq!(
             said(starts.heard(&refused(
                 &call,
                 "org.freedesktop.DBus",
-                "org.freedesktop.DBus.Error.AccessDenied",
+                ACCESS_DENIED,
                 "the policy refuses it"
             ))),
             [(
@@ -1067,7 +1100,10 @@ mod tests {
             said(starts.heard(&refused(
                 &call,
                 MANAGER,
-                "org.freedesktop.systemd1.NoSuchUnit",
+                ReverseDomainName::standard(
+                    Standard::FreeDesktop,
+                    "org.freedesktop.systemd1.NoSuchUnit"
+                ),
                 "Unit c@1000.service not found."
             ))),
             [(
@@ -1142,8 +1178,14 @@ mod tests {
         assert_eq!(
             said(gone.clone()),
             [
-                ("org.example.E".to_owned(), Some(SPAWN_FAILED.to_owned())),
-                ("org.example.F".to_owned(), Some(SPAWN_FAILED.to_owned())),
+                (
+                    "org.example.E".to_owned(),
+                    Some(SPAWN_FAILED.word().to_owned())
+                ),
+                (
+                    "org.example.F".to_owned(),
+                    Some(SPAWN_FAILED.word().to_owned())
+                ),
             ]
         );
         assert!(matches!(

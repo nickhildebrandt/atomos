@@ -51,4 +51,5 @@ pub mod names;
 pub mod peer_to_peer;
 pub mod service;
 pub mod signature;
+pub mod specified;
 pub mod value;
