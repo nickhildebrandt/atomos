@@ -451,10 +451,12 @@ pub(crate) fn carried(configuration: &Path, way: &str) -> Result<String, Error> 
 /// which the project's vault keeps as `passphrase_<machine>`, made the first
 /// time: one machine's vault opens nothing of another's.
 ///
-/// Kept rather than made again: the key the device vault on its
-/// pool is wrapped with is derived from this vault's master key, and a new
-/// master key at every build would be a machine that cannot open what it
-/// kept.
+/// Kept rather than made again: the key the device vault on its pool is
+/// wrapped with is derived from the unlock key this vault is opened with
+/// (D-20261224-0120) -- its passphrase under its header's salt, or the
+/// device's own key, under which the device keeps this vault's master key
+/// wrapped -- and a new vault at every build, a new salt and a new master
+/// key, would be a machine that cannot open what it kept.
 pub(crate) struct MachineVault {
     /// Where it is kept.
     pub(crate) path: PathBuf,
@@ -720,7 +722,7 @@ fn kept_at(path: &Path) -> Result<Option<String>, Error> {
 /// the passphrase is `made` now, or both there. Either one alone is refused,
 /// nothing written: another vault, or another passphrase, is a machine that
 /// cannot open what it keeps on its pool, whose key is derived from the
-/// vault's master key.
+/// unlock key the vault is opened with.
 ///
 /// # Errors
 ///
@@ -1621,8 +1623,8 @@ mod tests {
         assert_eq!(again.written, first.written);
 
         // An entry it no longer refers to goes; one changed in the project's
-        // is changed in it; and its master key -- its device vault's key --
-        // stays.
+        // is changed in it; and its unlock key -- from which its device
+        // vault's key is derived (D-20261224-0120) -- stays.
         let mut project_s = the_project_s(&project, &key);
         project_s.put("ca_root", &secret("renewed")).expect("put");
         write_project(&beside(&project), &project_s).expect("written");

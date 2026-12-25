@@ -5,19 +5,39 @@
 //! this start's moment, every ESP that lacks one named; and each state it
 //! is left in without one -- the image's parts unfit, no seal, a TPM that
 //! does not answer, a seal of another moment, a secret that is no unlock
-//! key's length -- said by its kind (decision 0258 as amended 2026-12-23). Needs
-//! `swtpm`, `tpm2-tools` and `openssl`.
+//! key's length, a seal beside no master wrap that reads and opens -- said by its kind
+//! (decision 0258 as amended 2026-12-23 and by devicekey, D-20261224-0120).
+//! Needs `swtpm`, `tpm2-tools` and `openssl`.
 
 use std::path::{Path, PathBuf};
 
 use atomos_cryptography::tpm::{Device, Tpm};
-use atomos_keyring::sealed::{Places, Unopened, opened};
+use atomos_keyring::sealed::{Places, Unopened, Unwrapped, opened};
 use atomos_testkit::tpm::{Emulator, PARENTS, PolicyKey as PolicyKeyFile};
 use atomos_tpm::policy::{Moment, PolicyKey, policy_pcr};
 use atomos_tpm::vault::{self, Lack};
 
 /// The vault's unlock key the seal keeps: 32 bytes, as it is sealed.
 const UNLOCK: [u8; atomos_vault::UNLOCK_KEY] = [0x5a; atomos_vault::UNLOCK_KEY];
+
+/// The vault's master key wrapped under [`UNLOCK`], as the device's
+/// installation puts it beside the seal (D-20261224-0120).
+fn master() -> atomos_vault::MasterWrap {
+    let vault = atomos_vault::Vault::create(
+        &atomos_secret::SecretBox::new(Box::from("the image's")),
+        atomos_cryptography::password::Cost::FLOOR,
+    )
+    .expect("a vault");
+    vault
+        .wrapped_for(&atomos_vault::UnlockKey::unsealed(&UNLOCK).expect("32 bytes"))
+        .expect("wrapped")
+}
+
+/// `master` put beside the seal at `place`.
+fn beside(place: &Path, master: &atomos_vault::MasterWrap) {
+    let (at, _) = atomos_tpm::device::beside(place);
+    std::fs::write(at, master.written()).expect("written");
+}
 
 /// A machine in its moment: its TPM, its image's key and its files.
 struct Machine {
@@ -104,11 +124,72 @@ fn the_unlock_key_opens_from_the_first_esp_that_keeps_its_seal_and_a_lacking_one
         directory.path().join("esp0/vault.tpm"),
     );
     machine.sealed(&UNLOCK, false, &kept);
+    let wrapped = master();
+    beside(&kept, &wrapped);
     let places = machine.places(&[lacking.clone(), kept.clone()]);
     let opened = opened(machine.device(), &places).expect("opened");
     assert_eq!(opened.unlock.expose_secret(), &UNLOCK);
+    assert_eq!(opened.master, wrapped);
     assert_eq!(opened.from, kept);
     assert_eq!(opened.lacking, [(lacking, Lack::Absent)]);
+}
+
+/// `wrap` as written with one character of its wrapped key changed: of the
+/// length a wrap is, and its ciphertext no longer what was sealed.
+fn changed(wrap: &atomos_vault::MasterWrap) -> String {
+    let written = wrap.written();
+    let at = written.find('\n').expect("its first line") + 10;
+    let mut bytes = written.into_bytes();
+    bytes[at] = if bytes[at] == b'A' { b'B' } else { b'A' };
+    String::from_utf8(bytes).expect("text")
+}
+
+/// Verifies: REQ-VAULT-284. Technique: fault-injection. Oracle:
+/// specification. Of two ESPs, the first's seal opens and its master wrap
+/// beside it reads and does not open -- a byte of it changed since it was
+/// written --: the start takes the second, whole, rather than stop at the
+/// first; with no whole one, the changed wrap is said as not opening.
+#[test]
+#[ignore = "an oracle: needs swtpm, tpm2-tools and openssl, and the mechanism stage runs it"]
+fn a_master_wrap_that_reads_and_does_not_open_leaves_the_next_esp_to_the_start() {
+    let directory =
+        atomos_testkit::shallow::directory("keyring-changed-wrap").expect("a directory");
+    let machine = Machine::started(directory.path());
+    let (first, second) = (
+        directory.path().join("esp0/vault.tpm"),
+        directory.path().join("esp1/vault.tpm"),
+    );
+    let wrapped = master();
+    for place in [&first, &second] {
+        machine.sealed(&UNLOCK, false, place);
+        beside(place, &wrapped);
+    }
+    let (first_master, _) = atomos_tpm::device::beside(&first);
+    let changed = changed(&wrapped);
+    assert!(
+        atomos_vault::MasterWrap::read(&changed).is_ok(),
+        "it still reads"
+    );
+    std::fs::write(&first_master, &changed).expect("written");
+    let taken = opened(
+        machine.device(),
+        &machine.places(&[first.clone(), second.clone()]),
+    )
+    .expect("opened from the second");
+    assert_eq!(taken.from, second);
+    assert_eq!(taken.master, wrapped);
+    assert_eq!(taken.unlock.expose_secret(), &UNLOCK);
+    // The first alone: said as a wrap that does not open, with its place.
+    match opened(
+        machine.device(),
+        &machine.places(std::slice::from_ref(&first)),
+    ) {
+        Err(Unopened::NoMasterWrap {
+            place,
+            why: Unwrapped::Unopened(atomos_vault::Error::DeviceMaster),
+        }) => assert_eq!(place, first),
+        other => panic!("a changed master wrap: {other:?}"),
+    }
 }
 
 /// Verifies: REQ-TPM-18. Technique: partition. Oracle: specification.
@@ -213,6 +294,56 @@ fn each_state_without_an_unlock_key_is_said_by_its_kind() {
             }
         ),
         Err(Unopened::NotAKey(20))
+    ));
+}
+
+/// Verifies: REQ-VAULT-284. Technique: partition. Oracle: specification.
+/// A seal that opens beside no master wrap that reads opens nothing: no
+/// wrap, one damaged, one that is not text, and a directory in its place,
+/// each said with its place and why.
+#[test]
+#[ignore = "an oracle: needs swtpm, tpm2-tools and openssl, and the mechanism stage runs it"]
+fn a_seal_beside_no_master_wrap_that_reads_opens_nothing() {
+    let directory =
+        atomos_testkit::shallow::directory("keyring-no-master-wrap").expect("a directory");
+    let machine = Machine::started(directory.path());
+    let place = directory.path().join("esp/vault.tpm");
+    machine.sealed(&UNLOCK, false, &place);
+    let places = machine.places(std::slice::from_ref(&place));
+    match opened(machine.device(), &places) {
+        Err(Unopened::NoMasterWrap { place: at, why }) => {
+            assert_eq!(at, place);
+            assert!(matches!(&why, Unwrapped::Unread(_)), "{why}");
+            assert!(why.to_string().contains("os error 2"), "{why}");
+        }
+        other => panic!("no master wrap: {other:?}"),
+    }
+    let (master_at, _) = atomos_tpm::device::beside(&place);
+    std::fs::write(&master_at, "atomos device vault master\n!\n").expect("written");
+    match opened(machine.device(), &places) {
+        Err(Unopened::NoMasterWrap { why, .. }) => {
+            assert!(
+                why.to_string().contains("no wrapped key in base64"),
+                "{why}"
+            );
+        }
+        other => panic!("a damaged master wrap: {other:?}"),
+    }
+    std::fs::write(&master_at, [0xff, 0xfe]).expect("written");
+    assert!(matches!(
+        opened(machine.device(), &places),
+        Err(Unopened::NoMasterWrap {
+            why: Unwrapped::NotText,
+            ..
+        })
+    ));
+    // A directory in its place opens, and does not read.
+    std::fs::remove_file(&master_at).expect("removed");
+    std::fs::create_dir(&master_at).expect("made");
+    assert!(matches!(
+        opened(machine.device(), &places),
+        Err(Unopened::NoMasterWrap { why: Unwrapped::Unread(why), .. })
+            if why.to_string().contains("os error 21")
     ));
 }
 
