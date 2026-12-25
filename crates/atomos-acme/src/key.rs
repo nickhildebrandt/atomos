@@ -15,7 +15,7 @@
 use std::fmt;
 
 use atomos_cryptography::base64::{decode_url, encode_url};
-use atomos_cryptography::digest::sha256;
+use atomos_cryptography::digest::{Standard, standard};
 use atomos_cryptography::public_key::{
     Curve, ecc_point, ecc_subject_public_key_info, ecdsa_signature, ecdsa_verified,
 };
@@ -196,7 +196,10 @@ impl Jwk {
     /// `crv`, `kty`, `x` and `y`, in that order and with no white space.
     #[must_use]
     pub fn thumbprint(&self) -> Thumbprint {
-        Thumbprint(sha256(&crate::json::write(&self.members())))
+        Thumbprint(standard(
+            Standard::JwkThumbprint,
+            &crate::json::write(&self.members()),
+        ))
     }
 
     /// Its members as a JWK writes them.
@@ -311,7 +314,7 @@ impl KeyAuthorization {
     /// section 5).
     #[must_use]
     pub fn digest(&self) -> [u8; 32] {
-        sha256(self.0.as_bytes())
+        standard(Standard::AcmeKeyAuthorization, self.0.as_bytes())
     }
 
     /// The text of the TXT record `dns-01` publishes (RFC 8555 section

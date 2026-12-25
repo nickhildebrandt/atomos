@@ -668,7 +668,7 @@ mod tests {
     fn a_fetched_file_is_kept_only_when_it_is_the_one_pinned() {
         let directory = tempfile::TempDir::new().expect("a directory");
         let cache = Cache::at(directory.path()).expect("a store");
-        let hash = atomos_cryptography::digest::sha256(b"release");
+        let hash = atomos_cryptography::digest::content(b"release");
         let (digest, sha256) = (Digest::from(hash), hex::encode(hash));
         let pinned = ("https://example.org/release.tar.gz", sha256.as_str(), 7);
         let answering = |body: &'static [u8]| {
@@ -719,7 +719,7 @@ mod tests {
         use atomos_cache::collection::Policy;
         let directory = tempfile::TempDir::new().expect("a directory");
         let file = |text: &[u8]| {
-            let hash = atomos_cryptography::digest::sha256(text);
+            let hash = atomos_cryptography::digest::content(text);
             let (digest, sha256) = (Digest::from(hash), hex::encode(hash));
             (sha256, digest)
         };
@@ -807,7 +807,7 @@ mod tests {
     #[test]
     fn a_file_fetched_for_a_pin_needs_a_cache_to_arrive_in_and_bytes_that_read() {
         let directory = tempfile::TempDir::new().expect("a directory");
-        let hash = atomos_cryptography::digest::sha256(b"release");
+        let hash = atomos_cryptography::digest::content(b"release");
         let (digest, sha256) = (Digest::from(hash), hex::encode(hash));
         let url = "https://example.org/release.tar.gz";
         let unreadable = Unreadable(directory.path().to_owned());
@@ -907,7 +907,7 @@ mod tests {
             std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o500))
                 .expect("read-only");
         }
-        let hash = atomos_cryptography::digest::sha256(b"release");
+        let hash = atomos_cryptography::digest::content(b"release");
         let (digest, sha256) = (Digest::from(hash), hex::encode(hash));
         let pinned = Pinned {
             url: "https://example.org/release.tar.gz",

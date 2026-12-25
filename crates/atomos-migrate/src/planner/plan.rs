@@ -412,7 +412,7 @@ impl Plan {
     /// this is the migrations' part (roadmap M9.16).
     #[must_use]
     pub fn digest(&self) -> PlanDigest {
-        PlanDigest(atomos_cryptography::digest::sha256(
+        PlanDigest(atomos_cryptography::digest::content(
             self.canonical().as_bytes(),
         ))
     }

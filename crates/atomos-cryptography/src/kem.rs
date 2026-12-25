@@ -217,7 +217,7 @@ mod tests {
             .and_then(|key| key.bytes())
             .expect("its bytes");
         assert_eq!(
-            hex::encode(crate::digest::sha256(&public)),
+            hex::encode(crate::digest::content(&public)),
             "b45440fa44f6a7046ecf45d77fdd4fd9f02982defa787501ba365f0c264d9f73"
         );
         let ciphertext = hex::decode(concat!(
