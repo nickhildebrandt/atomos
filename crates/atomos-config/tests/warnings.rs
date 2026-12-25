@@ -1216,3 +1216,349 @@ fn pap_written_is_the_password_in_the_clear_held_for_its_network_until_acknowled
     );
     assert!(!held_for_pap(&acknowledged));
 }
+
+/// The digest of the facts of `tls-1-2-alone` of `dynupdate.no-ip.com`: the
+/// framed digest (`digest::framed`, domain "atomos finding facts") of
+/// "tls-1-2-alone", "dynupdate.no-ip.com" and "dynupdate.no-ip.com: TLS 1.2
+/// by ECDHE with AES-256-GCM (ECDHE-ECDSA-AES256-GCM-SHA384:
+/// ECDHE-RSA-AES256-GCM-SHA384)" -- the service and what its connection
+/// takes -- as an independent implementation (Python's hashlib over the
+/// length-prefixed fields) computes it.
+const NO_IP: &str = "dd65aebb2b7f5a85dc4d2f2e9dcc4c415d78f9e8eb1700faa537c059af59cc68";
+
+/// The same, of `carol.selfhost.de`.
+const SELFHOST: &str = "e225c5593a7df36edaca00e8b9c0541e7e4239b41417d62cec70243eaa002e33";
+
+/// A project whose `uplink` the internet reaches into, and its domain.
+const KEPT: &str =
+    "domain: office.example.com\nnetworks:\n  - name: uplink\n    internet: exposed\n";
+
+/// The machine's file keeping the domain by dyndns2 at `url`, its
+/// `acknowledge` as given.
+fn kept_at(url: &str, acknowledge: &str) -> String {
+    format!(
+        "networks:\n  - network: uplink\nvault:\n  unlock: passphrase\ndyndns:\n  dyndns2: \
+         {url}\n  username: office\n  password: vault:dyndns\n{acknowledge}"
+    )
+}
+
+/// An acknowledgement of `tls-1-2-alone` for `host`, with `more` beside
+/// its reason.
+fn tls_1_2_acknowledged(host: &str, more: &str) -> String {
+    format!(
+        "acknowledge:\n  - warning: tls-1-2-alone\n    subject: {host}\n{more}    because: the \
+         provider's update host speaks nothing newer\n"
+    )
+}
+
+/// Today, as the checks read it.
+fn today() -> atomos_vault::administrator::Day {
+    atomos_vault::administrator::Day::of(std::time::SystemTime::now())
+}
+
+/// The findings `tls-1-2-alone` of `config`, as `validate` says them.
+fn tls_1_2_alone(config: &Config) -> Vec<warnings::Said> {
+    warnings::said(
+        config,
+        atomos_config::caveats::derive(config),
+        Some(Known::Configuration),
+    )
+    .into_iter()
+    .filter(|said| said.warning.id() == "tls-1-2-alone")
+    .collect()
+}
+
+/// Whether `config` is held for `tls-1-2-alone`.
+fn held_for_tls_1_2(config: &Config) -> bool {
+    matches!(
+        warnings::acknowledged(FILE, config),
+        Err(Error::Unacknowledged(held)) if held
+            .findings
+            .iter()
+            .any(|stopped| stopped.warning.id() == "tls-1-2-alone")
+    )
+}
+
+/// The acknowledgement a refusal `held` says to write for `tls-1-2-alone`,
+/// its item as the list holds it, the reason filled in.
+fn the_refusal_s_item(held: &str) -> String {
+    let stop = held
+        .split("\n\n")
+        .find(|stop| stop.contains("warning[tls-1-2-alone]"))
+        .expect("its stop");
+    let lines: Vec<&str> = stop
+        .lines()
+        .skip_while(|line| line.trim() != "acknowledge:")
+        .skip(1)
+        .collect();
+    let indent = lines
+        .first()
+        .map_or(0, |line| line.len() - line.trim_start().len());
+    lines
+        .iter()
+        .flat_map(|line| [&line[indent..], "\n"])
+        .collect::<String>()
+        .replace(
+            "<why it is right anyway>",
+            "the provider speaks nothing newer",
+        )
+}
+
+/// The words the machine's claim `dyndns:reads/tls_1_2` asks the program's
+/// journal for, where `config` claims it -- asked of this boot's journal of
+/// the service alone.
+fn tls_1_2_claimed(config: &Config) -> Option<String> {
+    let claim = atomos_config::expectations::derive(config)
+        .into_iter()
+        .find(|claim| claim.id == "dyndns:reads/tls_1_2")?;
+    match claim.check {
+        atomos_config::expectations::Check::CommandOutputContains { argv, needle }
+            if argv
+                == [
+                    "journalctl",
+                    "--boot",
+                    "--unit=atomos-dyndns.service",
+                    "--output=cat",
+                    "--no-pager",
+                ] =>
+        {
+            Some(needle)
+        }
+        _ => None,
+    }
+}
+
+/// REQ: D-20261222-2056-2 (the owner's F8 (b) and F45 (b)), Q-412 -- a
+/// provider of dynamic DNS that atomos measured speaking TLS 1.2 alone is
+/// raised once, for its host, at the URL that names it, and held; the
+/// refusal says plainly what the provider speaks and the acknowledgement to
+/// write, digest and review day included, and that text, pasted as it says,
+/// answers it -- only then is the host the one the program speaks TLS 1.2
+/// with. A provider of TLS 1.3 raises nothing. Technique: state transition
+/// (TLS 1.3's provider -> TLS 1.2's held -> its refusal's acknowledgement
+/// pasted). Oracle: the decisions, the measurement (decision 0066, amended
+/// 2026-12-25), and the digest by an independent implementation
+/// ([`NO_IP`]).
+#[test]
+fn a_provider_of_tls_1_2_alone_is_held_until_the_acknowledgement_its_refusal_says_is_written() {
+    // TLS 1.3's providers -- OVH's API host among them: nothing raised.
+    for url in [
+        "https://dyndns.example.net/nic/update",
+        "https://dns.eu.ovhapis.com/nic/update",
+    ] {
+        let config = on(KEPT, &kept_at(url, "")).expect("accepted");
+        assert_eq!(tls_1_2_alone(&config), [], "{url}");
+        assert!(!held_for_tls_1_2(&config), "{url}");
+        let dyndns = config.dyndns.as_ref().expect("the block");
+        assert_eq!(dyndns.tls_1_2_with(&config), None, "{url}");
+    }
+    // No-IP's update host, in whatever case: raised once, held.
+    let written =
+        on(KEPT, &kept_at("https://DynUpdate.No-IP.com/nic/update", "")).expect("accepted");
+    let said = tls_1_2_alone(&written);
+    assert_eq!(said.len(), 1, "{said:?}");
+    let warning = &said[0].warning;
+    assert_eq!(
+        (warning.entry.kind, warning.entry.impact),
+        (
+            atomos_catalogue::Kind::Held,
+            Some(atomos_catalogue::Severity::Medium)
+        )
+    );
+    assert_eq!(warning.subject.as_deref(), Some("dynupdate.no-ip.com"));
+    assert_eq!(
+        warning
+            .at
+            .as_ref()
+            .map(|(field, location)| (field.as_str(), location.line)),
+        Some(("dyndns.dyndns2", 6))
+    );
+    assert_eq!(warning.digest().as_deref(), Some(NO_IP));
+    for words in [
+        "No-IP's update host (dynupdate.no-ip.com)",
+        "speaks TLS 1.2 alone -- measured 2026-12-25",
+        "every update fails at its handshake",
+        "TLS 1.2 by ECDHE with AES-256-GCM",
+        "every other connection of the machine stays TLS 1.3's",
+        "at most a year ahead (Q-412)",
+    ] {
+        assert!(warning.text.contains(words), "{words}: {}", warning.text);
+    }
+    assert!(held_for_tls_1_2(&written));
+    let held =
+        atomos_error::said(&warnings::acknowledged(FILE, &written).expect_err("held for it"));
+    assert!(
+        held.contains("warning[tls-1-2-alone] holds the build until it is acknowledged"),
+        "{held}"
+    );
+    // What the refusal says to write, pasted as it says it, a reason given.
+    let item = the_refusal_s_item(&held);
+    // Its review day the latest the bound allows -- a year from the day it
+    // was said, which the check below holds it to.
+    for line in [
+        "- warning: tls-1-2-alone\n",
+        "  subject: dynupdate.no-ip.com\n",
+        &format!("  digest: {NO_IP}\n"),
+        "  expires: ",
+    ] {
+        assert!(item.contains(line), "{line:?} in {item:?}");
+    }
+    let expires: atomos_vault::administrator::Day = item
+        .lines()
+        .find_map(|line| line.strip_prefix("  expires: "))
+        .expect("a review day")
+        .parse()
+        .expect("a day");
+    let now = today();
+    assert!(
+        [now.years_later(1), now.days_later(-1).years_later(1)].contains(&expires),
+        "{expires} is not a year from {now}"
+    );
+    let pasted: String = item.lines().flat_map(|line| ["  ", line, "\n"]).collect();
+    let acknowledged = on(
+        KEPT,
+        &kept_at(
+            "https://dynupdate.no-ip.com/nic/update",
+            &format!("acknowledge:\n{pasted}"),
+        ),
+    )
+    .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
+    assert_eq!(
+        tls_1_2_alone(&acknowledged)
+            .iter()
+            .map(|said| said.because.as_deref())
+            .collect::<Vec<_>>(),
+        [Some("the provider speaks nothing newer")]
+    );
+    assert!(!held_for_tls_1_2(&acknowledged));
+    let dyndns = acknowledged.dyndns.as_ref().expect("the block");
+    assert_eq!(
+        dyndns
+            .tls_1_2_with(&acknowledged)
+            .map(|service| service.host),
+        Some("dynupdate.no-ip.com")
+    );
+    // The program is told so, and the machine's claim asks for its words.
+    assert_eq!(
+        tls_1_2_claimed(&acknowledged).as_deref(),
+        Some("; TLS 1.2 is spoken with dynupdate.no-ip.com alone, as the project acknowledges")
+    );
+}
+
+/// REQ: Q-412 -- a declared cryptographic exception names a review day at
+/// most a year ahead: an acknowledgement of `tls-1-2-alone` without one, or
+/// with one past a year from today, is refused at its line. Technique:
+/// boundary values (none; past a year by more than the day a test may
+/// straddle -- the exact day is the unit test's, on a fixed today). Oracle:
+/// the owner's words.
+#[test]
+fn a_declared_tls_1_2_without_a_review_day_within_a_year_is_refused() {
+    let past = today().years_later(1).days_later(2);
+    for (more, found) in [
+        (format!("    digest: {NO_IP}\n"), "nothing".to_owned()),
+        (
+            format!("    digest: {NO_IP}\n    expires: {past}\n"),
+            format!("\"{past}\""),
+        ),
+    ] {
+        let source = kept_at(
+            "https://dynupdate.no-ip.com/nic/update",
+            &tls_1_2_acknowledged("dynupdate.no-ip.com", &more),
+        );
+        let Err(Error::Invalid(refused)) = on(KEPT, &source) else {
+            panic!("refused as a value: {source}");
+        };
+        assert_eq!(refused.field, "acknowledge.expires", "{source}");
+        assert_eq!(refused.found, found, "{source}");
+        assert!(
+            refused
+                .problem
+                .contains("a review day at most a year ahead (Q-412)")
+                && refused.expected.ends_with(" at the latest"),
+            "{refused:?}"
+        );
+    }
+}
+
+/// REQ: D-20261222-2056-2 -- an acknowledgement of a service atomos does
+/// not list as speaking TLS 1.2 alone is refused as needless, saying so; one
+/// of a listed service the machine does not ask is refused as nothing
+/// raises it. Technique: equivalence classes of the acknowledged host (a
+/// provider of TLS 1.3; a listed provider not asked). Oracle: the policy's
+/// table, and decision 0154 (an acknowledgement nothing answers is
+/// refused).
+#[test]
+fn an_acknowledgement_of_tls_1_2_nothing_needs_is_refused_as_needless() {
+    let until = format!(
+        "    digest: {SELFHOST}\n    expires: {}\n",
+        today().years_later(1).days_later(-2)
+    );
+    for (url, host, says) in [
+        (
+            "https://dns.eu.ovhapis.com/nic/update",
+            "dns.eu.ovhapis.com",
+            "nothing raises it -- dns.eu.ovhapis.com is no service atomos lists as speaking TLS \
+             1.2 alone, and is asked in TLS 1.3 as every other is: the acknowledgement is needless",
+        ),
+        (
+            "https://dyndns.example.net/nic/update",
+            "carol.selfhost.de",
+            "and nothing raises it: take the acknowledgement out",
+        ),
+    ] {
+        let needless =
+            on(KEPT, &kept_at(url, &tls_1_2_acknowledged(host, &until))).expect("accepted");
+        let Err(Error::Unacknowledged(refused)) = warnings::acknowledged(FILE, &needless) else {
+            panic!("refused: {host}");
+        };
+        let stopped: Vec<_> = refused
+            .findings
+            .iter()
+            .filter(|stopped| stopped.warning.id() == "acknowledged-but-not-raised")
+            .collect();
+        assert_eq!(stopped.len(), 1, "{refused}");
+        assert!(stopped[0].warning.text.contains(says), "{refused}");
+        assert_eq!(
+            needless
+                .dyndns
+                .as_ref()
+                .and_then(|dyndns| dyndns.tls_1_2_with(&needless)),
+            None
+        );
+    }
+}
+
+proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Property of the reader of a declared TLS 1.2 (Q-412): an
+    /// acknowledgement of `tls-1-2-alone` is read exactly where its review
+    /// day is written, reads as a day, and is no more than a year from
+    /// today -- a day already past reads, and lapses (decision 0154) -- and
+    /// then answers only while that day has not passed. The days a day
+    /// either side of today and of the year's end are left to the unit test
+    /// of the bound, which holds today fixed: a run may straddle midnight.
+    #[test]
+    fn a_declared_tls_1_2_is_read_exactly_within_its_year(
+        offset in -800i64..800,
+        written in proptest::bool::ANY,
+    ) {
+        let today = today();
+        let day = today.days_later(offset);
+        let latest = today.years_later(1);
+        proptest::prop_assume!(day.number().abs_diff(latest.number()) > 1);
+        proptest::prop_assume!(day.number().abs_diff(today.number()) > 1);
+        let expires = if written { format!("    expires: {day}\n") } else { String::new() };
+        let source = kept_at(
+            "https://carol.selfhost.de/nic/update",
+            &tls_1_2_acknowledged(
+                "carol.selfhost.de",
+                &format!("    digest: {SELFHOST}\n{expires}"),
+            ),
+        );
+        let read = on(KEPT, &source);
+        proptest::prop_assert_eq!(read.is_ok(), written && day <= latest, "{}", source);
+        if let Ok(config) = read {
+            proptest::prop_assert_eq!(held_for_tls_1_2(&config), day < today);
+        }
+    }
+}

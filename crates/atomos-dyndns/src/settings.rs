@@ -19,6 +19,10 @@ pub enum Keeping {
         server: String,
         /// The account.
         username: String,
+        /// The URL's host, where the project acknowledged that it speaks TLS
+        /// 1.2 alone (`tls-1-2-alone`, D-20261222-2056-2): the one host the
+        /// program speaks TLS 1.2 with.
+        tls_1_2: Option<String>,
     },
     /// A signed DNS UPDATE to the zone's primary server.
     Rfc2136 {
@@ -80,7 +84,21 @@ impl Settings {
     #[must_use]
     pub fn said(&self) -> String {
         let (protocol, server, account) = match &self.keeping {
-            Keeping::Dyndns2 { server, username } => ("dyndns2", server, format!("as {username}")),
+            Keeping::Dyndns2 {
+                server,
+                username,
+                tls_1_2,
+            } => (
+                "dyndns2",
+                server,
+                match tls_1_2 {
+                    Some(service) => format!(
+                        "as {username}; TLS 1.2 is spoken with {service} alone, as the project \
+                         acknowledges"
+                    ),
+                    None => format!("as {username}"),
+                },
+            ),
             Keeping::Rfc2136 { server, key_name } => {
                 ("rfc2136", server, format!("with the key {key_name}"))
             }
@@ -133,6 +151,17 @@ pub enum Error {
     /// `every` that is not a number.
     #[error("{FILE}: every is a number of seconds")]
     Every,
+    /// `tls_1_2` naming another host than the one dyndns2's update URL
+    /// names, or written beside rfc2136, whose primary is asked in TLS 1.3
+    /// alone.
+    #[error(
+        "{FILE}: tls_1_2 names {service}, and TLS 1.2 is spoken with the host dyndns2's server \
+         names alone"
+    )]
+    Tls12 {
+        /// The host it names.
+        service: String,
+    },
 }
 
 /// The file's text, read.
@@ -162,15 +191,32 @@ pub fn read(text: &str) -> Result<Settings, Error> {
             .map(|value| (*value).to_owned())
             .ok_or(Error::Unsaid { name })
     };
+    let tls_1_2 = take("tls_1_2").ok();
     let keeping = match take("protocol")?.as_str() {
-        "dyndns2" => Keeping::Dyndns2 {
-            server: take("server")?,
-            username: take("username")?,
-        },
-        "rfc2136" => Keeping::Rfc2136 {
-            server: take("server")?,
-            key_name: take("key_name")?,
-        },
+        "dyndns2" => {
+            let server = take("server")?;
+            if let Some(service) = &tls_1_2
+                && host(&server).is_none_or(|host| !host.eq_ignore_ascii_case(service))
+            {
+                return Err(Error::Tls12 {
+                    service: service.clone(),
+                });
+            }
+            Keeping::Dyndns2 {
+                server,
+                username: take("username")?,
+                tls_1_2,
+            }
+        }
+        "rfc2136" => {
+            if let Some(service) = tls_1_2 {
+                return Err(Error::Tls12 { service });
+            }
+            Keeping::Rfc2136 {
+                server: take("server")?,
+                key_name: take("key_name")?,
+            }
+        }
         other => {
             return Err(Error::Protocol {
                 protocol: other.to_owned(),
@@ -193,11 +239,19 @@ pub fn read(text: &str) -> Result<Settings, Error> {
     })
 }
 
+/// The host an update URL names, as HTTP reads it.
+fn host(url: &str) -> Option<String> {
+    url.parse::<ureq::http::Uri>()
+        .ok()?
+        .host()
+        .map(str::to_owned)
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
 
-    use super::{Keeping, Source, read};
+    use super::{Keeping, Settings, Source, read};
 
     #[test]
     fn what_the_build_writes_is_what_the_service_reads() {
@@ -237,6 +291,120 @@ mod tests {
             "keeps office.example.com by dyndns2 at https://d.example/nic/update as office; \
              the address is what https://checkip.example.net answers, asked every 300 seconds"
         );
+    }
+
+    /// Requirement: D-20261222-2056-2 -- the build names the one provider
+    /// the program speaks TLS 1.2 with, and the program reads it as that
+    /// provider's alone. Technique: equivalence classes -- the update URL's
+    /// own host, in another case, another host, beside rfc2136, and none.
+    /// Oracle: the URL's host as HTTP reads it (RFC 3986 section 3.2.2,
+    /// case-insensitive).
+    #[test]
+    fn tls_1_2_is_read_for_the_update_url_s_own_host_alone() {
+        let read_with = |protocol: &str, server: &str, tls_1_2: &str| {
+            read(&format!(
+                "protocol {protocol}\nserver {server}\nusername office\nkey_name k.example\n\
+                 tls_1_2 {tls_1_2}\ndomain office.example.com\ninterface uplink\n"
+            ))
+        };
+        let read = read_with(
+            "dyndns2",
+            "https://dynupdate.no-ip.com/nic/update",
+            "dynupdate.no-ip.com",
+        )
+        .expect("read");
+        assert_eq!(
+            read.keeping,
+            Keeping::Dyndns2 {
+                server: "https://dynupdate.no-ip.com/nic/update".to_owned(),
+                username: "office".to_owned(),
+                tls_1_2: Some("dynupdate.no-ip.com".to_owned()),
+            }
+        );
+        assert_eq!(
+            read.said(),
+            "keeps office.example.com by dyndns2 at https://dynupdate.no-ip.com/nic/update as \
+             office; TLS 1.2 is spoken with dynupdate.no-ip.com alone, as the project \
+             acknowledges; the address is uplink's own, as the kernel announces each change"
+        );
+        assert!(
+            read_with(
+                "dyndns2",
+                "https://DynUpdate.No-IP.com:443/nic/update",
+                "dynupdate.no-ip.com"
+            )
+            .is_ok()
+        );
+        for (protocol, server, tls_1_2) in [
+            (
+                "dyndns2",
+                "https://dynupdate.no-ip.com/nic/update",
+                "www.ovh.com",
+            ),
+            ("dyndns2", "no URL", "www.ovh.com"),
+            ("rfc2136", "ns1.example.net", "ns1.example.net"),
+        ] {
+            assert_eq!(
+                read_with(protocol, server, tls_1_2).map_err(|error| error.to_string()),
+                Err(format!(
+                    "{}: tls_1_2 names {tls_1_2}, and TLS 1.2 is spoken with the host dyndns2's \
+                     server names alone",
+                    super::FILE
+                )),
+                "{protocol} {server}"
+            );
+        }
+    }
+
+    /// The fuzz target's seeds (`read_dyndns_settings`) read as the files
+    /// they stand for: each protocol and an acknowledged provider of TLS
+    /// 1.2 alone taken, `tls_1_2` beside rfc2136 refused -- so that its runs
+    /// start from both sides of the reader.
+    #[test]
+    fn the_fuzzers_seeds_are_read_as_what_they_stand_for() {
+        let seed = |name: &str| {
+            read(
+                &std::fs::read_to_string(format!(
+                    "{}/../../fuzz/corpus/read_dyndns_settings/{name}",
+                    env!("CARGO_MANIFEST_DIR")
+                ))
+                .expect("a seed"),
+            )
+        };
+        for taken in ["dyndns2.txt", "tls_1_2.txt", "rfc2136.txt"] {
+            assert!(seed(taken).is_ok(), "{taken}");
+        }
+        assert!(matches!(
+            seed("tls_1_2_beside_rfc2136.txt"),
+            Err(super::Error::Tls12 { .. })
+        ));
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Property of the reader of `tls_1_2`: whatever host the update URL
+        /// and the line name, it is read exactly where the two are one host
+        /// -- whatever their case -- and never beside rfc2136.
+        #[test]
+        fn tls_1_2_is_read_where_it_names_the_update_url_s_host_and_nowhere_else(
+            host in "[a-z][a-z0-9-]{0,10}(\\.[a-z][a-z0-9-]{0,10}){1,3}",
+            other in "[a-z][a-z0-9-]{0,10}(\\.[a-z][a-z0-9-]{0,10}){1,3}",
+            upper in proptest::bool::ANY,
+            protocol in proptest::sample::select(vec!["dyndns2", "rfc2136"]),
+        ) {
+            let written = if upper { host.to_ascii_uppercase() } else { host.clone() };
+            for named in [&host, &other] {
+                let read = read(&format!(
+                    "protocol {protocol}\nserver https://{written}/nic/update\nusername o\n\
+                     key_name k\ntls_1_2 {named}\ndomain d.example\ninterface uplink\n"
+                ));
+                let taken = protocol == "dyndns2" && named.eq_ignore_ascii_case(&host);
+                proptest::prop_assert_eq!(read.is_ok(), taken, "{} {}", protocol, named);
+                if let Ok(Settings { keeping: Keeping::Dyndns2 { tls_1_2, .. }, .. }) = read {
+                    proptest::prop_assert_eq!(tls_1_2.as_deref(), Some(named.as_str()));
+                }
+            }
+        }
     }
 
     #[test]

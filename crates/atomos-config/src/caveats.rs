@@ -87,6 +87,41 @@ fn pppoe_password_in_the_clear(config: &Config) -> Vec<Warning> {
         .collect()
 }
 
+/// The provider of dynamic DNS this machine asks, where atomos measured it
+/// speaking TLS 1.2 alone (`atomos_cryptography::policy::TLS_1_2_ALONE`):
+/// every client of atomos's speaks TLS 1.3 alone, and TLS 1.2 only with a
+/// named outside service a project acknowledges (D-20261222-2056-2; the
+/// owner's F45 (b)) -- raised at the URL that names it, once for the
+/// service. Its facts are the service and what the connection to it
+/// then takes, so that an acknowledgement answers those terms alone.
+pub(crate) fn tls_1_2_alone(config: &Config) -> Option<Warning> {
+    let dyndns = config.dyndns.as_ref()?;
+    let service = dyndns.tls_1_2_alone()?;
+    let taken = atomos_cryptography::policy::TLS_1_2_ACKNOWLEDGED.said();
+    Some(
+        Warning::held(
+            &warnings::TLS_1_2_ALONE,
+            format!("{}: {taken}", service.host),
+            format!(
+                "{} ({}), which dyndns.dyndns2 asks (line {}), speaks TLS 1.2 alone -- measured \
+                 {} -- and every client of atomos's speaks TLS 1.3 alone: until the \
+                 configuration acknowledges it, every update fails at its handshake. \
+                 Acknowledged, that one connection takes {taken}, its certificate checked as \
+                 every other is and the account's password inside it, its key agreed in no \
+                 group that holds against a quantum computer; every other connection of the \
+                 machine stays TLS 1.3's. The acknowledgement names a review day, `expires`, at \
+                 most a year ahead (Q-412)",
+                service.named,
+                service.host,
+                dyndns.server.defined.line(),
+                service.measured,
+            ),
+        )
+        .at("dyndns.dyndns2", crate::schema::at(&dyndns.server))
+        .of(service.host),
+    )
+}
+
 /// The wired networks this machine keeps the clients of apart (Q-492), said
 /// once for the machine (Q-338): their clients are apart only where what one
 /// sends another passes it, and on a wire that is where the switch keeps its
@@ -149,6 +184,7 @@ pub fn derive(config: &Config) -> Vec<Warning> {
     out.extend(clients_not_isolated(config));
     out.extend(clients_isolated_on_a_wire(config));
     out.extend(pppoe_password_in_the_clear(config));
+    out.extend(tls_1_2_alone(config));
     out.extend(pools_without_integrity(config));
     out.extend(without_backup(config));
     out.extend(
