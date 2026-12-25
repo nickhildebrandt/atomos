@@ -11,6 +11,7 @@
 # kind: data
 # columns:	path	macros	why
 crates/atomos-camera/tests/common/decoder.rs	1	repetition: the tests' decoder for each way a graphics processor's fails, one type each, since GStreamer keeps one factory per type
+crates/atomos-cli/tests/qemu/warmed.rs	1	repetition: a test for each example built from a checkout, written with its row of the one table of how each is built, which the release tier's test builds again
 crates/atomos-composition/src/name.rs	1	repetition: text() and Display for each validated name type, one body for all
 crates/atomos-composition/src/record_term.rs	1	repetition: a record's term, its kind's word and its fields in order, for each parameter type of the resource kinds and effects
 crates/atomos-composition/src/resource.rs	1	repetition: the term of each fieldless enumeration, its word
