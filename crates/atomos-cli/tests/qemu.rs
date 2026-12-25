@@ -178,6 +178,11 @@ mod applied;
 // the software-advisory step, the image booting as before (roadmap M4.105).
 #[path = "qemu/supplied.rs"]
 mod supplied;
+// The report a project's test's command writes, read case by case on a
+// booted machine of the test world alone (roadmap M3.153; a person's suite
+// comes as its own image, M3.302).
+#[path = "qemu/suited.rs"]
+mod suited;
 
 // Two machines of one project, one build of everything they share
 // (decision 0318).

@@ -270,11 +270,11 @@ impl Project {
                     "name the machine of the project's `machines` that asks the test",
                 ));
             }
+            // What the machine that asks it may ask, its `target` says, which
+            // its own file holds: held to it as every machine is assembled
+            // (`assemble::asked_as_their_machines_ask`).
             let asked_from_a_machine = self.asked_from_a_machine(test).is_some();
             self.no_pair_named(path, test)?;
-            if asked_from_a_machine {
-                crate::schema::operator_tests::validate_asked(path, test)?;
-            }
             let Some(on) = &test.on else {
                 if asked_from_a_machine {
                     continue;

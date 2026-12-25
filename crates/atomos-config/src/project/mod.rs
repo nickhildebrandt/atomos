@@ -32,6 +32,7 @@ mod network_plan;
 mod pair;
 pub mod placement;
 pub mod plane;
+mod test_world;
 mod types;
 
 use crate::error::{Error, Location};

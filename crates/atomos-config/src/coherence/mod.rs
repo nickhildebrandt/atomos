@@ -38,7 +38,7 @@ use crate::error::{Anchor, Contradiction, Error, Location};
 use crate::schema::dns::{RESILIENT, Resolution, Told};
 use crate::schema::networks::{Role, parse_octets};
 use crate::schema::storage::{Mounted, hides_the_system};
-use crate::schema::{Config, Target, at as location};
+use crate::schema::{Config, at as location};
 
 pub(crate) use firewall::a_network_s_ceilings_have_connections_to_hold;
 pub(crate) use networks::a_subdomain_hides;
@@ -1203,7 +1203,7 @@ fn updates_name_its_networks(path: &str, config: &Config) -> Result<(), Error> {
 /// sized by real disks (Q-070). Everything that would contradict that is refused here.
 fn a_vm_is_sized_by_its_image(path: &str, config: &Config) -> Result<(), Error> {
     a_pool_is_sized_on_a_vm_alone(path, config)?;
-    if config.target.value == Target::Vm {
+    if config.target.value.virtual_machine() {
         every_vm_pool_is_one_sized_partition(path, config)?;
         no_vm_pool_is_external(path, config)?;
     }
@@ -1250,7 +1250,7 @@ fn target_anchor(config: &Config, note: &str) -> Vec<Anchor> {
 /// A pool's `capacity` only means something for a virtual machine, whose disk
 /// the installer writes (decision 0141).
 fn a_pool_is_sized_on_a_vm_alone(path: &str, config: &Config) -> Result<(), Error> {
-    if config.target.value == Target::Vm {
+    if config.target.value.virtual_machine() {
         return Ok(());
     }
     if let Some(size) = config.pools.iter().find_map(|pool| pool.capacity.as_ref()) {

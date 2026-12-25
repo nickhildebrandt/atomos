@@ -1473,6 +1473,13 @@ keys:
     not: [force, override]
     departure: A yes/no named by a verb phrase where S-BOOLEAN-6 asks for an adjective or a participle; the field waits for conflictdetect and decision 0275.
 
+  - word: report
+    sense: Beside a test's command, the file on the machine the command writes its suite's report to -- JUnit's XML, CTRF or TAP -- each case of which is a result of its own.
+    form: singular
+    shape: value
+    source: english
+    not: [results, junit, output]
+
   - word: resolves
     sense: In a test, a name the machine's resolver is asked to answer with an address, asked from the network `from` at the machine's address on `network`.
     form: verb
@@ -1810,7 +1817,7 @@ keys:
     reference: IEEE 802.1Q
 
   - word: target
-    sense: How the image reaches the machine it runs on, `installation` by the installer or `vm` as a virtual machine's disk.
+    sense: How the image reaches the machine it runs on, `installation` by the installer, `vm` as a virtual machine's disk, or `test_world` for a machine of the project's test world alone, which nothing delivers.
     form: singular
     shape: value
     source: atomos
@@ -2404,6 +2411,14 @@ values:
     keys: [holds]
     source: english
     not: [data, persistence]
+
+  - value: test_world
+    sense: The image's machine is of the project's test world alone, booted by `atomos test` beside the machines under test and never delivered.
+    form: singular
+    keys: [target]
+    source: atomos
+    reason: No general word names a machine that exists only for a project's tests; the test world is decision 0277's own name for the machines a test boots.
+    not: [test_client, runner, harness]
 
   - value: tests
     sense: A pool holds a managed project's tests, the simulation and the newest backups restored into it.
