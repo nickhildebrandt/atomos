@@ -267,10 +267,7 @@ pub fn found(image: &Rootfs, declared: &BTreeSet<String>) -> Vec<Found> {
                 }
             }
         } else if a_pam_stack(path) {
-            for (line, command) in pam_programs(&text) {
-                let searched = (Searched::Absolute, &Lookup::pathed());
-                found.started(entries, (path, &line), &command, searched);
-            }
+            found.pam_stack(entries, path, &text);
         } else if an_sshd_configuration(path) {
             for line in forced_commands(&text) {
                 found.add(path, Kind::Interpreted, line);
@@ -820,6 +817,20 @@ impl Findings {
         }
     }
 
+    /// A PAM stack's programs, which `pam_exec` starts by their paths; a
+    /// stack PAM refuses, unreadable, with why.
+    fn pam_stack(&mut self, entries: &BTreeMap<String, Entry>, path: &str, text: &str) {
+        match pam_programs(text) {
+            Ok(programs) => {
+                for (line, command) in programs {
+                    let searched = (Searched::Absolute, &Lookup::pathed());
+                    self.started(entries, (path, &line), &command, searched);
+                }
+            }
+            Err(why) => self.add(path, Kind::Unreadable, atomos_error::said(&why)),
+        }
+    }
+
     /// A line of a file that starts the command `words`, whose program is
     /// found as `searched` says, and a wrapper's as `lookup` says.
     fn started(
@@ -1141,8 +1152,8 @@ mod tests {
     use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
     use proptest::prelude::*;
 
+    use super::files::kmod_lines;
     use super::files::{field_codes, key_file_value};
-    use super::files::{kmod_lines, pam_lines, pam_words};
     use super::udev::{udev_keys, udev_lines};
     use super::unit::{read_lines, unit_commands, unit_word};
     use super::{
@@ -1409,6 +1420,40 @@ mod tests {
                 (rules, 0o644, "IMPORT{program}=\"helper_id %k\""),
             ]),
             one("usr/lib/udev/helper_id", Kind::Script)
+        );
+    }
+
+    /// Verifies: REQ-IMAGE-329. Technique: partition. Oracle: specification.
+    /// A shell `pam_exec` runs is found in a stack of each directory PAM
+    /// reads, and in no file below one of them or in a directory it does
+    /// not read. Held to: Linux-PAM 1.7.4's directories of stacks
+    /// (`pam_private.h:28-36`) as the base builds it, the very list the
+    /// registries' edges read stacks from.
+    #[test]
+    fn a_stack_in_each_directory_pam_reads_is_audited_and_no_other_file() {
+        let line = "auth optional pam_exec.so /bin/sh -c x\n";
+        let directories = crate::edges::pam_directories();
+        let mut files: Vec<String> = directories
+            .iter()
+            .map(|directory| format!("{directory}/login"))
+            .collect();
+        files.push(format!("{}/below/login", directories[0]));
+        files.push("usr/share/pam/login".to_owned());
+        let image = tree(
+            &files
+                .iter()
+                .map(|path| (path.as_str(), 0o644, line))
+                .collect::<Vec<_>>(),
+        );
+        let mut through = kinds_of(&image);
+        through.sort();
+        assert_eq!(
+            through,
+            [
+                ("etc/pam.d/login".to_owned(), Kind::Interpreted),
+                ("usr/lib/pam.d/login".to_owned(), Kind::Interpreted),
+                ("usr/share/pam/pam.d/login".to_owned(), Kind::Interpreted),
+            ]
         );
     }
 
@@ -2209,22 +2254,10 @@ mod tests {
 
     #[test]
     fn pam_and_kmod_lines_are_joined_as_their_readers_join_them() {
-        assert_eq!(
-            pam_lines("auth optional \\\n\n  # c\n pam_exec.so /bin/sh # d \\\nx\n"),
-            ["auth optional   pam_exec.so /bin/sh", "x"]
-        );
-        // A line continued at the end of the file ends with it.
-        assert_eq!(
-            pam_lines("auth optional pam_exec.so /bin/sh \\"),
-            ["auth optional pam_exec.so /bin/sh"]
-        );
-        // A control in square brackets is one word, `\]` a bracket in it,
-        // and an unclosed one runs to the end of the line.
-        assert_eq!(
-            pam_words("auth [success=1 a=\\]b] pam_exec.so /bin/sh"),
-            ["auth", "success=1 a=]b", "pam_exec.so", "/bin/sh"]
-        );
-        assert_eq!(pam_words("auth [open end"), ["auth", "open end"]);
+        // PAM's stacks are read by their one reader, whose lines and words
+        // its own tests hold to Linux-PAM's (atomos-plugin-registries'
+        // `pam`). A comment line ends a line continued into it, so that the
+        // program below is a line of its own, which PAM refuses.
         let pam = "etc/pam.d/login";
         assert_eq!(
             kinds(&[(
@@ -2232,13 +2265,19 @@ mod tests {
                 0o644,
                 "auth optional pam_exec.so \\\n# a comment\n/bin/sh -c x\n"
             )]),
+            one(pam, Kind::Unreadable)
+        );
+        assert_eq!(
+            kinds(&[(pam, 0o644, "auth optional pam_exec.so \\\n  /bin/sh -c x\n")]),
             one(pam, Kind::Interpreted)
         );
-        // pam_exec with its options alone runs nothing.
+        // pam_exec with its options alone runs nothing, and an included
+        // stack is no program.
         assert_eq!(
             kinds(&[(pam, 0o644, "auth [default=ignore] pam_exec.so quiet\n")]),
             []
         );
+        assert_eq!(kinds(&[(pam, 0o644, "auth include common-auth\n")]), []);
         assert_eq!(
             kmod_lines("\\install a b\nc \\\nd\ne \\\\\nf\\"),
             ["install a b", "c d", "e \\", "f"]

@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	7909d6e77e7e696e
+inputs	601965ca586c5b92
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -134,6 +134,7 @@ workspace	atomos-pgwire 0.1.0	-
 workspace	atomos-picture 0.1.0	-
 workspace	atomos-picture-loader 0.1.0	-
 workspace	atomos-places 0.1.0	-
+workspace	atomos-plugin-registries 0.1.0	-
 workspace	atomos-png 0.1.0	-
 workspace	atomos-polkit-agent 0.1.0	-
 workspace	atomos-polkit-agent-model 0.1.0	-
@@ -608,6 +609,7 @@ workspace-tests	atomos-pgwire 0.1.0	-
 workspace-tests	atomos-picture 0.1.0	-
 workspace-tests	atomos-picture-loader 0.1.0	-
 workspace-tests	atomos-places 0.1.0	-
+workspace-tests	atomos-plugin-registries 0.1.0	-
 workspace-tests	atomos-png 0.1.0	-
 workspace-tests	atomos-polkit-agent 0.1.0	-
 workspace-tests	atomos-polkit-agent-model 0.1.0	-
@@ -1006,6 +1008,7 @@ atomos-cli	atomos-openssl 0.1.0	-
 atomos-cli	atomos-output 0.1.0	-
 atomos-cli	atomos-password-policy 0.1.0	-
 atomos-cli	atomos-peer 0.1.0	-
+atomos-cli	atomos-plugin-registries 0.1.0	-
 atomos-cli	atomos-pools 0.1.0	-
 atomos-cli	atomos-pppoe 0.1.0	-
 atomos-cli	atomos-programs 0.1.0	-
@@ -1172,6 +1175,7 @@ atomos-manual-build	atomos-openssl 0.1.0	-
 atomos-manual-build	atomos-output 0.1.0	-
 atomos-manual-build	atomos-password-policy 0.1.0	-
 atomos-manual-build	atomos-peer 0.1.0	-
+atomos-manual-build	atomos-plugin-registries 0.1.0	-
 atomos-manual-build	atomos-png 0.1.0	-
 atomos-manual-build	atomos-pools 0.1.0	-
 atomos-manual-build	atomos-pppoe 0.1.0	-

@@ -31,6 +31,9 @@
 //! - [`KernelModules`]: a kernel's modules, from the one reader of them, as
 //!   the derivations `kernel-dependency`, `softdep`, `weakdep` and
 //!   `firmware` (roadmap M15.71).
+//! - [`module@undeclared`]: the loads of the base's libraries no metadata
+//!   declares, each with its cause, as the derivation `undeclared`
+//!   (roadmap M15.63).
 //! - [`Resource`] and [`module@resource`]: the closed set of what a module
 //!   declares, each kind's parameters validated ([`Name`], [`UnitName`],
 //!   [`NormalPath`], [`SocketKey`] and the rest; never a bare string), its
@@ -60,6 +63,7 @@ mod record_term;
 pub mod resource;
 mod socket;
 mod term;
+pub mod undeclared;
 
 pub use accounts::{Accounts, NoAccounts};
 pub use declaration::{Catalogue, Declared, Frame, NoCatalogue, Provenance, Resource};
@@ -73,7 +77,7 @@ pub use name::{
 pub use namespace::{Namespace, NoNamespace, Role};
 pub use node::{
     Artefact, Component, Crate, Family, Feature, File, Intent, Interface, NoNode, Node, Package,
-    ResourceIdentity, ResourceKind, Slot, Tree,
+    PluginRole, ResourceIdentity, ResourceKind, Slot, Tree,
 };
 pub use object::{Aggregate, Aspect, Bus, Core, DbusName, DropInTarget, Lock, Object};
 pub use path::{NormalPath, TreePath, Unspelled};

@@ -5,12 +5,19 @@
 //! configuration and activation files, desktop entries, kmod's
 //! configuration, and the accounts' login shells.
 
+use std::collections::BTreeMap;
+
+use atomos_plugin_registries::pam;
+
 use super::{Error, Searched, UNKNOWN, file_name};
 
-/// Whether `path` is a PAM stack.
+/// Whether `path` is a PAM stack: a file of a directory Linux-PAM reads
+/// stacks from in the base's layout, the directories the registries' edges
+/// read them from (`crate::edges::pam_directories`).
 pub(super) fn a_pam_stack(path: &str) -> bool {
-    ["etc/pam.d/", "usr/lib/pam.d/"].iter().any(|directory| {
-        path.strip_prefix(directory)
+    crate::edges::pam_directories().iter().any(|directory| {
+        path.strip_prefix(directory.as_str())
+            .and_then(|rest| rest.strip_prefix('/'))
             .is_some_and(|name| !name.contains('/'))
     })
 }
@@ -29,21 +36,31 @@ pub(super) const PAM_EXEC_OPTIONS: &[&str] = &[
     "type=",
 ];
 
-/// Each line of a PAM stack that hands a program to `pam_exec`, with the
-/// program's command: the module's arguments after its options, the first
-/// word that begins with `/` or is no option of its being the program, as
-/// `pam_exec` takes it.
-pub(super) fn pam_programs(text: &str) -> Vec<(String, Vec<String>)> {
+/// Each rule of a PAM stack that hands a program to `pam_exec`, with its
+/// line and the program's command: the module's arguments after its
+/// options, the first word that begins with `/` or is no option of its
+/// being the program, as `pam_exec` takes it. The stack is read by the one
+/// reader of PAM's stacks (`atomos_plugin_registries::pam`).
+///
+/// # Errors
+///
+/// [`pam::Error`] for a stack PAM refuses or reads otherwise than it is
+/// written.
+pub(super) fn pam_programs(text: &str) -> Result<Vec<(String, Vec<String>)>, pam::Error> {
+    let stack = pam::read(text)?;
+    let lines: BTreeMap<usize, String> = pam::lines(text)?.into_iter().collect();
     let mut found = Vec::new();
-    for line in pam_lines(text) {
-        let words = pam_words(&line);
-        let Some(module) = words
-            .iter()
-            .position(|word| file_name(word) == "pam_exec.so")
+    for rule in &stack.rules {
+        let pam::Entry::Module {
+            path, arguments, ..
+        } = &rule.entry
         else {
             continue;
         };
-        let command: Vec<String> = words[module + 1..]
+        if file_name(path) != "pam_exec.so" {
+            continue;
+        }
+        let command: Vec<String> = arguments
             .iter()
             .skip_while(|word| {
                 !word.starts_with('/')
@@ -59,76 +76,13 @@ pub(super) fn pam_programs(text: &str) -> Vec<(String, Vec<String>)> {
             .cloned()
             .collect();
         if !command.is_empty() {
+            let line = lines
+                .get(&rule.line)
+                .map_or_else(String::new, |line| line.trim().to_owned());
             found.push((line, command));
         }
     }
-    found
-}
-
-/// The lines of a PAM stack, as libpam assembles them
-/// (`_pam_assemble_line`): a line that is blank or begins with `#` past its
-/// blanks is nothing, and neither ends nor joins a line; a `#` after words
-/// ends the line there; a line that ends in a backslash, blanks after it
-/// aside, goes on in the next, the backslash a blank.
-pub(super) fn pam_lines(text: &str) -> Vec<String> {
-    const BLANK: [char; 3] = [' ', '\t', '\n'];
-    let mut lines = Vec::new();
-    let mut joined = String::new();
-    for line in text.split('\n') {
-        let words = line.trim_start_matches(BLANK);
-        if words.is_empty() || words.starts_with('#') {
-            continue;
-        }
-        // The line is kept as written, its leading blanks too.
-        if let Some((before, _)) = line.split_once('#') {
-            joined.push_str(before);
-        } else if let Some(on) = line.trim_end_matches(BLANK).strip_suffix('\\') {
-            joined.push_str(on);
-            joined.push(' ');
-            continue;
-        } else {
-            joined.push_str(line);
-        }
-        lines.push(std::mem::take(&mut joined).trim().to_owned());
-    }
-    if !joined.trim().is_empty() {
-        lines.push(joined.trim().to_owned());
-    }
-    lines
-}
-
-/// The words of a PAM stack's line, as libpam splits them: at blanks, a
-/// word in square brackets whole, `\]` a bracket inside it.
-pub(super) fn pam_words(line: &str) -> Vec<String> {
-    let mut words = Vec::new();
-    let mut rest = line.trim_start();
-    while !rest.is_empty() {
-        if let Some(inside) = rest.strip_prefix('[') {
-            let mut word = String::new();
-            let mut characters = inside.char_indices();
-            rest = "";
-            while let Some((at, character)) = characters.next() {
-                match character {
-                    '\\' if inside[at + 1..].starts_with(']') => {
-                        characters.next();
-                        word.push(']');
-                    }
-                    ']' => {
-                        rest = &inside[at + 1..];
-                        break;
-                    }
-                    _ => word.push(character),
-                }
-            }
-            words.push(word);
-        } else {
-            let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
-            words.push(rest[..end].to_owned());
-            rest = &rest[end..];
-        }
-        rest = rest.trim_start();
-    }
-    words
+    Ok(found)
 }
 
 /// Whether `path` is sshd's configuration, or a part of it.

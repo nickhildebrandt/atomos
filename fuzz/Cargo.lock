@@ -531,6 +531,7 @@ dependencies = [
  "atomos-kernel-modules",
  "atomos-modulekit",
  "atomos-oci",
+ "atomos-plugin-registries",
  "atomos-programs",
  "atomos-recipe",
  "atomos-secret",
@@ -757,6 +758,7 @@ dependencies = [
  "atomos-picture",
  "atomos-picture-loader",
  "atomos-places",
+ "atomos-plugin-registries",
  "atomos-png",
  "atomos-polkit-agent-model",
  "atomos-pooler",
@@ -1364,6 +1366,16 @@ version = "0.1.0"
 dependencies = [
  "atomos-matching",
  "jiff",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-plugin-registries"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "serde",
+ "serde_json",
  "thiserror",
 ]
 
