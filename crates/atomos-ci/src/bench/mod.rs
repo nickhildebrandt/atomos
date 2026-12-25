@@ -546,6 +546,10 @@ pub enum Error {
          proc(5) writes them"
     )]
     Unaccounted,
+    /// The machine the bench measures on could not be named: its memory
+    /// does not read.
+    #[error(transparent)]
+    Machine(#[from] crate::machine::Error),
     /// The candidate's table of budgets does not read, or holds a shift
     /// spent.
     #[error(transparent)]
@@ -746,7 +750,7 @@ fn compare(asked: &Asked, output: &Output) -> Result<ExitCode, Error> {
     }
     output.note(&format!(
         "the machine: {}; {}",
-        host::machine(),
+        host::machine()?,
         if asked.before == asked.candidate {
             "the same version twice: the bench's own noise"
         } else {

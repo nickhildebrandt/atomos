@@ -12,7 +12,7 @@
 
 use std::path::Path;
 
-use crate::answer::{Answer, memory_said, value};
+use crate::answer::{Answer, value};
 
 /// The kind it answers.
 pub(crate) const KIND: &str = "arc-limits";
@@ -57,9 +57,15 @@ fn limits(share: &str, meminfo: &str, arcstats: Result<String, String>) -> Answe
     else {
         return Answer::Failed(format!("{share:?} is no share from 1 to 100"));
     };
-    let memory = match memory_said(meminfo, "MemTotal") {
-        Ok(memory) => memory,
-        Err(why) => return Answer::Failed(why),
+    // The account read by its one parser (`atomos_syscall_process::meminfo`).
+    let memory = match atomos_syscall_process::meminfo::read(meminfo.as_bytes()) {
+        Ok(account) => match account.total() {
+            Some(memory) => memory,
+            None => return Answer::Failed(format!("{MEMINFO} says no MemTotal in kB")),
+        },
+        Err(error) => {
+            return Answer::Failed(format!("{MEMINFO}: {}", atomos_error::said(&error)));
+        }
     };
     let most = memory.saturating_mul(share) / 100;
     let least = least_beside(memory, most);
@@ -208,6 +214,13 @@ mod tests {
         assert_eq!(
             limits("50", "MemFree: 1 kB\n", Ok(arcstats_of(1, 1))),
             Answer::Failed("/proc/meminfo says no MemTotal in kB".to_owned())
+        );
+        // A file its one parser refuses is said with the parser's reason.
+        let unread = atomos_syscall_process::meminfo::read(b"MemTotal 1 kB\n")
+            .expect_err("a line without its colon");
+        assert_eq!(
+            limits("50", "MemTotal 1 kB\n", Ok(arcstats_of(1, 1))),
+            Answer::Failed(format!("/proc/meminfo: {}", atomos_error::said(&unread)))
         );
         assert_eq!(
             limits("50", MEMINFO, Err("no ZFS".to_owned())),
