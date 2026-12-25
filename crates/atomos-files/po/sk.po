@@ -91,7 +91,7 @@ msgstr "Zobraziť _skryté súbory"
 msgid "_Open"
 msgstr "_Otvoriť"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr "Otvoriť na novej _karte"
 
 msgid "Open in New _Window"
@@ -118,7 +118,7 @@ msgstr "Trvale o_dstrániť"
 msgid "_Star"
 msgstr ""
 
-msgid "Un_star"
+msgid "_Unstar"
 msgstr ""
 
 msgid "_Earlier Versions"

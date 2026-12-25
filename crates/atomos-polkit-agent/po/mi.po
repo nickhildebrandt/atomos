@@ -32,11 +32,13 @@ msgstr "Kupuhuna"
 msgid "Sorry, that didn’t work. Please try again."
 msgstr "Aroha mai, kāore i tutuki. Tēnā, ngana anō."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Authentication is not available: the authentication service cannot be reached."
-msgstr ""
+msgstr "Kāore e wātea ana te motuhēhēnga: kāore e taea te toro atu ki te ratonga motuhēhēnga."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This answer cannot be given: it is too long or holds a line break."
-msgstr ""
+msgstr "Kāore e taea te tuku i tēnei whakautu: he roa rawa, he whati rārangi rānei kei roto."
 
 msgid "Identity"
 msgstr "Tuakiri"
