@@ -615,6 +615,9 @@ const TPM_RC_CURVE_OF_THE_PARAMETERS: u32 = 0x0000_01e6;
 /// code it refuses it with, or nothing, where the emulator answers.
 type Answering = Box<dyn FnMut(u32) -> Option<u32> + Send>;
 
+/// Every answer a TPM gave, by its command's code, in order.
+type Heard = Mutex<Vec<(u32, Vec<u8>)>>;
+
 /// A TPM whose answers a test chooses: a stand-in on the loopback address
 /// in front of an emulator, both its channels, handing each command on and
 /// its answer back -- but a command [`Self::answering`] names, which it
@@ -627,6 +630,8 @@ struct Interposed {
     port: u16,
     /// The code of every command it was sent, in order.
     asked: Arc<Mutex<Vec<u32>>>,
+    /// Every answer the TPM behind it gave, by its command's code.
+    heard: Arc<Heard>,
     /// What it answers itself.
     answering: Arc<Mutex<Answering>>,
 }
@@ -638,13 +643,19 @@ impl Interposed {
         let port = commands.local_addr().expect("bound").port();
         let behind = emulator.port();
         let asked = Arc::new(Mutex::new(Vec::new()));
+        let heard = Arc::new(Mutex::new(Vec::new()));
         let answering: Arc<Mutex<Answering>> = Arc::new(Mutex::new(Box::new(|_| None)));
-        let (said, answers) = (Arc::clone(&asked), Arc::clone(&answering));
+        let (said, answers, logged) = (
+            Arc::clone(&asked),
+            Arc::clone(&answering),
+            Arc::clone(&heard),
+        );
         std::thread::spawn(move || {
             for client in commands.incoming().map_while(Result::ok) {
                 let tpm = connected(behind);
-                let (said, answers) = (Arc::clone(&said), Arc::clone(&answers));
-                std::thread::spawn(move || handed_on(client, tpm, &answers, &said));
+                let (said, answers, logged) =
+                    (Arc::clone(&said), Arc::clone(&answers), Arc::clone(&logged));
+                std::thread::spawn(move || handed_on(client, tpm, &answers, (&said, &logged)));
             }
         });
         std::thread::spawn(move || {
@@ -655,8 +666,21 @@ impl Interposed {
         Self {
             port,
             asked,
+            heard,
             answering,
         }
+    }
+
+    /// Every answer the TPM behind it gave to a command of `code`, as the
+    /// wire carried it.
+    fn heard(&self, code: u32) -> Vec<Vec<u8>> {
+        self.heard
+            .lock()
+            .expect("held")
+            .iter()
+            .filter(|(heard, _)| *heard == code)
+            .map(|(_, answer)| answer.clone())
+            .collect()
     }
 
     /// From now on, `answer` decides which commands it answers itself.
@@ -705,7 +729,7 @@ fn handed_on(
     mut client: TcpStream,
     tpm: TcpStream,
     answering: &Mutex<Answering>,
-    asked: &Mutex<Vec<u32>>,
+    (asked, heard): (&Mutex<Vec<u32>>, &Heard),
 ) {
     let mut tpm = Uninterrupted::new(tpm, Timeout::Answer.duration());
     while let Some(command) = message(&mut client) {
@@ -720,7 +744,10 @@ fn handed_on(
                 .ok()
                 .and_then(|()| message(&mut tpm))
             {
-                Some(answer) => answer,
+                Some(answer) => {
+                    heard.lock().expect("held").push((code, answer.clone()));
+                    answer
+                }
                 None => return,
             },
         };
@@ -864,4 +891,79 @@ fn a_command_the_tpm_refuses_after_another_it_answered_is_refused_by_its_name() 
         "{refused}"
     );
     assert_eq!(interposed.asked(TPM_CC_POLICY_PCR), 1);
+}
+
+/// `TPM2_GetRandom`'s command code (TPM 2.0 Part 2, §6.5).
+const TPM_CC_GET_RANDOM: u32 = 0x0000_017b;
+
+/// Whether `answer`, a response with sessions (`TPM_ST_SESSIONS`) and one
+/// session, has that session's attributes carry `encrypt`
+/// (`TPMA_SESSION`, bit 6): the TPM encrypted its first parameter. Laid
+/// out as TPM 2.0 Part 1, §18.8, has it: the header's ten bytes, the
+/// parameters' size and the parameters, then the session's nonce, its
+/// attributes and its HMAC.
+fn encrypted_in_its_session(answer: &[u8]) -> bool {
+    const TPM_ST_SESSIONS: [u8; 2] = [0x80, 0x02];
+    const ENCRYPT: u8 = 0x40;
+    let size = |at: usize, wide: usize| {
+        answer.get(at..at + wide).map(|bytes| {
+            bytes
+                .iter()
+                .fold(0, |sum, byte| (sum << 8) | usize::from(*byte))
+        })
+    };
+    let Some(parameters) = size(10, 4) else {
+        return false;
+    };
+    let nonce_at = 14 + parameters;
+    let Some(nonce) = size(nonce_at, 2) else {
+        return false;
+    };
+    answer.starts_with(&TPM_ST_SESSIONS)
+        && answer
+            .get(nonce_at + 2 + nonce)
+            .is_some_and(|attributes| attributes & ENCRYPT == ENCRYPT)
+}
+
+/// Verifies: REQ-VAULT-282. Technique: fault-injection, partition.
+/// Oracle: specification. The TPM's random bytes, a source of a device's
+/// key (D-20261224-0120): a SHA-256 digest's length, drawn in an encrypted
+/// session, another at each draw; a TPM refusing the command is said by its
+/// name.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn the_tpm_s_random_bytes_are_a_digest_s_length_and_a_refusal_is_said_by_its_name() {
+    let directory = atomos_testkit::shallow::directory("tpm-random").expect("a directory");
+    let machine = Machine::in_its_moment(directory.path(), PARENTS[0]);
+    let interposed = Interposed::before(&machine.tpm);
+    let mut tpm = interposed.opened();
+    let first = tpm.random(HANDLE).expect("drawn");
+    let second = tpm.random(HANDLE).expect("drawn");
+    assert_eq!(first.expose_secret().len(), tpm::RANDOM);
+    assert_ne!(first.expose_secret(), second.expose_secret());
+    assert_eq!(interposed.asked(TPM_CC_GET_RANDOM), 2);
+    // On the wire, each answer is in a session that encrypts it: its one
+    // session's attributes carry `encrypt`, and the bytes drawn are
+    // nowhere in what the wire carried.
+    let heard = interposed.heard(TPM_CC_GET_RANDOM);
+    assert_eq!(heard.len(), 2);
+    for (answer, drawn) in heard.iter().zip([&first, &second]) {
+        assert!(encrypted_in_its_session(answer), "{answer:02x?}");
+        assert!(
+            !answer
+                .windows(tpm::RANDOM)
+                .any(|window| window == drawn.expose_secret()),
+            "the bytes drawn crossed the wire in the clear"
+        );
+    }
+    interposed.answering(|code| (code == TPM_CC_GET_RANDOM).then_some(TPM_RC_FAILURE));
+    assert!(matches!(
+        tpm.random(HANDLE),
+        Err(tpm::Error::Refused {
+            command: "TPM2_GetRandom",
+            ..
+        })
+    ));
+    // No parent at the handle: nothing is asked of the generator.
+    assert!(matches!(tpm.random(0x8100_0fff), Err(tpm::Error::Empty(_))));
 }

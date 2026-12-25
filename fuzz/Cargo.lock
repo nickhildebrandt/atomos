@@ -2914,6 +2914,7 @@ dependencies = [
  "atomos-json",
  "atomos-secret",
  "atomos-syscall-process",
+ "atomos-vault",
  "hex",
  "serde",
  "thiserror",
