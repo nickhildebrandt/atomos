@@ -2,8 +2,10 @@
 
 The requirements of atomos's PDF engine ([decision
 0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md))
--- its syntax (`atomos-pdf-syntax`, roadmap M22.187) and the document
-budget every crate of the engine draws on (`atomos-budget`) -- each once,
+-- its syntax (`atomos-pdf-syntax`, roadmap M22.187), its image codecs
+(`atomos-pdf-image` on `atomos-jpeg2000`, `atomos-jbig2`, `atomos-ccitt`
+and zune-jpeg, roadmap M22.188) and the document budget every crate of
+the engine draws on (`atomos-budget`) -- each once,
 with a stable identifier that is never reused (decision 0259: the test
 strategy's specification, a page per area). A test names the requirement
 it verifies in the first line of its doc comment, as `Verifies:
@@ -13,6 +15,14 @@ an object and the revisions' offsets are critical, because a wrong
 revision boundary makes a signature's check lie and a budget that lets a
 decode past it aborts the reader (decision 0259, section 6). ISO 32000-2
 is cited by its clauses (ISO 32000-2:2020).
+
+The image codecs are held today to upstream hayro's test streams and
+reference pictures (REQ-PDF-19 to REQ-PDF-21); the conformance streams of
+ITU-T T.803 and T.88 Annex H, the fax2tiff references and the
+differential against OpenJPEG and upstream hayro as tests are owed to
+roadmap M22.402 (REQ-PDF-154 to REQ-PDF-156). The decoders read hostile
+files, so no program links `atomos-pdf-image` before that row is done
+(the coordinator, 2026-12-25; decision 0254).
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -29,6 +39,19 @@ is cited by its clauses (ISO 32000-2:2020).
 | REQ-PDF-14 | The budget shall let no sequence of reservations draw past an account's limit, shall take back the bytes of every reservation released, and shall keep the sum when reservations are made from several threads at once. | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md) | in force | performance.resource-utilisation | critical | test: partition, boundary, decision-table |
 | REQ-PDF-15 | The PostScript lexer shall read the tokens of CMaps and of Type 4 functions as their specifications define them. | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md); ISO 32000-2 §7.10.5; Adobe Technical Note #5014 | in force | functional.correctness | major | test: partition, syntax; analysis: fuzz targets `read_postscript_tokens` |
 | REQ-PDF-16 | While the budget is under pressure, the store shall evict its least recently used entries first, in the same order for the same sequence of uses. | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md) | in force | performance.resource-utilisation | critical | test: partition, boundary, decision-table |
+| REQ-PDF-17 | When an image codec is to allocate a plane, a bitmap or its output, it shall first reserve those bytes from the budget it is handed, computed from the sizes the image's header states; if the budget refuses, then it shall return no image and the refusal. | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md) §1-§2; hayro issue 1549 | in force | performance.resource-utilisation | critical | test: partition, boundary, fault-injection; analysis: fuzz targets `decode_jpeg2000`, `decode_jbig2`, `decode_ccitt`, `decode_dct_in_pdf` |
+| REQ-PDF-18 | While an image codec decodes, it shall spend one work unit of its budget per 1,024 samples it computes and at least one per row, code-block, segment, symbol and instance, and shall stop when the budget refuses or the request is stale. | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md) §1-§2; CVE-2021-30860 | in force | performance.time-behaviour | critical | test: partition, boundary, fault-injection; analysis: fuzz targets `decode_jpeg2000`, `decode_jbig2`, `decode_ccitt`, `decode_dct_in_pdf` |
+| REQ-PDF-19 | The JPEG 2000 decoder shall decode the ITU-T T.800 codestreams and JP2 files of upstream hayro's tests to the samples of their reference pictures. | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md); ITU-T T.800 | in force | functional.correctness | major | test: partition; analysis: fuzz targets `decode_jpeg2000` |
+| REQ-PDF-20 | The JBIG2 decoder shall decode the ITU-T T.88 streams of upstream hayro's tests, and a PDF stream's with its `/JBIG2Globals`, to the pixels of their reference pictures. | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md); ITU-T T.88; ISO 32000-2 §7.4.7 | in force | functional.correctness | major | test: partition; analysis: fuzz targets `decode_jbig2` |
+| REQ-PDF-21 | The fax decoder shall decode the ITU-T T.4 and T.6 streams of upstream hayro's tests, under every parameter of ISO 32000-2 Table 11, to the pixels of their reference pictures. | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md); ITU-T T.4, T.6; ISO 32000-2 §7.4.6 | in force | functional.correctness | major | test: partition, boundary; analysis: fuzz targets `decode_ccitt` |
+| REQ-PDF-22 | `DCTDecode` shall decode a JPEG to the samples ISO 32000-2 §7.4.8 defines: YCbCr turned to RGB unless `/ColorTransform 0` or an Adobe marker says otherwise, grey as grey, CMYK as CMYK and YCCK turned to CMYK. | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md); ISO 32000-2 §7.4.8, Table 13; ITU-T T.81 | in force | functional.correctness | major | test: partition, decision-table; analysis: fuzz targets `decode_dct_in_pdf` |
+| REQ-PDF-23 | When an image is drawn smaller than its samples, the JPEG 2000 and JPEG decoders shall decode it at the smallest reduced size that is still at least the size drawn on both sides. | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md); ITU-T T.800 Annex F; ITU-T T.81 | in force | performance.resource-utilisation | major | test: partition, boundary, metamorphic |
+| REQ-PDF-24 | The JBIG2 and fax decoders shall keep a bilevel image packed one bit a pixel, each row padded to a whole byte. | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md) | in force | performance.resource-utilisation | major | test: partition |
+| REQ-PDF-25 | Each image codec shall never panic, hang or draw past its budget on any input. | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md) §8; CONTRIBUTING §7 | in force | reliability.fault-tolerance | major | test: property, fault-injection; analysis: fuzz targets `decode_jpeg2000`, `decode_jbig2`, `decode_ccitt`, `decode_dct_in_pdf` |
+| REQ-PDF-154 | The JPEG 2000 decoder shall decode the conformance codestreams of ITU-T T.803 to their reference samples within the tolerances T.803 gives, and the images of the corpus to the samples OpenJPEG and upstream hayro decode them to. | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md); ITU-T T.803; M22.402 | in force; not met until M22.402 | functional.correctness | major | test: differential |
+| REQ-PDF-155 | The JBIG2 decoder shall decode the test streams of ITU-T T.88 Annex H to the pixels the annex gives, and the images of the corpus to the pixels upstream hayro decodes them to. | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md); ITU-T T.88 Annex H; M22.402 | in force; not met until M22.402 | functional.correctness | major | test: differential |
+| REQ-PDF-156 | The fax decoder shall decode the fax2tiff references' streams to their pixels, and the images of the corpus to the pixels upstream hayro decodes them to. | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md); ITU-T T.4, T.6; M22.402 | in force; not met until M22.402 | functional.correctness | major | test: differential |
+| REQ-PDF-157 | The budget shall keep, for each account, the most bytes its reservations and its children's have held at once. | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md) §1-§2; M22.188 | in force | performance.resource-utilisation | major | test: state-transition |
 
 The diagnostics the syntax records under REQ-PDF-2, REQ-PDF-4 and REQ-PDF-5
 are catalogued in [docs/pdf/diagnostics.md](../pdf/diagnostics.md).

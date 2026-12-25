@@ -83,7 +83,7 @@ table again from the code.
 | `pdf-filter-unknown` | unsupported | a stream names a filter the specification does not define |
 | `pdf-filter-broken` | ignored | a filter's data broke its format; what came before stands |
 | `pdf-predictor-broken` | ignored | a predictor's parameters are out of range; it was not applied |
-| `pdf-image-codec-not-built` | unsupported | an image stream's codec is not built yet (M22.188) |
+| `pdf-image-left-encoded` | unsupported | an image stream was handed on encoded, as no codec was given |
 | `pdf-external-stream` | unsupported | a stream's data lives in an external file, which is not read |
 | `pdf-budget-exhausted` | exhausted | the document's budget stopped a decode, a table, a walk or a read |
 | `pdf-end-marker-missing` | repaired | the file ends without %%EOF after its last revision |

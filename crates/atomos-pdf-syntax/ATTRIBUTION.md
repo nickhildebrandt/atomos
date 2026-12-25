@@ -139,6 +139,15 @@ hayro-syntax:
   `src/filter/run_length.rs` -> `filter::run_length`.
 - `src/filter/lzw_flate.rs` -> `filter::lzw` (LZW with `EarlyChange`) and
   `filter::flate` (on `flate2`, in place of `miniz_oxide` and `zlib-rs`).
+- `src/filter/dct.rs`, `src/filter/jpx.rs`, `src/filter/jbig2.rs` and
+  `src/filter/ccitt.rs` -> not in this crate: the image filters are
+  `atomos-pdf-image`'s `dct`, `jpx`, `jbig2` and `ccitt` (M22.188), behind
+  the codec interface `filter` defines, so that a reader of a PDF's objects
+  holds no image decoder. They are named here because the record keeps
+  one list of followed files per upstream crate (`ci/adopted.tsv`), and
+  this crate's row is hayro-syntax's; `atomos-pdf-image`'s
+  `ATTRIBUTION.md` says what of them it took, and `atomos-ccitt`'s that its
+  packed rows follow `filter::ccitt`'s `BitPackDecoder`.
 - `src/filter/predictor.rs` -> `filter::predictor` (its parameters; the
   predictors themselves written anew, above).
 - `filter::brotli` follows the commit's `filter::brotli` (BrotliDecode,
@@ -169,8 +178,6 @@ Not taken, each named by its upstream module:
 - `crypto` (AES, MD5, RC4, SHA-256, SHA-384, SHA-512, ported from pdf.js):
   deleted; PDF's security handlers are M22.189's, on the purpose-bound PDF
   module of `atomos-cryptography` (decision 0254 section 4).
-- `filter::dct`, `filter::jpx`, `filter::jbig2` and `filter::ccitt`: the
-  image codecs, M22.188's, behind the codec interface `filter` defines.
 - `sync`: its lock types served the `XRef` that upstream itself made
   lock-free (#2177); where this crate shares state between threads, it
   uses the standard library's types.

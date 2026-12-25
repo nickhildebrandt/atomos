@@ -1077,6 +1077,12 @@ lowest crate every part of the engine reads through, and whose one
 budget, cancellation and store are a leaf apart from it, because the
 display list the drawing kit shares (`atomos-paint`) draws on them and
 depends on no PDF crate;
+and the same decision, which made the image codecs of PDF crates of
+their own, adopted from hayro and named by their formats --
+atomos-jpeg2000, atomos-jbig2 and atomos-ccitt -- each budgeted from
+inside before it allocates, and atomos-pdf-image, PDF's image
+filters on them, apart from the syntax so that a reader of a PDF's objects
+-- the writer, the signature's verifier -- holds no image decoder;
 and [decision
 0249](docs/decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md),
 which made IPP a crate of its own, `atomos-ipp`: one encoding of its
@@ -1147,6 +1153,10 @@ can test.
 | `atomos-budget` | The one budget of a document's work (decision 0254): bytes and work units drawn down before they are spent, child budgets per stream, page or decode, a request's generation by which stale work stops, and one byte-bounded least-recently-used store whose entries give their bytes back under the budget's pressure |
 | `atomos-pdf-syntax` | The PDF engine's syntax (decision 0254), adopted from hayro-syntax and hayro-postscript: objects, cross-reference data, the revisions of a file with their byte offsets, one deterministic repair that says each choice, the filters and predictors, the PostScript lexer of CMaps and Type 4 functions, every decode budgeted before it allocates |
 | `atomos-unbound-control` | Unbound's remote control spoken over its local socket by atomos's own client (decision 0313): each command written as the lines Unbound reads, its names and records escaped and bounded by construction, and the answer read within a bound of bytes and of time once connected, in place of Debian's unbound-control for the threat feeds' loader and, once they are Rust (M21.21), the lease names |
+| `atomos-jpeg2000` | The one decoder of JPEG 2000 (decision 0254), adopted from hayro-jpeg2000: codestreams and JP2 files of ITU-T T.800 decoded to 8-bit samples, every plane reserved from a budget before it is allocated and every code-block fuelled, at a reduced resolution where less is drawn |
+| `atomos-jbig2` | The one decoder of JBIG2 (decision 0254), adopted from hayro-jbig2: ITU-T T.88's segments, regions and dictionaries decoded to a page kept one bit a pixel, every bitmap reserved from a budget before it is allocated and every region's work fuelled, so that no stream computes without end |
+| `atomos-ccitt` | The one decoder of CCITT fax pictures (decision 0254), adopted from hayro-ccitt: ITU-T T.4's Group 3 and T.6's Group 4 coding, under every parameter of ISO 32000-2's Table 11, rows kept one bit a pixel and reserved in strips, every row fuelled |
+| `atomos-pdf-image` | The image filters of PDF on atomos's codecs (decision 0254): `DCTDecode`, `JPXDecode`, `JBIG2Decode` and `CCITTFaxDecode` read with their parameters, the syntax's one codec of an image, made for one image and the size it is drawn at, each decode budgeted and fuelled |
 | `atomos-network-manager` | The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, telling systemd when it holds it, and serving its model over Varlink -- a stream of whole objects, the facts agents tell and the enforcement they ask for, each made in one transaction (decision 0136); and Wi-Fi Personal over wpa_supplicant's D-Bus interface, each network joined under an address of its own (decisions 0243, 0137), and the profiles a person keeps (decision 0245) |
 | `atomos-wake` | The one process that holds CAP_WAKE_ALARM (decision 0138): a suspended machine woken at the instant a logged-in person's alarm service asks for, one instant on the boot clock per person, kept as long as the service's connection, and asked by nobody else |
 | `atomos-hotplug` | The service that decides which interface of a USB device gets its driver, and when (decision 0310): every interface at once while a person's session is unlocked, while locked hubs, input and screens, what is fixed in the machine and what was there at the lock alone, the seat's presence from logind with a latch on its Lock and on sleep, a device whose driver ended it refused, and every gate opened, loudly, where it cannot run and no device ended it |
@@ -1714,6 +1724,23 @@ inherited from the workspace, each by the crate it is:
   `atomos-modules` reads where the socket is (`SOCKET`) -- a constant, no
   process -- so that the resolver's configuration names the socket the
   client tells it over.
+- `atomos-ccitt` depends on nothing of this project but `atomos-budget`,
+  which its rows and its work are drawn from. It decodes the bytes it is
+  handed into a sink of rows and does no input or output.
+- `atomos-jbig2` depends on nothing of this project but `atomos-budget`
+  and `atomos-ccitt`, whose Group 4 coding a generic region coded by MMR
+  is (ITU-T T.88 6.2.6). It decodes the bytes it is handed and does no
+  input or output.
+- `atomos-jpeg2000` depends on nothing of this project but
+  `atomos-budget`. It decodes the bytes it is handed and does no input or
+  output, and no colour management: a file's colour space is described,
+  not applied, so that the picture helper and the PDF interpreter apply
+  colour each in its one place.
+- `atomos-pdf-image` depends on nothing of this project but
+  `atomos-budget`, `atomos-pdf-syntax`, whose codec interface it
+  implements and whose objects it reads the parameters from, and the three
+  codecs. Nothing below the PDF interpreter depends on it, so the syntax,
+  the writer and the signature's verifier hold no image decoder.
 - `atomos-dhcp` depends on nothing of this project but `atomos-error`,
   which says a refused option with its causes, `atomos-dns`, which
   reads and writes option 119's names, and `atomos-publicsuffix`, whose

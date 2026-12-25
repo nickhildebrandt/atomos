@@ -86,6 +86,7 @@ crates/atomos-xml/src/lib.rs:unrecognized	quick-xml's EscapeError::UnrecognizedE
 crates/atomos-picture-loader/src/colour.rs:color	moxcms's ColorProfile, DataColorSpace, CicpColorPrimaries and their fields color_space and color_primaries, as that crate names them
 crates/atomos-picture-loader/src/colour.rs:gray	moxcms's DataColorSpace::Gray and Layout::Gray and GrayAlpha, as that crate names them
 crates/atomos-picture-loader/src/decode/jpeg.rs:color	zune-core's ColorSpace, the colours zune-jpeg is asked to decode into
+crates/atomos-pdf-image/src/dct.rs:color	zune-core's ColorSpace, the colours zune-jpeg is asked to decode into, and ISO 32000-2's /ColorTransform, the key atomos-pdf-syntax's COLOR_TRANSFORM names
 crates/atomos-picture-loader/src/decode/png.rs:color	png's Info::color_type and the cICP chunk's color_primaries, as that crate names them
 crates/atomos-picture-loader/tests/confined.rs:color	moxcms's ColorProfile, which writes the reference work's profiles
 crates/atomos-picture-loader/tests/pictures.rs:color	moxcms's ColorProfile, which writes the profiles the tests embed

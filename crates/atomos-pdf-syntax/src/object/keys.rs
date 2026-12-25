@@ -299,6 +299,8 @@ pub const CYX: &[u8] = b"CYX";
 pub const D: &[u8] = b"D";
 /// The name `/DA`.
 pub const DA: &[u8] = b"DA";
+/// The name `/DamagedRowsBeforeError`.
+pub const DAMAGED_ROWS_BEFORE_ERROR: &[u8] = b"DamagedRowsBeforeError";
 /// The name `/Darken`.
 pub const DARKEN: &[u8] = b"Darken";
 /// The name `/Date`.

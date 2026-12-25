@@ -1,0 +1,734 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// From hayro-jbig2's `decode/symbol.rs` at upstream commit abc33a272 by
+// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
+// (ATTRIBUTION.md); the symbols, widths and contexts held to the budget
+// with the dictionary that keeps them, the fuel of every height class,
+// symbol and export run, and the code base's names are atomos's own.
+
+//! Symbol dictionary decoding (T.88 section 6.5) and the symbol
+//! dictionary segment (section 7.4.2).
+//!
+//! A dictionary decodes its new symbols height class by height class:
+//! each symbol as a generic region, as a refinement of one symbol, as an
+//! aggregate of several (a text region), or, Huffman coded, all the
+//! symbols of a height class as one collective bitmap. It then exports
+//! some of its input and new symbols for the segments after it.
+
+use std::sync::Arc;
+
+use atomos_budget::Budget;
+
+use super::generic_refinement::Refinement;
+use super::text::{
+    ReferenceCorner, SymbolBitmaps, SymbolIdCodes, TextCoding, TextInteger, TextRegionContexts,
+    TextRegionHuffmanTables, TextRegionParameters, decode_with,
+};
+use super::{
+    AdaptivePixel, CombinationOperator, RefinementConfig, RefinementTemplate, Template, ceil_log2,
+};
+use crate::arithmetic_decoder::{ArithmeticDecoder, Context};
+use crate::bitmap::{Bitmap, WORD_BITS, Word};
+use crate::decode::generic::{self, decode_bitmap_mmr, read_adaptive_pixels};
+use crate::error::Error;
+use crate::fuel;
+use crate::held::Held;
+use crate::huffman_table::{
+    HuffmanTable, TABLE_A, TABLE_B, TABLE_C, TABLE_D, TABLE_E, TableSelection,
+};
+use crate::integer_decoder::IntegerDecoder;
+use crate::reader::Reader;
+
+/// The most symbols a dictionary decodes or exports, and a region draws
+/// from.
+pub(crate) const MAX_SYMBOLS: u32 = 1 << 20;
+
+/// Decodes a symbol dictionary segment: its new symbols, drawn on
+/// `input_symbols` (those of the dictionaries it refers to) and
+/// `referred_tables`, and the contexts of the last dictionary it refers
+/// to where it reuses them.
+///
+/// # Errors
+///
+/// [`Error::OutOfBand`], [`Error::TooManySymbols`],
+/// [`Error::SymbolDictionary`], [`Error::ExportedCount`] and
+/// [`Error::SymbolOutOfRange`] where the data contradicts the header, and
+/// what decoding a symbol refuses.
+pub(crate) fn decode(
+    header: &SymbolDictionaryHeader<'_>,
+    input_symbols: &[&Arc<Bitmap>],
+    referred_tables: &[&HuffmanTable],
+    input_contexts: Option<&RetainedContexts>,
+    budget: &Budget,
+) -> Result<SymbolDictionary, Error> {
+    let new_symbol_count = header.new_symbol_count;
+    let capacity = (new_symbol_count as usize).min(header.data.len());
+
+    let (generic_contexts, refinement_contexts) = initial_contexts(header, input_contexts, budget)?;
+    // Selected for arithmetic coding too, which uses none of them, so
+    // that a selection of tables that does not exist is refused alike.
+    let tables = SymbolHuffmanTables::select(header.flags.table_flags, referred_tables)?;
+    let coding = if header.flags.huffman {
+        SymbolCoding::Huffman {
+            reader: Reader::new(header.data),
+            tables,
+        }
+    } else {
+        SymbolCoding::Arithmetic {
+            decoder: ArithmeticDecoder::new(header.data),
+            integers: Box::new(SymbolIntegerDecoders::new()),
+            text_contexts: None,
+        }
+    };
+
+    let mut state = SymbolDecode {
+        header,
+        coding,
+        generic_contexts,
+        refinement_contexts,
+        symbols: Symbols {
+            input: input_symbols,
+            new: Held::with_capacity(budget, capacity)?,
+        },
+        symbol_widths: Held::with_capacity(budget, capacity)?,
+        height_class_first_symbol: 0,
+        decoded_count: 0,
+        total_width: 0,
+        height_class_height: 0,
+        budget,
+    };
+
+    let mut remaining_empty_height_classes = new_symbol_count;
+
+    while state.decoded_count < new_symbol_count {
+        budget.spend(1)?;
+        let height_delta = state
+            .coding
+            .read(SymbolInteger::HeightClassDelta)?
+            .ok_or(Error::OutOfBand)?;
+        state.height_class_height = state
+            .height_class_height
+            .checked_add_signed(height_delta)
+            .ok_or(Error::BitmapSize)?;
+
+        let mut symbol_width: u32 = 0;
+        state.total_width = 0;
+        state.height_class_first_symbol = state.decoded_count;
+
+        while let Some(width_delta) = state.coding.read(SymbolInteger::SymbolWidthDelta)? {
+            // A stream that never ends its height class.
+            if state.decoded_count >= new_symbol_count {
+                return Err(Error::TooManySymbols);
+            }
+
+            budget.spend(1)?;
+            symbol_width = symbol_width
+                .checked_add_signed(width_delta)
+                .ok_or(Error::BitmapSize)?;
+            state.total_width = state
+                .total_width
+                .checked_add(symbol_width)
+                .ok_or(Error::BitmapSize)?;
+
+            state.decode_symbol(symbol_width)?;
+            state.decoded_count += 1;
+        }
+
+        if state.decoded_count == state.height_class_first_symbol {
+            remaining_empty_height_classes = remaining_empty_height_classes
+                .checked_sub(1)
+                .ok_or(Error::SymbolDictionary)?;
+        }
+
+        if !header.flags.refinement_aggregation
+            && let SymbolCoding::Huffman { reader, tables } = &mut state.coding
+        {
+            let collective = decode_collective_bitmap(
+                reader,
+                tables.collective_bitmap_size,
+                state.total_width,
+                state.height_class_height,
+                budget,
+            )?;
+            state.split_collective_bitmap(&collective)?;
+        }
+    }
+
+    let exported_symbols = state.export_symbols()?;
+
+    let retained_contexts = header
+        .flags
+        .bitmap_context_retained
+        .then(|| RetainedContexts {
+            template: header.flags.template,
+            refinement_template: header.refinement.template,
+            generic_region: state.generic_contexts,
+            refinement_region: state.refinement_contexts,
+        });
+
+    Ok(SymbolDictionary {
+        exported_symbols,
+        retained_contexts,
+    })
+}
+
+/// A symbol dictionary segment's header.
+///
+/// # Errors
+///
+/// [`Error::Truncated`] when the data ends in the header,
+/// [`Error::AdaptivePixel`] for an adaptive pixel at or after the pixel
+/// decoded, [`Error::SymbolCount`] for more than 2^20 symbols.
+pub(crate) fn read<'a>(reader: &mut Reader<'a>) -> Result<SymbolDictionaryHeader<'a>, Error> {
+    let flags = reader.read_u16().ok_or(Error::Truncated)?;
+    let [high, low] = flags.to_be_bytes();
+
+    let huffman = flags & 0x0001 != 0;
+    let refinement_aggregation = flags & 0x0002 != 0;
+    let template = Template::from_byte(high >> 2);
+    let refinement_template = RefinementTemplate::from_byte(high >> 4);
+
+    let flags = SymbolDictionaryFlags {
+        huffman,
+        refinement_aggregation,
+        table_flags: u16::from(low),
+        bitmap_context_used: high & 0x01 != 0,
+        bitmap_context_retained: high & 0x02 != 0,
+        template,
+    };
+
+    let adaptive_pixels = if huffman {
+        [AdaptivePixel::default(); 4]
+    } else {
+        read_adaptive_pixels(reader, template)?
+    };
+
+    let refinement = if refinement_aggregation {
+        RefinementConfig::read(reader, refinement_template)?
+    } else {
+        RefinementConfig {
+            template: refinement_template,
+            adaptive_pixels: [AdaptivePixel::default(); 2],
+        }
+    };
+    let exported_symbol_count = reader.read_u32().ok_or(Error::Truncated)?;
+    let new_symbol_count = reader.read_u32().ok_or(Error::Truncated)?;
+
+    if exported_symbol_count > MAX_SYMBOLS || new_symbol_count > MAX_SYMBOLS {
+        return Err(Error::SymbolCount);
+    }
+
+    let data = reader.tail().ok_or(Error::Truncated)?;
+
+    Ok(SymbolDictionaryHeader {
+        flags,
+        adaptive_pixels,
+        refinement,
+        exported_symbol_count,
+        new_symbol_count,
+        data,
+    })
+}
+
+/// A decoded symbol dictionary: its exported symbols and, where it
+/// retains them, its contexts, each held to the budget for as long as the
+/// dictionary lives.
+#[derive(Debug)]
+pub(crate) struct SymbolDictionary {
+    /// The symbols it exports, in order.
+    pub(crate) exported_symbols: Held<Arc<Bitmap>>,
+    /// Its contexts, where it retains them for the next dictionary.
+    pub(crate) retained_contexts: Option<RetainedContexts>,
+}
+
+/// A dictionary's contexts, retained (section 7.4.2.2, step 6).
+#[derive(Debug)]
+pub(crate) struct RetainedContexts {
+    /// The generic template they are of.
+    pub(crate) template: Template,
+    /// The refinement template they are of.
+    pub(crate) refinement_template: RefinementTemplate,
+    /// The generic region contexts.
+    pub(crate) generic_region: Held<Context>,
+    /// The refinement contexts.
+    pub(crate) refinement_region: Held<Context>,
+}
+
+/// A symbol dictionary segment's header (section 7.4.2.1) and its data.
+#[derive(Debug, Clone)]
+pub(crate) struct SymbolDictionaryHeader<'a> {
+    /// The flags.
+    pub(crate) flags: SymbolDictionaryFlags,
+    /// SDAT.
+    pub(crate) adaptive_pixels: [AdaptivePixel; 4],
+    /// The refinement's template and adaptive pixels.
+    pub(crate) refinement: RefinementConfig,
+    /// SDNUMEXSYMS.
+    pub(crate) exported_symbol_count: u32,
+    /// SDNUMNEWSYMS.
+    pub(crate) new_symbol_count: u32,
+    /// The coded data.
+    pub(crate) data: &'a [u8],
+}
+
+/// A symbol dictionary's flags (section 7.4.2.1.1).
+#[derive(Debug, Clone, Copy)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the flags of section 7.4.2.1.1, bit by bit"
+)]
+pub(crate) struct SymbolDictionaryFlags {
+    /// SDHUFF.
+    pub(crate) huffman: bool,
+    /// SDREFAGG.
+    pub(crate) refinement_aggregation: bool,
+    /// The table selections, the flags' low byte.
+    pub(crate) table_flags: u16,
+    /// Whether it reuses the contexts of the dictionary it refers to.
+    pub(crate) bitmap_context_used: bool,
+    /// Whether it retains its contexts.
+    pub(crate) bitmap_context_retained: bool,
+    /// SDTEMPLATE.
+    pub(crate) template: Template,
+}
+
+/// The contexts a dictionary starts with: those it reuses, copied and
+/// held to the budget, or new ones.
+fn initial_contexts(
+    header: &SymbolDictionaryHeader<'_>,
+    input_contexts: Option<&RetainedContexts>,
+    budget: &Budget,
+) -> Result<(Held<Context>, Held<Context>), Error> {
+    if header.flags.bitmap_context_used {
+        let contexts = input_contexts.ok_or(Error::SymbolDictionary)?;
+
+        if contexts.template != header.flags.template
+            || contexts.refinement_template != header.refinement.template
+        {
+            return Err(Error::SymbolDictionary);
+        }
+
+        Ok((
+            contexts.generic_region.copied(budget)?,
+            contexts.refinement_region.copied(budget)?,
+        ))
+    } else {
+        Ok((
+            generic::contexts(header.flags.template.context_bits(), budget)?,
+            generic::contexts(header.refinement.template.context_bits(), budget)?,
+        ))
+    }
+}
+
+/// The state of a dictionary's decode.
+struct SymbolDecode<'a> {
+    header: &'a SymbolDictionaryHeader<'a>,
+    coding: SymbolCoding<'a>,
+    generic_contexts: Held<Context>,
+    refinement_contexts: Held<Context>,
+    symbols: Symbols<'a>,
+    symbol_widths: Held<u32>,
+    height_class_first_symbol: u32,
+    decoded_count: u32,
+    total_width: u32,
+    height_class_height: u32,
+    budget: &'a Budget,
+}
+
+impl SymbolDecode<'_> {
+    /// The input symbols and the new ones together.
+    fn total_symbols(&self) -> u32 {
+        self.symbols.input_count() + self.header.new_symbol_count
+    }
+
+    /// Decodes the next symbol of `width` pixels, or, Huffman coded
+    /// without refinement, notes its width for the collective bitmap.
+    fn decode_symbol(&mut self, width: u32) -> Result<(), Error> {
+        if self.header.flags.refinement_aggregation {
+            let symbol = self.decode_refinement_aggregation_bitmap(width)?;
+            self.symbols.new.push(Arc::new(symbol))?;
+            return Ok(());
+        }
+
+        match &mut self.coding {
+            SymbolCoding::Huffman { .. } => self.symbol_widths.push(width)?,
+            SymbolCoding::Arithmetic { decoder, .. } => {
+                let mut symbol = Bitmap::new(width, self.height_class_height, self.budget)?;
+                generic::decode_bitmap_arithmetic_coding(
+                    &mut symbol,
+                    decoder,
+                    &mut self.generic_contexts,
+                    self.header.flags.template,
+                    false,
+                    &self.header.adaptive_pixels,
+                    self.budget,
+                )?;
+                self.symbols.new.push(Arc::new(symbol))?;
+            }
+        }
+
+        Ok(())
+    }
+
+    /// A symbol refined from one symbol or aggregated from several
+    /// (section 6.5.8.2).
+    fn decode_refinement_aggregation_bitmap(&mut self, width: u32) -> Result<Bitmap, Error> {
+        let instance_count = self
+            .coding
+            .read(SymbolInteger::AggregationInstanceCount)?
+            .ok_or(Error::OutOfBand)?;
+
+        match u32::try_from(instance_count) {
+            Ok(1) => self.decode_refinement_bitmap(width),
+            Ok(count @ 2..) => self.decode_aggregation_bitmap(width, count),
+            _ => Err(Error::SymbolDictionary),
+        }
+    }
+
+    /// A symbol refined from one symbol (section 6.5.8.2.2).
+    fn decode_refinement_bitmap(&mut self, width: u32) -> Result<Bitmap, Error> {
+        let symbol_code_length = ceil_log2(self.total_symbols());
+        let mut coding = self.coding.text_coding(symbol_code_length, self.budget)?;
+
+        let symbol_id = coding.read_symbol_id()?;
+        let x_offset = coding.read_no_out_of_band(TextInteger::RefinementX)?;
+        let y_offset = coding.read_no_out_of_band(TextInteger::RefinementY)?;
+
+        let reference = self.symbols.get(symbol_id).ok_or(Error::SymbolOutOfRange)?;
+        let mut symbol = Bitmap::new(width, self.height_class_height, self.budget)?;
+
+        coding.decode_refinement_bitmap(
+            &mut self.refinement_contexts,
+            &mut symbol,
+            &Refinement {
+                reference,
+                x_offset: i64::from(x_offset),
+                y_offset: i64::from(y_offset),
+                config: &self.header.refinement,
+                typical_prediction: false,
+            },
+            self.budget,
+        )?;
+
+        Ok(symbol)
+    }
+
+    /// A symbol aggregated from `instance_count` symbols, a text region
+    /// of its own (section 6.5.8.2.1).
+    fn decode_aggregation_bitmap(
+        &mut self,
+        width: u32,
+        instance_count: u32,
+    ) -> Result<Bitmap, Error> {
+        let symbol_code_length = ceil_log2(self.total_symbols());
+
+        let parameters = TextRegionParameters {
+            instance_count,
+            log_strip_size: 0,
+            reference_corner: ReferenceCorner::TopLeft,
+            transposed: false,
+            combination_operator: CombinationOperator::Or,
+            delta_s_offset: 0,
+            refinement: Some(self.header.refinement),
+        };
+
+        let mut symbol = Bitmap::new(width, self.height_class_height, self.budget)?;
+        decode_with(
+            self.coding.text_coding(symbol_code_length, self.budget)?,
+            &mut self.refinement_contexts,
+            SymbolBitmaps::new(self.symbols.input, &self.symbols.new),
+            &parameters,
+            &mut symbol,
+            self.budget,
+        )?;
+        Ok(symbol)
+    }
+
+    /// Cuts the height class's symbols out of its collective bitmap
+    /// (section 6.5.9), each spending the work of its pixels.
+    fn split_collective_bitmap(&mut self, collective: &Bitmap) -> Result<(), Error> {
+        let mut x_offset: u32 = 0;
+        let height = self.height_class_height;
+        let first = self.height_class_first_symbol as usize;
+        let last = self.decoded_count as usize;
+
+        for index in first..last {
+            let width = self.symbol_widths.get(index).copied().unwrap_or(0);
+            fuel::spend(self.budget, u64::from(width) * u64::from(height))?;
+            let mut symbol = Bitmap::new(width, height, self.budget)?;
+            let bit_offset = x_offset % WORD_BITS;
+            let source_word = x_offset / WORD_BITS;
+            let stride = symbol.stride as usize;
+
+            for (y, row) in (0..height).zip(symbol.data.chunks_exact_mut(stride.max(1))) {
+                for (word_index, word) in (source_word..).zip(row.iter_mut()) {
+                    let first = collective.get_word(y, word_index);
+                    *word = if bit_offset == 0 {
+                        first
+                    } else {
+                        let second = collective.get_word(y, word_index + 1);
+                        (first << bit_offset) | (second >> (WORD_BITS - bit_offset))
+                    };
+                }
+            }
+            // The next symbol's pixels, taken with the last word.
+            symbol.clear_padding();
+
+            self.symbols.new.push(Arc::new(symbol))?;
+            x_offset = x_offset.checked_add(width).ok_or(Error::Index)?;
+        }
+
+        Ok(())
+    }
+
+    /// The exported symbols (section 6.5.10): runs of symbols not
+    /// exported and exported in turn. Each run spends a unit of work.
+    fn export_symbols(&mut self) -> Result<Held<Arc<Bitmap>>, Error> {
+        let total_symbols = self.total_symbols();
+        let capacity = self.header.exported_symbol_count.min(total_symbols) as usize;
+        let mut exported = Held::with_capacity(self.budget, capacity)?;
+        let mut index: u32 = 0;
+        let mut export = false;
+        let mut remaining_runs = total_symbols.saturating_mul(2).saturating_add(2);
+
+        while index < total_symbols {
+            self.budget.spend(1)?;
+            remaining_runs = remaining_runs
+                .checked_sub(1)
+                .ok_or(Error::SymbolDictionary)?;
+            let run_length = self
+                .coding
+                .read(SymbolInteger::ExportRunLength)?
+                .ok_or(Error::OutOfBand)?;
+            let run_length = u32::try_from(run_length).map_err(|_| Error::HuffmanCode)?;
+
+            let end = index.checked_add(run_length).ok_or(Error::Index)?;
+            if end > total_symbols {
+                return Err(Error::SymbolOutOfRange);
+            }
+
+            if export {
+                for symbol in index..end {
+                    let symbol = self
+                        .symbols
+                        .get(symbol as usize)
+                        .ok_or(Error::SymbolOutOfRange)?;
+                    exported.push(Arc::clone(symbol))?;
+                }
+            }
+
+            index = end;
+            export = !export;
+        }
+
+        if exported.len() != self.header.exported_symbol_count as usize {
+            return Err(Error::ExportedCount);
+        }
+
+        Ok(exported)
+    }
+}
+
+/// How a dictionary is coded.
+enum SymbolCoding<'a> {
+    /// Huffman coded.
+    Huffman {
+        reader: Reader<'a>,
+        tables: SymbolHuffmanTables<'a>,
+    },
+    /// Arithmetic coded.
+    Arithmetic {
+        decoder: ArithmeticDecoder<'a>,
+        integers: Box<SymbolIntegerDecoders>,
+        text_contexts: Option<Box<TextRegionContexts>>,
+    },
+}
+
+impl<'a> SymbolCoding<'a> {
+    /// The next integer; none for OOB.
+    fn read(&mut self, integer: SymbolInteger) -> Result<Option<i32>, Error> {
+        match self {
+            Self::Huffman { reader, tables } => tables.get(integer).decode(reader),
+            Self::Arithmetic {
+                decoder, integers, ..
+            } => Ok(integers.get(integer).decode(decoder)),
+        }
+    }
+
+    /// The coding as a text region's, for refinement and aggregation:
+    /// symbol IDs of `symbol_code_length` bits. The text region contexts
+    /// are made once and shared by all of the dictionary's symbols.
+    fn text_coding(
+        &mut self,
+        symbol_code_length: u32,
+        budget: &Budget,
+    ) -> Result<TextCoding<'_, 'a>, Error> {
+        match self {
+            Self::Huffman { reader, .. } => Ok(TextCoding::Huffman {
+                reader,
+                tables: TextRegionHuffmanTables::of_symbol_dictionary(),
+                // At most 21 bits, as a dictionary draws on at most 2^21
+                // symbols.
+                symbol_ids: SymbolIdCodes::Uniform(
+                    u8::try_from(symbol_code_length.max(1)).unwrap_or(u8::MAX),
+                ),
+            }),
+            Self::Arithmetic {
+                decoder,
+                text_contexts,
+                ..
+            } => {
+                let contexts = match text_contexts {
+                    Some(contexts) => contexts,
+                    slot @ None => slot.insert(Box::new(TextRegionContexts::new(
+                        symbol_code_length,
+                        budget,
+                    )?)),
+                };
+                Ok(TextCoding::Arithmetic { decoder, contexts })
+            }
+        }
+    }
+}
+
+/// A dictionary's integers.
+#[derive(Debug, Clone, Copy)]
+enum SymbolInteger {
+    /// IADH.
+    HeightClassDelta,
+    /// IADW.
+    SymbolWidthDelta,
+    /// IAEX.
+    ExportRunLength,
+    /// IAAI.
+    AggregationInstanceCount,
+}
+
+/// The Huffman tables of a dictionary (section 7.4.2.1.6).
+struct SymbolHuffmanTables<'a> {
+    height_class_delta: &'a HuffmanTable,
+    symbol_width_delta: &'a HuffmanTable,
+    collective_bitmap_size: &'a HuffmanTable,
+    aggregation_instance_count: &'a HuffmanTable,
+}
+
+impl<'a> SymbolHuffmanTables<'a> {
+    fn select(flags: u16, custom_tables: &'a [&'a HuffmanTable]) -> Result<Self, Error> {
+        let mut selection = TableSelection::new(flags, custom_tables);
+
+        Ok(Self {
+            height_class_delta: selection.select(2, 2, &[&TABLE_D, &TABLE_E])?,
+            symbol_width_delta: selection.select(4, 2, &[&TABLE_B, &TABLE_C])?,
+            collective_bitmap_size: selection.select(6, 1, &[&TABLE_A])?,
+            aggregation_instance_count: selection.select(7, 1, &[&TABLE_A])?,
+        })
+    }
+
+    fn get(&self, integer: SymbolInteger) -> &'a HuffmanTable {
+        match integer {
+            SymbolInteger::HeightClassDelta => self.height_class_delta,
+            SymbolInteger::SymbolWidthDelta => self.symbol_width_delta,
+            SymbolInteger::ExportRunLength => &TABLE_A,
+            SymbolInteger::AggregationInstanceCount => self.aggregation_instance_count,
+        }
+    }
+}
+
+/// A dictionary's arithmetic integer decoders.
+struct SymbolIntegerDecoders {
+    height_class_delta: IntegerDecoder,
+    symbol_width_delta: IntegerDecoder,
+    export_run_length: IntegerDecoder,
+    aggregation_instance_count: IntegerDecoder,
+}
+
+impl SymbolIntegerDecoders {
+    fn new() -> Self {
+        Self {
+            height_class_delta: IntegerDecoder::new(),
+            symbol_width_delta: IntegerDecoder::new(),
+            export_run_length: IntegerDecoder::new(),
+            aggregation_instance_count: IntegerDecoder::new(),
+        }
+    }
+
+    fn get(&mut self, integer: SymbolInteger) -> &mut IntegerDecoder {
+        match integer {
+            SymbolInteger::HeightClassDelta => &mut self.height_class_delta,
+            SymbolInteger::SymbolWidthDelta => &mut self.symbol_width_delta,
+            SymbolInteger::ExportRunLength => &mut self.export_run_length,
+            SymbolInteger::AggregationInstanceCount => &mut self.aggregation_instance_count,
+        }
+    }
+}
+
+/// A dictionary's input symbols and its new ones.
+struct Symbols<'a> {
+    input: &'a [&'a Arc<Bitmap>],
+    new: Held<Arc<Bitmap>>,
+}
+
+impl Symbols<'_> {
+    /// The input symbols, at most 2^20.
+    fn input_count(&self) -> u32 {
+        u32::try_from(self.input.len()).unwrap_or(u32::MAX)
+    }
+
+    /// Symbol `index`: an input symbol, then a new one.
+    fn get(&self, index: usize) -> Option<&Arc<Bitmap>> {
+        match self.input.get(index) {
+            Some(symbol) => Some(symbol),
+            None => self.new.get(index - self.input.len()),
+        }
+    }
+}
+
+/// A height class's collective bitmap (section 6.5.9): uncompressed
+/// where its size is 0, else MMR coded in so many bytes. Each row spends
+/// a unit of work at least.
+fn decode_collective_bitmap(
+    reader: &mut Reader<'_>,
+    size_table: &HuffmanTable,
+    width: u32,
+    height: u32,
+    budget: &Budget,
+) -> Result<Bitmap, Error> {
+    let size = size_table.decode_no_out_of_band(reader)?;
+    let size = usize::try_from(size).map_err(|_| Error::BitmapSize)?;
+
+    reader.align();
+    let mut bitmap = Bitmap::new(width, height, budget)?;
+
+    if size > 0 {
+        let data = reader.read_bytes(size).ok_or(Error::Truncated)?;
+        decode_bitmap_mmr(&mut bitmap, data, budget)?;
+        return Ok(bitmap);
+    }
+
+    let row_bytes = width.div_ceil(8) as usize;
+    let data = row_bytes
+        .checked_mul(height as usize)
+        .and_then(|len| reader.read_bytes(len))
+        .ok_or(Error::Truncated)?;
+    let stride = bitmap.stride as usize;
+
+    // A collective bitmap of no column has nothing to read.
+    if row_bytes > 0 {
+        for (bytes, row) in data
+            .chunks_exact(row_bytes)
+            .zip(bitmap.data.chunks_exact_mut(stride))
+        {
+            fuel::spend_rows(budget, width, 1)?;
+            // Four bytes to a word, the first the most significant.
+            for (word, bytes) in row.iter_mut().zip(bytes.chunks(4)) {
+                for (shift, &byte) in [24, 16, 8, 0].into_iter().zip(bytes) {
+                    *word |= Word::from(byte) << shift;
+                }
+            }
+        }
+        // The bits of the last byte past the width.
+        bitmap.clear_padding();
+    }
+
+    Ok(bitmap)
+}
