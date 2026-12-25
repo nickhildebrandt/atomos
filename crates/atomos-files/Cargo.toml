@@ -54,6 +54,9 @@ atomos-gettext = { workspace = true }
 # The journal's one say and the program's messages of its catalogue (§5d rule 27,
 # decision 0256).
 atomos-journal = { workspace = true }
+# Each item's name's key in the desktop's one order of names, made once
+# and kept, which the views sort by (decision 0205, 5.).
+atomos-matching = { workspace = true }
 # The kernel's mount table, read once to know whether the folder shown
 # lies on a dataset that keeps earlier versions, or in one (M22.23).
 atomos-mounts = { workspace = true }

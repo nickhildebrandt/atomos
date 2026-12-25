@@ -22,12 +22,13 @@ source = "git+https://gitlab.gnome.org/GNOME/loupe"
 version = "48.1"
 
 [dependencies]
+# The pictures of a folder in the order a person reads their names, the
+# desktop's one order of names with the names Files puts last, which
+# Files lists them in (decision 0205).
+atomos-matching = { workspace = true }
 # A photo's metadata and its orientation, read and written by the one
 # reader of a picture's metadata (decision 0233).
 atomos-metadata = { workspace = true }
-# The pictures of a folder in the order a person reads their names, the
-# desktop's one order of file names, which Files lists them in.
-atomos-name-order = { workspace = true }
 # The automatic correction's percentiles of a photo's tones, by the one
 # definition of a quantile, found by selection (decision 0343); and the
 # median its measurements' runs are said in.
