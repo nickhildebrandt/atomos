@@ -14,7 +14,7 @@ description = "The atomos Desktop's shell: gnome-shell's top bar, activities ove
 # what it needs. A service of the Desktop's session: each of its parts a
 # system unit in the person's session slice (crates/atomos-modules,
 # desktop.rs).
-data = ["schema", "catalogue"]
+data = ["catalogue"]
 desktop = true
 domain = "desktop/session/shell"
 identifier = "de.ts13.atomos.Shell"
