@@ -146,6 +146,8 @@ atomos-engine = { path = "../crates/atomos-engine" }
 # (`read_forecasts_answer`, `read_forecasts_call`, `read_forecasts_kept`,
 # `read_forecasts_state`).
 atomos-forecasts = { path = "../crates/atomos-forecasts" }
+# The ECB's reference rates (`read_reference_rates`).
+atomos-exchange-rates = { path = "../crates/atomos-exchange-rates" }
 # A Cargo manifest and a lock, as the cache epochs read what they link
 # (`read_cargo_manifest`, `read_cargo_lock`, decision 0159), what cargo
 # resolves, as they read the features (`read_resolved_features`), and the
@@ -1588,6 +1590,10 @@ path = "targets/read_session.rs"
 [[bin]]
 name = "read_position"
 path = "targets/read_position.rs"
+
+[[bin]]
+name = "read_reference_rates"
+path = "targets/read_reference_rates.rs"
 
 [[bin]]
 name = "read_forecasts_answer"

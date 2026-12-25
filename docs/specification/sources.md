@@ -232,6 +232,7 @@ entered by the block that adds it.
 | [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md) | - | in force | REQ-NAMESPACE-1, REQ-NAMESPACE-2, REQ-NAMESPACE-3, REQ-NAMESPACE-4, REQ-NAMESPACE-5, REQ-NAMESPACE-6 |
 | [0322](../decisions/0322-cbor-read-and-written-once.md) | - | in force | REQ-CBOR-1, REQ-CBOR-2, REQ-CBOR-3, REQ-CBOR-4, REQ-CBOR-5, REQ-CBOR-6, REQ-CBOR-7, REQ-CBOR-8, REQ-CBOR-9, REQ-CBOR-10 |
 | [0339](../decisions/0339-the-rar-reader-adopted-from-rar-reader.md) | - | in force | owed: FORMAT, DEP |
+| [0369](../decisions/0369-the-exchange-rates-fetched-by-one-service-and-answered-without-network.md) | - | in force | REQ-RATES-1, REQ-RATES-2, REQ-RATES-3, REQ-RATES-4, REQ-RATES-5, REQ-RATES-6, REQ-RATES-7, REQ-RATES-8, REQ-RATES-9, REQ-RATES-10, REQ-RATES-11, REQ-RATES-12, REQ-RATES-13, REQ-RATES-14 |
 
 ## Settled questions
 
@@ -812,7 +813,7 @@ entered by the block that adds it.
 | Q-598 | - | in force | owed: IMAGE |
 | Q-599 | - | in force | owed: BUILD, STORAGE |
 | Q-600 | - | in force | REQ-BOOT-150, REQ-BOOT-165; owed: BUILD, INSTALL, IMAGE |
-| Q-601 | amended by Q-627, Q-628 | in force | owed: DESKTOP |
+| Q-601 | amended by Q-627, Q-628 | in force | REQ-RATES-1, REQ-RATES-2, REQ-RATES-3, REQ-RATES-5, REQ-RATES-6, REQ-RATES-7, REQ-RATES-8, REQ-RATES-9; owed: DESKTOP |
 | Q-602 | amended by Q-629, Q-637 | in force | owed: DESKTOP |
 | Q-603 | - | in force | REQ-MIGRATIONS-15, REQ-MIGRATIONS-16, REQ-UPDATE-178; owed: CONTAINER |
 | Q-604 | - | in force | REQ-UPDATE-174 |

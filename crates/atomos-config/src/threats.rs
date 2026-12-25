@@ -166,6 +166,11 @@ pub const REACHED: &[(&str, &str)] = &[
         "api.met.no",
         "MET Norway's forecasts, which a desktop's forecast service asks (decision 0206)",
     ),
+    (
+        "www.ecb.europa.eu",
+        "the European Central Bank's reference rates, which a desktop's exchange rates service \
+         fetches (decision 0369)",
+    ),
 ];
 
 /// A machine's DNS threat protection.

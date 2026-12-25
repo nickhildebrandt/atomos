@@ -1472,6 +1472,7 @@ can test.
 | `atomos-update` | A newer version of the machine written into its free slot (decision 0067): pushed by an administrator's command over mutual TLS (decision 0098), and written by a process with the slot's two partitions and the ESP alone, which trusts nothing it is handed |
 | `atomos-feeds` | The lists a machine that serves or forwards for a network fetches from the internet (decisions 0089 and 0092) -- the threat feeds and DB-IP's database of countries: fetched over HTTPS by a process with the network alone, each checked and kept at its last good version, and written as the resolver's response policy zones and the firewall's sets |
 | `atomos-forecasts` | The weather forecasts of the atomos Desktop's Weather app (decision 0206): MET Norway's, fetched for a cell of about 2 km by the one process with the network for them, kept as long as MET says they are current, and served over Varlink to the Weather app and its search |
+| `atomos-exchange-rates` | The exchange rates of the atomos Desktop's Calculator and its search (decision 0369): the European Central Bank's reference rates, fetched on TARGET working days by a process no caller reaches, kept as the document the ECB published, and answered over Varlink by a process without network |
 | `atomos-ingress` | The XDP ingress program in front of the network stack (decision 0086): compiled by the build; loaded and pinned, and attached to each network's port, by short-lived units that alone hold CAP_BPF; told the clients that hold a lease by a service that holds no capability; and the networks Kea serves held to those it protects |
 | `atomos-network-plan` | The network plan (decision 0121): one definition of a machine's networks, links, addresses, routes, rules, sessions, wireless networks, VRRP groups and enforcement elements, the reader that holds a plan together and its writer |
 | `atomos-ruleset` | The firewall's ruleset as atomos writes it in nftables' language (decision 0309): its reader, its evaluation with first-match semantics over classes of packets and every run-time state, and the properties proved of it before a version exists |
@@ -1524,7 +1525,7 @@ can test.
 | `atomos-terminal-text` | Text as a terminal shows it: what others wrote, as its bytes, classified and escaped so that it cannot drive the terminal, and the columns every character takes, from a table generated from the Unicode Character Database |
 | `atomos-catalogue` | The shape of the catalogue of findings and the one severity (§6a, decision 0154): the leaf beneath atomos-output every diagnostic is said as an entry of |
 | `atomos-tui` | Everything an atomos tool asks a person: a secret, a confirmation, and the installer's screens (§6b) |
-| `atomos-https` | One HTTPS client over atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237): what `atomos-oci`, `atomos-dyndns`, `atomos-node`, `atomos-scan` and `atomos-forecasts` ask over |
+| `atomos-https` | One HTTPS client over atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237): what `atomos-oci`, `atomos-dyndns`, `atomos-node`, `atomos-scan`, `atomos-forecasts` and `atomos-exchange-rates` ask over |
 | `atomos-http` | HTTP/1.1's message heads (RFC 9112) read and written without any input or output: a request's line and fields, a response's status line and fields, every length bounded, a line feed alone and a field folded over lines refused, and a request's body framed (decision 0336) |
 | `atomos-pppoe` | PPPoE and PPP, the protocol both ends of a provider's line speak (decision 0145): the codec of every layer and RFC 1661's option negotiation automaton with its timers, pure, written once for both |
 | `atomos-network-pppoe` | The atomos Network Manager's PPPoE client (M21.9, decision 0145): discovery, LCP, the method the owner's policy admits (A-7), IPCP for IPv4 alone, the line watched, renewed and dialled again -- a pure automaton on `atomos-pppoe` |
@@ -1697,8 +1698,8 @@ inherited from the workspace, each by the crate it is:
   `atomos-reflect`, `atomos-usb`, `atomos-testd`,
   `atomos-vault`, `atomos-keyring`, `atomos-secret-service`,
   `atomos-dyndns`, `atomos-login`, `atomos-node`, `atomos-forecasts`,
-  `atomos-tpm`, `atomos-signer` and `atomos-device-signer`
-  depend on nothing from the build side.
+  `atomos-tpm`, `atomos-signer`, `atomos-device-signer` and
+  `atomos-exchange-rates` depend on nothing from the build side.
   They run on the target
   system and must stay small and independently auditable.
 - `atomos-pools` depends on `atomos-init`, whose reader of a partition table
@@ -1862,6 +1863,22 @@ inherited from the workspace, each by the crate it is:
   atomos Desktop's Weather app does, the one process with the network for
   the weather; nothing depends on it, and the Weather reads its answers
   through its interface alone.
+- `atomos-exchange-rates` depends on `atomos-https`, over which its
+  fetcher asks the ECB, on `atomos-xml`, the one reader of the ECB's
+  document, and `atomos-yaml`, whose place a refusal names, on
+  `atomos-varlink`, over which its answerer answers the rates, on
+  `atomos-namespace`, whose names its interface and socket are, on
+  `atomos-syscall`, whose poll(2) an answerer waits on its connection
+  in, and `atomos-syscall-process`, the error number it fails with and
+  the replacement its document is kept by, on `atomos-error`, which says
+  an error whole, on `atomos-journal` and on `atomos-version`, whose
+  line it says to `--version`; of the libraries, on `jiff`, the days the
+  ECB publishes on (decision 0369). It runs where the atomos Desktop's
+  Calculator does, as two processes of one program: the fetcher, the one
+  process with the network for the rates and no caller, and an answerer
+  for each connection, without network; nothing depends on it, and the
+  Calculator and the central search read the rates through its interface
+  alone.
 - `atomos-graphics` depends on `atomos-syscall` alone, which asks each
   descriptor a client hands over as a DMA-BUF what it is and how long,
   without waiting on any other process, before EGL imports it (decision
@@ -2265,7 +2282,8 @@ inherited from the workspace, each by the crate it is:
   every interface a service serves is named by (decision 0319). The Network Manager serves over it, and its
   engines, the firewall's writer and the agents that read the model call
   over it; the forecast service serves over it, and the Weather calls over
-  it (decision 0206); it knows no interface but Varlink's own service
+  it (decision 0206); the exchange rates' answerer serves over it (decision
+  0369); it knows no interface but Varlink's own service
   interface, and names no caller: a service names who connected by
   `atomos-peer` (decision 0216).
 - `atomos-power` depends on `atomos-journal`, through which it says what it
@@ -2344,7 +2362,7 @@ inherited from the workspace, each by the crate it is:
 - `atomos-xml` depends on `atomos-yaml` alone of this project, for the one
   place type of every text format, `Location`, and the lines a place is
   counted over. It is a language as YAML is, read by `atomos-escl`,
-  `atomos-openraster` and `atomos-wayland-scanner`, so it carries no
+  `atomos-openraster`, `atomos-wayland-scanner` and `atomos-exchange-rates`, so it carries no
   process, file or socket either (decision 0248).
 - `atomos-code-coverage` depends of this project on `atomos-xml`, whose
   escaping Cobertura's XML is written with, and `atomos-error`, by which a
@@ -2365,8 +2383,9 @@ inherited from the workspace, each by the crate it is:
   (`SO_KEEPALIVE`, `TCP_USER_TIMEOUT`), and on `jiff`, the one calendar
   (decision 0107), whose days an HTTP date is counted in, and on nothing
   else. Both sides ask over it --
-  `atomos-oci` and `atomos-scan` on the build machine, `atomos-dyndns` and
-  `atomos-node` on the machine built -- so it carries nothing either side could not.
+  `atomos-oci` and `atomos-scan` on the build machine, `atomos-dyndns`,
+  `atomos-node`, `atomos-forecasts` and `atomos-exchange-rates` on the
+  machine built -- so it carries nothing either side could not.
 - `atomos-http` depends on nothing of this project; of the libraries, on
   `thiserror` alone. It reads and writes HTTP/1.1's heads and does no input
   or output -- but for `receive`, which takes a head off any reader a byte

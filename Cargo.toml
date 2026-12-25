@@ -120,6 +120,7 @@ members = [
     "crates/atomos-bus-launch",
     "crates/atomos-places",
     "crates/atomos-forecasts",
+    "crates/atomos-exchange-rates",
     "crates/atomos-weather-model",
     "crates/atomos-weather",
     "crates/atomos-wake",
