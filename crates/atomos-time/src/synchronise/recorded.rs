@@ -220,6 +220,7 @@ mod tests {
     use super::{leap_second, standing};
     use crate::synchronise::tests::{Ahead, EPOCH, NANOSECONDS, due, said, steering, synchroniser};
 
+    /// Verifies: REQ-TIME-229. Technique: boundary, decision-table. Oracle: specification.
     #[test]
     fn a_server_asked_agrees_where_used_is_outvoted_where_not_and_unreached_after_eight() {
         // Boundary values of the unanswered requests (7, 8, the largest)
@@ -237,6 +238,7 @@ mod tests {
         assert_eq!(standing(u32::MAX, false, true), State::Unreached);
     }
 
+    /// Verifies: REQ-TIME-57. Technique: scenario. Oracle: invariant.
     #[test]
     fn the_root_dispersion_recorded_holds_the_offset_still_to_be_slewed() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -270,6 +272,7 @@ mod tests {
         assert_eq!(status.root_dispersion, Some(uncertainty + offset.abs()));
     }
 
+    /// Verifies: REQ-TIME-45. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_status_record_that_cannot_be_written_is_said() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -284,6 +287,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-198. Technique: state-transition. Oracle: specification.
     #[test]
     fn the_waiters_marker_is_there_while_the_clock_is_synchronised_and_made_once() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -314,6 +318,7 @@ mod tests {
         assert_eq!(said(&journal), "");
     }
 
+    /// Verifies: REQ-TIME-42, REQ-TIME-197. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_machine_nothing_can_set_marks_it_until_the_process_stops() {
         // No server and no hypervisor's clock: nothing can set it, from
@@ -332,6 +337,7 @@ mod tests {
         assert_eq!(said(&journal), "");
     }
 
+    /// Verifies: REQ-TIME-198. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_marker_that_cannot_be_made_or_taken_away_is_said() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -351,6 +357,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-250. Technique: exhaustive. Oracle: specification.
     #[test]
     fn the_leap_second_the_sources_announce_is_recorded_and_none_where_they_know_of_none() {
         // RFC 5905 section 7.3: LI 1 a minute of 61 seconds, LI 2 of 59;

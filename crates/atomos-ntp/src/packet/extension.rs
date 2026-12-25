@@ -305,6 +305,7 @@ mod tests {
         Key::new(Algorithm::SivCmac256, atomos_secret::bytes(&[7; 32])).expect("a key")
     }
 
+    /// Verifies: REQ-TIME-152. Technique: partition. Oracle: specification.
     #[test]
     fn fields_are_padded_to_four_bytes_and_their_shortest_length() {
         let mut out = Vec::new();
@@ -319,6 +320,7 @@ mod tests {
         assert_eq!(short, [0x03, 0x04, 0, 12, 0, 0, 0, 0, 0, 0, 0, 0]);
     }
 
+    /// Verifies: REQ-TIME-236. Technique: partition. Oracle: specification.
     #[test]
     fn a_field_longer_than_its_length_field_holds_is_refused() {
         let mut out = Vec::new();
@@ -328,6 +330,7 @@ mod tests {
         assert!(matches!(error, Error::Oversized { length: 70_004 }));
     }
 
+    /// Verifies: REQ-TIME-145, REQ-TIME-152. Technique: partition. Oracle: relation.
     #[test]
     fn sealed_fields_read_back_authenticated_and_encrypted() {
         let fields = Fields {
@@ -354,6 +357,7 @@ mod tests {
         assert_eq!(read, fields);
     }
 
+    /// Verifies: REQ-TIME-61. Technique: partition. Oracle: relation.
     #[test]
     fn the_length_counted_without_sealing_is_the_length_written() {
         // The oracle is the writer: every kind of field, each padded.
@@ -380,6 +384,7 @@ mod tests {
         assert_eq!(Fields::sealed_length(&authenticated, secret), out.len());
     }
 
+    /// Verifies: REQ-TIME-5, REQ-TIME-145. Technique: partition. Oracle: specification.
     #[test]
     fn fields_under_another_key_read_as_untrusted_and_not_authentic() {
         let fields = Fields {
@@ -395,6 +400,7 @@ mod tests {
         assert_eq!(read.authenticated, Vec::new());
     }
 
+    /// Verifies: REQ-TIME-236. Technique: partition. Oracle: specification.
     #[test]
     fn secret_fields_longer_together_than_an_authenticator_holds_are_refused() {
         let fields = Fields {
@@ -419,6 +425,7 @@ mod tests {
         assert!(matches!(error, Error::Oversized { .. }));
     }
 
+    /// Verifies: REQ-TIME-4. Technique: partition. Oracle: specification.
     #[test]
     fn sealed_fields_need_a_key_to_be_written() {
         let fields = Fields {
@@ -429,6 +436,71 @@ mod tests {
         assert!(matches!(error, Error::Keyless));
     }
 
+    /// Verifies: REQ-TIME-4. Technique: decision-table. Oracle: specification.
+    ///
+    /// How a packet's fields are written, by three conditions: A, there
+    /// are fields to authenticate; E, there are fields to encrypt; K, a key
+    /// is given. The row and RFC 8915 section 5.6: what is to be sealed is
+    /// written under an authenticator or not at all -- where A or E, sealed
+    /// under K, and without K refused as keyless with nothing written;
+    /// where neither, the untrusted fields alone, with no authenticator,
+    /// key or none. "Sealed" is read back whole under the key and not
+    /// authentic under another; "unsealed" is read back the same under
+    /// either. Rows: 1 A, not E, K -> sealed; 2 A, not E, not K -> keyless;
+    /// 3 not A, E, K -> sealed; 4 not A, E, not K -> keyless; 5 A, E, K ->
+    /// sealed; 6 A, E, not K -> keyless; 7 not A, not E, K -> unsealed;
+    /// 8 not A, not E, not K -> unsealed. Pairs: K decides alone in rows
+    /// 1/2, 3/4 and 5/6; A in rows 1/7 and 2/8; E in rows 3/7 and 4/8. K
+    /// cannot decide where neither A nor E (rows 7/8): there is nothing to
+    /// seal.
+    #[test]
+    fn each_condition_of_what_is_to_be_sealed_decides_how_it_is_written_alone() {
+        let other = Key::new(Algorithm::SivCmac256, atomos_secret::bytes(&[8; 32])).expect("a key");
+        let key = key();
+        for (row, authenticate, encrypt, keyed, expected) in [
+            ("1: A, not E, K", true, false, true, "sealed"),
+            ("2: A, not E, not K", true, false, false, "keyless"),
+            ("3: not A, E, K", false, true, true, "sealed"),
+            ("4: not A, E, not K", false, true, false, "keyless"),
+            ("5: A, E, K", true, true, true, "sealed"),
+            ("6: A, E, not K", true, true, false, "keyless"),
+            ("7: not A, not E, K", false, false, true, "unsealed"),
+            ("8: not A, not E, not K", false, false, false, "unsealed"),
+        ] {
+            let fields = Fields {
+                authenticated: authenticate
+                    .then(|| ExtensionField::UniqueIdentifier(vec![9; 32]))
+                    .into_iter()
+                    .collect(),
+                encrypted: encrypt
+                    .then(|| ExtensionField::Cookie(vec![5; 64]))
+                    .into_iter()
+                    .collect(),
+                untrusted: vec![ExtensionField::Unknown {
+                    type_id: 0x1234,
+                    value: vec![0; 24],
+                }],
+            };
+            let mut packet = vec![0; 48];
+            let written = match fields.write(&mut packet, keyed.then_some(&key)) {
+                Err(Error::Keyless) => {
+                    assert_eq!(packet.len(), 48, "{row}: nothing written");
+                    "keyless"
+                }
+                Err(error) => panic!("{row}: {}", atomos_error::said(&error)),
+                Ok(()) => {
+                    let (back, authentic) = Fields::read(&packet, 48, Some(&key)).expect("read");
+                    assert!(authentic, "{row}");
+                    assert_eq!(back, fields, "{row}");
+                    let (_, opened) = Fields::read(&packet, 48, Some(&other)).expect("read");
+                    if opened { "unsealed" } else { "sealed" }
+                }
+            };
+            assert_eq!(written, expected, "{row}");
+        }
+    }
+
+    /// Verifies: REQ-TIME-151, REQ-TIME-214. Technique: syntax. Oracle: specification.
     #[test]
     fn malformed_framing_is_refused() {
         let key = key();
@@ -456,6 +528,7 @@ mod tests {
         assert!(matches!(error, Error::Placeholder));
     }
 
+    /// Verifies: REQ-TIME-151. Technique: syntax. Oracle: specification.
     #[test]
     fn an_authenticator_inside_an_authenticator_is_refused() {
         let key = key();
@@ -472,6 +545,7 @@ mod tests {
         assert!(matches!(error, Error::Nested));
     }
 
+    /// Verifies: REQ-TIME-151. Technique: syntax. Oracle: specification.
     #[test]
     fn malformed_sealed_content_is_refused() {
         let key = key();
