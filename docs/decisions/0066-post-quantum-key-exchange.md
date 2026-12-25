@@ -99,6 +99,12 @@ Debian 13's, and neither library can be told to.
    was sent (measured with `s_server` and `s_client`). Where the software
    cannot, its server is **held to the group it agrees instead**, named
    here with why, so that the day it can is seen rather than missed.
+   (**Amended 2026-12-25**, M0.129 fix round 1, the review's pair 5: "X25519
+   for a client without it" is superseded by Q-411 and roadmap M4.23, the
+   owner's voice of 2026-12-13, as this record's header already says --
+   what atomos provides is served only in its strongest form, the hybrid
+   alone, and a client that cannot do it does not connect; the classical
+   groups are served until M4.23.)
 4. **What is agreed is verified, not assumed -- and the handshake is
    OpenSSL's to agree alone.** (**Amended 2026-12-23**: the group is
    OpenSSL's own `SSL_get0_group_name` now, through the binding atomos
@@ -136,7 +142,10 @@ Debian 13's, and neither library can be told to.
    server of atomos's that agrees X25519 though it has the hybrid, prefers
    X25519 to it, turns a client without it away, or whose hello cannot be
    read, is a finding. The claim's breaker is the one it had: the port
-   refused.
+   refused. (**Amended 2026-12-25**, M0.129 fix round 1, the review's pair
+   5: "a client offering X25519 alone is still served" is superseded by
+   Q-411 and roadmap M4.23, the owner's voice of 2026-12-13: from M4.23 such
+   a client is refused, and the claim holds the hybrid alone.)
 
 | Server | Held to | Why | What it takes |
 | --- | --- | --- | --- |
