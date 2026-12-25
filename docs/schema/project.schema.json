@@ -40,7 +40,7 @@
           "x-atomos-absent": "Refused: why the machine is right anyway; an acknowledgement without a reason is a dismissal"
         },
         "expires": {
-          "description": "The last day it answers, `YYYY-MM-DD`, where it is given for a while: from the day after, the finding holds again.",
+          "description": "The last day it answers, `YYYY-MM-DD`, where it is given for a while: from the day after, the finding holds again. Required, and a year from today at the latest, of a declared cryptographic exception (Q-412).",
           "type": "string",
           "x-atomos-value": "text",
           "x-atomos-kind": "fact",
