@@ -92,6 +92,27 @@ pub fn folded(text: &str) -> String {
 /// `emit` in order: none for a stacking mark or a dropped default-ignorable
 /// code point, one or more for any other.
 pub(crate) fn folded_character(character: char, emit: &mut impl FnMut(char)) {
+    caseless_character(character, &mut |made| {
+        if !is_stacking(made) {
+            emit(made);
+        }
+    });
+}
+
+/// The folding of one character with the stacking marks it removes
+/// kept: each character the compatibility caseless match makes of it
+/// handed to `emit` in order, with whether it is a stacking mark -- one
+/// [`folded`] drops. The order of names weighs those marks at its second
+/// level (`collation`).
+pub(crate) fn marked_character(character: char, emit: &mut impl FnMut(char, bool)) {
+    caseless_character(character, &mut |made| emit(made, is_stacking(made)));
+}
+
+/// Unicode's compatibility caseless match of one character
+/// (`NFKD(toCasefold(NFKD(toCasefold(NFD(X)))))`), its dropped
+/// default-ignorable code point made nothing: each character it makes
+/// handed to `emit` in order, stacking marks among them.
+fn caseless_character(character: char, emit: &mut impl FnMut(char)) {
     if character.is_ascii() {
         emit(character.to_ascii_lowercase());
         return;
@@ -103,11 +124,7 @@ pub(crate) fn folded_character(character: char, emit: &mut impl FnMut(char)) {
         case_folded(canonical, &mut |once| {
             decompose_compatible(once, |compatible| {
                 case_folded(compatible, &mut |twice| {
-                    decompose_compatible(twice, |made| {
-                        if !is_stacking(made) {
-                            emit(made);
-                        }
-                    });
+                    decompose_compatible(twice, &mut *emit);
                 });
             });
         });
