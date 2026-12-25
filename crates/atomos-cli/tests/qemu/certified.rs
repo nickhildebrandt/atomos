@@ -14,14 +14,14 @@
 
 use std::path::{Path, PathBuf};
 
-use atomos_testkit::qemu::workspace;
+use atomos_testkit::qemu::{asked, workspace};
 
 use crate::common::administrator::acknowledging;
 use crate::common::fixtures::{BY_STICK, bounded_updated_by_stick};
 use crate::{
     Machine, PASSPHRASE, Timeout, acceptance, admitted, atomos_typed, booted_from, built_answering,
     card, changed_in_its_project, claim_held, described, enrolled_firmware, host_keys_at,
-    it_handed_over, machine, on_the_esp, plain, signing_keys, started_from, tail,
+    it_handed_over, machine, on_the_esp, plain, reported_at, signing_keys, started_from, tail,
     with_ssh_forwarded,
 };
 
@@ -236,8 +236,8 @@ const ANOTHER_KEY: &[&str] = &["ssh:host_key_sealed", "ssh:host_certified"];
 
 /// The machine built in `at` started as `name` on the TPM whose directory is
 /// `tpm`, its daemon told that the claims `failing` names fail there: what
-/// it said on its console, the Ed25519 host key it showed a client, and
-/// what `ssh -v` said connecting as `bounded` with `known` as its one
+/// its daemon answered on its own line, the Ed25519 host key it showed a
+/// client, and what `ssh -v` said connecting as `bounded` with `known` as its one
 /// `known_hosts`, `StrictHostKeyChecking yes`.
 fn started_and_asked(
     at: &Path,
@@ -245,7 +245,7 @@ fn started_and_asked(
     tpm: &Path,
     known: &Path,
     failing: &[&str],
-) -> (String, String, String) {
+) -> (atomos_testkit::qemu::Answered, String, String) {
     let workspace = tpm.join(name);
     std::fs::create_dir_all(&workspace).expect("a directory for the machine");
     let (mut machine, port) = with_ssh_forwarded(|network| {
@@ -259,17 +259,18 @@ fn started_and_asked(
                 tpm: Some(atomos_qemu::tpm::Tpm::named(tpm, "tpm").expect("a name")),
                 directory: tpm.to_path_buf(),
                 credentials: atomos_testkit::qemu::failing(failing).into_iter().collect(),
+                // Its daemon's line, which its answers come back on.
+                ports: vec![asked(&workspace)],
                 ..described(&workspace)
             },
         )
     });
-    let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    let answered = reported_at(&machine, 0, Timeout::Boot);
+    let said = plain(&machine.until(&["Reached target multi-user.target"], Timeout::Boot));
     it_handed_over(&said);
-    acceptance::booted::failed_as_told(&said, failing);
-    let keys = host_keys_at(port, "ed25519", Timeout::Boot.duration());
+    acceptance::booted::failed_as_told(&answered, failing);
+    let keys = host_keys_at(&machine, port, "ed25519", Timeout::Boot);
+    // A connection to the machine and its login: a program's start.
     let connected = atomos_testkit::run::command("ssh")
         .args(["-v", "-F", "none", "-o", "BatchMode=yes"])
         .args([
@@ -288,10 +289,11 @@ fn started_and_asked(
         .arg("-o")
         .arg(format!("UserKnownHostsFile={}", known.display()))
         .args(["-p", &port.to_string(), "-l", "nobody", "127.0.0.1", "true"])
+        .timeout(atomos_testkit::timeout::Timeout::Start)
         .output()
         .expect("ssh runs; the effect stage checks that it is installed");
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
     assert_eq!(keys.len(), 1, "one Ed25519 host key on {name}: {keys:?}");
     let client = String::from_utf8_lossy(&connected.stderr).into_owned();
@@ -302,5 +304,5 @@ fn started_and_asked(
     {
         eprintln!("{name}:   {line}");
     }
-    (said, keys[0].clone(), client)
+    (answered, keys[0].clone(), client)
 }

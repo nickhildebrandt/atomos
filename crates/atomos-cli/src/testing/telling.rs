@@ -123,9 +123,8 @@ pub(super) struct Telling<'a, F> {
     told_by: F,
     /// How much of what it said has been read: whole lines, up to here.
     read: usize,
-    /// Each claim's answer as it was told, so that a line the journal says
-    /// again is told once -- and a claim answered again, differently, is
-    /// told again.
+    /// Each claim's answer as it was told, so that a line said again is
+    /// told once -- and a claim answered again, differently, is told again.
     told: BTreeMap<String, (Outcome, String)>,
     /// How many of how many are told, where they are counted.
     counting: Option<&'a Counting>,
@@ -313,7 +312,7 @@ mod tests {
     #[test]
     fn each_claim_is_counted_once_as_it_is_first_told() {
         // Round 15's 3.2: each claim told with how many of how many it is,
-        // once -- a line the journal says again is no claim more, and a claim
+        // once -- a line said again is no claim more, and a claim
         // answered again, differently, is told again but not counted again.
         let output = atomos_output::Output::new(false);
         let counting = super::Counting::said(&output, 3);
@@ -415,7 +414,7 @@ mod tests {
     fn a_claim_that_failed_while_broken_is_told_with_why() {
         use atomos_output::Outcome;
         let told = super::broken_told(
-            "[ 39.0] TESTD broken failed a:two [a:2]\tnothing in /etc/hostname matched \"gw\"",
+            "TESTD broken failed a:two [a:2]\tnothing in /etc/hostname matched \"gw\"",
         )
         .expect("a line of the breaking run");
         assert_eq!(
@@ -570,12 +569,17 @@ mod tests {
     /// last words. Oracle: the protocol's two endings.
     #[test]
     fn a_daemon_is_waited_for_until_it_says_enough_or_that_it_can_ask_nothing() {
-        use super::super::qemu::tests::{BOOTED, running_on_a_stand_in};
+        use super::super::daemon_line::tests::say;
+        use super::super::qemu::tests::{BOOTED, heard_on_a_stand_in};
         let patience = atomos_testkit::timeout::Timeout::Answer.duration();
         let summed = tempfile::tempdir().expect("a directory of the test's own");
         let serial = summed.path().join("serial.log");
-        std::fs::write(&serial, format!("{BOOTED}TESTD summary 1 answered\n")).expect("written");
-        let mut running = running_on_a_stand_in(summed.path(), serial);
+        std::fs::write(&serial, BOOTED).expect("written");
+        say(
+            &summed.path().join("testd.log"),
+            &["TESTD summary 1 answered"],
+        );
+        let mut running = heard_on_a_stand_in(summed.path(), &serial);
         let said = super::last_said(
             &mut running,
             "gw",
@@ -588,12 +592,12 @@ mod tests {
         assert!(said.ends_with("TESTD summary 1 answered\n"), "{said}");
         let unable = tempfile::tempdir().expect("a directory of the test's own");
         let serial = unable.path().join("serial.log");
-        std::fs::write(
-            &serial,
-            format!("{BOOTED}TESTD probed nothing\tno wire answers\n"),
-        )
-        .expect("written");
-        let mut running = running_on_a_stand_in(unable.path(), serial);
+        std::fs::write(&serial, BOOTED).expect("written");
+        say(
+            &unable.path().join("testd.log"),
+            &["TESTD probed nothing\tno wire answers"],
+        );
+        let mut running = heard_on_a_stand_in(unable.path(), &serial);
         let refused = super::last_said(
             &mut running,
             "the prober",
