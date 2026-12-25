@@ -8,7 +8,9 @@ stage 3 found); split into oneshot units that alone hold `CAP_BPF`, the
 program pinned, 2026-12-16 (the owner's approval of the daemon
 responsibilities research, §8.3, §9), a missing card a fault of the
 hardware and no failed boot (the owner's decision of 2026-12-16); the
-router hardware's measurement waiting for stage 3; M5.50 not built ·
+router hardware's measurement waiting for stage 3; M5.50 not built;
+amended 2026-12-24 (D-20261224-1421): every unit that holds a protection
+kept on while the machine runs, [below](#kept-on-while-the-machine-runs-2026-12-24) ·
 **Amends:** roadmap M5.28 (its XDP part moved to M5.49) · **Research:**
 atomos-coordination `research/atomos-as-a-switch.md` §3, §7,
 `research/gateway-security.md` §1;
@@ -187,10 +189,15 @@ client shapes. It is split by what each part needs:
   wanted by the device, `SYSTEMD_WANTS`, nor a `systemctl restart` run from
   a udev rule survived: the one is dropped against the queued stop, the
   other runs while udev still handles the event and fails `BindsTo=`). A
-  udev rule starts the unit again when a card it arrives on appears
+  udev rule reloads the unit when a card it arrives on appears
   (`ATTR{address}==`, or `KERNELS==` for a PCI slot) while the interface
   is there and is not the card: a bond's card plugged in again is no new
-  interface of the bond's. The network's Kea, bound to the unit, starts
+  interface of the bond's, and the reload (`atomos-ingress reattach`,
+  2026-12-24, as a unit kept on is refused a restart by hand) attaches the
+  network to it in place, its Kea serving on
+  (`ingress:bond_card/<network>`, one card of the bond taken off its PCI
+  bus and found again, the bond staying). Where the interface itself
+  is made again, the network's Kea, bound to the unit, starts
   again after it: an interface made again or a card plugged in is
   attached for, stated and only then served (`ingress:late_port/<network>`,
   a card taken off its PCI bus and found again; `ingress:vlan_remade/
@@ -397,15 +404,22 @@ client shapes. It is split by what each part needs:
   (`ingress:judged/<n>`); each network's Kea serving it as the program
   protects it, or -- its interface not there -- not running, and the boot's
   assessment saying it missing (`ingress:served/<n>`); a network's Kea
-  stopped and holding no socket while its unit is held in its start, every
-  other network's running on, and its own back once the unit attaches
-  (`ingress:dhcp_held_back/<n>`, once a machine); a card taken off its bus
+  bound to the network's unit, read (`ingress:dhcp_held_back/<n>`, once a
+  machine) -- the hold itself, the Kea stopped and holding no socket while
+  its unit is held in its start, every other network's running on, and
+  its own back once the unit attaches, takes the program off the network
+  and is asked by the QEMU test of the gateway alone (below, "Claims");
+  a card taken off its bus
   and found again, the Kea of each network on it stopping with it and
   serving the new port only after the program is on it, every other
   network's running on (`ingress:late_port/<n>`, once a machine, on the
   first network on a card); a VLAN taken down and made again by
   NetworkManager, its Kea back only after the program
-  (`ingress:vlan_remade/<n>`, once a machine); no process of atomos's
+  (`ingress:vlan_remade/<n>`, once a machine); a card of a bond taken off
+  and found again, the program linked on it by the network's unit
+  reloaded, not started again, and every network's Kea serving on
+  (`ingress:bond_card/<n>`, once a machine, on the first network on a bond
+  of two cards); no process of atomos's
   holding `CAP_BPF` or `CAP_SYS_ADMIN` but the test daemon
   (`ingress:privilege_unheld`); and
   from the prober's wire a starvation, each made-up address asking twice
@@ -423,12 +437,13 @@ client shapes. It is split by what each part needs:
   interface (`ingress:served/<n>`); its binding to the network's unit taken
   out of its unit file, which no drop-in can do (`ingress:dhcp_held_back/
   <n>`); each device's upholding drop-in and the image's udev rule held
-  aside, so that nothing starts a network's unit as its interface or a
-  card of it appears (`ingress:late_port/<n>`,
-  `ingress:vlan_remade/<n>`); a unit of atomos's name started holding
-  `CAP_BPF` (`ingress:privilege_unheld`); and for each flood, the limit
-  lifted on its network -- its unit started again with an attachment
-  limiting no DHCP, still protecting it, so that its Kea serves it.
+  aside, so that nothing starts a network's unit as its interface appears
+  nor reloads it as a card of its bond comes back (`ingress:late_port/<n>`,
+  `ingress:vlan_remade/<n>`, `ingress:bond_card/<n>`); a unit of atomos's
+  name started holding `CAP_BPF` (`ingress:privilege_unheld`); and for
+  each flood, the limit lifted on its network -- its unit started again
+  with an attachment limiting no DHCP, still protecting it, so that its
+  Kea serves it.
 - **Each Kea on its own interface alone, across a restart (amended
   2026-12-24, keavlan).** "One Kea for each network, on the network's
   interface alone" did not hold over time: Kea 2.6.3, trying its sockets
@@ -462,6 +477,116 @@ client shapes. It is split by what each part needs:
   owner's answer 11.4 of 2026-12-22) starts on it and binds the one
   interface by a privileged opener; either ends it.
 
+## Kept on while the machine runs (2026-12-24)
+
+**Amended 2026-12-24** (D-20261224-1421; the owner, voice, passed on into
+the chat: changing a running machine's state, stopping things to look for a
+fault, "that will never happen" -- an infrastructure is tested first, then
+rolled out, and then it runs; nobody may put a machine into an insecure
+state on purpose, "and that is prevented"; roadmap M5.196). The rule
+holds for every protection, the XDP program first:
+
+- **Which units.** A unit holds a protection where its stop takes the
+  protection away from the running machine. `atomos_config::protection::held`
+  derives them from the configuration, by the modules that run them, and
+  nobody lists them: the firewall's `nftables.service` on every machine,
+  whose stop empties the ruleset; and where the program is attached,
+  `atomos-ingress.service`, whose stop unpins all of it, the file system it
+  is pinned in, whose unmount takes every pin, and each network's
+  `atomos-ingress@<interface>.service`, whose stop takes its entries and
+  links away. The clients' teller and the boot's assessment are not among
+  them: the teller's stop leaves the program and every budget in place, and
+  the assessment holds nothing on a running machine. `held` grows with
+  each protective module: device admission and the audit have no module
+  yet (M4.x), and their units join it, by the same rule, as they are
+  built.
+- **How.** One drop-in, `10-atomos-kept-on.conf`, written by the module
+  that runs the unit beside the unit as its package or this project wrote
+  it: `RefuseManualStop=yes` -- systemd refuses a stop asked for by hand,
+  root's `systemctl stop` among it, in its own words, "may be requested by
+  dependency only" -- and `IgnoreOnIsolate=yes`: `systemctl rescue` and
+  `systemctl emergency` leave the unit running. The drop-in's header says
+  where a protection is changed: in the project, tested, then rolled out as
+  a new version; its `Documentation=` names the drop-in itself, which
+  `systemctl status` shows as `Docs:`, and the header names the Manual's
+  section "A protection stays on while the machine runs", since a machine
+  carries no Manual and knows no address of one. There is no flag, no mode
+  and no confirmation that lets a stop through. The refusal is systemd's;
+  the kernel's own locks are not built yet (below).
+- **What still stops them.** What the machine orders itself, as a
+  dependency: its shutdown and reboot, which every unit conflicts with --
+  an update's restart among them -- and the stop of what a unit is bound
+  to: a network's unit when its interface goes. A restart by hand is
+  refused as a stop is -- systemd's restart stops first. The udev rule
+  that answers a bond's card plugged in again (until M21.20 removes it)
+  asks a network's unit to reload instead, which attaches the network
+  again in place: no moment in which the port goes unprotected, where a
+  restart had one. A test that must start a unit again lifts the refusal
+  for that one restart, by a drop-in of its own under `/run`; nothing on
+  the machine does.
+- **What root can still do**, said openly: lift the drop-in -- one of its
+  own under `/run`, or the image's edited in the writable layer -- or mask
+  the unit, `systemctl mask --runtime` among it, ask systemd to read its
+  units again (`systemctl daemon-reload`), which then reads no drop-in of
+  it, and stop it; start a unit
+  that conflicts with it (`systemd-run -p Conflicts=...`), whose start
+  stops it as a dependency, which is not refused; empty the ruleset with
+  `nft` or load another; unpin the program's links, or
+  unmount their file system, beside systemd; kill the clients' teller,
+  which systemd starts again, saying the failure. `systemctl disable`
+  takes nothing away while the machine runs: it changes the writable
+  layer, in memory, which the next start replaces. Each of these is a
+  departure from the plan. atomos never mends one by itself
+  (D-20261223-0423-2); the machine's next start brings the plan back, as
+  the writable layer is in memory. **Seen** where the state is next read,
+  not at once: no watch runs on the machine between two looks (the study
+  protectionwatch, D-20261223-0659-5). The claims below are what the
+  image's claims runner (the brief claimsrunner) asks of a shipped
+  machine, and what `atomos status` reads once its security and network
+  items are built (M17.50, M17.49). A lifted protection is said when the
+  state is next read; reported at once, as the owner's words ask, it is
+  not yet, since nothing on the machine sees one as it is made -- a gap
+  the coordinator puts to the owner with protectionwatch's outcome. Where
+  the kernel can lock, it will refuse instead: A-9's tables refuse every
+  other process's change, root's `nft` among them, while `atomos-firewall`
+  lives (M21.19), so that taking the ruleset away means killing its owner,
+  a failure systemd says at once; and the program's links, held by the
+  network manager as pinned links that netlink cannot take away (M21.20),
+  whose departure it says once at `warning`.
+- **Claims.** atomos never takes a protection away to see whether it may
+  (the coordinator, 2026-12-25): a claim an image carries reads the state
+  and stops, restarts or flushes nothing. `<area>:kept_on/<unit>` -- the
+  mount's named by its path, `ingress:kept_on/run/atomos-ingress/bpf`,
+  since a claim's id carries no backslash -- reads that systemd refuses
+  the unit a stop by hand (`systemctl show --property=CanStop`, `no`);
+  broken by the refusal lifted by a drop-in under `/run`, mended by that
+  drop-in taken away. `<area>:kept_through_isolation/<unit>`: systemd
+  says the unit stays through an isolation; broken by a drop-in that says
+  otherwise. The real stop is asked once, by the QEMU test that boots a
+  router (`a_router_s_protections_refuse_a_stop_by_hand_hold_through_it_and_stop_at_its_reboot`):
+  its machine file's own tests ask `systemctl stop` of each unit `held`
+  derives and read systemd's refusal and the drop-in named as the unit's
+  documentation, before the prober sends what the protections drop, so
+  that every claim of the layers the prober answers after it is the
+  protection still holding. A test of the configuration's claims
+  (`no_claim_an_image_carries_stops_restarts_or_flushes_anything`) holds
+  every claim of every example to it, without an exception (the
+  coordinator, 2026-12-25). So too a network's Kea held back where the
+  program does not protect: the image's claim `ingress:dhcp_held_back/<n>`
+  reads that the Kea's unit is bound to the network's unit, the program on
+  every card is `ingress:attached/<n>`'s and the refusal of a stop is
+  `ingress:kept_on/<unit>`'s; the hold that takes the program off the
+  network to see the Kea fall silent is the test daemon's `held-back`,
+  which the same QEMU test asks by a test of the machine's own, on a
+  machine nobody uses. That a Kea falls silent while its program is held
+  back is shown there alone.
+- **What the refusal says.** systemd's own words, which no drop-in
+  changes: the unit "may be requested by dependency only", and "See system
+  logs and 'systemctl status <unit>' for details". `systemctl status`
+  names the drop-in `10-atomos-kept-on.conf` among the unit's files and as
+  its `Docs:`, and `systemctl cat` shows its header, which says why, where
+  a protection is changed, and the Manual's section that explains it.
+
 ## Alternatives
 
 - **(a) accept the gap until Kea 3.0** (forky): "no limit" is not a state
@@ -487,10 +612,11 @@ client shapes. It is split by what each part needs:
   network's unit and Kea with it stop: no network is served without the
   limit (§12), and the boot's check fails. Clients keep their leases
   (twelve hours) through such an outage; new clients wait.
-- A network's unit restarted -- its interface made again, a card plugged
-  in -- starts that network's Kea again and no other's: a few seconds in
-  which its new clients wait. One process for each network costs a few
-  MiB of memory each.
+- A network's unit started again -- its interface made again, a card
+  plugged in -- starts that network's Kea again and no other's: a few
+  seconds in which its new clients wait. A bond's card plugged in again
+  only reloads the bond's networks' units; their Kea serves on. One
+  process for each network costs a few MiB of memory each.
 - A card without native XDP gains little: generic XDP costs about what
   nftables costs, which the documentation says per driver.
 - No setting on a router stops a volumetric attack above its line rate;

@@ -308,6 +308,10 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // The ingress program run in a process of its own, which the daemon
         // stops and continues as it runs (`xdp-verdicts`).
         Some(ingress::STOPPED_RUNS) => exited(ingress::STOPPED_RUNS, ingress::stopped_runs(rest)),
+        // A network's Kea seen to fall silent while the ingress program is
+        // held back from it, and to serve again once released: a test of
+        // the machine's own runs it, in the QEMU test of the gateway alone.
+        Some(ingress::HELD_BACK) => exited(ingress::HELD_BACK, ingress::held_back(rest)),
         // What a server of the machine's shows a client there (Q-249).
         Some("audit-tls") => tls::audit(rest),
         // What the machine's SSH server offers a client there.
