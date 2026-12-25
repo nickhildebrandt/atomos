@@ -431,7 +431,10 @@ pub const BRAKE: Provider = Provider {
         atomos_brake::clock::DIRECTORY,
         atomos_image::floor::DIRECTORY,
     ],
-    reads_clocks: true,
+    // `brake metrics` asks neither the time service nor the kernel whether
+    // the clock is set: its unit reaches no socket, and it counts by the
+    // wall clock taken as not set (clockjudge, 2026-12-31).
+    reads_clocks: false,
 };
 
 /// What the firewall's sets hold (decision 0092), read from the record the

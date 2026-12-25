@@ -41,7 +41,10 @@ atomos-peer = { workspace = true }
 # by its one paused accept and held to the interface's caps, per user and
 # in all, with a reserve for the system's own callers.
 atomos-serving = { workspace = true }
-# The flags the server tells its owner to wait on its descriptors for.
+# The flags the server tells its owner to wait on its descriptors for; and
+# the kernel's flag of the clock, read only, the guard a judgement that
+# cannot be undone believes the service's word beside (decision 0078, as
+# amended 2026-12-31).
 atomos-syscall = { workspace = true }
 # The error number a wait fails with (decision 0200), and a socket's that
 # is away.

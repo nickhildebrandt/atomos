@@ -9,11 +9,16 @@
 //!   who can sign a version and push it (decisions 0067 and 0098): the
 //!   writer, which alone writes the disk, reaches no network -- a namespace
 //!   of its own with nothing in it, and Unix sockets alone, the push's
-//!   connection -- and no device but its slot's two partitions. Claimed of
+//!   connection and the time service's -- and no device but its slot's two
+//!   partitions. Claimed of
 //!   slot A's template, as every instance is the template's.
 //! - `updates:writer_unreached`: what runs in the writer's sandbox, as
-//!   root, cannot ask systemd anything -- `/run` holds no socket, none of
-//!   systemd's or of the bus, and `systemctl` reaches no manager. Asked of what reaches, not of what is
+//!   root, cannot ask systemd anything, nor any other daemon -- its whole
+//!   file system holds no socket but the time service's: none of systemd's
+//!   or the bus's in `/run`, none of another daemon's beyond it, the
+//!   kubelet's under `/var/lib` on a server of a cluster among them, which
+//!   a socket's path on a read-only mount would reach as well -- and
+//!   `systemctl` reaches no manager. Asked of what reaches, not of what is
 //!   configured: an instance of the writer started with its commands
 //!   replaced by the asking, its confinement the template's
 //!   (decision 0067).
@@ -26,18 +31,20 @@
 //!   are -- the slots' among them, which every instance of the writer is
 //!   allowed its partitions by. Asked the same way, and broken by a drop-in
 //!   that takes back the read-only bind over `/dev`.
-//! - `updates:writer_clock` (decisions 0098 and 0207): and it asks the
-//!   kernel, in its sandbox and by its own program (`atomos-update
-//!   clock`), whether the clock is set that it judges a manifest's days and
-//!   its signer's by -- the reading granted it, and
-//!   nothing to change the clock -- and hears that it is, or, where nothing
-//!   the machine reaches can set the clock, that it is not: answered either
-//!   way, never refused. Asked the same way, and broken by a drop-in that
-//!   gives it `ProtectClock=` again, which refuses the reading, so that it
-//!   would refuse every push. Where the clock is expected set, the kernel
-//!   is asked first, and a clock not set fails the claim at once: the
-//!   writer would hear the same, and its start waits behind the raise of
-//!   the minimum, which waits five minutes for the clock.
+//! - `updates:writer_clock` (decisions 0098 and 0207, D-20261224-1329-4):
+//!   and it reaches, in its sandbox, the time service it asks whether the
+//!   clock is set that it judges a manifest's days and its signer's by --
+//!   asked over the interface's socket by the service's own waiter
+//!   (`atomos-time wait 0`), its first answer -- and hears that it is, or,
+//!   where nothing the machine reaches can set the clock, that it is not:
+//!   answered either way, never refused. Asked the same way, and broken by
+//!   a drop-in that takes its local sockets away again
+//!   (`RestrictAddressFamilies=none`), as the writer was confined until
+//!   clockjudge (2026-12-31), so that it would refuse every push.
+//!   Where the clock is expected set, the time service is asked first, and
+//!   a clock not set fails the claim at once: the writer would hear the
+//!   same, and its start waits behind the raise of the minimum, which
+//!   waits five minutes for the clock.
 //!
 //!   Each of these four starts an instance of the writer -- the clock's
 //!   where its first question let it -- which starts
@@ -106,23 +113,41 @@ use crate::schema::update::{
     TAKE_REFUSED, push_socket, pushed_at, receiver_socket, writer,
 };
 
-/// And the writer's: its slot's devices alone -- not the real-time clock's,
-/// which systemd allows a unit it gives `ProtectClock=`, left out of the
-/// writer's as it reads the kernel's discipline of the clock
-/// (`updates:writer_clock`). No socket of any family to open
-/// (`RestrictAddressFamilies=none`, said by `systemctl show --all` as an
-/// empty list, as the hardware's is): the connection it serves is handed
-/// in, and a socket of root's could reach systemd's private one (§12b).
+/// And the writer's: its slot's devices alone -- not the real-time
+/// clock's, which systemd allows a unit it gives `ProtectClock=`, left out
+/// of the writer's as it reads the kernel's flag on the clock beside the
+/// time service's word (decision 0078 as amended 2026-12-31). Local sockets
+/// alone to open, in a network namespace of its own: the connection it
+/// serves is handed in, and the one it opens asks the time service whether
+/// the clock is set (`updates:writer_clock`), its `/run` its own and every
+/// tree beyond it where another daemon may listen hidden, as a socket of
+/// root's that reached systemd's private one would be an administrator
+/// (§12b).
 const WRITER_CONFINED: &[&str] = &[
     "PrivateNetwork=yes",
-    "RestrictAddressFamilies=",
+    "RestrictAddressFamilies=AF_UNIX",
     "DevicePolicy=closed",
 ];
 
-/// What the writer's sandbox is asked, in it: that `/run` holds no socket,
-/// and that `systemctl` reaches no manager.
-const UNREACHED: &str = "[ -z \"$(find /run -type s)\" ] && \
-     ! /usr/bin/systemctl list-units --no-legend >/dev/null 2>&1";
+/// Where the writer's sandbox is asked for sockets: its whole file system
+/// but the kernel's own views, `/proc` and `/sys`, whose entries are no
+/// socket a path reaches -- `/run` and every tree beyond it, as a socket is
+/// reached by its path on a read-only mount too.
+const THE_WRITER_S_FILES: &str = "/ -path /proc -prune -o -path /sys -prune -o";
+
+/// What the writer's sandbox is asked, in it: that its file system holds
+/// the time service's socket and no other ([`THE_WRITER_S_FILES`]), and
+/// that `systemctl` reaches no manager.
+fn unreached() -> String {
+    format!(
+        "{} && ! /usr/bin/systemctl list-units --no-legend >/dev/null 2>&1",
+        sees_its_sockets(
+            "the writer",
+            THE_WRITER_S_FILES,
+            &[crate::schema::time::INTERFACE.to_owned()]
+        )
+    )
+}
 
 /// What the writer's sandbox is asked, in it: that it is PID 1 of a PID
 /// namespace of its own, and that a signal to every process it may signal
@@ -134,17 +159,16 @@ const ALONE: &str = "[ $$ = 1 ] && ! kill -s 0 -- -1 2>/dev/null";
 const DEV_READ_ONLY: &str = "for at in /dev /dev/disk; do [ ! -w $at ] || \
      { echo \"$at is writable to the writer\" >&2; exit 1; }; done";
 
-/// And that it asks the kernel, in it, whether the clock it judges a
-/// manifest's days and its signer's by is set (decisions 0098 and 0207) --
-/// the updater's own reading, the one its judgements make (`atomos-update
-/// clock`), once: the time service's interface, which `atomos-time wait`
-/// asks, is no socket the writer reaches, nor needs -- and hears what is
-/// expected: on a
+/// And that it asks the time service, in it, whether the clock it judges a
+/// manifest's days and its signer's by is set (decisions 0098 and 0207,
+/// D-20261224-1329-4) -- over the interface's socket, as the writer asks
+/// it, by the service's own waiter, its first answer
+/// ([`crate::schema::time::waited`]) -- and hears what is expected: on a
 /// machine whose claims the clock is set for, as `updates:units` asks,
 /// that it is (0); on one whose clock nothing it reaches can set
 /// ([`crate::schema::time::settable`]), that it is not (3) -- what it
-/// refuses every push by. Either way answered: 1 is the kernel refusing
-/// the reading, which would refuse every push for the sandbox's doing.
+/// refuses every push by. Either way answered: 1 is the service not
+/// reached, which would fail every push for the sandbox's doing.
 fn clock_asked(settable: bool) -> String {
     let (expected, what) = if settable {
         (0, "set")
@@ -152,10 +176,10 @@ fn clock_asked(settable: bool) -> String {
         (crate::schema::time::NOT_YET, "not set")
     };
     format!(
-        "{} clock; said=$?; [ $said = {expected} ] || {{ echo \"the writer asked the kernel \
+        "{}; said=$?; [ $said = {expected} ] || {{ echo \"the writer asked the time service \
          whether the clock is set and heard status $said, where the clock is {what} \
          ({expected})\" >&2; exit 1; }}",
-        crate::schema::update::PROGRAM
+        crate::schema::time::waited(0)
     )
 }
 
@@ -268,11 +292,12 @@ pub(super) fn writer_claims(origin: &Origin, settable: bool) -> Vec<Expectation>
         "PrivateNetwork=no\n",
         origin.clone(),
     ));
+    let unreached = unreached();
     for (id, instance, script, undone) in [
         (
             "updates:writer_unreached",
             "claim",
-            UNREACHED,
+            unreached.as_str(),
             "TemporaryFileSystem=\n",
         ),
         ("updates:writer_alone", "alone", ALONE, "PrivatePIDs=no\n"),
@@ -300,11 +325,12 @@ pub(super) fn writer_claims(origin: &Origin, settable: bool) -> Vec<Expectation>
             "clock",
             &clock_asked(settable),
         ),
-        // `ProtectClock=` refuses the reading by the unit's filter: its
-        // `clock_adjtime` answered `EPERM` (measured on a router's breaking
-        // run, 2026-12-29), declared.
+        // Its local sockets taken away again refuse the asking by the
+        // unit's filter: its `socket` of the local family answered an error
+        // (`RestrictAddressFamilies=none`, systemd's `EAFNOSUPPORT`), as the
+        // receiver's of another family is (`UNIX_ALONE_PROVOKES`), declared.
         (
-            super::super::refusing_a_call(&template, "ProtectClock=yes\n", "clock_adjtime"),
+            super::super::refusing_a_call(&template, "RestrictAddressFamilies=none\n", "socket"),
             None,
         ),
         origin.clone(),
@@ -359,21 +385,36 @@ const UNIX_ALONE: &str = "for at in 127.0.0.1 ::1; do \
      said=$({ exec 3<>/dev/udp/$at/9; } 2>&1); case $said in *\"not supported\"*) ;; \
      *) echo \"the receiver opened a socket to $at: $said\" >&2; exit 1;; esac; done";
 
-/// What the receiver's sandbox is asked, in it, of `/run`: that it holds
-/// the sockets it hands a connection to, `sockets`, and no other. Asked in
-/// two tasks at once at most -- the shell and `find`, which the command
+/// What `who`'s sandbox is asked, in it, of what `find` walks `under`:
+/// that it holds the sockets it reaches, `sockets`, and no other -- the
+/// receiver's those it hands a connection to, of `/run`, the writer's the
+/// time service's, of its whole file system. Each path is
+/// asked whether it is a socket (`[ -S ]`, which follows a mount), not the
+/// type its directory lists: a socket shown alone is bound over a file
+/// systemd makes in the sandbox's `/run`, which `find -type s` takes for
+/// one (`d_type`, readdir(3); found under QEMU, 2026-12-25). Asked in two
+/// tasks at once at most -- the shell and `find`, which the command
 /// substitution runs in its own place -- of the four the receiver's
 /// instance may run (`RECEIVER_TASKS` of atomos-modules): a fork more than
 /// its bound is refused, and a pipeline through `sort` and `tr` made five
 /// and was answered only as the shell tried again (the router's QEMU run of
 /// 2026-12-25: "fork rejected by pids controller"). The rest is the
-/// shell's own words.
-fn sees_its_sockets(sockets: &[String]) -> String {
+/// shell's own words, `[` and `case` among them. `[ -S ]` follows a
+/// symbolic link, so a link to a socket is asked as the socket; but
+/// `/dev/stdin`, `/dev/stdout` and `/dev/stderr` are the asking shell's own
+/// streams (`/proc/self/fd`'s), answered a socket where the journal holds
+/// them (every QEMU run of clockjudge's first lay, 2027-01-01: "the writer
+/// sees the socket /dev/stderr"), which no path connects to: those three
+/// alone are passed over, by their names.
+fn sees_its_sockets(who: &str, under: &str, sockets: &[String]) -> String {
     format!(
-        "found=$(find /run -type s 2>/dev/null); seen=0; for socket in $found; do \
-         case \" {} \" in *\" $socket \"*) seen=$((seen + 1)) ;; *) echo \"the receiver sees \
-         the socket $socket, which is none of its own\" >&2; exit 1 ;; esac; done; \
-         [ \"$seen\" = {} ] || {{ echo \"the receiver sees $seen of its {} sockets\" >&2; exit 1; }}",
+        "found=$(find {under} ! -type d -print 2>/dev/null); seen=0; \
+         for path in $found; do \
+         case $path in /dev/stdin|/dev/stdout|/dev/stderr) continue ;; esac; \
+         [ -S \"$path\" ] || continue; \
+         case \" {} \" in *\" $path \"*) seen=$((seen + 1)) ;; \
+         *) echo \"{who} sees the socket $path, which is none of its own\" >&2; exit 1 ;; esac; \
+         done; [ \"$seen\" = {} ] || {{ echo \"{who} sees $seen of its {} sockets\" >&2; exit 1; }}",
         sockets.join(" "),
         sockets.len(),
         sockets.len()
@@ -517,7 +558,7 @@ pub(super) fn receiver_claims(origin: &Origin) -> Vec<Expectation> {
         .map(pushed_at)
         .chain([REPORTED_AT.to_owned()])
         .collect();
-    let seen = sees_its_sockets(&sockets);
+    let seen = sees_its_sockets("the receiver", "/run", &sockets);
     let mut out = vec![
         super::confined(
             "updates:receiver",
@@ -700,7 +741,7 @@ fn the_writer<'a>(template: &'a str, ready: Option<&'a str>) -> Sandboxed<'a> {
 /// the cut (`made_up`'s run of 2026-12-31).
 fn clock_set_first() -> String {
     format!(
-        "said=$({} 2>&1) || {{ echo 'the kernel does not say that the clock is set, so the \
+        "said=$({} 2>&1) || {{ echo 'the time service does not say that the clock is set, so the \
          writer, which starts after the raise of the minimum that waits for it, would not hear \
          it either: it is not started to be asked' >&2; [ -z \"$said\" ] || printf '%s\\n' \
          \"$said\" >&2; exit 1; }}",
@@ -1362,7 +1403,19 @@ exit 1
         );
         // Each dollar doubled, as systemd reads one it is not to expand;
         // what held ends as a refusal does, which reboots nothing.
-        assert!(script.contains("\"$$(find /run -type s)\""), "{script}");
+        assert!(
+            script.contains(
+                "found=$$(find / -path /proc -prune -o -path /sys -prune -o ! -type d -print \
+                 2>/dev/null); seen=0; for path in $$found; do case $$path in \
+                 /dev/stdin|/dev/stdout|/dev/stderr) continue ;; esac; [ -S \"$$path\" ] || \
+                 continue; case \" /run/atomos-time/de.ts13.atomos.Time \" in \
+                 *\" $$path \"*) seen=$$((seen + 1)) ;; *) echo \"the writer sees the socket \
+                 $$path, which is none of its own\" >&2; exit 1 ;; esac; done; [ \"$$seen\" = 1 ] \
+                 || { echo \"the writer sees $$seen of its 1 sockets\" >&2; exit 1; } && ! \
+                 /usr/bin/systemctl list-units"
+            ),
+            "{script}"
+        );
         assert!(script.contains("; } && exit 3; exit 1"), "{script}");
         assert!(
             script.ends_with(
@@ -1509,10 +1562,10 @@ exit 1
                 claimed(&claims, "updates:writer_clock"),
                 "updates:writer_clock",
                 "clock",
-                "/usr/lib/atomos/atomos-update clock; said=$$?; [ $$said = 0 ] || { echo \"the \
-                 writer asked the kernel whether the clock is set and heard status $$said, where \
-                 the clock is set (0)\" >&2; exit 1; }",
-                "ProtectClock=yes\n",
+                "/usr/lib/atomos/atomos-time wait 0; said=$$?; [ $$said = 0 ] || { echo \"the \
+                 writer asked the time service whether the clock is set and heard status $$said, \
+                 where the clock is set (0)\" >&2; exit 1; }",
+                "RestrictAddressFamilies=none\n",
             ),
         ] {
             assert_eq!(claim.id, id);
@@ -1594,9 +1647,9 @@ exit 1
     #[test]
     fn a_writer_whose_clock_nothing_can_set_is_claimed_to_hear_it_unset() {
         // Its claims ask nothing of the clock first, as the writer waits for
-        // none; and the writer asks the kernel and hears no clock set --
-        // every push refused (decision 0098). Broken as on any machine: with
-        // `ProtectClock=` again it hears no answer at all.
+        // none; and the writer asks the time service and hears no clock set
+        // -- every push refused (decision 0098). Broken as on any machine:
+        // with no local socket to open it hears no answer at all.
         let claims = super::super::derive(&unclocked());
         for id in [
             "updates:writer_unreached",
@@ -1614,7 +1667,7 @@ exit 1
                 argv[4]
             );
             assert_eq!(
-                argv[4].contains("atomos-update clock"),
+                argv[4].contains("atomos-time wait 0"),
                 id == "updates:writer_clock",
                 "{id}: {}",
                 argv[4]
@@ -1640,23 +1693,26 @@ exit 1
             panic!("{:?}", clock.breaker);
         };
         assert_eq!(*outcome, Outcome::Otherwise);
-        assert!(breaks.contains("ProtectClock=yes\n"), "{breaks}");
-        assert_eq!(provoked.fields(), ["seccomp", "errno", "clock_adjtime"]);
+        assert!(
+            breaks.contains("RestrictAddressFamilies=none\n"),
+            "{breaks}"
+        );
+        assert_eq!(provoked.fields(), ["seccomp", "errno", "socket"]);
     }
 
     #[test]
     #[ignore = "an oracle: needs the pinned bash, and the mechanism stage runs it"]
     fn the_writer_s_question_of_the_clock_holds_where_its_answer_is_the_one_expected() {
-        // What the writer's sandbox is asked, the updater's own reading a
+        // What the writer's sandbox is asked, the time service's waiter a
         // stand-in of the test's own that ends `status`: set, not set, and
-        // the reading refused, on a machine whose clock something can set
-        // and on one whose clock nothing can. Technique: decision table over
-        // the three answers and the two machines. Oracle: decision 0098 --
-        // the clock set where it can be, unset where it cannot, and a
-        // refused reading never taken for either.
+        // the service not reached, on a machine whose clock something can
+        // set and on one whose clock nothing can. Technique: decision table
+        // over the three answers and the two machines. Oracle: decision
+        // 0098 -- the clock set where it can be, unset where it cannot, and
+        // a service not reached never taken for either.
         let asked = |settable: bool, status: u8| {
             let at = tempfile::tempdir().expect("a directory of the test's own");
-            let program = at.path().join("atomos-update");
+            let program = at.path().join("atomos-time");
             atomos_testkit::executable::write(
                 &program,
                 format!("#!/bin/sh\nexit {status}\n"),
@@ -1665,10 +1721,8 @@ exit 1
             let out = atomos_testkit::run::pinned("bash")
                 .args([
                     "-c",
-                    &super::clock_asked(settable).replace(
-                        crate::schema::update::PROGRAM,
-                        &program.display().to_string(),
-                    ),
+                    &super::clock_asked(settable)
+                        .replace(crate::schema::time::PROGRAM, &program.display().to_string()),
                 ])
                 .output()
                 .expect("bash runs");
@@ -1690,8 +1744,8 @@ exit 1
                 (
                     false,
                     format!(
-                        "the writer asked the kernel whether the clock is set and heard status \
-                         {status}, where the clock is {what} ({expected})\n"
+                        "the writer asked the time service whether the clock is set and heard \
+                         status {status}, where the clock is {what} ({expected})\n"
                     )
                 ),
                 "{settable} {status}"
@@ -1741,7 +1795,7 @@ exit 1
                 (
                     Some(1),
                     String::new(),
-                    "the kernel does not say that the clock is set, so the writer, which starts \
+                    "the time service does not say that the clock is set, so the writer, which starts \
                      after the raise of the minimum that waits for it, would not hear it either: \
                      it is not started to be asked\n"
                         .to_owned()
@@ -1756,7 +1810,7 @@ exit 1
         // Requirement: roadmap M9.95, as the coordinator asked it on
         // 2026-12-26 -- on a machine
         // whose clock something can set, `updates:writer_clock` asks the
-        // kernel first and fails at once where the clock is not set,
+        // time service first and fails at once where the clock is not set,
         // rather than wait for the writer's start behind the raise's five
         // minutes for the clock; the writer's other claims, whose answers
         // do not depend on the clock, start it as before. Technique:
@@ -2254,7 +2308,11 @@ echo '{said}'
         let script = format!(
             "mount --bind '{}' /run || exit 2; {}",
             directory.path().display(),
-            super::sees_its_sockets(&["/run/atomos-update/report".to_owned()])
+            super::sees_its_sockets(
+                "the receiver",
+                "/run",
+                &["/run/atomos-update/report".to_owned()]
+            )
         );
         asked_here(
             &script,

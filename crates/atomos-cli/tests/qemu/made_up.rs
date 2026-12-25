@@ -162,8 +162,8 @@ const UNSTARTED: [(&str, &str); 7] = [
     ),
     (
         "updates:writer_clock",
-        "the writer is not started where the kernel does not say that the clock is set, and \
-         atomos-time, which sets it, is not started: held to the claim's own words \
+        "the writer is not started where the time service does not say that the clock is set, \
+         and atomos-time, which sets it, is not started: held to the claim's own words \
          ([`REFUSED`])",
     ),
     (
@@ -182,8 +182,8 @@ const UNSTARTED: [(&str, &str); 7] = [
 ];
 
 /// What `updates:writer_clock` fails with where atomos-time is not
-/// started, and with nothing else: the kernel asked first whether the clock
-/// is set, by `atomos-time wait`, and the writer, which would hear the same,
+/// started, and with nothing else: the time service asked first whether the
+/// clock is set, by `atomos-time wait`, and the writer, which would hear the same,
 /// not started to be asked (raiseunsaid, roadmap M9.95) -- in the claim's
 /// own words, as the daemon says them after how its command ended, not as
 /// its command line holds them.
@@ -193,7 +193,7 @@ const REFUSED: (&str, &str) = (
 );
 
 /// The words [`REFUSED`] holds after how the claim's command ended.
-const REFUSED_WORDS: &str = "the kernel does not say that the clock is set, so the writer";
+const REFUSED_WORDS: &str = "the time service does not say that the clock is set, so the writer";
 
 /// What PID 1 says on the console once a run of the scrub has ended: on the
 /// second start, the run made up as its timer starts, the first.

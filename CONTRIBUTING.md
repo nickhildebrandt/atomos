@@ -4109,8 +4109,8 @@ inherited from the workspace, each by the crate it is:
   service's interface's one definition -- its types, their wire form and
   printed form, its one client and its one server -- which the
   synchronising process serves, `atomos-time wait`, `status`, `trusted`
-  and `serve` and the updater's check of the minimum version ask, the
-  Settings' Date & Time page follows, and `atomos-testd` serves for the
+  and `serve` ask, `atomos-update` asks whether the clock is set that it
+  judges by (D-20261224-1329-4), the Settings' Date & Time page follows, and `atomos-testd` serves for the
   world's time servers (decision 0132): two
   programs serve it and more ask it, so it is a crate of its own, and
   whoever serves or asks the interface inherits nothing of the time
@@ -17651,7 +17651,13 @@ under the whole baseline, and it opens no socket of any family
 local one and says why -- the keyring, its early half and the password agent,
 `AF_UNIX` alone, never the network -- or where its program says its act done
 itself over the manager's notify socket (the unit module's kind `Act`,
-roadmap M24.107), the one socket its `/run` of its own shows it. systemd and
+roadmap M24.107), a socket its `/run` of its own shows it; and the updater's
+units that ask the time service whether the clock is set, which see of
+`/run` its socket and what the updater's own units left there alone, and
+every tree beyond `/run` where another daemon may listen -- `/var/lib`,
+`/srv`, `/workload` and the like -- hidden
+(`atomos_modules::systemd::HIDDEN_FROM_THE_UPDATER`), so that their root
+reaches the time service and no other listener. systemd and
 D-Bus take any process of
 root's that reaches them for an administrator, whatever its capabilities,
 and the keyring takes a process of root's in a unit for systemd setting

@@ -375,19 +375,26 @@ fn root_with_a_socket_its_case_does_not_argue_or_running_on_in_a_namespace_is_re
     }
 }
 
-/// Requirement: section 12b -- root opens a local socket its case does not
-/// argue in one case alone: the updater's units asking the time service,
-/// shown its socket and nothing else in a `/run` of their own, with a
-/// network and a PID namespace of their own. Technique: equivalence
-/// partitioning around that case -- another socket, a path beside it,
-/// another case. Oracle: section 12b's argument -- no socket of systemd's
-/// or D-Bus's is there to reach.
+/// Requirement: section 12b and the owner's D-20261225-0926-5 -- root
+/// opens a local socket its case does not argue in one case alone: the
+/// updater's units asking the time service, shown its socket in a `/run` of
+/// their own and nothing else but the directories the updater's units keep
+/// for one another, every tree beyond `/run` where another daemon may
+/// listen hidden, with a network and a PID namespace of their own.
+/// Technique: equivalence partitioning around that case -- another socket,
+/// a path beside it, the kept directories without the socket, a tree left
+/// seen, another case. Oracle: section 12b's argument -- no socket of
+/// systemd's, D-Bus's or another daemon's is there to reach, a socket being
+/// reached by its path on a read-only mount too.
 #[test]
 fn the_one_case_of_root_s_with_a_socket_is_the_time_service_s_alone() {
     let root = |case: Root, kind: Kind, network: Network| ProgramManifest {
         user: User::Root(case),
         kind,
         restart: Restart::Never,
+        hidden: atomos_modules::systemd::HIDDEN_FROM_THE_UPDATER
+            .map(str::to_owned)
+            .to_vec(),
         ..plain().reaching(network)
     };
     let time_service_socket = || {
@@ -397,6 +404,13 @@ fn the_one_case_of_root_s_with_a_socket_is_the_time_service_s_alone() {
                 .display()
                 .to_string(),
         )
+    };
+    // The directories of `/run` the updater's units keep for one another,
+    // which a writer of a push reads.
+    let kept = || -> Vec<Shown> {
+        atomos_modules::systemd::KEPT_BY_THE_UPDATER
+            .map(Shown::read)
+            .to_vec()
     };
     for (program, named) in [
         (
@@ -423,21 +437,47 @@ fn the_one_case_of_root_s_with_a_socket_is_the_time_service_s_alone() {
             },
             "may open sockets (AF_UNIX)",
         ),
+        // What the updater's units keep, without the time service's socket:
+        // no question of the clock, and so no socket to open.
+        (
+            ProgramManifest {
+                own_run: Some(kept()),
+                ..root(Root::Update, Kind::Oneshot, Network::Unix)
+            },
+            "may open sockets (AF_UNIX)",
+        ),
+        // The socket alone in its /run, but the kubelet's tree left seen:
+        // its sockets there reached by their paths.
+        (
+            ProgramManifest {
+                own_run: Some(vec![time_service_socket()]),
+                hidden: atomos_modules::systemd::HIDDEN_FROM_THE_UPDATER
+                    .into_iter()
+                    .filter(|tree| *tree != "/var/lib")
+                    .map(str::to_owned)
+                    .collect(),
+                ..root(Root::Update, Kind::Oneshot, Network::Unix)
+            },
+            "every tree beyond it where another daemon may listen hidden",
+        ),
     ] {
         let said = refused(&Service::declared(program));
         assert!(said.contains(named), "{named}: {said}");
     }
-    let asking = ProgramManifest {
-        own_run: Some(vec![time_service_socket()]),
-        ..root(Root::Update, Kind::Oneshot, Network::Unix)
-    };
-    let mut rootfs = Rootfs::new();
-    systemd::install(
-        &mut rootfs,
-        atomos_modules::systemd::ID,
-        &Service::declared(asking),
-    )
-    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let socket = time_service_socket();
+    for shown in [vec![socket.clone()], [kept(), vec![socket]].concat()] {
+        let asking = ProgramManifest {
+            own_run: Some(shown),
+            ..root(Root::Update, Kind::Oneshot, Network::Unix)
+        };
+        let mut rootfs = Rootfs::new();
+        systemd::install(
+            &mut rootfs,
+            atomos_modules::systemd::ID,
+            &Service::declared(asking),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    }
 }
 
 /// Requirement: a stop reaches what it stops -- a halt or a shutdown is
