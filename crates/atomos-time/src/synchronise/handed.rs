@@ -46,7 +46,9 @@ pub(super) fn taken(
     let stop = match stop {
         Ok(stop) => stop,
         Err(error) => {
-            crate::journal::not_started(journal, format_args!("no word to stop can be waited for: {}", said(&error)),
+            crate::journal::not_started(
+                journal,
+                format_args!("no word to stop can be waited for: {}", said(&error)),
             );
             return None;
         }
@@ -54,7 +56,9 @@ pub(super) fn taken(
     let routes = match routes {
         Ok(routes) => routes,
         Err(error) => {
-            crate::journal::not_started(journal, format_args!("no route made can be waited for: {}", said(&error)),
+            crate::journal::not_started(
+                journal,
+                format_args!("no route made can be waited for: {}", said(&error)),
             );
             return None;
         }
@@ -62,9 +66,10 @@ pub(super) fn taken(
     let interface = match listening.map_err(Refused::Unhanded).and_then(listened) {
         Ok(interface) => interface,
         Err(error) => {
-            let (priority, message, text) = atomos_time_interface::serving::unserved(
-                format_args!("the time service's interface is not served: {}", said(&error)),
-            );
+            let (priority, message, text) = atomos_time_interface::server::unserved(format_args!(
+                "the time service's interface is not served: {}",
+                said(&error)
+            ));
             journal.say(priority, message, text);
             return None;
         }
