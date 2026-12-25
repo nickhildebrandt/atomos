@@ -73,6 +73,14 @@ const COMPILED: &[(&str, &[&Interface])] = &[
         "primary_selection",
         &protocols::primary_selection::interfaces::INTERFACES,
     ),
+    (
+        "xdg_toplevel_tag",
+        &protocols::xdg_toplevel_tag::interfaces::INTERFACES,
+    ),
+    (
+        "xdg_session_management",
+        &protocols::xdg_session_management::interfaces::INTERFACES,
+    ),
 ];
 
 /// A compiled table, as `wayland-backend` reads it, in the oracle's terms.
@@ -173,8 +181,10 @@ fn every_compiled_table_is_what_its_pinned_xml_says() {
     // three requests: its window shown to the close dialog, the wait for it
     // and its forced quit; atomos_shell_v1 traded its `slot` event for the
     // `set_caption` request and added the `captions` event: one message
-    // more.
-    assert_eq!((sources.len(), interfaces, messages), (15, 59, 327));
+    // more. Block windowplaces' xdg-toplevel-tag-v1 and
+    // xdg-session-management-v1 add two protocols of 1 and 3 interfaces and
+    // 3 and 13 messages.
+    assert_eq!((sources.len(), interfaces, messages), (17, 63, 343));
 }
 
 /// Verifies: M22.74 (the enumerations arguments are typed by are the
@@ -219,6 +229,8 @@ fn every_side_file_types_each_argument_by_the_enumeration_its_xml_names() {
     // fields typed `WEnum<..>` and 40 parameters of an enumeration's type,
     // each sent as `WEnum::Value(..)`. The layer shell's removal (M22.295)
     // takes its 4 side files away, with 10 of those fields and 5 of those
-    // parameters.
-    assert_eq!((files, typed), (90, 91));
+    // parameters. Block windowplaces' two add 8 side files, with
+    // `get_session`'s reason typed in 2 fields (its request's, on either
+    // side) and sent as one parameter.
+    assert_eq!((files, typed), (98, 94));
 }

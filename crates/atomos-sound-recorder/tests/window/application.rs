@@ -11,7 +11,7 @@ use std::rc::Rc;
 use adw::prelude::*;
 use atomos_desktop_kit::{program, shortcuts};
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::{accessibility, picture, translations, window_state};
+use atomos_desktop_testkit::{accessibility, picture, translations};
 use atomos_sound_recorder::application;
 use atomos_sound_recorder::preferences::{self, Choice};
 use atomos_sound_recorder::settings::{
@@ -34,10 +34,6 @@ pub(crate) fn application_tests() -> Vec<Test> {
             before_the_command_line,
         ),
         Test::new("the_application_opens_one_window_and_quits", runs),
-        Test::new(
-            "the_main_window_opens_at_the_size_the_last_one_closed_at",
-            reopened,
-        ),
         Test::new("the_shortcuts_dialog_lists_every_key_set", shortcuts),
         Test::new("the_window_speaks_german", german),
         Test::new(
@@ -141,23 +137,6 @@ fn shortcuts() {
     dialog.close();
     drained();
     window.destroy();
-}
-
-/// A window closed at a size leaves it in the settings, and the window
-/// opened next opens at it (the rulebook, R23.13): the kit's, through the
-/// Sound Recorder's own window.
-fn reopened() {
-    let application = registered();
-    let root = scratch("reopened-");
-    let places = places(root.path());
-    let settings = fresh_settings();
-    assert_eq!(
-        window_state::reopened(&application, &settings, || {
-            Window::new(&application, &settings, &places, super::TONE).upcast()
-        }),
-        Vec::<String>::new()
-    );
-    fresh_settings();
 }
 
 /// The list in German: its picture and its tree.

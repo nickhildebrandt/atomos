@@ -137,10 +137,10 @@ of the time's opacity (D10).
 `audio-channel` (`automatic`, `mono`, `stereo`; default `automatic`),
 `microphone` (`(ss)`, the sound server's name of the source and its
 description; empty for the system default) and `recordings-folder` (a URI;
-empty for the default folder), which the preferences write; and the kit's `window-width`, `window-height` and
-`window-maximized`, written when the window closes (R23.13). Upstream's
+empty for the default folder), which the preferences write. Upstream's
 `window-size` and `window-position` are read and written by nothing and are
-dropped.
+dropped: the compositor keeps every window's place and size (R23.13,
+decision 0361).
 
 ## 6. Command line
 
@@ -447,5 +447,5 @@ release (R23.14).
 | Preferences (R23.10) | none | `AdwPreferencesDialog`: "Microphone" (the source and its level), "Recording" (format, quality, channels), "Location" (the folder); every choice written at once (decision 0143) | The design's level meter on the empty page (§5.3) is in the preferences instead: one on the empty page would capture the whole time the window is open, show the session's microphone indicator, cost power and switch a Bluetooth headset to its call profile |
 | Help (R23.11) | no Help item, no help pages | F1 and the menu's Help open the manual's page `desktop/sound-recorder`, installed on the machine, in the default browser, offline; no online help address anywhere in the crates | Fixed: help is new for this app |
 | About (R23.12) | upstream's dialog, GPL-2.0 by its `license-type` link | the kit's dialog: Nick Hildebrandt, the atomos website, upstream's developers and artists credited, upstream's copyright and licence (GPL-2.0-or-later) beside the port's (GPL-3.0-or-later), GStreamer's libraries, every licence offline | Fixed |
-| Window state (R23.13) | `window-size` and `window-position` in the schema, read and written by nothing | `window-width`, `window-height`, `window-maximized`, remembered by the kit, written when the window closes | Fixed |
+| Window state (R23.13) | `window-size` and `window-position` in the schema, read and written by nothing | none of the app's: the compositor keeps every window's place and size (decision 0361) | Fixed |
 | Tabs, New Window (R23.3) | none | none | None: the owner wants neither |

@@ -13,9 +13,9 @@
 //! [`AudioChannel`], whose nicks a test holds to the schema's; the window
 //! binds their keys to properties of those types, which a recording reads
 //! as it starts. The window's size and whether it is maximised are the
-//! kit's keys (`atomos_desktop_kit::window_state`), as every app of the
-//! desktop keeps them; upstream's `window-size` and `window-position`,
-//! which nothing read or wrote, are not ported.
+//! compositor's to keep, as every window's (decision 0361); upstream's
+//! `window-size` and `window-position`, which nothing read or wrote, are
+//! not ported.
 
 use std::path::{Path, PathBuf};
 

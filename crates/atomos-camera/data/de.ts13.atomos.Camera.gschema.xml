@@ -11,8 +11,7 @@
      hardware encoding switch and a camera's mode are no settings: the machine's best
      encoder is taken by itself, and a mode chosen holds while the window is open (the
      coordinator on archreview-r31, 2026-12-23). The window's size and maximised
-     state are the keys every app of the atomos Desktop keeps them in
-     (atomos_desktop_kit::window_state; the rulebook, R23.13). -->
+     state are not kept here: the compositor keeps every window's (decision 0361). -->
 <schemalist>
   <enum id="de.ts13.atomos.Camera.CaptureMode">
     <value nick="picture" value="0"/>
@@ -73,21 +72,6 @@
       <default>'jpeg'</default>
       <summary>Picture format</summary>
       <description>Whether to save pictures as png or jpeg</description>
-    </key>
-    <key name="window-width" type="i">
-      <default>-1</default>
-      <summary>Window width</summary>
-      <description>The width of the main window when it was last closed, not maximised; -1 where it was never closed.</description>
-    </key>
-    <key name="window-height" type="i">
-      <default>-1</default>
-      <summary>Window height</summary>
-      <description>The height of the main window when it was last closed, not maximised; -1 where it was never closed.</description>
-    </key>
-    <key name="window-maximized" type="b">
-      <default>false</default>
-      <summary>Window maximized</summary>
-      <description>Whether the main window was maximised when it was last closed.</description>
     </key>
   </schema>
 </schemalist>

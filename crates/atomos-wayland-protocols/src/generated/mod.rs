@@ -50,3 +50,9 @@ pub mod security_context;
 
 /// The protocol `wp_primary_selection_unstable_v1`.
 pub mod primary_selection;
+
+/// The protocol `xdg_toplevel_tag_v1`.
+pub mod xdg_toplevel_tag;
+
+/// The protocol `xdg_session_management_v1`.
+pub mod xdg_session_management;

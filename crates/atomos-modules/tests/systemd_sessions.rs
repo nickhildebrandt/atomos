@@ -645,6 +645,7 @@ fn of_the_person_s_session() -> ProgramManifest {
             uid: 1000,
             home: "/home/ada".to_owned(),
             places: &PLACES,
+            runtime: true,
         }),
         ..plain()
     };
@@ -704,6 +705,47 @@ fn a_program_of_a_person_s_session_sees_their_runtime_and_settings_below_its_own
         1,
         "{unit}"
     );
+}
+
+/// Requirement: a program of a person's session that does not see the
+/// person's runtime directory -- the compositor, shown the person's bus
+/// alone -- is bound nothing of it and told none of its variables, and sees
+/// the places of the home it is given: the one it writes writable, below
+/// the base's word (decision 0361). Technique: the unit read back, against
+/// the same program seeing the runtime directory. Oracle: systemd.exec(5)'s
+/// binds and the XDG Base Directory Specification's `XDG_STATE_HOME`.
+#[test]
+fn a_program_that_does_not_see_the_person_s_runtime_is_bound_its_places_alone() {
+    const STATE: [HomePlace; 1] = [HomePlace {
+        base: HomeBase::State,
+        name: "thing",
+        writes: true,
+    }];
+    let mut program = of_the_person_s_session();
+    program.persons_own = Some(PersonsOwn {
+        uid: 1000,
+        home: "/home/ada".to_owned(),
+        places: &STATE,
+        runtime: false,
+    });
+    let unit = unit_of(&Service::declared(program));
+    for line in [
+        "BindPaths=-/home/ada/.local/state/thing:/run/thing/state/thing",
+        "Environment=XDG_STATE_HOME=/run/thing/state",
+        "ProtectHome=yes",
+    ] {
+        assert!(
+            unit.lines().any(|written| written == line),
+            "{line}: {unit}"
+        );
+    }
+    for left_out in [
+        "/run/user/1000",
+        "XDG_RUNTIME_DIR",
+        "DBUS_SESSION_BUS_ADDRESS",
+    ] {
+        assert!(!unit.contains(left_out), "{left_out}: {unit}");
+    }
 }
 
 /// Requirement: a program of a person's session is said one way only: as

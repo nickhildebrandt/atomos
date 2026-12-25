@@ -683,6 +683,8 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // folders, chosen in Files's context menu, opens the folder in the
     // Console (decision 0329), whose host service starts ada's shell there,
     // and a command typed into the Console's window runs in it (M22.411).
+    // Near the end, the compositor killed with a window tiled to the left
+    // comes back with it tiled (decision 0361).
     // And through all of it no process killed for its memory, the memory's
     // pressure read out (Q-229, measurement 0193). Before the hostile
     // clients, ada logs out with every app open and is logged in again
@@ -808,6 +810,13 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // Its compositor killed (M0.203): another serves, and every app
     // runs again for it.
     acceptance::desktop_logout::the_compositor_killed_comes_back_with_every_app(
+        &machine,
+        port,
+        (&key, &root),
+    );
+    // After every claim on the session but the console's, which ends it:
+    // the crash leaves its unit's failure in the journal.
+    acceptance::desktop_logout::the_windows_outlive_the_compositor_s_crash(
         &machine,
         port,
         (&key, &root),

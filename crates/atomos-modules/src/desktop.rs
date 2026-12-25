@@ -1899,6 +1899,7 @@ fn shell_unit(person: &str, part: &str, uid: Option<u32>) -> Service {
             uid,
             home: atomos_config::schema::home_of(person),
             places: &atomos_programs::SHELL_HOME_PLACES,
+            runtime: true,
         });
     }
     let mut service = Service::declared(program);
@@ -1944,6 +1945,24 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
             format!("{UNITS}.target"),
         ]);
     }
+    // The places of the person's windows, kept in the person's home: the
+    // compositor reads them as it starts and keeps them as they change
+    // (decision 0361). It sees that place of the home alone, below its
+    // runtime directory, as a program of the person's session sees the
+    // person's own (`PersonsOwn`): bound there, and made the person's and
+    // closed before the session starts, from one list
+    // (`atomos_programs::COMPOSITOR_HOME_PLACES`) -- and it sees nothing of
+    // the person's runtime directory but the bus.
+    let [state] = atomos_programs::COMPOSITOR_HOME_PLACES;
+    program
+        .start
+        .extend(["--state".to_owned(), state.seen_below(RUNTIME)]);
+    program.persons_own = uid.map(|uid| PersonsOwn {
+        uid,
+        home: atomos_config::schema::home_of(person),
+        places: &atomos_programs::COMPOSITOR_HOME_PLACES,
+        runtime: false,
+    });
     // Up once it serves (`READY=1`): the shell's parts, ordered after it,
     // find its socket there.
     program.kind = Kind::Notify;
@@ -1987,6 +2006,10 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
     let drawing = format!("{DRAWING}.service");
     service.requires.push(drawing.clone());
     service.after.push(drawing);
+    // The person's home holds the place of its state: the session starts
+    // once the home is mounted, where a mount holds it, and not on the
+    // layer underneath.
+    service.mounts.push(atomos_config::schema::home_of(person));
     // A session that cannot start -- its restarts past systemd's start
     // limit -- leaves no picture of its own: the consoles are put back on
     // the screen, with systemd's word of the failure on them, rather than
@@ -2180,15 +2203,51 @@ mod tests {
                 "--bus",
                 "unix:path=/run/atomos-desktop/bus",
                 "--session-target",
-                "atomos-desktop.target"
+                "atomos-desktop.target",
+                "--state",
+                "/run/atomos-desktop/state/atomos-compositor"
             ]
         );
         // As the plan writes it, before the account's id is known: no bus
         // bound, and none told.
         assert_eq!(
             unit("ada", None).program.start,
-            [atomos_programs::COMPOSITOR.path]
+            [
+                atomos_programs::COMPOSITOR.path,
+                "--state",
+                "/run/atomos-desktop/state/atomos-compositor"
+            ]
         );
+    }
+
+    /// Requirement: the compositor sees, of the person's own, the
+    /// directory of its state alone -- written, from the one list the
+    /// storage module makes it from -- and the person's bus, never the
+    /// person's runtime directory; once the home is mounted (decision
+    /// 0361; the base's one way a program of the person's session sees the
+    /// person's own). Technique: the unit's model read back. Oracle: the
+    /// list.
+    #[test]
+    fn the_person_s_directory_of_the_compositor_s_state_is_bound_in_once_the_home_is_mounted() {
+        let service = unit("ada", Some(1000));
+        assert_eq!(
+            service.program.persons_own,
+            Some(PersonsOwn {
+                uid: 1000,
+                home: "/home/ada".to_owned(),
+                places: &atomos_programs::COMPOSITOR_HOME_PLACES,
+                runtime: false,
+            })
+        );
+        assert!(
+            atomos_programs::COMPOSITOR_HOME_PLACES
+                .iter()
+                .all(|place| place.writes)
+        );
+        assert_eq!(service.mounts, ["/home/ada"]);
+        // As the plan writes it, before the account's id is known: no
+        // person's own seen.
+        assert_eq!(unit("ada", None).program.persons_own, None);
     }
 
     /// Requirement: each of the shell's components is a system unit of its
@@ -2220,6 +2279,7 @@ mod tests {
                     uid: 1000,
                     home: "/home/ada".to_owned(),
                     places: &atomos_programs::SHELL_HOME_PLACES,
+                    runtime: true,
                 })
             );
             assert_eq!(part.program.restart, Restart::Recovering(SHELL_RECOVERY));
@@ -2314,7 +2374,8 @@ mod tests {
             unit("ada", Some(1000))
                 .program
                 .start
-                .ends_with(&["--session-target".to_owned(), session.file()])
+                .windows(2)
+                .any(|told| told == ["--session-target".to_owned(), session.file()])
         );
         let Unit::Session { wants, .. } = session else {
             panic!("{session:?}");

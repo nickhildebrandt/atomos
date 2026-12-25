@@ -140,6 +140,8 @@ Restart=no
 User=root
 Group=root
 X-AtomosMachinePIDs=it leads the session whose controlling terminal the console is itself, the process its unit's stop ends: never one of a PID namespace's that systemd's process outside it would lead. It reads no process but its own
+# Out of the out-of-memory killer's reach (decision 0293): the holder's end leaves the console free for a moment before its session ends, which root alone may then cause; it holds one descriptor and no data, so its end would free nothing.
+OOMScoreAdjust=-1000
 TTYPath=/dev/tty1
 TTYReset=yes
 TTYVHangup=yes
@@ -147,8 +149,6 @@ TTYVTDisallocate=yes
 StandardInput=tty-fail
 StandardOutput=journal
 StandardError=journal
-# Out of the out-of-memory killer's reach (decision 0293): the holder's end leaves the console free for a moment before its session ends, which root alone may then cause; it holds one descriptor and no data, so its end would free nothing.
-OOMScoreAdjust=-1000
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
@@ -190,6 +190,7 @@ Description=The atomos Desktop, ada's session
 Requires=atomos-drawing.service
 Upholds=atomos-shell-panel.service atomos-shell-overview.service atomos-shell-switcher.service atomos-shell-close-dialog.service
 After=atomos-drawing.service
+RequiresMountsFor=/home/ada
 OnFailure=atomos-consoles.service
 Conflicts=getty@tty1.service
 After=getty@tty1.service systemd-user-sessions.service
@@ -199,7 +200,7 @@ After=atomos-desktop-console.service
 [Service]
 Type=notify
 Slice=workload.slice
-ExecStart=/usr/lib/atomos/atomos-compositor --bus unix:path=/run/atomos-desktop/bus --session-target atomos-desktop.target
+ExecStart=/usr/lib/atomos/atomos-compositor --bus unix:path=/run/atomos-desktop/bus --session-target atomos-desktop.target --state /run/atomos-desktop/state/atomos-compositor
 Restart=always
 RestartMode=direct
 FileDescriptorStoreMax=1
@@ -219,7 +220,9 @@ Environment=XDG_SESSION_CLASS=user
 Environment=XDG_SESSION_DESKTOP=atomos
 Environment=XDG_SESSION_TYPE=wayland
 EnvironmentFile=/run/atomos-drawing/drawing.env
+Environment=XDG_STATE_HOME=/run/atomos-desktop/state
 RuntimeDirectory=atomos-desktop
+BindPaths=-/home/ada/.local/state/atomos-compositor:/run/atomos-desktop/state/atomos-compositor
 LimitNOFILE=154624
 
 # Decided by atomos, not by the service (§12).

@@ -8,8 +8,8 @@
 //! is written as a camera is chosen, so that the next start opens it again.
 //! The rest are the person's, changed in the preferences, the countdown's
 //! menu and the primary menu, and read where they are used. The window's
-//! size and whether it is maximised are the kit's keys
-//! (`atomos_desktop_kit::window_state`).
+//! size and whether it is maximised are the compositor's to keep, not the
+//! app's (decision 0361).
 
 /// The schema's identifier: the application's.
 pub const SCHEMA: &str = "de.ts13.atomos.Camera";

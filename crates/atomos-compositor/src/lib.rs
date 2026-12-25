@@ -12,7 +12,8 @@
 //! state ([`desktop`]), its painting ([`paint`]) through a scene that draws
 //! only what changed ([`scene`]) and a frame that checks it when asked
 //! ([`compose`]), a headless screen ([`headless`]) and a DRM one
-//! ([`kms`]), the session that turns them ([`session`]), counts its frames
+//! ([`kms`]), the session that turns them ([`session`]) and gives every
+//! window back its last layout ([`restoration`]), counts its frames
 //! ([`statistics`]), keeps each output's frame record ([`frame_record`]),
 //! starts the person's graphical session ([`starting`]) and ends it
 //! ([`ending`]), the shell's components it
@@ -48,6 +49,7 @@ pub mod lock_record;
 pub mod login_daemon;
 pub mod logind;
 pub mod paint;
+pub mod restoration;
 pub mod scene;
 pub mod screen_lock;
 pub mod session;

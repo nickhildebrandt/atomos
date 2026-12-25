@@ -19,8 +19,10 @@
 //! upstream release, the input method's, and the protocols the compositor
 //! serves beyond them: `viewporter`, `presentation_time`,
 //! `fractional_scale`, `xdg_activation`, `ext_session_lock`,
-//! `security_context` and `primary_selection` -- the selection a middle
-//! click pastes:
+//! `security_context`, `primary_selection` -- the selection a middle click
+//! pastes --, and `xdg_toplevel_tag` and `xdg_session_management` -- which
+//! window of its application a window is, and its client's session of
+//! windows, by which each is given back its layout:
 //! `interfaces` holds each interface's table, which `wayland-backend` reads
 //! its messages by; `server`, with the feature `server`, holds each
 //! interface's server side on `wayland-server`; `client`, with the feature

@@ -93,6 +93,18 @@ pub const TITLE_BYTES: usize = 1024;
 /// entry, and is not kept.
 pub const APP_ID_BYTES: usize = 255;
 
+/// Bytes of a window's tag (xdg-toplevel-tag-v1): as many as an
+/// application id's, so that the two together name a window in as many
+/// bytes as the compositor keeps of a name ([`crate::toplevel_tag`]); a
+/// longer one is not kept.
+pub const TAG_BYTES: usize = 255;
+
+/// Bytes of a session's id and of a window's name in it
+/// (xdg-session-management-v1): the compositor's own ids are 32, and a
+/// longer one than this names nothing it keeps
+/// ([`crate::session_management`]).
+pub const SESSION_NAME_BYTES: usize = 255;
+
 /// Mime types one source of a selection or a drag may offer -- a
 /// `wl_data_source`, a `zwp_primary_selection_source_v1` -- past it, the
 /// client is ended with `wl_display.no_memory`. GTK offers a handful for a
@@ -360,7 +372,8 @@ mod tests {
     use atomos_wayland_protocols::{
         atomos_shell, ext_idle_notify, ext_session_lock, fractional_scale, input_method,
         linux_dmabuf, presentation_time, primary_selection, security_context, text_input,
-        viewporter, virtual_keyboard, wayland, xdg_activation, xdg_shell,
+        viewporter, virtual_keyboard, wayland, xdg_activation, xdg_session_management, xdg_shell,
+        xdg_toplevel_tag,
     };
     use wayland_server::backend::protocol::{AllowNull, ArgumentType, Interface};
 
@@ -373,7 +386,7 @@ mod tests {
     /// Every interface of every protocol atomos generates, the compositor's
     /// among them: every one their XML declares, which
     /// [`every_interface_of_the_protocols_is_judged`] holds it to.
-    const INTERFACES: [&Interface; 59] = [
+    const INTERFACES: [&Interface; 63] = [
         &atomos_shell::interfaces::ATOMOS_SHELL_V1_INTERFACE,
         &ext_idle_notify::interfaces::EXT_IDLE_NOTIFIER_V1_INTERFACE,
         &ext_idle_notify::interfaces::EXT_IDLE_NOTIFICATION_V1_INTERFACE,
@@ -428,11 +441,15 @@ mod tests {
         &wayland::interfaces::WL_FIXES_INTERFACE,
         &xdg_activation::interfaces::XDG_ACTIVATION_V1_INTERFACE,
         &xdg_activation::interfaces::XDG_ACTIVATION_TOKEN_V1_INTERFACE,
+        &xdg_session_management::interfaces::XDG_SESSION_MANAGER_V1_INTERFACE,
+        &xdg_session_management::interfaces::XDG_SESSION_V1_INTERFACE,
+        &xdg_session_management::interfaces::XDG_TOPLEVEL_SESSION_V1_INTERFACE,
         &xdg_shell::interfaces::XDG_WM_BASE_INTERFACE,
         &xdg_shell::interfaces::XDG_POSITIONER_INTERFACE,
         &xdg_shell::interfaces::XDG_SURFACE_INTERFACE,
         &xdg_shell::interfaces::XDG_TOPLEVEL_INTERFACE,
         &xdg_shell::interfaces::XDG_POPUP_INTERFACE,
+        &xdg_toplevel_tag::interfaces::XDG_TOPLEVEL_TAG_MANAGER_V1_INTERFACE,
     ];
 
     /// The fewest bytes `signature` takes on the wire, after the message's

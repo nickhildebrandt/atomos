@@ -39,7 +39,7 @@ planned.
 |---|---|---|---|
 | src/main.vala (30) | `setlocale`, `textdomain`, application name | app `main.rs`, `application::run` | no `setlocale`, no `textdomain` (R9.1) |
 | src/application.vala (177) | `Clocks.Application`: `--version`, `app.stop-alarm`/`snooze-alarm`/`add-location`, search provider and Shell world clocks on D-Bus, notification list, accelerators | app `application.rs` | D-Bus services dropped (§8); `app.add-location` dropped with them |
-| src/window.vala (367) | window: panels, `set-page`, navigation, standalone and ringing subpages, help, about, window state | app `window/` | help, about and the window's size from the kit (R23.11 to R23.13); the face written when it changes (F12) |
+| src/window.vala (367) | window: panels, `set-page`, navigation, standalone and ringing subpages, help, about, window state | app `window/` | help and about from the kit (R23.11, R23.12), the window's size from the compositor (R23.13); the face written when it changes (F12) |
 | src/header-bar.vala (68), data/ui/header-bar.ui | header bar with the "new" button and the view switcher | app `window.ui` | folded into the window's template: the bar's two properties were the window's |
 | src/clock.vala (38) | `PanelId`, `Clock` interface (`button_mode`, `new_label`, `activate_new`, `escape_pressed`) | app `panel.rs` | a Rust enum over the four faces (R6.3: no GObject interface of our own) |
 | src/utils.vala (510) | `time_to_hms`, `get_time_difference_message`, `ceil_time_span`, `WallClock`, `Weekdays`, `Bell`, `list_model_contains` | model `clock_face.rs` (time text), `difference.rs`, `span.rs`, `weekdays.rs`; app `clock/` (wall and boot time on the kernel's timers), `zones.rs` (zones read off the main thread), `bell.rs` (the sound chooser's preview; the alarms' bell is the alarm service's) | decision 0110; F5, F6 |
@@ -223,14 +223,10 @@ is folded into the one schema, as the Calculator's is:
 | `alarms` | `aa{sv}` | `[]` | same, keys of §2.4 |
 | `timers` | `aa{sv}` | `[]` | same |
 | `panel` | enum `world`, `alarm`, `stopwatch`, `timer` | `world` | `state.window.panel-id` |
-| `window-width` | `i` | `-1`, the template's 870 | `state.window.size`'s first |
-| `window-height` | `i` | `-1`, the template's 690 | `state.window.size`'s second |
-| `window-maximized` | `b` | `false` | `state.window.maximized` |
 
-The window's three keys are the kit's (`window_state`, R23.13), written as
-the window closes, as every app of the desktop keeps them: the one
-exception to R8.3's "written when it changes", since a window being
-resized is not a person's setting.
+Upstream's `state.window.size` and `state.window.maximized` are not
+ported: the compositor keeps every window's place and size (R23.13,
+decision 0361), and the window opens at its template's 870 by 690.
 
 `geolocation` is dropped with the automatic location (§8).
 
@@ -398,7 +394,8 @@ is decided. "#N" = <https://gitlab.gnome.org/GNOME/gnome-clocks/-/issues/N>,
     its identifier (§2.6).
 12. **F** The window's size and panel are kept with `settings.delay()`
     and written only when the window closes (window.vala:97,140): lost on
-    a crash. Written when they change (R8.3).
+    a crash. The panel is written when it changes (R8.3); the window's size
+    is the compositor's, which keeps every window's (R23.13).
 13. **D** The order is taken when a clock is added (world-face.vala:44,
     then at the moment the face was made); a list open across a change of
     offset keeps its old order. Kept; a re-sort at each zone transition is
@@ -611,5 +608,5 @@ The Clocks against the rulebook's §23 and against upstream's main
 | Preferences (R23.10) | none: the clock format is the desktop's | none | kept |
 | Help (R23.11) | the kit's `app.help`: the manual's page on the machine, offline | `help:gnome-clocks` in Yelp | fixed (§8) |
 | About (R23.12) | the kit's dialog: atomos and its developer, GNOME Clocks 51.0's developers as its about dialog lists them, its copyright and GPL-2.0-or-later, the port's GPL-3.0-or-later | upstream's own | fixed |
-| Window state (R23.13) | the kit's `window_state`: width, height, maximised, written as the window closes; Ctrl+Q closes the window through its close request, which hides it, and then quits | `state.window`, delayed to the close | fixed (§4) |
+| Window state (R23.13) | none of the app's: the compositor keeps every window's place and size (decision 0361); Ctrl+Q closes the window through its close request, which hides it, and then quits | `state.window`, delayed to the close | fixed (§4) |
 | Stopwatch | several stopwatches in a list; each one's page with the controls under the time, lap copy and export, kept across a restart | one stopwatch; Start and Lap as text pills at the bottom edge | departure, done: the owner, 2026-12-20; design §5.2; decision 0138, section 4 |

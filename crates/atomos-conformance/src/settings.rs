@@ -18,9 +18,8 @@
 //! was decided, not who decided it -- a roadmap row (`M12.22`) or a settled
 //! question (`Q-544`). A key the app keeps rather than a person chooses --
 //! the word `state` -- rests on such a record too, or on a rule of the
-//! rulebook whose own paragraph names it (`R23.13` names the window's
-//! keys). That a key is `state` the table says, and the check cannot: a
-//! review reads the word.
+//! rulebook whose own paragraph names it. That a key is `state` the table
+//! says, and the check cannot: a review reads the word.
 //!
 //! The Settings' own rows are not read here (roadmap M22.407, after
 //! settingsscope): their GNOME match is a row of GNOME's Settings over a

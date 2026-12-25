@@ -10,7 +10,6 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::window_state;
 use atomos_weather::application::{self, PROGRAM};
 use atomos_weather::window::Window;
 
@@ -29,10 +28,6 @@ pub(crate) fn unlaunched_tests() -> Vec<Test> {
 pub(crate) fn application_tests() -> Vec<Test> {
     vec![
         test("the_application_runs_and_quits", runs),
-        test(
-            "the_main_window_opens_at_the_size_the_last_one_closed_at",
-            reopened,
-        ),
         test("resources_that_do_not_register_are_said", unregistered),
         test(
             "refused_translations_leave_the_messages_english",
@@ -143,21 +138,6 @@ fn translations() {
         "Weather"
     );
     PROGRAM.translate_from(Path::new(atomos_desktop_kit::program::LOCALE_DIRECTORY));
-}
-
-/// The main window opens at the size the last one closed at, which the
-/// kit keeps in the settings (R23.13).
-fn reopened() {
-    fake().answer(Answer::CURRENT, Answer::CURRENT);
-    let application = alone();
-    let settings = fresh_settings();
-    assert_eq!(
-        window_state::reopened(&application, &settings, || {
-            Window::new(&application, &settings, &sources()).upcast()
-        }),
-        Vec::<String>::new()
-    );
-    drained();
 }
 
 /// The program, run with `arguments` and the environment's settings.

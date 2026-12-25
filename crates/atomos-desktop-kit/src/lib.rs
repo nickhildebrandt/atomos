@@ -28,7 +28,6 @@
 //!   have and GTK 4.18 deprecated;
 //! - [`layout`]: the smallest size and the three widths every window
 //!   rearranges at;
-//! - [`window_state`]: a window's size and maximised state, remembered;
 //! - [`numbers`]: a number written with the locale's radix, as
 //!   `printf(3)`'s `%.1f` writes it;
 //! - [`translation`]: the app's messages, looked up in its own domain by the
@@ -99,7 +98,6 @@ pub mod sidebar;
 pub mod toast;
 pub mod translation;
 pub mod utility_pane;
-pub mod window_state;
 pub mod worker;
 
 mod application;

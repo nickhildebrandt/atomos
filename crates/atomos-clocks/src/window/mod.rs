@@ -207,9 +207,7 @@ impl Window {
         self.add_controller(keys);
     }
 
-    /// Shows the panel `settings` keep. The kit gives the window the size
-    /// and the maximized state the settings keep, and writes them back as
-    /// it closes.
+    /// Shows the panel `settings` keep.
     fn restore(&self, settings: &gio::Settings) {
         let panel = Panel::of_word(&settings.string(keys::PANEL)).unwrap_or_default();
         self.imp().stack.set_visible_child_name(panel.word());

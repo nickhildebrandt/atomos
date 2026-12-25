@@ -106,6 +106,7 @@ use crate::kms;
 use crate::lock_record;
 use crate::logind::{self, Change, DeviceNumber, Logind, Pausing};
 use crate::paint::View;
+use crate::restoration::keeper::Keeper;
 use crate::shell;
 use crate::shell::greeter::{Ended, Greeter};
 use crate::statistics::{Statistics, is_late};
@@ -417,6 +418,9 @@ pub struct Session<S> {
     greeter_ended: Option<Ended>,
     /// What waits for every monitor's first frame ([`Session::once_shown`]).
     first_shown: Option<FirstShown>,
+    /// The record of the windows' layouts in the person's state directory,
+    /// where one was named ([`Session::keep_layouts_in`]).
+    keeper: Option<Keeper>,
 }
 
 impl<S: Screen> Session<S> {
@@ -471,9 +475,27 @@ impl<S: Screen> Session<S> {
             greeter_unwatched: None,
             greeter_ended: None,
             first_shown: None,
+            keeper: None,
         };
         session.take_seat(session.now_us()?)?;
         Ok(session)
+    }
+
+    /// Keeps the windows' layouts in `directory`, the person's state
+    /// directory, from now on: each window is given back the layout kept
+    /// there, and every layout that settles is written there, off the
+    /// compositor's thread ([`crate::restoration`], decision 0361). Before
+    /// the first client.
+    pub fn keep_layouts_in(&mut self, directory: &Path) {
+        let (record, keeper) = Keeper::open(directory);
+        self.desktop.restore_from(record);
+        self.keeper = Some(keeper);
+    }
+
+    /// How many records of the windows' layouts were written so far: none
+    /// where they are kept in no file.
+    pub fn layouts_written(&mut self) -> u64 {
+        self.keeper.as_mut().map_or(0, Keeper::written)
     }
 
     /// Serves `zwp_linux_dmabuf_v1` with every format and modifier the
@@ -817,6 +839,9 @@ impl<S: Screen> Session<S> {
                 .take_said()
                 .map(|held_back| (Priority::Info, held_back)),
         );
+        if let Some(keeper) = &mut self.keeper {
+            said.append(&mut keeper.take_said());
+        }
         said
     }
 
@@ -1599,6 +1624,14 @@ impl<S: Screen> Session<S> {
     /// have more to be told: the loop wakes once one has
     /// ([`serve_clients`]' source of [`Clients::room_waker`]).
     pub fn flush(&mut self) {
+        // The windows' layouts that settled since, kept, and written where
+        // they are kept in a file.
+        self.desktop.keep_layouts();
+        if let Some(keeper) = &self.keeper
+            && let Some(record) = self.desktop.take_record()
+        {
+            keeper.write(record);
+        }
         let display = self.display.handle();
         let clients = &self.clients;
         self.desktop

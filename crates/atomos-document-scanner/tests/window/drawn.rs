@@ -25,7 +25,9 @@ use super::editing::with_pages;
 use super::service::{
     PAPER_DPI, ScanService, Script, Shade, Step, capabilities, key_shown, refusal, source,
 };
-use super::{act, dialog_of, drained, golden, idle, opened, registered, said, select};
+use super::{
+    act, dialog_of, drained, fresh_settings, golden, idle, opened, registered, said, select,
+};
 
 /// The tests of this module.
 pub(crate) fn drawn_tests() -> Vec<Test> {
@@ -274,6 +276,9 @@ fn smallest() {
 /// the manual.
 fn conforms() {
     let application = registered();
+    // The settings a launch opens, without which the kit's activation
+    // shows nothing: the tests' application is never launched.
+    program::set_settings(&application, &fresh_settings());
     let service = ScanService::serving(Script::one_scanner());
     let window = with_pages(&service, &[Shade::Green], false);
     assert_eq!(

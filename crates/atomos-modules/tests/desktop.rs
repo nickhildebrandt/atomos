@@ -275,10 +275,11 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
         // The compositor itself, told the bus's address, the socket bound
         // in where PAM's is hidden, and the session's target it starts
         // there once it serves; its runtime directory systemd names to it
-        // (`RuntimeDirectory=` below).
+        // (`RuntimeDirectory=` below). And where it keeps the places of the
+        // person's windows.
         &format!(
             "ExecStart={compositor} --bus unix:path=/run/atomos-desktop/bus --session-target \
-             atomos-desktop.target\n"
+             atomos-desktop.target --state /run/atomos-desktop/state/atomos-compositor\n"
         ),
         // PAM's runtime directory and bus, hidden here, taken out again once
         // PAM has set them.
@@ -287,6 +288,12 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
         // account's id: what the compositor's privileged interfaces are
         // served on (decision 0219).
         &format!("BindReadOnlyPaths=-/run/user/{uid}/bus:/run/atomos-desktop/bus\n"),
+        // Of the person's home, the directory of the compositor's state
+        // alone (decision 0361), a place the person owns, once the home is
+        // mounted.
+        "BindPaths=-/home/ada/.local/state/atomos-compositor:/run/atomos-desktop/state/atomos-compositor\n",
+        "Environment=XDG_STATE_HOME=/run/atomos-desktop/state\n",
+        "RequiresMountsFor=/home/ada\n",
         "RuntimeDirectory=atomos-desktop\n",
         "RuntimeDirectoryMode=0700\n",
         "Restart=always\n",
@@ -533,7 +540,7 @@ fn every_app_of_the_kit_starts_in_the_person_s_service_manager_once_the_composit
     // session's display server (roadmap M0.203): its unit tells it which.
     let session = text(&image, "/etc/systemd/system/atomos-desktop.service");
     assert!(
-        session.contains(" --session-target atomos-desktop.target\n"),
+        session.contains(" --session-target atomos-desktop.target "),
         "{session}"
     );
     let target = text(&image, "/usr/lib/systemd/user/atomos-desktop.target");
@@ -610,6 +617,12 @@ fn each_place_of_her_home_the_shell_binds_is_made_hers_before_her_session() {
             "d /home/ada/.config :0700 :ada :ada -
 \
              d /home/ada/.config/dconf :0700 :ada :ada -
+\
+             d /home/ada/.local :0700 :ada :ada -
+\
+             d /home/ada/.local/state :0700 :ada :ada -
+\
+             d /home/ada/.local/state/atomos-compositor :0700 :ada :ada -
 "
         ),
         "{rules}"
@@ -630,6 +643,54 @@ fn each_place_of_her_home_the_shell_binds_is_made_hers_before_her_session() {
     }
     let bare = build("", &Recording::default());
     assert!(!bare.exists(atomos_modules::storage::SESSION_PLACES));
+}
+
+/// Requirement: the directory the compositor keeps the places of her
+/// windows in is there before the compositor starts, hers and `0700` --
+/// each directory of its path made by the same rule, none by another --,
+/// bound writable into the compositor's unit alone, and seen by no other
+/// unit the image lays (decision 0361; the one way a program of her session
+/// sees her own, `PersonsOwn`). Technique: the image's rule and every unit
+/// it lays read back. Oracle: `tmpfiles.d(5)`'s `d` and its `:` prefix, run
+/// by `systemd-tmpfiles-setup.service` before `sysinit.target`, which a
+/// unit with its default dependencies starts after (systemd.special(7));
+/// systemd.exec(5)'s binds.
+#[test]
+fn the_compositor_s_state_is_hers_closed_and_written_by_its_unit_alone() {
+    let image = build(&desktop(""), &Recording::default());
+    let rules = text(&image, atomos_modules::storage::SESSION_PLACES);
+    let [place] = atomos_programs::COMPOSITOR_HOME_PLACES;
+    let path = place.path("/home/ada");
+    assert_eq!(path, "/home/ada/.local/state/atomos-compositor");
+    for made in place.made("/home/ada") {
+        let rule = format!("d {made} :0700 :ada :ada -");
+        assert!(rules.lines().any(|line| line == rule), "{rule} in {rules}");
+    }
+    let session = text(&image, "/etc/systemd/system/atomos-desktop.service");
+    let bind = format!("BindPaths=-{path}:/run/atomos-desktop/state/atomos-compositor");
+    assert!(session.lines().any(|line| line == bind), "{session}");
+    assert!(
+        session.contains("--state /run/atomos-desktop/state/atomos-compositor"),
+        "{session}"
+    );
+    assert!(!session.contains("DefaultDependencies=no"), "{session}");
+    assert!(!session.contains("BindPaths=/run/user/"), "{session}");
+    let units: Vec<String> = image
+        .under("/etc/systemd")
+        .into_iter()
+        .map(|(unit, _)| format!("/{unit}"))
+        .filter(|unit| unit != "/etc/systemd/system/atomos-desktop.service")
+        .collect();
+    assert!(
+        units.len() > atomos_programs::SHELL_PARTS.len(),
+        "{units:?}"
+    );
+    for unit in units {
+        let written = image
+            .read(&unit)
+            .map_or_else(Default::default, String::from_utf8_lossy);
+        assert!(!written.contains(&path), "{unit} sees {path}: {written}");
+    }
 }
 
 /// Requirement: under her account's bound an app falls before the session

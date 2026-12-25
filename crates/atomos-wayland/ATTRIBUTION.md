@@ -74,7 +74,7 @@ the protocol's specification, with no line of Smithay's, and carries no
 notice of it -- also where Smithay has a module for the same protocol
 (session lock, activation, security context, viewporter,
 presentation time, fractional scale, linux-dmabuf, text input, the input
-method and the virtual keyboard). Some keep the names Smithay's modules
+method, the virtual keyboard and the toplevel tag). Some keep the names Smithay's modules
 give the same things (`SessionLockHandler`, `DmabufHandler`,
 `VirtualKeyboardManagerState`), and each shares the shape
 `wayland-server`'s dispatch gives every implementation; no code was
@@ -151,7 +151,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `smithay:src/wayland/xdg_foreign/` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
 - `smithay:src/wayland/xdg_system_bell.rs` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
 - `smithay:src/wayland/xdg_toplevel_icon.rs` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
-- `smithay:src/wayland/xdg_toplevel_tag.rs` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
+- `smithay:src/wayland/xdg_toplevel_tag.rs` -- atomos's own module of the protocol, from its specification, with no line of Smithay's (What is atomos's own)
 - `smithay:src/wayland/xwayland_keyboard_grab.rs` -- XWayland's keyboard grab protocol; atomos serves no XWayland
 - `smithay:src/wayland/xwayland_shell.rs` -- XWayland's shell protocol; atomos serves no XWayland
 - `smithay:src/xwayland/` -- XWayland and the X11 window manager; which of them come, and as what, is in `docs/desktop/ports/compositor.md`
@@ -220,8 +220,10 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/security_context.rs`
 - own -> `src/selection.rs` -- the one implementation of the clipboard and the primary selection
 - own -> `src/session_lock.rs`
+- own -> `src/session_management.rs` -- a client's session of windows, whose layouts the compositor keeps (decision 0361)
 - own -> `src/shell/mod.rs` -- atomos's private protocol, `atomos_shell_v1`
 - own -> `src/shell/outbox.rs` -- what one component of the shell has been told, what it has still to be told, and the pieces it is told in
 - own -> `src/text_input.rs`
+- own -> `src/toplevel_tag.rs` -- which of its application's windows a window is (decision 0361)
 - own -> `src/viewporter.rs`
 - own -> `src/virtual_keyboard.rs`
