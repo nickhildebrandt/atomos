@@ -12,8 +12,10 @@
 //!   read, each reader pure and fuzzed (§7).
 //! - [`records`]: an entry as a log record, and the machine as the
 //!   resource they come from.
+//! - [`security`]: the security events among the entries, as OCSF classes
+//!   them, by one table keyed by `MESSAGE_ID`.
 //! - [`selection`]: which entries leave the machine -- a person's session's
-//!   only from a warning up.
+//!   only from a warning up -- and which reach each receiver.
 //! - [`shipping`]: a request sent, and what the receiver's answer means for
 //!   the cursor.
 //! - [`settings`]: what the shipper is told, as the build writes it.
@@ -45,6 +47,7 @@ pub mod pods;
 pub mod program;
 pub mod records;
 pub mod sampling;
+pub mod security;
 pub mod selection;
 pub mod settings;
 pub mod shipping;
