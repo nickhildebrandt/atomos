@@ -1335,7 +1335,7 @@ can test.
 | `atomos-text-editor` | The Text Editor of the atomos Desktop: GNOME Text Editor ported to Rust on GTK 4, libadwaita and GtkSourceView |
 | `atomos-graph` | The one dependency model's engine (decision 0159): nodes of the caller's own types, the relations atomos names, and the analyses every graph of atomos is read by -- an order in levels with every cycle and why, closures and the chain that explains each, and k-of-n structure functions with their minimal cut sets -- pure, and the same to the byte for the same graph |
 | `atomos-composition` | The composition model's vocabulary and record (decisions 0264 and 0275): what an image is made of -- artefacts, roots of intent, components, the interfaces they need and provide, the objects a resource owns, and files -- with every edge's derivation and evidence, one table of namespaces, a file's owner and its writer apart, a resource's provenance, the accounts and groups Debian makes, and the record in one canonical text with its digest, read back by a fuzzed reader; and the resource vocabulary modules declare in (decision 0275, M3.136): the closed set of resource kinds with validated parameters, each kind's footprint, place and grants derived, objects in one spelling with containment, the locked core's mark, and a machine's catalogue of declarations in one canonical text with its digest -- pure, no input or output |
-| `atomos-programs` | atomos's own programs, each declared once with its crate (`[package.metadata.atomos]`): the role that starts each and so where it lives, the kinds of data it carries, the programs it needs and whether an image carries it yet -- the one table, derived from the workspace's manifests by its test and never typed by hand, and the sets the Desktop root and the release derive from it |
+| `atomos-programs` | atomos's own programs, each declared once with its crate (`[package.metadata.atomos]`): the role that starts each and so where it lives, the kinds of data it carries, the programs it needs, the Debian packages of what it links, an app's set and whether an image carries it yet -- the one table, derived from the workspace's manifests by its test and never typed by hand, and the sets the Desktop root and the release derive from it |
 | `atomos-files-model` | Files's model, without a screen: folders listed and sorted, locations read, names checked, a folder searched, files copied, moved, renamed and put in the trash with undo, starred files, and the thumbnailer's protocol, every input bounded |
 | `atomos-files` | Files of the atomos Desktop: GNOME Files ported to Rust on GTK 4 and libadwaita |
 | `atomos-files-thumbnailer` | The helper that makes Files's thumbnails: an image it must not trust decoded and scaled in a confinement it lays before it reads a byte |
@@ -2658,14 +2658,18 @@ release profile, and each one is measured before it stays.
 A single binary, linked dynamically against Debian's libraries (§3).
 **atomos's own programs are one table**, `atomos-programs`, derived from
 what each binary crate declares in `[package.metadata.atomos]` -- `role`,
-`data`, `needs`, `identifier`, `desktop` (taken by the atomos Desktop
-root whatever app is chosen), `carried`, `tested_on_machines`, `profile`,
-or `host`
+`data`, `needs`, `packages` (the Debian packages of the libraries it links
+beyond the desktop's toolkit), `identifier`, `desktop` (taken by every
+atomos Desktop whatever applications are chosen: its session's services
+and the Settings), `set` (an app's set of applications, `utilities`),
+`carried`, `tested_on_machines`, `profile`, or `host`
 for a program of the build host (the command line, `command-line`; the
 workspace's tools, `tool`) -- and never typed by hand: a binary crate that
 declares neither is refused by the table's test, and so is an installed
 program that does not link `atomos-version` ([decision
-0068](docs/decisions/0068-every-program-names-its-commit.md)). **Where a
+0068](docs/decisions/0068-every-program-names-its-commit.md)). What an
+app's desktop entry says it opens (`MimeType`) the table derives as
+`opens`, never declared a second time. **Where a
 program lives is its role's**, atomos's own rule: one a unit, D-Bus
 activation, the session's supervisor or systemd as a generator starts is a
 service, in
@@ -2675,8 +2679,9 @@ helper, in `/usr/libexec/atomos` (the Filesystem Hierarchy Standard 3.0,
 atomos's); one a person starts by name is an app, in `/usr/bin`. A path
 is the table's `path`, never a second constant held equal by a test. The
 programs an image carries are need edges: a module names the program it
-runs, the Desktop root takes its session's services and the apps with
-what each needs, and a program no root reaches yet declares
+runs, the Desktop root takes its session's own programs (the Settings
+among them) and the applications its configuration chooses, with what
+each needs, and a program no root reaches yet declares
 `carried = false`; one of them a machine's test runs declares
 `tested_on_machines = true` too, and the effect stage builds it as it would
 ship, after the release's programs and apart from them -- no package carries
@@ -7955,6 +7960,27 @@ points for it. Where the atomos Desktop differs from GNOME on purpose,
 it does so by a decision, never by a setting: the dock holds every app
 (07:42). The desktop's rulebook applies the bound to each change
 ([its R1.8](docs/desktop/rules.md)).
+
+**A choice of what an image carries is offered only where it makes sense
+and costs no extra work** (the owner, 2026-12-22 20:19 and 20:21,
+D-20261222-2019), for everything that lands in an image. The default is
+already the best there is -- in security and in performance -- so nobody
+has to choose anything. A part becomes one to take or to leave out only
+where people really want it apart and it is no work and no acrobatics for
+atomos: it is already a root of the one graph of what an image carries
+(decision 0264), so that leaving it out is leaving a root out and nothing
+else. What belongs together comes or goes together -- a part brings what
+it needs by its need edges, never as a second choice -- and a choice is
+never offered between parts that depend on each other, so that the
+variants stay few. A set of parts is chosen as a whole, and a part added
+to atomos reaches whoever chose the set by itself. *The example:* the
+atomos Desktop's applications (roadmap M22.298). A desktop takes every
+application by default, the atomos Desktop Utilities whole; `without`
+leaves some out, an application atomos adds later still coming;
+`applications` names the ones taken alone. The Clocks bring their alarm
+service and the broker that wakes the machine, Files its thumbnailer --
+never named. The session itself -- the compositor, the Secret Service,
+the Settings -- is no choice: no desktop works without it.
 
 **Enforcement:** structural. A field that does not exist needs no check, which
 is the whole argument. What review has to ask of every new option is the

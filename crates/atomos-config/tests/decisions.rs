@@ -836,3 +836,79 @@ fn a_desktop_session_says_what_its_logins_hold_of_the_memory_and_why() {
     let said = all_about(&without, "memory");
     assert!(said.is_empty(), "{said:?}");
 }
+
+/// Ada at a desktop whose block says `choice` beside her.
+fn a_desktop_choosing(choice: &str) -> String {
+    format!(
+        "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\n\
+         desktop:\n  users: [ada]\n{choice}"
+    )
+}
+
+#[test]
+fn a_desktop_says_the_applications_it_takes_what_came_with_them_and_what_nothing_opens() {
+    // Requirement: what a desktop takes is said where it is decided, with
+    // what came with each application unasked -- the programs it needs --
+    // and each media type no application of the atomos Desktop on the image
+    // opens because the one that would was left out (the owner, 2026-12-22:
+    // never silently added or silently missing; rules.md "Derived, and
+    // said"). Technique:
+    // equivalence classes of the choice. Oracle: the Clocks' and Files'
+    // manifests (their needs) and the Text Editor's and Files' desktop
+    // entries (their MimeType).
+    let every = decided(&a_desktop_choosing(""));
+    let taken = about(&every, "applications");
+    assert_eq!(
+        taken.decided,
+        "archive_manager, calculator, camera, clocks, console, files, sound_recorder, \
+         system_monitor, text_editor, and with them what they need: archive_manager: \
+         atomos-archive-reader; clocks: atomos-clocks-alarms and atomos-wake; files: \
+         atomos-files-thumbnailer"
+    );
+    assert_eq!(
+        taken.because,
+        "the block writes neither `applications` nor `without`: every application of the atomos \
+         Desktop, its utilities whole, and one atomos adds later too"
+    );
+
+    let clocks = decided(&a_desktop_choosing("  applications: [clocks]\n"));
+    let taken = about(&clocks, "applications");
+    assert_eq!(
+        taken.decided,
+        "clocks, and with them what they need: clocks: atomos-clocks-alarms and atomos-wake"
+    );
+    assert_eq!(
+        taken.because,
+        format!(
+            "`applications` names them, and no other comes; no application of the atomos \
+             Desktop here opens {}, which archive_manager opens, left out; no application of \
+             the atomos Desktop here opens inode/directory, which files opens, left out; no \
+             application of the atomos Desktop here opens text/plain, application/x-zerosize, \
+             which text_editor opens, left out",
+            atomos_programs::ARCHIVE_MANAGER.opens.join(", ")
+        )
+    );
+
+    let calculator = decided(&a_desktop_choosing("  applications: [calculator]\n"));
+    assert_eq!(about(&calculator, "applications").decided, "calculator");
+
+    let alone = decided(&a_desktop_choosing("  applications: []\n"));
+    assert_eq!(
+        about(&alone, "applications").decided,
+        "none: the session alone, with the Settings"
+    );
+
+    let without = decided(&a_desktop_choosing("  without: [text_editor]\n"));
+    let taken = about(&without, "applications");
+    assert_eq!(
+        taken.because,
+        "every application of the atomos Desktop but those `without` names, and one atomos adds \
+         later too; no application of the atomos Desktop here opens text/plain, \
+         application/x-zerosize, which text_editor opens, left out"
+    );
+    // A machine without a desktop decides nothing of applications.
+    assert!(
+        all_about(&decided(""), "applications").is_empty(),
+        "no desktop, no applications"
+    );
+}

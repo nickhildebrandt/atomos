@@ -16,6 +16,9 @@ data = ["entry", "icons", "schema", "catalogue"]
 identifier = "de.ts13.atomos.SystemSettings"
 needs = ["atomos-power"]
 role = "app"
+# Taken by every desktop whatever applications it chooses: how a person
+# sets the machine up.
+desktop = true
 
 # The window, its sidebar, search and pages on a headless display, each
 # page's service played in the tests' process: GTK on one thread, the

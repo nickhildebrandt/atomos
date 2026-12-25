@@ -14,7 +14,10 @@ description = "The Sound Recorder of the atomos Desktop: GNOME Sound Recorder po
 [package.metadata.atomos]
 data = ["entry", "icons", "schema", "catalogue"]
 identifier = "de.ts13.atomos.SoundRecorder"
+# GStreamer, its core and base libraries.
+packages = ["libgstreamer1.0-0", "libgstreamer-plugins-base1.0-0"]
 role = "app"
+set = "utilities"
 
 # The window, its pages, rows and dialogs on a headless display, recording
 # from a test source: GTK on one thread, the harness's (decision 0104).

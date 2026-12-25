@@ -16,21 +16,35 @@
 //! - **a browser** that opens it, Chromium, the default for `text/html` the
 //!   freedesktop way, so that a page handed to the desktop opens in it;
 //! - **the atomos Desktop**: the person's session at boot -- the Desktop
-//!   root of atomos's one table of programs (`atomos_programs::desktop`):
-//!   the session's services, the compositor and atomos's own Secret Service
-//!   (decision 0242) among them, and every app of the kit, each with the
-//!   programs it needs -- the Clocks their alarm service and the broker
-//!   that wakes the machine for it (decision 0138), the compositor the
-//!   grant of realtime scheduling (decision 0253) -- and the data each
-//!   declares, the settings schemas at [`SCHEMAS`] (roadmap M12.1).
+//!   root of atomos's one table of programs (`atomos_programs::desktop_of`):
+//!   the session's own programs, the compositor, atomos's own Secret
+//!   Service (decision 0242) and the Settings among them, and the
+//!   applications the block takes, each with the programs it needs -- the
+//!   Clocks their alarm service and the broker that wakes the machine for
+//!   it (decision 0138), the compositor the grant of realtime scheduling
+//!   (decision 0253) -- and the data each declares, the settings schemas
+//!   at [`SCHEMAS`] (roadmap M12.1).
 //! - **the scanners**: atomos's scan service, the one owner of every
 //!   scanner of the local networks, which serves the apps
 //!   `de.ts13.atomos.Scanner` at [`SCAND_SOCKET`] (decision 0224): a service
 //!   of the machine's the Desktop root takes, whatever app is chosen.
 //!
+//! **Which applications** is the one choice the block may write, and need
+//! not (the owner, 2026-12-22: the desktop in sensible blocks): absent, the
+//! desktop takes every one, the atomos Desktop Utilities whole -- an
+//! application added to atomos reaches it by itself; `without` names those
+//! it leaves out, and every other comes, a new one too; `applications`
+//! names the ones it takes, and those alone -- `[]` the session alone. The
+//! two are one choice said two ways, so exactly one of them, or neither, is
+//! written ([`Desktop::chosen`]). Each name is the application's in the
+//! one table of programs ([`Application`]), its program's one word written
+//! as every value of the file is, `text_editor`; what an application needs
+//! comes with it by its need edges and is never named.
+//!
 //! Until the login screen exists (M22.17) the session opens at boot, for
 //! the block's **one** person.
 
+use atomos_programs::Program;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
@@ -40,6 +54,11 @@ use crate::error::Error;
 /// path Debian's package lays it at too (Q-407), and the one every app's Help
 /// opens a page under (`atomos_desktop_kit::help::DIRECTORY`).
 pub const MANUAL: &str = "/usr/share/doc/atomos/html";
+
+/// The session's unit, without `.service`: the person logged in on the
+/// first console, and the compositor in the session -- the `desktop`
+/// module's, named here for the claims that ask the machine about it.
+pub const SESSION: &str = "atomos-desktop";
 
 /// The browser's desktop entry, which a desktop session's `text/html` opens
 /// in: Chromium's, as Debian's package installs it.
@@ -88,10 +107,12 @@ pub const CONSOLES_UNIT: &str = "atomos-consoles.service";
 pub const RESCUE_UNITS: [&str; 2] = ["emergency.service", "rescue.service"];
 
 /// What of the atomos Desktop an image carries, by what its screen shows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Carried {
-    /// All of it: a desktop session's.
-    Whole,
+    /// A desktop session's: the programs the Desktop root takes with the
+    /// applications its block chooses ([`atomos_programs::desktop_of`]) --
+    /// its session's own, and each application chosen with what it needs.
+    Session(Vec<&'static Program>),
     /// The compositor alone (`atomos-compositor` of the table of programs):
     /// a graphical kiosk's, which
     /// shows one program in it and has no shell, no app and no service of
@@ -99,14 +120,28 @@ pub enum Carried {
     Compositor,
 }
 
-/// What of the atomos Desktop `config`'s image carries: all of it for a
-/// desktop session, the compositor alone for a kiosk on a graphical
-/// display, and nothing else -- a kiosk on the console, or no screen of the
+impl Carried {
+    /// The programs of the atomos Desktop it carries, in the table's order.
+    #[must_use]
+    pub fn programs(&self) -> Vec<&'static Program> {
+        match self {
+            Self::Session(programs) => programs.clone(),
+            Self::Compositor => vec![&atomos_programs::COMPOSITOR],
+        }
+    }
+}
+
+/// What of the atomos Desktop `config`'s image carries: a desktop
+/// session's programs, of the applications its block chooses, for a
+/// desktop session; the compositor alone for a kiosk on a graphical
+/// display; and nothing else -- a kiosk on the console, or no screen of the
 /// machine's own.
 #[must_use]
 pub fn carried(config: &crate::schema::Config) -> Option<Carried> {
-    if config.desktop.is_some() {
-        return Some(Carried::Whole);
+    if let Some(desktop) = &config.desktop {
+        return Some(Carried::Session(atomos_programs::desktop_of(
+            desktop.value.chosen(),
+        )));
     }
     config
         .kiosk
@@ -156,9 +191,102 @@ const PART: &str = "# The atomos Desktop";
 #[serde(deny_unknown_fields)]
 pub struct Desktop {
     /// The people who sit at the machine: persons' accounts `users`
-    /// declares, each once -- one, until the login screen exists. The
-    /// block's one field, so required.
+    /// declares, each once -- one, until the login screen exists. Required:
+    /// a desktop session is for the people it names.
     pub users: Vec<Spanned<String>>,
+
+    /// The applications the desktop takes, these alone, each once: `[]` for
+    /// the session alone. Not beside `without`; absent, with it absent too,
+    /// every application.
+    #[serde(default)]
+    pub applications: Option<Spanned<Vec<Spanned<Application>>>>,
+
+    /// The applications the desktop leaves out, each once, of every one it
+    /// would take: an application atomos adds later comes all the same. Not
+    /// beside `applications`.
+    #[serde(default)]
+    pub without: Option<Spanned<Vec<Spanned<Application>>>>,
+}
+
+impl Desktop {
+    /// The applications the desktop takes, in the table's order: those
+    /// `applications` names, or every one but those `without` names, or
+    /// every one ([`atomos_programs::applications`]).
+    #[must_use]
+    pub fn chosen(&self) -> Vec<&'static Program> {
+        let named = |list: &Spanned<Vec<Spanned<Application>>>, program: &Program| {
+            list.value.iter().any(|named| named.value.0 == program)
+        };
+        atomos_programs::applications()
+            .into_iter()
+            .filter(|program| {
+                self.applications
+                    .as_ref()
+                    .is_none_or(|list| named(list, program))
+                    && !self
+                        .without
+                        .as_ref()
+                        .is_some_and(|list| named(list, program))
+            })
+            .collect()
+    }
+}
+
+/// An application of the atomos Desktop, as a configuration names it
+/// ([`name`]) -- `text_editor`, `files`, `clocks` -- one of those a desktop
+/// chooses among ([`atomos_programs::applications`]), read from the one
+/// table of programs, so that an application atomos adds is a name the
+/// configuration takes with nothing else to change.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Application(pub &'static Program);
+
+impl std::fmt::Debug for Application {
+    /// By the name a configuration writes, which a refusal shows.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&name(self.0))
+    }
+}
+
+impl<'de> Deserialize<'de> for Application {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let word = String::deserialize(deserializer)?;
+        atomos_programs::applications()
+            .into_iter()
+            .find(|program| name(program) == word)
+            .map(Self)
+            .ok_or_else(|| serde::de::Error::custom(unknown(&word)))
+    }
+}
+
+/// The name a configuration writes `program` by, where it is an
+/// application: its one word ([`Program::word`]) in `snake_case`, as every
+/// value of the file is written (rules.md, "Words") -- `text_editor` for
+/// `atomos-text-editor`.
+#[must_use]
+pub fn name(program: &Program) -> String {
+    program.word().replace('-', "_")
+}
+
+/// What a name of no application is refused with: the nearest names, and
+/// every name there is.
+fn unknown(word: &str) -> String {
+    let names: Vec<String> = atomos_programs::applications()
+        .into_iter()
+        .map(name)
+        .collect();
+    let words: Vec<&str> = names.iter().map(String::as_str).collect();
+    let near = crate::near::nearest(word, words.iter().copied());
+    let meant = if near.is_empty() {
+        String::new()
+    } else {
+        format!(", did you mean {}?", crate::near::either(&near))
+    };
+    format!(
+        "`{word}` is no application of the atomos Desktop{meant} -- an application is one of \
+         {}; the session's own programs, the Settings among them, come with every desktop and \
+         are never named",
+        crate::near::either(&words)
+    )
 }
 
 /// The HTML pages of the manual's desktop part, relative to [`MANUAL`],
@@ -189,14 +317,16 @@ fn pages_of(summary: &str) -> Vec<String> {
         .collect()
 }
 
-/// Check the block on its own terms: somebody named, each person once.
-/// Whether each is a person `users` declares, and what the block goes with,
-/// is coherence.
+/// Check the block on its own terms: somebody named, each person once;
+/// the applications said one way, each once. Whether each person is one
+/// `users` declares, and what the block goes with, is coherence; `without`
+/// written empty is refused before, as every field written with nothing in
+/// it is (`[]` says nothing `without` absent does not).
 ///
 /// # Errors
 ///
-/// [`Error::Invalid`] at a block that names nobody, or at an account named
-/// twice.
+/// [`Error::Invalid`] at a block that names nobody, at an account or an
+/// application named twice, or at `without` beside `applications`.
 pub(super) fn validate(path: &str, desktop: &Spanned<Desktop>) -> Result<(), Error> {
     if desktop.value.users.is_empty() {
         return Err(crate::error::Invalid {
@@ -212,7 +342,34 @@ pub(super) fn validate(path: &str, desktop: &Spanned<Desktop>) -> Result<(), Err
         }
         .at());
     }
-    super::once(path, &desktop.value.users, "desktop.users", "account")
+    super::once(path, &desktop.value.users, "desktop.users", "account")?;
+    if let Some(applications) = &desktop.value.applications {
+        super::once(
+            path,
+            &applications.value,
+            "desktop.applications",
+            "application",
+        )?;
+    }
+    let Some(without) = &desktop.value.without else {
+        return Ok(());
+    };
+    if desktop.value.applications.is_some() {
+        return Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: super::at(without),
+            field: "desktop.without".to_owned(),
+            problem: "the applications chosen twice, by the ones taken and by the ones left out"
+                .to_owned(),
+            expected: "`applications` or `without`, or neither for every application".to_owned(),
+            found: "both".to_owned(),
+            remedy: "write `applications` for these alone, or `without` for every application \
+                     but these, an application atomos adds later among them: one of them"
+                .to_owned(),
+        }
+        .at());
+    }
+    super::once(path, &without.value, "desktop.without", "application")
 }
 
 #[cfg(test)]

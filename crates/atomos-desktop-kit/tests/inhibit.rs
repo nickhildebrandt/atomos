@@ -36,7 +36,6 @@ static PROGRAM: Program = Program {
         authors: &["An Author"],
         licence: Licence::Gpl2OrLater,
     },
-    libraries: &[],
     sources: &[],
     manual: "desktop/inhibit-test",
     preferences: None,

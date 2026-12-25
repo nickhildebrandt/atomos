@@ -92,9 +92,6 @@ pub static PROGRAM: Program = Program {
         authors: &["The GNOME Project"],
         licence: Licence::Gpl3OrLater,
     },
-    // The thumbnailer decodes with Rust decoders compiled in (decision
-    // 0235): Files links no library of its own beside the desktop's.
-    libraries: &[],
     sources: &[],
     manual: "desktop/files",
     preferences: None,
