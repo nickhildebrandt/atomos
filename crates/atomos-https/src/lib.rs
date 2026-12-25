@@ -3,11 +3,12 @@
 //! One HTTPS client (Q-237): `ureq` for HTTP, and a TLS step of this crate's
 //! own in its chain of connectors over the one TLS client atomos has,
 //! [`atomos_cryptography::tls::Client`] -- the machine's own trust store
-//! wherever its distribution keeps it, the host name checked, TLS 1.2 at the
-//! least, the key agreed in the hybrid X25519MLKEM768 wherever the server has
-//! it (decision 0066). No list of roots is compiled in: a second trust store
-//! ages on its own schedule, and the operator's is the one every other tool
-//! on the machine honours.
+//! wherever its distribution keeps it, the host name checked, TLS 1.3 alone
+//! (D-20261222-2056-2: TLS 1.2 only as an acknowledged exception for a
+//! named service, of which none is granted), the key agreed in the hybrid
+//! X25519MLKEM768 wherever the server has it (decision 0066). No list of
+//! roots is compiled in: a second trust store ages on its own schedule, and
+//! the operator's is the one every other tool on the machine honours.
 //!
 //! Both sides use it -- `atomos-oci` asking registries and the archive on the
 //! build machine, `atomos-dyndns` asking its provider on the machine built --

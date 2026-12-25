@@ -46,6 +46,9 @@ atomos-testkit = { workspace = true }
 # boundary whose afl target is fuzz/targets/read_sealed_object.rs, and
 # over the digests, the signatures and NTS's sealing.
 proptest = { workspace = true }
+# The published vectors of the seal, Project Wycheproof's in JSON
+# (tests/fixtures/vectors; archreview-r35 R35-9 (1)).
+serde_json = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }
