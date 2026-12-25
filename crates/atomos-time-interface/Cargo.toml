@@ -40,7 +40,9 @@ atomos-peer = { workspace = true }
 # in all, with a reserve for the system's own callers.
 atomos-serving = { workspace = true }
 # The flags the server's owner waits on its descriptors for (poll(2)), and
-# the eventfd that wakes a server on a thread of its own.
+# the eventfd that wakes a server on a thread of its own; and the kernel's
+# flag of the clock, read only, the guard a judgement that cannot be undone
+# believes the service's word beside (decision 0078, as amended 2026-12-31).
 atomos-syscall = { workspace = true }
 # The error number a wait fails with (decision 0200), and a socket's that
 # is away.
