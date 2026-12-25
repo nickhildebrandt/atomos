@@ -93,6 +93,13 @@
 //! console's lines, the serial line's, without the escape sequences a boot
 //! colours them with ([`console`]).
 //!
+//! ## The long run's resources
+//!
+//! What the daemon on a machine on the virtual clock samples of its
+//! resources through the long run, and judges by their slope, is said a
+//! line each that `atomos test` reads; the judgement and the line are held
+//! here too ([`endurance`]).
+//!
 //! ## The test's own slice
 //!
 //! What a test lays over the machine it boots runs apart from what the
@@ -110,6 +117,7 @@ pub mod clock;
 pub mod console;
 pub mod coverage;
 pub mod early;
+pub mod endurance;
 pub mod handed;
 pub mod patience;
 pub mod refusal;
