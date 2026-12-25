@@ -40,7 +40,9 @@ use crate::acceptance::desktop::{
     timed_by_fences,
 };
 use crate::acceptance::frames::frames_of_a_session;
-use crate::acceptance::graphics_device::the_graphics_device_is_the_compositor_s_alone;
+use crate::acceptance::graphics_device::{
+    the_console_stays_its_holder_s, the_graphics_device_is_the_compositor_s_alone,
+};
 use crate::acceptance::help::the_manual_and_its_browser_answered;
 use crate::acceptance::portal::only_the_portal_takes_a_picture;
 use crate::acceptance::settings::the_settings_show_the_sound_card;
@@ -359,6 +361,9 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
         "after the session's work",
     );
     nothing_failed_to_start(&plain(&machine.said()));
+    // Last of all, as it ends the session: the console held against every
+    // way her processes took it, and the session ended with its holder.
+    the_console_stays_its_holder_s(&machine, port, (&key, &root));
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));

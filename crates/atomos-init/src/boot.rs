@@ -469,16 +469,28 @@ pub const TEST_LAYER: &str = "/atomos/test";
 /// start -- so that a failure never leaves the firmware's logo standing.
 pub const CONSOLES_ONTO_THE_SCREEN: &str = "consoles-onto-the-screen";
 
+/// What `atomos-init` is asked, as a program of the started system, to hold
+/// a compositor's session's console for the session's life (decision 0293,
+/// rule 2): as root, the leader of a session of its own whose controlling
+/// terminal the console is, given it by systemd on its standard input, so
+/// that no process of the person's -- which a console that is free would be
+/// handed to -- ever takes it. It holds the one descriptor and nothing
+/// else, until the session's unit, bound to it, is stopped with it.
+pub const HOLD_THE_CONSOLE: &str = "hold-the-console";
+
 /// Whether `atomos-init` runs as a program of the started system rather
 /// than as the machine's first process, being the `first` process of its
 /// PID namespace and given `arguments`: as any other process, and as the
-/// first given [`CONSOLES_ONTO_THE_SCREEN`] alone -- the unit that runs it
-/// does so in a PID namespace of its own, whose first process it is. The
-/// kernel hands the machine's init only words of the image's own line it
-/// does not know itself (decision 0102), which never hold that one.
+/// first given [`CONSOLES_ONTO_THE_SCREEN`] or [`HOLD_THE_CONSOLE`] alone --
+/// the unit that runs it does so in a PID namespace of its own, whose first
+/// process it is. The kernel hands the machine's init only words of the
+/// image's own line it does not know itself (decision 0102), which never
+/// hold those.
 #[must_use]
 pub fn as_a_program(first: bool, arguments: &[std::ffi::OsString]) -> bool {
-    !first || matches!(arguments, [word] if *word == CONSOLES_ONTO_THE_SCREEN)
+    let known =
+        |word: &std::ffi::OsString| *word == CONSOLES_ONTO_THE_SCREEN || *word == HOLD_THE_CONSOLE;
+    !first || matches!(arguments, [word] if known(word))
 }
 
 /// Where a machine with a screen carries `atomos-init` in its root, for
@@ -515,9 +527,17 @@ mod tests {
         assert!(!super::as_a_program(true, &[]));
         assert!(!super::as_a_program(true, &[OsString::from("splash")]));
         assert!(!super::as_a_program(true, &[word(), word()]));
-        // Given its word alone, the first process of a unit's own PID
-        // namespace is the program.
+        // Given one of its words alone, the first process of a unit's own
+        // PID namespace is the program.
         assert!(super::as_a_program(true, &[word()]));
+        assert!(super::as_a_program(
+            true,
+            &[OsString::from(super::HOLD_THE_CONSOLE)]
+        ));
+        assert!(!super::as_a_program(
+            true,
+            &[word(), OsString::from(super::HOLD_THE_CONSOLE)]
+        ));
         // Any other process is, whatever it is given: it refuses a wrong
         // line rather than boot.
         assert!(super::as_a_program(false, &[]));
