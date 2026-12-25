@@ -61,8 +61,7 @@ fn machine(config: Option<&std::path::Path>) -> Result<(String, Config), Error> 
     let Place::Machine { project, name, .. } = place else {
         anyhow::bail!("a journal is a machine's of a project: name the machine's file");
     };
-    let (assembled, _) = reading::assembled(project, name)?;
-    Ok((name.clone(), assembled))
+    Ok((name.clone(), project.machine(name)?.config.clone()))
 }
 
 /// What the command says of the machine `name`, which keeps its journal in

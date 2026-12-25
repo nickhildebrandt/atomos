@@ -350,17 +350,16 @@ pub(crate) fn counted(
     })
 }
 
-/// The limits the project's file at `project` sets, as its machines'
-/// images carry them: atomos's defaults where it sets none.
+/// The limits `project` sets, as its machines' images carry them:
+/// atomos's defaults where it sets none.
 ///
 /// # Errors
 ///
-/// A file that does not read.
-pub(crate) fn project_limits(project: &Path) -> Result<Limits, Error> {
-    let read = crate::admin::read(project)?;
+/// Limits that do not hold.
+fn limits_of(project: &crate::reading::Project) -> Result<Limits, Error> {
     Ok(atomos_config::schema::brake::limits(
-        &project.display().to_string(),
-        read.brake.as_ref(),
+        project.display(),
+        project.read().brake.as_ref(),
     )?)
 }
 
@@ -379,11 +378,25 @@ fn recorded_machines(project: &Path) -> Vec<String> {
 
 /// What the record of the project whose file is `project` alerts of as of
 /// `now`, a sentence each, the machine's name first: what is blocked, a
-/// count at half its limit or more, and a record that does not read.
+/// count at half its limit or more, and a record that does not read. The
+/// project's file is read for its limits only where there is a record to
+/// hold to them, and that reading is the command's own ([`reading::first`]):
+/// every command says these first, and the project is read -- its
+/// variables resolved, its commands run -- once in the run (§14b). A
+/// project that does not read holds the records to atomos's limits here,
+/// and is said by the command that reads it.
+///
+/// [`reading::first`]: crate::reading::first
 pub(crate) fn alerts(project: &Path, now: &Reading) -> Vec<String> {
-    let limits = project_limits(project).unwrap_or_default();
+    let machines = recorded_machines(project);
+    if machines.is_empty() {
+        return Vec::new();
+    }
+    let limits = crate::reading::first(project, limits_of)
+        .and_then(|limits| limits)
+        .unwrap_or_default();
     let mut said = Vec::new();
-    for machine in recorded_machines(project) {
+    for machine in machines {
         match record(project, &machine) {
             Ok(ledger) => said.extend(
                 atomos_brake::decision::alerts(&ledger, &limits, now)
@@ -417,7 +430,8 @@ pub(crate) fn alerts_first(output: &Output) {
 /// A project file that does not read.
 pub(crate) fn shown(project: &Path, now: &Reading) -> Result<String, Error> {
     use std::fmt::Write as _;
-    let limits = project_limits(project)?;
+    let read = crate::reading::project(project)?;
+    let limits = limits_of(&read)?;
     let mut text = format!(
         "The velocity brake, as {} records what was published from here (decision 0097): \
          advice -- each machine's own count decides.\n",
@@ -439,7 +453,7 @@ pub(crate) fn shown(project: &Path, now: &Reading) -> Result<String, Error> {
         }
     }
     let mut held = Vec::new();
-    for entry in &crate::admin::read(project)?.machines {
+    for entry in &read.read().machines {
         let machine = &entry.name.value;
         let directory = store_of(project, machine, None);
         for (file, what) in [

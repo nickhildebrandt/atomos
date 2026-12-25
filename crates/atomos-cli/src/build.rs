@@ -266,7 +266,7 @@ fn own_vault(
     Error,
 > {
     let opens = config.vault.as_ref().map(|vault| vault.value.unlock.value);
-    let (Place::Machine { name, .. }, Some(way)) = (place, opens) else {
+    let (Place::Machine { project, name, .. }, Some(way)) = (place, opens) else {
         return Ok((opens, None));
     };
     // Said before anybody is asked for a passphrase of a vault that is not
@@ -313,7 +313,7 @@ fn own_vault(
                         floor: reference.floor(),
                     });
             }
-            crate::vault::of_the_machine(place.home(), asking, name, &wanted, kept_in)
+            crate::vault::of_the_machine(project, asking, name, &wanted, kept_in)
         },
     )?;
     Ok((opens, Some(own)))
@@ -1418,9 +1418,9 @@ mod tests {
         let (shown, width) = table(&page, gateway, super::NEEDS);
         let project = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../examples/office/atomos.project.yaml");
-        let (config, _) = crate::reading::assembled(&project, "gw01").expect("assembled");
+        let project = crate::reading::project(&project).expect("the project reads");
         let requirements = atomos_config::requirements::derived(
-            &config,
+            &project.machine("gw01").expect("assembled").config,
             &atomos_config::requirements::Image {
                 uki,
                 fixed: atomos_image::disk::BOOT_DISK,
@@ -2138,11 +2138,11 @@ mod tests {
         )
         .expect("a configuration");
         let named = placing::Named::new(Some(std::path::Path::new("out/gw.efi")), &config);
-        let place = crate::reading::Place::Machine {
-            project: std::path::PathBuf::from("office/atomos.project.yaml"),
-            name: "gw".to_owned(),
-            file: std::path::PathBuf::from("office/machines/gw.atomos.yaml"),
-        };
+        let place = crate::reading::machine_at(
+            std::path::Path::new("office/atomos.project.yaml"),
+            "gw",
+            std::path::Path::new("office/machines/gw.atomos.yaml"),
+        );
         let made = Made::of(
             (&config, &place),
             &named,

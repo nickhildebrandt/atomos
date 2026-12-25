@@ -469,12 +469,20 @@ entry of its `variables` -- and of the project's, which are known in every
 machine file of the project -- is filled once, a literal, a file, a command
 run on the build machine, and the values are substituted into the file as
 read wherever a value is `${name}` or holds one (§14b). Nothing is rendered:
-a value goes into the parsed file as one value, never as text. So `validate`
+a value goes into the parsed file as one value, never as text. Once means
+once for the command: a project is read, its files' variables filled and
+its machines put together once in a run, however many machines it
+validates or builds, so a command whose output moves -- a date, a counter
+-- gives every machine of the run the same value, and a machine's file that
+is not there is refused at the project's line that names it. So `validate`
 runs the same commands a build would, and a configuration whose variables
 cannot be resolved fails here rather than halfway through a build. The
 Variables section lists the project's and the machine's variables, each with
 its value and where it came from, because a command's output is an input and
-somebody will ask where a version number came from. The gateway of
+somebody will ask where a version number came from. A command about more than
+one machine says the project's variables once, in a summary of the project's
+before the machines', and each machine's Variables section lists its own: one
+value, said once. The gateway of
 [docs/listings/variables](listings/variables/gw.atomos.yaml) takes its release
 from a value and its revision from Git: the commit of this repository, shown as
 `[..]`, which is another at every commit.

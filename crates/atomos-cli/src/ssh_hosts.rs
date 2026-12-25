@@ -275,14 +275,16 @@ pub(crate) fn issued(
 ) -> Result<Vec<Warning>, Error> {
     let at = now();
     let kept = kept(config, machine_keys, at)?;
-    let Some((key, principals, id)) = wanted(config, kept.as_ref(), at) else {
+    // An image records no host key: only a project does, for its machines.
+    let (Place::Machine { project, .. }, Some((key, principals, id))) =
+        (place, wanted(config, kept.as_ref(), at))
+    else {
         return Ok(ending(config, kept.as_ref(), at));
     };
     if !crate::vault::key_file()?.is_file() {
         return Ok(unrenewed(config, kept.as_ref(), at));
     }
-    let project = place.home();
-    crate::vault::asked_for_opening(project, asking)?;
+    crate::vault::asked_for_opening(project.file(), asking)?;
     let line = route.step(
         format!(
             "Certify {}'s SSH host key {}",
@@ -290,7 +292,7 @@ pub(crate) fn issued(
             key.fingerprint()
         ),
         || {
-            let vault = crate::vault::opened(project, asking)?;
+            let vault = crate::vault::opened_as_read(project, asking)?;
             let authority = authority_of(&vault, config.ssh_hosts.authority.as_ref())?;
             let certificate = HostCertificate::issued(
                 &authority,

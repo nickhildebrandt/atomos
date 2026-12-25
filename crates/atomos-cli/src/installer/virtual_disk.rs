@@ -1005,8 +1005,10 @@ mod tests {
             .expect("a machine")
             .try_into()
             .expect("one");
-        let (config, _) = crate::reading::assembled(&at.join("atomos.project.yaml"), "runner")
-            .expect("assembled");
+        let crate::reading::Place::Machine { project, .. } = &place else {
+            panic!("a machine of a project")
+        };
+        let config = project.machine("runner").expect("assembled").config.clone();
         let machine = super::super::Installed {
             place,
             name: "runner".to_owned(),

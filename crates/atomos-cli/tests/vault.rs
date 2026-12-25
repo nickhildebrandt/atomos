@@ -1141,6 +1141,44 @@ fn a_generated_secret_is_letters_and_digits_nobody_typed() {
     assert!(!ok && said.contains("between 16 and 4096"), "{said}");
 }
 
+/// Verifies: REQ-BUILD-696. Technique: partition over the vault's
+/// commands that read the project's file -- a vault made, an entry renamed.
+/// Oracle: §14b (the fix round's finding 4): the project's command ran
+/// once in each run.
+fn a_vault_made_and_an_entry_renamed_read_the_project_once() {
+    let at = project_of_gw("once");
+    let (ok, said) = run(&at, &ADA, &[PHRASE, PHRASE]);
+    assert!(ok, "{said}");
+    std::fs::remove_file(at.join("atomos.project.vault")).expect("the vault gone");
+    common::counting_variable(&at, "stamp");
+    let ada = fingerprint_of(&common::administrator_key(&at));
+    let (ok, said) = run(
+        &at,
+        &["vault", "init", "gw.atomos.yaml", "--fingerprint", &ada],
+        &[],
+    );
+    assert!(ok, "{said}");
+    assert_eq!(common::runs_of(&at, "stamp"), 1, "vault init: {said}");
+    let (ok, said) = run(
+        &at,
+        &["vault", "set", "gw.atomos.yaml", "pppoe-isp"],
+        &[PHRASE, "hunter2"],
+    );
+    assert!(ok, "{said}");
+    let before = common::runs_of(&at, "stamp");
+    let (ok, said) = run(
+        &at,
+        &["vault", "rename", "gw.atomos.yaml", "pppoe-isp", "isp"],
+        &[PHRASE],
+    );
+    assert!(ok, "{said}");
+    assert_eq!(
+        common::runs_of(&at, "stamp") - before,
+        1,
+        "vault rename: {said}"
+    );
+}
+
 fn an_entry_renamed_keeps_its_secret_and_its_references_are_named() {
     let at = filled("rename");
     let (ok, said) = run(
@@ -2097,6 +2135,10 @@ const TESTS: &[Test] = &[
     Test {
         name: "a_generated_secret_is_letters_and_digits_nobody_typed",
         body: a_generated_secret_is_letters_and_digits_nobody_typed,
+    },
+    Test {
+        name: "a_vault_made_and_an_entry_renamed_read_the_project_once",
+        body: a_vault_made_and_an_entry_renamed_read_the_project_once,
     },
     Test {
         name: "an_entry_renamed_keeps_its_secret_and_its_references_are_named",

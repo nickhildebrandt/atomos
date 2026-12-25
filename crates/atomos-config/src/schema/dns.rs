@@ -192,7 +192,7 @@ pub enum Told<'a> {
 }
 
 /// Where queries go that this machine cannot answer itself.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Dns {
     /// The resolvers to forward to, each asked by how fast it answers, never

@@ -84,14 +84,14 @@ pub(crate) fn ordered(
     let reading::Place::Machine { project, name, .. } = place else {
         anyhow::bail!("a restore is of a machine of a project: name the machine's file");
     };
-    let (config, _) = reading::assembled(project, name)?;
+    let config = &project.machine(name)?.config;
     let Some(hub) = config.backup.as_ref().and_then(|backup| backup.to.as_ref()) else {
         anyhow::bail!(
             "{name} is backed up by no hub, so there is nothing to restore it from: a pool that \
              `holds: backups` at its site makes one (Q-454)"
         );
     };
-    let (pools, at) = chosen(&config, asked, name)?;
+    let (pools, at) = chosen(config, asked, name)?;
     let keys = asked.keys.map_or_else(|| place.keys(), Path::to_path_buf);
     let file = keys.join(ORDER_FILE);
     let mut orders = carried(&file)?;

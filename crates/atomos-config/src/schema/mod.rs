@@ -78,7 +78,7 @@ pub use vault_ref::VaultRef;
 /// blocks it is on ([`crate::project::assemble_every`]), and never read from text:
 /// what a person writes is a [`crate::project::MachineFile`] and the
 /// project's file, and nothing reads a second dialect of the two.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Config {
     /// Identifies the build. Mixed into the cache chain, so renaming it forks a
     /// fresh chain rather than invalidating the old one.
@@ -238,12 +238,6 @@ pub struct Config {
     /// the machine is assembled ([`crate::project::assemble_every`]), and what says
     /// that a claim's line is the project file's rather than the machine's.
     pub from_the_project: Vec<crate::project::FromTheProject>,
-
-    /// A field a machine's file of a project writes with nothing in it:
-    /// found as the file is read ([`crate::project::machine`]) and said once
-    /// the assembled machine's own fields are checked -- a field's own check
-    /// says more of an empty list it requires.
-    pub written_empty: Option<Box<crate::error::Error>>,
 
     /// The instance's own root this machine trusts, where a machine of its
     /// project serves NTS with a certificate of the internal CA: never in a

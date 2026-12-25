@@ -1,0 +1,1101 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The tests of how a command reads its project: the places it is about,
+//! the one reading every machine carries, what is kept beside it, and what
+//! is said of it.
+
+#![cfg(test)]
+
+use std::path::{Path, PathBuf};
+
+use atomos_config::warnings::{self, Said, Warning};
+use proptest::strategy::Strategy as _;
+
+use super::{
+    Absent, Place, Reading, backing_up, checked, hand_written, linking, named_by_its_file, places,
+    project_cache, restoring, warned,
+};
+
+/// Verifies: REQ-BUILD-16. Technique: partition -- a machine of a
+/// project, a file of its own. Oracle: the machine's entry.
+///
+/// A machine is known by its name in its project, which `atomos diff`
+/// pairs two projects' machines by; a file of its own has none.
+#[test]
+fn a_machine_is_named_by_its_entry_and_a_file_of_its_own_by_nothing() {
+    let machine = super::machine_at(
+        Path::new("atomos.project.yaml"),
+        "gw",
+        Path::new("gateway.atomos.yaml"),
+    );
+    assert_eq!(machine.name(), Some("gw"));
+    assert_eq!(Place::File(PathBuf::from("gw.img")).name(), None);
+}
+
+/// The machine `name` of the project whose file is `project`, as a
+/// command that reads the project anew has it.
+fn assembled(project: &Path, name: &str) -> atomos_config::schema::Config {
+    super::project(project)
+        .and_then(|project| Ok(project.machine(name)?.config.clone()))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())))
+}
+
+/// The journal of one write, `id`, under `key`, in `directory`: the
+/// project's file there given `after` where it holds `before`, its new
+/// text written beside it.
+fn journal_of(
+    key: &atomos_config::edit::JournalKey,
+    (directory, id): (&Path, &str),
+    (before, after): (&str, &str),
+) {
+    let project = directory.join("atomos.project.yaml");
+    let staged = format!(".atomos-edit.{id}.joined.atomos.project.yaml");
+    std::fs::write(directory.join(&staged), after).expect("written");
+    let digest = |text: &str| hex::encode(atomos_cryptography::digest::sha256(text.as_bytes()));
+    let text = format!(
+        "atomos-edit-journal\n{} {} {} {}\n",
+        hex::encode(project.as_os_str().as_encoded_bytes()),
+        hex::encode(&staged),
+        digest(before),
+        digest(after),
+    );
+    let journal = atomos_config::edit::Journal::read(Path::new("journal"), text.as_bytes())
+        .expect("a journal")
+        .sealed(key, directory, id)
+        .expect("sealed");
+    std::fs::write(
+        directory.join(format!(".atomos-edit.{id}.journal")),
+        journal,
+    )
+    .expect("written");
+}
+
+#[test]
+fn a_write_cut_short_beside_a_file_is_finished_before_it_is_read_and_said_once() {
+    let at = tempfile::Builder::new()
+        .prefix("atomos-reading-finished-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let directory = std::fs::canonicalize(at.path()).expect("a directory");
+    let project = directory.join("atomos.project.yaml");
+    std::fs::write(&project, "name: before\n").expect("written");
+    // The user's own journal key, as every write of theirs makes it.
+    let key = atomos_config::edit::Keyring::of_user()
+        .made()
+        .expect("this user's journal key");
+    let id = key.identity().expect("a write's name");
+    journal_of(&key, (&directory, &id), ("name: before\n", "name: after\n"));
+    assert_eq!(hand_written(&project).expect("read"), "name: after\n");
+    let said = super::recovery_warnings();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].entry.id, "write-finished");
+    assert!(
+        said[0].text.contains(&project.display().to_string()),
+        "{}",
+        said[0].text
+    );
+    assert_eq!(super::recovery_warnings(), Vec::new());
+    // A journal planted with digests that fit the file, sealed under a
+    // key that is not this user's, and one that is no journal at all:
+    // the file stays as it is, the read goes on, and each file is said
+    // once, however often it is read past, and left.
+    let planted = atomos_config::edit::JournalKey::generated().expect("another key");
+    let planted_id = planted.identity().expect("a write's name");
+    journal_of(
+        &planted,
+        (&directory, &planted_id),
+        ("name: after\n", "name: planted\n"),
+    );
+    let malformed = directory.join(".atomos-edit.1-2.journal");
+    std::fs::write(&malformed, "no journal\n").expect("written");
+    for _ in 0..2 {
+        assert_eq!(hand_written(&project).expect("read"), "name: after\n");
+    }
+    let said = super::recovery_warnings();
+    let foreign = [
+        malformed,
+        directory.join(format!(
+            ".atomos-edit.{planted_id}.joined.atomos.project.yaml"
+        )),
+        directory.join(format!(".atomos-edit.{planted_id}.journal")),
+    ];
+    assert_eq!(said.len(), foreign.len(), "{said:?}");
+    for (said, file) in said.iter().zip(&foreign) {
+        assert_eq!(said.entry.id, "write-foreign");
+        assert_eq!(
+            said.text,
+            format!(
+                "{}: not written by atomos for this user; ignored, remove it if it is not \
+                     yours",
+                file.display()
+            )
+        );
+        assert!(file.exists(), "{}", file.display());
+    }
+    // One of the user's own that cannot be finished -- the file was
+    // changed after the crash -- refuses the read, naming it.
+    let id = key.identity().expect("a write's name");
+    journal_of(&key, (&directory, &id), ("name: other\n", "name: new\n"));
+    let refused = hand_written(&project).expect_err("refused");
+    let said = atomos_error::said(refused.as_ref());
+    assert!(
+        said.contains(&format!(".atomos-edit.{id}.journal records a write")),
+        "{said}"
+    );
+    // A bare name is a file of the working directory.
+    super::finished_beside(Path::new("atomos.project.yaml")).expect("nothing cut short");
+}
+
+#[test]
+fn a_file_of_no_project_caps_no_cache() {
+    // The prober's configuration, the one file built alone: no project,
+    // so no `cache.size` and no project its roots are of -- the
+    // operator's cap alone holds.
+    let place = Place::File(PathBuf::from("/nowhere/prober.atomos.yaml"));
+    assert_eq!(project_cache(&place), None);
+}
+
+#[test]
+fn a_machine_s_inputs_are_the_variables_its_configuration_holds_read_beside_its_file() {
+    // Requirement: decision 0282 T4 and the manifest's `variables` (the
+    // values substituted into this machine's configuration); a file's
+    // variables are read beside that file. Technique: state over a
+    // project of two machines, one file below the project's, with a
+    // project variable each uses, one only `b` uses, and one the
+    // project's own file uses; oracle: each machine's variables by name
+    // and the value read beside `b`'s file, not the project's.
+    let directory = tempfile::tempdir().expect("a directory");
+    let at = directory.path();
+    let choices = "target: installation\nkeyboard: us\nlocale: C.UTF-8\nsleep: allowed\n";
+    std::fs::write(
+            at.join("atomos.project.yaml"),
+            "name: two\ndescription: \"two of ${edition}\"\nsites:\n  - name: office\n    \
+             timezone: UTC\n    people: 1\nmachines:\n  - name: a\n    instances: one\n  - name: \
+             b\n    instances: one\n    file: machines/b.atomos.yaml\nproprietary: \
+             true\nretention:\n  security_evidence: 90d\nvariables:\n  - name: edition\n    value: one\n  - name: shared\n    value: \
+             s\n  - name: rev\n    value: r\n",
+        )
+        .expect("written");
+    std::fs::write(
+        at.join("a.atomos.yaml"),
+        format!("{choices}description: \"a ${{shared}}\"\n"),
+    )
+    .expect("written");
+    std::fs::create_dir(at.join("machines")).expect("made");
+    std::fs::write(at.join("VERSION"), "the project's").expect("written");
+    std::fs::write(at.join("machines/VERSION"), "b's own").expect("written");
+    std::fs::write(
+        at.join("machines/b.atomos.yaml"),
+        format!(
+            "variables:\n  - name: version\n    file: VERSION\n{choices}description: \"b \
+                 ${{shared}} ${{rev}} ${{version}}\"\n"
+        ),
+    )
+    .expect("written");
+    let project = super::project(&at.join("atomos.project.yaml"))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
+    let assembled = project
+        .machines()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
+    let names = |machine: &super::Machine| -> Vec<String> {
+        machine
+            .variables
+            .iter()
+            .map(|filled| filled.name.clone())
+            .collect()
+    };
+    assert_eq!(names(&assembled[0]), ["edition", "shared"]);
+    assert_eq!(
+        names(&assembled[1]),
+        ["edition", "shared", "rev", "version"]
+    );
+    assert_eq!(
+        assembled[1]
+            .config
+            .description
+            .as_ref()
+            .map(|description| description.value.as_str()),
+        Some("b s r b's own")
+    );
+}
+
+#[test]
+fn a_machine_of_a_project_is_its_project_s_wherever_it_is_built_from() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let real = std::fs::canonicalize(directory.path()).expect("there");
+    std::fs::write(
+        real.join("atomos.project.yaml"),
+        "name: office\nmachines:\n  - name: gw\n    instances: one\n",
+    )
+    .expect("written");
+    std::os::unix::fs::symlink(&real, real.join("linked")).expect("linked");
+    let machine = |project: PathBuf| super::machine_of(&project, "gw");
+    // Its file through a link, and its name as the file says it.
+    assert_eq!(
+        project_cache(&machine(real.join("linked/atomos.project.yaml"))),
+        Some((
+            atomos_cache::roots::Project {
+                file: real.join("atomos.project.yaml"),
+                name: "office".to_owned(),
+            },
+            None
+        )),
+        "through a link"
+    );
+    // One that is not there is where it would be, and does not read.
+    let gone = real.join("gone/atomos.project.yaml");
+    assert_eq!(super::project_named(&gone), gone);
+    assert!(super::project(&gone).is_err());
+    // And a path that is none stays as it is.
+    assert_eq!(super::project_named(Path::new("")), PathBuf::new());
+}
+
+#[test]
+fn each_finding_is_said_once_by_its_entry_or_as_acknowledged() {
+    // Requirement: every finding a command raised is said, by its entry
+    // or grey with the configuration's reason (decision 0042, round
+    // 16). Technique: one of each saying -- information, operational,
+    // acknowledged. Oracle: nothing is refused on the way; the labels
+    // are atomos-output's to test.
+    let said = |entry, because: Option<&str>| Said {
+        warning: Warning::new(entry, "what it says"),
+        because: because.map(str::to_owned),
+        lapsed: None,
+    };
+    let all = [
+        said(&warnings::PACKAGE_UNIT_DISABLED, None),
+        said(&warnings::ARCHIVE_NOT_ASKED, None),
+        said(
+            &warnings::BELOW_RECOMMENDED_MEMORY,
+            Some("the console is remote"),
+        ),
+    ];
+    warned(&atomos_output::Output::new(false), &all);
+}
+
+#[test]
+fn a_machine_keeps_its_own_keys_below_the_instance_s() {
+    // Two machines of one project are two identities; the internal CA's
+    // root is the whole instance's, above them.
+    let machine = super::machine_at(
+        Path::new("office/atomos.project.yaml"),
+        "gw01",
+        Path::new("office/gw01.atomos.yaml"),
+    );
+    assert_eq!(machine.keys(), Path::new("office/atomos.project.keys/gw01"));
+    assert_eq!(
+        machine.shared_keys(),
+        Path::new("office/atomos.project.keys")
+    );
+    assert_eq!(machine.home(), Path::new("office/atomos.project.yaml"));
+    // Its project's file, which its project's tests' files are read
+    // beside (roadmap M3.151); a file of its own has none.
+    assert_eq!(
+        machine.project(),
+        Some(Path::new("office/atomos.project.yaml"))
+    );
+    let single = Place::File(PathBuf::from("gw.atomos.yaml"));
+    assert_eq!(single.project(), None);
+    assert_eq!(single.keys(), single.shared_keys());
+    // The root where `--keys` holds one, else beside the project.
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-root-in-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let given = temporary.path().to_path_buf();
+    assert_eq!(machine.root_in(None), machine.shared_keys());
+    assert_eq!(machine.root_in(Some(&given)), machine.shared_keys());
+    std::fs::write(given.join("ca-root.crt"), "a root").expect("written");
+    assert_eq!(machine.root_in(Some(&given)), given);
+}
+
+#[test]
+fn atomos_s_own_file_is_the_one_machine_of_a_project_of_nothing_else() {
+    // The prober's file, with no project beside it: read as the one
+    // machine of a project that declares nothing else, called as its
+    // file is named.
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-own-file-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let file = temporary.path().join("prober.atomos.yaml");
+    std::fs::write(&file, "target: vm\n").expect("a configuration");
+    atomos_config::recommended::write(&file).expect("its choices written");
+    let place = Place::File(file.clone());
+    assert_eq!(place.home(), file);
+    let route = atomos_output::Output::new(false).route("Read atomos's own file");
+    let reading = Reading::on(&route);
+    let (_, read) = checked(&place, &route, &reading).expect("it reads");
+    assert_eq!(read.config.name.value, "prober");
+    assert!(read.unused.is_empty(), "{:?}", read.unused);
+    // A file not named as a machine's is called as it is named.
+    assert_eq!(named_by_its_file(Path::new("x/gw.yaml")), "gw.yaml");
+    assert_eq!(named_by_its_file(Path::new("/")), "");
+}
+
+#[test]
+fn an_image_is_one_whatever_is_beside_it_and_a_configuration_never_alone() {
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-places-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let at = temporary.path();
+    let image = at.join("image.qcow2");
+    std::fs::write(&image, b"QFI\xfb\0\0\0\x03").expect("an image");
+    let single = at.join("gw.atomos.yaml");
+    std::fs::write(&single, "target: vm\n").expect("a configuration");
+    let alone = places(Some(&image)).expect("an image alone");
+    assert!(matches!(alone.as_slice(), [Place::File(file)] if *file == image));
+    let refused = places(Some(&single)).map_err(|error| atomos_error::said(error.as_ref()));
+    assert!(
+        refused.as_ref().is_err_and(|error| error.contains("Q-271")),
+        "{refused:?}"
+    );
+    // Beside a project, the image is still an image.
+    std::fs::write(
+            at.join(atomos_config::project::FILE),
+            "name: x\nsites:\n  - name: here\n    timezone: UTC\n    people: 4\nmachines:\n  - name: gw\n    \
+             instances: one\n",
+        )
+        .expect("a project");
+    let beside = places(Some(&image)).expect("an image beside a project");
+    assert!(matches!(beside.as_slice(), [Place::File(file)] if *file == image));
+}
+
+#[test]
+fn a_file_in_another_encoding_is_refused_where_it_stops_being_text() {
+    let file = tempfile::Builder::new()
+        .prefix("atomos-latin1-")
+        .suffix(".yaml")
+        .tempfile()
+        .expect("a file of the test's own");
+    let path = file.path();
+    std::fs::write(path, b"name: x\ndescription: caf\xe9\n").expect("written");
+    let why = hand_written(path)
+        .map_err(|error| atomos_error::said(error.as_ref()))
+        .expect_err("Latin-1 is not UTF-8");
+    assert!(
+        why.starts_with(&format!("{}:2:17: not UTF-8", path.display())),
+        "{why}"
+    );
+}
+
+/// Berlin's and Hamburg's gateways, linked (Q-274), as a project in a
+/// directory of the test's own; that directory, and the project's file.
+fn linked_project(case: &str) -> (tempfile::TempDir, PathBuf) {
+    let temporary = tempfile::Builder::new()
+        .prefix(&format!("atomos-cli-linked-{case}-"))
+        .tempdir()
+        .expect("a directory of the test's own");
+    let at = temporary.path();
+    std::fs::write(
+            at.join("atomos.project.yaml"),
+            "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    timezone: \
+             Europe/Berlin\nnetworks:\n  - name: uplink-ber\n    internet: exposed\n  - name: uplink-ham\n    internet: exposed\n  - name: \
+             lan-ber\n    range: 192.168.10.0/24\n    vlan: 10\n  - name: lan-ham\n    range: \
+             192.168.20.0/24\n    vlan: 20\nmachines:\n  - name: gw-berlin\n    instances: one\n  - \
+             name: gw-hamburg\n    instances: one\nlinks:\n  - name: ber-ham\n    between: \
+             [gw-berlin, gw-hamburg]\n",
+        )
+        .expect("a project");
+    for (machine, lan, uplink, address) in [
+        ("gw-berlin", "lan-ber", "uplink-ber", "dhcp"),
+        (
+            "gw-hamburg",
+            "lan-ham",
+            "uplink-ham",
+            "198.51.100.20/24\n    gateway: 198.51.100.1",
+        ),
+    ] {
+        std::fs::write(
+                at.join(format!("{machine}.atomos.yaml")),
+                format!(
+                    "networks:\n  - network: {lan}\n    role: provider\n  - network: {uplink}\n    role: \
+                     consumer\n    address: {address}\ndns:\n  upstream: [9.9.9.9, \
+                     149.112.112.112]\nvault:\n  unlock: passphrase\n"
+                ),
+            )
+            .expect("a machine");
+    }
+    let project = at.join("atomos.project.yaml");
+    atomos_config::recommended::write(&project).expect("its choices written");
+    (temporary, project)
+}
+
+#[test]
+fn a_link_s_other_end_is_known_by_the_public_half_written_beside_the_project() {
+    let (_directory, project) = linked_project("ends");
+    let keys = project.with_file_name("keys");
+    let shared = project.with_file_name("shared");
+    std::fs::create_dir_all(&keys).expect("a keys directory");
+    std::fs::create_dir_all(&shared).expect("another");
+    let file = "wireguard-ber-ham-gw-hamburg.pub";
+    let linked = |keys: &[&Path]| {
+        let mut config = assembled(&project, "gw-berlin");
+        linking("gw-berlin", &mut config, keys, Absent::Refused)
+            .map(|()| config.links[0].peer.key.clone())
+    };
+    // In none of the places it is looked for: the command that makes it
+    // anew.
+    let said = format!("{:#}", linked(&[&keys, &shared]).expect_err("not there"));
+    assert!(
+        said.contains(file) && said.contains("`atomos vault rotate ber-ham`"),
+        "{said}"
+    );
+    // For a run of the recipes alone: a key made for the run, a new one
+    // each time.
+    let made = || {
+        let mut config = assembled(&project, "gw-berlin");
+        linking(
+            "gw-berlin",
+            &mut config,
+            &[&keys],
+            Absent::MadeForTheRun(crate::recipes::NothingShipped::for_a_test()),
+        )
+        .expect("made");
+        config.links[0].peer.key.clone().expect("bound")
+    };
+    let (one, other) = (made(), made());
+    assert!(atomos_config::schema::wireguard::public_key(&one), "{one}");
+    assert_ne!(one, other, "made for each run");
+    // Something there that is no key.
+    std::fs::write(shared.join(file), "not a key\n").expect("written");
+    let said = format!("{:#}", linked(&[&keys, &shared]).expect_err("no key"));
+    assert!(
+        said.starts_with(&shared.join(file).display().to_string())
+            && said.contains("`atomos vault rotate ber-ham`"),
+        "{said}"
+    );
+    // A key, in the second place: found there.
+    let public = "BgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCU=";
+    std::fs::write(shared.join(file), format!("{public}\n")).expect("written");
+    assert_eq!(
+        linked(&[&keys, &shared]).expect("linked"),
+        Some(public.to_owned())
+    );
+    // And a place that cannot be read is said, not passed over.
+    std::fs::create_dir(keys.join(file)).expect("a folder");
+    let said = format!("{:#}", linked(&[&keys, &shared]).expect_err("unread"));
+    assert!(
+        said.starts_with(&format!("reading {}", keys.join(file).display())),
+        "{said}"
+    );
+}
+
+/// A site of two -- `keeper`, whose pool holds the backups, and `files`,
+/// which it pulls (Q-454) -- in a directory of the test's own; that
+/// directory, and the project's file.
+fn backed_up_project() -> (tempfile::TempDir, PathBuf) {
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-cli-backed-up-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let at = temporary.path();
+    std::fs::write(
+            at.join("atomos.project.yaml"),
+            "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\n    people: 4\nnetworks:\n  \
+             - name: lab\n    range: 10.9.0.0/24\n    internet: none\nmachines:\n  - name: \
+             keeper\n    instances: one\n  - name: files\n    instances: one\n",
+        )
+        .expect("a project");
+    for (machine, address, pool) in [
+        ("keeper", "10.9.0.2", "    holds: backups\n"),
+        (
+            "files",
+            "10.9.0.20",
+            "    encrypted: true\n    datasets:\n      - name: srv\n        path: /srv\n",
+        ),
+    ] {
+        std::fs::write(
+            at.join(format!("{machine}.atomos.yaml")),
+            format!(
+                "networks:\n  - network: lab\n    address: {address}\nvault:\n  unlock: \
+                     passphrase\npools:\n  - name: data\n    disks: 2\n{pool}"
+            ),
+        )
+        .expect("a machine");
+    }
+    let project = at.join("atomos.project.yaml");
+    atomos_config::recommended::write(&project).expect("its choices written");
+    (temporary, project)
+}
+
+#[test]
+fn a_restore_order_beside_the_machine_s_keys_is_carried_and_one_that_cannot_be_refused() {
+    let (_directory, project) = backed_up_project();
+    let keys = project.with_file_name("files-keys");
+    std::fs::create_dir_all(&keys).expect("a keys directory");
+    let order = keys.join("restore.order");
+    let restored = |name: &str| {
+        let mut config = assembled(&project, name);
+        restoring(name, &mut config, &keys).map(|()| config.backup)
+    };
+    // None written: nothing carried.
+    let none = restored("files").expect("read").expect("pulled");
+    assert_eq!(none.orders, []);
+    std::fs::write(
+        &order,
+        "# Written by atomos restore.\nrestore data 20261215T103000Z 20261214T020000Z\n",
+    )
+    .expect("written");
+    let carried = restored("files").expect("read").expect("pulled");
+    assert_eq!(
+        carried
+            .orders
+            .iter()
+            .map(atomos_config::schema::backup::Order::line)
+            .collect::<Vec<_>>(),
+        ["restore data 20261215T103000Z 20261214T020000Z"]
+    );
+    for (written, said) in [
+        ("restore data yesterday newest\n", "line 1 of"),
+        (
+            "restore tank 20261215T103000Z newest\n",
+            "the pool tank, which files",
+        ),
+        (
+            "restore data 20261215T103000Z newest\nconfirm data 20261215T103000Z\n",
+            "two restore orders of the pool data",
+        ),
+    ] {
+        std::fs::write(&order, written).expect("written");
+        let said_here = format!("{:#}", restored("files").expect_err(written));
+        assert!(said_here.contains(said), "{said_here}");
+    }
+    // The hub: no hub backs it up, so nothing restores it.
+    std::fs::write(&order, "restore data 20261215T103000Z newest\n").expect("written");
+    let said = format!("{:#}", restored("keeper").expect_err("a hub"));
+    assert!(said.contains("which no hub backs up"), "{said}");
+    // And a place that cannot be read is said, not passed over.
+    std::fs::remove_file(&order).expect("removed");
+    std::fs::create_dir(&order).expect("a folder");
+    let said = format!("{:#}", restored("files").expect_err("unread"));
+    assert!(said.starts_with("reading "), "{said}");
+}
+
+#[test]
+fn both_ends_of_a_backup_are_configured_with_the_public_halves_written_beside_the_project() {
+    let (_directory, project) = backed_up_project();
+    let keys = project.with_file_name("keys");
+    std::fs::create_dir_all(&keys).expect("a keys directory");
+    let key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
+    let backed = |name: &str| {
+        let mut config = assembled(&project, name);
+        backing_up(name, &mut config, &[&keys], Absent::Refused).map(|()| config.backup)
+    };
+    // In none of the places it is looked for: the command that makes it.
+    let said = format!("{:#}", backed("files").expect_err("not there"));
+    assert!(
+        said.contains("backup-pull-keeper.pub")
+            && said.contains("`atomos vault rotate backup_pull_keeper`"),
+        "{said}"
+    );
+    // For a run of the recipes alone: each half made for the run, as the
+    // build writes one, without its comment.
+    let mut config = assembled(&project, "files");
+    backing_up(
+        "files",
+        &mut config,
+        &[&keys],
+        Absent::MadeForTheRun(crate::recipes::NothingShipped::for_a_test()),
+    )
+    .expect("made");
+    let made = config
+        .backup
+        .expect("backed up")
+        .to
+        .expect("a hub")
+        .key
+        .expect("bound");
+    let words: Vec<&str> = made.split(' ').collect();
+    assert!(
+        matches!(words.as_slice(), ["ssh-ed25519", key] if key.starts_with("AAAAC3NzaC1lZDI1NTE5")),
+        "{made}"
+    );
+    // Something there that is no key: refused, naming it.
+    std::fs::write(keys.join("backup-pull-keeper.pub"), "not a key\n").expect("written");
+    let said = format!("{:#}", backed("files").expect_err("no key"));
+    assert!(
+        said.starts_with(&keys.join("backup-pull-keeper.pub").display().to_string()),
+        "{said}"
+    );
+    // Each half as the build wrote it, its comment left behind.
+    for file in [
+        "backup-pull-keeper.pub",
+        "backup-host-keeper.pub",
+        "backup-host-files.pub",
+        "backup-restore-files.pub",
+        "backup-signer-files.pub",
+    ] {
+        std::fs::write(keys.join(file), format!("{key} {file}\n")).expect("written");
+    }
+    let sent = backed("files").expect("read").expect("pulled");
+    assert_eq!(sent.signer.as_deref(), Some(key));
+    let hub = sent.to.expect("a hub");
+    assert_eq!(
+        (hub.key.as_deref(), hub.host_key.as_deref()),
+        (Some(key), Some(key))
+    );
+    let held = backed("keeper").expect("read").expect("a hub");
+    let source = &held.holding.expect("holding").sources[0];
+    assert_eq!(
+        (source.key.as_deref(), source.host_key.as_deref()),
+        (Some(key), Some(key))
+    );
+    // A machine of no backup is told nothing.
+    let mut config = assembled(&project, "files");
+    config.backup = None;
+    backing_up("files", &mut config, &[&keys], Absent::Refused).expect("nothing to read");
+    // And a place that cannot be read is said, not passed over.
+    std::fs::remove_file(keys.join("backup-pull-keeper.pub")).expect("removed");
+    std::fs::create_dir(keys.join("backup-pull-keeper.pub")).expect("a folder");
+    let said = format!("{:#}", backed("files").expect_err("unread"));
+    assert!(said.starts_with("reading "), "{said}");
+}
+
+/// The files a command of `name`'s made in `at`'s `runs/<name>`, each
+/// once it ran (`mktemp`, below): how often it ran.
+fn ran(at: &Path, name: &str) -> usize {
+    std::fs::read_dir(at.join("runs").join(name)).map_or(0, Iterator::count)
+}
+
+/// `variables` declaring `name`, whose command makes a file of its own
+/// in `runs/<runs>` beside the file -- `mktemp`, which makes one each
+/// time it runs and says its name: a value that moves -- that
+/// directory made.
+fn counted(at: &Path, name: &str, runs: &str) -> String {
+    std::fs::create_dir_all(at.join("runs").join(runs)).expect("made");
+    format!("variables:\n  - name: {name}\n    command: [/usr/bin/mktemp, -p, runs/{runs}]\n")
+}
+
+/// A project of `machines` in `at`, its file declaring `stamp` and each
+/// machine's file `own`, both [`counted`], every machine's description
+/// saying both. Answers the project's file.
+fn counting(at: &Path, machines: &[&str]) -> PathBuf {
+    let project = at.join("atomos.project.yaml");
+    let entries = machines
+        .iter()
+        .map(|machine| format!("  - name: {machine}\n    instances: one\n"))
+        .collect::<Vec<_>>()
+        .concat();
+    std::fs::write(
+        &project,
+        format!("name: counted\nsites:\n  - name: here\n    timezone: UTC\nmachines:\n{entries}"),
+    )
+    .expect("a project");
+    for machine in machines {
+        std::fs::write(at.join(format!("{machine}.atomos.yaml")), "").expect("a machine");
+    }
+    // Their choices first: what writes them reads the files without
+    // their variables' values, which a `${name}` in them needs.
+    atomos_config::recommended::write(at).expect("their choices written");
+    let mut text = std::fs::read_to_string(&project).expect("the project");
+    text.push_str(&counted(at, "stamp", "project"));
+    std::fs::write(&project, text).expect("its variable");
+    for machine in machines {
+        let file = at.join(format!("{machine}.atomos.yaml"));
+        let mut text = std::fs::read_to_string(&file).expect("the machine");
+        text.push_str(&counted(at, "own", machine));
+        text.push_str("description: \"${stamp} ${own}\"\n");
+        std::fs::write(&file, text).expect("its variable");
+    }
+    project
+}
+
+/// Verifies: REQ-BUILD-696. Technique: partition over the number of a
+/// project's machines -- one, two, many -- and state transition over
+/// every way a command asks of its project: found, each machine read
+/// and checked on a route of its own as validate and build read it,
+/// every one asked again, each by its name and one it does not have, its
+/// needs in the project, its workloads, its form in a message. Oracle:
+/// §14b and decision 0016, "every variable is resolved once": each
+/// file's command ran once -- one file in its directory -- and every
+/// machine was read with the project's one value, which is one of what
+/// it made; Q-617: that value said once -- in the one machine's
+/// summary, or in a summary of the project's where there are more, and
+/// then in no machine's; a machine it does not have is refused by its
+/// name, and its form in a message names its file and none of the values
+/// it filled.
+#[test]
+fn a_command_reads_its_project_once_whatever_it_asks_of_it() {
+    for machines in [&["gw"][..], &["gw", "nas"], &["a", "b", "c", "d", "e"]] {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let file = counting(at, machines);
+        let located = super::located(Some(&file))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
+        let project = located.project.as_ref().expect("every machine of it");
+        // Nothing of a machine's is read before a machine is asked for.
+        assert_eq!((ran(at, "project"), ran(at, machines[0])), (1, 0));
+        crate::module::needs_met(&located.places)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())))
+            .expect("nothing unmet");
+        let output = atomos_output::Output::new(false);
+        let mut stamps = std::collections::BTreeSet::new();
+        let mut said_by_machines = 0;
+        for place in &located.places {
+            let route = output.route("Read a machine");
+            let reading = Reading::on(&route);
+            let (_, read) = checked(place, &route, &reading)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
+            // Read with: its description says the project's value.
+            let description = read.config.description.as_ref().expect("described");
+            stamps.extend(
+                description
+                    .value
+                    .split_whitespace()
+                    .next()
+                    .map(str::to_owned),
+            );
+            said_by_machines += read
+                .variables
+                .iter()
+                .filter(|filled| filled.name == "stamp")
+                .count();
+        }
+        let of_the_project = super::variables_said(&located.places);
+        let apart = machines.len() > 1;
+        assert_eq!(
+            (said_by_machines, of_the_project.is_some()),
+            (usize::from(!apart), apart),
+            "{machines:?}"
+        );
+        if let (Some(summary), Some(stamp)) = (&of_the_project, stamps.first()) {
+            let shown = format!("{summary:?}");
+            assert!(shown.contains(stamp.as_str()), "{shown}");
+        }
+        for machine in machines {
+            project
+                .machine(machine)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
+        }
+        let refused = project
+            .machine("absent")
+            .map(|_| ())
+            .expect_err("no such machine");
+        let said = atomos_error::said(refused.as_ref());
+        assert!(said.contains("has no machine called \"absent\""), "{said}");
+        let shown = format!("{project:?}");
+        assert!(
+            shown.contains("atomos.project.yaml") && !shown.contains("runs/project"),
+            "{shown}"
+        );
+        assert_eq!(project.places().len(), machines.len());
+        super::platform(project)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
+        assert_eq!(ran(at, "project"), 1, "{machines:?}");
+        for machine in machines {
+            assert_eq!(ran(at, machine), 1, "{machine} of {machines:?}");
+        }
+        let made: Vec<String> = std::fs::read_dir(at.join("runs/project"))
+            .expect("its runs")
+            .map(|made| {
+                format!(
+                    "runs/project/{}",
+                    made.expect("an entry").file_name().to_string_lossy()
+                )
+            })
+            .collect();
+        assert_eq!(stamps.into_iter().collect::<Vec<_>>(), made, "{machines:?}");
+    }
+}
+
+/// Verifies: REQ-BUILD-696. Technique: state transition -- the project
+/// read first, for what every command says first; read by the command,
+/// named another way; read again. Oracle: §14b and decision 0097 (the
+/// fix round's finding 2): the project's command ran once for the alerts
+/// and the command both; the command's reading names the file as the
+/// command does; the next reading is of the file as it is then.
+#[test]
+fn a_project_read_before_the_command_is_the_command_s_own_reading() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let at = directory.path();
+    let file = counting(at, &["gw", "nas"]);
+    let first = super::first(&file, |project| project.display().to_owned())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
+    assert_eq!(first, file.display().to_string());
+    let named = at.join(".").join(atomos_config::project::FILE);
+    let project = super::project(&named)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
+    project
+        .machines()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
+    assert_eq!(
+        (ran(at, "project"), ran(at, "gw"), project.display()),
+        (1, 1, named.display().to_string().as_str())
+    );
+    super::project(&file).unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
+    assert_eq!(ran(at, "project"), 2, "read anew, once handed");
+}
+
+/// Verifies: REQ-BUILD-696. Technique: boundary -- the one file two
+/// machines are described in, a router pair's members. Oracle: §14b:
+/// its command ran once, and both members were read with its one value.
+#[test]
+fn a_router_pair_s_one_file_is_read_once_for_both_its_members() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let at = directory.path();
+    let file = at.join("atomos.project.yaml");
+    std::fs::write(
+        &file,
+        "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    timezone: \
+             Europe/Berlin\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: lan\n    \
+             range: 192.168.10.0/24\n    vlan: 10\n    subdomain: lan\n    dhcp: \
+             192.168.10.100-192.168.10.200\nmachines:\n  - name: gw\n    instances: pair\n  - \
+             name: files\n    instances: one\nplane: files\n",
+    )
+    .expect("a project");
+    std::fs::write(
+        at.join("files.atomos.yaml"),
+        "networks:\n  - network: lan\n",
+    )
+    .expect("a machine");
+    let pair = at.join("gw.atomos.yaml");
+    std::fs::write(
+            &pair,
+            "networks:\n  - network: lan\n    role: provider\n  - network: uplink\n    role: \
+             consumer\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n",
+        )
+        .expect("the pair's");
+    atomos_config::recommended::write(at).expect("their choices written");
+    let mut text = std::fs::read_to_string(&pair).expect("the pair's");
+    text.push_str(&counted(at, "own", "gw"));
+    text.push_str("description: \"${own}\"\n");
+    std::fs::write(&pair, text).expect("its variable");
+    let project = super::project(&file)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
+    let members: Vec<(&str, Option<&str>)> = project
+        .machines()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())))
+        .iter()
+        .filter(|machine| machine.name.starts_with("gw"))
+        .map(|machine| {
+            (
+                machine.name.as_str(),
+                machine
+                    .config
+                    .description
+                    .as_ref()
+                    .map(|description| description.value.as_str()),
+            )
+        })
+        .collect();
+    assert_eq!(ran(at, "gw"), 1);
+    assert_eq!(members.len(), 2, "{members:?}");
+    assert_eq!(members[0].1, members[1].1, "{members:?}");
+}
+
+/// Verifies: REQ-BUILD-697. Technique: partition over why a machine's
+/// file does not read -- it is not there, this user may not read it, it
+/// is no file -- and over how its entry names it -- by its name, by a
+/// `file` of its own, by a router pair's name. Oracle: §6 and
+/// archreview-r54 R54-8 (d): the refusal's identifier, the project
+/// file's line that names it, the machine or the pair as the project
+/// knows it, the file, and a remedy.
+#[test]
+fn a_machine_s_file_that_does_not_read_is_refused_at_its_project_s_line() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let directory = tempfile::tempdir().expect("a directory");
+    let at = directory.path();
+    let file = at.join("atomos.project.yaml");
+    std::fs::write(
+        &file,
+        "name: office\nsites:\n  - name: here\n    timezone: UTC\nmachines:\n  - name: gw01\n    \
+             instances: one\n  - name: nas\n    instances: one\n    file: \
+             machines/nas.atomos.yaml\n  - name: edge\n    instances: pair\n",
+    )
+    .expect("a project");
+    std::fs::create_dir(at.join("machines")).expect("made");
+    let refused = |entry: &str| {
+        let project = super::project(&file)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
+        let error = project.machines().map(<[_]>::len).expect_err("refused");
+        let config = error
+            .downcast_ref::<atomos_config::error::Error>()
+            .unwrap_or_else(|| panic!("{}", atomos_error::said(error.as_ref())));
+        assert_eq!(config.entry().id, "value-refused", "{entry}");
+        config.to_string()
+    };
+    let display = |name: &str| at.join(name).display().to_string();
+    let shown = file.display();
+    // Not there, named by its name: at the entry's name.
+    assert_eq!(
+        refused("gw01"),
+        format!(
+            "{shown}:6:11: machines.name: the machine \"gw01\" is described in no file that \
+                 reads\n  expected: {gw}, a file this user can read\n  found:    nothing at \
+                 {gw}\n  write the machine's file there -- a machine joins its project with a \
+                 line here and a file of its own -- or name the file it is described in with \
+                 the entry's `file`",
+            gw = display("gw01.atomos.yaml")
+        )
+    );
+    // Not to be read by this user.
+    std::fs::write(at.join("gw01.atomos.yaml"), "").expect("written");
+    std::fs::set_permissions(
+        at.join("gw01.atomos.yaml"),
+        std::fs::Permissions::from_mode(0o000),
+    )
+    .expect("closed");
+    let said = refused("gw01");
+    std::fs::set_permissions(
+        at.join("gw01.atomos.yaml"),
+        std::fs::Permissions::from_mode(0o600),
+    )
+    .expect("opened");
+    assert!(
+        said.contains(&format!(
+            "found:    {}, which this user may not read\n  give the user who runs atomos the \
+                 right to read it",
+            display("gw01.atomos.yaml")
+        )),
+        "{said}"
+    );
+    // No file, named by a `file` of its own: at its `file`.
+    std::fs::create_dir(at.join("machines/nas.atomos.yaml")).expect("a directory");
+    let said = refused("nas");
+    assert!(
+        said.starts_with(&format!(
+            "{shown}:10:11: machines.file: the machine \"nas\" is described in no file that \
+                 reads\n  expected: {}, a file this user can read\n  found:    {}, which did \
+                 not read: ",
+            display("machines/nas.atomos.yaml"),
+            display("machines/nas.atomos.yaml")
+        )) && said.ends_with(
+            "\n  make the file readable where it is, or name another with the entry's `file`"
+        ),
+        "{said}"
+    );
+    // A router pair's one file, named by the pair's name: at its name.
+    std::fs::remove_dir(at.join("machines/nas.atomos.yaml")).expect("removed");
+    std::fs::write(at.join("machines/nas.atomos.yaml"), "").expect("written");
+    let said = refused("edge");
+    assert!(
+        said.starts_with(&format!(
+            "{shown}:11:11: machines.name: the router pair \"edge\" is described in no file \
+                 that reads\n  expected: {edge}, a file this user can read\n  found:    nothing \
+                 at {edge}\n",
+            edge = display("edge.atomos.yaml")
+        )),
+        "{said}"
+    );
+}
+
+/// Verifies: REQ-BUILD-696. Technique: state transition of a project's
+/// judgement of what its machines need of each other -- not met, met,
+/// asked again. Oracle: Q-464 and §14b: a judgement that is not met is
+/// made again by whoever asks next, and one that is met holds for the
+/// command, asked of nobody again.
+#[test]
+fn what_the_machines_need_is_judged_until_it_is_met_and_then_held() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let project = super::project(&described(directory.path(), 2))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
+    let mut judged = Vec::new();
+    let mut asked = |answer: Result<(), &'static str>| {
+        project
+            .met(|machines| {
+                judged.push(machines.len());
+                Ok(answer)
+            })
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())))
+    };
+    assert_eq!(
+        asked(Err("a need nobody meets")),
+        Err("a need nobody meets")
+    );
+    assert_eq!(asked(Ok(())), Ok(()));
+    assert_eq!(asked(Err("asked of nobody")), Ok(()));
+    assert_eq!(judged, [2, 2]);
+}
+
+/// A project of `count` machines, `m0` to `m<count - 1>`, each
+/// described as itself, in `at`: its file.
+fn described(at: &Path, count: usize) -> PathBuf {
+    let project = at.join("atomos.project.yaml");
+    let entries = (0..count)
+        .map(|machine| format!("  - name: m{machine}\n    instances: one\n"))
+        .collect::<Vec<_>>()
+        .concat();
+    std::fs::write(
+        &project,
+        format!("name: ordered\nsites:\n  - name: here\n    timezone: UTC\nmachines:\n{entries}"),
+    )
+    .expect("a project");
+    for machine in 0..count {
+        std::fs::write(
+            at.join(format!("m{machine}.atomos.yaml")),
+            format!("description: machine {machine}\n"),
+        )
+        .expect("a machine");
+    }
+    atomos_config::recommended::write(at).expect("their choices written");
+    project
+}
+
+/// Every machine of the project whose file is `project`, as
+/// `atomos_config::project::assemble_every` assembles it from its files
+/// read here: each machine's configuration as it says itself.
+fn every_one_assembled(project: &Path) -> Vec<String> {
+    let display = project.display().to_string();
+    let empty = atomos_config::substitution::Scope {
+        own: None,
+        project: None,
+    };
+    let read = atomos_config::project::read_with(
+        &display,
+        &std::fs::read_to_string(project).expect("the project"),
+        &empty,
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let files = read
+        .machines
+        .iter()
+        .map(|entry| {
+            let file = project.with_file_name(entry.file()).display().to_string();
+            let source = std::fs::read_to_string(&file).expect("the machine");
+            let machine = atomos_config::project::machine_with(&file, &source, &empty)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            (entry, file, machine)
+        })
+        .collect();
+    atomos_config::project::assemble_every(&read, &display, files)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        .into_iter()
+        .map(|(_, _, config)| format!("{config:?}"))
+        .collect()
+}
+
+proptest::proptest! {
+    // Each case writes and reads a project of up to six machines twice;
+    // 32 of them reach every order of three and many of six.
+    #![proptest_config(atomos_testkit::properties::with_cases(32))]
+
+    /// Verifies: REQ-BUILD-696. Technique: metamorphic property over
+    /// generated projects of one to six machines and every order of
+    /// asking for them by name. Oracle: assembly's own specification --
+    /// each machine as `assemble_every` gives it for the same files --
+    /// and the order the machines are asked in changes none of them.
+    #[test]
+    fn a_machine_asked_for_is_the_one_its_project_assembles_in_whatever_order(
+        (count, order) in (1usize..=6).prop_flat_map(|count| {
+            (
+                proptest::strategy::Just(count),
+                proptest::strategy::Just((0..count).collect::<Vec<_>>()).prop_shuffle(),
+            )
+        })
+    ) {
+        let directory = tempfile::tempdir().expect("a directory");
+        let file = described(directory.path(), count);
+        let expected = every_one_assembled(&file);
+        let project = super::project(&file)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
+        for &machine in &order {
+            let asked = project
+                .machine(&format!("m{machine}"))
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
+            proptest::prop_assert_eq!(&format!("{:?}", asked.config), &expected[machine]);
+        }
+    }
+}

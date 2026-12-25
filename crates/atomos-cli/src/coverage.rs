@@ -367,10 +367,12 @@ mod tests {
         // machine; one of the project's; one it lacks -- beside an image
         // named alone, which is no machine of a project. Oracle: the
         // command-line standard's scope (CLI-023) and the refusal's text.
-        let machine = |name: &str| Place::Machine {
-            project: "atomos.project.yaml".into(),
-            name: name.to_owned(),
-            file: format!("{name}.atomos.yaml").into(),
+        let machine = |name: &str| {
+            crate::reading::machine_at(
+                std::path::Path::new("atomos.project.yaml"),
+                name,
+                std::path::Path::new(&format!("{name}.atomos.yaml")),
+            )
         };
         let places = || vec![machine("gw"), machine("nas"), Place::File("gw.efi".into())];
         assert_eq!(chosen(places(), &[]).expect("every one").len(), 3);

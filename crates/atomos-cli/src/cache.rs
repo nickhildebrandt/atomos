@@ -362,13 +362,9 @@ impl Caps {
     ///
     /// # Errors
     ///
-    /// Where the operator's cap is no size, or the project cannot be read.
+    /// Where the operator's cap is no size.
     pub(crate) fn of(places: &[crate::reading::Place], said: Option<u64>) -> Result<Self, Error> {
-        let read = places
-            .first()
-            .map(crate::reading::project_cache)
-            .transpose()?
-            .flatten();
+        let read = places.first().and_then(crate::reading::project_cache);
         let (project, project_size) =
             read.map_or((None, None), |(project, size)| (Some(project), size));
         Ok(Self {
@@ -911,19 +907,12 @@ mod tests {
         });
         assert_eq!(answered.expect("answered"), nowhere);
         assert!(!nowhere.exists(), "no cache made");
-        // Caps that cannot be worked out, and a cache that cannot: refused
-        // before any build.
-        let gone = [crate::reading::Place::Machine {
-            project: root.join("gone/atomos.project.yaml"),
-            name: "gw".to_owned(),
-            file: root.join("gone/gw.atomos.yaml"),
-        }];
+        // A cache that cannot be worked out: refused before any build.
         let begun = std::cell::Cell::new(false);
         let build = |_: &Commanding| {
             begun.set(true);
             Ok(())
         };
-        assert!(Commanding::holding(Some(&root), (&gone, None), None, build).is_err());
         let empty = PathBuf::new();
         assert!(Commanding::holding(Some(&empty), (&file, None), None, build).is_err());
         assert!(!begun.get(), "no build begun");

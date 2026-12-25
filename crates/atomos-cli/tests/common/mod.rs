@@ -320,3 +320,24 @@ pub(crate) fn copied(from: &Path, to: &Path) {
         }
     }
 }
+
+/// The project's file in `at` given a variable `name`, whose command makes
+/// a file of its own in `runs/<name>` beside it each time it runs
+/// (`mktemp`): how often a command read the project ([`runs_of`]).
+pub(crate) fn counting_variable(at: &Path, name: &str) {
+    let file = at.join("atomos.project.yaml");
+    std::fs::create_dir_all(at.join("runs").join(name)).expect("made");
+    let entry = format!("  - name: {name}\n    command: [/usr/bin/mktemp, -p, runs/{name}]\n");
+    let written = std::fs::read_to_string(&file).expect("the project");
+    let counted = match written.split_once("\nvariables:\n") {
+        Some((before, after)) => format!("{before}\nvariables:\n{entry}{after}"),
+        None => format!("{written}variables:\n{entry}"),
+    };
+    std::fs::write(&file, counted).expect("its variable");
+}
+
+/// The files the command of [`counting_variable`]'s `name` made in `at`:
+/// how often it ran.
+pub(crate) fn runs_of(at: &Path, name: &str) -> usize {
+    std::fs::read_dir(at.join("runs").join(name)).map_or(0, Iterator::count)
+}

@@ -161,7 +161,7 @@ impl<'a> Declared<'a> {
             crate::reading::Place::File(_) => Self::default(),
             crate::reading::Place::Machine { project, file, .. } => Self {
                 file: Some(file),
-                project: Some(project),
+                project: Some(project.file()),
             },
         }
     }
@@ -1632,11 +1632,11 @@ mod tests {
     fn a_machine_of_a_project_is_declared_in_its_files_and_an_image_nowhere() {
         // Technique: partition of the places. Oracle: the record's places,
         // which name the files a configuration was written in.
-        let machine = crate::reading::Place::Machine {
-            project: "office/atomos.project.yaml".into(),
-            name: "gw".to_owned(),
-            file: "office/gw.atomos.yaml".into(),
-        };
+        let machine = crate::reading::machine_at(
+            Path::new("office/atomos.project.yaml"),
+            "gw",
+            Path::new("office/gw.atomos.yaml"),
+        );
         let declared = Declared::at(&machine);
         assert_eq!(declared.file, Some(Path::new("office/gw.atomos.yaml")));
         assert_eq!(
@@ -1692,11 +1692,11 @@ mod tests {
             .expect("a directory of the test's own");
         let places = [
             crate::reading::Place::File("/srv/images/gw.efi".into()),
-            crate::reading::Place::Machine {
-                project: "office/atomos.project.yaml".into(),
-                name: "dmz".to_owned(),
-                file: "office/dmz.atomos.yaml".into(),
-            },
+            crate::reading::machine_at(
+                Path::new("office/atomos.project.yaml"),
+                "dmz",
+                Path::new("office/dmz.atomos.yaml"),
+            ),
         ];
         let errors = |tested: anyhow::Result<()>, recorded: bool| {
             let file = directory.path().join("ctrf.json");

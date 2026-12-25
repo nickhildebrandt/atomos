@@ -32,7 +32,7 @@ use atomos_vault::project;
 
 use super::{
     ADMITTING, PRIVATE, READABLE, RECOVERY, Undoing, acting, admitted_in, admittee, appended,
-    applied, armoured, armoured_text, checked_write, document, put, read, readable, recipients_of,
+    applied, armoured, armoured_text, checked_write, document, put, read, readable, recipients,
     rotation, same_recipients, set, taken_away, today, together,
 };
 use crate::vault::{self, Asking};
@@ -106,7 +106,7 @@ pub(crate) fn made_with(
     let path = vault::beside(project);
     let _lock = vault::locked(&path, vault::LOCK_WAIT)?;
     let mut opened = vault::opened_with(project, own)?;
-    same_recipients(project, &opened, &recipients_of(project, &before)?)?;
+    same_recipients(project, &opened, &recipients(project, &before)?)?;
     readable(project, &changed)?;
     opened.admit(&record.key)?;
     opened.anchored(&vault::anchor_for(project, &changed)?)?;
@@ -224,7 +224,7 @@ pub(crate) fn rotated_with(
     let path = vault::beside(project);
     let _lock = vault::locked(&path, vault::LOCK_WAIT)?;
     let opened = vault::opened_with(project, own)?;
-    let listed = recipients_of(project, &before)?;
+    let listed = recipients(project, &before)?;
     same_recipients(project, &opened, &listed)?;
     readable(project, &changed)?;
     let keys: Vec<PublicKey> = listed
@@ -347,7 +347,7 @@ pub(crate) fn admitted(
     let path = vault::beside(project);
     let _lock = vault::locked(&path, vault::LOCK_WAIT)?;
     let mut opened = vault::opened_with(project, recovery_key.key())?;
-    same_recipients(project, &opened, &recipients_of(project, &before)?)?;
+    same_recipients(project, &opened, &recipients(project, &before)?)?;
     if appointment.rights.is_full() {
         opened.admit(&entry.key)?;
     }

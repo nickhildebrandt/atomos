@@ -223,7 +223,7 @@ pub const MARK_UNIT: &str = "atomos-vault-mark.service";
 /// wherever something needs a vault, and without a default: the way decides
 /// who can open the machine's secrets, which the file says where a reader
 /// sees it.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Vault {
     /// How it opens.

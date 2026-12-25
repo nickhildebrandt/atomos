@@ -61,6 +61,10 @@ pub(crate) fn every(
         }
         Err(error) => Some(error),
     };
+    // The project's variables, once, before its machines say theirs.
+    if let Some(variables) = crate::reading::variables_said(&places) {
+        output.summary(&variables);
+    }
     let mut public = Vec::new();
     let mut answered = std::collections::BTreeSet::new();
     let mut held = Vec::new();
@@ -103,6 +107,7 @@ pub(crate) fn every(
     // The project's workloads and entries, said of the project once, after
     // its machines: none of them is a machine's.
     let platform = project
+        .as_deref()
         .map(crate::reading::platform)
         .transpose()?
         .unwrap_or_default();

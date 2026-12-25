@@ -126,7 +126,7 @@ const POSTGRESQL_REFUSED: &str = "PostgreSQL runs only through CloudNativePG in 
      package as any is";
 
 /// One service.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Service {
     /// What the operator calls it: its unit is `<name>.service`, and its

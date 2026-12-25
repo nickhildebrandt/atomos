@@ -871,11 +871,7 @@ mod tests {
 
     /// The office's router, read from the project in `directory`.
     fn router(directory: &Path) -> Place {
-        Place::Machine {
-            project: directory.join("atomos.project.yaml"),
-            name: "gw01".to_owned(),
-            file: directory.join("gw01.atomos.yaml"),
-        }
+        crate::reading::machine_of(&directory.join("atomos.project.yaml"), "gw01")
     }
 
     /// An asker that fetches Feodo Tracker from `url` on `published`, and
@@ -1563,17 +1559,18 @@ mod tests {
              safe>\n      # networks: [private, guests]   -- for their clients alone\n"
         );
         let project = Path::new(OFFICE).join("atomos.project.yaml");
-        let (router, _) = crate::reading::assembled(&project, "gw01").expect("the router");
+        let project = crate::reading::project(&project).expect("the project reads");
+        let router = &project.machine("gw01").expect("the router").config;
         // Every network it serves, its administrators' among them: the
         // comment offers each, and the person keeps those the name is for.
-        assert_eq!(served(&router), ["private", "admin"]);
+        assert_eq!(served(router), ["private", "admin"]);
         assert_eq!(
-            served_addresses(&router),
+            served_addresses(router),
             [address(ROUTER), address("192.168.11.1")]
         );
-        let (server, _) = crate::reading::assembled(&project, "files").expect("the server");
-        assert_eq!(served(&server), Vec::<String>::new());
-        assert_eq!(served_addresses(&server), Vec::<Ipv4Addr>::new());
+        let server = &project.machine("files").expect("the server").config;
+        assert_eq!(served(server), Vec::<String>::new());
+        assert_eq!(served_addresses(server), Vec::<Ipv4Addr>::new());
     }
 
     #[test]

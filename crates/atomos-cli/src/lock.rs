@@ -172,7 +172,7 @@ pub(crate) fn taken(
     }
     let path = match (taken, place) {
         (Taken::Own(path), _) => path.to_owned(),
-        (_, Place::Machine { project, .. }) => kept_beside(project),
+        (_, Place::Machine { project, .. }) => kept_beside(project.file()),
         (_, Place::File(_)) => return Ok(None),
     };
     Ok(Some(match taken {
@@ -696,11 +696,11 @@ mod tests {
     }
 
     fn machine(at: &Path) -> Place {
-        Place::Machine {
-            project: at.join("atomos.project.yaml"),
-            name: "gw".to_owned(),
-            file: at.join("gw.atomos.yaml"),
-        }
+        crate::reading::machine_at(
+            &at.join("atomos.project.yaml"),
+            "gw",
+            &at.join("gw.atomos.yaml"),
+        )
     }
 
     fn vim(version: &str, images: &[&str]) -> Pinned {

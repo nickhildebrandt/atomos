@@ -34,7 +34,7 @@ entered by the block that adds it.
 | [0013](../decisions/0013-generated-key-material.md) | amended by [0040](../decisions/0040-openssl-everywhere.md) | in force | REQ-LOGIN-100, REQ-VAULT-250, REQ-VAULT-251, REQ-VAULT-252, REQ-VAULT-253, REQ-VAULT-261; owed: BUILD, IDENTITY |
 | [0014](../decisions/0014-minijinja-for-templates.md) | amended by [0030](../decisions/0030-the-template-engine-is-ours.md) | in force in part; superseded in part by [0030](../decisions/0030-the-template-engine-is-ours.md) | owed: CONFIG |
 | [0015](../decisions/0015-coarse-driver-categories.md) | amended by [0220](../decisions/0220-the-media-stack-is-a-module-of-its-own.md) | in force in part; superseded in part by Q-466 | owed: PERIPHERAL, IMAGE |
-| [0016](../decisions/0016-the-resolution-phase.md) | amended by [0017](../decisions/0017-the-whole-template-language.md) | in force in part; superseded in part by [0017](../decisions/0017-the-whole-template-language.md) | owed: CONFIG |
+| [0016](../decisions/0016-the-resolution-phase.md) | amended by [0017](../decisions/0017-the-whole-template-language.md) | in force in part; superseded in part by [0017](../decisions/0017-the-whole-template-language.md) | REQ-BUILD-696; owed: CONFIG |
 | [0017](../decisions/0017-the-whole-template-language.md) | amended by [0030](../decisions/0030-the-template-engine-is-ours.md) | superseded by Q-270 | owed: CONFIG |
 | [0018](../decisions/0018-what-a-template-error-says.md) | - | in force | owed: CONFIG, CLI |
 | [0019](../decisions/0019-the-vault-sealed-whole.md) | amended by [0057](../decisions/0057-the-administrators-trust-model.md) | in force in part; superseded in part by [0057](../decisions/0057-the-administrators-trust-model.md) | REQ-VAULT-16, REQ-VAULT-30, REQ-VAULT-31, REQ-VAULT-32, REQ-VAULT-33, REQ-VAULT-34, REQ-VAULT-37, REQ-VAULT-173 |
@@ -115,7 +115,7 @@ entered by the block that adds it.
 | [0094](../decisions/0094-one-state-model.md) | amended by [0097](../decisions/0097-the-velocity-brake.md) | in force in part; superseded in part by Q-362 | REQ-PERM-26, REQ-PERM-27, REQ-PERM-154, REQ-PERM-155, REQ-UPDATE-67, REQ-UPDATE-85, REQ-UPDATE-86, REQ-UPDATE-87, REQ-UPDATE-88, REQ-UPDATE-89, REQ-UPDATE-90, REQ-UPDATE-91, REQ-UPDATE-92, REQ-UPDATE-108, REQ-UPDATE-188; owed: STORAGE |
 | [0095](../decisions/0095-journal-verification-in-rust.md) | amended 2026-12-16 | in force | REQ-VAULT-154, REQ-VAULT-157, REQ-VAULT-158, REQ-VAULT-159, REQ-VAULT-160, REQ-VAULT-161, REQ-VAULT-162, REQ-VAULT-163, REQ-VAULT-164, REQ-VAULT-165, REQ-VAULT-166; owed: OBSERVE, CRYPTO |
 | [0096](../decisions/0096-the-administrators-rights.md) | amended by [0229](../decisions/0229-ssh-keys-are-declared-and-outside-the-home.md) | in force | REQ-LOGIN-126, REQ-LOGIN-127, REQ-PERM-28, REQ-PERM-29, REQ-PERM-127, REQ-PERM-129, REQ-PERM-130, REQ-PERM-131, REQ-PERM-132, REQ-PERM-133, REQ-PERM-134, REQ-PERM-137, REQ-PERM-138, REQ-PERM-139, REQ-PERM-140, REQ-PERM-141, REQ-SIGN-88, REQ-SIGN-90, REQ-SIGN-120, REQ-VAULT-169, REQ-VAULT-175, REQ-VAULT-178, REQ-VAULT-186, REQ-VAULT-197, REQ-VAULT-198, REQ-VAULT-205, REQ-VAULT-212; owed: IDENTITY |
-| [0097](../decisions/0097-the-velocity-brake.md) | amended 2026-12-22 | in force | REQ-LOGIN-120, REQ-UPDATE-93, REQ-UPDATE-94, REQ-UPDATE-95, REQ-UPDATE-96, REQ-UPDATE-97, REQ-UPDATE-98, REQ-UPDATE-99, REQ-UPDATE-100, REQ-UPDATE-101, REQ-UPDATE-102, REQ-UPDATE-103, REQ-UPDATE-104, REQ-UPDATE-105, REQ-UPDATE-106, REQ-UPDATE-107, REQ-UPDATE-108, REQ-UPDATE-109, REQ-UPDATE-110, REQ-UPDATE-111, REQ-UPDATE-112, REQ-UPDATE-113, REQ-UPDATE-114; owed: FLEET, IDENTITY |
+| [0097](../decisions/0097-the-velocity-brake.md) | amended 2026-12-22 | in force | REQ-BUILD-696, REQ-LOGIN-120, REQ-UPDATE-93, REQ-UPDATE-94, REQ-UPDATE-95, REQ-UPDATE-96, REQ-UPDATE-97, REQ-UPDATE-98, REQ-UPDATE-99, REQ-UPDATE-100, REQ-UPDATE-101, REQ-UPDATE-102, REQ-UPDATE-103, REQ-UPDATE-104, REQ-UPDATE-105, REQ-UPDATE-106, REQ-UPDATE-107, REQ-UPDATE-108, REQ-UPDATE-109, REQ-UPDATE-110, REQ-UPDATE-111, REQ-UPDATE-112, REQ-UPDATE-113, REQ-UPDATE-114; owed: FLEET, IDENTITY |
 | [0098](../decisions/0098-versions-pushed-without-a-management-server.md) | amended 2026-12-20 | in force | REQ-FIREWALL-38, REQ-FIREWALL-192, REQ-PERM-60, REQ-SIGN-96, REQ-SIGN-98, REQ-SIGN-102, REQ-SIGN-105, REQ-SIGN-119, REQ-SIGN-120, REQ-SIGN-121, REQ-SIGN-122, REQ-UPDATE-4, REQ-UPDATE-6, REQ-UPDATE-17, REQ-UPDATE-27, REQ-UPDATE-45, REQ-UPDATE-77, REQ-UPDATE-115, REQ-UPDATE-120, REQ-UPDATE-121, REQ-UPDATE-124, REQ-UPDATE-125, REQ-UPDATE-126, REQ-UPDATE-127, REQ-UPDATE-128, REQ-UPDATE-129, REQ-UPDATE-130, REQ-UPDATE-131, REQ-UPDATE-132, REQ-UPDATE-133, REQ-UPDATE-134, REQ-UPDATE-135, REQ-UPDATE-136, REQ-UPDATE-137, REQ-UPDATE-138, REQ-UPDATE-139, REQ-UPDATE-140, REQ-UPDATE-141, REQ-UPDATE-142, REQ-UPDATE-143, REQ-UPDATE-144, REQ-UPDATE-145, REQ-UPDATE-146, REQ-UPDATE-218, REQ-UPDATE-219, REQ-VAULT-71; owed: FLEET, CRYPTO |
 | [0099](../decisions/0099-hardware-requirements-per-image.md) | amended 2026-12-20 | in force | REQ-BOOT-137, REQ-PLANE-14, REQ-PLANE-15, REQ-PLANE-16, REQ-PLANE-20, REQ-SIGN-103, REQ-SIGN-104, REQ-UPDATE-147, REQ-UPDATE-148, REQ-UPDATE-149, REQ-UPDATE-150; owed: IMAGE, INSTALL |
 | [0100](../decisions/0100-no-implicit-choices.md) | amended by [0141](../decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md) | in force | REQ-FIREWALL-38, REQ-FIREWALL-101, REQ-FIREWALL-192, REQ-PLANE-17, REQ-PLANE-19, REQ-UPDATE-140; owed: CONFIG |
@@ -827,7 +827,7 @@ entered by the block that adds it.
 | Q-614 | - | in force | REQ-FIREWALL-83, REQ-UPDATE-164; owed: NET, CLUSTER |
 | Q-615 | - | in force | none: how the project handles findings in adopted code |
 | Q-616 | - | in force | owed: DESKTOP |
-| Q-617 | - | in force | REQ-SERVICES-14; owed: CONFIG |
+| Q-617 | - | in force | REQ-BUILD-696, REQ-SERVICES-14; owed: CONFIG |
 | Q-618 | - | in force | none: the project's nightly reconciliation |
 | Q-619 | - | in force | REQ-CI-572; owed: BUILD |
 | Q-620 | - | in force | REQ-UPDATE-165 |
@@ -2329,7 +2329,7 @@ entered by the block that adds it.
 | CONTRIBUTING §5d "Writing" | - | in force | REQ-CI-543, REQ-CI-544, REQ-CI-545 |
 | CONTRIBUTING §5d "Tests" | amended 2026-12-21 | in force | REQ-CI-446, REQ-CI-479, REQ-CI-480, REQ-CI-496, REQ-CI-501, REQ-CI-546, REQ-CI-547, REQ-CI-548, REQ-CI-549, REQ-CI-550, REQ-CI-551, REQ-CI-552, REQ-CI-553, REQ-CI-567, REQ-CI-584; owed: TEST |
 | CONTRIBUTING §5d "The glossary" | - | in force | none: every area it names records why it yields none there |
-| CONTRIBUTING §6 | - | in force | REQ-CI-375, REQ-VAULT-45; owed: CLI |
+| CONTRIBUTING §6 | - | in force | REQ-BUILD-697, REQ-CI-375, REQ-VAULT-45; owed: CLI |
 | CONTRIBUTING §6 "Error messages are a product feature" | - | in force | owed: CLI, CONFIG |
 | CONTRIBUTING §6a | amended by [0100](../decisions/0100-no-implicit-choices.md) | in force | REQ-FIREWALL-14; owed: CONFIG, CLI |
 | CONTRIBUTING §6a "A decision the build derives is a decision it says out loud" | - | in force | owed: CLI, CONFIG |
@@ -2417,7 +2417,7 @@ entered by the block that adds it.
 | CONTRIBUTING §14a | - | in force | REQ-BOOT-2, REQ-BOOT-135; owed: IMAGE |
 | CONTRIBUTING §14a "One layout, the same sizes on every boot disk" | - | in force | REQ-BOOT-156, REQ-UPDATE-29; owed: IMAGE |
 | CONTRIBUTING §14a "Only a machine that needs configuration fails for the want of it" | - | in force | owed: INSTALL, IMAGE |
-| CONTRIBUTING §14b | - | in force | owed: BUILD, CONFIG |
+| CONTRIBUTING §14b | - | in force | REQ-BUILD-696; owed: BUILD, CONFIG |
 | CONTRIBUTING §15 | amended 2026-12-22 | in force | REQ-BOOT-29, REQ-BOOT-61, REQ-BOOT-62, REQ-BOOT-63, REQ-BOOT-148, REQ-CI-349, REQ-CI-350, REQ-CI-482, REQ-CI-483; owed: SEC, BUILD, STORAGE, DESKTOP |
 | CONTRIBUTING §16 | - | in force | none: process alone, how a contributor changes a rule |
 | [CONTRIBUTING, When this document is silent ...](../../CONTRIBUTING.md) | - | in force | none: process alone, how an agent decides where the rules are silent |

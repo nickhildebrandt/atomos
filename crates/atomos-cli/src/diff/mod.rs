@@ -449,7 +449,7 @@ fn claimed(summary: &mut Summary, changes: &Changes) {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
 
     use atomos_output::Summary;
 
@@ -457,11 +457,11 @@ mod tests {
     use crate::reading::Place;
 
     fn machine(name: &str) -> Place {
-        Place::Machine {
-            project: PathBuf::from("atomos.project.yaml"),
-            name: name.to_owned(),
-            file: PathBuf::from(format!("{name}.atomos.yaml")),
-        }
+        crate::reading::machine_at(
+            Path::new("atomos.project.yaml"),
+            name,
+            &PathBuf::from(format!("{name}.atomos.yaml")),
+        )
     }
 
     fn names(pairs: &[super::Pair<'_>]) -> Vec<(String, bool, bool)> {
