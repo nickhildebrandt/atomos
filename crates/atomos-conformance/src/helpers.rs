@@ -103,6 +103,7 @@ const RECORD_KEYS: &[&str] = &[
     "durations",
     "outputs",
     "hardware_warnings",
+    "hardware_configuration",
     "initramfs",
     "steps",
     "tooling",

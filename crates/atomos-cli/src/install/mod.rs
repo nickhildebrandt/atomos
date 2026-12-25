@@ -373,7 +373,7 @@ impl FrontEnd for Command<'_> {
 fn this_machine() -> Here<'static> {
     Here {
         root: Path::new("/"),
-        processor: atomos_hardware::cpuid::capabilities(),
+        processor: atomos_hardware::cpuid::Processor::detected(),
         efivars: Path::new(atomos_init::esp::EFIVARS),
         mounts: Path::new(atomos_mounts::MOUNTINFO),
     }
