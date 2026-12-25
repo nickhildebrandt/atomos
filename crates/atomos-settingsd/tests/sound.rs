@@ -12,9 +12,10 @@ mod common;
 
 use std::time::{Duration, Instant};
 
-use atomos_dbus::connection::PROPERTIES;
 use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::specified::{INTROSPECTABLE, PEER, PROPERTIES};
 use atomos_dbus::value::Value;
+use atomos_namespace::ReverseDomainName;
 use atomos_pulseaudio::{Defaults, Device, Direction, NORM, Recording, Request};
 use atomos_settingsd::interface::NAME;
 use atomos_settingsd::sound::connection::Connection;
@@ -737,13 +738,13 @@ fn answer(call: &Message, published: &Published) -> Message {
 
 /// A call of the object's `member` of `interface` with `body`, as the
 /// daemon receives it.
-fn object_call(interface: &str, member: &str, body: Vec<Value>) -> Message {
+fn object_call(interface: ReverseDomainName, member: &str, body: Vec<Value>) -> Message {
     handed(sent(interface, member, body))
 }
 
 /// A call of the object's `member` of `interface` with `body`, as a client
 /// sends it.
-fn sent(interface: &str, member: &str, body: Vec<Value>) -> Message {
+fn sent(interface: ReverseDomainName, member: &str, body: Vec<Value>) -> Message {
     Message::method_call(PATH, member)
         .and_then(|call| call.with_interface(interface))
         .and_then(|call| call.with_destination(NAME.word()))
@@ -754,7 +755,7 @@ fn sent(interface: &str, member: &str, body: Vec<Value>) -> Message {
 /// The body of a write of `property` to `value`.
 fn setting(property: &str, value: Value) -> Vec<Value> {
     vec![
-        INTERFACE.into(),
+        INTERFACE.word().into(),
         property.into(),
         Value::Variant(Box::new(value)),
     ]
@@ -783,7 +784,7 @@ fn the_object_answers_its_properties_and_hands_on_each_write() {
     // introspection.
     let published = Published::of(Some(&laptop_sound()));
     let introspected = answer(
-        &object_call("org.freedesktop.DBus.Introspectable", "Introspect", vec![]),
+        &object_call(INTROSPECTABLE, "Introspect", vec![]),
         &published,
     );
     assert_eq!(
@@ -795,7 +796,7 @@ fn the_object_answers_its_properties_and_hands_on_each_write() {
         &broken(&object_call(
             PROPERTIES,
             "Get",
-            vec![INTERFACE.into(), "OutputVolume".into()],
+            vec![INTERFACE.word().into(), "OutputVolume".into()],
         )),
         &published,
     );
@@ -805,23 +806,17 @@ fn the_object_answers_its_properties_and_hands_on_each_write() {
     );
     // Every object answers a peer's ping, as the D-Bus Specification has
     // it, and the machine's identity is not told.
-    let pinged = answer(
-        &object_call("org.freedesktop.DBus.Peer", "Ping", vec![]),
-        &published,
-    );
+    let pinged = answer(&object_call(PEER, "Ping", vec![]), &published);
     assert_eq!(pinged.kind(), Kind::MethodReturn);
     let nothing: [Value; 0] = [];
     assert_eq!(pinged.body().expect("a body"), nothing);
-    let identity = answer(
-        &object_call("org.freedesktop.DBus.Peer", "GetMachineId", vec![]),
-        &published,
-    );
+    let identity = answer(&object_call(PEER, "GetMachineId", vec![]), &published);
     assert_eq!(
         error_name(&identity).as_deref(),
         Some("org.freedesktop.DBus.Error.UnknownMethod")
     );
     let all = answer(
-        &object_call(PROPERTIES, "GetAll", vec![INTERFACE.into()]),
+        &object_call(PROPERTIES, "GetAll", vec![INTERFACE.word().into()]),
         &published,
     );
     let all = all.body().expect("a body")[0]
@@ -837,7 +832,11 @@ fn the_object_answers_its_properties_and_hands_on_each_write() {
         );
         // Each also read alone.
         let read = answer(
-            &object_call(PROPERTIES, "Get", vec![INTERFACE.into(), name.into()]),
+            &object_call(
+                PROPERTIES,
+                "Get",
+                vec![INTERFACE.word().into(), name.into()],
+            ),
             &published,
         );
         assert_eq!(read.body().expect("a body")[0].variant(), Some(&value));
@@ -911,7 +910,11 @@ fn each_write_is_handed_on_as_its_change_and_a_wrong_one_refused() {
         (set("Recording", true.into()), "PropertyReadOnly"),
         (set("Loudness", true.into()), "UnknownProperty"),
         (
-            object_call(PROPERTIES, "Get", vec![INTERFACE.into(), "Loudness".into()]),
+            object_call(
+                PROPERTIES,
+                "Get",
+                vec![INTERFACE.word().into(), "Loudness".into()],
+            ),
             "UnknownProperty",
         ),
         (
@@ -923,7 +926,7 @@ fn each_write_is_handed_on_as_its_change_and_a_wrong_one_refused() {
             "UnknownInterface",
         ),
         (
-            object_call(PROPERTIES, "Get", vec![INTERFACE.into()]),
+            object_call(PROPERTIES, "Get", vec![INTERFACE.word().into()]),
             "InvalidArgs",
         ),
         (object_call(INTERFACE, "Louder", vec![]), "UnknownMethod"),
@@ -973,7 +976,7 @@ fn only_what_changed_is_announced() {
         .expect("made")
         .expect("a change");
     let body = signal.body().expect("a body");
-    assert_eq!(body[0], Value::from(INTERFACE));
+    assert_eq!(body[0], Value::from(INTERFACE.word()));
     let changed = body[1].array().expect("a dictionary");
     assert_eq!(changed.entries().count(), 1);
     assert_eq!(

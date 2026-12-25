@@ -58,6 +58,7 @@ use atomos_dbus::message::Message;
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_mounts::Mount;
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_search::follower::{self, CatchingUp, Source};
 use atomos_search::home::Home;
 use atomos_search::index::{Index, OwnGroup};
@@ -582,7 +583,12 @@ fn next_said(heard: &mpsc::Receiver<String>) -> String {
 fn provided(shell: &mut atomos_dbus::connection::Connection, term: &str) -> Vec<String> {
     let terms = Value::Array(Array::new(Type::String, vec![term.into()]).expect("an as"));
     let call = Message::method_call(PATH, "GetInitialResultSet")
-        .and_then(|call| call.with_interface("org.gnome.Shell.SearchProvider2"))
+        .and_then(|call| {
+            call.with_interface(ReverseDomainName::standard(
+                Standard::Gnome,
+                "org.gnome.Shell.SearchProvider2",
+            ))
+        })
         .and_then(|call| call.with_destination(NAME.word()))
         .and_then(|call| call.with_body(vec![terms]))
         .expect("a call");
@@ -600,7 +606,7 @@ fn provided(shell: &mut atomos_dbus::connection::Connection, term: &str) -> Vec<
 /// `CatchUp`, answered once the follower has taken them in.
 fn caught_up(shell: &mut atomos_dbus::connection::Connection) {
     let call = Message::method_call(PATH, CATCH_UP)
-        .and_then(|call| call.with_interface(INDEX))
+        .and_then(|call| call.with_interface(ReverseDomainName::atomos(INDEX)))
         .and_then(|call| call.with_destination(NAME.word()))
         .expect("a call");
     shell.call(&call, BOUND).expect("caught up");

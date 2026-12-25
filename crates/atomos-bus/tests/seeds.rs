@@ -5,7 +5,8 @@
 //! now; `ATOMOS_BLESS=1 cargo test -p atomos-bus --test seeds` writes them
 //! again. A seed is its first byte -- even for the launcher's command, odd
 //! for the broker's report, as the target reads it -- and the message's
-//! bytes: one of every command and report, the activation's among them,
+//! bytes: one of every command and report, the activation's among them --
+//! a failure by a name relayed and by one the launcher coins --
 //! and a signal of the controller's interface no member of its set names,
 //! so that a run starts at each of the readers' paths.
 
@@ -15,16 +16,32 @@ use std::os::fd::OwnedFd;
 use std::path::Path;
 use std::rc::Rc;
 
-use atomos_bus::broker::{Limits, Monitoring, Ownership, PeerId, Unlisted};
+use atomos_bus::broker::{Failed, Limits, Monitoring, Ownership, PeerId, Unlisted};
 use atomos_bus::controller::{Command, INTERFACE, PATH, Policy, Report};
 use atomos_bus::identity::Identity;
 use atomos_dbus::authentication::Guid;
 use atomos_dbus::message::Message;
+use atomos_dbus::names::ErrorName;
+use atomos_dbus::specified::SPAWN_FAILED;
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_peer::unit::Placement;
 use atomos_testkit::golden;
 
 /// The name the activation's seeds start.
-const EXAMPLE: &str = "de.ts13.atomos.Example";
+const EXAMPLE: &str = atomos_namespace::reverse_domain!("Example");
+
+/// systemd's refusal of a start of a unit it does not have, as the
+/// launcher reads it off the wire to relay it.
+fn no_such_unit() -> ErrorName {
+    let name =
+        ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.systemd1.NoSuchUnit");
+    let answer = Message::error_to(":1.1", NonZeroU32::MIN, name, "refused").expect("an error");
+    Message::read(&answer.encode(NonZeroU32::MIN).expect("written"))
+        .expect("read")
+        .error_name()
+        .cloned()
+        .expect("its name")
+}
 
 /// The first byte of a launcher's command.
 const COMMAND: u8 = 0;
@@ -126,8 +143,13 @@ fn the_controller_s_seeds_are_what_its_codec_writes() {
     });
     let activation_failed = command(Command::ActivationFailed {
         name: EXAMPLE.to_owned(),
-        error: "org.freedesktop.systemd1.NoSuchUnit".to_owned(),
+        error: Failed::Relayed(no_such_unit()),
         text: "Unit example@1000.service not found.".to_owned(),
+    });
+    let activation_failed_coined = command(Command::ActivationFailed {
+        name: EXAMPLE.to_owned(),
+        error: Failed::Coined(SPAWN_FAILED),
+        text: "the start job of example@1000.service ended failed".to_owned(),
     });
     let foreign = Message::signal(PATH, INTERFACE, "Stop").expect("a signal");
     kept(
@@ -141,6 +163,10 @@ fn the_controller_s_seeds_are_what_its_codec_writes() {
             ("reload-asked.bin", seed(REPORT, &reload_asked)),
             ("activation-started.bin", seed(COMMAND, &activation_started)),
             ("activation-failed.bin", seed(COMMAND, &activation_failed)),
+            (
+                "activation-failed-coined.bin",
+                seed(COMMAND, &activation_failed_coined),
+            ),
             ("activation-asked.bin", seed(REPORT, &activation_asked)),
             ("foreign-member.bin", seed(COMMAND, &foreign)),
         ],

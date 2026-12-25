@@ -18,10 +18,10 @@ use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
 
 /// Where the resource's language definitions are.
-pub const LANGUAGES: &str = "/de/ts13/atomos/TextEditor/language-specs";
+pub const LANGUAGES: &str = atomos_namespace::reverse_domain_path!("TextEditor", "language-specs");
 
 /// Where the resource's style schemes are: the printing scheme.
-pub const SCHEMES: &str = "/de/ts13/atomos/TextEditor/styles";
+pub const SCHEMES: &str = atomos_namespace::reverse_domain_path!("TextEditor", "styles");
 
 /// Bytes aligned as GLib reads a resource in place: data that is not
 /// aligned to eight bytes it copies first.

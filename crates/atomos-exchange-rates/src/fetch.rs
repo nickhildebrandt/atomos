@@ -32,7 +32,8 @@ pub const ECB: &str = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily
 pub const USER_AGENT: &str = concat!(
     "atomos-exchange-rates/",
     env!("CARGO_PKG_VERSION"),
-    " +https://atomos.ts13.de"
+    " +",
+    atomos_namespace::website!()
 );
 
 /// How long a whole fetch may take, from its connection to its answer's

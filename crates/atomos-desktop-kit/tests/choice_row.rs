@@ -33,7 +33,7 @@ use pictures::golden;
 /// The program the tests make an app of, whose start puts the kit's
 /// stylesheet on the display.
 static PROGRAM: Program = Program {
-    identifier: "de.ts13.atomos.ChoiceRowTest",
+    identifier: atomos_namespace::name!("ChoiceRowTest"),
     name: "Choice Row Test",
     summary: "Tests the kit's choice row",
     about: Label::new("_About Choice Row Test"),

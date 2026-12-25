@@ -38,7 +38,7 @@ use pictures::golden;
 
 /// The program the tests make an app of.
 static PROGRAM: Program = Program {
-    identifier: "de.ts13.atomos.KitTest.Location",
+    identifier: atomos_namespace::name!("KitTest", "Location"),
     name: "Location Test",
     summary: "Tests the path bar",
     about: Label::new("_About Location Test"),

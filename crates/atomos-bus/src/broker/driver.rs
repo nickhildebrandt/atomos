@@ -59,29 +59,35 @@ use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::BusName;
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified::{self, NAME_HAS_NO_OWNER};
 use atomos_dbus::value::{Array, Value};
+use atomos_namespace::ReverseDomainName;
 
 use super::activation::Waiting;
 use super::outbox::{Charge, Frame};
 use super::peer::{Peer, State};
 use super::principal::Principal;
-use super::{BUS_NAME, Broker, LONGEST_MATCH_RULE, Monitoring, PeerId};
+use super::{Broker, LONGEST_MATCH_RULE, Monitoring, Named, PeerId};
 use crate::names::Flags;
 
 /// What the bus says of itself when introspected.
 const INTROSPECTION: &str = include_str!("../../data/org.freedesktop.DBus.xml");
 
-/// The bus's interface every peer has.
-const PEER: &str = "org.freedesktop.DBus.Peer";
+/// The bus's own name and interface: [`specified::BUS`]'s text, which the
+/// dispatch matches what a call names against, as each below.
+const BUS: &str = specified::BUS.word();
 
-/// The bus's interface that says what it is.
-const INTROSPECTABLE: &str = "org.freedesktop.DBus.Introspectable";
+/// The bus's interface every peer has: [`specified::PEER`]'s text.
+const PEER: &str = specified::PEER.word();
 
-/// The bus's interface of its properties.
-const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
+/// The bus's interface that says what it is, as text.
+const INTROSPECTABLE: &str = specified::INTROSPECTABLE.word();
 
-/// The bus's interface a connection monitors it by.
-const MONITORING: &str = "org.freedesktop.DBus.Monitoring";
+/// The bus's interface of its properties, as text.
+const PROPERTIES: &str = specified::PROPERTIES.word();
+
+/// The bus's interface a connection monitors it by, as text.
+const MONITORING: &str = specified::MONITORING.word();
 
 /// The interfaces the bus has besides its own, which its `Interfaces`
 /// property lists.
@@ -95,13 +101,13 @@ const FEATURES: [&str; 1] = ["HeaderFiltering"];
 /// A method's refusal: the error's name, and what it says.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Refusal {
-    name: &'static str,
+    name: ReverseDomainName,
     text: String,
 }
 
 impl Refusal {
     /// The refusal `name`, saying `text`.
-    fn new(name: &'static str, text: impl Into<String>) -> Self {
+    fn new(name: ReverseDomainName, text: impl Into<String>) -> Self {
         Self {
             name,
             text: text.into(),
@@ -110,7 +116,7 @@ impl Refusal {
 
     /// `InvalidArgs`, saying `text`.
     fn invalid(text: impl Into<String>) -> Self {
-        Self::new("org.freedesktop.DBus.Error.InvalidArgs", text)
+        Self::new(specified::INVALID_ARGS, text)
     }
 }
 
@@ -156,11 +162,11 @@ impl Broker {
         let interface = call
             .interface()
             .map_or_else(|| interface_of(member), |interface| &**interface);
-        if member == "Hello" && interface == BUS_NAME {
+        if member == "Hello" && interface == BUS {
             self.hello(peer, call);
             return;
         }
-        if member == "ReloadConfig" && interface == BUS_NAME && call.unix_fds() == 0 {
+        if member == "ReloadConfig" && interface == BUS && call.unix_fds() == 0 {
             self.reload(peer, call);
             return;
         }
@@ -169,18 +175,18 @@ impl Broker {
                 peer,
                 call,
                 Err(Refusal::new(
-                    "org.freedesktop.DBus.Error.Failed",
+                    specified::FAILED,
                     "the bus takes no descriptors",
                 )),
             );
             return;
         }
-        if member == "StartServiceByName" && interface == BUS_NAME {
+        if member == "StartServiceByName" && interface == BUS {
             self.start_service(sender, call);
             return;
         }
         let answer = match interface {
-            BUS_NAME => self.bus_method(peer, call, member),
+            BUS => self.bus_method(peer, call, member),
             MONITORING if member == "BecomeMonitor" => {
                 self.become_monitor(peer, call);
                 return;
@@ -192,7 +198,7 @@ impl Broker {
             PEER => self.peer_method(call, member),
             MONITORING | INTROSPECTABLE => Err(unknown_method(member)),
             other => Err(Refusal::new(
-                "org.freedesktop.DBus.Error.UnknownInterface",
+                specified::UNKNOWN_INTERFACE,
                 format!("the bus has no interface {other}"),
             )),
         };
@@ -220,7 +226,7 @@ impl Broker {
         message: Result<Message, atomos_dbus::message::Error>,
         fds: Vec<Rc<OwnedFd>>,
     ) -> Option<()> {
-        let message = message.and_then(|message| message.with_sender(BUS_NAME));
+        let message = message.and_then(|message| message.with_sender(BUS));
         let mut message = message.ok()?;
         let serial = self.next_serial();
         let frame = if fds.is_empty() {
@@ -263,10 +269,7 @@ impl Broker {
             .get_mut(&peer)
             .filter(|connection| matches!(connection.state, State::Welcoming));
         let refusal = match (welcoming, arguments(call, "")) {
-            (None, _) => Refusal::new(
-                "org.freedesktop.DBus.Error.Failed",
-                "Hello was said already",
-            ),
+            (None, _) => Refusal::new(specified::FAILED, "Hello was said already"),
             (Some(_), Err(refusal)) => refusal,
             (Some(connection), Ok(())) => {
                 connection.state = State::Registered;
@@ -314,7 +317,7 @@ impl Broker {
         let refusal = match arguments(call, "su") {
             Err(refusal) => refusal,
             Ok(()) if !self.options.activatable.contains(&name) => Refusal::new(
-                super::SERVICE_UNKNOWN,
+                specified::SERVICE_UNKNOWN,
                 format!(
                     "the name {name:?} is not activatable: no service file of the bus names it"
                 ),
@@ -376,7 +379,7 @@ impl Broker {
             "UpdateActivationEnvironment" => {
                 arguments(call, "a{ss}")?;
                 Err(Refusal::new(
-                    "org.freedesktop.DBus.Error.AccessDenied",
+                    specified::ACCESS_DENIED,
                     "the bus's activation environment is no caller's to change: a service is \
                      started with what its unit says, a session's environment from the typed \
                      list its units are written by (decision 0228, amended 2026-12-26)",
@@ -389,7 +392,7 @@ impl Broker {
             }
             "ListNames" => {
                 arguments(call, "")?;
-                let mut names = vec![BUS_NAME.to_owned()];
+                let mut names = vec![BUS.to_owned()];
                 names.extend(
                     self.peers
                         .iter()
@@ -401,7 +404,7 @@ impl Broker {
             }
             "ListActivatableNames" => {
                 arguments(call, "")?;
-                let mut names = vec![BUS_NAME.to_owned()];
+                let mut names = vec![BUS.to_owned()];
                 names.extend(self.options.activatable.iter().cloned());
                 values(vec![strings(names)])
             }
@@ -409,7 +412,7 @@ impl Broker {
                 arguments(call, "s")?;
                 let name = text(call, 0);
                 let owner = match self.owner(&name)?.ok_or_else(|| no_owner(&name))? {
-                    Owner::Bus => BUS_NAME.to_owned(),
+                    Owner::Bus => BUS.to_owned(),
                     Owner::Peer(owner, _) => owner.unique_name(),
                 };
                 values(vec![owner.into()])
@@ -418,7 +421,7 @@ impl Broker {
                 arguments(call, "s")?;
                 let name = text(call, 0);
                 let queue: Vec<String> = match self.owner(&name)?.ok_or_else(|| no_owner(&name))? {
-                    Owner::Bus => vec![BUS_NAME.to_owned()],
+                    Owner::Bus => vec![BUS.to_owned()],
                     Owner::Peer(owner, _) if name.starts_with(':') => vec![owner.unique_name()],
                     Owner::Peer(..) => self.names.queue(&name).map(PeerId::unique_name).collect(),
                 };
@@ -437,7 +440,7 @@ impl Broker {
                 let rule = rule(&text(call, 0))?;
                 if rule.asks_to_eavesdrop() {
                     return Err(Refusal::new(
-                        "org.freedesktop.DBus.Error.AccessDenied",
+                        specified::ACCESS_DENIED,
                         "the bus lets nobody eavesdrop: monitoring is BecomeMonitor's",
                     ));
                 }
@@ -455,7 +458,7 @@ impl Broker {
                 let rule = rule(&text(call, 0))?;
                 if !self.rules.remove(peer, &rule) {
                     return Err(Refusal::new(
-                        "org.freedesktop.DBus.Error.MatchRuleNotFound",
+                        specified::MATCH_RULE_NOT_FOUND,
                         "the connection has no such match rule",
                     ));
                 }
@@ -483,7 +486,7 @@ impl Broker {
                 let name = text(call, 0);
                 self.owner(&name)?.ok_or_else(|| no_owner(&name))?;
                 Err(Refusal::new(
-                    "org.freedesktop.DBus.Error.AdtAuditDataUnknown",
+                    specified::ADT_AUDIT_DATA_UNKNOWN,
                     "the bus knows no Solaris audit data",
                 ))
             }
@@ -492,7 +495,7 @@ impl Broker {
                 let name = text(call, 0);
                 self.owner(&name)?.ok_or_else(|| no_owner(&name))?;
                 Err(Refusal::new(
-                    "org.freedesktop.DBus.Error.SELinuxSecurityContextUnknown",
+                    specified::SELINUX_SECURITY_CONTEXT_UNKNOWN,
                     "the bus knows no SELinux context",
                 ))
             }
@@ -519,7 +522,7 @@ impl Broker {
             .map_or(u32::MAX, |connection| connection.credentials.uid);
         if !self.options.ownership.permits(name, uid) {
             return Err(Refusal::new(
-                "org.freedesktop.DBus.Error.AccessDenied",
+                specified::ACCESS_DENIED,
                 format!(
                     "the connection {} of the user {uid} may not own the name {name}: the bus's \
                      ownership policy does not let it",
@@ -543,7 +546,7 @@ impl Broker {
     /// `InvalidArgs` for a name of no grammar.
     fn owner(&self, name: &str) -> Result<Option<Owner<'_>>, Refusal> {
         BusName::read(name).map_err(|_| Refusal::invalid(format!("{name:?} is no bus name")))?;
-        if name == BUS_NAME {
+        if name == BUS {
             return Ok(Some(Owner::Bus));
         }
         let peer = if name.starts_with(':') {
@@ -578,7 +581,7 @@ impl Broker {
         };
         known.ok_or_else(|| {
             Refusal::new(
-                "org.freedesktop.DBus.Error.UnixProcessIdUnknown",
+                specified::UNIX_PROCESS_ID_UNKNOWN,
                 format!("the bus does not know that of {name}"),
             )
         })
@@ -635,10 +638,7 @@ impl Broker {
             "GetMachineId" => {
                 arguments(call, "")?;
                 let id = self.options.machine_id.clone().ok_or_else(|| {
-                    Refusal::new(
-                        "org.freedesktop.DBus.Error.Failed",
-                        "the bus was not told the machine's ID",
-                    )
+                    Refusal::new(specified::FAILED, "the bus was not told the machine's ID")
                 })?;
                 values(vec![id.into()])
             }
@@ -666,7 +666,7 @@ impl Broker {
             self.refuse_to(
                 caller,
                 serial,
-                "org.freedesktop.DBus.Error.NoReply",
+                Named::Coined(specified::NO_REPLY),
                 "the connection called became a monitor without replying",
             );
         }
@@ -694,7 +694,7 @@ impl Broker {
         };
         if !allowed {
             return Err(Refusal::new(
-                "org.freedesktop.DBus.Error.AccessDenied",
+                specified::ACCESS_DENIED,
                 "this bus lets this connection not monitor it",
             ));
         }
@@ -736,9 +736,9 @@ fn property(call: &Message, member: &str) -> Answer {
             strings(INTERFACES.map(str::to_owned).to_vec()),
         ),
     ];
-    if interface != BUS_NAME {
+    if interface != BUS {
         return Err(Refusal::new(
-            "org.freedesktop.DBus.Error.UnknownInterface",
+            specified::UNKNOWN_INTERFACE,
             format!("the bus has no properties of {interface}"),
         ));
     }
@@ -754,13 +754,13 @@ fn property(call: &Message, member: &str) -> Answer {
     let wanted = text(call, 1);
     let Some((_, value)) = properties.into_iter().find(|(name, _)| *name == wanted) else {
         return Err(Refusal::new(
-            "org.freedesktop.DBus.Error.UnknownProperty",
+            specified::UNKNOWN_PROPERTY,
             format!("the bus has no property {wanted}"),
         ));
     };
     if member == "Set" {
         return Err(Refusal::new(
-            "org.freedesktop.DBus.Error.PropertyReadOnly",
+            specified::PROPERTY_READ_ONLY,
             format!("the property {wanted} is read-only"),
         ));
     }
@@ -777,7 +777,7 @@ fn interface_of(member: &str) -> &'static str {
         "Introspect" => INTROSPECTABLE,
         "Get" | "GetAll" | "Set" => PROPERTIES,
         "BecomeMonitor" => MONITORING,
-        _ => BUS_NAME,
+        _ => BUS,
     }
 }
 
@@ -827,7 +827,7 @@ fn well_known(name: String) -> Result<String, Refusal> {
             "{name} is a unique name, the bus's to give"
         )));
     }
-    if name == BUS_NAME {
+    if name == BUS {
         return Err(Refusal::invalid(format!("{name} is the bus's own")));
     }
     Ok(name)
@@ -847,31 +847,24 @@ fn rule(text: &str) -> Result<MatchRule, Refusal> {
             text.len()
         )));
     }
-    MatchRule::read(text).map_err(|error| {
-        Refusal::new(
-            "org.freedesktop.DBus.Error.MatchRuleInvalid",
-            atomos_error::said(&error),
-        )
-    })
+    MatchRule::read(text)
+        .map_err(|error| Refusal::new(specified::MATCH_RULE_INVALID, atomos_error::said(&error)))
 }
 
 /// `LimitsExceeded`, saying `text`.
 fn limits_exceeded(text: String) -> Refusal {
-    Refusal::new("org.freedesktop.DBus.Error.LimitsExceeded", text)
+    Refusal::new(specified::LIMITS_EXCEEDED, text)
 }
 
 /// `NameHasNoOwner` for `name`.
 fn no_owner(name: &str) -> Refusal {
-    Refusal::new(
-        "org.freedesktop.DBus.Error.NameHasNoOwner",
-        format!("the name {name} has no owner"),
-    )
+    Refusal::new(NAME_HAS_NO_OWNER, format!("the name {name} has no owner"))
 }
 
 /// `UnknownMethod` for `member`.
 fn unknown_method(member: &str) -> Refusal {
     Refusal::new(
-        "org.freedesktop.DBus.Error.UnknownMethod",
+        specified::UNKNOWN_METHOD,
         format!("the bus has no method {member}"),
     )
 }

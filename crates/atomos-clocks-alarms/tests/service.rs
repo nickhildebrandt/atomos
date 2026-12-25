@@ -1312,7 +1312,10 @@ impl ClocksPlayed {
             .unwrap_or_else(|| panic!("the interface"));
         let kept = clocks.clone();
         let registration = connection
-            .register_object(&atomos_activation::object_path(interface::CLOCKS), &info)
+            .register_object(
+                &atomos_activation::object_path(interface::CLOCKS.word()),
+                &info,
+            )
             .method_call(move |_, _, _, _, method, _, invocation| {
                 if method == "Activate" {
                     kept.0.set(kept.0.get() + 1);
@@ -1323,7 +1326,7 @@ impl ClocksPlayed {
             .unwrap_or_else(|error| panic!("{}", said(&error)));
         let owner = gio::bus_own_name_on_connection(
             connection,
-            interface::CLOCKS,
+            interface::CLOCKS.word(),
             gio::BusNameOwnerFlags::NONE,
             |_, _| {},
             |_, _| {},
@@ -1382,7 +1385,7 @@ fn asked(
     connection.call(
         Some(name),
         interface::PATH,
-        interface::INTERFACE,
+        interface::INTERFACE.word(),
         method,
         parameters,
         None,
@@ -1408,7 +1411,7 @@ fn live_items(connection: &gio::DBusConnection, name: &str, path: &str) -> Vec<I
     connection.call(
         Some(name),
         path,
-        LIVE_ITEMS,
+        LIVE_ITEMS.word(),
         GET_ITEMS,
         None,
         None,
@@ -1479,7 +1482,7 @@ fn the_service_serves_its_timers_and_its_ringing_and_next_alarms_as_live_items()
     let kept = said_items.clone();
     let subscription = connection.subscribe_to_signal(
         Some(name),
-        Some(LIVE_ITEMS),
+        Some(LIVE_ITEMS.word()),
         Some(ITEMS_CHANGED),
         Some(path),
         None,
@@ -1579,7 +1582,7 @@ fn the_service_answers_its_interface_and_notifies_on_the_bus() {
     let kept = changed.clone();
     let subscription = connection.subscribe_to_signal(
         Some(name),
-        Some(interface::INTERFACE),
+        Some(interface::INTERFACE.word()),
         Some(interface::CHANGED),
         Some(interface::PATH),
         None,
@@ -1606,7 +1609,10 @@ fn the_service_answers_its_interface_and_notifies_on_the_bus() {
         Some("(aa{sv}aa{sv})")
     );
     let refused = asked(&connection, name, "StopAlarm", Some(&(TIMER,).to_variant()));
-    assert_eq!(refused.err(), Some(Refusal::Unknown.word().to_owned()));
+    assert_eq!(
+        refused.err(),
+        Some(Refusal::Unknown.name().word().to_owned())
+    );
     let mistyped = asked(&connection, name, "StopAlarm", Some(&(7_i32,).to_variant()));
     assert_eq!(
         mistyped.err(),
@@ -1704,7 +1710,7 @@ fn the_program_rings_a_timer_with_no_clocks_open_and_then_exits() {
     let appeared = Rc::new(Cell::new(false));
     let watch = gio::bus_watch_name_on_connection(
         &connection,
-        interface::NAME,
+        interface::NAME.word(),
         gio::BusNameWatcherFlags::NONE,
         glib::clone!(
             #[strong]
@@ -1715,18 +1721,18 @@ fn the_program_rings_a_timer_with_no_clocks_open_and_then_exits() {
     );
     until_within("the program on the bus", Timeout::Start, || appeared.get());
     gio::bus_unwatch_name(watch);
-    asked(&connection, interface::NAME, "Get", None).unwrap_or_else(|why| panic!("{why}"));
+    asked(&connection, interface::NAME.word(), "Get", None).unwrap_or_else(|why| panic!("{why}"));
     let record = records::dictionary(&timer_record(1));
     asked(
         &connection,
-        interface::NAME,
+        interface::NAME.word(),
         "SetTimer",
         Some(&glib::Variant::tuple_from_iter([record])),
     )
     .unwrap_or_else(|why| panic!("{why}"));
     asked(
         &connection,
-        interface::NAME,
+        interface::NAME.word(),
         "StartTimer",
         Some(&(TIMER,).to_variant()),
     )

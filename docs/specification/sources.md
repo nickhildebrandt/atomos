@@ -159,7 +159,7 @@ entered by the block that adds it.
 | [0145](../decisions/0145-the-pppoe-client.md) | amended 2026-12-24 | in force | REQ-PPPOE-1, REQ-PPPOE-5, REQ-PPPOE-6, REQ-PPPOE-7, REQ-SYSCALL-4; owed: NET, TEST |
 | [0147](../decisions/0147-a-feed-is-current-by-its-content.md) | amended by [0287](../decisions/0287-the-crates-of-crates-io-in-the-scan.md) | in force | REQ-DEP-274; owed: SCAN |
 | [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | amended 2026-12-21 | in force | REQ-CI-540, REQ-CI-541, REQ-CI-542, REQ-DEP-2, REQ-DEP-5; owed: DEP, DESKTOP |
-| [0150](../decisions/0150-atomos-dbus.md) | amended 2026-12-21 | in force | REQ-CI-532, REQ-NAMESPACE-5, REQ-NAMESPACE-7, REQ-VAULT-131, REQ-VAULT-137; owed: BUS |
+| [0150](../decisions/0150-atomos-dbus.md) | amended 2026-12-21 | in force | REQ-CI-532, REQ-NAMESPACE-5, REQ-NAMESPACE-7, REQ-NAMESPACE-11, REQ-VAULT-131, REQ-VAULT-137; owed: BUS |
 | [0154](../decisions/0154-one-taxonomy-of-findings.md) | - | in force | REQ-OBSERVE-369, REQ-PLANE-13, REQ-SEC-28, REQ-SERVICES-14, REQ-ECOSYSTEM-7, REQ-STATUS-11; owed: BUILD, CONFIG |
 | [0156](../decisions/0156-simplification-audit-first-measured-cuts.md) | amended 2026-12-22 | in force | REQ-BOOT-24, REQ-DEP-4, REQ-VAULT-41, REQ-VAULT-42, REQ-VAULT-43, REQ-VAULT-44, REQ-VAULT-45, REQ-VAULT-46, REQ-VAULT-47, REQ-VAULT-49, REQ-VAULT-50; owed: CLI, INSTALL |
 | [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md) | - | in force | REQ-BOOT-148, REQ-CI-523, REQ-CI-524, REQ-CI-525, REQ-CI-542, REQ-CI-571, REQ-CI-587; owed: SYSCALL, DESKTOP |
@@ -232,7 +232,7 @@ entered by the block that adds it.
 | [0313](../decisions/0313-unbound-s-control-spoken-by-atomos-s-own-client.md) | - | in force | REQ-UNBOUND-1, REQ-UNBOUND-2, REQ-UNBOUND-3, REQ-UNBOUND-4, REQ-UNBOUND-5 |
 | [0314](../decisions/0314-the-release-document-a-signed-archive-of-json-and-html.md) | amended 2026-12-25 | in force | REQ-DIAGRAM-17, REQ-DIAGRAM-18, REQ-DIAGRAM-19, REQ-DIAGRAM-20, REQ-DIAGRAM-21, REQ-DIAGRAM-22, REQ-DIAGRAM-23, REQ-DIAGRAM-24, REQ-DIAGRAM-25, REQ-DIAGRAM-26, REQ-DIAGRAM-27, REQ-DIAGRAM-28, REQ-DIAGRAM-29, REQ-DIAGRAM-30, REQ-DIAGRAM-31, REQ-DOCUMENT-1, REQ-DOCUMENT-3, REQ-DOCUMENT-8, REQ-DOCUMENT-9, REQ-DOCUMENT-10, REQ-DOCUMENT-22, REQ-DOCUMENT-23; owed: RELEASE |
 | [0318](../decisions/0318-one-build-for-every-image.md) | - | in force | REQ-BUILD-1, REQ-BUILD-2, REQ-BUILD-3, REQ-BUILD-4, REQ-BUILD-5 |
-| [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md) | amended by [0386](../decisions/0386-dev-kvm-for-pods-by-a-device-plugin-of-atomos-s-own.md) | in force | REQ-NAMESPACE-1, REQ-NAMESPACE-2, REQ-NAMESPACE-3, REQ-NAMESPACE-4, REQ-NAMESPACE-5, REQ-NAMESPACE-6, REQ-NAMESPACE-15, REQ-KUBERNETES-7 |
+| [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md) | amended by [0386](../decisions/0386-dev-kvm-for-pods-by-a-device-plugin-of-atomos-s-own.md) | in force | REQ-NAMESPACE-1, REQ-NAMESPACE-2, REQ-NAMESPACE-3, REQ-NAMESPACE-4, REQ-NAMESPACE-5, REQ-NAMESPACE-6, REQ-NAMESPACE-11, REQ-NAMESPACE-12, REQ-NAMESPACE-15, REQ-KUBERNETES-7 |
 | [0322](../decisions/0322-cbor-read-and-written-once.md) | - | in force | REQ-ACME-16, REQ-CBOR-1, REQ-CBOR-2, REQ-CBOR-3, REQ-CBOR-4, REQ-CBOR-5, REQ-CBOR-6, REQ-CBOR-7, REQ-CBOR-8, REQ-CBOR-9, REQ-CBOR-10 |
 | [0326](../decisions/0326-a-project-s-build-time-commands.md) | amended 2026-12-26 | in force | REQ-ECOSYSTEM-1, REQ-ECOSYSTEM-3, REQ-ECOSYSTEM-4, REQ-ECOSYSTEM-6, REQ-ECOSYSTEM-7, REQ-ECOSYSTEM-8; owed: BUILD |
 | [0384](../decisions/0384-kms-v2-at-the-pinned-k3s-the-plugin-s-core-and-one-protobuf-wire.md) | - | in force | REQ-KMS-6, REQ-KMS-7, REQ-KMS-8, REQ-KMS-9, REQ-KMS-10, REQ-FORMAT-252, REQ-FORMAT-253 |
@@ -669,7 +669,7 @@ entered by the block that adds it.
 | Q-414 | - | in force | REQ-SIGN-126, REQ-SIGN-133; owed: RELEASE |
 | Q-415 | - | in force | REQ-CI-522 |
 | Q-416 | - | in force | owed: RELEASE, DEP |
-| Q-417 | - | in force | REQ-NAMESPACE-1, REQ-NAMESPACE-2, REQ-NAMESPACE-6, REQ-NAMESPACE-15; owed: CONFIG, BUS, FLEET |
+| Q-417 | - | in force | REQ-NAMESPACE-1, REQ-NAMESPACE-2, REQ-NAMESPACE-6, REQ-NAMESPACE-12, REQ-NAMESPACE-15; owed: CONFIG, BUS, FLEET |
 | Q-418 | - | in force | owed: FLEET |
 | Q-419 | - | in force | owed: IDENTITY |
 | Q-420 | - | in force | REQ-NAMESPACE-14; owed: RELEASE, DOCS |

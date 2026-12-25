@@ -193,6 +193,12 @@ method	ureq::Body::into_with_config	-	where-depended	an answer's body is read wi
 method	atomos_https::policy::Policy::plain	crates/atomos-dyndns/tests/https.rs,crates/atomos-escl/tests/client.rs,crates/atomos-forecasts/tests/fetch.rs,crates/atomos-https/src/body.rs,crates/atomos-https/src/client.rs,crates/atomos-https/src/policy.rs,crates/atomos-location/tests/asking.rs	where-depended	a policy over plain HTTP is the register's own or a test's server's: atomos_https::policy::ALL (CONTRIBUTING.md §5d rule 38)
 method	atomos_https::policy::Policy::within	crates/atomos-dyndns/tests/https.rs,crates/atomos-https/src/body.rs,crates/atomos-https/src/policy.rs,crates/atomos-https/tests/interrupted.rs,crates/atomos-https/tests/link.rs,crates/atomos-location/tests/asking.rs,crates/atomos-testd/tests/provider.rs	where-depended	a policy's deadline is the register's, raised by a test's harness alone: atomos_https::policy::ALL (CONTRIBUTING.md §5d rule 38)
 method	atomos_https::Client::connecting_to	crates/atomos-escl/tests/client.rs	where-depended	every host connected to one address is a test's simulated device (CONTRIBUTING.md §5d rule 38)
+# Decision 0319: a name atomos coins is fixed as the program is compiled,
+# a name it relays is the one read off the wire, and the types say which
+# is which. An error's name is made from a text by atomos-dbus alone, as
+# it reads a message, and by the bus's controller, which reads the name the
+# launcher relays off its own wire.
+method	atomos_dbus::names::ErrorName::read	crates/atomos-bus/src/controller.rs,crates/atomos-dbus/src/message.rs,crates/atomos-dbus/src/names.rs,fuzz/targets/read_dbus_names.rs	where-depended	an error's name is read from a text only off a wire: a message's header, as atomos-dbus reads it, and the launcher's relayed one on the bus's controller; a name atomos coins is a ReverseDomainName (decision 0319)
 # The desktop's rulebook, R23.15 (decision 0209): what a person's work
 # holds off is held by the kit's one inhibitor, which lets go on drop.
 method	gtk4::prelude::GtkApplicationExt::inhibit	crates/atomos-desktop-kit/src/inhibit.rs	where-depended	an app holds the session off by atomos_desktop_kit::inhibit::Inhibitor, let go on its drop (the desktop's rulebook, R23.15)

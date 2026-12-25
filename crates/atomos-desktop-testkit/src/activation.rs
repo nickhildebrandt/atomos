@@ -276,7 +276,9 @@ const SETTLING: Duration = Duration::from_secs(1);
 /// What keeps the app `program` describes, made as `application`, from
 /// being launched by D-Bus activation; its desktop entry's template is
 /// `data/<identifier>.desktop.in` under `crate_directory`. One sentence
-/// each; empty where nothing does.
+/// each; empty where nothing does. The identifier is a well-known name a
+/// launcher reaches by its desktop file ID by its type, a name within
+/// atomos's namespace (decision 0319), and so not asked again.
 #[must_use]
 pub fn violations(
     program: &Program,
@@ -284,13 +286,8 @@ pub fn violations(
     crate_directory: &Path,
 ) -> Vec<String> {
     let application = application.as_ref();
-    let identifier = program.identifier;
+    let identifier = program.identifier.word();
     let mut found = Vec::new();
-    if activation::bus_name(&format!("{identifier}.desktop")) != Some(identifier) {
-        found.push(format!(
-            "the identifier {identifier} is no well-known name a launcher reaches on the bus"
-        ));
-    }
     let named = application.application_id();
     if named.as_deref() != Some(identifier) {
         found.push(format!(

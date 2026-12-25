@@ -10,10 +10,11 @@ mod common;
 use std::collections::BTreeMap;
 use std::os::fd::OwnedFd;
 
-use atomos_dbus::connection::{Connection, Error, PROPERTIES};
+use atomos_dbus::connection::{Connection, Error};
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified::{BUS, INTROSPECTABLE, PROPERTIES};
 use atomos_dbus::value::{Array, Value};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_portal::call::PATH;
@@ -27,10 +28,12 @@ use common::bus::{Bus, PATIENCE, refusal};
 use common::portal::{call, directory, fixture, places, running_in, serving, serving_after};
 
 /// The Settings portal's interface.
-const SETTINGS: &str = "org.freedesktop.portal.Settings";
+const SETTINGS: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.portal.Settings");
 
 /// The Trash portal's interface.
-const TRASH: &str = "org.freedesktop.portal.Trash";
+const TRASH: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.portal.Trash");
 
 /// The one value of the answer to `call`.
 fn answer(connection: &mut Connection, call: &Message) -> Value {
@@ -68,14 +71,7 @@ fn a_toolkit_is_told_exactly_the_portals_served_and_their_versions() {
     let home = directory();
     let portal = serving(&bus, places(home.path()));
     let mut client = bus.connect();
-    let introspected = answer(
-        &mut client,
-        &call(
-            "org.freedesktop.DBus.Introspectable",
-            "Introspect",
-            Vec::new(),
-        ),
-    );
+    let introspected = answer(&mut client, &call(INTROSPECTABLE, "Introspect", Vec::new()));
     assert_eq!(introspected, Value::from(INTROSPECTION));
     let version = |client: &mut Connection, interface: &str| {
         answer(
@@ -84,11 +80,11 @@ fn a_toolkit_is_told_exactly_the_portals_served_and_their_versions() {
         )
     };
     assert_eq!(
-        version(&mut client, SETTINGS),
+        version(&mut client, SETTINGS.word()),
         Value::Variant(Box::new(Value::Uint32(2)))
     );
     assert_eq!(
-        version(&mut client, TRASH),
+        version(&mut client, TRASH.word()),
         Value::Variant(Box::new(Value::Uint32(1)))
     );
     // GTK asks the version of each portal it would use, and uses none whose
@@ -105,13 +101,19 @@ fn a_toolkit_is_told_exactly_the_portals_served_and_their_versions() {
         refusal(&mut client, &chooser),
         "org.freedesktop.DBus.Error.UnknownInterface"
     );
-    let other = call(PROPERTIES, "Get", vec![SETTINGS.into(), "colour".into()]);
+    let other = call(
+        PROPERTIES,
+        "Get",
+        vec![SETTINGS.word().into(), "colour".into()],
+    );
     assert_eq!(
         refusal(&mut client, &other),
         "org.freedesktop.DBus.Error.UnknownProperty"
     );
-    let Value::Array(all) = answer(&mut client, &call(PROPERTIES, "GetAll", vec![TRASH.into()]))
-    else {
+    let Value::Array(all) = answer(
+        &mut client,
+        &call(PROPERTIES, "GetAll", vec![TRASH.word().into()]),
+    ) else {
         panic!("a dictionary")
     };
     assert_eq!(
@@ -131,7 +133,7 @@ fn a_toolkit_is_told_exactly_the_portals_served_and_their_versions() {
         PROPERTIES,
         "Set",
         vec![
-            SETTINGS.into(),
+            SETTINGS.word().into(),
             "version".into(),
             Value::Variant(Box::new(Value::Uint32(9))),
         ],
@@ -157,13 +159,10 @@ fn a_request_s_or_a_session_s_path_finds_no_object_while_no_asking_portal_is_ser
     ] {
         // The path the client's own request or session would have.
         let path = format!("{root}/{element}/t1");
-        for (interface, member) in [
-            (interface, "Close"),
-            ("org.freedesktop.DBus.Introspectable", "Introspect"),
-        ] {
+        for (interface, member) in [(interface, "Close"), (INTROSPECTABLE, "Introspect")] {
             let asked = Message::method_call(&path, member)
                 .and_then(|call| call.with_interface(interface))
-                .and_then(|call| call.with_destination(NAME))
+                .and_then(|call| call.with_destination(NAME.word()))
                 .expect("a call");
             match client.call(&asked, PATIENCE) {
                 Err(Error::Refused { name, text }) => {
@@ -185,13 +184,17 @@ fn every_call_the_portal_does_not_serve_is_refused_by_its_name() {
     let portal = serving(&bus, places(home.path()));
     let mut client = bus.connect();
     let elsewhere = Message::method_call("/org/freedesktop/portal/desktop/request", "Close")
-        .and_then(|call| call.with_destination(NAME))
+        .and_then(|call| call.with_destination(NAME.word()))
         .expect("a call");
     assert_eq!(
         refusal(&mut client, &elsewhere),
         "org.freedesktop.DBus.Error.UnknownObject"
     );
-    let interface = call("org.freedesktop.portal.FileChooser", "OpenFile", Vec::new());
+    let interface = call(
+        ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.portal.FileChooser"),
+        "OpenFile",
+        Vec::new(),
+    );
     assert_eq!(
         refusal(&mut client, &interface),
         "org.freedesktop.DBus.Error.UnknownInterface"
@@ -209,7 +212,7 @@ fn every_call_the_portal_does_not_serve_is_refused_by_its_name() {
     // A call that leaves its interface out means the one that has its
     // method; one no interface has, none.
     let implied = Message::method_call(PATH, "ReadOne")
-        .and_then(|call| call.with_destination(NAME))
+        .and_then(|call| call.with_destination(NAME.word()))
         .and_then(|call| {
             call.with_body(vec!["org.freedesktop.appearance".into(), "contrast".into()])
         })
@@ -219,7 +222,7 @@ fn every_call_the_portal_does_not_serve_is_refused_by_its_name() {
         Value::Variant(Box::new(Value::Uint32(0)))
     );
     let nothing = Message::method_call(PATH, "Nothing")
-        .and_then(|call| call.with_destination(NAME))
+        .and_then(|call| call.with_destination(NAME.word()))
         .expect("a call");
     assert_eq!(
         refusal(&mut client, &nothing),
@@ -405,7 +408,7 @@ fn a_change_dconf_says_is_said_once_for_each_value_that_differs() {
     let mut client = bus.connect();
     let changed = MatchRule::new()
         .kind(Kind::Signal)
-        .interface(SETTINGS)
+        .interface(SETTINGS.word())
         .and_then(|rule| rule.member("SettingChanged"))
         .expect("a rule");
     client.add_match(&changed, PATIENCE).expect("matched");
@@ -443,7 +446,11 @@ fn a_change_dconf_says_is_said_once_for_each_value_that_differs() {
     // Said again with nothing changed, nothing is said: the next message is
     // the answer to a call made after the notice.
     dconf.send(&notice(), PATIENCE).expect("sent");
-    let version = call(PROPERTIES, "Get", vec![SETTINGS.into(), "version".into()]);
+    let version = call(
+        PROPERTIES,
+        "Get",
+        vec![SETTINGS.word().into(), "version".into()],
+    );
     assert_eq!(
         answer(&mut client, &version),
         Value::Variant(Box::new(Value::Uint32(2)))
@@ -468,7 +475,7 @@ fn only_the_holder_of_dconf_s_name_makes_the_portal_read_again() {
     let mut client = bus.connect();
     let changed = MatchRule::new()
         .kind(Kind::Signal)
-        .interface(SETTINGS)
+        .interface(SETTINGS.word())
         .and_then(|rule| rule.member("SettingChanged"))
         .expect("a rule");
     client.add_match(&changed, PATIENCE).expect("matched");
@@ -479,28 +486,28 @@ fn only_the_holder_of_dconf_s_name_makes_the_portal_read_again() {
     let mut stranger = bus.connect();
     stranger.send(&notice(), PATIENCE).expect("sent");
     let sent_to = notice()
-        .with_destination(NAME)
+        .with_destination(NAME.word())
         .expect("a notice to the portal");
     stranger.send(&sent_to, PATIENCE).expect("sent");
     // A stranger that says, as the bus would, that dconf's name is its own:
     // not the bus, so not believed, and its notice still a stranger's.
-    let forged = Message::signal(
-        "/org/freedesktop/DBus",
-        "org.freedesktop.DBus",
-        "NameOwnerChanged",
-    )
-    .and_then(|signal| signal.with_destination(NAME))
-    .and_then(|signal| {
-        signal.with_body(vec![
-            DCONF.into(),
-            "".into(),
-            stranger.unique_name().to_string().into(),
-        ])
-    })
-    .expect("a forged signal");
+    let forged = Message::signal(atomos_dbus::specified::BUS_PATH, BUS, "NameOwnerChanged")
+        .and_then(|signal| signal.with_destination(NAME.word()))
+        .and_then(|signal| {
+            signal.with_body(vec![
+                DCONF.into(),
+                "".into(),
+                stranger.unique_name().to_string().into(),
+            ])
+        })
+        .expect("a forged signal");
     stranger.send(&forged, PATIENCE).expect("sent");
     stranger.send(&sent_to, PATIENCE).expect("sent");
-    let version = call(PROPERTIES, "Get", vec![SETTINGS.into(), "version".into()]);
+    let version = call(
+        PROPERTIES,
+        "Get",
+        vec![SETTINGS.word().into(), "version".into()],
+    );
     nothing_said(&mut client, &version);
     // dconf's service, started after the portal followed it: its notice
     // is heeded, the two values that differ said.
@@ -519,15 +526,15 @@ fn only_the_holder_of_dconf_s_name_makes_the_portal_read_again() {
         );
     }
     // Its name let go, still connected: its notice is a stranger's.
-    let release = Message::method_call("/org/freedesktop/DBus", "ReleaseName")
-        .and_then(|call| call.with_interface("org.freedesktop.DBus"))
+    let release = Message::method_call(atomos_dbus::specified::BUS_PATH, "ReleaseName")
+        .and_then(|call| call.with_interface(BUS))
         .and_then(|call| call.with_destination("org.freedesktop.DBus"))
         .and_then(|call| call.with_body(vec![DCONF.into()]))
         .expect("a call");
     dconf.call(&release, PATIENCE).expect("released");
     std::fs::copy(fixture("user.db"), &database).expect("written back");
     let to_the_portal = notice()
-        .with_destination(NAME)
+        .with_destination(NAME.word())
         .expect("a notice to the portal");
     dconf.send(&to_the_portal, PATIENCE).expect("sent");
     nothing_said(&mut client, &version);
@@ -576,7 +583,7 @@ fn a_write_before_the_portal_follows_dconf_is_read_once_it_does() {
 fn notice() -> Message {
     Message::signal(
         "/ca/desrt/dconf/Writer/user",
-        "ca.desrt.dconf.Writer",
+        ReverseDomainName::standard(Standard::Dconf, "ca.desrt.dconf.Writer"),
         "Notify",
     )
     .and_then(|notice| {
@@ -623,7 +630,11 @@ fn a_database_that_cannot_be_read_holds_nothing_the_site_s_is_kept_and_said() {
     );
     // Read again, still damaged: not said again.
     dconf.send(&notice(), PATIENCE).expect("sent");
-    let version = call(PROPERTIES, "Get", vec![SETTINGS.into(), "version".into()]);
+    let version = call(
+        PROPERTIES,
+        "Get",
+        vec![SETTINGS.word().into(), "version".into()],
+    );
     nothing_said(&mut client, &version);
     bus.stop();
     let journal = portal.join().expect("the portal ended");
@@ -675,20 +686,17 @@ fn without_its_schemas_the_settings_portal_is_not_served_at_all() {
     places.schemas = home.path().join("nothing");
     let portal = serving(&bus, places);
     let mut client = bus.connect();
-    let introspected = answer(
-        &mut client,
-        &call(
-            "org.freedesktop.DBus.Introspectable",
-            "Introspect",
-            Vec::new(),
-        ),
-    );
+    let introspected = answer(&mut client, &call(INTROSPECTABLE, "Introspect", Vec::new()));
     assert_eq!(
         introspected,
         Value::from(atomos_portal::service::WITHOUT_SETTINGS)
     );
-    assert!(!atomos_portal::service::WITHOUT_SETTINGS.contains(SETTINGS));
-    let version = call(PROPERTIES, "Get", vec![SETTINGS.into(), "version".into()]);
+    assert!(!atomos_portal::service::WITHOUT_SETTINGS.contains(SETTINGS.word()));
+    let version = call(
+        PROPERTIES,
+        "Get",
+        vec![SETTINGS.word().into(), "version".into()],
+    );
     assert_eq!(
         refusal(&mut client, &version),
         "org.freedesktop.DBus.Error.UnknownInterface"
@@ -706,7 +714,11 @@ fn without_its_schemas_the_settings_portal_is_not_served_at_all() {
     // dconf's own notice changes nothing, and the Trash portal is served.
     let mut dconf = dconf_service(&bus);
     dconf.send(&notice(), PATIENCE).expect("sent");
-    let trash = call(PROPERTIES, "Get", vec![TRASH.into(), "version".into()]);
+    let trash = call(
+        PROPERTIES,
+        "Get",
+        vec![TRASH.word().into(), "version".into()],
+    );
     assert_eq!(
         answer(&mut client, &trash),
         Value::Variant(Box::new(Value::Uint32(1)))

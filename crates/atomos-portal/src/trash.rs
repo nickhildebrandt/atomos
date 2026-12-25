@@ -46,6 +46,7 @@ use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
 
 use atomos_desktop_entry::keyfile::{KeyFile, Value};
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_syscall::fs::{
     Access, AtFlags, CWD, Mode, OFlags, ResolveFlags, Stat, accessat, fcntl_getfl, fstat, mkdirat,
     openat, openat2, statat, unlinkat,
@@ -56,7 +57,8 @@ use atomos_syscall_process::replacement::{self, Existing, Name};
 use crate::caller::App;
 
 /// The interface.
-pub const INTERFACE: &str = "org.freedesktop.portal.Trash";
+pub const INTERFACE: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.portal.Trash");
 
 /// Its version.
 pub const VERSION: u32 = 1;

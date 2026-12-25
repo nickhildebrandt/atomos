@@ -22,6 +22,7 @@ use std::time::{Duration, Instant};
 use atomos_dbus::connection::Connection;
 use atomos_dbus::message::Message;
 use atomos_dbus::value::Value;
+use atomos_namespace::ReverseDomainName;
 use atomos_realtime::grant::Scheduler;
 use atomos_syscall::process::{PidfdFlags, Scheduling, SchedulingPolicy};
 use atomos_syscall_process::Errno;
@@ -36,7 +37,7 @@ pub(crate) const PATIENCE: Duration = Timeout::Answer.duration();
 pub(crate) fn call(
     destination: &str,
     path: &str,
-    interface: &str,
+    interface: ReverseDomainName,
     member: &str,
     body: Vec<Value>,
 ) -> Message {

@@ -108,7 +108,7 @@ pub(crate) enum Answer {
     /// A job, as systemd queues one.
     Job,
     /// A refusal, by its error's name and text.
-    Refused(&'static str, &'static str),
+    Refused(ReverseDomainName, &'static str),
     /// The first start answered as the bus answers a call whose callee
     /// left before it answered (`NoReply`), the manager gone from the bus
     /// then and come again under another connection, which answers every
@@ -163,7 +163,7 @@ pub(crate) fn starter(bus: &Bus, answer: Answer) -> mpsc::Receiver<Message> {
                 Answer::Refused(name, text) => Message::error(&call, name, text),
                 Answer::GoneOnce => Message::error(
                     &call,
-                    "org.freedesktop.DBus.Error.NoReply",
+                    atomos_dbus::specified::NO_REPLY,
                     "the callee left the bus",
                 ),
             }

@@ -591,7 +591,8 @@ fn without_settings() {
     assert_eq!(output.status.code(), Some(1), "{output:?}");
     assert_eq!(output.stdout, b"");
     assert!(
-        String::from_utf8_lossy(&output.stderr).contains(atomos_system_settings::settings::SCHEMA),
+        String::from_utf8_lossy(&output.stderr)
+            .contains(atomos_system_settings::settings::SCHEMA.word()),
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
@@ -613,7 +614,7 @@ fn outside_the_session() {
     let why = String::from_utf8_lossy(&output.stderr);
     assert_eq!(why.lines().count(), 1, "{why}");
     assert!(
-        why.starts_with(atomos_system_settings::settings::SCHEMA)
+        why.starts_with(atomos_system_settings::settings::SCHEMA.word())
             && why.contains("the person's session"),
         "{why}"
     );
@@ -632,7 +633,7 @@ fn without_the_desktop_settings() {
     assert_eq!(output.stdout, b"");
     assert!(
         String::from_utf8_lossy(&output.stderr)
-            .contains(atomos_system_settings::settings::DESKTOP_INTERFACE),
+            .contains(atomos_system_settings::settings::DESKTOP_INTERFACE.word()),
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );

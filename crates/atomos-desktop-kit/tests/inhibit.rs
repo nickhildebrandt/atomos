@@ -23,7 +23,7 @@ use atomos_desktop_testkit::wait::until_undrained;
 
 /// The program the tests make an app of.
 static PROGRAM: Program = Program {
-    identifier: "de.ts13.atomos.KitTest.Inhibit",
+    identifier: atomos_namespace::name!("KitTest", "Inhibit"),
     name: "Inhibit Test",
     summary: "Tests the inhibitor",
     about: Label::new("_About Inhibit Test"),
@@ -48,7 +48,7 @@ static PROGRAM: Program = Program {
 
 /// A program the tests make an app of and never register.
 static UNREGISTERED: Program = Program {
-    identifier: "de.ts13.atomos.KitTest.Inhibit.Unregistered",
+    identifier: atomos_namespace::name!("KitTest", "Inhibit", "Unregistered"),
     ..PROGRAM
 };
 
@@ -104,7 +104,7 @@ fn services() -> Services {
 /// the test app.
 fn seen(reason: Reason, why: &str) -> Inhibition {
     Inhibition {
-        application: PROGRAM.identifier.to_owned(),
+        application: PROGRAM.identifier.word().to_owned(),
         why: why.to_owned(),
         flags: reason.flags().bits(),
     }

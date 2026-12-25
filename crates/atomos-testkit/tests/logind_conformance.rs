@@ -13,10 +13,12 @@ use std::io::Read as _;
 use std::os::fd::OwnedFd;
 use std::time::Duration;
 
-use atomos_dbus::connection::{Connection, PROPERTIES};
+use atomos_dbus::connection::Connection;
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::specified::PROPERTIES;
 use atomos_dbus::value::Value;
+use atomos_namespace::ReverseDomainName;
 use atomos_testkit::bus::{Bus, Configuration};
 use atomos_testkit::logind::{
     Departure, INTERFACE, Inhibitor, Logind, MANAGER, Member, NAME, NULL, PATH, SEAT, SESSION,
@@ -50,7 +52,7 @@ fn listener(bus: &Bus) -> Connection {
 
 /// The call of `member` of `interface` on logind's object `path` with
 /// `body`, addressed to logind.
-fn call_of(path: &str, interface: &str, member: &str, body: Vec<Value>) -> Message {
+fn call_of(path: &str, interface: ReverseDomainName, member: &str, body: Vec<Value>) -> Message {
     Message::method_call(path, member)
         .and_then(|call| call.with_interface(interface))
         .and_then(|call| call.with_destination(NAME.word()))
@@ -63,7 +65,7 @@ fn call_of(path: &str, interface: &str, member: &str, body: Vec<Value>) -> Messa
 fn ask(
     client: &mut Connection,
     path: &str,
-    interface: &str,
+    interface: ReverseDomainName,
     member: &str,
     body: Vec<Value>,
 ) -> Result<Message, String> {
@@ -101,7 +103,7 @@ fn refusal(name: &str, text: &str) -> Result<(), String> {
 fn outcome_of(
     client: &mut Connection,
     path: &str,
-    interface: &str,
+    interface: ReverseDomainName,
     member: &str,
     body: Vec<Value>,
 ) -> Result<(), String> {
@@ -312,9 +314,9 @@ fn every_listed_property_is_the_state_s_value_of_its_listed_type() {
             .find(|(object, property, _)| {
                 property == name
                     && match *interface {
-                        MANAGER => *object == PATH,
-                        SEAT => *object == seat_path,
-                        USER => *object == user_path,
+                        of if of == MANAGER.word() => *object == PATH,
+                        of if of == SEAT.word() => *object == seat_path,
+                        of if of == USER.word() => *object == user_path,
                         _ => *object == session_path,
                     }
             })
@@ -332,10 +334,13 @@ fn every_listed_property_is_the_state_s_value_of_its_listed_type() {
     });
     let nowhere = || Value::Struct(vec!["".into(), path("/")]);
     assert_eq!(
-        get(&mut client, &session_path, SESSION, "Seat"),
+        get(&mut client, &session_path, SESSION.word(), "Seat"),
         Ok(nowhere())
     );
-    assert_eq!(get(&mut client, &user_path, USER, "Display"), Ok(nowhere()));
+    assert_eq!(
+        get(&mut client, &user_path, USER.word(), "Display"),
+        Ok(nowhere())
+    );
 }
 
 /// Verifies: what logind does not serve is refused as sd-bus refuses it --
@@ -417,7 +422,7 @@ fn a_property_not_served_or_not_named_is_refused_with_sd_bus_s_words() {
         (PATH, SESSION, "Active"),
     ] {
         assert_eq!(
-            get(&mut client, object, interface, name).map(drop),
+            get(&mut client, object, interface.word(), name).map(drop),
             refusal(
                 "org.freedesktop.DBus.Error.UnknownProperty",
                 &format!("Unknown interface {interface} or property {name}.")
@@ -430,7 +435,7 @@ fn a_property_not_served_or_not_named_is_refused_with_sd_bus_s_words() {
             PATH,
             PROPERTIES,
             "GetAll",
-            vec![MANAGER.into()]
+            vec![MANAGER.word().into()]
         ),
         refusal(
             "org.freedesktop.DBus.Error.UnknownMethod",
@@ -438,7 +443,13 @@ fn a_property_not_served_or_not_named_is_refused_with_sd_bus_s_words() {
         )
     );
     assert_eq!(
-        outcome_of(&mut client, PATH, PROPERTIES, "Get", vec![MANAGER.into()]),
+        outcome_of(
+            &mut client,
+            PATH,
+            PROPERTIES,
+            "Get",
+            vec![MANAGER.word().into()]
+        ),
         refusal(
             "org.freedesktop.DBus.Error.InvalidArgs",
             "Expected interface and member parameters"
@@ -451,7 +462,7 @@ fn a_property_not_served_or_not_named_is_refused_with_sd_bus_s_words() {
             PATH,
             PROPERTIES,
             "Get",
-            vec![MANAGER.into(), "Docked".into(), 1_u32.into()]
+            vec![MANAGER.word().into(), "Docked".into(), 1_u32.into()]
         ),
         Ok(())
     );
@@ -1073,7 +1084,7 @@ fn inhibitors_replaced_announce_each_mode_whose_inhibitors_changed() {
 /// answer, the bus keeping the order of one sender's messages.
 fn said_before(
     client: &mut Connection,
-    (path, interface, member): (&str, &str, &str),
+    (path, interface, member): (&str, ReverseDomainName, &str),
     body: Vec<Value>,
 ) -> (Vec<(String, Vec<Value>)>, Message) {
     let call = call_of(path, interface, member, body);
@@ -1111,7 +1122,8 @@ fn a_change_announced_is_said_before_the_answer_to_any_call_after_it() {
     let bus = logind_bus();
     let logind = Logind::start(&bus, machine());
     let mut client = listener(&bus);
-    let asked = |interface: &str, name: &str| vec![interface.into(), name.into()];
+    let asked =
+        |interface: ReverseDomainName, name: &str| vec![interface.word().into(), name.into()];
     let value = |answer: &Message| first(answer).variant().expect("a variant").clone();
     let one_change = |said: &[(String, Vec<Value>)]| -> Vec<(String, Value)> {
         assert_eq!(said.len(), 1, "{said:?}");
@@ -1320,7 +1332,8 @@ fn a_fault_answers_instead_of_logind_or_before_it() {
             Some("ListInhibitors") => {
                 state.inhibitors = vec![Inhibitor::block("idle", 0)];
                 Some(Departure::Before(vec![
-                    Message::signal("/", "org.example", "First").expect("a signal"),
+                    Message::signal("/", atomos_namespace::name!("Test"), "First")
+                        .expect("a signal"),
                 ]))
             }
             _ => None,
@@ -1428,7 +1441,7 @@ fn every_listed_method_answers_with_its_listed_signature() {
     let seat0 = "/org/freedesktop/login1/seat/seat0";
     // In an order each holds in: control before a device, a device taken
     // before it is paused and given back.
-    let asked: Vec<(&str, &str, &str, Vec<Value>)> = vec![
+    let asked: Vec<(&str, ReverseDomainName, &str, Vec<Value>)> = vec![
         (PATH, MANAGER, "GetSession", vec!["31".into()]),
         (PATH, MANAGER, "GetSessionByPID", vec![0_u32.into()]),
         (PATH, MANAGER, "GetUser", vec![1000_u32.into()]),
@@ -1460,7 +1473,7 @@ fn every_listed_method_answers_with_its_listed_signature() {
                     name,
                     output,
                     ..
-                } if *of == interface && *name == member => Some(*output),
+                } if *of == interface.word() && *name == member => Some(*output),
                 _ => None,
             })
             .unwrap_or_else(|| panic!("{interface}.{member} is the table's"));
@@ -1483,7 +1496,7 @@ fn every_listed_method_answers_with_its_listed_signature() {
         .collect();
     let mut covered: Vec<(&str, &str)> = asked
         .iter()
-        .map(|(_, interface, member, _)| (*interface, *member))
+        .map(|(_, interface, member, _)| (interface.word(), *member))
         .collect();
     listed.sort_unstable();
     covered.sort_unstable();

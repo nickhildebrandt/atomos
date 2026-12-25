@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_journal::Priority;
+use atomos_namespace::ReverseDomainName;
 
 use crate::application::{self, Application};
 use crate::label::Label;
@@ -170,9 +171,10 @@ pub const TOOLKIT: [Library; 4] = [
 #[derive(Debug, Clone, Copy)]
 pub struct Program {
     /// Its application identifier, under atomos's namespace (Q-417):
-    /// `de.ts13.atomos.Calculator`. It names the app on the bus, its
-    /// settings' schema, its desktop file and its icon.
-    pub identifier: &'static str,
+    /// `de.ts13.atomos.Calculator`, made by `atomos_namespace::name!`. It
+    /// names the app on the bus, its settings' schema, its desktop file and
+    /// its icon.
+    pub identifier: ReverseDomainName,
     /// Its name, untranslated: a message of its domain (`Calculator`).
     pub name: &'static str,
     /// One sentence of what it does, untranslated: a message of its domain.
@@ -340,7 +342,7 @@ pub const NAMES: [Library; 11] = [
 /// with its name of [`NAMES`] -- a package that has none there named by
 /// itself. None for an identifier the table does not have.
 #[must_use]
-pub fn libraries(identifier: &str) -> Vec<Library> {
+pub fn libraries(identifier: ReverseDomainName) -> Vec<Library> {
     atomos_programs::PROGRAMS
         .iter()
         .find(|program| program.identifier == Some(identifier))

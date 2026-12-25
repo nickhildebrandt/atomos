@@ -6,9 +6,9 @@
 
 use std::fmt;
 
-use atomos_dbus::connection::PROPERTIES;
 use atomos_dbus::message::Message;
 use atomos_dbus::names::ObjectPath;
+use atomos_dbus::specified::PROPERTIES;
 use atomos_dbus::value::Value;
 
 use crate::call::{Call, Error, Property};

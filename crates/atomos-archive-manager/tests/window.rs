@@ -207,7 +207,7 @@ fn registered() -> adw::Application {
 
 /// The settings, reset to their defaults.
 pub(crate) fn fresh_settings() -> gio::Settings {
-    let settings = gio::Settings::new(settings::SCHEMA);
+    let settings = gio::Settings::new(settings::SCHEMA.word());
     if let Some(schema) = settings.settings_schema() {
         for key in schema.list_keys() {
             settings.reset(&key);
@@ -1212,7 +1212,7 @@ fn command_line() {
     let unset = run(&[], Some(empty.path()));
     assert_eq!(unset.status.code(), Some(1), "{unset:?}");
     assert!(
-        String::from_utf8_lossy(&unset.stderr).contains(settings::SCHEMA),
+        String::from_utf8_lossy(&unset.stderr).contains(settings::SCHEMA.word()),
         "{}",
         String::from_utf8_lossy(&unset.stderr)
     );

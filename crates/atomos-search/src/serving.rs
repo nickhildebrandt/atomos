@@ -31,6 +31,9 @@ use std::time::Duration;
 
 use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::{self, Flags, Kind, Message};
+use atomos_dbus::specified::{
+    INVALID_ARGS, LIMITS_EXCEEDED, UNKNOWN_INTERFACE, UNKNOWN_METHOD, UNKNOWN_OBJECT,
+};
 use atomos_syscall::event::{EventfdFlags, PollFd, PollFlags};
 use atomos_syscall::io::retry_on_intr;
 use atomos_syscall_process::Errno;
@@ -38,9 +41,8 @@ use atomos_syscall_process::Errno;
 use crate::follower::CatchingUp;
 use crate::index::Index;
 use crate::interface::{
-    self, CATCH_UP, Call, INDEX, INTERFACE, INTROSPECTABLE, INTROSPECTION, INVALID_ARGS,
-    LIMITS_EXCEEDED, NAME, OPEN_FILE, PATH, PEER, SEARCH, UNKNOWN_INTERFACE, UNKNOWN_METHOD,
-    UNKNOWN_OBJECT, Unmade,
+    self, CATCH_UP, Call, INDEX, INTERFACE, INTROSPECTABLE, INTROSPECTION, NAME, OPEN_FILE, PATH,
+    PEER, SEARCH, Unmade,
 };
 use crate::provider;
 use crate::queries::{self, Asked, Generations, Job, Ticket};

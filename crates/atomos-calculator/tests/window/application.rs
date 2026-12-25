@@ -227,7 +227,7 @@ pub(crate) fn translations() {
 fn unwritable_settings() -> gio::Settings {
     let source = gio::SettingsSchemaSource::default().unwrap_or_else(|| panic!("no schemas"));
     let schema = source
-        .lookup(atomos_calculator::settings::SCHEMA, true)
+        .lookup(atomos_calculator::settings::SCHEMA.word(), true)
         .unwrap_or_else(|| panic!("no schema"));
     gio::Settings::new_full(
         &schema,
@@ -326,7 +326,7 @@ pub(crate) fn answers_a_launcher() {
             "/org/freedesktop/DBus",
             "org.freedesktop.DBus",
             "NameHasOwner",
-            Some(&(PROGRAM.identifier,).to_variant()),
+            Some(&(PROGRAM.identifier.word(),).to_variant()),
             None,
             gio::DBusCallFlags::NONE,
             -1,
@@ -339,7 +339,7 @@ pub(crate) fn answers_a_launcher() {
     let appeared = Rc::new(Cell::new(false));
     let watcher = gio::bus_watch_name_on_connection(
         &bus,
-        PROGRAM.identifier,
+        PROGRAM.identifier.word(),
         gio::BusNameWatcherFlags::NONE,
         {
             let appeared = Rc::clone(&appeared);
@@ -355,11 +355,11 @@ pub(crate) fn answers_a_launcher() {
         status.get()
     );
     let asked = |request, token| {
-        activation::ask(PROGRAM.identifier, request, token).map_err(|error| said(&error))
+        activation::ask(PROGRAM.identifier.word(), request, token).map_err(|error| said(&error))
     };
     assert_eq!(asked(Request::Activate, Some(activation::TOKEN)), Ok(()));
     let uris = ["file:///nothing".to_owned()];
-    let refused = activation::ask(PROGRAM.identifier, Request::Open(&uris), None);
+    let refused = activation::ask(PROGRAM.identifier.word(), Request::Open(&uris), None);
     assert!(
         refused
             .as_ref()
@@ -399,7 +399,8 @@ pub(crate) fn without_settings() {
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(output.stdout, b"");
     assert!(
-        String::from_utf8_lossy(&output.stderr).contains(atomos_calculator::settings::SCHEMA),
+        String::from_utf8_lossy(&output.stderr)
+            .contains(atomos_calculator::settings::SCHEMA.word()),
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );

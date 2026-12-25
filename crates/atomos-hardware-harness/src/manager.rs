@@ -28,7 +28,9 @@ use std::time::{Duration, Instant};
 use atomos_dbus::connection::Error as Bus;
 use atomos_dbus::message::{self, Message};
 use atomos_dbus::peer_to_peer::PeerConnection;
+use atomos_dbus::specified::PROPERTIES;
 use atomos_dbus::value::Value;
+use atomos_namespace::{ReverseDomainName, Standard};
 
 use crate::machine::Machine;
 
@@ -46,21 +48,25 @@ pub const JOB: Duration = Duration::from_secs(100);
 pub const PATH: &str = "/org/freedesktop/systemd1";
 
 /// Its interface.
-pub const INTERFACE: &str = "org.freedesktop.systemd1.Manager";
+pub const INTERFACE: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.systemd1.Manager");
 
 /// Its name, which a connection to its private socket needs not, but which
 /// `systemctl` writes too.
 pub const NAME: &str = "org.freedesktop.systemd1";
 
 /// The interface of a unit's object.
-pub const UNIT: &str = "org.freedesktop.systemd1.Unit";
+pub const UNIT: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.systemd1.Unit");
 
 /// The interface of a service's object.
-pub const SERVICE: &str = "org.freedesktop.systemd1.Service";
+pub const SERVICE: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.systemd1.Service");
 
 /// The error the manager answers `GetUnit` with for a unit not loaded:
 /// one that runs nothing.
-pub const NO_SUCH_UNIT: &str = "org.freedesktop.systemd1.NoSuchUnit";
+pub const NO_SUCH_UNIT: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.systemd1.NoSuchUnit");
 
 /// The job's mode: a job of the unit that is there is replaced.
 pub const MODE: &str = "replace";
@@ -180,7 +186,7 @@ impl Manager {
         &mut self,
         method: &'static str,
         path: &str,
-        interface: &str,
+        interface: ReverseDomainName,
         body: Vec<Value>,
     ) -> Result<Message, Error> {
         let call = Message::method_call(path, method)?
@@ -199,18 +205,23 @@ impl Manager {
             Err(Error::Unanswered {
                 source: Bus::Refused { name, .. },
                 ..
-            }) if name == NO_SUCH_UNIT => Ok(None),
+            }) if name == NO_SUCH_UNIT.word() => Ok(None),
             Err(error) => Err(error),
         }
     }
 
     /// The property `name` of `interface` of the object `path`.
-    fn property(&mut self, path: &str, interface: &str, name: &str) -> Result<Value, Error> {
+    fn property(
+        &mut self,
+        path: &str,
+        interface: ReverseDomainName,
+        name: &str,
+    ) -> Result<Value, Error> {
         let answer = self.call(
             "Get",
             path,
-            "org.freedesktop.DBus.Properties",
-            vec![Value::from(interface), Value::from(name)],
+            PROPERTIES,
+            vec![Value::from(interface.word()), Value::from(name)],
         )?;
         answer
             .body()
@@ -405,7 +416,7 @@ pub(crate) mod tests {
         };
         if played == Played::Refusing || (played == Played::Denying && member != "Subscribe") {
             return vec![
-                Message::error(call, "org.freedesktop.DBus.Error.AccessDenied", "no")
+                Message::error(call, atomos_dbus::specified::ACCESS_DENIED, "no")
                     .expect("an error"),
             ];
         }

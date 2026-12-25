@@ -23,11 +23,13 @@ use std::time::Instant;
 
 use atomos_cryptography::secret_service::{Exchange, TransferKey};
 use atomos_dbus::authentication::{Client, GREETING};
-use atomos_dbus::connection::{BUS, BUS_PATH, Connection, Credentials, Error};
+use atomos_dbus::connection::{Connection, Credentials, Error};
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::peer_to_peer::PeerConnection;
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified::{BUS, BUS_PATH, MONITORING, PEER};
 use atomos_dbus::value::{Array, Value};
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_peer::unit::Placement;
 use atomos_secret_service::program::{
     MOST_CONNECTIONS, NAME, Places, SOCKET, Unidentified, identified, identified_peer, refusal,
@@ -81,8 +83,8 @@ impl Monitor {
         let mut connection = connected(bus);
         let rules = Array::new(Type::String, Vec::new()).expect("no rules: everything");
         let monitor = Message::method_call(BUS_PATH, "BecomeMonitor")
-            .and_then(|call| call.with_interface("org.freedesktop.DBus.Monitoring"))
-            .and_then(|call| call.with_destination(BUS))
+            .and_then(|call| call.with_interface(MONITORING))
+            .and_then(|call| call.with_destination(BUS.word()))
             .and_then(|call| call.with_body(vec![rules.into(), 0_u32.into()]))
             .expect("a call");
         connection
@@ -119,7 +121,7 @@ impl Monitor {
                 .member()
                 .is_some_and(|member| member.as_ref() == "NameOwnerChanged")
                 && message.body().is_ok_and(|body| {
-                    body.first().and_then(Value::string) == Some(NAME)
+                    body.first().and_then(Value::string) == Some(NAME.word())
                         && body
                             .get(2)
                             .and_then(Value::string)
@@ -183,8 +185,8 @@ impl Provider {
         monitor.provider_named();
         let mut client = connected(bus);
         let ping = Message::method_call(SERVICE, "Ping")
-            .and_then(|call| call.with_interface("org.freedesktop.DBus.Peer"))
-            .and_then(|call| call.with_destination(NAME))
+            .and_then(|call| call.with_interface(PEER))
+            .and_then(|call| call.with_destination(NAME.word()))
             .expect("a call");
         client.call(&ping, PATIENCE).expect("the provider answers");
         Self {
@@ -208,12 +210,18 @@ impl Provider {
     }
 }
 
-/// `member` of `interface` on `path`, with `body`, as a call to the
-/// provider.
-fn method(path: &str, interface: &str, member: &str, body: Vec<Value>) -> Message {
+/// `member` of `interface` -- one of freedesktop.org's, the Secret Service
+/// specification's or D-Bus's own -- on `path`, with `body`, as a call to
+/// the provider.
+fn method(path: &str, interface: &'static str, member: &str, body: Vec<Value>) -> Message {
     Message::method_call(path, member)
-        .and_then(|call| call.with_interface(interface))
-        .and_then(|call| call.with_destination(NAME))
+        .and_then(|call| {
+            call.with_interface(ReverseDomainName::standard(
+                Standard::FreeDesktop,
+                interface,
+            ))
+        })
+        .and_then(|call| call.with_destination(NAME.word()))
         .and_then(|call| call.with_body(body))
         .expect("a call")
 }
@@ -707,10 +715,10 @@ fn a_caller_s_sessions_close_on_the_bus_s_word_alone() {
     };
     let forged = [
         left(),
-        left().and_then(|signal| signal.with_destination(NAME)),
+        left().and_then(|signal| signal.with_destination(NAME.word())),
         left()
-            .and_then(|signal| signal.with_destination(NAME))
-            .and_then(|signal| signal.with_sender(BUS)),
+            .and_then(|signal| signal.with_destination(NAME.word()))
+            .and_then(|signal| signal.with_sender(BUS.word())),
     ];
     for message in forged {
         stranger
@@ -720,7 +728,7 @@ fn a_caller_s_sessions_close_on_the_bus_s_word_alone() {
         // a connection's messages in their order, so the provider reads
         // each before the caller's call below.
         stranger
-            .name_owner(NAME, PATIENCE)
+            .name_owner(NAME.word(), PATIENCE)
             .expect("the bus answers");
     }
     let close = method(

@@ -123,6 +123,6 @@ fn read_against_the_sources() -> Result<Catalogues, Error> {
             "the shortcuts' names",
             PROGRAM.keys.iter().map(|row| row.title),
         )?
-        .descriptions(&data, PROGRAM.identifier)?;
+        .descriptions(&data, PROGRAM.identifier.word())?;
     Catalogues::load(&directory.join("po"), &template)
 }

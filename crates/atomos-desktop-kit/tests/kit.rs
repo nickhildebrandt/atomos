@@ -57,7 +57,7 @@ static KEYS: [Shortcut; 3] = [
 
 /// The program the tests make an app of.
 static PROGRAM: Program = Program {
-    identifier: "de.ts13.atomos.KitTest",
+    identifier: atomos_namespace::name!("KitTest"),
     name: "Kit Test",
     summary: "Tests the kit",
     about: Label::new("_About Kit Test"),
@@ -86,21 +86,21 @@ static PROGRAM: Program = Program {
 
 /// The program without preferences.
 static PLAIN: Program = Program {
-    identifier: "de.ts13.atomos.KitTest.Plain",
+    identifier: atomos_namespace::name!("KitTest", "Plain"),
     preferences: None,
     ..PROGRAM
 };
 
 /// The program with tabs, whose own action closes a tab.
 static TABBED: Program = Program {
-    identifier: "de.ts13.atomos.KitTest.Tabbed",
+    identifier: atomos_namespace::name!("KitTest", "Tabbed"),
     close: "win.close-tab",
     ..PROGRAM
 };
 
 /// A terminal, whose keys every program in it may read but Shift+Ctrl's.
 static TERMINAL: Program = Program {
-    identifier: "de.ts13.atomos.KitTest.Terminal",
+    identifier: atomos_namespace::name!("KitTest", "Terminal"),
     close: "win.close-tab",
     keyboard: Keyboard::Terminal,
     ..PROGRAM
@@ -109,26 +109,26 @@ static TERMINAL: Program = Program {
 /// The app the tests launch as a person does, with options and a command
 /// line: its schema holds a window's state alone.
 static LAUNCHED: Program = Program {
-    identifier: "de.ts13.atomos.KitTest.Launched",
+    identifier: atomos_namespace::name!("KitTest", "Launched"),
     ..PROGRAM
 };
 
 /// An app whose windows keep their size in its session.
 static SESSIONED: Program = Program {
-    identifier: "de.ts13.atomos.KitTest.Sessioned",
+    identifier: atomos_namespace::name!("KitTest", "Sessioned"),
     window_state: WindowState::Session,
     ..PROGRAM
 };
 
 /// An app that handles its command line in its primary process.
 static COMMANDED: Program = Program {
-    identifier: "de.ts13.atomos.KitTest.Commanded",
+    identifier: atomos_namespace::name!("KitTest", "Commanded"),
     ..PROGRAM
 };
 
 /// An app whose schema is not installed.
 static UNINSTALLED: Program = Program {
-    identifier: "de.ts13.atomos.KitTest.Uninstalled",
+    identifier: atomos_namespace::name!("KitTest", "Uninstalled"),
     ..PROGRAM
 };
 
@@ -393,7 +393,7 @@ fn about_dialog() {
         about.comments(),
         "Tests the kit\n\nPart of the atomos Desktop."
     );
-    assert_eq!(about.application_icon(), PROGRAM.identifier);
+    assert_eq!(about.application_icon(), PROGRAM.identifier.word());
     // The release alone, as every GNOME app shows its version; the commit
     // it was built from is the debug info's.
     assert_eq!(about.version(), atomos_version::VERSION);
@@ -629,7 +629,7 @@ fn stylesheets() {
 }
 
 fn settings_opened() {
-    let opened = settings::open("de.ts13.atomos.KitTest")
+    let opened = settings::open(atomos_namespace::name!("KitTest"))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(opened.int("accuracy"), 9);
     opened.set_int("accuracy", 12).unwrap_or_else(|error| {
@@ -642,23 +642,23 @@ fn settings_opened() {
     assert!(!opened.boolean("show-zeroes"));
     // At their defaults alone: a memory backend of their own, which holds
     // nothing of what was set above.
-    let defaults = settings::open_at_defaults("de.ts13.atomos.KitTest")
+    let defaults = settings::open_at_defaults(atomos_namespace::name!("KitTest"))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(defaults.int("accuracy"), 9);
     assert_eq!(
-        settings::open_at_defaults("de.ts13.atomos.Absent").map(|_| ()),
+        settings::open_at_defaults(atomos_namespace::name!("Absent")).map(|_| ()),
         Err(settings::Error::Missing {
             schema: "de.ts13.atomos.Absent".to_owned()
         })
     );
     assert_eq!(
-        settings::open("de.ts13.atomos.Absent").map(|_| ()),
+        settings::open(atomos_namespace::name!("Absent")).map(|_| ()),
         Err(settings::Error::Missing {
             schema: "de.ts13.atomos.Absent".to_owned()
         })
     );
     assert_eq!(
-        settings::open("de.ts13.atomos.KitTest.Relocatable").map(|_| ()),
+        settings::open(atomos_namespace::name!("KitTest", "Relocatable")).map(|_| ()),
         Err(settings::Error::Relocatable {
             schema: "de.ts13.atomos.KitTest.Relocatable".to_owned()
         })
@@ -1211,7 +1211,7 @@ fn quitting() {
 }
 
 fn window_remembered() {
-    let settings = settings::open("de.ts13.atomos.KitTest")
+    let settings = settings::open(atomos_namespace::name!("KitTest"))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let first = gtk::Window::builder()
         .default_width(400)
@@ -1528,7 +1528,7 @@ fn launched_settings() -> gio::Settings {
     let source = gio::SettingsSchemaSource::default()
         .unwrap_or_else(|| panic!("the fixture's schemas are not installed"));
     let schema = source
-        .lookup(LAUNCHED.identifier, true)
+        .lookup(LAUNCHED.identifier.word(), true)
         .unwrap_or_else(|| panic!("no schema {}", LAUNCHED.identifier));
     gio::Settings::new_full(&schema, Some(&gio::memory_settings_backend_new()), None)
 }
@@ -1818,7 +1818,7 @@ fn widget_rows() {
 
 fn setting_action() {
     let application = registered();
-    let opened = settings::open("de.ts13.atomos.KitTest")
+    let opened = settings::open(atomos_namespace::name!("KitTest"))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     for key in ["show-zeroes", "accuracy"] {
         opened.reset(key);

@@ -89,7 +89,7 @@ pub fn served(clocks: Result<Clocks, clocks::Error>) -> glib::ExitCode {
         wake: Some(atomos_wake_interface::SOCKET.into()),
         file: Some(files::path(state, files::ALARMS)),
     };
-    let service = Service::new(interface::NAME, setup);
+    let service = Service::new(interface::NAME.word(), setup);
     let mut code = service.run_with_args(&[] as &[&str]);
     if service.has_failed() {
         code = glib::ExitCode::FAILURE;

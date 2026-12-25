@@ -34,13 +34,15 @@ use std::num::NonZeroU32;
 use atomos_dbus::message::{self, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::value::{Array, Value};
+use atomos_namespace::{ReverseDomainName, Standard};
 
 use crate::call::RequestMethod;
 use crate::caller::Caller;
 use crate::handle::{self, Answered, Error, Handles};
 
 /// The interface of a request's object.
-pub const INTERFACE: &str = "org.freedesktop.portal.Request";
+pub const INTERFACE: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.portal.Request");
 
 /// The path every request's object lies below.
 pub const ROOT: &str = "/org/freedesktop/portal/desktop/request";
@@ -188,10 +190,11 @@ mod tests {
     use std::num::NonZeroU32;
 
     use atomos_dbus::message::{Kind, Message};
+    use atomos_dbus::specified::{INVALID_ARGS, UNKNOWN_OBJECT};
     use atomos_dbus::value::{Array, Value};
 
     use super::{INTERFACE, INTROSPECTION, ROOT, Requests, Response, TOKEN};
-    use crate::call::{self, Call, INVALID_ARGS, RequestMethod, UNKNOWN_OBJECT};
+    use crate::call::{self, Call, RequestMethod};
     use crate::caller::{App, Caller};
     use crate::handle::Error;
 
@@ -264,7 +267,7 @@ mod tests {
         );
         assert_eq!(
             signal.interface().map(ToString::to_string).as_deref(),
-            Some(INTERFACE)
+            Some(INTERFACE.word())
         );
         assert_eq!(
             signal.member().map(ToString::to_string).as_deref(),
@@ -343,7 +346,7 @@ mod tests {
         let (reply, ended) = answer(&mut requests, ":1.7", &path, "Close");
         assert_eq!(
             reply.error_name().map(ToString::to_string).as_deref(),
-            Some(UNKNOWN_OBJECT)
+            Some(UNKNOWN_OBJECT.word())
         );
         assert_eq!(ended, None);
     }
@@ -358,7 +361,7 @@ mod tests {
             let (reply, ended) = answer(&mut requests, ":1.8", &path, member);
             assert_eq!(
                 reply.error_name().map(ToString::to_string).as_deref(),
-                Some(UNKNOWN_OBJECT)
+                Some(UNKNOWN_OBJECT.word())
             );
             assert_eq!(
                 reply.error_text(),
@@ -370,7 +373,7 @@ mod tests {
         let (reply, _) = answer(&mut requests, ":1.8", &format!("{ROOT}/1_8/t9"), "Close");
         assert_eq!(
             reply.error_name().map(ToString::to_string).as_deref(),
-            Some(UNKNOWN_OBJECT)
+            Some(UNKNOWN_OBJECT.word())
         );
         // The caller's request is still there, and responds.
         assert!(
@@ -448,7 +451,7 @@ mod tests {
                 .error_name()
                 .map(ToString::to_string)
                 .as_deref(),
-            Some(UNKNOWN_OBJECT)
+            Some(UNKNOWN_OBJECT.word())
         );
     }
 }

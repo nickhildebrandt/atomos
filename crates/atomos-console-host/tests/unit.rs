@@ -25,10 +25,7 @@ fn the_unit_the_console_checks_is_the_one_the_bus_starts_and_the_image_lays() {
         atomos_console_model::unit::HOST,
         format!("{}.service", host.name)
     );
-    assert_eq!(
-        host.identifier,
-        Some(atomos_console_model::interface::NAME.word())
-    );
+    assert_eq!(host.identifier, Some(atomos_console_model::interface::NAME));
     let settings: Vec<&str> = ACTIVATION
         .lines()
         .filter(|line| !line.starts_with('#'))

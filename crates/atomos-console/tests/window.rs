@@ -168,7 +168,7 @@ thread_local! {
         let application = application::application();
         // The settings a launch opens, which the tests' application, never
         // launched, is given as the launch would give them.
-        program::set_settings(&application, &gio::Settings::new(settings::SCHEMA));
+        program::set_settings(&application, &gio::Settings::new(settings::SCHEMA.word()));
         application
     };
 }
@@ -190,7 +190,7 @@ fn registered() -> adw::Application {
 
 /// The settings, reset to their defaults.
 fn fresh_settings() -> gio::Settings {
-    let settings = gio::Settings::new(settings::SCHEMA);
+    let settings = gio::Settings::new(settings::SCHEMA.word());
     if let Some(schema) = settings.settings_schema() {
         for key in schema.list_keys() {
             settings.reset(&key);
@@ -1346,7 +1346,7 @@ fn reopened() {
         Vec::<String>::new()
     );
     fresh_settings();
-    program::set_settings(&application, &gio::Settings::new(settings::SCHEMA));
+    program::set_settings(&application, &gio::Settings::new(settings::SCHEMA.word()));
     closed();
 }
 
@@ -1695,7 +1695,7 @@ fn bare() {
     let kept = Window::new(&application, &fresh_settings());
     assert_eq!(kept.default_size(), (720, 480));
     kept.destroy();
-    program::set_settings(&application, &gio::Settings::new(settings::SCHEMA));
+    program::set_settings(&application, &gio::Settings::new(settings::SCHEMA.word()));
     closed();
 }
 
@@ -1849,7 +1849,7 @@ fn launched_folders() {
     let application = registered();
     let ask = |uris: &[String]| {
         activation::ask(
-            PROGRAM.identifier,
+            PROGRAM.identifier.word(),
             Request::Open(uris),
             Some(activation::TOKEN),
         )
@@ -1882,7 +1882,7 @@ fn launched_folders() {
         .to_vec();
     let before = Host::get().state().opened.len();
     activation::ask(
-        PROGRAM.identifier,
+        PROGRAM.identifier.word(),
         Request::Action {
             name: application::OPEN_FOLDERS,
             parameter: Some(&uris.to_variant()),
@@ -1965,7 +1965,7 @@ fn program() {
     };
     let output = ran(Run::new(program).env("GSETTINGS_SCHEMA_DIR", empty.path()));
     assert_eq!(output.status.code(), Some(1), "{output:?}");
-    assert!(String::from_utf8_lossy(&output.stderr).contains(settings::SCHEMA));
+    assert!(String::from_utf8_lossy(&output.stderr).contains(settings::SCHEMA.word()));
     let output = ran(Run::new(program).args(["--version"]));
     assert!(output.status.success(), "{output:?}");
     assert!(String::from_utf8_lossy(&output.stdout).starts_with("atomos-console "));

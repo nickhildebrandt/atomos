@@ -58,7 +58,7 @@ pub(crate) fn shell() -> gio::DBusConnection {
 /// The provider's answer to `method` with `parameters`, asked from
 /// `shell` while the main context runs the application's side.
 fn asked(shell: &gio::DBusConnection, method: &str, parameters: &glib::Variant) -> glib::Variant {
-    called(shell, SCHEMA, method, parameters)
+    called(shell, SCHEMA.word(), method, parameters)
         .unwrap_or_else(|error| panic!("{method}: {}", said(&error)))
 }
 
@@ -398,7 +398,7 @@ fn handed() {
     let application = registered();
     let shell = shell();
     let settings = gio::Settings::with_backend(
-        atomos_weather::settings::SCHEMA,
+        atomos_weather::settings::SCHEMA.word(),
         &gio::memory_settings_backend_new(),
     );
     settings
@@ -434,7 +434,7 @@ fn handed() {
 /// asks of an interface the entry declares by `Implements=`, and the entry
 /// declares it (decision 0262).
 fn at_the_application_s_path() {
-    assert_eq!(OBJECT, atomos_activation::object_path(SCHEMA));
+    assert_eq!(OBJECT, atomos_activation::object_path(SCHEMA.word()));
     let entry = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/data/de.ts13.atomos.Weather.desktop.in"

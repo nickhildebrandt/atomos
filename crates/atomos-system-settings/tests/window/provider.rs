@@ -59,7 +59,7 @@ fn results() {
     let shell = shell();
     let found = |terms: &[&str]| {
         shell
-            .results(SCHEMA, OBJECT, terms)
+            .results(SCHEMA.word(), OBJECT, terms)
             .unwrap_or_else(|error| panic!("{terms:?}: {}", said(&error)))
     };
     assert_eq!(found(&["sound"]), ["sound"]);
@@ -69,13 +69,13 @@ fn results() {
     let wider = found(&["blu"]);
     assert_eq!(
         shell
-            .narrowed(SCHEMA, OBJECT, &wider, &["bluet"])
+            .narrowed(SCHEMA.word(), OBJECT, &wider, &["bluet"])
             .unwrap_or_else(|error| panic!("{}", said(&error))),
         ["network", "bluetooth", "sound"]
     );
     assert_eq!(
         shell
-            .narrowed(SCHEMA, OBJECT, &wider, &["bluetooth", "obex"])
+            .narrowed(SCHEMA.word(), OBJECT, &wider, &["bluetooth", "obex"])
             .unwrap_or_else(|error| panic!("{}", said(&error))),
         ["bluetooth"]
     );
@@ -88,7 +88,7 @@ fn metas() {
     registered();
     let asked = shell()
         .metas(
-            SCHEMA,
+            SCHEMA.word(),
             OBJECT,
             &["datetime".to_owned(), "nothing".to_owned()],
         )
@@ -124,7 +124,7 @@ fn opened_by_the_search() {
     let shell = shell();
     shell
         .asked(
-            SCHEMA,
+            SCHEMA.word(),
             OBJECT,
             "ActivateResult",
             &("datetime", vec!["time"], 0_u32).to_variant(),
@@ -135,7 +135,7 @@ fn opened_by_the_search() {
     });
     shell
         .asked(
-            SCHEMA,
+            SCHEMA.word(),
             OBJECT,
             "ActivateResult",
             &("nothing", vec!["no"], 0_u32).to_variant(),
@@ -145,7 +145,7 @@ fn opened_by_the_search() {
     assert_eq!(search_provider::panel_of("nothing"), None);
     shell
         .asked(
-            SCHEMA,
+            SCHEMA.word(),
             OBJECT,
             "LaunchSearch",
             &(vec!["time", "zone"], 0_u32).to_variant(),
@@ -167,7 +167,7 @@ fn served_once() {
         .dbus_connection()
         .unwrap_or_else(|| panic!("the application is on no bus"));
     assert!(search_provider::register(&connection, &application).is_err());
-    assert_eq!(OBJECT, atomos_activation::object_path(SCHEMA));
+    assert_eq!(OBJECT, atomos_activation::object_path(SCHEMA.word()));
     let entry = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/data/de.ts13.atomos.SystemSettings.desktop.in"
@@ -204,7 +204,7 @@ fn started_for_a_search() {
     let started = || {
         Service::started(
             Path::new(env!("CARGO_BIN_EXE_atomos-system-settings")),
-            SCHEMA,
+            SCHEMA.word(),
             |_| {},
         )
         .unwrap_or_else(|error| panic!("{}", said(&error)))
@@ -213,12 +213,12 @@ fn started_for_a_search() {
     let service = started();
     let shell = service.shell();
     let found = shell
-        .results(SCHEMA, OBJECT, &["sound"])
+        .results(SCHEMA.word(), OBJECT, &["sound"])
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(found, ["sound"]);
     assert_eq!(windows(&service), Ok(Vec::new()));
     let narrowed = shell
-        .narrowed(SCHEMA, OBJECT, &found, &["sound"])
+        .narrowed(SCHEMA.word(), OBJECT, &found, &["sound"])
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(narrowed, ["sound"]);
     assert_eq!(windows(&service), Ok(Vec::new()));
@@ -230,7 +230,7 @@ fn started_for_a_search() {
     service
         .shell()
         .asked(
-            SCHEMA,
+            SCHEMA.word(),
             OBJECT,
             "ActivateResult",
             &("sound", vec!["sound"], 0_u32).to_variant(),
