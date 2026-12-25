@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use atomos_hardware::asked::{Above, Asked};
 use atomos_hardware::capability::Capability;
+use atomos_hardware::cpuid::Processor;
 use atomos_hardware::judged::Dimension;
 use atomos_hardware::requirements::Level;
 use atomos_settings::Naming;
@@ -93,9 +94,12 @@ fn a_machine(root: &Path, blocks: u32, cores: u32) {
     atomos_testkit::disks::plain_queue(root, "sys/block/vda");
 }
 
-/// What every machine's processor has here.
-fn processor() -> BTreeSet<Capability> {
-    [Capability::MicroarchitectureLevel, Capability::Aes].into()
+/// What every machine's processor answers here.
+fn processor() -> Processor {
+    Processor {
+        capabilities: [Capability::MicroarchitectureLevel, Capability::Aes].into(),
+        hypervisor: false,
+    }
 }
 
 /// What a bare image asks, as a build records it: a processor, the

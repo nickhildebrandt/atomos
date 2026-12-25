@@ -44,7 +44,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use atomos_hardware::capability::Capability;
+use atomos_hardware::cpuid::Processor;
 use atomos_hardware::judged::Dimension;
 use atomos_hardware::requirements::{Level, Requirements};
 use atomos_output::{Output, Summary};
@@ -124,8 +124,8 @@ pub struct Settings<'a> {
 pub struct Here<'a> {
     /// The root it is read under.
     pub root: &'a Path,
-    /// What its processor can do, as CPUID says.
-    pub processor: BTreeSet<Capability>,
+    /// What its processor answers of itself, as CPUID says.
+    pub processor: Processor,
     /// Where its firmware's variables would be.
     pub efivars: &'a Path,
     /// Its mount table.
@@ -558,12 +558,12 @@ pub fn hardware_held(
         ));
         return Ok(());
     }
-    let inventory = atomos_hardware::inventory::Inventory::of(here.root, here.processor.clone())
+    let inventory = atomos_hardware::inventory::Inventory::of(here.root, &here.processor)
         .said(
             "reading this machine's hardware, which the image is held to before anything is \
              written: nothing has been written",
         )?;
-    let judgement = atomos_hardware::judged::judged(&image.needs.requirements, &inventory);
+    let judgement = atomos_hardware::judged::judged(&image.needs.requirements, None, &inventory);
     let acknowledged = atomos_hardware::judged::held(&judgement, &image.needs.acknowledged)
         .said("this machine does not carry the image, and nothing has been written")?;
     // Said by its finding's identifier, as a note: the catalogue's entries
