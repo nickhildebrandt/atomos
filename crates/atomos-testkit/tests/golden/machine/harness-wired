@@ -55,6 +55,6 @@ type=11,value=io.systemd.credential:atomos.failing=dns:validates networks:aggreg
 -device
 virtio-serial-pci,addr=0x1e
 -chardev
-socket,id=port0,fd=6,server=on,wait=off
+socket,id=port0,fd=6,server=on,wait=off,logfile=/var/tmp/atomos-qemu-0a1b2c-0123456789ab/router/testd.log,logappend=on
 -device
 virtserialport,chardev=port0,name=de.ts13.atomos.testd

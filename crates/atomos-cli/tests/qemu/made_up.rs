@@ -75,7 +75,9 @@ use atomos_test_image::fitting::Laid;
 use atomos_testkit::qemu::{self, Machine, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::booted::{every_claim_it_makes_about_itself, tail};
+use crate::acceptance::booted::{
+    began_at, every_claim_it_makes_about_itself, reported, reported_at, tail,
+};
 use crate::acceptance::pooled::{as_root, pooled_built_laying, pooled_started_as};
 use crate::acceptance::vm::root_logs_in;
 use crate::common::microseconds;
@@ -137,7 +139,7 @@ const BY: &str = " by:";
 /// The claims that fail where atomos-time is not started, each with why:
 /// told the daemon as failing, so that it does not wait for them, and held
 /// to fail.
-const UNSTARTED: [(&str, &str); 7] = [
+const UNSTARTED: [(&str, &str); 8] = [
     (
         "time:",
         "atomos-time is not started: the clock stays where the test began it",
@@ -158,9 +160,9 @@ const UNSTARTED: [(&str, &str); 7] = [
     ),
     (
         "updates:writer_clock",
-        "the writer is not started where the kernel does not say that the clock is set, and \
-         atomos-time, which sets it, is not started: held to the claim's own words \
-         ([`REFUSED`])",
+        "the writer is not started where the time service does not say that the clock is \
+         synchronised, and atomos-time, which would say it, is not started: held to the \
+         claim's own words ([`REFUSED`])",
     ),
     (
         "updates:floor",
@@ -172,21 +174,29 @@ const UNSTARTED: [(&str, &str); 7] = [
         "the minimum is recorded only once atomos-time has set the clock, which it never \
          does where it is not started",
     ),
+    (
+        "updates:clock_wait_unprivileged",
+        "the raise's wait asks atomos-time over its interface how the clock stands, and \
+         atomos-time is not started: no service answers, so the wait says at once that it \
+         would not say (1), and there is no waiting process to find",
+    ),
 ];
 
 /// What `updates:writer_clock` fails with where atomos-time is not
-/// started, and with nothing else: the kernel asked first whether the clock
-/// is set, by `atomos-time wait`, and the writer, which would hear the same,
-/// not started to be asked (raiseunsaid, roadmap M9.95) -- in the claim's
-/// own words, as the daemon says them after how its command ended, not as
-/// its command line holds them.
+/// started, and with nothing else: the time service asked first, over its
+/// interface, whether the clock is synchronised, by `atomos-time wait` --
+/// no service answers, so it would not say (1) -- and the writer, which
+/// would hear the same, not started to be asked (raiseunsaid, roadmap
+/// M9.95) -- in the claim's own words, as the daemon says them after how
+/// its command ended, not as its command line holds them.
 const REFUSED: (&str, &str) = (
     "TESTD failed updates:writer_clock ",
     " exited with exit status: 1: ",
 );
 
 /// The words [`REFUSED`] holds after how the claim's command ended.
-const REFUSED_WORDS: &str = "the kernel does not say that the clock is set, so the writer";
+const REFUSED_WORDS: &str =
+    "the time service does not say that the clock is synchronised, so the writer";
 
 /// What PID 1 says on the console once a run of the scrub has ended: on the
 /// second start, the run made up as its timer starts, the first.
@@ -337,13 +347,16 @@ fn started_at_its_clock(
     let clock: Moment = clock.parse().expect("a moment");
     let (machine, port) = pooled_started_as(at, at, own, (Some(&clock), told));
     // The writer's units' claim waits out its two minutes for atomos-time, and
-    // the time's claims theirs.
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration() * 4));
+    // the time's claims theirs: its daemon begun within a boot, and its
+    // report within a scenario after.
+    began_at(&machine, 0, Timeout::Boot);
+    let answered = reported_at(&machine, 0, Timeout::Scenario);
+    let said = plain(&machine.said());
     eprintln!("the claims answered slowly, at {clock}:\n{}", slow(&said));
-    every_claim_it_makes_about_itself(&said, &UNSTARTED, 20);
+    every_claim_it_makes_about_itself(&answered, &UNSTARTED, 20);
     let (failed, ended) = REFUSED;
-    let refused = said
-        .lines()
+    let refused = reported(&answered)
+        .into_iter()
         .filter(|line| line.contains(failed))
         .find_map(|line| line.split_once(ended).map(|(_, why)| why));
     assert!(
@@ -368,7 +381,7 @@ fn restarted(
 ) -> (Machine, u16, std::path::PathBuf) {
     let clock: Moment = clock.parse().expect("a moment");
     let (machine, port) = pooled_started_as(at, at, own, (Some(&clock), told));
-    let said = plain(&machine.until(&[waited_for], Timeout::Boot.duration()));
+    let said = plain(&machine.until(&[waited_for], Timeout::Boot));
     assert!(
         said.contains(waited_for),
         "{waited_for:?} is missing at {clock}:\n{}",
@@ -381,14 +394,12 @@ fn restarted(
 
 /// The machine powered off, as its power button does, and gone.
 fn powered_off(machine: &mut Machine) {
-    machine
-        .power_off(Timeout::Boot.duration())
-        .unwrap_or_else(|why| {
-            panic!(
-                "the machine did not power off: {why}\n{}",
-                tail(&plain(&machine.said()))
-            )
-        });
+    machine.power_off(Timeout::Boot).unwrap_or_else(|why| {
+        panic!(
+            "the machine did not power off: {why}\n{}",
+            tail(&plain(&machine.said()))
+        )
+    });
 }
 
 /// The daemon's answers in `said` that came ten seconds or more after the

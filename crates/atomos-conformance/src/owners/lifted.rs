@@ -17,7 +17,7 @@
 //! module whose code is another file's -- `mod shell;` under a lift, or in
 //! a file that lifts the lint for all it holds -- is found: that file is
 //! read with no lift, so the lift is to stand in it. And the tester's
-//! machine, `atomos-cli`'s `testing/qemu.rs`, starts the three programs
+//! machine, `atomos-cli`'s `testing/qemu/mod.rs`, starts the three programs
 //! §15.9 grants it and no other: QEMU by asking `atomos-qemu`'s machine to
 //! start it, which alone names it (roadmap M0.265), so that no row grants
 //! the file a way to start a program of the image's own; and the TPM's
@@ -82,7 +82,7 @@ const FOLLOWED: usize = 3;
 const READINGS: usize = 8;
 
 /// The tester's machine, the file §15.9 grants the start of its programs.
-const MACHINE: &str = "crates/atomos-cli/src/testing/qemu.rs";
+const MACHINE: &str = "crates/atomos-cli/src/testing/qemu/mod.rs";
 
 /// The crate that names the machine's programs.
 const MACHINE_CRATE: &str = "atomos_qemu";
@@ -266,10 +266,9 @@ fn crate_of(path: &str) -> Option<String> {
 /// refusals lints; a lift elsewhere lifts nothing the row refuses.
 fn refuses_in(row: &Row, path: &str) -> bool {
     row.product.is_empty()
-        || row.product.iter().any(|name| {
-            path.strip_prefix("crates/")
-                .and_then(|rest| rest.strip_prefix(name.as_str()))
-                .is_some_and(|rest| rest.starts_with("/src/") || rest == "/build.rs")
+        || crate::domains::in_crate(path).is_some_and(|krate| {
+            row.product.iter().any(|name| name == krate.folder)
+                && (krate.within.starts_with("src/") || krate.within == "build.rs")
         })
 }
 

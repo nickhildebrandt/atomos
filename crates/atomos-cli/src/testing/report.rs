@@ -9,15 +9,18 @@
 //! asked it -- which is never a pass.
 //!
 //! The lines are the test daemon's specification (`docs/boot/testd.md`),
-//! found anywhere on a line of a serial log: a console interleaves what the
-//! kernel and the journal say, and the journal says a line again when it
-//! forwards it. A claim answered twice is answered by its last line.
+//! each whole as the daemon said it on its own line ("Said on its line"):
+//! a line begins with `TESTD `, and one that does not is none of its. A
+//! claim answered twice is answered by its last line.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use atomos_config::expectations::OPERATORS_TEST;
-use atomos_test_world::answer::{ATTACK, Answer as Line, Speaker, THE_ATTACK_ROUND, Verdict};
+use atomos_test_world::answer::{
+    ATTACK, Answer as Line, Speaker, THE_ATTACK_ROUND, Verdict, suite_of,
+};
+use atomos_test_world::broken::Came;
 
 /// How a claim came out.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -82,6 +85,10 @@ pub(crate) fn answers(
 ) -> Vec<Claim> {
     let from_the_image = heard(image, Speaker::Machine);
     let from_the_prober = heard(prober, Speaker::Prober);
+    let image_said: Vec<Line> = image
+        .lines()
+        .filter_map(|line| one(line, Speaker::Machine))
+        .collect();
     claims
         .lines()
         .filter_map(|line| {
@@ -99,10 +106,10 @@ pub(crate) fn answers(
                 ..Claim::new(id, origin, answer)
             };
             if let Some(why) = left.get(id) {
-                return Some(claim(Answer::Unasked(why.clone()), None));
+                return Some(vec![claim(Answer::Unasked(why.clone()), None)]);
             }
             if let Some(answer) = here.get(id) {
-                return Some(claim(answer.clone(), None));
+                return Some(vec![claim(answer.clone(), None)]);
             }
             // The prober's answer where it asked, and otherwise the image's.
             let said = match from_the_prober.get(id) {
@@ -115,6 +122,9 @@ pub(crate) fn answers(
                 (Some(Verdict::Elsewhere) | None, true) | (Some(Verdict::Ok), _) => Answer::Held,
                 (Some(Verdict::Failed), _) => Answer::Failed(reason(said)),
                 (Some(Verdict::Unbuilt), _) => Answer::Unbuilt(reason(said)),
+                // A suite not asked, as its daemon says why: the report held
+                // no case.
+                (Some(Verdict::Skipped), _) => Answer::Unasked(reason(said)),
                 (Some(Verdict::Unjudged), _) => Answer::Unjudged(reason(said)),
                 (Some(Verdict::Elsewhere), false) => {
                     Answer::Unasked(format!("{}, and the prober did not ask it", reason(said)))
@@ -124,9 +134,75 @@ pub(crate) fn answers(
             // The line an answer of the machines' came from, and none for
             // what nobody asked.
             let said = said.filter(|said| said.verdict != Verdict::Elsewhere);
-            Some(claim(answer, said))
+            let answered = claim(answer, said);
+            // A person's suite: each case its report held, after it.
+            let cases = if kind.as_deref() == Some(SUITE) && said.is_some() {
+                cases(&image_said, &answered)
+            } else {
+                Vec::new()
+            };
+            Some(std::iter::once(answered).chain(cases).collect::<Vec<_>>())
+        })
+        .flatten()
+        .collect()
+}
+
+/// The kind of a claim that runs a person's suite and reads its report
+/// (`docs/boot/testd.md`, `command-reports`).
+pub(crate) const SUITE: &str = "command-reports";
+
+/// Each case of the suite `suite` ran, as the image said it after the
+/// suite's own last line -- the round its answer is of, not an earlier one
+/// a disturbance asked it again after -- in the order said, of the suite's
+/// origin and kind.
+fn cases(said: &[Line], suite: &Claim) -> Vec<Claim> {
+    let after = said
+        .iter()
+        .rposition(|line| line.id == suite.id)
+        .map_or(0, |at| at + 1);
+    said[after..]
+        .iter()
+        .filter(|line| suite_of(&line.id) == Some(suite.id.as_str()))
+        .filter_map(|line| {
+            Some(Claim {
+                kind: suite.kind.clone(),
+                said: Some(Box::new(line.clone())),
+                ..Claim::new(&line.id, &suite.origin, of_a_case(line)?)
+            })
         })
         .collect()
+}
+
+/// What a case's line says of it: held, failed, or skipped by the suite --
+/// not asked, and what the suite said. None for a line no case is said by.
+fn of_a_case(line: &Line) -> Option<Answer> {
+    Some(match line.verdict {
+        Verdict::Ok => Answer::Held,
+        Verdict::Failed => Answer::Failed(line.reason.clone()),
+        Verdict::Skipped => Answer::Unasked(skipped(&line.reason)),
+        Verdict::Unbuilt | Verdict::Unjudged | Verdict::Elsewhere => return None,
+    })
+}
+
+/// Why a case the suite skipped was not asked: the suite's words, where it
+/// said any.
+pub(crate) fn skipped(said: &str) -> String {
+    if said.is_empty() {
+        "the suite skipped it".to_owned()
+    } else {
+        format!("the suite skipped it: {said}")
+    }
+}
+
+/// Why the claim a `skipped` line is of was not asked: a case's, by the
+/// suite's words ([`skipped`]); a suite's own, by its daemon's -- its report
+/// held no case.
+pub(crate) fn unasked(said: &Line) -> String {
+    if suite_of(&said.id).is_some() {
+        skipped(&said.reason)
+    } else {
+        said.reason.clone()
+    }
 }
 
 /// Why a line says what it says: its reason.
@@ -135,14 +211,11 @@ fn reason(said: Option<&Line>) -> String {
 }
 
 /// Whether a daemon has said its last line -- the image's summary, or the
-/// prober's -- and ended it. A log is read while it is written, and a line
-/// reaches it in more than one write: `TESTD summary 72` is a summary not yet
-/// said.
+/// prober's: a line of `said` that begins with `prefix` and `summary `.
 pub(crate) fn summed_up(said: &str, prefix: &str) -> bool {
-    let whole = &said[..said.rfind('\n').map_or(0, |end| end + 1)];
-    whole.lines().any(|line| {
-        line.find(prefix)
-            .is_some_and(|at| line[at + prefix.len()..].starts_with("summary "))
+    said.lines().any(|line| {
+        line.strip_prefix(prefix)
+            .is_some_and(|rest| rest.starts_with("summary "))
     })
 }
 
@@ -150,15 +223,13 @@ pub(crate) fn summed_up(said: &str, prefix: &str) -> bool {
 /// for a claims file it could not open, `TESTD probed nothing` for wires the
 /// prober could not stand on. A last line as much as a summary is.
 pub(crate) fn could_not(said: &str, prefix: &str) -> Option<String> {
-    let whole = &said[..said.rfind('\n').map_or(0, |end| end + 1)];
-    whole.lines().find_map(|line| {
-        let at = line.find(prefix)?;
+    said.lines().find_map(|line| {
         // A space after the word for the daemon's own claims, a tab for the
         // prober's: what follows is the reason either way.
-        line[at + prefix.len()..]
+        line.strip_prefix(prefix)?
             .strip_prefix("nothing")
-            .filter(|why| why.starts_with([' ', '\t']))
-            .map(|why| why.trim().to_owned())
+            .and_then(|why| why.strip_prefix([' ', '\t']))
+            .map(str::to_owned)
     })
 }
 
@@ -174,28 +245,6 @@ fn heard(said: &str, speaker: Speaker) -> BTreeMap<String, Line> {
 /// The answer one line of `speaker`'s says, where it is one.
 fn one(line: &str, speaker: Speaker) -> Option<Line> {
     Line::read(line).filter(|said| said.speaker == speaker)
-}
-
-/// A line of the breaking run's about one claim, anywhere on a line of a
-/// console: the word after `TESTD broken `, the claim's id, its origin and
-/// why -- without the `took=` that ends it, how long the claim took.
-fn parts(line: &str) -> Option<(&str, &str, &str, String)> {
-    const BROKEN: &str = "TESTD broken ";
-    let rest = &line[line.find(BROKEN)? + BROKEN.len()..];
-    let (word, rest) = rest.split_once(' ')?;
-    let (claim, why) = rest.split_once('\t').unwrap_or((rest, ""));
-    let (id, origin) = claim.split_once(" [")?;
-    let why = why.trim_end();
-    let why = why
-        .rsplit_once("\ttook=")
-        .filter(|(_, took)| took.parse::<u64>().is_ok())
-        .map_or(why, |(why, _)| why);
-    Some((
-        word,
-        id,
-        origin.trim_end().trim_end_matches(']'),
-        why.to_owned(),
-    ))
 }
 
 /// How a claim came out of being broken (Q-230): broken, asked, mended and
@@ -220,23 +269,33 @@ pub(crate) struct BrokenClaim {
     pub(crate) id: String,
     pub(crate) origin: String,
     pub(crate) broken: Broken,
+    /// The answer's line it was given while broken, where it was asked.
+    pub(crate) asked: Option<String>,
+    /// The answer's line it was given once mended, where it was asked.
+    pub(crate) mended: Option<String>,
+    /// How long breaking it, asking it, mending it and asking it again took,
+    /// where the line says it.
+    pub(crate) took: Option<Duration>,
 }
 
 /// How one line of the breaking run says a claim came out, where it is
-/// one: `TESTD broken <word> <id> [<origin>]`, and after a tab why.
+/// one ([`atomos_test_world::broken`]): `TESTD broken <word> <id>
+/// [<origin>]`, and after a tab why, its answers and how long it took.
 pub(crate) fn broken(line: &str) -> Option<BrokenClaim> {
-    let (word, id, origin, why) = parts(line)?;
-    let broken = match word {
-        "failed" => Broken::Failed(why),
-        "held" => Broken::Held(why),
-        "unmended" => Broken::Unmended(why),
-        "none" => Broken::None(why),
-        _ => return None,
+    let said = atomos_test_world::broken::Broken::read(line)?;
+    let broken = match said.came {
+        Came::Failed => Broken::Failed(said.why),
+        Came::Held => Broken::Held(said.why),
+        Came::Unmended => Broken::Unmended(said.why),
+        Came::None => Broken::None(said.why),
     };
     Some(BrokenClaim {
-        id: id.to_owned(),
-        origin: origin.to_owned(),
+        id: said.id,
+        origin: said.origin,
         broken,
+        asked: said.asked,
+        mended: said.mended,
+        took: said.took.map(Duration::from_millis),
     })
 }
 
@@ -298,27 +357,36 @@ pub(crate) fn held(said: &str, speaker: Speaker) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// A claim, how it came out of being broken and how long that `took`, as
-/// the breaking run says it: the line [`broken`] reads.
-pub(crate) fn broken_line(id: &str, origin: &str, came: &Broken, took: Duration) -> String {
-    let (word, why) = match came {
-        Broken::Failed(why) => ("failed", why.as_str()),
-        Broken::Held(why) => ("held", why.as_str()),
-        Broken::Unmended(why) => ("unmended", why.as_str()),
-        Broken::None(why) => ("none", why.as_str()),
+/// A claim, how it came out of being broken and how long that took, as the
+/// breaking run says it: the line [`broken`] reads, why and each answer
+/// carried as far as their bound, and the time last, in whole milliseconds
+/// ([`atomos_test_world::broken::Broken::written`]).
+pub(crate) fn broken_line(claim: &BrokenClaim) -> String {
+    let (came, why) = match &claim.broken {
+        Broken::Failed(why) => (Came::Failed, why),
+        Broken::Held(why) => (Came::Held, why),
+        Broken::Unmended(why) => (Came::Unmended, why),
+        Broken::None(why) => (Came::None, why),
     };
-    format!(
-        "TESTD broken {word} {id} [{origin}]\t{why}\ttook={}",
-        took.as_millis()
-    )
+    atomos_test_world::broken::Broken {
+        came,
+        id: claim.id.clone(),
+        origin: claim.origin.clone(),
+        why: why.clone(),
+        asked: claim.asked.clone(),
+        mended: claim.mended.clone(),
+        took: claim
+            .took
+            .map(|took| u64::try_from(took.as_millis()).unwrap_or(u64::MAX)),
+    }
+    .written()
 }
 
 /// What the daemon's line says it did to the claim `id`, where it is its
 /// answer to that: `TESTD <word> <id>` -- done -- or why it was not, after a
 /// tab.
 pub(crate) fn done(line: &str, word: &str, id: &str) -> Option<Result<(), String>> {
-    let prefix = format!("TESTD {word} ");
-    let rest = line[line.find(&prefix)? + prefix.len()..].trim_end_matches('\r');
+    let rest = line.strip_prefix(&format!("TESTD {word} "))?;
     if rest == id {
         return Some(Ok(()));
     }
@@ -363,8 +431,8 @@ pub(crate) struct Answered {
 }
 
 /// The answer one line of `speaker`'s gives a claim, as it arrives: none for
-/// a line that is no answer, or says the claim is asked elsewhere -- the
-/// prober answers that one.
+/// a line that is no answer, says the claim is asked elsewhere -- the
+/// prober answers that one -- or says it was left out, which is no answer.
 pub(crate) fn answered(line: &str, speaker: Speaker) -> Option<Answered> {
     let said = one(line, speaker)?;
     let given = match said.verdict {
@@ -372,7 +440,7 @@ pub(crate) fn answered(line: &str, speaker: Speaker) -> Option<Answered> {
         Verdict::Failed => Given::Failed(said.reason.clone()),
         Verdict::Unbuilt => Given::Unbuilt(said.reason.clone()),
         Verdict::Unjudged => Given::Unjudged(said.reason.clone()),
-        Verdict::Elsewhere => return None,
+        Verdict::Elsewhere | Verdict::Skipped => return None,
     };
     Some(Answered {
         id: said.id.clone(),
@@ -402,11 +470,9 @@ mod tests {
         services:ntp/dmz\t4\tnetworks.role:31\tport-open\tdmz\tudp/123\tdmz\n\
         output:built/uki\t1\ttarget:2\tartefact\tuki\n";
 
-    /// What the image said, as the document shows it, with what a console
-    /// puts around it: the kernel's time, the journal's line again.
-    const IMAGE: &str = "[    3.1] Welcome to gw!\n\
-        TESTD ok system:hostname/live [hostname:4]\n\
-        [   12.0] atomos-testd[431]: TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]\tnothing matched\n\
+    /// What the image said, as the document shows it.
+    const IMAGE: &str = "TESTD ok system:hostname/live [hostname:4]\n\
+        TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]\tnothing matched\n\
         TESTD elsewhere ssh:reachable/private [ssh.reachable_from:20]\ta port is answered from a network, not from here\n\
         TESTD elsewhere ssh:reachable/uplink [ssh.reachable_from:20]\ta port is answered from a network, not from here\n\
         TESTD elsewhere services:ntp/dmz [networks.role:31]\ta port is answered from a network, not from here\n\
@@ -455,14 +521,14 @@ mod tests {
 
     #[test]
     fn the_operator_s_tests_left_to_the_prober_are_each_named_once_in_order() {
-        // Each said elsewhere by the image's daemon -- the journal says a
-        // line again -- and the configuration's own claims, and the tests it
-        // answered itself, not among them.
+        // Each said elsewhere by the image's daemon -- once each, though it
+        // said one again -- and the configuration's own claims, and the tests
+        // it answered itself, not among them.
         let said = "TESTD ok tests:hostname-written [tests.file:40]\n\
             TESTD elsewhere tests:telnet-closed [tests.port:42]\ta port is answered from a network\n\
             TESTD elsewhere ssh:reachable/private [ssh.reachable_from:20]\ta port is answered\n\
             TESTD elsewhere tests:out [tests.route:46]\twhether traffic crosses\n\
-            [   12.0] atomos-testd[431]: TESTD elsewhere tests:telnet-closed [tests.port:42]\ta port\n\
+            TESTD elsewhere tests:telnet-closed [tests.port:42]\ta port\n\
             TESTD summary 1 answered, 0 failed, 3 elsewhere\n";
         assert_eq!(
             left_to_the_prober(said),
@@ -595,6 +661,118 @@ mod tests {
     }
 
     #[test]
+    fn each_case_of_a_suite_s_last_round_is_a_claim_after_its_suite_in_its_order() {
+        // Requirement: decision 0277 §5 -- each case of a suite's report a
+        // sub-result `tests:<name>/<case>` with its own outcome, message and
+        // duration. Technique: partition over a case's verdicts (ok, failed,
+        // skipped), an earlier round a disturbance asked the suite again
+        // after (none of its cases), a case of another suite, and a suite
+        // left out. Oracle: the
+        // specification's case lines (docs/boot/testd.md, "A suite's
+        // cases").
+        let claims = "tests:suite\t3\ttests.command:9:7\tcommand-reports\t/var/tmp/r.tap\ttimeout\t10\tpytest\n\
+            tests:other\t3\ttests.command:20:7\tcommand-reports\t/var/tmp/o.tap\ttimeout\t10\tgo\n\
+            tests:left\t3\ttests.command:30:7\tcommand-reports\t/var/tmp/l.tap\ttimeout\t10\tk6\n";
+        let image = "TESTD failed tests:suite [tests.command:9:7]\tan earlier round\n\
+            TESTD failed tests:suite/gone [tests.command:9:7]\tof the earlier round\n\
+            TESTD failed tests:suite [tests.command:9:7]\t1 of 3 cases failed\ttook=900\n\
+            TESTD ok tests:suite/login%20page [tests.command:9:7]\t\ttook=12\n\
+            TESTD failed tests:suite/health [tests.command:9:7]\texpected 200\ttook=93\n\
+            TESTD skipped tests:suite/slow [tests.command:9:7]\tnightly only\n\
+            TESTD ok tests:other [tests.command:20:7]\n\
+            TESTD ok tests:other/a [tests.command:20:7]\n\
+            TESTD ok tests:left/a [tests.command:30:7]\n";
+        let left = BTreeMap::from([("tests:left".to_owned(), "left out".to_owned())]);
+        let answered = answers(claims, (image, ""), (&left, &BTreeMap::new()));
+        let said: Vec<(&str, &Answer, Option<&str>)> = answered
+            .iter()
+            .map(|claim| (claim.id.as_str(), &claim.answer, claim.kind.as_deref()))
+            .collect();
+        let suite = Some("command-reports");
+        assert_eq!(
+            said,
+            [
+                (
+                    "tests:suite",
+                    &Answer::Failed("1 of 3 cases failed".to_owned()),
+                    suite
+                ),
+                ("tests:suite/login%20page", &Answer::Held, suite),
+                (
+                    "tests:suite/health",
+                    &Answer::Failed("expected 200".to_owned()),
+                    suite
+                ),
+                (
+                    "tests:suite/slow",
+                    &Answer::Unasked("the suite skipped it: nightly only".to_owned()),
+                    suite
+                ),
+                ("tests:other", &Answer::Held, suite),
+                ("tests:other/a", &Answer::Held, suite),
+                ("tests:left", &Answer::Unasked("left out".to_owned()), suite),
+            ]
+        );
+        // Each case of its suite's place, its time its own line's.
+        let health = &answered[2];
+        assert_eq!(health.origin, "tests.command:9:7");
+        assert_eq!(health.said.as_deref().and_then(|line| line.took), Some(93));
+    }
+
+    #[test]
+    fn a_suite_s_line_no_case_is_said_by_is_no_case() {
+        // Requirement: decision 0277 §5 -- a case is held, failed or
+        // skipped. Technique: the partition of the verdicts no case says
+        // (`unbuilt`, `elsewhere`), and a suite the daemon skipped. Oracle:
+        // docs/boot/testd.md, "A suite's cases".
+        let claims = "tests:suite\t3\ttests.report:9:7\tcommand-reports\t/var/tmp/r.tap\tpytest\n";
+        let image = "TESTD skipped tests:suite [tests.report:9:7]\tthe report holds no case\n\
+            TESTD unbuilt tests:suite/a [tests.report:9:7]\tlater\n\
+            TESTD elsewhere tests:suite/b [tests.report:9:7]\tfrom a network\n";
+        let answered = answers(claims, (image, ""), (&BTreeMap::new(), &BTreeMap::new()));
+        let said: Vec<(&str, &Answer)> = answered
+            .iter()
+            .map(|claim| (claim.id.as_str(), &claim.answer))
+            .collect();
+        assert_eq!(
+            said,
+            [(
+                "tests:suite",
+                &Answer::Unasked("the report holds no case".to_owned())
+            )]
+        );
+    }
+
+    #[test]
+    fn a_case_the_suite_skipped_is_not_asked_as_it_arrives() {
+        // Requirement: a skipped case neither passes nor fails (decision
+        // 0277 §6's `not_asked`): as it arrives its line is no answer, and
+        // why it was not asked is said in the suite's words where it has
+        // them. Technique: the skipped partition, with and without the
+        // suite's words. Oracle: docs/boot/testd.md's `skipped`.
+        let line =
+            |reason: &str| format!("TESTD skipped tests:suite/slow [tests.command:9:7]{reason}");
+        let unasked =
+            |line: &str| super::one(line, Speaker::Machine).map(|said| super::unasked(&said));
+        for reason in ["\tnightly only", ""] {
+            assert_eq!(
+                answered(&line(reason), Speaker::Machine),
+                None,
+                "{reason:?}"
+            );
+        }
+        assert_eq!(
+            unasked(&line("\tnightly only")).as_deref(),
+            Some("the suite skipped it: nightly only")
+        );
+        assert_eq!(unasked(&line("")).as_deref(), Some("the suite skipped it"));
+        // A suite not asked is said by its daemon's words alone.
+        let suite = "TESTD skipped tests:suite [tests.report:9:7]\tthe report holds no case";
+        assert_eq!(answered(suite, Speaker::Machine), None);
+        assert_eq!(unasked(suite).as_deref(), Some("the report holds no case"));
+    }
+
+    #[test]
     fn a_claim_answered_twice_is_answered_by_its_last_line() {
         let said = "TESTD failed system:hostname/live [hostname:4]\tnot yet\n\
                     TESTD ok system:hostname/live [hostname:4]\n";
@@ -624,10 +802,13 @@ mod tests {
         );
         assert_eq!(could_not(IMAGE, "TESTD "), None);
         assert_eq!(could_not(PROBER, "TESTD probed "), None);
+        // Nothing but the word, or a line that only holds the words: no
+        // daemon's line that it could ask nothing.
+        assert_eq!(could_not("TESTD probed nothing\n", "TESTD probed "), None);
         assert_eq!(
-            could_not("TESTD probed nothing\tprivate", "TESTD probed "),
+            could_not("[ 1.0] TESTD nothing at all\n", "TESTD "),
             None,
-            "a line not yet ended"
+            "a console's line is none of the daemon's"
         );
     }
 
@@ -639,18 +820,45 @@ mod tests {
         assert!(summed_up(PROBER, "TESTD "), "the prober's own summary");
         assert!(!summed_up("TESTD ok a [b]\n", "TESTD "));
         assert!(
-            !summed_up("TESTD ok a [b]\nTESTD summary 72", "TESTD "),
-            "a line not yet ended"
+            !summed_up("[ 9.0] TESTD summary 72 answered\n", "TESTD "),
+            "a console's line is none of the daemon's"
         );
+    }
+
+    /// Verifies: REQ-TEST-3. Technique: partition. Oracle: specification (the boot's line, docs/boot/testd.md: no answer, no summary, no refusal).
+    #[test]
+    fn the_line_a_daemon_starts_with_is_no_answer_summary_or_refusal() {
+        // Partition of the daemon's own lines: the one it says first each
+        // time it starts, naming its boot, by the image's daemon and the
+        // prober's, alone and before a round. Oracle: the readers of a
+        // round -- answers, what held, a summary, why nothing was asked.
+        let booted = "TESTD booted 0b3c1f5e2a8d4c6e9f7a1b2c3d4e5f60\n";
+        for speaker in [Speaker::Machine, Speaker::Prober] {
+            assert!(answered(booted.trim_end(), speaker).is_none());
+            assert!(held(booted, speaker).is_empty());
+        }
+        for prefix in ["TESTD ", "TESTD probed "] {
+            assert!(!summed_up(booted, prefix), "{prefix}");
+            assert_eq!(could_not(booted, prefix), None, "{prefix}");
+        }
+        let round = format!("{booted}{IMAGE}");
+        assert_eq!(
+            held(&round, Speaker::Machine),
+            held(IMAGE, Speaker::Machine)
+        );
+        assert_eq!(left_to_the_prober(booted), Vec::<String>::new());
     }
 
     #[test]
     fn each_line_is_an_answer_as_it_arrives_but_one_asked_elsewhere() {
         let said = |line: &str| answered(line, Speaker::Machine);
-        let claim = said(
-            "[ 12.0] atomos-testd[431]: TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]\tnothing matched",
-        )
-        .expect("an answer");
+        let claim = said("TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]\tnothing matched")
+            .expect("an answer");
+        assert_eq!(
+            said("[ 12.0] atomos-testd[431]: TESTD ok system:hostname/live [hostname:4]"),
+            None,
+            "a console's line is none of the daemon's"
+        );
         assert_eq!(
             (claim.id.as_str(), claim.origin.as_str(), &claim.given),
             (
@@ -691,26 +899,20 @@ mod tests {
 
     #[test]
     fn the_breaking_run_is_read_as_the_specification_shows_it() {
-        // The lines of docs/boot/testd.md, a console's prefix before each and
-        // the journal saying one again.
+        // The lines of docs/boot/testd.md, one said again.
         let shown: Vec<&str> = include_str!("../../../../docs/boot/testd.md")
             .lines()
             .filter(|line| line.starts_with("TESTD broken "))
             .collect();
         assert_eq!(shown.len(), 5, "{shown:?}");
-        let said = format!(
-            "{}\n[   40.1] atomos-testd[612]: {}\n",
-            shown
-                .iter()
-                .map(|line| format!("[   39.0] {line}"))
-                .collect::<Vec<_>>()
-                .join("\n"),
-            shown[1]
-        );
-        let claim = |id: &str, origin: &str, broken| BrokenClaim {
+        let said = format!("{}\n{}\n", shown.join("\n"), shown[1]);
+        let claim = |id: &str, origin: &str, took: u64, broken| BrokenClaim {
             id: id.to_owned(),
             origin: origin.to_owned(),
             broken,
+            asked: None,
+            mended: None,
+            took: Some(Duration::from_millis(took)),
         };
         assert_eq!(
             every_broken(&said),
@@ -718,6 +920,7 @@ mod tests {
                 claim(
                     "dns:forwards",
                     "dns.upstream:12",
+                    0,
                     Broken::None(
                         "no breaker for a command-succeeds claim: its module says how to break \
                          it, or why it cannot"
@@ -727,19 +930,30 @@ mod tests {
                 claim(
                     "hardening:running/atomos-time-serve.service",
                     "hardening:-",
+                    5_310,
                     Broken::Held("it held while it was broken".to_owned())
                 ),
-                claim(
-                    "system:hostname/live",
-                    "hostname:4",
-                    Broken::Failed(
-                        "nothing in the output of hostname matched \"gw01\": broken-by-a-test"
+                BrokenClaim {
+                    asked: Some(
+                        "TESTD failed system:hostname/live [hostname:4]\tnothing in the output \
+                         of hostname matched \"gw01\": broken-by-a-test\ttook=3"
                             .to_owned()
+                    ),
+                    mended: Some("TESTD ok system:hostname/live [hostname:4]\t\ttook=2".to_owned()),
+                    ..claim(
+                        "system:hostname/live",
+                        "hostname:4",
+                        212,
+                        Broken::Failed(
+                            "nothing in the output of hostname matched \"gw01\": broken-by-a-test"
+                                .to_owned()
+                        )
                     )
-                ),
+                },
                 claim(
                     "system:root/no_password",
                     "(always):-",
+                    30_412,
                     Broken::Unmended(
                         "it does not hold again: root's password field holds a hash, which a \
                          password opens"
@@ -781,7 +995,7 @@ mod tests {
         // What held, once each and only that.
         let said = "TESTD probed ok ssh:reachable/private [ssh.reachable_from:20]\n\
                     TESTD probed failed ssh:closed/uplink [ssh:-]\twhy\n\
-                    [ 9.1] TESTD probed ok ssh:reachable/private [ssh.reachable_from:20]\n";
+                    TESTD probed ok ssh:reachable/private [ssh.reachable_from:20]\n";
         assert_eq!(
             held(said, Speaker::Prober).into_iter().collect::<Vec<_>>(),
             [(
@@ -793,14 +1007,18 @@ mod tests {
         // nothing about another claim whose id begins the same.
         assert_eq!(done("TESTD broke a:b", "broke", "a:b"), Some(Ok(())));
         assert_eq!(
-            done(
-                "[ 3.0] TESTD mended a:b\tit is not broken\r",
-                "mended",
-                "a:b"
-            ),
+            done("TESTD mended a:b\tit is not broken", "mended", "a:b"),
             Some(Err("it is not broken".to_owned()))
         );
+        assert_eq!(
+            done("[ 3.0] TESTD broke a:b", "broke", "a:b"),
+            None,
+            "a console's line is none of the daemon's"
+        );
         assert_eq!(done("TESTD broke a:bc", "broke", "a:b"), None);
+        // A line of the breaking run is whole, its origin closed.
+        assert_eq!(broken("TESTD broken failed a:b [a:1"), None);
+        assert_eq!(broken("[ 1.0] TESTD broken failed a:b [a:1]"), None);
         assert_eq!(done("TESTD mended a:b", "broke", "a:b"), None);
         // Said as the breaking run says it, and read back as it is read.
         for came in [
@@ -810,47 +1028,68 @@ mod tests {
             Broken::Unmended("it does not hold again: why".to_owned()),
             Broken::None("why not".to_owned()),
         ] {
-            let line = broken_line(
-                "ssh:reachable/private",
-                "ssh.reachable_from:20",
-                &came,
-                Duration::from_millis(4021),
-            );
-            assert_eq!(
-                broken(&line),
-                Some(BrokenClaim {
-                    id: "ssh:reachable/private".to_owned(),
-                    origin: "ssh.reachable_from:20".to_owned(),
-                    broken: came,
-                })
-            );
+            let claim = BrokenClaim {
+                id: "ssh:reachable/private".to_owned(),
+                origin: "ssh.reachable_from:20".to_owned(),
+                broken: came,
+                asked: Some("TESTD probed failed ssh:reachable/private [x:1]\tclosed".to_owned()),
+                mended: Some("TESTD probed ok ssh:reachable/private [x:1]".to_owned()),
+                took: Some(Duration::from_millis(4021)),
+            };
+            assert_eq!(broken(&broken_line(&claim)), Some(claim));
         }
         // Why it failed while broken, after a tab as the daemon says it --
         // or nothing there -- and how long it took after another.
-        let took = Duration::from_millis(12);
+        let unasked = |broken| BrokenClaim {
+            id: "a:b".to_owned(),
+            origin: "a:1".to_owned(),
+            broken,
+            asked: None,
+            mended: None,
+            took: Some(Duration::from_millis(12)),
+        };
         assert_eq!(
-            broken_line(
-                "a:b",
-                "a:1",
-                &Broken::Failed("a:b found x".to_owned()),
-                took
-            ),
+            broken_line(&unasked(Broken::Failed("a:b found x".to_owned()))),
             "TESTD broken failed a:b [a:1]\ta:b found x\ttook=12"
         );
         assert_eq!(
-            broken_line("a:b", "a:1", &Broken::Failed(String::new()), took),
+            broken_line(&unasked(Broken::Failed(String::new()))),
             "TESTD broken failed a:b [a:1]\t\ttook=12"
         );
-        // Read without the time it took, a line of a daemon that says none
-        // as it is, and a why that ends in what is no time kept whole.
+        // And none where it says no time, the line ending at the origin.
+        assert_eq!(
+            broken_line(&BrokenClaim {
+                took: None,
+                ..unasked(Broken::Failed(String::new()))
+            }),
+            "TESTD broken failed a:b [a:1]"
+        );
+        // An answer past its bound is carried cut, its beginning and its end
+        // kept and how much is left out said between them.
+        let long = BrokenClaim {
+            mended: Some("x".repeat(atomos_test_world::broken::ANSWER + 3)),
+            ..unasked(Broken::Failed(String::new()))
+        };
+        assert!(
+            broken(&broken_line(&long))
+                .and_then(|claim| claim.mended)
+                .is_some_and(|mended| {
+                    mended.len() <= atomos_test_world::broken::ANSWER
+                        && mended.starts_with('x')
+                        && mended.ends_with('x')
+                        && mended.contains("x [27 octets left out] x")
+                }),
+            "{}",
+            broken_line(&long)
+        );
+        // Why read apart from the time it took, a line of a daemon that says none
+        // as it is; and a time that is no number of milliseconds makes the
+        // line none of the breaking run's, as its one grammar says
+        // (`atomos_test_world::broken`).
         for (line, why) in [
             ("TESTD broken failed a:b [a:1]\t\ttook=12", ""),
             ("TESTD broken failed a:b [a:1]\tfound x", "found x"),
             ("TESTD broken failed a:b [a:1]", ""),
-            (
-                "TESTD broken failed a:b [a:1]\tfound x\ttook=soon",
-                "found x\ttook=soon",
-            ),
         ] {
             assert_eq!(
                 broken(line).map(|claim| claim.broken),
@@ -858,5 +1097,9 @@ mod tests {
                 "{line}"
             );
         }
+        assert_eq!(
+            broken("TESTD broken failed a:b [a:1]\tfound x\ttook=soon"),
+            None
+        );
     }
 }

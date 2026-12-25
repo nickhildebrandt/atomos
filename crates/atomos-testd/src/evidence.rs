@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the machine's ZFS holds, said on its console after each summary
+//! What the machine's ZFS holds, said on the daemon's line after each summary
 //! (docs/boot/testd.md, "What its pools hold"): every dataset, snapshot and
 //! bookmark with its GUID, the transaction group it was made in and how
 //! many holds it has, and every hold on a snapshot that has one -- what a
 //! run that failed keeps, in the
-//! machine's serial line beside its journal, to say what its backups were
+//! log of the daemon's line beside its journal, to say what its backups were
 //! (Q-454). A machine without ZFS says nothing of it.
 
 use std::time::Duration;
@@ -25,18 +25,11 @@ const PATIENCE: Duration = Duration::from_secs(30);
 /// What every line said of the pools begins with.
 const SAID: &str = "ZFS ";
 
-/// Say what the machine's pools hold, after `after`: nothing where it has
-/// no ZFS.
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
+/// Say what the machine's pools hold, after `after`, on the daemon's line
+/// ([`crate::said`]): nothing where it has no ZFS.
 pub(crate) fn said(after: &str) {
     let present = std::path::Path::new(DEVICE).exists();
-    let said = lines(present, after, listed)
-        .iter()
-        .fold(String::new(), |said, line| said + line + "\n");
-    print!("{said}");
+    crate::said::lines(lines(present, after, listed).iter().map(String::as_str));
 }
 
 /// What `argv` printed, where it ended well; why not, where it did not.

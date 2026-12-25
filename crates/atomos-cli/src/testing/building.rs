@@ -368,8 +368,9 @@ static HELD: std::sync::Mutex<Vec<atomos_syscall_process::locked::Locked>> =
     std::sync::Mutex::new(Vec::new());
 
 /// A directory for this run's files -- the firmware's variables, the serial
-/// logs, the wires -- that only this user can open: a wire is a socket, and
-/// whoever can open it is on the network. It says the `subject` it tests,
+/// logs and the daemons' lines' logs, the wires -- that only this user can
+/// open: a wire is a socket, and whoever can open it is on the network. It
+/// says the `subject` it tests,
 /// held locked for as long as this process lives: kept when the run fails,
 /// until the same subject next passes or two weeks have passed
 /// ([`expired`]).

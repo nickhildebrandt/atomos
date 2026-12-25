@@ -5,11 +5,14 @@
 //! taking sshd with it and signing with the same key again.
 
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, booted_from, card, credential, described, plain, workspace};
+use atomos_testkit::qemu::{
+    Machine, asked, booted_from, card, credential, described, plain, workspace,
+};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{
-    every_claim_it_makes_about_itself, it_handed_over, reported, tail,
+    every_answer_the_summary_counts, every_claim_it_makes_about_itself, it_handed_over, reported,
+    reported_at, tail,
 };
 use crate::acceptance::building::{
     built_answering, created_on_its_member, enrolled_firmware, its_raw_disk, signing_keys,
@@ -65,25 +68,28 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
                     disks: vec![booted_from(&started_from(&at))],
                     cards: vec![card("52:54:00:00:04:01", Some(0x10), network)],
                     credentials: vec![credential("atomos.vault", &own)],
+                    // Its daemon's line, which its answers come back on.
+                    ports: vec![asked(&workspace)],
                     ..described(&workspace)
                 },
             )
         });
+        let answered = reported_at(&machine, 0, Timeout::Boot.duration());
         let said = plain(&machine.until(
-            &["TESTD summary", "Reached target multi-user.target"],
+            &["Reached target multi-user.target"],
             Timeout::Boot.duration(),
         ));
         it_handed_over(&said);
         for claim in KEPT_CLAIMS {
             assert!(
-                reported(&said)
+                reported(&answered)
                     .iter()
                     .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
                 "{claim} was not answered on the {name} boot:\n{}",
-                tail(&said)
+                tail(&answered)
             );
         }
-        every_claim_it_makes_about_itself(&said, &[], 20);
+        every_claim_it_makes_about_itself(&answered, &[], 20);
         let keys = host_keys_at(port, "ed25519", Timeout::Boot.duration());
         // And no key of another kind: the machine has the one.
         let others = host_keys_at(port, "rsa,ecdsa", Timeout::Boot.duration());
@@ -155,6 +161,7 @@ fn the_host_key_agent_restarted_or_ended_takes_sshd_with_it_and_signs_again() {
         assert_eq!(signed, key, "not signed with the same key after: {act}");
     }
     let again = plain(&machine.ask_again(Timeout::Scenario.duration()));
+    every_answer_the_summary_counts(&again);
     every_claim_it_makes_about_itself(&again, &[], 20);
     drop(machine);
 }

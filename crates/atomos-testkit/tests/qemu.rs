@@ -2092,6 +2092,7 @@ proptest::proptest! {
                 .map(|index| machine::Port {
                     name: format!("de.ts13.atomos.port{index}"),
                     socket: at.join(format!("port{index}.sock")),
+                    log: None,
                 })
                 .collect(),
             display,

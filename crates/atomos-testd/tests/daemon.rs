@@ -23,10 +23,15 @@ fn claims_it_cannot_read_are_said_and_the_run_fails() {
             .output()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert!(!out.status.success(), "{out:?}");
-        assert_eq!(
-            String::from_utf8_lossy(&out.stdout),
-            format!("TESTD nothing {path} could not be read\n")
+        // The boot it runs in first, as every start of it says, then that
+        // it has nothing to answer (docs/boot/testd.md, "Said on its line").
+        let said = String::from_utf8_lossy(&out.stdout);
+        let lines: Vec<&str> = said.lines().collect();
+        assert!(
+            lines.len() == 2 && lines[0].starts_with(atomos_test_world::answer::BOOTED),
+            "{said}"
         );
+        assert_eq!(lines[1], format!("TESTD nothing {path} could not be read"));
     }
 }
 
@@ -50,11 +55,12 @@ fn no_claims_are_answered_by_a_summary_of_nothing_and_the_run_holds() {
                 == "TESTD summary 0 answered, 0 failed, 0 elsewhere, 0 unbuilt, 0 unjudged"),
         "{said}"
     );
-    // What it read of the early bound of tasks, before the round: a
-    // reading, or why there is none where no manager answers it.
+    // What it read of the early bound of tasks, right after the boot it
+    // runs in and before the round: a reading, or why there is none where
+    // no manager answers it.
     assert!(
         said.lines()
-            .next()
+            .nth(1)
             .is_some_and(|line| line.starts_with(atomos_test_world::early::PREFIX)),
         "{said}"
     );
