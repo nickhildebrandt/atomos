@@ -42,9 +42,7 @@ use atomos_testkit::timed::kernel_time;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};
-use super::building::{
-    Starting, around, build_for_with_its_compositor, enrolled_firmware, output, say_what_was_built,
-};
+use super::building::{Starting, around, built_for, enrolled_firmware, output, say_what_was_built};
 use super::kept::with_ssh_forwarded;
 use super::login::logged_in_as;
 use crate::common::fixtures::{ROOT_OVER_SSH, lobby_kiosk_reached_as_root};
@@ -148,7 +146,7 @@ impl OneProgram {
 /// power-on, before anything else is asked of it.
 pub(crate) fn a_kiosk_of_one_program(at: &Path) -> OneProgram {
     let file = lobby_kiosk_reached_as_root(at, &configuration());
-    let image = build_for_with_its_compositor(
+    let image = built_for(
         at,
         file.to_str().expect("a path that is text"),
         &format!(
