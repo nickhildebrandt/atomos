@@ -76,6 +76,10 @@
 //! - `cargo xtask release build|compare|request|sign ...` -- a release
 //!   built once and signed as that build, and two builds compared byte for
 //!   byte ([`crate::release`], decision 0115);
+//! - `cargo xtask release programs [--measured] [--unchanged] [--tested]
+//!   [--target-dir <directory>] [--messages <file>]` -- every program a
+//!   release carries, built the one way a release builds them, from the
+//!   release set ([`crate::release::programs`], decision 0318);
 //! - `cargo xtask unicode <directory>` -- the Unicode Character
 //!   Database's files the width table is made from, fetched by hand,
 //!   checked against their published SHA-256 and taken in
@@ -300,6 +304,10 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20 release build|compare|request|sign ...\n\
     \x20                    a release built once and signed as that build, and two builds\n\
     \x20                    compared byte for byte (decision 0115)\n\
+    \x20 release programs [--measured] [--unchanged] [--tested] [--target-dir <directory>]\n\
+    \x20                  [--messages <file>]\n\
+    \x20                    every program a release carries, built the one way a release\n\
+    \x20                    builds them, from the release set (decision 0318)\n\
     \x20 unicode <directory>\n\
     \x20                    the Unicode Character Database's files, fetched by hand into\n\
     \x20                    <directory>, checked against their published SHA-256 and taken\n\
@@ -1284,7 +1292,7 @@ fn opened(
 
 /// The revision the run builds (decision 0068): `ci/revision.py` computes
 /// it with Git itself, and every cargo the run starts compiles it in.
-fn revision(root: &Path) -> Result<Vec<(String, String)>, Error> {
+pub(crate) fn revision(root: &Path) -> Result<Vec<(String, String)>, Error> {
     let said = Program::new("python3")
         .with_the_caller_s_variables()
         .arg("-I")

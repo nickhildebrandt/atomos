@@ -164,6 +164,20 @@ recipe's key (REQ-BUILD-3) as meeting the ruling (2026-12-25); the record
 naming the unsigned build's digest, and that digest compared across
 projects, is roadmap M15.131.
 
+**The release's programs, built by one command** (amended 2026-12-25,
+releaseentry with releaseroot, the coordinator's ruling of 14:48):
+`cargo xtask release programs` builds every program a release carries
+from the release set alone -- the one derivation, `atomos_ci::release::set`,
+of the command line, the table's programs beside it and the Desktop's,
+each with its profile, and each package that declares `host =
+"release-tool"` -- a cargo build a profile, and gathers the Desktop's
+tree with the release tool `atomos-manual-build`. The set is written down
+beside the epoch generator's file (`crates/atomos-epoch/data/release-set.tsv`),
+which the shell's steps read (`ci/release-flags.sh`'s `release_set`); the
+command lists nothing (`--list` is gone), and `--tested` builds the
+programs a machine's test alone runs, after the set, in builds of their
+own.
+
 ## Reasons
 
 - **One thing to test.** A finding on one image holds on every image that
