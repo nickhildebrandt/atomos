@@ -238,15 +238,17 @@ headers), not a dependency on rust-openssl. Requirement by requirement:
    peer's algorithm is named and refused) or `Exception`; a symbol added
    to the list fails the test until it is a row. Every fetch by name is
    of the crate's own names (AES-256-GCM-SIV, AES-128-SIV, AES-256-SIV; HKDF, Argon2id; ML-KEM-1024,
-   Ed25519 from a seed, DH), none of a caller's. What is not met: twelve
-   rows are `Exception`, below the standard and in the binding because a
+   Ed25519 from a seed, DH), none of a caller's. What is not met: thirteen
+   rows are `Exception` (twelve until 2026-12-24), below the standard and in the binding because a
    protocol or format atomos speaks dictates them -- the Secret Service's
    1024-bit group and AES-128-CBC (EX-5, decision 0242), MD5 (CHAP's
    response, dpkg's md5sums), SHA-1 and SHA-224 (OpenPGP v4 fingerprints
    and revocations), RSA and its PKCS #1 v1.5 padding (EX-1, EX-3b),
-   AES-256-CBC (PBES2 in an encrypted PKCS #8 key), TLS 1.0 and 1.1 (the
+   AES-256-CBC (PBES2 in an encrypted PKCS #8 key), TLS 1.0, 1.1 and 1.2 (the
    TLS checker's handshake, which offers them to find a server that takes
-   them). Taking them out of this binding is roadmap M4.122; whether the
+   them; TLS 1.2 was `Standard` until 2026-12-24, when every client of
+   atomos's came to speak TLS 1.3 alone, D-20261222-2056-2, block
+   standardscrypto). Taking them out of this binding is roadmap M4.122; whether the
    dictated ones then live in a second, purpose-bound crate or stay here,
    named and tested, is the owner's question, as the requirement and the
    standing exceptions EX-1 to EX-5 meet at it.

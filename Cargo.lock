@@ -751,6 +751,7 @@ dependencies = [
  "atomos-testkit",
  "hex",
  "proptest",
+ "serde_json",
  "tempfile",
  "thiserror",
 ]
