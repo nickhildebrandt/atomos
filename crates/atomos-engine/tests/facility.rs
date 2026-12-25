@@ -162,7 +162,7 @@ fn an_environment_is_debian_s_root_and_what_its_packages_need_from_the_lock_list
     .concat();
     let catalogue = Catalogue::of(
         &table,
-        "http://deb.debian.org/debian",
+        "debian",
         Some(atomos_engine::index::Component::Main),
     )
     .expect("a table");
@@ -1113,7 +1113,7 @@ fn bench() -> Bench {
         directory,
         catalogue: Catalogue::of(
             &table,
-            "http://deb.debian.org/debian",
+            "debian",
             Some(atomos_engine::index::Component::Main),
         )
         .expect("a table"),

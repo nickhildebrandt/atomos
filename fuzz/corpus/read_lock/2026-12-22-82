@@ -7,10 +7,10 @@ archive 0bf084a89cd70184dbbd24ac19dadd8214ea67370c4b5d0a255a140a7adb4514
 release http://deb.d/dists/trixie/InRelease 1789199741
 index main/binary-amd64/Packages aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 56620099
 index main/binary-hurd-amd64/Packages absent
-release http://deb.debian.org/debian-nRelease 1791300000
+release debian-nRelease 1791300000
 index main/binary-amd64/Packages bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb 56620099
 index main/binary-hurd-amd64/Packages absent
 download dbip-asn-lite https://download.db-ip.com/free/dbip-asn-lite-2026-12.csv.gz 103a0c3e86e358b8fba38e65a3b012e8ba71cc06b70a50522845d39b6a2eb426 4136212 gw
 download dbip-country-lite https://download.db-ip.com/free/dbip-country-lite-2026-12.csv.gz aff64e4fd520bd185cb01adab98d2d20060f621c62d5cad5204712cfa2294ef7 5021874 gw nas
-package libssl3t64 3.5.1-1 amd64 e6689aab28298ea5cc8f57044f2e1f330f92bd4600c255fdd60022013cd99bda 1010 http://deb.debian.org/debian/pool/main/libssl3t64eb gw nas
-package vim92:9.1.1230-2 amd64 5a927d87afcb4aa5a0779ee65683d4402700f443d42636d54359a4509dedd57f 1003 http://deb.debian.org/debian/pool/main/vim_2:9.1.1230-2_amd64.deb gw
+package libssl3t64 3.5.1-1 amd64 e6689aab28298ea5cc8f57044f2e1f330f92bd4600c255fdd60022013cd99bda 1010 debian/pool/main/libssl3t64eb gw nas
+package vim92:9.1.1230-2 amd64 5a927d87afcb4aa5a0779ee65683d4402700f443d42636d54359a4509dedd57f 1003 debian/pool/main/vim_2:9.1.1230-2_amd64.deb gw
