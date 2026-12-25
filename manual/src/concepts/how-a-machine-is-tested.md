@@ -381,6 +381,46 @@ step of their own, once both machines have answered: that is when the
 machine has come up. A page is asked with its method and its body, or held
 to a node of its JSON answer, and a certificate is held to its horizon too.
 
+### A test's steps
+
+Where a test of the project's is a sequence of steps, the run takes each
+such test in a world of its own once the image's first boot has answered:
+the image and the prober booted again from their disks, in `steps/<name>`
+of the run's directory, and waited for until both have answered every
+claim -- the world settled. Then it takes the steps, one after the other,
+as a step of its own on the route, `Take tests:<name> in a world of its
+own`:
+
+- A check is asked by its id once, of the machine's daemon -- and of the
+  prober where the machine says it is asked from a network -- and never
+  again.
+- Before each act, and each command, the machine's daemon marks where its
+  journal ends, so that a `journal` step after it reads what was logged
+  since alone.
+- An act is done -- `restart` by the machine's daemon, a disturbance as
+  `--leave-out`'s disturbance of that word is done, once -- and the machine
+  settled after it: every claim derived from its configuration that held
+  in the world's first round is asked again, both machines' rounds, until
+  each holds again, five minutes at most. A machine that does not settle
+  fails the act, naming each claim that did not hold again. A disturbance
+  with nothing to do on the machine -- `dhcp` on a network another machine
+  of the project runs, `time` on the real clock -- fails the step, saying
+  so, and nothing after it is asked; one the configuration alone has
+  nothing for is refused when it is read.
+- A command, and a request of a method that changes what it reaches, is
+  asked once and must hold, and the machine is settled after it as after
+  an act.
+
+The first step that does not hold ends the test: its outcome is the
+test's, and each step after it is not asked. Each step is told and counted
+as it is answered, a claim of its own, `tests:<name>/<number>`, and in the
+record a result of its own, its evidence the consoles of the test's world.
+A breaking run breaks a test of steps in its world, once every step held:
+its last check broken by the machine, asked -- it must fail -- mended, and
+asked again; where the check's kind cannot be broken, the run says so. A
+test of steps sees no other's world, so no order of them changes what any
+of them answers. Each world is booted after the one before it.
+
 ## What a run says
 
 The run first says how many claims the machines answer, which it knows
