@@ -1,0 +1,13 @@
+# The reports of the sanitizers' newest runs on the router's VM (decision
+# 0259 10; CONTRIBUTING.md 2): the sanitizer, address or thread; what it
+# reports, as its runtime names it; where, the culprit's <file>:<line> or
+# its library; whose code that is, rust -- atomos's or a Rust crate's, a
+# find -- or foreign, a C library's, said with no verdict; the unit whose
+# programs reported it, a crate or fuzz/<target>; the day it was first
+# imported; the revision it was last reported at; and the runtime's
+# summary. Written by `cargo xtask continuous import` alone. Each rust
+# row is a task: its fix brings an entry of docs/escapes.md and a
+# regression test at its class, and the next run that reports it no more
+# takes the row off.
+# kind: exceptions
+# columns:	sanitizer	kind	place	code	unit	seen	revision	says
