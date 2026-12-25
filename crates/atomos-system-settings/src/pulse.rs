@@ -28,10 +28,6 @@ use std::time::{Duration, Instant};
 use atomos_pulseaudio::{self as pulse, DESCRIPTOR, Direction, Packet, Request};
 use gio::prelude::*;
 
-/// Where PipeWire's `PulseAudio` server listens in a person's runtime
-/// directory: `pulse/native`, as libpulse finds it.
-pub const SOCKET: &str = "pulse/native";
-
 /// Why the server could not be spoken to.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -376,7 +372,8 @@ impl Connection {
             properties.insert(String::from("application.name"), name.to_owned());
             properties.insert(String::from("application.id"), identifier.to_owned());
             pulse::named(&connection.asked(&Request::Name(properties)).await?)?;
-            pulse::acknowledged(&connection.asked(&Request::Subscribe).await?)?;
+            let subscribed = Request::Subscribe(pulse::Events::DEVICES);
+            pulse::acknowledged(&connection.asked(&subscribed).await?)?;
             Ok::<_, Error>(connection)
         };
         let mut connection = glib::future_with_timeout(deadline, opening)

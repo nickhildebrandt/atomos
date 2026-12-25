@@ -83,6 +83,21 @@ msgstr "Vyklučyć…"
 msgid "Log Out…"
 msgstr "Vyjsci…"
 
+msgid "Volume"
+msgstr "Hučnasć"
+
+msgid "Open menu"
+msgstr "Adkryć mieniu"
+
+msgid "Sound Output"
+msgstr "Aŭdyjavychad"
+
+msgid "Microphone"
+msgstr "Mikrafon"
+
+msgid "Sound Input"
+msgstr "Aŭdyjaŭvachod"
+
 msgid "Brightness"
 msgstr "Jarkasć"
 
@@ -271,3 +286,9 @@ msgstr ""
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "«%s» nie adkazvaje"
+
+msgid "Mute"
+msgstr "Adklučyć huk"
+
+msgid "Unmute"
+msgstr "Uklučyć huk"

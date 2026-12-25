@@ -26,8 +26,9 @@
 //!   viewers show (decision 0329): their declarations read, and what a
 //!   menu shows of them for a selection;
 //! - [`quick_settings`] the quick settings menu the system area opens: its
-//!   items and grid, the brightness and battery the settings daemon
-//!   publishes, the power menu's actions and a toggle another process owns;
+//!   items and grid, the brightness, the battery and the sound the settings
+//!   daemon publishes, the power menu's actions and a toggle another
+//!   process owns;
 //! - [`text`] every message the engine names, gnome-shell's and
 //!   gnome-desktop's own.
 //!

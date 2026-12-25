@@ -83,6 +83,21 @@ msgstr "Apagar…"
 msgid "Log Out…"
 msgstr "Saír da sesión…"
 
+msgid "Volume"
+msgstr "Volume"
+
+msgid "Open menu"
+msgstr "Abrir menú"
+
+msgid "Sound Output"
+msgstr "Saída de son"
+
+msgid "Microphone"
+msgstr "Micrófono"
+
+msgid "Sound Input"
+msgstr "Entrada de son"
+
 msgid "Brightness"
 msgstr "Brillo"
 
@@ -271,3 +286,9 @@ msgstr ""
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "«%s» non está respondendo"
+
+msgid "Mute"
+msgstr "Silenciar"
+
+msgid "Unmute"
+msgstr "Desilenciar"
