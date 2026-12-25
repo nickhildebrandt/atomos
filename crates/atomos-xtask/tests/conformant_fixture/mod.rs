@@ -29,10 +29,12 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
              in part | superseded | absorbed | withdrawn\n\n## Index\n\n",
             "| Document | Decision |\n| --- | --- |\n",
             "| [0069](0069-a-debian-package-for-debian-13.md) | A Debian package for Debian 13 |\n",
-            // The deps fixture's record (the resolved features' header
-            // cites it), kept where this index is written again.
+            // The deps fixture's records (the resolved features' header
+            // cites one; the other's table lists the driver's crates),
+            // kept where this index is written again.
             "| [0159](0159-the-dependency-model-s-engine.md) | One engine for every graph atomos \
              reads |\n",
+            "| [0200](0200-the-ci-in-rust.md) | The CI in Rust |\n",
         ),
     ),
     (
