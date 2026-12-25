@@ -5,4 +5,4 @@ view	scientific
 variable	x	exact	64	1/3
 function	g	10	x	x+1	
 function	f	10	x	g(x)	d
-calculation	1+1	2
+calculation	1+1	2	decimal	exact	2
