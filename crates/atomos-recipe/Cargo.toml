@@ -26,6 +26,11 @@ atomos-cryptography = { workspace = true }
 # Debian Policy 5.6.1 allows, by the one reader of a package's name
 # (decision 0273): images are laid from Debian's packages until M24.29.
 atomos-debian = { workspace = true }
+# What a linker reads of a shared library -- its dynamic section and
+# symbols, by the one ELF reader (roadmap M15.62) -- for an artefact's
+# interface digest, which keys the recipes that link against it; and what
+# the recipes' plans made, read back (roadmap M24.2).
+atomos-elf = { workspace = true }
 # A line whose inputs cannot be built each after what it is built from,
 # refused with the one dependency model's engine's own error (decision
 # 0159), which atomos-base-line orders the line's recipes by.
@@ -33,11 +38,6 @@ atomos-graph = { workspace = true }
 # The processor's level every recipe is compiled for: the one baseline of
 # all of atomos (decision 0301).
 atomos-hardware = { workspace = true }
-# What a linker reads of a shared library -- its dynamic section and
-# symbols, by the one ELF reader (roadmap M15.62) -- for an artefact's
-# interface digest, which keys the recipes that link against it; and what
-# the recipes' plans made, read back (roadmap M24.2).
-atomos-image = { workspace = true }
 # A recipe read by the reader the image's configuration is read with, so
 # that every YAML file of the project is one dialect (decision 0282).
 atomos-yaml = { workspace = true }

@@ -2,7 +2,7 @@
 
 //! Verifies: REQ-IMAGE-1, REQ-IMAGE-2, REQ-IMAGE-3, REQ-IMAGE-324, REQ-BUILD-703. Technique: property. Oracle: invariant.
 //!
-//! A program or a library as `atomos_image::elf` reads it: what it asks of
+//! A program or a library as `atomos_elf` reads it: what it asks of
 //! the loader, the libraries it loads itself by its dlopen notes, its
 //! dynamic symbols and their versions, whether it keeps LLVM's coverage
 //! counters, how it was linked to be hard to exploit, its property note
@@ -22,13 +22,13 @@
 /// how it is hardened, what it loads itself, what its symbols are and what
 /// made it -- which a program read says the same of as anything else.
 fn exercise(data: &[u8]) {
-    let measured = atomos_image::elf::measured(data);
-    let hardening = atomos_image::elf::hardening(data);
-    let dlopen = atomos_image::elf::dlopen(data);
-    let symbols = atomos_image::elf::symbols(data);
-    let comments = atomos_image::elf::comments(data);
-    let library = atomos_image::elf::library(data);
-    let interface = atomos_image::elf::interface(data);
+    let measured = atomos_elf::measured(data);
+    let hardening = atomos_elf::hardening(data);
+    let dlopen = atomos_elf::dlopen(data);
+    let symbols = atomos_elf::symbols(data);
+    let comments = atomos_elf::comments(data);
+    let library = atomos_elf::library(data);
+    let interface = atomos_elf::interface(data);
     // An artefact holding it has an interface digest, a function of it,
     // whatever it is: a library read whole or anything else held whole.
     let mut artefact = atomos_recipe::artefact::Artefact::new();
@@ -49,7 +49,7 @@ fn exercise(data: &[u8]) {
     if library == Ok(false) {
         assert_eq!(interface, Ok(None));
     }
-    match atomos_image::elf::read(data) {
+    match atomos_elf::read(data) {
         Ok(program) => {
             assert!(
                 program

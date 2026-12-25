@@ -26,12 +26,12 @@ atomos-hardware = { workspace = true }
 atomos-recipe = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # What a linker reads of a shared library and what a plan made, read back
 # by the one ELF reader: the line's libraries held to their interfaces
 # and their hardening (roadmap M24.81).
-atomos-image = { workspace = true }
+atomos-elf = { workspace = true }
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
 # The release index's one grammar of a word, which a recipe's name and
 # version are held to (roadmap M24.7): a development dependency only, as
 # the index knows no recipe.
