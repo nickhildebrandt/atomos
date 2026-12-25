@@ -132,6 +132,12 @@ pub enum Error {
         /// What its commands reach.
         reaches: &'static str,
     },
+    /// The helper's list was not made (`system_calls::AllowList::made`).
+    #[error("the helper's list was not made: {why}")]
+    Unmade {
+        /// Why.
+        why: String,
+    },
     /// The signal of its starting thread's end could not be set.
     #[error("the helper could not be tied to the end of the thread that started it")]
     Orphan(#[source] Errno),
@@ -324,13 +330,20 @@ fn supported(abi: u32) -> Result<(), Error> {
 /// installed, however it was made: the project-wide rule holds where the
 /// filter is laid, not only where a list is read. So is a list that holds a
 /// call whose meaning lies in a command, where its program said neither
-/// how it is restricted nor why it is not (`system_calls::COMMANDED`).
+/// how it is restricted nor why it is not (`system_calls::COMMANDED`),
+/// and a list its program could not make, which holds why.
 ///
 /// # Errors
 ///
+/// [`Error::Unmade`] for a list its program could not make,
 /// [`Error::Refused`] and [`Error::Unsaid`] for such lists;
 /// [`Error::Filter`], with what the kernel answered.
 pub fn restrict_system_calls(list: &AllowList) -> Result<(), Error> {
+    if let Some(why) = list.unmade() {
+        return Err(Error::Unmade {
+            why: why.to_owned(),
+        });
+    }
     if let Some((call, why)) = list.refused() {
         return Err(Error::Refused { call, why });
     }
@@ -488,6 +501,27 @@ mod tests {
     }
 
     #[test]
+    fn a_list_its_program_could_not_make_is_refused_with_why_before_it_is_installed() {
+        // A restriction the list refuses: the list holds why and no call,
+        // and the layer refuses it before the kernel is asked.
+        let unmade = crate::system_calls::AllowList::made(
+            "read\n",
+            [crate::system_calls::Restriction::descriptor_flags_read()],
+        );
+        let refused = std::thread::spawn(move || restrict_system_calls(&unmade))
+            .join()
+            .expect("unfiltered, the thread ended by itself");
+        assert!(
+            matches!(
+                &refused,
+                Err(Error::Unmade { why })
+                    if why == "fcntl is restricted, and the list does not hold it"
+            ),
+            "{refused:?}"
+        );
+    }
+
+    #[test]
     fn every_layer_says_why_it_could_not_be_laid() {
         for (error, said) in [
             (
@@ -539,6 +573,12 @@ mod tests {
                     why: "it traces another process",
                 },
                 "the helper's list holds ptrace, which no helper may make: it traces another process",
+            ),
+            (
+                Error::Unmade {
+                    why: String::from("line 1 names no system call"),
+                },
+                "the helper's list was not made: line 1 names no system call",
             ),
             (
                 Error::Unsaid {
