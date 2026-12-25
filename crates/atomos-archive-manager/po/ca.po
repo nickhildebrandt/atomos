@@ -387,6 +387,10 @@ msgstr "Cerca"
 msgid "View Options"
 msgstr "Opcions de la vista"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Cerca ordres"
+
 msgid "Archive Manager"
 msgstr "Gestor d'arxius"
 

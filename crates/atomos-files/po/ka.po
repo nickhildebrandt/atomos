@@ -347,6 +347,13 @@ msgstr "ძებნა"
 msgid "View Options"
 msgstr "პარამეტრების ნახვა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "ბრძანებების ძებნა"
+
+msgid "No Results Found"
+msgstr "შედეგების გარეშე"
+
 msgid "Access and organize files"
 msgstr "ფაილებზე წვდომა და დალაგება"
 
@@ -404,9 +411,6 @@ msgstr "სახელის შეცვლა"
 
 msgid "Folder is Empty"
 msgstr "საქაღალდე ცარიელია"
-
-msgid "No Results Found"
-msgstr "შედეგების გარეშე"
 
 msgid "Trash is Empty"
 msgstr "ნაგვის ყუთი ცარიელია"

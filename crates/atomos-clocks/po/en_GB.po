@@ -728,6 +728,10 @@ msgstr "Location"
 msgid "View Options"
 msgstr "View Options"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Search Commands"
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "Clocks for world times, plus alarms, stopwatch and a timer"
 

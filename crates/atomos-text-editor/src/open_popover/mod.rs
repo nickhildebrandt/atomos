@@ -14,7 +14,9 @@
 //! model's decision, whole, and a list view rebinds only the rows it shows.
 //!
 //! Upstream said "No Recent Documents" where a search matched nothing,
-//! though there were recent documents; here that is "No Results Found". The
+//! though there were recent documents; here that is "No Results Found",
+//! the kit's message of every search that finds nothing
+//! (`translation::NO_RESULTS`, in the template with the kit's). The
 //! search's matches are highlighted in each row. Choosing a document emits
 //! `recent-activated` for the window to open it; Down moves from the
 //! search into the list, Up from the list's first row back to the search,
@@ -22,7 +24,6 @@
 
 mod imp;
 
-use atomos_gettext::Message;
 use atomos_matching::Pattern;
 use atomos_text_editor_model::search;
 use gtk::prelude::*;
@@ -30,17 +31,6 @@ use gtk::subclass::prelude::*;
 
 use crate::recent::Recent;
 use crate::recent_row::RecentRow;
-
-/// The state shown where a search matches no recent document (new in the
-/// port: upstream said "No Recent Documents").
-pub const NO_RESULTS: Message = Message::new("No Results Found");
-
-/// The messages of this module's interface that upstream's has not, for
-/// the translation template.
-#[must_use]
-pub(crate) fn messages() -> Vec<Message> {
-    vec![NO_RESULTS]
-}
 
 glib::wrapper! {
     /// The open popover.

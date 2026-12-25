@@ -387,6 +387,10 @@ msgstr "搜索"
 msgid "View Options"
 msgstr "视图选项"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "搜索命令"
+
 msgid "Archive Manager"
 msgstr "归档管理器"
 

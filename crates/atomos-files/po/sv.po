@@ -354,6 +354,13 @@ msgstr "Sök"
 msgid "View Options"
 msgstr "Visningsalternativ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Sök kommandon"
+
+msgid "No Results Found"
+msgstr "Inga resultat hittades"
+
 msgid "Access and organize files"
 msgstr "Kom åt och organisera filer"
 
@@ -410,9 +417,6 @@ msgstr "_Byt namn"
 
 msgid "Folder is Empty"
 msgstr "Mappen är tom"
-
-msgid "No Results Found"
-msgstr "Inga resultat hittades"
 
 msgid "Trash is Empty"
 msgstr "Papperskorgen är tom"

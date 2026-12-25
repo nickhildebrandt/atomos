@@ -133,8 +133,9 @@ msgstr "Жазбаларды қосу"
 msgid "Use the <b>Record</b> button to make sound recordings"
 msgstr "Дыбыстарды жазып алу үшін <b>Жазып алу</b> батырмасын қолданыңыз"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "No Results Found"
-msgstr ""
+msgstr "Нәтижелер табылмады"
 
 msgid "Try a different search"
 msgstr ""
@@ -321,6 +322,10 @@ msgstr ""
 
 msgid "View Options"
 msgstr ""
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Командаларды іздеу"
 
 msgid "Record sound via the microphone and play it back"
 msgstr "Дыбыстарды микрофон көмегімен жазып алып, оларды ойнату"

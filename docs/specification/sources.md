@@ -2425,6 +2425,7 @@ entered by the block that adds it.
 | M22.621 | - | in force | REQ-CI-6088, REQ-DIRECTORIES-1, REQ-DIRECTORIES-2, REQ-DIRECTORIES-3, REQ-DIRECTORIES-4, REQ-DIRECTORIES-5, REQ-DIRECTORIES-6, REQ-DIRECTORIES-7 |
 | M24.66 | - | in force | REQ-BUILD-93, REQ-BUILD-94, REQ-BUILD-96, REQ-BUILD-97, REQ-BUILD-597, REQ-BUILD-598, REQ-BUILD-719, REQ-CRYPTO-28, REQ-CRYPTO-213, REQ-IMAGE-265 |
 | M24.84 | - | in force | REQ-BUILD-719 |
+| M22.410 | - | in force | R7.5 |
 
 ## Paragraphs of CONTRIBUTING
 
@@ -2468,7 +2469,7 @@ entered by the block that adds it.
 | CONTRIBUTING §6a "A decision the build derives is a decision it says out loud" | - | in force | REQ-CLI-83, REQ-CONFIG-480 |
 | CONTRIBUTING §6a "Nothing is made in the shadow" | - | in force | REQ-DOCS-168, REQ-MODULE-179 |
 | CONTRIBUTING §6a "Every warning has an identifier" | amended by [0154](../decisions/0154-one-taxonomy-of-findings.md) | in force | REQ-CLI-42, REQ-CLI-114, REQ-CLI-161, REQ-CONFIG-72, REQ-CONFIG-74, REQ-CONFIG-172, REQ-CONFIG-173, REQ-CONFIG-382, REQ-CONFIG-383, REQ-CONFIG-481, REQ-DOCS-169, REQ-PDF-200 |
-| CONTRIBUTING §6b | - | in force | REQ-CI-533, REQ-CLI-21, REQ-CLI-42, REQ-CLI-44, REQ-CLI-55, REQ-CLI-56, REQ-CLI-57, REQ-CLI-112, REQ-CONFIG-72, REQ-CONFIG-74, R4.4, R7.1, R7.2, R7.3, R7.4, R13.3 |
+| CONTRIBUTING §6b | - | in force | REQ-CI-533, REQ-CLI-21, REQ-CLI-42, REQ-CLI-44, REQ-CLI-55, REQ-CLI-56, REQ-CLI-57, REQ-CLI-112, REQ-CONFIG-72, REQ-CONFIG-74, R4.4, R7.1, R7.2, R7.3, R7.4, R7.5, R13.3 |
 | CONTRIBUTING §6b "One way of showing progress, everywhere" | - | in force | REQ-CLI-11, REQ-CLI-15, REQ-CLI-16, REQ-CLI-18, REQ-CLI-19, REQ-CLI-29, REQ-CLI-123, REQ-CLI-162, REQ-CLI-163, REQ-CLI-164, REQ-CLI-165, REQ-CLI-166, REQ-CLI-167, REQ-CLI-168 |
 | CONTRIBUTING §6b "One switch for detail" | - | in force | REQ-CLI-30, REQ-CLI-31, REQ-CLI-32, REQ-CLI-169 |
 | CONTRIBUTING §6b "One terminal interface" | - | in force | REQ-CLI-12, REQ-CLI-14, REQ-CLI-39, REQ-CLI-170 |
