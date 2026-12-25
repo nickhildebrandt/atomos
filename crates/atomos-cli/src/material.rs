@@ -589,9 +589,10 @@ pub(crate) fn synced(directory: &Path) -> Result<(), Error> {
 /// written, `doing` it, so that two commands at once never write over
 /// what the other kept. Let go the moment it is dropped
 /// ([`atomos_syscall_process::locked::Locked`]), whatever process carries a copy of its
-/// descriptor, or when its command ends however it ends. Waited for,
-/// polled, for `wait` at most: a lock held past it is said rather than
-/// waited on for ever.
+/// descriptor, or when its command ends however it ends. Waited for by the
+/// kernel, taken the moment its holder lets it go, for `wait` at most
+/// ([`atomos_syscall_process::locked::Locked::exclusive_by`]): a lock held
+/// past it is said rather than waited on for ever.
 ///
 /// # Errors
 ///
@@ -602,36 +603,26 @@ pub(crate) fn locked(
     doing: &str,
     wait: std::time::Duration,
 ) -> Result<atomos_syscall_process::locked::Locked, Error> {
-    let mut file = std::fs::OpenOptions::new()
+    let file = std::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
         .open(lock)
         .with_context(|| format!("opening {}", lock.display()))?;
-    let began = std::time::Instant::now();
-    loop {
-        match atomos_syscall_process::locked::Locked::try_exclusive(file) {
-            Ok(held) => return Ok(held),
-            Err(atomos_syscall_process::locked::Untaken::Held(again)) => {
-                anyhow::ensure!(
-                    began.elapsed() < wait,
-                    "{} is held by another command {doing}, and was not let go within {} \
-                     seconds: a lock is let go when its command ends, so one is still running \
-                     -- let it finish, or stop it, and run this again",
-                    lock.display(),
-                    wait.as_secs()
-                );
-                file = again;
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "debt (ci/polls.tsv): a poll of the lock; the event would be flock(2) waiting for it, \
-                              ended at the deadline by a timer's signal"
-                )]
-                std::thread::sleep(std::time::Duration::from_millis(100));
-            }
-            Err(atomos_syscall_process::locked::Untaken::Failed(error)) => {
-                return Err(error).with_context(|| format!("locking {}", lock.display()));
-            }
+    match atomos_syscall_process::locked::Locked::exclusive_by(
+        file,
+        std::time::Instant::now() + wait,
+    ) {
+        Ok(held) => Ok(held),
+        Err(atomos_syscall_process::locked::Untaken::Held(_)) => anyhow::bail!(
+            "{} is held by another command {doing}, and was not let go within {} seconds: a \
+             lock is let go when its command ends, so one is still running -- let it finish, \
+             or stop it, and run this again",
+            lock.display(),
+            wait.as_secs()
+        ),
+        Err(atomos_syscall_process::locked::Untaken::Failed(error)) => {
+            Err(error).with_context(|| format!("locking {}", lock.display()))
         }
     }
 }
