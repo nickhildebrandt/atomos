@@ -135,10 +135,11 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 ///   `ExecCondition=` chose to skip (`exec-condition`, which systemd counts
 ///   no failure and reads so only while no stop is under way) ended well
 ///   too -- a condition that could not judge fails its unit instead, as
-///   `atomos-time wait` does with status 255. So is the minimum's raise kept,
-///   listed while its condition waited for the clock and then skipped by it
-///   (realuse-r11's and realuse-r20's file server of 2026-12-30, where
-///   `exhaustion:log_flood` and `exhaustion:disk_fill` said the raise lost).
+///   the raise's `atomos-update floor clocked` does with status 255. So is
+///   the minimum's raise kept, listed while its condition waited for the
+///   clock and then skipped by it (realuse-r11's and realuse-r20's file
+///   server of 2026-12-30, where `exhaustion:log_flood` and
+///   `exhaustion:disk_fill` said the raise lost).
 ///   A run killed or failed records no success and a failure, so it is lost,
 ///   whether or not the bus started it again; one with a `Restart=` that is
 ///   gone, or one stopped, is lost, whatever its result;

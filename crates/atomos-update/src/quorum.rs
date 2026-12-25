@@ -213,7 +213,8 @@ fn said_of<K>(etcd: &Result<K, Unmade>, context: &Context) -> Said {
 /// `CLOCK_BOOTTIME` says it: k3s starts with the machine, and makes its
 /// client of etcd as it starts -- a member that joins, as it rejoins --
 /// so a file it has not made by then is a fault. A clock that does not
-/// read counts as past it.
+/// read counts as past it. The time service is not asked: whether the
+/// wall clock is set counts for nothing here.
 fn past_one_start_of_k3s(context: &Context) -> bool {
     match (context.boottime)() {
         Ok(boottime) => std::time::Duration::from_millis(boottime) > WITHIN,
@@ -792,17 +793,26 @@ mod tests {
         }
     }
 
-    /// A [`Context`]'s wait for the clock where no step may wait for it: the
+    /// A [`Context`]'s asking of the clock where no step may ask it: the
     /// quorum's steps hold their verdict to the cluster's answers alone, and
-    /// a wait asked fails the test.
+    /// the clock asked fails the test.
+    fn never_asked(
+        _: &Context,
+        within: Duration,
+    ) -> Result<crate::floor::Clock, crate::clock::Error> {
+        panic!("the clock asked, {within:?}, where no step of the quorum needs it")
+    }
+
+    /// The kernel's flag where no step of the quorum asks the clock: read,
+    /// it fails the test.
+    fn never_read() -> Result<bool, atomos_syscall_process::Errno> {
+        panic!("the kernel's flag read where no step of the quorum needs it")
+    }
+
     /// What a step is told where no client was had: `why`, at the step's
     /// own priority.
     fn unhad(why: &str) -> Unhad<'_> {
         Unhad { why, at: None }
-    }
-
-    fn never_waited(within: Duration) -> (atomos_journal::Priority, String) {
-        panic!("the clock waited for, {within:?}, where no step of the quorum needs it")
     }
 
     /// A machine in a test's directory, with the units' runtime
@@ -1247,7 +1257,8 @@ mod tests {
             clocks: crate::braked::Clocks::read,
             boottime: crate::braked::boottime,
             peak: crate::program::own_peak,
-            wait_for_the_clock: never_waited,
+            clock: never_asked,
+            kernel: never_read,
             tpm: atomos_cryptography::tpm::Device::Emulator { port: 1 },
             trigger: None,
             floor_read: crate::program::read_the_tpm,
@@ -1302,7 +1313,8 @@ mod tests {
             clocks: crate::braked::Clocks::read,
             boottime,
             peak: crate::program::own_peak,
-            wait_for_the_clock: never_waited,
+            clock: never_asked,
+            kernel: never_read,
             tpm: atomos_cryptography::tpm::Device::Emulator { port: 1 },
             trigger: None,
             floor_read: crate::program::read_the_tpm,
@@ -1378,7 +1390,8 @@ mod tests {
             clocks: crate::braked::Clocks::read,
             boottime: crate::braked::boottime,
             peak: crate::program::own_peak,
-            wait_for_the_clock: never_waited,
+            clock: never_asked,
+            kernel: never_read,
             tpm: atomos_cryptography::tpm::Device::Emulator { port: 1 },
             trigger: None,
             floor_read: crate::program::read_the_tpm,
@@ -1487,7 +1500,8 @@ mod tests {
             clocks: crate::braked::Clocks::read,
             boottime: crate::braked::boottime,
             peak: crate::program::own_peak,
-            wait_for_the_clock: never_waited,
+            clock: never_asked,
+            kernel: never_read,
             tpm: atomos_cryptography::tpm::Device::Emulator { port: 1 },
             trigger: None,
             floor_read: crate::program::read_the_tpm,
