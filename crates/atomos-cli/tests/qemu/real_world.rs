@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The router of `acceptance::router` on QEMU's user network, its way out
-//! the real world: the one place atomos asks the real Quad9 over TLS, by the
-//! name the product pins and the trust store the image ships (measurement
-//! 0176). Whether it holds depends on how Quad9 judges the address the host
-//! goes out by -- on 2026-12-21 Quad9 refused every query from one build
-//! machine's, plain and over TLS -- which no gate may: measured, never
-//! gating, behind the `real-world` feature no gating stage runs; stage 3's
-//! `measurements` stage runs it and records what it said.
+//! What atomos asks of the real world, measured and never gating (§5d rule
+//! 33): the router of `acceptance::router` on QEMU's user network, the one
+//! place atomos asks the real Quad9 over TLS, by the name the product pins
+//! and the trust store the image ships (measurement 0176); and the time
+//! servers `atomos init` recommends, asked by the time service's own client
+//! (measurement 0394). Whether either holds depends on the world outside
+//! and on how it judges the address the host goes out by -- on 2026-12-21
+//! Quad9 refused every query from one build machine's, plain and over TLS
+//! -- which no gate may: behind the `real-world` feature no gating stage
+//! runs; stage 3's `measurements` stage runs them and records what they
+//! said.
 
 #![cfg(feature = "real-world")]
 #![expect(
@@ -15,8 +18,16 @@
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 
+use std::path::Path;
+use std::time::Instant;
+
 use atomos_testkit::qemu::{Machine, plain, user_network, workspace};
 use atomos_testkit::timeout::Timeout;
+use atomos_time::configuration::{Configuration, Server};
+use atomos_time::hypervisor::{DEVICE, Device};
+use atomos_time::program::{self, Context};
+use atomos_time::synchronise::{Resolvers, Synchroniser};
+use atomos_time_record::{State, Status};
 
 use crate::acceptance::booted::{it_handed_over, reported, tail};
 use crate::acceptance::building::enrolled_firmware;
@@ -132,4 +143,111 @@ fn the_real_world_answered(said: &str) {
             reported.join("\n")
         );
     }
+}
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when the recommended time servers' answers to atomos's own client are in question; stage 3's measurements stage runs it (measurement 0394)"]
+fn the_recommended_time_servers_answer_the_time_service_s_own_client() {
+    // Measurement 0394: the servers `atomos init` recommends
+    // (`atomos_config::choices::TIME_SERVERS`), asked as a machine of a new
+    // project asks them -- the time service's own synchroniser, its key
+    // exchange over the machine's trust store, its NTS requests and its
+    // selection by operator, the names asked of the host's resolvers with
+    // checking disabled, the image's date that of a build that knows no
+    // archive's state -- with no steerer to hand a step to. Every server must
+    // agree keys, answer with a time proven by them, and be taken by the
+    // selection as agreeing with the others once the filters have their
+    // first samples (eight, a request every 16 s); the record the
+    // synchroniser writes is printed whole, the measurement's record.
+    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let machine = Context::of_the_machine();
+    let context = Context {
+        configuration: directory.path().join("time.yaml"),
+        status: directory.path().join("status"),
+        socket: directory.path().join("steer"),
+        saved: directory.path().join("clock"),
+        ..machine
+    };
+    let configuration = Configuration {
+        servers: atomos_config::choices::TIME_SERVERS
+            .iter()
+            .map(|name| Server {
+                name: (*name).to_owned(),
+                nearby: false,
+            })
+            .collect(),
+        hypervisor: None,
+        epoch: atomos_config::debian::image_date(None),
+    };
+    let suffixes = program::suffixes(&context.suffixes)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let client = atomos_cryptography::tls::NtsClient::machine()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let mut synchroniser = Synchroniser::new(
+        &configuration,
+        &suffixes,
+        client,
+        Resolvers::of(context.resolvers.clone()),
+        &context,
+        0.0,
+    );
+    let mut unread = Device::at(Path::new(DEVICE));
+    let mut journal = Vec::new();
+    let started = Instant::now();
+    // All seven agreed after 248 s on 2026-12-25, where the first eight
+    // samples are asked 16 s apart (measurement 0394): five minutes left too
+    // little room, so the bound is a scenario's.
+    let deadline = started + Timeout::Scenario.duration();
+    // Rounds until every server agrees with the others, or the bound is
+    // out; the moment each first gave a proven time is said.
+    let mut answered_at: Vec<Option<std::time::Duration>> = vec![None; configuration.servers.len()];
+    let recorded = loop {
+        synchroniser.round(&mut unread, Timeout::Answer.duration() / 100, &mut journal);
+        let record = Status::read(&std::fs::read_to_string(&context.status).unwrap_or_default())
+            .unwrap_or_default();
+        for (index, source) in record.sources.iter().enumerate() {
+            if source.offset.is_some() && answered_at[index].is_none() {
+                answered_at[index] = Some(started.elapsed());
+            }
+        }
+        let agreeing = record.sources.len() == configuration.servers.len()
+            && record
+                .sources
+                .iter()
+                .all(|source| source.state == State::Agreeing);
+        if agreeing || Instant::now() >= deadline {
+            break record;
+        }
+    };
+    println!("{}", recorded.written());
+    for (server, at) in configuration.servers.iter().zip(&answered_at) {
+        println!(
+            "first proven time of {}: {at:?} after the start",
+            server.name
+        );
+    }
+    println!("all agreeing after {:?}", started.elapsed());
+    println!("{}", String::from_utf8_lossy(&journal));
+    // Four operators, two of them to agree (decision 0207).
+    assert_eq!(recorded.quorum, 2, "{}", recorded.written());
+    let unanswered: Vec<String> = recorded
+        .sources
+        .iter()
+        .filter(|source| source.state != State::Agreeing || source.offset.is_none())
+        .map(|source| {
+            format!(
+                "{}: {}, {}",
+                source.name,
+                source.state.word(),
+                source.reason.as_deref().unwrap_or("-")
+            )
+        })
+        .collect();
+    assert!(
+        recorded.sources.len() == configuration.servers.len() && unanswered.is_empty(),
+        "a recommended server was not taken as agreeing by the time service's own client \
+         within its bound:\n{}\n{}",
+        unanswered.join("\n"),
+        String::from_utf8_lossy(&journal)
+    );
 }

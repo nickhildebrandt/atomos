@@ -46,7 +46,7 @@ fn a_written_configuration_is_checked_as_the_service_reads_it() {
                 nearby: false,
             },
             Server {
-                name: "ntppool3.time.nl".to_owned(),
+                name: "time.cloudflare.com".to_owned(),
                 nearby: false,
             },
         ],

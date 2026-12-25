@@ -62,7 +62,7 @@ threats:
 # written where a machine of the project reaches the internet; PTB's and
 # Netnod's are recommended, two of each, so one that lies is outvoted.
 time:
-  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se]
+  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, gbg1.nts.netnod.se]
 
 # What holds for the resolver of every machine of the project (decision
 # 0089). Default: none.

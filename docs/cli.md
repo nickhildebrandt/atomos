@@ -578,13 +578,13 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │               them: abuse.ch Feodo Tracker    project takes them (`threats`, line 55 of its      │
 │               (CC0 1.0, for any use)          file)                                              │
 │ exempt                                                                                           │
-│ api.met.no, deb.debian.org, digicert.com, dns.quad9.net, epss.empiricalsecurity.com,             │
-│ feodotracker.abuse.ch, github.com, globalsign.com, lencr.org, letsencrypt.org, ntppool3.time.nl, │
-│ ntppool4.time.nl, nvd.nist.gov, objects.githubusercontent.com, office.example.com,               │
-│ osv-vulnerabilities.storage.googleapis.com, pki.goog, ptbtime1.ptb.de, ptbtime4.ptb.de,          │
-│ release-assets.githubusercontent.com, sectigo.com, security-tracker.debian.org,                  │
-│ snapshot.debian.org, static.crates.io, static.rust-lang.org, sth1.nts.netnod.se,                 │
-│ sth2.nts.netnod.se, usertrust.com, www.cisa.gov, www.spamhaus.org                                │
+│ api.met.no, bevtime1.metrologie.at, bevtime2.metrologie.at, deb.debian.org, digicert.com,        │
+│ dns.quad9.net, epss.empiricalsecurity.com, feodotracker.abuse.ch, gbg1.nts.netnod.se,            │
+│ github.com, globalsign.com, lencr.org, letsencrypt.org, nvd.nist.gov,                            │
+│ objects.githubusercontent.com, office.example.com, osv-vulnerabilities.storage.googleapis.com,   │
+│ pki.goog, ptbtime1.ptb.de, ptbtime4.ptb.de, release-assets.githubusercontent.com, sectigo.com,   │
+│ security-tracker.debian.org, snapshot.debian.org, static.crates.io, static.rust-lang.org,        │
+│ sth1.nts.netnod.se, time.cloudflare.com, usertrust.com, www.cisa.gov, www.spamhaus.org           │
 │                                               because what the machine and atomos need           │
 │                                               themselves -- its domain, the names it serves and  │
 │                                               reaches, where it takes its updates and its feeds  │
@@ -1216,12 +1216,6 @@ Build examples/office/gw01.atomos.yaml · 54 steps
 │ proprietary  both vendors' processor         because the project's `proprietary: true`, line 29  │
 │              microcode, loaded early; the    of its file                                         │
 │              general firmware                                                                    │
-│ clock        kept from ptbtime1.ptb.de,      because `time.servers` is not written: two servers  │
-│              ptbtime4.ptb.de,                each of PTB's, Netnod's and TimeNL's, which keep or │
-│              sth1.nts.netnod.se,             carry Germany's, Sweden's and the Netherlands'      │
-│              sth2.nts.netnod.se,             legal time, so that an operator that lies is        │
-│              ntppool3.time.nl,               outvoted                                            │
-│              ntppool4.time.nl, over NTS                                                          │
 │ address      192.168.10.1/24 on private      because this machine provides private: its range's  │
 │                                              first host                                          │
 │ address      the PPPoE session's on          because its `pppoe` block dials the session, which  │

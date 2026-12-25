@@ -262,10 +262,10 @@ mod tests {
     use super::{Configuration, Error, Hypervisor, Server, operator};
 
     /// The rules the tests' names end in, as the Public Suffix List writes
-    /// them: `se` and `nl` with nothing under them, and suffixes deeper.
+    /// them: `se`, `nl` and `at` with nothing under them, and suffixes deeper.
     fn suffixes() -> SuffixList {
         atomos_publicsuffix::read(
-            "de\nse\nnl\ncom\nuk\nco.uk\n*.ck\n!www.ck\narpa\nhome.arpa\nin-addr.arpa\n",
+            "de\nse\nnl\nat\ncom\nuk\nco.uk\n*.ck\n!www.ck\narpa\nhome.arpa\nin-addr.arpa\n",
         )
         .expect("a list")
     }
@@ -377,9 +377,30 @@ mod tests {
         assert_eq!(of(&[]).quorum(&list), 0);
         assert_eq!(of(&["ptbtime1.ptb.de", "ptbtime4.ptb.de"]).quorum(&list), 1);
         assert_eq!(
-            of(&["ptbtime1.ptb.de", "sth1.nts.netnod.se", "ntppool3.time.nl"]).quorum(&list),
+            of(&[
+                "ptbtime1.ptb.de",
+                "sth1.nts.netnod.se",
+                "bevtime1.metrologie.at"
+            ])
+            .quorum(&list),
             2
         );
+        // The four operators atomos recommends (decision 0207): at least two
+        // of them must agree, and more than half of those that answer.
+        let recommended = of(&[
+            "ptbtime1.ptb.de",
+            "ptbtime4.ptb.de",
+            "sth1.nts.netnod.se",
+            "gbg1.nts.netnod.se",
+            "bevtime1.metrologie.at",
+            "bevtime2.metrologie.at",
+            "time.cloudflare.com",
+        ]);
+        assert_eq!(
+            recommended.operators(&list),
+            ["cloudflare.com", "metrologie.at", "netnod.se", "ptb.de"]
+        );
+        assert_eq!(recommended.quorum(&list), 2);
         // A zone of the operator's own is the operator: one vote.
         assert_eq!(
             of(&["nts.netnod.se", "sth1.nts.netnod.se"]).quorum(&list),
@@ -416,9 +437,13 @@ mod tests {
         let list = suffixes();
         let of = |name: &str| operator(name, &list);
         assert_eq!(of("ptbtime1.ptb.de").as_deref(), Some("ptb.de"));
-        assert_eq!(of("sth2.nts.netnod.se").as_deref(), Some("netnod.se"));
+        assert_eq!(of("gbg1.nts.netnod.se").as_deref(), Some("netnod.se"));
         assert_eq!(of("nts.netnod.se").as_deref(), Some("netnod.se"));
-        assert_eq!(of("ntppool4.time.nl").as_deref(), Some("time.nl"));
+        assert_eq!(
+            of("bevtime2.metrologie.at").as_deref(),
+            Some("metrologie.at")
+        );
+        assert_eq!(of("time.cloudflare.com").as_deref(), Some("cloudflare.com"));
         assert_eq!(of("example.com").as_deref(), Some("example.com"));
         assert_eq!(of("ntp.example.co.uk").as_deref(), Some("example.co.uk"));
         // A public suffix, and an address, is nobody's.

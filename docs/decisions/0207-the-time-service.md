@@ -47,7 +47,14 @@ step that first sets the clock takes the whole offset the estimate is
 sure of, under a second too, and the clock is marked synchronised only
 after it, with what is left within the estimate's uncertainty; the floor
 of a second goes from the step and stays for the raise to the time saved.
-Written in *The first setting*. · **Amended 2026-12-22** by [decision
+Written in *The first setting*. **Amended 2026-12-25** (the owner, voice,
+09:26, D-20261225-0926-2: the operators of the preset servers are not
+asked; the coordinator's ruling on the reading of their terms that day):
+four operators by default in place of three -- PTB, Netnod, BEV and
+Cloudflare; TimeNL, whose terms exclude presetting, is gone -- each
+preset on its published offer to anybody, taken as RFC 8633's
+permission. Written in *Four operators by default*. · **Amended
+2026-12-22** by [decision
 0295](0295-the-journal-kept-by-the-clock-as-set.md): a sixth role,
 `retain-journal`, keeps the journal for `journal.keep` days by the clock
 as the steerer's records say it was set.
@@ -266,17 +273,102 @@ the host's own error against UTC, which the guest cannot know: a machine
 that follows the hypervisor's clock alone states its maximum error against
 the host, as it is set by the host.
 
-**Three operators by default** (the owner's addition to Q1): PTB
-(Germany), Netnod (Sweden) and TimeNL (the Netherlands: SIDN Labs with
-VSL), all keepers or carriers of legal time over NTS --
-`ptbtime1.ptb.de`, `ptbtime4.ptb.de`, `sth1.nts.netnod.se`,
-`sth2.nts.netnod.se`, `ntppool3.time.nl`, `ntppool4.time.nl`. TimeNL's
-`ntppool3` and `ntppool4` take UTC(VSL), the Netherlands' legal atomic
-time, as their primary source (time.nl, read 2026-12-20); their NTS key
-exchange was checked on 2026-12-20 with `openssl s_client -alpn ntske/1`:
-TLS 1.3, ALPN `ntske/1` agreed, a certificate valid for the name. With
-PTB unreachable, Netnod and TimeNL still set the clock; one operator alone
-never does. `atomos init` writes them with the image integration (M5.156).
+**Four operators by default** (the owner's addition to Q1, three
+operators; amended 2026-12-25): PTB, Germany's national metrology
+institute, which keeps its legal time; Netnod, which carries Sweden's
+legal time for its regulator; BEV, Austria's national metrology
+institute, which keeps its national time scale; and Cloudflare, one name
+for its servers worldwide by anycast; all over NTS --
+`ptbtime1.ptb.de`, `ptbtime4.ptb.de` (Braunschweig and Berlin),
+`sth1.nts.netnod.se`, `gbg1.nts.netnod.se` (Stockholm and Gothenburg,
+two sites where the first text named two in Stockholm),
+`bevtime1.metrologie.at`, `bevtime2.metrologie.at` and
+`time.cloudflare.com`. Each of the seven names' key exchange was checked
+on 2026-12-25 at 11:00 UTC with `openssl s_client -connect <name>:4460
+-servername <name> -alpn ntske/1 -verify_return_error -verify_hostname
+<name>`: TLS 1.3, `ntske/1` agreed, the chain verified against Debian's
+trust store and valid for the name. And the time service's own client answered
+for each ([measurement 0394](../measurements/0394-the-recommended-time-servers-answer-atomos-s-own-client.md),
+from two build machines): every key exchange agreed with eight cookies, a
+time proven by its keys from each within 0.7 s, and all seven taken as
+agreeing by its selection after 248 and 116 s; the `measurements` stage
+asks it again with every release. Agreement is counted per operator
+(above): at least two must agree, and more than half of those that answer
+-- three while all four answer, two while two or three do -- so an
+operator that lies is outvoted, and with one unreachable the other three
+still set the clock; one operator alone never does. Cloudflare states
+that it does not smear leap seconds; none of the four is known to smear.
+An operator that smears is never preset: RFC 8633 section 3.7.1 forbids
+smearing on a public server and mixing smeared and unsmeared servers, as
+the offsets part for the hours of a smear, and the operators here vote on
+leap seconds. `atomos init` writes them (decision 0100,
+`atomos_config::choices::TIME_SERVERS`).
+
+*Preset without asking* (amended 2026-12-25). RFC 8633 (BCP 223)
+section 6.2 bids a vendor preconfigure only the servers it has
+permission to use, and points vendors to servers of their own or a
+vendor zone of the NTP Pool. The terms of each operator were read on
+2026-12-25 between 08:40 and 09:05 UTC (the reading timesourcesread,
+whose report names every page): PTB's page on its time servers,
+`zeit.ptb.de`, and its data sheet v1.0 of 2026-02-12; Netnod's pages on
+NTS, `netnod.se/nts/network-time-security` and
+`netnod.se/netnod-time/how-to-use-nts`; BEV's page *Internet Time
+Synchronization* under its metrology service on `bev.gv.at`; Cloudflare's
+time services pages, `developers.cloudflare.com/time-services/` with
+their terms of service, and its website terms,
+`cloudflare.com/website-terms/`; TimeNL's pages, `time.nl`, its vendor
+questions among them. **No operator grants presetting in words.** PTB,
+Netnod, BEV and Cloudflare each offer their time to anybody, without
+registration, and nothing in their published terms excludes a product;
+that offer is taken as the permission section 6.2 asks for. This reading
+is atomos's own: every distribution the reading examined presets its own
+servers or a vendor zone it applied for, and none presets another
+operator's NTS servers without an arrangement. The owner decided on
+2026-12-25 that the operators are not asked (D-20261225-0926-2), against
+the alternative of asking each for its consent before 1.0. TimeNL's
+terms exclude presetting its names in a product sold widely, and offer
+vendors a name of their own on request, which asking would need: its
+servers, `ntppool3.time.nl` and `ntppool4.time.nl`, recommended from
+2026-12-20, are no longer recommended.
+
+Should an operator object, or exclude presetting later, the next release
+of atomos recommends another in its place. The list is a value of each
+project, written into its file by `atomos init`: a project changes it in
+one line (`atomos project set time.servers=...`), and its machines take
+it with their next update. atomos changes no project's file, so a project
+made earlier keeps the servers it was given -- those made between
+2026-12-20 and 2026-12-25 TimeNL's among them -- until it changes them;
+meanwhile the quorum bears an operator that stops answering, as it bears
+one that is down.
+
+*Two certificate authorities, and what they do not give.* PTB's,
+Netnod's and BEV's certificates were issued by Let's Encrypt,
+Cloudflare's by SSL.com (read 2026-12-25). This is a property of the
+default set, said here; the quorum counts operators, never authorities,
+and so the property protects nothing on its own:
+
+- *Against a forged answer.* Whoever holds wrongly issued Let's Encrypt
+  certificates for two of the three operators it certifies, answers in
+  their place and keeps the other two from answering, is two of two
+  operators answering, and sets the clock -- within the bounds above: the
+  image's dates, the certificates' windows while the clock is not set,
+  and slewing alone once it is. It is the threat *What is left* states
+  for two keys, with one authority's mistake in place of the keys.
+  Cloudflare's other authority changes this only where its answer reaches
+  the machine: then two forged operators against two true ones set
+  nothing.
+- *Against an authority's failure.* Should Let's Encrypt's certificates
+  fail for an image -- revoked together, or a root the image's trust
+  store does not hold -- three of the four operators fail with them, and
+  Cloudflare alone never meets the quorum of two: the clock is then set
+  by none of them, as D-20261220-2249's two always available does not
+  hold through that failure. A failure of SSL.com's leaves three.
+
+The second authority is kept for what a later rule can build on it
+(*Revisit*): agreement that must span two authorities, so that no one
+authority's mistake sets a clock, or a default set in which no authority
+certifies as many operators as the quorum. A project that names other
+servers keeps whatever its own servers' authorities give it.
 
 **The kernel's flag is the signal.** `steer` alone clears `STA_UNSYNC` and
 sets the maximum error, and `atomos-time wait` reads them -- as
@@ -803,6 +895,22 @@ ahead.
 - **The steerer keeping the saved time.** It would give the process that
   holds `CAP_SYS_TIME`, a user of the moment, a place on the disk, and the
   file nothing the synchroniser does not already decide.
+- **Asking each default operator for its consent, and TimeNL for a name
+  of atomos's own** (nick-bericht r57-2, option (a); 2026-12-24). What RFC
+  8633 section 6.2 reads most strictly as asking; the owner decided on
+  2026-12-25 that the operators are not asked (D-20261225-0926-2).
+- **Servers of atomos's own, or a vendor zone of the NTP Pool** (RFC 8633
+  section 6.2's own pointers, and what the distributions do). atomos runs
+  no time servers, and no NTS pool exists outside experiments: the Pool's
+  vendor zones speak no NTS, and sectime.org's terms exclude presetting.
+- **DFM (Denmark's national metrology institute) as the fourth.** Open to
+  anybody and silent on presetting as BEV is, but one name and Let's
+  Encrypt's certificate again, where Cloudflare's adds a second authority.
+- **Meta's NTS service, and others named in the reading** (2026-12-25).
+  Meta smears leap seconds on its public NTP; the Observatoire de Paris
+  asks regular users to tell it, FAU's terms ask a network of more than
+  three machines to run its own server, NIC.br serves Brazil first, and
+  NIST, NPL and METAS serve no NTS.
 - **Each server of no known operator always a voice of its own** (the
   third cut). Beside known operators, three routers of one site that are
   wrong together outvote two operators that agree, and two addresses of
@@ -854,5 +962,10 @@ ahead.
   receive timestamps, a router pair's failover) once the units exist.
 
 **Revisit:** when Statime 2.0 is released stable; whether paused virtual
-machines need their own signal to the steerer; and the operator rule if a
-project names servers of one operator under two registrable domains.
+machines need their own signal to the steerer; the operator rule if a
+project names servers of one operator under two registrable domains;
+the default operators when one of them objects, changes its terms, or
+stops serving NTS, or when an operator grants presetting in words; and
+whether agreement should also span two certificate authorities, or the
+default set hold no authority behind as many operators as the quorum
+(*Two certificate authorities*).

@@ -119,20 +119,45 @@ fn every_machine_keeps_time_without_being_asked() {
 }
 
 #[test]
-fn the_clock_comes_from_three_keepers_of_legal_time_over_nts() {
-    // Q-150, decision 0207: two servers each of three operators of legal
-    // time, each proving who it is -- on the router as on every machine.
-    let read = Configuration::read(&text(
+fn the_clock_comes_from_four_operators_over_nts() {
+    // Q-150, decision 0207 as amended 2026-12-25: the servers of four
+    // operators, each proving who it is -- on the router as on every machine.
+    let written = text(
         &common::build_case(GATEWAY, &Recording::default()),
         TIME_SERVICE_FILE,
-    ))
-    .expect("its file");
+    );
+    let read = Configuration::read(&written).expect("its file");
     let names: Vec<&str> = read
         .servers
         .iter()
         .map(|server| server.name.as_str())
         .collect();
     assert_eq!(names, atomos_config::choices::TIME_SERVERS);
+    // Counted as the service counts them, by Debian's Public Suffix List:
+    // seven servers of four operators, none unattributed, and a quorum of
+    // two known operators -- besides more than half of those that answer
+    // (decision 0207) -- so one operator unreachable leaves three that
+    // still set the clock.
+    let directory = tempfile::tempdir().expect("a directory");
+    let file = directory.path().join("time.yaml");
+    std::fs::write(&file, &written).expect("written");
+    let mut journal = Vec::new();
+    assert_eq!(
+        atomos_time::program::check(
+            &file,
+            &atomos_time::program::Context::of_the_machine().suffixes,
+            &mut journal,
+        ),
+        std::process::ExitCode::SUCCESS
+    );
+    let said = String::from_utf8(journal).expect("text");
+    assert!(
+        said.contains(
+            "7 server(s) of 4 known operator(s), 0 of none known, 2 known operator(s) and 0 of \
+             none known to agree"
+        ),
+        "{said}"
+    );
 }
 
 #[test]

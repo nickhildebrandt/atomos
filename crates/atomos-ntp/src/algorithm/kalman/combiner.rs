@@ -202,7 +202,7 @@ mod tests {
         };
         let ptb = Origin::Server(Operator(1));
         let netnod = Origin::Server(Operator(2));
-        let timenl = Origin::Server(Operator(3));
+        let bev = Origin::Server(Operator(3));
         // Two servers of one operator against another operator: one vote
         // each, and no majority -- not two to one.
         assert_eq!(
@@ -214,8 +214,8 @@ mod tests {
             vote_leap(&[
                 of(ptb, Leap61),
                 of(netnod, Leap61),
-                of(timenl, NoWarning),
-                of(timenl, NoWarning),
+                of(bev, NoWarning),
+                of(bev, NoWarning),
             ]),
             Leap61
         );
@@ -226,8 +226,8 @@ mod tests {
                 of(ptb, Leap61),
                 of(netnod, Leap61),
                 of(netnod, NoWarning),
-                of(timenl, Leap61),
-                of(timenl, NoWarning),
+                of(bev, Leap61),
+                of(bev, NoWarning),
             ]),
             NoWarning
         );
