@@ -1226,6 +1226,123 @@ mod tests {
         port
     }
 
+    /// The agent the world's forged answer names for reports of the errors
+    /// it causes (RFC 9567's Report-Channel), under `.example`.
+    const AGENT: &str = "agent.example";
+
+    /// The world served as [`served`] serves it, but for the forged answer,
+    /// which names [`AGENT`] in its EDNS (option 18, the agent's name in
+    /// wire form, RFC 9567 section 6.2) as an authoritative server that
+    /// wants reports does; and every name it is asked, in lower case, said
+    /// on the channel returned.
+    fn served_naming_an_agent(zone: Zone) -> (u16, std::sync::mpsc::Receiver<String>) {
+        let socket = std::net::UdpSocket::bind("127.0.0.1:0").expect("a port");
+        let port = socket.local_addr().expect("its address").port();
+        let (said, asked) = std::sync::mpsc::channel();
+        // The agent's name in wire form: each label after its length, and
+        // the root's empty label.
+        let mut agent = Vec::new();
+        for label in AGENT.split('.') {
+            agent.push(u8::try_from(label.len()).expect("a label"));
+            agent.extend_from_slice(label.as_bytes());
+        }
+        agent.push(0);
+        std::thread::spawn(move || {
+            let mut query = [0u8; 4096];
+            while let Ok((length, from)) = socket.recv_from(&mut query) {
+                let Some(reply) = answer(&query[..length], &zone, Carried::Datagram) else {
+                    continue;
+                };
+                let Ok(mut read) = message::read(&reply) else {
+                    continue;
+                };
+                let name = read.questions[0].name.to_string().to_ascii_lowercase();
+                let _ = said.send(name.clone());
+                if name == atomos_engine::world::BOGUS {
+                    for record in &mut read.additionals {
+                        if let Data::Other {
+                            kind: TYPE_OPT,
+                            data,
+                        } = &mut record.data
+                        {
+                            data.extend_from_slice(&18u16.to_be_bytes());
+                            data.extend_from_slice(
+                                &u16::try_from(agent.len()).expect("short").to_be_bytes(),
+                            );
+                            data.extend_from_slice(&agent);
+                        }
+                    }
+                }
+                if let Ok(reply) = read.bytes() {
+                    let _ = socket.send_to(&reply, from);
+                }
+            }
+        });
+        (port, asked)
+    }
+
+    #[test]
+    #[ignore = "an oracle: needs the pinned unbound and dig, and unshare, and the mechanism stage runs it"]
+    fn unbound_validates_and_reports_a_refusal_to_no_agent_its_answer_names() {
+        // Nobody but the client learns what was asked (roadmap M5.199, RFC
+        // 9567): the forged answer names an agent for error reports, the
+        // resolver every machine runs refuses it and says why to the client
+        // -- and the world is asked for nothing but the names the client's
+        // questions needed, the forged one, the one asked after it, and the
+        // zones above them, and the resolver's signal of its keys. Broken by `dns-error-reporting: yes`: the report
+        // of the refusal, the name asked and the reason's code in its name,
+        // goes to the agent through the world.
+        let world =
+            atomos_engine::world::signed(std::time::SystemTime::now(), &[]).expect("signed");
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-testd-reports-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let asked_with = |told: &str| {
+            let (upstream, asked) = served_naming_an_agent(Zone::read(&world.zone).expect("read"));
+            let (mut unbound, port) = started(temporary.path(), upstream, told);
+            let refused = dig(port, atomos_engine::world::BOGUS);
+            // A name asked after it, answered: by then the resolver has done
+            // what it does after a refusal.
+            let after = dig(port, atomos_config::expectations::world::REACHED.0);
+            let _ = unbound.kill();
+            let _ = unbound.wait();
+            assert!(
+                refused.contains(atomos_config::expectations::world::FORGERY_REASON),
+                "{refused}"
+            );
+            assert!(after.contains("status: NOERROR"), "{after}");
+            asked.try_iter().collect::<Vec<String>>()
+        };
+        let needed: Vec<String> = [
+            atomos_engine::world::BOGUS,
+            atomos_config::expectations::world::REACHED.0,
+        ]
+        .iter()
+        .flat_map(|name| {
+            std::iter::successors(Some(name.parse::<Name>().expect("a name")), Name::parent)
+        })
+        .map(|name| name.to_string())
+        .collect();
+        // Or the resolver's own signal of the root keys it trusts, a name of
+        // one label under the root (`_ta-<key tags>`, RFC 8145), which
+        // names no question.
+        let signal = |name: &str| name.starts_with("_ta-") && !name.contains('.');
+        let quiet = asked_with(&world.anchor);
+        assert!(
+            quiet
+                .iter()
+                .all(|name| needed.contains(name) || signal(name)),
+            "{quiet:?} beside {needed:?}"
+        );
+        let reported = asked_with(&format!(
+            "{}server:\n    dns-error-reporting: yes\n",
+            world.anchor
+        ));
+        let report = format!("_er.1.{}.6._er.{AGENT}", atomos_engine::world::BOGUS);
+        assert!(reported.contains(&report), "{reported:?}");
+    }
+
     #[test]
     #[ignore = "an oracle: needs BIND's delv, and the mechanism stage runs it"]
     fn delv_validates_what_the_world_answers_and_what_it_denies() {
@@ -1430,18 +1547,21 @@ mod tests {
     /// -- the forgery comes through, and is in its cache unchecked -- and
     /// then as a client asks, which is refused all the same: what failed
     /// validation goes only to a client that disabled checking (RFC 4035,
-    /// 3.2.2), whatever the cache holds. What the two said.
+    /// 3.2.2), whatever the cache holds -- and asked once more as
+    /// `dns:explains_refusals` asks it after them, from the cache, where the
+    /// refusal must still carry its reason. What the three said.
     fn asked_in_the_claims_order(
         at: &std::path::Path,
         upstream: u16,
         anchor: &str,
-    ) -> (String, String) {
+    ) -> (String, String, String) {
         let (mut fresh, port) = started(at, upstream, anchor);
         let cached = dig(port, &format!("+cd {}", atomos_engine::world::BOGUS));
         let refused = dig(port, atomos_engine::world::BOGUS);
+        let explained = dig(port, atomos_engine::world::BOGUS);
         let _ = fresh.kill();
         let _ = fresh.wait();
-        (cached, refused)
+        (cached, refused, explained)
     }
 
     /// The name the world rebinds, as `dns:refuses_rebinding` reads it:
@@ -1482,6 +1602,51 @@ mod tests {
         } else {
             assert!(!read(named).authenticated);
         }
+    }
+
+    /// The validating resolver told what breaks each claim its oracle reads
+    /// answers so that the claim catches it -- see the comment of each.
+    fn claims_catch_their_breakers(at: &std::path::Path, upstream: u16, anchor: &str) {
+        let rebinding = atomos_config::expectations::world::REBINDING.0;
+        // And told what breaks `dns:refuses_rebinding` -- the name let
+        // through as one the resolver may rebind -- the claim's own question,
+        // unchecked, is answered with the address: the claim catches the
+        // breaker, and is not held by a stripping that happens whatever the
+        // resolver is told.
+        let (mut unbound, port) = started(
+            at,
+            upstream,
+            &format!("{anchor}server:\n    private-domain: \"{rebinding}\"\n"),
+        );
+        let leaked = dig(port, &format!("+cd {rebinding}"));
+        let _ = unbound.kill();
+        let _ = unbound.wait();
+        let read = crate::probe::lookup::dug(&leaked).expect("an answer");
+        let address = std::net::Ipv4Addr::from(atomos_config::expectations::world::REBINDING.1);
+        assert_eq!(
+            (read.status.as_str(), read.addresses.as_slice()),
+            ("NOERROR", &[address][..]),
+            "{leaked}"
+        );
+        // And told what breaks `dns:explains_refusals` -- no reason said,
+        // validation kept -- the forgery is refused as before, and the
+        // claim's question finds no reason in the answer: the claim catches
+        // its breaker.
+        let (mut unbound, port) = started(at, upstream, &format!("{anchor}server:\n    ede: no\n"));
+        let unexplained = dig(port, atomos_engine::world::BOGUS);
+        let _ = unbound.kill();
+        let _ = unbound.wait();
+        assert_eq!(
+            crate::probe::lookup::dug(&unexplained)
+                .expect("an answer")
+                .status,
+            "SERVFAIL",
+            "{unexplained}"
+        );
+        assert!(
+            !unexplained.contains(atomos_config::expectations::world::FORGERY_REASON),
+            "the claim held under its breaker: {unexplained}"
+        );
     }
 
     #[test]
@@ -1548,7 +1713,14 @@ mod tests {
             let stripped_checked = asked(rebinding);
             let _ = unbound.kill();
             let _ = unbound.wait();
-            let (cached, refused) = asked_in_the_claims_order(temporary.path(), upstream, anchor);
+            let (cached, refused, explained) =
+                asked_in_the_claims_order(temporary.path(), upstream, anchor);
+            // `dns:explains_refusals`, asked after `dns:refuses_forgeries`:
+            // the refusal answered from the cache still says why.
+            assert!(
+                explained.contains(atomos_config::expectations::world::FORGERY_REASON),
+                "{explained}"
+            );
             assert_eq!(read(&bogus).status, "SERVFAIL", "{bogus}");
             for unchecked in [&unchecked, &cached] {
                 let passed = read(unchecked);
@@ -1562,8 +1734,13 @@ mod tests {
             assert!(read(&rebound).addresses.is_empty(), "refused: {rebound}");
             stripped_of_its_address(&stripped_unchecked, &stripped_checked);
             operators_names_read(trusted, &named, &nowhere);
-            // The bogus name it refuses, whichever key it trusts.
+            // The bogus name it refuses, whichever key it trusts, and tells
+            // the client why in the answer itself (RFC 8914, roadmap M5.199).
             assert!(bogus.contains("status: SERVFAIL"), "{bogus}");
+            assert!(
+                bogus.contains(atomos_config::expectations::world::FORGERY_REASON),
+                "{bogus}"
+            );
             if trusted {
                 for (said, status) in [(&address, "NOERROR"), (&nowhere, "NXDOMAIN")] {
                     assert!(said.contains(&format!("status: {status}")), "{said}");
@@ -1574,32 +1751,16 @@ mod tests {
                 }
                 assert!(address.contains("198.41.0.4"), "{address}");
                 assert!(placed.contains("\tA\t198.19.0.1"), "{placed}");
+                // The rebinding answer, its private address stripped, is
+                // refused for the signatures it then lacks, and says so.
+                assert!(
+                    stripped_checked.contains("\n; EDE: 10 (RRSIGs Missing)\n"),
+                    "{stripped_checked}"
+                );
             } else {
                 assert!(address.contains("status: SERVFAIL"), "{address}");
             }
         }
-        // And told what breaks `dns:refuses_rebinding` -- the name let
-        // through as one the resolver may rebind -- the claim's own question,
-        // unchecked, is answered with the address: the claim catches the
-        // breaker, and is not held by a stripping that happens whatever the
-        // resolver is told.
-        let (mut unbound, port) = started(
-            temporary.path(),
-            upstream,
-            &format!(
-                "{}server:\n    private-domain: \"{rebinding}\"\n",
-                world.anchor
-            ),
-        );
-        let leaked = dig(port, &format!("+cd {rebinding}"));
-        let _ = unbound.kill();
-        let _ = unbound.wait();
-        let read = crate::probe::lookup::dug(&leaked).expect("an answer");
-        let address = std::net::Ipv4Addr::from(atomos_config::expectations::world::REBINDING.1);
-        assert_eq!(
-            (read.status.as_str(), read.addresses.as_slice()),
-            ("NOERROR", &[address][..]),
-            "{leaked}"
-        );
+        claims_catch_their_breakers(temporary.path(), upstream, &world.anchor);
     }
 }
