@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The client against the IPP Everywhere simulator
-//! (`atomos_testkit::ipp`) over TLS, through the one HTTPS client's agent
-//! for a device: a printer described, a job validated, printed with its
+//! (`atomos_testkit::ipp`) over TLS, through the one HTTPS client for a
+//! device: a printer described, a job validated, printed with its
 //! document streamed, followed and cancelled; a printer whose key nobody
 //! confirmed, an impostor and a printer without TLS never sent a job; and
 //! each fault real printers show said by what it is.
@@ -37,8 +37,8 @@ fn simulated(device: Device, faults: Faults) -> simulator::Printer {
 
 /// A client of `simulated`, taking it by `confirmed`.
 fn client(simulated: &simulator::Printer, confirmed: Option<Fingerprint>) -> Printer {
-    let agent = atomos_https::agent_for_device(ureq::Agent::config_builder(), confirmed);
-    Printer::new(agent, &simulated.uri()).expect("an ipps address")
+    let client = atomos_https::Client::for_device(atomos_https::policy::PRINTER, confirmed);
+    Printer::new(client, &simulated.uri()).expect("an ipps address")
 }
 
 /// A client of `simulated`, taking it by the key it presents.
@@ -185,8 +185,7 @@ fn a_printer_whose_key_nobody_confirmed_is_shown_and_never_sent_a_request() {
     let Error::Unreachable(error) = &error else {
         panic!("unreachable: {}", atomos_error::said(&error));
     };
-    let Some(tls::Error::Unconfirmed { presented, .. }) = atomos_https::device_refusal(error)
-    else {
+    let Some(tls::Error::Unconfirmed { presented, .. }) = error.device_refusal() else {
         panic!("unconfirmed: {}", atomos_error::said(error));
     };
     assert_eq!(Some(presented.key), simulated.fingerprint());
@@ -210,7 +209,7 @@ fn an_impostor_at_the_printer_s_address_is_refused_before_a_byte_is_sent() {
         panic!("unreachable: {}", atomos_error::said(&error));
     };
     assert!(matches!(
-        atomos_https::device_refusal(error),
+        error.device_refusal(),
         Some(tls::Error::Changed { .. })
     ));
     assert_eq!(simulated.jobs(), []);
@@ -219,17 +218,17 @@ fn an_impostor_at_the_printer_s_address_is_refused_before_a_byte_is_sent() {
 
 #[test]
 fn a_printer_reached_without_tls_or_at_no_ipps_address_is_not_asked() {
-    let agent = || atomos_https::agent_for_device(ureq::Agent::config_builder(), None);
+    let client = || atomos_https::Client::for_device(atomos_https::policy::PRINTER, None);
     let plain = simulator::Printer::start(Device::office(), Faults::default());
     assert!(plain.uri().starts_with("ipp://"));
     assert_eq!(plain.certificate(), "");
     assert_eq!(plain.fingerprint(), None);
     assert!(matches!(
-        Printer::new(agent(), &plain.uri()),
+        Printer::new(client(), &plain.uri()),
         Err(Error::Unencrypted { .. })
     ));
     assert!(matches!(
-        Printer::new(agent(), "https://localhost/ipp/print"),
+        Printer::new(client(), "https://localhost/ipp/print"),
         Err(Error::Address { .. })
     ));
     assert_eq!(plain.requests(), [] as [String; 0]);
@@ -408,33 +407,26 @@ fn an_answer_that_is_no_ipp_another_request_s_or_cut_off_is_said_by_what_it_is()
 
 #[test]
 fn an_answer_as_long_as_the_longest_is_read_and_one_byte_longer_is_refused() {
-    // Boundary: the client's bound, and a byte past it. The printer's
-    // description, filled after its attributes with the document an answer
-    // may carry.
-    let longest = usize::try_from(LONGEST_ANSWER).expect("a length");
-    let described = |length: usize| {
-        let simulated = simulated(
-            Device::office(),
-            Faults {
-                filled_to: Some(length),
-                ..Faults::default()
-            },
-        );
-        confirmed(&simulated).describe("person")
-    };
-    let described_whole = described(longest).map_err(|error| atomos_error::said(&error));
-    assert_eq!(
-        described_whole.map(|description| description.name),
-        Ok("Office".to_owned())
+    // Boundary: the client's bound, and a byte past it
+    // (`atomos_testkit::bound`). The printer's description, filled after
+    // its attributes with the document an answer may carry.
+    let described = atomos_testkit::bound::holds(
+        LONGEST_ANSWER,
+        |length| {
+            let simulated = simulated(
+                Device::office(),
+                Faults {
+                    filled_to: Some(usize::try_from(length).expect("a length")),
+                    ..Faults::default()
+                },
+            );
+            confirmed(&simulated).describe("person")
+        },
+        |error| matches!(error, Error::Oversized),
     );
-    let error = described(longest + 1).expect_err("too long");
-    assert!(
-        matches!(error, Error::Oversized),
-        "{}",
-        atomos_error::said(&error)
-    );
+    assert_eq!(described.name, "Office");
     assert_eq!(
-        atomos_error::said(&error),
+        atomos_error::said(&Error::Oversized),
         "the printer's answer is longer than 4 MiB"
     );
 }

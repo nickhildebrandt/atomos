@@ -21,7 +21,7 @@ use std::sync::{Arc, Condvar, Mutex, PoisonError};
 
 use atomos_cryptography::tls::{Server, Uninterrupted};
 use atomos_forecasts::cell::Cell;
-use atomos_forecasts::fetch::{Fetcher, LARGEST_TRANSFER, configuration};
+use atomos_forecasts::fetch::{Fetcher, LARGEST_TRANSFER};
 use atomos_forecasts::forecast::{LARGEST, STEPS};
 use atomos_forecasts::interface::Request;
 use atomos_forecasts::program::{CONNECTIONS, CONNECTIONS_A_USER, SERVICE_UNIT};
@@ -165,9 +165,12 @@ fn measured(directory: &Path) {
     let read = |name: &str| std::fs::read_to_string(directory.join(name)).expect("handed");
     let cache = directory.join("cache");
     std::fs::create_dir(&cache).expect("made");
+    let url = read("url");
     let fetcher = Fetcher::new(
-        atomos_https::agent_trusting_only(configuration(), &read("pem")).expect("an agent"),
-        &read("url"),
+        atomos_https::Client::trusting_only(atomos_https::policy::FORECASTS, &read("pem"))
+            .expect("a client")
+            .reaching(&url),
+        &url,
     );
     let said = Said::default();
     let service = Arc::new(Service::new(

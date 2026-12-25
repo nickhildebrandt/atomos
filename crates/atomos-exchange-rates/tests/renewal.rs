@@ -9,9 +9,10 @@
 mod common;
 
 use atomos_exchange_rates::cache::{Cache, DOCUMENT};
-use atomos_exchange_rates::fetch::{Error, Fetcher, USER_AGENT, configuration};
+use atomos_exchange_rates::fetch::{Error, Fetcher, USER_AGENT};
 use atomos_exchange_rates::program;
 use atomos_exchange_rates::renewal::{Renewed, renew};
+use atomos_https::policy::EXCHANGE_RATES;
 use atomos_testkit::published::{Document, Published};
 use jiff::civil::date;
 
@@ -20,12 +21,15 @@ use common::{Said, at, directory, fetched, of_day, unsaid};
 /// The path the publisher publishes the document at, the ECB's.
 const PATH: &str = "/stats/eurofxref/eurofxref-daily.xml";
 
-/// A fetcher of `published`'s document, trusting its certificate alone.
+/// A fetcher of `published`'s document under the program's policy,
+/// trusting its certificate alone, its host handed in.
 fn fetcher(published: &Published) -> Fetcher {
+    let url = published.url(PATH);
     Fetcher::new(
-        atomos_https::agent_trusting_only(configuration(), published.pem())
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
-        &published.url(PATH),
+        atomos_https::Client::trusting_only(EXCHANGE_RATES, published.pem())
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+            .reaching(&url),
+        &url,
     )
 }
 
@@ -283,9 +287,9 @@ fn no_rates_of_a_day_after_frankfurt_s_are_kept_or_taken_for_the_newest() {
 
 /// Verifies: REQ-RATES-8. Technique: fault injection, each failure of
 /// the fetch the fetcher tells apart: a status, a packed answer, one too
-/// large, one cut short, no answer, and one that is no day's rates.
-/// Oracle: specification, the rates held stay, and the failure is its
-/// own.
+/// large -- the bound, read whole, and a byte past it -- one cut short, no
+/// answer, and one that is no day's rates. Oracle: specification, the
+/// rates held stay, and the failure is its own.
 #[test]
 fn each_failed_fetch_keeps_the_rates_held() {
     let directory = directory();
@@ -316,21 +320,24 @@ fn each_failed_fetch_keeps_the_rates_held() {
         matches!(&packed, Renewed::Unfetched(Error::Encoding(encoding)) if encoding == "gzip"),
         "{packed:?}"
     );
-    let large = answering(Document {
-        body: vec![b' '; atomos_exchange_rates::rates::LARGEST + 1],
-        ..Document::default()
-    });
-    assert!(
-        matches!(large, Renewed::Unfetched(Error::TooLarge)),
-        "{large:?}"
+    // The largest document itself is read whole, and one a byte longer
+    // refused for its length.
+    let largest = atomos_testkit::bound::holds(
+        atomos_exchange_rates::rates::LARGEST as u64,
+        |length| {
+            let published = Published::start();
+            published.publish(
+                PATH,
+                Document {
+                    body: vec![b' '; usize::try_from(length).expect("a length")],
+                    ..Document::default()
+                },
+            );
+            fetcher(&published).fetch()
+        },
+        |error| matches!(error, Error::TooLarge),
     );
-    // The largest document itself is read whole, and refused by the reader
-    // for its form, not cut.
-    let largest = answering(Document {
-        body: vec![b' '; atomos_exchange_rates::rates::LARGEST],
-        ..Document::default()
-    });
-    assert!(matches!(largest, Renewed::Malformed(_)), "{largest:?}");
+    assert_eq!(largest, vec![b' '; atomos_exchange_rates::rates::LARGEST]);
     let cut = answering(Document {
         body: fetched(),
         cut: true,
@@ -353,7 +360,10 @@ fn each_failed_fetch_keeps_the_rates_held() {
     drop(gone);
     let unasked = renew(
         &cache,
-        &Fetcher::new(atomos_https::agent(configuration()), &address),
+        &Fetcher::new(
+            atomos_https::Client::new(EXCHANGE_RATES).reaching(&address),
+            &address,
+        ),
         now,
         &mut unsaid,
     )

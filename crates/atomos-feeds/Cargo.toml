@@ -55,7 +55,6 @@ netlink-packet-core = { workspace = true }
 # as every JSON document of atomos's is.
 serde_json = { workspace = true }
 thiserror = { workspace = true }
-ureq = { workspace = true }
 
 [dev-dependencies]
 # What the program is linked against (tests/linked.rs, decision 0039), and

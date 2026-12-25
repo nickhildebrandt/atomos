@@ -474,4 +474,33 @@ mod tests {
             assert_eq!(Feed::named(unknown), None, "{unknown}");
         }
     }
+
+    /// Agreement of two statements of the publishers: every address a scan
+    /// fetches from on a machine is an HTTPS one whose host the scan's
+    /// policy names, so that its client reaches each with nothing handed
+    /// in. The oracle is the policy's list of hosts
+    /// (`atomos_https::policy::SCAN`).
+    #[test]
+    fn every_publisher_s_host_is_one_the_scan_s_policy_reaches() {
+        let atomos_https::policy::Reach::Named(named) = atomos_https::policy::SCAN.reach() else {
+            panic!("the scan's policy names its hosts")
+        };
+        let Addresses {
+            tracker,
+            osv,
+            nvd,
+            kev,
+            epss,
+        } = Addresses::default();
+        for address in [tracker, osv, nvd, kev, epss] {
+            let read = atomos_https::Address::read(&address)
+                .filter(|read| read.scheme() == "https")
+                .unwrap_or_else(|| panic!("{address} is no HTTPS address"));
+            assert!(
+                named.contains(&read.host()),
+                "{} of {address}: {named:?}",
+                read.host()
+            );
+        }
+    }
 }

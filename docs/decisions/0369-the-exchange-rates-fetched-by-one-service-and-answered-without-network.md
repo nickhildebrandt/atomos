@@ -185,8 +185,11 @@ for T2 in March 2023.
   `atomos` once the desktop module installs them (with M22.61's and the
   Calculator's part); until then the program is `carried = false`.
 - `www.ecb.europa.eu` is a host atomos reaches, never refused by the
-  threat feeds (`atomos_config::threats::REACHED`); the ECB's two XML
-  namespaces are names, never fetched.
+  threat feeds -- named since 2026-12-25 by the service's policy in the
+  one client's register, `atomos_https::policy::EXCHANGE_RATES`, which
+  the threat protection reads (roadmap M3.239, M5.53); before, by
+  `atomos_config::threats::REACHED` -- and the ECB's two XML namespaces
+  are names, never fetched.
 
 ## Alternatives
 

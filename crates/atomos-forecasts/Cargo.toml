@@ -55,7 +55,6 @@ serde = { workspace = true }
 # reads back as the one written.
 serde_json = { features = ["float_roundtrip"], workspace = true }
 thiserror = { workspace = true }
-ureq = { workspace = true }
 
 [dev-dependencies]
 # The TLS server of the publisher that answers every fetch at once, so that

@@ -27,16 +27,28 @@ use netlink_packet_core::NLM_F_DUMP;
 use netlink_packet_route::address::AddressMessage;
 use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
 
-/// Why the address could not be had from where it is asked.
+/// Why the address could not be had from where it is asked. Each says
+/// where without the address's query, which may carry a token
+/// ([`crate::without_query`], §6).
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// It could not be asked.
-    #[error("asking {url}: {why}")]
+    #[error("asking {url}")]
     Unasked {
         /// Where.
         url: String,
         /// What the client said.
-        why: ureq::Error,
+        #[source]
+        why: atomos_https::Failure,
+    },
+    /// It answered with a status that is no address: anything but a
+    /// success (`2xx`).
+    #[error("{url} answered HTTP {status}")]
+    Status {
+        /// Where.
+        url: String,
+        /// The status.
+        status: u16,
     },
     /// The answer could not be read.
     #[error("reading what {url} answered")]
@@ -65,8 +77,9 @@ pub enum Error {
 
 /// The most of an answer read where the address is asked, and the time it
 /// is given: an address in text and a line's end are far less, and the
-/// service's whole conversation is given as long (`main`'s patience).
-pub const ANSWER: atomos_https::Bound = atomos_https::Bound::new(1024, Duration::from_secs(30));
+/// service's whole conversation is given as long (its policy's deadline).
+pub const ANSWER: atomos_https::Bound =
+    atomos_https::Bound::new(1024, atomos_https::policy::DYNDNS.deadline());
 
 /// `RTMGRP_IPV4_IFADDR`: the announcements of IPv4 addresses.
 const IPV4_ADDRESSES: u32 = 0x10;
@@ -266,29 +279,33 @@ pub fn private(address: Ipv4Addr) -> bool {
         || (first == 100 && (64..128).contains(&second))
 }
 
-/// What `url` says the address is: the body, the address alone.
+/// What `url` says the address is, asked by `client`, which reaches its
+/// host: the body of a success, the address alone.
 ///
 /// # Errors
 ///
-/// [`Error`]: what went wrong asking, or a body that is no address.
-pub fn asked(agent: &ureq::Agent, url: &str) -> Result<Ipv4Addr, Error> {
-    let answer = atomos_https::call(
-        agent.get(url).header("User-Agent", crate::USER_AGENT),
-        ANSWER,
-    )
-    .map_err(|why| Error::Unasked {
-        url: url.to_owned(),
-        why,
-    })?;
-    let body = answer.read().map_err(|why| Error::Unread {
-        url: url.to_owned(),
-        why,
-    })?;
-    let body = String::from_utf8(body).map_err(|_| Error::NotText {
-        url: url.to_owned(),
-    })?;
+/// [`Error`]: what went wrong asking, a status other than a success, or a
+/// body that is no address.
+pub fn asked(client: &atomos_https::Client, url: &str) -> Result<Ipv4Addr, Error> {
+    let said = || crate::without_query(url).to_owned();
+    let answer = client
+        .get(url)
+        .header("User-Agent", crate::USER_AGENT)
+        .call(ANSWER)
+        .map_err(|why| Error::Unasked { url: said(), why })?;
+    let status = answer.status();
+    if !(200..300).contains(&status) {
+        return Err(Error::Status {
+            url: said(),
+            status,
+        });
+    }
+    let body = answer
+        .read()
+        .map_err(|why| Error::Unread { url: said(), why })?;
+    let body = String::from_utf8(body).map_err(|_| Error::NotText { url: said() })?;
     body.trim().parse().map_err(|_| Error::NotAddress {
-        url: url.to_owned(),
+        url: said(),
         body: body.trim().to_owned(),
     })
 }

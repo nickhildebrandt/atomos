@@ -43,9 +43,6 @@ const RECHECK: Duration = Duration::from_secs(600);
 /// How long after a provider that could not be reached it is asked again.
 const RETRY: Duration = Duration::from_secs(60);
 
-/// How long a provider is waited for.
-const PATIENCE: Duration = Duration::from_secs(30);
-
 /// The least time between two updates: what a record lives (`update::TTL`).
 /// An address that changes again within it -- a link that comes and goes --
 /// is kept once it has passed, as the address it is then, rather than at
@@ -205,7 +202,7 @@ fn serve(
         }
         Source::Asked { .. } => None,
     };
-    let agent = agent();
+    let client = client(settings);
     let mut record = Record::default();
     let kept = Kept {
         source: &settings.source,
@@ -213,10 +210,10 @@ fn serve(
     };
     loop {
         record.looked(
-            learn(&settings.source, &agent),
+            learn(&settings.source, &client),
             kept,
             clock(),
-            &mut |address| keeper.keep(&settings.domain, address, &agent),
+            &mut |address| keeper.keep(&settings.domain, address, &client),
             journal,
         );
         match (&settings.source, &watch) {
@@ -397,7 +394,7 @@ impl Record {
 }
 
 /// The address now, where there is one.
-fn learn(source: &Source, agent: &ureq::Agent) -> Result<Option<Ipv4Addr>, Error> {
+fn learn(source: &Source, client: &atomos_https::Client) -> Result<Option<Ipv4Addr>, Error> {
     match source {
         Source::Interface(name) => address::of_interface(name)
             .map(|found| {
@@ -411,7 +408,7 @@ fn learn(source: &Source, agent: &ureq::Agent) -> Result<Option<Ipv4Addr>, Error
                 name: name.clone(),
                 why,
             }),
-        Source::Asked { url, .. } => Ok(Some(address::asked(agent, url)?)),
+        Source::Asked { url, .. } => Ok(Some(address::asked(client, url)?)),
     }
 }
 
@@ -428,15 +425,22 @@ fn secret(directory: Option<&std::path::Path>) -> Result<SecretString, Error> {
     })
 }
 
-/// An HTTP client with the machine's own trust store, over OpenSSL (Q-237),
-/// and over HTTPS alone: a provider that redirects to plain HTTP would be
-/// handed the account's password in the clear.
-fn agent() -> ureq::Agent {
-    atomos_https::agent(
-        ureq::Agent::config_builder()
-            .timeout_global(Some(PATIENCE))
-            .https_only(true),
-    )
+/// The HTTPS client of the service's policy ([`atomos_https::policy::DYNDNS`])
+/// with the machine's own trust store, over OpenSSL (Q-237), and over HTTPS
+/// alone -- a provider that redirects to plain HTTP would be handed the
+/// account's password in the clear -- reaching the hosts `settings` name
+/// and no other: the dyndns2 provider's server, and the service the
+/// address is asked of.
+fn client(settings: &Settings) -> atomos_https::Client {
+    let client = atomos_https::Client::new(atomos_https::policy::DYNDNS);
+    let client = match &settings.keeping {
+        Keeping::Dyndns2 { server, .. } => client.reaching(server),
+        Keeping::Rfc2136 { .. } => client,
+    };
+    match &settings.source {
+        Source::Asked { url, .. } => client.reaching(url),
+        Source::Interface(_) => client,
+    }
 }
 
 /// How the record is kept.
@@ -475,19 +479,19 @@ impl Keeper {
         })
     }
 
-    /// Make `address` the domain's.
+    /// Make `address` the domain's: a dyndns2 provider asked by `https`.
     fn keep(
         &mut self,
         domain: &str,
         address: Ipv4Addr,
-        agent: &ureq::Agent,
+        https: &atomos_https::Client,
     ) -> Result<Outcome, Error> {
         match self {
             Self::Dyndns2 {
                 server,
                 account: (user, password),
             } => dyndns2::send(
-                agent,
+                https,
                 server,
                 (user, password.expose_secret()),
                 domain,
@@ -550,7 +554,7 @@ mod tests {
     use atomos_dyndns::dyndns2::Outcome;
     use atomos_dyndns::settings::Source;
 
-    use super::{Error, Keeper, Kept, PATIENCE, RECHECK, RETRY, Record, SPACING, secret, serve};
+    use super::{Error, Keeper, Kept, RECHECK, RETRY, Record, SPACING, client, secret, serve};
 
     /// The lines said, each with its priority's digits in front.
     #[derive(Default)]
@@ -714,17 +718,13 @@ mod tests {
     /// The service's own pace, which the namespace test below does not wait
     /// out: an update no sooner than a minute after the last -- what a record
     /// lives -- an address looked at again every ten minutes with nothing
-    /// announced, a provider out of reach asked again after a minute, and
-    /// waited for half of one.
+    /// announced, and a provider out of reach asked again after a minute.
     #[test]
     fn the_pace_is_a_minute_between_updates_and_ten_between_looks() {
         assert_eq!(SPACING, Duration::from_mins(1));
         assert_eq!(SPACING.as_secs(), u64::from(atomos_dyndns::update::TTL));
         assert_eq!(RECHECK, Duration::from_mins(10));
-        assert_eq!(
-            (RETRY, PATIENCE),
-            (Duration::from_mins(1), Duration::from_secs(30))
-        );
+        assert_eq!(RETRY, Duration::from_mins(1));
     }
 
     #[test]
@@ -958,6 +958,48 @@ mod tests {
         }
     }
 
+    /// The service's client reaches the hosts its settings name and no
+    /// other: the dyndns2 provider's server and the service its address is
+    /// asked of; an RFC 2136 machine updates over DNS and an interface's
+    /// address is asked of nobody, so they hand it none. Technique:
+    /// partition (dyndns2 or RFC 2136, by the settings' address source).
+    /// Oracle: the hosts handed, as the client says them.
+    #[test]
+    fn the_client_reaches_the_hosts_its_settings_name_and_no_other() {
+        let reached = |keeping, source| {
+            format!(
+                "{:?}",
+                client(&atomos_dyndns::settings::Settings {
+                    domain: "home.example.org".to_owned(),
+                    keeping,
+                    source,
+                })
+            )
+        };
+        let dyndns2 = reached(
+            atomos_dyndns::settings::Keeping::Dyndns2 {
+                server: "https://dyndns.example.org/nic/update".to_owned(),
+                username: "home".to_owned(),
+            },
+            Source::Asked {
+                url: "https://address.example.net/ip?token=s3cr3t".to_owned(),
+                every: RECHECK,
+            },
+        );
+        assert!(
+            dyndns2.contains(r#"reached: ["dyndns.example.org", "address.example.net"]"#),
+            "{dyndns2}"
+        );
+        let rfc2136 = reached(
+            atomos_dyndns::settings::Keeping::Rfc2136 {
+                server: "ns1.example.net".to_owned(),
+                key_name: "office-update.example.net".to_owned(),
+            },
+            source(),
+        );
+        assert!(rfc2136.contains("reached: []"), "{rfc2136}");
+    }
+
     /// An RFC 2136 keeper is made of a server with a port, a key in base64
     /// and a key's name alone: a port that is no number is said as no
     /// server, a key tsig-keygen did not print as not base64, and the root
@@ -1057,8 +1099,8 @@ mod tests {
             .expect("a key"),
             zone: None,
         };
-        let agent = super::agent();
-        let kept = keeper.keep("office.example.com", Ipv4Addr::new(203, 0, 113, 7), &agent);
+        let client = atomos_https::Client::new(atomos_https::policy::DYNDNS);
+        let kept = keeper.keep("office.example.com", Ipv4Addr::new(203, 0, 113, 7), &client);
         serving.join().expect("served");
         let Err(error) = kept else {
             panic!("an update believed that nobody signed");

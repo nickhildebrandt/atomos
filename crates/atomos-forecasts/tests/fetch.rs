@@ -8,8 +8,9 @@
 //! followed whatever the machine's clock says, an `Expires` that does not
 //! read or is past none, one too far six hours, and an answer that is no
 //! forecast waited out for it; a cut or overlong answer and a server that
-//! cannot be reached each a failure with its cause. Plain HTTP, the one thing the program's own agent refuses
-//! (`https_only`), so that the test reads the request as it was sent.
+//! cannot be reached each a failure with its cause. Plain HTTP, which the
+//! program's own policy refuses, so that the test reads the request as it
+//! was sent.
 
 mod common;
 
@@ -17,9 +18,11 @@ use std::io::{BufRead as _, BufReader, Write as _};
 use std::net::TcpListener;
 use std::thread::JoinHandle;
 
-use atomos_forecasts::fetch::{Error, Fetched, Fetcher, LARGEST_TRANSFER, configuration};
+use atomos_forecasts::fetch::{Error, Fetched, Fetcher, LARGEST_TRANSFER};
 use atomos_forecasts::interface::{Cause, Request};
 use atomos_forecasts::service::{Answer, Service};
+use atomos_https::Failure;
+use atomos_https::policy::FORECASTS;
 
 use common::{MODIFIED, Moved, NOW, PATH, Said, cache_in, oslo, oslo_answer, packed};
 
@@ -79,10 +82,15 @@ fn answering(head: &str, body: Vec<u8>) -> (String, JoinHandle<Heard>) {
     (format!("http://{address}{PATH}"), thread)
 }
 
-/// A fetcher of `base` over plain HTTP, as the program's is configured
-/// otherwise.
+/// A fetcher of `base` over plain HTTP, reaching its host, under the
+/// program's policy otherwise.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's server on the loopback, asked over plain HTTP (CONTRIBUTING.md §5d rule 38)"
+)]
 fn fetcher(base: &str) -> Fetcher {
-    Fetcher::new(atomos_https::agent(configuration().https_only(false)), base)
+    let policy = FORECASTS.plain("a test's server on the loopback");
+    Fetcher::new(atomos_https::Client::new(policy).reaching(base), base)
 }
 
 /// An answer's head of `status`, its body `length` bytes long, and
@@ -308,30 +316,21 @@ fn an_answer_cut_short_too_long_or_not_reached_is_a_failure_with_its_cause() {
         atomos_error::said(&error)
     );
     assert_eq!(error.cause(), Cause::Network);
-    // Longer than read.
-    let length = usize::try_from(LARGEST_TRANSFER).expect("a length") + 1;
-    let (base, server) = answering(&head("200 OK", length, ""), vec![b' '; length]);
-    let error = fetcher(&base)
-        .fetch(&oslo(), None, NOW)
-        .outcome
-        .expect_err("too long");
-    server.join().expect("heard");
-    assert!(
-        matches!(error, Error::TooLarge),
-        "{}",
-        atomos_error::said(&error)
+    // As long as read, read whole -- MET's answer padded to it -- and a
+    // byte longer refused for its length.
+    let read = atomos_testkit::bound::holds(
+        LARGEST_TRANSFER,
+        |length| {
+            let mut body = oslo_answer();
+            body.resize(usize::try_from(length).expect("a length"), b' ');
+            let (base, server) = answering(&head("200 OK", body.len(), ""), body);
+            let outcome = fetcher(&base).fetch(&oslo(), None, NOW).outcome;
+            server.join().expect("heard");
+            outcome
+        },
+        |error| matches!(error, Error::TooLarge),
     );
-    // As long as read, and no longer: an answer of its own, read whole.
-    let mut exactly = oslo_answer();
-    exactly.resize(usize::try_from(LARGEST_TRANSFER).expect("a length"), b' ');
-    let (base, server) = answering(&head("200 OK", exactly.len(), ""), exactly);
-    let read = fetcher(&base).fetch(&oslo(), None, NOW).outcome;
-    server.join().expect("heard");
-    assert!(
-        matches!(read, Ok(Fetched::Forecast { .. })),
-        "{:?}",
-        read.map_err(|error| atomos_error::said(&error))
-    );
+    assert!(matches!(read, Fetched::Forecast { .. }), "{read:?}");
     // Nobody there.
     let (_held, refusing) = atomos_testkit::listening::refusing();
     let error = fetcher(&format!("http://{refusing}{PATH}"))
@@ -349,16 +348,18 @@ fn an_answer_cut_short_too_long_or_not_reached_is_a_failure_with_its_cause() {
         "{}",
         atomos_error::said(&error)
     );
-    // The program's own agent asks nothing over plain HTTP.
+    // The program's own policy asks nothing over plain HTTP, even of a host
+    // it was handed: refused before anything is sent.
+    let plain = format!("http://{refusing}{PATH}");
     let error = Fetcher::new(
-        atomos_https::agent(configuration()),
-        &format!("http://{refusing}{PATH}"),
+        atomos_https::Client::new(FORECASTS).reaching(&plain),
+        &plain,
     )
     .fetch(&oslo(), None, NOW)
     .outcome
     .expect_err("refused");
     assert!(
-        matches!(error, Error::Unasked(_)),
+        matches!(error, Error::Unasked(Failure::Insecure)),
         "{}",
         atomos_error::said(&error)
     );

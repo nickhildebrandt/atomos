@@ -60,7 +60,7 @@ pub struct Project<'a> {
 /// The Rust project's own: its release key, "Rust Language (Tag and Release
 /// Signing Key)", RSA 4096.
 pub const RUST: Project<'static> = Project {
-    releases: "https://static.rust-lang.org/dist",
+    releases: atomos_oci::bases::RUST_RELEASES,
     key: include_bytes!("../../data/rust/release-key.asc"),
     pin: "53708a784e2f189c735ebaad3b86c082d564855a59f90318d905dcd52b79b7be",
 };

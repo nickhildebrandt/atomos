@@ -143,8 +143,8 @@ atomos-dyndns = { workspace = true }
 # The world the prober is handed, signed as `atomos test` signs it, for the
 # tests of what it serves.
 atomos-engine = { workspace = true }
-# The agent the provider's tests ask its HTTPS answers with, trusting the
-# world's own root alone.
+# The client the provider's tests ask its HTTPS answers with, of
+# atomos-dyndns' policy, trusting the world's own root alone.
 atomos-https = { workspace = true }
 # The configuration the unbound module writes, which the validator the world
 # is asked through runs on (src/dns.rs).
@@ -168,9 +168,6 @@ proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }
-# The HTTP client atomos-dyndns asks with, given the world's authority to
-# trust (tests/provider.rs).
-ureq = { workspace = true }
 
 [lints]
 workspace = true

@@ -1223,7 +1223,7 @@ mod tests {
         // reported, never passed over (decisions 0075 and 0162, roadmap
         // M4.102). Technique: one program whose bill says its crates are
         // not known, beside one whose crates are named and none. Oracle:
-        // the bill's property, as atomos_engine::sbom writes it.
+        // the bill's property, as the engine's bill of materials writes it.
         let bill = own(
             br#"{"bomFormat": "CycloneDX", "specVersion": "1.7", "components": [
               {"type": "application", "name": "atomos-keyring",

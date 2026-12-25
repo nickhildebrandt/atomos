@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A feed's version fetched over HTTPS: the one client atomos has
-//! ([`atomos_https`]), OpenSSL with the machine's own trust store, HTTPS
-//! alone, over IPv4 alone -- IPv6 is off as a stack on every atomos
-//! machine, and a publisher's IPv6 address is never tried --, every wait
-//! bounded, and no more than [`HEAVIEST`] bytes read -- and a version packed
-//! with gzip, DB-IP's, unpacked by Debian's zlib to no more than
-//! [`UNPACKED`].
+//! ([`atomos_https::Client`]) of the fetcher's policy
+//! ([`atomos_https::policy::FEEDS`]), OpenSSL with the machine's own trust
+//! store, HTTPS alone, over IPv4 alone -- IPv6 is off as a stack on every
+//! atomos machine, and a publisher's IPv6 address is never tried --, every
+//! wait bounded, and no more than [`HEAVIEST`] bytes read -- and a version
+//! packed with gzip, DB-IP's, unpacked by Debian's zlib to no more than
+//! [`UNPACKED`]. The client reaches any host: the catalogue names the
+//! publishers, and the threat protection never refuses one
+//! (`atomos_config::threats`).
 //!
 //! Each fetch asks whether the version changed since the one kept (RFC 9110,
 //! 13.1): with its entity tag (`If-None-Match`), or its date where it has no
@@ -31,14 +34,9 @@ use crate::collection::{self, Collection};
 use crate::feed::{Feed, Format, HEAVIEST, UNPACKED};
 use crate::kept::{self, Kept};
 
-/// How long a server may take to be reached.
-pub const CONNECTING: Duration = Duration::from_secs(30);
-
-/// How long it may take to begin to answer.
-pub const ANSWERING: Duration = Duration::from_secs(60);
-
-/// How long a whole version may take: abuse.ch's largest arrives in seconds.
-pub const WHOLE: Duration = Duration::from_secs(300);
+/// How long a whole version may take -- the fetcher's policy's deadline:
+/// abuse.ch's largest arrives in seconds.
+pub const WHOLE: Duration = atomos_https::policy::FEEDS.deadline();
 
 /// How long a publisher that asks to be left alone, and does not say until
 /// when, is left alone: an hour, in seconds.
@@ -100,29 +98,9 @@ pub enum Unpacking {
     NoText,
 }
 
-/// The client the fetcher asks with: HTTPS alone, over OpenSSL with the
-/// machine's trust store (Q-237).
-#[must_use]
-pub fn agent() -> ureq::Agent {
-    atomos_https::agent(configuration())
-}
-
-/// What every agent the fetcher asks with is configured with: a status is
-/// an answer, read here, not an error of the client's, and a publisher is
-/// reached at its IPv4 addresses alone.
-#[must_use]
-pub fn configuration() -> atomos_https::Configuration {
-    ureq::Agent::config_builder()
-        .https_only(true)
-        .ip_family(ureq::config::IpFamily::Ipv4Only)
-        .http_status_as_error(false)
-        .timeout_connect(Some(CONNECTING))
-        .timeout_recv_response(Some(ANSWERING))
-        .timeout_global(Some(WHOLE))
-}
-
 /// What `feed`'s publisher answers at `url` -- its address with `key` in
-/// it -- asked whether the version `before` changed, at `now`.
+/// it -- asked by `client`, which reaches its host, whether the version
+/// `before` changed, at `now`.
 ///
 /// # Errors
 ///
@@ -130,7 +108,7 @@ pub fn configuration() -> atomos_https::Configuration {
 /// version, 304, 404, 429 or 503, sends more than [`HEAVIEST`] bytes or no
 /// text -- or, packed, unpacks to more than [`UNPACKED`] or to no text.
 pub fn fetched(
-    agent: &ureq::Agent,
+    client: &atomos_https::Client,
     feed: Feed,
     url: &str,
     key: &str,
@@ -147,11 +125,11 @@ pub fn fetched(
         reached: true,
     };
     // An error before any answer is the way's, never the publisher's.
-    let unreached = |error: ureq::Error| Error {
+    let unreached = |error: atomos_https::Failure| Error {
         reached: false,
         ..refused(atomos_error::said(&error))
     };
-    let mut request = agent.get(url);
+    let mut request = client.get(url);
     // A version withdrawn holds nothing to compare with: it is fetched whole.
     if let Some(before) = before.filter(|before| before.entries > 0) {
         if let Some(tag) = &before.tag {
@@ -160,7 +138,8 @@ pub fn fetched(
             request = request.header("If-Modified-Since", modified);
         }
     }
-    let answer = atomos_https::call(request, atomos_https::Bound::new(HEAVIEST, WHOLE))
+    let answer = request
+        .call(atomos_https::Bound::new(HEAVIEST, WHOLE))
         .map_err(unreached)?;
     let said = |header: &str| answer.header(header).map(str::to_owned);
     match answer.status() {
@@ -230,9 +209,9 @@ pub enum Paged {
 /// to the nanosecond is 30 characters.
 const LONGEST_MOMENT: usize = 64;
 
-/// What the server of `collection` answers asked for the page of its
-/// indicators `continued` -- the first where it is none -- with
-/// `authorization`, the request's `Authorization`
+/// What the server of `collection` answers asked by `client`, which reaches
+/// its host, for the page of its indicators `continued` -- the first where
+/// it is none -- with `authorization`, the request's `Authorization`
 /// ([`collection::authorization`]), at `now`, within `within`.
 ///
 /// # Errors
@@ -241,12 +220,8 @@ const LONGEST_MOMENT: usize = 64;
 /// (401, 403), answers anything but a page, 404, 429 or 503, does not
 /// answer within `within`, or sends more than
 /// [`collection::HEAVIEST_PAGE`] bytes or no text.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a request's own deadline, finished on the request's configuration, which names no proxy: the agent and its transport stay atomos-https's (CONTRIBUTING.md §5d rule 38)"
-)]
 pub fn page(
-    agent: &ureq::Agent,
+    client: &atomos_https::Client,
     (collection, authorization): (&Collection, &str),
     continued: Option<&collection::Continued>,
     now: u64,
@@ -257,20 +232,16 @@ pub fn page(
         why,
         reached: true,
     };
-    let answer = atomos_https::call(
-        agent
-            .get(collection.objects(continued))
-            .header("Accept", collection::MEDIA_TYPE)
-            .header("Authorization", authorization)
-            .config()
-            .timeout_global(Some(within))
-            .build(),
-        atomos_https::Bound::new(collection::HEAVIEST_PAGE, within),
-    )
-    .map_err(|error| Error {
-        reached: false,
-        ..refused(atomos_error::said(&error))
-    })?;
+    let answer = client
+        .get(&collection.objects(continued))
+        .header("Accept", collection::MEDIA_TYPE)
+        .header("Authorization", authorization)
+        .within(within)
+        .call(atomos_https::Bound::new(collection::HEAVIEST_PAGE, within))
+        .map_err(|error| Error {
+            reached: false,
+            ..refused(atomos_error::said(&error))
+        })?;
     match answer.status() {
         200 => {
             let added_last = answer
@@ -320,27 +291,17 @@ pub fn unpacked(packed: &[u8]) -> Result<String, Unpacking> {
 #[cfg(test)]
 mod tests {
     use atomos_testkit::published::{Document, Published};
+    use atomos_testkit::timeout::Timeout;
 
-    use super::{
-        Answer, Error, LONGEST_WAIT, PATIENCE, Unpacking, configuration, fetched, unpacked,
-    };
-    use crate::feed::Feed;
+    use super::{Answer, Error, LONGEST_WAIT, PATIENCE, Paged, Unpacking, fetched, page, unpacked};
+    use crate::collection::{self, HEAVIEST_PAGE};
+    use crate::feed::{Feed, HEAVIEST};
     use crate::kept::Kept;
 
-    fn agent(published: &Published) -> ureq::Agent {
-        atomos_https::agent_trusting_only(configuration(), published.pem()).expect("an agent")
-    }
-
-    #[test]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the test reads back the configuration atomos-https is handed, never making it an agent (CONTRIBUTING.md §5d rule 38)"
-    )]
-    fn a_publisher_is_reached_over_https_and_ipv4_alone() {
-        let configured = configuration().build();
-        assert_eq!(configured.ip_family(), ureq::config::IpFamily::Ipv4Only);
-        assert!(configured.https_only());
-        assert!(!configured.http_status_as_error());
+    /// The fetcher's client, trusting `published` alone.
+    fn client(published: &Published) -> atomos_https::Client {
+        atomos_https::Client::trusting_only(atomos_https::policy::FEEDS, published.pem())
+            .expect("a client")
     }
 
     fn kept(entries: usize, tag: Option<&str>, modified: Option<&str>) -> Kept {
@@ -369,7 +330,7 @@ mod tests {
         );
         let url = published.url("/list.txt");
         assert_eq!(
-            fetched(&agent(&published), Feed::Feodo, &url, "", None, 0),
+            fetched(&client(&published), Feed::Feodo, &url, "", None, 0),
             Ok(Answer::Version {
                 text: "45.33.32.156\n".to_owned(),
                 tag: Some("\"1\"".to_owned()),
@@ -379,18 +340,18 @@ mod tests {
         // Asked with its tag, it is unchanged; with its date alone too.
         let before = kept(1, Some("\"1\""), None);
         assert_eq!(
-            fetched(&agent(&published), Feed::Feodo, &url, "", Some(&before), 0),
+            fetched(&client(&published), Feed::Feodo, &url, "", Some(&before), 0),
             Ok(Answer::Unchanged(before.clone()))
         );
         let before = kept(1, None, Some("Tue, 30 Jun 2026 04:53:05 GMT"));
         assert_eq!(
-            fetched(&agent(&published), Feed::Feodo, &url, "", Some(&before), 0),
+            fetched(&client(&published), Feed::Feodo, &url, "", Some(&before), 0),
             Ok(Answer::Unchanged(before.clone()))
         );
         // A version withdrawn asks for the whole version.
         let before = kept(0, Some("\"1\""), None);
         assert!(matches!(
-            fetched(&agent(&published), Feed::Feodo, &url, "", Some(&before), 0),
+            fetched(&client(&published), Feed::Feodo, &url, "", Some(&before), 0),
             Ok(Answer::Version { .. })
         ));
         let heard = published.heard();
@@ -431,7 +392,7 @@ mod tests {
         );
         let asked = |path: &str| {
             fetched(
-                &agent(&published),
+                &client(&published),
                 Feed::Countries,
                 &published.url(path),
                 "",
@@ -488,7 +449,7 @@ mod tests {
                 },
             );
             fetched(
-                &agent(&published),
+                &client(&published),
                 Feed::Feodo,
                 &published.url("/list.txt"),
                 "",
@@ -528,7 +489,7 @@ mod tests {
             },
         );
         let error = fetched(
-            &agent(&published),
+            &client(&published),
             Feed::Urlhaus,
             &published.url("/v2/files/exports/sesame/rpz.txt"),
             "sesame",
@@ -541,8 +502,10 @@ mod tests {
             "https://urlhaus-api.abuse.ch/v2/files/exports/<key>/rpz.txt"
         );
         assert_eq!(error.why, "the publisher answered 401");
+        // A plain address is refused before anything is sent: the fetcher
+        // asks over HTTPS alone.
         let error = fetched(
-            &agent(&published),
+            &client(&published),
             Feed::Urlhaus,
             "http://sesame.invalid/",
             "sesame",
@@ -552,6 +515,11 @@ mod tests {
         .expect_err("refused");
         assert!(
             !atomos_error::said(&error).contains("sesame"),
+            "{}",
+            atomos_error::said(&error)
+        );
+        assert!(
+            atomos_error::said(&error).contains("over HTTPS alone"),
             "{}",
             atomos_error::said(&error)
         );
@@ -568,6 +536,84 @@ mod tests {
         );
     }
 
+    /// Boundary, in the one shape of a fetcher's body bound
+    /// (`atomos_testkit::bound`): a version as heavy as a version may weigh
+    /// ([`HEAVIEST`]) is read whole, and one a byte heavier is refused for
+    /// its weight, as the publisher's. Oracle: the bound the module states.
+    #[test]
+    fn a_version_is_read_to_its_weight_and_one_a_byte_heavier_refused() {
+        let published = Published::start();
+        let client = client(&published);
+        let read = atomos_testkit::bound::holds(
+            HEAVIEST,
+            |weight| {
+                published.publish(
+                    "/list.txt",
+                    Document {
+                        body: vec![b'#'; usize::try_from(weight).expect("a weight in memory")],
+                        ..Document::default()
+                    },
+                );
+                fetched(
+                    &client,
+                    Feed::Feodo,
+                    &published.url("/list.txt"),
+                    "",
+                    None,
+                    0,
+                )
+            },
+            |refused| refused.reached && refused.why.contains("longer than"),
+        );
+        assert!(
+            matches!(&read, Answer::Version { text, .. } if u64::try_from(text.len()) == Ok(HEAVIEST)),
+            "a version of {HEAVIEST} bytes"
+        );
+    }
+
+    /// Boundary, in the one shape of a fetcher's body bound
+    /// (`atomos_testkit::bound`): a page of the collection as heavy as a
+    /// page may weigh ([`HEAVIEST_PAGE`]) is read whole, and one a byte
+    /// heavier is refused for its weight, as the server's. Oracle: the
+    /// bound the collection's module states.
+    #[test]
+    fn a_collection_s_page_is_read_to_its_weight_and_one_a_byte_heavier_refused() {
+        let published = Published::start();
+        let client = client(&published);
+        let collection = collection::read(
+            &published.url("/taxii2/api1/collections/91a7b528-80eb-42ed-a74d-c6fbd5a26116/"),
+        )
+        .expect("a collection");
+        let objects = collection.objects(None);
+        let path = objects
+            .strip_prefix(&published.url(""))
+            .expect("the publisher's address");
+        let read = atomos_testkit::bound::holds(
+            HEAVIEST_PAGE,
+            |weight| {
+                published.publish(
+                    path,
+                    Document {
+                        body: vec![b' '; usize::try_from(weight).expect("a weight in memory")],
+                        ..Document::default()
+                    },
+                );
+                page(
+                    &client,
+                    (&collection, "Basic YXRvbW9zOm9wZW4gc2VzYW1l"),
+                    None,
+                    0,
+                    Timeout::Answer.duration(),
+                )
+            },
+            |refused| refused.reached && refused.why.contains("longer than"),
+        );
+        assert!(
+            matches!(&read, Paged::Page { text, .. } if u64::try_from(text.len()) == Ok(HEAVIEST_PAGE)),
+            "a page of {HEAVIEST_PAGE} bytes"
+        );
+    }
+
     #[test]
     fn a_version_that_is_no_text_is_refused() {
         let published = Published::start();
@@ -581,7 +627,7 @@ mod tests {
         // Its body is the publisher's answer all the same.
         assert!(
             fetched(
-                &agent(&published),
+                &client(&published),
                 Feed::Feodo,
                 &published.url("/list.txt"),
                 "",
@@ -605,7 +651,7 @@ mod tests {
             },
         );
         let error = fetched(
-            &agent(&published),
+            &client(&published),
             Feed::Feodo,
             &published.url("/list.txt"),
             "",
@@ -628,15 +674,9 @@ mod tests {
         // A port held and never listening: the connection is refused at
         // once.
         let (_held, closed) = atomos_testkit::listening::refusing();
-        let error = fetched(
-            &agent(&Published::start()),
-            Feed::Feodo,
-            &format!("https://{closed}/list.txt"),
-            "",
-            None,
-            0,
-        )
-        .expect_err("not reached");
+        let url = format!("https://{closed}/list.txt");
+        let error = fetched(&client(&Published::start()), Feed::Feodo, &url, "", None, 0)
+            .expect_err("not reached");
         assert!(!error.reached, "{}", atomos_error::said(&error));
         assert!(
             error

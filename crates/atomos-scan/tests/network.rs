@@ -47,7 +47,7 @@ fn the_publishers_feeds_are_fetched_and_read_as_they_are_today() {
     let keeper = Keeper::open(
         directory.path(),
         &atomos_cache::usage::Usage::new(),
-        Keeper::agent(),
+        atomos_https::Client::new(atomos_https::policy::SCAN),
         Addresses::default(),
     )
     .expect("a keeper");

@@ -31,8 +31,7 @@ atomos-cryptography = { workspace = true }
 # `dpkg --compare-versions`), the one reader of Debian's formats (decision
 # 0273).
 atomos-debian = { workspace = true }
-# A moment as a record writes it, and the names a bill of materials
-# writes its parts and relations under (`sbom`).
+# A moment as a record writes it (`moment`).
 atomos-engine = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
@@ -56,7 +55,6 @@ jiff = { workspace = true }
 serde = { features = ["derive"], workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
-ureq = { workspace = true }
 
 [dev-dependencies]
 # The publisher of the feeds the tests fetch from, on the loopback over TLS

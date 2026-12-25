@@ -35,7 +35,8 @@ atomos-dns = { workspace = true }
 atomos-error = { workspace = true }
 # eSCL: a scanner's capabilities, status and jobs (decision 0224).
 atomos-escl = { workspace = true }
-# The one HTTPS client, its agent for a device taken by its key.
+# The one HTTPS client, its client for a device taken by its key, and
+# for a device's links of IPP over USB.
 atomos-https = { workspace = true }
 # Its journal lines' priorities, an error said whole, and systemd told it
 # is ready (§5d rules 27, 39).
@@ -70,8 +71,6 @@ hex = { workspace = true }
 # The interface's parameters and replies.
 serde_json = { workspace = true }
 thiserror = { workspace = true }
-# The agent's configuration, as atomos-https makes the agent.
-ureq = { workspace = true }
 
 [dev-dependencies]
 # The interfaces of IPP over USB a scanner is simulated on, as the

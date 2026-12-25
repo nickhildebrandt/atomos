@@ -496,7 +496,6 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "ureq",
 ]
 
 [[package]]
@@ -650,6 +649,7 @@ dependencies = [
  "atomos-error",
  "atomos-feeds",
  "atomos-hardware",
+ "atomos-https",
  "atomos-image",
  "atomos-ingress-definition",
  "atomos-journal",
@@ -1009,7 +1009,6 @@ dependencies = [
  "proptest",
  "tempfile",
  "thiserror",
- "ureq",
 ]
 
 [[package]]
@@ -1096,7 +1095,6 @@ dependencies = [
  "atomos-yaml",
  "proptest",
  "thiserror",
- "ureq",
 ]
 
 [[package]]
@@ -1141,7 +1139,6 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
- "ureq",
 ]
 
 [[package]]
@@ -1167,7 +1164,6 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
- "ureq",
 ]
 
 [[package]]
@@ -1257,7 +1253,6 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
- "ureq",
 ]
 
 [[package]]
@@ -1535,7 +1530,6 @@ dependencies = [
  "atomos-testkit",
  "proptest",
  "thiserror",
- "ureq",
 ]
 
 [[package]]
@@ -1662,7 +1656,6 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
- "ureq",
 ]
 
 [[package]]
@@ -1991,7 +1984,6 @@ dependencies = [
  "proptest",
  "tempfile",
  "thiserror",
- "ureq",
  "zstd",
 ]
 
@@ -2047,7 +2039,6 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tracing",
- "ureq",
 ]
 
 [[package]]
@@ -2364,7 +2355,6 @@ dependencies = [
  "proptest",
  "tempfile",
  "thiserror",
- "ureq",
 ]
 
 [[package]]
@@ -2586,7 +2576,6 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
- "ureq",
 ]
 
 [[package]]
@@ -2616,7 +2605,6 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
- "ureq",
 ]
 
 [[package]]
@@ -3076,7 +3064,6 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
- "ureq",
 ]
 
 [[package]]

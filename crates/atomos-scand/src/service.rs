@@ -747,10 +747,10 @@ impl<D: Discovery> Service<D> {
     /// on the journal where it is the device's failure.
     fn refusal(&self, id: &str, error: &client::Error) -> Refusal {
         match error {
-            client::Error::Unreachable(source) if atomos_https::device_gone(source) => {
+            client::Error::Unreachable(source) if source.device_gone() => {
                 Refusal::Disconnected(id.to_owned())
             }
-            client::Error::Unreachable(source) => match atomos_https::device_refusal(source) {
+            client::Error::Unreachable(source) => match source.device_refusal() {
                 Some(tls::Error::Unconfirmed { presented, .. }) => {
                     Refusal::KeyUnconfirmed(id.to_owned(), Shown::of(presented))
                 }
@@ -1077,8 +1077,8 @@ impl<D: Discovery> Service<D> {
 
 /// The eSCL client of `scanner`, taking it by `key`.
 fn by_key(scanner: &Scanner, key: Option<Fingerprint>) -> client::Scanner {
-    let agent = atomos_https::agent_for_device(ureq::Agent::config_builder(), key);
-    client::Scanner::new(agent, &scanner.base())
+    let client = atomos_https::Client::for_device(atomos_https::policy::SCANNER, key);
+    client::Scanner::new(client, &scanner.base())
 }
 
 /// The setting `unsupported` names, as the interface writes it.
@@ -1442,7 +1442,7 @@ mod tests {
         let id = "uuid:s";
         for (error, refusal) in [
             (
-                Error::Unreachable(ureq::Error::ConnectionFailed),
+                Error::Unreachable(atomos_https::Failure::Unconnected),
                 Refusal::Unreachable(id.to_owned()),
             ),
             (Error::Truncated, Refusal::Unreachable(id.to_owned())),
@@ -1462,8 +1462,8 @@ mod tests {
         // its cause, so that a network lost is told from a refusal.
         assert_eq!(
             journal.said(),
-            "<6>atomos-scand: scanner uuid:s: the scanner could not be reached: connection \
-             failed\n\
+            "<6>atomos-scand: scanner uuid:s: the scanner could not be reached: no connection \
+             could be made\n\
              <6>atomos-scand: scanner uuid:s: the scanner's answer ended early\n"
         );
         let unreached = journal.said().len();

@@ -160,7 +160,7 @@ HTTPS client's (`atomos-https`, Q-237), handed in as an agent.
 - `client` -- the printer asked: Get-Printer-Attributes, Validate-Job,
   Print-Job, Get-Job-Attributes and Cancel-Job.
   - An `ipp://` URI is refused (`Error::Unencrypted`). An `ipps://` URI
-    is reached over the agent `atomos_https::agent_for_device` made for
+    is reached over the client `atomos_https::Client::for_device` made for
     the key a person confirmed (`tls::Device`, decision 0224): TLS 1.3,
     the key compared as shown, a changed key refused before a byte of IPP
     is sent. The URI's host, port and path are taken whole or not at

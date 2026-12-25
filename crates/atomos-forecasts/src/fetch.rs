@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! MET Norway asked for a cell's forecast over HTTPS -- the one way out of
-//! the service, through the one client atomos has ([`atomos_https`]):
-//! OpenSSL with the machine's own trust store, HTTPS alone, over IPv4 --
-//! IPv6 is off as a stack on every atomos machine, so an address of it is
-//! never tried, and the unit gives the service no IPv6 socket -- no
-//! redirect followed,
-//! the whole fetch within [`DEADLINE`], and no more than [`LARGEST_TRANSFER`]
-//! bytes read.
+//! the service, through the one client atomos has ([`atomos_https`]), held
+//! to the forecasts' policy ([`atomos_https::policy::FORECASTS`]): OpenSSL
+//! with the machine's own trust store, HTTPS alone, MET's host alone, over
+//! IPv4 -- IPv6 is off as a stack on every atomos machine, so an address of
+//! it is never tried, and the unit gives the service no IPv6 socket -- no
+//! redirect followed, no connection kept for the next fetch, the whole
+//! fetch within [`DEADLINE`], and no more than [`LARGEST_TRANSFER`] bytes
+//! read.
 //!
 //! **The request is MET's terms kept** (decision 0206, point 4): `GET` of
 //! [`MET`] with the cell's centre and nothing else in its query, the
@@ -35,8 +36,8 @@ use crate::interface::Cause;
 pub const MET: &str = "https://api.met.no/weatherapi/locationforecast/2.0/complete";
 
 /// How long a whole fetch may take, from its connection to its answer's
-/// last byte.
-pub const DEADLINE: Duration = Duration::from_secs(10);
+/// last byte: the forecasts' policy's deadline.
+pub const DEADLINE: Duration = atomos_https::policy::FORECASTS.deadline();
 
 /// The most bytes read of an answer as it came, packed or not: MET's
 /// complete answer is some 90 KB, 15 KB packed.
@@ -99,7 +100,7 @@ impl Fetch {
 pub enum Error {
     /// MET could not be asked, or did not answer in time.
     #[error("MET could not be asked")]
-    Unasked(#[source] ureq::Error),
+    Unasked(#[source] atomos_https::Failure),
     /// Its answer was cut short, or did not come whole in time.
     #[error("MET's answer could not be read whole")]
     Unread(#[source] atomos_https::Unread),
@@ -149,32 +150,18 @@ pub struct Head {
     pub encoding: Option<String>,
 }
 
-/// What every agent the fetcher asks with is configured with: HTTPS alone,
-/// IPv4 alone, no redirect, a status read here rather than an error of the
-/// client's, the whole fetch within [`DEADLINE`], and no connection kept
-/// for the next fetch -- a connection left warm by one person's request
-/// would answer another person's sooner, and so tell that someone asked a
-/// moment before (decision 0206, as amended on 2026-12-22). Keeping none
-/// costs nothing measurable (measurement 0190). Nor is a TLS session
+/// MET, asked over one client.
+///
+/// No connection is kept for the next fetch -- the policy's
+/// [`atomos_https::policy::Idle::Closed`] says why (decision 0206, as
+/// amended on 2026-12-22; measurement 0190) -- nor is a TLS session
 /// resumed: atomos's client hands no session it was given to a connection
 /// after it (atomos-cryptography's `Stream::resumed` says so), so each
 /// fetch's handshake agrees its key anew, and MET cannot link one person's
 /// connection to another's by the ticket it issued.
-#[must_use]
-pub fn configuration() -> atomos_https::Configuration {
-    ureq::Agent::config_builder()
-        .max_idle_connections(0)
-        .https_only(true)
-        .ip_family(ureq::config::IpFamily::Ipv4Only)
-        .max_redirects(0)
-        .http_status_as_error(false)
-        .timeout_global(Some(DEADLINE))
-}
-
-/// MET, asked over one agent.
 #[derive(Debug)]
 pub struct Fetcher {
-    agent: ureq::Agent,
+    client: atomos_https::Client,
     base: String,
 }
 
@@ -183,15 +170,19 @@ impl Fetcher {
     /// one fetcher.
     #[must_use]
     pub fn met() -> Self {
-        Self::new(atomos_https::agent(configuration()), MET)
+        Self::new(
+            atomos_https::Client::new(atomos_https::policy::FORECASTS),
+            MET,
+        )
     }
 
-    /// The forecasts at `base`, asked over `agent`: a publisher a test
-    /// stands for MET, trusted alone.
+    /// The forecasts at `base`, asked over `client`: a publisher a test
+    /// stands for MET, trusted alone, and its host handed to the client
+    /// ([`atomos_https::Client::reaching`]).
     #[must_use]
-    pub fn new(agent: ureq::Agent, base: &str) -> Self {
+    pub fn new(client: atomos_https::Client, base: &str) -> Self {
         Self {
-            agent,
+            client,
             base: base.to_owned(),
         }
     }
@@ -206,15 +197,16 @@ impl Fetcher {
     /// last modified at `modified` changed.
     #[must_use]
     pub fn fetch(&self, cell: &Cell, modified: Option<&str>, now: i64) -> Fetch {
+        let address = self.address(cell);
         let mut request = self
-            .agent
-            .get(&self.address(cell))
+            .client
+            .get(&address)
             .header("User-Agent", crate::USER_AGENT)
             .header("Accept-Encoding", "gzip");
         if let Some(modified) = modified {
             request = request.header("If-Modified-Since", modified);
         }
-        let response = match atomos_https::call(request, TRANSFER) {
+        let response = match request.call(TRANSFER) {
             Ok(response) => response,
             Err(why) => return Fetch::failed(Error::Unasked(why)),
         };
@@ -294,7 +286,7 @@ pub fn answered(head: &Head, body: &[u8], now: i64) -> Result<Fetched, Error> {
 mod tests {
     use std::io::Write as _;
 
-    use super::{Error, Fetched, Head, LARGEST_TRANSFER, answered, configuration, unpacked};
+    use super::{Error, Fetched, Head, answered, unpacked};
     use crate::forecast::LARGEST;
     use crate::interface::Cause;
 
@@ -325,31 +317,6 @@ mod tests {
             date: Some("Mon, 21 Dec 2026 01:07:13 GMT".to_owned()),
             encoding: None,
         }
-    }
-
-    #[test]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the test reads back the configuration atomos-https is handed, never making it an agent (CONTRIBUTING.md §5d rule 38)"
-    )]
-    fn met_is_asked_over_https_and_ipv4_alone_and_followed_nowhere() {
-        let configured = configuration().build();
-        assert!(configured.https_only());
-        assert_eq!(configured.ip_family(), ureq::config::IpFamily::Ipv4Only);
-        assert_eq!(configured.max_redirects(), 0);
-        assert!(!configured.http_status_as_error());
-        assert_eq!(LARGEST_TRANSFER, 1 << 20);
-    }
-
-    #[test]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the test reads back the configuration atomos-https is handed, never making it an agent (CONTRIBUTING.md §5d rule 38)"
-    )]
-    fn no_connection_is_kept_for_another_fetch() {
-        // The pool keeps no idle connection: each fetch opens its own, so
-        // that none is sooner for another person's having come before.
-        assert_eq!(configuration().build().max_idle_connections(), 0);
     }
 
     #[test]
