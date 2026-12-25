@@ -152,6 +152,16 @@ disallowed-methods = [
     { path = "ureq::config::Config::builder", reason = "a configuration is begun with ureq::Agent::config_builder and finished by atomos-https (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
     { path = "ureq::config::ConfigBuilder::build", reason = "a configuration is finished by atomos-https, which takes no proxy (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
     { path = "ureq::RequestExt::with_default_agent", reason = "an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    # And an answer's body is read by atomos-https's one bounded read alone,
+    # within the size and the time its caller states; ureq's own reads of a
+    # body stay in it -- its reader, under the bound -- and in its own tests of
+    # its transport, each read the tests make granted to the file that makes it.
+    { path = "ureq::Body::as_reader", reason = "an answer's body is read within the bound its caller states: atomos_https::Answer (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::Body::into_reader", reason = "an answer's body is read within the bound its caller states: atomos_https::Answer (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::Body::read_to_string", reason = "an answer's body is read within the bound its caller states: atomos_https::Answer (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::Body::read_to_vec", reason = "an answer's body is read within the bound its caller states: atomos_https::Answer (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::Body::with_config", reason = "an answer's body is read within the bound its caller states: atomos_https::Answer (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::Body::into_with_config", reason = "an answer's body is read within the bound its caller states: atomos_https::Answer (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
     # The desktop's rulebook, R23.15 (decision 0209): what a person's work
     # holds off is held by the kit's one inhibitor, which lets go on drop.
     { path = "gtk4::prelude::GtkApplicationExt::inhibit", reason = "an app holds the session off by atomos_desktop_kit::inhibit::Inhibitor, let go on its drop (the desktop's rulebook, R23.15)", allow-invalid = true },

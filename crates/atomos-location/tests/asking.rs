@@ -128,6 +128,47 @@ fn not_found_is_an_answer_and_a_service_without_a_key_is_asked_without_one() {
 }
 
 #[test]
+fn an_answer_as_long_as_the_largest_is_read_and_one_byte_longer_is_refused() {
+    // Boundary: the bound an answer is read within, and a byte past it.
+    let largest = usize::try_from(LARGEST_ANSWER).expect("a length");
+    // A position, and after it the spaces JSON allows there.
+    let mut padded = br#"{"location":{"lat":52.52,"lng":13.405},"accuracy":120.0}"#.to_vec();
+    padded.resize(largest, b' ');
+    let (url, service) = answering("200 OK", padded);
+    let answer = Asker::new(agent(), &url, Some("secret"))
+        .ask(b"{}")
+        .expect("an answer");
+    service.join().expect("the service");
+    let Answer::Found { position, .. } = answer else {
+        panic!("a position: {answer:?}");
+    };
+    assert_eq!(
+        (position.latitude(), position.longitude(), position.radius()),
+        (52.52, 13.405, 120.0)
+    );
+    let (url, service) = answering("200 OK", vec![b' '; largest + 1]);
+    let error = Asker::new(agent(), &url, Some("secret"))
+        .ask(b"{}")
+        .expect_err("too long");
+    service.join().expect("the service");
+    assert!(
+        matches!(
+            error,
+            Error::Unread {
+                why: atomos_https::Unread::Oversized { most },
+                ..
+            } if most == LARGEST_ANSWER
+        ),
+        "{}",
+        atomos_error::said(&error)
+    );
+    assert_eq!(
+        atomos_error::said(&error),
+        "127.0.0.1's answer could not be read: the answer is longer than the 65536 bytes it may be"
+    );
+}
+
+#[test]
 fn every_failure_is_said_with_the_host_and_never_with_the_key() {
     let said = |error: &Error| atomos_error::said(error);
     // Another status than an answer's.
@@ -142,21 +183,6 @@ fn every_failure_is_said_with_the_host_and_never_with_the_key() {
         said(&error)
     );
     assert_eq!(said(&error), "127.0.0.1 answered with HTTP 403");
-    // An answer longer than any the protocol has.
-    let (url, service) = answering(
-        "200 OK",
-        vec![b' '; usize::try_from(LARGEST_ANSWER).expect("a length") + 1],
-    );
-    let error = Asker::new(agent(), &url, Some("secret"))
-        .ask(b"{}")
-        .expect_err("too long");
-    service.join().expect("the service");
-    assert!(matches!(error, Error::Unread { .. }), "{}", said(&error));
-    assert!(
-        said(&error).starts_with("127.0.0.1's answer could not be read: "),
-        "{}",
-        said(&error)
-    );
     // An answer that is none.
     let (url, service) = answering("200 OK", b"[]".to_vec());
     let error = Asker::new(agent(), &url, Some("secret"))

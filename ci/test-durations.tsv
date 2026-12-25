@@ -97,6 +97,7 @@ crates/atomos-greeter/tests/window/program.rs	Duration::from_millis(500)	how lon
 crates/atomos-greeter/tests/window/top_bar.rs	Duration::from_millis(100)	until: 2027-01-31	row: M0.162	a window: logind is to be asked nothing more within it
 crates/atomos-greeter/tests/window/top_bar.rs	Duration::from_millis(200)	until: 2027-01-31	row: M0.162	a window: nothing is to be offered within it
 crates/atomos-hotplug/tests/common/logind.rs	Duration::from_millis(20)	how long the played logind waits for a call before it sends a signal the test handed it: a moment, so that the signal follows soon
+crates/atomos-https/src/body.rs	Duration::from_millis(300)	the time a body is given under test, which a server that falls silent after its first byte outlasts
 crates/atomos-https/src/lib.rs	Duration::from_millis(20)	how often a peer under test gives or takes a byte, well inside each read's bound
 crates/atomos-https/src/lib.rs	Duration::from_millis(300)	the agent's timeout under test, which a dripping server outlasts
 crates/atomos-https/src/lib.rs	Duration::from_millis(50)	the deadline under test, which a scripted peer's bytes outlast

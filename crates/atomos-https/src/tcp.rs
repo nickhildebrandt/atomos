@@ -900,7 +900,7 @@ mod tests {
     #[test]
     #[expect(
         clippy::disallowed_methods,
-        reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
+        reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy, and its test of the transport reads a body by ureq's own read, beneath the one bounded read (CONTRIBUTING.md §5d rule 38)"
     )]
     fn an_agent_given_no_timeout_asks_over_plain_http_through_it() {
         let listener = TcpListener::bind(address(0)).expect("a port");

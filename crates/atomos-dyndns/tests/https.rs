@@ -22,7 +22,10 @@ const ADDRESS: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 7);
 
 /// A server that answers one request with `status` and `body`, and hands
 /// back the request's head.
-fn serve_http(status: &'static str, body: &'static str) -> (String, JoinHandle<String>) {
+fn serve_http(
+    status: &'static str,
+    body: impl AsRef<[u8]> + Send + 'static,
+) -> (String, JoinHandle<String>) {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
     let port = listener.local_addr().expect("its address").port();
     let handle = std::thread::spawn(move || {
@@ -37,10 +40,11 @@ fn serve_http(status: &'static str, body: &'static str) -> (String, JoinHandle<S
         write!(
             stream,
             "HTTP/1.1 {status}\r\nContent-Type: text/plain\r\nContent-Length: {}\r\n\
-             Connection: close\r\n\r\n{body}",
-            body.len()
+             Connection: close\r\n\r\n",
+            body.as_ref().len()
         )
         .expect("answered");
+        stream.write_all(body.as_ref()).expect("its body");
         String::from_utf8(head).expect("text")
     });
     (format!("http://{}:{port}", Ipv4Addr::LOCALHOST), handle)
@@ -159,24 +163,65 @@ fn the_address_is_the_body_alone_and_nothing_else() {
 fn an_answer_longer_than_any_is_refused_and_where_it_came_from_said() {
     // Read to a bound, as an answer is a line: one past it is no answer of
     // a provider's, nor an address.
-    let long: &'static str = "x".repeat(8192).leak();
-    let (base, served) = serve_http("200 OK", long);
-    let why = dyndns2::send(&agent(), &base, ("office", "secret"), DOMAIN, ADDRESS)
-        .expect_err("too long")
-        .to_string();
+    // Boundary: each fetcher's bound, and a byte past it.
+    let longest: &'static str = "x".repeat(4096).leak();
+    let (base, served) = serve_http("200 OK", longest);
+    let kept = dyndns2::send(&agent(), &base, ("office", "secret"), DOMAIN, ADDRESS);
     served.join().expect("served");
     assert!(
-        why.starts_with(&format!("reading what {base} answered: ")),
-        "{why}"
+        kept.is_ok(),
+        "{:?}",
+        kept.map_err(|error| atomos_error::said(&error))
     );
+    let long: &'static str = "x".repeat(4097).leak();
     let (base, served) = serve_http("200 OK", long);
+    let why = atomos_error::said(
+        &dyndns2::send(&agent(), &base, ("office", "secret"), DOMAIN, ADDRESS)
+            .expect_err("too long"),
+    );
+    served.join().expect("served");
+    assert_eq!(
+        why,
+        format!("reading what {base} answered: the answer is longer than the 4096 bytes it may be")
+    );
+    let longest: &'static str = "x".repeat(1024).leak();
+    let (base, served) = serve_http("200 OK", longest);
     let why = address::asked(&agent(), &base)
-        .expect_err("too long")
+        .expect_err("no address")
         .to_string();
     served.join().expect("served");
-    assert!(
-        why.starts_with(&format!("reading what {base} answered: ")),
-        "{why}"
+    assert!(why.contains("no IPv4 address"), "{why}");
+    let long: &'static str = "x".repeat(1025).leak();
+    let (base, served) = serve_http("200 OK", long);
+    let why = atomos_error::said(&address::asked(&agent(), &base).expect_err("too long"));
+    served.join().expect("served");
+    assert_eq!(
+        why,
+        format!("reading what {base} answered: the answer is longer than the 1024 bytes it may be")
+    );
+}
+
+#[test]
+fn an_answer_that_is_no_text_is_refused_and_never_read_as_one() {
+    // Partition: a provider's answer and an address, each with a byte in it
+    // that no UTF-8 text has. Read as text past that byte, the first would
+    // be the update taken and the second some other refusal.
+    let (base, served) = serve_http("200 OK", b"good 203.0.113.7\xff".as_slice());
+    let why = atomos_error::said(
+        &dyndns2::send(&agent(), &base, ("office", "secret"), DOMAIN, ADDRESS)
+            .expect_err("no text"),
+    );
+    served.join().expect("served");
+    assert_eq!(
+        why,
+        format!("{base} answered something that is no UTF-8 text")
+    );
+    let (base, served) = serve_http("200 OK", b"203.0.113.7\xff\n".as_slice());
+    let why = atomos_error::said(&address::asked(&agent(), &base).expect_err("no text"));
+    served.join().expect("served");
+    assert_eq!(
+        why,
+        format!("{base} answered something that is no UTF-8 text")
     );
 }
 

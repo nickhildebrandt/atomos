@@ -716,7 +716,7 @@ impl<K: Kernel> Steerer<K> {
 /// Whether `leap` may be told the kernel at `now`: a second is inserted or
 /// deleted only at the end of a month's last day (ITU-R TF.460-6), and the
 /// kernel takes one at the first midnight after it is told.
-const fn leap_allowed(leap: Leap, now: Moment) -> Result<(), Refusal> {
+fn leap_allowed(leap: Leap, now: Moment) -> Result<(), Refusal> {
     if matches!(leap, Leap::Insert | Leap::Delete)
         && !atomos_ntp::time::last_day_of_a_month(now.seconds)
     {

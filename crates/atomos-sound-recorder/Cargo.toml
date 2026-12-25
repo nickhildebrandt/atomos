@@ -56,6 +56,9 @@ gstreamer = { workspace = true }
 # reads a recording's duration.
 gstreamer-pbutils = { workspace = true }
 gtk = { workspace = true }
+# The calendar days between a recording's local date and today's, as the
+# one time home of atomos counts them (decision 0107).
+jiff = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

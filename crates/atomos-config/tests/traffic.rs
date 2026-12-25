@@ -790,11 +790,9 @@ fn a_debt_row_names_its_question_and_its_roadmap_row_and_lapses_at_its_day() {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/planning/roadmap.md"),
     )
     .expect("the roadmap");
-    let today = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .expect("after 1970")
-        .as_secs()
-        / 86_400;
+    let today = jiff::tz::Offset::UTC
+        .to_datetime(jiff::Timestamp::now())
+        .date();
     let indebted: Vec<Clear> = Clear::LINK
         .into_iter()
         .chain(Clear::EXEMPT)
@@ -825,16 +823,12 @@ fn a_debt_row_names_its_question_and_its_roadmap_row_and_lapses_at_its_day() {
             clear.row().id,
             debt.row
         );
-        let day: Vec<i64> = debt
+        let until: jiff::civil::Date = debt
             .until
-            .split('-')
-            .map(|part| part.parse().expect("a number"))
-            .collect();
-        let [year, month, day] = day.as_slice() else {
-            panic!("{} is no day", debt.until);
-        };
+            .parse()
+            .unwrap_or_else(|_| panic!("{} is no day", debt.until));
         assert!(
-            i64::try_from(today).expect("small") <= days_since_1970(*year, *month, *day),
+            today <= until,
             "{} lapsed on {}: answer {} and build {}, or the owner extends it",
             clear.row().id,
             debt.until,
@@ -842,17 +836,6 @@ fn a_debt_row_names_its_question_and_its_roadmap_row_and_lapses_at_its_day() {
             debt.row
         );
     }
-}
-
-/// The days from 1970-01-01 to `year-month-day` of the proleptic Gregorian
-/// calendar (Howard Hinnant's `days_from_civil`).
-fn days_since_1970(year: i64, month: i64, day: i64) -> i64 {
-    let year = if month <= 2 { year - 1 } else { year };
-    let era = year.div_euclid(400);
-    let of_era = year - era * 400;
-    let of_year = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + day - 1;
-    let of_era_days = of_era * 365 + of_era / 4 - of_era / 100 + of_year;
-    era * 146_097 + of_era_days - 719_468
 }
 
 /// A frame of every row: what the machine may say in the clear.

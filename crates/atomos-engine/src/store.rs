@@ -31,8 +31,8 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use atomos_cache::Store;
-use atomos_cache::collection::{Domain, Layout, Place};
 use atomos_cache::lease::Lease;
+use atomos_cache::places::{BLOBS, RECIPES, SOURCES, STEPS, TESTS_ENDING};
 use atomos_cache::roots::Anchor;
 use atomos_cache::usage::{Reference, Usage};
 use atomos_cryptography::digest::{Framed, framed, sha256};
@@ -986,27 +986,6 @@ fn cores() -> usize {
     *CORES.get_or_init(|| std::thread::available_parallelism().map_or(1, std::num::NonZero::get))
 }
 
-/// Where under a cache what steps produced is kept -- and what was read of
-/// the indexes, the rescue shell, the compressed blocks and the answers
-/// remembered beside it.
-pub const STEPS: &str = "steps";
-
-/// Where under a cache every download of a known digest is kept, by it.
-pub const BLOBS: &str = "blobs";
-
-/// Where under a cache what recipes built is kept ([`crate::facility`]).
-pub const RECIPES: &str = "recipes";
-
-/// Where under a cache the pinned sources of the recipes are kept, by their
-/// SHA-256 (roadmap M24.2): retained, not cached. A collection keeps it
-/// whole, whatever reaches it and under any cap, and only `atomos cache
-/// clean` empties it, deliberately (Q-307): a build needs no project's
-/// server again for a source once it is here. It is what a release's
-/// corresponding source is published from, and what a build rebuilds from
-/// when the project has taken the release down
-/// (`docs/build/recipes.md`, "The source store").
-pub const SOURCES: &str = "sources";
-
 /// How long a file of a known hash is kept.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Retention {
@@ -1016,24 +995,8 @@ pub enum Retention {
     Retained,
 }
 
-/// Where under a build machine's cache the vulnerability scan keeps its
-/// feeds (`atomos scan`, decision 0075): beside the build's results,
-/// collected with them.
-pub const SCAN: &str = "scan";
-
-/// Where under a cache Debian's packages are kept ([`crate::pool`]).
-pub const POOL: &str = "packages/pool";
-
-/// Where under a cache the images `atomos test` boots are kept, made from
-/// the images that ship ([`crate::deliver::tested`]).
-pub const TESTS: &str = "tests";
-
-/// What the test images are named with at the end: each is kept sealed,
-/// its hash in front ([`sealed_test_image`]), and is no EFI file as it is.
-pub const TESTS_ENDING: &str = ".sealed";
-
 /// What the test image made from the image `shipped` for the test daemon
-/// `testd` is kept under in [`TESTS`]: the framed digest of its domain, the
+/// `testd` is kept under in [`atomos_cache::places::TESTS`]: the framed digest of its domain, the
 /// code that fits an image for a test ([`crate::deliver::tested`]), and
 /// the two inputs' SHA-256 and whether it stands in for atomos Setup
 /// (`setup`, decision 0258: another image) -- so that a change to that code
@@ -1067,58 +1030,6 @@ pub fn sealed_test_image(name: &str, image: &[u8]) -> Vec<u8> {
 #[must_use]
 pub fn opened_test_image<'b>(name: &str, kept: &'b [u8]) -> Option<&'b [u8]> {
     opened(name, kept)
-}
-
-/// Every place of a cache a collection keeps in bounds: the steps' results,
-/// the blobs, the recipes, the scan's feeds, Debian's packages and the test
-/// images -- whichever command wrote them -- and the recipes' sources, which
-/// it keeps whole ([`SOURCES`]).
-pub const PLACES: [Place; 7] = [
-    Place {
-        name: STEPS,
-        layout: Layout::Store,
-        retained: false,
-    },
-    Place {
-        name: BLOBS,
-        layout: Layout::Store,
-        retained: false,
-    },
-    Place {
-        name: RECIPES,
-        layout: Layout::Store,
-        retained: false,
-    },
-    Place {
-        name: SCAN,
-        layout: Layout::Store,
-        retained: false,
-    },
-    Place {
-        name: POOL,
-        layout: Layout::Files {
-            ending: crate::pool::ENDING,
-        },
-        retained: false,
-    },
-    Place {
-        name: TESTS,
-        layout: Layout::Files {
-            ending: TESTS_ENDING,
-        },
-        retained: false,
-    },
-    Place {
-        name: SOURCES,
-        layout: Layout::Store,
-        retained: true,
-    },
-];
-
-/// The cache at `root`, as a collection keeps it in bounds.
-#[must_use]
-pub fn domain(root: &std::path::Path) -> Domain {
-    Domain::new(root, &PLACES)
 }
 
 /// Where what a step used when it ran is kept: its own domain, and the
@@ -1321,7 +1232,7 @@ mod tests {
         drop(held);
         assert!(cache.clone().fresh().recipe_making(&key).is_none(), "fresh");
         assert!(Cache::none().recipe_making(&key).is_none(), "no store");
-        let staging = root.join(super::RECIPES).join("staging");
+        let staging = root.join(atomos_cache::places::RECIPES).join("staging");
         std::fs::remove_dir_all(&staging).expect("its staging folder");
         std::fs::write(&staging, b"").expect("a file in its place");
         assert!(cache.recipe_making(&key).is_none(), "no lock in a file");
@@ -1362,11 +1273,13 @@ mod tests {
             .expect("kept");
         let used = cache.used();
         assert_eq!(used.len(), 1, "{used:?}");
-        assert!(used.iter().all(|reference| reference.place == super::STEPS));
+        assert!(
+            used.iter()
+                .all(|reference| reference.place == atomos_cache::places::STEPS)
+        );
         drop(cache);
         assert_eq!(leases(), 1, "held by the fresh clone");
         drop(fresh);
         assert_eq!(leases(), 0, "given up with the last");
-        assert_eq!(super::domain(root).places(), super::PLACES);
     }
 }

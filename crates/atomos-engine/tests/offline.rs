@@ -1317,7 +1317,7 @@ fn built_and_collected_by(
             Registration::Replacing,
         )
         .expect("its root");
-    let collected = atomos_engine::store::domain(work).collect(policy);
+    let collected = atomos_cache::places::domain(work).collect(policy);
     drop(cache);
     (outcome, collected)
 }
@@ -1326,7 +1326,7 @@ fn built_and_collected_by(
 /// the time between two builds, past the grace.
 fn two_hours_pass(work: &Path) {
     let then = std::time::SystemTime::now() - GRACE - GRACE;
-    for place in atomos_engine::store::PLACES {
+    for place in atomos_cache::places::PLACES {
         let directory = work.join(place.name);
         if !directory.is_dir() {
             continue;
@@ -1348,7 +1348,7 @@ fn two_hours_pass(work: &Path) {
 
 /// The packages in the pool of the cache in `work`, by their file names.
 fn pooled(work: &Path) -> std::collections::BTreeSet<String> {
-    std::fs::read_dir(work.join(atomos_engine::store::POOL))
+    std::fs::read_dir(work.join(atomos_cache::places::POOL))
         .expect("a pool")
         .map(|entry| {
             entry
@@ -1433,13 +1433,13 @@ fn kept_in_bounds(work: &Path) {
     // its entries were last used before the minute no collection takes
     // from.
     two_hours_pass(work);
-    let survey = atomos_engine::store::domain(work).survey(&Policy::reached(None));
+    let survey = atomos_cache::places::domain(work).survey(&Policy::reached(None));
     let total: u64 = survey
         .places
         .iter()
         .map(|(_, standing)| standing.kept.bytes + standing.recent.bytes + standing.unreached.bytes)
         .sum();
-    let capped = atomos_engine::store::domain(work)
+    let capped = atomos_cache::places::domain(work)
         .collect(&Policy::reached(Some(total / 2)))
         .expect("collected");
     assert!(capped.kept.bytes <= total / 2, "{capped:?}");

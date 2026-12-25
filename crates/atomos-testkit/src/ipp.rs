@@ -9,7 +9,8 @@
 //! switched on as a test asks: busy before a job, an HTTP status in place
 //! of every answer, an answer to another request, an answer cut off or no
 //! IPP at all, a job aborted after it was taken, attributes it ignored and
-//! said so, a printer that takes a connection and never says a word.
+//! said so, a printer that takes a connection and never says a word, and
+//! answers filled to a length a test names.
 //!
 //! It reads and writes IPP by a code of its own, written from RFC 8010 and
 //! 8011 apart from `atomos-ipp`'s, so that the printer and the client a
@@ -129,6 +130,11 @@ pub struct Faults {
     pub ignore: bool,
     /// Whether the printer takes each connection and never says a word.
     pub silent: bool,
+    /// The length in bytes every answer is filled to, where it is shorter,
+    /// with bytes after its attributes -- the document an answer may carry
+    /// (RFC 8010 section 3.1.1): an answer as long as a client reads, or
+    /// one byte longer.
+    pub filled_to: Option<usize>,
 }
 
 /// A job the printer took, as it was sent.
@@ -531,7 +537,7 @@ fn answered(hosted: &mut DeviceState<Shared>, request: &Request, _connection: u6
     if held.faults.not_ipp {
         return Answer::document("text/html", b"<html>Printer</html>".to_vec());
     }
-    let body = if let Some(asked) = asked(&request.body) {
+    let mut body = if let Some(asked) = asked(&request.body) {
         held.operations.push(asked.operation);
         let request = if held.faults.other_request {
             asked.request.wrapping_add(1)
@@ -552,6 +558,9 @@ fn answered(hosted: &mut DeviceState<Shared>, request: &Request, _connection: u6
         });
         Written::answer(0x0400, request).ended()
     };
+    if let Some(length) = held.faults.filled_to {
+        body.resize(length.max(body.len()), b'%');
+    }
     // Cut off, the length said is the whole answer's; the rest never
     // comes.
     let cut = held.faults.cut.then_some(body.len() / 2);

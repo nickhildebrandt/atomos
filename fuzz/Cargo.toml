@@ -327,8 +327,9 @@ atomos-frametrace = { path = "../crates/atomos-frametrace" }
 atomos-hardware-harness = { path = "../crates/atomos-hardware-harness" }
 # A proxy's address as `atomos build` reads it from the environment
 # (`read_proxy`), the heads atomos exchanges with a proxy
-# (`judge_proxy_heads`), a `Retry-After` (`reckon_retry_after`), and where
-# a response over IPP over USB ends (`frame_link_response`, decision 0305).
+# (`judge_proxy_heads`), a `Retry-After` (`reckon_retry_after`), where a
+# response over IPP over USB ends (`frame_link_response`, decision 0305),
+# and an answer's body read by the one bounded read (`check_bounded_body`).
 atomos-https = { path = "../crates/atomos-https" }
 # A PO file, as the atomos Desktop's translations are read
 # (`read_po_catalogue`).
@@ -1072,6 +1073,10 @@ path = "targets/judge_proxy_heads.rs"
 [[bin]]
 name = "reckon_retry_after"
 path = "targets/reckon_retry_after.rs"
+
+[[bin]]
+name = "check_bounded_body"
+path = "targets/check_bounded_body.rs"
 
 [[bin]]
 name = "read_po_catalogue"

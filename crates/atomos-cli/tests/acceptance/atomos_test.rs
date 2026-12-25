@@ -418,7 +418,7 @@ pub(crate) fn the_test_image_is_kept_for_the_image_placed(cache: &Path, placed: 
     // the cache carries (Q-080).
     let testd = std::fs::read(super::building::shipped("atomos-testd")).expect("the daemon");
     let name = atomos_engine::store::test_image_name(uki, &testd, false);
-    let directory = cache.join(atomos_engine::store::TESTS);
+    let directory = cache.join(atomos_cache::places::TESTS);
     assert_eq!(
         names_in(&directory),
         [name.as_str()],
@@ -435,12 +435,12 @@ pub(crate) fn the_test_image_is_kept_for_the_image_placed(cache: &Path, placed: 
     );
     // The bill `atomos cache show` reads: what each place keeps, and what
     // each root reaches.
-    let survey = atomos_engine::store::domain(cache)
+    let survey = atomos_cache::places::domain(cache)
         .survey(&atomos_cache::collection::Policy::reached(None));
     let images = survey
         .places
         .iter()
-        .find(|(place, _)| *place == atomos_engine::store::TESTS)
+        .find(|(place, _)| *place == atomos_cache::places::TESTS)
         .map(|(_, standing)| *standing)
         .expect("the test images' place");
     assert_eq!(

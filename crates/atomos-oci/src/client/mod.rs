@@ -545,10 +545,6 @@ impl Client {
     }
 
     /// One request, asked with `bearer` if there is one.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "configures one request of an agent atomos-https made; an agent's own configuration is atomos-https's (CONTRIBUTING.md §5d rule 38)"
-    )]
     fn send(
         &self,
         method: Method,
@@ -562,11 +558,7 @@ impl Client {
             Method::Get => self.agent.get(url),
             Method::Head => self.agent.head(url),
         };
-        let mut request = request
-            .config()
-            .timeout_recv_body(Some(body_budget(limit)))
-            .build()
-            .header("Accept", accept);
+        let mut request = request.header("Accept", accept);
         if let Some(token) = bearer {
             let authorization = SecretString::from(["Bearer ", token].concat());
             request = request.header("Authorization", authorization.expose_secret());
@@ -579,19 +571,14 @@ impl Client {
             Method::Head => "HEAD",
         };
         tracing::trace!("{verb} {url}, accepting {accept}");
-        let mut response = request.call().map_err(|source| {
+        let bound = atomos_https::Bound::new(limit, body_budget(limit));
+        let response = atomos_https::call(request, bound).map_err(|source| {
             tracing::debug!("{verb} {url}: no answer after {:.1?}", started.elapsed());
             failed(source)
         })?;
 
-        let status = response.status().as_u16();
-        let said = |name| {
-            response
-                .headers()
-                .get(name)
-                .and_then(|value| value.to_str().ok())
-                .map(ToOwned::to_owned)
-        };
+        let status = response.status();
+        let said = |name| response.header(name).map(ToOwned::to_owned);
         let media_type = said("content-type").unwrap_or_default();
         let challenge = said("www-authenticate");
         let digest = said("docker-content-digest");
@@ -600,11 +587,8 @@ impl Client {
         // A `HEAD` has no body to read, and its limit says so.
         let body = match method {
             Method::Get => response
-                .body_mut()
-                .with_config()
-                .limit(limit)
-                .read_to_vec()
-                .map_err(failed)?,
+                .read()
+                .map_err(|unread| unreceived(doing, unread))?,
             Method::Head => Vec::new(),
         };
         let (length_read, took) = (body.len(), started.elapsed());
@@ -629,6 +613,8 @@ fn failure(doing: &str, limit: u64, source: ureq::Error) -> Error {
         ureq::Error::Timeout(ureq::Timeout::Connect) => ("connecting", CONNECT),
         ureq::Error::Timeout(ureq::Timeout::SendRequest) => ("asking", CONNECT),
         ureq::Error::Timeout(ureq::Timeout::RecvResponse) => ("waiting for an answer", ANSWER),
+        // A redirect's body, which the client reads to its end before it
+        // asks the next address, within the bound the request was sent with.
         ureq::Error::Timeout(ureq::Timeout::RecvBody) => ("receiving it", body_budget(limit)),
         _ => {
             return Error::Request {
@@ -641,6 +627,23 @@ fn failure(doing: &str, limit: u64, source: ureq::Error) -> Error {
         doing: doing.to_owned(),
         during,
         waited,
+    }
+}
+
+/// What a body not read within its bound comes to, as this crate says it: one
+/// that did not arrive in its time names the part of the conversation and
+/// how long it was given, as [`failure`] does.
+fn unreceived(doing: &str, unread: atomos_https::Unread) -> Error {
+    match unread {
+        atomos_https::Unread::Late { within } => Error::Unanswered {
+            doing: doing.to_owned(),
+            during: "receiving it",
+            waited: within,
+        },
+        unread => Error::Request {
+            doing: doing.to_owned(),
+            source: Box::new(unread.into()),
+        },
     }
 }
 
@@ -721,7 +724,7 @@ mod tests {
 
     use std::time::Duration;
 
-    use super::{Error, agent, body_budget, configured, detail_of, failure};
+    use super::{Error, agent, body_budget, configured, detail_of, failure, unreceived};
 
     #[test]
     fn a_registry_is_asked_over_https_alone_and_the_archive_over_http_too() {
@@ -798,12 +801,28 @@ mod tests {
             let said = failure("fetching", 1024, ureq::Error::Timeout(timeout)).to_string();
             assert!(said.contains(during), "{said}");
         }
+        // A body that did not arrive in its time names the time its bound
+        // gave it.
+        let late = unreceived(
+            "fetching",
+            atomos_https::Unread::Late {
+                within: body_budget(1024),
+            },
+        )
+        .to_string();
+        assert!(late.contains("receiving it"), "{late}");
+        assert!(late.contains(&format!("{:?}", body_budget(1024))), "{late}");
     }
 
     #[test]
     fn anything_else_the_client_says_is_passed_on_as_it_said_it() {
         let failed = failure("fetching", 0, ureq::Error::HostNotFound);
         assert!(matches!(failed, Error::Request { .. }), "{failed:?}");
+        let longer = unreceived("fetching", atomos_https::Unread::Oversized { most: 1 });
+        assert_eq!(
+            atomos_error::said(&longer),
+            "fetching: the answer is longer than it may be"
+        );
     }
 
     mod conversation {
@@ -822,7 +841,7 @@ mod tests {
         use atomos_cryptography::tls::{Server, Uninterrupted};
         use atomos_testkit::timeout::Timeout;
 
-        use crate::client::{Client, Error, render};
+        use crate::client::{Client, Error, MANIFEST_LIMIT, render};
         use crate::digest::Digest;
         use crate::manifest::{Descriptor, Document};
         use crate::reference::{Reference, Version};
@@ -1260,12 +1279,20 @@ mod tests {
 
         #[test]
         fn a_manifest_is_read_up_to_four_mebibytes_and_not_past() {
-            // Larger than any manifest is, and still one: read.
-            let within = asked(&Registry::start(padded(2 << 20)));
-            assert!(within.is_ok(), "{within:?}");
+            // Boundary: the limit, and a byte past it.
+            let limit = usize::try_from(MANIFEST_LIMIT).expect("a length");
+            assert_eq!(limit, 4 << 20);
+            // Larger than any manifest is, and still one: read whole.
+            let (document, _, body) = asked(&Registry::start(padded(limit))).expect("the manifest");
+            assert!(matches!(document, Document::Manifest(_)));
+            assert_eq!(body.len(), limit);
             // One byte past the limit: refused while it comes.
-            let past = asked(&Registry::start(padded((4 << 20) + 1)));
-            assert!(matches!(past, Err(Error::Request { .. })), "{past:?}");
+            let past = asked(&Registry::start(padded(limit + 1))).expect_err("too long");
+            assert!(matches!(past, Error::Request { .. }), "{past:?}");
+            assert_eq!(
+                atomos_error::said(&past),
+                "fetching the manifest for library/x:latest: the answer is longer than it may be"
+            );
         }
 
         #[test]

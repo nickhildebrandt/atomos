@@ -6,10 +6,16 @@
 
 use std::time::SystemTime;
 
+use jiff::Span;
+use jiff::civil::{Date, date};
+
 use super::Error;
 
 /// The seconds a day has, as Unix time counts them.
 const SECONDS: i64 = 24 * 60 * 60;
+
+/// The first day the count of days starts from.
+const EPOCH: Date = date(1970, 1, 1);
 
 /// A day: what an administrator's entry says it was made and expires on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -34,17 +40,18 @@ impl Day {
     }
 
     /// The same date `years` later: the 29th of February, in a year without
-    /// one, the 28th.
+    /// one, the 28th. A year beyond the calendar's, -9999 to 9999, is held
+    /// at its first or last day.
     #[must_use]
     pub fn years_later(self, years: i64) -> Self {
-        let (year, month, day) = civil(self.0);
-        let year = year + years;
-        let day = if month == 2 && day == 29 && !leap(year) {
-            28
-        } else {
-            day
-        };
-        Self(days(year, month, day))
+        // jiff adds years as the calendar does, a day its month lacks taken
+        // back to the month's last.
+        let later = Span::new()
+            .try_years(years)
+            .ok()
+            .and_then(|span| civil(self.0).checked_add(span).ok())
+            .unwrap_or(if years < 0 { Date::MIN } else { Date::MAX });
+        Self(number(later))
     }
 
     /// The day `days` later: a day earlier for a negative count.
@@ -61,10 +68,17 @@ impl Day {
 }
 
 impl std::fmt::Display for Day {
-    /// `2026-12-12`.
+    /// `2026-12-12`; a day beyond the calendar's years, -9999 to 9999, as
+    /// its first or last day.
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let (year, month, day) = civil(self.0);
-        write!(formatter, "{year:04}-{month:02}-{day:02}")
+        let date = civil(self.0);
+        write!(
+            formatter,
+            "{:04}-{:02}-{:02}",
+            date.year(),
+            date.month(),
+            date.day()
+        )
     }
 }
 
@@ -88,59 +102,29 @@ impl std::str::FromStr for Day {
         if !shaped {
             return Err(refused());
         }
-        let number = |range: std::ops::Range<usize>| {
-            written
-                .get(range)
-                .and_then(|digits| digits.parse::<i64>().ok())
-                .ok_or_else(refused)
-        };
-        let (year, month, day) = (number(0..4)?, number(5..7)?, number(8..10)?);
-        let longest = match month {
-            1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-            4 | 6 | 9 | 11 => 30,
-            2 if leap(year) => 29,
-            2 => 28,
-            _ => return Err(refused()),
-        };
-        if !(1..=longest).contains(&day) {
-            return Err(refused());
-        }
-        Ok(Self(days(year, month, day)))
+        // So shaped, it is ISO 8601's calendar date as jiff reads it, its
+        // year one of jiff's: what the calendar lacks, jiff refuses.
+        written
+            .parse::<Date>()
+            .map(|date| Self(number(date)))
+            .map_err(|_| refused())
     }
 }
 
-/// Whether `year` has a 29th of February.
-fn leap(year: i64) -> bool {
-    year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+/// The days since 1970-01-01 `date` is: a span of days alone, which jiff
+/// counts without rounding and never fails to.
+fn number(date: Date) -> i64 {
+    i64::from((date - EPOCH).get_days())
 }
 
-/// The days since 1970-01-01 a date is: Howard Hinnant's `days_from_civil`,
-/// a year counted from March so that the leap day is its last.
-fn days(year: i64, month: i64, day: i64) -> i64 {
-    let year = if month <= 2 { year - 1 } else { year };
-    let era = year.div_euclid(400);
-    let of_era = year - era * 400;
-    let of_year = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + day - 1;
-    let of_era_days = of_era * 365 + of_era / 4 - of_era / 100 + of_year;
-    era * 146_097 + of_era_days - 719_468
-}
-
-/// The date the days since 1970-01-01 are: `civil_from_days`, the other way.
-fn civil(number: i64) -> (i64, i64, i64) {
-    let shifted = number + 719_468;
-    let era = shifted.div_euclid(146_097);
-    let of_era = shifted - era * 146_097;
-    let year_of_era = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
-    let of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let month_from_march = (5 * of_year + 2) / 153;
-    let day = of_year - (153 * month_from_march + 2) / 5 + 1;
-    let month = if month_from_march < 10 {
-        month_from_march + 3
-    } else {
-        month_from_march - 9
-    };
-    let year = year_of_era + era * 400 + i64::from(month <= 2);
-    (year, month, day)
+/// The date the days since 1970-01-01 are, held at the calendar's first or
+/// last day beyond its years.
+fn civil(number: i64) -> Date {
+    Span::new()
+        .try_days(number)
+        .ok()
+        .and_then(|span| EPOCH.checked_add(span).ok())
+        .unwrap_or(if number < 0 { Date::MIN } else { Date::MAX })
 }
 
 #[cfg(test)]
@@ -153,21 +137,53 @@ mod tests {
         written.parse().expect("a date")
     }
 
+    /// Verifies: REQ-VAULT-200, REQ-VAULT-201. Technique: boundary.
+    /// Oracle: specification, the days GNU `date -u` counts to each date.
+    /// The epoch and the day before it, the leap days of the rules of 4
+    /// and 400, and the first and last day the form's four digits write.
     #[test]
     fn a_day_is_counted_from_the_first_of_january_1970() {
         assert_eq!(day("1970-01-01").number(), 0);
         assert_eq!(day("2026-12-12").number(), 20_799);
+        assert_eq!(day("2000-02-29").number(), 11_016);
         assert_eq!(day("2000-03-01").number(), 11_017);
+        assert_eq!(day("2024-02-29").number(), 19_782);
         assert_eq!(day("1969-12-31").number(), -1);
-        for written in ["1970-01-01", "2000-02-29", "2026-12-12", "2100-12-31"] {
+        assert_eq!(day("0000-01-01").number(), -719_528);
+        assert_eq!(day("9999-12-31").number(), 2_932_896);
+        for written in [
+            "0000-01-01",
+            "1969-12-31",
+            "1970-01-01",
+            "2000-02-29",
+            "2026-12-12",
+            "2100-12-31",
+            "9999-12-31",
+        ] {
             assert_eq!(day(written).to_string(), written);
         }
     }
 
+    /// Verifies: REQ-VAULT-200, REQ-VAULT-201. Technique: boundary.
+    /// Oracle: specification, jiff's calendar of years -9999 to 9999. A
+    /// day before year 0 is written with its sign, as the form's four
+    /// digits never read back, and a day beyond the calendar's years as
+    /// its first or last day.
+    #[test]
+    fn a_day_beyond_the_form_s_years_is_written_and_held_at_the_calendar_s_ends() {
+        assert_eq!(Day(-719_529).to_string(), "-001-12-31");
+        assert_eq!(Day(2_932_897).to_string(), "9999-12-31");
+        assert_eq!(Day(i64::MAX).to_string(), "9999-12-31");
+        assert_eq!(Day(i64::MIN).to_string(), "-9999-01-01");
+    }
+
+    /// Verifies: REQ-VAULT-200. Technique: partition. Oracle:
+    /// specification, the Gregorian calendar's leap years.
     #[test]
     fn a_date_the_calendar_does_not_have_is_refused() {
         for written in [
             "2026-02-29",
+            "1900-02-29",
             "2100-02-29",
             "2026-04-31",
             "2026-13-01",
@@ -192,12 +208,27 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-200. Technique: boundary. Oracle:
+    /// specification, the Gregorian calendar's leap years: a leap day a
+    /// year on, a century on that is no leap year and four centuries on
+    /// that is, across the epoch backwards, and beyond the calendar's
+    /// years, held at its first or last day.
     #[test]
     fn a_year_later_is_the_same_date_and_a_leap_day_the_28th() {
         assert_eq!(day("2026-12-12").years_later(1), day("2027-12-12"));
         assert_eq!(day("2024-02-29").years_later(1), day("2025-02-28"));
         assert_eq!(day("2024-02-29").years_later(4), day("2028-02-29"));
         assert_eq!(day("2026-01-31").years_later(1), day("2027-01-31"));
+        assert_eq!(day("2000-02-29").years_later(100), day("2100-02-28"));
+        assert_eq!(day("2000-02-29").years_later(-100), day("1900-02-28"));
+        assert_eq!(day("2000-02-29").years_later(400), day("2400-02-29"));
+        assert_eq!(day("1970-01-01").years_later(-1), day("1969-01-01"));
+        assert_eq!(day("9999-12-31").years_later(1), day("9999-12-31"));
+        assert_eq!(day("2026-12-12").years_later(i64::MAX), day("9999-12-31"));
+        assert_eq!(
+            day("2026-12-12").years_later(i64::MIN).to_string(),
+            "-9999-01-01"
+        );
     }
 
     #[test]
@@ -228,7 +259,7 @@ mod tests {
         proptest! {
             #![proptest_config(atomos_testkit::properties::configuration())]
             #[test]
-            fn every_day_is_read_back_as_it_was_written(number in -719_162_i64..2_932_896) {
+            fn every_day_is_read_back_as_it_was_written(number in -719_528_i64..=2_932_896) {
                 let written = Day(number).to_string();
                 prop_assert_eq!(written.parse::<Day>().ok(), Some(Day(number)));
             }

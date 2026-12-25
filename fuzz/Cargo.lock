@@ -135,6 +135,7 @@ dependencies = [
  "atomos-matching",
  "atomos-syscall",
  "atomos-syscall-process",
+ "jiff",
  "thiserror",
 ]
 
@@ -356,6 +357,7 @@ dependencies = [
  "atomos-vault",
  "atomos-yaml",
  "hex",
+ "jiff",
  "serde",
  "serde_json",
  "thiserror",
@@ -435,6 +437,7 @@ dependencies = [
 name = "atomos-cyclonedx"
 version = "0.1.0"
 dependencies = [
+ "jiff",
  "serde_json",
  "thiserror",
 ]
@@ -619,6 +622,7 @@ dependencies = [
  "atomos-unbound-control",
  "atomos-version",
  "flate2",
+ "jiff",
  "netlink-packet-core",
  "serde_json",
  "thiserror",
@@ -665,6 +669,7 @@ dependencies = [
  "atomos-varlink",
  "atomos-version",
  "flate2",
+ "jiff",
  "serde",
  "serde_json",
  "thiserror",
@@ -916,6 +921,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-secret",
  "atomos-syscall",
+ "jiff",
  "thiserror",
  "ureq",
  "ureq-proto",
@@ -1241,6 +1247,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-secret",
+ "jiff",
  "thiserror",
 ]
 
@@ -1517,6 +1524,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-namespace",
  "hex",
+ "jiff",
  "thiserror",
 ]
 
@@ -2051,6 +2059,7 @@ dependencies = [
  "atomos-error",
  "atomos-secret",
  "hex",
+ "jiff",
  "thiserror",
 ]
 

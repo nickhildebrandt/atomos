@@ -16,7 +16,9 @@ description = "The vulnerability scan (round 16): the feeds it reads -- Debian's
 # ZIP reader (decision 0135).
 atomos-archive = { workspace = true }
 # The feeds are kept between scans, under their digests, in the store every
-# build's results are kept in: bounded, a miss for anything it cannot serve.
+# build's results are kept in: bounded, a miss for anything it cannot serve;
+# and in the place of it (`places::SCAN`) the one table of the cache's
+# places names among every place a collection keeps in bounds.
 atomos-cache = { workspace = true }
 # The one severity a finding is weighed by (decision 0154).
 atomos-catalogue = { workspace = true }
@@ -29,9 +31,8 @@ atomos-cryptography = { workspace = true }
 # `dpkg --compare-versions`), the one reader of Debian's formats (decision
 # 0273).
 atomos-debian = { workspace = true }
-# A moment as a record writes it, and the place of the cache the scan
-# keeps its feeds in (`store::SCAN`), which the engine's store names among
-# every place it collects.
+# A moment as a record writes it, and the names a bill of materials
+# writes its parts and relations under (`sbom`).
 atomos-engine = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }

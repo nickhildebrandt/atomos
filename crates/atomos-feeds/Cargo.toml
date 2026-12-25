@@ -47,6 +47,9 @@ atomos-version = { workspace = true }
 # by Debian's zlib, linked dynamically (decision 0039), as atomos-oci's
 # layers are.
 flate2 = { workspace = true }
+# The calendar a month of DB-IP's and a STIX timestamp are counted in:
+# atomos's one time home (decision 0107, amended 2026-12-25).
+jiff = { workspace = true }
 netlink-packet-core = { workspace = true }
 # A page of the project's TAXII 2.1 collection, JSON (roadmap M5.175), read
 # as every JSON document of atomos's is.

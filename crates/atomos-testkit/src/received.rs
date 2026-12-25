@@ -13,8 +13,10 @@
 //! ([`Received::refused`]), the count waited for as the receiver's thread
 //! makes it ([`Received::refused_within`]) -- and one `POST` per
 //! connection, its body kept whole and answered with the next status the
-//! test set ([`Received::answering`]), 200 once none is left. It reads no
-//! body: the test reads what it kept with the shipper's own reader.
+//! test set ([`Received::answering`]), 200 once none is left, with no body
+//! -- or with one of a length the test set ([`Received::answering_with`]).
+//! It reads no body: the test reads what it kept with the shipper's own
+//! reader.
 //!
 //! It can go away and come back on the same port ([`Received::away`],
 //! [`Received::back`]): away, nothing listens there, and a connection is
@@ -71,8 +73,9 @@ struct Heard {
     /// The bodies of the requests it answered, in order, with the status
     /// each was answered.
     bodies: Vec<(u16, Vec<u8>)>,
-    /// The statuses the next requests are answered, in order.
-    answers: VecDeque<u16>,
+    /// The statuses the next requests are answered, in order, each with
+    /// the length of its body.
+    answers: VecDeque<(u16, usize)>,
     /// Connections that completed no handshake.
     refused: usize,
 }
@@ -173,7 +176,18 @@ impl Received {
     /// The next requests answered with `statuses`, in order, after any set
     /// before; 200 once they are used up.
     pub fn answering(&self, statuses: &[u16]) {
-        self.shared.heard().answers.extend(statuses);
+        self.shared
+            .heard()
+            .answers
+            .extend(statuses.iter().map(|status| (*status, 0)));
+    }
+
+    /// The next request answered with `status` and a body of `length`
+    /// bytes, each an `x`, in OTLP's encoding as its type says -- after any
+    /// answers set before: an answer as long as a shipper reads, or one
+    /// byte longer.
+    pub fn answering_with(&self, status: u16, length: usize) {
+        self.shared.heard().answers.push_back((status, length));
     }
 
     /// The bodies of the requests it answered, in order, each with the
@@ -264,25 +278,26 @@ fn answered(server: &Server, shared: &Shared, connection: TcpStream) {
 }
 
 /// The request `stream` carries -- its head and its body read -- answered
-/// with the next status, and its body kept where the answer was written. A
-/// request that ends early, or one whose answer cannot be written, is the
-/// shipper's to send again, and nothing of it is kept.
+/// with the next status and body, and its body kept where the answer was
+/// written. A request that ends early, or one whose answer cannot be
+/// written, is the shipper's to send again, and nothing of it is kept.
 fn answer(stream: &mut (impl std::io::Read + std::io::Write), heard: &Mutex<Heard>) {
     let Some(body) = request(stream) else {
         return;
     };
-    let status = heard
+    let (status, length) = heard
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .answers
         .pop_front()
-        .unwrap_or(200);
+        .unwrap_or((200, 0));
     let written = write!(
         stream,
         "HTTP/1.1 {status} {}\r\nContent-Type: application/x-protobuf\r\n\
-         Content-Length: 0\r\nConnection: close\r\n\r\n",
+         Content-Length: {length}\r\nConnection: close\r\n\r\n",
         if status == 200 { "OK" } else { "Not OK" }
     )
+    .and_then(|()| stream.write_all(&vec![b'x'; length]))
     .and_then(|()| stream.flush());
     if written.is_ok() {
         heard
@@ -376,7 +391,7 @@ mod tests {
     #[test]
     fn a_request_is_answered_with_the_next_status_and_its_body_kept_where_the_answer_went() {
         let heard = Mutex::new(Heard::default());
-        heard.lock().expect("heard").answers.push_back(503);
+        heard.lock().expect("heard").answers.push_back((503, 3));
         let sent = b"POST /v1/logs HTTP/1.1\r\nContent-Length: 3\r\n\r\nabc";
         let mut exchange = Exchange {
             sent,
@@ -384,10 +399,11 @@ mod tests {
             writable: true,
         };
         answer(&mut exchange, &heard);
-        assert!(
-            exchange.answered.starts_with(b"HTTP/1.1 503 Not OK\r\n"),
-            "{}",
-            String::from_utf8_lossy(&exchange.answered)
+        // The status set, with a body of the length set.
+        assert_eq!(
+            String::from_utf8_lossy(&exchange.answered),
+            "HTTP/1.1 503 Not OK\r\nContent-Type: application/x-protobuf\r\n\
+             Content-Length: 3\r\nConnection: close\r\n\r\nxxx"
         );
         let mut exchange = Exchange {
             sent,
@@ -396,6 +412,11 @@ mod tests {
         };
         answer(&mut exchange, &heard);
         assert!(exchange.answered.starts_with(b"HTTP/1.1 200 OK\r\n"));
+        assert!(
+            exchange
+                .answered
+                .ends_with(b"Content-Length: 0\r\nConnection: close\r\n\r\n")
+        );
         // One that ends before its body, and one whose answer cannot be
         // written: answered never, or never heard to be -- nothing kept.
         for (sent, writable) in [(&b"POST / HTTP/1.1\r\n"[..], true), (&sent[..], false)] {

@@ -168,14 +168,16 @@ mod tests {
         }
     }
 
-    /// The seconds since 1970 a date begins at, by the civil calendar.
-    fn at(year: i64, month: i64, day: i64) -> i64 {
-        let year = if month <= 2 { year - 1 } else { year };
-        let era = year.div_euclid(400);
-        let of_era = year - era * 400;
-        let of_year = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + day - 1;
-        let of_era_days = of_era * 365 + of_era / 4 - of_era / 100 + of_year;
-        (era * 146_097 + of_era_days - 719_468) * 24 * 60 * 60
+    /// The seconds since 1970 a date begins at, UTC, as jiff's calendar
+    /// counts them (decision 0107).
+    fn at(year: i16, month: i8, day: i8) -> i64 {
+        let midnight = jiff::civil::Date::new(year, month, day)
+            .expect("a date the calendar has")
+            .to_datetime(jiff::civil::Time::midnight());
+        jiff::tz::Offset::UTC
+            .to_timestamp(midnight)
+            .expect("a moment of the calendar's years")
+            .as_second()
     }
 
     #[test]
@@ -186,8 +188,15 @@ mod tests {
         assert_eq!(super::image_date(Some(u64::MAX)), super::RELEASED.at);
     }
 
+    /// Boundary: the epoch and the day before it, the leap days of the
+    /// rules of 4 and 400, and the days Debian's support of trixie ends
+    /// on; the oracle is `date -u -d <date> +%s`.
     #[test]
     fn each_day_begins_at_the_seconds_its_date_does() {
+        assert_eq!(at(1970, 1, 1), 0);
+        assert_eq!(at(1969, 12, 31), -86_400);
+        assert_eq!(at(2000, 2, 29), 951_782_400);
+        assert_eq!(at(2024, 2, 29), 1_709_164_800);
         assert_eq!(at(2028, 8, 9), HANDED_OVER.at);
         assert_eq!(at(2030, 6, 30), ENDS.at);
         assert_eq!(

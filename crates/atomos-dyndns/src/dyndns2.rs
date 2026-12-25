@@ -16,6 +16,11 @@ use atomos_secret::SecretString;
 /// no time.
 pub const LATER: Duration = Duration::from_mins(30);
 
+/// The most of a provider's answer read, and the time it is given: a
+/// return code and an address are far less, and the service's whole
+/// conversation is given as long (`main`'s patience).
+pub const ANSWER: atomos_https::Bound = atomos_https::Bound::new(4096, Duration::from_secs(30));
+
 /// Why the provider could not be asked, or its answer not read.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -28,12 +33,19 @@ pub enum Error {
         why: ureq::Error,
     },
     /// Its answer could not be read.
-    #[error("reading what {server} answered: {why}")]
+    #[error("reading what {server} answered")]
     Unread {
         /// The provider's server.
         server: String,
-        /// What the client said.
-        why: ureq::Error,
+        /// Why it was not read.
+        #[source]
+        why: atomos_https::Unread,
+    },
+    /// Its answer is no text: a return code is written in ASCII.
+    #[error("{server} answered something that is no UTF-8 text")]
+    NotText {
+        /// The provider's server.
+        server: String,
     },
 }
 
@@ -104,12 +116,14 @@ pub fn send(
         pair.expose_secret().as_bytes(),
     ));
     let authorization = SecretString::from(["Basic ", credentials.expose_secret()].concat());
-    let answered = agent
-        .get(&url(server, domain, address))
-        .header("User-Agent", crate::USER_AGENT)
-        .header("Authorization", authorization.expose_secret())
-        .call();
-    let mut answer = match answered {
+    let answered = atomos_https::call(
+        agent
+            .get(&url(server, domain, address))
+            .header("User-Agent", crate::USER_AGENT)
+            .header("Authorization", authorization.expose_secret()),
+        ANSWER,
+    );
+    let answer = match answered {
         Ok(answer) => answer,
         Err(ureq::Error::StatusCode(401)) => {
             return Ok(Outcome::Stop(
@@ -131,15 +145,13 @@ pub fn send(
             });
         }
     };
-    let body = answer
-        .body_mut()
-        .with_config()
-        .limit(4096)
-        .read_to_string()
-        .map_err(|why| Error::Unread {
-            server: server.to_owned(),
-            why,
-        })?;
+    let body = answer.read().map_err(|why| Error::Unread {
+        server: server.to_owned(),
+        why,
+    })?;
+    let body = String::from_utf8(body).map_err(|_| Error::NotText {
+        server: server.to_owned(),
+    })?;
     Ok(outcome(&body))
 }
 
