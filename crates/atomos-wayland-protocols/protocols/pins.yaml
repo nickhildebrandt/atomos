@@ -98,3 +98,18 @@ protocols:
     upstream: wayland-protocols
     path: unstable/primary-selection/primary-selection-unstable-v1.xml
     sha256: d568482ba84df6e531698b1f531810860995ca24d69495427fe43aee6017f52c
+  - module: fifo
+    sides: [server, client]
+    upstream: wayland-protocols
+    path: staging/fifo/fifo-v1.xml
+    sha256: 0b6c31dfe6bca19b712745c9de7a4a398558cfa1087b1938e96fd3b10ffc1069
+  - module: commit_timing
+    sides: [server, client]
+    upstream: wayland-protocols
+    path: staging/commit-timing/commit-timing-v1.xml
+    sha256: ff3fcf31d13d44bad756a50fda663a43008bacbbd2bf8cba3a1bf5ffe7f54172
+  - module: tearing_control
+    sides: [server, client]
+    upstream: wayland-protocols
+    path: staging/tearing-control/tearing-control-v1.xml
+    sha256: 846895b4a90ba1ddd75673cefc596480beef318f1694ec7dbca0fec54bb27043
