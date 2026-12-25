@@ -42,6 +42,8 @@
 //! service's table by its file system, whose copies of the session's
 //! mounts bear other identifiers.
 
+mod common;
+
 use std::fs;
 use std::os::fd::{AsFd as _, OwnedFd};
 use std::os::unix::ffi::OsStrExt as _;
@@ -63,9 +65,9 @@ use atomos_search::interface::{CATCH_UP, INDEX, NAME, PATH};
 use atomos_search::names::{Kind, Names, Node, ROOT};
 use atomos_search::serving;
 use atomos_search_feed::Error;
-use atomos_search_feed::client::requested;
-use atomos_search_feed::grant::Refusal;
 use atomos_search_feed::service::{Scope, serve};
+use atomos_search_feed_interface::client::requested;
+use atomos_search_feed_interface::refusal::Refusal;
 use atomos_syscall::mount::{MountFlags, MountPropagationFlags, UnmountFlags};
 use atomos_syscall::thread::UnshareFlags;
 use atomos_syscall_process::Errno;
@@ -73,6 +75,8 @@ use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::bus::{Bus, Configuration};
 use atomos_testkit::timeout::Timeout;
 use libtest_mimic::{Arguments, Failed, Trial};
+
+use common::opened;
 
 /// The tmpfs the test mounts over `/tmp` in its own mount namespace: what
 /// it makes there goes with the namespace.
@@ -225,10 +229,6 @@ fn mount_id(file: &OwnedFd) -> u64 {
 }
 
 /// The directory at `path` opened for reading.
-fn opened(path: &str) -> OwnedFd {
-    OwnedFd::from(fs::File::open(path).expect("the directory"))
-}
-
 fn a_home_s_dataset_is_granted_marked_walked_and_followed() {
     // The home, a dataset beneath it and one deeper down, a file system of
     // another kind, a dataset that is no child of the home's, and a part of
@@ -284,7 +284,7 @@ fn a_home_s_dataset_is_granted_marked_walked_and_followed() {
         "root of its namespace holds capabilities before the grant: {before:?}"
     );
     let listener = UnixListener::bind(SOCKET).expect("listening");
-    let home_mount = mount_id(&opened(HOME));
+    let home_mount = mount_id(&opened(Path::new(HOME)));
     let session = std::thread::spawn(move || session(server));
     // The service in a mount namespace of its own, as its unit runs it:
     // its table's copies of the session's mounts are numbered anew, so the
@@ -311,7 +311,7 @@ fn a_home_s_dataset_is_granted_marked_walked_and_followed() {
         atomos_syscall::mount::unmount(HOME, UnmountFlags::DETACH),
         Err(Errno::PERM)
     );
-    let refused = std::thread::spawn(|| requested(Path::new(SOCKET), &opened(HOME)));
+    let refused = std::thread::spawn(|| requested(Path::new(SOCKET), &opened(Path::new(HOME))));
     let (connection, _) = listener.accept().expect("the session's connection");
     let kernel = serve(connection, table, Scope::FileSystem).expect_err("refused");
     assert!(
@@ -320,7 +320,10 @@ fn a_home_s_dataset_is_granted_marked_walked_and_followed() {
     );
     let refused = refused.join().expect("asked").expect_err("refused");
     assert!(
-        matches!(refused, Error::Refused(Refusal::Kernel(Errno::PERM))),
+        matches!(
+            refused,
+            atomos_search_feed_interface::Error::Refused(Refusal::Kernel(Errno::PERM))
+        ),
         "{refused:?}"
     );
 }
@@ -328,7 +331,7 @@ fn a_home_s_dataset_is_granted_marked_walked_and_followed() {
 /// The person's session: the feed asked for, the index walked and followed;
 /// the service's thread `server` seen to hold nothing once the feed runs.
 fn session(server: i32) {
-    let home = opened(HOME);
+    let home = opened(Path::new(HOME));
     let granted = requested(Path::new(SOCKET), &home)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
@@ -471,7 +474,7 @@ fn a_scratch_dataset_s_changes_are_found_through_the_provider_within_the_bound()
             .unwrap_or_else(PoisonError::into_inner)
             .send(text.to_owned());
     };
-    let home = opened(SCRATCH);
+    let home = opened(Path::new(SCRATCH));
     let asked = requested(Path::new(SCRATCH_SOCKET), &home);
     let (home, source) = follower::followed(home, asked, OwnGroup::new, &say);
     assert!(matches!(source, Some(Source::Relayed(_))), "{source:?}");

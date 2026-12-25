@@ -1,12 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A forecast as the service holds and answers it -- the `Forecast`,
-//! `Step` and `Period` of `de.ts13.atomos.Forecasts` -- written as the
-//! interface's JSON ([`Forecast::json`]) and read back from it ([`read`],
-//! [`from_value`]), which the cache reads what it kept with.
+//! A forecast as the service holds and answers it and the Weather reads
+//! it -- the `CellForecast`, `Step` and `Period` of
+//! `de.ts13.atomos.Forecasts` -- written as the interface's JSON
+//! ([`Forecast::json`]) and read back from it ([`read`], [`from_value`]):
+//! the one definition both sides hold, which the service's cache reads
+//! what it kept with too.
 //!
-//! **Bounded and checked**, however it was made: at most [`STEPS`] steps
-//! and at least one, their times strictly increasing; each step's periods
+//! The reader's parts -- [`object`], [`field`], [`number`], [`optional`],
+//! [`only`], [`symbol()`] and the bounds of steps and periods
+//! ([`steps_checked`], [`periods_checked`]) -- are the service's too, for
+//! MET's answer and its own files, so that every value of a forecast is
+//! read one way wherever it comes from.
+//!
+//! **Bounded and checked**, however it was made: at most [`STEPS`] steps,
+//! their times strictly increasing; each step's periods
 //! of 1, 6 and 12 hours ([`HOURS`]), each at most once, shortest first, each
 //! with a symbol of a symbol's form ([`crate::symbol::well_formed`]) --
 //! which code it is, known or one MET added, is the model's to read; every
@@ -127,7 +135,8 @@ pub enum Error {
 }
 
 /// The error of the value at `at`.
-pub(crate) fn invalid(at: &str, why: &'static str) -> Error {
+#[must_use]
+pub fn invalid(at: &str, why: &'static str) -> Error {
     Error::Invalid {
         at: at.to_owned(),
         why,
@@ -135,23 +144,31 @@ pub(crate) fn invalid(at: &str, why: &'static str) -> Error {
 }
 
 /// `value` as an object.
-pub(crate) fn object<'a>(value: &'a Value, at: &str) -> Result<&'a Map<String, Value>, Error> {
+///
+/// # Errors
+///
+/// [`Error::Invalid`] at `at`, where it is none.
+pub fn object<'a>(value: &'a Value, at: &str) -> Result<&'a Map<String, Value>, Error> {
     value.as_object().ok_or_else(|| invalid(at, "is no object"))
 }
 
 /// The field `name` of `object`, which must be there.
-pub(crate) fn field<'a>(
-    object: &'a Map<String, Value>,
-    name: &str,
-    at: &str,
-) -> Result<&'a Value, Error> {
+///
+/// # Errors
+///
+/// [`Error::Invalid`] at the field, where it is missing.
+pub fn field<'a>(object: &'a Map<String, Value>, name: &str, at: &str) -> Result<&'a Value, Error> {
     object
         .get(name)
         .ok_or_else(|| invalid(&format!("{at}.{name}"), "is missing"))
 }
 
 /// The number `value` at `at`, which must be finite.
-pub(crate) fn number(value: &Value, at: &str) -> Result<f64, Error> {
+///
+/// # Errors
+///
+/// [`Error::Invalid`] at `at`, where it is no finite number.
+pub fn number(value: &Value, at: &str) -> Result<f64, Error> {
     value
         .as_f64()
         .filter(|number| number.is_finite())
@@ -160,11 +177,11 @@ pub(crate) fn number(value: &Value, at: &str) -> Result<f64, Error> {
 
 /// The number in the field `name` of `object`, where it is there and not
 /// null.
-pub(crate) fn optional(
-    object: &Map<String, Value>,
-    name: &str,
-    at: &str,
-) -> Result<Option<f64>, Error> {
+///
+/// # Errors
+///
+/// [`Error::Invalid`] at the field, where it is no finite number.
+pub fn optional(object: &Map<String, Value>, name: &str, at: &str) -> Result<Option<f64>, Error> {
     match object.get(name) {
         None | Some(Value::Null) => Ok(None),
         Some(value) => number(value, &format!("{at}.{name}")).map(Some),
@@ -179,7 +196,11 @@ fn whole(value: &Value, at: &str) -> Result<i64, Error> {
 }
 
 /// Refuse a field of `object` that none of `known` names.
-fn only(object: &Map<String, Value>, known: &[&str], at: &str) -> Result<(), Error> {
+///
+/// # Errors
+///
+/// [`Error::Invalid`] at the first such field.
+pub fn only(object: &Map<String, Value>, known: &[&str], at: &str) -> Result<(), Error> {
     match object.keys().find(|key| !known.contains(&key.as_str())) {
         Some(key) => Err(invalid(
             &format!("{at}.{key}"),
@@ -190,7 +211,7 @@ fn only(object: &Map<String, Value>, known: &[&str], at: &str) -> Result<(), Err
 }
 
 /// The names of a period's numbers, in the order the interface lists them.
-const PERIOD_NUMBERS: [&str; 7] = [
+pub const PERIOD_NUMBERS: [&str; 7] = [
     "precipitation",
     "precipitation_minimum",
     "precipitation_maximum",
@@ -202,7 +223,7 @@ const PERIOD_NUMBERS: [&str; 7] = [
 
 /// The names of a step's optional numbers, in the order the interface
 /// lists them.
-const STEP_NUMBERS: [&str; 13] = [
+pub const STEP_NUMBERS: [&str; 13] = [
     "temperature_percentile_10",
     "temperature_percentile_90",
     "apparent_temperature",
@@ -235,7 +256,8 @@ impl Period {
 
     /// Its optional numbers set from `numbers`, in [`PERIOD_NUMBERS`]'s
     /// order.
-    pub(crate) fn with_numbers(mut self, numbers: [Option<f64>; 7]) -> Self {
+    #[must_use]
+    pub fn with_numbers(mut self, numbers: [Option<f64>; 7]) -> Self {
         [
             self.precipitation,
             self.precipitation_minimum,
@@ -282,7 +304,8 @@ impl Step {
 
     /// Its optional numbers set from the first twelve of `numbers`, in
     /// [`STEP_NUMBERS`]'s order.
-    pub(crate) fn with_numbers(mut self, numbers: &[Option<f64>; 12]) -> Self {
+    #[must_use]
+    pub fn with_numbers(mut self, numbers: &[Option<f64>; 12]) -> Self {
         [
             self.temperature_percentile_10,
             self.temperature_percentile_90,
@@ -345,12 +368,15 @@ impl Forecast {
     }
 }
 
-/// Refuse `steps` where they break a bound: none, more than [`STEPS`],
-/// their times not strictly increasing; `at` is where they are.
-pub(crate) fn steps_checked(steps: &[Step], at: &str) -> Result<(), Error> {
-    if steps.is_empty() {
-        return Err(invalid(at, "holds no step"));
-    }
+/// Refuse `steps` where they break a bound: more than [`STEPS`], their
+/// times not strictly increasing; `at` is where they are. A forecast of no
+/// step is the interface's (`steps: []Step`), which the Weather shows as
+/// such; that MET's answer holds one at least is the service's to check.
+///
+/// # Errors
+///
+/// [`Error::Invalid`], naming the bound broken.
+pub fn steps_checked(steps: &[Step], at: &str) -> Result<(), Error> {
     if steps.len() > STEPS {
         return Err(invalid(at, "holds more than 200 steps"));
     }
@@ -368,7 +394,11 @@ pub(crate) fn steps_checked(steps: &[Step], at: &str) -> Result<(), Error> {
 
 /// Refuse `periods` where their hours are not each of [`HOURS`] at most
 /// once, shortest first; `at` is the step's path.
-pub(crate) fn periods_checked(periods: &[Period], at: &str) -> Result<(), Error> {
+///
+/// # Errors
+///
+/// [`Error::Invalid`] at the first period out of order.
+pub fn periods_checked(periods: &[Period], at: &str) -> Result<(), Error> {
     let mut longest = 0;
     for (index, period) in periods.iter().enumerate() {
         if !HOURS.contains(&period.hours) || period.hours <= longest {
@@ -383,7 +413,11 @@ pub(crate) fn periods_checked(periods: &[Period], at: &str) -> Result<(), Error>
 }
 
 /// The symbol `value` at `at`, of a symbol's form.
-pub(crate) fn symbol(value: &Value, at: &str) -> Result<String, Error> {
+///
+/// # Errors
+///
+/// [`Error::Invalid`] at `at`, where it is no string of the form.
+pub fn symbol(value: &Value, at: &str) -> Result<String, Error> {
     value
         .as_str()
         .filter(|symbol| symbol::well_formed(symbol))
@@ -580,8 +614,19 @@ pub(crate) mod tests {
         }
     }
 
+    /// Technique: example, a forecast of every field and one of no step.
+    /// Oracle: round trip, what the service writes is what the Weather
+    /// reads, a number not there left out.
     #[test]
     fn a_forecast_written_reads_back_as_itself() {
+        let stepless = Forecast {
+            steps: Vec::new(),
+            ..sample()
+        };
+        assert_eq!(
+            read(stepless.json().to_string().as_bytes()).expect("read back"),
+            stepless
+        );
         let forecast = sample();
         let written = forecast.json().to_string();
         assert_eq!(read(written.as_bytes()).expect("read back"), forecast);
@@ -622,10 +667,13 @@ pub(crate) mod tests {
         atomos_error::said(&read(value.to_string().as_bytes()).expect_err("refused"))
     }
 
+    /// Technique: partition, each bound broken once. Oracle:
+    /// specification, the interface's description and the module's bounds,
+    /// each refusal naming where it is.
     #[test]
     fn a_value_that_breaks_a_bound_is_refused_by_where_it_is() {
         let base = || sample().json();
-        let cases: [(&str, Option<Value>, &str); 16] = [
+        let cases: [(&str, Option<Value>, &str); 15] = [
             (
                 "/latitude",
                 Some(json!(90.5)),
@@ -648,7 +696,6 @@ pub(crate) mod tests {
                 "forecast.extra is no field of the interface",
             ),
             ("/steps", Some(json!({})), "forecast.steps is no list"),
-            ("/steps", Some(json!([])), "forecast.steps holds no step"),
             (
                 "/steps/1/time",
                 Some(json!(1_797_814_800)),
@@ -719,6 +766,8 @@ pub(crate) mod tests {
         );
     }
 
+    /// Technique: boundary value, one byte past the bound, and no JSON.
+    /// Oracle: specification, [`LARGEST`].
     #[test]
     fn what_is_too_long_or_no_json_is_refused_before_it_is_read() {
         assert!(matches!(
@@ -783,13 +832,15 @@ pub(crate) mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Technique: property, any forecast within the bounds. Oracle:
+        /// round trip.
         #[test]
         fn every_forecast_written_reads_back_as_itself(
             latitude in floats::within(-90.0_f64..=90.0),
             longitude in floats::within(-180.0_f64..=180.0),
             altitude in maybe(),
             moments in proptest::array::uniform3(0_i64..4_000_000_000),
-            steps in proptest::collection::vec(step(0), 1..12),
+            steps in proptest::collection::vec(step(0), 0..12),
         ) {
             let forecast = Forecast {
                 latitude,
@@ -807,6 +858,8 @@ pub(crate) mod tests {
             prop_assert_eq!(read(forecast.json().to_string().as_bytes()).expect("read back"), forecast);
         }
 
+        /// Technique: property, any bytes. Oracle: robustness, a forecast
+        /// or a refusal, never a panic.
         #[test]
         fn any_bytes_are_a_forecast_or_refused_and_never_a_panic(
             bytes in proptest::collection::vec(any::<u8>(), 0..256),
