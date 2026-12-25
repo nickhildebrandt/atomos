@@ -23,7 +23,14 @@
 //! is each head's own [`Composer`]'s to find: only what changed since the
 //! frame its back buffer holds, by the buffer's age as EGL says it, and a
 //! frame that changed nothing on the head is neither drawn nor committed.
-//! The commit is made as soon as the frame is drawn, while the GPU may
+//! A frame is committed for the vertical blank its frame clock drew it
+//! for, never for an earlier one: one drawn for a later blank than the
+//! next -- dispatched early by an estimate a costly frame raised -- is held
+//! until half a refresh before that blank's latch ([`plan::commit_point`]),
+//! the blank read on the CRTC's own grid ([`plan::blank_nearest`]),
+//! and committed then by the session's loop ([`Screen::commit_held`]),
+//! carrying the pointer's move; any other is committed as soon as it is
+//! drawn (roadmap M22.358). Either way the commit is made while the GPU may
 //! still draw it: the kernel latches the buffer only once its writers'
 //! fences signalled. Those fences are taken with the commit, as a sync
 //! file, and read once its flip completed: when they signalled is when the
@@ -343,6 +350,10 @@ impl Card for File {
 /// picture the old one's did --; a unit test's surface counts the ones it
 /// made.
 pub trait Surface: compose::Target + Sized {
+    /// What a frame drawn on it is scanned out of: held while the frame is
+    /// on the screen, on its way there, or held for its blank.
+    type Buffer: std::fmt::Debug;
+
     /// A new surface of this one's size, on `renderer`'s display.
     ///
     /// # Errors
@@ -353,6 +364,8 @@ pub trait Surface: compose::Target + Sized {
 
 /// A GBM surface is renewed by a new one of its size ([`GbmTarget::new`]).
 impl Surface for GbmTarget {
+    type Buffer = ScanoutBuffer;
+
     fn renewed(&self, renderer: &mut Renderer) -> Result<Self, atomos_graphics::Error> {
         Self::new(renderer, self.size())
     }
@@ -400,8 +413,8 @@ fn all_or_none<I, T, E>(
 
 /// A frame scanned out, or waiting for its flip.
 #[derive(Debug)]
-struct Scanout {
-    _buffer: ScanoutBuffer,
+struct Scanout<B> {
+    _buffer: B,
     framebuffer: FramebufferId,
     /// The fences its drawing left on the buffer, as a sync file, where
     /// the buffer could be asked for them: read once its flip completed,
@@ -409,7 +422,7 @@ struct Scanout {
     fences: Option<OwnedFd>,
 }
 
-impl Scanout {
+impl<B> Scanout<B> {
     /// What its fences say of its drawing, once its flip completed: they
     /// are read once and let go.
     fn drawing(&mut self) -> session::Drawing {
@@ -419,6 +432,16 @@ impl Scanout {
                 session::Drawing::of_fences(sync_file::state(&fences))
             })
     }
+}
+
+/// A frame drawn for a blank later than the next, held: committed at
+/// `at_us`, in microseconds of `CLOCK_MONOTONIC`, it is latched at that
+/// blank's latch, `latch_us`, and not at an earlier one.
+#[derive(Debug)]
+struct Held<B> {
+    scanout: Scanout<B>,
+    at_us: i64,
+    latch_us: i64,
 }
 
 /// The fences of the writers of `buffer` -- the GPU drawing the frame --
@@ -438,11 +461,20 @@ fn write_fences(buffer: &ScanoutBuffer) -> Option<OwnedFd> {
 /// The fields drop in their order: the buffers on the screen before the
 /// GBM surface they came from.
 #[derive(Debug)]
-struct Running<C: Card, S> {
-    shown: Option<Scanout>,
+struct Running<C: Card, S: Surface> {
+    shown: Option<Scanout<S::Buffer>>,
     /// The frame committed and not yet shown, and the number of its commit,
     /// which its event carries back.
-    flipping: Option<(u64, Scanout)>,
+    flipping: Option<(u64, Scanout<S::Buffer>)>,
+    /// The frame drawn for a later blank than the next, held until the
+    /// point it is committed at ([`plan::commit_point`]).
+    held: Option<Held<S::Buffer>>,
+    /// When the head's last frame was shown, its flip's time: the head's
+    /// own last vertical blank, where one was shown.
+    last_blank_us: Option<i64>,
+    /// Whether the frame drawn last set the configuration first
+    /// ([`Screen::take_mode_set`]).
+    mode_set: bool,
     target: S,
     /// Its cursor plane, where it has one that scans ARGB8888.
     cursor: Option<cursor::Plane<C>>,
@@ -493,6 +525,9 @@ impl<C: Card> Running<C, GbmTarget> {
         Self {
             shown: None,
             flipping: None,
+            held: None,
+            last_blank_us: None,
+            mode_set: false,
             target,
             cursor,
             composer,
@@ -720,7 +755,7 @@ enum Standing {
 /// The fields drop in their order: the heads -- their buffers and
 /// surfaces -- before the renderer, and the device last.
 #[derive(Debug)]
-pub struct Kms<C: Card = File, S = GbmTarget> {
+pub struct Kms<C: Card = File, S: Surface = GbmTarget> {
     heads: Vec<Running<C, S>>,
     /// The heads gone, dropped once the configuration without them is set.
     retired: Vec<Running<C, S>>,
@@ -1068,7 +1103,7 @@ impl Kms {
         &mut self,
         index: usize,
         colour: atomos_graphics::Colour,
-    ) -> Result<Scanout, session::Error> {
+    ) -> Result<Scanout<ScanoutBuffer>, session::Error> {
         let running = &mut self.heads[index];
         running.renew(&mut self.renderer)?;
         let size = running.target.size();
@@ -1091,7 +1126,7 @@ impl Kms {
         index: usize,
         desktop: &mut Desktop,
         view: &View,
-    ) -> Result<Scanout, session::Error> {
+    ) -> Result<Scanout<ScanoutBuffer>, session::Error> {
         let running = &mut self.heads[index];
         running.composer.invalidate();
         running
@@ -1105,10 +1140,14 @@ impl Kms {
             fences: None,
         })
     }
+}
 
+/// What the screen draws on its heads' surfaces, whatever they are.
+impl<C: Card, S: Surface> Kms<C, S> {
     /// Every framebuffer the session made is removed -- the ones on the
-    /// screen, which turn dark, and those waiting for their flips, and
-    /// those of heads gone -- and every head's surface is let go for a new
+    /// screen, which turn dark, those waiting for their flips or held for
+    /// their blanks, and those of heads gone -- and every head's surface is
+    /// let go for a new
     /// one, its next frame drawn whole (decision 0293, rule 3). A
     /// framebuffer is removed without DRM's master, so this holds after
     /// logind took it as much as before.
@@ -1118,7 +1157,8 @@ impl Kms {
         }
         for running in &mut self.heads {
             let flipping = running.flipping.take().map(|(_, scanout)| scanout);
-            for scanout in [running.shown.take(), flipping].into_iter().flatten() {
+            let held = running.held.take().map(|held| held.scanout);
+            for scanout in [running.shown.take(), flipping, held].into_iter().flatten() {
                 // One the device no longer knows is gone already.
                 let _removed = self.card.remove_framebuffer(scanout.framebuffer);
             }
@@ -1135,25 +1175,23 @@ impl Kms {
     }
 
     /// A head no longer shown: its framebuffers freed.
-    fn drop_head(&self, running: Running<File, GbmTarget>) {
+    fn drop_head(&self, running: Running<C, S>) {
         let flipping = running.flipping.map(|(_, scanout)| scanout);
-        for scanout in [running.shown, flipping].into_iter().flatten() {
+        let held = running.held.map(|held| held.scanout);
+        for scanout in [running.shown, flipping, held].into_iter().flatten() {
             let _freed = self.card.remove_framebuffer(scanout.framebuffer);
         }
     }
 
     /// `scanout` is on the head at `index` now: the one before it is freed.
-    fn retire(&mut self, index: usize, scanout: Option<Scanout>) {
+    fn retire(&mut self, index: usize, scanout: Option<Scanout<S::Buffer>>) {
         if let Some(old) = std::mem::replace(&mut self.heads[index].shown, scanout) {
             // A framebuffer the device no longer shows; failing to free it
             // leaks one handle until the device is closed.
             let _freed = self.card.remove_framebuffer(old.framebuffer);
         }
     }
-}
 
-/// What the screen draws on its heads' surfaces, whatever they are.
-impl<C: Card, S: Surface> Kms<C, S> {
     /// Draws what of `desktop` changed on `view`, the head at `head`,
     /// since the frame its surface's back buffer holds -- into a new
     /// surface first where the head is renewing ([`Running::renew`]) --:
@@ -1174,7 +1212,7 @@ impl<C: Card, S: Surface> Kms<C, S> {
 }
 
 /// What the screen asks of its card whatever its heads are drawn on.
-impl<C: Card, S> Kms<C, S> {
+impl<C: Card, S: Surface> Kms<C, S> {
     /// The atomic request of `assignments`, each value resolved: a CRTC's
     /// ID, a head's mode blob of `blobs`, a head's newest framebuffer.
     fn request(
@@ -1184,7 +1222,7 @@ impl<C: Card, S> Kms<C, S> {
     ) -> Result<AtomicRequest, Error> {
         let crtcs: Vec<u64> = self.objects.crtcs.iter().map(|crtc| crtc.value()).collect();
         let blobs: Vec<u64> = blobs.iter().map(|blob| blob.value()).collect();
-        let number = |scanout: &Scanout| scanout.framebuffer.value();
+        let number = |scanout: &Scanout<S::Buffer>| scanout.framebuffer.value();
         let framebuffers: Vec<_> = self
             .heads
             .iter()
@@ -1231,6 +1269,158 @@ impl<C: Card, S> Kms<C, S> {
                 self.card
                     .atomic_commit(&request, Commit::Flip(number))
                     .map_err(|source| refusal("flip a page", source))
+            })
+    }
+
+    /// Commits `scanout`, the frame just drawn or held on the head at
+    /// `head`, for the next vertical blank, carrying the head's pointer
+    /// where it changed -- one commit for both --; where the device refuses
+    /// it, it is let go and the head's next frame drawn whole.
+    fn commit_scanout(
+        &mut self,
+        head: usize,
+        scanout: Scanout<S::Buffer>,
+    ) -> Result<(), session::Error> {
+        self.numbered += 1;
+        let number = self.numbered;
+        self.heads[head].flipping = Some((number, scanout));
+        let primary = self.heads[head].plan.primary;
+        let committed = self.commit_with_cursor(head, number, &plan::flip(head, primary));
+        if committed.is_err() {
+            if let Some((_, dropped)) = self.heads[head].flipping.take() {
+                let _freed = self.card.remove_framebuffer(dropped.framebuffer);
+            }
+            // The frame was never shown: the next is drawn whole.
+            self.heads[head].composer.invalidate();
+        }
+        committed
+    }
+
+    /// Hands `scanout`, the frame drawn by `now_us` on the head at `head`
+    /// for the blank its frame clock foretold at `presentation_us`, on a
+    /// head refreshing every `interval_us`, to the device: held until its
+    /// point where committing it now would show it before that blank
+    /// ([`plan::hold_point`]), committed at once otherwise and where it
+    /// names no blank. The blank is put on the CRTC's own grid
+    /// ([`plan::blank_nearest`]), from the head's last flip where that is a
+    /// refresh old at most ([`plan::recent_blank`]), else from the CRTC's
+    /// last blank as the kernel says it, asked only then -- as Mutter reads
+    /// the last blank again only where its own is older than a refresh
+    /// (`meta_kms_crtc_determine_deadline`); it is taken as foretold where
+    /// the CRTC says none.
+    ///
+    /// # Errors
+    ///
+    /// The device's refusal of a frame committed at once.
+    fn hold_or_commit(
+        &mut self,
+        head: usize,
+        scanout: Scanout<S::Buffer>,
+        presentation_us: Option<i64>,
+        interval_us: i64,
+        now_us: i64,
+    ) -> Result<(), session::Error> {
+        let running = &self.heads[head];
+        let vblank_us = running.head.vblank_duration_us;
+        let point = presentation_us.and_then(|presentation| {
+            // The head's own last blank where it is a refresh old at most;
+            // the kernel's where it is older, or none was shown.
+            let blank_us =
+                plan::recent_blank(running.last_blank_us, now_us, interval_us).or_else(|| {
+                    self.objects
+                        .crtcs
+                        .get(running.plan.crtc)
+                        .and_then(|crtc| self.card.crtc_sequence(*crtc).ok())
+                        .filter(|blank| blank.active)
+                        .map(|blank| blank.time_ns / 1_000)
+                });
+            let presentation = blank_us.map_or(presentation, |blank_us| {
+                plan::blank_nearest(presentation, blank_us, interval_us)
+            });
+            plan::hold_point(presentation, now_us, interval_us, vblank_us)
+                .map(|at_us| (at_us, presentation.saturating_sub(vblank_us)))
+        });
+        match point {
+            Some((at_us, latch_us)) => {
+                self.heads[head].held = Some(Held {
+                    scanout,
+                    at_us,
+                    latch_us,
+                });
+                Ok(())
+            }
+            None => self.commit_scanout(head, scanout),
+        }
+    }
+
+    /// When the screen is next to commit ([`Screen::commit_deadline`]): the
+    /// earlier of a frame held for its blank and a cursor plane's move
+    /// waiting for its point.
+    fn commit_deadline(&self) -> Option<i64> {
+        self.held_deadline()
+            .into_iter()
+            .chain(self.cursor_deadline())
+            .min()
+    }
+
+    /// When the next frame held for its blank is committed: none for a
+    /// head whose cursor plane's commit waits for its flip, whose event
+    /// wakes the session first ([`plan::held_due`]).
+    fn held_deadline(&self) -> Option<i64> {
+        self.heads
+            .iter()
+            .filter(|running| {
+                !running
+                    .cursor
+                    .as_ref()
+                    .is_some_and(cursor::Plane::is_flipping)
+            })
+            .filter_map(|running| running.held.as_ref().map(|held| held.at_us))
+            .min()
+    }
+
+    /// Commits the frame the head at `head` holds where its point has come
+    /// at `now_us` ([`plan::held_due`]). A head kept through a hot plug
+    /// read since -- its configuration to be set anew -- keeps its CRTC and
+    /// mode, and its frame is committed as one drawn before the hot plug is
+    /// flipped.
+    ///
+    /// # Errors
+    ///
+    /// The device's refusal of the frame, which is let go.
+    fn commit_held(&mut self, head: usize, now_us: i64) -> Result<(), session::Error> {
+        let Some(running) = self.heads.get(head) else {
+            return Ok(());
+        };
+        let plane_flipping = running
+            .cursor
+            .as_ref()
+            .is_some_and(cursor::Plane::is_flipping);
+        if running
+            .held
+            .as_ref()
+            .is_some_and(|held| plan::held_due(held.at_us, now_us, plane_flipping))
+            && let Some(held) = self.heads[head].held.take()
+        {
+            self.commit_scanout(head, held.scanout)?;
+        }
+        Ok(())
+    }
+
+    /// Whether the head at `head` is busy ([`Screen::is_busy`]): it waits
+    /// for a flip of its frame or of its cursor plane alone -- the CRTC
+    /// takes one commit at a vertical blank --, or holds a frame for its
+    /// blank: one frame at a time is on its way to a head (D-44 (1)).
+    fn is_busy(&self, head: usize) -> bool {
+        self.standing == Standing::Away
+            || self.blanked
+            || self.heads.get(head).is_none_or(|running| {
+                running.flipping.is_some()
+                    || running.held.is_some()
+                    || running
+                        .cursor
+                        .as_ref()
+                        .is_some_and(cursor::Plane::is_flipping)
             })
     }
 
@@ -1287,14 +1477,17 @@ impl Screen for Kms {
 
     /// Draws what of `desktop` changed on `view`, the head at `head`,
     /// since the frame its back buffer holds -- its age, as EGL says it --
-    /// and commits it for the next vertical blank, whose flip event says
-    /// when it was shown; sets the configuration first where it is not on
-    /// the device. A frame that changed nothing on the head is neither
-    /// drawn nor committed.
+    /// and commits it for the vertical blank `presentation_us` it was drawn
+    /// for: at once where the latch before that blank has passed, else held
+    /// until that blank's point ([`plan::hold_point`],
+    /// [`Screen::commit_held`]); its flip event says when it was shown.
+    /// Sets the configuration first where it is not on the device. A frame
+    /// that changed nothing on the head is neither drawn nor committed.
     ///
     /// A head the configuration gave its first frame draws it again at
-    /// once, whole, and commits it: setting a mode may take what the frame
-    /// drew from under it -- QEMU's standard VGA clears the first screen of
+    /// once, whole, and hands it to the device as any frame: setting a
+    /// mode may take what the frame drew from under it -- QEMU's standard
+    /// VGA clears the first screen of
     /// its video memory whenever `bochs-drm` enables the display
     /// (`hw/display/vga.c`, `VBE_DISPI_INDEX_ENABLE` without
     /// `VBE_DISPI_NOCLEARMEM`), which is black on the screen until the next
@@ -1307,15 +1500,18 @@ impl Screen for Kms {
         head: usize,
         desktop: &mut Desktop,
         view: &View,
-        _interval_us: i64,
+        interval_us: i64,
+        presentation_us: Option<i64>,
     ) -> Result<Rendered, session::Error> {
-        if self.standing != Standing::Set && self.configure(head, desktop, view)? {
+        let mode_set = self.standing != Standing::Set;
+        if mode_set && self.configure(head, desktop, view)? {
             self.heads[head].composer.invalidate();
         }
         if head >= self.heads.len() {
             // Given up by the configuration just set: nothing to show.
             return Ok(Rendered::Shown(now_us()?));
         }
+        self.heads[head].mode_set = mode_set;
         if !self.draw(head, desktop, view)? {
             return Ok(Rendered::Unchanged);
         }
@@ -1323,28 +1519,12 @@ impl Screen for Kms {
         let buffer = running.target.present()?;
         let framebuffer = framebuffer_of(&self.card, &running.target, &buffer)?;
         let fences = write_fences(&buffer);
-        self.numbered += 1;
-        let number = self.numbered;
-        self.heads[head].flipping = Some((
-            number,
-            Scanout {
-                _buffer: buffer,
-                framebuffer,
-                fences,
-            },
-        ));
-        let primary = self.heads[head].plan.primary;
-        // The pointer's plane goes with the frame where it changed: one
-        // commit for both.
-        let committed = self.commit_with_cursor(head, number, &plan::flip(head, primary));
-        if let Err(error) = committed {
-            if let Some((_, dropped)) = self.heads[head].flipping.take() {
-                let _freed = self.card.remove_framebuffer(dropped.framebuffer);
-            }
-            // The frame was never shown: the next is drawn whole.
-            self.heads[head].composer.invalidate();
-            return Err(error);
-        }
+        let scanout = Scanout {
+            _buffer: buffer,
+            framebuffer,
+            fences,
+        };
+        self.hold_or_commit(head, scanout, presentation_us, interval_us, now_us()?)?;
         Ok(Rendered::Flipping)
     }
 
@@ -1373,18 +1553,8 @@ impl Screen for Kms {
             .map_or(Check::Off, |running| running.composer.check())
     }
 
-    /// A head waits for a flip of its frame or of its cursor plane alone:
-    /// the CRTC takes one commit at a vertical blank.
     fn is_busy(&self, head: usize) -> bool {
-        self.standing == Standing::Away
-            || self.blanked
-            || self.heads.get(head).is_none_or(|running| {
-                running.flipping.is_some()
-                    || running
-                        .cursor
-                        .as_ref()
-                        .is_some_and(cursor::Plane::is_flipping)
-            })
+        Self::is_busy(self, head)
     }
 
     /// Off: every connector, CRTC and plane turned off in one commit -- the
@@ -1505,6 +1675,7 @@ impl Screen for Kms {
                 },
             ));
             self.retire(index, done);
+            self.heads[index].last_blank_us = Some(flip.time_us());
             self.cursor_latched(index, flip.number(), flip.time_us());
         }
         Ok(flips)
@@ -1529,8 +1700,12 @@ impl Screen for Kms {
         Self::place_cursor(self, desktop, views, input_us)
     }
 
-    fn cursor_deadline(&self) -> Option<i64> {
-        Self::cursor_deadline(self)
+    fn commit_deadline(&self) -> Option<i64> {
+        Self::commit_deadline(self)
+    }
+
+    fn commit_held(&mut self, head: usize, now_us: i64) -> Result<(), session::Error> {
+        Self::commit_held(self, head, now_us)
     }
 
     fn commit_cursors(
@@ -1543,6 +1718,12 @@ impl Screen for Kms {
 
     fn take_cursor_measures(&mut self) -> Vec<(i64, i64)> {
         Self::take_cursor_measures(self)
+    }
+
+    fn take_mode_set(&mut self, head: usize) -> bool {
+        self.heads
+            .get_mut(head)
+            .is_some_and(|running| std::mem::take(&mut running.mode_set))
     }
 
     fn take_heads_changed(&mut self) -> bool {
@@ -1930,6 +2111,8 @@ mod tests {
             pub(crate) closed: Vec<u32>,
             /// Every CRTC's last blank; none refuses the asking.
             pub(crate) blank: Option<Blank>,
+            /// How often a CRTC's last blank was asked.
+            pub(crate) blanks_asked: Cell<usize>,
             /// The size the card names its cursor planes' buffers, across
             /// and down; none where it names none.
             pub(crate) cursor_size: Option<(u64, u64)>,
@@ -2029,7 +2212,9 @@ mod tests {
             }
 
             fn crtc_sequence(&self, _crtc: CrtcId) -> Result<Blank, Errno> {
-                self.0.borrow().blank.ok_or(Errno::INVAL)
+                let script = self.0.borrow();
+                script.blanks_asked.set(script.blanks_asked.get() + 1);
+                script.blank.ok_or(Errno::INVAL)
             }
 
             fn read_flips(&self) -> Result<Vec<Flip>, Errno> {
@@ -2127,6 +2312,8 @@ mod tests {
         }
 
         impl crate::kms::Surface for Surface {
+            type Buffer = ();
+
             fn renewed(&self, renderer: &mut Renderer) -> Result<Self, Error> {
                 Ok(Self::made(renderer, self.framebuffer.size(), &self.made))
             }
@@ -2249,6 +2436,9 @@ mod tests {
                     Running {
                         shown: None,
                         flipping: None,
+                        held: None,
+                        last_blank_us: None,
+                        mode_set: false,
                         target: Surface::made(&mut renderer, HEAD, &made),
                         cursor: objects.cursor_plane(planned.cursor),
                         composer: Composer::new(HEAD),
@@ -2461,6 +2651,234 @@ mod tests {
                 [105, 106, 107, 108].map(FramebufferId::new),
                 "the planes' framebuffers removed as the screen goes"
             );
+        }
+    }
+
+    /// A frame held for its blank (roadmap M22.358), on the tests' card:
+    /// its point put on the CRTC's own grid, its commit there and not
+    /// before, and its framebuffer let go with the session's.
+    mod hold {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+
+        use atomos_syscall::drm::{Blank, Commit, FramebufferId};
+        use atomos_syscall_process::Errno;
+
+        use super::card::{HEAD, Screen, Script, desktop, frame_pixel, screen};
+        use crate::frame_clock::interval_of;
+        use crate::kms::{Scanout, plan};
+
+        /// The refresh of the tests' heads, in microseconds.
+        fn interval() -> i64 {
+            interval_of(60_000)
+        }
+
+        /// A frame drawn into framebuffer `framebuffer`.
+        const fn frame(framebuffer: u32) -> Scanout<()> {
+            Scanout {
+                _buffer: (),
+                framebuffer: FramebufferId::new(framebuffer),
+                fences: None,
+            }
+        }
+
+        /// Where the first head of `kms` holds the frame drawn at `now` for
+        /// the blank at `foretold`, the frame let go of again; none where
+        /// it is committed at once.
+        fn held_at(kms: &mut Screen, foretold: i64, now: i64) -> Option<i64> {
+            kms.hold_or_commit(0, frame(900), Some(foretold), interval(), now)
+                .expect("held");
+            kms.heads[0].held.take().map(|held| held.at_us)
+        }
+
+        /// How each commit the card was asked was made.
+        fn commits(script: &Rc<RefCell<Script>>) -> Vec<Commit> {
+            script
+                .borrow()
+                .commits
+                .iter()
+                .map(|(commit, _)| *commit)
+                .collect()
+        }
+
+        /// Technique: the CRTC's last blank said, unsaid, and of a CRTC
+        /// that drives no monitor. Oracle: the frame is held to the point
+        /// of the blank of the CRTC's grid nearest the time its frame clock
+        /// foretold; to the point foretold where the CRTC says none.
+        #[test]
+        fn a_frame_is_held_to_the_point_of_the_crtc_s_own_blank() {
+            let (mut kms, script) = screen([false, false]);
+            let foretold = 50_000_000;
+            let now = foretold - 3 * interval();
+            let vblank = kms.heads[0].head.vblank_duration_us;
+            let at_foretold = plan::commit_point(foretold, interval(), vblank);
+            assert_eq!(
+                held_at(&mut kms, foretold, now),
+                Some(at_foretold),
+                "none said"
+            );
+            // The display's grid 3 ms after the one foretold: an idle
+            // while's drift.
+            let blank_us = foretold - 40 * interval() + 3_000;
+            script.borrow_mut().blank = Some(Blank {
+                sequence: 9,
+                time_ns: blank_us * 1_000,
+                active: true,
+            });
+            assert_eq!(
+                held_at(&mut kms, foretold, now),
+                Some(plan::commit_point(foretold + 3_000, interval(), vblank))
+            );
+            script.borrow_mut().blank = Some(Blank {
+                sequence: 9,
+                time_ns: blank_us * 1_000,
+                active: false,
+            });
+            assert_eq!(
+                held_at(&mut kms, foretold, now),
+                Some(at_foretold),
+                "a CRTC that drives no monitor"
+            );
+            assert_eq!(commits(&script), [], "none committed");
+        }
+
+        /// Technique: the head's last flip a refresh old and older, the
+        /// CRTC's last blank on a grid drifted from it. Oracle: a flip a
+        /// refresh old at most puts the frame's blank on its own grid and
+        /// the CRTC is not asked; an older one asks it, once a frame; a
+        /// frame drawn for no blank asks nothing.
+        #[test]
+        fn the_crtc_is_asked_its_blank_only_where_the_head_s_own_is_older_than_a_refresh() {
+            let (mut kms, script) = screen([false, false]);
+            let foretold = 50_000_000;
+            let now = foretold - 3 * interval();
+            let vblank = kms.heads[0].head.vblank_duration_us;
+            script.borrow_mut().blank = Some(Blank {
+                sequence: 9,
+                time_ns: (foretold - 40 * interval() + 3_000) * 1_000,
+                active: true,
+            });
+            let asked = |script: &Rc<RefCell<Script>>| script.borrow().blanks_asked.get();
+            // Shown a millisecond early on the grid foretold, a moment ago.
+            kms.heads[0].last_blank_us = Some(now - 1_000);
+            assert_eq!(
+                held_at(&mut kms, foretold, now),
+                Some(plan::commit_point(foretold - 1_000, interval(), vblank))
+            );
+            assert_eq!(asked(&script), 0, "its own blank is fresh");
+            kms.heads[0].last_blank_us = Some(now - interval() - 1);
+            assert_eq!(
+                held_at(&mut kms, foretold, now),
+                Some(plan::commit_point(foretold + 3_000, interval(), vblank))
+            );
+            assert_eq!(asked(&script), 1, "older than a refresh");
+            kms.hold_or_commit(0, frame(901), None, interval(), now)
+                .expect("committed");
+            assert_eq!(asked(&script), 1, "no blank to put on a grid");
+        }
+
+        /// Technique: boundary values of the latch before the frame's blank.
+        /// Oracle: a frame drawn by that latch is held; one drawn after it,
+        /// or naming no blank, is committed at once, as the head's flip.
+        #[test]
+        fn a_frame_drawn_after_the_latch_before_its_blank_is_committed_at_once() {
+            let (mut kms, script) = screen([false, false]);
+            let foretold = 50_000_000;
+            let vblank = kms.heads[0].head.vblank_duration_us;
+            let latch_before = foretold - vblank - interval();
+            assert!(held_at(&mut kms, foretold, latch_before - 1).is_some());
+            assert_eq!(held_at(&mut kms, foretold, latch_before), None);
+            kms.hold_or_commit(1, frame(901), None, interval(), latch_before)
+                .expect("committed");
+            assert_eq!(commits(&script), [Commit::Flip(3), Commit::Flip(4)]);
+            let flipping: Vec<_> = kms
+                .heads
+                .iter()
+                .map(|running| {
+                    running
+                        .flipping
+                        .as_ref()
+                        .map(|(number, scanout)| (*number, scanout.framebuffer.value()))
+                })
+                .collect();
+            assert_eq!(flipping, [Some((3, 900)), Some((4, 901))]);
+            assert_eq!(script.borrow().removed, [], "both on their way");
+        }
+
+        /// Technique: a state transition by the clock. Oracle: a frame held
+        /// is the screen's deadline and keeps its head busy; asked before
+        /// its point it waits, at its point it is committed as the head's
+        /// flip; a head that is none is passed over.
+        #[test]
+        fn a_frame_held_is_committed_at_its_point_and_not_before() {
+            let (mut kms, script) = screen([false, false]);
+            let foretold = 50_000_000;
+            let now = foretold - 3 * interval();
+            kms.hold_or_commit(0, frame(900), Some(foretold), interval(), now)
+                .expect("held");
+            let at = kms.heads[0].held.as_ref().map(|held| held.at_us);
+            let at = at.expect("held");
+            assert_eq!(kms.held_deadline(), Some(at));
+            assert!(kms.is_busy(0), "its frame is on its way");
+            assert!(!kms.is_busy(1));
+            kms.commit_held(0, at - 1).expect("waiting");
+            kms.commit_held(7, at).expect("no such head");
+            assert_eq!(commits(&script), [], "before its point");
+            kms.commit_held(0, at).expect("committed");
+            assert_eq!(commits(&script), [Commit::Flip(3)]);
+            assert!(kms.heads[0].held.is_none());
+            assert_eq!(kms.held_deadline(), None);
+            assert!(kms.is_busy(0), "now its flip");
+            kms.commit_held(0, at + interval()).expect("nothing held");
+            assert_eq!(commits(&script).len(), 1);
+        }
+
+        /// Technique: a fault injected at the held frame's commit. Oracle:
+        /// the device's refusal is the commit's error, the frame's
+        /// framebuffer removed and the head's next frame drawn whole; a
+        /// device that is another session's is said as such.
+        #[test]
+        fn a_frame_held_the_device_refuses_is_let_go_and_the_next_drawn_whole() {
+            for (errno, away) in [(Errno::INVAL, false), (Errno::ACCESS, true)] {
+                let (mut kms, script) = screen([false, false]);
+                let (_display, mut desktop) = desktop(None);
+                assert!(frame_pixel(&mut kms, &mut desktop, 0, (0, 0)).is_some());
+                assert_eq!(frame_pixel(&mut kms, &mut desktop, 0, (0, 0)), None);
+                let foretold = 50_000_000;
+                kms.hold_or_commit(0, frame(900), Some(foretold), interval(), 0)
+                    .expect("held");
+                script.borrow_mut().answers.push_back(Err(errno));
+                let refused = kms.commit_held(0, foretold).expect_err("refused");
+                assert_eq!(matches!(refused, crate::session::Error::Away), away);
+                assert!(kms.heads[0].held.is_none() && kms.heads[0].flipping.is_none());
+                assert_eq!(script.borrow().removed, [FramebufferId::new(900)]);
+                assert!(frame_pixel(&mut kms, &mut desktop, 0, (0, 0)).is_some());
+                assert_eq!(
+                    kms.heads[0].composer.painted().damaged,
+                    u64::from(HEAD.width * HEAD.height),
+                    "drawn whole next"
+                );
+            }
+        }
+
+        /// Technique: state-based testing of the session's end of its
+        /// picture. Oracle: concealed, a head's held frame's framebuffer is
+        /// removed with the rest, and nothing is held; a head retired with
+        /// a frame held has it removed as the head goes.
+        #[test]
+        fn a_frame_held_goes_with_the_picture_and_with_its_head() {
+            let (mut kms, script) = screen([false, false]);
+            kms.hold_or_commit(0, frame(900), Some(50_000_000), interval(), 0)
+                .expect("held");
+            kms.conceal();
+            assert!(kms.heads[0].held.is_none());
+            assert_eq!(kms.held_deadline(), None);
+            assert_eq!(script.borrow().removed, [FramebufferId::new(900)]);
+            kms.hold_or_commit(1, frame(901), Some(50_000_000), interval(), 0)
+                .expect("held");
+            let running = kms.heads.remove(1);
+            kms.drop_head(running);
+            assert_eq!(script.borrow().removed, [900, 901].map(FramebufferId::new));
         }
     }
 }

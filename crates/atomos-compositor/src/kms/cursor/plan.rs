@@ -421,7 +421,8 @@ impl State {
     /// own last commit; nothing where nothing is pending, which forgets a
     /// move undone before its commit; leave the move to a frame that is
     /// to be ready at `frame_us`, by its dispatch and the estimate of its
-    /// drawing, before the latch; else commit at its point before the
+    /// drawing, before the latch -- the one its point is before, or, that
+    /// point passed or unknown, [`EVASION_US`] from now --; else commit at its point before the
     /// latch -- `point` asked for it once, from the CRTC's last blank,
     /// where none is known -- or at once where that is past or unknown.
     pub fn step(
@@ -441,7 +442,12 @@ impl State {
             return Step::Idle;
         }
         let due = self.due_us.or_else(point);
-        let latch = due.unwrap_or(now_us).saturating_add(EVASION_US);
+        // A point passed says nothing of the latch ahead, which the move
+        // committed now is taken at: that is reckoned from now.
+        let latch = due
+            .filter(|due| *due >= now_us)
+            .unwrap_or(now_us)
+            .saturating_add(EVASION_US);
         if frame_us.is_some_and(|frame| frame <= latch) {
             self.due_us = None;
             return Step::Carried;
@@ -1095,6 +1101,32 @@ mod tests {
             state.step(9_000, Some(ARROW), false, Some(9_000 + EVASION_US), || None),
             Step::Carried
         );
+    }
+
+    #[test]
+    fn a_move_whose_point_passed_is_left_to_a_frame_ready_by_the_latch_ahead() {
+        // Requirement (M22.358): a loop woken past a move's point and its
+        // latch reckons the latch the move is taken at from now, not from
+        // the point passed. Technique: state transition; oracle: a frame
+        // ready by then carries the move, one after it does not.
+        let late = 5_000 + EVASION_US + 1_000;
+        for (frame, step) in [
+            (late, Step::Carried),
+            (late + EVASION_US, Step::Carried),
+            (late + EVASION_US + 1, Step::Commit),
+        ] {
+            let mut state = State::new();
+            state.place(Some((1, 1)), Some(0));
+            assert_eq!(
+                state.step(100, Some(ARROW), false, None, || Some(5_000)),
+                Step::Wait(5_000)
+            );
+            assert_eq!(
+                state.step(late, Some(ARROW), false, Some(frame), asked_once),
+                step,
+                "{frame}"
+            );
+        }
     }
 
     #[test]
