@@ -11,7 +11,9 @@ first profile alone; `.pcrsig` one of its sections),
 [0102](0102-the-image-s-own-command-line.md) (the one parameter the
 kernel's line may end in beyond the image's); confirms storage design §9.4
 (PCR 12 at Setup's start, measured) · **Paragraphs:** §6a, §7, §12 · roadmap M8.24 ·
-**Amended by:** [0283](0283-atomos-setup-gives-back-its-boot-counting-try.md)
+**Amended by:** [0283](0283-atomos-setup-gives-back-its-boot-counting-try.md);
+D-20261224-1352 (2026-12-24: Setup the next step of a failed boot, and the
+rescue shell's place, [below](#amendment-2026-12-24-d-20261224-1352))
 
 ## Context
 
@@ -205,3 +207,35 @@ none, and was wrong: the measurement says nothing where it succeeds.)
   `StubProfile` `0` and `1`; `/run/systemd/` holds the signature and the
   key at the system's start and the key alone at Setup's; the version read
   from each entry.
+
+## Amendment 2026-12-24 (D-20261224-1352)
+
+The owner decided on 2026-12-24 at 13:52 (Nick, 2026-12-24 13:52) that the
+rescue shell leaves the boot image and nothing takes its place there: a
+version that does not start gives way to the version before, then comes
+atomos Setup, and in Setup itself a rescue shell may be offered; Setup is
+built by atomos throughout, nothing of it from Debian (Q-094 as amended,
+roadmap M8.42). For Setup that means two things.
+
+- **Setup is the next step a failed boot names** where no version starts
+  by itself any more -- the version not on trial, or no version on the
+  ESP with a try left. `atomos-init` leaves one sentence on the screen and the machine
+  halts: "atomos cannot start: <doing> failed (<cause>); choose the
+  version before or its atomos Setup in the boot menu, which holding the
+  space bar shows as the machine starts; if neither starts, start the
+  machine from an atomos installation medium." The version before comes
+  first, and its Setup with it: Setup shares its version's root -- the
+  same UKI, the same slot -- so this version's Setup fails as its system
+  did, and the version before's has another root. Setup's own start
+  failing before its root says the same, "atomos Setup cannot start: ...",
+  the medium last
+  ([atomos-init](../boot/atomos-init.md#if-it-fails-one-sentence-says-why-and-what-comes-next)).
+  A Setup that starts where neither version's system does needs a root of
+  its own; that is 06-setuprescue's (roadmap M8.42, second half), an open
+  claim until it lands.
+- **A rescue shell, where one is ever offered, is Setup's** (06-setuprescue,
+  the second half of roadmap M8.42), built by atomos, never the boot
+  image's: the initramfs carries no program but `atomos-init` and the
+  loader and libraries it names.
+
+The rest of this decision stands.
