@@ -734,7 +734,6 @@
   definition: A Debian stable userland of a person's own beside a machine's system, in which they install with apt and run the programs they develop with, as root inside and as themselves on the machine.
   not: [dev environment, devenv, toolbox]
   also: [environment]
-  code: atomos-environment
   explained: concepts/development-environments.md
 
 - term: virtual machine
