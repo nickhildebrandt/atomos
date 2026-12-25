@@ -92,6 +92,7 @@ mod tests {
     use super::{SourceConfiguration, Synchronisation};
     use crate::time::PollInterval;
 
+    /// Verifies: REQ-TIME-34, REQ-TIME-223. Technique: partition. Oracle: specification.
     #[test]
     fn the_defaults_ask_two_operators_from_sixteen_seconds_on() {
         assert_eq!(

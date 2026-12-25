@@ -114,6 +114,7 @@ impl Reads for Bare {
     }
 }
 
+/// Verifies: REQ-TIME-66, REQ-TIME-194, REQ-TIME-46, REQ-TIME-45. Technique: scenario. Oracle: specification.
 #[test]
 fn a_server_named_by_the_resolver_is_exchanged_with_asked_and_recorded() {
     let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
@@ -222,6 +223,164 @@ fn a_server_named_by_the_resolver_is_exchanged_with_asked_and_recorded() {
     );
 }
 
+/// A key exchange's server on the loopback for one exchange, bound to port
+/// 0 and held: the request read, `answer` written whatever it says, and the
+/// two keys the exchange drew handed back -- none where TLS was not agreed.
+fn answering(server: Server, answer: Vec<u8>) -> (u16, JoinHandle<Option<(Key, Key)>>) {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");
+    let at = listener.local_addr().expect("its address").port();
+    let serving = std::thread::spawn(move || {
+        let (accepted, _) = listener.accept().ok()?;
+        let mut tls = server
+            .accept(Uninterrupted::new(accepted, Timeout::Answer.duration()))
+            .ok()?;
+        let mut asked = vec![0_u8; key_exchange::request().len()];
+        tls.read_exact(&mut asked).ok()?;
+        tls.write_all(&answer).ok()?;
+        tls.flush().ok()?;
+        let drawn = |direction| {
+            let bytes = tls
+                .exported(
+                    key_exchange::EXPORTER_LABEL,
+                    &key_exchange::context(Algorithm::SivCmac256, direction),
+                    32,
+                )
+                .ok()?;
+            Key::new(Algorithm::SivCmac256, bytes).ok()
+        };
+        let keys = (
+            drawn(Direction::ClientToServer)?,
+            drawn(Direction::ServerToClient)?,
+        );
+        tls.close();
+        Some(keys)
+    });
+    (at, serving)
+}
+
+/// Verifies: REQ-TIME-66. Technique: decision-table, fault-injection. Oracle: specification.
+///
+/// Every key exchange answer names the port of an NTP server the test
+/// holds; faults are injected into the answer, one at a time. Conditions:
+/// P, the answer agrees `NTPv4` (otherwise a protocol the client did not
+/// offer); A, it agrees AES-SIV-CMAC-256 (otherwise an algorithm none is);
+/// C, it hands cookies (otherwise none); E, it says no error (otherwise
+/// error 1, a bad request, RFC 8915 section 4.1.3). Outcomes: the server
+/// asked at the port named, every request sealed with the key the exchange
+/// drew (RFC 8915 section 5.7); or no keys agreed, said, and nothing sent
+/// to the port named -- no request in plain NTP, though the answer told
+/// where its server is.
+///
+/// | row | P | A | C | E | outcome            |
+/// |   1 | T | T | T | T | asked over NTS     |
+/// |   2 | F | T | T | T | nothing sent there |
+/// |   3 | T | F | T | T | nothing sent there |
+/// |   4 | T | T | F | T | nothing sent there |
+/// |   5 | T | T | T | F | nothing sent there |
+///
+/// MC/DC: each condition decides alone by row 1 and its own row -- P by 1
+/// and 2, A by 1 and 3, C by 1 and 4, E by 1 and 5. Rows with two faults
+/// add nothing: one is enough to refuse.
+#[test]
+fn a_server_is_asked_only_over_the_keys_an_nts_exchange_agreed() {
+    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    for (row, protocol, algorithm, cookies, no_error, asked) in [
+        (1, true, true, true, true, true),
+        (2, false, true, true, true, false),
+        (3, true, false, true, true, false),
+        (4, true, true, false, true, false),
+        (5, true, true, true, false, false),
+    ] {
+        let ntp = UdpSocket::bind(("127.0.0.1", 0)).expect("a port of the loopback");
+        ntp.set_nonblocking(true).expect("non-blocking");
+        let port = ntp.local_addr().expect("its address").port();
+        // `NTPv4` is protocol 0; 0x8000 is none this client offers.
+        let next: &[u8] = if protocol { &[0, 0] } else { &[0x80, 0] };
+        let mut answer = record(true, 1, next);
+        let aead: u16 = if algorithm { 15 } else { 0x7FFF };
+        answer.extend(record(true, 4, &aead.to_be_bytes()));
+        if cookies {
+            for cookie in 0..8_u8 {
+                answer.extend(record(false, 5, &[cookie; 24]));
+            }
+        }
+        answer.extend(record(true, 7, &port.to_be_bytes()));
+        if !no_error {
+            answer.extend(record(true, 2, &1_u16.to_be_bytes()));
+        }
+        answer.extend(record(true, 0, &[]));
+        let server =
+            Server::self_certified_speaking("localhost", Some(NTS_PROTOCOL)).expect("a server");
+        let client = NtsClient::trusting_only(server.certificate().as_bytes()).expect("a client");
+        let (key_exchange, exchanged) = answering(server, answer);
+        let place = directory.path().join(format!("row{row}"));
+        std::fs::create_dir(&place).expect("a directory");
+        let context = Context {
+            configuration: place.join("time.yaml"),
+            status: place.join("status"),
+            socket: place.join("steer"),
+            resolvers: place.join("resolv.conf"),
+            suffixes: PathBuf::from(atomos_publicsuffix::DEBIAN),
+            key_exchange,
+            saved: place.join("clock"),
+        };
+        let configuration = Configuration {
+            servers: vec![configuration::Server {
+                name: "localhost".to_owned(),
+                nearby: false,
+            }],
+            hypervisor: None,
+            epoch: 0,
+        };
+        let suffixes = program::suffixes(&context.suffixes)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let mut synchroniser = Synchroniser::new(
+            &configuration,
+            &suffixes,
+            client,
+            Resolvers::new(|| vec![naming_the_loopback()]),
+            &context,
+            0.0,
+        );
+        let mut journal = Vec::new();
+        let deadline = Instant::now() + Timeout::Answer.duration();
+        let mut request = [0_u8; 2048];
+        // Rounds until a request comes to the port named, or the exchange
+        // is said to have agreed no keys -- and then once more what came.
+        let heard = loop {
+            assert!(
+                Instant::now() < deadline,
+                "row {row}: {}",
+                String::from_utf8_lossy(&journal)
+            );
+            synchroniser.round(&mut Bare, Timeout::Answer.duration() / 100, &mut journal);
+            if let Ok((length, _)) = ntp.recv_from(&mut request) {
+                break Some(length);
+            }
+            if String::from_utf8_lossy(&journal).contains("no keys agreed with localhost") {
+                break ntp.recv_from(&mut request).ok().map(|(length, _)| length);
+            }
+        };
+        let keys = exchanged.join().expect("the exchange ends");
+        let said = String::from_utf8_lossy(&journal);
+        if let Some(length) = heard {
+            assert!(asked, "row {row}: asked: {said}");
+            let (opening, _) = keys.expect("the keys drawn");
+            // Sealed with the key the exchange drew: never plain NTP's
+            // 48 bytes alone.
+            assert!(length > 48, "row {row}: {length} bytes");
+            packet::read(&request[..length], &opening).expect("an authentic request");
+        } else {
+            assert!(!asked, "row {row}: nothing asked: {said}");
+            assert!(
+                said.contains("no keys agreed with localhost"),
+                "row {row}: {said}"
+            );
+        }
+    }
+}
+
+/// Verifies: REQ-TIME-194. Technique: partition. Oracle: specification.
 #[test]
 fn an_answer_that_names_no_server_is_asked_at_the_exchange_s_own_address() {
     let server =

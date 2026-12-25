@@ -1159,6 +1159,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-57, REQ-TIME-65. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_clock_that_keeps_time_is_said_as_its_record_says_with_its_dispersion_grown() {
         let answer = answer_of(Some(&keeping()), UPDATED, -24);
@@ -1185,6 +1186,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-56, REQ-TIME-206. Technique: decision-table, boundary. Oracle: specification.
     #[test]
     fn a_clock_that_keeps_no_time_or_a_stale_record_is_the_alarm() {
         let stale = i64::try_from(super::STALE_AFTER.as_nanos()).expect("a while");
@@ -1245,6 +1247,46 @@ mod tests {
         assert_eq!(duration(-1), NtpDuration::ZERO);
     }
 
+    /// Verifies: REQ-TIME-56, REQ-TIME-206. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_clock_is_served_up_to_each_bound_of_the_alarm_and_not_past_it() {
+        // Each ordered bound at three values: a record a nanosecond younger
+        // than 2048 s, exactly that old, and a nanosecond older; a root
+        // distance a nanosecond short of RFC 5905's MAXDIST of 1 s, exactly
+        // it -- half a root delay of 1 s and a root dispersion of 0.5 s at
+        // the record's own moment -- and a nanosecond past it; and the
+        // strata 14, 15, the last a server keeps time at, and 16.
+        let served = |record: &Status, now: i64| answer_of(Some(record), now, -24).stratum != 0;
+        let stale = 2048 * NANOSECONDS;
+        for (since, kept) in [(stale - 1, true), (stale, true), (stale + 1, false)] {
+            assert_eq!(served(&keeping(), UPDATED + since), kept, "{since} ns old");
+        }
+        for (dispersion, kept) in [
+            (NANOSECONDS / 2 - 1, true),
+            (NANOSECONDS / 2, true),
+            (NANOSECONDS / 2 + 1, false),
+        ] {
+            let record = Status {
+                root_delay: Some(NANOSECONDS),
+                root_dispersion: Some(dispersion),
+                ..keeping()
+            };
+            assert_eq!(
+                served(&record, UPDATED),
+                kept,
+                "a dispersion of {dispersion} ns"
+            );
+        }
+        for (stratum, kept) in [(14, true), (15, true), (16, false)] {
+            let record = Status {
+                stratum,
+                ..keeping()
+            };
+            assert_eq!(served(&record, UPDATED), kept, "stratum {stratum}");
+        }
+    }
+
+    /// Verifies: REQ-TIME-56. Technique: boundary. Oracle: specification.
     #[test]
     fn a_record_dated_more_than_a_second_ahead_of_the_clock_is_the_alarm() {
         // Boundary values about the margin: exactly a second ahead is
@@ -1262,6 +1304,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-173. Technique: boundary, partition. Oracle: specification.
     #[test]
     fn a_flood_is_said_once_a_minute_with_how_many_were_passed_over() {
         let (journal, said) = journal();
@@ -1301,6 +1344,7 @@ mod tests {
         assert_eq!(format!("{journal:?}"), "Journal { .. }");
     }
 
+    /// Verifies: REQ-TIME-209. Technique: fault-injection, partition. Oracle: specification.
     #[test]
     fn a_turn_of_the_keys_is_said_with_the_key_forgotten_and_one_failed_is_tried_later() {
         let (journal, said) = journal();
@@ -1324,6 +1368,7 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-TIME-210, REQ-TIME-175. Technique: decision-table. Oracle: specification.
     #[test]
     fn only_what_systemd_handed_this_process_is_taken() {
         for (pid, count) in [
@@ -1337,6 +1382,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-175. Technique: partition. Oracle: specification.
     #[test]
     fn sockets_are_told_apart_by_their_type_and_others_refused() {
         let datagram = UdpSocket::bind(("127.0.0.1", 0)).expect("a socket");
@@ -1357,6 +1403,7 @@ mod tests {
         assert!(said.starts_with("a socket systemd handed"), "{said}");
     }
 
+    /// Verifies: REQ-TIME-247. Technique: partition, fault-injection. Oracle: specification.
     #[test]
     fn the_certificate_and_key_are_read_from_the_credentials() {
         assert!(matches!(
@@ -1384,6 +1431,7 @@ mod tests {
         assert!(credentialed(Some(directory.path())).is_ok());
     }
 
+    /// Verifies: REQ-TIME-57, REQ-TIME-208, REQ-TIME-56. Technique: boundary, state-transition. Oracle: specification.
     #[test]
     fn the_record_is_read_again_only_after_a_second_and_where_it_changed() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -1425,6 +1473,7 @@ mod tests {
         IpAddr::V4(Ipv4Addr::new(10, 0, 0, last))
     }
 
+    /// Verifies: REQ-TIME-67. Technique: boundary. Oracle: specification.
     #[test]
     fn at_most_the_connections_allowed_run_at_once_and_the_share_of_one_address() {
         let active = Arc::default();
@@ -1480,6 +1529,7 @@ mod tests {
             .collect()
     }
 
+    /// Verifies: REQ-TIME-174. Technique: decision-table, fault-injection. Oracle: specification.
     #[test]
     fn a_failed_accept_is_tried_again_after_a_pause_where_it_ran_out_and_ends_only_for_no_socket() {
         assert_eq!(
@@ -1533,6 +1583,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-67. Technique: fault-injection, boundary. Oracle: specification.
     #[test]
     fn a_connection_that_finds_no_thread_or_no_slot_is_closed_and_said() {
         let (journal, said) = journal();
@@ -1581,6 +1632,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-156, REQ-TIME-76. Technique: fault-injection, decision-table. Oracle: specification.
     #[test]
     fn a_good_request_whose_keys_cannot_be_made_is_told_internal_server_error() {
         let internal = served::refusal(served::INTERNAL_SERVER_ERROR);
@@ -1598,6 +1650,7 @@ mod tests {
         assert_eq!(told(&Err(Refused::Closed)), None);
     }
 
+    /// Verifies: REQ-TIME-59. Technique: syntax. Oracle: specification.
     #[test]
     fn a_request_is_read_to_its_end_and_refused_where_it_is_none() {
         let request = atomos_ntp::key_exchange::request();
@@ -1621,6 +1674,7 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-TIME-207. Technique: boundary. Oracle: specification.
     #[test]
     fn the_clock_s_precision_and_each_reason_are_said() {
         assert!((-30..=-10).contains(&precision()));

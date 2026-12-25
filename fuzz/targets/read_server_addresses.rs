@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Verifies: REQ-TIME-253. Technique: fuzz. Oracle: invariant.
+//!
 //! A resolver's answer to the time service's query for a server's
 //! addresses, asked with checking disabled (decision 0207): whatever came
 //! back over UDP or TCP, read against the query asked by `atomos-dns`'s
