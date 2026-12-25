@@ -77,7 +77,11 @@ Before a byte is written, the manifest has to hold:
 The writer then streams each part into the free slot, holding it to its
 SHA-256 as it goes, and adds a boot entry for the new version only when
 every part is in place. A write that stops halfway leaves a slot nothing
-starts, and `atomos publish` run again sends the version whole.
+starts. Where the line dropped while the system was handed over, the
+machine keeps what came of it, synced and noted, and `atomos publish`
+run again hands over the rest alone, saying how much the machine holds
+(`gw holds the first ... of the ... bytes of ...`); otherwise it sends
+the version whole.
 
 ## Pushed hop by hop
 
