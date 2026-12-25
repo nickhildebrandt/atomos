@@ -16,7 +16,7 @@ The target is shaped as systemd's own `rescue.target` is:
 | Directive | Why |
 | --- | --- |
 | `Requires=sysinit.target`, `After=sysinit.target` | The system's initialisation -- the local file systems, the device manager, the journal, the firewall -- and nothing more. Not `basic.target`, whose `sockets.target`, `timers.target` and `paths.target` would start the image's listeners (the update receiver's socket, `ssh.socket`) and its timers |
-| `Conflicts=rescue.service rescue.target`, ordered after both | The rescue shell is stopped before Setup is reached, as `rescue.target` stops what it conflicts with |
+| `Conflicts=rescue.service rescue.target`, ordered after both | systemd's rescue mode, and its shell, is stopped before Setup is reached, as `rescue.target` stops what it conflicts with |
 | `AllowIsolate=yes` | systemd starts the unit the kernel's line names by isolating it: nothing else of the image's runs beside it |
 
 So nothing of `multi-user.target` runs in Setup: no keyring and no vault, no
