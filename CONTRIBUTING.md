@@ -271,6 +271,15 @@ GI, OS -- the prefixes of their preconditions):
   apart. Each `SAFETY:` comment names the preconditions (OS-1 to OS-n,
   defined in `raw/mod.rs`) it relies on. `atomos-cryptography` alone
   depends on it (§4), and it is watched upstream as `atomos-syscall` is.
+  Its `raw/` module also holds the callback table of OpenSSL's interface
+  for the QUIC stacks of others (`SSL_set_quic_tls_cbs` and its siblings,
+  OpenSSL 3.5), in `raw/quic/`: `extern "C"` callbacks that take the
+  session's own context, contain every panic before it can unwind into
+  OpenSSL, and hand each call to safe code that `atomos-cryptography`'s
+  QUIC provider drives; each `SAFETY:` comment names its preconditions
+  (OS-2 to OS-9) and a test pins each (the owner, 2026-12-24,
+  D-20261224-1337: the link attestation, roadmap M4.189). The
+  exception did not grow in kind: the same module, the same library.
 
 A further exception is argued on its own, never a widening of these six.
 
@@ -683,6 +692,23 @@ The owner's rule (2026-10-18), and not one to argue with:
   journald's sealing on 2026-12-22 (the owner; Q-439 as amended). Another
   such port is a decision of the owner's and a line here, never a
   precedent.
+  One layer of atomos's own sits between two established implementations,
+  by the owner's grant (2026-12-24, D-20261224-1337; roadmap M4.189): RFC
+  9001's packet protection -- the packet keys from OpenSSL's TLS 1.3 key
+  derivation, header protection, the AEAD, key update, the Retry integrity
+  tag and the Initial keys -- between QUIC's transport and OpenSSL's TLS,
+  in `atomos-cryptography`'s `quic` module, as every QUIC stack on OpenSSL
+  writes it for itself (nginx, HAProxy, ngtcp2's `crypto_ossl`). It
+  negotiates nothing, its every primitive is OpenSSL's, and its packet
+  protection is RFC 9001's, held to RFC 9001 Appendix A's vectors. One part
+  is not an RFC's: the project's keyed QUIC version -- its number, Initial
+  salt and Retry key and nonce derived by HKDF from the contact key -- is
+  the contactproof study's own construction (its section 4.3: "the
+  combination runs nowhere else"), used exactly as RFC 9001 uses version
+  1's constants and RFC 9369 a version's own; its argument waits for the
+  formal model of the link attestation, and it is widened by nothing
+  before that model holds it. Another such layer is a decision of the
+  owner's and a line here, never a precedent.
 - **As strong as possible**, where that breaks nothing that must work. The
   strengths are [decided](docs/planning/decided.md#certificates-and-acme) and
   change only by a decision.
@@ -701,6 +727,16 @@ The owner's rule (2026-10-18), and not one to argue with:
   groups, and is held by its claim to the group it agrees -- read from its
   hello, which never decides whether a handshake was agreed -- where it
   cannot, named in the decision with what it takes.
+  The one link between two atomos devices, the link attestation (roadmap
+  M4.189), has a profile of its own beside `tls::GROUPS`: TLS 1.3
+  in its external-PSK mode `psk_dhe_ke` alone, the PSK derived from the
+  project's contact key, the group SecP384r1MLKEM1024 alone with
+  TLS_AES_256_GCM_SHA384 alone, no certificate, no early data and no
+  tickets -- `policy::LINK`, which serves no foreign peer (the owner's
+  grant, 2026-12-24, D-20261224-1337: the hybrid BSI TR-02102-2 recommends,
+  ML-KEM-1024 and AES-256 as CNSA 2.0 requires, and P-384, the one
+  classical curve; decision 0066 called such a server "a decision of its
+  own").
 - **Every signature atomos makes is RFC 10073's
   `COMPSIG-MLDSA87-ECDSA-P384-SHA512`** -- ML-DSA-87 and ECDSA P-384, both
   required -- and **P-384 is the one classical curve atomos chooses** (the

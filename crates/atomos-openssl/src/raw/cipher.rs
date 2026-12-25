@@ -40,9 +40,10 @@ foreign_type_and_impl_send_sync! {
 impl Cipher {
     /// AES-256-GCM-SIV (RFC 8452), the nonce-misuse-resistant AEAD, from
     /// the providers of OpenSSL's default library context, under no
-    /// property query (`EVP_CIPHER_fetch`): the one cipher offered by name.
-    /// No name of a caller's own is fetched, so that no unauthenticated
-    /// mode (ECB, bare CBC) is one argument away.
+    /// property query (`EVP_CIPHER_fetch`). Every cipher offered here is an
+    /// AEAD one, each by its own function: no name of a caller's own is
+    /// fetched, so that no unauthenticated mode (ECB, bare CBC) is one
+    /// argument away.
     ///
     /// # Errors
     ///
@@ -76,9 +77,33 @@ impl Cipher {
         Self::fetch(c"AES-256-SIV")
     }
 
+    /// AES-128-GCM (NIST SP 800-38D): the AEAD of QUIC's Initial packets
+    /// and of its Retry integrity tag (RFC 9001 sections 5.2 and 5.8),
+    /// fetched as [`Self::aes_256_gcm_siv`] is.
+    ///
+    /// # Errors
+    ///
+    /// Where no provider has the cipher.
+    pub fn aes_128_gcm() -> Result<Self, ErrorStack> {
+        Self::fetch(c"AES-128-GCM")
+    }
+
+    /// AES-256-GCM (NIST SP 800-38D): the AEAD of TLS 1.3's
+    /// `TLS_AES_256_GCM_SHA384`, and of QUIC's packets under it (RFC 9001
+    /// section 5.3), fetched as [`Self::aes_256_gcm_siv`] is.
+    ///
+    /// # Errors
+    ///
+    /// Where no provider has the cipher.
+    pub fn aes_256_gcm() -> Result<Self, ErrorStack> {
+        Self::fetch(c"AES-256-GCM")
+    }
+
     /// The cipher of the name `algorithm`, as [`Self::aes_256_gcm_siv`]
-    /// says: the crate's own, for its tests of other ciphers' contexts,
-    /// and no caller's.
+    /// says: the crate's own and no caller's -- for its tests of other
+    /// ciphers' contexts, and for `quic::HeaderProtection`'s two fetches of
+    /// AES-ECB, the one-block mask of QUIC's header protection (RFC 9001
+    /// section 5.4.3), which nothing else reaches.
     pub(crate) fn fetch(algorithm: &CStr) -> Result<Self, ErrorStack> {
         ffi::init();
         // SAFETY: OS-2: initialised above. OS-3: no library context (null):
@@ -162,6 +187,14 @@ mod tests {
         ] {
             assert_eq!((cipher.key_length(), cipher.iv_length()), (key, 0));
         }
+    }
+
+    #[test]
+    fn aes_gcm_has_its_key_and_nonce_lengths() {
+        let cipher = Cipher::aes_128_gcm().expect("AES-128-GCM");
+        assert_eq!((cipher.key_length(), cipher.iv_length()), (16, 12));
+        let cipher = Cipher::aes_256_gcm().expect("AES-256-GCM");
+        assert_eq!((cipher.key_length(), cipher.iv_length()), (32, 12));
     }
 
     #[test]

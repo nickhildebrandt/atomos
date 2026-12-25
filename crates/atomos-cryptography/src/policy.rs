@@ -86,6 +86,12 @@ pub enum Purpose {
     BackupEncryption,
     /// DNSSEC zone signing.
     DnssecSigning,
+    /// The key agreement of the link attestation between two atomos
+    /// devices (roadmap M4.189).
+    LinkKeyAgreement,
+    /// QUIC's packet protection, RFC 9001's over OpenSSL: atomos's own code
+    /// by the owner's grant (D-20261224-1337).
+    QuicPacketProtection,
 }
 
 /// Where the code stands against a row.
@@ -154,7 +160,16 @@ pub enum Profile {
     TlsServer(&'static TlsServerProfile),
     /// [`crate::chap`]'s: MD5, as CHAP fixes it, for its response alone.
     Chap,
+    /// [`crate::quic::Link`]'s and [`crate::quic::Handshake`]'s.
+    Link(&'static LinkProfile),
+    /// [`crate::quic`]'s packet protection.
+    QuicPackets(&'static QuicPacketProfile),
 }
+
+/// The packet protection row's algorithm: what [`Profile::QuicPackets`]
+/// says.
+const QUIC_PACKETS_PRIMARY: &str =
+    "RFC 9001 section 5 over OpenSSL: the suite's AEAD, AES header protection";
 
 /// CHAP's row's algorithm (A-7): what [`Profile::Chap`] says.
 const CHAP_PRIMARY: &str = "CHAP with MD5, for its response alone";
@@ -184,6 +199,11 @@ impl Profile {
                 format!("TLS 1.3 alone, the groups {}", server.groups)
             }
             Self::Chap => CHAP_PRIMARY.to_owned(),
+            Self::Link(link) => format!(
+                "TLS 1.3, external PSK, psk_dhe_ke, the group {}",
+                link.group
+            ),
+            Self::QuicPackets(_) => QUIC_PACKETS_PRIMARY.to_owned(),
         }
     }
 
@@ -219,6 +239,20 @@ impl Profile {
                 server.tls13_suites
             )),
             Self::Chap => Some(CHAP_PARAMETERS.to_owned()),
+            Self::Link(link) => Some(format!(
+                "{} alone; the PSK and the project's QUIC version from its contact key by \
+                 HKDF-{}, a label each; no certificate, no early data, no tickets; psk_ke \
+                 refused; the application protocol {}",
+                link.suite,
+                link.derivation.word(),
+                link.protocol
+            )),
+            Self::QuicPackets(packets) => Some(format!(
+                "Initial packets and the Retry tag {}, under the version's salt, key and nonce; \
+                 Handshake and 1-RTT packets {}; keys by TLS 1.3's HKDF-Expand-Label; key update",
+                packets.initial.word(),
+                packets.link.word()
+            )),
             Self::Digest(_) | Self::Randomness => None,
         }
     }
@@ -501,6 +535,54 @@ pub const NTS: NtsProfile = NtsProfile {
     server_groups: "SecP384r1MLKEM1024/X25519MLKEM768/X25519:secp384r1:secp256r1",
 };
 
+/// How the link attestation between two atomos devices agrees its key
+/// (roadmap M4.189; the owner, 2026-12-24, D-20261224-1337): a
+/// profile of its own beside [`TLS_SERVER`] and [`TLS_CLIENT`], for a link
+/// whose both ends are atomos's and which serves no foreign peer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LinkProfile {
+    /// The one group of its key exchange, as OpenSSL names it.
+    pub group: &'static str,
+    /// The one TLS 1.3 suite, as OpenSSL names it.
+    pub suite: &'static str,
+    /// The one application protocol (ALPN, RFC 9001 section 8.1).
+    pub protocol: &'static str,
+    /// The hash of HKDF, by which the pre-shared key and the project's QUIC
+    /// version are derived from the contact key.
+    pub derivation: Digest,
+}
+
+/// The link's profile: TLS 1.3 in its external-PSK mode with a fresh key
+/// exchange alone (`psk_dhe_ke`, RFC 8446 section 4.2.9; RFC 9257 section
+/// 6), the hybrid of P-384 and ML-KEM-1024 alone -- the one BSI TR-02102-2
+/// recommends, ML-KEM-1024 as CNSA 2.0 requires, P-384 the one classical
+/// curve atomos chooses -- under `TLS_AES_256_GCM_SHA384` alone; the
+/// pre-shared key and the version derived by HKDF-SHA-384, so that the key
+/// carries the suite's hash's strength.
+pub const LINK: LinkProfile = LinkProfile {
+    group: "SecP384r1MLKEM1024",
+    suite: "TLS_AES_256_GCM_SHA384",
+    protocol: "atomos-link",
+    derivation: Digest::Sha384,
+};
+
+/// How QUIC's packets are protected: RFC 9001 section 5, each value fixed
+/// by it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct QuicPacketProfile {
+    /// Initial packets' and the Retry tag's, which RFC 9001 sections 5.2
+    /// and 5.8 fix.
+    pub initial: crate::quic::Suite,
+    /// The link's suite's, for Handshake and 1-RTT packets.
+    pub link: crate::quic::Suite,
+}
+
+/// The link's packet protection.
+pub const QUIC_PACKETS: QuicPacketProfile = QuicPacketProfile {
+    initial: crate::quic::Suite::Aes128GcmSha256,
+    link: crate::quic::Suite::Aes256GcmSha384,
+};
+
 /// A standing exception: a constraint outside atomos dictates the algorithm
 /// for every machine alike, and the exception ends when the constraint does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -584,7 +666,7 @@ impl Exception {
 
 impl Purpose {
     /// Every purpose, in the standard's order.
-    pub const ALL: [Self; 31] = [
+    pub const ALL: [Self; 33] = [
         Self::Signature,
         Self::KeyWrapping,
         Self::TlsServerKeyAgreement,
@@ -616,6 +698,8 @@ impl Purpose {
         Self::PcrPolicyKey,
         Self::BackupEncryption,
         Self::DnssecSigning,
+        Self::LinkKeyAgreement,
+        Self::QuicPacketProtection,
     ];
 
     /// Its row.
@@ -627,7 +711,7 @@ impl Purpose {
 
 /// The standard, purpose by purpose (section 3.1), in [`Purpose::ALL`]'s
 /// order.
-const PURPOSES: [Row; 31] = [
+const PURPOSES: [Row; 33] = [
     Row {
         purpose: Purpose::Signature,
         primary: "COMPSIG-MLDSA87-ECDSA-P384-SHA512, both components required",
@@ -967,6 +1051,34 @@ const PURPOSES: [Row; 31] = [
         sources: &["RFC 8624"],
         exception: Some(Exception::Ex5),
         status: Status::Unbuilt,
+    },
+    Row {
+        purpose: Purpose::LinkKeyAgreement,
+        primary: "TLS 1.3, external PSK, psk_dhe_ke, the group SecP384r1MLKEM1024",
+        parameters: "TLS_AES_256_GCM_SHA384 alone; the PSK and the project's QUIC version from \
+                     its contact key by HKDF-SHA-384, a label each; no certificate, no early \
+                     data, no tickets; psk_ke refused; the application protocol atomos-link",
+        sources: &[
+            "RFC 8446",
+            "RFC 9001",
+            "RFC 9257",
+            "RFC 10024",
+            "BSI TR-02102-2",
+            "CNSA 2.0",
+            "roadmap M4.189",
+        ],
+        exception: None,
+        status: Status::Held(Profile::Link(&LINK)),
+    },
+    Row {
+        purpose: Purpose::QuicPacketProtection,
+        primary: QUIC_PACKETS_PRIMARY,
+        parameters: "Initial packets and the Retry tag AES-128-GCM with SHA-256, under the \
+                     version's salt, key and nonce; Handshake and 1-RTT packets AES-256-GCM with \
+                     SHA-384; keys by TLS 1.3's HKDF-Expand-Label; key update",
+        sources: &["RFC 9001", "RFC 9369", "roadmap M4.189"],
+        exception: None,
+        status: Status::Held(Profile::QuicPackets(&QUIC_PACKETS)),
     },
 ];
 

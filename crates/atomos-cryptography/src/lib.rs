@@ -15,10 +15,11 @@
 //! composite [`signature`] every signature of atomos's is, the key that
 //! signs SSH's certificates ([`ssh`]), the cipher a time packet of NTS is
 //! sealed with ([`nts`]), a key's public half and its signatures in the
-//! forms the standards write them ([`public_key`]), the TPM -- built with
-//! the feature `tpm` alone (`tpm`) -- a [`tls`]
-//! client -- or the TLS server a test stands up for one to ask -- and the
-//! socket TLS is made over, which no signal interrupts
+//! forms the standards write them ([`public_key`]), QUIC's packet
+//! protection and TLS handshake for the link between two atomos devices
+//! ([`quic`]), the TPM -- built with the feature `tpm` alone (`tpm`) -- a
+//! [`tls`] client -- or the TLS server a test stands up for one to ask --
+//! and the socket TLS is made over, which no signal interrupts
 //! ([`tls::Uninterrupted`], what every socket of atomos's given a timeout is
 //! read through). A change of the standard is a change of this crate.
 //!
@@ -51,6 +52,7 @@ pub mod nts;
 pub mod password;
 pub mod policy;
 pub mod public_key;
+pub mod quic;
 pub mod random;
 pub mod seal;
 pub mod secret;

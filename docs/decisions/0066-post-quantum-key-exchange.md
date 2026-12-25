@@ -297,3 +297,21 @@ owner decided on 2026-12-22 at about 21:43 (evening item 15.8 Q1) that atomos
 Identity is Apache-2.0 and written new from the standards, Kanidm studied and
 never copied ([Q-346](../QUESTIONS.md#settled) as changed); the row says so.
 Its key exchange is this decision's, as before.
+
+## Amendment (2026-12-24, block quicprovider): the link profile
+
+The alternatives left a server of atomos's that must meet CNSA 2.0 "a
+decision of its own". The owner made it on 2026-12-24 (D-20261224-1337; the
+link attestation, roadmap M4.189): the one link between two atomos
+devices agrees `SecP384r1MLKEM1024` alone with `TLS_AES_256_GCM_SHA384`
+alone, in TLS 1.3's external-PSK mode `psk_dhe_ke` alone, the PSK derived
+from the project's contact key, no certificate, no early data, no tickets --
+the hybrid BSI TR-02102-2 recommends, ML-KEM-1024 and AES-256 as CNSA 2.0
+requires, and P-384, the one classical curve. It is a profile of its own
+beside `tls::GROUPS`, `atomos_cryptography::policy::LINK`, read by the QUIC
+provider's handshake, which serves no foreign peer; `GROUPS` and the client
+rule above are unchanged. Its tests: the handshake completing with the
+group and suite read back from OpenSSL; ends that allow `psk_ke` agreeing no
+group, which the profile's check refuses; a key not the project's failing
+its binder; a server answering with a certificate refused by the client;
+each departure from the profile a failure with its alert.
