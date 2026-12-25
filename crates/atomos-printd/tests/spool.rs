@@ -10,6 +10,8 @@
 
 mod common;
 
+use atomos_journal::Priority;
+use atomos_journal::message::printd::PRINT_REQUEST_FAILED;
 use atomos_syscall::process::{Resource, Rlimit};
 use atomos_syscall::signal::{Masking, SignalSet};
 use atomos_syscall_process::process::Signal;
@@ -57,11 +59,17 @@ fn a_document_the_spool_cannot_take_is_refused_and_said() {
             .count(),
         0
     );
-    assert!(
-        served.said().contains(
-            "<3>atomos-printd: a document could not be kept for job 1: File too large (os error 27)"
-        ),
-        "{}",
-        served.said()
+    // Said as an error: what the caller was told, and what the kernel said.
+    let said = served.said();
+    assert_eq!(said.said(), ["print-request-failed"], "{said:?}");
+    let failed = &said.of(&PRINT_REQUEST_FAILED)[0];
+    assert_eq!(failed.priority, Priority::Error);
+    assert_eq!(
+        failed.text,
+        format!(
+            "{}: {}",
+            status_message(&answer),
+            std::io::Error::from_raw_os_error(27)
+        )
     );
 }

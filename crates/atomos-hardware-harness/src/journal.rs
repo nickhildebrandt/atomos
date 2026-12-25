@@ -36,7 +36,7 @@ use std::path::Path;
 
 use atomos_journal::Priority;
 use atomos_journal::entry::{Entry, FieldName};
-use atomos_journal::message::{HARDWARE_CLAIM, HARDWARE_STEP};
+use atomos_journal::message::hardware_harness::{HARDWARE_CLAIM, HARDWARE_STEP};
 
 use crate::record::{Record, Verdict};
 
@@ -111,8 +111,7 @@ pub fn entry(record: &Record) -> Vec<u8> {
             .map(|(name, value)| (name.clone(), value.as_str())),
     );
     fields.push((RECORD, line.as_str()));
-    Entry::new(priority(record.verdict), &sentence)
-        .of(&HARDWARE_CLAIM)
+    Entry::new(priority(record.verdict), &HARDWARE_CLAIM, &sentence)
         .with(&fields)
         .native(IDENTIFIER)
 }
@@ -120,9 +119,7 @@ pub fn entry(record: &Record) -> Vec<u8> {
 /// The entry that says the step `message` as it happens.
 #[must_use]
 pub fn step_entry(message: &str) -> Vec<u8> {
-    Entry::new(Priority::Info, message)
-        .of(&HARDWARE_STEP)
-        .native(IDENTIFIER)
+    Entry::new(Priority::Info, &HARDWARE_STEP, message).native(IDENTIFIER)
 }
 
 /// The step `message` said to the journal listening at `socket`.
