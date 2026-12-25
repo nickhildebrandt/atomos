@@ -204,7 +204,7 @@ impl HostCertificate {
                 why: format!("it is {kind:?}, and a host certificate of atomos is `{KIND}`"),
             });
         }
-        let encoded = atomos_cryptography::base64::decode_exact(text)
+        let encoded = atomos_cryptography::base64::decode(text)
             .map_err(|_| refused("what follows its kind is not base64"))?;
         Self::decoded(encoded)
     }

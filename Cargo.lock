@@ -1230,6 +1230,7 @@ name = "atomos-cryptography"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-json",
  "atomos-openssl",
  "atomos-secret",
  "atomos-statistics",
