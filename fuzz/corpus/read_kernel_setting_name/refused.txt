@@ -1,0 +1,3 @@
+net/../kernel/x
+|/usr/lib/systemd/systemd-coredump %P
+-1
