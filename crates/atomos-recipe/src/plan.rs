@@ -24,8 +24,11 @@
 //! `auto` feature is decided by what the host holds and one a recipe
 //! enables fails at configure where its dependency is missing; autotools
 //! with `--enable-option-checking=fatal`, so that an option the release
-//! does not have fails rather than being ignored; `CMake` with
-//! `--warn-uninitialized`.
+//! does not have fails rather than being ignored, and only the line's
+//! directories its script takes; `CMake` with `--warn-uninitialized`; a
+//! Makefile configured by its variables with each of them on every make
+//! line, make's data base of them printed in the C locale, whose words its
+//! reader reads.
 //!
 //! The compile line is the line's: the processor's level (`-march=` for C,
 //! `-C target-cpu=` for Rust), then the build profile with the recipe's
@@ -41,9 +44,10 @@ use std::fmt;
 
 use super::checks::Log;
 use super::effective::{Format, Requested};
+use super::options;
 use super::outputs::Kind;
 use super::profile::{Language, Phase};
-use super::system::{Build, Check, Toggle};
+use super::system::{Build, Check, DirectoryVariable, Subdirectory, Toggle};
 use super::value::Word;
 use super::{Line, Recipe};
 
@@ -121,12 +125,14 @@ impl Record {
             Build::Meson(_) => format!("{BUILD}/meson-info/intro-buildoptions.json"),
             Build::Autotools(_) => format!("{SOURCE}/config.log"),
             Build::Make(_) => format!("{EFFECTIVE}/configdata-options"),
+            Build::Makefile(_) => format!("{EFFECTIVE}/make-database"),
             Build::Cmake(_) => format!("{BUILD}/CMakeCache.txt"),
             Build::Cargo(_) => format!("{EFFECTIVE}/cargo-tree"),
         };
         let log = Log::of(build).map(|log| Logged {
             path: match log {
-                Log::Autoconf => format!("{SOURCE}/config.log"),
+                // Autoconf's record and its log are one file.
+                Log::Autoconf => path.clone(),
                 Log::Meson => format!("{BUILD}/meson-logs/meson-log.txt"),
             },
             log,
@@ -178,6 +184,24 @@ pub enum Step {
         /// says it ([`Requested::said`]) -- in the plan, so that a
         /// recipe's key changes with what its build is held to.
         asked: Vec<String>,
+    },
+    /// A configuring script held to taking every option asked, read from
+    /// its own text before it runs ([`super::options::taken`]): for one
+    /// that refuses no unknown option.
+    Accepts {
+        /// The script.
+        script: String,
+        /// Each option, as the script's parser names it: `--enable-x` for
+        /// `--enable-x` and `--disable-x`, `--with-x` for `--with-x` and
+        /// `--without-x`, `--x` for `--x=v`.
+        options: Vec<String>,
+    },
+    /// A file made empty where the release has none, and the build refused
+    /// where it has one: what a bootstrap needs and the tag lacks, never a
+    /// file of the release changed.
+    Create {
+        /// The file.
+        path: String,
     },
     /// A file written with these lines: the kernel's configuration.
     Write {
@@ -244,6 +268,19 @@ impl fmt::Display for Step {
                     write!(formatter, "\n    {entry}")?;
                 }
                 Ok(())
+            }
+            Self::Accepts { script, options } => {
+                write!(formatter, "hold {script} to taking every option asked:")?;
+                for option in options {
+                    write!(formatter, "\n    {option}")?;
+                }
+                Ok(())
+            }
+            Self::Create { path } => {
+                write!(
+                    formatter,
+                    "create {path}, empty, where the release has none"
+                )
             }
             Self::Write { path, lines } => {
                 write!(formatter, "write {path}:")?;
@@ -346,13 +383,19 @@ pub fn plan(recipe: &Recipe, line: &Line) -> Plan {
         environment.push(("LDFLAGS".to_owned(), joined(&applied, Phase::Link)));
     }
     let mut steps = match &recipe.build {
-        Build::Autotools(_) => autotools(&given),
+        Build::Autotools(autotools) => configured(&given, autotools),
         Build::Meson(_) => meson(&given),
         Build::Cmake(_) => {
             environment.push(("DESTDIR".to_owned(), DESTINATION.to_owned()));
             cmake(&given)
         }
         Build::Make(make) => made(&given, make),
+        Build::Makefile(makefile) => {
+            // Make's data base names a variable's origin in the language of
+            // the locale it runs in; its reader reads the C locale's.
+            environment.push(("LC_ALL".to_owned(), "C".to_owned()));
+            variables(&given, makefile)
+        }
         Build::Cargo(cargo) => {
             environment.extend(cargo_environment(&applied, line));
             cargo_steps(&given, cargo)
@@ -389,12 +432,37 @@ struct Given<'a> {
 impl Given<'_> {
     /// The recipe's check, run in `directory`; none where it declares none.
     fn check(&self, directory: &str) -> Option<Step> {
-        match &self.recipe.check {
-            Check::Command(command) => Some(Step::Run {
+        match (&self.recipe.check, &self.recipe.build) {
+            (Check::Command(command), _) => Some(Step::Run {
                 directory: directory.to_owned(),
                 command: command.iter().map(ToString::to_string).collect(),
             }),
-            Check::None(_) => None,
+            (
+                Check::Targets {
+                    directory: checked,
+                    targets,
+                },
+                Build::Makefile(makefile),
+            ) => Some(Step::Run {
+                directory: directory.to_owned(),
+                // In a directory of its own, the check's Makefile is
+                // another, which may read a directory variable's name as
+                // something else (lz4's `tests/Makefile`: `LIBDIR :=
+                // ../lib`, its library's sources): it is given the compiler
+                // and the switches, the build's variables, alone.
+                command: match checked {
+                    Some(checked) => make_line(self, Some(checked), &[], words(targets)),
+                    None => make_line(
+                        self,
+                        makefile.directory(),
+                        makefile.directories(),
+                        words(targets),
+                    ),
+                },
+            }),
+            // A check by targets of another kind is refused as the recipe
+            // is read (`Contradiction::CheckTargets`).
+            (Check::Targets { .. } | Check::None(_), _) => None,
         }
     }
 
@@ -406,17 +474,18 @@ impl Given<'_> {
             record: self.record.path.clone(),
             format,
             log: self.record.log.clone(),
-            asked: Requested::all(&self.recipe.build)
+            asked: Requested::all(&self.recipe.build, &self.line.layout)
                 .iter()
                 .map(|entry| entry.said(format))
                 .collect(),
         }
     }
 
-    /// `first`, then the switches: a configuration's command.
-    fn configured(&self, first: &[String]) -> Step {
+    /// `first`, then the switches, run in `directory`: a configuration's
+    /// command.
+    fn configured(&self, directory: &str, first: &[String]) -> Step {
         let first: Vec<&str> = first.iter().map(String::as_str).collect();
-        run(SOURCE, &[first.as_slice(), &self.switches].concat())
+        run(directory, &[first.as_slice(), &self.switches].concat())
     }
 }
 
@@ -435,25 +504,59 @@ fn destdir() -> String {
     format!("DESTDIR={DESTINATION}")
 }
 
-/// GNU's configure -- an option the release lacks fatal -- its record held,
-/// make, the check, and make's install.
-fn autotools(given: &Given<'_>) -> Vec<Step> {
+/// GNU's configure with the line's directories its script takes -- an
+/// option the release lacks fatal -- its record held, make, the check, and
+/// make's install, or the install targets the recipe names.
+fn configured(given: &Given<'_>, autotools: &super::system::Autotools) -> Vec<Step> {
     let layout = &given.line.layout;
-    let mut steps = vec![
-        given.configured(&[
-            "./configure".to_owned(),
-            format!("--prefix={}", layout.prefix),
-            format!("--libdir={}", layout.libraries),
-            format!("--sysconfdir={}", layout.configuration),
-            format!("--localstatedir={}", layout.state),
-            format!("--runstatedir={}", layout.runtime),
-            "--enable-option-checking=fatal".to_owned(),
-        ]),
-        given.hold(),
-    ];
+    let mut first = vec!["./configure".to_owned()];
+    first.extend(
+        autotools
+            .directories()
+            .iter()
+            .map(|directory| format!("--{}={}", directory.option(), layout.place(*directory))),
+    );
+    let mut steps = Vec::new();
+    if let Some(bootstrap) = autotools.bootstrap() {
+        steps.extend(bootstrap.empty.iter().map(|file| Step::Create {
+            path: format!("{SOURCE}/{file}"),
+        }));
+        steps.push(run(
+            SOURCE,
+            &["autoreconf", "--force", "--install", "--verbose"],
+        ));
+    }
+    if autotools.dickey().is_some() {
+        // A script that refuses no unknown option is held to taking each
+        // switch, read from its own text, before it runs.
+        steps.push(Step::Accepts {
+            script: format!("{SOURCE}/configure"),
+            options: given
+                .recipe
+                .build
+                .switches()
+                .iter()
+                .map(|switch| options::option(switch.toggle()))
+                .collect(),
+        });
+    } else {
+        first.push("--enable-option-checking=fatal".to_owned());
+    }
+    if autotools.builddir().is_some() {
+        first.push("--disable-builddir".to_owned());
+    }
+    steps.extend([given.configured(SOURCE, &first), given.hold()]);
     steps.push(run(SOURCE, &["make"]));
     steps.extend(given.check(SOURCE));
-    steps.push(run(SOURCE, &["make", "install", &destdir()]));
+    let targets: Vec<&str> = autotools.install().map_or_else(
+        || vec!["install"],
+        |install| install.targets.iter().map(Word::as_str).collect(),
+    );
+    let destdir = destdir();
+    steps.push(run(
+        SOURCE,
+        &[&["make"], targets.as_slice(), &[destdir.as_str()]].concat(),
+    ));
     steps
 }
 
@@ -463,18 +566,21 @@ fn autotools(given: &Given<'_>) -> Vec<Step> {
 fn meson(given: &Given<'_>) -> Vec<Step> {
     let layout = &given.line.layout;
     let mut steps = vec![
-        given.configured(&[
-            "meson".to_owned(),
-            "setup".to_owned(),
-            BUILD.to_owned(),
-            format!("--prefix={}", layout.prefix),
-            format!("--libdir={}", layout.libraries),
-            format!("--sysconfdir={}", layout.configuration),
-            format!("--localstatedir={}", layout.state),
-            "--buildtype=plain".to_owned(),
-            "--wrap-mode=nodownload".to_owned(),
-            "-Dauto_features=disabled".to_owned(),
-        ]),
+        given.configured(
+            SOURCE,
+            &[
+                "meson".to_owned(),
+                "setup".to_owned(),
+                BUILD.to_owned(),
+                format!("--prefix={}", layout.prefix),
+                format!("--libdir={}", layout.libraries),
+                format!("--sysconfdir={}", layout.configuration),
+                format!("--localstatedir={}", layout.state),
+                "--buildtype=plain".to_owned(),
+                "--wrap-mode=nodownload".to_owned(),
+                "-Dauto_features=disabled".to_owned(),
+            ],
+        ),
         given.hold(),
     ];
     steps.push(run(SOURCE, &["meson", "compile", "-C", BUILD]));
@@ -499,19 +605,22 @@ fn meson(given: &Given<'_>) -> Vec<Step> {
 fn cmake(given: &Given<'_>) -> Vec<Step> {
     let layout = &given.line.layout;
     let mut steps = vec![
-        given.configured(&[
-            "cmake".to_owned(),
-            "-S".to_owned(),
-            SOURCE.to_owned(),
-            "-B".to_owned(),
-            BUILD.to_owned(),
-            "--warn-uninitialized".to_owned(),
-            format!("-DCMAKE_INSTALL_PREFIX={}", layout.prefix),
-            format!("-DCMAKE_INSTALL_LIBDIR={}", layout.libraries),
-            format!("-DCMAKE_INSTALL_SYSCONFDIR={}", layout.configuration),
-            format!("-DCMAKE_INSTALL_LOCALSTATEDIR={}", layout.state),
-            "-DCMAKE_BUILD_TYPE=None".to_owned(),
-        ]),
+        given.configured(
+            SOURCE,
+            &[
+                "cmake".to_owned(),
+                "-S".to_owned(),
+                SOURCE.to_owned(),
+                "-B".to_owned(),
+                BUILD.to_owned(),
+                "--warn-uninitialized".to_owned(),
+                format!("-DCMAKE_INSTALL_PREFIX={}", layout.prefix),
+                format!("-DCMAKE_INSTALL_LIBDIR={}", layout.libraries),
+                format!("-DCMAKE_INSTALL_SYSCONFDIR={}", layout.configuration),
+                format!("-DCMAKE_INSTALL_LOCALSTATEDIR={}", layout.state),
+                "-DCMAKE_BUILD_TYPE=None".to_owned(),
+            ],
+        ),
         given.hold(),
     ];
     steps.push(run(SOURCE, &["cmake", "--build", BUILD]));
@@ -526,12 +635,15 @@ fn cmake(given: &Given<'_>) -> Vec<Step> {
 fn made(given: &Given<'_>, make: &super::system::Make) -> Vec<Step> {
     let layout = &given.line.layout;
     let mut steps = vec![
-        given.configured(&[
-            format!("./{}", make.configure()),
-            make.platform().name.to_string(),
-            format!("--prefix={}", layout.prefix),
-            format!("--libdir={}", layout.libraries),
-        ]),
+        given.configured(
+            SOURCE,
+            &[
+                format!("./{}", make.configure()),
+                make.platform().name.to_string(),
+                format!("--prefix={}", layout.prefix),
+                format!("--libdir={}", layout.libraries),
+            ],
+        ),
         Step::Capture {
             directory: SOURCE.to_owned(),
             command: ["perl", "configdata.pm", "--options"]
@@ -550,6 +662,78 @@ fn made(given: &Given<'_>, make: &super::system::Make) -> Vec<Step> {
         &[&["make"], targets.as_slice(), &[destdir.as_str()]].concat(),
     ));
     steps
+}
+
+/// The name of the target the record's make is asked for: one the plan
+/// defines with an empty recipe (`--eval`), so that make reads the
+/// Makefile, prints its data base and builds nothing.
+const RECORDED: &str = "atomos-record";
+
+/// A Makefile configured by its variables alone: make's data base with the
+/// variables, captured and held, make with the targets that build, the
+/// check, and make with the install targets -- the variables given on each
+/// make line, as the Makefile reads them, its directory where it has one.
+fn variables(given: &Given<'_>, makefile: &super::system::Makefile) -> Vec<Step> {
+    let with = |targets: Vec<String>| {
+        make_line(given, makefile.directory(), makefile.directories(), targets)
+    };
+    let recorded = [
+        "--print-data-base".to_owned(),
+        "--dry-run".to_owned(),
+        format!("--eval={RECORDED}: ;"),
+        RECORDED.to_owned(),
+    ];
+    let mut steps = vec![
+        Step::Capture {
+            directory: SOURCE.to_owned(),
+            command: with(recorded.to_vec()),
+            into: given.record.path.clone(),
+        },
+        given.hold(),
+        Step::Run {
+            directory: SOURCE.to_owned(),
+            command: with(makefile.targets().map_or_else(Vec::new, words)),
+        },
+    ];
+    steps.extend(given.check(SOURCE));
+    let mut install = with(words(makefile.install()));
+    install.push(destdir());
+    steps.push(Step::Run {
+        directory: SOURCE.to_owned(),
+        command: install,
+    });
+    steps
+}
+
+/// `make` in `directory` of the release -- its top where none -- making
+/// `targets` with the recipe's compiler, the line's directories as
+/// `directories` name them, and the build's variables.
+fn make_line(
+    given: &Given<'_>,
+    directory: Option<&Subdirectory>,
+    directories: &[DirectoryVariable],
+    targets: Vec<String>,
+) -> Vec<String> {
+    let mut make = vec!["make".to_owned()];
+    make.extend(directory.map(|directory| format!("--directory={directory}")));
+    make.extend(targets);
+    // The recipe's compiler on the command line, which a Makefile's own
+    // assignment does not override (libcap's `CC := gcc`, Make.Rules:68),
+    // as the environment's would be.
+    make.push(format!("CC={}", given.recipe.compiler.c()));
+    make.push(format!("CXX={}", given.recipe.compiler.cxx()));
+    make.extend(
+        directories
+            .iter()
+            .map(|directory| directory.spelled(&given.line.layout)),
+    );
+    make.extend(given.switches.iter().map(|switch| (*switch).to_owned()));
+    make
+}
+
+/// A Makefile's targets, as words of a command line.
+fn words(targets: &super::system::Targets) -> Vec<String> {
+    targets.targets.iter().map(ToString::to_string).collect()
 }
 
 /// Cargo's release profile as its variables, and the line's level as
@@ -595,7 +779,7 @@ fn cargo_steps(given: &Given<'_>, cargo: &super::system::Cargo) -> Vec<Step> {
     }
     let features: Vec<&str> = switches
         .iter()
-        .filter(|switch| matches!(switch.toggle(), Toggle::Enable(_)))
+        .filter(|switch| matches!(switch.toggle(), Toggle::Enable(..)))
         .map(|switch| switch.toggle().name().as_str())
         .collect();
     if !features.is_empty() {

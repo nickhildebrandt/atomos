@@ -52,7 +52,11 @@ impl Log {
         match build {
             Build::Autotools(_) => Some(Self::Autoconf),
             Build::Meson(_) => Some(Self::Meson),
-            Build::Kernel(_) | Build::Make(_) | Build::Cmake(_) | Build::Cargo(_) => None,
+            Build::Kernel(_)
+            | Build::Make(_)
+            | Build::Makefile(_)
+            | Build::Cmake(_)
+            | Build::Cargo(_) => None,
         }
     }
 }
