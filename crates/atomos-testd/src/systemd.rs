@@ -125,19 +125,23 @@ pub(crate) fn finished_starting(startup: Startup) -> Result<(), String> {
 }
 
 /// The manager a breaking run asks: what makes it forget its units' starts
-/// ([`forget_starts`]), and what a mend waits for ([`finished_starting`]).
+/// ([`forget_starts`]), what a mend waits for ([`finished_starting`]), and
+/// what holds the units a breaker stops ([`crate::held`]).
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Machine<'a> {
     /// A script `sh -c` runs: [`FORGET`] on the machine.
     pub(crate) forget: &'a str,
     /// [`STARTUP`] on the machine.
     pub(crate) startup: Startup,
+    /// [`crate::held::MACHINE`] on the machine.
+    pub(crate) units: crate::held::Units<'a>,
 }
 
 /// The machine's own manager.
 pub(crate) const MACHINE: Machine<'static> = Machine {
     forget: FORGET,
     startup: STARTUP,
+    units: crate::held::MACHINE,
 };
 
 #[cfg(test)]
@@ -156,6 +160,8 @@ pub(crate) mod tests {
             directory: tempfile::TempDir,
             /// What asks it.
             pub(crate) command: String,
+            /// What holds the units a breaker stops, and the journal.
+            pub(crate) units: crate::held::tests::StandIn,
         }
 
         impl Manager {
@@ -177,7 +183,11 @@ pub(crate) mod tests {
                      exit 1; }}",
                     directory.path().join("asked").display()
                 );
-                Self { directory, command }
+                Self {
+                    directory,
+                    command,
+                    units: crate::held::tests::StandIn::reading(""),
+                }
             }
 
             /// How many times it has been asked so far.
@@ -191,6 +201,7 @@ pub(crate) mod tests {
                 super::super::Machine {
                     forget: &self.command,
                     startup: WITHOUT_NETWORK_MANAGER,
+                    units: self.units.units(),
                 }
             }
         }
@@ -237,6 +248,7 @@ pub(crate) mod tests {
     fn the_machine_waits_on_network_manager_s_own_word() {
         // As its wait-online unit waits: `nm-online` for its startup.
         assert_eq!(super::MACHINE.forget, FORGET);
+        assert_eq!(super::MACHINE.units.runtime, crate::held::MACHINE.runtime);
         assert_eq!(
             super::STARTUP.runs,
             [

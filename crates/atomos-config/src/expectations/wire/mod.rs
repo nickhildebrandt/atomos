@@ -15,7 +15,7 @@
 
 use atomos_test_world::{Kind, escape, unescape};
 
-use super::{Breaker, Check, Expectation, Level, Takes};
+use super::{Breaker, Check, Expectation, Guarded, Level, Stop, Stopped, Takes};
 use crate::schema::Config;
 use crate::schema::firewall::Port;
 use crate::schema::networks::{Internet, Role};
@@ -287,27 +287,35 @@ pub fn bindings(text: &str) -> Result<Vec<Binding>, Error> {
 /// The breakers of these claims, as a test image carries them for the
 /// daemon's breaking run (Q-230): a line for each claim whose breaker is its
 /// module's -- its id, `commands`, the script that breaks it and the one that
-/// mends it, and, where its breaking takes this server's voter of its
-/// cluster, `voter` after them (decision 0148, amended 2026-12-26) -- or
-/// that has none -- its id, `unbreakable`, and why. A claim broken as its
-/// kind is broken is on no line: the daemon knows how.
+/// mends it; whose breaker stops units -- its id, `stopped` or, the units
+/// that require them left running, `stopped-alone`, or, stopped by the
+/// module's script, `stopped-by-script`, the units a space apart, and the
+/// script run once they are held (and stopped) and the one run before
+/// they are started again, each empty where there is none; and either,
+/// where its breaking takes this server's voter of its cluster, with
+/// `voter` after it (decision 0148, amended 2026-12-26) -- or that has
+/// none -- its id, `unbreakable`, and why. A claim broken as its kind is
+/// broken is on no line: the daemon knows how.
 #[must_use]
 pub fn breakers(expectations: &[Expectation]) -> String {
     let mut out = String::new();
     for expectation in expectations {
+        let id = expectation.id.as_str();
         let fields = match &expectation.breaker {
             Breaker::OfItsKind => continue,
-            Breaker::Commands { breaks, mends } => {
-                vec![expectation.id.as_str(), "commands", breaks, mends]
+            Breaker::Commands { breaks, mends } => commands(id, breaks, mends),
+            Breaker::Stopped(stopped) => units_stopped(id, stopped),
+            Breaker::TakesAVoter(guarded) => {
+                let mut fields = match guarded {
+                    Guarded::Commands { breaks, mends } => commands(id, breaks, mends),
+                    Guarded::Stopped(stopped) => units_stopped(id, stopped),
+                };
+                fields.push(Takes::Voter.word().to_owned());
+                fields
             }
-            Breaker::TakesAVoter { breaks, mends } => vec![
-                expectation.id.as_str(),
-                "commands",
-                breaks,
-                mends,
-                Takes::Voter.word(),
-            ],
-            Breaker::Unbreakable(_, why) => vec![expectation.id.as_str(), "unbreakable", why],
+            Breaker::Unbreakable(_, why) => {
+                vec![id.to_owned(), "unbreakable".to_owned(), (*why).to_owned()]
+            }
         };
         out.push_str(
             &fields
@@ -319,6 +327,29 @@ pub fn breakers(expectations: &[Expectation]) -> String {
         out.push('\n');
     }
     out
+}
+
+/// A breakers line's fields of a claim `id` its module's scripts break and
+/// mend.
+fn commands(id: &str, breaks: &str, mends: &str) -> Vec<String> {
+    [id, "commands", breaks, mends].map(str::to_owned).to_vec()
+}
+
+/// A breakers line's fields of a claim `id` untrue while the units of
+/// `stopped` are held stopped.
+fn units_stopped(id: &str, stopped: &Stopped) -> Vec<String> {
+    vec![
+        id.to_owned(),
+        match stopped.stop {
+            Stop::WithWhatRequiresThem => "stopped",
+            Stop::Alone => "stopped-alone",
+            Stop::ByTheScript => "stopped-by-script",
+        }
+        .to_owned(),
+        stopped.units.join(" "),
+        stopped.breaks.clone().unwrap_or_default(),
+        stopped.mends.clone().unwrap_or_default(),
+    ]
 }
 
 /// What a configuration expects of the world beyond it: a line for each
