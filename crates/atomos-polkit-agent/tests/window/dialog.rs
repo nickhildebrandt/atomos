@@ -10,11 +10,13 @@ use adw::prelude::*;
 use atomos_desktop_kit::translation::bind_or_warn;
 use atomos_desktop_kit::{clipboard, program};
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::translations;
+use atomos_desktop_testkit::{pseudolocale, translations};
 use atomos_polkit_agent::dialog::Dialog;
 use atomos_polkit_agent::interface::{self, Begin, Call};
-use atomos_polkit_agent::messages::DOMAIN;
+use atomos_polkit_agent::messages::{self, DOMAIN};
 use atomos_polkit_agent_model::accounts::Identity;
+use atomos_polkit_agent_model::conversation::{Conversation, Effect, Event};
+use atomos_polkit_agent_model::helper::Said;
 
 use crate::{accessible, drained, pictured};
 
@@ -33,6 +35,10 @@ pub(crate) fn dialog_tests() -> Vec<Test> {
             a_password_shown_and_copied_is_copied_as_a_secret,
         ),
         Test::new("the_dialog_in_german", the_dialog_in_german),
+        Test::new(
+            "the_dialog_keeps_r9_7_in_both_pseudo_locales",
+            the_dialog_keeps_r9_7_in_both_pseudo_locales,
+        ),
         Test::new(
             "the_interface_reads_polkitd_s_calls",
             the_interface_reads_polkitd_s_calls,
@@ -137,6 +143,44 @@ fn a_password_shown_and_copied_is_copied_as_a_secret() {
     drained();
     assert_eq!(held(), (Some("hunter2".to_owned()), true));
     dialog.finish();
+}
+
+/// Verifies: R9.8. Technique: partition. Oracle: specification (the
+/// rulebook's R9.8: nothing cut, the template's messages marked, the
+/// layout mirrored).
+fn the_dialog_keeps_r9_7_in_both_pseudo_locales() {
+    let made = || {
+        let dialog = Dialog::new(
+            "Authentication is required to mount Backup (/dev/sdb1)",
+            &[ada()],
+            0,
+        );
+        dialog.show();
+        // PAM's prompt as the agent shows it: its "Password:" the
+        // translated "Password", as the conversation hands it on.
+        let asked = Conversation::new().on(Event::Said(Said::Prompt {
+            text: "Password:".to_owned(),
+            echo: false,
+        }));
+        let [Effect::Prompt { hint, .. }] = asked.as_slice() else {
+            panic!("PAM's prompt is asked as no prompt: {asked:?}");
+        };
+        dialog.show_prompt(&messages::line(hint), false);
+        drained();
+        dialog
+            .root()
+            .and_downcast::<gtk::Window>()
+            .unwrap_or_else(|| panic!("the dialog is shown in no window"))
+    };
+    let found = pseudolocale::violations(DOMAIN, Path::new(env!("CARGO_MANIFEST_DIR")), &made);
+    // GTK's own password entry keeps its text and its icons where they are
+    // from left to right, in either direction; no code of the agent sets
+    // a direction. A departure of GTK's, said and kept in sight.
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].starts_with("in ar-XB, GtkPasswordEntry entry does not mirror GtkText at 0,0 "),
+        "{found:?}"
+    );
 }
 
 fn the_dialog_in_german() {
