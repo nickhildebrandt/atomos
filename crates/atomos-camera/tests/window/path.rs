@@ -628,9 +628,8 @@ fn every_turn() {
 /// without a lock, and the unit tests' program starts `GStreamer` -- which
 /// writes the same table -- on many threads at once beside it, which
 /// corrupted the heap (`realloc(): invalid old size`, measurement 0345).
-/// This program makes GDK's objects on GTK's thread alone, but starts
-/// `GStreamer` on a worker beside it as the Camera does: that race is
-/// roadmap M22.386's, not closed by this test's place.
+/// This program starts `GStreamer` first in its `main`, as the Camera
+/// does, and makes GDK's objects on GTK's thread alone (roadmap M22.386).
 fn unturnable() {
     let paintable = gtk::gdk::Paintable::new_empty(4, 3);
     let turned = Orientation {

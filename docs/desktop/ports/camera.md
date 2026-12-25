@@ -285,9 +285,11 @@ is open, no key keeping them (the coordinator on archreview-r31,
 ## 6. Command line
 
 `--version` (`-v`) prints the version and ends. The application is unique,
-and a second start presents the first window. The portal is asked after the
-window's first frame, and GStreamer started then on a worker thread
-(R12.4).
+and a second start presents the first window. GStreamer is started first
+in `main`, before the application (R12.4 as amended 2026-12-25, decision
+0111's amendment, measurement 0347); the portal is asked after the
+window's first frame, and the cameras' device provider started then on a
+worker thread (R12.4).
 
 ## 7. Tests, and what was measured
 

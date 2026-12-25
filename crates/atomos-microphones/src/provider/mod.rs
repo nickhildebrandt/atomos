@@ -260,7 +260,7 @@ pub enum Error {
 
 /// The device provider of the factory `provider`, started.
 fn started(provider: &'static str) -> Result<gstreamer::DeviceProvider, Error> {
-    gstreamer::init().map_err(Error::Started)?;
+    atomos_gstreamer::started().map_err(Error::Started)?;
     let made =
         gstreamer::DeviceProviderFactory::by_name(provider).ok_or(Error::Missing(provider))?;
     made.start()

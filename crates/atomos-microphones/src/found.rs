@@ -116,7 +116,8 @@ mod tests {
 
     /// Caps in `GStreamer`'s own notation.
     fn caps(written: &str) -> gstreamer::Caps {
-        if let Err(error) = gstreamer::init() {
+        atomos_gstreamer::start();
+        if let Err(error) = atomos_gstreamer::started() {
             panic!("GStreamer does not start: {}", atomos_error::said(&error));
         }
         match written.parse() {
