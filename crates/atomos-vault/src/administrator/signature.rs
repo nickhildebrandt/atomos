@@ -102,7 +102,7 @@ impl Signature {
         if !ended {
             return Err(refused(&format!("it does not end with `{END}`")));
         }
-        let blob = atomos_cryptography::base64::decode_exact(&encoded)
+        let blob = atomos_cryptography::base64::decode(&encoded)
             .map_err(|_| refused("what the armour holds is not base64"))?;
         Self::from_blob(blob)
     }
@@ -177,10 +177,11 @@ impl Signature {
     /// that names this very signature, and no other, holds.
     #[must_use]
     pub fn digest(&self) -> String {
-        let digest = atomos_cryptography::base64::encode(&atomos_cryptography::digest::content(
-            self.to_string().as_bytes(),
-        ));
-        format!("SHA256:{}", digest.trim_end_matches('='))
+        let digest = atomos_cryptography::digest::content(self.to_string().as_bytes());
+        format!(
+            "SHA256:{}",
+            atomos_cryptography::base64::encode_unpadded(&digest)
+        )
     }
 
     /// Whether it is its signer's signature over `message`, made for

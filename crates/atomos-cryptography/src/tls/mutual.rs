@@ -124,10 +124,7 @@ impl Pin {
     #[must_use]
     pub fn fingerprint(&self) -> String {
         let digest = crate::digest::standard(crate::digest::Standard::SpkiPin, &self.spki);
-        format!(
-            "SHA256:{}",
-            crate::base64::encode(&digest).trim_end_matches('=')
-        )
+        format!("SHA256:{}", crate::base64::encode_unpadded(&digest))
     }
 }
 
@@ -611,6 +608,31 @@ pub(super) mod tests {
             let certificate = why.contains("certificate");
             assert_eq!(certificate, what == "no certificate", "{what}: {why}");
         }
+    }
+
+    /// Requirement: the administrator's client speaks as atomos's machines
+    /// speak with each other, the policy's `TLS_OWN` -- TLS 1.3 alone, and
+    /// no exception (D-20261222-2056-2, D-20261227-1555-8) -- and so refuses
+    /// a machine that answers with TLS 1.2 before its key is judged. Technique: one server of TLS 1.2 alone,
+    /// OpenSSL's own. Oracle: RFC 8446 appendix D -- a client whose oldest
+    /// version is newer than the server's ends with `protocol_version`.
+    #[test]
+    fn the_administrator_s_client_refuses_a_machine_that_speaks_tls_1_2() {
+        let temporary = super::super::tests::directory("pinned-old");
+        let at = temporary.path();
+        super::super::tests::certificates(at, "gw");
+        let server = super::super::tests::Server::start(at, &["-tls1_2", "-groups", "P-256"]);
+        let (_, _, public) = receiver();
+        let why = asked(
+            &Pin::read(&public).expect("a pin"),
+            &credential(1, "update:gw"),
+            server.port(),
+        )
+        .expect_err("refused");
+        assert!(
+            why.starts_with("TLS with gw") && why.contains("protocol version"),
+            "{why}"
+        );
     }
 
     #[test]
