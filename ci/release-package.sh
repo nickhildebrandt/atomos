@@ -121,29 +121,31 @@ configured="$(release_build_config "$REPO_ROOT")" || {
     exit 1
 }
 mapfile -t release_config <<<"$configured"
-# The programs of a release, as the effect stage builds them: the packages
-# of ci/release-flags.sh's one list.
-shipped="$(release_programs "$REPO_ROOT")" || {
-    echo "release-package: the programs a release ships could not be read" >&2
+# The programs of a release, as the effect stage builds them, an
+# invocation of cargo at a time (ci/release-flags.sh's
+# release_invocations): the release set's packages in the one of the
+# release profile -- the programs it ships, the tools it is made with and
+# the atomos Desktop's of that profile, the root `release` of the epoch
+# generator, by the arguments release_package_arguments says, adding none
+# -- and the atomos Desktop's programs of each other profile in one of its
+# own, as release_desktop builds them. The package carries the Desktop's in
+# the tree it gathers, and the copyright file names their crates.
+if ! shipped="$(release_programs "$REPO_ROOT")" || ! built="$(release_invocations "$REPO_ROOT")" \
+    || ! desktop="$(release_desktop_programs)"; then
+    echo "release-package: the release set could not be read" >&2
     exit 1
-}
+fi
 PROGRAMS=()
-declare -A packages=([release]="")
+declare -A packages=()
 while read -r program _; do
     PROGRAMS+=("$program")
-    packages[release]+=" -p $program"
 done <<<"$shipped"
-# And the tools the release is made with, as the effect stage builds them;
-# and the atomos Desktop's programs, each with its profile, as
-# release_desktop builds them -- the package carries them in the tree it
-# gathers, and the copyright file names their crates.
-while read -r tool; do
-    packages[release]+=" -p $tool"
-done < <(release_tools)
-while read -r program _ profile; do
+while read -r profile arguments; do
+    packages[$profile]="$arguments"
+done <<<"$built"
+while read -r program _; do
     PROGRAMS+=("$program")
-    packages[$profile]+=" -p $program"
-done < <(release_desktop_programs)
+done <<<"$desktop"
 compiled=""
 for profile in "${!packages[@]}"; do
     # shellcheck disable=SC2086 # the packages' arguments, a word each
