@@ -71,6 +71,7 @@ mod dhcp;
 mod disc;
 mod dns;
 mod early;
+mod endurance;
 mod evidence;
 mod fill;
 mod fixtures;
@@ -305,7 +306,8 @@ fn main() -> ExitCode {
     // Asked on its line, where whoever runs the machine has one to the
     // daemon: a round of its own each time -- the machine after something was
     // done to it -- the breaking run, and one claim broken and mended while a
-    // prober asks it.
+    // prober asks it -- and the long run's resources sampled and judged by
+    // their slope, which its own module answers (Q-266, roadmap M0.138).
     let mut line = Line {
         rounds: 1,
         claims: &claims,
@@ -320,7 +322,12 @@ fn main() -> ExitCode {
         reboot: REBOOT,
         alone: &alone::MACHINE,
     };
-    asked::serve(opened, |command| on_the_line(command, &mut line));
+    asked::serve(
+        opened,
+        endurance::serving(|command| {
+            on_the_line(command, &mut line);
+        }),
+    );
     if failed == 0 && probed && broke {
         ExitCode::SUCCESS
     } else {
@@ -438,8 +445,9 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
         // What one call answers -- what the machine holds, read out: how
         // full its connection table is, around a flood (measurement 0097),
         // and what each part held at most, once a test asked everything of it
-        // (decision 0099) -- said; the prober's commands, and the breaking
-        // run on a boot that asks for none, nothing.
+        // (decision 0099) -- said; the prober's commands, the breaking run on
+        // a boot that asks for none, and the long run's sampling, which its
+        // own module answered before this, nothing.
         asked => transcript::say(&asked::answered(&asked, READ_FROM)),
     }
 }
