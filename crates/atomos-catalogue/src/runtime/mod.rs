@@ -25,7 +25,9 @@
 //!   could not be read, so that a caller says unknown through it and never
 //!   a reading it does not have. The node agent and `atomos status` are to
 //!   call them (decision 0302; their rows); the power service and the
-//!   session call the battery's today.
+//!   session call the battery's today, the health watch the temperature's.
+//! - [`health`] holds the words the health watch tells systemd its verdict
+//!   in, which the claims of a test image read back.
 //!
 //! Every check here is judged on the device (A16): the Management
 //! Plane's rules judge only what needs history or many machines, and
@@ -41,6 +43,7 @@
 pub mod entries;
 pub mod evaluate;
 mod exact;
+pub mod health;
 pub mod rows;
 mod threshold;
 

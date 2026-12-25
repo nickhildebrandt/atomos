@@ -74,6 +74,11 @@ pub(crate) enum Command {
     /// there, in a coverage run -- the service stopped, what its runtime
     /// wrote converted and answered (decision 0277 §9).
     Coverage(atomos_test_world::coverage::Ask),
+    /// `woken <unit> <seconds>`: what the unit's processes were woken for
+    /// over that span of the machine's own time -- asked of the health watch
+    /// on an idle router (measurement 0373) -- which the daemon answers
+    /// itself once the span is out.
+    Woken(String, u64),
 }
 
 /// What the machine holds that a line asks it to read out.
@@ -136,7 +141,8 @@ pub(crate) fn answered(asked: &Command, from: (&str, &crate::memory::Machine<'_>
         | Command::Back(_)
         | Command::Full
         | Command::Aired(_)
-        | Command::Way(_) => String::new(),
+        | Command::Way(_)
+        | Command::Woken(..) => String::new(),
     }
 }
 
@@ -156,6 +162,16 @@ pub(crate) fn command(line: &str) -> Option<Command> {
             _ => None,
         },
         Some(("way", address)) => Some(Command::Way(address.parse().ok()?)),
+        Some(("woken", rest)) => {
+            let (unit, seconds) = rest.split_once(' ')?;
+            if !crate::woken::named(unit) {
+                return None;
+            }
+            Some(Command::Woken(
+                unit.to_owned(),
+                crate::woken::span(seconds)?,
+            ))
+        }
         Some(("at", rest)) => {
             let (network, address) = rest.split_once(' ')?;
             if network.is_empty() || network.contains(char::is_whitespace) {
@@ -298,7 +314,30 @@ mod tests {
                     unit: "greeter.service".to_owned(),
                     places: vec!["/srv/greeter".to_owned()],
                 })),
+                Some(Command::Woken("atomos-node-health.service".to_owned(), 600)),
             ]
+        );
+    }
+
+    /// A count asked is read by its reader and said as its line: a unit
+    /// with no control group as why it cannot be counted.
+    #[test]
+    fn a_count_asked_is_said_by_its_reader() {
+        let unit = "atomos-no-such-unit.service";
+        let woken = crate::woken::said(
+            unit,
+            crate::woken::measured(
+                std::path::Path::new(crate::woken::UNITS),
+                std::path::Path::new(crate::woken::PROCESSES),
+                unit,
+                1,
+                crate::woken::paused,
+            ),
+        );
+        assert!(
+            woken.starts_with("TESTD woken failed\t")
+                && woken.contains("atomos-no-such-unit.service/cgroup.threads"),
+            "{woken}"
         );
     }
 
@@ -366,6 +405,12 @@ mod tests {
             "coverage",
             "coverage a.service now",
             "coverage a.service\tsrv/greeter",
+            "woken",
+            "woken atomos-node-health.service",
+            "woken atomos-node-health.service 0",
+            "woken a/b 600",
+            "woken .. 600",
+            "woken atomos-node-health.service 600 now",
             "at external",
             "at external nowhere",
             "at  203.0.113.3",

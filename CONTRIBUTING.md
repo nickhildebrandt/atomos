@@ -1244,7 +1244,14 @@ which adopted calloop as the compositor's event loop on `atomos-syscall`'s
 epoll, timerfd and signalfd, and with it ended the forks; and Q-366, which folded telemetry into one agent per
 device, `atomos-node`, a program of its own on the target that reads the
 journal and asks over HTTPS --
-[decision 0122](docs/decisions/0122-the-journal-shipped-by-atomos-node.md); and [decision
+[decision 0122](docs/decisions/0122-the-journal-shipped-by-atomos-node.md) --
+and whose health part, which replaced the `/bin/sh -c` watches of the
+hardware (roadmap M7.16, decision 0256 §6; the owner, 2026-12-23: every
+makeshift goes), is a package of its own, `atomos-node-health`, so that the
+program every machine runs to watch its hardware links neither the
+shipper's TLS nor anything but the C library and `libgcc_s` (as its
+`tests/linked.rs` measures), the table of programs
+giving each package one program; and [decision
 0137](docs/decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md), which
 made DHCPv4 -- one codec, the client as a state machine, the option policy
 and the privacy of each network -- a crate the Network Manager's engines,
@@ -1588,6 +1595,7 @@ can test.
 | `atomos-time` | The time service (decision 0207): the clock kept over NTS from servers of independent operators, and from the hypervisor's clock on a virtual machine, by a process with the network and no privilege, and set by one that holds CAP_SYS_TIME alone and every step and slew to its bounds; and served, over NTS and plain NTP, by a fourth process with an account of its own where the machine runs networks; and the journal kept for its days by the clock as it set it (decision 0295) |
 | `atomos-time-record` | The time service's status record (decision 0207), its one definition -- its types, its place, its reader and its writer: what the synchroniser knows of the clock and of each source, which `atomos-time status` and its server read, and which atomos-testd writes for the world's time servers; and the one wait for the clock, which the time service's wait and the updater's check of the minimum version wait by |
 | `atomos-node` | The agent every machine runs (Q-366): the journal shipped as OpenTelemetry's logs over HTTPS with mutual TLS to the project's telemetry receiver, read from journald's own files by a cursor kept per file, so that the journal is the buffer and nothing is lost while the receiver is away; the machine's metrics, read from the providers of `io.systemd.Metrics` its configuration installs at one clock and shipped as OpenTelemetry's metrics over the same client, a buffer on disk while the receiver is away (decision 0324); and, on a member of a site's cluster, the cluster's authorities laid down, how k3s joins and what its kubelet keeps of the machine for the base |
+| `atomos-node-health` | The health part of the agent every machine runs (roadmap M7.16, decision 0256 §6): the hardware monitors' alarms and temperatures against their critical marks, and the memory controllers' counts of corrected and uncorrected errors, watched by the kernel's notifications and announcements and read again each minute, each change said once in the journal as a message of the catalogue, and its verdict told to systemd; a program of its own beside atomos-node, which links no TLS for it |
 | `atomos-device-plugin` | The core of the kubelet's device plugin that hands /dev/kvm to a cluster's pods where KubeVirt does not (decision 0386, roadmap M9.54), to be a program of its own beside atomos-node: the resource's name chosen by one function, the device as the kernel has it, the devices advertised, a container's allocation of the device node alone and never a mount, and the kubelet's directory of plugins reconciled -- its messages and its gRPC transport to come on atomos-protobuf and atomos-http |
 | `atomos-settings` | The settings file: the machine's own bindings, with a parser and a writer |
 | `atomos-template` | Rendering a file template with a set of values: the pure half, with no process and no filesystem. The configuration is never rendered; its variables are substituted by `atomos-config` |
@@ -1779,8 +1787,8 @@ inherited from the workspace, each by the crate it is:
   `atomos-scand`, `atomos-escl`, `atomos-ipp`, `atomos-printd`, `atomos-mdns`,
   `atomos-reflect`, `atomos-usb`, `atomos-testd`,
   `atomos-vault`, `atomos-keyring`, `atomos-secret-service`,
-  `atomos-dyndns`, `atomos-login`, `atomos-node`, `atomos-forecasts`,
-  `atomos-tpm`, `atomos-signer`, `atomos-device-signer`,
+  `atomos-dyndns`, `atomos-login`, `atomos-node`, `atomos-node-health`,
+  `atomos-forecasts`, `atomos-tpm`, `atomos-signer`, `atomos-device-signer`,
   `atomos-device-plugin` and `atomos-exchange-rates` depend on nothing
   from the build side.
   They run on the target
@@ -2083,6 +2091,18 @@ inherited from the workspace, each by the crate it is:
   `atomos-metrics` and `atomos-varlink`, by which it reads the providers of
   the machine's metrics, and on `atomos-power`, whose reader of the power
   supplies doubles its interval on the battery.
+- `atomos-node-health`, the agent's health part (roadmap M7.16), depends on
+  `atomos-hardware`, the one reader of the hardware monitors, the memory
+  controllers and the kernel's announcements of its devices; on
+  `atomos-journal`, `atomos-error` and `atomos-version`; and on
+  `atomos-syscall` and `atomos-syscall-process`, whose netlink socket, timer
+  and `poll(2)` it waits in (decision 0125). A package of its own beside
+  `atomos-node`, so that its program links the C library and `libgcc_s`
+  alone, never the shipper's TLS, and runs on every machine with its own
+  least privilege.
+  `atomos-config` reads its verdict's words, which its claims ask the
+  running watch for -- one text the watch tells systemd and the claims
+  read.
 - `atomos-metrics` depends on `atomos-varlink`, whose messages and client
   it speaks `io.systemd.Metrics` with; on `atomos-namespace`, from which
   `metric_name!` builds the interface of every family atomos names and by

@@ -201,7 +201,7 @@ fn a_user_of_the_moment_says_why_it_leaves_nothing_behind() {
     let preserved = ProgramManifest {
         directories: atomos_program_manifest::Directories {
             runtime: vec!["kept".to_owned()],
-            runtime_preserved: true,
+            runtime_preserved: atomos_program_manifest::Preserved::Yes,
             ..atomos_program_manifest::Directories::default()
         },
         leaves_nothing: Some("it says so".to_owned()),
@@ -683,7 +683,7 @@ fn a_runtime_directory_shared_with_its_group_is_an_account_s_alone() {
     let shared = ProgramManifest {
         directories: atomos_program_manifest::Directories {
             runtime: vec!["asked".to_owned()],
-            runtime_preserved: true,
+            runtime_preserved: atomos_program_manifest::Preserved::Yes,
             group_access: atomos_program_manifest::GroupAccess::RuntimeRequests,
             ..atomos_program_manifest::Directories::default()
         },
@@ -699,7 +699,7 @@ fn a_runtime_directory_shared_with_its_group_is_an_account_s_alone() {
     );
     let sharing = ProgramManifest {
         directories: atomos_program_manifest::Directories {
-            runtime_preserved: false,
+            runtime_preserved: atomos_program_manifest::Preserved::No,
             ..shared.directories.clone()
         },
         user: User::Dynamic,

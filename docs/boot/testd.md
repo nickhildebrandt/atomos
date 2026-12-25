@@ -905,6 +905,7 @@ way 9.9.9.9
 tracked
 memory
 coverage greeter.service<TAB>/srv/greeter
+woken atomos-node-health.service 600
 ```
 
 **`ask`** is a round of its own: every claim answered again, with the same
@@ -1089,6 +1090,22 @@ project's files lie at -- a file or a tree the machine's `files:` entries
 copy, escaped as a claim's field is (`<TAB>` above stands for the tab) --
 answers the code coverage of a service of the machine's own, of its scripts
 there alone, in a coverage run, [below](#a-services-coverage).
+
+**`woken <unit> <seconds>`** says what a unit's processes were woken for
+over that many seconds of the machine's own time, a second to a day, read
+at either end and said as the difference: `TESTD woken <unit> <span>
+<voluntary> <involuntary> <processor> <processes>` -- the span by
+`/proc/uptime` in hundredths of a second; the context switches of every
+thread of the unit's control group (`cgroup.threads`), each thread's
+`voluntary_ctxt_switches` and `nonvoluntary_ctxt_switches` -- a thread that
+sleeps until it is woken switches out once, voluntarily; the group's
+processor time in microseconds (`usage_usec` of its `cpu.stat`); and the
+processes the whole machine created (`processes` of `/proc/stat`) -- or
+`TESTD woken failed` and after a tab why. A thread that ended within the
+span takes its switches with it. The daemon answers nothing else while it
+waits. It is how the health watch's wakes on an idle router are counted
+([measurement 0373](../measurements/0373-what-wakes-the-health-watch.md)),
+where only the machine sees them.
 
 `atomos test` gives the prober its line on every run, as that is how it asks
 the operator's own tests, and the machine under test its own on every run as
