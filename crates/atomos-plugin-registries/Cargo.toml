@@ -1,0 +1,28 @@
+[package]
+name = "atomos-plugin-registries"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The plugin registries of the libraries an image ships, each read by one pure reader for both sides of the workspace: PAM's stacks, the name service switch, glibc's converters, EGL's vendors, Vulkan's drivers and layers, GIO's modules and gdk-pixbuf's loaders as their caches list them, p11-kit's modules, and PipeWire's and WirePlumber's configuration in SPA's JSON -- each entry with the plugin it names and whether the program that reads it bears its absence"
+
+[dependencies]
+# A refusal of the JSON said whole, its causes under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The JSON of glvnd's and Vulkan's manifests, the workspace's one JSON,
+# read through serde's visitor so that an object keeps its keys' order.
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# The readers held to what they read back, over any input (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true
