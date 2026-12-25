@@ -762,11 +762,14 @@ pub const UPDATER: Measured = Measured {
         update::HARDWARE,
         update::FALLBACK,
     ],
-    // The floor's and the hardware's, first read by what each says as it
-    // ends, the largest of three pushed runs of 2026-12-26, above what the
-    // runs of 2026-12-23 read of them; the raise's of 2026-12-23
-    // (measurement 0240, amended 2026-12-26).
-    held: 7_172_096 + 2_527_232 + 3_565_159,
+    // The floor's as it reads the TPM's minimum first of every unit at a
+    // start -- the page cache of the TPM tools' libraries is its own since
+    // the image's caches are made by the build and `ldconfig.service` no
+    // longer reads them first -- and the raise's by systemd's `MemoryPeak`,
+    // the most of the forty runs of 2026-12-27; the hardware's, first read
+    // by what it says as it ends, the largest of three pushed runs of
+    // 2026-12-26 (measurement 0240, amended 2026-12-26 and 2026-12-27).
+    held: 14_249_984 + 2_527_232 + 4_530_176,
     counted: Counted::Once,
     exact: 0,
     uki: false,

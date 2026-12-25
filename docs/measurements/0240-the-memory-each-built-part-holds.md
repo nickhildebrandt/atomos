@@ -175,7 +175,7 @@ to spare, in whole mebibytes.
 | a pool's creation and import | `atomos-pool-create-data.service`, `atomos-pool-import-data.service` | 12,763,136 | 16 for each | for each of 1 pool | pooled |
 | the journal | `systemd-journald.service` | 11,972,608 | 15 | on every machine | pooled |
 | the keyring | `atomos-keyring.service` | 137,048,884 | 132 | where a vault opens, at the start; 134,217,728 of it exact; never beside a push, which waits for the start to end: the larger of the two phases counts, not both | pushed, from its console |
-| the updater | `atomos-update-floor.service`, `atomos-update-hardware.service`, `atomos-update-raise.service` | 13,264,487 | 16 | where a project publishes versions | vaulted, pooled, gateway; the floor and the hardware pushed (amended 2026-12-26, below) |
+| the updater | `atomos-update-floor.service`, `atomos-update-hardware.service`, `atomos-update-raise.service` | 21,307,392 | 26 | where a project publishes versions | vaulted, pooled, gateway; the hardware pushed (amended 2026-12-26, below); the floor and the raise in forty runs (amended 2026-12-27, below) |
 | a push | `atomos-update-receive@`, `atomos-update-brake-clock.service`, `atomos-update-reboot.service`, `atomos-update-report@` | 52,440,269 | 63 | where administrators push versions, after the start, never beside the keyring's derivation: with the slot written, the larger of the two phases counts; one publication at a time, and beside it 15 connections that never authenticate, 2,723,840 each | pushed, pooled; the clocks, the report and the strangers pushed (amended 2026-12-26, below) |
 | a slot written | `system-atomos\x2dupdate\x2dpush\x2da.slice`, `-b.slice` | 13,031,884 | 16 and the image's UKI | where administrators push versions, one slot at a time, after the start, never beside the keyring's derivation: with a push, the larger of the two phases counts | pushed, from its console |
 
@@ -264,6 +264,10 @@ touch; every part of it, and the rest, held within its share before it.
   each counts in the rest as it was read, with chrony in it, which every
   acceptance run holds to its share; the next pass reads each as a part of
   its own.
+- **A bound that depends on who reads first.** A part's peak counts the page
+  cache of what it reads first (below, amended 2026-12-27), so it moves when
+  another unit stops reading the same files before it: a bound that depends
+  on the order of a start is no stable bound, a question put to coretech.
 
 ## Conclusion
 
@@ -576,3 +580,87 @@ with it (`atomos-build2`). The two tests together ran in 392 s on
 `atomos-build2`, one after the other. The suite spends about 95 s more
 machine time for a second build and boot, and the longer of the two tests
 ends about 80 s sooner where they run beside each other.
+
+## Amended 2026-12-27: the floor reads the TPM tools' libraries first
+
+Since the build makes the image's caches and lays the stamps
+`/etc/.updated` and `/var/.updated` ([the image's
+caches](../build/image-caches.md)), systemd skips `ldconfig.service`,
+`systemd-journal-catalog-update.service` and `systemd-update-done.service` at
+a start, and the floor held about twice what it held before.
+
+**The runs.** The four runs of the method above -- the gateway, the pooled
+machine, the vaulted machine and the pushed one -- ten boots of each on each
+of two trees: `7587a13e42` without the stamps, and `064bb6b5b3`, the same
+with the stamps, run beside each other on eleven build VMs
+(`atomos-build3`, `-build5`, `-build8`, `-build11`, `-build13` to
+`-build16`, `-build18`, `-build20` and `-build21`). The gateway's run failed before its readout in
+some boots on both trees (the daemon's summary counted 8 claims elsewhere):
+in 1 of 10 without the stamps, and in 5 of 15 with them, five boots more
+run for it: 9 readouts without the stamps, 10 with them. One of the five
+was a lost VM (a Spot eviction); in every other the prober's summary line
+had the kernel's `8021q` message glued onto its end, so the test did not
+find its last count -- the same on both trees, nothing of the stamps on its
+path. Its carrier is claimsport, which gives the daemon's answers a line of
+their own; until it lands it is a known chance red: "the daemon did not
+report", or a count that does not parse, with a kernel line glued to
+`TESTD summary`. Bytes, the median and the range
+of the boots:
+
+| Machine | Given | The machine's memory in use, without | with | The rest, without | with |
+| --- | --- | --- | --- | --- | --- |
+| gateway | 17,179,869,184 | 1,227,489,280 (1,222,660,096 to 1,229,037,568) | 1,227,251,712 (1,222,148,096 to 1,228,406,784) | 1,185,296,880 (1,180,409,936 to 1,186,537,704) | 1,185,008,136 (1,179,972,200 to 1,186,215,656) |
+| vaulted | 17,179,869,184 | 1,187,627,008 (1,175,605,248 to 1,205,272,576) | 1,182,515,200 (1,179,078,656 to 1,187,983,360) | 1,152,734,980 (1,140,860,064 to 1,170,494,880) | 1,147,763,568 (1,144,364,488 to 1,153,281,240) |
+| pooled | 2,147,483,648 | 506,773,504 (504,127,488 to 511,041,536) | 505,395,200 (503,832,576 to 507,179,008) | 492,102,240 (489,451,584 to 496,354,312) | 490,725,572 (489,152,240 to 492,494,608) |
+
+The machine's memory in use is the memory given less what the kernel said
+was available. With the stamps its median is lower on all three machines:
+by 237,568 bytes on the gateway, 5.1 MB on the vaulted machine and 1.4 MB
+on the pooled one, each within the spread of the boots. The medians do not
+show the machine holding more with the stamps.
+
+| Unit | Machine | Without the stamps, median (largest) | With them, median (largest) |
+| --- | --- | --- | --- |
+| the floor | gateway | 6,438,912 (6,447,104) | 14,231,552 (14,241,792) |
+| the floor | vaulted | 6,438,912 (6,455,296) | 14,233,600 (14,249,984) |
+| the floor | pooled | 6,158,336 (6,168,576) | 12,333,056 (12,341,248) |
+| the floor | pushed | 6,453,248 (6,463,488) | 14,219,264 (14,229,504) |
+| the hardware | all four | 2,457,600 to 2,535,424 | 2,457,600 to 2,527,232 |
+| the raise | gateway | 4,521,984 (4,526,080) | 4,521,984 (4,530,176) |
+| the raise | vaulted | 4,517,888 (4,530,176) | 4,511,744 (4,526,080) |
+| the raise | pooled | 4,386,816 (4,395,008) | 4,384,768 (4,390,912) |
+| the raise | pushed | 4,235,264 (4,243,456) | 4,237,312 (4,243,456) |
+
+**Why.** A part's number is its group's high-water mark, the page cache of
+what it reads first among it (above, amended 2026-12-26). Where
+`ldconfig.service` ran at a start, it read the libraries before any other
+unit did, and their page cache was charged to its group, which no part
+names. Without it, the floor's TPM tools are the first to read their
+libraries -- libtss2's, libcrypto's and the libraries libcurl brings -- and
+their page cache counts in the floor. The proof, on `bb6edb2177` with the
+stamps: a unit ordered before the floor, in a group of its own and never
+committed, read the 24,150,456 bytes of the libraries `/usr/bin/tpm2` loads
+and of libtss2's TCTI modules first; the floor then held 3,821,568 bytes in
+place of 14,229,504, less than without the stamps, since that unit read the
+files whole where ldconfig reads parts of them.
+
+**The raise.** systemd's `MemoryPeak` read the raise at up to 4,530,176
+bytes on both trees: above the 3,565,159 of 2026-12-23 it was counted by,
+the stamps or not. It counts by the largest.
+
+**The updater's number.** The floor's 14,249,984, the hardware's 2,527,232
+as before and the raise's 4,530,176: 21,307,392 bytes, counted by 26 MiB
+in place of 16. It raises the least memory of three machines by 256 MiB each,
+all at a 64 MiB UKI: `data/machines/placed` from 1,024 to 1,280 MiB,
+`examples/ci/runner` from 1,024 to 1,280 MiB and `examples/office/gw01` from
+1,280 to 1,536 MiB. The reason is the floor's: the first reader's bill of the
+TPM tools' libraries moves onto it, and a share counts a part's peak whole.
+The machine as a whole holds no more (the medians above); the raise's
+figure alone moves no machine.
+
+**The rest's number.** The gateway on 16 GiB confirms the rest's three
+parts: its largest rest of these boots, 1,186,215,656 bytes, less a 39th of
+the 16 GiB, 440,509,467, and less the 142 MiB above 4 GiB, 148,897,792,
+leaves 596,808,397 -- counted by 1,333,896,219 against the 1,186,215,656
+measured, a reading 0.25 % above the constant of 595,343,892, which the
+share's quarter covers; the constant stays.
