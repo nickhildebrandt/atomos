@@ -1475,3 +1475,224 @@ fn systemd_verifies_the_power_service_s_units() {
     );
     assert!(out.status.success(), "{said}");
 }
+
+/// The rows of a pairwise covering array over `factors` yes/no factors:
+/// Kleitman and Spencer's construction, whose `n` rows cover every pair of
+/// up to `C(n - 1, ceil(n / 2))` factors -- the first row all no, and each
+/// factor's column, below it, one of the subsets of `ceil(n / 2)` of the
+/// other `n - 1` rows. Any two such columns differ and meet, so that each
+/// pair of factors is seen no-no in the first row, yes-yes where their
+/// subsets meet, and yes-no and no-yes where each has a row the other has
+/// not. Six rows for up to ten factors.
+fn pairwise(factors: usize) -> Vec<Vec<bool>> {
+    let mut rows = 2usize;
+    loop {
+        let weight = rows.div_ceil(2);
+        let columns: Vec<u32> = (0..1u32 << (rows - 1))
+            .filter(|subset| subset.count_ones() as usize == weight)
+            .take(factors)
+            .collect();
+        if columns.len() == factors {
+            return (0..rows)
+                .map(|row| {
+                    columns
+                        .iter()
+                        .map(|subset| row > 0 && subset & (1 << (row - 1)) != 0)
+                        .collect()
+                })
+                .collect();
+        }
+        rows += 1;
+    }
+}
+
+#[test]
+fn the_covering_array_covers_every_pair_of_factors_both_ways() {
+    // Requirement: the rows the choice of applications is tested by see
+    // every two applications in all four combinations (pairwise testing).
+    // Technique: an exhaustive check of the property over every pair, for
+    // every count of factors up to twelve. Oracle: the definition of a
+    // covering array of strength 2.
+    for factors in 1..=12 {
+        let rows = pairwise(factors);
+        assert!(rows.iter().all(|row| row.len() == factors));
+        for one in 0..factors {
+            for other in (one + 1)..factors {
+                for wanted in [(false, false), (false, true), (true, false), (true, true)] {
+                    assert!(
+                        rows.iter().any(|row| (row[one], row[other]) == wanted),
+                        "{factors} factors, {one} and {other}: {wanted:?}"
+                    );
+                }
+            }
+        }
+    }
+    assert_eq!(pairwise(10).len(), 6);
+}
+
+/// The text of a desktop session for Ada whose block says `choice`.
+fn choosing(choice: &str) -> String {
+    format!("{}{choice}", desktop(""))
+}
+
+/// The names `programs` are written by in a configuration, as a list.
+fn as_a_list(programs: &[&atomos_programs::Program]) -> String {
+    let words: Vec<String> = programs
+        .iter()
+        .map(|program| atomos_config::schema::desktop::name(program))
+        .collect();
+    format!("[{}]", words.join(", "))
+}
+
+#[test]
+fn a_desktop_carries_the_applications_its_configuration_chooses_said_either_way() {
+    // Requirement: a desktop takes the applications its configuration
+    // chooses, each with what it needs -- its unit, its file of the session
+    // bus, its packages -- and the session's own, and an application not
+    // chosen leaves none of them (the owner, 2026-12-22: the desktop in
+    // sensible blocks; decision 0264 point 2). Technique: a pairwise
+    // covering array over each application chosen or not, each row said
+    // both ways -- the ones taken (`applications`) and the ones left out
+    // (`without`) -- which build the same image (a metamorphic relation).
+    // Oracle: the table's `desktop_of` of the row, and each program's
+    // identifier and packages as its manifest declares them.
+    use std::collections::BTreeSet;
+
+    use atomos_modulekit::module::Module as _;
+
+    let every = atomos_programs::applications();
+    let declared: BTreeSet<&str> = every
+        .iter()
+        .flat_map(|program| program.packages.iter().copied())
+        .collect();
+    for row in pairwise(every.len()) {
+        let (chosen, left): (Vec<_>, Vec<_>) = every
+            .iter()
+            .copied()
+            .zip(&row)
+            .partition(|(_, chosen)| **chosen);
+        let chosen: Vec<&atomos_programs::Program> =
+            chosen.into_iter().map(|(program, _)| program).collect();
+        let left: Vec<&atomos_programs::Program> =
+            left.into_iter().map(|(program, _)| program).collect();
+        let taken = atomos_programs::desktop_of(chosen.iter().copied());
+        let image = build(
+            &choosing(&format!("  applications: {}\n", as_a_list(&chosen))),
+            &Recording::default(),
+        );
+        let under = |directory: &str| -> BTreeSet<String> {
+            image
+                .entries()
+                .keys()
+                .filter_map(|key| key.strip_prefix(directory))
+                .filter(|name| !name.contains('/'))
+                .map(str::to_owned)
+                .collect()
+        };
+        let identifiers = taken
+            .iter()
+            .filter(|program| program.role == atomos_programs::Role::App)
+            .filter_map(|program| program.identifier);
+        assert_eq!(
+            under("usr/lib/systemd/user/app-"),
+            identifiers
+                .clone()
+                .map(|identifier| format!("{identifier}.service"))
+                .collect::<BTreeSet<_>>(),
+            "{row:?}"
+        );
+        let mut buses: BTreeSet<String> = identifiers
+            .map(|identifier| format!("{identifier}.service"))
+            .collect();
+        buses.insert(format!(
+            "{}.service",
+            atomos_modules::desktop::SECRETS_BUS_NAME
+        ));
+        if taken.contains(&&atomos_programs::CLOCKS_ALARMS) {
+            buses.insert(format!(
+                "{}.service",
+                atomos_config::schema::desktop::ALARMS_BUS_NAME
+            ));
+        }
+        assert_eq!(under("usr/share/dbus-1/services/"), buses, "{row:?}");
+        // What the session's own step installs: the alarm step's and the
+        // media module's packages may name one of an application's too.
+        let steps = atomos_modules::desktop::Desktop
+            .steps(
+                &common::alone(&choosing(&format!(
+                    "  applications: {}\n",
+                    as_a_list(&chosen)
+                ))),
+                &atomos_modulekit::material::Generated::default(),
+            )
+            .expect("its steps");
+        let asked: BTreeSet<&str> = steps
+            .iter()
+            .find(|step| step.inputs.contains_key("programs"))
+            .and_then(|step| step.inputs.get("packages"))
+            .expect("the session's step and its packages")
+            .split_whitespace()
+            .collect();
+        assert_eq!(
+            declared
+                .iter()
+                .filter(|package| asked.contains(**package))
+                .copied()
+                .collect::<BTreeSet<_>>(),
+            taken
+                .iter()
+                .flat_map(|program| program.packages.iter().copied())
+                .collect::<BTreeSet<_>>(),
+            "{row:?}"
+        );
+        if !left.is_empty() {
+            let without = build(
+                &choosing(&format!("  without: {}\n", as_a_list(&left))),
+                &Recording::default(),
+            );
+            assert_eq!(without.entries(), image.entries(), "{row:?}");
+        }
+    }
+}
+
+#[test]
+fn a_desktop_without_a_choice_carries_every_application_and_with_none_the_session_alone() {
+    // Requirement: the desktop alone gives the complete desktop, every
+    // application (the coordinator's ruling: the default is the best); an
+    // empty list gives the session alone -- the compositor, the Secret
+    // Service, the grant of realtime scheduling and the Settings, and no
+    // alarm service and no broker that wakes the machine, which are the
+    // Clocks' (decision 0138). Technique: boundary values of the choice.
+    // Oracle: the table's `desktop` and `desktop_of`, and the alarm
+    // service's unit as the module names it.
+    let whole = build(&desktop(""), &Recording::default());
+    let every = build(
+        &choosing(&format!(
+            "  applications: {}\n",
+            as_a_list(&atomos_programs::applications())
+        )),
+        &Recording::default(),
+    );
+    assert_eq!(whole.entries(), every.entries());
+    let alone = build(&choosing("  applications: []\n"), &Recording::default());
+    let target = text(&alone, "/usr/lib/systemd/user/atomos-desktop.target");
+    let settings = atomos_programs::SYSTEM_SETTINGS
+        .identifier
+        .expect("an identifier");
+    assert!(
+        target.contains(&format!("Wants=app-{settings}.service\n")),
+        "{target}"
+    );
+    let alarms = format!(
+        "/usr/lib/systemd/user/{}",
+        atomos_config::schema::desktop::ALARMS_UNIT
+    );
+    assert_eq!(
+        [&whole, &alone].map(|image| image.exists(&alarms)),
+        [true, false]
+    );
+    assert_eq!(
+        [&whole, &alone].map(|image| image.exists("/etc/systemd/system/atomos-wake.socket")),
+        [true, false]
+    );
+}

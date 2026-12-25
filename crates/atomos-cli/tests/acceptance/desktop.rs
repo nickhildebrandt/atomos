@@ -93,6 +93,13 @@ pub(crate) fn a_desktop_machine_showing(
 /// disk there, the one every start of it begins from, its first boot to
 /// come. Answers the key `ada` is logged in with.
 pub(crate) fn a_desktop_built(at: &Path) -> PathBuf {
+    a_desktop_built_choosing(at, "")
+}
+
+/// [`a_desktop_built`], its desktop block saying `choice` of its
+/// applications beside its person: `"  applications: [calculator]\n"`, or
+/// nothing for every application.
+pub(crate) fn a_desktop_built_choosing(at: &Path, choice: &str) -> PathBuf {
     let key = at.join("key");
     let made = atomos_testkit::run::command("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "desktop@test", "-f"])
@@ -101,7 +108,7 @@ pub(crate) fn a_desktop_built(at: &Path) -> PathBuf {
         .expect("ssh-keygen runs; the effect stage checks that it is installed");
     assert!(made.success(), "no key was made");
     let public = std::fs::read_to_string(at.join("key.pub")).expect("its public half");
-    let configuration = a_desktop_project(at, &public);
+    let configuration = a_desktop_project(at, &public, choice);
     signing_keys(&at.join("keys"));
     built_with_its_desktop(at, &configuration.display().to_string());
     its_raw_disk(at);
@@ -109,11 +116,12 @@ pub(crate) fn a_desktop_built(at: &Path) -> PathBuf {
 }
 
 /// The project of [`a_desktop_built`]'s machine in `at`, `ada` logging in
-/// by the key `public`, looked up by nobody: the machine's file to build.
-pub(crate) fn a_desktop_project(at: &Path, public: &str) -> PathBuf {
+/// by the key `public`, its desktop block saying `choice` of its
+/// applications, looked up by nobody: the machine's file to build.
+pub(crate) fn a_desktop_project(at: &Path, public: &str, choice: &str) -> PathBuf {
     let configuration = changed_in_its_project(at, BOUNDED_CONFIGURATION, |fixture| {
         format!(
-            "{}\ndesktop:\n  users: [ada]\npackages: [socat]\n",
+            "{}\ndesktop:\n  users: [ada]\n{choice}packages: [socat]\n",
             edited(&fixture, EXAMPLE_KEY, public.trim())
         )
     });

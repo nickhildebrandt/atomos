@@ -16,6 +16,7 @@ data = ["entry", "icons", "schema", "catalogue"]
 identifier = "de.ts13.atomos.Files"
 needs = ["atomos-files-thumbnailer"]
 role = "app"
+set = "utilities"
 
 [[test]]
 harness = false

@@ -99,8 +99,14 @@ pub(crate) const fn parser_location(error: &atomos_yaml::Error) -> Location {
 /// own: a test's `reachable: []`, no port answers; `updates.reachable_from:
 /// []`, no network reaches the receiver -- versions by stick alone (decision
 /// 0098); `threats: []`, no threat feed is taken, a weakening acknowledged
-/// (Q-518, decision 0100).
-const EMPTY_MEANS_SOMETHING: &[&str] = &["tests.reachable", "updates.reachable_from", "threats"];
+/// (Q-518, decision 0100); `desktop.applications: []`, the desktop's
+/// session alone, with no application (roadmap M22.298).
+const EMPTY_MEANS_SOMETHING: &[&str] = &[
+    "tests.reachable",
+    "updates.reachable_from",
+    "threats",
+    "desktop.applications",
+];
 
 /// Refuse a field written with nothing in it -- `key:` alone, `~`, `null`,
 /// `[]` or `{}` -- where leaving it out says the same: it is the absent field

@@ -45,7 +45,6 @@ pub static PROGRAM: Program = Program {
         authors: &["Robert Ancell"],
         licence: Licence::Gpl3OrLater,
     },
-    libraries: &[],
     sources: &[],
     manual: "desktop/document-scanner",
     preferences: Some(preferences::present),

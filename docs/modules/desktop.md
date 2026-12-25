@@ -5,9 +5,40 @@
 The atomos Desktop on the machine's screen, for the person the configuration
 names (Q-465, roadmap M12.1): a machine with a `desktop` block starts
 straight into that person's session, the compositor drawing on the screen
-and every app of the kit in it -- Text Editor, Calculator, Clocks, Sound
-Recorder, Archive Manager and Settings -- with **the atomos Manual**, which every
-app's Help opens, and **the browser** it opens in, offline.
+and the Settings and the applications it takes in it -- every one by
+default, the atomos Desktop Utilities whole: Text Editor, Calculator,
+Clocks, Sound Recorder, Archive Manager, Files, System Monitor, Console and
+Camera -- with **the atomos Manual**, which every app's Help opens, and
+**the browser** it opens in, offline.
+
+- **The applications chosen, and what each needs, nothing else** (the
+  owner, 2026-12-22: the desktop in sensible blocks; roadmap M22.298).
+  The image carries the closure of its roots in atomos's one table of
+  programs (`atomos_programs::desktop_of`, decision 0264): the session's
+  own programs -- the compositor and the grant of realtime scheduling it
+  needs, the Secret Service, the Settings -- and each application chosen,
+  with the programs it needs (the Clocks their alarm service and the
+  broker that wakes the machine, Files its thumbnailer, the Archive
+  Manager its archive reader) and the Debian packages of the libraries it
+  links beyond the toolkit, as its crate's manifest names them once --
+  the image installs them, and its about dialog reads them from the table
+  of programs to credit them (`packages`: GtkSourceView for the Text Editor and the
+  Calculator, GMP, MPFR and MPC for the Calculator's numbers, VTE for the
+  Console, GStreamer for the Sound Recorder and the Camera, the
+  compressors for the Archive Manager). An application not chosen leaves
+  nothing behind: no program, no entry, no icon, no catalogue, no schema
+  file, no unit, no file of the session bus, no claim that it runs, and no
+  package that it alone needs -- GStreamer stays on every desktop, which
+  plays sound through it ([`media`](media.md)), and the compressors are
+  Debian's base system's. What follows from the entries laid
+  follows with them: which apps open a type (`mimeinfo.cache`), the
+  shell's search providers and live items (decision 0262). One part stays
+  whole: the compiled settings schemas, `gschemas.compiled`, which the
+  release compiles once from every application's schema with GLib's
+  compiler; an image of fewer applications carries their compiled schemas
+  in that one file until atomos compiles them itself, and the atomos
+  Manual stays whole, its page of an application not chosen and that
+  page's claim included (both open in roadmap M22.298).
 
 - **The atomos Desktop's own programs and data** -- its internal programs,
   which no person starts by name: under `/usr/lib/atomos` those a unit
@@ -157,7 +188,8 @@ app's Help opens, and **the browser** it opens in, offline.
   the account's id, which the image has once the account is made, and which
   must be the one the plan gave it. Not the memory module's: its step comes
   before this module's packages, which every account comes after.
-- **The apps**, each a unit of the person's service manager,
+- **The apps** the image carries -- the Settings and the applications
+  chosen --, each a unit of the person's service manager,
   `app-<identifier>.service` in `app.slice` (systemd's convention for an
   app's unit, named by `atomos_peer::unit::app_unit`, which the Console's
   host service admits the Console's own by, and read back by the portal
@@ -443,7 +475,7 @@ the browse's window, and nothing else of multicast DNS.
   whether the risk analysis warns of an automatic login, by the machine's
   physical security, is an open question (F49.1, Q-338).
 - **The shell** (the dock and the overview): there is nothing yet to start
-  an app from, so the session starts every app of the kit, and starts one
+  an app from, so the session starts every app it carries, and starts one
   again two seconds after it is closed. Every window opens centred.
 - **The notifications** (M22.12, the shell's notification daemon): no
   notification server runs in the session yet, so an alarm's or a timer's
@@ -505,6 +537,18 @@ the browse's window, and nothing else of multicast DNS.
 | Field | Type | Default | Required | Meaning |
 | --- | --- | --- | --- | --- |
 | `desktop.users` | list of account names | — | always | The people who sit at the machine. **A requirement**: each is declared under `users`, as a person (`service: false`), each once. A service's account, a name `users` does not declare, or an empty list is refused at this field. **One person** until the login screen exists (M22.17): a second is refused, as nothing would say whose the screen is |
+| `desktop.applications` | list of application names | every application | no | The applications the desktop takes, **these alone**, each once: `[files, calculator]`; `[]` for the session alone. A new application atomos adds does not come. Refused beside `without` |
+| `desktop.without` | list of application names | none left out | no | The applications the desktop leaves out, each once: **every other comes**, an application atomos adds later too. Refused beside `applications`, and written empty |
+
+An application is named by its program's name without `atomos-`, written
+in `snake_case` as every value of the file is: `archive_manager`,
+`calculator`, `camera`, `clocks`, `console`, `files`, `sound_recorder`,
+`system_monitor`, `text_editor` -- the applications of the atomos Desktop
+Utilities in atomos's one table of programs, each in it by a line of its
+manifest (`set = "utilities"`), so that one atomos adds is a name the file
+takes with nothing else to change. A name of no application is refused,
+naming the nearest and every name there is; so is a part of the session,
+`system_settings`, which every desktop has. What an application needs is never named: it comes with it.
 
 Absent, the machine has no desktop session: no compositor, no apps, no
 browser, no manual in HTML, nothing graphical of its own. **Refused beside a
@@ -842,6 +886,8 @@ journal keep every line the kernel and systemd say.
 
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
+| `desktop:session` | L3 | `systemctl show --property=ActiveState atomos-desktop.service` says `ActiveState=active` | The person is logged in on the first console with the compositor in the session. The breaker stops the session's unit, and starts it again |
+| `desktop:app/<application>` | L3 | `systemctl --user --machine=<person>@.host show --property=ActiveState app-<identifier>.service` says `ActiveState=active` | One claim for each app the image carries -- the Settings and each application chosen, `desktop:app/system_settings`, `desktop:app/files` -- of the person's own service manager, asked the way systemd's manual has root ask it: the app runs in the session. The breaker masks its unit for as long as the machine runs and stops it, so that nothing starts it again, and takes the mask away and starts it |
 | `desktop:manual/<page>` | L2 | `manual-page`: the page, every file it loads or links to on the disk, and the search index it names (`path_to_searchindex_js`) are there | One claim for each page of the manual's part The atomos Desktop -- `desktop/index.html` and every app's page, `desktop/calculator.html` among them -- read from the manual's own table of contents, never a second list (`atomos_config::schema::desktop::pages`). Help's page shows, with its style and its search, offline. The breaker moves the page aside |
 | `desktop:no-kiosk` | L2 | `systemctl show --property=LoadState atomos-kiosk.service` says `LoadState=not-found` | A machine with a session for people carries no kiosk's login, which logs its account in at boot with no password (the owner, 2026-12-22); the check of the file refuses a `kiosk` beside a `desktop`, and the build's audit an image with both units. The breaker lays a kiosk unit that does nothing in `/run/systemd/system` and reloads |
 | `desktop:power/answers` | L3 | `varlinkctl call /run/atomos-power/de.ts13.atomos.Power de.ts13.atomos.Power.GetState {}` says the state's `profile` | The power service answers on the socket systemd holds for it from `sockets.target` on (decision 0202, roadmap M12.50), wherever the Desktop root takes a program that needs it: the Settings' and the settings daemon's first call is answered whenever it comes, and nobody asks again. The breaker stops the socket and the service, and the call is refused |
@@ -1018,8 +1064,51 @@ desktop:
   users: [ben]
 ```
 
+The same desktop without the Text Editor, every other application with it,
+and those atomos adds later:
+
+```yaml
+# workstation.atomos.yaml
+users:
+  - name: ben
+    service: false
+    shell: /bin/bash
+desktop:
+  users: [ben]
+  without: [text_editor]
+```
+
+A desktop of Files and the Calculator alone -- the session and those two:
+
+```yaml
+# workstation.atomos.yaml
+users:
+  - name: ben
+    service: false
+    shell: /bin/bash
+desktop:
+  users: [ben]
+  applications: [files, calculator]
+```
+
+The choice is said one way:
+
+```yaml refused desktop.without
+# workstation.atomos.yaml
+users:
+  - name: ben
+    service: false
+    shell: /bin/bash
+desktop:
+  users: [ben]
+  applications: [files]
+  without: [text_editor]
+```
+
 Realistic: [the reference desk](../schema/reference/desk.atomos.yaml), a
-class of desks for the people of an office.
+class of desks for the people of an office, every application but the
+Console; and [the reference lab](../schema/reference/lab.atomos.yaml), a
+class with Files, the Calculator and the Console alone.
 
 ## See also
 

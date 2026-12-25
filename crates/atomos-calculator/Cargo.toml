@@ -14,7 +14,11 @@ description = "The Calculator of the atomos Desktop: GNOME Calculator ported to 
 [package.metadata.atomos]
 data = ["entry", "icons", "schema", "catalogue"]
 identifier = "de.ts13.atomos.Calculator"
+# Its display, GtkSourceView's; its numbers, MPC with GMP and MPFR
+# (decision 0131).
+packages = ["libgmp10", "libgtksourceview-5-0", "libmpc3", "libmpfr6"]
 role = "app"
+set = "utilities"
 
 # The window, its panels and dialogs on a headless display: GTK on one
 # thread, the harness's (decision 0104).

@@ -16,6 +16,7 @@ carried = false
 data = ["entry", "icons", "schema", "catalogue"]
 identifier = "de.ts13.atomos.DocumentScanner"
 role = "app"
+set = "utilities"
 
 # The window, its pages and dialogs on a headless display, scanning from a
 # scan service of the tests' own: GTK on one thread, the harness's

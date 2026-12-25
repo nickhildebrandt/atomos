@@ -20,8 +20,10 @@
 //! session bus reads (decision 0242); the pointer on a virtio GPU's
 //! cursor plane, moved without a frame (decision 0289); the scan
 //! service finding ten scanners behind the machine, scanning, cancelling
-//! and outliving a lost network (decision 0224, roadmap M22.96); and an app's
-//! unsaved work holding the session's end (decision 0209). And a person's
+//! and outliving a lost network (decision 0224, roadmap M22.96); an app's
+//! unsaved work holding the session's end (decision 0209); and the desktop
+//! alone and with one application chosen, each claiming what it carries
+//! (roadmap M22.298). And a person's
 //! earlier versions of their files, read from their home's snapshots and
 //! restored in Files (roadmap M22.23).
 
@@ -38,8 +40,8 @@ use crate::acceptance::booted::{
 };
 use crate::acceptance::building::{its_raw_disk, started_from};
 use crate::acceptance::desktop::{
-    a_desktop_built, a_desktop_machine, a_desktop_machine_showing, a_desktop_started,
-    a_killed_compositor_takes_its_lock_s_record_back,
+    a_desktop_built, a_desktop_built_choosing, a_desktop_machine, a_desktop_machine_showing,
+    a_desktop_started, a_killed_compositor_takes_its_lock_s_record_back,
     a_session_that_cannot_start_gives_the_screen_to_the_consoles,
     a_stopped_session_leaves_its_handover_frame, an_alarm_opens_the_clocks, dmabuf_line,
     every_app_draws, from_power_on, handed_over_from_the_firmware, her_settings_for_the_pictures,
@@ -657,6 +659,61 @@ fn the_shell_of_her_first_session(
     a_part_that_fails_at_every_start_comes_back_at_a_bounded_pace(port, root);
     a_hung_part_is_ended_and_its_unit_starts_it_again(machine, port, root);
     counted
+}
+
+#[test]
+fn a_desktop_machine_carries_the_applications_its_configuration_chooses() {
+    // Roadmap M22.298 (the owner, 2026-12-22: the desktop in sensible
+    // blocks): the desktop alone -- `applications: []`, the session with
+    // the Settings and no application -- and the desktop with one
+    // application, `applications: [calculator]`, each built and started
+    // under Secure Boot. Each claims its session and each app it carries,
+    // and no other (`desktop:session`, `desktop:app/<application>`): every
+    // claim it makes about itself holds, no unit failed to start -- the
+    // libraries of the one application chosen are there, its program held
+    // to them by the build first (decision 0039) -- and booted once more,
+    // each claim is broken (Q-230).
+    let at = workspace();
+    for (name, choice, apps) in [
+        ("alone", "[]", &["system_settings"][..]),
+        (
+            "calculator",
+            "[calculator]",
+            &["calculator", "system_settings"],
+        ),
+    ] {
+        let each = at.join(name);
+        std::fs::create_dir_all(&each).unwrap_or_else(|why| panic!("{why}"));
+        a_desktop_built_choosing(&each, &format!("  applications: {choice}\n"));
+        let (mut machine, _port) = a_desktop_started(&each, &each);
+        let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+        it_handed_over(&said);
+        let mut claimed: Vec<&str> = reported(&said)
+            .into_iter()
+            .filter_map(|line| line.strip_prefix("TESTD ok desktop:app/"))
+            .filter_map(|rest| rest.split_whitespace().next())
+            .collect();
+        claimed.sort_unstable();
+        assert_eq!(claimed, apps, "{name}:\n{}", tail(&said));
+        assert!(
+            reported(&said)
+                .iter()
+                .any(|line| line.starts_with("TESTD ok desktop:session ")),
+            "{name}: desktop:session was not held:\n{}",
+            tail(&said)
+        );
+        every_claim_it_makes_about_itself(&said, &[], 30);
+        nothing_failed_to_start(&said);
+        machine
+            .power_off(Timeout::Boot.duration())
+            .unwrap_or_else(|why| panic!("{why}"));
+        broken_again(
+            &its_raw_disk(&each),
+            its_hardware(&each, Network::User { forwards: vec![] }),
+            &each,
+            (&[], &[]),
+        );
+    }
 }
 
 /// How many machines the measurement of the desktop's time to serve
