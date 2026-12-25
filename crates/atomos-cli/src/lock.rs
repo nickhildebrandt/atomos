@@ -297,11 +297,7 @@ pub(crate) fn said(path: &Path, changes: &Changes) -> Summary {
     let suites: Vec<&str> = changes
         .moved
         .iter()
-        .map(|url| {
-            url.strip_suffix("/InRelease")
-                .and_then(|dists| dists.rsplit_once("/dists/"))
-                .map_or(url.as_str(), |(_, suite)| suite)
-        })
+        .map(|path| atomos_engine::mirror::suite_of(path).unwrap_or(path))
         .collect();
     summary.row([
         "Archive",
@@ -705,7 +701,7 @@ mod tests {
             architecture: "amd64".to_owned(),
             sha256: "1".repeat(64),
             size: 7,
-            url: format!("http://deb.debian.org/debian/pool/main/v/vim_{version}.deb"),
+            path: format!("debian/pool/main/v/vim_{version}.deb"),
             images: images.iter().map(|image| (*image).to_owned()).collect(),
         }
     }
@@ -1007,7 +1003,7 @@ mod tests {
 
         let changes = Changes {
             moved: vec![
-                "http://deb.debian.org/debian-security/dists/trixie-security/InRelease".to_owned(),
+                "debian-security/dists/trixie-security/InRelease".to_owned(),
                 "elsewhere".to_owned(),
             ],
             upgraded: vec![

@@ -348,6 +348,18 @@ entries! {
     /// image.
     LOCK_BEHIND_ARCHIVE = "lock-behind-archive", Security, Operational, Operation, None,
         "The lock list is behind the archive: updates published since are not in the image";
+    /// A mirror of Debian's archive the build machine names, whose newest
+    /// release file is older than a week: one that stopped following holds
+    /// back what is not a security update past the owner's bound of a week
+    /// (D-20261221-0750, decision 0357).
+    MIRROR_BEHIND = "mirror-behind", Security, Operational, Operation, None,
+        "The mirror of Debian's archive the build machine names is more than a week behind";
+    /// The raced mirror of Debian's archive gave a release file the build
+    /// did not take -- another suite's, one older than this machine or the
+    /// lock list hold it to -- or none, and Debian's network was asked in
+    /// its place (decision 0357).
+    MIRROR_PASSED_OVER = "mirror-passed-over", Security, Operational, Operation, None,
+        "A mirror of Debian's archive gave an answer the build did not take";
     /// A file beside a configuration under a name the editor writes that
     /// it did not write for the running user -- its seal does not open
     /// under their journal key, or it is no regular file of theirs -- left

@@ -341,6 +341,16 @@ fn one_hop() -> Duration {
     RESOLVE + CONNECT * 2 + ANSWER
 }
 
+/// A place a file was asked at and not taken from -- other bytes than the
+/// file named, or none -- the file asked at its next place instead.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PassedOver {
+    /// The address asked.
+    pub place: String,
+    /// Why it was not taken, said whole.
+    pub why: String,
+}
+
 /// What a scheduler did, for a build's summary.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Totals {
@@ -479,6 +489,18 @@ impl Drop for Fetcher {
 }
 
 impl Fetcher {
+    /// Another fetcher of the same scheduler, of its own: what a thread that
+    /// may outlive its asker fetches with -- a race's candidate, which
+    /// nobody waits for once another has won -- counted on the same
+    /// connections per host and the same totals.
+    #[must_use]
+    pub fn sibling(&self) -> Self {
+        Scheduler {
+            inner: Arc::clone(&self.inner),
+        }
+        .fetcher()
+    }
+
     /// Start fetching `wanted` -- each that is not in its place at its size
     /// already -- and return at once. A file asked for ahead that cannot be
     /// had stops this fetcher: whatever asked for it will need it.
@@ -640,6 +662,37 @@ impl Fetcher {
     pub fn totals(&self) -> Totals {
         self.inner.totals().since(self.begun)
     }
+
+    /// Every place a file this fetcher asked for was passed over at, in
+    /// the order it was: what a build names of a mirror that tampered with
+    /// a file or lost it.
+    #[must_use]
+    pub fn passed_over(&self) -> Vec<PassedOver> {
+        self.inner
+            .lock()
+            .passed_over
+            .iter()
+            .filter(|(askers, _)| askers.contains(&self.asker))
+            .map(|(_, passed)| passed.clone())
+            .collect()
+    }
+
+    /// Stop this fetcher for `why`: what it waits for -- a connection, a
+    /// pause before asking again, a file -- ends at once with
+    /// [`Error::Stopped`], and so does all it asks after; a transfer in
+    /// flight ends with its own request. What a race's losers fetch.
+    pub fn stop(&self, why: &str) {
+        let mut state = self.inner.lock();
+        state.askers.insert(
+            self.asker,
+            Some(Error::Stopped {
+                why: why.to_owned(),
+            }),
+        );
+        self.inner.withdraw(&mut state, self.asker);
+        drop(state);
+        self.inner.changed.notify_all();
+    }
 }
 
 #[derive(Debug, Default)]
@@ -658,6 +711,9 @@ struct State {
     askers: BTreeMap<u64, Option<Error>>,
     /// What numbers fetchers, jobs and a file's cuts: never the same twice.
     sequence: u64,
+    /// Each place passed over for a file, with the fetchers that asked for
+    /// it then.
+    passed_over: Vec<(BTreeSet<u64>, PassedOver)>,
     /// The partial files a transfer is writing: one writer of each, a
     /// transfer of a cut superseded included, until it ends.
     writing: BTreeSet<PathBuf>,
@@ -1401,6 +1457,33 @@ impl Inner {
             url: url.to_owned(),
             why: format!("its SHA-256 is {found}, not {sha256}"),
         };
+        // A place that serves other bytes than the file named -- a mirror
+        // that tampered, or lost it -- hands it to the next, from its first
+        // byte: nothing of the discarded transfer is kept.
+        if entry.source + 1 < entry.wanted.sources.len() {
+            let why = atomos_error::said(&error);
+            tracing::debug!("{why}");
+            let passed = PassedOver {
+                place: url.to_owned(),
+                why,
+            };
+            state
+                .passed_over
+                .push((entry.askers.keys().copied().collect(), passed));
+            entry.tried.push(error);
+            entry.source += 1;
+            entry.resumed = false;
+            entry.refetched = false;
+            self.recut(state, sha256);
+            return;
+        }
+        let error = if entry.tried.is_empty() {
+            error
+        } else {
+            let mut tried = std::mem::take(&mut entry.tried);
+            tried.push(error);
+            Error::Nowhere { tried }
+        };
         self.failed(state, sha256, error);
     }
 
@@ -1424,7 +1507,21 @@ impl Inner {
             self.failed(state, sha256, error);
             return;
         }
+        let passed = PassedOver {
+            place: entry
+                .wanted
+                .sources
+                .get(entry.source)
+                .cloned()
+                .unwrap_or_default(),
+            why: entry
+                .tried
+                .last()
+                .map_or_else(String::new, |error| atomos_error::said(error)),
+        };
+        let askers = entry.askers.keys().copied().collect();
         entry.source += 1;
+        state.passed_over.push((askers, passed));
         // The ranges kept are another place's bytes: a file that comes out
         // wrong is fetched once more from its first byte.
         entry.resumed |= entry.parts.iter().any(|part| part.state == PartState::Done);

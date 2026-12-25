@@ -100,7 +100,9 @@ earlier answer stood in), `archive-never-answered` (there was none),
 `packages-not-checked` (no module said where it installs from),
 `indexes-unread` (the indexes could not be read) and `lock-behind-archive`
 (the archive answered, with a state newer than the lock list's) are raised
-by exclusive states of one build; `account-id-displaced` (another declared
+by exclusive states of one build, and `mirror-passed-over` (a mirror's answer
+was refused and Debian's network answered in its place) and `mirror-behind` (the
+named mirror is more than a week behind) beside any of them; `account-id-displaced` (another declared
 account's name leads to the same id) and `account-id-held-by-the-image` (an
 account of the root or of a package holds it) by different holders;
 `not-tested` (no test could run) and `prober-doubts-itself` (a test ran, and
@@ -355,6 +357,8 @@ rather than left to answer nothing:
 | [`packages-not-checked`](packages-not-checked.md) | security | Packages from the cache were not checked against the archive | operational | -- |
 | [`packages-without-checksum`](packages-without-checksum.md) | security | Installed packages are recorded without a checksum | operational | -- |
 | [`lock-behind-archive`](lock-behind-archive.md) | security | The lock list is behind the archive: updates published since are not in the image | operational | -- |
+| [`mirror-behind`](mirror-behind.md) | security | The mirror of Debian's archive the build machine names is more than a week behind | operational | -- |
+| [`mirror-passed-over`](mirror-passed-over.md) | security | A mirror of Debian's archive gave an answer the build did not take | operational | -- |
 | [`write-foreign`](write-foreign.md) | security | A file under a name atomos writes was not written by atomos for this user | operational | -- |
 | [`pool-without-integrity`](pool-without-integrity.md) | reliability | A pool finds its checksum errors and does not repair them | held until acknowledged | pool |
 | [`data-without-backup`](data-without-backup.md) | reliability | The machine keeps data, and nothing backs it up | held until acknowledged | -- |
