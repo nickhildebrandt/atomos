@@ -1653,6 +1653,7 @@ pub fn search_feed() -> Service {
             // It speaks Varlink over the connection itself, and says its
             // lines on its standard error.
             answers: Answers::InTheJournal,
+            together: None,
         }),
         ..Service::declared(program)
     }
