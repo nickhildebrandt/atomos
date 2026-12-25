@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What the tasks' end-to-end tests share: what a run of the program came
-//! to.
+//! to, and the driver's program run ([`driver`]).
+
+#![allow(dead_code, reason = "each test file uses a part of what is shared")]
+
+pub(crate) mod driver;
 
 use std::process::Output;
 

@@ -14,7 +14,10 @@ D-20261223-1551: the end of a TLS stream, with the ruling of 22:42 (atomos's
 own endpoints strict, the closure after a complete message); and archreview-r32 R32-7 and
 r35 R35-5: the two fences as rules of `atomos-conformance`, the group a
 key was agreed in read through OpenSSL -- see the two amendments at the
-end
+end; and the owner's rule of 2026-12-22 for C libraries,
+[below, 2026-12-24](#amended-2026-12-24-one-generator-for-every-c-librarys-binding)
+(the generator in Rust, `cargo xtask binding`, for every C library's
+binding)
 
 ## Context
 
@@ -60,10 +63,11 @@ algorithm, the digest and the padding and hands no OpenSSL type on.
    2026-12-23's ten for Network Time Security (item 9): what the safe
    layer calls and the types their declarations name) and nothing else, with the
    bindgen version, the `libssl-dev` version and the command line in its
-   header, and `generate/generate.sh` beside it makes it again byte for
-   byte (bindgen, then `generate/ffi.py`'s fixed changes: a `///` per item
-   naming its C declaration and header, the layout assertions' lint,
-   parameter names, the `SAFETY:` comments). The `deps` stage holds that
+   header; what made it again byte for byte was `generate/generate.sh`
+   beside it until 2026-12-24, and is now `cargo xtask binding` (below):
+   bindgen, then fixed changes: a `///` per item naming its C
+   declaration and header, the layout assertions' lint, parameter names,
+   the `SAFETY:` comments. The `deps` stage holds that
    claim (the coordinator, 2026-12-22): bindgen-cli 0.73.2 is a row of
    `ci/tools.tsv`, which `cargo xtask setup` installs with
    `cargo install --locked`, and where a change touches `generate/`,
@@ -503,3 +507,33 @@ by RSA's key transport in none, which the checker says as "agreed in no
 group". No ClientHello of atomos's own making was taken for decision
 0066's checks (block recipeeffective had not started at the time), so no
 strict wire reader is kept.
+
+## Amended 2026-12-24: one generator for every C library's binding
+
+**Why.** The owner's rule of 2026-12-22 for every C library -- generated,
+one checked wrapper, only what atomos uses -- is this decision's pattern,
+and Linux-PAM was the second library to follow it (decision 0039's
+amendment of the same day, roadmap M4.131). The generator was this crate's
+own, `generate/generate.sh` and `generate/ffi.py`, with OpenSSL written
+into it: a second binding would have needed a copy of both, and a shell
+script and a Python program are what decision 0200 takes out of the
+repository's checks.
+
+**What.** The one generator of every C library's binding is
+`cargo xtask binding [<crate>...]`, atomos-ci's `binding`, in Rust: the
+same bindgen command, the same index and macro definitions read from
+clang, the same changes to bindgen's output and rustfmt, with what is a
+library's own -- its package and headers, its name, its opaque types, the
+names of its parameters, the precondition its callbacks name -- in one
+table, `BINDINGS`, and its link attributes and `SAFETY:` comment in its
+crate's `generate/safety.txt`. Run over OpenSSL's inputs it writes this
+crate's `src/raw/ffi.rs` byte for byte as the script did, but for the
+header (measured on atomos-build5, 2026-12-24): it names the new command
+and lists its options one a line, says a renaming as `name` for `type`,
+and records the libclang and the rustfmt that made the file as each names
+its own version (`clang --version`, `rustfmt --version`) where the
+script's text wrote them by hand; the script and the Python program are gone. The `deps`
+stage's job `deps/binding` holds every binding of the table to it, each
+where its inputs, the generator's own code (`crates/atomos-ci/src/binding/`,
+where `generate/` held the script) or its package's headers installed
+changed.

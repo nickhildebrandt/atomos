@@ -19,12 +19,9 @@ mod common;
 use std::path::{Path, PathBuf};
 
 use atomos_testkit::run::Run;
-use atomos_testkit::timeout::Timeout;
 
 use crate::common::Said;
-
-/// The driver's program, as cargo built it for these tests.
-const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-xtask");
+use crate::common::driver::xtask;
 
 /// The file, from the workspace's directory.
 const FILE: &str = "crates/atomos-epoch/data/resolved-features.tsv";
@@ -181,18 +178,6 @@ impl Workspace {
             environment,
         )
     }
-}
-
-/// The driver run in `directory` with `arguments` and `environment`.
-fn xtask(directory: &Path, arguments: &[&str], environment: &[(&str, &str)]) -> Said {
-    let mut run = Run::new(PROGRAM)
-        .args(arguments)
-        .current_dir(directory)
-        .timeout(Timeout::Start);
-    for (name, value) in environment {
-        run = run.env(name, value);
-    }
-    Said::from(run.output().expect("the driver ran"))
 }
 
 #[test]

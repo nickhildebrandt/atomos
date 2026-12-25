@@ -105,9 +105,9 @@ pub enum Work {
     /// A job of the deps stage's own: the graph, cargo-deny, cargo-audit or
     /// cargo-machete, started by the driver's own program ([`crate::deps`]).
     Deps(crate::deps::Job),
-    /// atomos-openssl's binding written again by its generator and held to
-    /// the one committed, byte for byte, by the driver's own program
-    /// ([`crate::binding`]).
+    /// The generated bindings to C libraries written again by their
+    /// generator and each held to the one committed, byte for byte, by the
+    /// driver's own program ([`crate::binding`]).
     Binding,
     /// `atomos-cryptography` the one crate that chooses cryptography, on
     /// what Cargo resolved for both workspaces ([`crate::cryptography`]).
@@ -259,7 +259,7 @@ impl Job {
             }
             Work::Deps(job) => job.does().to_owned(),
             Work::Binding => {
-                "atomos-openssl's binding generated again and compared byte for byte".to_owned()
+                "the C libraries' bindings generated again and compared byte for byte".to_owned()
             }
             Work::Cryptography => "cargo metadata of both workspaces, and the cryptography \
                                    audit over it and the index"
@@ -468,9 +468,10 @@ fn jobs_of(
         // Adopted code's checks are asked by the script (its record and
         // advisories, the driver's own `adopted` job, decision 0125 §6);
         // the rest is the driver's, its tools started by it (CI-4), and with
-        // them the generated binding held to its generator (decision 0261),
-        // which runs bindgen over the headers in seconds where its inputs or
-        // the OpenSSL installed moved, and reads two files elsewhere.
+        // them the generated bindings held to their generator (decision
+        // 0261), which runs bindgen over the headers in seconds where a
+        // binding's inputs or its library's headers installed moved, and
+        // reads two files elsewhere.
         Stage::Deps => vec![
             job(
                 "legacy",
@@ -1062,7 +1063,7 @@ mod tests {
                     "deps"
                 ),
                 own(
-                    "atomos-openssl's binding generated again and compared byte for byte",
+                    "the C libraries' bindings generated again and compared byte for byte",
                     "deps"
                 ),
                 own(

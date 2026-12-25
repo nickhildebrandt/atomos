@@ -175,12 +175,17 @@ mod tests {
         c.is_ascii_alphanumeric() || c == '_' || c == '"'
     }
 
-    /// The `unsafe` sites under `raw/` of the two crates: each keyword
+    /// The `unsafe` sites under `raw/` of the three crates the exception
+    /// moved between: each keyword
     /// `unsafe` of the code, comments and strings left out.
     fn unsafe_sites() -> usize {
         let crates = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."));
         let mut sites = 0;
-        for module in ["atomos-syscall/src/raw", "atomos-syscall-process/src/raw"] {
+        for module in [
+            "atomos-syscall/src/raw",
+            "atomos-syscall-process/src/raw",
+            "atomos-pam/src/raw",
+        ] {
             let mut files: Vec<_> = std::fs::read_dir(crates.join(module))
                 .expect("the raw module")
                 .map(|entry| entry.expect("an entry").path())
@@ -392,9 +397,22 @@ mod tests {
         // And gone since the move: the legacy mode set and page flip, which
         // the atomic commit replaced (decision 0157's amendment).
         let removed = ["set_crtc", "page_flip"];
+        // And Linux-PAM's binding, moved since from atomos-syscall's
+        // `raw/pam.rs` into atomos-pam's `raw/`, which the login daemon
+        // alone links, its 25 sites unchanged and counted there (decision
+        // 0039, roadmap M4.131); its declarations, generated now, add one:
+        // the conversation's function type, which bindgen writes `unsafe
+        // extern "C" fn` -- the type of the callback Linux-PAM calls, no
+        // call of ours.
+        let generated = ["pam_conv's conversation function type"];
+        // And one of a test's own since, in atomos-pam's: the property over
+        // the answers handed to PAM reads each block its allocator made
+        // before releasing it (PAM-4, the review of 2026-12-24).
+        let tested = ["the property's read of a released block"];
         assert_eq!(
             unsafe_sites(),
-            211 + added.len() + since.len() + moved_added.len() - removed.len()
+            211 + added.len() + since.len() + moved_added.len() + generated.len() + tested.len()
+                - removed.len()
         );
     }
 }

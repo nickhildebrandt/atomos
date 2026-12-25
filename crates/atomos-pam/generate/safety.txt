@@ -1,0 +1,6 @@
+#[link(name = "pam")]
+// SAFETY: PAM-6. Declaring a foreign function is unsafe because the compiler
+// cannot check it against the library; these declarations are bindgen's
+// translation of Linux-PAM's own headers, which libpam.so.0 is built from
+// and whose interface its soname keeps. Each call made through them is an
+// `unsafe` block of its own, with its own comment.

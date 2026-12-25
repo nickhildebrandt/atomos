@@ -198,14 +198,15 @@ demands.
 ## §3 `unsafe` and the no-C policy
 
 Every crate except `atomos-syscall` (with `atomos-syscall-process` beneath
-it), `atomos-graphics`, `atomos-textdomain`, `atomos-multiprecision`,
+it and `atomos-pam` beside it), `atomos-graphics`, `atomos-textdomain`, `atomos-multiprecision`,
 `atomos-giac` and `atomos-openssl` carries `#![forbid(unsafe_code)]` at the
 crate root (C-UNSAFE-1).
 
 They are the **six** exceptions, each because it holds a clearly delimited
 module that cannot do its job without `unsafe`, each under an identifier of
 its own that stays when another is granted or withdrawn (SC, GR, TD, MP,
-GI, OS -- the prefixes of their preconditions):
+GI, OS -- the prefixes of their preconditions, SC's Linux-PAM binding's
+PAM):
 
 - `atomos-syscall`, its `raw` module (`src/raw/`): every system call atomos
   makes beyond the standard library's -- PID 1's `finit_module`, `mount`,
@@ -216,12 +217,7 @@ GI, OS -- the prefixes of their preconditions):
   object destroyed on every path (SC-13, [decision
   0139](docs/decisions/0139-the-desktop-s-helpers-confine-themselves.md)),
   each `SAFETY:` comment
-  naming the preconditions (SC-1 to SC-18) it relies on; and Linux-PAM, the
-  login daemon's binding (desktop-quality DQ-12: in this crate, whose scope
-  is the kernel and the C library, rather than a fifth exception), its
-  library declared by hand and its preconditions PAM-1 to PAM-5, the
-  conversation PAM calls back the one function that makes more than one
-  call. The crate is
+  naming the preconditions (SC-1 to SC-18) it relies on. The crate is
   rustix adopted: taken in, restructured, trimmed to what atomos calls, on
   its libc backend alone, and watched upstream (the owner's decision A-2 of
   2026-12-18; [decision 0125](docs/decisions/0125-atomos-syscall.md)). Every
@@ -246,6 +242,22 @@ GI, OS -- the prefixes of their preconditions):
   same way on 2026-12-24, so that the CI's driver replaces and moves as
   every program does (§5d rule 52); `atomos-syscall`'s own functions of
   those names hand them on.
+
+  It moved out a second time, and grew by no call: Linux-PAM, the login
+  daemon's binding (desktop-quality DQ-12), is `atomos-pam`, its `raw`
+  module (`src/raw/`) under the preconditions PAM-1 to PAM-6, beside
+  `atomos-syscall` rather than in it, so that the login daemon alone
+  links libpam ([decision 0039](docs/decisions/0039-linked-against-debian.md),
+  roadmap M4.131): every crate on `atomos-syscall`, PID 1 among them, asked
+  for the library when it was linked while the binding was part of it.
+  Its declarations are generated as `atomos-openssl`'s are, from
+  Linux-PAM's headers by `cargo xtask binding`; the conversation PAM calls
+  back is the one function that makes more than one call. Only
+  `atomos-login` depends on it (§5's direction table), and the count of
+  `unsafe` sites above counts its `raw` module with the other two, naming
+  the one site more its generated declarations write: the conversation
+  function's type, which bindgen writes `unsafe extern "C" fn` -- the type
+  of the callback Linux-PAM calls, no call of ours.
 - `atomos-graphics`, its `raw` module (`src/raw.rs`): the one place atomos
   talks to Mesa -- EGL, GLES and GBM -- which the atomos Desktop's
   compositor draws through (the owner, 2026-12-18; decision 0113). Each of
@@ -284,8 +296,9 @@ GI, OS -- the prefixes of their preconditions):
   [decision 0261](docs/decisions/0261-atomos-openssl-the-one-openssl-boundary.md)):
   its safe layer trimmed to what atomos calls and to OpenSSL 3.5, and the
   bindings bindgen made from OpenSSL's headers, for a listed set of
-  symbols (`bindings.list`), by `generate/generate.sh` alone -- the `deps`
-  stage writes them again and fails a file that differs by a byte -- both
+  symbols (`bindings.list`), by `cargo xtask binding` alone -- the one
+  generator of every C library's binding, `atomos-ci`'s `binding`; the
+  `deps` stage writes them again and fails a file that differs by a byte -- both
   under `raw/`, as the ownership of
   OpenSSL's objects and the calls that hand them over cannot be split
   apart. Each `SAFETY:` comment names the preconditions (OS-1 to OS-n,
@@ -1331,6 +1344,7 @@ can test.
 | `atomos-keyring` | The open vault on a running machine (Q-115), and the runtime Unix socket: networks, WireGuard profiles, access |
 | `atomos-login` | The login daemon of the atomos Desktop: who may log in at the machine's screen, PAM's verdict on a password for every way in -- the greeter, a lock screen, and root's programs through pam_exec -- each account's wait after failures, and the person's session started |
 | `atomos-password-policy` | The one password policy (decision 0270): NIST SP 800-63B-4's rules for a password a person chooses, its normal form, the shipped list of compromised passwords looked up by fingerprint, and the per-account wait after failed attempts, kept on disk |
+| `atomos-pam` | Linux-PAM's binding, the login daemon's alone: a transaction started, authenticated and its account checked through a conversation, over declarations bindgen generated from Linux-PAM's headers -- the one crate that links libpam (decision 0039) |
 | `atomos-dyndns` | Determines the public address and keeps the record current |
 | `atomos-ntp` | The Network Time Protocol as atomos keeps time by it (decision 0153): NTPv4's packets, NTS's key exchange and cookies, and the filter, selection and clock control of ntp-proto adopted, pure, with no process, socket or clock of its own |
 | `atomos-time` | The time service (decision 0207): the clock kept over NTS from servers of independent operators, and from the hypervisor's clock on a virtual machine, by a process with the network and no privilege, and set by one that holds CAP_SYS_TIME alone and every step and slew to its bounds; and served, over NTS and plain NTP, by a fourth process with an account of its own where the machine runs networks; and the journal kept for its days by the clock as it set it (decision 0295) |
@@ -2631,6 +2645,9 @@ inherited from the workspace, each by the crate it is:
   depend on it. Both speak the daemon's interface by the model's reader,
   depending on no crate of the daemon's -- the greeter's tests do, to hold
   that reader to the daemon's own replies.
+  `atomos-pam` depends on `atomos-secret` alone of this project, whose box
+  wipes the answers a conversation gives PAM, and only `atomos-login`
+  depends on it: the one program that links Linux-PAM (decision 0039).
   `atomos-textdomain` depends on nothing of this project: it is the C
   library's two calls that bind a domain, behind a safe interface, and
   nothing else (§3).
@@ -3102,10 +3119,11 @@ over the files the index holds); the `lint` stage's rule `C-FORM-1`
 (decision 0286) reads every member manifest as Cargo does, each key with
 its place, and fails a table whose keys stand out of rule 2's order, naming
 the order it computes. Beside them, the deps stage's job
-`deps/binding` (`atomos-ci`'s `binding`) holds adopted code's one
-generated file, `atomos-openssl`'s `src/raw/ffi.rs`, to its generator
-byte for byte wherever its inputs or the `libssl-dev` installed changed
-(decision 0261).
+`deps/binding` (`atomos-ci`'s `binding`) holds the generated bindings to
+C libraries -- `atomos-openssl`'s and `atomos-pam`'s `src/raw/ffi.rs` --
+to their one generator, `cargo xtask binding`, byte for byte wherever a
+binding's inputs, the generator's own code or its library's headers
+installed changed (decision 0261).
 
 ### A crate
 
@@ -9961,7 +9979,9 @@ when apt left:
    `atomos-openssl` may use `unsafe`** (§3; SC the owner's
    decision A-2 of 2026-12-18, decision 0125, in place of atomos-init's own
    syscall module, part of it moved beneath it into `atomos-syscall-process`
-   by decision 0200 with nothing added but the calls named there; GR the
+   by decision 0200 with nothing added but the calls named there, and its
+   Linux-PAM binding moved out beside it into `atomos-pam`, the login
+   daemon's alone, by decision 0039's amendment of 2026-12-24; GR the
    owner's of 2026-12-18, decision 0113; TD, MP and GI the owner's of
    2026-12-20, decisions 0120, 0131 and 0204; OS the owner's of 2026-12-22,
    decision 0261).

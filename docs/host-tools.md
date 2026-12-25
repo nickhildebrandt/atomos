@@ -28,7 +28,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `libadwaita-1-dev` | Debian 13's | workspace, effect, package, bench | libadwaita, the GNOME widgets the atomos Desktop is built of (decision 0104) |
 | `libgtksourceview-5-dev` | Debian 13's | workspace, effect, package, bench | GtkSourceView, the Calculator's display (decision 0104) |
 | `libvte-2.91-gtk4-dev` | Debian 13's | workspace, effect, package, bench | VTE, the Console's terminal (roadmap M22.24) |
-| `libpam0g-dev` | Debian 13's | compile | Linux-PAM, which atomos-syscall's pam module links, so every program's link asks for it; the login daemon authenticates through it (DQ-12) |
+| `libpam0g-dev` | Debian 13's | compile, deps | Linux-PAM, which atomos-pam links for the login daemon alone, the one program that authenticates through it (DQ-12, decision 0039), and whose headers atomos-pam's binding is generated from again in the deps stage (decision 0261) |
 | `libmpfr-dev` | Debian 13's | workspace, effect, package, bench | MPFR, the Calculator's floating-point numbers (decision 0131) |
 | `libmpc-dev` | Debian 13's | workspace, effect, package, bench | MPC, the Calculator's complex numbers (decision 0131) |
 | `libgmp-dev` | Debian 13's | workspace, effect, package, bench | GMP, the Calculator's integers and fractions (decision 0131) |
@@ -50,7 +50,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `uidmap` | Debian 13's | tests, effect, measurements, bench | newuidmap and newgidmap, which map the build sandbox's subordinate IDs (section 15.4) |
 | `libegl-mesa0` | Debian 13's | tests | Mesa's EGL, which the compositor's tests draw with where there is no GPU (decision 0113) |
 | `libgl1-mesa-dri` | Debian 13's | tests | Mesa's drivers, llvmpipe among them (decision 0113) |
-| `libclang1-19` | Debian 13's | deps, tests | libclang, which bindgen reads Mesa's gbm.h with when atomos-graphics' declarations of libgbm are held to it (decision 0113), and OpenSSL's headers with when atomos-openssl's binding is generated again (decision 0261) |
+| `libclang1-19` | Debian 13's | deps, tests | libclang, which bindgen reads Mesa's gbm.h with when atomos-graphics' declarations of libgbm are held to it (decision 0113), and OpenSSL's and Linux-PAM's headers with when the C libraries' bindings are generated again (decision 0261) |
 | `libclang-common-19-dev` | Debian 13's | tests | clang's own headers, stddef.h and stdint.h among them, which gbm.h includes when bindgen reads it (decision 0113) |
 | `valgrind` | Debian 13's | tests | memcheck, which the graphics crate's foreign calls run under (decision 0113) |
 | `xkb-data` | Debian 13's | tests | XKB's data, which the compositor's keymaps are compiled from (block D-3) |
@@ -110,8 +110,8 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `acl` | Debian 13's | tests, effect, measurements, bench | setfacl, which gives the person vhost-net and udmabuf in ci/host-setup.sh |
 | `qemu-system-x86` | Debian 13's | effect, measurements, readme, bench | the hypervisor every acceptance test starts its machines on (section 15.9) |
 | `dbus-user-session` | Debian 13's | effect, measurements | the person's own bus, over which a run of acceptance tests asks the person's service manager for the scope its control groups are laid in (atomos_ci::control_groups) |
-| `clang-19` | Debian 13's | deps | clang -E, which says which header defines each macro of atomos-openssl's binding when it is generated again (decision 0261) |
-| `clang-tools-19` | Debian 13's | deps | c-index-test, which says which header declares each item of atomos-openssl's binding when it is generated again (decision 0261) |
+| `clang-19` | Debian 13's | deps | clang -E, which says which header defines each macro of the C libraries' bindings when they are generated again (decision 0261) |
+| `clang-tools-19` | Debian 13's | deps | c-index-test, which says which header declares each item of the C libraries' bindings when they are generated again (decision 0261) |
 | `graphviz` | Debian 13's | docbuild, package, bench | dot, which draws the manual's diagrams, in docbuild and in the manual the package carries (decision 0087) |
 | `util-linux` | Debian 13's | replay, tests | prlimit, which ends each fuzz target the replay runs past its bound of the processor (CONTRIBUTING section 7), and with which atomos-ci's tests/conservation.rs ends a program as its profiling runtime writes (measurement 0180) |
 | `e2fsprogs` | Debian 13's | tests | debugfs, with which the coverage stage reads the measured machines' records off their shares, and mkfs.ext4, with which atomos-ci's tests/conservation.rs lays such a share (measurement 0180) |
@@ -128,7 +128,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `cargo-audit` | 0.22.2 | deps | known vulnerabilities (CONTRIBUTING section 4) |
 | `cargo-machete` | 0.9.2 | deps | unused dependencies (CONTRIBUTING section 4) |
 | `cargo-llvm-cov` | 0.9.1 | coverage | every line's coverage (CONTRIBUTING section 7) |
-| `bindgen-cli` | 0.73.2 | deps, tests | bindgen, the version roadmap M4.94 pins: it generates atomos-openssl's binding again in the deps stage, held to the committed one byte for byte (decision 0261), and atomos-graphics' declarations of libgbm are held to it, generated from gbm.h in its test (decision 0113) |
+| `bindgen-cli` | 0.73.2 | deps, tests | bindgen, the version roadmap M4.94 pins: it generates the C libraries' bindings, atomos-openssl's and atomos-pam's, again in the deps stage, each held to the committed one byte for byte (decision 0261), and atomos-graphics' declarations of libgbm are held to it, generated from gbm.h in its test (decision 0113) |
 | `cargo-afl` | 0.18.2 | fuzz | the fuzz targets, built with AFL's instrumentation (decision 0059) |
 | `cargo-mutants` | 27.1.0 | mutation | the mutants of the code, the router VM's, installed as the person there, who has no root (decision 0059) |
 | `cargo-deb` | 3.8.0 | package | the release's Debian package (decision 0069) |

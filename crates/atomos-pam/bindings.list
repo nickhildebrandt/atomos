@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# The C symbols of Linux-PAM that src/raw/ffi.rs declares: the functions,
+# types and constants the safe layer calls and names, and the types their
+# declarations name -- one per line, sorted (C locale), nothing else.
+# bindgen is given exactly this list (the command is in src/raw/ffi.rs's
+# header), and the generator, `cargo xtask binding`, refuses a list out of
+# that order and holds the list and the file to each other both ways. A
+# symbol is added here, never written into ffi.rs by hand.
+PAM_ABORT
+PAM_ACCT_EXPIRED
+PAM_AUTHINFO_UNAVAIL
+PAM_AUTHTOK_DISABLE_AGING
+PAM_AUTHTOK_ERR
+PAM_AUTHTOK_EXPIRED
+PAM_AUTHTOK_LOCK_BUSY
+PAM_AUTHTOK_RECOVERY_ERR
+PAM_AUTH_ERR
+PAM_BAD_ITEM
+PAM_BUF_ERR
+PAM_CONV_AGAIN
+PAM_CONV_ERR
+PAM_CRED_ERR
+PAM_CRED_EXPIRED
+PAM_CRED_INSUFFICIENT
+PAM_CRED_UNAVAIL
+PAM_DISALLOW_NULL_AUTHTOK
+PAM_ERROR_MSG
+PAM_IGNORE
+PAM_INCOMPLETE
+PAM_MAXTRIES
+PAM_MAX_NUM_MSG
+PAM_MAX_RESP_SIZE
+PAM_MODULE_UNKNOWN
+PAM_NEW_AUTHTOK_REQD
+PAM_NO_MODULE_DATA
+PAM_OPEN_ERR
+PAM_PERM_DENIED
+PAM_PROMPT_ECHO_OFF
+PAM_PROMPT_ECHO_ON
+PAM_RUSER
+PAM_SERVICE_ERR
+PAM_SESSION_ERR
+PAM_SILENT
+PAM_SUCCESS
+PAM_SYMBOL_ERR
+PAM_SYSTEM_ERR
+PAM_TEXT_INFO
+PAM_TRY_AGAIN
+PAM_USER
+PAM_USER_UNKNOWN
+pam_acct_mgmt
+pam_authenticate
+pam_conv
+pam_end
+pam_get_item
+pam_handle
+pam_handle_t
+pam_message
+pam_response
+pam_set_item
+pam_start_confdir

@@ -32,6 +32,7 @@ cargo xtask bless atomos-calculator translations   # a test's goldens written, a
 cargo xtask generate             # every file ci/generated.tsv names written again by its command
 cargo xtask generate --check wayland   # one generator's files compared, nothing written
 cargo xtask ci coverage --write-gaps   # ci/coverage-gaps.tsv written from what was measured
+cargo xtask binding atomos-pam  # a C library's binding written again from its headers; every one where none is named
 cargo xtask deadlines <history> <tier> <floor> <unmeasured> <counted>  # the deadline of each name on standard input
 cargo xtask deadlines --replay <history>...  # stage histories replayed against the deadlines of the jobs
 cargo xtask suites list          # every test in its suite and the stages that run it
