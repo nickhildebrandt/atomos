@@ -54,7 +54,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_cryptography::tls::admission::{Admission, Admitted};
-use atomos_cryptography::tls::{Receiver, Uninterrupted};
+use atomos_cryptography::tls::{Receiver, Stream, Uninterrupted};
 use atomos_journal::Priority;
 use atomos_syscall_process::locked::{Locked, Untaken};
 
@@ -91,6 +91,9 @@ pub enum Error {
     /// The receiver could not be made of it.
     #[error("the receiver")]
     Unmade(#[source] atomos_cryptography::tls::Error),
+    /// The receiver's certificate could not be made over its key.
+    #[error("the receiver's certificate")]
+    Uncertified(#[source] atomos_pki::profile::Unissued),
     /// The machine's one lock of a publication could not be taken or asked
     /// after: its directory missing, which its unit makes, or the kernel's
     /// refusal.
@@ -241,8 +244,15 @@ fn serving<S: Read + Write + Bounded>(
                 source,
             }
         })?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| {
+            i64::try_from(since.as_secs()).unwrap_or(i64::MAX)
+        });
+    let certificate = atomos_pki::profile::pinned(&name, pem.expose_secret().as_bytes(), now)
+        .map_err(Error::Uncertified)?;
     let receiver = Receiver::new(
-        &name,
+        &certificate,
         &pem,
         admitted(machine)?,
         vec![push::update_principal(&name), push::report_principal(&name)],
@@ -284,22 +294,7 @@ fn serving<S: Read + Write + Bounded>(
         }
     };
     if principal == push::report_principal(&name) {
-        let socket = machine.path(crate::program::REPORTED_AT);
-        let report = reported(&socket)?;
-        // Closed as TLS closes a connection once the whole report is
-        // written, and only then: a report cut short reads to the
-        // administrator as one (decision 0261, amended 2026-12-23).
-        match tls.write_all(&report).and_then(|()| tls.flush()) {
-            Ok(()) => tls.close(),
-            Err(error) => say(
-                Priority::Notice,
-                format_args!(
-                    "{administrator} at {peer} asked for the report, and went: {}",
-                    atomos_error::said(&error)
-                ),
-            ),
-        }
-        return Ok(());
+        return report_handed(machine, tls, (&administrator, peer));
     }
     let free = machine.free_slot()?;
     let socket = machine.path(&format!("{}{free}", crate::program::PUSHED_AT));
@@ -333,6 +328,31 @@ fn serving<S: Read + Write + Bounded>(
             format_args!(
                 "the push of {administrator} at {peer} ended before the writer said what it did: \
                  {}",
+                atomos_error::said(&error)
+            ),
+        ),
+    }
+    Ok(())
+}
+
+/// The machine's report handed to `administrator` at `peer` over `tls`,
+/// whole: [`serving`]'s answer to the report's principal.
+fn report_handed<S: Read + Write>(
+    machine: &Machine,
+    mut tls: Stream<S>,
+    (administrator, peer): (&str, &str),
+) -> Result<(), Error> {
+    let socket = machine.path(crate::program::REPORTED_AT);
+    let report = reported(&socket)?;
+    // Closed as TLS closes a connection once the whole report is
+    // written, and only then: a report cut short reads to the
+    // administrator as one (decision 0261, amended 2026-12-23).
+    match tls.write_all(&report).and_then(|()| tls.flush()) {
+        Ok(()) => tls.close(),
+        Err(error) => say(
+            Priority::Notice,
+            format_args!(
+                "{administrator} at {peer} asked for the report, and went: {}",
                 atomos_error::said(&error)
             ),
         ),

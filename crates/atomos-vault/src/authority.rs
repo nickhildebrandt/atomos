@@ -14,32 +14,25 @@
 //! because both the command and the keyring link this crate and neither may
 //! link the other.
 //!
-//! What is decided here:
-//!
-//! - **ECDSA over P-384 with SHA-384** (Q-202), which every TLS client
-//!   verifies; an Ed25519 certificate is one browsers do not. Issued by
-//!   `atomos-cryptography`'s one way of making a certificate (decision 0074),
-//!   OpenSSL's beneath it (decision 0040).
-//! - **The instance's domain, and nothing else** (name constraints): the root
-//!   and the servers' intermediate may vouch for names under it alone, so that
-//!   trusting the root is trusting it for this instance's names, and a key
-//!   taken from the machine issues no name of anybody else's (Q-365). And
-//!   no address at all: the root and every intermediate exclude every IPv4
-//!   and IPv6 address (RFC 5280, 4.2.1.10), so that a certificate an
-//!   intermediate's key taken from a machine signs for an address -- one a
-//!   client asks a server by, the journal's receiver's, say -- verifies
-//!   nowhere; and a leaf is issued for names alone. A server is asked by
-//!   its name.
-//! - **One intermediate below the root, none below an intermediate**
-//!   (`pathLenConstraint` 1 and 0), and each intermediate for one purpose.
-//! - **How long each lives**: [`ROOT_DAYS`] and [`INTERMEDIATE_DAYS`] (Q-162,
-//!   Q-201), an intermediate never past its root.
+//! What each certificate says is `atomos-pki`'s profiles' (decision 0346):
+//! the root, an intermediate for one [`Usage`] and a leaf of it, each held
+//! to the instance's domain (Q-365) -- the root and every intermediate
+//! permit its subtree and exclude every address, a leaf is issued for names
+//! under it alone, never an address -- and each made with the key and
+//! lived for the days the cryptography policy says
+//! ([`atomos_cryptography::policy::INTERNAL_CERTIFICATES`]): ECDSA over
+//! P-384 with SHA-384 (Q-202), a root ten years (Q-162, Q-201) and never
+//! past 2035-12-31, an intermediate a year and never past its root. This
+//! module keeps the root's custody and the moments: what the vault holds,
+//! when each is issued, and from when.
 
 use std::time::SystemTime;
 
-use atomos_cryptography::Refused;
-use atomos_cryptography::certificate::{self, Certificate, Issuer, Request, Role, Serial};
+use atomos_cryptography::certificate::{self, Certificate, Issuer};
 use atomos_cryptography::key::{Kind, PrivateKey};
+use atomos_cryptography::policy;
+use atomos_pki::domain::ProjectDomain;
+use atomos_pki::profile::{self, BACKDATING, DAY, Profile, Unissued, Usage};
 use atomos_secret::{SecretBox, SecretString};
 
 /// The vault entry the root is: its domain, its certificate and its key.
@@ -60,20 +53,6 @@ pub const SERVERS_CERTIFICATE: &str = "ca_servers_certificate";
 /// The servers' intermediate's key.
 pub const SERVERS_KEY: &str = "ca_servers_key";
 
-/// How long the root is good for: ten years (Q-162, Q-201).
-pub const ROOT_DAYS: i64 = 3650;
-
-/// How long an intermediate is good for at most: a year, never past its
-/// root (Q-201) -- issued again at every boot.
-pub const INTERMEDIATE_DAYS: i64 = 365;
-
-/// How far back a certificate is valid from: an hour before it was made, so
-/// that a client whose clock is a little behind does not refuse it.
-const SKEW: i64 = 60 * 60;
-
-/// A day, in the seconds certificates count in.
-const DAY: i64 = 24 * 60 * 60;
-
 /// What could not be made or read.
 #[derive(Debug, thiserror::Error)]
 #[error("the internal CA: {what}: {why}")]
@@ -84,7 +63,7 @@ pub struct Error {
 
 /// The root: the domain it vouches for, its certificate and its key.
 pub struct Root {
-    domain: String,
+    domain: ProjectDomain,
     certificate: Certificate,
     key: PrivateKey,
 }
@@ -100,12 +79,15 @@ impl std::fmt::Debug for Root {
 }
 
 /// An intermediate the root issued: its certificate, which anybody may have,
-/// and its key, which only the unit it is given to.
+/// and its key, which only the unit it is given to; with the domain it
+/// vouches for names under, and what it is for.
 pub struct Issued {
     certificate: String,
     key: SecretString,
     begins: i64,
     ends: i64,
+    domain: ProjectDomain,
+    usage: Usage,
 }
 
 impl std::fmt::Debug for Issued {
@@ -114,6 +96,7 @@ impl std::fmt::Debug for Issued {
         formatter
             .debug_struct("Issued")
             .field("certificate", &self.certificate)
+            .field("usage", &self.usage)
             .finish_non_exhaustive()
     }
 }
@@ -159,7 +142,7 @@ impl Issued {
     /// intermediate or its key do not read, or if the certificate cannot be
     /// made or signed.
     pub fn server(&self, names: &[&str], now: SystemTime) -> Result<Self, Error> {
-        self.leaf(names, now, Purpose::Serving)
+        self.leaf(names, now, Usage::Serving)
     }
 
     /// A certificate for one member of a router pair (decision 0128), under
@@ -172,7 +155,7 @@ impl Issued {
     ///
     /// As [`Self::server`].
     pub fn peer(&self, names: &[&str], now: SystemTime) -> Result<Self, Error> {
-        self.leaf(names, now, Purpose::Peering)
+        self.leaf(names, now, Usage::Peering)
     }
 
     /// A certificate for a machine as a client, under its `name` under the
@@ -186,51 +169,31 @@ impl Issued {
     ///
     /// As [`Self::server`].
     pub fn client(&self, name: &str, now: SystemTime) -> Result<Self, Error> {
-        self.leaf(&[name], now, Purpose::Client)
+        self.leaf(&[name], now, Usage::Client)
     }
 
-    /// A leaf for `names`, used as `purpose` says, issued by this
-    /// intermediate at `now` until it ends.
-    fn leaf(&self, names: &[&str], now: SystemTime, purpose: Purpose) -> Result<Self, Error> {
-        let (doing, reading, reading_key) = purpose.said();
-        let Some(first) = names.first() else {
-            return Err(Error {
-                what: doing,
-                why: "it names no server".to_owned(),
-            });
-        };
-        // Names alone: every address is excluded by the constraints above
-        // it (see the module's documentation), and a leaf for one would
-        // verify nowhere.
-        if let Some(address) = names
-            .iter()
-            .find(|name| name.parse::<std::net::IpAddr>().is_ok())
-        {
-            return Err(Error {
-                what: doing,
-                why: format!(
-                    "{address} is an address, which the instance's CA certifies for nobody: \
-                     a server is asked by its name under the instance's domain"
-                ),
-            });
-        }
+    /// A leaf for `names`, used as `usage` says -- this intermediate's --
+    /// issued by this intermediate at `now` until it ends.
+    fn leaf(&self, names: &[&str], now: SystemTime, usage: Usage) -> Result<Self, Error> {
+        let (doing, reading, reading_key) = said(usage);
         let issuer = Certificate::read_pem(self.certificate.as_bytes()).map_err(failed(reading))?;
         let issuing = PrivateKey::read_pem(self.key.expose_secret().as_bytes())
             .map_err(failed(reading_key))?;
-        let from = seconds(now)? - SKEW;
-        let key = key()?;
-        let request = Request {
-            subject: first,
-            serial: Serial::Random,
+        let from = seconds(now)? - BACKDATING;
+        let key = profile::key().map_err(unissued("making a key"))?;
+        let certificate = profile::issue(
+            &Profile::Leaf {
+                domain: &self.domain,
+                usage,
+                names,
+            },
+            &key.public()
+                .map_err(failed("reading a key's public half"))?,
+            Issuer::Authority(&issuer, &issuing),
             from,
-            until: self.ends,
-            role: Role::Leaf,
-            purpose: Some(purpose.extended()),
-            names,
-            permitted: None,
-        };
-        let certificate =
-            issued(&request, &key, Issuer::Authority(&issuer, &issuing)).map_err(failed(doing))?;
+            self.ends,
+        )
+        .map_err(unissued(doing))?;
         Ok(Self {
             certificate: format!(
                 "{}{}",
@@ -240,63 +203,31 @@ impl Issued {
             key: key.pem().map_err(failed("writing a certificate's key"))?,
             begins: from,
             ends: self.ends,
+            domain: self.domain.clone(),
+            usage,
         })
     }
 }
 
-/// What an intermediate and the leaves it issues are for: a server's
-/// handshake alone, both ends' of a connection between a pair's members, or
-/// a client's alone.
-#[derive(Clone, Copy)]
-enum Purpose {
-    /// TLS servers: `serverAuth`.
-    Serving,
-    /// A pair's members, each a server and a client to the other:
-    /// `serverAuth` and `clientAuth`.
-    Peering,
-    /// Machines proving who they are to a server that asks: `clientAuth`.
-    Client,
-}
-
-impl Purpose {
-    /// What a leaf of it is issued as, and what issues it -- its
-    /// intermediate and that one's key -- as an error says them.
-    fn said(self) -> (&'static str, &'static str, &'static str) {
-        match self {
-            Self::Serving => (
-                "issuing a server's certificate",
-                "reading the servers' intermediate",
-                "reading the servers' intermediate's key",
-            ),
-            Self::Peering => (
-                "issuing a pair member's certificate",
-                "reading the peers' intermediate",
-                "reading the peers' intermediate's key",
-            ),
-            Self::Client => (
-                "issuing a client's certificate",
-                "reading the clients' intermediate",
-                "reading the clients' intermediate's key",
-            ),
-        }
-    }
-
-    /// What its intermediate is named for, after the instance's name.
-    fn group(self) -> &'static str {
-        match self {
-            Self::Serving => "servers",
-            Self::Peering => "peers",
-            Self::Client => "clients",
-        }
-    }
-
-    /// The extended key usage it is.
-    fn extended(self) -> certificate::Purpose {
-        match self {
-            Self::Serving => certificate::Purpose::Server,
-            Self::Peering => certificate::Purpose::ServerAndClient,
-            Self::Client => certificate::Purpose::Client,
-        }
+/// What a leaf of `usage` is issued as, and what issues it -- its
+/// intermediate and that one's key -- as an error says them.
+const fn said(usage: Usage) -> (&'static str, &'static str, &'static str) {
+    match usage {
+        Usage::Serving => (
+            "issuing a server's certificate",
+            "reading the servers' intermediate",
+            "reading the servers' intermediate's key",
+        ),
+        Usage::Peering => (
+            "issuing a pair member's certificate",
+            "reading the peers' intermediate",
+            "reading the peers' intermediate's key",
+        ),
+        Usage::Client => (
+            "issuing a client's certificate",
+            "reading the clients' intermediate",
+            "reading the clients' intermediate's key",
+        ),
     }
 }
 
@@ -313,30 +244,34 @@ fn service_key(key: &PrivateKey) -> Result<SecretString, Error> {
 
 impl Root {
     /// A root nobody has seen before, for the instance `instance` and its
-    /// `domain` -- as the configuration's check accepted it, which is what
-    /// makes it a name -- valid from `now`.
+    /// `domain`, valid from `now` for its days and never past the policy's
+    /// last day ([`profile::root_until`]).
     ///
     /// # Errors
     ///
-    /// [`Error`] if the key cannot be made -- the machine's randomness -- or
-    /// the certificate cannot be signed.
+    /// [`Error`] if `domain` is no host's name, the key cannot be made --
+    /// the machine's randomness -- or the certificate cannot be signed.
     pub fn made(instance: &str, domain: &str, now: SystemTime) -> Result<Self, Error> {
-        let from = seconds(now)? - SKEW;
-        let key = key()?;
-        let request = Request {
-            subject: &format!("atomos {instance} root"),
-            serial: Serial::Random,
+        let domain = ProjectDomain::read(domain).map_err(|why| Error {
+            what: "making the root",
+            why: format!("{domain:?} is no domain: {why}"),
+        })?;
+        let from = seconds(now)? - BACKDATING;
+        let key = profile::key().map_err(unissued("making a key"))?;
+        let certificate = profile::issue(
+            &Profile::Root {
+                domain: &domain,
+                name: &format!("atomos {instance} root"),
+            },
+            &key.public()
+                .map_err(failed("reading a key's public half"))?,
+            Issuer::Itself(&key),
             from,
-            until: from + ROOT_DAYS * DAY,
-            role: Role::Authority { path_length: 1 },
-            purpose: None,
-            names: &[],
-            permitted: Some(domain),
-        };
-        let certificate =
-            issued(&request, &key, Issuer::Itself(&key)).map_err(failed("signing the root"))?;
+            profile::root_until(from),
+        )
+        .map_err(unissued("signing the root"))?;
         Ok(Self {
-            domain: domain.to_owned(),
+            domain,
             certificate,
             key,
         })
@@ -359,8 +294,12 @@ impl Root {
             .ok_or_else(|| unreadable("it is one line"))?;
         let domain = first
             .strip_prefix("domain ")
-            .filter(|domain| !domain.is_empty())
             .ok_or_else(|| unreadable("its first line names no domain"))?;
+        let domain = ProjectDomain::read(domain).map_err(|why| {
+            unreadable(&format!(
+                "its first line names {domain:?}, no domain: {why}"
+            ))
+        })?;
         let certificate =
             Certificate::read_pem(entry).map_err(failed("reading the root's certificate"))?;
         let key = PrivateKey::read_pem(entry).map_err(failed("reading the root's key"))?;
@@ -368,7 +307,7 @@ impl Root {
             return Err(unreadable("its key is not its certificate's"));
         }
         Ok(Self {
-            domain: domain.to_owned(),
+            domain,
             certificate,
             key,
         })
@@ -391,7 +330,7 @@ impl Root {
     /// The domain it vouches for names under.
     #[must_use]
     pub fn domain(&self) -> &str {
-        &self.domain
+        self.domain.as_str()
     }
 
     /// The certificate, in PEM: what the devices that are to trust it trust.
@@ -406,14 +345,14 @@ impl Root {
     }
 
     /// The servers' intermediate, issued now: for names under the domain,
-    /// to serve them, from an hour ago for [`INTERMEDIATE_DAYS`] -- or until
+    /// to serve them, from an hour ago for the policy's days -- or until
     /// the root ends, where that is sooner.
     ///
     /// # Errors
     ///
     /// [`Error`] if its key cannot be made or it cannot be signed.
     pub fn servers(&self, now: SystemTime) -> Result<Issued, Error> {
-        self.servers_lasting(now, INTERMEDIATE_DAYS * DAY)
+        self.servers_lasting(now, INTERMEDIATE)
     }
 
     /// [`Self::servers`], lasting `lasts` seconds from an hour ago, as a
@@ -424,7 +363,7 @@ impl Root {
     ///
     /// As [`Self::servers`].
     pub fn servers_lasting(&self, now: SystemTime, lasts: i64) -> Result<Issued, Error> {
-        self.intermediate(now, lasts, Purpose::Serving)
+        self.intermediate(now, lasts, Usage::Serving)
     }
 
     /// A router pair's peers' intermediate (decision 0128), issued now from
@@ -436,13 +375,13 @@ impl Root {
     ///
     /// As [`Self::servers`].
     pub fn peers_lasting(&self, now: SystemTime, lasts: i64) -> Result<Issued, Error> {
-        self.intermediate(now, lasts, Purpose::Peering)
+        self.intermediate(now, lasts, Usage::Peering)
     }
 
     /// The clients' intermediate, issued now: for machines under the domain
     /// to prove who they are to a receiver that asks -- the telemetry
     /// receiver the journal is shipped to (roadmap M7.5) -- from an hour
-    /// ago for [`INTERMEDIATE_DAYS`], or until the root ends, where that is
+    /// ago for the policy's days, or until the root ends, where that is
     /// sooner. An intermediate of its own, so that a receiver that trusts
     /// it for clients trusts no server's certificate as a client's, and the
     /// reverse.
@@ -451,33 +390,30 @@ impl Root {
     ///
     /// As [`Self::servers`].
     pub fn clients(&self, now: SystemTime) -> Result<Issued, Error> {
-        self.intermediate(now, INTERMEDIATE_DAYS * DAY, Purpose::Client)
+        self.intermediate(now, INTERMEDIATE, Usage::Client)
     }
 
-    /// An intermediate for `purpose`, issued now, lasting `lasts` seconds
+    /// An intermediate for `usage`, issued now, lasting `lasts` seconds
     /// from an hour ago and never past the root.
-    fn intermediate(&self, now: SystemTime, lasts: i64, purpose: Purpose) -> Result<Issued, Error> {
-        let from = seconds(now)? - SKEW;
+    fn intermediate(&self, now: SystemTime, lasts: i64, usage: Usage) -> Result<Issued, Error> {
+        let from = seconds(now)? - BACKDATING;
         let ends = self.ends()?;
         let name = self.named();
-        let key = key()?;
-        let until = (from + lasts).min(ends);
-        let request = Request {
-            subject: &format!("{name} {}", purpose.group()),
-            serial: Serial::Random,
+        let key = profile::key().map_err(unissued("making a key"))?;
+        let until = from.saturating_add(lasts).min(ends);
+        let certificate = profile::issue(
+            &Profile::Intermediate {
+                domain: &self.domain,
+                name: &format!("{name} {}", usage.group()),
+                usage,
+            },
+            &key.public()
+                .map_err(failed("reading a key's public half"))?,
+            Issuer::Authority(&self.certificate, &self.key),
             from,
             until,
-            role: Role::Authority { path_length: 0 },
-            purpose: Some(purpose.extended()),
-            names: &[],
-            permitted: Some(&self.domain),
-        };
-        let certificate = issued(
-            &request,
-            &key,
-            Issuer::Authority(&self.certificate, &self.key),
         )
-        .map_err(failed("signing an intermediate"))?;
+        .map_err(unissued("signing an intermediate"))?;
         Ok(Issued {
             certificate: certificate
                 .pem()
@@ -485,6 +421,8 @@ impl Root {
             key: key.pem().map_err(failed("writing an intermediate's key"))?,
             begins: from,
             ends: until,
+            domain: self.domain.clone(),
+            usage,
         })
     }
 
@@ -652,7 +590,8 @@ const FILE_LINE: &str = "file ";
 const TOKEN_LINE: &str = "token ";
 
 /// A cluster's authorities (decision 0148): the five k3s signs with, each a
-/// root of its own over P-384 lasting [`ROOT_DAYS`] -- k3s's own defaults
+/// root of its own over P-384 of [`Profile::ClusterAuthority`], lasting as
+/// the project's root does ([`profile::root_until`]) -- k3s's own defaults
 /// are its own roots too, one per purpose, so that a certificate of one
 /// purpose is never taken for another's -- and the service accounts' key,
 /// P-384, which the API server signs their tokens with as ES384 -- and the
@@ -680,29 +619,29 @@ impl Cluster {
     ///
     /// [`Error`] if a key cannot be made or a certificate signed.
     pub fn made(site: &str, now: SystemTime) -> Result<Self, Error> {
-        let from = seconds(now)? - SKEW;
+        let from = seconds(now)? - BACKDATING;
         let mut files = Vec::with_capacity(ClusterFile::ALL.len());
         for (certificate_file, key_file) in AUTHORITIES {
-            let key = key()?;
-            let request = Request {
-                subject: &format!("atomos {site} {}", certificate_file.named()),
-                serial: Serial::Random,
+            let key = profile::key().map_err(unissued("making a key"))?;
+            let certificate = profile::issue(
+                &Profile::ClusterAuthority {
+                    name: &format!("atomos {site} {}", certificate_file.named()),
+                },
+                &key.public()
+                    .map_err(failed("reading a key's public half"))?,
+                Issuer::Itself(&key),
                 from,
-                until: from + ROOT_DAYS * DAY,
-                role: Role::AuthorityAndSigner { path_length: 0 },
-                purpose: None,
-                names: &[],
-                permitted: None,
-            };
-            let certificate = issued(&request, &key, Issuer::Itself(&key))
-                .map_err(failed("signing a cluster's authority"))?
-                .pem()
-                .map_err(failed("writing a cluster's authority"))?;
+                profile::root_until(from),
+            )
+            .map_err(unissued("signing a cluster's authority"))?
+            .pem()
+            .map_err(failed("writing a cluster's authority"))?;
             files.push((certificate_file, SecretString::from(certificate)));
             let written = key.pem().map_err(failed("writing an authority's key"))?;
             files.push((key_file, written));
         }
-        files.push((ClusterFile::ServiceKey, service_key(&key()?)?));
+        let service = PrivateKey::generate(Kind::EcdsaP384).map_err(failed("making a key"))?;
+        files.push((ClusterFile::ServiceKey, service_key(&service)?));
         let servers = files
             .first()
             .map_or("", |(_, certificate)| certificate.expose_secret());
@@ -970,19 +909,16 @@ fn seconds(now: SystemTime) -> Result<i64, Error> {
         })
 }
 
-/// A certificate for the public half of `key`, as `request` says, signed by
-/// `issuer`: ECDSA over P-384 with SHA-384, the issuing key's scheme.
-fn issued(
-    request: &Request<'_>,
-    key: &PrivateKey,
-    issuer: Issuer<'_>,
-) -> Result<Certificate, Refused> {
-    certificate::issue(request, &key.public()?, issuer)
-}
+/// How long an intermediate lives, in seconds: the policy's days -- issued
+/// again at every boot, and never past its root.
+const INTERMEDIATE: i64 = policy::INTERNAL_CERTIFICATES.intermediate_days * DAY;
 
-/// A P-384 key from the machine's randomness.
-fn key() -> Result<PrivateKey, Error> {
-    PrivateKey::generate(Kind::EcdsaP384).map_err(failed("making a key"))
+/// What a profile refused, while doing `what`.
+fn unissued(what: &'static str) -> impl Fn(Unissued) -> Error {
+    move |refusal| Error {
+        what,
+        why: atomos_error::said(&refusal),
+    }
 }
 
 /// What the cryptography could not do, while doing `what`.

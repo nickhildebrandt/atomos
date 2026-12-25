@@ -19,6 +19,7 @@
 //! [`Status::Held`] only with the profile the code reads, and its words are
 //! held to that profile's by this crate's tests.
 
+use crate::key::Kind;
 use crate::nts::Algorithm;
 use crate::password::Cost;
 
@@ -180,6 +181,8 @@ pub enum Profile {
     /// [`crate::digest::Checksum`]'s: the digests a protocol fixes over the
     /// bytes it carries, compared with the peer's.
     Checksum,
+    /// `atomos-pki`'s profiles: the project CA's certificates.
+    Certificates(&'static CertificateProfile),
 }
 
 /// The packet protection row's algorithm: what [`Profile::QuicPackets`]
@@ -218,11 +221,13 @@ impl Profile {
             Self::Mac(mac) => format!("HMAC-{}, where a protocol asks", mac.digest.word()),
             Self::Digest(digest) => digest.word().to_owned(),
             Self::Randomness => "OpenSSL's DRBG".to_owned(),
-            Self::TlsClient(client) => format!(
-                "{} at the least, the groups {}",
-                client.oldest.word(),
-                client.groups
-            ),
+            Self::TlsClient(client) => {
+                format!(
+                    "{} alone, the groups {}",
+                    client.version.word(),
+                    client.groups
+                )
+            }
             Self::TlsServer(server) => {
                 format!("TLS 1.3 alone, the groups {}", server.groups)
             }
@@ -239,6 +244,11 @@ impl Profile {
                     .collect();
                 format!("{}, as the protocol names each", words.join(", "))
             }
+            Self::Certificates(certificates) => match certificates.key {
+                Kind::EcdsaP384 => "ECDSA P-384 with SHA-384".to_owned(),
+                Kind::Ed25519 => "Ed25519".to_owned(),
+                Kind::Rsa(_) => "RSA, PKCS #1 v1.5 with SHA-256".to_owned(),
+            },
         }
     }
 
@@ -274,10 +284,9 @@ impl Profile {
                 "a key of any length the protocol gives; compared in constant time; {}-bit tags",
                 mac.digest.length() * 8
             )),
-            Self::TlsClient(client) => Some(format!(
-                "TLS 1.2's suites {}; TLS 1.3's OpenSSL's own",
-                client.tls12_suites
-            )),
+            Self::TlsClient(client) => {
+                Some(format!("{}'s suites OpenSSL's own", client.version.word()))
+            }
             Self::TlsServer(server) => Some(format!(
                 "TLS 1.3's suites {}; no classical group",
                 server.tls13_suites
@@ -298,6 +307,14 @@ impl Profile {
                 packets.link.word()
             )),
             Self::Checksum => Some(CHECKSUM_PARAMETERS.to_owned()),
+            Self::Certificates(certificates) => Some(format!(
+                "a root valid {} days, until {} at the latest; intermediates {} days; serials \
+                 of {} bits; name constraints",
+                certificates.root_days,
+                certificates.root_latest_day,
+                certificates.intermediate_days,
+                certificates.serial_bits
+            )),
             Self::Digest(_) | Self::Randomness => None,
         }
     }
@@ -447,36 +464,36 @@ pub struct MacProfile {
     pub digest: Digest,
 }
 
-/// A version of TLS.
+/// The versions of TLS the standard lets a client of atomos's speak: TLS
+/// 1.3 (RFC 8446) alone (D-20261222-2056-2). TLS 1.2 is no value of this
+/// type, so no profile can say it; the exception a project declares for a
+/// named service is the declaration's own (roadmap M4.23), never a version
+/// of the policy's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TlsVersion {
-    /// TLS 1.2 (RFC 5246).
-    Tls12,
     /// TLS 1.3 (RFC 8446).
     Tls13,
 }
 
 impl TlsVersion {
-    /// Its name.
+    /// Its name, as the standard writes it.
     #[must_use]
     pub const fn word(self) -> &'static str {
         match self {
-            Self::Tls12 => "TLS 1.2",
             Self::Tls13 => "TLS 1.3",
         }
     }
 }
 
-/// How atomos's TLS clients speak, as OpenSSL's lists say it.
+/// How atomos's clients speak TLS, as OpenSSL's lists say it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TlsClientProfile {
-    /// The oldest version spoken.
-    pub oldest: TlsVersion,
+    /// The version spoken, and no other: what every client of
+    /// `atomos_cryptography::tls` reads.
+    pub version: TlsVersion,
     /// The groups a key is agreed in, most wanted first, a share of each
     /// marked `*` sent at once.
     pub groups: &'static str,
-    /// The suites of TLS 1.2.
-    pub tls12_suites: &'static str,
 }
 
 /// How a TLS server of atomos's speaks, as OpenSSL's lists say it: TLS 1.3
@@ -546,21 +563,57 @@ pub const MAC: MacProfile = MacProfile {
     digest: Digest::Sha256,
 };
 
-/// How atomos's clients speak TLS today (decision 0066, Q-237): TLS 1.2 at
-/// the least, for the world's servers that speak no newer, until the
-/// standard's TLS 1.3 alone is built (phase 2, item 10). The groups: the
-/// hybrid X25519MLKEM768, which a key recorded today cannot be read back
-/// from by a quantum computer tomorrow, and X25519 for the server that has
-/// no hybrid, a share of each sent at once; then P-384 and P-256, the
-/// stronger first, at the cost of one more round trip. Nothing under 128
-/// bits: no `ffdhe2048`, which OpenSSL's own list holds. TLS 1.2's suites a
-/// key agreed by ECDHE under AES-GCM or ChaCha20-Poly1305 -- not OpenSSL's
-/// own list, which still holds a key carried under the server's RSA key and
-/// finite-field DHE.
+/// How atomos's clients speak TLS (decision 0066; D-20261222-2056-2): TLS
+/// 1.3 alone -- TLS 1.2 only as an acknowledged exception for a named
+/// service, of which none is granted, and which a project acknowledges in
+/// the one acknowledgement of its configuration once that carries it. The
+/// groups: the hybrid X25519MLKEM768, which a key
+/// recorded today cannot be read back from by a quantum computer tomorrow,
+/// and X25519 for the server that has no hybrid, a share of each sent at
+/// once; then P-384 and P-256, the stronger first, at the cost of one more
+/// round trip. Nothing under 128 bits: no `ffdhe2048`, which OpenSSL's own
+/// list holds.
 pub const TLS_CLIENT: TlsClientProfile = TlsClientProfile {
-    oldest: TlsVersion::Tls12,
+    version: TlsVersion::Tls13,
     groups: "*X25519MLKEM768:*X25519:secp384r1:secp256r1",
-    tls12_suites: "ECDHE+AESGCM:ECDHE+CHACHA20",
+};
+
+/// What the project CA's certificates are made with (Q-202, Q-485,
+/// NIST IR 8547): the key of every authority and leaf it makes, how long a
+/// root and an intermediate may live, and how many random bits a serial
+/// has. `atomos-pki`'s profiles read it; a certificate's algorithm and
+/// lifetime are written nowhere else (decision 0346).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CertificateProfile {
+    /// The kind of every key the CA makes, its own and its intermediates'.
+    pub key: Kind,
+    /// How many days a root lives at the most (Q-162, Q-201).
+    pub root_days: i64,
+    /// The last second a root may be valid in, since 1970: the end of the
+    /// day after which NIST IR 8547 disallows the key's algorithm.
+    pub root_latest: i64,
+    /// That day, as the standard writes it.
+    pub root_latest_day: &'static str,
+    /// How many days an intermediate lives at the most, never past its
+    /// root.
+    pub intermediate_days: i64,
+    /// How many random bits a serial has: positive and below 2^159, as
+    /// RFC 5280, 4.1.2.2 allows twenty octets.
+    pub serial_bits: i32,
+}
+
+/// The project CA's certificates (the row [`Purpose::InternalCertificates`]):
+/// ECDSA over P-384 with SHA-384, every TLS client's (Q-202); a root ten
+/// years (Q-162, Q-201), until 2035-12-31 at the latest; intermediates a
+/// year; serials of 159 bits.
+pub const INTERNAL_CERTIFICATES: CertificateProfile = CertificateProfile {
+    key: Kind::EcdsaP384,
+    root_days: 3650,
+    // 2035-12-31 23:59:59 UTC.
+    root_latest: 2_082_758_399,
+    root_latest_day: "2035-12-31",
+    intermediate_days: 365,
+    serial_bits: 159,
 };
 
 /// How a TLS server of atomos's speaks, as the standard says it: TLS 1.3
@@ -589,11 +642,10 @@ pub const TLS_SERVER: TlsServerProfile = TlsServerProfile {
 /// and the TLS that exchange is made over.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NtsProfile {
-    /// The authenticated ciphers offered, most wanted first.
+    /// The authenticated ciphers offered, most wanted first; the key
+    /// exchange speaks TLS 1.3 alone, as RFC 8915 section 3 requires and
+    /// every client of atomos's does, its client's groups [`TLS_CLIENT`]'s.
     pub algorithms: &'static [Algorithm],
-    /// The oldest version of TLS the key exchange speaks; its client's
-    /// groups are [`TLS_CLIENT`]'s, as every client's are.
-    pub oldest: TlsVersion,
     /// The groups the key exchange's server agrees a key in, in its order
     /// of preference, each tuple of OpenSSL 3.5's list its own.
     pub server_groups: &'static str,
@@ -615,7 +667,6 @@ pub struct NtsProfile {
 /// agreeing the hybrid and a classical one still served.
 pub const NTS: NtsProfile = NtsProfile {
     algorithms: &[Algorithm::SivCmac512, Algorithm::SivCmac256],
-    oldest: TlsVersion::Tls13,
     server_groups: "SecP384r1MLKEM1024/X25519MLKEM768/X25519:secp384r1:secp256r1",
 };
 
@@ -1092,7 +1143,7 @@ const PURPOSES: [Row; 35] = [
         exception: Some(Exception::Ex2),
         status: Status::Planned {
             item: "phase 2, item 18",
-            today: None,
+            today: Some(Profile::Certificates(&INTERNAL_CERTIFICATES)),
         },
     },
     Row {

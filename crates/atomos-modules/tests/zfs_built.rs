@@ -47,9 +47,9 @@ const POOLED: &str = "target: vm\npools:\n  - name: data\n    \
 const MAGIC: &[u8] = b"~Module signature appended~\n";
 
 /// A db key and its self-signed certificate, in PEM: the key as PKCS #8,
-/// as the build reads it; RSA-3072, its serial 1, for a month.
+/// as the build reads it; RSA-3072, for a month.
 fn db_key() -> (String, String) {
-    use atomos_cryptography::certificate::{self, Issuer, Request, Role, Serial};
+    use atomos_cryptography::certificate::Issuer;
     use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
     let key = PrivateKey::generate(Kind::Rsa(RsaBits::B3072)).expect("an RSA key");
     let now = std::time::SystemTime::now()
@@ -57,19 +57,14 @@ fn db_key() -> (String, String) {
         .expect("after 1970")
         .as_secs();
     let now = i64::try_from(now).expect("in range");
-    let certificate = certificate::issue(
-        &Request {
-            subject: "atomos test db",
-            serial: Serial::Fixed(1),
-            from: now,
-            until: now + 30 * 86_400,
-            role: Role::Leaf,
-            purpose: None,
-            names: &[],
-            permitted: None,
+    let certificate = atomos_pki::profile::issue(
+        &atomos_pki::profile::Profile::SecureBootSigner {
+            name: "atomos test db",
         },
         &key.public().expect("its public half"),
         Issuer::Itself(&key),
+        now,
+        now + 30 * 86_400,
     )
     .expect("self-signed");
     (

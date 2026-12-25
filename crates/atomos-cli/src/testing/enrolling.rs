@@ -236,7 +236,7 @@ pub(crate) mod tests {
     /// them: the key PKCS #8 in PEM, the builder's alone; the certificate's
     /// DER beside them.
     pub(crate) fn a_db_key(keys: &Path) -> Vec<u8> {
-        use atomos_cryptography::certificate::{self, Issuer, Request, Role, Serial};
+        use atomos_cryptography::certificate::Issuer;
         use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
         let key = PrivateKey::generate(Kind::Rsa(RsaBits::B2048)).expect("a key");
         let now = std::time::SystemTime::now()
@@ -244,19 +244,14 @@ pub(crate) mod tests {
             .expect("after 1970")
             .as_secs();
         let now = i64::try_from(now).expect("in range");
-        let certificate = certificate::issue(
-            &Request {
-                subject: "atomos test db",
-                serial: Serial::Random,
-                from: now,
-                until: now + 86_400,
-                role: Role::Leaf,
-                purpose: None,
-                names: &[],
-                permitted: None,
+        let certificate = atomos_pki::profile::issue(
+            &atomos_pki::profile::Profile::SecureBootSigner {
+                name: "atomos test db",
             },
             &key.public().expect("its public half"),
             Issuer::Itself(&key),
+            now,
+            now + 86_400,
         )
         .expect("signed");
         std::fs::set_permissions(keys, std::fs::Permissions::from_mode(0o700)).expect("its own");

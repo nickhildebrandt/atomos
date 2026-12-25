@@ -10,6 +10,7 @@ description = "A newer version of the machine written into its free slot (decisi
 
 [package.metadata.atomos]
 domain = "machine"
+libraries = ["libc.so.6", "libcrypto.so.3", "libgcc_s.so.1", "libssl.so.3"]
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
@@ -46,6 +47,9 @@ atomos-metrics = { workspace = true }
 # group the one reader of a process's group names, and said as the part
 # ends (measurement 0240, amended 2026-12-26).
 atomos-peer = { workspace = true }
+# The certificate the receiver shows over its key: the pinned profile
+# (decision 0346).
+atomos-pki = { workspace = true }
 # The receiver's key, read as systemd hands it (the one credential reader)
 # and held wiped and never printed (decision 0156).
 atomos-secret = { workspace = true }
@@ -54,12 +58,12 @@ atomos-secret = { workspace = true }
 # by the one rule `atomos-time wait` waits by (decisions 0125 and 0207).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
-# The one wait for the clock, beside the time service's record (decision
-# 0207) -- a leaf, never the time service's program (§5d rule 4): what the
-# check of the minimum waits by, in its own process, where its verdict needs
-# a clock its keeper set and only there (decision 0078, as amended
-# 2026-12-26).
-atomos-time-record = { workspace = true }
+# The time service's interface and its one client (decision 0207,
+# D-20261224-1329-4) -- a leaf, never the time service's program (§5d rule
+# 4): what the check of the minimum waits for the clock by, in its own
+# process, where its verdict needs a clock its keeper set and only there
+# (decision 0078, as amended 2026-12-26).
+atomos-time-interface = { workspace = true }
 # An administrator's key and the OpenSSH signature it makes, checked as every
 # signature of an administrator is (decisions 0057 and 0060).
 atomos-vault = { workspace = true }
@@ -70,7 +74,7 @@ hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# What the program is linked against (tests/linked.rs, decision 0039).
+# The program run, and how long a test waits (§5d rule 35).
 atomos-testkit = { workspace = true }
 # A reader's calls of `brake metrics`, as atomos-node makes them.
 atomos-varlink = { workspace = true }
