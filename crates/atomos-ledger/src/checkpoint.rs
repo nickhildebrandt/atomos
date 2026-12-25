@@ -157,7 +157,7 @@ pub fn read(text: &str) -> Result<Checkpoint, Error> {
         what: "size, in decimal",
     })?;
     let root = next("root")?;
-    let root = base64::decode_exact(root)
+    let root = base64::decode(root)
         .ok()
         .and_then(|bytes| <Hash>::try_from(bytes.as_slice()).ok())
         .ok_or_else(|| Error::Line {

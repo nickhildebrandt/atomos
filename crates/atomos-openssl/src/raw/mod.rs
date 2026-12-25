@@ -567,8 +567,11 @@ mod tests {
         ),
         (
             "TLS1_2_VERSION",
-            Offered::Standard,
-            "TLS 1.2, narrowed to ECDHE and AEAD",
+            Offered::Exception,
+            "a declared exception's tls_1_2, for the one server or site it names, narrowed to \
+             ECDHE and 256-bit AEAD (Q-412, D-20261227-2253-12), and the TLS checker's \
+             handshake, the test daemon's alone (decision 0074): no other client or server of \
+             atomos's speaks TLS 1.2 (D-20261222-2056-2)",
         ),
         ("TLS1_3_VERSION", Offered::Standard, "TLS 1.3"),
         (
@@ -640,6 +643,7 @@ mod tests {
                 "EVP_PKEY_RSA",
                 "RSA_PKCS1_PADDING",
                 "TLS1_1_VERSION",
+                "TLS1_2_VERSION",
                 "TLS1_VERSION",
             ]
         );
