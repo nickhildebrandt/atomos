@@ -203,6 +203,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-xml | yes | yes | yes | yes |
 | atomos-xtask | no -- its `main` hands its arguments to `atomos_ci::task`, held by `atomos-ci`'s tests | yes | no -- reads nothing itself; the driver's readers are held by `atomos-ci`'s property tests | no -- reads nothing itself; the driver's parsers have their targets |
 | atomos-yaml | yes | yes | yes | yes |
+| atomos-yaml-edit | yes | yes | yes | yes |
 | atomos-frametrace | yes | yes | yes | yes |
 | atomos-hardware-harness | yes | yes | yes | yes |
 | atomos-shell-model | yes | yes | yes | yes |

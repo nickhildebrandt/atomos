@@ -1370,7 +1370,7 @@ fn marks_a_document(line: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::position;
-    use crate::edit::Placement;
+    use crate::Placement;
 
     #[test]
     fn an_entry_lands_after_the_last_key_before_its_own_in_the_order() {

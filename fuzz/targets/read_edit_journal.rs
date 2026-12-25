@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The journal of a write of several files the configuration editor left
-//! where a crash cut it short (`atomos_config::edit::Journal`, decision
+//! where a crash cut it short (`atomos_yaml_edit::Journal`, decision
 //! 0101): read by the next atomos command that reads a configuration of its
 //! directory, and so a file anyone who can write there -- a repository
 //! cloned, say -- may have put there (§7: every parser boundary).
@@ -16,7 +16,7 @@
 
 use std::path::Path;
 
-use atomos_config::edit::{Journal, JournalKey};
+use atomos_yaml_edit::{Journal, JournalKey};
 
 /// The directory and the write every input is checked as of.
 const DIRECTORY: &str = "/srv/office";

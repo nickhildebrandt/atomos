@@ -621,7 +621,7 @@ pub(super) fn column(text: &str, at: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::{Shape, Style, blanked, read};
-    use crate::edit::Error;
+    use crate::Error;
 
     #[test]
     fn a_block_scalar_runs_from_its_indicator_to_its_last_line_of_text() {

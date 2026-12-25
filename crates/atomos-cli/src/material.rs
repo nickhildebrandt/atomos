@@ -490,7 +490,7 @@ pub(crate) fn keep_file(
 /// One file of `contents` at `mode`, in place of the one that is there: the
 /// public part of what the project derives, made or made anew (M3.5). Whole
 /// or not at all, by the one writer of every file atomos replaces
-/// (`atomos_config::edit::replaced`) -- written beside it, synced, renamed
+/// (`atomos_yaml_edit::replaced`) -- written beside it, synced, renamed
 /// over it, and the directory synced; a file that is there keeps its mode
 /// and owner, and a link in its place is refused.
 ///
@@ -506,9 +506,9 @@ pub(crate) fn replace_file(
     make(directory)?;
     let path = directory.join(file);
     let writing = || format!("putting {} in place", path.display());
-    let replacement = atomos_config::edit::Replacement::of(&path, Some(contents.to_owned()), mode)
+    let replacement = atomos_yaml_edit::Replacement::of(&path, Some(contents.to_owned()), mode)
         .with_context(writing)?;
-    atomos_config::edit::replaced(&[replacement]).with_context(writing)
+    atomos_yaml_edit::replaced(&[replacement]).with_context(writing)
 }
 
 /// The directory, at 0700, made if it is not there.
