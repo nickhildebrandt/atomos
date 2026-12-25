@@ -1642,6 +1642,7 @@ can test.
 | `atomos-recipe` | The recipe format of the base line: how atomos builds one upstream release -- its pinned source and how its project vouches for it, its build system's typed switches each with its reason, the one build profile and processor baseline, its check, its outputs and its watch -- read from atomos's configuration language, planned and keyed; the effective switches, each build system's record of what it took, read and held to what the recipe asks; and the recipe list's form, every foreign source whose libraries atomos's programs link or whose development files the build hosts hold, with what becomes of it, held to a line -- the format alone, whose line atomos-base-line holds |
 | `atomos-base-line` | The base line's definition: its recipes, its toolchain, its recipe list, the keys and tag objects they name, and the one value of each thing every recipe shares, compiled in and read by atomos-recipe's reader -- a crate of its own, which the code that carries a recipe's plan out does not link, so that a recipe added or changed moves no other recipe's key |
 | `atomos-recipe-runner` | What carries a recipe's plan out inside the build sandbox: its releases unpacked, its programs started through the sandbox's door with the plan's variables and no shell, every other step -- a file made, written, installed or linked, a record held, the debug information split off -- in Rust; the code a recipe's key names as its protocol, and no recipe of the line |
+| `atomos-plugin-registries` | The plugin registries of the libraries an image ships, each read by one pure reader for both sides of the workspace: PAM's stacks, the name service switch, glibc's converters, EGL's vendors, Vulkan's drivers and layers, GIO's modules and gdk-pixbuf's loaders as their caches list them, p11-kit's modules, and PipeWire's and WirePlumber's configuration in SPA's JSON -- each entry with the plugin it names and whether the program that reads it bears its absence |
 | `atomos-release-index` | The release index and its timestamp (decision 0300, roadmap M24.7): what a line's version holds -- each recipe's release, the moment its project signed it, its build's key and its result's digest -- until when, its date the base's SOURCE_DATE_EPOCH, TUF's snapshot and timestamp as two C2SP signed notes under the composite; the release signer's two typed requests with every check of their own, and a reader's checks of freshness, mix-and-match, rollback and a pin |
 | `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308) |
 | `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, and the test daemons' answer line with its values: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
@@ -2799,6 +2800,18 @@ inherited from the workspace, each by the crate it is:
   for the modules PID 1 declares it loads -- the initramfs's roots -- as
   `atomos-image` reaches it for the ESP: the lower crate holds what both
   sides need.
+- `atomos-plugin-registries` depends on nothing of this project but
+  `atomos-error`, and on serde's JSON. Both sides read the plugin
+  registries of an image's libraries (§5d rule 28): the build draws the
+  composition's registry edges from PAM's stacks, the name service
+  switch, glibc's converters, EGL's and Vulkan's manifests, GIO's and
+  gdk-pixbuf's caches, p11-kit's modules and PipeWire's and WirePlumber's
+  configuration (roadmap M15.63), the audit reads the programs `pam_exec`
+  starts by the same reader of PAM's stacks, and the modules are to
+  compose the stacks and the switch from contributions (roadmap M3.141)
+  through the same readers; each reads its format as the program that
+  reads it does, and refuses where that program refuses or reads
+  otherwise than the file is written.
 - `atomos-cache` depends on nothing of this project but
   `atomos-cryptography`, whose SHA-256 a root knows the record it is
   anchored at by (decision 0091), and `atomos-syscall` and
@@ -4100,7 +4113,7 @@ it.
     cryptography, desktop-entry, dns, dyndns, engine, escl, hardware, image, init,
     cryptography, dns, dyndns, engine, escl, etcd, hardware, image, init,
     kernel-modules, keyring, location, mdns, migrate, migrate-simulator, modulekit, modules, netlink,
-    oci, paint, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, unbound-control. A crate with a small surface keeps its modules private behind the root: cbor, http, jinja,
+    oci, paint, peer, permissions, plugin-registries, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, unbound-control. A crate with a small surface keeps its modules private behind the root: cbor, http, jinja,
     network-pppoe, output, provider-simulator, resample, settings, statistics, template, terminal-text. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a
     private rest, jsonpath's `iregexp` beside its query's private modules, device-simulator's `usb` beside its
