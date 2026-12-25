@@ -4,7 +4,7 @@
 //! declares them, and the settings that put them on its sockets -- each
 //! shape of wiring the profiles and the network plan are both made for.
 
-use atomos_network_plan::Authentication;
+use atomos_network_plan::{Authentication, Renewal};
 use atomos_settings::{Address, Declared, Peer, Settings, Tunnel, Wlan};
 
 /// A gateway's three networks: one it runs on a socket of its own, a guest
@@ -139,6 +139,7 @@ pub(crate) fn uplink(authentication: Authentication) -> Vec<Declared> {
             username: "isp-user@provider".to_owned(),
             authentication,
             entry: "isp".to_owned(),
+            renewal: Renewal::Learnt,
         },
         vlan: Some(7),
         way_out: true,

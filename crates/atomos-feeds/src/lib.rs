@@ -26,7 +26,8 @@
 //! - [`fetch`] and [`program`]: one run of the fetcher; [`loading`]: one
 //!   run of the firewall's loader; [`settling`]: what follows its
 //!   transaction, the connections to what the sets hold forgotten through
-//!   [`conntrack`], the reader of the kernel's tracker pure and fuzzed;
+//!   [`conntrack`], which asks the kernel's tracker and reads its answer by
+//!   `atomos_netlink::conntrack`;
 //!   [`reloading`]: one run of the resolver's loader.
 //! - [`asked`]: a question put to a resolver, and its answer read -- what
 //!   `atomos dns why` asks the machine and the resolvers it asks upstream
