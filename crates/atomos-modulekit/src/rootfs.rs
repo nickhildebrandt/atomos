@@ -36,9 +36,11 @@
 //!
 //! A write never goes through a link. A question about the finished image
 //! does: which file `/bin/sh` is, which library the loader finds, which
-//! program a unit starts. [`Rootfs::resolve`] is the one answer to it, and it
-//! is the kernel's on the running machine, under a root that is the tree's
-//! (`path_resolution(7)`, as `openat2(2)` walks with `RESOLVE_IN_ROOT`):
+//! program a unit starts. [`Rootfs::resolve`] is the one answer to it --
+//! [`resolve_entries`] its walk over a part of a tree held apart from it --
+//! and it is the kernel's on the running machine, under a root that is the
+//! tree's (`path_resolution(7)`, as `openat2(2)` walks with
+//! `RESOLVE_IN_ROOT`):
 //!
 //! - a path is walked from the tree's root, with or without its leading
 //!   slash; an empty component is no component, and a trailing slash asks
@@ -58,6 +60,7 @@
 //!   missing is not: its key is where a write would make it, as `open(2)`'s
 //!   `O_CREAT` makes it -- through a link that names nothing yet, too.
 
+use std::borrow::Borrow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::packages::{Built, Implied};
@@ -468,6 +471,94 @@ fn components(text: &str) -> impl DoubleEndedIterator<Item = &str> {
     text.split('/')
         .filter(|part| !part.is_empty())
         .chain(trailing)
+}
+
+/// `path` resolved through the symbolic links of `entries` -- a tree's
+/// entries by their keys, or a part of them borrowed from it -- by the walk
+/// [`Rootfs::resolve`] makes (the module's documentation, "A path read
+/// through the links"), its last component followed or kept as `last` says.
+/// It notes no read: it is for a part of a tree held apart from the tree,
+/// as the build's view of what an image cache is made from, whose walk is
+/// the tree's own.
+///
+/// # Errors
+///
+/// As [`Rootfs::resolve`].
+pub fn resolve_entries<E: Borrow<Entry>>(
+    entries: &BTreeMap<String, E>,
+    path: &str,
+    last: LastComponent,
+) -> Result<Resolved, Unresolvable> {
+    // What is still to walk, the next component last; and the directory
+    // reached, by its components, every one of them a directory.
+    let mut left: Vec<&str> = components(path).rev().collect();
+    let mut at: Vec<&str> = Vec::new();
+    let mut links: Vec<(String, String)> = Vec::new();
+    while let Some(part) = left.pop() {
+        match part {
+            "." => continue,
+            ".." => {
+                at.pop();
+                continue;
+            }
+            _ => at.push(part),
+        }
+        let key = at.join("/");
+        let is_last = left.is_empty();
+        let content = entries.get(&key).map(|entry| &entry.borrow().content);
+        match content {
+            Some(Content::Symlink(target)) if !is_last || last == LastComponent::Follow => {
+                links.push((key.clone(), target.clone()));
+                if links.len() > MAXSYMLINKS {
+                    return Err(Unresolvable::Loop {
+                        path: path.to_owned(),
+                        links,
+                    });
+                }
+                if target.is_empty() {
+                    return Err(Unresolvable::Empty {
+                        path: path.to_owned(),
+                        links,
+                    });
+                }
+                at.pop();
+                if target.starts_with('/') {
+                    at.clear();
+                }
+                left.extend(components(target).rev());
+            }
+            _ if is_last => {}
+            Some(Content::Directory) => {}
+            None => {
+                return Err(Unresolvable::Missing {
+                    path: path.to_owned(),
+                    component: key,
+                    links,
+                });
+            }
+            // A link before the last component is followed above, so
+            // what stands in the way here is a file, or another name
+            // for one.
+            Some(other) => {
+                return Err(Unresolvable::NotDirectory {
+                    path: path.to_owned(),
+                    component: key,
+                    what: if matches!(other, Content::File(_)) {
+                        "a file"
+                    } else {
+                        "a hard link"
+                    },
+                    links,
+                });
+            }
+        }
+    }
+    let key = at.join("/");
+    let file = match entries.get(&key).map(|entry| &entry.borrow().content) {
+        Some(Content::HardLink(file)) => Some(file.clone()),
+        _ => None,
+    };
+    Ok(Resolved { key, links, file })
 }
 
 impl Rootfs {
@@ -1076,7 +1167,7 @@ impl Rootfs {
     /// than [`MAXSYMLINKS`], a component on the way that is missing or no
     /// directory, or a link with an empty target.
     pub fn resolve(&self, path: &str, last: LastComponent) -> Result<Resolved, Unresolvable> {
-        let walked = self.walk(path, last);
+        let walked = resolve_entries(&self.entries, path, last);
         let (links, reached) = match &walked {
             Ok(resolved) => (&resolved.links, Some(&resolved.key)),
             Err(
@@ -1103,80 +1194,6 @@ impl Rootfs {
         }
         drop(looking);
         walked
-    }
-
-    /// [`Self::resolve`]'s walk, before what it read is noted.
-    fn walk(&self, path: &str, last: LastComponent) -> Result<Resolved, Unresolvable> {
-        // What is still to walk, the next component last; and the directory
-        // reached, by its components, every one of them a directory.
-        let mut left: Vec<&str> = components(path).rev().collect();
-        let mut at: Vec<&str> = Vec::new();
-        let mut links: Vec<(String, String)> = Vec::new();
-        while let Some(part) = left.pop() {
-            match part {
-                "." => continue,
-                ".." => {
-                    at.pop();
-                    continue;
-                }
-                _ => at.push(part),
-            }
-            let key = at.join("/");
-            let is_last = left.is_empty();
-            let content = self.entries.get(&key).map(|entry| &entry.content);
-            match content {
-                Some(Content::Symlink(target)) if !is_last || last == LastComponent::Follow => {
-                    links.push((key.clone(), target.clone()));
-                    if links.len() > MAXSYMLINKS {
-                        return Err(Unresolvable::Loop {
-                            path: path.to_owned(),
-                            links,
-                        });
-                    }
-                    if target.is_empty() {
-                        return Err(Unresolvable::Empty {
-                            path: path.to_owned(),
-                            links,
-                        });
-                    }
-                    at.pop();
-                    if target.starts_with('/') {
-                        at.clear();
-                    }
-                    left.extend(components(target).rev());
-                }
-                _ if is_last => {}
-                Some(Content::Directory) => {}
-                None => {
-                    return Err(Unresolvable::Missing {
-                        path: path.to_owned(),
-                        component: key,
-                        links,
-                    });
-                }
-                // A link before the last component is followed above, so
-                // what stands in the way here is a file, or another name
-                // for one.
-                Some(other) => {
-                    return Err(Unresolvable::NotDirectory {
-                        path: path.to_owned(),
-                        component: key,
-                        what: if matches!(other, Content::File(_)) {
-                            "a file"
-                        } else {
-                            "a hard link"
-                        },
-                        links,
-                    });
-                }
-            }
-        }
-        let key = at.join("/");
-        let file = match self.entries.get(&key).map(|entry| &entry.content) {
-            Some(Content::HardLink(file)) => Some(file.clone()),
-            _ => None,
-        };
-        Ok(Resolved { key, links, file })
     }
 
     /// Take a path out of the image, with everything under it.
