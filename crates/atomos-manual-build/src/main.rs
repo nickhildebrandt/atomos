@@ -556,7 +556,9 @@ mod tests {
                 .permissions()
                 .mode()
                 & 0o777,
-            0o755
+            0o711,
+            "the compositor is undumpable, laid executable and not readable by those who run \
+             it (decision 0365)"
         );
         // Told where: a directory of other files outside the target
         // directory is refused.

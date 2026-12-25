@@ -254,7 +254,7 @@ mod tests {
              desktop:\n  users: [ada]\n",
         );
         let taken = atomos_programs::desktop().contains(&&atomos_programs::SCAND);
-        assert_eq!(taken, atomos_programs::SCAND.carried);
+        assert_eq!(taken, atomos_programs::SCAND.carried());
         assert_eq!(scans(&desktop), taken);
         // Not carried until block 02-scanaddress holds its reach.
         assert!(!scans(&desktop));

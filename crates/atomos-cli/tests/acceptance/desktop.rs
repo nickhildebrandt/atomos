@@ -623,7 +623,7 @@ fn timeline(taken: &[Taken]) -> String {
 
 /// The lines of `said` of the compositor, its shell and the session, for
 /// a failure's reader.
-fn the_session_s_lines(said: &str) -> String {
+pub(crate) fn the_session_s_lines(said: &str) -> String {
     said.lines()
         .filter(|line| {
             [
@@ -1077,94 +1077,6 @@ pub(crate) fn a_stopped_session_leaves_its_handover_frame(
         said.lines()
             .find_map(|line| Some(line.split_once(CONCEALED)?.1.trim()))
             .unwrap_or_default()
-    );
-}
-
-/// What `ada` reads of the session's unit: what systemd keeps for its
-/// compositor across a restart, and how often it was started again.
-const THE_UNIT_S_STORE: &str = "systemctl show -p FileDescriptorStoreMax -p NFileDescriptorStore \
-     -p NRestarts -p ActiveState atomos-desktop.service";
-
-/// What the compositor says once it took back the record of a session left
-/// unlocked (`atomos_compositor::lock_record`).
-const UNLOCKED_AGAIN: &str =
-    "the session starts unlocked, as its compositor before this one left it";
-
-/// A crash is no way past the lock (the security review's S3), and none
-/// into it either, held on the machine: systemd keeps the compositor's
-/// record of its lock -- one descriptor, in the session unit's store of
-/// one -- and the compositor killed by `SIGKILL`, by `ada` whose process it is,
-/// is started again, takes the record back, says that it starts unlocked
-/// as the session was, and keeps the record; the screen shows the session
-/// again, not a lock's solid colour. The case of a session killed while
-/// locked needs a lock client on the machine (roadmap M22.109); the
-/// compositor's own tests hold it (`tests/lock.rs`).
-pub(crate) fn a_killed_compositor_takes_its_lock_s_record_back(
-    machine: &Machine,
-    port: u16,
-    key: &Path,
-) {
-    // The session's own picture before the kill, waited for and not
-    // waited to settle: the session starts every app of the kit, each
-    // window centred, in the order they map, and where the System
-    // Monitor's Resources page lies above every window wide enough to
-    // cover its graphs, they show, redrawn each second, and the screen
-    // never stands still.
-    let before = first_screen_that(
-        machine,
-        "the session's own picture before its compositor is killed",
-        |picture| picture.commonest().1 < 0.95,
-    );
-    let kept = as_ada(port, key, THE_UNIT_S_STORE, "the unit's store read");
-    for line in [
-        "FileDescriptorStoreMax=1",
-        "NFileDescriptorStore=1",
-        "ActiveState=active",
-    ] {
-        assert!(kept.lines().any(|kept| kept == line), "{line}: {kept}");
-    }
-    let restarts = |said: &str| {
-        said.lines()
-            .find_map(|line| line.strip_prefix("NRestarts="))
-            .and_then(|count| count.trim().parse::<u32>().ok())
-            .unwrap_or_else(|| panic!("no restarts said: {said}"))
-    };
-    let first = restarts(&kept);
-    as_ada(
-        port,
-        key,
-        "kill -KILL \"$(systemctl show -p MainPID --value atomos-desktop.service)\"",
-        "the compositor killed",
-    );
-    let said = plain(&machine.waiting_for(
-        &format!("{UNLOCKED_AGAIN:?}"),
-        Timeout::Boot.duration(),
-        |said| plain(said).contains(UNLOCKED_AGAIN),
-    ));
-    let lines = the_session_s_lines(&said);
-    assert!(said.contains(UNLOCKED_AGAIN), "{lines}");
-    let again = as_ada(port, key, THE_UNIT_S_STORE, "the unit's store read again");
-    assert_eq!(restarts(&again), first + 1, "{again}");
-    for line in ["NFileDescriptorStore=1", "ActiveState=active"] {
-        assert!(again.lines().any(|kept| kept == line), "{line}: {again}");
-    }
-    // The session's own picture, its windows drawn over its background,
-    // as before -- never the one colour of a lock held by no lock screen,
-    // which is the background's alone, and which a locked compositor never
-    // leaves. Waited for, not waited to settle: the apps the session had
-    // open are started again and may keep drawing. Which colour is the
-    // commonest is not compared: the windows are laid out anew, and the
-    // background and a window's may cover near the same share.
-    let (colour_before, share_before) = before.commonest();
-    let (colour, share) = first_screen_that(
-        machine,
-        "the session's own picture once its compositor was killed and is back",
-        |picture| picture.commonest().1 < 0.95,
-    )
-    .commonest();
-    println!(
-        "killed and back: the commonest colour {colour:?} at {share:.3} of the screen, \
-         {colour_before:?} at {share_before:.3} before"
     );
 }
 
