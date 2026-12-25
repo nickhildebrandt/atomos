@@ -1284,6 +1284,11 @@ mod tests {
         synchroniser.guest.as_mut().expect("a guest").next = Instant::now();
     }
 
+    /// Verifies: REQ-TIME-244. Technique: boundary. Oracle: specification.
+    ///
+    /// The wall clock's reading as the synchronising process takes it: the
+    /// seconds from 1970 moved to NTP's era of 1900, and the era turning in
+    /// 2036.
     #[test]
     fn a_timestamp_counts_the_seconds_from_1900_within_its_era() {
         let at = |tv_sec, tv_nsec| Timespec { tv_sec, tv_nsec };
@@ -1298,6 +1303,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-167. Technique: boundary. Oracle: specification.
     #[test]
     fn a_failed_key_exchange_is_asked_again_after_a_wait_that_doubles() {
         assert_eq!(retry_after(0), FIRST_RETRY);
@@ -1308,6 +1314,7 @@ mod tests {
         assert_eq!(retry_after(u32::MAX), LAST_RETRY);
     }
 
+    /// Verifies: REQ-TIME-244. Technique: partition. Oracle: specification.
     #[test]
     fn offsets_convert_between_seconds_and_nanoseconds() {
         assert!((seconds(1_500_000_000) - 1.5).abs() < f64::EPSILON);
@@ -1315,6 +1322,7 @@ mod tests {
         assert_eq!(nanoseconds(NtpDuration::ZERO), 0);
     }
 
+    /// Verifies: REQ-TIME-244. Technique: partition. Oracle: invariant.
     #[test]
     fn the_kernel_s_frequency_is_read_within_its_limits() {
         assert!(super::frequency().abs() <= 500e-6);
@@ -1448,6 +1456,7 @@ mod tests {
         ends: i64::MAX,
     };
 
+    /// Verifies: REQ-TIME-50, REQ-TIME-75. Technique: state-transition, partition. Oracle: specification.
     #[test]
     fn every_server_whose_keys_were_agreed_before_the_clock_was_set_is_asked_again_once_it_is() {
         // Three servers asked: one whose certificate had lapsed when its
@@ -1523,6 +1532,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-50. Technique: state-transition. Oracle: specification.
     #[test]
     fn keys_agreed_by_an_unset_clock_and_ended_after_it_was_set_are_judged_again() {
         // A key exchange begun while the clock was not set, ended after it
@@ -1556,6 +1566,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-64, REQ-TIME-229, REQ-TIME-75. Technique: partition. Oracle: specification.
     #[test]
     fn a_server_that_follows_this_machine_is_unsynchronised_said_once_over_ipv4_and_ipv6() {
         for loopback in [
@@ -1601,6 +1612,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-229, REQ-TIME-36, REQ-TIME-19. Technique: scenario. Oracle: specification.
     #[test]
     fn a_server_is_asked_its_answer_measured_and_its_silence_counted() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -1682,6 +1694,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-248. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_datagram_cut_short_or_none_at_all_is_passed_over() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -1712,6 +1725,7 @@ mod tests {
         assert_eq!(synchroniser.status().sources[0].state, State::Unreached);
     }
 
+    /// Verifies: REQ-TIME-167, REQ-TIME-193. Technique: fault-injection, partition. Oracle: specification.
     #[test]
     fn a_refusal_or_a_failed_session_leaves_the_server_waiting() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -1798,6 +1812,7 @@ mod tests {
         assert!(synchroniser.servers[0].reason.is_some());
     }
 
+    /// Verifies: REQ-TIME-167, REQ-TIME-35, REQ-TIME-45, REQ-TIME-159. Technique: fault-injection, partition. Oracle: specification.
     #[test]
     fn key_exchanges_that_fail_are_asked_again_later_and_said() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -1855,6 +1870,7 @@ mod tests {
         assert_eq!(mode & 0o777, 0o644);
     }
 
+    /// Verifies: REQ-TIME-172. Technique: state-transition. Oracle: specification.
     #[test]
     fn the_resolvers_are_read_again_each_time_they_are_asked_for() {
         // A machine that joins another network asks its resolvers: the file
@@ -1876,6 +1892,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-247. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_client_the_machine_s_store_cannot_make_ends_the_program() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -1902,6 +1919,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-37, REQ-TIME-188. Technique: scenario, fault-injection. Oracle: specification.
     #[test]
     fn the_program_reads_its_configuration_and_then_keeps_the_clock() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -1998,14 +2016,15 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-45. Technique: boundary, scenario. Oracle: specification.
     #[test]
     fn the_record_is_there_from_the_start_with_nothing_to_keep_the_clock_by() {
-        // Requirement: `atomos-time status` answers from the moment the
-        // time service runs (the claim `time:kept`) -- on a machine with no
-        // server it reaches and no hypervisor's clock, whose first round
-        // waits `LAST_RETRY`, as anywhere: the installed machines of the
-        // QEMU tier, on a network the internet is not on (2026-12-23).
-        // Technique: a boundary -- no source at all, and no round. Oracle:
+        // `atomos-time status` answers from the moment the time service
+        // runs (the claim `time:kept`) -- on a machine with no server it
+        // reaches and no hypervisor's clock, whose first round waits
+        // `LAST_RETRY`, as anywhere: the installed machines of the QEMU
+        // tier, on a network the internet is not on (2026-12-23). The
+        // input: a boundary -- no source at all, and no round. Judged by
         // the record read back, unsynchronised and of no source.
         let directory = tempfile::tempdir().expect("a directory");
         let context = context(directory.path());

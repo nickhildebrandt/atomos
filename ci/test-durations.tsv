@@ -805,3 +805,6 @@ crates/atomos-cli/tests/acceptance/boot_phases.rs	Duration::from_millis(5400)	a 
 crates/atomos-cli/tests/acceptance/boot_phases.rs	Duration::from_secs(1)	a stamp: a session's start before systemd's, which splits into no phases
 crates/atomos-testkit/src/qemu/tests.rs	Duration::from_micros(271_500)	a time read: the seconds a TPM's log says swtpm_setup took
 crates/atomos-testkit/src/qemu/tests.rs	Duration::from_micros(9_000)	a time read: the seconds a TPM's log says a later run of swtpm_setup took
+crates/atomos-ntp/src/source.rs	Duration::from_nanos(4_999_999_999)	a moment a nanosecond inside the five seconds a source waits for an answer, at which it takes one
+crates/atomos-ntp/src/source.rs	Duration::from_secs(5)	the moment the five seconds a source waits for an answer end, at which it still takes one
+crates/atomos-ntp/src/source.rs	Duration::from_nanos(5_000_000_001)	a moment a nanosecond past the five seconds a source waits for an answer, at which it takes none
