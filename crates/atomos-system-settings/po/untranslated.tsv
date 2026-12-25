@@ -7,8 +7,9 @@
 	No wired network is configured.	new in the port (decision 0217): the Network page where the configuration declares no wired network
 	Set by the system configuration	new in the port (decision 0217): the time zone is the system configuration's, where upstream chose it on a map
 	Kept by the time service, from time servers over NTS	new in the port (decision 0241): the clock's synchronisation is shown read only, where upstream's switch said "Requires internet access"
-	Synchronised	new in the port (decision 0241): the clock synchronised, as timedated reports the kernel's word, where upstream had a switch
-	Not synchronised	new in the port (decision 0241): the clock not synchronised, as timedated reports the kernel's word, where upstream had a switch
+	Synchronised	new in the port (decision 0241): the clock synchronised, as the time service says over its interface (decision 0207), where upstream had a switch
+	Not synchronised	new in the port (decision 0241): the clock not synchronised, as the time service says over its interface (decision 0207), where upstream had a switch
+	Nothing this machine reaches can set the clock	new in the port (decision 0207): the clock not synchronised because no time server and no hypervisor's clock can set it, which the time service says and upstream's page has no state for
 	The keyboard layouts are part of the system configuration.	new in the port (decision 0217): the layouts are the system configuration's and only read here, where upstream added and removed input sources
 	Set by the system configuration or the organisation's identity service	new in the port (decision 0241): a person's name is the configuration's or Identity's and only read here, where upstream edited it
 	Turn on to connect devices	new in the port (decision 0226): the Bluetooth radio off; upstream's says "… and receive file transfers", which atomos does not serve
