@@ -157,6 +157,13 @@ atomos-jsonpath = { path = "../crates/atomos-jsonpath" }
 # module's `.modinfo` (`read_modinfo`), read by the one reader the build and
 # PID 1 share (roadmap M15.71).
 atomos-kernel-modules = { path = "../crates/atomos-kernel-modules" }
+# The plugin registries of an image's libraries, each read by its one reader
+# (`read_pam_stack`, `read_nsswitch`, `read_gconv_modules`, `read_egl_vendor`,
+# `read_vulkan_driver`, `read_vulkan_layers`, `read_giomodule_cache`,
+# `read_pixbuf_loaders`, `read_p11_module`, `read_spa_json`,
+# `read_pipewire_configuration`, `read_wireplumber_configuration`; roadmap
+# M15.63).
+atomos-plugin-registries = { path = "../crates/atomos-plugin-registries" }
 # A call to the login daemon, as the greeter and a lock screen send it
 # (`read_login_call`).
 atomos-login = { path = "../crates/atomos-login" }
@@ -2016,3 +2023,51 @@ path = "targets/read_kernel_uevent.rs"
 [[bin]]
 name = "read_unit_presets"
 path = "targets/read_unit_presets.rs"
+
+[[bin]]
+name = "read_pam_stack"
+path = "targets/read_pam_stack.rs"
+
+[[bin]]
+name = "read_nsswitch"
+path = "targets/read_nsswitch.rs"
+
+[[bin]]
+name = "read_gconv_modules"
+path = "targets/read_gconv_modules.rs"
+
+[[bin]]
+name = "read_egl_vendor"
+path = "targets/read_egl_vendor.rs"
+
+[[bin]]
+name = "read_vulkan_driver"
+path = "targets/read_vulkan_driver.rs"
+
+[[bin]]
+name = "read_vulkan_layers"
+path = "targets/read_vulkan_layers.rs"
+
+[[bin]]
+name = "read_giomodule_cache"
+path = "targets/read_giomodule_cache.rs"
+
+[[bin]]
+name = "read_pixbuf_loaders"
+path = "targets/read_pixbuf_loaders.rs"
+
+[[bin]]
+name = "read_p11_module"
+path = "targets/read_p11_module.rs"
+
+[[bin]]
+name = "read_spa_json"
+path = "targets/read_spa_json.rs"
+
+[[bin]]
+name = "read_pipewire_configuration"
+path = "targets/read_pipewire_configuration.rs"
+
+[[bin]]
+name = "read_wireplumber_configuration"
+path = "targets/read_wireplumber_configuration.rs"

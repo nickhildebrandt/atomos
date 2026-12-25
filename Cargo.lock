@@ -1043,6 +1043,7 @@ dependencies = [
  "atomos-keyring",
  "atomos-modulekit",
  "atomos-oci",
+ "atomos-plugin-registries",
  "atomos-pools",
  "atomos-programs",
  "atomos-recipe",
@@ -2169,6 +2170,18 @@ dependencies = [
  "atomos-testkit",
  "jiff",
  "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-plugin-registries"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-testkit",
+ "proptest",
+ "serde",
+ "serde_json",
  "thiserror",
 ]
 
