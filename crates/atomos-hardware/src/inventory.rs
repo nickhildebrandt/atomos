@@ -15,8 +15,15 @@
 //! | TPM 2.0 | `tpm_version_major` of a TPM in `/sys/class/tpm` | The kernel's own word on the TPM's version |
 //! | UEFI | `/sys/firmware/efi` | The kernel makes it where UEFI started it |
 //! | Secure Boot | the variables `SecureBoot` and `SetupMode` in efivarfs | The firmware's word on whether it has Secure Boot, and whether it enforces it ([`SecureBoot`]) |
+//! | The processor's flaws | `/sys/devices/system/cpu/vulnerabilities` ([`crate::vulnerability`]) | The kernel's word on each flaw and its mitigation; a virtual machine's are its host's ([`crate::hypervisor`]) |
 //! | Disks | `/sys/block`: each with a device under it, fixed in the machine, by its size and which disk it is -- its serial, an `NVMe` namespace's with its NGUID, EUI-64 or number ([`Disk::identity`]), and whether it hangs off an `NVMe` controller | A disk of the machine's own: a loop, a RAM disk, a mapped device, and a disk anybody can put in or take out -- on USB, an SD card, Thunderbolt, IEEE 1394, or removable, as the installer and the pools tell it ([`crate::transport`]) -- are none. A disk is on `NVMe` by the controller above it in sysfs, never by its name, and only where that controller is on PCI Express: a namespace lent over a fabric is another machine's disk ([`crate::transport::nvme`]) |
 //! | Network ports | `/sys/class/net`: each with a device under it, Ethernet, not wireless, no modem, no virtual function, no switch's conduit | A wired socket of the machine's own: a bridge, a bond, a VLAN, a radio, a mobile modem's interface (`DEVTYPE=wwan`), an SR-IOV virtual function (`device/physfn`) and the interface a DSA switch hangs off (`dsa`) are none -- the switch's own ports are |
+//!
+//! Each capability, and the processor's flaws, is a fact in one of four
+//! states ([`crate::fact`]): known, not reported, unread, or a virtual
+//! machine's host's. Every reader here knows what it reads but the flaws
+//! in a virtual machine; a capability not known is judged neither met nor
+//! short ([`crate::judged`]).
 //!
 //! The files are read under a root, `/` on a machine, so that a test can
 //! lay out a machine of its own; what the kernel writes in each is read by
@@ -33,13 +40,23 @@
 //! memory 2147483648
 //! cores 2
 //! capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
+//! capabilities-not-known none
 //! secure-boot on
+//! flaws known spec_store_bypass:Vulnerable
 //! disk vda 21474836480 vd-serial-1
 //! disk nvme0n1 256060514304 S6EUNX0R123456/1 nvme
 //! port enp0s2
 //! ```
+//!
+//! `capabilities` lists those known there; `capabilities-not-known` each
+//! capability not known, `<capability>:<state>` with `:<why>` where its
+//! state has a reason (`not-reported`, `error`, `host`); every other
+//! capability is known not to be there. `flaws` is the flaws' reading, the
+//! same way, and where known each flaw unmitigated, `<name>:<what the
+//! kernel says>`, comma after comma. A field's colon, comma, equals sign,
+//! backslash and every byte that is no printable ASCII are written `\xNN`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
@@ -47,7 +64,10 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use crate::capability::Capability;
+use crate::cpuid::Processor;
+use crate::fact::{Known, Reading};
 use crate::sysfs::SecureBoot;
+use crate::vulnerability::Vulnerability;
 
 /// Where a machine's hardware is recorded for a program confined from it --
 /// the updater's writer, which holds a version to it: the runtime directory
@@ -122,8 +142,9 @@ pub struct Inventory {
     pub memory: u64,
     /// The logical processors online.
     pub cores: u32,
-    /// What the processor and the platform can do.
-    pub capabilities: BTreeSet<Capability>,
+    /// What the processor and the platform can do: every capability, each
+    /// as it was read.
+    pub capabilities: BTreeMap<Capability, Reading<bool>>,
     /// Whether the firmware has Secure Boot, and enforces it: the
     /// capability [`Capability::SecureBoot`] wherever it is not
     /// [`SecureBoot::Absent`].
@@ -132,18 +153,28 @@ pub struct Inventory {
     pub disks: Vec<Disk>,
     /// Its wired network ports, by the kernel's name for each.
     pub ports: Vec<String>,
+    /// The processor's flaws the kernel says are unmitigated
+    /// ([`crate::vulnerability`]).
+    pub flaws: Reading<Vec<Vulnerability>>,
 }
 
-/// Nothing: what a machine whose hardware was not read is known to have.
+/// Nothing: a machine of no memory, processor, capability, disk or port --
+/// every capability known absent, the one fact a default asserts, which is
+/// what a test builds a machine from and nothing outside tests takes -- and
+/// whose flaws, which nobody read, are not reported ([`crate::fact`]).
 impl Default for Inventory {
     fn default() -> Self {
         Self {
             memory: 0,
             cores: 0,
-            capabilities: BTreeSet::new(),
+            capabilities: Capability::ALL
+                .into_iter()
+                .map(|capability| (capability, Reading::Known(Known::read(false))))
+                .collect(),
             secure_boot: SecureBoot::Absent,
             disks: Vec::new(),
             ports: Vec::new(),
+            flaws: Reading::NotReported("not read".into()),
         }
     }
 }
@@ -201,6 +232,20 @@ pub enum Unread {
 }
 
 impl Unread {
+    /// What it says, with every cause under it: what a reading that could
+    /// not be made says of itself ([`crate::fact::Reading::Unread`]).
+    #[must_use]
+    pub fn said(&self) -> String {
+        let mut said = self.to_string();
+        let mut cause = std::error::Error::source(self);
+        while let Some(under) = cause {
+            said.push_str(": ");
+            said.push_str(&under.to_string());
+            cause = under.source();
+        }
+        said
+    }
+
     /// The file it names.
     #[must_use]
     pub fn path(&self) -> &Path {
@@ -219,20 +264,40 @@ impl Inventory {
     #[must_use]
     pub fn lines(&self) -> String {
         use std::fmt::Write as _;
-        let capabilities: Vec<&str> = self
-            .capabilities
-            .iter()
-            .map(|capability| capability.word())
-            .collect();
-        let mut text = format!(
-            "memory {}\ncores {}\ncapabilities {}\nsecure-boot {}\n",
-            self.memory,
-            self.cores,
-            if capabilities.is_empty() {
+        let listed = |fields: Vec<String>| {
+            if fields.is_empty() {
                 "none".to_owned()
             } else {
-                capabilities.join(",")
-            },
+                fields.join(",")
+            }
+        };
+        let had = self
+            .had()
+            .into_iter()
+            .map(|capability| capability.word().to_owned());
+        let not_known = self
+            .capabilities
+            .iter()
+            .filter(|(_, reading)| reading.known().is_none())
+            .map(|(capability, reading)| format!("{}:{}", capability.word(), state(reading)));
+        let flaws = match self.flaws.known() {
+            Some(flaws) if !flaws.is_empty() => format!(
+                "known {}",
+                flaws
+                    .iter()
+                    .map(|flaw| format!("{}:{}", field(&flaw.name), field(&flaw.said)))
+                    .collect::<Vec<_>>()
+                    .join(",")
+            ),
+            _ => state(&self.flaws),
+        };
+        let mut text = format!(
+            "memory {}\ncores {}\ncapabilities {}\ncapabilities-not-known {}\nsecure-boot {}\n\
+             flaws {flaws}\n",
+            self.memory,
+            self.cores,
+            listed(had.collect()),
+            listed(not_known.collect()),
             self.secure_boot.word()
         );
         for disk in &self.disks {
@@ -249,9 +314,40 @@ impl Inventory {
         text
     }
 
+    /// A machine known to have the capabilities `had` and no other, and
+    /// nothing more -- no memory, processor, disk or port, its flaws not
+    /// reported: what a place that holds a version to a machine it has not
+    /// read takes that machine to have, the fields it knows filled in after
+    /// (`atomos publish`, which takes a machine to carry what it pushes).
+    /// Nothing a machine's own reading is judged by is made so.
+    #[must_use]
+    pub fn having(had: &BTreeSet<Capability>) -> Self {
+        Self {
+            capabilities: Capability::ALL
+                .into_iter()
+                .map(|capability| {
+                    let there = had.contains(&capability);
+                    (capability, Reading::Known(Known::read(there)))
+                })
+                .collect(),
+            ..Self::default()
+        }
+    }
+
+    /// The capabilities it is known to have.
+    #[must_use]
+    pub fn had(&self) -> BTreeSet<Capability> {
+        self.capabilities
+            .iter()
+            .filter(|(_, reading)| reading.known() == Some(&true))
+            .map(|(capability, _)| *capability)
+            .collect()
+    }
+
     /// What it has, as a level of what an image needs is said: its memory
-    /// (the boot's among it), processors, capabilities, disks by size, the
-    /// largest first, the largest on `NVMe`, and ports counted -- what
+    /// (the boot's among it), processors, the capabilities it is known to
+    /// have, disks by size, the largest first, the largest on `NVMe`, and
+    /// ports counted -- what
     /// [`crate::judged`] holds a level to.
     #[must_use]
     pub fn level(&self) -> crate::requirements::Level {
@@ -261,7 +357,7 @@ impl Inventory {
             boot: self.memory,
             memory: self.memory,
             cores: self.cores,
-            capabilities: self.capabilities.clone(),
+            capabilities: self.had(),
             disks,
             nvme: self
                 .disks
@@ -275,8 +371,9 @@ impl Inventory {
     }
 
     /// Its rows as a summary shows them, a dimension a row, in the order of
-    /// [`Requirements::rows`](crate::requirements::Requirements::rows), and
-    /// Secure Boot's state last: what it has rounded down, never past it.
+    /// [`Requirements::rows`](crate::requirements::Requirements::rows), then
+    /// Secure Boot's state and the processor's flaws: what it has rounded
+    /// down, never past it, and each capability not known with why.
     #[must_use]
     pub fn rows(&self) -> Vec<[String; 2]> {
         let or_none = |listed: Vec<String>| {
@@ -306,23 +403,46 @@ impl Inventory {
             ["Processors".to_owned(), self.cores.to_string()],
             [
                 "Capabilities".to_owned(),
-                or_none(self.capabilities.iter().map(ToString::to_string).collect()),
+                or_none(
+                    self.capabilities
+                        .iter()
+                        .filter_map(|(capability, reading)| match reading.why_not() {
+                            None => {
+                                (reading.known() == Some(&true)).then(|| capability.to_string())
+                            }
+                            Some(why) => Some(format!("{capability} ({why})")),
+                        })
+                        .collect(),
+                ),
             ],
             ["Disks".to_owned(), or_none(disks)],
             ["Network ports".to_owned(), or_none(self.ports.clone())],
             ["Secure Boot".to_owned(), self.secure_boot.to_string()],
+            [
+                "Processor flaws".to_owned(),
+                match (self.flaws.known(), self.flaws.why_not()) {
+                    (Some(flaws), _) if flaws.is_empty() => "none unmitigated".to_owned(),
+                    (Some(flaws), _) => flaws
+                        .iter()
+                        .map(ToString::to_string)
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                    (None, why) => why.unwrap_or_default(),
+                },
+            ],
         ]
     }
 
-    /// What the machine whose root is `root` has, its processor offering
-    /// `processor` ([`crate::cpuid::capabilities`] on a machine).
+    /// What the machine whose root is `root` has, its processor answering
+    /// as `processor` says ([`Processor::detected`] on a machine).
     ///
     /// # Errors
     ///
     /// [`Unread`], naming the file, for any dimension that could not be
     /// read: a machine whose hardware is not known is never judged to meet
-    /// a requirement.
-    pub fn of(root: &Path, processor: BTreeSet<Capability>) -> Result<Self, Unread> {
+    /// a requirement. The processor's flaws are a reading of their own,
+    /// which says where they could not be read ([`Reading::Unread`]).
+    pub fn of(root: &Path, processor: &Processor) -> Result<Self, Unread> {
         let secure_boot = secure_boot(root)?;
         let platform = [
             (Capability::Virtualisation, root.join(KVM).exists()),
@@ -334,12 +454,19 @@ impl Inventory {
             (Capability::Uefi, root.join(EFI).is_dir()),
             (Capability::SecureBoot, secure_boot != SecureBoot::Absent),
         ];
-        let mut capabilities = processor;
-        capabilities.extend(
-            platform
-                .into_iter()
-                .filter_map(|(capability, has)| has.then_some(capability)),
-        );
+        // Every capability is known: the processor answers for its own,
+        // and the kernel's files say the platform's as they are.
+        let mut capabilities: BTreeMap<Capability, Reading<bool>> = Capability::ALL
+            .into_iter()
+            .map(|capability| {
+                let had = processor.capabilities.contains(&capability);
+                (capability, Reading::Known(Known::read(had)))
+            })
+            .collect();
+        for (capability, has) in platform {
+            capabilities.insert(capability, Reading::Known(Known::read(has)));
+        }
+        let signs = crate::hypervisor::signs(root, processor.hypervisor);
         let online = root.join(ONLINE);
         let said = text(&online)?;
         let cores = crate::cpulist::read(&said).map_err(|_| malformed(&online, &said))?;
@@ -350,8 +477,71 @@ impl Inventory {
             secure_boot,
             disks: disks(&root.join(BLOCKS))?,
             ports: ports(&root.join(INTERFACES))?,
+            flaws: crate::vulnerability::read(root, &signs),
         })
     }
+}
+
+/// A reading that is not known, as a record writes it: its state's word,
+/// and where it has one, a colon and its reason as a [`field`].
+fn state<T>(reading: &Reading<T>) -> String {
+    match reading {
+        Reading::NotReported(why) | Reading::Unread(why) => {
+            format!("{}:{}", reading.word(), field(why))
+        }
+        Reading::Known(_) | Reading::Host => reading.word().to_owned(),
+    }
+}
+
+/// The reading a record's `said` writes, its known value read by `known`
+/// from what follows the word `known` and a space -- nothing where none
+/// follows -- or none where it is no reading as [`state`] writes one.
+fn reading<T>(said: &str, known: impl Fn(Option<&str>) -> Option<T>) -> Option<Reading<T>> {
+    if let Some(rest) = said.strip_prefix("known") {
+        let value = match rest.strip_prefix(' ') {
+            Some(value) => known(Some(value))?,
+            None if rest.is_empty() => known(None)?,
+            None => return None,
+        };
+        return Some(Reading::Known(Known::read(value)));
+    }
+    if said == "host" {
+        return Some(Reading::Host);
+    }
+    let (word, why) = said.split_once(':')?;
+    let why = unfielded(why)?.into_boxed_str();
+    match word {
+        "not-reported" => Some(Reading::NotReported(why)),
+        "error" => Some(Reading::Unread(why)),
+        _ => None,
+    }
+}
+
+/// `text` as a record writes a field: as [`escaped`] writes a name, and its
+/// colons, commas and equals signs as `\xNN` too -- what separates fields --
+/// and no longer than [`LONGEST_NAME`], so that the record's reader reads
+/// back every field it writes.
+fn field(text: &str) -> String {
+    let mut written = String::new();
+    let mut character = [0; 4];
+    for each in text.chars() {
+        let one = escaped(OsStr::new(each.encode_utf8(&mut character)))
+            .replace(':', "\\x3a")
+            .replace(',', "\\x2c")
+            .replace('=', "\\x3d");
+        if written.len() + one.len() > LONGEST_NAME {
+            break;
+        }
+        written.push_str(&one);
+    }
+    written
+}
+
+/// The text a field as [`field`] writes it stands for; none where it is no
+/// field written that one way, or stands for no UTF-8.
+fn unfielded(written: &str) -> Option<String> {
+    let text = String::from_utf8(unescaped(written)).ok()?;
+    (named(written) && field(&text) == written).then_some(text)
 }
 
 /// Why a recorded inventory does not read.
@@ -371,9 +561,10 @@ pub enum Error {
 /// thousand of each well inside it.
 pub const LARGEST: usize = 256 << 10;
 
-/// The inventory `text` records: its memory, processors, capabilities and
-/// Secure Boot's state, then each disk -- `nvme` after its bytes where it
-/// is on `NVMe` -- and each port, in the order they were read, each line in
+/// The inventory `text` records: its memory, processors, capabilities --
+/// those it has, then those not known -- Secure Boot's state and the
+/// processor's flaws, then each disk -- `nvme` after its bytes where it is
+/// on `NVMe` -- and each port, in the order they were read, each line in
 /// its one way of being written.
 ///
 /// # Errors
@@ -410,8 +601,8 @@ pub fn read(text: &str) -> Result<Inventory, Error> {
         .ok_or(refused(line, "the processors, `cores <count>`"))?;
     let expected = "the capabilities, `capabilities <word,...>` in their order";
     let (line, capabilities) = value("capabilities", expected)?;
-    let capabilities: BTreeSet<Capability> = if capabilities == "none" {
-        BTreeSet::new()
+    let had: Vec<Capability> = if capabilities == "none" {
+        Vec::new()
     } else {
         capabilities
             .split(',')
@@ -419,19 +610,23 @@ pub fn read(text: &str) -> Result<Inventory, Error> {
             .collect::<Option<Vec<Capability>>>()
             .filter(|read| read.windows(2).all(|pair| pair[0] < pair[1]))
             .ok_or(refused(line, expected))?
-            .into_iter()
-            .collect()
     };
+    let expected = "the capabilities not known, `capabilities-not-known \
+                    <capability:state[:why],...>` in their order, none of those had";
+    let (line, not_known) = value("capabilities-not-known", expected)?;
+    let capabilities = capabilities_read(&had, not_known).ok_or(refused(line, expected))?;
     let expected = "Secure Boot's state, `secure-boot <absent|setup-mode|off|on>`, which the \
                     capability secure-boot is listed with wherever it is not absent";
     let (line, state) = value("secure-boot", expected)?;
     let secure_boot = SecureBoot::ALL
         .into_iter()
         .find(|known| known.word() == state)
-        .filter(|known| {
-            (*known != SecureBoot::Absent) == capabilities.contains(&Capability::SecureBoot)
-        })
+        .filter(|known| (*known != SecureBoot::Absent) == had.contains(&Capability::SecureBoot))
         .ok_or(refused(line, expected))?;
+    let expected = "the processor's flaws, `flaws <known [name:said,...]|not-reported:why|\
+                    error:why|host>`";
+    let (line, flaws) = value("flaws", expected)?;
+    let flaws = flaws_read(flaws).ok_or(refused(line, expected))?;
     let mut inventory = Inventory {
         memory,
         cores,
@@ -439,8 +634,9 @@ pub fn read(text: &str) -> Result<Inventory, Error> {
         secure_boot,
         disks: Vec::new(),
         ports: Vec::new(),
+        flaws,
     };
-    for (line, whole) in (1..).zip(all.iter().copied()).skip(4) {
+    for (line, whole) in (1..).zip(all.iter().copied()).skip(6) {
         let expected = "a disk, `disk <name> <bytes> <identity>` or on NVMe `disk <name> <bytes> \
                         <identity> nvme`, or a port after them, `port <name>`";
         let whole = whole.ok_or(refused(line, expected))?;
@@ -480,6 +676,57 @@ pub fn read(text: &str) -> Result<Inventory, Error> {
     Ok(inventory)
 }
 
+/// Each capability's reading, `had` those known there and `not_known` the
+/// rest as a record's `capabilities-not-known` writes them -- each in its
+/// order, none of `had` -- every other known not there; none where
+/// `not_known` is not written so.
+fn capabilities_read(
+    had: &[Capability],
+    not_known: &str,
+) -> Option<BTreeMap<Capability, Reading<bool>>> {
+    let mut capabilities: BTreeMap<Capability, Reading<bool>> = Capability::ALL
+        .into_iter()
+        .map(|capability| {
+            let there = had.contains(&capability);
+            (capability, Reading::Known(Known::read(there)))
+        })
+        .collect();
+    if not_known == "none" {
+        return Some(capabilities);
+    }
+    let mut last = None;
+    for said in not_known.split(',') {
+        let (word, state) = said.split_once(':')?;
+        let capability: Capability = word.parse().ok()?;
+        let read = reading(state, |_| None::<bool>)?;
+        if last.is_some_and(|last| last >= capability) || had.contains(&capability) {
+            return None;
+        }
+        last = Some(capability);
+        capabilities.insert(capability, read);
+    }
+    Some(capabilities)
+}
+
+/// The processor's flaws as a record's `flaws` writes them; none where
+/// `said` is not written so.
+fn flaws_read(said: &str) -> Option<Reading<Vec<Vulnerability>>> {
+    reading(said, |listed| {
+        listed.map_or(Some(Vec::new()), |listed| {
+            listed
+                .split(',')
+                .map(|flaw| {
+                    let (name, said) = flaw.split_once(':')?;
+                    Some(Vulnerability {
+                        name: unfielded(name)?,
+                        said: unfielded(said)?,
+                    })
+                })
+                .collect()
+        })
+    })
+}
+
 /// Whether `name` is a name as [`escaped`] writes one: printable ASCII, no
 /// space, each backslash the start of an escape `\xNN` of two small
 /// hexadecimal digits, at most a page.
@@ -502,8 +749,12 @@ pub(crate) fn named(name: &str) -> bool {
             return false;
         }
     }
-    !name.is_empty() && name.len() <= 4096
+    !name.is_empty() && name.len() <= LONGEST_NAME
 }
+
+/// The longest name, or field, a record writes: a longer text -- an error
+/// that quotes what a file said -- is written cut at a whole character.
+const LONGEST_NAME: usize = 4096;
 
 /// `name` as a record writes it: each byte that is no printable ASCII, and
 /// the backslash, as `\xNN` -- the kernel names an interface in any bytes
@@ -824,17 +1075,42 @@ pub(crate) fn malformed(path: &Path, said: &str) -> Unread {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
+    use std::collections::BTreeMap;
     use std::path::Path;
 
     use proptest::prelude::*;
 
     use super::{Disk, Inventory, SecureBoot, Unread};
     use crate::capability::Capability;
+    use crate::cpuid::Processor;
+    use crate::fact::{Known, Reading};
 
-    /// What the processor of every test machine offers.
-    fn processor() -> std::collections::BTreeSet<Capability> {
-        [Capability::MicroarchitectureLevel, Capability::Aes].into()
+    /// What the processor of every test machine offers, a machine of its
+    /// own.
+    fn processor() -> Processor {
+        Processor {
+            capabilities: [Capability::MicroarchitectureLevel, Capability::Aes].into(),
+            hypervisor: false,
+        }
+    }
+
+    /// Every capability known, those of `had` there and the others not.
+    pub(crate) fn known(had: &[Capability]) -> BTreeMap<Capability, Reading<bool>> {
+        Capability::ALL
+            .into_iter()
+            .map(|capability| {
+                let there = had.contains(&capability);
+                (capability, Reading::Known(Known::read(there)))
+            })
+            .collect()
+    }
+
+    /// What a machine whose kernel lists no flaws is read to say of them.
+    pub(crate) fn unlisted() -> Reading<Vec<crate::vulnerability::Vulnerability>> {
+        Reading::NotReported(
+            "the kernel lists no flaws of the processor (it lists them on x86 since 4.15)".into(),
+        )
     }
 
     /// Writes `contents` at `path` under `root`, its directories made.
@@ -974,23 +1250,14 @@ mod tests {
     #[test]
     fn a_machine_is_read_as_its_kernel_shows_it() {
         let root = machine();
-        let read = Inventory::of(root.path(), processor())
+        let read = Inventory::of(root.path(), &processor())
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(
             read,
             Inventory {
                 memory: 3 * (128 << 20),
                 cores: 2,
-                capabilities: [
-                    Capability::MicroarchitectureLevel,
-                    Capability::Aes,
-                    Capability::Virtualisation,
-                    Capability::Iommu,
-                    Capability::Tpm2,
-                    Capability::Uefi,
-                    Capability::SecureBoot,
-                ]
-                .into(),
+                capabilities: known(&Capability::ALL),
                 secure_boot: SecureBoot::On,
                 disks: vec![
                     Disk {
@@ -1017,6 +1284,7 @@ mod tests {
                     "enp0s3".to_owned(),
                     "w\\xc3\\xa4n".to_owned()
                 ],
+                flaws: unlisted(),
             }
         );
         // As a level, the disks the largest first, and the largest on NVMe.
@@ -1037,7 +1305,7 @@ mod tests {
         put(at, "sys/class/tpm/tpm0/tpm_version_major", "1\n");
         std::fs::remove_dir_all(at.join("sys/kernel/iommu_groups/0")).expect("removed");
         std::fs::remove_dir_all(at.join("sys/class/misc")).expect("removed");
-        let read = Inventory::of(at, processor()).expect("read");
+        let read = Inventory::of(at, &processor()).expect("read");
         for lacking in [
             Capability::Tpm2,
             Capability::Uefi,
@@ -1045,7 +1313,7 @@ mod tests {
             Capability::Iommu,
             Capability::Virtualisation,
         ] {
-            assert!(!read.capabilities.contains(&lacking), "{lacking}");
+            assert!(!read.had().contains(&lacking), "{lacking}");
         }
         assert_eq!(read.secure_boot, SecureBoot::Absent);
         // No TPM at all, no disk and no network: none of each.
@@ -1053,7 +1321,7 @@ mod tests {
         std::fs::remove_dir_all(at.join("sys/block")).expect("removed");
         std::fs::remove_dir_all(at.join("sys/class/net")).expect("removed");
         std::fs::remove_dir_all(at.join("sys/kernel/iommu_groups")).expect("removed");
-        let read = Inventory::of(at, processor()).expect("read");
+        let read = Inventory::of(at, &processor()).expect("read");
         assert!(read.disks.is_empty() && read.ports.is_empty());
     }
 
@@ -1061,11 +1329,11 @@ mod tests {
     fn secure_boot_off_or_in_setup_mode_is_had_and_said() {
         let root = machine();
         put(root.path(), super::SECURE_BOOT[0], b"\x06\0\0\0\0");
-        let read = Inventory::of(root.path(), processor()).expect("read");
+        let read = Inventory::of(root.path(), &processor()).expect("read");
         assert_eq!(read.secure_boot, SecureBoot::Off);
-        assert!(read.capabilities.contains(&Capability::SecureBoot));
+        assert!(read.had().contains(&Capability::SecureBoot));
         put(root.path(), super::SECURE_BOOT[1], b"\x06\0\0\0\x01");
-        let read = Inventory::of(root.path(), processor()).expect("read");
+        let read = Inventory::of(root.path(), &processor()).expect("read");
         assert_eq!(read.secure_boot, SecureBoot::SetupMode);
     }
 
@@ -1094,7 +1362,7 @@ mod tests {
         ] {
             let root = machine();
             put(root.path(), path, contents);
-            let error = Inventory::of(root.path(), processor()).expect_err(path);
+            let error = Inventory::of(root.path(), &processor()).expect_err(path);
             assert!(matches!(error, Unread::Malformed { .. }), "{path}");
             assert!(
                 error.to_string().contains(named),
@@ -1115,7 +1383,7 @@ mod tests {
             } else {
                 std::fs::remove_file(&at).expect("removed");
             }
-            let error = Inventory::of(root.path(), processor()).expect_err(gone);
+            let error = Inventory::of(root.path(), &processor()).expect_err(gone);
             assert!(matches!(error, Unread::File { .. }), "{gone}");
             assert!(
                 error.to_string().ends_with("cannot be read"),
@@ -1135,7 +1403,7 @@ mod tests {
                 std::fs::remove_file(&at).expect("removed");
                 std::fs::create_dir_all(&at).expect("made");
             }
-            let error = Inventory::of(root.path(), processor()).expect_err(listed);
+            let error = Inventory::of(root.path(), &processor()).expect_err(listed);
             assert!(matches!(error, Unread::File { .. }), "{listed}");
             assert!(
                 error.to_string().contains(listed),
@@ -1148,7 +1416,7 @@ mod tests {
         std::fs::remove_file(root.path().join("sys/devices/system/cpu/online")).expect("removed");
         std::fs::create_dir_all(root.path().join("sys/devices/system/cpu/online")).expect("made");
         assert!(matches!(
-            Inventory::of(root.path(), processor()),
+            Inventory::of(root.path(), &processor()),
             Err(Unread::File { .. })
         ));
     }
@@ -1156,12 +1424,14 @@ mod tests {
     #[test]
     fn an_inventory_is_recorded_and_read_back_line_for_line() {
         let root = machine();
-        let read = Inventory::of(root.path(), processor()).expect("read");
+        let read = Inventory::of(root.path(), &processor()).expect("read");
         let lines = read.lines();
         assert_eq!(
             lines,
             "memory 402653184\ncores 2\ncapabilities \
-             x86-64-v3,aes,virtualisation,iommu,tpm-2.0,uefi,secure-boot\nsecure-boot on\n\
+             x86-64-v3,aes,virtualisation,iommu,tpm-2.0,uefi,secure-boot\n\
+             capabilities-not-known none\nsecure-boot on\nflaws \
+             not-reported:the\\x20kernel\\x20lists\\x20no\\x20flaws\\x20of\\x20the\\x20processor\\x20(it\\x20lists\\x20them\\x20on\\x20x86\\x20since\\x204.15)\n\
              disk nvme0n1 256060514304 nvme0n1 nvme\ndisk vda 21474836480 vd-serial-1\n\
              disk vdb 42949672960 vdb\nport enp0s2\nport enp0s3\nport w\\xc3\\xa4n\n"
         );
@@ -1169,7 +1439,8 @@ mod tests {
         let bare = Inventory::default();
         assert_eq!(
             bare.lines(),
-            "memory 0\ncores 0\ncapabilities none\nsecure-boot absent\n"
+            "memory 0\ncores 0\ncapabilities none\ncapabilities-not-known none\nsecure-boot \
+             absent\nflaws not-reported:not\\x20read\n"
         );
         assert_eq!(super::read(&bare.lines()), Ok(bare));
     }
@@ -1192,7 +1463,7 @@ mod tests {
 
     #[test]
     fn an_inventory_is_shown_a_dimension_a_row_never_rounded_past_it() {
-        let read = Inventory::of(machine().path(), processor()).expect("read");
+        let read = Inventory::of(machine().path(), &processor()).expect("read");
         assert_eq!(
             read.rows(),
             [
@@ -1208,6 +1479,11 @@ mod tests {
                 ],
                 ["Network ports", "enp0s2, enp0s3, w\\xc3\\xa4n"],
                 ["Secure Boot", "on"],
+                [
+                    "Processor flaws",
+                    "not reported: the kernel lists no flaws of the processor (it lists them on \
+                     x86 since 4.15)"
+                ],
             ]
             .map(|[name, said]| [name.to_owned(), said.to_owned()])
         );
@@ -1216,7 +1492,37 @@ mod tests {
             bare.iter()
                 .map(|[_, said]| said.as_str())
                 .collect::<Vec<_>>(),
-            ["0 MiB", "0", "none", "none", "none", "not in the firmware"]
+            [
+                "0 MiB",
+                "0",
+                "none",
+                "none",
+                "none",
+                "not in the firmware",
+                "not reported: not read"
+            ]
+        );
+    }
+
+    /// Requirement: D-20261224-0220 -- a summary says each capability not
+    /// known with why, and each flaw unmitigated with the kernel's words.
+    /// Technique: equivalence partitioning over the flaws' states. Oracle:
+    /// [`crate::fact::Reading::why_not`] and the kernel's lines.
+    #[test]
+    fn a_summary_says_what_is_not_known_and_each_flaw() {
+        let read = super::read(
+            "memory 0\ncores 1\ncapabilities none\ncapabilities-not-known uefi:host\nsecure-boot \
+             absent\nflaws known tsa:Vulnerable,mds:Vulnerable\n",
+        )
+        .expect("read");
+        let rows = read.rows();
+        assert_eq!(
+            rows[2][1],
+            "UEFI (a virtual machine: its host has it, and lets the guest see it only in part)"
+        );
+        assert_eq!(
+            rows[6],
+            ["Processor flaws", "tsa (Vulnerable), mds (Vulnerable)"]
         );
     }
 
@@ -1302,14 +1608,21 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_record_out_of_its_one_way_is_refused_at_its_line() {
-        let refused = |text: &str| match super::read(text) {
+    /// A record every line of which is in its one way.
+    const GOOD: &str = "memory 1\ncores 1\ncapabilities aes\ncapabilities-not-known none\n\
+                        secure-boot absent\nflaws known\ndisk sda 2 sda\nport eno1\n";
+
+    /// The line the record `text` is refused at.
+    fn refused(text: &str) -> usize {
+        match super::read(text) {
             Err(super::Error::Line { line, .. }) => line,
             Ok(read) => panic!("{text:?} read as {read:?}"),
-        };
-        let good =
-            "memory 1\ncores 1\ncapabilities aes\nsecure-boot absent\ndisk sda 2 sda\nport eno1\n";
+        }
+    }
+
+    #[test]
+    fn a_record_out_of_its_one_way_is_refused_at_its_line() {
+        let good = GOOD;
         assert!(super::read(good).is_ok());
         assert_eq!(refused(""), 1);
         assert_eq!(refused("memory 01\n"), 1);
@@ -1322,42 +1635,42 @@ mod tests {
         assert_eq!(refused("memory 1\ncores 1\ncapabilities aes\n"), 4);
         assert_eq!(
             refused(&good.replace("secure-boot absent", "secure-boot on")),
-            4
+            5
         );
         assert_eq!(
             refused(&good.replace("secure-boot absent", "secure-boot maybe")),
-            4
+            5
         );
         assert_eq!(
             refused(&good.replace(
-                "aes\nsecure-boot absent",
-                "aes,secure-boot\nsecure-boot absent"
+                "aes\ncapabilities-not-known none\nsecure-boot absent",
+                "aes,secure-boot\ncapabilities-not-known none\nsecure-boot absent"
             )),
-            4
+            5
         );
         assert!(
             super::read(&good.replace(
-                "aes\nsecure-boot absent",
-                "aes,secure-boot\nsecure-boot off"
+                "aes\ncapabilities-not-known none\nsecure-boot absent",
+                "aes,secure-boot\ncapabilities-not-known none\nsecure-boot off"
             ))
             .is_ok()
         );
-        assert_eq!(refused(&good.replace("disk sda 2 sda", "disk sda 2")), 5);
-        assert_eq!(refused(&good.replace("disk sda 2 sda", "disk sda")), 5);
-        assert_eq!(refused(&good.replace("disk sda 2 sda", "disk  2 sda")), 5);
+        assert_eq!(refused(&good.replace("disk sda 2 sda", "disk sda 2")), 7);
+        assert_eq!(refused(&good.replace("disk sda 2 sda", "disk sda")), 7);
+        assert_eq!(refused(&good.replace("disk sda 2 sda", "disk  2 sda")), 7);
         assert_eq!(
             refused(&good.replace("disk sda 2 sda", "disk sda x sda")),
-            5
+            7
         );
         assert_eq!(
             refused(&good.replace("disk sda 2 sda", "disk sda 2 s\u{e4}")),
-            5
+            7
         );
         assert_eq!(
             refused(&good.replace("disk sda 2 sda", "disk sda 2 \\x41")),
-            5
+            7
         );
-        assert_eq!(refused(&format!("{good}disk sdb 2 sdb\n")), 7);
+        assert_eq!(refused(&format!("{good}disk sdb 2 sdb\n")), 9);
         assert!(super::read(&good.replace("disk sda 2 sda", "disk sda 2 sda nvme")).is_ok());
         for wrong in [
             "disk sda 2 sda ssd",
@@ -1369,13 +1682,13 @@ mod tests {
         ] {
             assert_eq!(
                 refused(&good.replace("disk sda 2 sda", wrong)),
-                5,
+                7,
                 "{wrong}"
             );
         }
-        assert_eq!(refused(&format!("{good}port\n")), 7);
-        assert_eq!(refused(&format!("{good}port eno1")), 7);
-        assert_eq!(refused(&format!("{good}port w\u{e4}n\n")), 7);
+        assert_eq!(refused(&format!("{good}port\n")), 9);
+        assert_eq!(refused(&format!("{good}port eno1")), 9);
+        assert_eq!(refused(&format!("{good}port w\u{e4}n\n")), 9);
         assert_eq!(refused(&"x".repeat(super::LARGEST + 1)), 1);
         assert_eq!(
             super::Error::Line {
@@ -1385,6 +1698,100 @@ mod tests {
             .to_string(),
             "line 3 of the hardware's record is not it"
         );
+    }
+
+    /// Requirement: decision 0099 as amended 2026-12-24 -- the record writes
+    /// each capability not known and the flaws in their state, and its
+    /// reader reads them back or refuses them at their line. Technique:
+    /// equivalence partitioning over the four states, and boundary values
+    /// of each field's form. Oracle: the record's grammar in the module's
+    /// documentation.
+    #[test]
+    fn a_reading_in_each_state_reads_back_and_is_refused_at_its_line() {
+        let good = GOOD;
+        let not_known = |said: &str| {
+            good.replace(
+                "capabilities-not-known none",
+                &format!("capabilities-not-known {said}"),
+            )
+        };
+        // Each state but known, by its word and its reason where it has one,
+        // in the capabilities' order, none of them had.
+        let read = super::read(&not_known(
+            "uefi:host,secure-boot:not-reported:none\\x3a\\x20said",
+        ))
+        .expect("read");
+        assert_eq!(read.capabilities[&Capability::Uefi], Reading::Host);
+        assert_eq!(
+            read.capabilities[&Capability::SecureBoot],
+            Reading::NotReported("none: said".into())
+        );
+        assert_eq!(super::read(&read.lines()), Ok(read));
+        let read = super::read(&not_known("tpm-2.0:error:sys/class/tpm")).expect("read");
+        assert_eq!(
+            read.capabilities[&Capability::Tpm2],
+            Reading::Unread("sys/class/tpm".into())
+        );
+        for refused_at_4 in [
+            "",
+            "aes:host",
+            "uefi:known",
+            "uefi:maybe:x",
+            "uefi",
+            "avx:host",
+            "uefi:host,tpm-2.0:host",
+            "uefi:host,uefi:host",
+            "uefi:not-reported:a:b",
+            "uefi:not-reported:a\\x3A",
+            "uefi:not-reported:\\xff",
+            "uefi:host:x",
+        ] {
+            assert_eq!(refused(&not_known(refused_at_4)), 4, "{refused_at_4:?}");
+        }
+        // The flaws, in each state, and each refused at their line.
+        let flaws = |said: &str| good.replace("flaws known", &format!("flaws {said}"));
+        let read = super::read(&flaws(
+            "known tsa:Vulnerable\\x3a\\x20Safe\\x20RET\\x2c\\x20no\\x20microcode,mds:Vulnerable",
+        ))
+        .expect("read");
+        assert_eq!(
+            read.flaws,
+            Reading::Known(Known::read(vec![
+                crate::fitness::tests::flaw("tsa", "Vulnerable: Safe RET, no microcode"),
+                crate::fitness::tests::flaw("mds", "Vulnerable"),
+            ]))
+        );
+        assert_eq!(super::read(&read.lines()), Ok(read));
+        for state in ["host", "not-reported:none", "error:sys"] {
+            let read = super::read(&flaws(state)).expect(state);
+            assert_eq!(read.flaws.word(), state.split(':').next().expect("a word"));
+            assert_eq!(super::read(&read.lines()), Ok(read));
+        }
+        for refused_at_6 in [
+            "known ",
+            "knownx",
+            "known tsa",
+            "known tsa:",
+            "known :x",
+            "known tsa:a,",
+            "known tsa:a b",
+            "maybe",
+            "host:x",
+        ] {
+            assert_eq!(refused(&flaws(refused_at_6)), 6, "{refused_at_6:?}");
+        }
+        // A why longer than a field -- an error quoting what a file said --
+        // is written cut at a whole character, and reads back.
+        let long = Inventory {
+            flaws: Reading::Unread("a b".repeat(2000).into_boxed_str()),
+            ..Inventory::default()
+        };
+        let back = super::read(&long.lines()).expect("read back");
+        let (whole, cut) = (
+            long.flaws.why_not().expect("not known"),
+            back.flaws.why_not().expect("not known"),
+        );
+        assert!(cut.len() < whole.len() && whole.starts_with(&cut), "{cut}");
     }
 
     // Q-513, amended by Q-622: a machine hosting the plane has
@@ -1465,15 +1872,59 @@ mod tests {
         if !Path::new("/sys/devices/system/memory/block_size_bytes").is_file() {
             return;
         }
-        let read = Inventory::of(Path::new("/"), crate::cpuid::capabilities())
+        let read = Inventory::of(Path::new("/"), &Processor::detected())
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert!(read.memory > 0 && read.cores > 0, "{read:?}");
         assert!(
-            read.capabilities
-                .contains(&Capability::MicroarchitectureLevel),
+            read.had().contains(&Capability::MicroarchitectureLevel),
             "{read:?}"
         );
         assert_eq!(super::read(&read.lines()), Ok(read));
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Requirement: the record is the hardware unit's to write and the
+        /// updater's to read (decision 0099): every reading written reads
+        /// back -- a why that quotes a file's whole contents as well, cut to
+        /// the longest field. Technique: property-based, write then read,
+        /// over any text. Oracle: the reading written, its why a prefix of
+        /// the one written where that was longer than a field.
+        #[test]
+        fn every_reading_written_reads_back(
+            why in "\\PC{1,2000}",
+            name in "\\PC{1,64}",
+            said in "\\PC{1,128}",
+            unread in proptest::bool::ANY,
+        ) {
+            let flaws = if unread {
+                Reading::Unread(why.clone().into_boxed_str())
+            } else {
+                Reading::NotReported(why.clone().into_boxed_str())
+            };
+            let mut capabilities = known(&[]);
+            let aes = match &flaws {
+                Reading::Unread(why) => Reading::Unread(why.clone()),
+                _ => Reading::NotReported(why.clone().into_boxed_str()),
+            };
+            capabilities.insert(Capability::Aes, aes);
+            let written = Inventory { capabilities, flaws, ..Inventory::default() };
+            let read = super::read(&written.lines()).expect("read back");
+            for (back, whole) in [
+                (read.flaws.why_not(), written.flaws.why_not()),
+                (read.capabilities[&Capability::Aes].why_not(), written.capabilities[&Capability::Aes].why_not()),
+            ] {
+                let (back, whole) = (back.expect("not known"), whole.expect("not known"));
+                proptest::prop_assert!(whole.starts_with(&back), "{back:?}");
+            }
+            let listed = Inventory {
+                flaws: Reading::Known(Known::read(vec![
+                    crate::vulnerability::Vulnerability { name, said },
+                ])),
+                ..Inventory::default()
+            };
+            proptest::prop_assert_eq!(super::read(&listed.lines()), Ok(listed));
+        }
     }
 
     /// The fuzz target's seeds are read, each by the reader its first byte
@@ -1493,6 +1944,10 @@ mod tests {
             Some(128 << 20)
         );
         assert_eq!(crate::cpulist::read(&seed("online.bin")), Ok(7));
+        assert_eq!(
+            crate::sysfs::line(&seed("flaw-line.bin")),
+            Some("Vulnerable: Safe RET, no microcode")
+        );
         for name in ["record.bin", "record-nvme.bin"] {
             let record = seed(name);
             assert_eq!(super::read(&record).map(|read| read.lines()), Ok(record));
