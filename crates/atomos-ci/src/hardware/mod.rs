@@ -109,9 +109,10 @@ commands:
                      of mode 0600, and taken away on the machine
   help               this
 
-claims: suspend, power, thermal, gpu, renderer, pointer-latency, touchpad-latency,
-        overview, window-switcher, lid, camera, sound, wifi, and rollback, which judges
-        a trial reboot --rollback left on the machine and takes it away
+claims: suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency,
+        touchpad-latency, overview, window-switcher, lid, camera, sound, wifi, and
+        rollback, which judges a trial reboot --rollback left on the machine and
+        takes it away
 media claims: encoding, hdr, encode-fluidity (four hours unless --within says)
 topics: firmware, display, frames (--samples: each latency claim's motions,
         --cycles: each animation's runs), input, power, kms, suspend (--cycles,
@@ -135,12 +136,13 @@ pub const AGAIN: u8 = 75;
 
 /// The claims the harness asks, by the words it takes them by: the
 /// first program's, then the [`MEDIA_CLAIMS`].
-pub const CLAIMS: [&str; 17] = [
+pub const CLAIMS: [&str; 18] = [
     "suspend",
     "power",
     "thermal",
     "gpu",
     "renderer",
+    "cursor-plane",
     "pointer-latency",
     "touchpad-latency",
     "overview",
@@ -390,7 +392,7 @@ pub enum Error {
     },
     /// A claim the harness does not ask.
     #[error(
-        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, pointer-latency, touchpad-latency, overview, window-switcher, lid, camera, sound, wifi, rollback, encoding, hdr or encode-fluidity)"
+        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency, touchpad-latency, overview, window-switcher, lid, camera, sound, wifi, rollback, encoding, hdr or encode-fluidity)"
     )]
     Claim(String),
     /// Clips named for a claim that measures none.
