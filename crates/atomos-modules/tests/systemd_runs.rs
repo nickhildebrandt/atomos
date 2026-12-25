@@ -12,7 +12,9 @@ mod common;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use atomos_modulekit::rootfs::Rootfs;
-use atomos_modules::systemd::{self, Accepting, Address, Answers, Deadline, Service, Starts};
+use atomos_modules::systemd::{
+    self, Accepting, Address, Answers, Deadline, Service, Starts, Together,
+};
 use atomos_program_manifest::{
     Capability, Command, DevSeen, Device, Directories, Exception, Group, GroupAccess, Kind, Limits,
     Network, Patience, Pids, Prefix, ProgramManifest, Recovery, Restart, Root, Shown, Stopped,
@@ -904,9 +906,14 @@ fn verified_shapes() -> [Service; 4] {
             at: Address::Port {
                 port: 9999,
                 per_source: 2,
+                interfaces: vec!["lan".to_owned()],
             },
             connections: 4,
             answers: Answers::OverTheConnection,
+            together: Some(Together {
+                mebibytes: 16,
+                tasks: 8,
+            }),
         }),
         ..Service::declared(program("port-thing"))
     };
@@ -918,6 +925,7 @@ fn verified_shapes() -> [Service; 4] {
             },
             connections: 2,
             answers: Answers::InTheJournal,
+            together: None,
         }),
         ..Service::declared(ProgramManifest {
             user: User::Fixed("path-thing".to_owned()),
@@ -932,6 +940,7 @@ fn verified_shapes() -> [Service; 4] {
             },
             connections: 8,
             answers: Answers::InTheJournal,
+            together: None,
         }),
         ..Service::declared(ProgramManifest {
             capabilities: vec![Capability::Administer],
@@ -996,14 +1005,14 @@ fn systemd_verifies_sockets_that_accept_steps_and_a_deadline() {
         &Deadline {
             service: "atomos-update-raise",
             description: "Run the steps by now",
-            after: &["port-thing.socket"],
+            after: &["port-thing@lan.socket"],
             span: "15min",
         },
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let names = [
         "port-thing@.service",
-        "port-thing.socket",
+        "port-thing@lan.socket",
         "path-thing@.service",
         "path-thing.socket",
         "shared-thing@.service",
