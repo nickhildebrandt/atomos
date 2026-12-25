@@ -139,7 +139,7 @@ use std::time::Duration;
 
 use atomos_replication::clock::Moment;
 use atomos_replication::copies::{self, Snapshot, Source};
-use atomos_replication::generation::Generation;
+use atomos_replication::generation::{Generation, Transitions};
 use atomos_replication::lease::{Action, Agent, Answer, Record, State, Survey, View};
 use atomos_replication::timing::{Drift, Spans, Timing};
 use atomos_testkit::simulation::{
@@ -544,10 +544,7 @@ impl Run<'_> {
     /// and `c` hold copies of its first snapshot; the clocks run at `rates`.
     fn start(&self, rates: [Rate; 3]) -> World {
         let first = Snapshot::read(
-            Generation {
-                site: 0,
-                in_site: 1,
-            },
+            Generation::of_lease(0, Transitions::new(1).expect("a Lease counts so far")),
             1,
             1,
         )
@@ -790,23 +787,23 @@ impl Run<'_> {
             if !self.connected(copy, source, tick) || state.newest == Some(newest) {
                 continue;
             }
-            let listed = Generation {
-                site: 0,
-                in_site: from.promoted,
-            };
-            let lease = Generation {
-                site: 0,
-                in_site: world.lease.transitions,
-            };
+            let listed = Generation::of_lease(
+                0,
+                Transitions::new(from.promoted).expect("a Lease counts so far"),
+            );
+            let lease = Generation::of_lease(
+                0,
+                Transitions::new(world.lease.transitions).expect("a Lease counts so far"),
+            );
             let own: Vec<Snapshot> = state.newest.into_iter().collect();
             // The Lease as the copy read it before it asked; the mutant's
             // copy believes what the source lists instead.
             let read = if believed {
-                self::lease(Some(NAMES[source]), listed.in_site, "believed")
+                self::lease(Some(NAMES[source]), listed.in_site(), "believed")
             } else {
                 self::lease(
                     world.lease.holder.map(|holder| NAMES[holder]),
-                    lease.in_site,
+                    lease.in_site(),
                     &world.lease.version.to_string(),
                 )
             };
@@ -815,7 +812,7 @@ impl Run<'_> {
                 &Source::answered(NAMES[source], listed, &snapshots, &read, 0),
                 &own,
                 if believed {
-                    Generation::default()
+                    Generation::FIRST
                 } else {
                     state.highest
                 },
@@ -968,7 +965,7 @@ impl Run<'_> {
                 }),
                 Action::Promote { generation } => {
                     state.workload = Workload::Running;
-                    state.promoted = generation.in_site;
+                    state.promoted = generation.in_site();
                     state.zombie = false;
                 }
                 Action::Fence { .. } => {
@@ -1236,7 +1233,7 @@ fn killed(state: &mut Node) {
 fn taken(node: usize, newest: Option<Snapshot>, in_site: u32) -> Snapshot {
     let sequence = newest.map_or(1, |newest| newest.sequence() + 1);
     Snapshot::read(
-        Generation { site: 0, in_site },
+        Generation::of_lease(0, Transitions::new(in_site).expect("a Lease counts so far")),
         sequence,
         (u64::try_from(node).expect("small") << 40) | (u64::from(in_site) << 20) | sequence,
     )
