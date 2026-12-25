@@ -324,3 +324,71 @@ group and suite read back from OpenSSL; ends that allow `psk_ke` agreeing no
 group, which the profile's check refuses; a key not the project's failing
 its binder; a server answering with a certificate refused by the client;
 each departure from the profile a failure with its alert.
+
+## Amendment (2026-12-24, block standardscrypto): the client speaks TLS 1.3 alone
+
+The owner's F8 was answered (b), delegated to the coordinator on 2026-12-22
+at 20:56 (D-20261222-2056-2): TLS 1.3 everywhere, TLS 1.2 only as an
+acknowledged exception for a named service, and none granted. The table's
+row of `atomos-https`'s agent ("TLS 1.2 ... some of which answer 1.2
+alone", Q-237) is withdrawn: every client of atomos's -- `tls::Client`, the
+devices' and NTS's -- speaks TLS 1.3 alone, one value in
+`atomos_cryptography::tls` that each reads. No client offers TLS 1.2 to
+anybody: the acknowledged exception is a project's acknowledgement of the
+one shape (`atomos-config`'s `acknowledge`, findingsmodel), which carries
+none for a TLS service yet; until it does, no exception exists, as none is
+granted. "What checks it" changes with it: a server of TLS 1.2 alone is
+refused with `protocol_version`, ECDHE's suites or not, as one of 1.0 or 1.1
+is.
+
+**The peers, measured** on 2026-12-24 from atomos-build12 with
+`curl --tlsv1.3`: every service host the build and the machines are written
+to reach spoke TLS 1.3 -- Debian's archive, security archive, snapshot and
+security tracker, Rust's and crates.io's, GitHub and its objects,
+freedesktop's GitLab, kernel.org, sourceware.org, the registries of Docker
+Hub, GHCR and Quay, MET Norway, DB-IP, abuse.ch's three feeds, Spamhaus,
+BeaconDB, OSV, NVD, CISA, FIRST and EPSS, Let's Encrypt's and ZeroSSL's
+ACME -- and so did most DynDNS providers (Dyn, Strato, dynv6, deSEC,
+afraid.org, Cloudflare, INWX, all-inkl, ipv64, Namecheap, Dynu, spdyn,
+1blu). Four answered TLS 1.2 and refused TLS 1.3: No-IP's update host,
+DuckDNS, OVH's DynHost and selfhost.de; an update to one of them is refused
+at its handshake, saying so. Not measured: the project's own host, which
+did not resolve from there, and the devices of a local network (scanners and
+printers, decision 0224), whose TLS is the device client's.
+
+## Amendment (2026-12-25, block declaredtls12): TLS 1.2 by acknowledgement, for one named service
+
+The acknowledged exception of D-20261222-2056-2 is built: a project
+acknowledges [`tls-1-2-alone`](../warnings/tls-1-2-alone.md) -- the one
+acknowledgement of its configuration (decision 0154), named by the service's
+host as its subject, bound to its facts by their digest, and with a review
+day at most a year ahead ([Q-412](../QUESTIONS.md#settled)) -- for an outside
+service atomos measured speaking TLS 1.2 alone, and that one connection then
+takes TLS 1.2 by ECDHE with AES-256-GCM (`ECDHE-ECDSA-AES256-GCM-SHA384`,
+`ECDHE-RSA-AES256-GCM-SHA384`; `policy::TLS_1_2_ACKNOWLEDGED`), TLS 1.3
+offered first all the same, its certificate checked as every other is. The
+client that speaks it (`tls::Client::machine_speaking_tls_1_2_with`) is made
+for that host and begins no handshake with any other; every other
+client stays TLS 1.3's. No profile gains a version: the TLS client's stays
+TLS 1.3 alone, and the exception is the acknowledgement's.
+
+**The peers, measured again** on 2026-12-25 at 17:29, 17:32 and 18:20 UTC
+from atomos-build18, atomos-build8 and atomos-build14 with `openssl
+s_client` of OpenSSL 3.5.10, each host asked with `-tls1_3`, with
+`-tls1_2` and the two suites above alone, and with the offer the
+acknowledged client makes -- TLS 1.3 and 1.2, the groups
+`*X25519MLKEM768:*X25519:secp384r1:secp256r1` and their two key shares,
+the two suites -- the certificate verified for the name. TLS 1.2 alone, the
+rows of `policy::TLS_1_2_ALONE`: No-IP's `dynupdate.no-ip.com` (TLS 1.3
+reset; the client's offer agreed `ECDHE-RSA-AES256-GCM-SHA384` in P-384),
+DuckDNS's `www.duckdns.org` and `duckdns.org` (no answer to TLS 1.3;
+`ECDHE-RSA-AES256-GCM-SHA384` in P-256; its `/nic/update` asks for Basic
+authentication), selfhost.de's `carol.selfhost.de` (`handshake_failure`;
+`ECDHE-RSA-AES256-GCM-SHA384` in P-256). OVH's `www.ovh.com` speaks TLS 1.2
+alone (`protocol_version`) and is no row: OVH serves the same `/nic/update`
+at its API host `dns.eu.ovhapis.com` in TLS 1.3, which agreed
+X25519MLKEM768, so it is no service that cannot -- and both hosts answer an
+update without `system=dyndns` with 400, which `atomos-dyndns` does not
+send. TLS 1.3: Dyn, Strato, dynv6, deSEC, afraid.org (`freedns` and
+`sync`), Cloudflare, INWX, all-inkl, ipv64, Namecheap, Dynu, spdyn, 1blu.
+No-IP's `dynupdate6.no-ip.com` has no IPv4 address and was not measured.
