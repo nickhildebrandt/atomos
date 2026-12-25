@@ -32,12 +32,13 @@
 //!
 //! [§5a]: ../../../CONTRIBUTING.md
 
+use atomos_composition::Resource;
 use atomos_composition::resource::{Content, File, Mode, Owner};
-use atomos_composition::{Name, NormalPath, Resource};
 use atomos_config::schema::UNIT_DIRECTORIES;
 use atomos_modulekit::declare::{Base, Declarations, Framing};
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
+use atomos_objects::{Name, NormalPath};
 
 /// The mode every system file has.
 ///
@@ -55,7 +56,7 @@ const MODE: u16 = 0o644;
 /// What it names is read through it ...
 ///
 /// ```
-/// # fn named(file: &atomos_modules::systemfile::FileRef) -> &atomos_composition::NormalPath {
+/// # fn named(file: &atomos_modules::systemfile::FileRef) -> &atomos_objects::NormalPath {
 /// file.path()
 /// # }
 /// ```
@@ -63,7 +64,7 @@ const MODE: u16 = 0o644;
 /// ... but no code outside its module makes one:
 ///
 /// ```compile_fail
-/// # fn forged(path: atomos_composition::NormalPath) -> atomos_modules::systemfile::FileRef {
+/// # fn forged(path: atomos_objects::NormalPath) -> atomos_modules::systemfile::FileRef {
 /// atomos_modules::systemfile::FileRef { path }
 /// # }
 /// ```
