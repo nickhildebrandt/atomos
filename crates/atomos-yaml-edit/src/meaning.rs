@@ -226,7 +226,7 @@ mod tests {
     use std::borrow::Cow;
 
     use super::{Meaning, Reads, UNQUOTED_WORDS, at, plain, reads_as_text, unsubstituted, value};
-    use crate::edit::Value;
+    use crate::Value;
 
     #[test]
     fn text_writes_each_dollar_brace_escaped_and_every_other_character_as_it_is() {
@@ -401,8 +401,8 @@ mod tests {
             }
             // Every value the editor writes plain reads as its text, to the
             // reader of any value and into a field of text alike.
-            let scalar = crate::edit::Scalar::Text(text.clone());
-            let written = crate::edit::render::inline(&scalar, crate::edit::render::Context::Block);
+            let scalar = crate::Scalar::Text(text.clone());
+            let written = crate::render::inline(&scalar, crate::render::Context::Block);
             if written.as_deref() == Ok(text.as_str()) {
                 assert!(reads_as_text(text), "{text}");
                 let document = format!("a: {text}\n");
@@ -412,7 +412,7 @@ mod tests {
                 assert_eq!(typed.a.as_deref(), Some(text.as_str()));
             }
             // Every key the editor writes plain reads as its characters.
-            let written = crate::edit::render::key(text, crate::edit::render::Context::Block);
+            let written = crate::render::key(text, crate::render::Context::Block);
             if written.as_deref() == Ok(text.as_str()) {
                 let keyed: serde_json::Value =
                     atomos_yaml::read(&format!("{text}: 1\n")).expect("read");
