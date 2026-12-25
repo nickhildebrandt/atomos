@@ -70,6 +70,10 @@ atomos-escl-simulator = { workspace = true }
 # cluster's etcd by its one reader, the updater's (`quorum`, decision 0148
 # amended 2026-12-26).
 atomos-etcd = { workspace = true }
+# The machine's catalogues read by the one MO reader, looked up where the C
+# library looks for them (`translated`, roadmap M12.36): GNU gettext's
+# leaf, as the configuration names the locale's lookup order by it.
+atomos-gettext = { workspace = true }
 # The machine's hardware read as the updater's unit reads it -- its one
 # reader -- to hold the unit's record to it (decision 0099).
 atomos-hardware = { workspace = true }
