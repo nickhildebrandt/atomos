@@ -1229,6 +1229,7 @@ fn reads_the_transport(field: Field) -> bool {
         field,
         Field::TcpSourcePort
             | Field::TcpDestinationPort
+            | Field::TcpWindow
             | Field::UdpSourcePort
             | Field::UdpDestinationPort
             | Field::TransportDestinationPort
@@ -1264,6 +1265,7 @@ fn dimension_of(field: Field) -> (Dimension, Vec<(Dimension, Vec<Interval>)>) {
         Field::HardwareSource => (Dimension::Ipv4Source, Vec::new()),
         Field::TcpSourcePort => (Dimension::SourcePort, vec![protocol(protocols::TCP)]),
         Field::TcpDestinationPort => (Dimension::DestinationPort, vec![protocol(protocols::TCP)]),
+        Field::TcpWindow => (Dimension::Window, vec![protocol(protocols::TCP)]),
         Field::UdpSourcePort => (Dimension::SourcePort, vec![protocol(protocols::UDP)]),
         Field::UdpDestinationPort => (Dimension::DestinationPort, vec![protocol(protocols::UDP)]),
         Field::TransportDestinationPort => (Dimension::DestinationPort, Vec::new()),

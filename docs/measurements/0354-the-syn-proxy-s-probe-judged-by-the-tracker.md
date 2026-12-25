@@ -21,8 +21,16 @@ load: before, 2 such reds in 900 runs (one of each test); after, none in
 the threshold, answered by the listener and judged so, 4 sent twice by the
 kernel and not judged -- and the next probe came over the threshold. A
 different defect stays, in both trees: a client the proxy answers and then
-never hands to the server (section 5). It is not the probe's premise, and
-it is the coordinator's to judge.
+never hands to the server (section 5). It is not the probe's premise.
+**Amended 2026-12-25 (synproxyack, roadmap M4.205):** its causes are
+proven by a kernel trace -- the proxy's answer tracked into a closed
+connection's entry, and the proxy's SYN to the server lost to the test
+machines' shared hash, which no probe of the client's can recover -- and
+mended where the ruleset and the test can. The kernel's part stays: a
+client the proxy answered whose next packet to the server is lost is never
+handed on. A report to netfilter is drafted and not yet sent -- the owner
+decides on sending it -- and whether mainline mends it already was not
+checked (section 5).
 
 ## The runs
 
@@ -179,7 +187,113 @@ and the record extended to the client's ACKs and to SYNs on the loopback
   tracked and one kept; afterwards the client probes the zero window the
   proxy's SYN-ACK announced, without end.
 
-Why the kernel's cookie check refuses that ACK is not proven here (it needs
-a trace of `synproxy_recv_client_ack` on a VM). The test that sees it,
-"a client still connects", is a security claim and keeps its bound; the
-finding went to the coordinator on 2026-12-24.
+**Amended 2026-12-25 (synproxyack, roadmap M4.205, REQ-FIREWALL-215): the
+causes, from a kernel trace.** The flood oracle's test binary of the
+unchanged tree ran in a QEMU guest on atomos-build11 (Debian's generic
+kernel 6.12.122+deb13-amd64, 32 vCPU, 24 GiB, the VM's root read-only over
+virtiofs), 300 runs at 48 at once, with kprobes on
+`synproxy_send_client_synack` (the cookie and options), `synproxy_recv_client_ack`
+and `__cookie_v4_check` (their arguments and results), the packets on the
+veth and the loopback, and `kfree_skb` with its reason. 3 runs of 300 read
+`connected: 9 of 10`; the trace follows each connection the proxy
+answered:
+
+- Runs 291 and 296: the client's ACK passed the cookie check (MSS 1460),
+  and the proxy's SYN to the server, made in the client's name, was dropped
+  on its way out (`NETFILTER_DROP` at the confirmation of its new entry).
+  The client then has nothing to send but probes of the zero window the
+  proxy announced, SEG.SEQ = SND.UNA - 1, its first sequence number; each
+  was checked as a handshake's ACK and refused (`cookie_invalid`): the
+  kernel checks the cookie against SEG.SEQ - 1, one below the SYN's, which
+  decodes an MSS index one too large. For a client of MSS 1460, msstab's
+  last entry, the index is out of range: **a zero-window probe can never
+  pass, and the client is never handed on.** For a smaller MSS it passes as
+  the next larger one -- a client of 1400 handed on as 1440 (`repro.py`,
+  `lost-1400`: the server's socket says 1428). The path that keeps the
+  conntrack entry in `SYN_SENT` adds one for keep-alives, but only to the
+  server's SYN; the cookie check reads the segment's own sequence number
+  there too.
+- Run 8: the client connected from port 59936 again 0.9 s after an earlier
+  connection from it, which the server had closed first (the client keeps
+  no `TIME_WAIT`, the router's entry does). The proxy sends its SYN-ACK with
+  the SYN's entry, and an untracked SYN has none: the tracker looked the
+  SYN-ACK up afresh, found the earlier connection's entry, and shifted its
+  sequence number by that entry's offsets (cookie 1876633210 sent as
+  1972767017) and its timestamp likewise. The client's ACK of it was
+  refused.
+- Why the SYN to the server is dropped at the gates: the kernel keeps one
+  hash of every network namespace's entries (262,144 buckets on the build
+  VMs and in the guest) and refuses to confirm an entry whose chain is
+  longer than a random bound of 50 to 79. The oracle's run without the
+  proxy tracked every forged SYN, up to the table's ceiling, while 47 other
+  runs flooded beside it. With the hash cut to 4,096 buckets, 96 runs at 48
+  at once: 3,993 packets dropped at confirmation, 91 runs with fewer than
+  10 of 10. On an atomos machine `atomos-connection-table` sizes the hash to
+  the table, one bucket an entry, so the bound is out of reach there; it is
+  the test machines'.
+- The brief's hypotheses: (a) a retransmitted SYN is answered with the
+  same cookie (the cookie is a function of the SYN's addresses, ports and
+  sequence number and of the minute), (b) the check takes the minute's
+  counter and the one before, and every handshake of the loops lasted under
+  a second, (c) the options the proxy carries in its timestamp are decoded
+  from the ACK and never checked. None is a cause.
+
+`repro.py` reproduces each without a flood, in two namespaces with the
+nftables wiki's SYN proxy: the server's SYN lost once (client of MSS 1460:
+times out, `cookie_valid 1`, `cookie_invalid 5`; of 1400: handed on as 1428,
+`cookie_retrans 1`), and a client connecting twice from one port (the
+second times out, `cookie_invalid 1`; with the mend both are greeted,
+`cookie_valid 2`). Lab, traces and loops:
+`~/tcc/offload-logs/synproxyack-lab/`.
+
+**The mend.** The ruleset keeps the proxy's own answer from the tracker in
+`early_output`, as the SYN it answers was: `tcp sport <port> tcp flags &
+(fin|syn|rst|ack) == syn|ack tcp window 0 notrack` for each port the proxy
+answers -- a listener's SYN-ACK announces a window, the proxy's none, so the
+service's own answers below the threshold stay tracked. The proof models
+`tcp window` to read it (decision 0309, amended). The oracle's run without
+the proxy calms its flood once its count is out (`tracked`), which leaves
+the 30,000 entries the claim needs and not the ceiling. The claim keeps its
+bound and now also asserts `cookie_invalid 0` and that every connection the
+proxy alone answered reached the server on the loopback; the reuse has an
+oracle of its own whose breaker, the proxy's answer tracked again, reads
+the second connection made and never greeted, never handed on
+(`cookie_valid 1`) -- in 100 runs of the breaker at 48 at once, each so.
+Whether the client's ACK of the shifted cookie then reaches the cookie
+check varies: it was refused there (`cookie_invalid 1`) in the first runs
+of the oracle, and never reached it (`cookie_invalid 0`) in those 100 and
+in 144 of 300 runs at 48 at once of an earlier form of the oracle, which
+asserted the refusal and so read red; this was not traced.
+
+**What the ruleset cannot mend, said plainly.** Under a flood, a client the
+proxy answered is still lost for good where one packet goes missing after
+its cookie: its handshake ACK on the internet, or the proxy's SYN to the
+server on the router. From then on the client sends only probes of the
+window of none it was given, the kernel checks their cookie one below the
+SYN's sequence number, and for a client of MSS 1460 -- most clients -- that
+check never passes: the connection hangs until the client's application
+gives up. At a path loss of 0.5 %, about one client in two hundred answered
+during an attack. Only the kernel can mend it, by checking a probe's cookie
+against the SYN's sequence number. A report to netfilter is drafted, with
+`repro.py` and a fix for each defect (the cookie checked against SEG.SEQ +
+1 for an ACK without payload that fails it; the SYN-ACK of an untracked SYN
+sent untracked); it is **not yet sent** -- the owner decides on sending it --
+and mainline was not checked for a fix already made. The kernel's fix is
+the end of this mend, and the ruleset's rule may go once it is in the
+kernel atomos ships. Whether the ruleset can soften it meanwhile -- the
+proxy's SYN-ACK given a small window, so that a client's first data segment
+retries the cookie check -- and the kernel's own SYN cookies on the
+listener in place of the proxy are traced in a block of their own
+(synproxytrace).
+
+| loop | tree | where | at once | runs | red | handed on |
+| --- | --- | --- | ---: | ---: | ---: | --- |
+| run48 | before | guest, traced | 48 | 300 | 3 | 2,538; 2 never sent on, 1 refused |
+| hash4096 | before, hash of 4,096 | guest, traced | 48 | 96 | 95 | -- |
+| after48 | mended | guest, traced | 48 | 300 | 0 | 2,665 of 2,665 |
+| after16 | mended | guest, traced | 16 | 300 | 0 | 2,974 of 2,974 |
+| host16 | mended | atomos-build11 | 16 | 300 of the claim and 300 of the reuse oracle | 0 | asserted per run |
+| host48 | mended | atomos-build11 | 48 | 300 of the claim and 300 of the reuse oracle | 0; 144 of the reuse oracle, each at its breaker's earlier assertion of a refused cookie, the mended half green | asserted per run |
+| again48 | mended, the breaker asserting a refused cookie | atomos-build11 | 48 | 100 of the reuse oracle | 100 at that assertion, each `second connected, not greeted`, `cookie_valid 1`, `cookie_invalid 0`, the mended half green | -- |
+| final16 | as handed over | atomos-build11 | 16 | 300 of the claim and 300 of the reuse oracle | 0 | asserted per run |
+| final48 | as handed over | atomos-build11 | 48 | 300 of the claim and 300 of the reuse oracle | 0 | asserted per run |
