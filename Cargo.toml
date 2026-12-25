@@ -168,6 +168,7 @@ members = [
     "crates/atomos-authority-model",
     "crates/atomos-debian",
     "crates/atomos-camera-model",
+    "crates/atomos-encoding",
     "crates/atomos-camera",
     "crates/atomos-syscall-process",
     "crates/atomos-frametrace",
@@ -511,6 +512,7 @@ atomos-sound-recorder-model = { path = "crates/atomos-sound-recorder-model", ver
 atomos-system-settings-model = { path = "crates/atomos-system-settings-model", version = "0.1.0" }
 atomos-camera-model = { path = "crates/atomos-camera-model", version = "0.1.0" }
 atomos-archive-decoder = { path = "crates/atomos-archive-decoder", version = "0.1.0" }
+atomos-encoding = { path = "crates/atomos-encoding", version = "0.1.0" }
 atomos-archive-encoder = { path = "crates/atomos-archive-encoder", version = "0.1.0" }
 atomos-archive-manager-model = { path = "crates/atomos-archive-manager-model", version = "0.1.0" }
 atomos-archive-reader = { path = "crates/atomos-archive-reader", version = "0.1.0" }

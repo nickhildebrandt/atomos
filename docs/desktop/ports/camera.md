@@ -49,7 +49,7 @@ QR-code branch and its own encoding profiles.
 | `src/enums.rs` | capture mode, picture format, shutter mode | model `capture::Mode` |
 | `aperture/src/device_provider.rs`, `camera.rs` | cameras listed by `pipewiredeviceprovider` on the portal's descriptor, infrared cameras ignored | app `devices.rs`; model `camera` |
 | `aperture/src/utils.rs`, `lib.rs` | the choice of a camera's mode, the bit rate, infrared caps | model `mode`; app `modes.rs` (caps to offers and back) |
-| `aperture/src/viewfinder.rs`, `pipeline_tee.rs` | `camerabin`, the viewfinder, pictures, videos, the encoders' settings, the front camera's mirror | app `pipeline/`, `window/`; model `orientation`, `profile` |
+| `aperture/src/viewfinder.rs`, `pipeline_tee.rs` | `camerabin`, the viewfinder, pictures, videos, the encoders' settings, the front camera's mirror | app `pipeline/`, `window/`; model `orientation`; the encoders, steps and settings `atomos-encoding`'s (M22.213) |
 | `aperture/src/enums.rs` | viewfinder state, camera location, video format | model `capture::State`, `camera::Location` |
 | `src/widgets/gallery_button.rs` | the gallery's button, its thumbnail | app `gallery.rs`, `window/capture.rs` |
 | `src/widgets/gallery*.rs`, `video_player.rs`, `sliding_view.rs` | the gallery's own viewer | not ported: the Image Viewer and the Video Player open a capture (§9) |
@@ -64,9 +64,12 @@ QR-code branch and its own encoding profiles.
 
 The model, `atomos-camera-model`, holds every decision without a screen or
 GStreamer: which mode of a camera, which camera and in which order, the
-files' names, the profiles, the orientation, and the states of capture with
-the commands each allows. The program holds the portal client, GStreamer
-and the widgets.
+files' names, the orientation, and the states of capture with the commands
+each allows. The encodings -- the table of encoders, the quality steps,
+every encoder's settings and the sentences that explain a choice -- are
+`atomos-encoding`'s, the one catalogue (roadmap M22.213), which the
+Converter shares. The program holds the portal client, GStreamer and the
+widgets.
 
 ## 3. The camera's path (decision 0223)
 
@@ -80,7 +83,8 @@ camera ! capsfilter ! [jpegparse ! vajpegdec | jpegdec] ! tee
                                                 (while recording, on the graphics processor)
     tee. ! queue leaky ! [vapostproc] ! videoconvert ! videoflip ! I420 ! vp9enc|svtav1enc ! [av1parse] ! webmmux ! filesink
                                                 (while recording, on the processor)
-    the encoder: the first row of profile::ENCODERS the registry has and a ranked decoder plays (decision 0330)
+    the encoder: the first row of atomos_encoding::recording::ROWS the registry has and a ranked decoder plays,
+        the chosen video format's rows first (decision 0330 and its amendment)
     a row whose branch fails before its first frame reached the file gives way to the next (journal says so)
     pulsesrc device=<chosen> ! audioconvert ! audioresample ! avenc_aac|opusenc ! the muxer   (if sound)
     tee. ! valve ! queue leaky max-size-buffers=1 ! videorate max-rate=5 drop-only ! [vapostproc] ! videoconvert ! GRAY8 ! fakesink
@@ -246,7 +250,7 @@ privacy menu -- is roadmap **M22.93**, with M22.12's top bar.
 | Surface | Widgets | Actions and keys |
 |---|---|---|
 | Window | `AdwApplicationWindow` 360 by 294 at the smallest, `AdwToastOverlay`, `AdwToolbarView` with a header bar over the viewfinder (the countdown's menu at the start, the main menu, `primary`, F10, at the end), a `GtkStack` of `asking` (`AdwSpinner`), `unserved`, `refused`, `absent`, `failed` (`AdwStatusPage`s) and `camera` (an `AdwBottomSheet` whose content is `GtkGraphicsOffload` over a `GtkPicture`, the composition guidelines, the recording's time, the countdown's seconds, the flash, and whose sheet is a code read with Copy to Clipboard and Open Link), a bottom bar of the mode toggles (`AdwToggleGroup`: picture, video, QR code) over the gallery's button, the shutter, and the camera's switch (two cameras) or menu (three or more) | `win.shutter` T and Space, `win.mode::picture` P, `win.mode::video` R, `win.switch-camera`, `win.camera` (stateful), `win.countdown` (stateful), `win.show-composition-guidelines` C, `win.gallery` Ctrl+G, `win.copy-code`, `win.open-code`; `app.preferences` Ctrl+,; the kit's `app.quit` Ctrl+Q, `app.shortcuts` Ctrl+?, `app.help` F1, `app.about`, `window.close` Ctrl+W |
-| Preferences | `AdwPreferencesDialog`, one page: General (Shutter Sound, Composition Guidelines, Mirror Viewfinder), the camera's (Resolution, Frame Rate, as it offers them), Pictures (Picture Format), Video Recording (Record Audio, Microphone); no video format, the machine's best encoder taken by itself (decision 0330) | Ctrl+, |
+| Preferences | `AdwPreferencesDialog`, one page: General (Shutter Sound, Composition Guidelines, Mirror Viewfinder), the camera's (Resolution, Frame Rate, as it offers them), Pictures (Picture Format, Picture Quality), Video Recording (Video Format, Video Quality, Record Audio, Sound Quality, Microphone); every row of an encoding's or a mode's choice the kit's `ChoiceRow`, "Automatic (recommended)" first, each choice explained by its sentence, the size a minute or a picture takes and who does the work (decision 0330 amended 2026-12-25; D-20261224-0145-3) | Ctrl+, |
 | Shortcuts | the kit's dialog, from the keys table | |
 | About | the kit's dialog | |
 | Help | the manual's page `desktop/camera` | F1 |
@@ -272,12 +276,17 @@ for a phone image.
 | `mirror-viewfinder` | `true` | the port's (D2) |
 | `enable-audio-recording` | `true` | upstream's |
 | `microphone` | `(ss)`: a source's name, empty for the sound server's default, and its description, shown while it is not connected | the port's, as the Sound Recorder's |
-| `picture-format` | enum `jpeg`, `png`; `jpeg` | upstream's |
+| `picture-format` | enum `automatic`, `jpeg`, `png`; `automatic`, which is JPEG | upstream's, with the automatic choice first (decision 0330 amended 2026-12-25) |
+| `picture-quality` | enum `automatic`, `smallest`, `small`, `standard`, `high`, `best`; `automatic`, which is Best, none below upstream's quality 95 (decision 0330's amendment) | the port's (D-20261224-0145-3) |
+| `video-format` | enum `automatic`, `h264`, `av1`, `vp9`; `automatic`, the machine's best | the port's (D-20261224-0145-3) |
+| `video-quality` | the quality steps as `picture-quality`; `automatic`, which is Standard, the lowest step at least upstream's recording (measurement 0366's addendum) | the port's (D-20261224-0145-3) |
+| `sound-quality` | the quality steps as `picture-quality`; `automatic`, which is Standard, upstream's LAME V4 | the port's (D-20261224-0145-3) |
 
 and the kit's `window-width`, `window-height` and `window-maximized`.
-Upstream's `enable-hardware-encoding` is not taken, and a video has no
-format setting: the graphics processor encodes wherever it can, the
-machine's best encoder taken by itself (decision 0330). A camera's
+Upstream's `enable-hardware-encoding` is not taken: the graphics
+processor encodes wherever it can, whichever format is chosen, and a
+format chosen that fails before its first frame gives way to the
+machine's next (decision 0330 and its amendment of 2026-12-25). A camera's
 resolution and frame rate chosen in the preferences hold while the window
 is open, no key keeping them (the coordinator on archreview-r31,
 2026-12-23).
@@ -315,8 +324,8 @@ worker thread (R12.4).
   picture written and read back by GDK in its size, turned by a back
   camera's quarter turn and never mirrored, a video discovered in the
   format the machine's table chooses -- VP9 and Opus in WebM on the build
-  machines, which have no graphics processor -- with its name as its
-  title, every encoder of the table the machine has recording a video a
+  machines, which have no graphics processor -- at the quality steps
+  chosen and with no tag (roadmap M22.213), every encoder of the table the machine has recording a video a
   player reads, MP4 with AAC, a window closed while it
   records, a recording that never ends left after its bound, captures
   that cannot be written, cameras plugged in, out and switched, the last
@@ -464,8 +473,13 @@ left as upstream has it until it is decided. Issues are
    written of it. A picture that fails, or is cut off because its camera
    is given up (the window closed, the camera unplugged or failed) before
    it is written, leaves no file at all, and the person is told.
-2. **F** Videos are titled "Audio" in players (#150): the muxer carries the
-   file's name as its title.
+2. **F** Videos are titled "Audio" in players (#150): the muxer carried the
+   file's name as its title until 2026-12-25; encoders and muxers now
+   write content only (roadmap M22.213), and the title returns with the
+   metadata library, `atomos-metadata`, which writes the tags (the
+   metadata engine's draft 0315, point 4; the metadata apps' blocks, the
+   briefs 05- and 06-metadataapps). Until then a video carries no title,
+   which players show as its file's name.
 3. **F** libcamera's `api.libcamera.rotation` is ignored, so a sensor
    mounted upside down shows and records upside down (#364): GTK turns the
    viewfinder's drawing by libcamera's correction, counter-clockwise, and

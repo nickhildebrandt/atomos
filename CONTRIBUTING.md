@@ -1664,7 +1664,8 @@ can test.
 | `atomos-openraster` | OpenRaster, the image editor's project file: the layer stack, the layers' PNG framing and the SVG subset of its editable drawings, read strictly under stated limits and written byte for byte the same from the same project, through atomos's own ZIP |
 | `atomos-xml` | The one XML reader of atomos: a document from anyone read into a tree of elements, each with the comment before it, names resolved by their namespace's URI into the caller's own, under bounds the caller states, with no document type and no entity of its own, every element and every refusal at its line and column; and the escaping it is written with |
 | `atomos-accounts` | The one reader of the account databases' lines: an entry of passwd(5) and of group(5) read into its fields and written back, and the system accounts sysusers.d(5) declares with the four databases they make, as text, without input or output |
-| `atomos-camera-model` | The Camera's model, without a screen: GNOME Camera's choice of a camera and its mode, the pictures' and videos' names and profiles, their orientation and the states of capture ported |
+| `atomos-camera-model` | The Camera's model, without a screen: GNOME Camera's choice of a camera and its mode, the pictures' and videos' names, their orientation and the states of capture ported |
+| `atomos-encoding` | The one catalogue of encodings (decision 0296, roadmap M22.213): formats, what each container accepts, the encoders of each codec in order with the graphics card first, the five quality steps measured at equal perceived quality, the machine's ability read at run time, and the sentence that explains each choice's effect on quality, size and load -- without GTK or GStreamer, which the Camera records by and Files converts by |
 | `atomos-camera` | The Camera of the atomos Desktop: GNOME Camera ported to Rust on GTK 4, libadwaita and GStreamer, reaching the camera through the Camera portal and PipeWire |
 | `atomos-matching` | How every list, filter and search of the atomos Desktop matches what a person types: one folding of case, accents and compatibility forms, the words of a text, and one score for a fuzzy or a contained match, the same for every source |
 | `atomos-search` | The atomos Desktop's central search: every name of a person's home and the datasets beneath it held in memory, kept current by the fanotify feed atomos-search-feed relays, and searched by the one match of atomos-matching as the shell's search provider |
@@ -1914,6 +1915,13 @@ inherited from the workspace, each by the crate it is:
 - `atomos-label-colour` depends on nothing: the desktop's one palette of
   label colours, which the kit, an app's model and the shell's model --
   none of which may depend on another -- all reach (decision 0267).
+- `atomos-encoding` depends on `atomos-gettext` alone, whose message type
+  names its sentences: the one catalogue of encodings, which an app's
+  model and its program -- the Camera's, Files' converting, the Sound
+  Recorder's -- all reach, none of which may depend on another (decision
+  0296, M22.213). Apache-2.0 and free of GTK and `GStreamer`, so that it is
+  tested to every line; the kit shows its choices by `choice_row`, which
+  takes an app's words and depends on nothing of it.
 - `atomos-namespace` depends on nothing: the one namespace, which every
   crate that coins a name, serves an interface or owns a bus name reaches,
   PID 1's side and the build's alike (decision 0319).

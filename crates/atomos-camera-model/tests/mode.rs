@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The mode a camera is read in: upstream's choice of a size and its bit
-//! rate (`aperture/src/utils.rs`'s tests, ported as rows with their
-//! lines), the port's order of rates and formats, the choice held to
+//! The mode a camera is read in: upstream's choice of a size
+//! (`aperture/src/utils.rs`'s tests, ported as rows with their lines), the port's order of rates and formats, the choice held to
 //! the set of offers whatever their order, and the sizes and rates a
 //! person chooses among.
 
@@ -10,7 +9,7 @@ use std::collections::HashSet;
 
 use atomos_camera_model::mode::{
     self, Choice, Encoding, FLUENT_RATE, MAXIMUM_RATE, Offer, PREFERRED_FORMATS, Rate, Wanted,
-    bitrate, chosen, preferred, rates, sizes,
+    chosen, preferred, rates, sizes,
 };
 use proptest::prelude::*;
 
@@ -91,41 +90,6 @@ fn upstream_s_best_sizes_are_chosen_as_upstream_chose_them() {
 fn outside_the_bounds_the_smaller_of_two_equally_near_heights_wins() {
     let offers = [raw(5000, 1500), raw(4000, 1500)];
     assert_eq!(size_of(&offers), Some((4000, 1500)));
-}
-
-#[test]
-fn a_bit_rate_is_a_tenth_of_a_bit_per_pixel_of_every_frame() {
-    // utils.rs:269-297, test_recording_bitrate: upstream's kibibits, here
-    // the bits a second they stand for.
-    let choice = |width, height, rate: Rate| Choice {
-        encoding: Encoding::Raw,
-        format: None,
-        width,
-        height,
-        rate,
-    };
-    // utils.rs:282: 2700 kibibits.
-    assert_eq!(bitrate(&choice(1280, 720, per_second(30))), 2_764_800);
-    // utils.rs:286: 11881 kibibits, rounded there.
-    assert_eq!(bitrate(&choice(2320, 1748, per_second(30))), 12_166_080);
-    // utils.rs:290: a rate of nothing has no bit rate.
-    let still = Rate {
-        numerator: 0,
-        denominator: 1,
-    };
-    assert_eq!(bitrate(&choice(1920, 1080, still)), 0);
-    let nowhere = Rate {
-        numerator: 30,
-        denominator: 0,
-    };
-    assert_eq!(bitrate(&choice(1920, 1080, nowhere)), 0);
-    // Rounded to the nearest bit: 1 by 1 at 5 frames is half a bit.
-    assert_eq!(bitrate(&choice(1, 1, per_second(5))), 1);
-    assert_eq!(bitrate(&choice(1, 1, per_second(4))), 0);
-    assert_eq!(
-        bitrate(&choice(u32::MAX, u32::MAX, per_second(30))),
-        u32::MAX
-    );
 }
 
 #[test]
@@ -288,22 +252,6 @@ fn a_rate_is_compared_and_hashed_by_its_value() {
         half.partial_cmp(&MAXIMUM_RATE),
         Some(std::cmp::Ordering::Equal)
     );
-}
-
-#[test]
-fn a_rate_counts_the_frames_of_some_seconds_rounded_up() {
-    assert_eq!(per_second(30).frames_in(2), Some(60));
-    let ntsc = Rate::new(30_000, 1001).unwrap_or_else(|| panic!("NTSC is a rate"));
-    assert_eq!(ntsc.frames_in(2), Some(60));
-    assert_eq!(
-        Rate::new(1, 3).and_then(|third| third.frames_in(2)),
-        Some(1)
-    );
-    let nowhere = Rate {
-        numerator: 1,
-        denominator: 0,
-    };
-    assert_eq!(nowhere.frames_in(2), None);
 }
 
 #[test]

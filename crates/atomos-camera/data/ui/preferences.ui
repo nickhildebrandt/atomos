@@ -6,11 +6,16 @@
      port (roadmap M22.91, decision 0266; the owner's 2026-12-22 "format and
      resolution settings, by capability negotiation"): the viewfinder's
      mirror, the picture format, the microphone, and the resolution and
-     frame rate of the camera shown. No video format and no hardware
-     encoding switch (upstream's experimental one): the machine's best
-     encoder is taken by itself, the graphics processor's first (decision
-     0330). The dialog's title is libadwaita's own "Preferences"; the
-     lists of microphones, resolutions and rates are made in code. -->
+     frame rate of the camera shown; and, by the owner's answer of
+     2026-12-24 (D-20261224-0145-3), the video's format and the quality of
+     a picture, a video and its sound, "Automatic (recommended)" first,
+     each choice explained by its effect on quality, size and load in the
+     kit's choice row (atomos_desktop_kit::choice_row) with the catalogue
+     of encodings' sentences. No hardware encoding switch (upstream's
+     experimental one): the graphics card is used wherever it can
+     (decision 0330). The dialog's title is libadwaita's own
+     "Preferences"; every list is made in code, of what this machine and
+     its camera can do. -->
 <interface domain="atomos-camera">
   <template class="AtomosCameraPreferences" parent="AdwPreferencesDialog">
     <property name="content-width">420</property>
@@ -43,21 +48,15 @@
         <child>
           <object class="AdwPreferencesGroup" id="camera_group">
             <child>
-              <object class="AdwComboRow" id="resolution">
+              <object class="AtomosKitChoiceRow" id="resolution">
                 <property name="title" translatable="yes">_Resolution</property>
                 <property name="use-underline">True</property>
-                <property name="model">
-                  <object class="GtkStringList" id="resolutions"/>
-                </property>
               </object>
             </child>
             <child>
-              <object class="AdwComboRow" id="rate">
+              <object class="AtomosKitChoiceRow" id="rate">
                 <property name="title" translatable="yes">_Frame Rate</property>
                 <property name="use-underline">True</property>
-                <property name="model">
-                  <object class="GtkStringList" id="rates"/>
-                </property>
               </object>
             </child>
           </object>
@@ -66,17 +65,15 @@
           <object class="AdwPreferencesGroup">
             <property name="title" translatable="yes">Pictures</property>
             <child>
-              <object class="AdwComboRow" id="picture_format">
+              <object class="AtomosKitChoiceRow" id="picture_format">
                 <property name="title" translatable="yes">_Picture Format</property>
                 <property name="use-underline">True</property>
-                <property name="model">
-                  <object class="GtkStringList">
-                    <items>
-                      <item translatable="yes">JPEG</item>
-                      <item translatable="yes">PNG</item>
-                    </items>
-                  </object>
-                </property>
+              </object>
+            </child>
+            <child>
+              <object class="AtomosKitChoiceRow" id="picture_quality">
+                <property name="title" translatable="yes">Picture _Quality</property>
+                <property name="use-underline">True</property>
               </object>
             </child>
           </object>
@@ -85,8 +82,26 @@
           <object class="AdwPreferencesGroup">
             <property name="title" translatable="yes">Video Recording</property>
             <child>
+              <object class="AtomosKitChoiceRow" id="video_format">
+                <property name="title" translatable="yes">_Video Format</property>
+                <property name="use-underline">True</property>
+              </object>
+            </child>
+            <child>
+              <object class="AtomosKitChoiceRow" id="video_quality">
+                <property name="title" translatable="yes">Video Q_uality</property>
+                <property name="use-underline">True</property>
+              </object>
+            </child>
+            <child>
               <object class="AdwSwitchRow" id="record_sound">
                 <property name="title" translatable="yes">_Record Audio</property>
+                <property name="use-underline">True</property>
+              </object>
+            </child>
+            <child>
+              <object class="AtomosKitChoiceRow" id="sound_quality">
+                <property name="title" translatable="yes">S_ound Quality</property>
                 <property name="use-underline">True</property>
               </object>
             </child>
