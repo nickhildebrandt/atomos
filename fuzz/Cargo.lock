@@ -292,6 +292,7 @@ dependencies = [
  "atomos-tsv",
  "serde_json",
  "thiserror",
+ "toml",
 ]
 
 [[package]]
@@ -772,6 +773,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+ "toml",
  "tracing",
 ]
 
