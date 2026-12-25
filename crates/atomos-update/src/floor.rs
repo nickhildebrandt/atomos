@@ -200,9 +200,9 @@ pub enum Clock {
     /// Set by the clock's keeper on this start, from a source that proved who it is:
     /// today is the day it gives.
     Synchronised(Day),
-    /// Not set by the clock's keeper within the unit's wait
-    /// ([`atomos_image::floor::CLOCK_PATIENCE`]): the firmware's, which
-    /// whoever reaches its setup may set to any day.
+    /// Not said synchronised by the time service within the wait for it
+    /// ([`crate::clock`]): the firmware's, which whoever reaches its setup
+    /// may set to any day.
     Unsynchronised,
 }
 
@@ -297,20 +297,21 @@ pub enum Error {
     Ahead(#[from] Ahead),
 }
 
-/// The version that runs, `running`, held to the minimum `floor` by
-/// `clock`, as the check of the boot's assessment holds it, and to
-/// `proven`, the last version marked good as the TPM records it (decision
-/// 0094): first to the record, at every start -- the raise writes it before
-/// the counter, so it is ahead of a counter whose raise the TPM refused;
-/// then the minimum in force where the version is of its day or later --
-/// the clock not asked -- and, where it is of an earlier day, the minimum
-/// ahead of the clock rather than the version below it only where a clock
-/// its keeper set says the minimum is after tomorrow. There, with no record to
-/// hold it to -- none, taken away, written under another Secure Boot
-/// state, not read -- the version passes only where its own moment, signed
-/// in its image, is of the last [`RECENT`] days: so a record taken away
-/// locks no update out, and a rollback past thirty days is still held.
-/// Everywhere else the minimum holds without exception.
+/// The version that runs, `running`, held to the minimum `floor` by the
+/// clock `clock` says, as the check of the boot's assessment holds it, and
+/// to `proven`, the last version marked good as the TPM records it
+/// (decision 0094): first to the record, at every start -- the raise writes
+/// it before the counter, so it is ahead of a counter whose raise the TPM
+/// refused; then the minimum in force where the version is of its day or
+/// later -- `clock` never asked, as asking may wait for the clock -- and,
+/// where it is of an earlier day, the minimum ahead of the clock rather
+/// than the version below it only where a clock its keeper set says the
+/// minimum is after tomorrow. There, with no record to hold it to -- none,
+/// taken away, written under another Secure Boot state, not read -- the
+/// version passes only where its own moment, signed in its image, is of the
+/// last [`RECENT`] days: so a record taken away locks no update out, and a
+/// rollback past thirty days is still held. Everywhere else the minimum
+/// holds without exception.
 ///
 /// # Errors
 ///
@@ -321,7 +322,12 @@ pub enum Error {
 /// the clock's keeper did not set the clock; and [`Error::Unrecorded`] where the
 /// minimum is ahead, the record lost, and the version older than
 /// [`RECENT`] days.
-pub fn held(floor: Floor, running: &str, clock: Clock, proven: Proven) -> Result<Minimum, Error> {
+pub fn held(
+    floor: Floor,
+    running: &str,
+    clock: impl FnOnce() -> Clock,
+    proven: Proven,
+) -> Result<Minimum, Error> {
     let built = day_of(running).ok_or_else(|| Error::Unversioned {
         version: running.to_owned(),
     })?;
@@ -337,7 +343,7 @@ pub fn held(floor: Floor, running: &str, clock: Clock, proven: Proven) -> Result
     if built >= minimum {
         return Ok(Minimum::InForce(minimum));
     }
-    let Clock::Synchronised(today) = clock else {
+    let Clock::Synchronised(today) = clock() else {
         return Err(Error::Unsynchronised {
             version: running.to_owned(),
             floor: minimum,
@@ -585,14 +591,14 @@ mod tests {
     #[test]
     fn the_version_that_runs_is_held_to_the_minimum_and_the_clock_asked_only_below_it() {
         let today = Clock::Synchronised(on("2026-12-14"));
-        // Of the minimum's day or later: held, whatever the clock -- the
-        // firmware's, a year behind, or none set.
-        for clock in [Clock::Synchronised(on("2025-01-01")), Clock::Unsynchronised] {
+        // Of the minimum's day or later: held, the clock never asked -- so
+        // that the boot's assessment waits for no clock there.
+        for running in ["20261213T0000Z", "20270101T0000Z"] {
             assert_eq!(
                 held(
                     of("2026-12-13"),
-                    "20261213T0000Z",
-                    clock,
+                    running,
+                    || panic!("the clock asked for {running}"),
                     Proven::Lost(Lost::Absent)
                 ),
                 Ok(Minimum::InForce(on("2026-12-13")))
@@ -602,7 +608,7 @@ mod tests {
         let below = held(
             of("2026-12-13"),
             "20261212T2359Z",
-            today,
+            || today,
             Proven::Lost(Lost::Absent),
         )
         .expect_err("below");
@@ -626,7 +632,7 @@ mod tests {
             held(
                 of("2027-03-01"),
                 "20261212T2359Z",
-                today,
+                || today,
                 Proven::Of(on("2026-12-12"))
             ),
             Ok(Minimum::Ahead {
@@ -635,7 +641,12 @@ mod tests {
             })
         );
         assert_eq!(
-            held(of("2026-12-13"), "NOW", today, Proven::Lost(Lost::Absent)),
+            held(
+                of("2026-12-13"),
+                "NOW",
+                || today,
+                Proven::Lost(Lost::Absent)
+            ),
             Err(Error::Unversioned {
                 version: "NOW".to_owned()
             })
@@ -653,7 +664,7 @@ mod tests {
             held(
                 pumped,
                 "20261212T2359Z",
-                Clock::Synchronised(on("2026-12-14")),
+                || Clock::Synchronised(on("2026-12-14")),
                 Proven::Of(on("2026-12-12"))
             ),
             Ok(Minimum::Ahead {
@@ -664,7 +675,7 @@ mod tests {
         let unset = held(
             pumped,
             "20261212T2359Z",
-            Clock::Unsynchronised,
+            || Clock::Unsynchronised,
             Proven::Lost(Lost::Absent),
         )
         .expect_err("closed");
@@ -681,7 +692,7 @@ mod tests {
             held(
                 of("2026-12-13"),
                 "20261212T2359Z",
-                Clock::Unsynchronised,
+                || Clock::Unsynchronised,
                 Proven::Lost(Lost::Absent)
             ),
             Err(Error::Unsynchronised { .. })
@@ -709,7 +720,7 @@ mod tests {
         let below = held(
             pumped,
             "20261212T2359Z",
-            today,
+            || today,
             Proven::Of(on("2026-12-13")),
         )
         .expect_err("below the last proven");
@@ -732,7 +743,7 @@ mod tests {
         for proven in [Proven::Of(on("2026-12-12")), Proven::Of(on("2026-12-11"))] {
             assert!(
                 matches!(
-                    held(pumped, "20261212T2359Z", today, proven),
+                    held(pumped, "20261212T2359Z", || today, proven),
                     Ok(Minimum::Ahead { .. })
                 ),
                 "{proven:?}"
@@ -747,7 +758,7 @@ mod tests {
                 held(
                     of("2026-12-12"),
                     "20261212T2359Z",
-                    clock,
+                    || clock,
                     Proven::Of(on("2026-12-13"))
                 ),
                 Err(Error::BelowProven {
@@ -763,7 +774,7 @@ mod tests {
             Proven::Lost(Lost::Unread),
         ] {
             assert_eq!(
-                held(of("2026-12-12"), "20261212T2359Z", today, proven),
+                held(of("2026-12-12"), "20261212T2359Z", || today, proven),
                 Ok(Minimum::InForce(on("2026-12-12")))
             );
         }
@@ -783,7 +794,7 @@ mod tests {
         for lost in [Lost::Absent, Lost::Empty, Lost::Unbound, Lost::Unread] {
             for older in ["20261113T2359Z", "20260101T0000Z"] {
                 assert_eq!(
-                    held(pumped, older, today, Proven::Lost(lost)),
+                    held(pumped, older, || today, Proven::Lost(lost)),
                     Err(Error::Unrecorded {
                         version: older.to_owned(),
                         lost,
@@ -795,7 +806,7 @@ mod tests {
             for recent in ["20261114T0000Z", "20261212T2359Z"] {
                 assert!(
                     matches!(
-                        held(pumped, recent, today, Proven::Lost(lost)),
+                        held(pumped, recent, || today, Proven::Lost(lost)),
                         Ok(Minimum::Ahead { .. })
                     ),
                     "{lost:?} {recent}"

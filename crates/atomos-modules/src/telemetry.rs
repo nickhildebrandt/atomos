@@ -256,15 +256,20 @@ fn metrics_manifest() -> ProgramManifest {
 /// from its one declaration ([`Provider`]): the socket at
 /// `/run/systemd/report/<interface>`, the metrics shipper's account's alone
 /// to connect to; the service its declared account's, no network of its
-/// own -- the connection is handed in --, of `/run` what it reads alone,
-/// read-only, and a minute at the most, as every unit of atomos's is under
-/// the baseline.
+/// own -- the connection is handed in --, of `/run` what it reads and the
+/// sockets of the services it asks alone, read-only, those reached over
+/// local sockets alone -- no socket at all where it asks nobody --, and a
+/// minute at the most, as every unit of atomos's is under the baseline.
 fn provided(provider: &Provider) -> Service {
     let mut program =
         ProgramManifest::new(provider.unit, provider.description).running(provider.command);
     program.kind = Kind::Oneshot;
     program.restart = Restart::Never;
-    program.network = Network::None;
+    program.network = if provider.asks.is_empty() {
+        Network::None
+    } else {
+        Network::Unix
+    };
     program.user = match provider.account {
         Owner::Updater => User::Root(Root::Update),
         Owner::Named(account) => User::Fixed(account.to_owned()),
@@ -273,6 +278,7 @@ fn provided(provider: &Provider) -> Service {
         provider
             .reads
             .iter()
+            .chain(provider.asks)
             .map(|path| Shown {
                 path: (*path).to_owned(),
                 needed: false,

@@ -2512,6 +2512,7 @@ dependencies = [
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-time-interface",
  "atomos-vault",
  "atomos-version",
  "hex",
