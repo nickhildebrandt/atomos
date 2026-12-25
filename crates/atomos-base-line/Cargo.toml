@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The base line's definition: its recipes, its toolchain, its recipe list, the keys and tag objects they name, and the one value of each thing every recipe shares, compiled in and read by atomos-recipe's reader -- a crate of its own, which the code that carries a recipe's plan out does not link, so that a recipe added or changed moves no other recipe's key"
+description = "The base line's definition: its recipes, its toolchain, its recipe list and the keys and tag objects they name, compiled in and read by atomos-recipe's reader -- a crate of its own, which the code that carries a recipe's plan out does not link, so that a recipe added or changed moves no other recipe's key"
 
 [package.metadata.atomos]
 domain = "build"
@@ -18,9 +18,6 @@ kind = "own"
 # The line's recipes ordered by their inputs, each after what it is built
 # from, by the one dependency model's engine (decision 0159).
 atomos-graph = { workspace = true }
-# The processor's level every recipe of the line is compiled for: the one
-# baseline of all of atomos (decision 0301).
-atomos-hardware = { workspace = true }
 # The format the line's files are written in, read by its one reader, and
 # the line's toolchain held to its recipes (roadmap M24.2, M24.5).
 atomos-recipe = { workspace = true }
