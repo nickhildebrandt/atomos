@@ -1035,9 +1035,9 @@ fn answers_its_version(manifest: &toml::Table) -> bool {
     })
 }
 
-/// Whether `manifest`'s `[dependencies]` hold [`VERSION`], under its own
-/// name or renamed.
-fn links_the_version(manifest: &toml::Table) -> bool {
+/// Whether `manifest`'s `[dependencies]` hold the package `package`, under
+/// its own name or renamed.
+fn links(manifest: &toml::Table, package: &str) -> bool {
     manifest
         .get("dependencies")
         .and_then(toml::Value::as_table)
@@ -1047,15 +1047,326 @@ fn links_the_version(manifest: &toml::Table) -> bool {
                     .get("package")
                     .and_then(toml::Value::as_str)
                     .unwrap_or(name)
-                    == VERSION
+                    == package
             })
         })
+}
+
+/// The desktop's kit, whose `program::application` answers `--version` by
+/// [`VERSION`] for the program whose application it makes (decision 0068).
+const KIT: &str = "atomos-desktop-kit";
+
+/// The path of the kit's module that holds [`PROGRAM`] and
+/// [`APPLICATION`], as a `use` names it.
+const KIT_PROGRAM: [&str; 2] = ["atomos_desktop_kit", "program"];
+
+/// The kit's type of a desktop program.
+const PROGRAM: &str = "Program";
+
+/// The kit's function that makes a program's application, with the
+/// option `--version` every app's has.
+const APPLICATION: &str = "application";
+
+/// How many functions of its own a program's start is followed through
+/// before it reaches the kit's [`APPLICATION`]: a bound, so that a call
+/// back into a function already followed ends.
+const CALLS_FOLLOWED: usize = 4;
+
+/// How far a program's start was followed toward the kit's
+/// [`APPLICATION`] ([`makes_the_kits_application`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reached {
+    /// It calls it.
+    Kit,
+    /// It calls it nowhere the rule can follow.
+    Not,
+    /// It was followed through [`CALLS_FOLLOWED`] functions of its own
+    /// without reaching it, and calls more: the rule follows no further,
+    /// and so cannot say the program has no `--version`.
+    Limit,
+}
+
+impl Reached {
+    /// What two starts or two calls reached together: the kit where either
+    /// does, the bound where either was cut off by it.
+    fn either(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Kit, _) | (_, Self::Kit) => Self::Kit,
+            (Self::Limit, _) | (_, Self::Limit) => Self::Limit,
+            (Self::Not, Self::Not) => Self::Not,
+        }
+    }
+}
+
+/// Whether every program `manifest` -- the member at `path`, read as
+/// `read` -- builds makes its application by the kit's [`APPLICATION`], as
+/// the compiler reads its code: its `main` ends in a call of a function of
+/// a module of the crate's library, which calls -- itself or through at
+/// most [`CALLS_FOLLOWED`] functions of that module, in closures too --
+/// the kit's [`APPLICATION`] with a `static` of the kit's [`PROGRAM`] the
+/// module declares. A program is each `[[bin]]`'s `path`, or
+/// `src/main.rs` where none names one. A call is read where it is written,
+/// not whether every start takes it: one in a branch counts as made, a
+/// limit of reading the source the rule's text states.
+fn makes_the_kits_application(tree: &Tree, path: &str, read: &toml::Table) -> Reached {
+    let directory = path.strip_suffix(ROOT).unwrap_or(path);
+    let library = read
+        .get("lib")
+        .and_then(|lib| lib.get("name"))
+        .and_then(toml::Value::as_str)
+        .map_or_else(
+            || package_name(read).unwrap_or_default().replace('-', "_"),
+            str::to_owned,
+        );
+    let mut programs: Vec<String> =
+        read.get("bin")
+            .and_then(toml::Value::as_array)
+            .map_or_else(Vec::new, |bins| {
+                bins.iter()
+                    .filter_map(|bin| bin.get("path").and_then(toml::Value::as_str))
+                    .map(|program| format!("{directory}{program}"))
+                    .collect()
+            });
+    if programs.is_empty() {
+        programs.push(format!("{directory}src/main.rs"));
+    }
+    let reached: Vec<Reached> = programs
+        .iter()
+        .map(|program| started(tree, directory, &library, program))
+        .collect();
+    if reached.iter().all(|each| *each == Reached::Kit) {
+        Reached::Kit
+    } else if reached.contains(&Reached::Limit) {
+        Reached::Limit
+    } else {
+        Reached::Not
+    }
+}
+
+/// How far the start of the program at `program`, of the member in
+/// `directory` whose library is `library`, reaches toward the kit's
+/// [`APPLICATION`] ([`makes_the_kits_application`]).
+fn started(tree: &Tree, directory: &str, library: &str, program: &str) -> Reached {
+    let Some(file) = rust(tree, program) else {
+        return Reached::Not;
+    };
+    let Some(called) = file.items.iter().find_map(|item| match item {
+        syn::Item::Fn(function) if function.sig.ident == "main" => tail(&function.block),
+        _ => None,
+    }) else {
+        return Reached::Not;
+    };
+    let syn::Expr::Call(call) = called else {
+        return Reached::Not;
+    };
+    let syn::Expr::Path(function) = &*call.func else {
+        return Reached::Not;
+    };
+    let segments = segments_of(&function.path);
+    let [crate_name, modules @ .., function] = &segments[..] else {
+        return Reached::Not;
+    };
+    if *crate_name != library || modules.is_empty() {
+        return Reached::Not;
+    }
+    let module = format!("{directory}src/{}", modules.join("/"));
+    [format!("{module}.rs"), format!("{module}/mod.rs")]
+        .iter()
+        .find_map(|place| rust(tree, place))
+        .map_or(Reached::Not, |module| {
+            reaches_the_kits_application(&module, function, CALLS_FOLLOWED)
+        })
+}
+
+/// The file at `path` in `tree` read as Rust, where it is there and reads.
+fn rust(tree: &Tree, path: &str) -> Option<std::rc::Rc<syn::File>> {
+    tree.file(path)
+        .and_then(|bytes| crate::syntax::read(path, bytes, SHAPE).ok())
+}
+
+/// The expression `block` ends in, the value it gives.
+fn tail(block: &syn::Block) -> Option<&syn::Expr> {
+    match block.stmts.last() {
+        Some(syn::Stmt::Expr(expression, None)) => Some(expression),
+        _ => None,
+    }
+}
+
+/// The names of `path`'s segments, in order.
+fn segments_of(path: &syn::Path) -> Vec<String> {
+    path.segments
+        .iter()
+        .map(|segment| segment.ident.to_string())
+        .collect()
+}
+
+/// Whether the function `name` of `module` calls the kit's
+/// [`APPLICATION`] with a reference to a `static` of the kit's [`PROGRAM`]
+/// the module declares, itself or through the functions of the module it
+/// calls, `left` more at most.
+fn reaches_the_kits_application(module: &syn::File, name: &str, left: usize) -> Reached {
+    let Some(body) = function_of(module, name) else {
+        return Reached::Not;
+    };
+    let mut calls = Calls {
+        module,
+        kits: false,
+        own: Vec::new(),
+    };
+    syn::visit::Visit::visit_block(&mut calls, body);
+    if calls.kits {
+        return Reached::Kit;
+    }
+    let followed = calls
+        .own
+        .iter()
+        .filter(|next| function_of(module, next).is_some());
+    if left == 0 {
+        return if followed.peekable().peek().is_some() {
+            Reached::Limit
+        } else {
+            Reached::Not
+        };
+    }
+    followed.fold(Reached::Not, |reached, next| {
+        reached.either(reaches_the_kits_application(module, next, left - 1))
+    })
+}
+
+/// The body of the function `name` of `module`, where it declares one.
+fn function_of<'a>(module: &'a syn::File, name: &str) -> Option<&'a syn::Block> {
+    module.items.iter().find_map(|item| match item {
+        syn::Item::Fn(function) if function.sig.ident == name => Some(&*function.block),
+        _ => None,
+    })
+}
+
+/// What a function's body calls, read by [`reaches_the_kits_application`].
+struct Calls<'a> {
+    /// The module the function is of.
+    module: &'a syn::File,
+    /// Whether it calls the kit's [`APPLICATION`] with a `static` of the
+    /// kit's [`PROGRAM`].
+    kits: bool,
+    /// The functions it calls or hands on by a name alone: the module's
+    /// own, where it declares them.
+    own: Vec<String>,
+}
+
+impl<'ast> syn::visit::Visit<'ast> for Calls<'_> {
+    fn visit_expr_call(&mut self, call: &'ast syn::ExprCall) {
+        if let syn::Expr::Path(function) = &*call.func {
+            let segments = segments_of(&function.path);
+            match &segments[..] {
+                [alone] => self.own.push(alone.clone()),
+                [.., module, last]
+                    if last == APPLICATION && self.is_the_kits(module, &segments) =>
+                {
+                    self.kits |= call
+                        .args
+                        .first()
+                        .is_some_and(|program| is_a_kits_static(self.module, program));
+                }
+                _ => {}
+            }
+        }
+        syn::visit::visit_expr_call(self, call);
+    }
+
+    /// A function of the module named alone where a value is -- handed to
+    /// what calls it, as `PROGRAM.run(application)` hands the kit's run
+    /// the function that makes the application -- is followed as a call.
+    fn visit_expr_path(&mut self, named: &'ast syn::ExprPath) {
+        if let Some(alone) = named.path.get_ident() {
+            self.own.push(alone.to_string());
+        }
+        syn::visit::visit_expr_path(self, named);
+    }
+}
+
+impl Calls<'_> {
+    /// Whether `segments`, a call's path whose next to last is `module`,
+    /// names the kit's module: written out by the kit's path, or by the
+    /// name a `use` of the module brings it in by.
+    fn is_the_kits(&self, module: &str, segments: &[String]) -> bool {
+        match segments {
+            [path @ .., _] if path == KIT_PROGRAM => true,
+            [_, _] => {
+                module == KIT_PROGRAM[1]
+                    && self.module.items.iter().any(|item| match item {
+                        syn::Item::Use(used) => brings_in(&used.tree, &mut Vec::new(), None),
+                        _ => false,
+                    })
+            }
+            _ => false,
+        }
+    }
+}
+
+/// Whether `argument`, in `module`, is a reference to a `static` of the
+/// kit's [`PROGRAM`] the module declares.
+fn is_a_kits_static(module: &syn::File, argument: &syn::Expr) -> bool {
+    let syn::Expr::Reference(reference) = argument else {
+        return false;
+    };
+    let syn::Expr::Path(named) = &*reference.expr else {
+        return false;
+    };
+    named.path.get_ident().is_some_and(|program| {
+        module.items.iter().any(|item| {
+            matches!(item, syn::Item::Static(declared)
+                if declared.ident == *program && is_the_kits_program(module, &declared.ty))
+        })
+    })
+}
+
+/// Whether `ty`, in `module`, is the kit's [`PROGRAM`]: written out by the
+/// kit's path, or by the name a `use` of `module` brings it in by.
+fn is_the_kits_program(module: &syn::File, ty: &syn::Type) -> bool {
+    let syn::Type::Path(written) = ty else {
+        return false;
+    };
+    let segments = segments_of(&written.path);
+    match &segments[..] {
+        [alone] if alone == PROGRAM => module.items.iter().any(|item| match item {
+            syn::Item::Use(used) => brings_in(&used.tree, &mut Vec::new(), Some(PROGRAM)),
+            _ => false,
+        }),
+        // A type path has a segment at least.
+        _ => segments
+            .split_last()
+            .is_some_and(|(last, path)| last == PROGRAM && path == KIT_PROGRAM),
+    }
+}
+
+/// Whether the `use` tree `used`, beneath the path `above`, brings in
+/// under its own name the item `named` of the kit's module -- or, where
+/// `named` is `None`, the kit's module itself, by its path or by `self`.
+fn brings_in(used: &syn::UseTree, above: &mut Vec<String>, named: Option<&str>) -> bool {
+    match used {
+        syn::UseTree::Path(path) => {
+            above.push(path.ident.to_string());
+            let brought = brings_in(&path.tree, above, named);
+            above.pop();
+            brought
+        }
+        syn::UseTree::Name(name) => match named {
+            Some(item) => name.ident == item && above == &KIT_PROGRAM,
+            None => {
+                (name.ident == KIT_PROGRAM[1] && above == &KIT_PROGRAM[..1])
+                    || (name.ident == "self" && above == &KIT_PROGRAM)
+            }
+        },
+        syn::UseTree::Group(group) => group.items.iter().any(|item| brings_in(item, above, named)),
+        syn::UseTree::Rename(_) | syn::UseTree::Glob(_) => false,
+    }
 }
 
 /// §5d rule 2: the sections in their order, `publish` inherited, the
 /// description the sentence of §5's table, each table of dependencies in
 /// the order of their names, and a program an image carries or a command
-/// line installed linking [`VERSION`].
+/// line installed linking [`VERSION`], or linking the [`KIT`] and making
+/// its application by the kit's [`APPLICATION`].
 fn shape(tree: &Tree) -> Vec<Finding> {
     let mut found = Vec::new();
     let sentences: BTreeMap<&str, &str> = tree
@@ -1127,15 +1438,24 @@ fn shape(tree: &Tree) -> Vec<Finding> {
                 }
             }
         }
-        if answers_its_version(&read) && !links_the_version(&read) {
-            found.push(finding(
-                manifest,
-                0,
-                SHAPE,
-                format!(
-                    "{name} builds a program an image carries or a command line installed, and does not depend on {VERSION}, its answer to --version (decision 0068)"
-                ),
-            ));
+        if answers_its_version(&read) && !links(&read, VERSION) {
+            let reached = if links(&read, KIT) {
+                makes_the_kits_application(tree, manifest, &read)
+            } else {
+                Reached::Not
+            };
+            let said = match reached {
+                Reached::Kit => None,
+                Reached::Not => Some(format!(
+                    "{name} builds a program an image carries or a command line installed, and neither depends on {VERSION}, its answer to --version, nor links {KIT} and makes its application by the kit's program::application, which answers by it (decision 0068)"
+                )),
+                Reached::Limit => Some(format!(
+                    "{name} builds a program an image carries or a command line installed and does not depend on {VERSION}; its start was followed through {CALLS_FOLLOWED} functions of its own without reaching the kit's program::application, and calls more: the rule follows no further, so whether it answers --version is not read -- the kit's call nearer its main, or {VERSION} (decision 0068)"
+                )),
+            };
+            if let Some(said) = said {
+                found.push(finding(manifest, 0, SHAPE, said));
+            }
         }
         let text = tree
             .file(manifest)
@@ -1160,7 +1480,7 @@ const SENTENCE: (&str, &str) = (
 pub(crate) const MANIFEST_SHAPE: Rule = Rule {
     id: SHAPE,
     paragraph: "§5d.2",
-    holds: "a member manifest has its sections in one order, inherits publish, says its row's sentence, lists its dependencies by name, and a program an image carries or a command line installed depends on atomos-version",
+    holds: "a member manifest has its sections in one order, inherits publish, says its row's sentence, lists its dependencies by name, and a program an image carries or a command line installed depends on atomos-version, or links atomos-desktop-kit and its main reaches the kit's program::application",
     class: Class::Positive,
     set: Set::Deps,
     reach: Reach::Tree,
@@ -1238,6 +1558,92 @@ pub(crate) const MANIFEST_SHAPE: Rule = Rule {
             links: &[],
         },
         Case {
+            name: "a program linking the kit whose main is its own",
+            files: &[
+                (
+                    "crates/atomos-a/Cargo.toml",
+                    "[package]\nname = \"atomos-a\"\npublish.workspace = true\n\n[package.metadata.atomos]\nrole = \"app\"\n\n[dependencies]\natomos-desktop-kit = { workspace = true }\n",
+                ),
+                (
+                    "crates/atomos-a/src/main.rs",
+                    "fn main() {\n    println!(\"a\");\n}\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a program linking the kit whose application is another module's",
+            files: &[
+                (
+                    "crates/atomos-a/Cargo.toml",
+                    "[package]\nname = \"atomos-a\"\npublish.workspace = true\n\n[package.metadata.atomos]\nrole = \"app\"\n\n[dependencies]\natomos-desktop-kit = { workspace = true }\n",
+                ),
+                (
+                    "crates/atomos-a/src/main.rs",
+                    "fn main() -> glib::ExitCode {\n    atomos_a::application::run()\n}\n",
+                ),
+                (
+                    "crates/atomos-a/src/application.rs",
+                    "use other::program::{self, Program};\n\npub static PROGRAM: Program = Program {};\n\npub fn run() -> glib::ExitCode {\n    PROGRAM.run(application)\n}\n\nfn application() -> adw::Application {\n    program::application(&PROGRAM, flags())\n}\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a program run by the kit's Program whose application is its own",
+            files: &[
+                (
+                    "crates/atomos-a/Cargo.toml",
+                    "[package]\nname = \"atomos-a\"\npublish.workspace = true\n\n[package.metadata.atomos]\nrole = \"app\"\n\n[dependencies]\natomos-desktop-kit = { workspace = true }\n",
+                ),
+                (
+                    "crates/atomos-a/src/main.rs",
+                    "fn main() -> glib::ExitCode {\n    atomos_a::application::run()\n}\n",
+                ),
+                (
+                    "crates/atomos-a/src/application.rs",
+                    "use atomos_desktop_kit::program::Program;\n\npub static PROGRAM: Program = Program {};\n\npub fn run() -> glib::ExitCode {\n    PROGRAM.run(application)\n}\n\nfn application() -> adw::Application {\n    adw::Application::builder().build()\n}\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a program whose kit's application is made in a function its start never calls",
+            files: &[
+                (
+                    "crates/atomos-a/Cargo.toml",
+                    "[package]\nname = \"atomos-a\"\npublish.workspace = true\n\n[package.metadata.atomos]\nrole = \"app\"\n\n[dependencies]\natomos-desktop-kit = { workspace = true }\n",
+                ),
+                (
+                    "crates/atomos-a/src/main.rs",
+                    "fn main() -> glib::ExitCode {\n    atomos_a::application::run()\n}\n",
+                ),
+                (
+                    "crates/atomos-a/src/application.rs",
+                    "use atomos_desktop_kit::program::{self, Program};\n\npub static PROGRAM: Program = Program {};\n\npub fn run() -> glib::ExitCode {\n    PROGRAM.run(|| adw::Application::builder().build())\n}\n\nfn application() -> adw::Application {\n    program::application(&PROGRAM, flags())\n}\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a program whose start reaches the kit's application past the calls the rule follows",
+            files: &[
+                (
+                    "crates/atomos-a/Cargo.toml",
+                    "[package]\nname = \"atomos-a\"\npublish.workspace = true\n\n[package.metadata.atomos]\nrole = \"app\"\n\n[dependencies]\natomos-desktop-kit = { workspace = true }\n",
+                ),
+                (
+                    "crates/atomos-a/src/main.rs",
+                    "fn main() -> glib::ExitCode {\n    atomos_a::application::run()\n}\n",
+                ),
+                (
+                    "crates/atomos-a/src/application.rs",
+                    "use atomos_desktop_kit::program::{self, Program};\n\npub static PROGRAM: Program = Program {};\n\npub fn run() -> glib::ExitCode {\n    first()\n}\n\nfn first() -> glib::ExitCode {\n    second()\n}\n\nfn second() -> glib::ExitCode {\n    third()\n}\n\nfn third() -> glib::ExitCode {\n    fourth()\n}\n\nfn fourth() -> glib::ExitCode {\n    application().run()\n}\n\nfn application() -> adw::Application {\n    program::application(&PROGRAM, flags())\n}\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
             name: "the program's facts after its dependencies",
             files: &[(
                 "crates/atomos-a/Cargo.toml",
@@ -1282,6 +1688,60 @@ pub(crate) const MANIFEST_SHAPE: Rule = Rule {
                 "crates/atomos-a/Cargo.toml",
                 "[package]\nname = \"atomos-a\"\npublish.workspace = true\n\n[package.metadata.atomos]\nhost = \"command-line\"\n\n[dependencies]\nversion = { package = \"atomos-version\", workspace = true }\n",
             )],
+            links: &[],
+        },
+        Case {
+            name: "a program linking the kit, run by its Program, its application the kit's",
+            files: &[
+                (
+                    "crates/atomos-a/Cargo.toml",
+                    "[package]\nname = \"atomos-a\"\npublish.workspace = true\n\n[package.metadata.atomos]\nrole = \"app\"\n\n[dependencies]\natomos-desktop-kit = { workspace = true }\n",
+                ),
+                (
+                    "crates/atomos-a/src/main.rs",
+                    "fn main() -> glib::ExitCode {\n    atomos_a::application::run()\n}\n",
+                ),
+                (
+                    "crates/atomos-a/src/application.rs",
+                    "use atomos_desktop_kit::program::{self, Program};\n\npub static PROGRAM: Program = Program {};\n\npub fn run() -> glib::ExitCode {\n    run_with(&READER)\n}\n\npub fn run_with(reader: &Reader) -> glib::ExitCode {\n    let code = PROGRAM.run(|| application(reader));\n    code\n}\n\nfn application(reader: &Reader) -> adw::Application {\n    let application = program::application(&PROGRAM, flags());\n    application\n}\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a program linking the kit whose Program runs the function it is handed by name",
+            files: &[
+                (
+                    "crates/atomos-a/Cargo.toml",
+                    "[package]\nname = \"atomos-a\"\npublish.workspace = true\n\n[package.metadata.atomos]\nrole = \"app\"\n\n[dependencies]\natomos-desktop-kit = { workspace = true }\n",
+                ),
+                (
+                    "crates/atomos-a/src/main.rs",
+                    "fn main() -> glib::ExitCode {\n    atomos_a::application::run()\n}\n",
+                ),
+                (
+                    "crates/atomos-a/src/application.rs",
+                    "use atomos_desktop_kit::program::{self, Program};\n\npub static PROGRAM: Program = Program {};\n\npub fn run() -> glib::ExitCode {\n    PROGRAM.run(application)\n}\n\npub fn application() -> adw::Application {\n    made(flags())\n}\n\nfn made(flags: gio::ApplicationFlags) -> adw::Application {\n    program::application(&PROGRAM, flags)\n}\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a program linking the kit that runs the kit's application with its own arguments",
+            files: &[
+                (
+                    "crates/atomos-a/Cargo.toml",
+                    "[package]\nname = \"atomos-a\"\npublish.workspace = true\n\n[package.metadata.atomos]\nrole = \"app\"\n\n[dependencies]\natomos-desktop-kit = { workspace = true }\n",
+                ),
+                (
+                    "crates/atomos-a/src/main.rs",
+                    "fn main() -> glib::ExitCode {\n    atomos_a::application::run()\n}\n",
+                ),
+                (
+                    "crates/atomos-a/src/application.rs",
+                    "use atomos_desktop_kit::program::Program;\n\npub static PROGRAM: Program = Program {};\n\npub fn run() -> glib::ExitCode {\n    match arguments() {\n        Ok(given) => application().run_with_args(&given),\n        Err(_) => glib::ExitCode::FAILURE,\n    }\n}\n\nfn application() -> adw::Application {\n    atomos_desktop_kit::program::application(&PROGRAM, flags())\n}\n",
+                ),
+            ],
             links: &[],
         },
         Case {
@@ -1455,8 +1915,9 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        CRATE_TABLE, MANIFEST_SHAPE, ROOT, WORKSPACE_NAMES, WORKSPACE_VERSIONS, compatibility,
-        crate_directories, crate_manifests, headers, matches, names, row,
+        CRATE_TABLE, MANIFEST_SHAPE, ROOT, Reached, WORKSPACE_NAMES, WORKSPACE_VERSIONS,
+        compatibility, crate_directories, crate_manifests, headers, makes_the_kits_application,
+        matches, names, row,
     };
     use crate::Tree;
 
@@ -1500,6 +1961,174 @@ mod tests {
                 ("atomos-c", "crates/desktop/libraries/atomos-c"),
                 ("atomos-d", "crates/desktop/apps/clocks/atomos-d"),
             ]
+        );
+    }
+
+    /// How far the start of a member reaches toward the kit's application:
+    /// its manifest's tables `tables` after `[package]`, and its files
+    /// `files`, each a path below the member and its text.
+    fn reached(tables: &str, files: &[(&str, &str)]) -> Reached {
+        let manifest = format!("[package]\nname = \"atomos-a\"\n{tables}");
+        let mut tree = Tree::new();
+        tree.insert("crates/atomos-a/Cargo.toml", manifest.clone());
+        for (path, text) in files {
+            tree.insert(format!("crates/atomos-a/{path}"), *text);
+        }
+        let read: toml::Table = manifest.parse().expect("a manifest");
+        makes_the_kits_application(&tree, "crates/atomos-a/Cargo.toml", &read)
+    }
+
+    /// A module of the member's library that declares the kit's program as
+    /// `program` declares it, and whose `run` does `body`.
+    fn module(program: &str, body: &str) -> String {
+        format!("{program}\n\npub fn run() -> glib::ExitCode {{\n    {body}\n}}\n")
+    }
+
+    /// The kit's program, written out by the kit's path.
+    const WRITTEN_OUT: &str =
+        "pub static PROGRAM: atomos_desktop_kit::program::Program = Program {};";
+
+    #[test]
+    fn a_program_s_start_is_followed_by_its_library_s_name_and_each_program_it_builds() {
+        // Partition of where the programs and the library's name come
+        // from: `[lib]`'s name and `[[bin]]`'s paths, read; an item before
+        // `main`; the kit's program and application by the kit's whole
+        // path. Oracle: the kit's call is reached.
+        let made = module(
+            WRITTEN_OUT,
+            "atomos_desktop_kit::program::application(&PROGRAM, flags())",
+        );
+        assert_eq!(
+            reached(
+                "\n[lib]\nname = \"alib\"\n\n[[bin]]\nname = \"one\"\npath = \"src/one.rs\"\n",
+                &[
+                    (
+                        "src/one.rs",
+                        "use std::process;\n\nfn main() -> glib::ExitCode {\n    alib::made::run()\n}\n",
+                    ),
+                    ("src/made.rs", &made),
+                ],
+            ),
+            Reached::Kit
+        );
+        // A second program, whose file is not there, is not followed: the
+        // member's start is not read as the kit's.
+        assert_eq!(
+            reached(
+                "\n[lib]\nname = \"alib\"\n\n[[bin]]\nname = \"one\"\npath = \"src/one.rs\"\n\n[[bin]]\nname = \"two\"\npath = \"src/two.rs\"\n",
+                &[
+                    (
+                        "src/one.rs",
+                        "fn main() -> glib::ExitCode {\n    alib::made::run()\n}\n",
+                    ),
+                    ("src/made.rs", &made),
+                ],
+            ),
+            Reached::Not
+        );
+    }
+
+    #[test]
+    fn a_main_that_ends_in_no_call_of_a_library_s_module_reaches_nothing() {
+        // Partition of the ends of `main` the rule does not follow: a
+        // method's call, a call of no path, a function of one name alone,
+        // another crate's, the library's own root, and a module that has
+        // no function of the name. Oracle: none reaches the kit, though
+        // the module would.
+        let made = module(
+            WRITTEN_OUT,
+            "atomos_desktop_kit::program::application(&PROGRAM, flags())",
+        );
+        for ends in [
+            "PROGRAM.run()",
+            "(atomos_a::made::run)()",
+            "run()",
+            "other::made::run()",
+            "atomos_a::run()",
+            "atomos_a::made::absent()",
+        ] {
+            let main = format!("fn main() -> glib::ExitCode {{\n    {ends}\n}}\n");
+            assert_eq!(
+                reached("", &[("src/main.rs", &main), ("src/made.rs", &made)]),
+                Reached::Not,
+                "{ends}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_call_of_application_counts_only_with_the_kit_s_static_by_the_kit_s_path() {
+        // Partition of what a call named `application` holds: a module
+        // three deep that is not the kit's; a static handed by value; a
+        // reference to no static's name; a static whose type is a
+        // reference; one whose `Program` is written out by another
+        // module's path; a static of `Program` that no `use` brings in;
+        // one a glob brings in; a call of no path in the body. Oracle:
+        // none is the kit's call.
+        let main = "fn main() -> glib::ExitCode {\n    atomos_a::made::run()\n}\n";
+        for (program, body) in [
+            (
+                WRITTEN_OUT,
+                "other::kit::program::application(&PROGRAM, flags())",
+            ),
+            (
+                WRITTEN_OUT,
+                "atomos_desktop_kit::program::application(PROGRAM, flags())",
+            ),
+            (
+                WRITTEN_OUT,
+                "atomos_desktop_kit::program::application(&program(), flags())",
+            ),
+            (
+                "pub static PROGRAM: &atomos_desktop_kit::program::Program = &Program {};",
+                "atomos_desktop_kit::program::application(&PROGRAM, flags())",
+            ),
+            (
+                "pub static PROGRAM: other::program::Program = Program {};",
+                "atomos_desktop_kit::program::application(&PROGRAM, flags())",
+            ),
+            (
+                "pub static PROGRAM: Program = Program {};",
+                "atomos_desktop_kit::program::application(&PROGRAM, flags())",
+            ),
+            (
+                "use atomos_desktop_kit::program::*;\n\npub static PROGRAM: Program = Program {};",
+                "atomos_desktop_kit::program::application(&PROGRAM, flags())",
+            ),
+            (WRITTEN_OUT, "(make)(&PROGRAM)"),
+        ] {
+            assert_eq!(
+                reached(
+                    "",
+                    &[
+                        ("src/main.rs", main),
+                        ("src/made.rs", &module(program, body))
+                    ]
+                ),
+                Reached::Not,
+                "{program} {body}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_start_followed_to_its_bound_that_calls_nothing_more_reaches_nothing() {
+        // Boundary: the last function the rule follows calls no function
+        // of its own -- the rule has read all, and the program does not
+        // reach the kit (`Not`), where one that calls more is `Limit`.
+        let chain = "pub fn run() -> glib::ExitCode {\n    one()\n}\n\nfn one() {\n    two()\n}\n\nfn two() {\n    three()\n}\n\nfn three() {\n    four()\n}\n\nfn four() {\n    std::process::exit(0)\n}\n";
+        assert_eq!(
+            reached(
+                "",
+                &[
+                    (
+                        "src/main.rs",
+                        "fn main() -> glib::ExitCode {\n    atomos_a::made::run()\n}\n"
+                    ),
+                    ("src/made.rs", chain),
+                ]
+            ),
+            Reached::Not
         );
     }
 
@@ -1806,12 +2435,37 @@ mod tests {
         (
             "C-MANIFEST-1",
             "a program an image carries without atomos-version",
-            "atomos-a builds a program an image carries or a command line installed, and does not depend on atomos-version",
+            "atomos-a builds a program an image carries or a command line installed, and neither depends on atomos-version, its answer to --version, nor links atomos-desktop-kit and makes its application by the kit's program::application",
         ),
         (
             "C-MANIFEST-1",
             "a command line installed without atomos-version",
-            "atomos-a builds a program an image carries or a command line installed, and does not depend on atomos-version",
+            "atomos-a builds a program an image carries or a command line installed, and neither depends on atomos-version, its answer to --version, nor links atomos-desktop-kit and makes its application by the kit's program::application",
+        ),
+        (
+            "C-MANIFEST-1",
+            "a program linking the kit whose main is its own",
+            "atomos-a builds a program an image carries or a command line installed, and neither depends on atomos-version",
+        ),
+        (
+            "C-MANIFEST-1",
+            "a program linking the kit whose application is another module's",
+            "nor links atomos-desktop-kit and makes its application by the kit's program::application, which answers by it (decision 0068)",
+        ),
+        (
+            "C-MANIFEST-1",
+            "a program whose kit's application is made in a function its start never calls",
+            "nor links atomos-desktop-kit and makes its application by the kit's program::application, which answers by it (decision 0068)",
+        ),
+        (
+            "C-MANIFEST-1",
+            "a program whose start reaches the kit's application past the calls the rule follows",
+            "its start was followed through 4 functions of its own without reaching the kit's program::application, and calls more: the rule follows no further",
+        ),
+        (
+            "C-MANIFEST-1",
+            "a program run by the kit's Program whose application is its own",
+            "nor links atomos-desktop-kit and makes its application by the kit's program::application, which answers by it (decision 0068)",
         ),
         (
             "C-MANIFEST-1",
