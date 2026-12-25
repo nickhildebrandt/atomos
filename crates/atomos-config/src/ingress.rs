@@ -52,6 +52,44 @@ pub fn attachments(config: &Config) -> Vec<Attachment> {
         .collect()
 }
 
+/// The units of the program whose stop takes it off a port
+/// ([`crate::protection::held`]): the one that loads and pins it, whose
+/// stop unpins all of it; the file system it is pinned in, named by its
+/// path, whose unmount takes every pin with it; and each network's, whose stop
+/// takes its entries and its links away. None for no attachment, where
+/// nothing of the program runs. The one that tells it the clients holding a
+/// lease is not among them: its stop leaves the program and every budget
+/// in place, the clients it was told kept, and the boot's assessment judges
+/// and holds nothing on a running machine.
+#[must_use]
+pub fn held(attachments: &[Attachment]) -> Vec<crate::protection::Held> {
+    use atomos_ingress::program::{UNIT, instance};
+    use atomos_ingress::xdp::layout::{PINS, PINS_MOUNT};
+
+    use crate::protection::{Held, Layer, Taken};
+
+    if attachments.is_empty() {
+        return Vec::new();
+    }
+    [
+        (UNIT.to_owned(), UNIT.to_owned()),
+        (PINS_MOUNT.to_owned(), PINS.to_owned()),
+    ]
+    .into_iter()
+    .chain(attachments.iter().map(|attachment| {
+        let unit = instance(&attachment.interface);
+        (unit.clone(), unit)
+    }))
+    .map(|(unit, named)| Held {
+        unit,
+        named,
+        area: "ingress",
+        layer: Layer::RateLimit,
+        taken: Taken::Ingress,
+    })
+    .collect()
+}
+
 /// Each network the program is attached for, with its attachment, as
 /// [`attachments`] says them.
 #[must_use]

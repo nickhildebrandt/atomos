@@ -800,6 +800,73 @@ pub(super) fn unloadable<'a>(
     ))
 }
 
+/// What [`kept_on`] writes for `unit`: what a step that keeps a unit on
+/// says it writes.
+#[must_use]
+pub fn keeping(unit: &str) -> Place {
+    Place::path(format!("{DIRECTORY}/{unit}.d/{KEPT_ON}"))
+}
+
+/// The drop-in that keeps a unit of [`atomos_config::protection::held`]
+/// on, beside the unit's own files and every other drop-in of it.
+const KEPT_ON: &str = "10-atomos-kept-on.conf";
+
+/// What the drop-in [`kept_on`] writes says to systemd: a stop asked for
+/// by hand -- by `systemctl stop`, or any other caller of the manager's
+/// `StopUnit` -- is refused, a restart asked for by hand with it, and an
+/// isolation leaves the unit as it is. A stop that follows from a
+/// dependency is not refused: the machine's shutdown, which every unit
+/// conflicts with, and the stop of what the unit is bound to. Its
+/// documentation is the drop-in itself, whose header says why and where a
+/// protection is changed: `systemctl status`, which systemd's refusal
+/// points at, says it as the unit's `Docs:` -- the unit's name as systemd
+/// spells it (`%n`), a mount's `\x2d` among it. A machine carries no
+/// manual and knows no address of one, so the header names its section.
+pub(super) const KEPT_ON_LINES: &str = "[Unit]\n\
+                                        Documentation=file:///etc/systemd/system/%n.d/\
+                                        10-atomos-kept-on.conf\n\
+                                        RefuseManualStop=yes\n\
+                                        IgnoreOnIsolate=yes\n";
+
+/// Why [`KEPT_ON`] is there, said in its header: where a protection is
+/// changed, and the manual's section that says more.
+const KEPT_ON_BECAUSE: &str = "a protection of the running machine, kept on while it runs \
+                               (decision 0086): a stop by hand is refused and an isolation \
+                               leaves it running -- a protection is changed in the project, \
+                               tested, then rolled out as a new version; the atomos Manual \
+                               says why under \"A protection stays on while the machine runs\"";
+
+/// Keep `unit` -- one of the image's, its package's or this project's --
+/// on while the machine runs, as a unit that holds a protection is
+/// ([`atomos_config::protection::held`]; decision 0086 as amended
+/// 2026-12-24): its own drop-in, `10-atomos-kept-on.conf`, refuses a stop
+/// asked for by hand and leaves it running through an isolation; nothing
+/// else of the unit is touched.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a name that is no unit's; [`Error::Tree`],
+/// naming the drop-in.
+pub fn kept_on(rootfs: &mut Rootfs, unit: &str) -> Result<(), Error> {
+    if !unit_name(unit) {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "keeping {unit:?} on while the machine runs: not a unit's name as systemd spells \
+                 one"
+            ),
+        });
+    }
+    super::write_unit(
+        rootfs,
+        &SystemFile {
+            path: format!("{DIRECTORY}/{unit}.d/{KEPT_ON}"),
+            contents: KEPT_ON_LINES.to_owned(),
+            because: format!("{unit} holds {KEPT_ON_BECAUSE}"),
+        },
+    )
+}
+
 /// The drop-in [`upheld`] writes.
 pub const UPHOLDS: &str = "10-atomos-upholds.conf";
 
