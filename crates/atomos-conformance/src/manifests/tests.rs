@@ -485,8 +485,9 @@ const EXPECTED: &[(&str, &str, &str)] = &[
     ),
     (
         "C-CRATES-2",
-        "the harness and the revision linked by a build",
-        "atomos-a depends on atomos-testkit, which §5 does not permit",
+        "the harness, the revision and the cache epochs' crate linked by a build",
+        "atomos-a depends on atomos-epoch under [dependencies], and atomos-epoch is only ever \
+         a build dependency",
     ),
     (
         "C-CRATES-2",
