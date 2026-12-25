@@ -117,7 +117,8 @@ impl Legacy for Installs {
                 "install something",
                 atomos_modulekit::limit::Limit::minutes(1),
             )
-            .writes_anything(),
+            .writes_anything()
+            .bounded(atomos_modulekit::room::Room::mebibytes(64, 4096)),
         ])
     }
 
@@ -176,7 +177,8 @@ impl Legacy for Signs {
                 "build and sign",
                 atomos_modulekit::limit::Limit::minutes(1),
             )
-            .writes_anything(),
+            .writes_anything()
+            .bounded(atomos_modulekit::room::Room::mebibytes(64, 4096)),
         ])
     }
 
