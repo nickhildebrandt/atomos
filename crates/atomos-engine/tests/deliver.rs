@@ -145,6 +145,14 @@ fn a_test_image_is_the_shipped_image_with_a_serial_line() {
         tested.contains("forward_to_console"),
         "a service that failed says why in the journal, which a harness cannot log in to read"
     );
+    // Every record of the kernel's audit reaches its log under test: no
+    // rate limit drops one uncounted (roadmap M4.97); the shipped image
+    // keeps the kernel's limit.
+    assert!(
+        tested.contains(" sysctl.kernel.printk_ratelimit=0 "),
+        "{tested}"
+    );
+    assert!(!shipped.contains("printk_ratelimit"), "{shipped}");
     // And a test boot that fails before the root is up opens the rescue shell
     // (Q-094); a shipped one only when somebody signs that into it.
     assert!(tested.contains(" atomos.rescue"), "{tested}");

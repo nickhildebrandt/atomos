@@ -2827,9 +2827,33 @@ journal's lines of every unit, the daemon's own left out, the last 40 -- so
 that a breaker that went wrong says who started, stopped or asked for what,
 and when, wherever the command's output is kept.
 
+**A refusal of AppArmor fails the run** (the owner, 2026-12-06; roadmap
+M4.97): every run ends by asking the image's daemon once more whether
+AppArmor refused anything in the boot (`hardening:apparmor/nothing_denied`),
+which reads the kernel's own audit records -- never a line a program wrote
+that only looks like one -- and names each refusal by its profile, its
+operation and what it was asked of; and whether any of those records could
+have been lost unseen. A breaker whose break is a refusal declares the
+refusal it provokes in its definition (`Breaker::Refusing`: the profile, the
+operation and the object's name), and the breaking run excuses exactly that
+refusal while the breaker is broken -- and holds the breaker `✗` where it
+never came. Every other refusal fails the run. A machine the project's own
+QEMU tests boot is judged on its serial line by the same reader of the
+kernel's record: any refusal printed there fails the test that booted it, as
+does a record that does not read, the kernel's notice that it lost records
+or lines, a serial of its records missing where the console shows the
+kernel's notices -- the level its records are printed at -- and a console
+that shows the kernel's lines without them. Only the lines the kernel began
+are read, never one journald forwarded; a line a process writes straight
+to the console the serial line cannot tell from the kernel's, which the
+daemon's claim can.
+A breaker's declared refusal is excused by the daemon alone: breakers run
+under `atomos test`, whose machines the daemon's claim judges.
+
 **What boots is the image made from it for a test** (Q-184): its stub, its
 kernel and its root filesystem as they are, its command line the test
-fitting's — the serial console, the journal on it, the rescue shell — and the
+fitting's — the serial console, the journal on it, the rescue shell, and every
+record of the kernel's audit in its log, the printk rate limit off — and the
 test's parts in an archive after the image's own, which `atomos-init` lays over
 the root: the [daemon](boot/testd.md) that answers from inside, the claims it
 reads, its unit. It is kept in the cache, under `tests/`, by the image's SHA-256

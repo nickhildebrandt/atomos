@@ -360,6 +360,12 @@ pub enum Check {
         /// The substring its complaint must contain.
         needle: String,
     },
+    /// `AppArmor` refused nothing in this boot, as the kernel's own audit
+    /// records in the journal say -- none forged by a process counted, none
+    /// a breaker declared counted while it was broken -- and the kernel lost
+    /// none of its records (roadmap M4.97): the test daemon's own reading,
+    /// never a script's.
+    NothingDenied,
     /// A port answers when approached from this network.
     ///
     /// Checked from outside the guest, on the simulated network, because
@@ -1505,6 +1511,18 @@ pub enum Breaker {
         breaks: String,
         /// What makes it true again.
         mends: String,
+    },
+    /// The module's, as [`Self::Commands`], whose break is a refusal of
+    /// `AppArmor`'s: the refusal it provokes declared, which the breaking run
+    /// excuses while the claim is broken -- and only then -- and whose absence
+    /// makes the breaker wrong (roadmap M4.97).
+    Refusing {
+        /// What makes it untrue.
+        breaks: String,
+        /// What makes it true again.
+        mends: String,
+        /// The refusal `breaks` provokes.
+        provoked: atomos_test_world::refusal::Provoked,
     },
     /// None: a property nothing on a running machine changes without harm,
     /// of one of the kinds [`Why`] lists, and said of this claim in a

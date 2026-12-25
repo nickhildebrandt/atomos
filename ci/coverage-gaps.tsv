@@ -33,7 +33,8 @@ crates/atomos-cli/src/testing/switch.rs	8
 crates/atomos-cli/src/testing/telling.rs	32
 crates/atomos-cli/src/validate.rs	5
 crates/atomos-cli/src/vault.rs	20
-crates/atomos-config/src/expectations/wire/mod.rs	4
+crates/atomos-config/src/expectations/wire/mod.rs	3
+crates/atomos-config/src/expectations/wire/world.rs	1
 crates/atomos-config/src/project/links.rs	4
 crates/atomos-config/src/project/mod.rs	3
 crates/atomos-config/src/schema/units.rs	23

@@ -297,6 +297,11 @@ pub(crate) fn about(claim: &Claim) -> Answer {
     if let Some(answer) = crate::disc::about(kind, &fields) {
         return answer;
     }
+    if kind == crate::denials::KIND
+        && let Some(answer) = crate::denials::about(&fields)
+    {
+        return answer;
+    }
     if let Some(answer) = not_from_here(kind) {
         return answer;
     }

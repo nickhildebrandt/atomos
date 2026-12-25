@@ -10,6 +10,7 @@ use std::time::Duration;
 use anyhow::Error;
 use atomos_output::{Output, Summary};
 use atomos_test_world::answer::Speaker;
+use atomos_test_world::refusal;
 
 use super::booting::{Again, Started, refusals};
 use super::qemu::{self, Asked};
@@ -158,7 +159,10 @@ fn while_broken(said: &str) -> Vec<(String, Vec<&str>)> {
 /// Whether the image was refused nothing by `AppArmor` while its claims were
 /// broken and mended, by `denied`, its daemon's last answer to
 /// `hardening:apparmor/nothing_denied`: a breaker that a profile refuses
-/// fails the run as a claim would (STD-SEC-38).
+/// fails the run as a claim would (STD-SEC-38) -- but for the refusal a
+/// breaker declares it provokes, which the daemon excused while that
+/// breaker was broken and held the breaker wrong without (roadmap M4.97),
+/// and which its answer counts for nothing.
 ///
 /// # Errors
 ///
@@ -287,7 +291,7 @@ pub(super) fn broken_and_mended(
         report::done(line, "mended", id).is_some()
     })?;
     if let Some(Err(why)) = report::done(&mended, "mended", id) {
-        return Ok(Broken::Unmended(format!("it could not be mended: {why}")));
+        return Ok(of_a_mend(why));
     }
     let again = asked_by(image, prober, id, (ONCE_MENDED, true))?;
     Ok(match (broken, again) {
@@ -314,6 +318,22 @@ fn unless_unbroken(
 
 /// How the image's daemon begins why a breaker would not run.
 const NOT_BROKEN: &str = "it could not be broken: ";
+
+/// What the image's daemon's `mended <id>\t<why>` makes of the breaker, as
+/// its own breaking run makes it (docs/boot/testd.md, roadmap M4.97): the
+/// refusal the breaker declares never came while it was broken -- it did
+/// not break as it says, and is wrong, `held`; the refusals of its window
+/// could not be read -- `unmended`, with why, no verdict on the breaker;
+/// anything else, the mend itself failed.
+fn of_a_mend(why: String) -> Broken {
+    if why.starts_with(refusal::NEVER_PROVOKED) {
+        Broken::Held(why)
+    } else if why.starts_with(refusal::REFUSALS_UNREAD) {
+        Broken::Unmended(why)
+    } else {
+        Broken::Unmended(format!("it could not be mended: {why}"))
+    }
+}
 
 /// [`asked_until`] of the prober, where there is one to ask, and else of
 /// the image.
@@ -464,7 +484,7 @@ mod tests {
     use atomos_output::{Output, Summary};
 
     use super::{
-        CONSOLE_WHILE_BROKEN, beyond, broken_summary, horizons, none_refused, to_break,
+        CONSOLE_WHILE_BROKEN, beyond, broken_summary, horizons, none_refused, of_a_mend, to_break,
         told_while_broken, unless_unbroken, while_broken,
     };
     use crate::testing::report::{Broken, BrokenClaim};
@@ -476,6 +496,29 @@ mod tests {
             broken,
             at: None,
         }
+    }
+
+    /// Verifies: M4.97 (one fact, one verdict: a breaker from the networks
+    /// is judged as the daemon's own run judges it). Technique: partition
+    /// over the daemon's `mended` reasons (the declared refusal never came;
+    /// its window unread; the mend failed). Oracle: the daemon's run --
+    /// `held`, `unmended` with why, `unmended` (docs/boot/testd.md).
+    #[test]
+    fn a_mend_s_answer_is_the_verdict_the_daemon_s_own_run_gives() {
+        let never = format!(
+            "{}p refusing open /x: it did not break as it says",
+            atomos_test_world::refusal::NEVER_PROVOKED
+        );
+        assert_eq!(of_a_mend(never.clone()), Broken::Held(never));
+        let unread = format!(
+            "{}journalctl exited with 1",
+            atomos_test_world::refusal::REFUSALS_UNREAD
+        );
+        assert_eq!(of_a_mend(unread.clone()), Broken::Unmended(unread));
+        assert_eq!(
+            of_a_mend("its script failed".to_owned()),
+            Broken::Unmended("it could not be mended: its script failed".to_owned())
+        );
     }
 
     #[test]

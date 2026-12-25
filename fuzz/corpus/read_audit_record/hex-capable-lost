@@ -1,0 +1,4 @@
+audit: type=1400 audit(1798123974.700:7): apparmor="DENIED" operation="capable" class="cap" profile="atomos-x" pid=5 comm=6D79206170702E capability=12 capname="net_admin"
+audit: type=1400 audit(1798123974.800:9): apparmor="ALLOWED" operation="open" info="Failed name lookup - disconnected path" error=-13 profile="a//&b" name=2F746D702F6120622F63 pid=6 comm="x"
+audit: audit_lost=3 audit_rate_limit=0 audit_backlog_limit=64
+kauditd_printk_skb: 7 callbacks suppressed

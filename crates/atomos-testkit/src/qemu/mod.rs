@@ -7,16 +7,22 @@
 //! boots them lives here rather than in one test file that another would have
 //! to copy ([§11c](../../../CONTRIBUTING.md)).
 //!
-//! **Nothing here asserts but one thing.** What a boot proves is the caller's
-//! business; what this does is start a machine, wait for it to say something,
-//! and stop it again — including when the caller panics halfway, because a
-//! guest left running holds a gigabyte of somebody's memory until they
-//! notice. The one thing is what no test is to forget: every boot of a
-//! machine says it runs under the Secure Boot its firmware's store gives,
+//! **Nothing here asserts but two things.** What a boot proves is the
+//! caller's business; what this does is start a machine, wait for it to say
+//! something, and stop it again — including when the caller panics halfway,
+//! because a guest left running holds a gigabyte of somebody's memory until
+//! they notice. The two things are what no test is to forget. Every boot of
+//! a machine says it runs under the Secure Boot its firmware's store gives,
 //! and one whose kernel found it otherwise, or went on without saying, is
 //! refused at the first reading of its serial line that shows it
-//! ([`Machine::said`], decisions 0063 and 0102).
+//! ([`Machine::said`], decisions 0063 and 0102). And every boot proves,
+//! whatever its caller asks, that `AppArmor` refused the machine nothing
+//! (the owner, 2026-12-06: any refusal in a VM test fails the test; roadmap
+//! M4.97): a machine whose serial line shows a refusal fails its test as it
+//! is stopped ([`refused_nothing`]), so that no test boots a machine
+//! unjudged.
 
+mod refusals;
 mod workspaces;
 
 mod unheard;
@@ -39,6 +45,7 @@ use atomos_qemu::{SECURE_FIRMWARE, VARIABLES, monitor};
 use unheard::cut_short;
 use workspaces::{WORKSPACES, workspace_in};
 
+pub use refusals::{FITTING, Refused, refused_nothing};
 pub use unheard::{Cut, Unheard};
 pub use workspaces::{TAKEN_AWAY_BY, Workspace};
 
@@ -950,6 +957,16 @@ impl Drop for Machine {
         // holds a gigabyte of somebody's memory until they notice.
         stopped(&mut self.guest);
         self.tpm.iter_mut().for_each(stopped);
+        // Judged once it said all it will -- its whole lines: one cut where
+        // the machine was stopped is no record -- and only where the test
+        // has not failed already: a second panic while one unwinds aborts
+        // the run. Read as heard, not through `said`, whose Secure Boot
+        // verdict a test that provokes a breach has already read and caught.
+        if !std::thread::panicking()
+            && let Err(error) = refused_nothing(whole_lines(&heard(&self.serial)))
+        {
+            panic!("{}", atomos_error::said(&error));
+        }
     }
 }
 
@@ -1143,66 +1160,12 @@ fn whole_lines(said: &str) -> &str {
 /// A boot is coloured: systemd writes `Welcome to \e[1m<name>\e[0m!`, and a
 /// test asserting on the sentence it *reads* would be asserting on a string
 /// with escape sequences in the middle of it. What is left here is the words —
-/// escape sequences gone, carriage returns gone, so a line is a line.
-///
-/// Two shapes are recognised, because those are the two a Linux console
-/// writes: a control sequence, which ends at the first character between `@`
-/// and `~`, and an operating-system command, which ends at a bell or at the
-/// string terminator `ESC \` -- the one systemd writes after a hyperlink.
+/// escape sequences gone, read by the one reader of a console's sequences
+/// ([`atomos_test_world::console::without_escapes`]), and carriage returns
+/// gone, so a line is a line.
 #[must_use]
 pub fn plain(said: &str) -> String {
-    const ESCAPE: char = '\u{1b}';
-    const BELL: char = '\u{7}';
-
-    let mut out = String::with_capacity(said.len());
-    let mut characters = said.chars().peekable();
-    // An escape read inside a command that it ended, whose own sequence is
-    // still to come. A loop rather than a call, because a log is not trusted
-    // to be short.
-    let mut escaped = false;
-    loop {
-        let character = if escaped {
-            escaped = false;
-            ESCAPE
-        } else {
-            match characters.next() {
-                Some(character) => character,
-                None => break,
-            }
-        };
-        if character != ESCAPE {
-            if character != '\r' {
-                out.push(character);
-            }
-            continue;
-        }
-        match characters.next() {
-            Some('[') => {
-                for inside in characters.by_ref() {
-                    if ('@'..='~').contains(&inside) {
-                        break;
-                    }
-                }
-            }
-            Some(']') => {
-                while let Some(inside) = characters.next() {
-                    if inside == BELL {
-                        break;
-                    }
-                    if inside == ESCAPE {
-                        // `ESC \` ends the command; any other escape ends it
-                        // too, and starts a sequence of its own.
-                        escaped = characters.next_if_eq(&'\\').is_none();
-                        break;
-                    }
-                }
-            }
-            // A two-character sequence, or a stray escape at the end: both are
-            // one character and it has already been taken.
-            _ => {}
-        }
-    }
-    out
+    atomos_test_world::console::without_escapes(said).replace('\r', "")
 }
 
 /// The directory of the test that calls it, emptied first.

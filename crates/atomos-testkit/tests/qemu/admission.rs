@@ -134,7 +134,11 @@ fn admitted_guest_image(parts: &Parts) -> (Vec<u8>, Vec<u8>) {
         .expect("box's UKI");
     with_finished_builds(&mut fs, builds, &["box"]);
     // Measured in a measured run: the guest runs `atomos`.
-    let line = measured(parts, &mut fs, "console=ttyS0 panic=1");
+    let line = measured(
+        parts,
+        &mut fs,
+        &format!("console=ttyS0 panic=1 {}", atomos_testkit::qemu::FITTING),
+    );
     (uki_of(parts, &fs, b"ID=atomos\n", line.as_bytes()), uki)
 }
 

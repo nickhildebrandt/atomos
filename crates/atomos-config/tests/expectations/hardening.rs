@@ -936,38 +936,24 @@ fn a_server_s_every_process_is_claimed_under_an_enforcing_profile_or_its_debt_ro
     );
 }
 
-/// Verifies: STD-SEC-38 (any denial fails the test). Technique:
-/// partition -- a journal without a refusal, one with, one the test
-/// daemon could not read whole.
-/// Oracle: the kernel's audit record of a refusal, `apparmor="DENIED"`.
+/// Verifies: STD-SEC-38 (any denial fails the test), M4.97. Technique:
+/// partition -- an image without a desktop, one with. Oracle: the claim is
+/// the test daemon's own reading of the kernel's records
+/// (`Check::NothingDenied`), whose answers atomos-testd's tests hold to
+/// the kernel's audit format.
 #[test]
-fn a_refusal_of_apparmor_in_this_boot_fails_the_claim_on_every_image() {
+fn every_image_asks_the_daemon_whether_apparmor_refused_anything() {
     let id = "hardening:apparmor/nothing_denied";
-    // The test daemon's read of the whole journal, asked of this boot.
-    let journal = |said: &str, status: u8| {
-        vec![(
-            "atomos-testd",
-            format!(
-                "#!/bin/sh\n[ \"$*\" = 'read-journal --boot --output=cat --no-pager' ] || exit 9\n\
-                 printf '%s\\n' '{said}'\nexit {status}\n"
-            ),
-        )]
-    };
-    let (passed, said) = script_against(
+    for desktop in [
         "",
-        id,
-        &journal(
-            "audit: type=1400 apparmor=\"ALLOWED\" operation=\"open\"",
-            0,
-        ),
-        None,
-    );
-    assert!(passed, "{said}");
-    let denied = "audit: type=1400 apparmor=\"DENIED\" operation=\"open\" profile=\"unbound\"";
-    let (passed, said) = script_against("", id, &journal(denied, 0), None);
-    assert!(!passed && said.contains(denied), "{said}");
-    let (passed, said) = script_against("", id, &journal("", 1), None);
-    assert!(!passed && said.contains("could not be read"), "{said}");
+        "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  users: [ada]\n",
+    ] {
+        let claim = claims(desktop)
+            .into_iter()
+            .find(|claim| claim.id == id)
+            .expect("every image makes the claim");
+        assert_eq!(claim.check, Check::NothingDenied, "{desktop}");
+    }
 }
 
 #[test]

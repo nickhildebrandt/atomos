@@ -2148,3 +2148,7 @@ path = "targets/read_s3_encoded_words.rs"
 [[bin]]
 name = "read_s3_bodies"
 path = "targets/read_s3_bodies.rs"
+
+[[bin]]
+name = "read_audit_record"
+path = "targets/read_audit_record.rs"

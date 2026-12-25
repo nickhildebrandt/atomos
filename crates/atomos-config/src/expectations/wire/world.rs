@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The world section as a test reads it back: what the image dials, asks
-//! and is handed, which a test stands in for ([`world_read`]), as
-//! [`super::world`] writes it.
+//! The world section: what a configuration expects of the world beyond it
+//! ([`world`]), and the same section as a test reads it back -- what the
+//! image dials, asks and is handed, which a test stands in for
+//! ([`world_read`]).
 
 use atomos_test_world::Kind;
 
-use super::{Error, fed_read, line};
+use super::{Error, line};
 use crate::schema::Config;
 
 /// What a world section says that a test stands in for: the providers the
@@ -26,7 +27,7 @@ pub struct World {
     /// the world's clock is certified for.
     pub clocks: Vec<String>,
     /// How many nanoseconds the world's time is ahead of the true clock, a
-    /// test's own line that [`world`](super::world) never writes; nought where none is.
+    /// test's own line that [`world`] never writes; nought where none is.
     pub offset: i64,
     /// The provider it keeps its domain with, which the prober stands for
     /// (Q-135, Q-170).
@@ -663,4 +664,350 @@ fn page_read(
         status: number(status, "status")?,
         contains: (!contains.is_empty()).then(|| contains.to_owned()),
     })
+}
+
+/// What a configuration expects of the world beyond it: a line for each
+/// resolver it forwards to, `resolver`, the address and the name it proves
+/// over TLS or `-` where it is asked in the clear, which the prober stands
+/// for beyond its way out; a line for each provider it dials,
+/// `provider`, the network, the account and the vault entry its password is
+/// in -- never the password -- which a test stands in front of the network
+/// (Q-157); a line for each time server it keeps its clock from, where it has
+/// a way to one, `clock` and its name or address, which the prober stands
+/// for (Q-150); a line for each network of its own `WireGuard` makes, `tunnel`, its name and the
+/// machine's address on it, which the world joins through the tunnel and
+/// the prober stands on as a device does (Q-159); for a domain kept by
+/// `dyndns`, `dyndns`, the protocol, the server, the domain, the account or
+/// the key's name, the vault entry the secret is in, and `address_from` or
+/// `-`, which the prober stands for the provider of (Q-135) -- where the
+/// program is built, which needs a vault opened at boot; for each DNS
+/// threat feed it fetches, `feed`, its word and the vault entry abuse.ch's
+/// key is in or `-`, which the world serves (decision 0089); for a machine a
+/// backup hub pulls, `hub`, the hub's name and the machine's own, which a
+/// test boots the hub beside (Q-454); for a machine that ships its journal, `telemetry`, the
+/// receiver's address, which a test's own receiver stands at (roadmap
+/// M7.5); for each name
+/// an operator's test asks its resolver for, `name`, the name and the
+/// address the test names or `-`, which the world has (Q-186); for each
+/// page a test of the project asks it for over HTTPS, `page`, the host, the
+/// port, the path, the status and the text the body holds or nothing, which
+/// the prober serves so (M1.7) -- not one turned round, which nothing is to
+/// answer so; for each file system it mounts, `mount`, `label` or `uuid` --
+/// what it is found by -- the name, the subvolume or `-`, and the path,
+/// which a test stands a blank disk in for (M3.24); for each pool of a
+/// machine that is not virtual, `pool`, its name, how many disks it is and
+/// the least bytes each member's partition is ([`Config::least_member`]),
+/// which a test stands a marked disk of that size in for each of (Q-370,
+/// Q-287); for a machine held to more than every machine is, `floor`, its
+/// memory in bytes and the least bytes its `NVMe` disk holds or `0`
+/// ([`crate::requirements::floor`], Q-513), which a test boots it on; for
+/// each WLAN it joins, `radio`, the network, the name it is broadcast under and
+/// the vault entry its passphrase is in -- never the passphrase -- which a
+/// test stands for the access point of; for each module that holds a screen,
+/// `screen` and what it shows, `kiosk` or `desktop`, which a test starts the
+/// machine with a display adapter for; and, for a vault opened at boot, `vault` and how,
+/// `hypervisor` or `passphrase`: what its hypervisor or a person at its
+/// console hands it, which a test hands it instead (Q-170).
+#[must_use]
+pub fn world(config: &Config) -> String {
+    let mut out = String::new();
+    if let Some(dns) = config.forwards_to() {
+        let proven = dns.value.proven_name();
+        let proven = proven.as_ref().map_or("-", |name| name.value.as_str());
+        for upstream in &dns.value.upstream {
+            world_line(&mut out, Kind::Resolver, &[&upstream.value, proven]);
+        }
+    }
+    for network in &config.networks {
+        in_front(&mut out, network);
+    }
+    for server in crate::schema::time::reached(config).unwrap_or_default() {
+        world_line(&mut out, Kind::Clock, &[server]);
+    }
+    for network in config
+        .networks
+        .iter()
+        .filter(|network| config.is_tunnel(network))
+    {
+        let access = config
+            .wireguard
+            .iter()
+            .find(|access| access.network.value == network.name.value);
+        let port = access
+            .map_or(
+                crate::schema::wireguard::DEFAULT_PORT,
+                crate::schema::wireguard::WireGuard::port_or_default,
+            )
+            .to_string();
+        let aside = access.and_then(|access| super::super::wireguard::set_aside(config, access));
+        world_line(
+            &mut out,
+            Kind::Tunnel,
+            &[
+                &network.name.value,
+                &network.address.value.to_string(),
+                &port,
+                aside.as_deref().unwrap_or("-"),
+            ],
+        );
+    }
+    kept_with(&mut out, config);
+    fetched_by(&mut out, config);
+    pulled_by(&mut out, config);
+    shipped_to(&mut out, config);
+    // The other members of its cluster (decision 0148).
+    if let Some(cluster) = &config.cluster {
+        for member in cluster.others(&config.name.value) {
+            world_line(&mut out, Kind::Member, &[&member.name]);
+        }
+    }
+    for test in config
+        .tests
+        .iter()
+        .flat_map(crate::schema::operator_tests::Test::checks)
+    {
+        if let Some(name) = &test.resolves {
+            let address = test
+                .address
+                .as_ref()
+                .map_or("-", |address| address.value.as_str());
+            world_line(&mut out, Kind::Name, &[&name.value, address]);
+        }
+    }
+    placed_by_tests(&mut out, config);
+    for (mount, found) in config
+        .mounts
+        .iter()
+        .filter_map(|mount| Some((mount, mount.found()?)))
+    {
+        let (by, name) = match found {
+            crate::schema::mounts::Found::Uuid(uuid) => ("uuid", uuid),
+            crate::schema::mounts::Found::Label(label) => ("label", label),
+        };
+        let subvolume = mount
+            .subvolume
+            .as_ref()
+            .map_or("-", |subvolume| subvolume.value.as_str());
+        world_line(
+            &mut out,
+            Kind::Mount,
+            &[by, name, subvolume, &mount.path.value],
+        );
+    }
+    pools_on_disks(&mut out, config);
+    held_to(&mut out, &crate::requirements::floor(config));
+    pages_asked(&mut out, config);
+    for shown in Shown::by(config) {
+        world_line(&mut out, Kind::Screen, &[shown.word()]);
+    }
+    if let Some(way) = config.vault.as_ref().map(|vault| vault.value.unlock.value) {
+        world_line(&mut out, Kind::Vault, &[way.word()]);
+    }
+    out
+}
+
+/// A `pool` line for each pool of a machine that is not virtual (Q-370),
+/// disks of their own, which a test stands in, each with room for what the
+/// pool reserves (Q-287) -- a pool no partition holds is none a test stands
+/// a disk in for: the least `u64` says it; and a `partition` line for each
+/// of a virtual machine's, a partition of its own disk of the capacity the
+/// pool gives it, or the least a pool is, which a test lays on the disk it
+/// starts the machine from as the installer lays it (§14a, decision 0141).
+fn pools_on_disks(out: &mut String, config: &Config) {
+    if config.target.value == crate::schema::Target::Vm {
+        for partition in config.virtual_partitions() {
+            world_line(
+                out,
+                Kind::Partition,
+                &[&partition.pool, &partition.bytes.to_string()],
+            );
+        }
+        return;
+    }
+    for pool in &config.pools {
+        let least = config.least_member(&pool.name.value);
+        world_line(
+            out,
+            Kind::Pool,
+            &[
+                &pool.name.value,
+                &pool.disks.value.to_string(),
+                &least.to_string(),
+            ],
+        );
+    }
+}
+
+/// What a machine is held to at least, `floor`
+/// ([`crate::requirements::floor`], Q-513), a `floor` line: its memory and
+/// its `NVMe` disk's least bytes, which a test boots it on -- where either
+/// is asked, and no line where neither is: on every machine but the
+/// Management Plane's (decision 0099).
+pub(super) fn held_to(out: &mut String, floor: &atomos_hardware::requirements::Level) {
+    if floor.memory > 0 || floor.nvme > 0 {
+        world_line(
+            out,
+            Kind::Floor,
+            &[&floor.memory.to_string(), &floor.nvme.to_string()],
+        );
+    }
+}
+
+/// The line for the provider a domain kept by `dyndns` is kept with.
+fn kept_with(out: &mut String, config: &Config) {
+    if let (Some(dyndns), Some(domain)) = (&config.dyndns, &config.domain) {
+        let (account, secret) = match dyndns.protocol.value {
+            crate::schema::dyndns::Protocol::Dyndns2 => (&dyndns.username, &dyndns.password),
+            crate::schema::dyndns::Protocol::Rfc2136 => (&dyndns.key_name, &dyndns.key),
+        };
+        if let (Some(account), Some(secret)) = (account, secret) {
+            world_line(
+                out,
+                Kind::Dyndns,
+                &[
+                    dyndns.protocol.value.word(),
+                    &dyndns.server.value,
+                    &domain.value,
+                    &account.value,
+                    secret.value.entry(),
+                    dyndns
+                        .address_from
+                        .as_ref()
+                        .map_or("-", |from| from.value.as_str()),
+                ],
+            );
+        }
+    }
+}
+
+/// The pages the project's tests ask the machine for over HTTPS, not turned
+/// round, a `page` line each, which the world serves as they are to be
+/// answered (M1.7).
+fn pages_asked(out: &mut String, config: &Config) {
+    for test in config.asks.iter().filter(|test| !test.negated()) {
+        let Some(crate::schema::operator_tests::Kind::Http(url, contains)) = test.kind() else {
+            continue;
+        };
+        if let Some((host, port, path)) = super::super::asks::page(&url.value) {
+            world_line(
+                out,
+                Kind::Page,
+                &[
+                    host,
+                    port,
+                    &path,
+                    &test.status_or_default().to_string(),
+                    contains.map_or("", |text| text.value.as_str()),
+                ],
+            );
+        }
+    }
+}
+
+/// The threat feeds `config` fetches, for its resolver and its firewall, a
+/// `feed` line each, which the world serves where the feeds are (decisions
+/// 0089 and 0092).
+fn fetched_by(out: &mut String, config: &Config) {
+    let Some(fetched) = crate::threats::fetched(config) else {
+        return;
+    };
+    for feed in fetched.feeds {
+        let entry = crate::threats::key_of(config, feed).map_or("-", |key| key.value.entry());
+        let collection = match (&fetched.collection, feed) {
+            (Some(collection), atomos_feeds::feed::Feed::Collection) => collection.url(),
+            _ => "-",
+        };
+        world_line(out, Kind::Feed, &[feed.word(), entry, collection]);
+    }
+}
+
+/// The backup hub that pulls `config` (Q-454), a `hub` line: the hub's name
+/// and the machine's own, which a test boots the hub beside.
+fn pulled_by(out: &mut String, config: &Config) {
+    if let Some(hub) = config.backup.as_ref().and_then(|backup| backup.to.as_ref()) {
+        world_line(out, Kind::Hub, &[&hub.name, &config.name.value]);
+    }
+}
+
+/// The files `config`'s tests place (roadmap M3.151), and the checks among
+/// their steps, a `fixture` line each: its test's or its step's claim, where it goes, its mode in four octal digits or
+/// `-` where it declares none, and its owner -- never its source or its
+/// contents, which are no part of what ships (Q-146).
+fn placed_by_tests(out: &mut String, config: &Config) {
+    for test in config
+        .tests
+        .iter()
+        .flat_map(crate::schema::operator_tests::Test::checks)
+    {
+        let claim = format!("tests:{}", test.name.value);
+        for file in &test.files {
+            let mode = file
+                .declared_mode()
+                .map_or_else(|| "-".to_owned(), |bits| format!("{bits:04o}"));
+            world_line(
+                out,
+                Kind::Fixture,
+                &[&claim, &file.to.value, &mode, file.owner_or_default()],
+            );
+        }
+    }
+}
+
+/// The receiver `config` ships its journal to (roadmap M7.5), a `telemetry`
+/// line: where the machine ships it, which a vault opened at boot needs --
+/// nowhere else is the shipper built.
+fn shipped_to(out: &mut String, config: &Config) {
+    if let Some(telemetry) = config
+        .telemetry
+        .as_ref()
+        .filter(|_| config.ships_its_journal())
+    {
+        world_line(out, Kind::Telemetry, &[&telemetry.value.to.value]);
+    }
+}
+
+/// A `feed` line's fields, at `line`: the feed its word names, the vault
+/// entry or `-`, and the project's collection's URL or `-`.
+fn fed_read(line: usize, word: &str, entry: &str, collection: &str) -> Result<Fed, Error> {
+    Ok(Fed {
+        feed: word.parse().map_err(|_| Error::Feed {
+            line,
+            word: word.to_owned(),
+        })?,
+        entry: (entry != "-").then(|| entry.to_owned()),
+        collection: (collection != "-").then(|| collection.to_owned()),
+    })
+}
+
+/// What of the world is in front of `network`: the router its fixed
+/// address leaves through, the provider it dials, or the access point of the
+/// WLAN it joins -- each with the vault entry the secret is in, never the
+/// secret.
+fn in_front(out: &mut String, network: &crate::schema::networks::Network) {
+    let name = network.name.value.as_str();
+    // The provider's router beside a fixed public address (Q-275), which the
+    // world stands as on the network.
+    if let Some(gateway) = &network.gateway {
+        world_line(out, Kind::Gateway, &[name, &gateway.value]);
+    }
+    if let Some(pppoe) = &network.pppoe {
+        world_line(
+            out,
+            Kind::Provider,
+            &[name, &pppoe.username.value, pppoe.password.value.entry()],
+        );
+    }
+    if let Some(wifi) = &network.wifi {
+        world_line(
+            out,
+            Kind::Radio,
+            &[name, &wifi.ssid.value, wifi.passphrase.value.entry()],
+        );
+    }
+}
+
+/// A line of the world, of `kind` with `fields`, as [`atomos_test_world`] writes
+/// it.
+fn world_line(out: &mut String, kind: Kind, fields: &[&str]) {
+    out.push_str(&atomos_test_world::written(kind, fields));
 }

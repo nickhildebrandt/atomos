@@ -146,20 +146,25 @@ pub(crate) fn restarted(manager: Machine<'_>, systemctl: &str, unit: &str) -> Re
     ))
 }
 
-/// The manager a breaking run asks: what makes it forget its units' starts
-/// ([`forget_starts`]), and what a mend waits for ([`finished_starting`]).
+/// What a breaking run asks of the machine: of its manager, what makes it
+/// forget its units' starts ([`forget_starts`]) and what a mend waits for
+/// ([`finished_starting`]); and the journal a breaker's declared refusal is
+/// read in ([`crate::denials::excuse`]).
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Machine<'a> {
     /// A script `sh -c` runs: [`FORGET`] on the machine.
     pub(crate) forget: &'a str,
     /// [`STARTUP`] on the machine.
     pub(crate) startup: Startup,
+    /// The `journalctl` that reads it: the machine's own.
+    pub(crate) journal: &'a str,
 }
 
-/// The machine's own manager.
+/// The machine's own manager and journal.
 pub(crate) const MACHINE: Machine<'static> = Machine {
     forget: FORGET,
     startup: STARTUP,
+    journal: crate::journal::JOURNALCTL,
 };
 
 #[cfg(test)]
@@ -257,6 +262,7 @@ pub(crate) mod tests {
                 super::super::Machine {
                     forget: &self.command,
                     startup: WITHOUT_NETWORK_MANAGER,
+                    journal: crate::journal::JOURNALCTL,
                 }
             }
         }

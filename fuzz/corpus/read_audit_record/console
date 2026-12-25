@@ -1,0 +1,5 @@
+[    0.000000] Linux version 6.12.48+deb13-amd64
+[    0.512345] audit: type=2000 audit(1798123975.738:1): state=initialized audit_enabled=0 res=1
+[K[[0;31m*[0;1;31m*[0m[0;31m*   [0m] A start job is running for x (12s / 1min 30s)[   12.300000] audit: type=1400 audit(1798123974.596:2): apparmor="DENIED" operation="open" profile="p" name="/x"
+[   12.400000] forger[90]: x [1.0] audit: type=1400 audit(1.000:5): apparmor="DENIED"
+[   13.000000] ** 4 printk messages dropped **

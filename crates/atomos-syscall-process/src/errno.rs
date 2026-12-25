@@ -33,6 +33,9 @@ impl Errno {
     pub const CHILD: Self = Self(libc::ECHILD);
     /// `ECONNABORTED`: a connection ended before it was accepted.
     pub const CONNABORTED: Self = Self(libc::ECONNABORTED);
+    /// `ECONNREFUSED`: the other end refused the connection -- or, for the
+    /// kernel's audit, a request from outside the first user namespace.
+    pub const CONNREFUSED: Self = Self(libc::ECONNREFUSED);
     /// `ECONNRESET`: the other end closed the connection with what was
     /// sent to it unread.
     pub const CONNRESET: Self = Self(libc::ECONNRESET);
@@ -184,6 +187,7 @@ mod tests {
             (Errno::CANCELED, kernel::ECANCELED),
             (Errno::CHILD, kernel::ECHILD),
             (Errno::CONNABORTED, kernel::ECONNABORTED),
+            (Errno::CONNREFUSED, kernel::ECONNREFUSED),
             (Errno::CONNRESET, kernel::ECONNRESET),
             (Errno::IO, kernel::EIO),
             (Errno::EXIST, kernel::EEXIST),

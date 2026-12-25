@@ -118,6 +118,7 @@ unescaped is part of the field it is in.
 | `steps` | each step's role, in order: `check`, `checked-act` -- a command, or a request of a method that changes what it reaches -- or `act`; the claim is a test of steps (decision 0277 §3), whose steps are the claims `<id>/1`, `<id>/2` and on. `atomos test` answers it in the test's own world, as its first step that did not hold, or held where every step did; the daemon says it is asked elsewhere |
 | `restart`, `disturb` | the unit, or the disturbance by its `--leave-out` word; an act among a test's steps, which `atomos test` does in the test's world and settles the machine after. The daemon says it is asked elsewhere; an `upgrade` is an `unbuilt` line around one (roadmap M3.158) |
 | `command-refused` | needle, then the argument vector; the claim is that it fails and what it complained of -- its standard error, never its output -- holds the needle: a refusal, as the system bus's `Access denied` is said by `busctl`. A command that worked was refused nothing, and one that failed with other words, a program missing among them, is no answer about the refusal |
+| `nothing-denied` | none; the claim is that AppArmor refused nothing in this boot and the kernel lost none of its records of it (roadmap M4.97) -- read by the daemon itself, never by a script: this boot's journal whole as JSON, once `journalctl --sync` has had journald store every line it was given -- the kernel's among them --, of which only the kernel's own records count, an entry of the `kernel` transport with `SYSLOG_FACILITY=0` (a line a process writes to `/dev/kmsg` is given another facility) or of the `audit` transport, each read by atomos-test-world's one reader of the audit record and counted once by its stamp `audit(<seconds>.<millis>:<serial>)`; a refusal is a record whose `apparmor=` is `DENIED` or `KILLED` -- of type 1400, or a `USER_AVC` (1107) in which a program that mediates by AppArmor's profiles itself, as a D-Bus bus may, says its own -- and the failure names each by its profile, its operation and what it was asked of, the masks asked and refused, the command and its process, grouped by profile. It fails, too, where a record could have been lost unseen: no record of the boot at all (the kernel makes its first as its audit subsystem starts), a serial of the boot missing between one and the highest, a record of AppArmor's type that does not read or a line of the kernel's that says a refusal and is no record, the kernel's notice of records lost or journald's of kernel lines it missed, the audit status's `lost` above nought (`AUDIT_GET` over `NETLINK_AUDIT`, which the daemon as root may ask) or not readable, the printk rate limit on (`/proc/sys/kernel/printk_ratelimit` not `0`: `kauditd` prints each record under it and drops the rest uncounted; a test image's command line turns it off), and AppArmor told to record no refusal (`/sys/module/apparmor/parameters/audit` `quiet` or `quiet_denied`, or not readable; a refusal a profile quiets itself, a `deny` rule's, is recorded only under `noquiet` or `all`). A line of a process's that only looks like a refusal is named as forged and counts for nothing -- but the daemon's own, which says what it read; a refusal a breaker declared, provoked while it was broken, is excused ([breaking](#breaking-what-it-asked)). Held, the answer says how many records the boot had, the kernel's audit status and AppArmor's audit mode |
 | `port-open` | network, `tcp/<port>` or `udp/<port>`, the network whose address is approached |
 | `port-closed` | network, `tcp/<port>` or `udp/<port>`, the network whose address is approached |
 | `echo-answered`, `echo-unanswered` | network; the claim is that an echo (ICMP) sent from a host on it to the machine's address there is answered -- or, `echo-unanswered`, is not (Q-255) |
@@ -569,8 +570,12 @@ And a fourth, `/usr/lib/atomos/breakers`, from the UKI's `.breaks`: how each
 claim is shown able to fail where its kind does not say (Q-230,
 [breakers](../planning/breakers.md)) — a line for each claim whose module
 breaks it, its id, `commands`, the script that breaks it and the one that
-mends it, each run by `sh -c` as root; and for each that has no breaker, its
-id, `unbreakable` and why:
+mends it, each run by `sh -c` as root; for each whose break is a refusal of
+AppArmor's, its id, `refusing`, the two scripts, and the refusal the break
+provokes -- the profile that refuses, the operation and the object's name, or
+`-` for an operation on no named object (roadmap M4.97) -- which the
+breaking run [wants and excuses](#breaking-what-it-asked); and for each that
+has no breaker, its id, `unbreakable` and why:
 
 ```
 system:hostname/live	commands	hostname broken-by-a-test	hostname 'gw01'
@@ -786,6 +791,28 @@ part of what it changes: its mending script is run all the same, and the
 nothing is left half broken for the claims asked after it. `none` is a
 claim with no breaker, and why.
 
+A breaker of a `refusing` line breaks its claim by making a profile refuse
+(roadmap M4.97). Before it breaks, the daemon reads the highest serial of
+the kernel's audit records in the journal; once the claim was asked
+broken, and before it mends -- a mend may provoke refusals of its own -- it
+reads the journal again, journald told to store every line it was given
+first (`journalctl --sync`), for the refusal the line declares, by its
+profile, operation and name exactly, with a higher serial. The kernel queues
+a refusal's record before the refused call returns, and prints it at once.
+Each such refusal is excused: `nothing-denied` counts it for nothing for the rest of
+the boot. None there, and the breaker is `held`, "AppArmor never refused
+what the breaker declares: ...": it did not break as it says. A journal
+that cannot be read then is no verdict on the breaker: `unmended`, "the
+refusals of its window could not be read: ...". Any other refusal, and the
+declared one outside its breaker's window, fails `nothing-denied` as every
+refusal does. One by one on the daemon's line, `break` reads the serial and
+`mended` wants the refusal before it mends, mended all the same either way,
+and answers `mended <id>` with the same reason after a tab where it did not
+come or could not be read -- each beginning as above, so that `atomos test`
+holds a breaker it asked from the networks `held` or `unmended` as the
+daemon's own run holds it, and any other reason after `mended` a mend that
+failed.
+
 Each breaking and each mending, here and one by one on the daemon's line,
 begins with systemd's count of every unit's starts forgotten:
 `systemctl reset-failed` without a unit, which as root asks PID 1 on its own
@@ -892,8 +919,8 @@ own daemon ignores it.
 `atomos test` gives the image its line on every run, and ends each run,
 the breaking run's too, with `ask hardening:apparmor/nothing_denied`: a
 refusal of AppArmor that came after the claim was first asked -- of the
-prober's traffic, a disturbance, a breaker -- is its answer then
-(STD-SEC-38).
+prober's traffic, a disturbance, a breaker that did not declare it -- is its
+answer then, and so is a record lost (STD-SEC-38, roadmap M4.97).
 **`ask`**, to the prober, is its round again: every claim it was handed
 asked, with the same settling as the first, after a line that numbers it
 from two, `TESTD probed round 2`, and with its summary. Each claim is

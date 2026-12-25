@@ -27,9 +27,11 @@ use std::time::{Duration, Instant};
 
 use atomos_error::said;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
+use atomos_test_world::refusal::Provoked;
 
 use crate::answer::{self, Answer};
 use crate::claim::{Claim, unescape};
+use crate::denials::Unexcused;
 use crate::systemd;
 
 /// Where the build puts how each claim is broken, where its kind does not say.
@@ -64,11 +66,19 @@ pub(crate) fn asked() -> bool {
 enum Declared {
     /// A script that breaks it, and one that mends it.
     Commands { breaks: String, mends: String },
+    /// Those scripts, and the refusal of `AppArmor`'s the break provokes:
+    /// excused while it is broken, and wanted then (roadmap M4.97).
+    Refusing {
+        breaks: String,
+        mends: String,
+        provoked: Provoked,
+    },
     /// None, and why.
     Unbreakable(String),
 }
 
-/// The breakers file, by claim: `<id>\tcommands\t<breaks>\t<mends>` or
+/// The breakers file, by claim: `<id>\tcommands\t<breaks>\t<mends>`,
+/// `<id>\trefusing\t<breaks>\t<mends>\t<profile>\t<operation>\t<name>` or
 /// `<id>\tunbreakable\t<why>`, a line each.
 fn declared(text: &str) -> BTreeMap<String, Declared> {
     text.split('\n')
@@ -82,6 +92,16 @@ fn declared(text: &str) -> BTreeMap<String, Declared> {
                         mends: mends.clone(),
                     },
                 )),
+                [id, kind, breaks, mends, profile, operation, name] if kind == "refusing" => {
+                    Some((
+                        id.clone(),
+                        Declared::Refusing {
+                            breaks: breaks.clone(),
+                            mends: mends.clone(),
+                            provoked: Provoked::of(profile, operation, name),
+                        },
+                    ))
+                }
                 [id, kind, why] if kind == "unbreakable" => {
                     Some((id.clone(), Declared::Unbreakable(why.clone())))
                 }
@@ -698,11 +718,15 @@ fn planted(root: &Path, name: &str, content: &[u8]) -> Result<Undo, String> {
 /// it is told to.
 pub(crate) struct OneByOne {
     declared: BTreeMap<String, Declared>,
-    mending: BTreeMap<String, Undo>,
+    /// What mends each claim broken, and the refusal its break provokes
+    /// with the serial its window opened after, where it declares one.
+    mending: BTreeMap<String, (Undo, Option<(u64, Provoked)>)>,
     /// What asks systemd's manager to forget its units' starts.
     manager: String,
     /// What a mend waits for.
     startup: systemd::Startup,
+    /// The `journalctl` a declared refusal is read by.
+    journal: String,
 }
 
 impl OneByOne {
@@ -714,6 +738,7 @@ impl OneByOne {
             mending: BTreeMap::new(),
             manager: machine.forget.to_owned(),
             startup: machine.startup,
+            journal: machine.journal.to_owned(),
         }
     }
 
@@ -723,9 +748,20 @@ impl OneByOne {
         if self.mending.contains_key(&claim.id) {
             return Err("it is broken already".to_owned());
         }
-        let undo = match self.declared.get(&claim.id) {
+        let declared = self.declared.get(&claim.id);
+        let window = match declared {
+            Some(Declared::Refusing { provoked, .. }) => Some((
+                crate::denials::highest_serial(&self.journal)
+                    .map_err(|why| format!("the refusals before it could not be read: {why}"))?,
+                provoked.clone(),
+            )),
+            _ => None,
+        };
+        let undo = match declared {
             Some(Declared::Unbreakable(why)) => return Err(why.clone()),
-            Some(Declared::Commands { breaks, mends }) => systemd::forget_starts(&self.manager)
+            Some(
+                Declared::Commands { breaks, mends } | Declared::Refusing { breaks, mends, .. },
+            ) => systemd::forget_starts(&self.manager)
                 .and_then(|()| scripted(breaks, mends.clone()))
                 .map_err(|why| format!("it could not be broken: {why}"))?,
             None => {
@@ -736,7 +772,7 @@ impl OneByOne {
                     .map_err(|why| format!("it could not be broken: {why}"))?
             }
         };
-        self.mending.insert(claim.id.clone(), undo);
+        self.mending.insert(claim.id.clone(), (undo, window));
         Ok(())
     }
 
@@ -744,17 +780,26 @@ impl OneByOne {
     /// even where systemd did not forget first, which is then said: a thing
     /// left broken would break what is asked after it.
     pub(crate) fn mended(&mut self, id: &str) -> Result<(), String> {
-        let undo = self
+        let (undo, window) = self
             .mending
             .remove(id)
             .ok_or_else(|| "it is not broken".to_owned())?;
+        // The refusal the break declares, wanted while it is broken -- before
+        // the mend, which may provoke refusals of its own. Said as the
+        // daemon's line says it, beginning with what it is
+        // (`denials::Unexcused`), which the command line tells apart.
+        let refused = window.map_or(Ok(()), |(after, provoked)| {
+            crate::denials::excuse(&self.journal, after, &provoked).map_err(Unexcused::said)
+        });
         mend(
             undo,
             systemd::Machine {
                 forget: &self.manager,
                 startup: self.startup,
+                journal: &self.journal,
             },
-        )
+        )?;
+        refused
     }
 }
 
@@ -814,9 +859,22 @@ fn broken(
     ask: &dyn Fn(&Claim) -> Answer,
 ) -> Broken {
     let manager = machine.forget;
+    let window = match declared {
+        Some(Declared::Refusing { provoked, .. }) => {
+            match crate::denials::highest_serial(machine.journal) {
+                Ok(after) => Some((after, provoked)),
+                Err(why) => {
+                    return Broken::Unmended(format!(
+                        "the refusals before it could not be read: {why}"
+                    ));
+                }
+            }
+        }
+        _ => None,
+    };
     let undo = match declared {
         Some(Declared::Unbreakable(why)) => return Broken::None(why.clone()),
-        Some(Declared::Commands { breaks, mends }) => {
+        Some(Declared::Commands { breaks, mends } | Declared::Refusing { breaks, mends, .. }) => {
             match systemd::forget_starts(manager).and_then(|()| scripted(breaks, mends.clone())) {
                 Ok(undo) => undo,
                 Err(why) => return Broken::Unmended(format!("it could not be broken: {why}")),
@@ -840,18 +898,26 @@ fn broken(
     let failed = why_failed(asked_until((claim, ask), patience.breaking, |answer| {
         !answer.holds()
     }));
+    // The refusal the break declares, wanted while it is broken -- before
+    // the mend, which may provoke refusals of its own: excused where it
+    // came, the breaker wrong where it did not.
+    let refused = window.map_or(Ok(()), |(after, provoked)| {
+        crate::denials::excuse(machine.journal, after, provoked)
+    });
     let mended = mend(undo, machine);
     let again = asked_until((claim, ask), patience.mending, Answer::holds);
-    match (failed, mended, again) {
-        (_, Err(why), _) => Broken::Unmended(why),
-        (_, Ok(()), Answer::Elsewhere(whose)) => {
+    match (failed, mended, again, refused) {
+        // Not mended, or what the breaker did is unknown: no verdict on it.
+        (_, Err(why), _, _) | (_, Ok(()), _, Err(Unexcused::Unread(why))) => Broken::Unmended(why),
+        (_, Ok(()), Answer::Elsewhere(whose), _) => {
             Broken::Unmended(format!("it is asked elsewhere now: {whose}"))
         }
-        (_, Ok(()), again) if !again.holds() => {
+        (_, Ok(()), again, _) if !again.holds() => {
             Broken::Unmended(format!("it does not hold again: {}", again.detail()))
         }
-        (None, Ok(()), _) => Broken::Held("it held while it was broken".to_owned()),
-        (Some(why), Ok(()), _) => Broken::Failed(why),
+        (None, Ok(()), _, _) => Broken::Held("it held while it was broken".to_owned()),
+        (Some(why), Ok(()), _, Ok(())) => Broken::Failed(why),
+        (Some(_), Ok(()), _, Err(Unexcused::Never(why))) => Broken::Held(why),
     }
 }
 
@@ -957,12 +1023,15 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::Duration;
 
+    use atomos_test_world::refusal::Provoked;
+
     use super::{
         BROKEN, Broken, ByItsKind, Declared, OneByOne, Patience, Undo, broken, broken_line,
         by_its_kind, declared, keymap_broken, run_over,
     };
     use crate::answer::{self, Answer};
     use crate::claim::Claim;
+    use crate::systemd;
     use crate::systemd::tests::stand_in::Manager;
 
     fn claim(kind: &str, fields: &[&str]) -> Claim {
@@ -1206,12 +1275,238 @@ mod tests {
         assert_eq!(manager.times_asked(), 4);
     }
 
+    /// Verifies: M4.97 (a declared refusal is excused only while its breaker
+    /// is broken). Technique: state transition -- the refusal comes as the
+    /// breaker mends, after it was asked broken. Oracle: roadmap M4.97 (a
+    /// mend may provoke refusals of its own, which are no break).
+    #[test]
+    fn a_refusal_its_mend_provoked_is_not_excused_and_the_breaker_is_wrong() {
+        use crate::denials::tests::{DENIED, excused_at, journalctl, kernel, quiet};
+        let temporary = scratch("mend-refusing");
+        let at = temporary.path();
+        let path = at.join("hostname");
+        std::fs::write(&path, "gw\n").expect("written");
+        let held = claim("file-equals", &[&path.display().to_string(), "gw"]);
+        // A refusal of its own time: no other test excuses it.
+        let late = at.join("late");
+        std::fs::write(
+            &late,
+            kernel(&DENIED.replace("1798123974.596", "1798123998.001")) + "\n",
+        )
+        .expect("written");
+        let (journal, read) = journalctl(&quiet());
+        let mending_refuses = Declared::Refusing {
+            breaks: format!("echo broken > {}", path.display()),
+            mends: format!(
+                "echo gw > {} && cat {} >> {}",
+                path.display(),
+                late.display(),
+                journal.path().join("printed").display()
+            ),
+            provoked: Provoked::of("/usr/sbin/unbound", "open", "/etc/shadow"),
+        };
+        let manager = Manager::forgetting();
+        let machine = systemd::Machine {
+            journal: &read,
+            ..manager.machine()
+        };
+        let came = broken(
+            &held,
+            Some(&mending_refuses),
+            QUICK,
+            machine,
+            &answer::about,
+        );
+        assert!(
+            matches!(&came, Broken::Held(why) if why.starts_with("AppArmor never refused")),
+            "{came:?}"
+        );
+        assert!(!excused_at(1_798_123_998, 4));
+        assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
+    }
+
+    /// Verifies: M4.97 (a breaker's window that cannot be read is no verdict
+    /// on the breaker). Technique: state transition -- the journal read as
+    /// the breaker breaks, and not as its window closes -- in both breaking
+    /// paths. Oracle: what the breaker did is unknown: `unmended`, with why,
+    /// never `held`.
+    #[test]
+    fn a_window_whose_journal_cannot_be_read_is_unmended_never_held() {
+        use crate::denials::tests::quiet;
+        let temporary = scratch("window-unread");
+        let at = temporary.path();
+        let path = at.join("hostname");
+        std::fs::write(&path, "gw\n").expect("written");
+        let held = claim("file-equals", &[&path.display().to_string(), "gw"]);
+        // Read as the breaker breaks -- `--sync` and the read -- and gone
+        // after.
+        let (journal, read) = crate::journal::tests::counting(
+            "journalctl",
+            "if [ \"$n\" -gt 2 ]; then echo gone >&2; exit 1; fi; cat \"$(dirname \"$0\")/printed\"",
+        );
+        let printed = journal.path().join("printed");
+        let quiet_journal = quiet().join("\n") + "\n";
+        std::fs::write(&printed, &quiet_journal).expect("written");
+        let declared = Declared::Refusing {
+            breaks: format!("echo broken > {}", path.display()),
+            mends: format!("echo gw > {}", path.display()),
+            provoked: Provoked::of("/usr/sbin/unbound", "open", "/etc/shadow"),
+        };
+        let manager = Manager::forgetting();
+        let machine = systemd::Machine {
+            journal: &read,
+            ..manager.machine()
+        };
+        let came = broken(&held, Some(&declared), QUICK, machine, &answer::about);
+        assert!(
+            matches!(&came, Broken::Unmended(why) if why.starts_with(
+                atomos_test_world::refusal::REFUSALS_UNREAD
+            )),
+            "{came:?}"
+        );
+        assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
+        // One at a time, as the line tells it: `mended`, with why, which
+        // begins as the command line tells it apart.
+        std::fs::remove_file(journal.path().join("runs")).expect("counted afresh");
+        let line = format!(
+            "{}\trefusing\techo broken > {}\techo gw > {}\t/usr/sbin/unbound\topen\t/etc/shadow\n",
+            held.id,
+            path.display(),
+            path.display()
+        );
+        let mut one = OneByOne::new(&line, machine);
+        assert_eq!(one.broke(&held), Ok(()));
+        assert!(
+            one.mended(&held.id)
+                .is_err_and(|why| why.starts_with(atomos_test_world::refusal::REFUSALS_UNREAD))
+        );
+        assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
+    }
+
+    /// Verifies: M4.97 (a breaker's own refusal is declared, excused while
+    /// it is broken, and wanted then). Technique: state transition over a
+    /// breaking run -- the declared refusal comes while broken (excused, the
+    /// breaker right), never comes (the breaker wrong), the journal unread
+    /// before the break (not broken). Oracle: roadmap M4.97.
+    #[test]
+    fn a_refusing_breaker_is_right_where_its_refusal_came_while_broken_and_wrong_where_none_did() {
+        use crate::denials::tests::{DENIED, journalctl, kernel, quiet};
+        let temporary = scratch("refusing");
+        let at = temporary.path();
+        let path = at.join("hostname");
+        std::fs::write(&path, "gw\n").expect("written");
+        let held = claim("file-equals", &[&path.display().to_string(), "gw"]);
+        let refusal = at.join("refusal");
+        // A refusal of its own time: no other test excuses it.
+        std::fs::write(
+            &refusal,
+            kernel(&DENIED.replace("1798123974.596", "1798123999.001")) + "\n",
+        )
+        .expect("written");
+        let provoked = Provoked::of("/usr/sbin/unbound", "open", "/etc/shadow");
+        let (journal, read) = journalctl(&quiet());
+        let printed = journal.path().join("printed");
+        // The break changes the file, and the profile refuses as declared:
+        // its record reaches the journal while the claim is broken.
+        let refusing = Declared::Refusing {
+            breaks: format!(
+                "echo broken > {} && cat {} >> {}",
+                path.display(),
+                refusal.display(),
+                printed.display()
+            ),
+            mends: format!("echo gw > {}", path.display()),
+            provoked: provoked.clone(),
+        };
+        let manager = Manager::forgetting();
+        let machine = systemd::Machine {
+            journal: &read,
+            ..manager.machine()
+        };
+        let came = broken(&held, Some(&refusing), QUICK, machine, &answer::about);
+        assert!(matches!(came, Broken::Failed(_)), "{came:?}");
+        assert!(crate::denials::tests::excused_at(1_798_123_999, 4));
+        // Broken again, its refusal is no longer new: it did not break as it
+        // says, and is wrong.
+        let silent = Declared::Refusing {
+            breaks: format!("echo broken > {}", path.display()),
+            mends: format!("echo gw > {}", path.display()),
+            provoked: provoked.clone(),
+        };
+        assert_eq!(
+            broken(&held, Some(&silent), QUICK, machine, &answer::about),
+            Broken::Held(
+                "AppArmor never refused what the breaker declares: /usr/sbin/unbound refusing \
+                 open /etc/shadow: it did not break as it says"
+                    .to_owned()
+            )
+        );
+        // A journal that cannot be read before the break: nothing is broken.
+        let unread = systemd::Machine {
+            journal: "/nonexistent/journalctl",
+            ..manager.machine()
+        };
+        assert!(matches!(
+            broken(&held, Some(&silent), QUICK, unread, &answer::about),
+            Broken::Unmended(why) if why.starts_with("the refusals before it could not be read")
+        ));
+        assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
+        // One at a time, as the line tells it: the same.
+        let line = |breaks: &str| {
+            format!(
+                "{}\trefusing\t{breaks}\techo gw > {}\t/usr/sbin/unbound\topen\t/etc/shadow\n",
+                held.id,
+                path.display()
+            )
+        };
+        // Its own refusal, the next serial: the first is no longer new.
+        let next = at.join("next");
+        std::fs::write(
+            &next,
+            kernel(&DENIED.replace("1798123974.596:4", "1798123999.002:5")) + "\n",
+        )
+        .expect("written");
+        let appended = format!(
+            "echo broken > {} && cat {} >> {}",
+            path.display(),
+            next.display(),
+            printed.display()
+        );
+        let mut one = OneByOne::new(&line(&appended), machine);
+        assert_eq!(one.broke(&held), Ok(()));
+        assert_eq!(one.mended(&held.id), Ok(()));
+        assert!(crate::denials::tests::excused_at(1_798_123_999, 5));
+        let mut quiet_one =
+            OneByOne::new(&line(&format!("echo broken > {}", path.display())), machine);
+        assert_eq!(quiet_one.broke(&held), Ok(()));
+        assert!(
+            quiet_one
+                .mended(&held.id)
+                .is_err_and(|why| why.starts_with("AppArmor never"))
+        );
+        let mut unread_one = OneByOne::new(&line("true"), unread);
+        assert!(
+            unread_one
+                .broke(&held)
+                .is_err_and(|why| why.starts_with("the refusals before it could not be read"))
+        );
+    }
+
     #[test]
     fn the_breakers_file_is_read_as_the_document_writes_it() {
         let read = declared(
             "system:hostname/live\tcommands\thostname broken-by-a-test\thostname 'gw'\n\
              system:locale/live\tunbreakable\tthe daemon's own environment\n\
+             hardening:x\trefusing\tdeny\tallow\t/usr/sbin/unbound\tcapable\t-\n\
              not a line the build writes\n",
+        );
+        assert_eq!(
+            read["hardening:x"],
+            Declared::Refusing {
+                breaks: "deny".to_owned(),
+                mends: "allow".to_owned(),
+                provoked: Provoked::of("/usr/sbin/unbound", "capable", "-"),
+            }
         );
         assert_eq!(
             read["system:hostname/live"],
@@ -1224,7 +1519,7 @@ mod tests {
             read["system:locale/live"],
             Declared::Unbreakable("the daemon's own environment".to_owned())
         );
-        assert_eq!(read.len(), 2);
+        assert_eq!(read.len(), 3);
     }
 
     #[test]

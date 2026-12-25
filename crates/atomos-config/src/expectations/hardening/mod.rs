@@ -1428,13 +1428,16 @@ fn every_process_profiled(config: &Config) -> Expectation {
 /// reads each unit's processes from, as `$0`.
 const CONTROL_GROUPS: &str = "/sys/fs/cgroup";
 
-/// That `AppArmor` refused nothing in this boot: no `apparmor="DENIED"` line
-/// in the journal, kernel and audit messages alike, read whole by the test
-/// daemon ([`super::reading`]). A refusal is a profile
-/// that blocks what a program needs -- which the owner rules out, "no
-/// over-blocking" -- or an attack it stopped, and either is something a
-/// test must not pass over. Asked on every image, desktop or not: whatever
-/// profile refused, the test that saw it fails.
+/// That `AppArmor` refused nothing in this boot, and that the kernel lost
+/// none of its audit records ([`Check::NothingDenied`], roadmap M4.97): read
+/// by the test daemon from the kernel's own records in the journal -- a
+/// line a process wrote that only looks like one is named as forged and
+/// counts for nothing -- each refusal named by its profile, operation and
+/// object, and the refusals a breaker declared excused while it was broken.
+/// A refusal is a profile that blocks what a program needs -- which the
+/// owner rules out, "no over-blocking" -- or an attack it stopped, and
+/// either is something a test must not pass over. Asked on every image,
+/// desktop or not: whatever profile refused, the test that saw it fails.
 ///
 /// Verifies: STD-SEC-38 (any denial in a VM test fails it). Class S: the
 /// absence of a refusal is the property -- a machine whose profiles refuse
@@ -1449,19 +1452,7 @@ fn nothing_denied() -> Expectation {
         id: NOTHING_DENIED.to_owned(),
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "journal=$({}) || {{ echo 'the journal could not be read'; exit 2; }}\n\
-                     denied=$(printf '%s\\n' \"$journal\" | grep -F 'apparmor=\"DENIED\"')\n\
-                     test -z \"$denied\" || {{ echo 'AppArmor refused, in this boot:'; \
-                     printf '%s\\n' \"$denied\"; exit 1; }}\n",
-                    super::reading::read("--boot --output=cat --no-pager")
-                ),
-            ],
-        },
+        check: Check::NothingDenied,
     }
 }
 
