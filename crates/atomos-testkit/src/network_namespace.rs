@@ -71,7 +71,7 @@ use atomos_dns::name::Name;
 use atomos_netlink::{Answer, Heard, Requests};
 use atomos_syscall::net::netlink::{self, SocketAddrNetlink};
 use atomos_syscall::net::{AddressFamily as SocketFamily, RecvFlags, SocketType, Waiting};
-use atomos_syscall::thread::UnshareFlags;
+use atomos_syscall_process::thread::UnshareFlags;
 use libtest_mimic::{Arguments, Failed, Trial};
 use netlink_packet_core::{NLM_F_ACK, NLM_F_CREATE, NLM_F_EXCL};
 use netlink_packet_route::address::{AddressAttribute, AddressHeaderFlags, AddressMessage};
@@ -206,7 +206,7 @@ pub fn entered(resolvers: &[Resolver], own: &[IpAddr]) -> Result<(), Error> {
         atomos_syscall::process::geteuid().as_raw(),
         atomos_syscall::process::getegid().as_raw(),
     );
-    atomos_syscall::thread::unshare(UnshareFlags::NEWUSER | UnshareFlags::NEWNET)
+    atomos_syscall_process::thread::unshare(UnshareFlags::NEWUSER | UnshareFlags::NEWNET)
         .map_err(failed("a user and a network namespace"))?;
     for (file, written) in [
         ("/proc/self/setgroups", "deny".to_owned()),
@@ -217,7 +217,7 @@ pub fn entered(resolvers: &[Resolver], own: &[IpAddr]) -> Result<(), Error> {
     }
     let mut kernel = Rtnetlink::new()?;
     let loopback = atomos_syscall::net::socket(SocketFamily::INET, SocketType::DGRAM, None)
-        .and_then(|asking| atomos_syscall::net::netdevice::name_to_index(asking, "lo"))
+        .and_then(|asking| atomos_syscall_process::netdevice::name_to_index(asking, "lo"))
         .map_err(failed("the loopback's index"))?;
     kernel.requested(
         RouteNetlinkMessage::SetLink(up(loopback)),

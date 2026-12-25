@@ -336,7 +336,7 @@ pub struct SocketAddrLink {
 
 impl SocketAddrLink {
     /// The frames of `protocol` on the card whose index is `index`
-    /// ([`name_to_index`](super::netdevice::name_to_index)), to the Ethernet
+    /// (`atomos_syscall_process::netdevice::name_to_index`), to the Ethernet
     /// address `hardware` where one is sent.
     #[must_use]
     pub const fn new(protocol: Protocol, index: u32, hardware: [u8; 6]) -> Self {

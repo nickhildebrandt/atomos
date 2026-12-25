@@ -4,8 +4,8 @@
 // its capability calls by Dan Gohman and the rustix contributors, under the
 // Apache License 2.0 (ATTRIBUTION.md).
 
-//! A thread's own calls: its namespaces, capabilities, privileges, name and
-//! groups.
+//! A thread's own calls: its capabilities, privileges, name and groups.
+//! The namespaces it leaves are atomos-syscall-process's (decision 0200).
 
 use std::ffi::CStr;
 
@@ -18,15 +18,6 @@ const CAPABILITY_VERSION: u32 = 0x2008_0522;
 
 /// `struct __user_cap_data_struct`, twice: each set's low and high word.
 type CapabilityData = [[u32; 3]; 2];
-
-/// `unshare(2)`. The flags never hold `CLONE_FILES` (SC-8):
-/// `thread::UnshareFlags` has no constant for it, and `thread::unshare`
-/// passes no other bits.
-pub(crate) fn unshare(flags: libc::c_int) -> Result<(), Errno> {
-    // SAFETY: SC-8 -- an integer, without `CLONE_FILES`; a namespace of its
-    // own changes no memory and closes no descriptor of another thread's.
-    checked(unsafe { libc::unshare(flags) }).map(drop)
-}
 
 /// `capget(2)` of this thread, through `syscall(2)`: glibc has no wrapper.
 pub(crate) fn capget() -> Result<CapabilityData, Errno> {

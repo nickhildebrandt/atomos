@@ -9,8 +9,11 @@
 //! call fails with, the signals a process notes and sends, the process
 //! groups and children it ends and waits for, the orphans it reaps, the
 //! parent whose end it hears, its mask of permissions, its terminal, the
-//! locks it holds on files ([`locked`]), and a file opened beneath a
-//! directory through no symbolic link ([`fs`]) (decision 0200).
+//! locks it holds on files ([`locked`]), a file opened beneath a
+//! directory through no symbolic link ([`fs`]), the namespaces its thread
+//! leaves ([`thread`]), and a network card's index and flags, read and set
+//! by its name ([`netdevice`]) -- the loopback of a network of its own
+//! brought up (decision 0200).
 //!
 //! It is the part of atomos-syscall that the CI's driver and atomos-output
 //! link, moved here with its raw module and SAFETY comments unchanged, so
@@ -30,8 +33,10 @@
 mod errno;
 pub mod fs;
 pub mod locked;
+pub mod netdevice;
 pub mod process;
 mod raw;
 pub mod termios;
+pub mod thread;
 
 pub use errno::Errno;

@@ -344,9 +344,12 @@ const FILES: [(&str, &str); 7] = [
 ];
 
 /// The time every file of the project was last changed: 2024-03-01 12:00
-/// UTC.
+/// in the zone the test runs in, which the window writes the day in -- the
+/// same day in every zone, as the goldens show it. (At 12:00 UTC it was the
+/// second of March in Kiritimati, UTC+14, and the flakes stage's zones
+/// failed the goldens.)
 fn changed() -> SystemTime {
-    let seconds = glib::DateTime::from_utc(2024, 3, 1, 12, 0, 0.0)
+    let seconds = glib::DateTime::from_local(2024, 3, 1, 12, 0, 0.0)
         .ok()
         .and_then(|time| u64::try_from(time.to_unix()).ok())
         .unwrap_or_else(|| panic!("no such time"));

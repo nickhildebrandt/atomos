@@ -6,3 +6,13 @@
 # changed.
 # kind: data
 # columns:	crate	target	test	signature	entered	why
+atomos-sound-recorder	window	a_recording_is_paused_resumed_kept_and_named	tests/window/recording.rs:182: its cache follows did not happen within <n>s, Answer's bound	2026-12-24	entered by flakesbase
+atomos-camera	window	a_pipewire_camera_through_the_portal_s_remote_takes_pictures_and_videos	tests/window/pipewire.rs:100: the camera's source left the daemon was found only when the wait's bound woke it, after <n>s, Answer's bound: nothing dispatched o	2026-12-24	entered by flakesbase
+atomos-event-loop	interrupted	a_wait_a_stop_interrupts_past_its_timeout_ends_with_nothing_dispatched	tests/interrupted.rs:163: <n>.<h>s	2026-12-24	entered by flakesbase
+atomos-shell	window	quick_settings::the_menu_shows_what_its_owners_say	tests/window.rs:72: the tests' process ended by signal: <n> (SIGSEGV) while quick_settings::the_menu_shows_what_its_owners_say ran	2026-12-24	entered by flakesbase
+atomos-testkit	atomos_testkit	heard::tests::a_line_is_heard_with_its_level_and_a_span_is_no_line	src/heard.rs:131: assertion `left == right` failed	2026-12-24	entered by flakesbase
+atomos-camera	window	a_pipewire_camera_through_the_portal_s_remote_takes_pictures_and_videos	tests/window.rs:240: <n> s of video recorded did not happen within <n>s, Answer's bound	2026-12-24	entered by flakesbase
+atomos-hardware-harness	atomos_hardware_harness	claims::power::tests::the_claim_is_asked_for_the_seconds_given	src/claims/power.rs:429: ["the machine was left alone for <n> ms", "the processor package's power was not measured: <path> could not be read: No such file or di	2026-12-24	entered by flakesbase
+atomos-sound-recorder	recorder	every_step_of_every_profile_reaches_its_encoder	tests/recorder.rs:192: Encoding { profile: Mp<n>, quality: High, channels: Mono }: the encoder has no caps	2026-12-24	entered by flakesbase
+atomos-text-editor	window	a_session_that_cannot_be_written_says_so_at_quit	tests/window/restoring.rs:256: File exists (os error <n>)	2026-12-24	entered by flakesbase
+atomos-wayland	clients	a_client_whose_window_fell_back_is_measured_anew_once_it_nears_the_budget_again	tests/clients.rs:1283: written: Os { code: <n>, kind: BrokenPipe, message: "Broken pipe" }	2026-12-24	entered by flakesbase

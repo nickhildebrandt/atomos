@@ -56,8 +56,8 @@ on 64 cores and 128 GiB of memory, 4 GiB kept for the machine
                              bash ci/legacy.sh mechanism
   27  coverage/legacy        64 cores, 128 GiB, the tests' turn, builds in target/llvm-cov-target; the release tier runs it
                              bash ci/legacy.sh coverage
-  28  flakes/legacy          64 cores, 128 GiB, the tests' turn, builds in target; the release tier runs it
-                             bash ci/legacy.sh flakes
+  28  flakes/rounds          64 cores, 128 GiB, the tests' turn, builds in target; the release tier runs it
+                             the test programs of its scope run in rounds under the conditions, the driver's own program in a delegated scope: systemd-run --user --scope --quiet --collect --property=Delegate=yes -- cargo xtask job flakes/rounds
   29  effect/legacy          64 cores, 128 GiB, the tests' turn, builds in target; the release tier runs it
                              bash ci/legacy.sh effect
   30  package/legacy         1 core, 8 GiB, the tests' turn, builds in target; the release tier runs it

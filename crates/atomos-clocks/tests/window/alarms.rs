@@ -40,8 +40,9 @@ use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{motion, picture};
 
 use crate::{
-    MINUTE, START, act, advance, bus_drained, clock, dialog, engine, fresh_settings, looks, narrowest,
-    of_type, part, registered, said, serve, test, toasted, until, until_undrained, window_with,
+    MINUTE, START, act, advance, bus_drained, clock, dialog, engine, fresh_settings, looks,
+    narrowest, of_type, part, registered, said, serve, test, toasted, until, until_undrained,
+    window_with,
 };
 
 /// The tests of the alarms.

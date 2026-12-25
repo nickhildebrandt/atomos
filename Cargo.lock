@@ -1802,6 +1802,7 @@ dependencies = [
  "atomos-qemu",
  "atomos-secret",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
  "tempfile",
