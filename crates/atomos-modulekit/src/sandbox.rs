@@ -468,8 +468,10 @@ pub struct Refusal(pub String);
 /// is, the name it is kept under, and how large it is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Wanted {
-    /// Its address.
-    pub url: String,
+    /// Its path below the root of Debian's archives, as the index names
+    /// it: `debian/pool/main/v/vim/vim_9.1.1230-2_amd64.deb`. Which host
+    /// serves it is the build machine's fact.
+    pub path: String,
     /// The name the programs look for it under where downloads are kept.
     pub file: String,
     /// Its size in bytes.
