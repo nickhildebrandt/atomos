@@ -419,7 +419,7 @@ fn a_module_that_cannot_be_read_refuses_the_image_naming_its_file() {
         (
             "kernel/a/text.ko",
             b"not an object".to_vec(),
-            "it is not an ELF64 little-endian object",
+            "its ELF object cannot be read: it is not an ELF binary",
         ),
         (
             "kernel/a/linked.ko",

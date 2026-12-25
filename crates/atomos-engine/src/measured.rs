@@ -8,7 +8,7 @@
 //!
 //! An image is measured when its `atomos-init` is: a program built with
 //! `-C instrument-coverage` carries the counters' section
-//! ([`atomos_image::elf::measured`]), and one built to ship never does, so
+//! ([`atomos_elf::measured`]), and one built to ship never does, so
 //! no image that ships is ever measured. What a measured image carries
 //! beyond the image it was built as:
 //!
