@@ -148,6 +148,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-output | yes | no -- what it prints is read in the command line's transcripts | yes | no -- reads nothing |
 | atomos-pgwire | yes | yes | yes | yes |
 | atomos-pooler | yes | yes | yes | yes |
+| atomos-reactor | yes | yes | yes | no -- it reads no format of a peer's: what a connection sends goes to its service's handler as it came, and the one byte its steering reads of a datagram, at a fixed place, is held to the kernel's verdicts by a test of crafted datagrams and to its stamp over every input by a property test |
 | atomos-pools | yes | yes | yes | yes |
 | atomos-provider-simulator | yes | yes | no -- test code that answers what a machine under test sends; the codec it reads with is atomos-pppoe's, held by its property tests | no -- test code: what it reads comes from the machine under test, through atomos-pppoe's fuzzed readers |
 | atomos-pppoe | yes | no -- its two ends are its integration: atomos-network-pppoe's and atomos-provider-simulator's tests speak every layer and the automaton over it | yes | yes |

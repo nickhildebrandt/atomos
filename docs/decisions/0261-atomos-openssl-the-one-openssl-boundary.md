@@ -13,8 +13,9 @@ may link OpenSSL), roadmap M4.17 · **Exception:** OS (CONTRIBUTING §3,
 D-20261223-1551: the end of a TLS stream, with the ruling of 22:42 (atomos's
 own endpoints strict, the closure after a complete message); and archreview-r32 R32-7 and
 r35 R35-5: the two fences as rules of `atomos-conformance`, the group a
-key was agreed in read through OpenSSL -- see the two amendments at the
-end
+key was agreed in read through OpenSSL; and the coordinator's ruling of
+2026-12-25 on the reactor's review: TLS 1.3 tickets for the servers of
+the edge -- see the three amendments at the end
 
 ## Context
 
@@ -526,3 +527,67 @@ AES-ECB is reachable only as header protection's one-block mask
 (`set_alpn_protos`, `set_alpn_select_callback`, `export_keying_material`,
 `group_name`), not twins of them. No type of OpenSSL's leaves for
 any crate but `atomos-cryptography`, whose `quic` module is the provider.
+
+## Amendment (2026-12-25, block reactor): TLS 1.3 tickets for the servers of the edge
+
+The coordinator's ruling on the independent review of block reactor
+(finding 4), a detail of the shape this decision leaves to the
+coordinator: a server of the edge may resume a session by a TLS 1.3
+ticket. The decision said, among its consequences:
+
+> Every server of the policy's issues no session ticket and resumes no
+> session, as the receiver of pushes already did: no client of atomos's
+> resumes one.
+
+and the server's own code gave the rest of the reason: "a resumed
+session shows no certificate again (which a `Receiver` admits by), and a
+ticket is sealed under a key of the server's whose loss would open every
+session resumed under it."
+
+Each part is answered by a bound, not by a weaker policy:
+
+- *No client of atomos's resumes one.* Still so: `Client` offers no
+  session, so that no server can link one of atomos's connections to an
+  earlier one. The edge serves the world's clients, which do resume; a
+  resumption spares the server's signature and its certificate chain at
+  each handshake of a client that comes back, which is what an edge
+  spends most on.
+- *A resumed session shows no certificate again.* So tickets are refused
+  for every server that asks a client for a certificate or decides
+  anything by one, since a resumption would pass over a revocation: the
+  type that takes them, `tls::nonblocking::Acceptor`, asks no client for
+  one, and `Server` and `Receiver`, which may, take none. Every other
+  server of atomos's stays without.
+- *The key's loss would open every session resumed under it.* A ticket
+  is resumed by `psk_dhe_ke` alone (`SSL_OP_ALLOW_NO_DHE_KEX` stays
+  unset): every resumption agrees a new key in the policy's groups, so
+  that a stolen ticket key opens no recorded traffic; it would let its
+  holder resume, as the server, the sessions of the tickets it sealed.
+  So the key lives in memory alone, never on a disk; the caller rotates
+  it, the one before still opening what it sealed until the next
+  rotation; and a key older than 24 hours neither seals nor opens a
+  ticket, rotated or not. A ticket lives at most 24 hours
+  (`SSL_CTX_set_timeout`), its caller's lifetime from a second to a day.
+  No early data is accepted (`SSL_CTX_set_max_early_data` stays 0), so
+  nothing a ticket carries can be replayed; and each ticket is opened
+  once -- its IV, drawn anew for every ticket, remembered until its
+  lifetime ends, at most 2^18 of them -- the resumed session issued a
+  new one in its place (RFC 8446 appendix C.4).
+
+It stays off by default in the type: `Acceptor::presenting` and
+`Acceptor::self_certified` take `Option<&Tickets>`, and with `None` the
+acceptor issues no ticket and resumes nothing, as before. The keys are
+`tls::Tickets`; the callback is OpenSSL's own,
+`SSL_CTX_set_tlsext_ticket_key_evp_cb`, bound in atomos-openssl
+(`SslContextBuilder::set_ticket_keys`, `TicketKey`, AES-256-CBC under
+HMAC-SHA-256, OpenSSL's own ticket format). A ticket that cannot be
+opened -- its key gone or past its day, or opened before -- is passed
+over for a full handshake, never refused. Held by tests: a ticket sealed under a key is opened under
+it by its name and IV, a ticket whose key is not answered is passed over,
+a panic of the keys ends the handshake (atomos-openssl); a session is
+resumed once by each ticket and issued another, a server without tickets
+resumes nothing, a key seals and opens for a day and no longer, a rotated
+key opens what it sealed until the next rotation, a ticket is forgotten
+once it can no longer be resumed (atomos-cryptography); and OpenSSL's own
+`s_client` resumes once by a ticket of a server given them, and not
+again by the same ticket.
