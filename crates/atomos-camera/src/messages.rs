@@ -57,9 +57,21 @@ pub const SHOWING: Message = Message::new("The camera is shown");
 /// Why the session's end and sleep are held off (new in the port).
 pub const RECORDING: Message = Message::new("A video is being recorded");
 
-/// The preferences' choice of the automatic mode of a camera, and of the
-/// automatic rate (new in the port: upstream chose alone).
-pub const AUTOMATIC: Message = Message::new("Automatic");
+/// What the automatic size of a camera does (new in the port: upstream
+/// chose alone; the model's choice, `mode::chosen`).
+pub const SIZE_AUTOMATIC: Message =
+    Message::new("The largest size up to Full HD at a smooth frame rate.");
+/// What a camera's largest size does (new in the port).
+pub const SIZE_LARGEST: Message = Message::new("The sharpest picture; the largest files.");
+/// What a size below the largest does (new in the port).
+pub const SIZE_SMALLER: Message = Message::new("Less sharp than the largest; smaller files.");
+/// What the automatic frame rate does (new in the port).
+pub const RATE_AUTOMATIC: Message =
+    Message::new("The fastest rate the size allows, up to 30 frames a second.");
+/// What a size's fastest rate does (new in the port).
+pub const RATE_FASTEST: Message = Message::new("The smoothest movement; the largest files.");
+/// What a rate below the fastest does (new in the port).
+pub const RATE_SLOWER: Message = Message::new("Less smooth movement; smaller files.");
 /// The preferences' choice of the session's default microphone (new in the
 /// port).
 pub const DEFAULT_MICROPHONE: Message = Message::new("Default Microphone");
@@ -142,7 +154,12 @@ pub fn all() -> Vec<Message> {
         PART,
         SHOWING,
         RECORDING,
-        AUTOMATIC,
+        SIZE_AUTOMATIC,
+        SIZE_LARGEST,
+        SIZE_SMALLER,
+        RATE_AUTOMATIC,
+        RATE_FASTEST,
+        RATE_SLOWER,
         DEFAULT_MICROPHONE,
         FRAMES_PER_SECOND,
         NOT_CONNECTED,

@@ -234,3 +234,88 @@ told. The owner decides one of:
   recording (R21.5) is the compositor's and not yet built: it takes this
   table's rule -- the card first, a recording that plays where it was
   made -- when it is (roadmap M22.13).
+
+## Amendment (2026-12-25, block encoding): the table is the catalogue's, the settings come back
+
+The owner's answer of 2026-12-24 (01:45, D-20261224-0145-3; point 7
+above) is built in this block, with the one catalogue of encodings it
+names (roadmap M22.213):
+
+- **The table moved, unchanged.** Its rows, their order and the rule
+  "the first row the machine encodes and plays" are
+  `atomos_encoding::recording::ROWS` and `recording::encoders`; the
+  processor's frame format is `recording::PROCESSOR_FORMAT`, the
+  encoders' settings `encoder::VideoEncoder::settings`, who does the work
+  `atomos_encoding::unit::Unit`. `atomos_camera_model::profile` is gone,
+  and with it the Camera's own copy of every encoder property: nothing
+  outside the catalogue names one.
+- **The bit rate is a quality step's** (point 5 replaced): five steps,
+  Smallest, Small, Standard, High and Best, each a number of thousandths
+  of a bit per pixel and frame per codec, measured at equal perceived
+  quality ([measurement 0366](../measurements/0366-the-five-quality-steps.md)).
+  This decision's rates -- a tenth of a bit for VP9 and AV1, 0.15 for
+  H.264 -- sat at Small there, and left three of eight clips below
+  Smallest; Standard, which "Automatic" records (below), is 0.282 bits for VP9,
+  0.332 for AV1 and 0.211 for H.264, so a video at Automatic takes about
+  2.8 times (VP9) and 1.4 times (H.264) the room it took. The sound's
+  steps are the catalogue's too, AAC's and Opus's bit rates per step,
+  unmeasured between decision 0143's values. A JPEG is fed in its own
+  full range: `videoconvert` handed `jpegenc` the camera's limited range,
+  which every decoder read as full, and every picture came out washed
+  out (0366); its quality per step is measured too (Standard 72, High
+  89, Best 98, where the Camera wrote 95, between High and Best).
+- **"Automatic" takes each kind's recommended step, none below
+  upstream's quality** (the coordinator on the block's review,
+  2026-12-25: "no default falls below what upstream wrote ... A lower
+  step stays a person's choice"; `atomos_encoding::step::Step::recommended`):
+  - **Pictures at Best**, JPEG quality 98: the owner's "best by default"
+    is the highest quality, and upstream's quality 95 lies between High
+    and Best (0366). What a picture takes at each step, by the camera
+    frames' median bits per pixel (Best by the Kodak pictures', 0366):
+
+    | Step | JPEG quality | Bits per pixel | 1920x1080 | 1280x720 |
+    |---|---|---|---|---|
+    | Smallest | 40 | 0.78 | 202 kB | 90 kB |
+    | Small | 52 | 0.89 | 231 kB | 103 kB |
+    | Standard | 72 | 1.32 | 342 kB | 152 kB |
+    | High | 89 | 2.41 | 625 kB | 278 kB |
+    | Best | 98 | 4.64 | 1,203 kB | 535 kB |
+    | upstream's, in full range | 95 | 3.69 | 956 kB | 425 kB |
+    | PNG, lossless | -- | 17.21 | 4,461 kB | 1,983 kB |
+
+    A picture at Automatic so takes about 3.5 times what Standard took
+    (1.2 MB at 1080 lines), 1.26 times upstream's.
+  - **Video at Standard**, the lowest step whose target is at least
+    upstream's recording on every clip of 0366's corpus, measured as
+    0366 measures (its addendum): upstream (6a81ba8) records H.264 at
+    0.1 bit a pixel, at least 2,048 kilobits a second, by `openh264enc`,
+    which it ranks first, else `x264enc`; `openh264enc` reaches Smallest
+    in the median and Small at most, so Small lies below it on two clips
+    and Standard on none. `x264enc`, upstream's fallback, lies above
+    Standard on one clip (tos_360, 0.5 dB) and level with it on another.
+    Unchanged from the amendment's first form.
+  - **Sound at Standard**: upstream's MP4 sound is LAME at its default,
+    V4, or FFmpeg's AAC at its default 128 kilobits where encodebin
+    takes that, Standard on either's own scale; its `WebM` sound, Vorbis
+    at its default 0.3, lies below Small. Unchanged too.
+- **The settings are back** (point 7 replaced), each row of the
+  preferences a choice the machine can really do, "Automatic
+  (recommended)" first, and beside each choice one sentence on its effect
+  and, in a line of facts, the size a minute of video (or a picture)
+  takes and whether the graphics card does the work -- the desktop kit's
+  `choice_row`, the sentences `atomos_encoding::explanation`'s: the
+  video format (`video-format`: automatic, `h264`, `av1`, `vp9`, offered
+  only where the machine records and plays it), the video's quality and
+  the sound's (`video-quality`, `sound-quality`: automatic or a step),
+  and the picture's format and quality (`picture-format` gains
+  automatic, which is JPEG; `picture-quality`). A format chosen puts its
+  rows first; the others follow in the table's order, so a format that
+  fails before its first frame still gives way to the next. The
+  resolution and frame rate rows explain their choices alike, by the
+  size a minute takes at each. No codec switch is offered (the owner's
+  words): no profile, key-frame distance or rate control.
+- **No title is written into a video** any more: encoders and muxers
+  write content only, and the metadata library, `atomos-metadata`, writes
+  tags (the metadata engine's draft 0315, point 4; the metadata apps'
+  blocks, the briefs 05- and 06-metadataapps). Until it has landed the Camera writes
+  no tag at all; upstream's title (#150) returns with it.

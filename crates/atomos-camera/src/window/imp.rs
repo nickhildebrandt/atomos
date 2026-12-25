@@ -14,9 +14,9 @@ use adw::subclass::prelude::*;
 use atomos_camera_model::capture::State;
 use atomos_camera_model::code::Content;
 use atomos_camera_model::mode::Wanted;
-use atomos_camera_model::path::Unit;
-use atomos_camera_model::profile::Chosen;
 use atomos_desktop_kit::inhibit::Inhibitor;
+use atomos_encoding::recording::Chosen;
+use atomos_encoding::unit::Unit;
 use atomos_microphones::Microphones;
 
 use crate::devices::{Devices, Listed};
