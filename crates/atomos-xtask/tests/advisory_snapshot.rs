@@ -155,7 +155,7 @@ impl Place {
             "the refresh did not end within {:?}",
             Timeout::Start.duration()
         );
-        said(&child.wait_with_output().expect("the refresh is reaped"))
+        said(&atomos_testkit::run::finished(child, Timeout::Answer).expect("the refresh is reaped"))
     }
 }
 
@@ -337,18 +337,18 @@ fn a_refresh_waits_for_the_one_running() {
         .expect("flock starts");
     // The mark made in the directory, which inotify says.
     assert!(
-        atomos_testkit::watched::made(&taken, Timeout::Start.duration()),
+        atomos_testkit::watched::made(&taken, Timeout::Start),
         "flock took no lock within {:?}",
         Timeout::Start.duration()
     );
-    let mut waiting = at.start(&[&at.checkout()], false);
+    let waiting = at.start(&[&at.checkout()], false);
     #[expect(
         clippy::disallowed_methods,
         reason = "the case's subject: two seconds in which the refresh waiting for the lock is not to end, an absence no event tells"
     )]
     std::thread::sleep(Duration::from_secs(2));
     assert!(
-        waiting.try_wait().expect("the refresh asked").is_none(),
+        !atomos_testkit::run::has_ended(&waiting).expect("the refresh asked"),
         "a refresh ran beside the one holding the lock"
     );
     assert!(
@@ -362,7 +362,9 @@ fn a_refresh_waits_for_the_one_running() {
         Timeout::Start.duration()
     );
     assert!(
-        holder.wait().expect("flock is reaped").success(),
+        atomos_testkit::run::reaped(&mut holder, Timeout::Answer)
+            .expect("flock is reaped")
+            .success(),
         "flock failed"
     );
     assert!(
@@ -370,7 +372,9 @@ fn a_refresh_waits_for_the_one_running() {
         "the refresh did not end within {:?} of the lock let go",
         Timeout::Start.duration()
     );
-    let (status, said) = said(&waiting.wait_with_output().expect("the refresh is reaped"));
+    let (status, said) = said(
+        &atomos_testkit::run::finished(waiting, Timeout::Answer).expect("the refresh is reaped"),
+    );
     assert_eq!(status, 0, "{said}");
     assert!(at.snapshot().join("atomos-refreshed").is_file(), "no stamp");
 }

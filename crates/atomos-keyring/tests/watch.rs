@@ -145,7 +145,7 @@ fn systemd(bus: &Bus, restarted: mpsc::Sender<(String, String)>) {
             }
         }
     });
-    is_there.recv_timeout(PATIENCE).expect("systemd is there");
+    atomos_testkit::waited::received(&is_there, Timeout::Answer).expect("systemd is there");
 }
 
 /// The intermediate given now, and its key.
@@ -242,7 +242,7 @@ fn the_intermediate_is_issued_again_before_it_ends_and_its_units_restarted() {
         ]
     );
     assert_eq!(
-        restarts.recv_timeout(PATIENCE).expect("asked"),
+        atomos_testkit::waited::received(&restarts, Timeout::Answer).expect("asked"),
         ("signer.service".to_owned(), "replace".to_owned())
     );
     assert!(
@@ -441,7 +441,7 @@ fn an_intermediate_issued_by_a_clock_since_set_back_is_issued_again_and_its_unit
         ]
     );
     assert_eq!(
-        restarts.recv_timeout(PATIENCE).expect("asked"),
+        atomos_testkit::waited::received(&restarts, Timeout::Answer).expect("asked"),
         ("signer.service".to_owned(), "replace".to_owned())
     );
     let second = issued.read().expect("read").validity().expect("valid");
@@ -597,7 +597,7 @@ fn a_pair_member_given_a_kept_certificate_is_issued_another_at_the_next_look_and
         ]
     );
     assert_eq!(
-        restarts.recv_timeout(PATIENCE).expect("asked"),
+        atomos_testkit::waited::received(&restarts, Timeout::Answer).expect("asked"),
         ("atomos-kea@lan.service".to_owned(), "replace".to_owned())
     );
     let again = issued.read().expect("read");

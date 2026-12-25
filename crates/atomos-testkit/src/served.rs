@@ -24,6 +24,7 @@ use std::time::Duration;
 
 use atomos_cryptography::tls::Uninterrupted;
 
+use crate::port::Port;
 use crate::timeout::Timeout;
 
 /// Where a guest on QEMU's user network finds the host.
@@ -32,7 +33,8 @@ const THE_HOST: &str = "10.0.2.2";
 /// A directory being served, until this is dropped.
 #[derive(Debug)]
 pub struct Served {
-    address: SocketAddr,
+    /// The listener's port, held bound for as long as this is.
+    port: Port,
     stop: Arc<AtomicBool>,
     /// Every file fetched whole, by name, in the order it was.
     fetched: Arc<Mutex<Vec<String>>>,
@@ -48,7 +50,7 @@ impl Served {
     #[must_use]
     pub fn start(directory: &Path) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
-        let address = listener.local_addr().expect("the port it was given");
+        let port = Port::of_listener(&listener).expect("the port it was given");
         let directory = directory.to_owned();
         let stop = Arc::new(AtomicBool::new(false));
         let fetched = Arc::new(Mutex::new(Vec::new()));
@@ -71,7 +73,7 @@ impl Served {
             }
         });
         Self {
-            address,
+            port,
             stop,
             fetched,
             thread: Some(thread),
@@ -81,7 +83,7 @@ impl Served {
     /// Where a guest on QEMU's user network fetches the file of this name.
     #[must_use]
     pub fn url(&self, name: &str) -> String {
-        format!("http://{THE_HOST}:{}/{name}", self.address.port())
+        format!("http://{THE_HOST}:{}/{name}", self.port.number())
     }
 
     /// How many times the file of this name was fetched whole: a `GET`
@@ -96,7 +98,7 @@ impl Served {
     /// Where it is served on the host, for a test of the server itself.
     #[must_use]
     pub fn address(&self) -> SocketAddr {
-        self.address
+        self.port.address()
     }
 }
 
@@ -104,7 +106,7 @@ impl Drop for Served {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
         // The listener is waiting for a connection; this is the one it gets.
-        let _ = TcpStream::connect(self.address);
+        let _ = TcpStream::connect(self.port.address());
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
@@ -210,6 +212,7 @@ mod tests {
     use std::net::TcpStream;
 
     use super::{Served, serving};
+    use crate::port::Port;
 
     fn asked(served: &Served, request: &str) -> Vec<u8> {
         let mut connection = TcpStream::connect(served.address()).expect("the server is there");
@@ -297,8 +300,8 @@ mod tests {
             .expect("a directory of the test's own");
         std::fs::write(temporary.path().join("page.html"), b"MZ").expect("the page");
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let mut guest =
-            TcpStream::connect(listener.local_addr().expect("its address")).expect("connected");
+        let port = Port::of_listener(&listener).expect("its port");
+        let mut guest = TcpStream::connect(port.address()).expect("connected");
         guest
             .write_all(b"GET /page.html HTTP/1.1\r\n\r\n")
             .expect("the request goes out");

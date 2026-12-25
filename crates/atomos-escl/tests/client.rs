@@ -10,7 +10,7 @@ use std::io::Write;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::sync::mpsc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use atomos_escl::Malformed;
 use atomos_escl::capabilities::{Input, Mode};
@@ -320,6 +320,14 @@ fn a_document_not_ready_is_asked_for_again_ten_times() {
     ));
 }
 
+/// Boundary of the client's bounds, over HTTP and over TLS: a scanner that
+/// takes the connection and never says a word is said unreachable once the
+/// bound is spent, nothing asked of it whole. Oracle: `Scanner::with_bounds`'
+/// specification -- the connection, the request and the answer each waited
+/// for no longer than its bound -- so the asking thread spends well under
+/// ten bounds. Counted in that thread's own time, the clock less its wait
+/// for a processor: the wait on the silent socket is its own, a loaded
+/// machine's run queue is not, so no load reaches the bound (§5d rule 45).
 #[test]
 fn a_scanner_that_never_says_a_word_is_left_at_the_bound() {
     // The bound is the test's subject: a fifth of a second in place of
@@ -346,16 +354,16 @@ fn a_scanner_that_never_says_a_word_is_left_at_the_bound() {
             agent()
         };
         let scanner = Scanner::new(agent, &simulated.base()).with_bounds(bound, bound);
-        let started = Instant::now();
-        let error = scanner.status(&endless()).expect_err("silence");
+        let (error, took) =
+            atomos_testkit::own_time::own_time(|| scanner.status(&endless()).expect_err("silence"));
         assert!(
             matches!(error, Error::Unreachable(_)),
             "{}",
             atomos_error::said(&error)
         );
         assert!(
-            started.elapsed() < bound * 10,
-            "ended by the bound, TLS: {tls}"
+            took < bound * 10,
+            "ended by the bound, TLS: {tls}, its own time {took:?}"
         );
         assert_eq!(simulated.requests(), [] as [String; 0]);
     }
@@ -957,8 +965,7 @@ fn a_page_in_flight_is_ended_by_a_cancel_from_another_thread() {
             scanner.next(&job, &mut Begun(begun), &patience)
         }
     });
-    let first = beginning
-        .recv_timeout(Timeout::Answer.duration())
+    let first = atomos_testkit::waited::received(&beginning, Timeout::Answer)
         .expect("the page's first bytes");
     assert_eq!(first, b"012");
     said(scanner.cancel(&job));

@@ -63,8 +63,8 @@ fn a_kernel_that_panics_is_read_back_after_it_starts_again_and_not_once_pstore_i
             port,
             &root,
             "cat /sys/module/pstore/parameters/backend; stat -f -c 'efivarfs %a blocks of %S, \
-             %b in all' /sys/firmware/efi/efivars; ls -A /sys/fs/pstore; journalctl \
-             --list-boots --no-pager"
+            %b in all' /sys/firmware/efi/efivars; ls -A /sys/fs/pstore; journalctl \
+            --list-boots --no-pager"
         )
     );
 
@@ -89,7 +89,7 @@ fn a_kernel_that_panics_is_read_back_after_it_starts_again_and_not_once_pstore_i
         "the record was left in the firmware's store:\n{after}"
     );
     // Its second start, after the panic: every answer its summary counts read.
-    let round = reported_at(&machine, 1, Timeout::Boot.duration());
+    let round = reported_at(&machine, 1, Timeout::Boot);
     every_claim_it_makes_about_itself(&round, &[], 20);
     assert!(
         round.contains("TESTD ok health:crash_records_read "),
@@ -230,7 +230,7 @@ fn a_program_that_crashes_leaves_no_copy_of_its_memory_and_is_said_once_in_the_j
         &root,
         &format!(
             "mkdir -p {dir} && printf '[Service]\\nProcSubset=all\\n' > {UNHIDDEN} && \
-             systemctl daemon-reload",
+            systemctl daemon-reload",
             dir = Path::new(UNHIDDEN).parent().expect("a directory").display()
         ),
     );
@@ -267,21 +267,21 @@ fn crashed(port: u16, root: &Path, as_whom: &str) -> String {
         root,
         &format!(
             "set -e; touch /run/atomos-crash-mark; cd /var/tmp; ulimit -c unlimited; \
-             {as_whom}sh -c 'kill -SEGV $$' & pid=$!; wait $pid || true; \
-             {TESTD} journal-says --within 60 --contains \"Process $pid \" -- --boot \
-             MESSAGE_ID={CRASH_HANDLED} COREDUMP_PID=$pid || true; \
-             echo \"said $(journalctl --boot --no-pager --output=cat MESSAGE_ID={CRASH_HANDLED} \
-             COREDUMP_PID=$pid | grep -c \"^Process $pid \" || true)\"; \
-             journalctl --boot --no-pager --output=cat MESSAGE_ID={CRASH_HANDLED} COREDUMP_PID=$pid; \
-             echo \"memory $(journalctl --boot --no-pager --output=verbose MESSAGE_ID={CRASH_HANDLED} \
-             COREDUMP_PID=$pid | grep -c '^ *COREDUMP=' || true)\"; \
-             echo left:; \
-             findmnt -rn -O rw -o TARGET | while read -r mounted; do \
-             case $mounted in /proc*|/sys*|/dev*) continue ;; esac; \
-             find \"$mounted\" -xdev -type f -newer /run/atomos-crash-mark \\( -name 'core' -o \
-             -name 'core.*' \\) -print 2>/dev/null; done | sort -u; \
-             echo end; echo handler:; journalctl --boot --no-pager --output=cat \
-             SYSLOG_IDENTIFIER=systemd-coredump | tail -n 4; rm /run/atomos-crash-mark"
+            {as_whom}sh -c 'kill -SEGV $$' & pid=$!; wait $pid || true; \
+            {TESTD} journal-says --within 60 --contains \"Process $pid \" -- --boot \
+            MESSAGE_ID={CRASH_HANDLED} COREDUMP_PID=$pid || true; \
+            echo \"said $(journalctl --boot --no-pager --output=cat MESSAGE_ID={CRASH_HANDLED} \
+            COREDUMP_PID=$pid | grep -c \"^Process $pid \" || true)\"; \
+            journalctl --boot --no-pager --output=cat MESSAGE_ID={CRASH_HANDLED} COREDUMP_PID=$pid; \
+            echo \"memory $(journalctl --boot --no-pager --output=verbose MESSAGE_ID={CRASH_HANDLED} \
+            COREDUMP_PID=$pid | grep -c '^ *COREDUMP=' || true)\"; \
+            echo left:; \
+            findmnt -rn -O rw -o TARGET | while read -r mounted; do \
+            case $mounted in /proc*|/sys*|/dev*) continue ;; esac; \
+            find \"$mounted\" -xdev -type f -newer /run/atomos-crash-mark \\( -name 'core' -o \
+            -name 'core.*' \\) -print 2>/dev/null; done | sort -u; \
+            echo end; echo handler:; journalctl --boot --no-pager --output=cat \
+            SYSLOG_IDENTIFIER=systemd-coredump | tail -n 4; rm /run/atomos-crash-mark"
         ),
     )
 }
@@ -308,16 +308,15 @@ fn panicked(machine: &Machine, port: u16, root: &Path, boots: usize) -> String {
         root,
         &format!(
             "echo '<2>atomos-crash recorded {mark}' > /dev/kmsg && \
-             echo 'kept before {mark}' | systemd-cat -t {IDENTIFIER} -p crit && \
-             echo 'informed before {mark}' | systemd-cat -t {IDENTIFIER} -p info && \
-             setsid nohup sh -c 'sleep 2; echo c > /proc/sysrq-trigger' \
-             </dev/null >/dev/null 2>&1 &"
+            echo 'kept before {mark}' | systemd-cat -t {IDENTIFIER} -p crit && \
+            echo 'informed before {mark}' | systemd-cat -t {IDENTIFIER} -p info && \
+            setsid nohup sh -c 'sleep 2; echo c > /proc/sysrq-trigger' \
+            </dev/null >/dev/null 2>&1 &"
         ),
     );
     // Its `boots`th start reported, counted from 1 as its daemon began each.
-    let answered = machine.waiting_for_answers(Timeout::Boot.duration(), |answered| {
-        reported_in(answered, boots)
-    });
+    let answered =
+        machine.waiting_for_answers(Timeout::Boot, |answered| reported_in(answered, boots));
     let said = machine.said();
     // A panic for each start after the first: the machine started again
     // because it panicked, not for another reason.
@@ -347,14 +346,14 @@ fn reported_in(answered: &str, boots: usize) -> bool {
 fn read_back(mark: &str) -> String {
     format!(
         "exported() {{ journalctl --boot --no-pager --output=export \
-         _SYSTEMD_UNIT=systemd-pstore.service; }}; \
-         echo \"records $(exported | grep -ac '^MESSAGE=PStore ')\"; \
-         exported | grep -a -e {mark} -e '{PANICKED}' | sed 's/^.*\\] //'; \
-         journalctl --boot=-1 --no-pager --output=cat --identifier={IDENTIFIER}; \
-         echo \"pstore shows: $(ls -A /sys/fs/pstore)\"; \
-         stat -f -c 'efivarfs %a blocks of %S free' /sys/firmware/efi/efivars; \
-         echo \"listed $(ls -A /sys/firmware/efi/efivars | grep -c '^dump-type0-')\"; \
-         rmmod efi_pstore && modprobe efi_pstore && \
-         echo \"in the store $(ls -A /sys/fs/pstore | wc -l)\""
+        _SYSTEMD_UNIT=systemd-pstore.service; }}; \
+        echo \"records $(exported | grep -ac '^MESSAGE=PStore ')\"; \
+        exported | grep -a -e {mark} -e '{PANICKED}' | sed 's/^.*\\] //'; \
+        journalctl --boot=-1 --no-pager --output=cat --identifier={IDENTIFIER}; \
+        echo \"pstore shows: $(ls -A /sys/fs/pstore)\"; \
+        stat -f -c 'efivarfs %a blocks of %S free' /sys/firmware/efi/efivars; \
+        echo \"listed $(ls -A /sys/firmware/efi/efivars | grep -c '^dump-type0-')\"; \
+        rmmod efi_pstore && modprobe efi_pstore && \
+        echo \"in the store $(ls -A /sys/fs/pstore | wc -l)\""
     )
 }

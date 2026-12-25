@@ -56,11 +56,8 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
                 .collect(),
         ),
     );
-    let answered = reported_at(&machine, 0, Timeout::Boot.duration());
-    let said = plain(&machine.until(
-        &["Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    let answered = reported_at(&machine, 0, Timeout::Boot);
+    let said = plain(&machine.until(&["Reached target multi-user.target"], Timeout::Boot));
     it_handed_over(&said);
     for claim in VAULTED_CLAIMS {
         assert!(
@@ -97,7 +94,7 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     );
     built_without_an_ordering_cycle(&said);
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
     runs_on_without_its_secrets(&at);
 
@@ -140,7 +137,7 @@ fn runs_on_without_its_secrets(at: &Path) {
             "(reason 'no-secrets'",
             "Reached target multi-user.target",
         ],
-        Timeout::Boot.duration(),
+        Timeout::Boot,
     ));
     assert!(
         !said.contains("reboot: System halted"),
@@ -150,7 +147,7 @@ fn runs_on_without_its_secrets(at: &Path) {
     assert!(
         said.contains("(reason 'no-secrets'") && !said.contains("the ISP's password"),
         "a connection that needs the vault's secrets did not fail for want of them, or a \
-         secret reached the console:\n{}",
+       secret reached the console:\n{}",
         tail(&said)
     );
     // The reason, as a person at the console reads it: the line's priority
@@ -195,7 +192,7 @@ pub(crate) const ASKED: &str = "atomos: the passphrase of this machine's vault";
 /// QEMU writes the serial line, within the boot's bound: then a line typed
 /// is the agent's to read.
 pub(crate) fn asked_on_the_line(machine: &Machine, asked: &str, times: usize) {
-    if let Err(unheard) = machine.try_until_said(asked, times, Timeout::Boot.duration()) {
+    if let Err(unheard) = machine.try_until_said(asked, times, Timeout::Boot) {
         panic!(
             "no password agent asked: {}",
             unheard.told(&format!("{asked:?} {times} time(s)"))
@@ -245,10 +242,10 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     // The agent says it starts, and only then writes its prompt: the
     // question is waited for as the prompt says it, never looked for in
     // what was said by the agent's start.
-    let _ = machine.until_said(asking, 1, Timeout::Boot.duration());
+    let _ = machine.until_said(asking, 1, Timeout::Boot);
     asked_on_the_line(&machine, ASKED, 1);
     machine.type_line("not the passphrase");
-    let _ = machine.until_said(asking, 2, Timeout::Boot.duration());
+    let _ = machine.until_said(asking, 2, Timeout::Boot);
     asked_on_the_line(&machine, ASKED, 2);
     let said = plain(&machine.said());
     assert!(
@@ -258,11 +255,8 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
         tail(&said)
     );
     machine.type_line(&own);
-    let answered = reported_at(&machine, 0, Timeout::Boot.duration());
-    let _ = machine.until(
-        &["Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    );
+    let answered = reported_at(&machine, 0, Timeout::Boot);
+    let _ = machine.until(&["Reached target multi-user.target"], Timeout::Boot);
     for claim in [
         "vault:held_open/passphrase",
         "vault:opened_by/passphrase",
@@ -301,9 +295,9 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
 /// `external` and "networks.pppoe.authentication: pap", by an independent
 /// implementation (Python's hashlib over the length-prefixed fields).
 const PAP_ACKNOWLEDGED: &str = "acknowledge:\n  - warning: pppoe-password-in-the-clear\n    \
-     subject: external\n    digest: \
-     6b5c0d4096f55b66689e74feb92c6ea944c6fcb7c87dee3f7308050934e440b4\n    because: a test of a \
-     line whose concentrator may ask for PAP\n";
+   subject: external\n    digest: \
+   6b5c0d4096f55b66689e74feb92c6ea944c6fcb7c87dee3f7308050934e440b4\n    because: a test of a \
+   line whose concentrator may ask for PAP\n";
 
 /// Verifies: REQ-TEST-2, REQ-TEST-3. Technique: fault-injection. Oracle: invariant (summary's count read).
 ///
@@ -338,7 +332,7 @@ fn a_line_without_the_acknowledgement_stays_down_against_a_concentrator_that_tak
     // Every answer the summary counts read whole off the daemon's line
     // (`reported_at`), the console flooded and its getty started again
     // while the daemon had its last test and its summary still to say.
-    let answered = reported_at(&machine, 0, Timeout::Boot.duration());
+    let answered = reported_at(&machine, 0, Timeout::Boot);
     assert!(
         reported(&answered)
             .iter()
@@ -346,10 +340,7 @@ fn a_line_without_the_acknowledgement_stays_down_against_a_concentrator_that_tak
         "the console was not flooded and hung up within the round:\n{}",
         tail(&answered)
     );
-    let _ = machine.until(
-        &["Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    );
+    let _ = machine.until(&["Reached target multi-user.target"], Timeout::Boot);
     let seen = provider.seen();
     assert!(
         seen.iter().any(|saw| saw == "LCP asked for PAP again"),
@@ -383,8 +374,8 @@ fn a_line_without_the_acknowledgement_stays_down_against_a_concentrator_that_tak
 /// itself is read from the provider's side until 12-netswitch (roadmap
 /// M4.29, the coordinator's ruling of 2026-12-24).
 const FAILED_SAID: &str = "\ntests:\n  - name: the-session-failed-on-the-line\n    journal: \
-     NetworkManager.service\n    contains: \"device (external): state change: config -> failed \
-     (reason 'ppp-failed'\"\n";
+   NetworkManager.service\n    contains: \"device (external): state change: config -> failed \
+   (reason 'ppp-failed'\"\n";
 
 /// The operator's test, beside [`FAILED_SAID`] in its list, that loses what
 /// the serial console carries as it was lost there (00-testgpu,
@@ -397,9 +388,9 @@ const FAILED_SAID: &str = "\ntests:\n  - name: the-session-failed-on-the-line\n 
 /// holds where the getty started again; the daemon says its answer, what
 /// is left of its round and its summary on its own line meanwhile.
 const FLOODED: &str = "  - name: the-console-flooded-and-hung-up\n    timeout: 2min\n    command: \
-     [/usr/bin/sh, -c, \"yes the serial console flooded | head -c 32768 > /dev/ttyS0; systemctl \
-     restart serial-getty@ttyS0.service && { yes the serial console flooded again | head -c \
-     65536 > /dev/ttyS0 || true; }\"]\n";
+   [/usr/bin/sh, -c, \"yes the serial console flooded | head -c 32768 > /dev/ttyS0; systemctl \
+   restart serial-getty@ttyS0.service && { yes the serial console flooded again | head -c \
+   65536 > /dev/ttyS0 || true; }\"]\n";
 
 /// The vaulted machine on its floor, on its provider's wire and the
 /// office's, handed `credentials`: the one machine both tests start first.

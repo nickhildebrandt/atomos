@@ -148,6 +148,10 @@ impl Undo {
                         said(&error)
                     )
                 }),
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "a path's mode is put back as it was before its claim was broken"
+            )]
             Self::Chmod(path, mode) => {
                 std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).map_err(
                     |error| {
@@ -470,6 +474,11 @@ fn applied(planned: ByItsKind) -> Result<Undo, String> {
             }
         }
         ByItsKind::Relinked(link, elsewhere) => relinked(&link, &elsewhere),
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a claim of a path's mode is broken by flipping the others' execute bit, and \
+                      put back afterwards: the breaker's change on the machine under test"
+        )]
         ByItsKind::Flipped(path) => {
             let mode = std::fs::metadata(&path)
                 .map_err(|error| failed("reading", &path, error))?
@@ -1642,11 +1651,7 @@ mod tests {
             .expect_err("nothing to break");
         assert!(why.contains("matches no setting under"), "{why}");
         std::fs::write(root.path().join("held"), "0\n").expect("written");
-        std::fs::set_permissions(
-            root.path().join("held"),
-            std::fs::Permissions::from_mode(0o000),
-        )
-        .expect("a mode");
+        atomos_testkit::mode::set(root.path().join("held"), 0o000).expect("a mode");
         let why = set_otherwise(root.path(), "held", "0", true)
             .map(|_| ())
             .expect_err("not readable");
@@ -1689,7 +1694,7 @@ mod tests {
             std::fs::read_link(&link).expect("put back"),
             Path::new("/usr/share/zoneinfo/Europe/Berlin")
         );
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).expect("a mode");
+        atomos_testkit::mode::set(&path, 0o644).expect("a mode");
         assert_eq!(
             quick(&claim("file-mode", &[&path, "644"]), None),
             Broken::Failed(format!("{path} is 645"))
@@ -2272,7 +2277,7 @@ mod tests {
         std::fs::create_dir(&back).expect("made");
         std::fs::write(back.join("one"), "1").expect("written");
         std::fs::write(back.join("two"), "2").expect("written");
-        std::fs::set_permissions(&back, std::fs::Permissions::from_mode(0o750)).expect("its mode");
+        atomos_testkit::mode::set(&back, 0o750).expect("its mode");
         // Copied aside and taken away whole; copied back whole, its own
         // mode with it, and the copy gone.
         let undo = super::copied_aside(&back, &aside).expect("moved aside");

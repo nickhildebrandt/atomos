@@ -48,9 +48,9 @@ const WITNESS: &str = "__witness";
 /// kept from run to run keeps as an id of the range (QA, 2026-12-22, uid
 /// 100997 under `root/base/run/systemd/netif`).
 const OWNED_BY_THE_RANGE: &str = "busybox mkdir -p /run/systemd/netif/links \
-     && echo up > /run/systemd/netif/state \
-     && busybox chown -R 997:997 /run/systemd/netif \
-     && busybox chmod 0755 /run/systemd/netif";
+   && echo up > /run/systemd/netif/state \
+   && busybox chown -R 997:997 /run/systemd/netif \
+   && busybox chmod 0755 /run/systemd/netif";
 
 /// What the program put in place of this one says, as a file.
 const ANOTHER_PROGRAM: &str = "#!/bin/sh\nexit 97\n";
@@ -85,7 +85,7 @@ const TESTS: &[(&str, Test)] = &[
     ),
     (
         "what a maintainer script gives an account it made is the account's, in the image \
-         and on the build machine",
+       and on the build machine",
         an_account_a_script_made,
     ),
     (
@@ -121,7 +121,7 @@ const TESTS: &[(&str, Test)] = &[
     ("a program asked a question answers it", answers),
     (
         "what a build hands its programs lasts from run to run and goes with it, and its pool \
-         stays",
+       stays",
         its_own_packages_last_the_build,
     ),
     (
@@ -177,17 +177,17 @@ const TESTS: &[(&str, Test)] = &[
     ),
     (
         "what the programs leave with the packages is nowhere in the image, with a cache or \
-         without",
+       without",
         downloads_nowhere,
     ),
     (
         "a command reaches the programs on no command line of the sandbox's own, any word \
-         carried",
+       carried",
         on_no_command_line,
     ),
     (
         "where every part of the sandbox carries a word of the command, each is found \
-         carrying it",
+       carrying it",
         a_command_line_that_carries_is_found,
     ),
     (
@@ -196,7 +196,7 @@ const TESTS: &[(&str, Test)] = &[
     ),
     (
         "a run during which the layer below the programs changed keeps nothing, naming the \
-         change",
+       change",
         held::the_layer_below_changed,
     ),
     (
@@ -245,7 +245,7 @@ const TESTS: &[(&str, Test)] = &[
     ),
     (
         "a tree of the range's ids an earlier run left is taken away whole, and nothing a link \
-         in it leads to",
+       in it leads to",
         taken_away_whoever_owns_it,
     ),
     (
@@ -258,12 +258,12 @@ const TESTS: &[(&str, Test)] = &[
     ),
     (
         "what even the sandbox's namespace cannot take away, or where it cannot be had, is \
-         refused saying why",
+       refused saying why",
         not_taken_away,
     ),
     (
         "a run's first process whose starter was killed before it could end with it runs \
-         nothing",
+       nothing",
         a_first_process_left_runs_nothing,
     ),
 ];
@@ -303,7 +303,7 @@ fn main() -> ExitCode {
     if !Path::new(SHELL).exists() {
         eprintln!(
             "{SHELL} is not installed, and the sandbox needs something to run: run \
-             ci/host-setup.sh"
+           ci/host-setup.sh"
         );
         return ExitCode::FAILURE;
     }
@@ -1151,7 +1151,7 @@ fn fails_and_leaves_nothing(work: &Path) {
     let failed = run(
         work,
         "mkdir -p /var/lib/theirs && echo x > /var/lib/theirs/file && \
-         chown -R 42:42 /var/lib/theirs && exit 5",
+       chown -R 42:42 /var/lib/theirs && exit 5",
     );
     assert!(failed.is_err(), "a program that fails is a step that fails");
     let left: Vec<String> = std::fs::read_dir(work)
@@ -1614,7 +1614,7 @@ fn handed_over_from_the_pool(work: &Path) {
                 &mut tree,
                 &shell(
                     "cat /var/cache/atomos/packages/one_1_all.deb > /seen \
-                     && echo written over > /var/cache/atomos/packages/one_1_all.deb",
+                   && echo written over > /var/cache/atomos/packages/one_1_all.deb",
                 ),
                 &path_only(),
             )
@@ -1830,7 +1830,7 @@ fn each_its_own(work: &Path) {
     let run = |mark: &str| {
         let script = format!(
             "cd /var/cache/atomos/packages && test ! -e mine && touch mine && sleep 1 \
-             && test -e mine && rm mine && echo {mark} > /ran"
+           && test -e mine && rm mine && echo {mark} > /ran"
         );
         sandbox_with(&beside, &packages).ran(with_a_shell(), &shell(&script), &path_only())
     };
@@ -1867,7 +1867,7 @@ fn each_its_own(work: &Path) {
 fn downloads_nowhere(work: &Path) {
     let packages = work.join("packages");
     let script = "echo deb > /var/cache/atomos/packages/one.deb \
-                  && mkdir /var/cache/atomos/packages/partial";
+                && mkdir /var/cache/atomos/packages/partial";
     let cached = sandbox_with(&work.join("cached"), &packages)
         .ran(with_a_shell(), &shell(script), &path_only())
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -1907,8 +1907,7 @@ fn directories(work: &Path) -> Vec<PathBuf> {
 }
 
 fn set_mode(path: &Path, mode: u32) {
-    use std::os::unix::fs::PermissionsExt as _;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("a mode");
+    atomos_testkit::mode::set(path, mode).expect("a mode");
 }
 
 /// The file this process was started from, replaced as a package manager
@@ -2413,7 +2412,7 @@ fn the_cache_is_handed_back_where_it_is(work: &Path) {
     let packages = work.join("packages");
     let script = format!(
         "umount /var/cache/atomos/packages; rm -rf /var/cache/atomos/packages && \
-         ln -s {} /var/cache/atomos/packages",
+       ln -s {} /var/cache/atomos/packages",
         outside.display()
     );
     let ran = sandbox_with(&work.join("sandboxes"), &packages).ran(
@@ -2445,6 +2444,13 @@ fn nothing_to_write_to_outside(work: &Path) {
 /// A maintainer script that hangs, run past its stage's limit: the watchdog
 /// ends it, names the package and the script, and the sandbox runs the next
 /// program as if the run had failed any other way (decision 0051).
+///
+/// State transition of a run: begun, past its limit, ended, and the sandbox
+/// ready for the next. Oracle: decision 0051 and the watchdog's contract. The
+/// end is held by its cause, never by how soon it came (§5d rule 45): the
+/// script, left alone, sleeps ten minutes and succeeds, so a run that fails
+/// was ended, and the overrun names what the watchdog found running. The ten
+/// minutes are the only bound on a watchdog that never ends it.
 fn ended_past_its_limit(work: &Path) {
     use atomos_engine::progress::Silent;
     use atomos_engine::watchdog::{self, Bound, Running};
@@ -2477,16 +2483,13 @@ fn ended_past_its_limit(work: &Path) {
         what: "step \"Install demo\" (module demo)".to_owned(),
         limit: atomos_modulekit::limit::Limit::seconds(3),
     }];
-    let started = std::time::Instant::now();
     let (ran, overran) = watchdog::within(&bounds, (&Silent, &sandbox), None, |progress| {
         progress.began(0);
         sandbox.run(&mut image, &hangs, &environment)
     });
-    let took = started.elapsed();
-    assert!(ran.is_err(), "a run whose programs were killed fails");
     assert!(
-        took < std::time::Duration::from_secs(60),
-        "ended in {took:?}"
+        ran.is_err(),
+        "a run whose programs were killed fails; one left to its end succeeds"
     );
     let overran = overran.expect("past its limit");
     assert_eq!(
@@ -2616,8 +2619,10 @@ fn killed_build(beside: &Path) -> ExitCode {
                 &path_only(),
             );
         }));
-        let until = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Start.duration();
-        if log.awaited(|line| line.trim() == "started", until) {
+        if log.awaited(
+            |line| line.trim() == "started",
+            atomos_testkit::timeout::Timeout::Start,
+        ) {
             let own = atomos_syscall_process::process::Pid::from_child(std::process::id())
                 .expect("this process's ID");
             let _ = atomos_syscall_process::process::kill_process(
@@ -2724,7 +2729,8 @@ fn a_first_process_left_runs_nothing(work: &Path) {
         .expect("started");
     let in_time = atomos_testkit::run::ended(&child, atomos_testkit::timeout::Timeout::Start)
         .expect("waited for");
-    let ended = child.wait_with_output().expect("its end");
+    let ended = atomos_testkit::run::finished(child, atomos_testkit::timeout::Timeout::Answer)
+        .expect("its end");
     assert!(in_time, "it ended at once");
     let said = String::from_utf8_lossy(&ended.stderr);
     assert!(!ended.status.success(), "{said}");

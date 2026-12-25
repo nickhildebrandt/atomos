@@ -748,10 +748,8 @@ fn a_link_that_points_where_it_should() {
 
 #[test]
 fn a_mode_that_is_not_the_one_claimed_says_the_one_it_is() {
-    use std::os::unix::fs::PermissionsExt as _;
     let path = file("mode", "x");
-    std::fs::set_permissions(&*path, std::fs::Permissions::from_mode(0o640))
-        .expect("a settable mode");
+    atomos_testkit::mode::set(&*path, 0o640).expect("a settable mode");
 
     assert_eq!(about(&claim("file-mode", &[&path, "640"])), Answer::Ok);
     let Answer::Failed(why) = about(&claim("file-mode", &[&path, "644"])) else {
@@ -996,16 +994,20 @@ fn a_pipe_in_the_walk_is_passed_rather_than_waited_on() {
     );
 }
 
+/// Partition: a command past its patience of a second. Oracle: the
+/// daemon's contract for every command it runs -- one that does not end
+/// within its patience is stopped, and the failure names it and the
+/// patience. Held by its cause, never by how soon it came (§5d rule 45):
+/// only a command stopped at its patience is said not to have answered;
+/// one left to its end, thirty seconds on, would have answered.
 #[test]
 fn a_command_that_does_not_answer_is_stopped_and_named() {
-    let started = std::time::Instant::now();
     let why = super::output_within(&["sleep", "30"], std::time::Duration::from_secs(1))
         .expect_err("it does not finish in time");
     assert!(
         why.contains("sleep 30 did not answer within 1 seconds"),
         "{why}"
     );
-    assert!(started.elapsed() < std::time::Duration::from_secs(10));
 }
 
 #[test]
@@ -1071,7 +1073,7 @@ fn a_key_after_its_certificates_is_found_and_the_words_alone_are_not() {
 #[test]
 fn the_machine_s_zone_is_asked_without_the_caller_s() {
     let named = |zone| {
-        super::dated(zone)
+        super::running::dated(zone)
             .get_envs()
             .map(|(key, value)| (key.to_owned(), value.map(ToOwned::to_owned)))
             .collect::<Vec<_>>()
@@ -1331,7 +1333,10 @@ type Answering = fn(&[u8]) -> Vec<u8>;
 /// makes of it.
 fn a_clock(answer: Answering) -> std::net::SocketAddrV4 {
     let socket = std::net::UdpSocket::bind("127.0.0.1:0").expect("a port");
-    let std::net::SocketAddr::V4(at) = socket.local_addr().expect("its address") else {
+    let std::net::SocketAddr::V4(at) = atomos_testkit::port::Port::of_datagrams(&socket)
+        .expect("its port")
+        .address()
+    else {
         panic!("bound to an IPv4 address");
     };
     std::thread::spawn(move || {
@@ -1386,14 +1391,9 @@ fn only_a_server_s_answer_to_this_request_is_an_answer() {
 
 #[test]
 fn a_clock_that_is_not_there_does_not_answer() {
-    // A port that was bound and given back: nobody listens there.
-    let at = {
-        let socket = std::net::UdpSocket::bind("127.0.0.1:0").expect("a port");
-        let std::net::SocketAddr::V4(at) = socket.local_addr().expect("its address") else {
-            panic!("bound to an IPv4 address");
-        };
-        at
-    };
+    // A port held that refuses every datagram: nobody answers there,
+    // and no other test's socket is given it meanwhile (§5d rule 37).
+    let (_held, at) = atomos_testkit::listening::refusing_datagrams();
     let why = super::asked_for_the_time(at).expect_err("nobody is there");
     assert!(why.contains("no answer"), "{why}");
 }

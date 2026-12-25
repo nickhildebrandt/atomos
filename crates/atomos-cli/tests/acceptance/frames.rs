@@ -54,11 +54,7 @@ const KEY_GAP: Duration = Duration::from_millis(120);
 
 /// The first line of `machine`'s console that `matches`, waited for within
 /// `patience` as the machine says more.
-pub(crate) fn said(
-    machine: &Machine,
-    matches: impl Fn(&str) -> bool,
-    patience: Duration,
-) -> String {
+pub(crate) fn said(machine: &Machine, matches: impl Fn(&str) -> bool, patience: Timeout) -> String {
     said_after(machine, 0, matches, patience)
 }
 
@@ -69,7 +65,7 @@ pub(crate) fn said_after(
     machine: &Machine,
     before: usize,
     matches: impl Fn(&str) -> bool,
-    patience: Duration,
+    patience: Timeout,
 ) -> String {
     line_said_after(machine, before, patience, matches)
         .unwrap_or_else(|said| panic!("no such line on the console:\n{}", tail(&said)))
@@ -106,7 +102,7 @@ pub(crate) fn frames_of_a_session(
         said(
             machine,
             |line| line.contains("the check of every frame against it drawn whole is on"),
-            Timeout::Answer.duration(),
+            Timeout::Answer,
         );
     }
     // The apps the session started, drawn and still.
@@ -148,7 +144,7 @@ pub(crate) fn frames_of_a_session(
     let statistics = said(
         machine,
         |line| line.contains("frames: ") && line.contains(" differing;"),
-        Timeout::Answer.duration(),
+        Timeout::Answer,
     );
     println!("{MEASURED}: checked {checked}: {statistics}");
     if checked {

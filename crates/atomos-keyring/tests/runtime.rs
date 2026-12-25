@@ -563,7 +563,7 @@ fn released(pipe: &Path, group: &str) {
             let _ = sent.send(std::fs::OpenOptions::new().write(true).open(pipe));
         }
     });
-    let Ok(writer) = opened.recv_timeout(Timeout::Answer.duration()) else {
+    let Ok(writer) = atomos_testkit::waited::received(&opened, Timeout::Answer) else {
         let freed = atomos_syscall::fs::open(
             pipe,
             atomos_syscall::fs::OFlags::RDONLY

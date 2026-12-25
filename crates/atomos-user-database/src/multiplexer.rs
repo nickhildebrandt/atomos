@@ -161,6 +161,10 @@ impl Multiplexer {
     /// Whether it has waited for a client -- to ask, or to read what it was
     /// answered -- by the end of `within`: the event a test of a client
     /// that keeps it waiting waits for.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a client's wait told as the multiplexer waits for it, within the bound its caller keeps"
+    )]
     #[must_use]
     pub fn waited_for_a_client(&self, within: Duration) -> bool {
         let times = self

@@ -30,7 +30,7 @@ const IN_THE_REAL_WORLD: &[(&str, &str)] = &[
     (
         "dns:validates",
         "the real world's a.root-servers.net is in a zone nobody signed, so no answer for it \
-         is marked checked",
+        is marked checked",
     ),
     (
         "dns:refuses_forgeries",
@@ -80,7 +80,7 @@ fn a_router_asks_the_real_quad9_over_tls() {
         &the_router(&at, &own, user_network(), &in_the_real_world),
     );
     // Answered for itself, every answer its summary counts read.
-    let answered = reported_at(&router, 0, Timeout::Boot.duration());
+    let answered = reported_at(&router, 0, Timeout::Boot);
     it_handed_over(&plain(&router.said()));
     the_real_world_answered(&answered);
 }
@@ -118,7 +118,7 @@ fn the_real_world_answered(its_answers: &atomos_testkit::qemu::Answered) {
         assert!(
             !asked.is_empty() && asked.iter().all(|verdict| *verdict == "ok"),
             "{prefix} did not hold in the real world -- a resolver outside may refuse the \
-             address this host goes out by:\n{}",
+            address this host goes out by:\n{}",
             reported.join("\n")
         );
     }

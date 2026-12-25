@@ -22,6 +22,7 @@ use atomos_escl_simulator::{Device, Faults, Scanner};
 use atomos_mdns::browse::{Instance, Unasked};
 use atomos_scand::service::{Discovery, Network};
 use atomos_scand::serving::{self, Ended};
+use atomos_testkit::port::Port;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;
 use atomos_varlink::message::Call;
@@ -400,8 +401,8 @@ fn a_second_app_is_told_the_scanner_is_busy_and_the_first_cancels_by_going() {
         #[expect(
             clippy::disallowed_methods,
             reason = "debt (ci/pauses.tsv): the scanner free once the first app's scan ended, \
-                      asked again every 10 ms; the event it should wait on instead: the service's \
-                      word that the scan ended, which it does not yet say"
+                    asked again every 10 ms; the event it should wait on instead: the service's \
+                    word that the scan ended, which it does not yet say"
         )]
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
@@ -576,11 +577,9 @@ fn keys_that_cannot_be_read_or_kept_are_said_and_nothing_is_confirmed() {
 fn the_network_is_asked_and_what_could_not_be_asked_is_said() {
     // A responder that never answers: nothing found, nothing wrong.
     let quiet = std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("a socket");
+    let quiet_port = Port::of_datagrams(&quiet).expect("its port");
     let served = service_with(
-        Network::at(
-            quiet.local_addr().expect("its address"),
-            std::time::Duration::from_millis(100),
-        ),
+        Network::at(quiet_port.address(), std::time::Duration::from_millis(100)),
         "keys",
         |service| service,
     );
@@ -684,8 +683,8 @@ fn one_user_s_apps_hold_a_bounded_number_of_connections() {
         #[expect(
             clippy::disallowed_methods,
             reason = "debt (ci/pauses.tsv): room for a connection once one went, a connection \
-                      tried again every 10 ms; the event it should wait on instead: the service's \
-                      word that the connection ended, which it does not yet say"
+                    tried again every 10 ms; the event it should wait on instead: the service's \
+                    word that the connection ended, which it does not yet say"
         )]
         std::thread::sleep(std::time::Duration::from_millis(10));
     };
@@ -1213,9 +1212,9 @@ fn a_connection_that_fails_is_said_and_one_that_reads_late_is_answered_in_full()
         #[expect(
             clippy::disallowed_methods,
             reason = "debt (ci/pauses.tsv): the service's sends stopped on a full socket, \
-                      what came peeked every 100 ms until it stops growing; the event it should \
-                      wait on instead: the serving thread blocked on the socket's room, which no \
-                      call says"
+                    what came peeked every 100 ms until it stops growing; the event it should \
+                    wait on instead: the serving thread blocked on the socket's room, which no \
+                    call says"
         )]
         std::thread::sleep(std::time::Duration::from_millis(100));
         let came = atomos_syscall::net::recv(
@@ -1308,8 +1307,8 @@ fn an_app_that_goes_while_the_scanner_is_not_ready_for_its_job_ends_the_waiting(
         #[expect(
             clippy::disallowed_methods,
             reason = "debt (ci/pauses.tsv): the job posted to the scanner, its list asked \
-                      again every 10 ms; the event it should wait on instead: the test kit \
-                      scanner's word of a post, as wait_deleted waits for a delete"
+                    again every 10 ms; the event it should wait on instead: the test kit \
+                    scanner's word of a post, as wait_deleted waits for a delete"
         )]
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
@@ -1332,8 +1331,8 @@ fn an_app_that_goes_while_the_scanner_is_not_ready_for_its_job_ends_the_waiting(
         #[expect(
             clippy::disallowed_methods,
             reason = "debt (ci/pauses.tsv): the scanner free once the app that waited went, \
-                      asked again every 10 ms; the event it should wait on instead: the service's \
-                      word that the waiting ended, which it does not yet say"
+                    asked again every 10 ms; the event it should wait on instead: the service's \
+                    word that the waiting ended, which it does not yet say"
         )]
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
@@ -1435,8 +1434,7 @@ fn an_app_that_goes_while_the_scanner_holds_a_page_is_answered_cancelled() {
     };
     let ended = std::thread::scope(|scope| {
         let scanning = scope.spawn(|| served.service.scan(&asked, user(), &mut handing));
-        let page = pages
-            .recv_timeout(Timeout::Answer.duration())
+        let page = atomos_testkit::waited::received(&pages, Timeout::Answer)
             .unwrap_or_else(|_| panic!("no page handed over: {}", served.said()));
         let page = read_to_the_hold(page, 10_000, 5);
         drop(theirs);

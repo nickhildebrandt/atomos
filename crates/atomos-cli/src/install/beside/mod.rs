@@ -372,7 +372,7 @@ pub(super) fn finished(
         super::typed(
             &format!(
                 "The partitions above will be made on {} and atomos's files written on its ESP, \
-                 to install {machine} beside what is there.",
+               to install {machine} beside what is there.",
                 at.display()
             ),
             &machine,
@@ -410,6 +410,10 @@ pub(super) fn finished(
 /// A file in `directory` for what writes write over, its own and nobody
 /// else's: made without a name (`O_TMPFILE`), readable by its owner alone,
 /// so that it goes with the run however the run ends.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a spool file without a name is its owner's alone at 0600"
+)]
 fn spooled(directory: &Path) -> Result<File, Error> {
     use std::os::unix::fs::OpenOptionsExt as _;
     std::fs::OpenOptions::new()
@@ -513,9 +517,9 @@ fn fits(esp: (&dyn Medium, u64), plan: &Plan, files: &Files<'_>) -> Result<(), E
     if most > own {
         anyhow::bail!(
             "the EFI System Partition has {} free clusters of {cluster} bytes, and installing \
-             takes {} more at its most -- each new file written whole before what it replaces is \
-             given back, and what EFI/atomos/previous.efi held given back first: nothing has \
-             been written. Make room on it, or install onto a disk of its own",
+           takes {} more at its most -- each new file written whole before what it replaces is \
+           given back, and what EFI/atomos/previous.efi held given back first: nothing has \
+           been written. Make room on it, or install onto a disk of its own",
             own - before,
             most - before
         );
@@ -606,8 +610,8 @@ fn written(
     }
     Err(error.context(format!(
         "installing failed, after writing {what}, and putting it back failed too ({}): the disk \
-         holds part of an installation -- its other systems are where they were, and atomos's \
-         files on the ESP under names of their own start nothing",
+       holds part of an installation -- its other systems are where they were, and atomos's \
+       files on the ESP under names of their own start nothing",
         failed.join("; ")
     )))
 }
@@ -723,8 +727,8 @@ fn poolless(config: &atomos_config::schema::Config, at: &Path) -> Result<(), Err
     if let Some(pool) = config.pools.first() {
         anyhow::bail!(
             "the configuration declares the pool {}, whose members are disks of its own, and {} \
-             holds another system: install the machine onto its pools' disks with --disk, or \
-             beside the other system without a pool",
+           holds another system: install the machine onto its pools' disks with --disk, or \
+           beside the other system without a pool",
             pool.name.value,
             at.display()
         );
@@ -772,8 +776,8 @@ impl Plan {
         if !found.written_for(sectors) || !found.backed_by(&back) {
             anyhow::bail!(
                 "its partition table's backup is not at its end or does not agree with it -- a \
-                 disk copied onto a larger one, or a table half written -- and atomos edits only \
-                 a table whose two copies agree: let a partitioning tool repair it first"
+               disk copied onto a larger one, or a table half written -- and atomos edits only \
+               a table whose two copies agree: let a partitioning tool repair it first"
             );
         }
         let held = found.held();
@@ -799,9 +803,9 @@ impl Plan {
         }) {
             anyhow::bail!(
                 "partition {}, \"{}\", is a slot's already, by its name or its identifier: the \
-                 slots' are derived from the disk's, so a second installation would repeat \
-                 them, and the machine finds its slots by them -- take the other installation's \
-                 slots away first, or rename them and give them new identifiers",
+               slots' are derived from the disk's, so a second installation would repeat \
+               them, and the machine finds its slots by them -- take the other installation's \
+               slots away first, or rename them and give them new identifiers",
                 there.number,
                 there.name
             );
@@ -894,7 +898,7 @@ impl Plan {
         if ours.fallback {
             written.push(
                 "EFI/BOOT/BOOTX64.EFI (systemd-boot), the one before kept as \
-                 EFI/atomos/previous.efi",
+               EFI/atomos/previous.efi",
             );
         }
         summary.row([
@@ -912,7 +916,7 @@ impl Plan {
                     "{option}, first in this machine's boot order -- {why}: {}; {}",
                     if ours.fallback {
                         "it hands atomos's boot loader no load options, where the firmware's own \
-                         entries may hand theirs"
+                       entries may hand theirs"
                     } else {
                         "the fallback path is another system's"
                     },
@@ -923,14 +927,14 @@ impl Plan {
                 "Boot entry".to_owned(),
                 format!(
                     "none written -- {why}: the firmware the disk starts on needs {option} first \
-                     in its boot order"
+                   in its boot order"
                 ),
             ]),
             Some(Entry::Unwritten(why)) => summary.row([
                 "Boot entry".to_owned(),
                 format!(
                     "none written -- {why}: the firmware starts the disk by its fallback path, \
-                     EFI/BOOT/BOOTX64.EFI, systemd-boot"
+                   EFI/BOOT/BOOTX64.EFI, systemd-boot"
                 ),
             ]),
             None => &mut summary,
@@ -946,7 +950,7 @@ impl Plan {
             Some(SecureBoot::Off) => summary.row([
                 "Secure Boot",
                 "off: this machine's firmware starts atomos's boot loader without checking its \
-                 signature",
+               signature",
             ]),
             None => &mut summary,
         };
@@ -992,26 +996,26 @@ fn installed(
     let started = match (entry, number) {
         (Some(Entry::Here(option, ..)), Some(number)) => format!(
             "EFI/atomos/atomos.efi, systemd-boot, by the boot entry {}, {option}, first in this \
-             machine's boot order: {}",
+           machine's boot order: {}",
             atomos_image::boot_order::entry(number),
             if ours.fallback {
                 "the fallback path atomos owns, EFI/BOOT/BOOTX64.EFI, is systemd-boot too; what \
-                 was there before is EFI/atomos/previous.efi"
+               was there before is EFI/atomos/previous.efi"
             } else {
                 "the fallback path is another system's and stays as it was"
             }
         ),
         (Some(Entry::Elsewhere(option, why)), _) => format!(
             "EFI/atomos/atomos.efi, systemd-boot, once the firmware the disk starts on has the \
-             boot entry {option} first in its boot order -- none was written: {why}. The \
-             fallback path is another system's and stays as it was"
+           boot entry {option} first in its boot order -- none was written: {why}. The \
+           fallback path is another system's and stays as it was"
         ),
         // `written` returns the number wherever it was handed the firmware
         // to write into: an entry for here without one is never asked.
         (None | Some(Entry::Here(..) | Entry::Unwritten(_)), _) => {
             "EFI/BOOT/BOOTX64.EFI, the fallback path atomos \
-                                              owns: systemd-boot; what was there before is \
-                                              EFI/atomos/previous.efi"
+                                            owns: systemd-boot; what was there before is \
+                                            EFI/atomos/previous.efi"
                 .to_owned()
         }
     };

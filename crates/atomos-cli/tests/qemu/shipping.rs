@@ -74,7 +74,7 @@ fn a_machine_ships_its_journal_and_loses_no_line_while_its_receiver_is_away() {
     // Refused: the machine shows a certificate no root of the receiver's
     // issued, and the receiver takes nothing -- until it asks for one of
     // the project's, on the port the machine was built with.
-    let refused_after = refused_within(&received, &machine, (0, Timeout::Boot.duration()));
+    let refused_after = refused_within(&received, &machine, (0, Timeout::Boot));
     assert_eq!(
         received.bodies(),
         Vec::<(u16, Vec<u8>)>::new(),
@@ -91,7 +91,7 @@ fn a_machine_ships_its_journal_and_loses_no_line_while_its_receiver_is_away() {
         world_key.as_bytes(),
         built.roots.as_bytes(),
     );
-    let refusing_after = refused_within(&received, &machine, (refusals, Timeout::Boot.duration()));
+    let refusing_after = refused_within(&received, &machine, (refusals, Timeout::Boot));
     assert_eq!(
         received.bodies(),
         Vec::<(u16, Vec<u8>)>::new(),
@@ -105,11 +105,8 @@ fn a_machine_ships_its_journal_and_loses_no_line_while_its_receiver_is_away() {
     );
     let admitted_at = std::time::SystemTime::now();
 
-    let answered = reported_at(&machine, 0, Timeout::Boot.duration());
-    let said = plain(&machine.until(
-        &["Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    let answered = reported_at(&machine, 0, Timeout::Boot);
+    let said = plain(&machine.until(&["Reached target multi-user.target"], Timeout::Boot));
     let booted_after = booting.elapsed();
     it_handed_over(&said);
     nothing_failed_to_start(&said);
@@ -154,10 +151,10 @@ fn a_machine_ships_its_journal_and_loses_no_line_while_its_receiver_is_away() {
     let (taken, kept) = as_the_journal_holds(&received, &machine, port, &at.join("keys/ssh-root"));
     eprintln!(
         "shipped: refused {refusals} times, the first {refused_after:?} after the start, \
-         refusing the world's receiver {refusing_after:?} after it stood; booted after \
-         {booted_after:?}; taken {taken_after:?} after its summary; away \
-         {away:?}, caught up {caught_up:?} after it was back; {taken} entries taken, \
-         {kept} kept on the machine"
+       refusing the world's receiver {refusing_after:?} after it stood; booted after \
+       {booted_after:?}; taken {taken_after:?} after its summary; away \
+       {away:?}, caught up {caught_up:?} after it was back; {taken} entries taken, \
+       {kept} kept on the machine"
     );
 }
 
@@ -211,11 +208,8 @@ fn a_machine_sends_its_security_receiver_a_logon_classed_by_ocsf_and_nothing_els
     });
     // The claims as the daemon answered them on its own line; the console
     // for what the kernel and systemd said.
-    let answered = reported_at(&machine, 0, Timeout::Boot.duration());
-    let said = plain(&machine.until(
-        &["Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    let answered = reported_at(&machine, 0, Timeout::Boot);
+    let said = plain(&machine.until(&["Reached target multi-user.target"], Timeout::Boot));
     it_handed_over(&said);
     nothing_failed_to_start(&said);
     each_runs_confined(
@@ -273,9 +267,9 @@ fn a_machine_sends_its_security_receiver_a_logon_classed_by_ocsf_and_nothing_els
     );
     eprintln!(
         "secured: the journal's receiver took its first record {journal_after:?} after the \
-         summary, {taken} entries, {kept} kept on the machine; the SIEM took root's logon \
-         {siem_after:?} after the login, {} events, the journal's receiver each {both_after:?} \
-         after",
+       summary, {taken} entries, {kept} kept on the machine; the SIEM took root's logon \
+       {siem_after:?} after the login, {} events, the journal's receiver each {both_after:?} \
+       after",
         events.len()
     );
 }

@@ -47,7 +47,7 @@ use atomos_qemu::machine::{Credential, Moment};
 use atomos_testkit::qemu::{self, Machine, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::booted::{every_claim_it_makes_about_itself, reported_at, tail};
+use crate::acceptance::booted::{began_at, every_claim_it_makes_about_itself, reported_at, tail};
 use crate::acceptance::pooled::{as_root, pooled_built, pooled_started_as};
 use crate::acceptance::vm::root_logs_in;
 
@@ -260,8 +260,10 @@ fn started_at_its_clock(
     let clock: Moment = clock.parse().expect("a moment");
     let (machine, port) = pooled_started_as(at, at, own, (Some(&clock), set_aside));
     // The writer's units' claim waits out its two minutes for chrony, and
-    // the time's claims theirs.
-    let answered = reported_at(&machine, 0, Timeout::Boot.duration() * 4);
+    // the time's claims theirs: its daemon begun within a boot, and its
+    // report within a scenario after.
+    began_at(&machine, 0, Timeout::Boot);
+    let answered = reported_at(&machine, 0, Timeout::Scenario);
     let said = plain(&machine.said());
     eprintln!("the claims answered slowly, at {clock}:\n{}", slow(&said));
     every_claim_it_makes_about_itself(&answered, &UNSTARTED, 20);
@@ -283,7 +285,7 @@ fn restarted(
 ) -> (Machine, u16, std::path::PathBuf) {
     let clock: Moment = clock.parse().expect("a moment");
     let (machine, port) = pooled_started_as(at, at, own, (Some(&clock), set_aside));
-    let said = plain(&machine.until(&[waited_for], Timeout::Boot.duration()));
+    let said = plain(&machine.until(&[waited_for], Timeout::Boot));
     assert!(
         said.contains(waited_for),
         "{waited_for:?} is missing at {clock}:\n{}",
@@ -296,14 +298,12 @@ fn restarted(
 
 /// The machine powered off, as its power button does, and gone.
 fn powered_off(machine: &mut Machine) {
-    machine
-        .power_off(Timeout::Boot.duration())
-        .unwrap_or_else(|why| {
-            panic!(
-                "the machine did not power off: {why}\n{}",
-                tail(&plain(&machine.said()))
-            )
-        });
+    machine.power_off(Timeout::Boot).unwrap_or_else(|why| {
+        panic!(
+            "the machine did not power off: {why}\n{}",
+            tail(&plain(&machine.said()))
+        )
+    });
 }
 
 /// The daemon's answers in `said` that came ten seconds or more after the

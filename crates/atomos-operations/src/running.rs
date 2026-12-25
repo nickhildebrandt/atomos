@@ -711,6 +711,10 @@ pub fn serve(given: &mut Given, operation: Operation, proven: AccessFs) -> ! {
     let told = {
         let (control, channel) = (Arc::clone(&control), Arc::clone(&channel));
         std::thread::spawn(move || {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the work's progress told every tick until it ends: the tick is the report's pace"
+            )]
             while let Err(RecvTimeoutError::Timeout) = ended.recv_timeout(TICK) {
                 tell(&channel, &Report::Progress(control.progress()));
             }

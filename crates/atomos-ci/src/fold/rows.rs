@@ -782,7 +782,7 @@ mod tests {
         let [listed, _, _] = elements(Kind::Tabulated, [&tsv, &tsv, &tsv]);
         let keys: Vec<&str> = listed.iter().map(|element| element.key.as_str()).collect();
         assert_eq!(keys, ["\u{2}# comment", "\u{1}x", "\u{2}"]);
-        assert_eq!(Kind::of("ci/test-durations.tsv"), Kind::Tabulated);
+        assert_eq!(Kind::of("ci/pauses.tsv"), Kind::Tabulated);
         assert_eq!(Kind::of("docs/QUESTIONS.md"), Kind::Markdown);
         // A pipe a backslash escapes is in its cell; an empty first cell
         // keys nothing.

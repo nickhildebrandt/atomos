@@ -1463,8 +1463,7 @@ fn a_pool_a_disk_without_a_table_or_room_and_a_table_without_its_backup_are_refu
     // A disk that cannot be written.
     let fixed = directory.path().join("fixed.raw");
     std::fs::write(&fixed, b"x").expect("written");
-    std::fs::set_permissions(&fixed, std::os::unix::fs::PermissionsExt::from_mode(0o444))
-        .expect("read-only");
+    atomos_testkit::mode::set(&fixed, 0o444).expect("read-only");
     let unwritable = format!(
         "{:#}",
         prepared(

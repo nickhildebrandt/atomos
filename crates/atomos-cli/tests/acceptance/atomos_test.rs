@@ -304,8 +304,8 @@ pub(crate) fn tested_elsewhere_it_places_nothing(at: &Path, configuration: &Path
     let elsewhere = at.join("elsewhere");
     std::fs::create_dir_all(&elsewhere).expect("a directory of its own");
     let moved = elsewhere.join("tested.atomos.yaml");
-    std::fs::copy(configuration, &moved).expect("the machine");
-    std::fs::copy(
+    atomos_testkit::mode::copied(configuration, &moved).expect("the machine");
+    atomos_testkit::mode::copied(
         configuration.with_file_name(atomos_config::project::FILE),
         elsewhere.join(atomos_config::project::FILE),
     )

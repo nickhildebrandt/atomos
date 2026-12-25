@@ -256,8 +256,8 @@ fn waited(wake: &Wake, patience: Duration) -> Result<(), std::io::Error> {
             #[expect(
                 clippy::disallowed_methods,
                 reason = "an address asked of a service outside is asked again after its \
-                          period, or the provider's retry, whichever is sooner: no event \
-                          on this machine says the address seen from outside changed"
+                        period, or the provider's retry, whichever is sooner: no event \
+                        on this machine says the address seen from outside changed"
             )]
             std::thread::sleep(patience);
             Ok(())
@@ -383,8 +383,8 @@ impl Record {
                 to journal;
                 Priority::Warning,
                 "the public network's address {address} is a private one: this machine is behind \
-                 somebody else's NAT, and nothing outside can reach it there. Say where to ask for \
-                 the public address with address_from"
+               somebody else's NAT, and nothing outside can reach it there. Say where to ask for \
+               the public address with address_from"
             ),
             Ok(Some(address)) if Some(address) == self.address => {}
             Ok(Some(address)) => self.learned(address, kept.domain, now, keep, journal),
@@ -417,7 +417,7 @@ impl Record {
                 to journal;
                 Priority::Info,
                 "the address is {address}, kept {} seconds from now, a minute after the last \
-                 update",
+               update",
                 next.saturating_duration_since(now).as_secs()
             );
             self.not_before = Some(next);
@@ -650,7 +650,7 @@ mod tests {
             atomos_error::said(&absent),
             format!(
                 "reading the secret the keyring gave the unit: the credential `{}` was not \
-                 handed over",
+               handed over",
                 atomos_dyndns::CREDENTIAL
             )
         );
@@ -834,7 +834,7 @@ mod tests {
         assert!(
             said.iter().any(|line| line.starts_with(
                 "<3>atomos-dyndns: the address is 203.0.113.8, and the \
-                                                      record is not kept any more"
+                                                    record is not kept any more"
             )),
             "{said:?}"
         );
@@ -889,7 +889,7 @@ mod tests {
             heard.taken(),
             [
                 "<3>atomos-dyndns: the address could not be learned: the machine's randomness could not be \
-              had; the record stays as it was"
+            had; the record stays as it was"
             ]
         );
         assert_eq!((record.address, asked.get()), (None, 0));
@@ -1020,7 +1020,9 @@ mod tests {
         use std::io::{Read as _, Write as _};
 
         let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
-        let at = listener.local_addr().expect("its address");
+        let at = atomos_testkit::port::Port::of_listener(&listener)
+            .map(|port| port.address())
+            .expect("its address");
         let serving = std::thread::spawn(move || {
             let mut asked = Vec::new();
             for body in bodies {
@@ -1234,7 +1236,9 @@ mod tests {
             atomos_cryptography::tls::Server::self_certified("localhost").expect("a certificate");
         let certificate = server.certificate().to_owned();
         let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = atomos_testkit::port::Port::of_listener(&listener)
+            .expect("its port")
+            .number();
         let serving = std::thread::spawn(move || {
             listener.set_nonblocking(true).expect("not blocking");
             for answer in answers {
@@ -1487,18 +1491,19 @@ mod tests {
         lines: std::sync::mpsc::Receiver<String>,
         log: Vec<String>,
         start: Instant,
-        /// When every wait of the test ends: one bound for all, below the
-        /// outer one, so that a test that never hears something says what
-        /// it heard.
-        end: Instant,
     }
 
     impl Events {
-        /// Until a line `wanted` is heard.
+        /// Until a line `wanted` is heard, each line waited for within
+        /// [`Timeout::Answer`](atomos_testkit::timeout::Timeout::Answer),
+        /// below the outer bound, so that a test that never hears something
+        /// says what it heard.
         fn until(&mut self, wanted: impl Fn(&str) -> bool) {
             loop {
-                let left = self.end.saturating_duration_since(Instant::now());
-                let Ok(line) = self.lines.recv_timeout(left) else {
+                let Ok(line) = atomos_testkit::waited::received(
+                    &self.lines,
+                    atomos_testkit::timeout::Timeout::Answer,
+                ) else {
                     panic!(
                         "never heard what was waited for; heard:\n{}",
                         self.log.join("\n")
@@ -1623,8 +1628,8 @@ mod tests {
             ])
             .arg(format!(
                 "set -e; ip link set lo up; ip link add uplink type dummy; \
-                 ip link set uplink up; ip addr add 203.0.113.7/24 dev uplink; \
-                 exec \"$0\" --exact {NAMESPACED} --ignored --nocapture --test-threads=1"
+               ip link set uplink up; ip addr add 203.0.113.7/24 dev uplink; \
+               exec \"$0\" --exact {NAMESPACED} --ignored --nocapture --test-threads=1"
             ))
             .arg(std::env::current_exe().expect("the test's own binary"))
             .env(INSIDE, at)
@@ -1716,15 +1721,12 @@ mod tests {
     fn inside(at: &std::path::Path) {
         use std::sync::{Arc, Mutex};
 
-        use atomos_testkit::timeout::Timeout;
-
         let (said, lines) = std::sync::mpsc::channel();
         let start = Instant::now();
         let mut heard = Events {
             lines,
             log: Vec::new(),
             start,
-            end: start + Timeout::Answer.duration(),
         };
         let mut provider = https_provider(at, said.clone());
         heard.until(|line| line == "provider: listening");
@@ -1806,6 +1808,7 @@ mod tests {
             program.join()
         );
         provider.kill().expect("the provider stopped");
-        provider.wait().expect("the provider waited for");
+        atomos_testkit::run::reaped(&mut provider, atomos_testkit::timeout::Timeout::Answer)
+            .expect("the provider waited for");
     }
 }

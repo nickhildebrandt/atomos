@@ -194,14 +194,18 @@ fn signer(exchange: PathBuf, credentials: PathBuf) -> std::thread::JoinHandle<Op
     std::thread::spawn(move || {
         // The request moved in whole, as inotify says a name was made in
         // the exchange.
-        atomos_testkit::watched::made(&exchange.join(REQUEST), Timeout::Answer.duration())
+        atomos_testkit::watched::made(&exchange.join(REQUEST), Timeout::Answer)
             .then(|| sign(&exchange, &credentials).expect("the exchange is writable"))
     })
 }
 
 /// The lane's request of `commit` from `first` and `second`, answered by a
 /// signer with `credentials` where one is given, its answer checked with
-/// the public halves in `keys`.
+/// the public halves in `keys`. The lane's patience is the product's, on
+/// the clock: a category where a signer answers, a short one where none is
+/// there -- nothing answers then however long the lane waits, so its
+/// patience ends the wait by its cause, which the tests of an absent signer
+/// assert as the lane's refusal, and load only ends it later (§5d rule 45).
 fn requested(
     root: &Path,
     commit: &str,
@@ -388,10 +392,10 @@ fn a_commit_that_still_ships_a_makeshift_is_held_though_both_agree() {
         (
             "member",
             "pub enum Makeshift {\n    /// A shell.\n    Pools,\n}\nimpl Makeshift {\n    pub const \
-             fn record(self) -> Record {\n        match self {\n            Self::Pools => \
-             POOLS,\n        }\n    }\n}\nconst POOLS: Record = Record {\n    places: \
-             &[\"etc/a\"],\n    kinds: &[Kind::Script],\n    what: \"a\",\n    carriers: \
-             &[\"01-a\"],\n};\n",
+           fn record(self) -> Record {\n        match self {\n            Self::Pools => \
+           POOLS,\n        }\n    }\n}\nconst POOLS: Record = Record {\n    places: \
+           &[\"etc/a\"],\n    kinds: &[Kind::Script],\n    what: \"a\",\n    carriers: \
+           &[\"01-a\"],\n};\n",
         ),
         ("unread", "pub enum Other {}\n"),
         ("missing", ""),
@@ -910,9 +914,11 @@ fn lists() -> impl Strategy<Value = Vec<Entry>> {
 }
 
 proptest! {
-    // Each case makes two signatures with openssl, an ML-DSA-87 one
-    // among them: sixteen cases keep the property within seconds.
-    #![proptest_config(atomos_testkit::properties::with_cases(16))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        16,
+        "Each case makes two signatures with openssl, an ML-DSA-87 one among them: sixteen \
+        cases keep the property within seconds."
+    ))]
 
     /// Verifies: REQ-SIGN-128. Technique: property. Oracle: invariant (signed exactly where
     /// the two lists are the same bytes, and then those bytes).
@@ -1108,7 +1114,7 @@ fn the_signer_s_unit_opens_each_half_the_signer_reads_and_starts_it_on_the_lane_
     assert!(
         values(&kept, "ExecStart=")[0].ends_with(
             " release compare --evidence %S/atomos-release/builds/%i.evidence \
-             %S/atomos-release/builds/%i %S/atomos-release/fetched/%i"
+           %S/atomos-release/builds/%i %S/atomos-release/fetched/%i"
         ),
         "{kept}"
     );
@@ -1166,10 +1172,7 @@ fn a_signer_that_refuses_is_said_by_the_lane_and_an_answer_of_another_list_is_re
                 // The request moved in whole, as inotify says a name was
                 // made in the exchange.
                 assert!(
-                    atomos_testkit::watched::made(
-                        &exchange.join(REQUEST),
-                        Timeout::Answer.duration()
-                    ),
+                    atomos_testkit::watched::made(&exchange.join(REQUEST), Timeout::Answer),
                     "the lane made no request within Timeout::Answer"
                 );
                 let part = exchange.join("answer.part");
@@ -1243,7 +1246,12 @@ fn packaged_by(directory: &Path, script: &str) -> PathBuf {
 #[test]
 fn a_release_build_past_its_deadline_is_ended_and_leaves_no_release() {
     // Boundary of the deadline: a build of the commit's own script that
-    // sleeps past a second given to it.
+    // sleeps past a second given to it. The deadline is the build's own, on
+    // the clock, counted from the script's start; the script would sleep
+    // ten minutes, which no load brings within it, and then end as one that
+    // succeeded, so the build's word that it ran past its deadline and was
+    // ended is the deadline's cause, asserted (§5d rule 45). The whole
+    // build within a category is the liveness bound of rule 35.
     use atomos_ci::release::build::{Asked, Environment, build};
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     // It sleeps as long as a test waits for an answer at the most: a build

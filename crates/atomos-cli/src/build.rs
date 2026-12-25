@@ -1531,8 +1531,6 @@ mod tests {
     /// can, the pair wanted is made now.
     #[test]
     fn a_build_s_material_is_loaded_and_made_ready_or_refused_naming_where() {
-        use std::os::unix::fs::PermissionsExt as _;
-
         use atomos_engine::material::{Kind, Want};
         let directory = tempfile::Builder::new()
             .prefix("atomos-key-material-")
@@ -1570,11 +1568,10 @@ mod tests {
         }
         let closed = directory.path().join("closed");
         std::fs::create_dir(&closed).expect("made");
-        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o500)).expect("closed");
+        atomos_testkit::mode::set(&closed, 0o500).expect("closed");
         let unmade = closed.join("keys");
         let refused = super::key_material(&route, &unmade, &wants, &mut config).map(|_| ());
-        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700))
-            .expect("open again");
+        atomos_testkit::mode::set(&closed, 0o700).expect("open again");
         let unkept = refused.expect_err("its directory cannot be made");
         let said = atomos_error::said(unkept.as_ref());
         assert!(

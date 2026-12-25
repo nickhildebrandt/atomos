@@ -63,8 +63,18 @@
 //! [`Timeout::Start`], twenty-five for [`Timeout::Scenario`] -- so that
 //! every wait has an end a person can tell, within a gate's own.
 //!
+//! Every program a test starts is a [`Command`] ([`command`]): built with
+//! the standard library's words, so that a test reads as it would with
+//! `std::process::Command`, but its [`Command::output`] and
+//! [`Command::status`] are a run of this kind, within its [`Timeout`] --
+//! the standard library's own, which wait without an end, are refused by
+//! the owner table's rows (CONTRIBUTING.md §5d rule 35), so that a program
+//! that hangs is a failure that says so, never a test that hangs until its
+//! stage's deadline.
+//!
 //! A program a test starts itself, to drive it while it runs, is waited
-//! for to its end the same way by [`ended`]. One such program is the test's
+//! for to its end the same way by [`ended`], or read to its end by
+//! [`finished`]. One such program is the test's
 //! own binary, run for one test of it ([`test_started`]) and handed back
 //! unwaited: its end is the test's to see before it is reaped, as a zombie
 //! whose pidfd is readable and whose number nobody else has yet.
@@ -90,7 +100,7 @@ use std::io::{PipeReader, PipeWriter, Write};
 use std::os::fd::{BorrowedFd, OwnedFd};
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Output, Stdio};
+use std::process::{Child, ExitStatus, Output, Stdio};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
@@ -163,8 +173,8 @@ pub enum Error {
     /// ended at the deadline: the whole group was sent `SIGKILL`.
     #[error(
         "`{ran}` did not end within {:?} of its own time (Timeout::{within:?}), or {:?} by \
-         the clock: {overrun}; and its process group was killed; what it had said until \
-         then:\n{said}",
+       the clock: {overrun}; and its process group was killed; what it had said until \
+       then:\n{said}",
         within.duration(),
         ceiling(within.duration())
     )]
@@ -309,15 +319,20 @@ impl Run {
     pub fn output(mut self) -> Result<Output, Error> {
         let following = self.following();
         let (mut marked, told) = {
-            let mut words = std::iter::once(self.command.get_program())
-                .chain(self.command.get_args())
+            let mut words = std::iter::once(self.command.inner.get_program())
+                .chain(self.command.inner.get_args())
                 .skip(self.placing());
             let program = words.next().unwrap_or_default();
             let arguments: Vec<&OsStr> = words.collect();
             crate::evidence::program(program, &arguments)
         };
         for (variable, place) in told {
-            if !self.command.get_envs().any(|(name, _)| name == variable) {
+            if !self
+                .command
+                .inner
+                .get_envs()
+                .any(|(name, _)| name == variable)
+            {
                 self.command.env(variable, place);
             }
         }
@@ -352,19 +367,13 @@ impl Run {
     /// the shell that places it -- and its deadline from now.
     fn following(&self) -> Following {
         Following {
-            ran: std::iter::once(self.command.get_program())
-                .chain(self.command.get_args())
-                .skip(self.placing())
-                .map(OsStr::to_string_lossy)
-                .collect::<Vec<_>>()
-                .join(" "),
+            ran: said(&self.command.inner, self.placing()),
             within: self.within,
         }
     }
 
-    /// The program started in a process group of its own, a thread typing
-    /// its input, one reading each of its streams and one waiting for its
-    /// end, each telling `to`: the program, and how many streams are read.
+    /// The program started as [`started`] starts it: its input typed, both
+    /// its streams read.
     fn started(self, to: &Sender<Heard>) -> Result<(Child, usize), std::io::Error> {
         let Self {
             mut command,
@@ -372,39 +381,140 @@ impl Run {
             merged,
             ..
         } = self;
-        let (reading, typing) = std::io::pipe()?;
-        let (output, writing) = std::io::pipe()?;
-        let errors = if merged {
-            command.stderr(writing.try_clone()?);
-            None
-        } else {
-            let (errors, writing_errors) = std::io::pipe()?;
-            command.stderr(writing_errors);
-            Some(errors)
-        };
-        command.stdin(reading).stdout(writing).process_group(0);
-        // Every thread is made before the program, so that one that cannot
-        // be made leaves no program running unfollowed. Should the program
-        // not start, the command's ends of the pipes close with it, and the
-        // threads find their pipes' ends.
-        let open = 1 + usize::from(errors.is_some());
-        forwarded(Stream::StandardOutput, output, to.clone())?;
-        if let Some(errors) = errors {
-            forwarded(Stream::StandardError, errors, to.clone())?;
-        }
-        typed(typing, input)?;
-        let (started, pid) = mpsc::channel();
-        waited(pid, to.clone())?;
-        let child = command.spawn()?;
-        // The command holds this process's copies of the program's ends of
-        // the pipes as long as it lives: dropped, the program and its
-        // children hold the only ones, so that its output ends when they
-        // close it, and a write to its input fails once none can read it.
-        drop(command);
-        // The waiting thread lives until it is told: the send cannot fail.
-        let _ = started.send(Pid::from_child(child.id()));
-        Ok((child, open))
+        started(
+            &mut command.inner,
+            Some(input),
+            merged,
+            Given::default(),
+            false,
+            to,
+        )
     }
+}
+
+/// `command` started in a process group of its own -- unless its test named
+/// one -- with a thread typing `input` where there is one, one reading each
+/// stream its test did not give it, standard error on standard output's
+/// pipe where `merged`, and one waiting for its end, each telling `to`: the
+/// program, and how many streams are read. A stream its test gave is the
+/// program's as given, but for a pipe it asked for on standard output or
+/// error, which is read as the standard library's `output` reads it; a pipe
+/// its test asked for on standard input is closed at once, as `output`
+/// closes it.
+///
+/// The command holds this process's copies of the program's ends of the
+/// pipes until it is given other streams: given back those a start has where
+/// none is named -- whether the start came about or not -- the program and
+/// its children hold the only copies, so that its output ends when they
+/// close it, a write to its input fails once none can read it, and a thread
+/// made for a program that never started finds its pipe's end.
+fn started(
+    command: &mut std::process::Command,
+    input: Option<Vec<u8>>,
+    merged: bool,
+    given: Given,
+    grouped: bool,
+    to: &Sender<Heard>,
+) -> Result<(Child, usize), std::io::Error> {
+    let typed_input = input.is_some();
+    let spawned = spawned(command, input, merged, given, grouped, to);
+    if !given.output {
+        command.stdout(Stdio::inherit());
+    }
+    if !given.errors {
+        command.stderr(Stdio::inherit());
+    }
+    if typed_input {
+        command.stdin(Stdio::inherit());
+    }
+    let (mut child, mut open, started) = spawned?;
+    drop(child.stdin.take());
+    let asked = [
+        child
+            .stdout
+            .take()
+            .map(|output| (Stream::StandardOutput, OwnedFd::from(output))),
+        child
+            .stderr
+            .take()
+            .map(|errors| (Stream::StandardError, OwnedFd::from(errors))),
+    ];
+    // A thread that cannot be made leaves the program killed, not followed.
+    for (stream, pipe) in asked.into_iter().flatten() {
+        forwarded(stream, PipeReader::from(pipe), to.clone()).inspect_err(|_| killed(&child))?;
+        open += 1;
+    }
+    // The waiting thread lives until it is told: the send cannot fail.
+    let _ = started.send(Pid::from_child(child.id()));
+    Ok((child, open))
+}
+
+/// [`started`]'s pipes made and given to `command`, its threads made, and
+/// the program started: the program, how many of its streams are read so
+/// far, and the waiting thread's word to wait for it.
+fn spawned(
+    command: &mut std::process::Command,
+    input: Option<Vec<u8>>,
+    merged: bool,
+    given: Given,
+    grouped: bool,
+    to: &Sender<Heard>,
+) -> Result<(Child, usize, Sender<Option<Pid>>), std::io::Error> {
+    let output = if given.output {
+        None
+    } else {
+        let (output, writing) = std::io::pipe()?;
+        if merged {
+            command.stderr(writing.try_clone()?);
+        }
+        command.stdout(writing);
+        Some(output)
+    };
+    let errors = if merged || given.errors {
+        None
+    } else {
+        let (errors, writing) = std::io::pipe()?;
+        command.stderr(writing);
+        Some(errors)
+    };
+    let typing = match input {
+        Some(input) => {
+            let (reading, typing) = std::io::pipe()?;
+            command.stdin(reading);
+            Some((typing, input))
+        }
+        None => None,
+    };
+    if !grouped {
+        command.process_group(0);
+    }
+    // Every thread is made before the program, so that one that cannot be
+    // made leaves no program running unfollowed.
+    let open = usize::from(output.is_some()) + usize::from(errors.is_some());
+    if let Some(output) = output {
+        forwarded(Stream::StandardOutput, output, to.clone())?;
+    }
+    if let Some(errors) = errors {
+        forwarded(Stream::StandardError, errors, to.clone())?;
+    }
+    if let Some((typing, input)) = typing {
+        typed(typing, input)?;
+    }
+    let (started, pid) = mpsc::channel();
+    waited(pid, to.clone())?;
+    Ok((command.spawn()?, open, started))
+}
+
+/// Which of a [`Command`]'s standard streams its test gave it, and a run
+/// to its end leaves as given.
+#[derive(Debug, Clone, Copy, Default)]
+struct Given {
+    /// Standard input.
+    input: bool,
+    /// Standard output.
+    output: bool,
+    /// Standard error.
+    errors: bool,
 }
 
 /// A run being followed to its end.
@@ -438,6 +548,10 @@ impl Following {
     ) -> Result<Output, Error> {
         let bound = Bound::new(child.id(), self.within);
         let (mut stdout, mut stderr, mut ended) = (Vec::new(), Vec::new(), false);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "each wait is the rest of the program's Bound, a Timeout category counted on its own time, which the clock alone cannot say: the kit's own machinery (CONTRIBUTING.md §5d rule 35)"
+        )]
         let reaped = loop {
             if open == 0 && ended {
                 // It has ended, so this reaps it at once.
@@ -538,17 +652,21 @@ fn waited(pid: Receiver<Option<Pid>>, to: Sender<Heard>) -> Result<(), std::io::
         .map(drop)
 }
 
-/// Every process of the group `child` leads sent `SIGKILL`, and `child`
-/// reaped by a thread of its own once it has ended. Until then its process
-/// id is the group's alone, whether it ended before or by the signal. A
-/// group with nothing but `child` left in it -- what held its output left
-/// the group -- is still the group, and a `SIGKILL` that reaches nobody
-/// alive is no failure: the deadline, or what could not be read, is what
-/// the run reports. Where no thread can be made for the reaping, `child`
-/// is left a zombie until the test process ends.
+/// `child` sent `SIGKILL` ([`killed`]) -- with what it started and every
+/// process of the group it leads, where it leads one, as a run to its end
+/// makes it -- and reaped by a thread of its own once it has ended. Until
+/// then its process id is the group's alone, whether it ended before or by
+/// the signal. A group with nothing but `child` left in it -- what held its
+/// output left the group -- is still the group, and a `SIGKILL` that
+/// reaches nobody alive is no failure: the deadline, or what could not be
+/// read, is what the run reports. Where no thread can be made for the
+/// reaping, `child` is left a zombie until the test process ends.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the kit's own reaping of a program it ended or saw end, so that its wait answers at once (CONTRIBUTING.md §5d rule 35)"
+)]
 fn ended_whole(mut child: Child) {
-    let _ = Pid::from_child(child.id())
-        .map(|group| atomos_syscall_process::process::kill_process_group(group, Signal::KILL));
+    killed(&child);
     let _ = std::thread::Builder::new().spawn(move || {
         let _ = child.wait();
     });
@@ -613,9 +731,14 @@ pub const NO_STATE: &str = "/dev/null/atomos-tests-are-given-no-state";
     reason = "the one way a test starts a program: given its buses and its state here"
 )]
 pub fn command(program: impl AsRef<OsStr>) -> Command {
-    let mut command = Command::new(program);
-    given_its_surroundings(&mut command);
-    command
+    let mut inner = std::process::Command::new(program);
+    given_its_surroundings(&mut inner);
+    Command {
+        inner,
+        within: Timeout::default(),
+        given: Given::default(),
+        grouped: false,
+    }
 }
 
 /// The command of `program` with an environment its test writes whole:
@@ -651,7 +774,7 @@ pub fn cleared_environment() -> [(OsString, OsString); 3] {
 /// names: those of this process where the testkit gave them
 /// ([`bus::GIVEN`]), and [`bus::CLOSED`] and [`NO_STATE`] in their place
 /// where it did not, whatever this process's environment says.
-fn given_its_surroundings(command: &mut Command) {
+fn given_its_surroundings(command: &mut std::process::Command) {
     let given = std::env::var_os(bus::GIVEN).is_some();
     for (variable, closed) in [
         (bus::SYSTEM_BUS, bus::CLOSED),
@@ -664,6 +787,275 @@ fn given_its_surroundings(command: &mut Command) {
         };
     }
     command.env(bus::GIVEN, "1");
+}
+
+/// The program and its arguments of `command`, the first `skipped` of them
+/// left out, as a person reads them.
+fn said(command: &std::process::Command, skipped: usize) -> String {
+    std::iter::once(command.get_program())
+        .chain(command.get_args())
+        .skip(skipped)
+        .map(OsStr::to_string_lossy)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// A program a test starts ([`command`]), built with the words of the
+/// standard library's `std::process::Command`, whose run to its end has an
+/// end of its own: [`Command::output`] and [`Command::status`] wait for it
+/// within a [`Timeout`] category of its own time ([`Command::timeout`];
+/// [`Timeout::Answer`], the strictest, where it names none) and its
+/// [`ceiling`] by the clock, as [`Run`] does, and end its process group
+/// there. The standard library's `output`, `status` and
+/// `Child::wait_with_output` wait without an end, and its rows of the owner
+/// table refuse them everywhere but in a product's one way to start a
+/// program (CONTRIBUTING.md §5d rule 35, §7a rule 17); a program a test
+/// started itself is waited for by [`ended`] or [`finished`].
+///
+/// A program run to its end by either leads a process group of its own,
+/// unless its test named one ([`Command::process_group`]): the group is
+/// what is ended at the bound.
+#[derive(Debug)]
+pub struct Command {
+    /// The standard library's command it is built as.
+    inner: std::process::Command,
+    /// How long a run to its end may take.
+    within: Timeout,
+    /// The standard streams its test gave it.
+    given: Given,
+    /// Whether its test named its process group.
+    grouped: bool,
+}
+
+impl Command {
+    /// With `argument` after those given before.
+    pub fn arg(&mut self, argument: impl AsRef<OsStr>) -> &mut Self {
+        self.inner.arg(argument);
+        self
+    }
+
+    /// With `arguments` after those given before.
+    pub fn args(&mut self, arguments: impl IntoIterator<Item = impl AsRef<OsStr>>) -> &mut Self {
+        self.inner.args(arguments);
+        self
+    }
+
+    /// With the variable `key` set to `value`.
+    pub fn env(&mut self, key: impl AsRef<OsStr>, value: impl AsRef<OsStr>) -> &mut Self {
+        self.inner.env(key, value);
+        self
+    }
+
+    /// With each of `variables` set.
+    pub fn envs(
+        &mut self,
+        variables: impl IntoIterator<Item = (impl AsRef<OsStr>, impl AsRef<OsStr>)>,
+    ) -> &mut Self {
+        self.inner.envs(variables);
+        self
+    }
+
+    /// Without the variable `key`.
+    pub fn env_remove(&mut self, key: impl AsRef<OsStr>) -> &mut Self {
+        self.inner.env_remove(key);
+        self
+    }
+
+    /// With no variable but those named after: neither the test process's
+    /// nor the buses [`command`] gave it -- a client given no address goes
+    /// to the machine's system bus, so a test that clears names them again
+    /// ([`cleared`]).
+    pub fn env_clear(&mut self) -> &mut Self {
+        self.inner.env_clear();
+        self
+    }
+
+    /// Run in `directory`.
+    pub fn current_dir(&mut self, directory: impl AsRef<Path>) -> &mut Self {
+        self.inner.current_dir(directory);
+        self
+    }
+
+    /// With `input` as its standard input, which a run to its end leaves as
+    /// given; where none is given, [`Command::output`] gives it an empty
+    /// one, and [`Command::spawn`] and [`Command::status`] this process's.
+    pub fn stdin(&mut self, input: impl Into<Stdio>) -> &mut Self {
+        self.inner.stdin(input);
+        self.given.input = true;
+        self
+    }
+
+    /// With `output` as its standard output, which [`Command::output`] then
+    /// does not read -- but for a pipe, which it reads as the standard
+    /// library's `output` does.
+    pub fn stdout(&mut self, output: impl Into<Stdio>) -> &mut Self {
+        self.inner.stdout(output);
+        self.given.output = true;
+        self
+    }
+
+    /// With `errors` as its standard error, which [`Command::output`] then
+    /// does not read -- but for a pipe, which it reads as the standard
+    /// library's `output` does.
+    pub fn stderr(&mut self, errors: impl Into<Stdio>) -> &mut Self {
+        self.inner.stderr(errors);
+        self.given.errors = true;
+        self
+    }
+
+    /// In the process group `group`: `0` a group of its own, which a run to
+    /// its end makes it anyway.
+    pub fn process_group(&mut self, group: i32) -> &mut Self {
+        self.inner.process_group(group);
+        self.grouped = true;
+        self
+    }
+
+    /// A run to its end ended, and an error of the kind `TimedOut`, where it
+    /// has not finished within `within`.
+    pub fn timeout(&mut self, within: Timeout) -> &mut Self {
+        self.within = within;
+        self
+    }
+
+    /// The program started, to be driven while it runs: its end is its
+    /// test's to wait for, by [`ended`], [`finished`] or a [`Bound`]. A
+    /// command run to its end before leads a process group of its own here
+    /// too: the standard library's command keeps a group once named, and
+    /// names none back.
+    ///
+    /// # Errors
+    ///
+    /// Where it cannot be started.
+    pub fn spawn(&mut self) -> Result<Child, std::io::Error> {
+        self.inner.spawn()
+    }
+
+    /// This process become the program, as the standard library's `exec`
+    /// makes it: only what it could not do comes back.
+    pub fn exec(&mut self) -> std::io::Error {
+        self.inner.exec()
+    }
+
+    /// The program run to its end -- its own and that of every process
+    /// holding the streams it reads -- with its status and what it said on
+    /// the streams its test did not give it: standard input empty unless
+    /// given, a pipe asked for closed at once.
+    ///
+    /// # Errors
+    ///
+    /// Where it cannot be started, where what it says or its end cannot be
+    /// read, and, of the kind `TimedOut`, where it has not come to its end
+    /// within its [`Timeout`], said with how its time went and what it had
+    /// said: its process group is killed for either of the last two.
+    pub fn output(&mut self) -> Result<Output, std::io::Error> {
+        let following = Following {
+            ran: said(&self.inner, 0),
+            within: self.within,
+        };
+        let (to, heard) = mpsc::channel();
+        let input = (!self.given.input).then(Vec::new);
+        let (child, open) = started(&mut self.inner, input, false, self.given, self.grouped, &to)?;
+        following
+            .followed(child, open, &heard)
+            .map_err(std::io::Error::from)
+    }
+
+    /// The program run to its end on the streams it was given -- this
+    /// process's where none were -- and its status.
+    ///
+    /// # Errors
+    ///
+    /// Where it cannot be started, where its end cannot be waited for, and,
+    /// of the kind `TimedOut`, where it has not ended within its
+    /// [`Timeout`], said with how its time went: it is killed then, with
+    /// its process group.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the kit's own reaping of a program it ended or saw end, so that its wait answers at once (CONTRIBUTING.md §5d rule 35)"
+    )]
+    pub fn status(&mut self) -> Result<ExitStatus, std::io::Error> {
+        if !self.grouped {
+            self.inner.process_group(0);
+        }
+        let mut child = self.inner.spawn()?;
+        drop(child.stdin.take());
+        // Where its end cannot be waited for, it was killed already.
+        match ended_within(&child, self.within.duration())? {
+            Ok(()) => child.wait(),
+            Err(overrun) => {
+                ended_whole(child);
+                Err(std::io::Error::from(Error::TimedOut {
+                    ran: said(&self.inner, 0),
+                    within: self.within,
+                    overrun,
+                    said: UNREAD.to_owned(),
+                }))
+            }
+        }
+    }
+}
+
+/// What a program run to its end on its test's own streams said, as far as
+/// a run that timed out can tell.
+const UNREAD: &str = "nothing read: its streams were its test's";
+
+/// What `child` -- a program a test started itself ([`Command::spawn`]),
+/// with its standard output and error pipes where it is to say something --
+/// says on them until it ends, and its status: within `within` of its own
+/// time and its [`ceiling`] by the clock, as [`Command::output`] waits. Its
+/// standard input, where it has one, is closed first. Where it does not end
+/// in time it is killed, with what it started and its process group where
+/// it leads one.
+///
+/// # Errors
+///
+/// Where a thread to read it cannot be made, where what it says or its end
+/// cannot be read, and, of the kind `TimedOut`, where it has not come to its
+/// end within `within`.
+pub fn finished(mut child: Child, within: Timeout) -> Result<Output, std::io::Error> {
+    drop(child.stdin.take());
+    let (to, heard) = mpsc::channel();
+    let mut open = 0;
+    if let Some(output) = child.stdout.take() {
+        forwarded(
+            Stream::StandardOutput,
+            PipeReader::from(OwnedFd::from(output)),
+            to.clone(),
+        )?;
+        open += 1;
+    }
+    if let Some(errors) = child.stderr.take() {
+        forwarded(
+            Stream::StandardError,
+            PipeReader::from(OwnedFd::from(errors)),
+            to.clone(),
+        )?;
+        open += 1;
+    }
+    let (started, pid) = mpsc::channel();
+    waited(pid, to.clone())?;
+    // The waiting thread lives until it is told: the send cannot fail.
+    let _ = started.send(Pid::from_child(child.id()));
+    Following {
+        ran: format!("the process {}", child.id()),
+        within,
+    }
+    .followed(child, open, &heard)
+    .map_err(std::io::Error::from)
+}
+
+impl From<Error> for std::io::Error {
+    /// A run that did not come to its end as the standard library says one
+    /// that failed: of its cause's kind, or `TimedOut`, the run's error
+    /// kept whole as its message and its cause.
+    fn from(error: Error) -> Self {
+        let kind = match &error {
+            Error::NotStarted { source, .. } | Error::NotFollowed { source, .. } => source.kind(),
+            Error::TimedOut { .. } => std::io::ErrorKind::TimedOut,
+        };
+        Self::new(kind, error)
+    }
 }
 
 /// A program a test keeps running beside it while it runs -- a server it
@@ -715,8 +1107,7 @@ impl Kept {
 
     /// Killed and reaped, if it has not been already.
     pub fn stop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        stopped(&mut self.child);
     }
 }
 
@@ -734,6 +1125,89 @@ pub fn ceiling(bound: Duration) -> Duration {
     bound
         .saturating_mul(CEILING)
         .min(bound.saturating_add(Timeout::Start.duration().saturating_mul(CEILING)))
+}
+
+/// How `child` -- a program a test started itself, to drive it while it
+/// runs, its streams the test's -- ended: its status, once it ended within
+/// `within` of its own time and its [`ceiling`] by the clock, as [`ended`]
+/// waits, and reaped. One that does not end in time is killed, with every
+/// program it started that is still its descendant and its process group
+/// where it leads one, and reaped too: no wait of a test's own on a program
+/// is without its end (CONTRIBUTING.md §5d rule 35). One reaped already --
+/// by [`stopped`], say -- gives the status its reaping took, at once: its
+/// process is gone, and its ID may be another's.
+///
+/// # Errors
+///
+/// What the kernel said where the wait or the reaping failed, and, of the
+/// kind `TimedOut`, where it had not ended within `within`.
+pub fn reaped(child: &mut Child, within: Timeout) -> Result<ExitStatus, std::io::Error> {
+    reaped_by(child, within, within.duration())
+}
+
+/// [`reaped`] with a bound of any length, said as `within`'s: its tests
+/// show a bound of none, which no category is.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the kit's one reaping of a program a test started, once it ended or was killed at its bound, so that its wait answers at once (CONTRIBUTING.md §5d rule 35)"
+)]
+pub(crate) fn reaped_by(
+    child: &mut Child,
+    within: Timeout,
+    bound: Duration,
+) -> Result<ExitStatus, std::io::Error> {
+    // Reaped already, or ended: its status, and no process to wait on.
+    if let Some(status) = child.try_wait()? {
+        return Ok(status);
+    }
+    let ended = ended_within(child, bound);
+    if !matches!(ended, Ok(Ok(()))) {
+        // Killed by now, so its end comes at once.
+        let _ = child.wait();
+    }
+    match ended? {
+        Ok(()) => child.wait(),
+        Err(overrun) => Err(std::io::Error::from(Error::TimedOut {
+            ran: format!("the process {}", child.id()),
+            within,
+            overrun,
+            said: UNREAD.to_owned(),
+        })),
+    }
+}
+
+/// Whether `child` -- a program a test started itself -- has ended by now:
+/// looked at once on a descriptor of its process, never waited for, and
+/// not reaped, so that [`reaped`] then takes its status at once. A look,
+/// not a wait: a test that waits for the end asks [`ended`] or [`reaped`].
+///
+/// # Errors
+///
+/// What the kernel said where the descriptor could not be had or asked --
+/// among them a program already reaped, which has no process to ask.
+pub fn has_ended(child: &Child) -> Result<bool, std::io::Error> {
+    let pid = Pid::from_child(child.id()).ok_or_else(|| std::io::Error::other("no process"))?;
+    let process = atomos_syscall::process::pidfd_open(pid, PidfdFlags::empty())?;
+    let now = Timespec::from(Duration::ZERO);
+    Ok(atomos_syscall::event::poll(&mut [PollFd::new(&process, PollFlags::IN)], Some(&now))? > 0)
+}
+
+/// `child` -- a program a test let run beside it -- ended now: sent
+/// `SIGKILL`, with every program it started that is still its descendant
+/// and its process group where it leads one, and reaped. One that ended
+/// already is reaped alone, and one reaped already is left as it is: its
+/// ID may be another process's by now.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the kit's one reaping of a program a test ended, once killed, so that its wait answers at once (CONTRIBUTING.md §5d rule 35)"
+)]
+pub fn stopped(child: &mut Child) {
+    if matches!(child.try_wait(), Ok(Some(_))) {
+        return;
+    }
+    killed(child);
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 /// Whether `child` -- a program a test started itself, to drive it while it
@@ -780,6 +1254,10 @@ pub(crate) fn watched_for<T>(
 ) -> Result<T, std::io::Error> {
     let watched: OwnedFd = process.try_clone_to_owned()?;
     let (answered, heard) = mpsc::channel::<()>();
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the watchdog waits out the bound of its caller, a Timeout category or the ceiling the clock keeps on a program's own time: the kit's own machinery (CONTRIBUTING.md §5d rule 35)"
+    )]
     let watchdog = std::thread::Builder::new()
         .name("watchdog".to_owned())
         .spawn(move || {
@@ -902,7 +1380,7 @@ fn killed(child: &Child) {
 ///         break;
 ///     }
 /// }
-/// child.wait().expect("reaped");
+/// atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("reaped");
 /// ```
 #[derive(Debug)]
 pub struct Bound {
@@ -1033,7 +1511,7 @@ impl std::fmt::Display for Accounting {
         write!(
             formatter,
             "{} major page faults, {:?} waiting for block I/O (none counted where delay \
-             accounting is off), {} KiB in swap",
+           accounting is off), {} KiB in swap",
             self.major_faults, self.block_io, self.swapped_kib
         )
     }
@@ -1105,11 +1583,13 @@ impl Write for Forwarding {
 #[cfg(test)]
 mod tests {
     use std::path::Path;
+    use std::process::Stdio;
     use std::time::{Duration, Instant};
 
     use super::{
         Accounting, Error, Heard, Kept, NO_STATE, Overrun, Run, STATE_HOME, ceiling, cleared,
-        command, ended, ended_within, orphanless, stat_field, test_started, waited_for_a_processor,
+        command, ended, ended_within, finished, orphanless, reaped, reaped_by, stat_field, stopped,
+        test_started, waited_for_a_processor,
     };
     use crate::bus;
     use crate::timeout::Timeout;
@@ -1147,7 +1627,7 @@ mod tests {
     fn assert_ended(pid: &str) {
         let pid: u32 = pid.parse().expect("a process's ID");
         assert_eq!(
-            crate::processes::ended_within(pid, Timeout::Answer.duration()),
+            crate::processes::ended_within(pid, Timeout::Answer),
             Ok(true),
             "process {pid} still runs"
         );
@@ -1337,7 +1817,9 @@ mod tests {
         assert_ended(&child.id().to_string());
         let mut child = child;
         assert!(
-            !child.wait().expect("reaped").success(),
+            !reaped(&mut child, Timeout::Answer)
+                .expect("reaped")
+                .success(),
             "killed, not ended"
         );
     }
@@ -1513,14 +1995,14 @@ mod tests {
         assert!(
             told.contains(&format!(
                 "did not end within {:?} of its own time (Timeout::Answer), or {:?} by the \
-                 clock: ",
+               clock: ",
                 Timeout::Answer.duration(),
                 super::ceiling(Timeout::Answer.duration())
             )) && told.contains(" of it waiting for a processor, ")
                 && told.contains(" major page faults, ")
                 && told.ends_with(&format!(
                     " KiB in swap; and its process group was killed; what it had said until \
-                     then:\n{said}"
+                   then:\n{said}"
                 )),
             "{}",
             atomos_error::said(&error)
@@ -1627,7 +2109,7 @@ mod tests {
         assert_eq!(
             Accounting::default().to_string(),
             "0 major page faults, 0ns waiting for block I/O (none counted where delay \
-             accounting is off), 0 KiB in swap"
+           accounting is off), 0 KiB in swap"
         );
         // Of a process that is not there: nought.
         assert_eq!(Accounting::of(u32::MAX), Accounting::default());
@@ -1637,7 +2119,114 @@ mod tests {
     fn a_program_that_ends_within_its_bound_is_said_to_have_ended_and_left_to_be_reaped() {
         let mut child = crate::run::command("/bin/true").spawn().expect("true runs");
         assert!(ended(&child, Timeout::Answer).expect("waited for"));
-        assert!(child.wait().expect("its status").success());
+        assert!(
+            reaped(&mut child, Timeout::Answer)
+                .expect("its status")
+                .success()
+        );
+    }
+
+    /// Verifies: REQ-CI-645. Technique: state-transition. Oracle: observation.
+    ///
+    /// A program that runs past its bound -- a bound of none, which no
+    /// category is -- against the kernel's account of its process: its wait
+    /// is said as a timeout naming the category, and it is killed and
+    /// reaped, no zombie left; a program that ended is reaped with its own
+    /// status.
+    #[test]
+    fn a_program_reaped_past_its_bound_is_killed_reaped_and_said_to_have_timed_out() {
+        let mut child = crate::run::command("/usr/bin/sleep")
+            .arg("600")
+            .spawn()
+            .expect("sleep runs");
+        let pid = child.id().to_string();
+        let late = reaped_by(&mut child, Timeout::Start, Duration::ZERO).expect_err("past it");
+        assert_eq!(late.kind(), std::io::ErrorKind::TimedOut);
+        assert!(
+            atomos_error::said(&late).contains("(Timeout::Start)"),
+            "{late:?}"
+        );
+        assert!(!Path::new("/proc").join(&pid).exists(), "{pid} not reaped");
+        let mut ended = crate::run::command("/bin/sh")
+            .args(["-c", "exit 4"])
+            .spawn()
+            .expect("sh runs");
+        assert_eq!(
+            reaped(&mut ended, Timeout::Answer)
+                .expect("its status")
+                .code(),
+            Some(4)
+        );
+        // Reaped already: the status its reaping took, at once.
+        assert_eq!(
+            reaped(&mut ended, Timeout::Answer)
+                .expect("its status again")
+                .code(),
+            Some(4)
+        );
+    }
+
+    /// Verifies: REQ-CI-645. Technique: state-transition. Oracle: observation.
+    ///
+    /// A program looked at, against the kernel's account of its process: a
+    /// program that runs has not ended, and is not touched by the look; one
+    /// that ended has, and is still there, a zombie, until it is reaped,
+    /// whose status the look left whole; a program reaped has no process to
+    /// look at.
+    #[test]
+    fn a_look_at_a_program_says_whether_it_ended_and_leaves_it_unreaped() {
+        let mut running = crate::run::command("/usr/bin/sleep")
+            .arg("600")
+            .spawn()
+            .expect("sleep runs");
+        assert!(!super::has_ended(&running).expect("looked at"));
+        stopped(&mut running);
+        let mut ended = crate::run::command("/bin/sh")
+            .args(["-c", "exit 5"])
+            .spawn()
+            .expect("sh runs");
+        assert!(crate::run::ended(&ended, Timeout::Answer).expect("waited for"));
+        assert!(super::has_ended(&ended).expect("looked at"));
+        assert!(super::has_ended(&ended).expect("looked at again"));
+        assert_eq!(
+            reaped(&mut ended, Timeout::Answer)
+                .expect("its status")
+                .code(),
+            Some(5)
+        );
+        assert!(
+            super::has_ended(&ended).is_err(),
+            "a reaped program has no process"
+        );
+    }
+
+    /// Verifies: REQ-CI-645. Technique: state-transition. Oracle: observation.
+    ///
+    /// A program a test let run, stopped, against the kernel's account of
+    /// its process: it is gone, reaped, at once; one that ended before it
+    /// was stopped is reaped alone; and one stopped again is left as it is,
+    /// its status kept.
+    #[test]
+    fn a_program_stopped_is_killed_and_reaped_at_once() {
+        let mut running = crate::run::command("/usr/bin/sleep")
+            .arg("600")
+            .spawn()
+            .expect("sleep runs");
+        let pid = running.id().to_string();
+        stopped(&mut running);
+        assert!(!Path::new("/proc").join(&pid).exists(), "{pid} not reaped");
+        let mut ended = crate::run::command("/bin/true").spawn().expect("true runs");
+        let pid = ended.id().to_string();
+        assert!(crate::run::ended(&ended, Timeout::Answer).expect("waited for"));
+        stopped(&mut ended);
+        assert!(!Path::new("/proc").join(&pid).exists(), "{pid} not reaped");
+        // Reaped already: left as it is, its status kept.
+        stopped(&mut ended);
+        assert!(
+            reaped(&mut ended, Timeout::Answer)
+                .expect("its status")
+                .success()
+        );
     }
 
     /// Started by itself as its own child, the test ends with the status
@@ -1660,35 +2249,55 @@ mod tests {
         let pid = child.id().to_string();
         assert!(has_ended(&pid));
         assert!(Path::new("/proc").join(&pid).exists(), "reaped already");
-        assert_eq!(child.wait().expect("its status").code(), Some(7));
+        assert_eq!(
+            reaped(&mut child, Timeout::Answer)
+                .expect("its status")
+                .code(),
+            Some(7)
+        );
     }
 
+    /// Verifies: REQ-CI-647. Technique: state-transition. Oracle: specification.
+    ///
+    /// The specification is the module's words: a
+    /// program that never ends passes its bound of its own time, is said to
+    /// have overrun no sooner than the bound by the clock -- a lower bound,
+    /// which load only lengthens -- and is killed with its group and what it
+    /// started. Its word of what it started is waited for before the bound
+    /// is set, so that no load has it killed before it said it; and the
+    /// wait is counted in the waiting thread's own time, which the
+    /// program's bound and its ceiling hold, never on the clock alone (§5d
+    /// rule 45).
     #[test]
     fn a_program_past_its_bound_is_killed_with_its_group_and_what_it_started() {
         // Led into a process group of its own by `setsid`, which then runs
-        // the shell in its own place; the shell writes down what it started
-        // and waits for what never comes.
+        // the shell in its own place; the shell tells what it started
+        // through a named pipe and waits for what never comes.
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let written = directory.path().join("pid");
+        crate::told::pipe(&written);
         let mut child = crate::run::command("/usr/bin/setsid")
             .args(["/bin/sh", "-c", "sleep 3600 & echo $! > \"$0\"; wait"])
             .arg(&written)
             .spawn()
             .expect("setsid runs");
-        let began = Instant::now();
-        let Err(Overrun { wall, .. }) =
-            ended_within(&child, Duration::from_secs(2)).expect("waited for")
-        else {
+        let started = crate::told::told(
+            "the shell's word of what it started",
+            &written,
+            Timeout::Start,
+        );
+        let (waited, took) =
+            crate::own_time::own_time(|| ended_within(&child, Duration::from_secs(2)));
+        let Err(Overrun { wall, .. }) = waited.expect("waited for") else {
             panic!("ended within its bound");
         };
         assert!(wall >= Duration::from_secs(2), "{wall:?}");
-        assert!(began.elapsed() < Timeout::Answer.duration());
-        let status = child.wait().expect("its status");
+        assert!(took < Timeout::Answer.duration(), "{took:?}");
+        let status = reaped(&mut child, Timeout::Answer).expect("its status");
         assert_eq!(
             std::os::unix::process::ExitStatusExt::signal(&status),
             Some(9)
         );
-        let started = std::fs::read_to_string(&written).expect("written before it waited");
         assert_ended(started.trim_end());
     }
 
@@ -1726,8 +2335,7 @@ mod tests {
     impl Drop for Busy {
         fn drop(&mut self) {
             for program in &mut self.0 {
-                let _ = program.kill();
-                let _ = program.wait();
+                crate::run::stopped(program);
             }
         }
     }
@@ -1791,5 +2399,248 @@ mod tests {
             waitid_pidfd(&child, WaitIdOptions::EXITED),
             Ok(Some(ChildStatus::Killed(Signal::KILL)))
         );
+    }
+
+    /// The program's own error of a run of a [`super::Command`] that timed
+    /// out: what the run said of it, as the standard library's error keeps it.
+    fn timed_out(error: &std::io::Error) -> (&str, &Overrun) {
+        assert_eq!(
+            error.kind(),
+            std::io::ErrorKind::TimedOut,
+            "{}",
+            atomos_error::said(error)
+        );
+        let Some(Error::TimedOut { said, overrun, .. }) = error
+            .get_ref()
+            .and_then(|inner| inner.downcast_ref::<Error>())
+        else {
+            panic!("no run's error: {}", atomos_error::said(error));
+        };
+        (said, overrun)
+    }
+
+    /// Verifies: REQ-CI-645. Technique: partition. Oracle: specification.
+    ///
+    /// A program's streams and status: what it says on standard output and
+    /// on standard error each kept apart, its status its own -- the contract
+    /// of the standard library's `Command::output`, which the kit's speaks --
+    /// and nothing typed where the test gave no input.
+    #[test]
+    fn a_command_s_output_is_what_the_program_said_on_each_stream_and_its_status() {
+        let ran = command("/bin/sh")
+            .args(["-c", "cat; printf out; printf err >&2; exit 3"])
+            .output()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(ran.status.code(), Some(3));
+        assert_eq!(ran.stdout, b"out");
+        assert_eq!(ran.stderr, b"err");
+    }
+
+    /// Verifies: REQ-CI-645. Technique: partition. Oracle: specification.
+    ///
+    /// The streams a test names: one given is the program's as given and not
+    /// read; a pipe asked for on standard input is closed at once, as the
+    /// standard library's `output` closes it, so that a program reading to
+    /// its end finds the end rather than waiting out its bound.
+    #[test]
+    fn a_command_s_streams_its_test_gave_are_the_program_s_as_given_and_unread() {
+        let ran = command("/bin/sh")
+            .args(["-c", "cat; printf out; printf err >&2"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .output()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert!(ran.status.success());
+        assert_eq!(ran.stdout, b"", "standard output was the test's /dev/null");
+        assert_eq!(ran.stderr, b"err");
+    }
+
+    /// Verifies: REQ-CI-645. Technique: partition. Oracle: specification.
+    ///
+    /// A pipe a test asks for on standard output and on standard error is
+    /// read as the standard library's `output` reads it: what the program
+    /// said comes back -- more than a pipe holds, which a pipe left unread
+    /// would hold up until the bound -- and the program ends.
+    #[test]
+    fn a_command_s_pipes_its_test_asked_for_are_read_to_their_end() {
+        let ran = command("/bin/sh")
+            .args(["-c", "head -c 200000 /dev/zero; printf err >&2"])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .output()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert!(ran.status.success());
+        assert_eq!(ran.stdout.len(), 200_000, "standard output read whole");
+        assert_eq!(ran.stderr, b"err");
+    }
+
+    /// Verifies: REQ-CI-645. Technique: partition. Oracle: observation.
+    ///
+    /// A command whose test named its process group runs in that group, to
+    /// its end and as its output or its status: the group the kernel says
+    /// the program is in is the one it leads, as named, and the run is the
+    /// same as one in a group of its own.
+    #[test]
+    fn a_command_whose_test_named_its_group_runs_to_its_end_in_it() {
+        let mut grouped = command("/bin/sh");
+        grouped
+            .args([
+                "-c",
+                "[ \"$(cut -d ' ' -f 5 /proc/$$/stat)\" -eq $$ ] && printf led",
+            ])
+            .process_group(0);
+        let ran = grouped
+            .output()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert!(ran.status.success(), "{ran:?}");
+        assert_eq!(ran.stdout, b"led");
+        let status = grouped
+            .stdout(Stdio::null())
+            .status()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert!(status.success());
+    }
+
+    /// Verifies: REQ-CI-645. Technique: partition. Oracle: specification.
+    ///
+    /// A run that did not come to its end, as the standard library's error
+    /// says it: of its cause's kind where it could not be started or
+    /// followed, its whole error kept as the message.
+    #[test]
+    fn a_run_not_started_or_not_followed_is_of_its_cause_s_kind() {
+        for (error, kind, told) in [
+            (
+                Error::NotStarted {
+                    ran: "absent".to_owned(),
+                    source: std::io::Error::from(std::io::ErrorKind::NotFound),
+                },
+                std::io::ErrorKind::NotFound,
+                "`absent` could not be started",
+            ),
+            (
+                Error::NotFollowed {
+                    ran: "unread".to_owned(),
+                    source: std::io::Error::from(std::io::ErrorKind::BrokenPipe),
+                },
+                std::io::ErrorKind::BrokenPipe,
+                "`unread` could not be followed to its end",
+            ),
+        ] {
+            let converted = std::io::Error::from(error);
+            assert_eq!(converted.kind(), kind);
+            let said = atomos_error::said(&converted);
+            assert!(said.starts_with(told), "{said}");
+        }
+    }
+
+    /// Verifies: REQ-CI-645. Technique: state-transition. Oracle: relation.
+    ///
+    /// A command run more than once: each run to its end leaves it as its
+    /// test built it, so that a second gives what the first did -- the
+    /// standard library's command, too, may be run again.
+    #[test]
+    fn a_command_run_again_runs_as_it_was_built() {
+        let mut again = command("/bin/sh");
+        again.args(["-c", "printf again; exit 5"]);
+        let first = again.output().expect("run once");
+        let second = again.output().expect("run again");
+        assert_eq!(
+            (first.status.code(), &first.stdout[..]),
+            (Some(5), &b"again"[..])
+        );
+        assert_eq!(first, second);
+        assert_eq!(again.status().expect("its status").code(), Some(5));
+    }
+
+    /// Verifies: REQ-CI-645. Technique: boundary. Oracle: specification.
+    ///
+    /// The bound: a program that never ends is ended at its strictest
+    /// category, its process group killed, and the run said as a timeout with
+    /// what the program had said -- never an exit status it did not give.
+    /// The specification is rule 35's category; the process's end is
+    /// observed besides.
+    #[test]
+    fn a_command_whose_program_never_ends_is_ended_at_its_bound_and_said_to_have_timed_out() {
+        let began = Instant::now();
+        let error = command("/bin/sh")
+            .args(["-c", "echo $$; exec sleep 3600"])
+            .output()
+            .expect_err("never ends");
+        assert!(began.elapsed() >= Timeout::Answer.duration());
+        let (said, overrun) = timed_out(&error);
+        assert!(overrun.wall >= Timeout::Answer.duration(), "{overrun}");
+        let told = atomos_error::said(&error);
+        assert!(
+            told.starts_with("`/bin/sh -c echo $$; exec sleep 3600` did not end within "),
+            "{told}"
+        );
+        assert_ended(said.trim_end());
+    }
+
+    /// Verifies: REQ-CI-645. Technique: partition. Oracle: specification.
+    ///
+    /// A status: a program that ends gives its own; one that never ends is
+    /// killed at its bound with its group, and its status is a timeout said
+    /// as such. The specification is rule 35's category; the program's
+    /// process having ended is observed besides.
+    #[test]
+    fn a_command_s_status_is_its_end_or_a_timeout_at_its_bound() {
+        let ended = command("/bin/sh")
+            .args(["-c", "exit 4"])
+            .status()
+            .expect("ends");
+        assert_eq!(ended.code(), Some(4));
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let written = directory.path().join("pid");
+        let began = Instant::now();
+        let error = command("/bin/sh")
+            .args(["-c", "echo $$ > \"$0\"; exec sleep 3600"])
+            .arg(&written)
+            .status()
+            .expect_err("never ends");
+        assert!(began.elapsed() >= Timeout::Answer.duration());
+        let (said, _) = timed_out(&error);
+        assert_eq!(said, super::UNREAD);
+        let pid = std::fs::read_to_string(&written).expect("written before it waited");
+        assert_ended(pid.trim_end());
+    }
+
+    /// Verifies: REQ-CI-645. Technique: state-transition. Oracle: specification.
+    ///
+    /// A program a test drives: what it was typed while it ran, then its end,
+    /// read whole by `finished` -- each stream apart, its status its own; and
+    /// one that never ends ended at the bound.
+    #[test]
+    fn a_driven_program_is_read_to_its_end_within_its_bound() {
+        use std::io::Write as _;
+
+        let mut driven = command("/bin/sh")
+            .args(["-c", "cat; printf done >&2; exit 6"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("started");
+        driven
+            .stdin
+            .take()
+            .expect("its input, piped")
+            .write_all(b"typed")
+            .expect("typed");
+        let ran = finished(driven, Timeout::Answer)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(ran.status.code(), Some(6));
+        assert_eq!(
+            (&ran.stdout[..], &ran.stderr[..]),
+            (&b"typed"[..], &b"done"[..])
+        );
+        let hanging = command("/bin/sh")
+            .args(["-c", "echo $$; exec sleep 3600"])
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("started");
+        let error = finished(hanging, Timeout::Answer).expect_err("never ends");
+        let (said, _) = timed_out(&error);
+        assert_ended(said.trim_end());
     }
 }

@@ -101,13 +101,19 @@ mod tests {
             },
         );
         let _first = UnixStream::connect(&socket).expect("answered");
-        assert_eq!(accepting.recv_timeout(Timeout::Answer.duration()), Ok(true));
+        assert_eq!(
+            atomos_testkit::waited::received(&accepting, Timeout::Answer),
+            Ok(true)
+        );
         let (dropped, dropping) = mpsc::channel();
         std::thread::spawn(move || {
             drop(serving);
             dropped.send(()).expect("the test listens");
         });
-        assert_eq!(dropping.recv_timeout(Timeout::Answer.duration()), Ok(()));
+        assert_eq!(
+            atomos_testkit::waited::received(&dropping, Timeout::Answer),
+            Ok(())
+        );
         assert_eq!(ending.try_recv(), Ok(()));
         // Woken by the stop, nothing more was answered.
         assert!(accepting.try_recv().is_err());

@@ -563,8 +563,7 @@ fn the_no_snakeoil_claim_fails_where_any_of_the_pair_is() {
 
     // A directory that cannot be searched is not one seen to hold nothing:
     // failed, saying so -- where the test is not root, whom no mode stops.
-    std::fs::set_permissions(&certs, std::os::unix::fs::PermissionsExt::from_mode(0o000))
-        .expect("locked");
+    atomos_testkit::mode::set(&certs, 0o000).expect("locked");
     if std::fs::read_dir(&certs).is_err() {
         let (held, said) = asked();
         assert!(
@@ -572,8 +571,7 @@ fn the_no_snakeoil_claim_fails_where_any_of_the_pair_is() {
             "a directory it could not search: {said}"
         );
     }
-    std::fs::set_permissions(&certs, std::os::unix::fs::PermissionsExt::from_mode(0o755))
-        .expect("opened");
+    atomos_testkit::mode::set(&certs, 0o755).expect("opened");
 
     // An /etc/ssl without certificates at all has no link to look for.
     std::fs::remove_dir_all(&certs).expect("removed");

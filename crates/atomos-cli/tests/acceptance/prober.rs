@@ -107,7 +107,7 @@ pub(crate) fn gateway_as_it_ships(at: &Path) -> (PathBuf, String) {
     // under: firmware that trusts another would start nothing, and `atomos
     // test` refuses the image's boot loader before it boots (commit
     // 91718bcc).
-    std::fs::copy(
+    atomos_testkit::mode::copied(
         at.join("keys").join("secure-boot-db.crt"),
         at.join("atomos.project.keys").join("secure-boot-db.crt"),
     )

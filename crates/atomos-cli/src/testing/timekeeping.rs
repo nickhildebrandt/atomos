@@ -263,7 +263,7 @@ mod tests {
         let _ = atomos_testkit::watched::until(
             directory.path(),
             WatchFlags::CLOSE_WRITE,
-            atomos_testkit::timeout::Timeout::Answer.duration(),
+            atomos_testkit::timeout::Timeout::Answer,
             || said(&log),
         );
         let written = std::fs::read_to_string(&log).expect("written");
@@ -290,7 +290,7 @@ mod tests {
         let _ = atomos_testkit::watched::until(
             directory.path(),
             WatchFlags::CLOSE_WRITE,
-            atomos_testkit::timeout::Timeout::Answer.duration(),
+            atomos_testkit::timeout::Timeout::Answer,
             || said(&log),
         );
         let written = std::fs::read_to_string(&log).expect("written");

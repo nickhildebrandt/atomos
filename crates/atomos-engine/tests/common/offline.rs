@@ -24,7 +24,7 @@
 )]
 
 use std::io::{BufRead as _, BufReader, Write as _};
-use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -40,6 +40,7 @@ use atomos_modulekit::packages::Chosen;
 use atomos_modulekit::sandbox::{Dpkg, Refusal};
 use atomos_modulekit::step::Step;
 use atomos_modulekit::upstream::{Archive, Release, Upstream};
+use atomos_testkit::port::Port;
 use atomos_testkit::timeout::Timeout;
 
 /// The kernel the root holds, as `uname -r` would say it.
@@ -106,7 +107,8 @@ pub(crate) const ROOT: &[(&str, &str)] = &[
 /// a build asks of an archive.
 #[derive(Debug)]
 pub(crate) struct Served {
-    address: SocketAddr,
+    /// The listener's port, held bound for as long as this is.
+    port: Port,
     stop: Arc<AtomicBool>,
     /// Every file served whole, by its path under the root.
     fetched: Arc<Mutex<Vec<String>>>,
@@ -117,7 +119,7 @@ impl Served {
     /// The test archive, served from a port of its own.
     pub(crate) fn start() -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
-        let address = listener.local_addr().expect("the port it was given");
+        let port = Port::of_listener(&listener).expect("the port it was given");
         let stop = Arc::new(AtomicBool::new(false));
         let fetched = Arc::new(Mutex::new(Vec::new()));
         let thread = std::thread::spawn({
@@ -148,7 +150,7 @@ impl Served {
             }
         });
         Self {
-            address,
+            port,
             stop,
             fetched,
             thread: Some(thread),
@@ -157,7 +159,7 @@ impl Served {
 
     /// The archive's root, as a release file's address starts.
     pub(crate) fn root(&self) -> String {
-        format!("http://{}", self.address)
+        format!("http://{}", self.port.address())
     }
 
     /// Every file served whole, by its path under the root, as many times
@@ -185,7 +187,7 @@ impl Drop for Served {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
         // The listener is waiting for a connection; this is the one it gets.
-        let _ = TcpStream::connect(self.address);
+        let _ = TcpStream::connect(self.port.address());
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }

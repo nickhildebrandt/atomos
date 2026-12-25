@@ -92,7 +92,7 @@ fn a_whole_value_takes_its_variable_s_value_with_its_kind() {
     ]);
     let source = format!(
         "{}t: ${{t}}\ni: ${{i}}\nd: '${{d}}'\nb: \"${{b}}\"\nl: ${{l}}\nm: ${{m}}\nin: [\"${{i}}\", \
-         '${{l}}']\n",
+        '${{l}}']\n",
         declaring(&["t", "i", "d", "b", "l", "m"])
     );
     assert_eq!(
@@ -556,8 +556,8 @@ fn a_project_s_variable_is_unused_only_once_every_machine_is_read() {
     let declared = "variables:\n  - name: release\n    value: 2.4.1\n";
     let project_source = format!(
         "name: two\nsites:\n  - name: office\n    timezone: UTC\n    people: 1\nmachines:\n  - \
-         name: a\n    instances: one\n  - name: b\n    instances: one\nproprietary: true\nretention:\n  \
-         security_evidence: 90d\n{declared}"
+        name: a\n    instances: one\n  - name: b\n    instances: one\nproprietary: true\nretention:\n  \
+        security_evidence: 90d\n{declared}"
     );
     let project_values = values(&[("release", Datum::Text("2.4.1".to_owned()))]);
     let read = project::read_with(
@@ -736,9 +736,11 @@ fn hostile() -> impl Strategy<Value = String> {
 }
 
 proptest! {
-    // More than the tier's count: the value put in is the one input from
-    // outside the file, and a case is read in memory.
-    #![proptest_config(atomos_testkit::properties::with_cases(512))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        512,
+        "More than the tier's count: the value put in is the one input from outside the file, \
+         and a case is read in memory."
+    ))]
 
     /// T1/T2/T3: whatever a value holds, the file read with it put in has
     /// the shape the file has -- every whole value the value, every text

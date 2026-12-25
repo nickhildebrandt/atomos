@@ -1460,7 +1460,9 @@ mod exporter {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
         let connect = format!(
             "127.0.0.1:{}",
-            listener.local_addr().expect("its address").port()
+            atomos_testkit::port::Port::of_listener(&listener)
+                .expect("its port")
+                .number()
         );
         let context = presenting().build();
         let server = thread::spawn(move || {

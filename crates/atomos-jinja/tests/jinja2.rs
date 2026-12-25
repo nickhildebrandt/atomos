@@ -628,8 +628,9 @@ for line in sys.stdin:
         .take()
         .unwrap_or_else(|| panic!("python3's input"));
     let writer = std::thread::spawn(move || stdin.write_all(input.as_bytes()));
-    let output = python
-        .wait_with_output()
+    // A run through every character, which took up to 98 s whole on the build
+    // machines (2026-12-24): far past a program's start, a scenario's length.
+    let output = atomos_testkit::run::finished(python, atomos_testkit::timeout::Timeout::Scenario)
         .unwrap_or_else(|error| panic!("python3: {}", atomos_error::said(&error)));
     writer
         .join()

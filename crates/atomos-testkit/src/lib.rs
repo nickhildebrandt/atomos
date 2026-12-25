@@ -7,9 +7,10 @@
 //! project of one machine a command reads. And a server that says
 //! something before its first word, [`prefaced`]. And an [`executable`] a
 //! test puts in place, written so that starting it is never refused as
-//! busy. And a server a test starts,
-//! proven to be [`listening`] on a port of its own, by the [`sockets`] the
-//! kernel lists on the port. And the [`processes`] a test's process
+//! busy, and the [`mode`] a test gives every other file, never one that
+//! lets it be started. And a server a test starts, proven to be
+//! [`listening`] on a port of its own, by the [`sockets`] the kernel lists
+//! on the port. And the [`processes`] a test's process
 //! started, and theirs, by which a test finds its own. And documents
 //! [`published`] over HTTPS, as a feed's publisher publishes them. And
 //! Debian's programs an oracle test asks, laid over the machine's own:
@@ -77,8 +78,16 @@
 //! wait looked at again as each is told: [`changed`].
 //! And a QEMU test's [`evidence`]: its phases' times and its machines'
 //! consoles, kept whether it passed or failed.
-//! And the configuration every property test runs by, its failing cases
-//! kept beside the test that finds them again: [`properties`].
+//! And the configuration every property test runs by, its case count the
+//! tier's or one a test sets with its reason, and its failing cases kept
+//! beside the test that finds them again: [`properties`].
+//! And a wait with a bound -- a value on a channel, a change a
+//! condition variable is told of, a connection -- [`waited`] for within a
+//! timeout's category, never a duration.
+//! And the [`port`] of a socket a test bound, read only while the socket
+//! stays bound.
+//! And the tests of other crates the module contract names, which each of
+//! them holds to its own tests: [`module_contract`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -106,12 +115,15 @@ pub mod kernel_module;
 pub mod listening;
 pub mod logind;
 pub mod measured;
+pub mod mode;
+pub mod module_contract;
 pub mod network_namespace;
 pub mod oracle;
 pub mod own_time;
 pub mod pairwise;
 pub mod peers;
 pub mod polled;
+pub mod port;
 pub mod prefaced;
 pub mod processes;
 pub mod properties;
@@ -133,6 +145,7 @@ pub mod told;
 pub mod tpm;
 pub mod transcript;
 pub mod variants;
+pub mod waited;
 pub mod watched;
 pub mod wire;
 pub mod zfs_answers;

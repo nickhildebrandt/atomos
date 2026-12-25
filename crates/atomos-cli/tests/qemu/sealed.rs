@@ -85,7 +85,7 @@ fn a_machine_whose_vault_keeps_no_key_keeps_it_sealed_to_its_tpm_across_reboots(
     // Handed on by PID 1, as sealed as atomos seals it, and opened.
     for line in [
         "atomos-init: the SSH host key sealed on the ESP is sealed as atomos seals it, and handed \
-         on to be opened",
+       on to be opened",
         "Finished atomos-ssh-host-key-open.service",
     ] {
         assert!(again.contains(line), "{line}:\n{}", tail(&again));
@@ -284,16 +284,13 @@ fn booted_sealing(
             },
         )
     });
-    let answered = reported_at(&machine, 0, Timeout::Boot.duration());
-    let said = plain(&machine.until(
-        &["Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    let answered = reported_at(&machine, 0, Timeout::Boot);
+    let said = plain(&machine.until(&["Reached target multi-user.target"], Timeout::Boot));
     it_handed_over(&said);
     acceptance::booted::failed_as_told(&answered, failing);
-    let keys = host_keys_at(&machine, port, "ed25519", Timeout::Boot.duration());
+    let keys = host_keys_at(&machine, port, "ed25519", Timeout::Boot);
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
     assert_eq!(keys.len(), 1, "one Ed25519 host key on {name}: {keys:?}");
     // What the run shows of each boot: the key a client saw, and every line

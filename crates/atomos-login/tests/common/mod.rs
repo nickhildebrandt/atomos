@@ -3,7 +3,8 @@
 //! What the daemon's tests share: a bed -- the accounts, a PAM stack of the
 //! test's own, the attempts' file and the socket, in a directory of the
 //! test's -- with the daemon served on it from a thread, each connection
-//! taken for the caller the test names; and a client that speaks Varlink.
+//! taken for the caller the test names, and a module held until the test
+//! lets it go; and a client that speaks Varlink.
 
 use std::collections::VecDeque;
 use std::io::{BufRead as _, BufReader, Write as _};
@@ -22,6 +23,7 @@ use atomos_login::session::Sessions;
 use atomos_password_policy::blocklist::Blocklist;
 use atomos_password_policy::throttle::Throttle;
 use atomos_peer::InSession;
+use atomos_syscall_process::locked::{Locked, opened};
 use atomos_testkit::timeout::Timeout;
 use atomos_user_database::multiplexer::{Multiplexer, Records, user};
 use atomos_user_database::{Database, WITHIN};
@@ -59,6 +61,19 @@ const CHECKER: &str = "/bin/sh -c [test \"$(tr -d '\\000')\" = right]";
 
 /// A module that takes three seconds, longer than a test's daemon waits.
 const SLEEPER: &str = "/bin/sleep 3";
+
+/// A module held until the test lets it go: `flock(1)` waiting for a
+/// shared lock on the bed's file `held` under `root`, which the bed holds
+/// alone from its start until [`Bed::release`] or its end. Its return is an
+/// event of the test's, never a time: a daemon that waits for its step can
+/// only give up first, however loaded the machine, and a module that starts
+/// after the release returns at once.
+fn held(root: &Path) -> String {
+    format!(
+        "/usr/bin/flock --shared {} /usr/bin/true",
+        root.join("held").display()
+    )
+}
 
 /// A password on the list of compromised passwords the release ships.
 pub(crate) const LISTED: &str = "password1234";
@@ -139,6 +154,10 @@ fn uid_of(account: &str) -> Option<u32> {
 
 /// A daemon served for a test.
 pub(crate) struct Bed {
+    /// The lock that holds the stack's `HELD` modules, the bed's alone until
+    /// it is released or the bed goes -- first, so that no module is held
+    /// past the bed.
+    held: Mutex<Option<Locked>>,
     pub(crate) directory: tempfile::TempDir,
     pub(crate) socket: PathBuf,
     pub(crate) callers: Arc<Mutex<VecDeque<Caller>>>,
@@ -152,8 +171,9 @@ pub(crate) struct Bed {
 
 /// What a bed is made with.
 pub(crate) struct Made {
-    /// The stack, in which `CHECKER`, `SLEEPER` and `ATTEMPTS` -- the
-    /// attempts' file -- stand for theirs.
+    /// The stack, in which `CHECKER`, `SLEEPER`, `HELD` -- a module the
+    /// bed holds, [`held`] -- and `ATTEMPTS` -- the attempts' file -- stand
+    /// for theirs.
     pub(crate) stack: &'static str,
     pub(crate) step_within: Duration,
     pub(crate) answer_within: Duration,
@@ -192,11 +212,18 @@ impl Bed {
             .then(|| Multiplexer::serving(&database, accounts()).expect("the multiplexer serving"));
         let pam = root.join("pam.d");
         std::fs::create_dir(&pam).expect("the stacks");
+        // Held before any module can ask for it.
+        let holding = Locked::exclusive(opened(&root.join("held"), true).expect("the held file"))
+            .expect("the held file locked");
+        // Each word replaced while the text holds only the stack's own and
+        // the constants': `HELD` before `ATTEMPTS`, whose path is random
+        // past the directory's prefix and could hold the word.
         std::fs::write(
             pam.join("atomos-login"),
             made.stack
                 .replace("CHECKER", CHECKER)
                 .replace("SLEEPER", SLEEPER)
+                .replace("HELD", &held(root))
                 .replace("ATTEMPTS", &root.join("attempts").to_string_lossy()),
         )
         .expect("the stack");
@@ -236,6 +263,7 @@ impl Bed {
         let serving = Arc::clone(&daemon);
         std::thread::spawn(move || server::serve(&listener, &serving));
         Self {
+            held: Mutex::new(Some(holding)),
             directory,
             socket,
             callers,
@@ -243,6 +271,12 @@ impl Bed {
             daemon,
             database: multiplexer,
         }
+    }
+
+    /// Lets the stack's `HELD` modules go: those waiting return, and any
+    /// started later returns at once.
+    pub(crate) fn release(&self) {
+        drop(self.held.lock().expect("not poisoned").take());
     }
 
     /// A connection, as `caller`.
@@ -305,6 +339,19 @@ impl Client {
             .expect("a timeout");
         let reader = BufReader::new(stream.try_clone().expect("a second handle"));
         Self { stream, reader }
+    }
+
+    /// This client, each reply waited for up to `within` rather than
+    /// [`Timeout::Answer`]: past a daemon's bound that is itself as long.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test's Varlink client, its replies read by the standard library's read_until, which makes an interrupted read again; a daemon that never answers fails the test at the timeout (CONTRIBUTING.md §5d rule 38)"
+    )]
+    pub(crate) fn waiting(self, within: Timeout) -> Self {
+        self.stream
+            .set_read_timeout(Some(within.duration()))
+            .expect("a timeout");
+        self
     }
 
     /// Writes `bytes` as they are.

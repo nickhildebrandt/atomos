@@ -157,7 +157,8 @@ fn checked_out(at: &Path, example: &str, kept: Option<&Path>) -> PathBuf {
     copied_with_permissions(&source, at);
     match kept {
         Some(kept) => {
-            std::fs::copy(kept.join(LOCK), at.join(LOCK)).expect("the lock list, kept");
+            atomos_testkit::mode::copied(kept.join(LOCK), at.join(LOCK))
+                .expect("the lock list, kept");
             copied_with_permissions(&kept.join(KEYS), &at.join(KEYS));
         }
         None => {
@@ -196,7 +197,7 @@ fn copied_with_permissions(from: &Path, to: &Path) {
             if entry.file_type().expect("its kind").is_dir() {
                 directories.push((entry.path(), into));
             } else {
-                std::fs::copy(entry.path(), &into).expect("a file copied");
+                atomos_testkit::mode::copied(entry.path(), &into).expect("a file copied");
             }
         }
         let permissions = std::fs::metadata(&from)

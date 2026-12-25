@@ -104,8 +104,6 @@ fn peak(groups: &Path, unit: &str, most: &str) -> Answer {
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::fs::PermissionsExt as _;
-
     use super::{KIND, about, peak};
     use crate::answer::Answer;
 
@@ -184,7 +182,7 @@ mod tests {
         // -- as the daemon's tests run, not as root, which reads it.
         let shut = groups.join("shut.slice");
         std::fs::create_dir(&shut).expect("made");
-        std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o000)).expect("shut");
+        atomos_testkit::mode::set(&shut, 0o000).expect("shut");
         assert_eq!(
             super::group_of(groups, "nftables.service"),
             groups.join("base.slice/base-network.slice/nftables.service")
@@ -194,7 +192,7 @@ mod tests {
             super::group_of(groups, "absent.service"),
             groups.join("absent.service")
         );
-        std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o700)).expect("opened");
+        atomos_testkit::mode::set(&shut, 0o700).expect("opened");
     }
 
     #[test]

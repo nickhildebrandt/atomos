@@ -580,11 +580,7 @@ fn each_disk_of_its_own_is_given_a_boot_entry_first_and_with_no_load_options() {
     // Again: the same entries taken again, nothing written -- the
     // variables made read-only, so that any write would fail.
     for name in ["Boot0001", "Boot0002", "BootOrder"] {
-        std::fs::set_permissions(
-            efivars.join(format!("{name}-{VENDOR}")),
-            std::os::unix::fs::PermissionsExt::from_mode(0o444),
-        )
-        .expect("a mode");
+        atomos_testkit::mode::set(efivars.join(format!("{name}-{VENDOR}")), 0o444).expect("a mode");
     }
     let again = entries(
         &Firmware::Variables(efivars.clone()),
@@ -1244,8 +1240,7 @@ fn a_refusal_of_any_disk_comes_before_any_is_written_and_a_mended_one_is_written
     if !atomos_syscall::process::geteuid().is_root() {
         let fixed = at.join("fixed.raw");
         a_disk(&fixed);
-        std::fs::set_permissions(&fixed, std::os::unix::fs::PermissionsExt::from_mode(0o444))
-            .expect("read-only");
+        atomos_testkit::mode::set(&fixed, 0o444).expect("read-only");
         refusals.push((fixed.clone(), format!("cannot write {}", fixed.display())));
         if let Some(disk) = crate::admission::tests::a_disk_of_this_machine() {
             refusals.push((

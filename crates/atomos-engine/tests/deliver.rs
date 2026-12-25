@@ -1099,8 +1099,8 @@ fn a_test_stands_in_for_setup_where_the_tpm_opens_the_vault_and_nowhere_else() {
         format!("ImportCredential={}", deliver::SETUP_CREDENTIAL),
         format!(
             "ExecStart=/usr/bin/systemd-creds encrypt --name={CREDENTIAL} \
-             --with-key=tpm2-with-public-key --tpm2-public-key=/run/systemd/tpm2-pcr-public-key.pem \
-             --tpm2-public-key-pcrs=11 --tpm2-pcrs=7 ${{CREDENTIALS_DIRECTORY}}/{} {SEALING}",
+           --with-key=tpm2-with-public-key --tpm2-public-key=/run/systemd/tpm2-pcr-public-key.pem \
+           --tpm2-public-key-pcrs=11 --tpm2-pcrs=7 ${{CREDENTIALS_DIRECTORY}}/{} {SEALING}",
             deliver::SETUP_CREDENTIAL
         ),
         // Written under a name of its own, synced, and renamed, as Setup
@@ -1689,10 +1689,12 @@ fn a_test_s_file_is_laid_below_the_daemon_s_directory_with_its_mode() {
 }
 
 proptest::proptest! {
-    // Fewer than the tier's count: each case builds a test image whole and
-    // reads both archives back, and the sets of files it draws differ in
-    // count, depth and mode within the first few dozen.
-    #![proptest_config(atomos_testkit::properties::with_cases(32))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        32,
+        "Fewer than the tier's count: each case builds a test image whole and reads both \
+        archives back, and the sets of files it draws differ in count, depth and mode \
+        within the first few dozen."
+    ))]
 
     /// Roadmap M3.151, decision 0277 §4 and Q-146: the files an operator's
     /// tests place are in the test's layer, each below the daemon's own
@@ -2435,11 +2437,9 @@ impl SoftwareTpm {
         // Each socket's mode set, not left to the umask: its owner's alone,
         // as the clients are this test's.
         let listening = |path: &std::path::Path| {
-            use std::os::unix::fs::PermissionsExt as _;
             let socket =
                 std::os::unix::net::UnixListener::bind(path).expect("a socket of the test's own");
-            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
-                .expect("its mode set");
+            atomos_testkit::mode::set(path, 0o600).expect("its mode set");
             std::process::Stdio::from(std::os::fd::OwnedFd::from(socket))
         };
         let emulator = atomos_testkit::run::orphanless("/usr/bin/swtpm")
@@ -2533,8 +2533,7 @@ impl SoftwareTpm {
 
 impl Drop for SoftwareTpm {
     fn drop(&mut self) {
-        let _ = self.emulator.kill();
-        let _ = self.emulator.wait();
+        atomos_testkit::run::stopped(&mut self.emulator);
     }
 }
 

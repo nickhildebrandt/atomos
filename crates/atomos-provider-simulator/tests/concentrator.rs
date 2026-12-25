@@ -6,6 +6,7 @@
 
 use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
@@ -57,12 +58,6 @@ impl Card {
 
     fn receive(&self) -> Vec<u8> {
         self.within(Timeout::Answer.duration()).expect("an answer")
-    }
-
-    /// Whether nothing arrives for a while, the whole while.
-    fn silent(&self) -> bool {
-        self.within(Duration::from_millis(300))
-            .is_err_and(|error| error.kind() == std::io::ErrorKind::TimedOut)
     }
 
     /// Frames until one `wanted` says is it.
@@ -249,6 +244,55 @@ fn a_session_carries_ip_to_the_world_beyond_and_back() {
     );
 }
 
+/// The machine's LCP echo request on session 1, `id` its identifier: a
+/// question the concentrator answers whenever the line is up, after
+/// whatever it answered before it -- its frames from the machine are
+/// answered one at a time, in the order they came.
+fn echo(id: u8) -> Vec<u8> {
+    session(&ppp(0xc021, 9, id, b"mmmmdata"))
+}
+
+/// Whether `frame` is the concentrator's LCP echo reply to `id`.
+fn echoed(frame: &[u8], id: u8) -> bool {
+    frame.len() > 23 && frame[20..22] == [0xc0, 0x21] && frame[22] == 10 && frame[23] == id
+}
+
+/// A Host-Uniq tag (RFC 2516) holding `value`: what a machine's discovery
+/// carries for the concentrator to echo, telling one answer from another.
+fn host_uniq(value: &[u8]) -> Vec<u8> {
+    let length = u16::try_from(value.len()).expect("short").to_be_bytes();
+    [&[0x01, 0x03][..], &length, value].concat()
+}
+
+/// Waits until the concentrator tells `line` on `told`
+/// ([`Concentrator::lines_said`]), its word that it has handled a frame: each
+/// line as it says it, each waited for within the answer's category.
+fn said(told: &Receiver<String>, line: &str) {
+    let mut heard = Vec::new();
+    loop {
+        match atomos_testkit::waited::received(told, Timeout::Answer) {
+            Ok(said) if said == line => return,
+            Ok(said) => heard.push(said),
+            Err(RecvTimeoutError::Timeout) => {
+                panic!("never said {line:?} within its bound: {heard:?}")
+            }
+            Err(RecvTimeoutError::Disconnected) => {
+                panic!("never said {line:?}, the concentrator gone: {heard:?}")
+            }
+        }
+    }
+}
+
+/// State transition of a session without a world beyond: up, and an IP
+/// packet carried nowhere. Oracle: the simulator's contract -- the session
+/// comes up all the same, and what it would carry beyond goes nowhere, so
+/// nothing comes back. Nothing more is asserted after its event, never
+/// after a while (§5d rule 44): the packet is followed by an LCP echo
+/// request, which the concentrator answers after anything it answered the
+/// packet with, so the first frame back is the echo's reply. Nothing else
+/// comes between: the concentrator sends the machine nothing unasked but a
+/// hang-up's frames -- no echo request of its own, no timer, no resend --
+/// and `bring_up` takes every frame its questions were answered with.
 #[test]
 fn without_a_world_beyond_the_session_comes_up_and_carries_nothing() {
     let place = Place::new("alone");
@@ -278,10 +322,22 @@ fn without_a_world_beyond_the_session_comes_up_and_carries_nothing() {
         ]
         .concat(),
     ));
-    assert!(machine.silent(), "nothing back");
+    machine.send(&echo(7));
+    let first = machine.receive();
+    assert!(echoed(&first, 7), "nothing back before the echo: {first:?}");
     drop(concentrator);
 }
 
+/// State transition of a line: up, hung up, dead, back. Oracle: the
+/// simulator's contract -- a hang-up is told by LCP and then PADT, a dead
+/// line answers nothing but sees what comes, and a line back answers
+/// again. Nothing is asserted after a while (§5d rule 44): the question
+/// asked while the line is dead is let back only once the concentrator has
+/// said it went unanswered, and the first answer after the line is back
+/// carries the tag of the question asked since -- one to the question
+/// asked while dead would have come first. Nothing else comes between: the
+/// concentrator sends the machine nothing unasked but the hang-up's two
+/// frames, taken before -- no echo request of its own, no timer, no resend.
 #[test]
 fn a_provider_that_hangs_up_says_so_and_a_dead_line_answers_nothing_until_it_is_back() {
     let place = Place::new("ugly");
@@ -309,14 +365,26 @@ fn a_provider_that_hangs_up_says_so_and_a_dead_line_answers_nothing_until_it_is_
     );
 
     // A dead line: the machine's question whether it is there goes
-    // unanswered, and is seen; once it is back, it is answered again.
+    // unanswered, and is seen; once it is back, it is answered again --
+    // and the first answer is to the question asked since, never to the
+    // one asked while it was dead.
+    let lines = concentrator.lines_said();
     concentrator.go_silent();
-    machine.send(&ethernet([0xff; 6], CARD, 0x8863, &pppoe(0x09, 0, &[])));
-    assert!(machine.silent(), "nothing back");
+    let (dead, back) = (host_uniq(b"dead"), host_uniq(b"back"));
+    machine.send(&ethernet([0xff; 6], CARD, 0x8863, &pppoe(0x09, 0, &dead)));
+    said(&lines, "unanswered: PADI");
     concentrator.speak_again();
-    machine.send(&ethernet([0xff; 6], CARD, 0x8863, &pppoe(0x09, 0, &[])));
-    let offered = machine.until(|frame| frame[12..14] == [0x88, 0x63]);
-    assert_eq!(offered[15], 0x07, "PADO");
+    machine.send(&ethernet([0xff; 6], CARD, 0x8863, &pppoe(0x09, 0, &back)));
+    let offered = machine.receive();
+    assert_eq!(
+        (&offered[12..14], offered[15]),
+        (&[0x88, 0x63][..], 0x07),
+        "PADO"
+    );
+    assert!(
+        offered.windows(back.len()).any(|tag| tag == back),
+        "nothing back while the line was dead: {offered:?}"
+    );
 
     let seen = concentrator.seen();
     for step in [

@@ -58,9 +58,9 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
         &configuration,
         format!(
             "{}\nmounts:\n  - path: /srv/cache\n    uuid: {CACHE_UUID}\n  \
-             - path: /var/lib/builds\n    label: scratch\n    subvolume: builds\n\
+           - path: /var/lib/builds\n    label: scratch\n    subvolume: builds\n\
              packages: [procps]\nusers:\n  - name: kiosk\n    service: true\nkiosk:\n  \
-             user: kiosk\n  command: [/usr/bin/top, -b, -d, '5']\n  display: text\n",
+           user: kiosk\n  command: [/usr/bin/top, -b, -d, '5']\n  display: text\n",
             std::fs::read_to_string(VM_CONFIGURATION).expect("the example")
         ),
     )
@@ -119,11 +119,8 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
             ..described(&at)
         },
     );
-    let answered = reported_at(&machine, 0, Timeout::Boot.duration());
-    let said = plain(&machine.until(
-        &["Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    let answered = reported_at(&machine, 0, Timeout::Boot);
+    let said = plain(&machine.until(&["Reached target multi-user.target"], Timeout::Boot));
 
     it_handed_over(&said);
     smartd_watches_both(&said);
@@ -150,7 +147,7 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
     nothing_failed_to_start(&said);
     every_claim_it_makes_about_itself(&answered, &UNSET_ON_A_BENCH, 30);
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
 
     // Booted once more, made to break what it claims (Q-230): the

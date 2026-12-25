@@ -339,7 +339,10 @@ fn held_still() -> bool {
 /// bound.
 fn killed(mut child: std::process::Child) -> bool {
     atomos_testkit::run::ended(&child, Timeout::Answer).expect("waited")
-        && child.wait().expect("its status").signal() == Some(9)
+        && atomos_testkit::run::reaped(&mut child, Timeout::Answer)
+            .expect("its status")
+            .signal()
+            == Some(9)
 }
 
 #[test]
@@ -353,7 +356,7 @@ fn the_person_waits_for_an_application_or_ends_it_through_the_pidfd_its_connecti
     // at the connection, and closes the connection. A number not the
     // dialog's, or a choice from another component, ends nothing.
     let mut world = World::new(60_000);
-    let (mut process, pidfd) = a_process(
+    let (process, pidfd) = a_process(
         "the_person_waits_for_an_application_or_ends_it_through_the_pidfd_its_connection_names",
     );
     let (near, far) = UnixStream::pair().expect("a socket pair");
@@ -418,7 +421,7 @@ fn the_person_waits_for_an_application_or_ends_it_through_the_pidfd_its_connecti
     let _said = world.session.take_said();
     another_component_ends_nothing(&mut world, number);
     assert!(
-        process.try_wait().expect("its state").is_none(),
+        !atomos_testkit::run::has_ended(&process).expect("its state"),
         "the process ended"
     );
     // Force Quit: SIGKILL through its pidfd, and the connection closed --
@@ -538,7 +541,7 @@ fn a_component_of_the_shell_that_does_not_answer_is_ended_through_its_pidfd() {
     // its unit starts it again --; its connection is closed all the same.
     let (mut gone, pidfd) = a_process(test);
     gone.kill().expect("killed");
-    let _status = gone.wait().expect("reaped");
+    let _status = atomos_testkit::run::reaped(&mut gone, Timeout::Answer).expect("reaped");
     let mut panel = silent_component(&mut world, ShellRole::Panel, Some(pidfd));
     world.point(10.0, 10.0);
     world.button(BTN_LEFT, true);

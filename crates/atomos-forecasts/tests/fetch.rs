@@ -20,6 +20,7 @@ use std::thread::JoinHandle;
 use atomos_forecasts::fetch::{Error, Fetched, Fetcher, LARGEST_TRANSFER, configuration};
 use atomos_forecasts::interface::{Cause, Request};
 use atomos_forecasts::service::{Answer, Service};
+use atomos_testkit::port::Port;
 
 use common::{MODIFIED, Moved, NOW, PATH, Said, cache_in, oslo, oslo_answer, packed};
 
@@ -46,7 +47,7 @@ impl Heard {
 /// address to ask, and what it heard once it answered.
 fn answering(head: &str, body: Vec<u8>) -> (String, JoinHandle<Heard>) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
-    let address = listener.local_addr().expect("its address");
+    let address = Port::of_listener(&listener).expect("its port").address();
     let head = head.to_owned();
     let thread = std::thread::spawn(move || {
         let (stream, _) = listener.accept().expect("the fetch's connection");

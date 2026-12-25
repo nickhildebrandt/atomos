@@ -838,7 +838,6 @@ fn editorconfig_read(document: &std::path::Path) -> Result<EditorconfigRead, std
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::fs::PermissionsExt as _;
     use std::path::Path;
 
     use atomos_text_editor_model::editorconfig;
@@ -962,7 +961,7 @@ mod tests {
         );
         let denied = root.join("a/.editorconfig");
         written(&denied, b"[*]\ntab_width = 3\n");
-        std::fs::set_permissions(&denied, std::fs::Permissions::from_mode(0o000))
+        atomos_testkit::mode::set(&denied, 0o000)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         // A process that may read any file -- root's, or one holding
         // CAP_DAC_OVERRIDE -- reads the denied one too: no refusal then.
@@ -982,7 +981,7 @@ mod tests {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let read = editorconfig_read(&deepest.join("notes.txt"))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        std::fs::set_permissions(&denied, std::fs::Permissions::from_mode(0o600))
+        atomos_testkit::mode::set(&denied, 0o600)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(read.layer.indent_width, IndentWidth::new(5));
         // The root's indent size is its tab width too; the denied file's

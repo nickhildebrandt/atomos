@@ -1564,7 +1564,10 @@ mod tests {
             "the cancel's answer is held"
         );
         scanner.let_go_of_cancels();
-        assert_eq!(answer.recv_timeout(Timeout::Answer.duration()), Ok(200));
+        assert_eq!(
+            atomos_testkit::waited::received(&answer, Timeout::Answer),
+            Ok(200)
+        );
         cancelling.join().expect("the cancel's thread");
         // None is held from then on.
         assert_eq!(posted(&scanner, "").status, 201);

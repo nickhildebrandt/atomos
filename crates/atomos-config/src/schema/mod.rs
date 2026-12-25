@@ -359,6 +359,95 @@ pub struct Config {
     pub cluster: Option<crate::project::Cluster>,
 }
 
+/// [`Config::FIELDS`], every field of the configuration named once, and
+/// the names held to the struct by the compiler: a pattern that binds each
+/// field by its name and leaves none to `..` refuses a field the list does
+/// not name (E0027), a name no field has (E0026) and a name given twice
+/// (E0025). A field added to the struct is a build that fails until it is
+/// named here.
+macro_rules! fields {
+    ($($field:ident),+ $(,)?) => {
+        impl Config {
+            /// Every field of the configuration, by its name in Rust, in the
+            /// order the struct declares them: the blocks a machine's file
+            /// and its project's file write, and what assembling the machine
+            /// adds to them. Asked here by a crate that goes through them --
+            /// the pairwise variants, which vary each or say why not -- and
+            /// never read from this module's source (CONTRIBUTING.md 5d rule
+            /// 7).
+            pub const FIELDS: &'static [&'static str] = &[$(stringify!($field)),+];
+        }
+
+        // The list held to the struct, at compile time: a pattern of every
+        // field the list names and no other, evaluated by the compiler and
+        // never at run time.
+        const _: () = {
+            let none: Option<&Config> = None;
+            let (Some(Config { $($field: _),+ }) | None) = none;
+        };
+    };
+}
+
+fields!(
+    name,
+    domain,
+    description,
+    hostname,
+    timezone,
+    keyboard,
+    locale,
+    country,
+    sleep,
+    packages,
+    files,
+    users,
+    networks,
+    bonds,
+    hardware,
+    dns,
+    firewall,
+    tests,
+    kiosk,
+    desktop,
+    ssh,
+    wireguard,
+    dyndns,
+    backup,
+    services,
+    vault,
+    pools,
+    mounts,
+    retention,
+    file_cache,
+    time,
+    target,
+    acknowledge,
+    project_acknowledge,
+    machine,
+    from_the_project,
+    written_empty,
+    trust,
+    asks,
+    links,
+    published,
+    updates,
+    threats,
+    location,
+    proprietary,
+    telemetry,
+    project_dns,
+    administrators,
+    passwords,
+    brake,
+    administration,
+    scale,
+    single_points,
+    pair,
+    ssh_hosts,
+    management,
+    cluster,
+);
+
 impl Config {
     /// The person whose home a mount of `mounts` holds, with the mount: a
     /// home that outlives a start on a machine that keeps nothing of its
@@ -1587,4 +1676,28 @@ fn reached(
 pub(crate) fn url_host(url: &str) -> Option<&str> {
     let (_, rest) = url.split_once("://")?;
     rest.split(['/', '?', '#', ':']).next()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Config;
+
+    /// Verifies: REQ-CI-50. Technique: differential. Oracle: reference.
+    ///
+    /// The reference is the fields `#[derive(Debug)]` writes of a
+    /// configuration, each at the first level of its pretty form, in the
+    /// order the struct declares them. The compiler holds the list to the
+    /// struct as a set; this holds its order too.
+    #[test]
+    fn the_configuration_names_every_field_in_the_order_it_declares_them() {
+        let config = crate::recommended::alone("gw.atomos.yaml", "gw", "").expect("a machine");
+        let written = format!("{config:#?}");
+        let debugged: Vec<&str> = written
+            .lines()
+            .filter_map(|line| line.strip_prefix("    "))
+            .filter(|rest| !rest.starts_with(' '))
+            .filter_map(|rest| rest.split_once(": ").map(|(name, _)| name))
+            .collect();
+        assert_eq!(debugged, Config::FIELDS);
+    }
 }

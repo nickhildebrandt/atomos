@@ -30,6 +30,7 @@ use std::time::SystemTime;
 use atomos_cryptography::tls::{Server, Uninterrupted};
 use atomos_secret::SecretString;
 
+use crate::port::Port;
 use crate::timeout::Timeout;
 
 /// A document as a path publishes it.
@@ -109,7 +110,8 @@ enum Paging {
 /// Documents published on the loopback, until this is dropped.
 #[derive(Debug)]
 pub struct Published {
-    port: u16,
+    /// The listener's port, held bound for as long as this is.
+    port: Port,
     pem: String,
     documents: Arc<Mutex<BTreeMap<String, Document>>>,
     heard: Arc<Mutex<Vec<Heard>>>,
@@ -128,7 +130,7 @@ impl Published {
         let server = Server::self_certified("localhost").expect("a server of the policy's");
         let pem = server.certificate().to_owned();
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
-        let port = listener.local_addr().expect("its address").port();
+        let port = Port::of_listener(&listener).expect("its port");
         let documents = Arc::new(Mutex::new(BTreeMap::new()));
         let heard = Arc::new(Mutex::new(Vec::new()));
         let stop = Arc::new(AtomicBool::new(false));
@@ -576,7 +578,7 @@ impl Drop for Published {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
         // The listener is waiting for a connection; this is the one it gets.
-        let _ = TcpStream::connect(("127.0.0.1", self.port));
+        let _ = TcpStream::connect(self.port.address());
         // Taken once, here: a publisher is dropped once.
         let _ = self.serving.take().map(JoinHandle::join);
     }
@@ -889,14 +891,13 @@ mod tests {
     fn a_connection_that_never_asks_is_closed_and_not_heard() {
         let published = Published::start();
         // No TLS at all: the handshake fails.
-        let mut plain =
-            std::net::TcpStream::connect(("127.0.0.1", published.port)).expect("a port");
+        let mut plain = std::net::TcpStream::connect(published.port.address()).expect("a port");
         plain.write_all(b"GET / HTTP/1.1\r\n\r\n").expect("written");
         let _ = plain.read_to_end(&mut Vec::new());
         // TLS, and nothing asked: the client's half closed, and its end
         // waited for, the publisher's.
         let client = Client::trusting_only(published.pem().as_bytes()).expect("a client");
-        let stream = std::net::TcpStream::connect(("127.0.0.1", published.port)).expect("a port");
+        let stream = std::net::TcpStream::connect(published.port.address()).expect("a port");
         let mut tls = client
             .connect(
                 "localhost",

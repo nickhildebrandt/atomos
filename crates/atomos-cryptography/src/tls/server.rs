@@ -276,6 +276,7 @@ mod tests {
     use atomos_openssl::ssl::{
         SslConnector, SslConnectorBuilder, SslMethod, SslVerifyMode, SslVersion,
     };
+    use atomos_testkit::port::Port;
     use atomos_testkit::timeout::Timeout;
 
     use super::super::{Certified, Client, Error, Uninterrupted, unmet};
@@ -290,7 +291,7 @@ mod tests {
         answer: &'static [u8],
     ) -> (u16, JoinHandle<Result<(), String>>) {
         let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");
-        let port = listener.local_addr().expect("its address").port();
+        let port = Port::of_listener(&listener).expect("its port").number();
         let serving = std::thread::spawn(move || {
             let (accepted, _) = listener.accept().expect("a connection");
             let mut tls = server
@@ -312,7 +313,7 @@ mod tests {
     /// session.
     fn serving_resumed(server: Server, connections: usize) -> (u16, JoinHandle<Vec<bool>>) {
         let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");
-        let port = listener.local_addr().expect("its address").port();
+        let port = Port::of_listener(&listener).expect("its port").number();
         let serving = std::thread::spawn(move || {
             (0..connections)
                 .map(|_| {
@@ -352,7 +353,7 @@ mod tests {
             .expect("its input")
             .write_all(b"GET / HTTP/1.0\r\n\r\n")
             .expect("asked");
-        let done = client.wait_with_output().expect("s_client ends");
+        let done = atomos_testkit::run::finished(client, Timeout::Answer).expect("s_client ends");
         assert!(
             done.status.success(),
             "{keeping}: {}",

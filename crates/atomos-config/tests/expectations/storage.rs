@@ -1141,11 +1141,7 @@ fn a_mode_is_claimed_as_stat_says_it() {
         .prefix("atomos-owned-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the test's own");
-    std::fs::set_permissions(
-        directory.path(),
-        std::os::unix::fs::PermissionsExt::from_mode(0o2755),
-    )
-    .expect("its mode");
+    atomos_testkit::mode::set(directory.path(), 0o2755).expect("its mode");
     let said = atomos_testkit::run::command("stat")
         .args(["-c", "%a"])
         .arg(directory.path())

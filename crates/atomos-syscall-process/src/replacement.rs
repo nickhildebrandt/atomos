@@ -459,6 +459,10 @@ impl Replacement {
         // After the owner: a change of owner clears the set-ID bits.
         observer.before(Step::Mode, &mut self)?;
         if let Permissions::Exactly(mode) = self.attributes.permissions {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the replacement's mode, the one its writer asked for: the one place a product's file is given its mode"
+            )]
             self.file
                 .set_permissions(std::fs::Permissions::from_mode(mode))?;
         }
@@ -2155,10 +2159,12 @@ mod tests {
     }
 
     proptest! {
-        // Each case writes, syncs and names a file, and syncs its
-        // directory, up to five times: a few dozen cover the sequences as
-        // well as the tier's count would, at a fraction of the disk's time.
-        #![proptest_config(atomos_testkit::properties::with_cases(64))]
+        #![proptest_config(atomos_testkit::properties::with_cases(
+            64,
+            "Each case writes, syncs and names a file, and syncs its directory, up to five \
+             times: a few dozen cover the sequences as well as the tier's count would, at a \
+             fraction of the disk's time."
+        ))]
 
         /// Verifies: REQ-FILE-1, REQ-FILE-4. Technique: property --
         /// replacements of generated contents in sequence. Oracle: the

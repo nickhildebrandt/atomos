@@ -2553,4 +2553,322 @@ mod tests {
             }
         }
     }
+
+    /// Verifies: REQ-CI-643, REQ-CI-644, REQ-CI-645, REQ-CI-646, REQ-CI-647. Technique: exhaustive. Oracle: specification.
+    ///
+    /// Each function a construction of the test kit stands in place of is a
+    /// row of the repository's table, by the path Clippy resolves: a
+    /// property test's own case count (`properties::with_cases`, §5d rule 34), a
+    /// program run to its end, or waited for, without an end of its own
+    /// (`run::Command`, `run::finished`, `run::reaped`, `run::stopped`, rule
+    /// 35), a timed wait (`waited`, rule 35), a mode
+    /// or a copy (`mode`, `executable`, rule 36), a port read from a socket
+    /// (`port::Port`, rule 37). And no owner of the first four's rows is a
+    /// test of a crate's `tests/`, so that a test that calls one lifts the
+    /// lint in a file no row grants, which the rule finds, and Clippy
+    /// refuses the call: their owners are the constructions' own files and
+    /// the products' one ways. A timed wait's row may grant a test by name,
+    /// a window that is the case's own subject (§5d rule 44); a test it does
+    /// not name is found, which the planted case of the timed waits shows.
+    #[test]
+    fn each_function_a_construction_stands_for_is_a_row_no_test_is_granted() {
+        let text =
+            std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/owners.tsv"))
+                .expect("the table read");
+        let (table, unread) = read(&text);
+        assert_eq!(unread, []);
+        let refused: BTreeMap<&str, &Vec<String>> = table
+            .rows
+            .iter()
+            .filter(|row| row.kind == Kind::Method)
+            .map(|row| (row.item.as_str(), &row.owners))
+            .collect();
+        // Each construction, whether its rows hold every test out, and the
+        // functions it stands in place of.
+        let constructions: [(&str, bool, &[&str]); 5] = [
+            (
+                "properties::with_cases",
+                true,
+                &["proptest::test_runner::Config::with_cases"],
+            ),
+            (
+                "port::Port",
+                true,
+                &[
+                    "std::net::TcpListener::local_addr",
+                    "std::net::UdpSocket::local_addr",
+                ],
+            ),
+            (
+                "run::Command, run::finished, run::reaped and run::stopped",
+                true,
+                &[
+                    "std::process::Command::output",
+                    "std::process::Command::status",
+                    "std::process::Child::wait_with_output",
+                    "std::process::Child::wait",
+                    "std::process::Child::try_wait",
+                ],
+            ),
+            (
+                "mode and executable",
+                true,
+                &[
+                    "std::os::unix::fs::PermissionsExt::from_mode",
+                    "std::os::unix::fs::PermissionsExt::set_mode",
+                    "std::os::unix::fs::OpenOptionsExt::mode",
+                    "std::fs::copy",
+                ],
+            ),
+            (
+                "waited",
+                false,
+                &[
+                    "std::sync::mpsc::Receiver::recv_timeout",
+                    "std::sync::Condvar::wait_timeout",
+                    "std::sync::Condvar::wait_timeout_while",
+                    "std::sync::Condvar::wait_timeout_ms",
+                    "std::net::TcpStream::connect_timeout",
+                ],
+            ),
+        ];
+        let mut held = 0;
+        for (construction, no_test, items) in constructions {
+            for item in items {
+                let owners = refused.get(item).copied();
+                assert!(
+                    owners.is_some(),
+                    "no row refuses {item}, which {construction} stands in place of"
+                );
+                held += 1;
+                if !no_test {
+                    continue;
+                }
+                let tests: Vec<&String> = owners
+                    .into_iter()
+                    .flatten()
+                    .filter(|owner| owner.starts_with("tests/") || owner.contains("/tests/"))
+                    .collect();
+                assert_eq!(
+                    tests,
+                    Vec::<&String>::new(),
+                    "the row of {item} grants a test what {construction} stands in place of"
+                );
+            }
+        }
+        assert_eq!(held, 17, "every function of the five constructions read");
+    }
+
+    /// A planted test of a crate's own, which no row grants.
+    const BREACH: &str = "crates/atomos-beta/tests/refused.rs";
+
+    /// What the rule says, each `path:line: message`, of a planted owner
+    /// table `rows`, the `clippy.toml` and `deny.toml` it generates, and
+    /// `files` beside them.
+    fn planted(rows: &str, files: &[(&str, &str)]) -> Vec<String> {
+        let (table, unread) = read(rows);
+        assert_eq!(unread, []);
+        let (clippy, deny) = (clippy_entries(&table), deny_entries(&table));
+        let mut all = vec![
+            (TABLE, rows),
+            (CLIPPY, clippy.as_str()),
+            (DENY, deny.as_str()),
+        ];
+        all.extend_from_slice(files);
+        said(&all)
+    }
+
+    /// A construction's refusals planted: `rows` refuse the functions it
+    /// stands in place of, by their real paths, and grant them the files
+    /// `granted`, each calling what it is granted under its lift. Those
+    /// alone pass. Beside them a test of a crate's `tests/`, `breach`, that
+    /// calls the same under a lift of its own at its line `at` is found
+    /// there, and nothing but the test is found.
+    fn refused_in_a_test(rows: &str, granted: &[(&str, &str)], breach: &str, at: usize) {
+        assert_eq!(
+            planted(rows, granted),
+            Vec::<String>::new(),
+            "the construction lifts what it is granted"
+        );
+        let mut files = granted.to_vec();
+        files.push((BREACH, breach));
+        let found = planted(rows, &files);
+        let lift = format!(
+            "{BREACH}:{at}: lifts clippy::disallowed_methods, which no row of {TABLE} grants this \
+             file: call the owner the row names, or add the file to the row's owners with the \
+             reason"
+        );
+        assert!(found.contains(&lift), "{found:?}");
+        assert!(
+            found
+                .iter()
+                .all(|said| said.starts_with(&format!("{BREACH}:"))),
+            "{found:?}"
+        );
+    }
+
+    /// Verifies: REQ-CI-643. Technique: fault-injection. Oracle: specification.
+    ///
+    /// A case count of a property test's own: the row of
+    /// `proptest::test_runner::Config::with_cases` grants the construction,
+    /// `atomos_testkit::properties::with_cases`, which passes where it lifts the
+    /// lint; a test that calls `Config::with_cases` under a lift of its own
+    /// is found at the lift's line.
+    #[test]
+    fn a_test_s_own_case_count_is_refused_and_the_construction_passes() {
+        refused_in_a_test(
+            "method\tproptest::test_runner::Config::with_cases\tcrates/atomos-testkit/src/properties.rs\twhere-depended\ta property test runs its tier's case count (\u{a7}5d rule 34)\n",
+            &[(
+                "crates/atomos-testkit/src/properties.rs",
+                "use proptest::test_runner::Config;\n\n#[expect(clippy::disallowed_methods, reason = \"the one way a test sets its own case count\")]\npub fn with_cases(count: u32, why: &'static str) -> Config {\n    Config::with_cases(count)\n}\n",
+            )],
+            "use proptest::test_runner::Config;\n\n#[expect(clippy::disallowed_methods, reason = \"a count of its own\")]\nfn config() -> Config {\n    Config::with_cases(4)\n}\n",
+            3,
+        );
+    }
+
+    /// Verifies: REQ-CI-644. Technique: fault-injection. Oracle: specification.
+    ///
+    /// A port read from a socket: the rows of
+    /// `std::net::TcpListener::local_addr` and `std::net::UdpSocket::local_addr`
+    /// grant the construction, `atomos_testkit::port::Port`, which passes
+    /// where it lifts the lint; a test that reads either socket's port under
+    /// a lift of its own is found at the lift's line.
+    #[test]
+    fn a_port_a_test_reads_from_a_socket_is_refused_and_the_construction_passes() {
+        refused_in_a_test(
+            "method\tstd::net::TcpListener::local_addr\tcrates/atomos-testkit/src/port.rs\teverywhere\ta port is read through Port (\u{a7}5d rule 37)\nmethod\tstd::net::UdpSocket::local_addr\tcrates/atomos-testkit/src/port.rs\teverywhere\ta port is read through Port (\u{a7}5d rule 37)\n",
+            &[(
+                "crates/atomos-testkit/src/port.rs",
+                "use std::net::{TcpListener, UdpSocket};\n\n#[expect(clippy::disallowed_methods, reason = \"the one read of a test's socket's port\")]\nfn ports(listener: &TcpListener, socket: &UdpSocket) {\n    let _ = listener.local_addr();\n    let _ = socket.local_addr();\n}\n",
+            )],
+            "use std::net::{TcpListener, UdpSocket};\n\n#[expect(clippy::disallowed_methods, reason = \"the port read from the socket\")]\nfn ports(listener: &TcpListener, socket: &UdpSocket) {\n    let _ = listener.local_addr();\n    let _ = socket.local_addr();\n}\n",
+            3,
+        );
+    }
+
+    /// Verifies: REQ-CI-645. Technique: fault-injection. Oracle: specification.
+    ///
+    /// A program run to its end without an end of its own: the rows of
+    /// `std::process::Command::output`, `std::process::Command::status` and
+    /// `std::process::Child::wait_with_output` grant a test nothing -- its
+    /// way is `atomos_testkit::run::Command` or `run::finished`, whose waits
+    /// end within a Timeout category and call none of the three -- and grant
+    /// the products' one ways: the in-image daemon `output`, the engine's
+    /// sandbox `wait_with_output`, which pass where they lift the lint, and
+    /// `status` no file. A test that calls all three under a lift of its own
+    /// is found at the lift's line.
+    #[test]
+    fn a_program_a_test_waits_for_without_an_end_is_refused_and_the_one_ways_pass() {
+        refused_in_a_test(
+            "method\tstd::process::Command::output\tcrates/atomos-testd/src/answer/running.rs\teverywhere\ta program run to its end is waited for within a bound (\u{a7}5d rule 35)\nmethod\tstd::process::Command::status\t-\teverywhere\ta program run to its end is waited for within a bound (\u{a7}5d rule 35)\nmethod\tstd::process::Child::wait_with_output\tcrates/atomos-engine/src/sandbox/mod.rs\teverywhere\ta program run to its end is waited for within a bound (\u{a7}5d rule 35)\n",
+            &[
+                (
+                    "crates/atomos-testd/src/answer/running.rs",
+                    "#[expect(clippy::disallowed_methods, reason = \"the daemon's answer, a product's program and no test's\")]\npub(super) fn date_of(zone: Option<&str>) -> Result<std::process::Output, std::io::Error> {\n    dated(zone).output()\n}\n",
+                ),
+                (
+                    "crates/atomos-engine/src/sandbox/mod.rs",
+                    "#[expect(clippy::disallowed_methods, reason = \"the sandbox's one start of a program; no test's\")]\nfn ended(child: std::process::Child) -> Result<std::process::Output, std::io::Error> {\n    child.wait_with_output()\n}\n",
+                ),
+            ],
+            "use std::process::Command;\n\n#[expect(clippy::disallowed_methods, reason = \"waited for to its end\")]\nfn ran(mut command: Command) {\n    let _ = command.output();\n    let _ = command.status();\n    let _ = command.spawn().map(std::process::Child::wait_with_output);\n}\n",
+            3,
+        );
+    }
+
+    /// Verifies: REQ-CI-645. Technique: fault-injection. Oracle: specification.
+    ///
+    /// A program a test started, waited for without an end of its own: the
+    /// rows of `std::process::Child::wait` and `std::process::Child::try_wait`
+    /// grant a test nothing -- its ways are `atomos_testkit::run::reaped`,
+    /// `finished` and `stopped`, which end their wait within a Timeout
+    /// category or kill first -- and grant the kit's own reaping and the
+    /// QEMU machine's look at its end, which pass where they lift the lint.
+    /// A test that waits and looks under a lift of its own is found at the
+    /// lift's line.
+    #[test]
+    fn a_wait_of_a_test_s_own_for_its_program_is_refused_and_the_kit_s_ways_pass() {
+        refused_in_a_test(
+            "method\tstd::process::Child::wait\tcrates/atomos-testkit/src/run.rs\teverywhere\ta program a test started is reaped through run (\u{a7}5d rule 35)\nmethod\tstd::process::Child::try_wait\tcrates/atomos-testkit/src/qemu/mod.rs\teverywhere\ta program a test started is reaped through run (\u{a7}5d rule 35)\n",
+            &[
+                (
+                    "crates/atomos-testkit/src/run.rs",
+                    "#[expect(clippy::disallowed_methods, reason = \"the kit's one reaping, once the program ended or was killed\")]\npub fn stopped(child: &mut std::process::Child) {\n    let _ = child.kill();\n    let _ = child.wait();\n}\n",
+                ),
+                (
+                    "crates/atomos-testkit/src/qemu/mod.rs",
+                    "#[expect(clippy::disallowed_methods, reason = \"QEMU's end, waited for on its pidfd, asked without a wait\")]\nfn gone(guest: &mut std::process::Child) -> bool {\n    matches!(guest.try_wait(), Ok(Some(_)))\n}\n",
+                ),
+            ],
+            "#[expect(clippy::disallowed_methods, reason = \"its end, however long\")]\nfn waited(mut child: std::process::Child) {\n    while child.try_wait().is_ok_and(|ended| ended.is_none()) {}\n    let _ = child.wait();\n}\n",
+            1,
+        );
+    }
+
+    /// Verifies: REQ-CI-646. Technique: fault-injection. Oracle: specification.
+    ///
+    /// A mode or a copy a test makes itself: the rows of
+    /// `std::os::unix::fs::PermissionsExt::from_mode`,
+    /// `std::os::unix::fs::OpenOptionsExt::mode` and `std::fs::copy` grant
+    /// the construction, `atomos_testkit::mode`, which passes where it lifts
+    /// the lint and names `copy`, and the row of
+    /// `std::os::unix::fs::PermissionsExt::set_mode` no file. A test that
+    /// calls all four under a lift of its own is found at the lift's line,
+    /// and its `std::fs::copy` where the lift names it.
+    #[test]
+    fn a_mode_or_a_copy_a_test_makes_itself_is_refused_and_the_construction_passes() {
+        refused_in_a_test(
+            "method\tstd::os::unix::fs::PermissionsExt::from_mode\tcrates/atomos-testkit/src/mode.rs\teverywhere\ta test gives a file its mode through mode (\u{a7}5d rule 36)\nmethod\tstd::os::unix::fs::PermissionsExt::set_mode\t-\teverywhere\ta test gives a file its mode through mode (\u{a7}5d rule 36)\nmethod\tstd::os::unix::fs::OpenOptionsExt::mode\tcrates/atomos-testkit/src/mode.rs\teverywhere\ta test gives a file its mode through mode (\u{a7}5d rule 36)\nmethod\tstd::fs::copy\tcrates/atomos-testkit/src/mode.rs\teverywhere\ta test copies a file through mode::copied (\u{a7}5d rule 36)\n",
+            &[(
+                "crates/atomos-testkit/src/mode.rs",
+                "use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};\n\n#[expect(clippy::disallowed_methods, reason = \"the one way a test gives a path its mode or copies a file\")]\nfn made(from: &std::path::Path, to: &std::path::Path) {\n    let _ = std::fs::Permissions::from_mode(0o644);\n    let _ = std::fs::OpenOptions::new().mode(0o600);\n    let _ = std::fs::copy(from, to);\n}\n",
+            )],
+            "use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};\n\n#[expect(clippy::disallowed_methods, reason = \"a mode of its own\")]\nfn made(from: &std::path::Path, to: &std::path::Path, mut permissions: std::fs::Permissions) {\n    permissions.set_mode(0o755);\n    let _ = std::fs::Permissions::from_mode(0o755);\n    let _ = std::fs::OpenOptions::new().mode(0o755);\n    let _ = std::fs::copy(from, to);\n}\n",
+            3,
+        );
+    }
+
+    /// Verifies: REQ-CI-647. Technique: fault-injection. Oracle: specification.
+    ///
+    /// A timed wait of a test's own: the rows of
+    /// `std::sync::mpsc::Receiver::recv_timeout`,
+    /// `std::sync::Condvar::wait_timeout_while` and
+    /// `std::net::TcpStream::connect_timeout` grant the construction,
+    /// `atomos_testkit::waited`, which passes where it lifts the lint, and
+    /// the rows of `std::sync::Condvar::wait_timeout` and
+    /// `std::sync::Condvar::wait_timeout_ms` no file. A test the rows do not
+    /// name, which calls all five under a lift of its own, is found at the
+    /// lift's line.
+    #[test]
+    fn a_timed_wait_of_a_test_s_own_is_refused_and_the_construction_passes() {
+        let reason = "a wait with a bound takes a Timeout category (\u{a7}5d rule 35)";
+        let rows = [
+            (
+                "std::sync::mpsc::Receiver::recv_timeout",
+                "crates/atomos-testkit/src/waited.rs",
+            ),
+            ("std::sync::Condvar::wait_timeout", "-"),
+            (
+                "std::sync::Condvar::wait_timeout_while",
+                "crates/atomos-testkit/src/waited.rs",
+            ),
+            ("std::sync::Condvar::wait_timeout_ms", "-"),
+            (
+                "std::net::TcpStream::connect_timeout",
+                "crates/atomos-testkit/src/waited.rs",
+            ),
+        ]
+        .map(|(item, owners)| format!("method\t{item}\t{owners}\teverywhere\t{reason}\n"))
+        .concat();
+        refused_in_a_test(
+            &rows,
+            &[(
+                "crates/atomos-testkit/src/waited.rs",
+                "use std::net::{SocketAddr, TcpStream};\nuse std::sync::mpsc::Receiver;\nuse std::sync::{Condvar, Mutex};\nuse std::time::Duration;\n\n#[expect(clippy::disallowed_methods, reason = \"the test kit's timed waits, each bound a Timeout category's\")]\nfn waits(receiver: &Receiver<()>, condvar: &Condvar, lock: &Mutex<bool>, address: &SocketAddr, bound: Duration) {\n    let _ = receiver.recv_timeout(bound);\n    let _ = lock.lock().map(|guard| condvar.wait_timeout_while(guard, bound, |held| !*held));\n    let _ = TcpStream::connect_timeout(address, bound);\n}\n",
+            )],
+            "use std::net::{SocketAddr, TcpStream};\nuse std::sync::mpsc::Receiver;\nuse std::sync::{Condvar, Mutex};\nuse std::time::Duration;\n\n#[expect(clippy::disallowed_methods, reason = \"a bound of its own\")]\nfn waits(receiver: &Receiver<()>, condvar: &Condvar, lock: &Mutex<bool>, address: &SocketAddr) {\n    let bound = Duration::from_secs(1);\n    let _ = receiver.recv_timeout(bound);\n    let _ = lock.lock().map(|guard| condvar.wait_timeout(guard, bound));\n    let _ = lock.lock().map(|guard| condvar.wait_timeout_while(guard, bound, |held| !*held));\n    let _ = lock.lock().map(|guard| condvar.wait_timeout_ms(guard, 1000));\n    let _ = TcpStream::connect_timeout(address, bound);\n}\n",
+            6,
+        );
+    }
 }

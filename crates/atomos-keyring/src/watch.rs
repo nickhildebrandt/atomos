@@ -669,8 +669,7 @@ mod tests {
         std::thread::spawn(move || {
             let _ = ended.send(waited(&timers, Some(at)));
         });
-        let answer = ends
-            .recv_timeout(Timeout::Answer.duration())
+        let answer = atomos_testkit::waited::received(&ends, Timeout::Answer)
             .expect("the wait ended within its bound");
         (answer, began.elapsed())
     }
@@ -763,7 +762,7 @@ mod tests {
             );
             let _ = ended.send((answer, asked));
         });
-        ends.recv_timeout(Timeout::Answer.duration())
+        atomos_testkit::waited::received(&ends, Timeout::Answer)
             .expect("the watch ended within its bound")
     }
 

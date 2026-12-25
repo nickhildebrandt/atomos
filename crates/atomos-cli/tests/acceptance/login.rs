@@ -5,10 +5,11 @@
 use std::io::{BufRead, BufReader, Read};
 use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
+use std::process::{Child, ChildStdin, ExitStatus, Stdio};
 
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, asked, booted_from, card, described, plain};
+use atomos_testkit::run::Command;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{
@@ -80,7 +81,7 @@ pub(crate) fn handed_as(
         .take()
         .map(|mut stdin| stdin.write_all(input))
         .transpose();
-    let out = ssh.wait_with_output().expect("ssh ends");
+    let out = atomos_testkit::run::finished(ssh, Timeout::Answer).expect("ssh ends");
     (
         out.status.success() && handed.is_ok(),
         format!(
@@ -130,14 +131,13 @@ pub(crate) fn greeted(user: &str, port: u16, key: &Path, shown: &str) -> String 
     let mut bytes = Vec::new();
     let mut not_shown = None;
     while !text(&bytes).contains(shown) {
-        let rest = match bound.rest() {
-            Ok(rest) => rest,
-            Err(overrun) => {
-                not_shown = Some(overrun.to_string());
-                break;
-            }
-        };
-        match received.recv_timeout(rest) {
+        // Each chunk waited for within an answer's time, none begun once the
+        // bound is overrun: what is shown ends the wait the moment it is.
+        if let Err(overrun) = bound.rest() {
+            not_shown = Some(overrun.to_string());
+            break;
+        }
+        match atomos_testkit::waited::received(&received, Timeout::Answer) {
             Ok(chunk) => bytes.extend(chunk),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break,
@@ -146,7 +146,7 @@ pub(crate) fn greeted(user: &str, port: u16, key: &Path, shown: &str) -> String 
     let _ = input.write_all(b"exit\n");
     drop(input);
     let ended = atomos_testkit::run::ended(&ssh, Timeout::Boot).unwrap_or(false);
-    let _ = ssh.wait();
+    let _ = atomos_testkit::run::reaped(&mut ssh, Timeout::Answer);
     let _ = reader.join();
     bytes.extend(received.try_iter().flatten());
     let mut errors = String::new();
@@ -264,7 +264,9 @@ impl HeldLogin {
                 .read_to_string(&mut said)
                 .expect("what SSH said of the login");
         }
-        let status = self.ssh.wait().expect("ssh is waited for");
+        let status =
+            atomos_testkit::run::reaped(&mut self.ssh, atomos_testkit::timeout::Timeout::Answer)
+                .expect("ssh is waited for");
         (status, said)
     }
 }
@@ -272,10 +274,7 @@ impl HeldLogin {
 impl Drop for HeldLogin {
     /// A login a failed test leaves is ended with SSH.
     fn drop(&mut self) {
-        if matches!(self.ssh.try_wait(), Ok(None)) {
-            let _ = self.ssh.kill();
-            let _ = self.ssh.wait();
-        }
+        atomos_testkit::run::stopped(&mut self.ssh);
     }
 }
 
@@ -339,7 +338,7 @@ pub(crate) fn a_machine_of_its_project_to_log_in_to(
             ),
         )
     });
-    let answered = reported_at(&machine, 0, Timeout::Boot.duration());
+    let answered = reported_at(&machine, 0, Timeout::Boot);
     it_handed_over(&plain(&machine.said()));
     for claim in [
         "memory:logins/session",
@@ -362,11 +361,7 @@ pub(crate) fn a_machine_of_its_project_to_log_in_to(
     every_claim_it_makes_about_itself(&answered, &[], 20);
 
     // Asked once sshd listens and logins are let in, as the machine says.
-    said_on_the_console(
-        &machine,
-        &[SSHD_STARTED, LOGINS_PERMITTED],
-        Timeout::Boot.duration(),
-    );
+    said_on_the_console(&machine, &[SSHD_STARTED, LOGINS_PERMITTED], Timeout::Boot);
     let (ada, said) = logged_in(port, &key, "true");
     assert!(
         ada,

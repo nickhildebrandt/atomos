@@ -1676,7 +1676,7 @@ fn stopped(pid: &str, socket: &std::path::Path) -> Result<(), String> {
         return Ok(());
     };
     let _ = atomos_testkit::run::command("kill").arg(pid).status();
-    let ended = atomos_testkit::processes::ended_within(agent, Timeout::Answer.duration());
+    let ended = atomos_testkit::processes::ended_within(agent, Timeout::Answer);
     if matches!(ended, Ok(true)) {
         Ok(())
     } else {
@@ -1735,12 +1735,11 @@ fn shown_by_sshd(
     let emptied = scanned(port);
     if let Err(why) = stopped(pid, socket) {
         let _ = sshd.kill();
-        let _ = sshd.wait();
+        let _ = atomos_testkit::run::reaped(&mut sshd, atomos_testkit::timeout::Timeout::Answer);
         panic!("{why}");
     }
     let gone = scanned(port);
-    let _ = sshd.kill();
-    let _ = sshd.wait();
+    atomos_testkit::run::stopped(&mut sshd);
     (
         [seen, emptied, gone],
         std::fs::read_to_string(&log).unwrap_or_default(),
@@ -1876,7 +1875,7 @@ fn systemd_analyze_scores_the_unit_that_makes_the_key_under_its_ceiling() {
         let root = temporary.path();
         let units = root.join("usr/lib/systemd/system");
         std::fs::create_dir_all(&units).expect("made");
-        std::fs::copy(
+        atomos_testkit::mode::copied(
             std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("tests/fixtures/units/sshd-keygen.service"),
             units.join("sshd-keygen.service"),

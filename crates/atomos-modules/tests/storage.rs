@@ -309,7 +309,7 @@ fn systemd_tmpfiles_reads_the_owners_of_the_kept_places() {
 #[test]
 #[ignore = "an oracle: needs systemd-tmpfiles, and the mechanism stage runs it"]
 fn systemd_tmpfiles_makes_her_session_s_places_hers_and_keeps_what_she_changed() {
-    use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+    use std::os::unix::fs::MetadataExt as _;
 
     let image = build(
         "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  users: \
@@ -346,11 +346,7 @@ fn systemd_tmpfiles_makes_her_session_s_places_hers_and_keeps_what_she_changed()
     for place in [".config", ".config/dconf"] {
         assert_eq!(mode(place), (0o700, uid), "{place}");
     }
-    std::fs::set_permissions(
-        root.join("home/ada/.config/dconf"),
-        std::fs::Permissions::from_mode(0o750),
-    )
-    .expect("changed");
+    atomos_testkit::mode::set(root.join("home/ada/.config/dconf"), 0o750).expect("changed");
     let again = applied();
     assert!(again.status.success(), "{again:?}");
     assert_eq!(mode(".config/dconf"), (0o750, uid));

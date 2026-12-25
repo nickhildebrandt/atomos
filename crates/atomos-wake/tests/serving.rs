@@ -507,7 +507,11 @@ fn a_process_that_connected_and_ended_is_refused_though_its_number_passes() {
         "<4>atomos-wake: a connection is refused: the process that connected ended while it was judged\n"
     );
     assert_eq!(broker.held(uid), None);
-    assert!(child.wait().expect("waited for").success());
+    assert!(
+        atomos_testkit::run::reaped(&mut child, Timeout::Answer)
+            .expect("waited for")
+            .success()
+    );
 }
 
 #[test]

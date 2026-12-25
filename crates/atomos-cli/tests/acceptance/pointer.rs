@@ -212,7 +212,7 @@ pub(crate) fn the_pointer_moves_on_its_plane(machine: &Machine, port: u16, key: 
         machine,
         before,
         |line| line.contains("frames: ") && line.contains(" differing;"),
-        Timeout::Answer.duration(),
+        Timeout::Answer,
     );
     println!("{statistics}");
     let console = plain(&machine.said());

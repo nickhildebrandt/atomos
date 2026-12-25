@@ -389,8 +389,8 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Ran, std::io::Error
         #[expect(
             clippy::disallowed_methods,
             reason = "debt (ci/polls.tsv): a poll of the jobs' ends, the jobserver's tokens and the logs' growth; the \
-                      events would be SIGCHLD from a signal descriptor, the tokens' channel and an \
-                      inotify watch on the logs"
+                    events would be SIGCHLD from a signal descriptor, the tokens' channel and an \
+                    inotify watch on the logs"
         )]
         std::thread::sleep(LOOK);
     }
@@ -437,7 +437,7 @@ fn kept_named(
         )?;
         setting.output.error(&format!(
             "the cases property tests kept could not all be read ({place}); a case found \
-             there may be named nowhere (\u{a7}5d rule 51)"
+           there may be named nowhere (\u{a7}5d rule 51)"
         ));
     }
     for kept in kept_cases::added(before, &after) {
@@ -1153,7 +1153,7 @@ mod tests {
         // Its program's end, on its pidfd -- unreaped until the job's end
         // is looked at, which reaps it.
         assert_eq!(
-            atomos_testkit::processes::ended_within(program, Timeout::Build.duration()),
+            atomos_testkit::processes::ended_within(program, Timeout::Build),
             Ok(true),
             "its program never ended within Timeout::Build"
         );
@@ -1191,8 +1191,8 @@ mod tests {
             outcome.failure().as_deref(),
             Some(
                 "it ran past its deadline of 15 min 00 s (three times the most its last 5 \
-                 runs here took) and was ended after 15 min 02 s (log \
-                 target/ci/1-2/coverage-legacy.log)"
+               runs here took) and was ended after 15 min 02 s (log \
+               target/ci/1-2/coverage-legacy.log)"
             )
         );
         assert_eq!(
@@ -1408,8 +1408,6 @@ mod tests {
     /// Verifies: REQ-CI-377. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_run_that_cannot_be_taken_away_is_said() {
-        use std::os::unix::fs::PermissionsExt as _;
-
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let runs = directory.path().join("ci");
         let locked = runs.join("1797800000-9").join("locked");
@@ -1418,9 +1416,9 @@ mod tests {
         std::fs::create_dir_all(runs.join("1797900000-1")).expect("made");
         // A file in a folder its owner may not write to cannot be taken
         // out of it.
-        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500)).expect("set");
+        atomos_testkit::mode::set(&locked, 0o500).expect("set");
         let refused = pruned(&runs, 1, 0);
-        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).expect("set");
+        atomos_testkit::mode::set(&locked, 0o700).expect("set");
         assert_eq!(
             refused.map_err(|error| error.kind()),
             Err(std::io::ErrorKind::PermissionDenied)

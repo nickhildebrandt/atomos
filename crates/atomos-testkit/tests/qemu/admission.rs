@@ -25,7 +25,7 @@ use super::{
 fn a_pool_of_two() -> String {
     format!(
         "{LAPTOP}file_cache: 50%\npools:\n  - name: data\n    disks: 2\n    mirrored: true\n    \
-         datasets:\n      - name: srv\n        path: /srv\n"
+        datasets:\n      - name: srv\n        path: /srv\n"
     )
 }
 
@@ -64,8 +64,8 @@ $B mount -t tmpfs tmpfs /cache
 start() { $B dd if=$1 bs=1048576 count=1 status=none | $B sha256sum | $B cut -d ' ' -f 1; }
 install() {
     /usr/bin/atomos --yes install /project/box.atomos.yaml --settings /project/box.settings.yaml \
-        --image /build/box.efi --disk ADMISSION-1=$1 --disk ADMISSION-2=$2 --cache /cache \
-        --for-another-machine
+       --image /build/box.efi --disk ADMISSION-1=$1 --disk ADMISSION-2=$2 --cache /cache \
+       --for-another-machine
 }
 $B mount -t vfat -o ro /dev/vdc1 /theirs && echo "PROBE vdc1-mounted"
 $B mkswap /dev/vdd > /dev/null && $B swapon /dev/vdd && echo "PROBE vdd-swap"
@@ -240,7 +240,7 @@ fn atomos_install_admits_every_disk_before_it_writes_any_and_a_refusal_writes_no
             ..described(&at)
         },
     );
-    let said = plain(&machine.finished_after("PROBE done", Timeout::Scenario.duration()));
+    let said = plain(&machine.finished_after("PROBE done", Timeout::Scenario));
     // Stopped before the disks are read: the bytes are the ones a machine
     // that is no longer there left.
     drop(machine);
@@ -260,18 +260,18 @@ fn atomos_install_admits_every_disk_before_it_writes_any_and_a_refusal_writes_no
         (
             "mounted",
             "the disk ADMISSION-2 of the pool data: /dev/vdc is in use -- mounted at /theirs -- \
-             and nothing has been written",
+            and nothing has been written",
         ),
         (
             "held",
             "the disk ADMISSION-2 of the pool data: /dev/vdd could not be opened for this program \
-             alone -- something holds it, a swap, a RAID or a volume group -- and nothing has \
-             been written",
+            alone -- something holds it, a swap, a RAID or a volume group -- and nothing has \
+            been written",
         ),
         (
             "partition",
             "the disk ADMISSION-2 of the pool data: /dev/vdc1 is a partition, and a disk is \
-             written whole",
+            written whole",
         ),
     ] {
         assert_eq!(

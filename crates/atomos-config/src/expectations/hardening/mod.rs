@@ -597,43 +597,43 @@ pub const AS_SHIPPED: &[(&str, &str)] = &[
     (
         "ssh.service",
         "sshd starts every login session, and a session is a child of what confines it: a \
-         drop-in on sshd would confine every shell a user logs in to. It starts as root to \
-         become whoever logs in, and separates its own privileges per connection",
+        drop-in on sshd would confine every shell a user logs in to. It starts as root to \
+        become whoever logs in, and separates its own privileges per connection",
     ),
     (
         "getty@*.service",
         "a login on the console, reachable only from it, and like sshd the parent of every \
-         session it starts",
+        session it starts",
     ),
     ("serial-getty@*.service", "the same, on a serial line"),
     (
         "dbus.service",
         "the bus every daemon talks over: reachable from no network, and what it lets through \
-         is its policy, per name and per user",
+        is its policy, per name and per user",
     ),
     (
         "systemd-*.service",
         "systemd's own, confined by systemd as far as each can be: the journal, logind and the \
-         services that set the hostname, the locale and the time ship sandboxed, and udev has \
-         to reach every device it sets up",
+        services that set the hostname, the locale and the time ship sandboxed, and udev has \
+        to reach every device it sets up",
     ),
     (
         "NetworkManager-dispatcher.service",
         "runs, as root, the scripts packages put in its directory, when NetworkManager asks \
-         over the bus, which only root may address, and exits when idle: what each script \
-         needs is its package's to say, and a confinement here would be a guess about all of \
-         them",
+        over the bus, which only root may address, and exits when idle: what each script \
+        needs is its package's to say, and a confinement here would be a guess about all of \
+        them",
     ),
     (
         "nm-priv-helper.service",
         "ships confined by NetworkManager: no network, and no capability but reading what \
-         root reads",
+        root reads",
     ),
     (
         "user@*.service",
         "the service manager logind starts beside every session that can hold the screen -- \
-         the kiosk's: it runs as that account, with that account's rights, and nothing is \
-         installed to run in it",
+        the kiosk's: it runs as that account, with that account's rights, and nothing is \
+        installed to run in it",
     ),
 ];
 
@@ -837,8 +837,8 @@ fn helper_layers() -> Vec<Expectation> {
                     "-c".to_owned(),
                     format!(
                         "exec systemd-run --quiet --wait --pipe --collect \
-                         --unit={prefix}$$.service --property=DynamicUser=yes \
-                         {testd} confinement {layer}",
+                        --unit={prefix}$$.service --property=DynamicUser=yes \
+                        {testd} confinement {layer}",
                         testd = super::reading::TESTD,
                     ),
                 ],
@@ -860,14 +860,14 @@ const SNAKEOIL_CERTIFICATE: &str = "/etc/ssl/certs/ssl-cert-snakeoil.pem";
 /// not be looked at was not seen to be absent. A machine without
 /// `/etc/ssl/certs` at all has no link there to look for.
 const NO_SNAKEOIL: &str = "ssl=\"${1%/}/etc/ssl\"; \
-     for each in \"$ssl/private/ssl-cert-snakeoil.key\" \"$ssl/certs/ssl-cert-snakeoil.pem\"; do \
-     if [ -e \"$each\" ] || [ -L \"$each\" ]; then \
-     echo \"a snakeoil pair, which nothing makes: $each\"; exit 1; fi; done; \
-     [ -e \"$ssl/certs\" ] || [ -L \"$ssl/certs\" ] || exit 0; \
-     linked=$(find \"$ssl/certs/\" -maxdepth 1 \\( -lname ssl-cert-snakeoil.pem \
-     -o -lname '*/ssl-cert-snakeoil.pem' \\)) || { echo \"$ssl/certs could not be searched\"; \
-     exit 1; }; \
-     [ -z \"$linked\" ] || { echo \"a snakeoil pair, which nothing makes: $linked\"; exit 1; }";
+    for each in \"$ssl/private/ssl-cert-snakeoil.key\" \"$ssl/certs/ssl-cert-snakeoil.pem\"; do \
+    if [ -e \"$each\" ] || [ -L \"$each\" ]; then \
+    echo \"a snakeoil pair, which nothing makes: $each\"; exit 1; fi; done; \
+    [ -e \"$ssl/certs\" ] || [ -L \"$ssl/certs\" ] || exit 0; \
+    linked=$(find \"$ssl/certs/\" -maxdepth 1 \\( -lname ssl-cert-snakeoil.pem \
+    -o -lname '*/ssl-cert-snakeoil.pem' \\)) || { echo \"$ssl/certs could not be searched\"; \
+    exit 1; }; \
+    [ -z \"$linked\" ] || { echo \"a snakeoil pair, which nothing makes: $linked\"; exit 1; }";
 
 /// A unit that a standard of the image's hardening does not hold yet: debt
 /// (decision 0279 §5, proposed; CONTRIBUTING §7's temporary exceptions'
@@ -905,7 +905,7 @@ pub const UNHELD: &[Debt] = &[
     Debt {
         unit: "atomos-pool-*.service",
         reason: "the storage module's units that make, import, reserve room on and open a pool: \
-             root with the ZFS device, under the baseline, never measured",
+            root with the ZFS device, under the baseline, never measured",
         decision: UNMEASURED,
         row: "M4.116",
         until: "2027-01-15",
@@ -927,7 +927,7 @@ pub const UNHELD: &[Debt] = &[
     Debt {
         unit: "atomos-device-errors-*.service",
         reason: "the storage module's watcher of a pool's device errors: under the baseline, never \
-             measured",
+            measured",
         decision: UNMEASURED,
         row: "M4.116",
         until: "2027-01-15",
@@ -935,7 +935,7 @@ pub const UNHELD: &[Debt] = &[
     Debt {
         unit: "atomos-early-key.service",
         reason: "the storage module's unit that keeps a pool's early key sealed: root, under the \
-             baseline, never measured",
+            baseline, never measured",
         decision: UNMEASURED,
         row: "M4.116",
         until: "2027-01-15",
@@ -943,7 +943,7 @@ pub const UNHELD: &[Debt] = &[
     Debt {
         unit: "atomos-ssh-host-key-*.service",
         reason: "the ssh module's host key agent and the units that open, seal and lay out its key \
-             (measured 0.8 for the agent by the review, never written)",
+            (measured 0.8 for the agent by the review, never written)",
         decision: UNMEASURED,
         row: "M4.116",
         until: "2027-01-15",
@@ -951,7 +951,7 @@ pub const UNHELD: &[Debt] = &[
     Debt {
         unit: "atomos-backup-*.service",
         reason: "the backup module's endpoint, delegation and thinning units: under the baseline, \
-             never measured",
+            never measured",
         decision: UNMEASURED,
         row: "M4.116",
         until: "2027-03-22",
@@ -959,7 +959,7 @@ pub const UNHELD: &[Debt] = &[
     Debt {
         unit: "atomos-restore-*.service",
         reason: "the backup module's units that fetch a dataset back from its hub, check it and release \
-             it: under the baseline, never measured",
+            it: under the baseline, never measured",
         decision: UNMEASURED,
         row: "M4.116",
         until: "2027-03-22",
@@ -967,7 +967,7 @@ pub const UNHELD: &[Debt] = &[
     Debt {
         unit: "atomos-ingress-assessment.service",
         reason: "the ingress module's assessment of the XDP program (measured 1.4 by the review, \
-             never written)",
+            never written)",
         decision: UNMEASURED,
         row: "M4.116",
         until: "2027-03-22",
@@ -996,7 +996,7 @@ pub const UNHELD: &[Debt] = &[
     Debt {
         unit: "atomos-desktop.service",
         reason: "the desktop module's session of a desktop: its person's session, under the \
-             baseline, never measured",
+            baseline, never measured",
         decision: UNMEASURED,
         row: "M4.116",
         until: "2027-03-22",
@@ -1004,7 +1004,7 @@ pub const UNHELD: &[Debt] = &[
     Debt {
         unit: "atomos-shell-*.service",
         reason: "the desktop module's parts of the shell, one unit each in a person's session \
-             (D-20261222-2030): under the baseline, never measured",
+            (D-20261222-2030): under the baseline, never measured",
         decision: UNMEASURED,
         row: "M4.116",
         until: "2027-03-22",
@@ -1012,7 +1012,7 @@ pub const UNHELD: &[Debt] = &[
     Debt {
         unit: "atomos-wake.service",
         reason: "the desktop module's alarm service, which holds CAP_WAKE_ALARM (measured 1.1 by \
-             the review, never written)",
+            the review, never written)",
         decision: UNMEASURED,
         row: "M4.116",
         until: "2027-03-22",
@@ -1027,7 +1027,7 @@ pub const UNHELD: &[Debt] = &[
     Debt {
         unit: "atomos-kiosk-program.service",
         reason: "the kiosk module's program, started in the kiosk's session: under the baseline, never \
-             measured",
+            measured",
         decision: UNMEASURED,
         row: "M4.116",
         until: "2027-03-22",
@@ -1035,7 +1035,7 @@ pub const UNHELD: &[Debt] = &[
     Debt {
         unit: "atomos-early-unlock.service",
         reason: "written by the engine as raw text, with a copy of the baseline of its own (the \
-             review's F-B5), never measured",
+            review's F-B5), never measured",
         decision: UNMEASURED,
         row: "M4.116",
         until: "2027-01-15",
@@ -1043,7 +1043,7 @@ pub const UNHELD: &[Debt] = &[
     Debt {
         unit: "atomos-vault-*.service",
         reason: "the vault's units at boot that lay out its directory, mark it, open it with the TPM and \
-             seal it again: root, under the baseline, never measured",
+            seal it again: root, under the baseline, never measured",
         decision: UNMEASURED,
         row: "M4.116",
         until: "2027-01-15",
@@ -1051,7 +1051,7 @@ pub const UNHELD: &[Debt] = &[
     Debt {
         unit: "atomos-ask-password-serial.service",
         reason: "the vault's passphrase asked on the serial console at boot: under the baseline, never \
-             measured",
+            measured",
         decision: UNMEASURED,
         row: "M4.116",
         until: "2027-03-22",
@@ -1059,7 +1059,7 @@ pub const UNHELD: &[Debt] = &[
     Debt {
         unit: "atomos-consoles.service",
         reason: "the desktop module's consoles on the screen, as root, where emergency or rescue mode \
-             starts or the desktop's session failed for good: under the baseline, never measured",
+            starts or the desktop's session failed for good: under the baseline, never measured",
         decision: UNMEASURED,
         row: "M4.116",
         until: "2027-03-22",
@@ -1067,8 +1067,8 @@ pub const UNHELD: &[Debt] = &[
     Debt {
         unit: "atomos-update-*.service",
         reason: "the updater's units, written by the engine as raw text with a copy of the \
-             baseline of their own (the review's F-B5; measured 0.8 for the receiver and 1.1 for a \
-             writer), never written",
+            baseline of their own (the review's F-B5; measured 0.8 for the receiver and 1.1 for a \
+            writer), never written",
         decision: UNMEASURED,
         row: "M4.116",
         until: "2027-01-15",
@@ -1078,7 +1078,7 @@ pub const UNHELD: &[Debt] = &[
 /// What settles every row of [`UNHELD`]: each ceiling derived by the unit
 /// builder from the unit's own grants, never kept by hand.
 const UNMEASURED: &str = "the architecture review's round 4, finding F-B4 (2026-12-22): each \
-     unit's ceiling derived by the unit builder from its grants and written into the unit";
+    unit's ceiling derived by the unit builder from its grants and written into the unit";
 
 /// How a service unit's exposure is held on a machine
 /// ([`holding`]).
@@ -1272,11 +1272,11 @@ fn every_unit_held(config: &Config, out: &mut Vec<Expectation>) {
         "held=' {held} '\n\
          excepted=' {excepted} '\n\
          listed=$(systemctl list-units --type=service --state=running --no-legend --plain) \
-         || exit 2\n\
+        || exit 2\n\
          units=$( {{ printf '%s\\n' \"$listed\" | cut -d' ' -f1; for file in \"$0\"/*.service; do \
-         [ -f \"$file\" ] && [ ! -L \"$file\" ] || continue; \
-         case \"${{file##*/}}\" in *@.service) continue ;; esac; echo \"${{file##*/}}\"; \
-         done; }} | sort -u)\n\
+        [ -f \"$file\" ] && [ ! -L \"$file\" ] || continue; \
+        case \"${{file##*/}}\" in *@.service) continue ;; esac; echo \"${{file##*/}}\"; \
+        done; }} | sort -u)\n\
          asked=''\n\
          altered=''\n\
          for unit in $units; do\n\
@@ -1285,7 +1285,7 @@ fn every_unit_held(config: &Config, out: &mut Vec<Expectation>) {
          \x20   fragment=$(systemctl show --property=FragmentPath --value \"$unit\") || exit 2\n\
          \x20   dropins=$(systemctl show --property=DropInPaths --value \"$unit\") || exit 2\n\
          \x20   [ \"$fragment\" = \"$0/$unit\" ] && [ ! -L \"$fragment\" ] && [ -z \"$dropins\" ] \
-         || altered=\"$altered $unit(${{fragment:-no file}}${{dropins:+, drop-ins $dropins}})\"\n\
+        || altered=\"$altered $unit(${{fragment:-no file}}${{dropins:+, drop-ins $dropins}})\"\n\
          \x20   continue ;;\n\
          \x20 esac\n\
          \x20 case \"$unit\" in {shipped}) continue ;; esac\n\
@@ -1295,7 +1295,7 @@ fn every_unit_held(config: &Config, out: &mut Vec<Expectation>) {
          done\n\
          scores=''\n\
          [ -z \"$asked\" ] || scores=$(systemd-analyze security --no-pager $asked 2>&1 \
-         | sed -n 's/.*Overall exposure level for \\(.*\\): \\([0-9][0-9.]*\\) .*/\\1=\\2/p')\n\
+        | sed -n 's/.*Overall exposure level for \\(.*\\): \\([0-9][0-9.]*\\) .*/\\1=\\2/p')\n\
          unheld=''; debt=''\n\
          for unit in $asked; do\n\
          \x20 score=unscored\n\
@@ -1309,7 +1309,7 @@ fn every_unit_held(config: &Config, out: &mut Vec<Expectation>) {
          done\n\
          test -z \"$unheld\" || echo \"held by no exposure ceiling and named nowhere:$unheld\"\n\
          test -z \"$altered\" || echo \"excepted from the baseline by a grant of CONTRIBUTING \
-         §15, but not run from the file atomos wrote alone:$altered\"\n\
+        §15, but not run from the file atomos wrote alone:$altered\"\n\
          test -z \"$debt\" || echo \"held by no ceiling yet, each a debt row of UNHELD:$debt\"\n\
          test -z \"$unheld\" && test -z \"$altered\"\n",
         test_slice = atomos_test_world::TEST_SLICE,
@@ -1340,14 +1340,14 @@ const ATOMOS_UNITS: &str = "/etc/systemd/system";
 
 /// Why a unit of [`UNPROFILED`] runs without a profile, and what ends it.
 const NO_PROFILE_YET: &str = "atomos generates no AppArmor profile yet, and Debian's profiles \
-                              name programs an atomos server image does not run";
+                             name programs an atomos server image does not run";
 
 /// The roadmap row whose profiles end every row of [`UNPROFILED`].
 const PROFILES_ROW: &str = "M4.9";
 
 /// The decision that every service runs under a profile.
 const PROFILES_DECIDED: &str = "the owner, 2026-12-06 (AppArmor on every image) and 2026-12-20 \
-                                (classes S and T, Q-576 to Q-579)";
+                               (classes S and T, Q-576 to Q-579)";
 
 /// A debt row of [`UNPROFILED`]: `unit`, ended by roadmap M4.9's profiles.
 const fn unprofiled(unit: &'static str) -> Debt {
@@ -1496,21 +1496,21 @@ fn every_process_profiled(config: &Config) -> Expectation {
         });
     let script = format!(
         "listed=$(systemctl list-units --type=service --state=running --no-legend --plain) \
-         || exit 2\n\
+        || exit 2\n\
          unprofiled=''; debt=''\n\
          for unit in $(printf '%s\\n' \"$listed\" | cut -d' ' -f1); do\n\
          \x20 group=$(systemctl show --property=ControlGroup --value \"$unit\")\n\
          \x20 case \"$group\" in */{test_slice}/*) continue ;; esac\n\
          \x20 if [ -z \"$group\" ] || [ ! -d \"$0$group\" ]; then\n\
          \x20   systemctl is-active --quiet \"$unit\" \
-         && unprofiled=\"$unprofiled $unit(no control group)\"\n\
+        && unprofiled=\"$unprofiled $unit(no control group)\"\n\
          \x20   continue\n\
          \x20 fi\n\
          \x20 for pid in $(find \"$0$group\" -name cgroup.procs -exec cat {{}} +); do\n\
          \x20   program=$(readlink /proc/$pid/exe 2>/dev/null) \
-         || {{ [ -e /proc/$pid ] || continue; program='(unreadable)'; }}\n\
+        || {{ [ -e /proc/$pid ] || continue; program='(unreadable)'; }}\n\
          \x20   label=$(cat /proc/$pid/attr/apparmor/current 2>/dev/null) \
-         || label='no AppArmor label'\n\
+        || label='no AppArmor label'\n\
          \x20   case \"$label\" in *' (enforce)') continue ;; esac\n\
          \x20   case \"$unit\" in\n\
          {debt}\
@@ -1519,9 +1519,9 @@ fn every_process_profiled(config: &Config) -> Expectation {
          \x20 done\n\
          done\n\
          test -z \"$unprofiled\" || echo \"confined by no AppArmor profile and named \
-         nowhere:$unprofiled\"\n\
+        nowhere:$unprofiled\"\n\
          test -z \"$debt\" || echo \"confined by no AppArmor profile yet, each a debt row of \
-         UNPROFILED ({row}):$debt\"\n\
+        UNPROFILED ({row}):$debt\"\n\
          test -z \"$unprofiled\"\n",
         row = PROFILES_ROW,
         test_slice = atomos_test_world::TEST_SLICE,
@@ -1567,7 +1567,7 @@ fn nothing_denied() -> Expectation {
         breaker: Breaker::Unbreakable(
             Why::Said,
             "a refusal is said in this boot's journal, which keeps it until the machine starts \
-             again",
+            again",
         ),
         id: NOTHING_DENIED.to_owned(),
         level: Level::Three,
@@ -1580,7 +1580,7 @@ fn nothing_denied() -> Expectation {
                     "journal=$({}) || {{ echo 'the journal could not be read'; exit 2; }}\n\
                      denied=$(printf '%s\\n' \"$journal\" | grep -F 'apparmor=\"DENIED\"')\n\
                      test -z \"$denied\" || {{ echo 'AppArmor refused, in this boot:'; \
-                     printf '%s\\n' \"$denied\"; exit 1; }}\n",
+                    printf '%s\\n' \"$denied\"; exit 1; }}\n",
                     super::reading::read("--boot --output=cat --no-pager")
                 ),
             ],
@@ -1689,8 +1689,8 @@ fn confinement_of(units: Vec<(String, u32)>) -> Vec<Expectation> {
                 Breaker::Unbreakable(
                     Why::StoodOn,
                     "the keyring holding the vault open: stopped to break the claim, it would \
-                     want the vault's passphrase again to start, and nothing on the machine has \
-                     it",
+                    want the vault's passphrase again to start, and nothing on the machine has \
+                    it",
                 )
             } else if unit == SUPPLICANT_UNIT {
                 // Started by the bus whenever its name is called and gone:
@@ -1705,7 +1705,7 @@ fn confinement_of(units: Vec<(String, u32)>) -> Vec<Expectation> {
                     breaks: format!("systemctl mask --runtime {quoted} && systemctl stop {quoted}"),
                     mends: format!(
                         "systemctl unmask --runtime {quoted} && systemctl start {quoted} && test \
-                         ! -e /run/systemd/system/{unit}"
+                        ! -e /run/systemd/system/{unit}"
                     ),
                 }
             } else if unit == crate::schema::time::SYNCHRONISER_UNIT {
@@ -1773,8 +1773,8 @@ fn resolver_s_own_unit(config: &Config) -> Option<Expectation> {
                 "-c".to_owned(),
                 format!(
                     "test \"{}\" = {RESOLVER_UNIT} && test \"{}\" = unbound && test -z \"{}{}\" && \
-                     case \"{}\" in *'argv[]=/usr/sbin/unbound-control reload ;'*) ;; *) exit 1 ;; \
-                     esac && {}",
+                    case \"{}\" in *'argv[]=/usr/sbin/unbound-control reload ;'*) ;; *) exit 1 ;; \
+                    esac && {}",
                     shown("FragmentPath"),
                     shown("User"),
                     shown("ExecStartPre"),
@@ -2184,7 +2184,7 @@ fn not_periodic(unit: &str) -> Expectation {
         breaker: Breaker::Commands {
             breaks: format!(
                 "{{ test \"$(systemctl show -P LoadState {named})\" != not-found || \
-                 {timer}; }} && systemctl daemon-reload && systemctl enable --quiet {named}"
+                {timer}; }} && systemctl daemon-reload && systemctl enable --quiet {named}"
             ),
             mends: format!(
                 "systemctl disable --quiet {named} && rm -f {} && systemctl daemon-reload",
@@ -2200,7 +2200,7 @@ fn not_periodic(unit: &str) -> Expectation {
                 "-c".to_owned(),
                 format!(
                     "test \"$(systemctl show -P LoadState {named})\" = not-found || test \
-                     \"$(systemctl is-enabled {named})\" = disabled"
+                    \"$(systemctl is-enabled {named})\" = disabled"
                 ),
             ],
         },
@@ -2251,7 +2251,7 @@ fn kubelet(config: &Config, out: &mut Vec<Expectation>) {
                 Breaker::Unbreakable(
                     Why::StoodOn,
                     "its other values make the kernel panic where a container runs out of \
-                     memory, which stops the machine and every service on it",
+                    memory, which stops the machine and every service on it",
                 )
             } else {
                 set(key)
@@ -2275,12 +2275,12 @@ const MODULE_TREE: &str = "/usr/lib/modules/$(uname -r)";
 /// file of the tree or one `modules.builtin` lists, a `-` and a `_` one
 /// character. What is missing is said.
 const NEEDS_MET: &str = "cd /usr/lib/modules/$(uname -r) && \
-    have=$({ find . -name '*.ko*' | sed 's,.*/,,; s/[.]ko.*//'; \
-    sed 's,.*/,,; s/[.]ko$//' modules.builtin; } | tr - _ | sort -u) && \
-    need=$(find . -name '*.ko*' -exec /usr/sbin/modinfo -F depends {} + \
-    | tr , '\\n' | grep . | tr - _ | sort -u) && \
-    missing=$(printf '%s\\n' \"$need\" | grep -vxF \"$have\") ; \
-    [ -n \"$have\" ] && [ -z \"$missing\" ] || { echo \"needed and missing: $missing\"; exit 1; }";
+   have=$({ find . -name '*.ko*' | sed 's,.*/,,; s/[.]ko.*//'; \
+   sed 's,.*/,,; s/[.]ko$//' modules.builtin; } | tr - _ | sort -u) && \
+   need=$(find . -name '*.ko*' -exec /usr/sbin/modinfo -F depends {} + \
+   | tr , '\\n' | grep . | tr - _ | sort -u) && \
+   missing=$(printf '%s\\n' \"$need\" | grep -vxF \"$have\") ; \
+   [ -n \"$have\" ] && [ -z \"$missing\" ] || { echo \"needed and missing: $missing\"; exit 1; }";
 
 /// Where a breaker blocks the one module that must stay loadable.
 const SQUASHFS_BLOCKED: &str = "/etc/modprobe.d/zz-atomos-broken.conf";
@@ -2312,7 +2312,7 @@ fn set(key: &str) -> Breaker {
         return Breaker::Unbreakable(
             Why::OneWay,
             "a latch the kernel keeps once set: cleared to break the claim, it would not set \
-             again without a reboot",
+            again without a reboot",
         );
     }
     Breaker::OfItsKind
@@ -2359,7 +2359,7 @@ fn modules() -> Vec<Expectation> {
             breaker: Breaker::Unbreakable(
                 Why::OneWay,
                 "the kernel enforces signatures from the boot on, and nothing turns that off \
-                 while it runs",
+                while it runs",
             ),
             id: "hardening:modules/signed_only".to_owned(),
             level: Level::Two,
@@ -2373,7 +2373,7 @@ fn modules() -> Vec<Expectation> {
             breaker: Breaker::Unbreakable(
                 Why::OneWay,
                 "lockdown only rises: raised to break the claim, it could not be lowered again \
-                 without a reboot",
+                without a reboot",
             ),
             id: "hardening:modules/lockdown".to_owned(),
             level: Level::Two,
@@ -2393,8 +2393,8 @@ fn modules() -> Vec<Expectation> {
         breaker: Breaker::Unbreakable(
             Why::SetAtStart,
             "a word of the kernel's command line, read once as it boots into a parameter \
-             nobody may write: only another boot changes it, which the testkit's guest boots \
-             without the word to show",
+            nobody may write: only another boot changes it, which the testkit's guest boots \
+            without the word to show",
         ),
         id: "hardening:modules/blocked".to_owned(),
         level: Level::Two,
@@ -2421,7 +2421,7 @@ fn modules() -> Vec<Expectation> {
                 "sh".to_owned(),
                 "-c".to_owned(),
                 "configured=$(/usr/sbin/modprobe --showconfig) && ! printf '%s\\n' \"$configured\" \
-                 | grep -qE '^(install|blacklist) squashfs( |$)'"
+                | grep -qE '^(install|blacklist) squashfs( |$)'"
                     .to_owned(),
             ],
         },
@@ -2463,7 +2463,7 @@ fn filesystems() -> Vec<Expectation> {
             breaker: Breaker::Commands {
                 breaks: format!(
                     "printf 'blacklist udf\\n' > {UDF_BLOCKED} && \
-                     {{ /usr/sbin/rmmod udf 2>/dev/null || true; }}"
+                    {{ /usr/sbin/rmmod udf 2>/dev/null || true; }}"
                 ),
                 mends: format!("rm {UDF_BLOCKED}"),
             },
@@ -2520,8 +2520,8 @@ fn module_tree() -> Vec<Expectation> {
                     "-c".to_owned(),
                     format!(
                         "! find {MODULE_TREE} -name '{module}.ko*' | grep -q . && \
-                         /usr/sbin/modprobe --config=/dev/null --show-depends {module} 2>&1 \
-                         | grep -q 'not found'"
+                        /usr/sbin/modprobe --config=/dev/null --show-depends {module} 2>&1 \
+                        | grep -q 'not found'"
                     ),
                 ],
             },
@@ -2633,7 +2633,7 @@ fn command_line() -> Vec<Expectation> {
                     "sh".to_owned(),
                     "-c".to_owned(),
                     "line=$(grep -m1 ' r--p ' /proc/$$/maps) && printf '\\0' | LC_ALL=C dd \
-                     of=/proc/$$/mem bs=1 seek=$((0x${line%%-*})) conv=notrunc status=none 2>&1"
+                    of=/proc/$$/mem bs=1 seek=$((0x${line%%-*})) conv=notrunc status=none 2>&1"
                         .to_owned(),
                 ],
                 needle: "Input/output error".to_owned(),
@@ -2655,7 +2655,7 @@ fn kernel_claim(facet: &str, level: Level, check: Check) -> Expectation {
         breaker: Breaker::Unbreakable(
             Why::SetAtStart,
             "a word of the kernel's command line, read once as it boots: only another boot \
-             changes it",
+            changes it",
         ),
         id: format!("hardening:kernel/{facet}"),
         level,
@@ -2729,7 +2729,7 @@ fn the_line_as_a_whole() -> Expectation {
         breaker: Breaker::Unbreakable(
             Why::SetAtStart,
             "a word of the kernel's command line, read once as it boots: only another boot \
-             changes it",
+            changes it",
         ),
         id: "hardening:kernel/command_line".to_owned(),
         level: Level::Two,
@@ -2754,7 +2754,7 @@ fn ia32() -> Expectation {
         breaker: Breaker::Unbreakable(
             Why::SetAtStart,
             "a word of the kernel's command line, read once as it boots: only another boot \
-             changes it",
+            changes it",
         ),
         id: "hardening:kernel/ia32".to_owned(),
         level: Level::Three,
@@ -2768,7 +2768,7 @@ fn ia32() -> Expectation {
                 "bash",
                 "-c",
                 "exec 2>&1; mount -t tmpfs -o size=1m,mode=0700 atomos-ia32 /mnt || exit; \
-                 printf \"$0\" > /mnt/i386 && chmod 700 /mnt/i386 && /mnt/i386; echo \"exit $?\"",
+                printf \"$0\" > /mnt/i386 && chmod 700 /mnt/i386 && /mnt/i386; echo \"exit $?\"",
                 A_32_BIT_PROGRAM,
             ]
             .map(str::to_owned)
@@ -2790,13 +2790,13 @@ fn ia32() -> Expectation {
 /// image's fails the claim, which is the safe side of a reading by words.
 /// Each word that is not the last of its name is said, with what is.
 const LAST_ON_THE_LINE: &str = "set -f; [ -r \"$0\" ] || exit 2; \
-     line=$(tr -d '\"' < \"$0\" | tr -s ' \\t\\n' '\\n\\n\\n' \
-     | sed 'h;s/=.*//;y/-/_/;G;s/\\n[^=]*//') || exit 2; failed=0; \
-     for want in \"$@\"; do name=$(printf %s \"${want%%=*}\" | tr - _); \
-     value=${want#\"${want%%=*}\"}; got=; \
-     for word in $line; do case $word in \"$name\"|\"$name\"=*) got=$word;; esac; done; \
-     [ \"$got\" = \"$name$value\" ] || { echo \"$name: ${got:-not on the line}, where the image \
-     says $want\"; failed=1; }; done; exit $failed";
+    line=$(tr -d '\"' < \"$0\" | tr -s ' \\t\\n' '\\n\\n\\n' \
+    | sed 'h;s/=.*//;y/-/_/;G;s/\\n[^=]*//') || exit 2; failed=0; \
+    for want in \"$@\"; do name=$(printf %s \"${want%%=*}\" | tr - _); \
+    value=${want#\"${want%%=*}\"}; got=; \
+    for word in $line; do case $word in \"$name\"|\"$name\"=*) got=$word;; esac; done; \
+    [ \"$got\" = \"$name$value\" ] || { echo \"$name: ${got:-not on the line}, where the image \
+    says $want\"; failed=1; }; done; exit $failed";
 
 /// How often KFENCE samples an allocation, in milliseconds: the word of
 /// [`KERNEL_COMMAND_LINE`] a breaker sets back.

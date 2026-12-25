@@ -1233,7 +1233,8 @@ mod tests {
         receiver
             .join_multicast_v4(&group, &Ipv4Addr::LOCALHOST)
             .expect("joined on the loopback");
-        let port = receiver.local_addr().expect("its port").port();
+        let receiving = atomos_testkit::port::Port::of_datagrams(&receiver).expect("its port");
+        let port = receiving.number();
         let sender =
             crate::net::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("made");
         super::set_ip_multicast_if(&sender, 1, Ipv4Addr::LOCALHOST).expect("the loopback");

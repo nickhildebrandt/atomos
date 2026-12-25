@@ -19,7 +19,6 @@ mod judging;
 use std::fmt::Write as _;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixListener;
-use std::os::unix::process::CommandExt as _;
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -124,7 +123,7 @@ exit 0
 
 /// The decisions' index at its least: its Shape, and no record.
 const DECISIONS: &str = "# Decisions\n\n## Shape\n\n**Status:** proposed | accepted | amended | \
-                         superseded in part | superseded | absorbed | withdrawn\n\n## Index\n\n\
+                       superseded in part | superseded | absorbed | withdrawn\n\n## Index\n\n\
                          | Document | Decision |\n| --- | --- |\n";
 
 /// What the test asks of its stand-ins written in Python, read from
@@ -178,19 +177,19 @@ const CONFORMANT: &[(&str, &str)] = &[
         "docs/decisions/README.md",
         concat!(
             "# Decisions\n\n## Shape\n\n**Status:** proposed | accepted | amended | superseded \
-             in part | superseded | absorbed | withdrawn\n\n## Index\n\n",
+           in part | superseded | absorbed | withdrawn\n\n## Index\n\n",
             "| Document | Decision |\n| --- | --- |\n",
             "| [0069](0069-a-debian-package-for-debian-13.md) | A Debian package for Debian 13 |\n",
             // The deps fixture's record (the resolved features' header
             // cites it), kept where this index is written again.
             "| [0159](0159-the-dependency-model-s-engine.md) | One engine for every graph atomos \
-             reads |\n",
+           reads |\n",
         ),
     ),
     (
         "docs/decisions/0069-a-debian-package-for-debian-13.md",
         "# 0069 -- A Debian package for Debian 13\n\n**Date:** 2026-12-13 \u{b7} **Status:** \
-         accepted\n\n## Context\n",
+       accepted\n\n## Context\n",
     ),
     (".cargo/config.toml", PROCESSOR),
     (
@@ -276,7 +275,7 @@ const CONFORMANT: &[(&str, &str)] = &[
         "clippy.toml",
         concat!(
             "# BEGIN ci/owners.tsv: written by `cargo xtask ci --fix` -- change the table, never \
-             these lines\n",
+           these lines\n",
             "disallowed-methods = []\n\ndisallowed-types = []\n\ndisallowed-macros = []\n",
             "# END ci/owners.tsv\n",
         ),
@@ -286,7 +285,7 @@ const CONFORMANT: &[(&str, &str)] = &[
         concat!(
             "[bans]\n",
             "# BEGIN ci/owners.tsv: written by `cargo xtask ci --fix` -- change the table, never \
-             these lines\n",
+           these lines\n",
             "deny = [\n]\n",
             "# END ci/owners.tsv\n",
         ),
@@ -350,6 +349,23 @@ const CONFORMANT: &[(&str, &str)] = &[
         "crates/atomos-modules/tests/contract.rs",
         "// SPDX-License-Identifier: Apache-2.0\n\n//! The contract.\n",
     ),
+    // The contract's halves, in the crates whose tests its rows name.
+    (
+        "crates/atomos-cli/tests/module_contract.rs",
+        "// SPDX-License-Identifier: Apache-2.0\n\n//! A half of the contract.\n",
+    ),
+    (
+        "crates/atomos-settings/tests/module_contract.rs",
+        "// SPDX-License-Identifier: Apache-2.0\n\n//! A half of the contract.\n",
+    ),
+    // The list of the crates that hold a half, which the contract's rule
+    // reads.
+    (
+        "crates/atomos-testkit/src/module_contract.rs",
+        "// SPDX-License-Identifier: Apache-2.0\n\n//! The crates that hold a half of the \
+       contract.\n\n/// The crates.\npub const ELSEWHERE: &[(&str, &[&str])] = \
+       &[(\"atomos-cli\", &[]), (\"atomos-settings\", &[])];\n",
+    ),
     // The manual's one directory, which the kit's Help and a desktop
     // session both name.
     (
@@ -370,13 +386,13 @@ const CONFORMANT: &[(&str, &str)] = &[
     (
         "docs/README.md",
         "# The brain\n\n[The questions](QUESTIONS.md), [the roadmap](planning/roadmap.md), \
-         [the decisions](decisions/README.md), [the measurements](measurements/README.md), \
-         [the modules](modules/README.md), [the warnings](warnings/README.md), \
-         [a warning](warnings/a.md), [the API standard](api/standard.md), \
-         [the database's design](database/design.md), [its access](database/access.md), \
-         [its review](database/review.md), [the test kinds](test-kinds.md), \
-         [the specification](specification/README.md), \
-         [its sources](specification/sources.md)\n",
+       [the decisions](decisions/README.md), [the measurements](measurements/README.md), \
+       [the modules](modules/README.md), [the warnings](warnings/README.md), \
+       [a warning](warnings/a.md), [the API standard](api/standard.md), \
+       [the database's design](database/design.md), [its access](database/access.md), \
+       [its review](database/review.md), [the test kinds](test-kinds.md), \
+       [the specification](specification/README.md), \
+       [its sources](specification/sources.md)\n",
     ),
     // The specification's book at its least (CONTRIBUTING §7a): an area, the
     // deps fixture's crates levelled, and an inventory of one source.
@@ -416,7 +432,7 @@ const CONFORMANT: &[(&str, &str)] = &[
     (
         "crates/atomos-modules/tests/golden.rs",
         "// SPDX-License-Identifier: Apache-2.0\n\n#[test]\nfn each_module_writes_its_cases() {\n    \
-         let _ = \"ssh\";\n}\n",
+       let _ = \"ssh\";\n}\n",
     ),
     ("crates/atomos-modules/tests/golden/ssh/a.txt", "x\n"),
     (
@@ -424,7 +440,7 @@ const CONFORMANT: &[(&str, &str)] = &[
         concat!(
             "| Crate | Unit | Integration | Property | Fuzz |\n| --- | --- | --- | --- | --- |\n",
             "| atomos-alpha | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
-            "| atomos-cli | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
+            "| atomos-cli | no -- a fixture | yes | no -- a fixture | no -- a fixture |\n",
             "| atomos-config | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-desktop-kit | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-dyndns | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
@@ -434,6 +450,8 @@ const CONFORMANT: &[(&str, &str)] = &[
             "| atomos-login | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-modules | no -- a fixture | yes | no -- a fixture | no -- a fixture |\n",
             "| atomos-secret | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
+            "| atomos-settings | no -- a fixture | yes | no -- a fixture | no -- a fixture |\n",
+            "| atomos-testkit | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-wayland-protocols | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-xtask | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
         ),
@@ -473,7 +491,7 @@ impl Fixture {
             (
                 "clippy.toml",
                 "# BEGIN ci/owners.tsv: written by `cargo xtask ci --fix` -- change the table, \
-                 never these lines\ndisallowed-methods = []\n\ndisallowed-types = []\n\n\
+               never these lines\ndisallowed-methods = []\n\ndisallowed-types = []\n\n\
                  disallowed-macros = []\n# END ci/owners.tsv\n",
             ),
             // The records the rules read (§8), each at its least.
@@ -502,8 +520,8 @@ impl Fixture {
             (
                 "docs/README.md",
                 "# The brain\n\n[The questions](QUESTIONS.md), [the roadmap](planning/roadmap.md), \
-                 [the decisions](decisions/README.md), [the measurements](measurements/README.md), \
-                 [the modules](modules/README.md), [the test kinds](test-kinds.md)\n",
+               [the decisions](decisions/README.md), [the measurements](measurements/README.md), \
+               [the modules](modules/README.md), [the test kinds](test-kinds.md)\n",
             ),
             ("manual/src/SUMMARY.md", "# Summary\n"),
             // The table of test kinds, which the deps fixture adds its
@@ -1099,16 +1117,16 @@ const FUZZ: [(&str, &str); 4] = [
     (
         "fuzz/Cargo.lock",
         "# This file is automatically @generated by Cargo.\n# It is not intended for manual \
-         editing.\nversion = 4\n\n[[package]]\nname = \"fixture-fuzz\"\nversion = \"0.0.0\"\n",
+       editing.\nversion = 4\n\n[[package]]\nname = \"fixture-fuzz\"\nversion = \"0.0.0\"\n",
     ),
     (
         "fuzz/targets/waits.rs",
         "fn main() {\n    use std::io::Read as _;\n    \
-         use std::os::unix::process::CommandExt as _;\n    let mut data = Vec::new();\n    \
-         std::io::stdin().read_to_end(&mut data).ok();\n    if data == b\"wait\" {\n        \
-         let error = std::process::Command::new(\"bash\")\n            \
-         .args([\"-c\", \"trap '' TERM; echo $$ > \\\"$FIXTURE_WAITING\\\"; exec sleep 600\"])\n            \
-         .exec();\n        panic!(\"{error}\");\n    }\n}\n",
+       use std::os::unix::process::CommandExt as _;\n    let mut data = Vec::new();\n    \
+       std::io::stdin().read_to_end(&mut data).ok();\n    if data == b\"wait\" {\n        \
+       let error = std::process::Command::new(\"bash\")\n            \
+       .args([\"-c\", \"trap '' TERM; echo $$ > \\\"$FIXTURE_WAITING\\\"; exec sleep 600\"])\n            \
+       .exec();\n        panic!(\"{error}\");\n    }\n}\n",
     ),
     ("fuzz/corpus/waits/seed", "a seed"),
 ];
@@ -1257,7 +1275,7 @@ fn the_repository_s_rules_fail_a_staged_file_that_breaks_them_and_an_index_with_
     assert!(
         said.all().contains(
             "the rule (C-PROCESS-2, \u{a7}3 starters) read no file: none of crates/, fuzz/ is in \
-             the index"
+           the index"
         ),
         "{said:?}"
     );
@@ -1429,7 +1447,7 @@ fn a_job_is_handed_the_caller_s_inputs_and_the_driver_s_own_and_nothing_else() {
     );
     for line in [
         "ATOMOS_PROPTEST_CASES=16  how many cases each property test tries in a stage of \
-         ci/legacy.sh (default: 256)",
+       ci/legacy.sh (default: 256)",
         "set for a machine given more time, or less, for the property tests",
         "ATOMOS_BLESS  handed to no job: a test it reaches would write its golden and pass",
         "ATOMOS_CACHE_SIZE  handed to no job: no input of a run's",
@@ -1861,7 +1879,7 @@ fn the_script_s_deadlines_are_drawn_by_the_driver_s_one_rule() {
         atomos_testkit::run::ended(&unread, Timeout::Answer).expect("waited"),
         "it never ended"
     );
-    let said = Said::from(unread.wait_with_output().expect("reaped"));
+    let said = Said::from(atomos_testkit::run::finished(unread, Timeout::Answer).expect("reaped"));
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.errors.contains("the names could not be read"),
@@ -2013,7 +2031,7 @@ fn gone(what: &str, pid: &str) {
         .parse()
         .unwrap_or_else(|_| panic!("{what}: no process ID: {pid}"));
     assert_eq!(
-        atomos_testkit::processes::ended_within(pid, Timeout::Start.duration()),
+        atomos_testkit::processes::ended_within(pid, Timeout::Start),
         Ok(true),
         "{what}, not within Timeout::Start"
     );
@@ -2129,20 +2147,15 @@ fn sleeping(
         .find(|run| run.join("contract-legacy.log").is_file())
         .expect("the directory of the run whose stage sleeps");
     assert!(
-        atomos_testkit::watched::until(
-            &run,
-            WatchFlags::CLOSE_WRITE,
-            Timeout::Start.duration(),
-            || {
-                [
-                    "contract-cryptography.log",
-                    "contract-toolchain.log",
-                    "contract-suites.log",
-                ]
-                .iter()
-                .all(|log| std::fs::metadata(run.join(log)).is_ok_and(|log| log.len() > 0))
-            }
-        ),
+        atomos_testkit::watched::until(&run, WatchFlags::CLOSE_WRITE, Timeout::Start, || {
+            [
+                "contract-cryptography.log",
+                "contract-toolchain.log",
+                "contract-suites.log",
+            ]
+            .iter()
+            .all(|log| std::fs::metadata(run.join(log)).is_ok_and(|log| log.len() > 0))
+        }),
         "the driver's own jobs ended, not within Timeout::Start"
     );
     let [stage, child]: [String; 2] = read
@@ -2203,7 +2216,7 @@ fn send(signal: &str, pid: &str) {
 fn status_of(mut reaper: std::process::Child) -> std::process::ExitStatus {
     let ended = atomos_testkit::run::ended(&reaper, Timeout::Answer).expect("waited for");
     assert!(ended, "the reaper did not end within Timeout::Answer");
-    reaper.wait().expect("its status")
+    atomos_testkit::run::reaped(&mut reaper, Timeout::Answer).expect("its status")
 }
 
 /// The driver started on `fixture` with a stage that sleeps until it is
@@ -2706,7 +2719,7 @@ fn a_measurement_is_run_with_ignored_and_an_acceptance_test_without() {
         &program,
         format!(
             "#!/bin/sh\nprintf '%s\\n' \"$@\" \"${}\" >\"$0.asked\"\necho 'test result: ok. 1 \
-             passed; 0 failed; 0 ignored;'\n",
+           passed; 0 failed; 0 ignored;'\n",
             atomos_testkit::case::VARIABLE
         ),
         0o755,

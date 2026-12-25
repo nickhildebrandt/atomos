@@ -103,6 +103,25 @@ pub use ssh::{
 };
 pub use system::{SLEEP_CONFIGURATION, SLEEP_LOGIND};
 
+/// The strings the derivation's source writes shaped as a claim's id, as
+/// `data/claim-ids` keeps them: the comments before them left out.
+const CLAIM_IDS: &str = include_str!("../../data/claim-ids");
+
+/// Every string the derivation's source writes shaped as a claim's id --
+/// an area, a colon, and a facet or the part it fills in first, as
+/// `networks:answers/{on}/{name}` -- each once, in order: a claim's id
+/// whole, or as far as the part filled in when it is derived, and the few
+/// strings of the shape that are no id. This crate's test
+/// `tests/claim_ids.rs` reads them from the source and holds the list to
+/// it both ways, so that another crate -- the module contract, which holds
+/// each to the module that makes it -- asks them here and never reads the
+/// source (CONTRIBUTING.md 5d rule 7).
+pub fn written_ids() -> impl Iterator<Item = &'static str> {
+    CLAIM_IDS
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+}
+
 /// How much a check proves (§7).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Level {
@@ -2232,4 +2251,40 @@ fn derive_identity(config: &Config) -> Vec<Expectation> {
         });
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CLAIM_IDS, written_ids};
+
+    /// Verifies: REQ-CI-50. Technique: partition. Oracle: specification.
+    ///
+    /// The specification is the form `tests/claim_ids.rs` writes the list
+    /// in: comments, then one string a line. The list's comments are left
+    /// out and every other line is an id, each once, in order, of the
+    /// claim's shape at least as far as its colon.
+    #[test]
+    fn the_ids_written_are_the_list_s_lines_but_its_comments_each_once_in_order() {
+        let ids: Vec<&str> = written_ids().collect();
+        assert!(!ids.is_empty(), "the list holds no id");
+        assert_eq!(
+            ids.len()
+                + CLAIM_IDS
+                    .lines()
+                    .filter(|line| line.starts_with('#'))
+                    .count(),
+            CLAIM_IDS.lines().count(),
+            "a line is neither a comment nor an id"
+        );
+        assert!(ids.windows(2).all(|pair| pair[0] < pair[1]), "{ids:?}");
+        for id in &ids {
+            let (area, facet) = id.split_once(':').expect("an area and a colon");
+            assert!(
+                area.starts_with(|first: char| first.is_ascii_lowercase()) && !facet.is_empty(),
+                "{id}"
+            );
+        }
+        assert!(ids.contains(&"bus:running"), "{ids:?}");
+        assert!(ids.contains(&"desktop:manual/{page}"), "{ids:?}");
+    }
 }

@@ -167,7 +167,7 @@ fn built_shipping(at: &Path, port: u16, security: Option<u16>) -> Built {
     )
     .expect("the project");
     let machine = at.join(MACHINE);
-    std::fs::copy(fixture.join(MACHINE), &machine).expect("the machine");
+    atomos_testkit::mode::copied(fixture.join(MACHINE), &machine).expect("the machine");
     admitted(at.as_os_str());
     if security.is_some() {
         crate::common::administrator::acknowledging(
@@ -392,7 +392,7 @@ pub(crate) fn taken_until(
 pub(crate) fn refused_within(
     received: &Received,
     machine: &Machine,
-    (before, patience): (usize, Duration),
+    (before, patience): (usize, Timeout),
 ) -> Duration {
     let started = Instant::now();
     assert!(
@@ -408,7 +408,7 @@ pub(crate) fn refused_within(
 /// `patience`, and fails saying `what` was waited for, and what it said
 /// since.
 fn awaited_after(machine: &Machine, from: usize, (what, text): (&str, &str), patience: Timeout) {
-    let _ = machine.waiting_for(what, patience.duration(), |said| {
+    let _ = machine.waiting_for(what, patience, |said| {
         said.get(said.floor_char_boundary(from)..)
             .is_some_and(|since| plain(since).contains(text))
     });
@@ -549,6 +549,7 @@ fn journal_held(port: u16, key: &Path) -> BTreeMap<String, bool> {
         .split_whitespace()
         .filter(|name| name.ends_with(".journal"))
     {
+        // A connection to the machine and its login: a program's start.
         let read = atomos_testkit::run::command("ssh")
             .args(["-q", "-n", "-i"])
             .arg(key)
@@ -566,6 +567,7 @@ fn journal_held(port: u16, key: &Path) -> BTreeMap<String, bool> {
                 "root@127.0.0.1",
                 &format!("cat {directory}/{name}"),
             ])
+            .timeout(Timeout::Start)
             .output()
             .expect("ssh runs; the effect stage checks that it is installed");
         assert!(

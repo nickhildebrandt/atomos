@@ -311,7 +311,7 @@ fn a_file_left_where_the_vault_is_written_is_neither_reused_nor_followed() {
 
     let readable = at.join(".atomos-edit.999999-0.staged.atomos.project.vault");
     std::fs::write(&readable, "left over").expect("written");
-    std::fs::set_permissions(&readable, std::fs::Permissions::from_mode(0o644)).expect("set");
+    atomos_testkit::mode::set(&readable, 0o644).expect("set");
     let (ok, said) = run(
         &at,
         &["vault", "set", "gw.atomos.yaml", "pppoe-isp"],
@@ -693,17 +693,15 @@ fn a_public_part_whose_entry_the_vault_lacks_stops_the_build_rather_than_being_m
 }
 
 fn a_build_that_cannot_write_the_vault_names_what_it_was_to_keep() {
-    use std::os::unix::fs::PermissionsExt as _;
-
     let at = gw_with_a_tunnel("unwritable");
     std::fs::write(at.join("program"), a_static_program()).expect("a program");
-    std::fs::set_permissions(&*at, std::fs::Permissions::from_mode(0o500)).expect("read-only");
+    atomos_testkit::mode::set(&*at, 0o500).expect("read-only");
     let (ok, said) = run(
         &at,
         &common::stood_in("build", Some("gw.atomos.yaml"), &[]),
         &[PHRASE],
     );
-    std::fs::set_permissions(&*at, std::fs::Permissions::from_mode(0o700)).expect("writable again");
+    atomos_testkit::mode::set(&*at, 0o700).expect("writable again");
     assert!(!ok, "{said}");
     assert!(
         said.contains(

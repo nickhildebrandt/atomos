@@ -665,15 +665,10 @@ pub(crate) fn a_program_of_the_session_meets_the_logins_bound(
     // Until it ended, which it does by being killed: it reads more than the
     // machine has. Its end as her service manager says it, then asked once:
     // the pressure is over by then.
-    let ended_line = line_said_after(
-        machine,
-        console_before,
-        Timeout::Scenario.duration(),
-        |line| {
-            line.contains(&format!("]: {HOG}: Failed with result "))
-                || line.contains(&format!("]: {HOG}: Deactivated successfully"))
-        },
-    )
+    let ended_line = line_said_after(machine, console_before, Timeout::Scenario, |line| {
+        line.contains(&format!("]: {HOG}: Failed with result "))
+            || line.contains(&format!("]: {HOG}: Deactivated successfully"))
+    })
     .unwrap_or_else(|said| panic!("the session's program still runs:\n{}", tail(&said)));
     println!("{ended_line}");
     let (asked, ended) = logged_in(

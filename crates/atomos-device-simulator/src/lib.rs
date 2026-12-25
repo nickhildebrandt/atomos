@@ -507,6 +507,10 @@ impl<S> DeviceServer<S> {
 
     /// Whether `done` came to hold of what it shares within `within`: the
     /// test waits for the device's word, never in a loop of its own.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the simulated device's word that what it shares changed, within the bound its caller keeps"
+    )]
     #[must_use]
     pub fn wait_until(&self, within: Duration, done: impl Fn(&DeviceState<S>) -> bool) -> bool {
         let (held, _) = self
@@ -653,6 +657,10 @@ fn authority(address: SocketAddr) -> String {
 /// A listener at `address`, which does not wait to take a connection -- the
 /// thread that takes them waits by poll(2), beside the pipe that wakes it
 /// -- and the address it got.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the simulated device's own listener, the address it got told to who asks"
+)]
 fn bound(address: SocketAddr) -> Result<Bound, Unstarted> {
     let unbound = |source| Unstarted::Unbound { address, source };
     let listener = TcpListener::bind(address).map_err(unbound)?;
@@ -825,6 +833,10 @@ fn exchanged<S>(
         std::thread::sleep(answer.after);
         if answer.withheld {
             // Sent once the test lets it go, or the device stops.
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "an answer withheld until the test lets it go, within the device's own patience"
+            )]
             let _ = changed
                 .wait_timeout_while(locked(shared), PATIENCE, |held| !held.server.let_go)
                 .unwrap_or_else(PoisonError::into_inner);
@@ -1161,7 +1173,10 @@ mod tests {
         let thread = listening.thread.take().expect("its thread");
         let (told, ended) = std::sync::mpsc::channel();
         std::thread::spawn(move || told.send(thread.join().is_ok()));
-        assert_eq!(ended.recv_timeout(PATIENCE), Ok(true));
+        assert_eq!(
+            atomos_testkit::waited::received(&ended, atomos_testkit::timeout::Timeout::Answer),
+            Ok(true)
+        );
         assert!(!listening.stop.load(std::sync::atomic::Ordering::SeqCst));
         for (kind, passes) in [
             (std::io::ErrorKind::WouldBlock, true),

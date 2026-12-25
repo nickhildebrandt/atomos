@@ -193,7 +193,7 @@ fn served_within(
             (ended, String::from_utf8(journal).expect("text"))
         });
         // Its name is its own before it is asked anything.
-        let _ = readied.recv_timeout(Timeout::Start.duration());
+        let _ = atomos_testkit::waited::received(&readied, Timeout::Start);
         let drove = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| driven(bus)));
         bus.stop();
         let ended = serving.join().expect("the service's thread");
@@ -934,9 +934,8 @@ impl Told {
     /// first -- until the go or the stop is said.
     fn heard(&self) {
         let said = self.said.lock().expect("the word");
-        let (_said, waited) = self
-            .heard
-            .wait_timeout_while(said, Timeout::Start.duration(), |()| {
+        let (_said, waited) =
+            atomos_testkit::waited::notified(&self.heard, said, Timeout::Start, |()| {
                 // Ordering: Acquire -- pairs with the Release stores of `go` and `stop`; the
                 // flags publish no data, the thread reading nothing the test wrote.
                 !self.go.load(Ordering::Acquire) && !self.stop.load(Ordering::Acquire)

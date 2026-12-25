@@ -140,15 +140,12 @@ impl Hostile {
             if done(&events) {
                 return events;
             }
-            match self
-                .heard
-                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-            {
+            // Each wait an answer's, none begun once the deadline passed.
+            assert!(Instant::now() < deadline, "{what}: no answer: {events:?}");
+            match atomos_testkit::waited::received(&self.heard, Timeout::Answer) {
                 Ok(bytes) => self.sent.extend(bytes),
                 Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return events,
-                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                    panic!("{what}: no answer: {events:?}")
-                }
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
             }
         }
     }
@@ -172,7 +169,7 @@ impl Hostile {
     fn hang_up(mut self) {
         drop(self.requests);
         let _killed = self.login.kill();
-        let _ = self.login.wait();
+        let _ = atomos_testkit::run::reaped(&mut self.login, Timeout::Answer);
     }
 }
 
@@ -334,22 +331,20 @@ fn a_flood_is_ended(machine: &Machine, port: u16, key: &Path, at: &Path) -> u32 
             let _ = failed.send(error.kind());
         }
     });
-    let error = failure
-        .recv_timeout(Timeout::Boot.duration())
-        .unwrap_or_else(|_| {
-            panic!(
-                "the flooding client was never disconnected\n{}",
-                tail(&plain(&machine.said()))
-            )
-        });
+    let error = atomos_testkit::waited::received(&failure, Timeout::Boot).unwrap_or_else(|_| {
+        panic!(
+            "the flooding client was never disconnected\n{}",
+            tail(&plain(&machine.said()))
+        )
+    });
     writer.join().expect("the writer");
     assert_eq!(error, std::io::ErrorKind::BrokenPipe);
     let _killed = login.kill();
-    let _ = login.wait();
+    let _ = atomos_testkit::run::reaped(&mut login, Timeout::Answer);
     said_on_the_console(
         machine,
         &[&format!("the client of process {pid} was disconnected: ")],
-        Timeout::Boot.duration(),
+        Timeout::Boot,
     );
     pid
 }
@@ -405,7 +400,7 @@ fn a_client_past_its_objects_is_ended(machine: &Machine, port: u16, key: &Path, 
             quota::OBJECTS + 1,
             quota::OBJECTS
         )],
-        Timeout::Boot.duration(),
+        Timeout::Boot,
     );
     pid
 }
