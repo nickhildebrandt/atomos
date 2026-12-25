@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Follows `ntp-proto`: `src/config.rs`; changed by atomos as the crate's
+//! Follows `statime-ntp`: `src/config.rs`; changed by atomos as the crate's
 //! `ATTRIBUTION.md` says file by file.
 //!
 //! What the caller tells the library: who each source is -- its own
@@ -24,7 +24,7 @@ pub struct Operator(pub u32);
 
 /// Whose clock a source reads, which the selection counts it as.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Origin {
+pub(crate) enum Origin {
     /// A server of `0`, asked over NTS.
     Server(Operator),
     /// The server of source `0`, whose operator is not known -- an
