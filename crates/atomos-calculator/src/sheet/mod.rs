@@ -22,6 +22,7 @@ mod imp;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_calculator_model::equation::Settings;
+use atomos_calculator_model::form::Form;
 use atomos_calculator_model::history::Calculation;
 use atomos_calculator_model::workspace::worksheet::{Conversion, Worksheet};
 use gtk::gdk::{Key, ModifierType};
@@ -87,13 +88,7 @@ impl Sheet {
         imp.panel_stack
             .insert_action_group("cal", Some(&crate::button_actions::group(self)));
         self.history_view().attach(&imp.history);
-        imp.history.restore(
-            worksheet
-                .calculations
-                .iter()
-                .map(|calculation| (calculation.equation.clone(), calculation.answer.clone()))
-                .collect(),
-        );
+        imp.history.restore(worksheet.calculations.clone());
         self.names()
             .restore(&worksheet.variables, worksheet.definitions.clone());
         self.follow(&equation);
@@ -285,12 +280,7 @@ impl Sheet {
             },
             variables,
             definitions,
-            calculations: self
-                .history()
-                .tape()
-                .into_iter()
-                .map(|(equation, answer)| Calculation::new(equation, answer))
-                .collect(),
+            calculations: self.history().tape(),
         }
     }
 
@@ -395,19 +385,57 @@ impl Sheet {
         }
     }
 
-    /// Adds a solve's answer to the history.
+    /// Adds a solve's answer to the history, shown as the display first
+    /// shows it: a decimal, marked where its text is not its value; its
+    /// exact value kept where it offers another form to switch to, so that
+    /// the worksheet holds no value longer than a text the display shows.
     fn answered(&self, answer: &Answer) {
         let equation = self.equation();
-        let written = equation.written(&answer.number, answer.base);
+        let shown = equation.shown(&answer.number, answer.base, Form::Decimal);
+        let value = answer
+            .number
+            .exact()
+            .filter(|_| equation.forms_of(&answer.number, answer.base).len() > 1)
+            .cloned();
         let entry = HistoryItem::answered(
-            &answer.equation,
+            &Calculation::new(&answer.equation, shown, value),
             answer.number.clone(),
             answer.base,
-            &written,
+            answer.solve,
         );
         self.history().add(&entry);
         self.fork();
         self.kept_changed();
+    }
+
+    /// Switches the display's result to its next form (Q-601), and the
+    /// newest calculation, which it shows, with it; the workspace keeps the
+    /// change.
+    pub fn switch_form(&self) {
+        self.equation().switch_form();
+        self.follow_form();
+    }
+
+    /// Undoes the display's last edit, and shows the newest calculation in
+    /// the form the display shows its answer in again (Q-601).
+    pub fn undo(&self) {
+        self.equation().undo();
+        self.follow_form();
+    }
+
+    /// Redoes the display's last undone edit, and shows the newest
+    /// calculation in the form the display shows its answer in again.
+    pub fn redo(&self) {
+        self.equation().redo();
+        self.follow_form();
+    }
+
+    /// Shows the newest calculation in the display's form, where the
+    /// display shows its answer; the workspace keeps a change.
+    fn follow_form(&self) {
+        if self.history().follow_form(&self.equation()) {
+            self.kept_changed();
+        }
     }
 
     /// Ends a walk through the history: the next step back starts at the
