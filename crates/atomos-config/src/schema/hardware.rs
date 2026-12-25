@@ -51,6 +51,10 @@ pub const SUPPLICANT_BUS_NAME: &str = "fi.w1.wpa_supplicant1";
 /// The account `wpa_supplicant` runs as where the machine has a wireless
 /// card (decision 0243, point 9): its own, not root.
 pub const SUPPLICANT_ACCOUNT: &str = "atomos-wpa-supplicant";
+/// The unit of the supplicant [`Hardware::Wifi`] brings, which the bus
+/// starts for [`SUPPLICANT_BUS_NAME`]: the unit the drivers module confines
+/// and the claims hold to their ceiling.
+pub const SUPPLICANT_UNIT: &str = "wpa_supplicant.service";
 
 /// A coarse category of hardware support.
 ///
