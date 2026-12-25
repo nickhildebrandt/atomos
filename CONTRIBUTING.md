@@ -3840,7 +3840,11 @@ what each binary crate declares in `[package.metadata.atomos]` -- `role`,
 beyond the desktop's toolkit), `identifier`, `desktop` (taken by every
 atomos Desktop whatever applications are chosen: its session's services
 and the Settings), `set` (an app's set of applications, `utilities`),
-`carried`, `tested_on_machines`, `profile`, or `host`
+`carried`, `tested_on_machines`, `profile`, `undumpable` (laid `0711`,
+executable and not readable by those who run it, so that the kernel starts
+it undumpable from its `execve(2)` on, before it could make itself so: a
+program handed something at its start that no other process of its user
+may reach, the compositor its lock's record), or `host`
 for a program of the build host (the command line, `command-line`; the
 workspace's tools, `tool`), and beside either the `licence` it is conveyed
 under where that is not its crate's own (§11), and `serves` and `waits`,
@@ -3864,7 +3868,8 @@ runs, the Desktop root takes its session's own programs (the Settings
 among them) and the applications its configuration chooses, with what
 each needs, and a program no root reaches yet declares
 `carried = false`; one of them a machine's test runs declares
-`tested_on_machines = true` too, and the effect stage builds it as it would
+`tested_on_machines = true` too -- the table's one `reach` of three --, and
+the effect stage builds it as it would
 ship, after the release's programs and apart from them -- no package carries
 it, and a test takes every program of atomos's through the table, which
 names one built for no test (`atomos_testkit::measured::program`). **A program is carried with every program whose

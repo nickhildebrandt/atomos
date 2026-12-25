@@ -16,6 +16,7 @@ pub(crate) mod console;
 pub(crate) mod desktop;
 pub(crate) mod desktop_chromium;
 pub(crate) mod desktop_hostile;
+pub(crate) mod desktop_lock_record;
 pub(crate) mod desktop_logout;
 pub(crate) mod desktop_memory;
 pub(crate) mod desktop_menus;

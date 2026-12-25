@@ -55,6 +55,16 @@
 //! The apps a machine claims are the ones it carries, so that the desktop
 //! alone claims the Settings alone and an application chosen claims it.
 //!
+//! **The compositor is undumpable from its exec on** (lane lockrecord): its
+//! program is executable and not readable by the person it runs as
+//! (`atomos_programs::Program::undumpable`), so that the kernel starts it
+//! undumpable and no other process of the person's reaches the lock's
+//! record it is handed at its start. Two claims hold it, for it takes
+//! both: the file's mode, whose breaker lays a readable copy over it, the
+//! compositor's program as it was laid before; and its owner, root, whose
+//! breaker lays a copy of the same mode another user owns -- who may read
+//! it, the mode's bits for others being no bits of the owner's.
+//!
 //! A machine without a desktop session is claimed to have neither by having
 //! no claim of either: what it does not carry is the image's business, and
 //! the image tree's test holds it.
@@ -216,6 +226,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             .filter_map(move |(app, origin)| app_runs(&person.value, app, origin.clone()))
     }));
     out.push(session_runs(origin()));
+    out.push(undumpable_compositor(origin()));
+    out.push(root_s_compositor(origin()));
     out.push(Expectation {
         breaker: Breaker::Unbreakable(
             Why::SetAtStart,
@@ -324,6 +336,58 @@ fn app_runs(person: &str, app: &atomos_programs::Program, origin: Origin) -> Opt
             needle: "ActiveState=active".to_owned(),
         },
     })
+}
+
+/// The compositor's program as the build lays it: executable and not
+/// readable by those who run it, so that the kernel starts the session's
+/// compositor undumpable. Broken by a readable copy laid over it, for as
+/// long as the breaker holds: the next compositor started is dumpable,
+/// and refuses the record it is handed.
+fn undumpable_compositor(origin: Origin) -> Expectation {
+    let path = atomos_programs::COMPOSITOR.path;
+    let readable = "/run/atomos-broken-compositor";
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "cp {path} {readable} && chmod 0755 {readable} && mount --bind {readable} {path}"
+            ),
+            mends: format!("umount {path} && rm {readable}"),
+        },
+        id: "desktop:compositor/undumpable".to_owned(),
+        level: Level::Two,
+        origin,
+        check: Check::FileMode {
+            path: path.to_owned(),
+            bits: atomos_programs::COMPOSITOR.mode(),
+        },
+    }
+}
+
+/// The compositor's program owned by root: the mode alone keeps it from
+/// its person's reading only where the person is not its owner, for an
+/// owner reads by the owner's bits. Broken by a copy of the same mode
+/// another user owns laid over it, for as long as the breaker holds: the
+/// mode's claim holds under it, this one fails.
+fn root_s_compositor(origin: Origin) -> Expectation {
+    let path = atomos_programs::COMPOSITOR.path;
+    let another_s = "/run/atomos-broken-compositor-owner";
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "cp {path} {another_s} && chmod {:04o} {another_s} && chown nobody {another_s} \
+                 && mount --bind {another_s} {path}",
+                atomos_programs::COMPOSITOR.mode()
+            ),
+            mends: format!("umount {path} && rm {another_s}"),
+        },
+        id: "desktop:compositor/owner".to_owned(),
+        level: Level::Two,
+        origin,
+        check: Check::FileOwner {
+            path: path.to_owned(),
+            owner: "root".to_owned(),
+        },
+    }
 }
 
 /// systemd knows no kiosk unit on a desktop's machine. Broken by adding

@@ -39,11 +39,11 @@
 //! runs (CONTRIBUTING §5's architecture rule 2), and the atomos Desktop takes
 //! its session's own programs and the applications its block chooses
 //! ([`desktop_of`]; every one, [`desktop`]), each with the programs it
-//! needs. A program no root reaches yet says so ([`Program::carried`]):
+//! needs. A program no root reaches yet says so ([`Program::reach`]):
 //! built, not yet carried, its absence stated rather than implied; one of
-//! them a machine's test runs says that too
-//! ([`Program::tested_on_machines`]), and the effect stage builds it as it
-//! would ship ([`Program::built_for_machines`]).
+//! them a machine's test runs says that too ([`Reach::TestedOnMachines`]),
+//! and the effect stage builds it as it would ship
+//! ([`Program::built_for_machines`]).
 //!
 //! The crate depends on nothing but the namespace, a leaf on nothing, which
 //! an app's identifier in the table is built from (decision 0319), so that
@@ -60,6 +60,22 @@ mod table;
 use atomos_namespace::ReverseDomainName;
 
 pub use table::*;
+
+/// How far a program reaches yet: into an image, into a machine's test
+/// alone, or into neither -- three states, as its crate's manifest declares
+/// them by two facts, `carried` and `tested_on_machines`, of which a program
+/// an image carries declares only the first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Reach {
+    /// An image carries it.
+    Carried,
+    /// No image carries it yet, and a machine's test runs it: the effect
+    /// stage builds it as it would ship ([`Program::built_for_machines`]).
+    TestedOnMachines,
+    /// Built and tested in the workspace alone, which no root reaches until
+    /// its row lays it.
+    BuiltOnly,
+}
 
 /// Who starts a program, which decides where it lives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -234,16 +250,22 @@ pub struct Program {
     /// not carried, `validate` says which of them no application of the
     /// image opens.
     pub opens: &'static [&'static str],
-    /// Whether an image carries it yet: `false` for a program built and
-    /// tested, which no root reaches until its row lays it.
-    pub carried: bool,
-    /// Whether a machine's test runs it though no image carries it yet: the
-    /// effect stage builds it as it would ship ([`Self::built_for_machines`]). Only a
-    /// program not carried declares it; one carried is built anyway.
-    pub tested_on_machines: bool,
+    /// How far it reaches yet: whether an image carries it, and where none
+    /// does, whether a machine's test runs it.
+    pub reach: Reach,
     /// The cargo profile the release builds it with: `release`, or one its
     /// panic strategy needs (a profile's, never a package's).
     pub profile: &'static str,
+    /// Whether its process is undumpable from its `execve(2)` on, before
+    /// its first instruction: no other process of the user it runs as may
+    /// trace it, read or write its memory, or open its descriptors anew
+    /// through its `/proc/<pid>/fd` -- not even in the moment before it
+    /// could make itself so (`PR_SET_DUMPABLE`). It is laid executable and
+    /// not readable by those who run it ([`Program::mode`]): the kernel
+    /// starts a program its user may not read undumpable (`would_dump` in
+    /// `fs/exec.c`; `prctl(2)`, `PR_SET_DUMPABLE`). The compositor, which is
+    /// handed the lock's record at its start (`atomos_compositor::lock_record`).
+    pub undumpable: bool,
 }
 
 /// Where the icons of the `hicolor` theme are (the Icon Theme
@@ -345,7 +367,21 @@ impl Program {
     /// declares itself tested on machines.
     #[must_use]
     pub const fn built_for_machines(&self) -> bool {
-        self.carried || self.tested_on_machines
+        !matches!(self.reach, Reach::BuiltOnly)
+    }
+
+    /// Whether an image carries it ([`Reach::Carried`]).
+    #[must_use]
+    pub const fn carried(&self) -> bool {
+        matches!(self.reach, Reach::Carried)
+    }
+
+    /// The permission bits its file is laid with, owned by root: `0711`,
+    /// executable alone by those who run it, where it is
+    /// [`undumpable`](Program::undumpable); `0755` otherwise.
+    #[must_use]
+    pub const fn mode(&self) -> u32 {
+        if self.undumpable { 0o711 } else { 0o755 }
     }
 
     /// The program's one word: its name without `atomos-`, `text-editor`
@@ -445,7 +481,7 @@ pub fn closure<'a>(roots: impl IntoIterator<Item = &'a Program>) -> Vec<&'static
 pub fn applications() -> Vec<&'static Program> {
     PROGRAMS
         .iter()
-        .filter(|program| program.carried && program.set == Some(Set::Utilities))
+        .filter(|program| program.carried() && program.set == Some(Set::Utilities))
         .collect()
 }
 
@@ -459,7 +495,7 @@ pub fn desktop_of<'a>(chosen: impl IntoIterator<Item = &'a Program>) -> Vec<&'st
     closure(
         PROGRAMS
             .iter()
-            .filter(|program| program.carried && program.desktop)
+            .filter(|program| program.carried() && program.desktop)
             .chain(chosen),
     )
 }
@@ -481,7 +517,7 @@ pub fn beside() -> Vec<&'static Program> {
     let desktop = desktop();
     PROGRAMS
         .iter()
-        .filter(|program| program.carried && !desktop.contains(program))
+        .filter(|program| program.carried() && !desktop.contains(program))
         .collect()
 }
 
@@ -498,8 +534,8 @@ pub fn every_image() -> [&'static Program; 3] {
 #[cfg(test)]
 mod tests {
     use super::{
-        CLOCKS, Datum, HomeBase, Program, Role, SHELL_HOME_PLACES, SYSTEM_SETTINGS, TEXT_EDITOR,
-        applications, beside, closure, desktop, desktop_of, program,
+        CLOCKS, Datum, HomeBase, Program, Reach, Role, SHELL_HOME_PLACES, SYSTEM_SETTINGS,
+        TEXT_EDITOR, applications, beside, closure, desktop, desktop_of, program,
     };
 
     /// A program of the test's own: an internal service of the session with
@@ -516,9 +552,9 @@ mod tests {
         needs: &[],
         packages: &[],
         opens: &[],
-        carried: true,
-        tested_on_machines: false,
+        reach: Reach::Carried,
         profile: "release",
+        undumpable: false,
     };
 
     /// Requirement: each kind of data a program carries is laid where the
@@ -618,7 +654,7 @@ mod tests {
         for taken in clocks {
             assert!(desktop.contains(&taken), "{taken:?}");
         }
-        assert!(desktop.iter().all(|program| program.carried));
+        assert!(desktop.iter().all(|program| program.carried()));
         assert!(beside().iter().all(|program| !desktop.contains(program)));
         assert_eq!(program(CLOCKS.name), Some(&CLOCKS));
     }
@@ -626,22 +662,18 @@ mod tests {
     /// Requirement: the effect stage builds for machines' tests every
     /// program an image carries and those not carried that declare
     /// themselves tested on machines, and no other. Technique: decision
-    /// table over the two facts. Oracle: the rule as `Program`'s
+    /// table over the three reaches. Oracle: the rule as `Program`'s
     /// documentation states it, and the table's rows of `atomos-testd`
     /// (carried), `atomos-device-signer` (tested on machines) and
     /// `atomos-weather` (neither).
     #[test]
     fn the_effect_stage_builds_a_program_carried_or_tested_on_machines() {
-        for (carried, tested_on_machines, built) in [
-            (true, false, true),
-            (false, true, true),
-            (false, false, false),
+        for (reach, built) in [
+            (Reach::Carried, true),
+            (Reach::TestedOnMachines, true),
+            (Reach::BuiltOnly, false),
         ] {
-            let program = Program {
-                carried,
-                tested_on_machines,
-                ..SERVICE
-            };
+            let program = Program { reach, ..SERVICE };
             assert_eq!(program.built_for_machines(), built, "{program:?}");
         }
         for (name, built) in [
@@ -705,7 +737,7 @@ mod tests {
         assert!(
             applications()
                 .iter()
-                .all(|program| program.role == Role::App && program.carried && !program.desktop)
+                .all(|program| program.role == Role::App && program.carried() && !program.desktop)
         );
     }
 

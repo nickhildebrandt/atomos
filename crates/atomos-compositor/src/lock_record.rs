@@ -30,11 +30,29 @@
 //! the compositor writes, so a change is a write of one byte to a page the
 //! file already has -- no message to systemd, nothing queued that a
 //! flooded socket could hold up or refuse. The memfd is sealed against
-//! growing, shrinking and further seals: one byte, always. No other process
-//! of the person's reaches it: systemd's copy is the service manager's, and
-//! the compositor is undumpable from its first step (`main`), so that its
-//! `/proc/<pid>/fd`, which asks only that the opener may read its state, is
-//! closed to them -- no reopen, no change of the file's mode through it.
+//! growing, shrinking and further seals: one byte, always.
+//!
+//! **No other process of the person's reaches it** (decision 0365).
+//! systemd's copy is the service manager's: its
+//! `/proc/1/fd` and `pidfd_getfd(2)` are root's, and the store is told only
+//! by the unit's main process. The compositor's copy is in the compositor
+//! from its `execve(2)` on -- systemd hands it in at 3 before the program's
+//! first instruction -- so a process made undumpable by a call of its own
+//! (`PR_SET_DUMPABLE`) would leave a moment in which another of the
+//! person's opens it anew through `/proc/<pid>/fd`, which asks only that
+//! the opener may read the process's state (Yama's scopes guard attaching,
+//! not that), writes it unlocked, and kills the compositor. The kernel
+//! closes that moment itself: the compositor's program is laid executable
+//! and not readable by those who run it (`atomos_programs::Program::undumpable`,
+//! `0711`), and a program its user may not read is started undumpable
+//! (`fs/exec.c`, `would_dump`) -- no `/proc/<pid>/fd`, `/proc/<pid>/mem`,
+//! `ptrace(2)` or `pidfd_getfd(2)` of the person's reaches it from the
+//! exec on. The compositor reads at its first step whether the kernel
+//! started it so ([`FromExec`]): a record handed to one it did not is in
+//! doubt -- it may have been written, or held open for writing, before the
+//! compositor could stop it -- and the session is not served
+//! ([`Unkept::Exposed`]).
+//!
 //! A compositor handed it back reads it: [`UNLOCKED`] alone starts
 //! unlocked; anything else -- [`LOCKED`], nothing, another byte, a read
 //! that fails -- starts locked ([`Start::of`]): whatever is not known to be
@@ -73,6 +91,35 @@ pub const UNLOCKED: u8 = b'u';
 /// The record's byte from before a lock engages until its unlock is
 /// released.
 pub const LOCKED: u8 = b'l';
+
+/// Whether the compositor was undumpable from its `execve(2)` on, as the
+/// kernel answers at its first step, before it makes itself so: whether
+/// what systemd handed it was out of every other process's reach of the
+/// person's from the start.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FromExec {
+    /// Started undumpable: its program is not readable by those who run it.
+    Undumpable,
+    /// Started dumpable, or not known to be undumpable: another process of
+    /// the person's could reach what it was handed before it made itself
+    /// undumpable.
+    Dumpable,
+}
+
+impl FromExec {
+    /// What the kernel answered `PR_GET_DUMPABLE` with at the first step
+    /// (`atomos_syscall::process::dumpable`): undumpable where it said so;
+    /// dumpable where it said dumpable, or answered with an error -- not
+    /// known to be undumpable.
+    #[must_use]
+    pub fn of(dumpable: Result<bool, atomos_syscall_process::Errno>) -> Self {
+        if matches!(dumpable, Ok(false)) {
+            Self::Undumpable
+        } else {
+            Self::Dumpable
+        }
+    }
+}
 
 /// What a compositor starts as, by what systemd handed back of the record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -171,10 +218,10 @@ impl Handed {
 
 /// The record among the descriptors handed back at the start, `inherited`
 /// as the one reader of `LISTEN_PID`, `LISTEN_FDS` and `LISTEN_FDNAMES`
-/// (`atomos_journal::notify::inherited`) took them. The descriptor named
-/// [`NAME`] is read and kept ([`Handed::read`]); any other is closed. Where
-/// they could not be taken and none was the record, that is said, and the
-/// start is a first one.
+/// (`atomos_journal::notify::inherited`) took them, to a compositor started
+/// as `from_exec` says. The descriptor named [`NAME`] is read and kept
+/// ([`Handed::read`]); any other is closed. Where they could not be taken
+/// and none was the record, that is said, and the start is a first one.
 ///
 /// The caller takes them, once: the taking is the whole process's, under a
 /// guard that refuses any other while one is under way and every one after
@@ -183,17 +230,18 @@ impl Handed {
 /// # Errors
 ///
 /// [`Unkept::Taken`] where they could not be taken and the record was among
-/// them: the compositor does not run.
+/// them, and [`Unkept::Exposed`] where the record was handed to a
+/// compositor started dumpable: the compositor does not run.
 pub fn handed(
     inherited: Result<Vec<(String, OwnedFd)>, atomos_journal::notify::NotTaken>,
+    from_exec: FromExec,
 ) -> Result<Handed, Unkept> {
     match inherited {
-        Ok(inherited) => Ok(inherited
-            .into_iter()
-            .find(|(name, _)| name == NAME)
-            .map_or_else(Handed::default, |(_, descriptor)| {
-                Handed::read(File::from(descriptor))
-            })),
+        Ok(inherited) => match inherited.into_iter().find(|(name, _)| name == NAME) {
+            None => Ok(Handed::default()),
+            Some(_) if from_exec == FromExec::Dumpable => Err(Unkept::Exposed),
+            Some((_, descriptor)) => Ok(Handed::read(File::from(descriptor))),
+        },
         Err(refused) if refused.names.iter().any(|name| name == NAME) => {
             Err(Unkept::Taken(refused))
         }
@@ -225,6 +273,17 @@ pub enum Unkept {
         "the lock's record systemd handed back could not be taken; the session is not served without it"
     )]
     Taken(#[source] atomos_journal::notify::NotTaken),
+    /// The record was handed to a compositor the kernel started dumpable:
+    /// another process of the person's could have written it, or kept it
+    /// open for writing, before the compositor made itself undumpable. In
+    /// doubt; and no state it is left in could be trusted from here on.
+    #[error(
+        "the lock's record systemd handed back is in doubt: the compositor was started dumpable, \
+         its program readable by its person's other processes, which could reach the record \
+         before it made itself undumpable (atomos lays the program executable alone, 0711); \
+         the session is not served without it"
+    )]
+    Exposed,
 }
 
 /// The record as the compositor keeps it.
@@ -350,7 +409,7 @@ mod tests {
     use atomos_syscall_process::Errno;
     use proptest::prelude::*;
 
-    use super::{Handed, LOCKED, NAME, Start, UNLOCKED, Unkept};
+    use super::{FromExec, Handed, LOCKED, NAME, Start, UNLOCKED, Unkept};
 
     #[test]
     fn only_the_unlocked_byte_alone_starts_unlocked() {
@@ -406,7 +465,7 @@ mod tests {
         let other = OwnedFd::from(tempfile::tempfile().expect("a file"));
         for inherited in [Vec::new(), vec![("other".to_owned(), other)]] {
             let names: Vec<String> = inherited.iter().map(|(name, _)| name.clone()).collect();
-            let handed = super::handed(Ok(inherited)).expect("a first start");
+            let handed = super::handed(Ok(inherited), FromExec::Dumpable).expect("a first start");
             assert_eq!(handed.start(), Start::First, "{names:?}");
             assert!(handed.file.is_none() && handed.said.is_none(), "{names:?}");
         }
@@ -417,10 +476,13 @@ mod tests {
         let record = tempfile::tempfile().expect("a file");
         std::os::unix::fs::FileExt::write_all_at(&record, &[LOCKED], 0).expect("written");
         let other = tempfile::tempfile().expect("a file");
-        let handed = super::handed(Ok(vec![
-            ("other".to_owned(), OwnedFd::from(other)),
-            (NAME.to_owned(), OwnedFd::from(record)),
-        ]))
+        let handed = super::handed(
+            Ok(vec![
+                ("other".to_owned(), OwnedFd::from(other)),
+                (NAME.to_owned(), OwnedFd::from(record)),
+            ]),
+            FromExec::Undumpable,
+        )
         .expect("a restart");
         assert_eq!(handed.start(), Start::Locked);
         assert!(handed.file.is_some() && handed.said.is_none());
@@ -433,8 +495,8 @@ mod tests {
         // no change of its lock could be written to the record systemd
         // still holds. Without the record among them, a first start, and
         // that said.
-        let unkept =
-            super::handed(Err(not_taken(&["other", NAME]))).expect_err("no session served");
+        let unkept = super::handed(Err(not_taken(&["other", NAME])), FromExec::Undumpable)
+            .expect_err("no session served");
         assert!(matches!(unkept, Unkept::Taken(_)), "{unkept:?}");
         assert!(
             atomos_error::said(&unkept).starts_with(
@@ -444,7 +506,8 @@ mod tests {
             "{}",
             atomos_error::said(&unkept)
         );
-        let handed = super::handed(Err(not_taken(&["other"]))).expect("a first start");
+        let handed =
+            super::handed(Err(not_taken(&["other"])), FromExec::Undumpable).expect("a first start");
         assert_eq!(handed.start(), Start::First);
         assert!(handed.file.is_none());
         let (priority, line) = handed.said().expect("said");
@@ -452,6 +515,30 @@ mod tests {
         assert!(
             line.starts_with("the descriptors systemd handed in could not be taken: "),
             "{line}"
+        );
+    }
+
+    #[test]
+    fn only_a_start_the_kernel_said_undumpable_is_one() {
+        // Partition of what `PR_GET_DUMPABLE` answers at the first step:
+        // not dumpable; dumpable; an error, which leaves it not known --
+        // and what is not known to be undumpable is dumpable.
+        assert_eq!(FromExec::of(Ok(false)), FromExec::Undumpable);
+        assert_eq!(FromExec::of(Ok(true)), FromExec::Dumpable);
+        assert_eq!(
+            FromExec::of(Err(atomos_syscall_process::Errno::INVAL)),
+            FromExec::Dumpable
+        );
+    }
+
+    #[test]
+    fn a_record_in_doubt_says_why_the_session_is_not_served() {
+        assert_eq!(
+            atomos_error::said(&Unkept::Exposed),
+            "the lock's record systemd handed back is in doubt: the compositor was started \
+             dumpable, its program readable by its person's other processes, which could reach \
+             the record before it made itself undumpable (atomos lays the program executable \
+             alone, 0711); the session is not served without it"
         );
     }
 

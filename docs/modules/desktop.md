@@ -771,10 +771,20 @@ again whenever its compositor ends, so the compositor keeps whether its
 session is locked in the unit's file descriptor store
 (`FileDescriptorStoreMax=1`, `NotifyAccess=main`): one byte of a memfd,
 sealed against growing and shrinking, stored once at the unit's first
-start, before the first client is served. The compositor is undumpable from
-its first step, as the secret service is, so that no other process of the
-person's reaches the record through its `/proc/<pid>/fd` -- to open it anew,
-or to change its mode -- or reads its memory; root reads its `/proc`. The compositor writes it locked
+start, before the first client is served. No other process of the person's
+reaches the record: systemd's copy is the service manager's, and the
+compositor is undumpable from its `execve(2)` on -- its program laid
+executable and not readable by those who run it (`0711`, owned by root),
+which the kernel
+starts undumpable before its first instruction -- so that nobody reaches
+the record through its `/proc/<pid>/fd` -- to open it anew, or to change
+its mode --, `pidfd_getfd(2)` or its memory, not even in the moment before
+a process could make itself undumpable, in which the descriptor systemd
+hands in is already there; root reads its `/proc`. A compositor the kernel
+started dumpable -- its program readable after all -- does not take back a
+record handed to it: the record is in doubt, and the session is not served
+([decision 0365](../decisions/0365-the-lock-s-record-is-reached-by-its-compositor-alone.md)).
+The compositor writes it locked
 before a lock engages and unlocked once an unlock is released -- a write
 to the file systemd holds too, with no message to systemd that a flooded
 socket could hold up. systemd hands the record to the compositor it starts
@@ -952,6 +962,8 @@ journal keep every line the kernel and systemd say.
 | --- | --- | --- | --- |
 | `desktop:session` | L3 | `systemctl show --property=ActiveState atomos-desktop.service` says `ActiveState=active` | The person is logged in on the first console with the compositor in the session. The breaker stops the session's unit, and starts it again |
 | `desktop:app/<application>` | L3 | `systemctl --user --machine=<person>@.host show --property=ActiveState app-<identifier>.service` says `ActiveState=active` | One claim for each app the image carries -- the Settings and each application chosen, `desktop:app/system_settings`, `desktop:app/files` -- of the person's own service manager, asked the way systemd's manual has root ask it: the app runs in the session. The breaker masks its unit for as long as the machine runs and stops it, so that nothing starts it again, and takes the mask away and starts it |
+| `desktop:compositor/undumpable` | L2 | `file-mode`: `/usr/lib/atomos/atomos-compositor` is `0711` | The compositor's program is executable and not readable by the person it runs as, so that the kernel starts it undumpable from its `execve(2)` on, and no other process of the person's reaches the lock's record it is handed at its start (decision 0365). The breaker binds a readable copy over it |
+| `desktop:compositor/owner` | L2 | `file-owner`: `/usr/lib/atomos/atomos-compositor` is `root`'s | The compositor's program is owned by root: its mode keeps it from its person's reading only where the person is not its owner, for an owner reads by the owner's bits (decision 0365). The breaker binds a copy of the same mode owned by another user over it, under which the mode's claim still holds |
 | `desktop:manual/<page>` | L2 | `manual-page`: the page, every file it loads or links to on the disk, and the search index it names (`path_to_searchindex_js`) are there | One claim for each page of the manual's part The atomos Desktop -- `desktop/index.html` and every app's page, `desktop/calculator.html` among them -- read from the manual's own table of contents, never a second list (`atomos_config::schema::desktop::pages`). Help's page shows, with its style and its search, offline. The breaker moves the page aside |
 | `desktop:no-kiosk` | L2 | `systemctl show --property=LoadState atomos-kiosk.service` says `LoadState=not-found` | A machine with a session for people carries no kiosk's login, which logs its account in at boot with no password (the owner, 2026-12-22); the check of the file refuses a `kiosk` beside a `desktop`, and the build's audit an image with both units. The breaker lays a kiosk unit that does nothing in `/run/systemd/system` and reloads |
 | `desktop:power/answers` | L3 | `varlinkctl call /run/atomos-power/de.ts13.atomos.Power de.ts13.atomos.Power.GetState {}` says the state's `profile` | The power service answers on the socket systemd holds for it from `sockets.target` on (decision 0202, roadmap M12.50), wherever the Desktop root takes a program that needs it: the Settings' and the settings daemon's first call is answered whenever it comes, and nobody asks again. The breaker stops the socket and the service, and the call is refused |
