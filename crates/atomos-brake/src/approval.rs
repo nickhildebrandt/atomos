@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! An approval: what administrators sign to let named statements pass the
-//! brake (decision 0097). One form serves both ways an approval is made:
+//! brake (decision 0097). One form serves the three ways an approval is
+//! made:
 //!
 //! - **a plan**, signed before an executor sees the statements -- known bulk
 //!   work, a new office's administrators, a fleet's replacement -- so that
-//!   the brake does not trip on what was decided;
-//! - **a release**, signed after an executor blocked them.
+//!   the brake does not trip, nor alert, on what was decided;
+//! - **a release**, signed after an executor blocked them;
+//! - **an acknowledgement**, signed after an administrator of full rights,
+//!   whom no count blocks, acted past a limit: the alert it raised closes
+//!   once a second administrator signs what was done (the owner,
+//!   2026-12-24 14:52).
 //!
 //! An approval names exactly what it covers: each statement by the SHA-256
 //! of the statement as it was handed over -- an update's manifest, signed --
@@ -306,6 +311,42 @@ impl Approvers {
     }
 }
 
+impl Approvers {
+    /// Whether they acknowledge an act `actor` executed past a limit: a
+    /// second person's signature -- an administrator who is not `actor` and
+    /// not one of `granted`, those the actor added in the last day, or the
+    /// recovery key -- however many administrators are trusted. One alone
+    /// is enough, as the alert asks a second person to have seen the act,
+    /// and the actor's own signature closes nothing: where one administrator
+    /// is trusted, the recovery key alone acknowledges (the owner,
+    /// 2026-12-24 14:52: "open until a second person has acknowledged it";
+    /// the security review, finding 3).
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::Unsigned`] where nobody signed it, and
+    /// [`Refusal::Unacknowledged`] where only the actor and those they added
+    /// did.
+    pub fn acknowledge(&self, actor: &str, granted: &[String]) -> Result<(), Refusal> {
+        if self.names.is_empty() && !self.recovery {
+            return Err(Refusal::Unsigned);
+        }
+        let second = self.recovery
+            || self
+                .names
+                .iter()
+                .any(|name| name != actor && !granted.contains(name));
+        if second {
+            Ok(())
+        } else {
+            Err(Refusal::Unacknowledged {
+                signed: self.names.clone(),
+                actor: actor.to_owned(),
+            })
+        }
+    }
+}
+
 impl Signed {
     /// One signature more over it, with `key`: an administrator's second
     /// pair of eyes, or the recovery key.
@@ -487,6 +528,19 @@ pub enum Refusal {
         signed_by(signed)
     )]
     Uninvolved {
+        /// Who signed it.
+        signed: Vec<String>,
+        /// The actor.
+        actor: String,
+    },
+    /// An acknowledgement signed by none but the actor and those they added.
+    #[error(
+        "the approval is signed by {} and acknowledges nothing: an act past a limit is \
+         acknowledged by a second person -- an administrator who is not {actor} and whom \
+         {actor} did not add in the last day, or the recovery key",
+        signed_by(signed)
+    )]
+    Unacknowledged {
         /// Who signed it.
         signed: Vec<String>,
         /// The actor.
@@ -717,6 +771,7 @@ mod tests {
         Act {
             class,
             actor: "nick".to_owned(),
+            authority: crate::decision::Authority::Full,
             weight: objects.len().max(1) as u64,
             objects: objects.iter().map(|object| (*object).to_owned()).collect(),
             consent,
@@ -930,6 +985,49 @@ mod tests {
         assert!(!stranger.recovery);
         assert_eq!(stranger.passed_over.len(), 1);
         assert!(stranger.passed_over[0].contains("no administrator's and not the recovery key"));
+    }
+
+    /// Requirement: REQ-UPDATE-192 -- an act past a limit is acknowledged
+    /// by a second person alone: an administrator neither the actor nor one
+    /// the actor added in the last day, or the recovery key; never by the
+    /// actor's own signature, however many are trusted. Technique: decision
+    /// table over who signed. Oracle: the owner's words, 2026-12-24 14:52.
+    #[test]
+    fn an_act_past_a_limit_is_acknowledged_by_a_second_person_alone() {
+        let approvers = |names: &[&str], recovery: bool| Approvers {
+            names: names.iter().map(|name| (*name).to_owned()).collect(),
+            recovery,
+            passed_over: Vec::new(),
+        };
+        let granted = ["carl".to_owned()];
+        for (names, recovery) in [
+            (&["anna"][..], false),
+            (&["nick", "anna"][..], false),
+            (&[][..], true),
+            (&["nick"][..], true),
+        ] {
+            assert_eq!(
+                approvers(names, recovery).acknowledge("nick", &granted),
+                Ok(())
+            );
+        }
+        for names in [&["nick"][..], &["carl"][..], &["nick", "carl"][..]] {
+            let refusal = approvers(names, false)
+                .acknowledge("nick", &granted)
+                .expect_err("the actor's own and those they added acknowledge nothing");
+            assert_eq!(
+                refusal,
+                Refusal::Unacknowledged {
+                    signed: names.iter().map(|name| (*name).to_owned()).collect(),
+                    actor: "nick".to_owned(),
+                }
+            );
+            assert!(refusal.to_string().contains("a second person"));
+        }
+        assert_eq!(
+            approvers(&[], false).acknowledge("nick", &granted),
+            Err(Refusal::Unsigned)
+        );
     }
 
     #[test]
