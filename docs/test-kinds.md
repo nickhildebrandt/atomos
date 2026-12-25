@@ -341,6 +341,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-trial-generator | yes | yes | no -- a decision over a few files, each state of it enumerated by the unit tests; what it parses -- the boot counter's variable, the ESP's names, a unit's `FailureAction=` -- atomos-init's `slot` and `esp` read, and their own tests hold | no -- it parses nothing of its own: the boot counter's variable, the ESP's names and a unit's `FailureAction=` are read by atomos-init's `slot` and `esp`, the boot count fuzzed there (`read_boot_count`, `read_esp`) |
 | atomos-cbor | yes | yes | yes | yes |
 | atomos-kms | yes | yes | yes | yes |
+| atomos-pki | yes | yes | yes | yes |
 | atomos-protobuf | yes | no -- a leaf of functions with no input or output: its unit tests read and write every wire type, error and bound within the crate, and the KMS plugin and the OTLP agent test it through their messages | yes | yes |
 | atomos-security-documents | yes | yes | yes | yes |
 | atomos-recovery | yes | yes | yes | yes |

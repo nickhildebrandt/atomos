@@ -228,7 +228,10 @@ fn the_intermediate_is_issued_again_before_it_ends_and_its_units_restarted() {
         &second,
         &[],
         &[anchor],
-        Some(i64::try_from(day).expect("in range")),
+        &certificate::Verification {
+            at: Some(i64::try_from(day).expect("in range")),
+            ..certificate::Verification::default()
+        },
     )
     .expect("issued by the root");
     let key = PrivateKey::read_pem(&second_key).expect("a key");
@@ -265,17 +268,16 @@ fn the_root_is_said_to_end_every_day_from_sixty_days_before() {
     let made = SystemTime::now();
     let (vault, root) = vault_with_root(made);
     let ends = root.ends().expect("its end");
-    let ten_years = u64::try_from(atomos_vault::authority::ROOT_DAYS).expect("positive");
+    // Days before the root ends, each counted from an hour after its end:
+    // the moment its issuing an hour back, and its ten years or the
+    // policy's last day, put it at.
+    let ending = std::time::UNIX_EPOCH
+        + Duration::from_secs(u64::try_from(ends).expect("positive") + 60 * 60);
+    let before_end = |days: u64| ending - Duration::from_secs(days * DAY);
     // Issued seventy days before the root ends: the intermediate ends with
     // it, and is never issued again, as another would too.
     let issued = Arc::new(RwLock::new(
-        issue::issued(
-            &watched_table(),
-            &vault,
-            after(made, ten_years - 70),
-            Periods::Shipped,
-        )
-        .expect("issued"),
+        issue::issued(&watched_table(), &vault, before_end(70), Periods::Shipped).expect("issued"),
     ));
     assert_eq!(
         issued.read().expect("read").validity().expect("valid").ends,
@@ -288,20 +290,20 @@ fn the_root_is_said_to_end_every_day_from_sixty_days_before() {
         Periods::Shipped,
         Some(NO_BUS.to_owned()),
     );
-    assert_eq!(heard(&watch.look(after(made, ten_years - 61))), NOTHING);
+    assert_eq!(heard(&watch.look(before_end(61))), NOTHING);
     // Each day as critical, naming the root's end, the days left while it
     // has not ended, and the command that renews it.
-    for (day, message, left) in [
-        (ten_years - 60, &KEYRING_ROOT_ENDING, Some(60)),
-        (ten_years - 59, &KEYRING_ROOT_ENDING, Some(59)),
-        (ten_years - 10, &KEYRING_ROOT_ENDING, Some(10)),
-        (ten_years + 1, &KEYRING_ROOT_ENDED, None),
+    for (moment, message, left) in [
+        (before_end(60), &KEYRING_ROOT_ENDING, Some(60)),
+        (before_end(59), &KEYRING_ROOT_ENDING, Some(59)),
+        (before_end(10), &KEYRING_ROOT_ENDING, Some(10)),
+        (ending + Duration::from_secs(DAY), &KEYRING_ROOT_ENDED, None),
     ] {
-        let said = watch.look(after(made, day));
+        let said = watch.look(moment);
         assert_eq!(
             heard(&said),
             [(Priority::Critical, message.id)],
-            "day {day}: {said:?}"
+            "{moment:?}: {said:?}"
         );
         let text = &said[0].2;
         assert!(text.contains(&written(ends)), "{said:?}");
