@@ -1,0 +1,18 @@
+# The node's end of the instance channel (decision 0374): the vsock port
+# every virtual machine instance of atomos's own cluster on this node asks
+# for its identity at. systemd binds it -- port 640, below 1024, which only
+# a process holding CAP_NET_BIND_SERVICE binds (vsock(7)) -- on every
+# context ID of the host, and hands it to atomos-instance-listener.service,
+# which holds no privilege. vsock knows no network namespace: a process of
+# the node that reaches it is told apart by the context ID the kernel
+# reports, 1 for every caller of this machine, and refused.
+[Unit]
+Description=The node's end of the instance channel
+
+[Socket]
+ListenStream=vsock::640
+# One listener takes every connection, never a process for each.
+Accept=no
+
+[Install]
+WantedBy=sockets.target

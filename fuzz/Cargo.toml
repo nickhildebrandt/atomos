@@ -101,6 +101,9 @@ atomos-font = { path = "../crates/atomos-font" }
 # CBOR, read once for the project (decision 0322): any item read, written
 # again in either form and read back (`read_cbor`).
 atomos-cbor = { path = "../crates/atomos-cbor" }
+# The instance channel's frames, as the node's listener reads a guest's
+# and the issuer's (`read_instance_frames`, decision 0374).
+atomos-instance-channel = { path = "../crates/atomos-instance-channel" }
 # The CI's driver (decision 0200): a run's times judged against a machine's
 # history (`judge_ci_times`), the list of the host's tools
 # (`read_tool_list`), what Git answers when the index is read
@@ -2927,3 +2930,7 @@ path = "targets/pin_grundschutz_catalogue.rs"
 [[bin]]
 name = "read_audit_record"
 path = "targets/read_audit_record.rs"
+
+[[bin]]
+name = "read_instance_frames"
+path = "targets/read_instance_frames.rs"
