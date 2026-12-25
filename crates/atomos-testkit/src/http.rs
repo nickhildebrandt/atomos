@@ -5,7 +5,7 @@
 //! [`crate::served`] to a guest, the files [`crate::hosted`] as a mirror
 //! hosts them, the documents [`crate::published`] as a feed's publisher
 //! publishes them, the logs [`crate::received`] as a receiver of
-//! OpenTelemetry's takes them, and the scanner of [`crate::escl`].
+//! OpenTelemetry's takes them.
 //!
 //! The server binds port 0 of `127.0.0.1` itself and reads the port it got
 //! (§5d rule 37). It accepts as every server of atomos's accepts
@@ -42,13 +42,6 @@
 //! sent in chunks (`411`) -- is not. The server stops when it is dropped,
 //! every connection it holds ended; it can go away and come back on the
 //! same port ([`Server::away`], [`Server::back`]).
-//!
-//! An exchange may come on a carrier of the harness's own making rather
-//! than a socket -- an interface of IPP over USB ([`crate::ippusb`]), which
-//! nobody closes: it is served as a connection over
-//! plain HTTP is, ended by the carrier's own word, and an answer held in
-//! flight on it is sent to its end once let go, as a device ends an answer
-//! it can no longer hold back.
 
 use std::io::{BufReader, Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
@@ -65,39 +58,9 @@ use crate::timeout::Timeout;
 /// How much of a chunked answer each chunk holds.
 const CHUNK: usize = 16 * 1024;
 
-/// The connections a server holds, each by its number, and what it ends
-/// each by.
-type Open = Mutex<Vec<(u64, Kept)>>;
-
-/// What a server keeps of a connection it holds, to end it by.
-enum Kept {
-    /// A second descriptor of its socket.
-    Socket(TcpStream),
-    /// Its carrier's own end of the exchange ([`Serving::carried`]).
-    Carried(Box<dyn Fn() + Send>),
-}
-
-impl std::fmt::Debug for Kept {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Socket(stream) => formatter.debug_tuple("Socket").field(stream).finish(),
-            Self::Carried(_) => formatter.write_str("Carried"),
-        }
-    }
-}
-
-impl Kept {
-    /// The connection ended: shut down both ways, or its carrier's
-    /// exchange ended, so that its reads end, and its client's.
-    fn end(&self) {
-        match self {
-            Self::Socket(stream) => {
-                let _ = stream.shutdown(Shutdown::Both);
-            }
-            Self::Carried(end) => end(),
-        }
-    }
-}
+/// The connections a server holds, each by its number and a second
+/// descriptor of its socket, which it ends each by.
+type Open = Mutex<Vec<(u64, TcpStream)>>;
 
 /// How a server serves: what it is called, how long it waits for a peer,
 /// how many connections it serves at once, whether it keeps one, and how
@@ -160,9 +123,7 @@ pub enum Cut {
     Reset,
     /// The connection held, nothing more sent, until its client goes or the
     /// server ends it ([`Asked::end`]), and closed then: an answer held in
-    /// flight. On a carrier of the harness's own making -- an interface of
-    /// IPP over USB -- the rest of the answer is sent then, and the exchange
-    /// ends.
+    /// flight.
     Held,
 }
 
@@ -301,19 +262,6 @@ impl Answer {
         }
         wire
     }
-
-    /// What a cut at `cut` bytes left of its body unsent, as it goes on the
-    /// wire: the rest of its bytes, in chunks and the last chunk after them
-    /// where it is chunked.
-    fn rest(&self, cut: usize) -> Vec<u8> {
-        let left = &self.body[cut.min(self.body.len())..];
-        if !self.chunked {
-            return left.to_vec();
-        }
-        let mut wire = chunks(left);
-        wire.extend_from_slice(b"0\r\n\r\n");
-        wire
-    }
 }
 
 /// `bytes` in chunks of [`CHUNK`], each after its length, as they go on the
@@ -358,8 +306,7 @@ impl<'a> Asked<'a> {
     }
 
     /// The connection numbered `connection` ended, where the server holds
-    /// it: shut down both ways -- or its carrier's exchange ended -- so that
-    /// its reads end, and its client's.
+    /// it: shut down both ways, so that its reads end, and its client's.
     pub fn end(&self, connection: u64) {
         shut(self.open, Some(connection));
     }
@@ -700,30 +647,7 @@ impl<O: Origin> Serving<O> {
     #[cfg(test)]
     pub(crate) fn conversed(&self, stream: &mut (impl Read + Write)) {
         let connection = self.numbered.fetch_add(1, Ordering::SeqCst) + 1;
-        self.conversation(stream, connection, (false, false));
-    }
-
-    /// One exchange on `stream`, a carrier of the harness's own making --
-    /// an interface of IPP over USB -- served as a connection over plain
-    /// HTTP is, and numbered as one: until a request ends it or the stream
-    /// ends, which `end` makes it do where the server ends the exchange
-    /// ([`Asked::end`], or the scanner dropped). Nobody closes a carrier: an
-    /// answer held in flight is sent to its end once let go, as a device
-    /// ends an answer it can no longer hold back -- ipp-usb drains an
-    /// interface and never resets it.
-    pub(crate) fn carried(
-        &self,
-        stream: &mut (impl Read + Write),
-        end: impl Fn() + Send + 'static,
-    ) {
-        let connection = self.numbered.fetch_add(1, Ordering::SeqCst) + 1;
-        locked(&self.open).push((connection, Kept::Carried(Box::new(end))));
-        let _letting = Letting {
-            serving: self,
-            connection,
-            ending: Ending::Closed,
-        };
-        self.conversation(stream, connection, (false, true));
+        self.conversation(stream, connection, false);
     }
 
     /// `stream` met as the origin says, its requests answered until it
@@ -733,7 +657,7 @@ impl<O: Origin> Serving<O> {
         let kept = stream
             .try_clone()
             .expect("a second descriptor of the connection");
-        locked(&self.open).push((connection, Kept::Socket(kept)));
+        locked(&self.open).push((connection, kept));
         // Let go however its serving ends: an origin that panics -- one
         // whose assertion fails -- leaves no client waiting on a socket
         // nobody serves.
@@ -747,11 +671,11 @@ impl<O: Origin> Serving<O> {
         let mut socket = Uninterrupted::new(stream, self.settings.idle.duration());
         letting.ending = match self.origin.greeting() {
             _ if stop.load(Ordering::SeqCst) => Ending::Closed,
-            Greeting::Plain => self.conversation(&mut socket, connection, (false, false)),
+            Greeting::Plain => self.conversation(&mut socket, connection, false),
             Greeting::Tls(server) => {
                 if let Ok(mut stream) = server.accept(socket) {
                     let resumed = stream.resumed();
-                    let ending = self.conversation(&mut stream, connection, (resumed, false));
+                    let ending = self.conversation(&mut stream, connection, resumed);
                     if ending == Ending::Closed {
                         stream.close();
                     }
@@ -770,13 +694,12 @@ impl<O: Origin> Serving<O> {
 
     /// Each request `stream` brings answered, until one ends it -- or the
     /// stream ends, as it does when the server stops and shuts it down.
-    /// `resumed`: whether its TLS session was; `carried`: whether it is a
-    /// carrier's exchange ([`Serving::carried`]).
+    /// `resumed`: whether its TLS session was.
     fn conversation(
         &self,
         stream: &mut (impl Read + Write),
         connection: u64,
-        (resumed, carried): (bool, bool),
+        resumed: bool,
     ) -> Ending {
         // Read a byte at a time by the head's reader, which takes nothing
         // after the head: what follows stays here for the body.
@@ -834,13 +757,10 @@ impl<O: Origin> Serving<O> {
             });
             match (written, answer.cut) {
                 (true, Some((_, Cut::Reset))) => return Ending::Reset,
-                (true, Some((cut, Cut::Held))) => {
+                (true, Some((_, Cut::Held))) => {
                     // Held until its client goes or the server ends it:
                     // each ends this read.
                     while matches!(reader.read(&mut [0; 64]), Ok(1..)) {}
-                    if carried {
-                        let _ = send(reader.get_mut(), Vec::new(), &answer.rest(cut), None);
-                    }
                     return Ending::Closed;
                 }
                 (true, None) if !closing => {}
@@ -855,12 +775,7 @@ impl<O: Origin> Serving<O> {
         // server holds, and let go after the lock.
         let kept: Vec<TcpStream> = locked(&self.open)
             .extract_if(.., |(number, _)| *number == connection)
-            .filter_map(|(_, kept)| match kept {
-                Kept::Socket(stream) => Some(stream),
-                // A carrier is never closed: its exchange ended with its
-                // stream.
-                Kept::Carried(_) => None,
-            })
+            .map(|(_, stream)| stream)
             .collect();
         for kept in kept {
             match ending {
@@ -890,13 +805,13 @@ fn locked<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 /// The connection of `open` numbered `which` -- every one, where none is
-/// named -- ended as [`Kept::end`] ends it.
+/// named -- shut down both ways, so that its reads end, and its client's.
 fn shut(open: &Open, which: Option<u64>) {
     for (_, kept) in locked(open)
         .iter()
         .filter(|(number, _)| which.is_none_or(|which| *number == which))
     {
-        kept.end();
+        let _ = kept.shutdown(Shutdown::Both);
     }
 }
 
@@ -971,7 +886,7 @@ mod tests {
 
     use atomos_cryptography::tls::{self, Uninterrupted};
 
-    use super::{Answer, Asked, Cut, Greeting, Kept, Origin, Record, Server, Serving, Settings};
+    use super::{Answer, Asked, Cut, Greeting, Origin, Record, Server, Serving, Settings};
     use crate::timeout::Timeout;
 
     /// An origin that answers each request with the length of its body.
@@ -1166,17 +1081,6 @@ mod tests {
         // HTTP/1.0 without keep-alive is the connection's last.
         let (answer, _) = answered(b"GET /a HTTP/1.0\r\n\r\nGET /b HTTP/1.1\r\n\r\n");
         assert_eq!(answer.matches("HTTP/1.1 200").count(), 1, "{answer}");
-    }
-
-    #[test]
-    fn a_connection_kept_is_debugged_as_its_kind_and_a_carrier_as_no_more() {
-        // Equivalence classes: a socket, whose descriptor is told, and a
-        // carrier's end, which is a closure and tells nothing.
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a loopback port");
-        let socket =
-            TcpStream::connect(listener.local_addr().expect("its address")).expect("connected");
-        assert!(format!("{:?}", Kept::Socket(socket)).starts_with("Socket(TcpStream"));
-        assert_eq!(format!("{:?}", Kept::Carried(Box::new(|| {}))), "Carried");
     }
 
     #[test]
