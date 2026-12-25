@@ -604,6 +604,7 @@ fn by_their_words(commands: &[&[&str]]) -> Vec<String> {
                         "ssh",
                         "module",
                         "device",
+                        "protection",
                     ]
                     .contains(&words[0])
                     {
@@ -715,6 +716,8 @@ const UNATTENDED: &[&[&str]] = &[
     // Each reads the registry atomos was built with, and nothing else.
     &["module", "list"],
     &["module", "show", "zfs"],
+    // Ends at the project, which is not there, before anything is read.
+    &["protection", "show", "-p", "gw.atomos.yaml"],
     // Ends at the settings, which put no pool on a disk, before any is
     // asked for -- a machine whose disks are not there asks nobody.
     &["install", "gw.atomos.yaml", "--settings", "machine.yaml"],
