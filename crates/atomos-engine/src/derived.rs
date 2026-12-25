@@ -22,7 +22,14 @@
 //!   whose scripts made a name its row does not give, or a row the release
 //!   changed, is found here rather than carried.
 //! - **The configuration's**: each account `users` declares and the group
-//!   of its own name, each a resource of the module instance `users`.
+//!   of its own name, each a resource of the module instance `users`; and
+//!   what the project's own services are given
+//!   ([`atomos_config::accounts::of_services`]) -- each service's account
+//!   and the group of its own name, and each group alone atomos gives the
+//!   devices they are granted (`atomos-gpio`, `atomos-microphone`) -- each a
+//!   resource of the module instance `services`. Declared by the project as
+//!   `users`' accounts are, they are held to it alike: a service's account
+//!   the image lacks is missing, and one no service has is undeclared.
 //! - **atomos's own**: each service account its modules make
 //!   ([`atomos_config::accounts::ATOMOS`], [`atomos_config::accounts::ATOMOS_FAMILIES`]),
 //!   with the group of its own name, a resource of the module that makes it
@@ -62,6 +69,7 @@ use atomos_composition::{
     Accounts, Attributes, Builder, Component, Derivation, Field, Intent, Interface, Name, Node,
     Object, Package, PackageName, Reason, ResourceIdentity, ResourceKind,
 };
+use atomos_config::accounts::SERVICES_MODULE;
 use atomos_config::schema::Config;
 use atomos_debian::status;
 use atomos_graph::Relation;
@@ -127,8 +135,9 @@ pub enum Undeclared {
         "the finished image's accounts and groups are not what its composition derives \
          (decision 0264's rule {RULE}, CONTRIBUTING §6a):\n{}\nAn account or a group is Debian's -- \
          base-passwd's, or made by a package the image installs, as decision 0026's tables \
-         say -- one `users` declares, or one of atomos's own its module makes, and a \
-         membership one `users.groups` declares: a package whose scripts make one its row does \
+         say -- one `users` declares, a project's own service's or a group atomos gives the \
+         devices one is granted, or one of atomos's own its module makes, and a membership one \
+         `users.groups` declares: a package whose scripts make one its row does \
          not give is reported to atomos, so that the tables are written again from the \
          release; one of atomos's own is listed in atomos_config::accounts with its module. \
          Each name is one line, and base-passwd's names keep the ids decision 0026's first \
@@ -244,7 +253,8 @@ impl std::fmt::Display for Difference {
             Self::Undeclared { kind, name } => write!(
                 formatter,
                 "the {kind} {name:?} is in the image, and no package installed makes it, no \
-                 `users` declares it and no module of atomos's that ran makes it"
+                 `users` declares it, no service of the project's is given it and no module of \
+                 atomos's that ran makes it"
             ),
             Self::Missing { kind, name, by } => write!(
                 formatter,
@@ -533,21 +543,34 @@ fn ids(held: &Held) -> Vec<Difference> {
 }
 
 /// What the configuration and the modules that ran declare: each account
-/// with the module instance it is a resource of, and the memberships
-/// `users.groups` declares.
+/// with the module instance it is a resource of, each group alone with
+/// its, and the memberships `users.groups` declares.
 struct Declared {
     accounts: BTreeMap<String, String>,
+    groups: BTreeMap<String, String>,
     joins: BTreeSet<(String, String)>,
 }
 
 impl Declared {
-    /// The accounts `users` declares, and those of atomos's own the image
-    /// holds whose module ran.
+    /// The accounts `users` declares, the accounts and groups the project's
+    /// own services are given ([`atomos_config::accounts::of_services`]),
+    /// and those of atomos's own the image holds whose module ran.
     fn of(config: &Config, modules: &BTreeSet<&str>, held: &Held) -> Self {
         let mut accounts: BTreeMap<String, String> = config
             .users
             .iter()
             .map(|user| (user.name.value.clone(), USERS.to_owned()))
+            .collect();
+        // The project declares its services' as it does `users`' accounts:
+        // an image that lacks one is missing it, whatever ran.
+        let services = atomos_config::accounts::of_services(config);
+        for name in services.accounts {
+            accounts.insert(name, SERVICES_MODULE.to_owned());
+        }
+        let groups = services
+            .groups
+            .into_iter()
+            .map(|group| (group.to_owned(), SERVICES_MODULE.to_owned()))
             .collect();
         for name in held.account_names().union(&held.group_names()) {
             if let Some(own) = atomos_config::accounts::atomos(name)
@@ -565,15 +588,19 @@ impl Declared {
                     .map(|group| (group.value.clone(), user.name.value.clone()))
             })
             .collect();
-        Self { accounts, joins }
+        Self {
+            accounts,
+            groups,
+            joins,
+        }
     }
 }
 
 /// The composition of the image's accounts: its packages installed, each
 /// meeting its package interface; the names Debian's tables give the
 /// packages installed, each met by the package interfaces of its makers;
-/// and each declared account and its group, a resource of its module
-/// instance that claims it.
+/// each declared account and its group, and each declared group alone, a
+/// resource of its module instance that claims it.
 fn composed(installed: &[status::Package<'_>], tables: &Accounts, declared: &Declared) -> Builder {
     let mut builder = Builder::new();
     let names: BTreeSet<&str> = installed.iter().map(|package| package.name).collect();
@@ -618,8 +645,6 @@ fn composed(installed: &[status::Package<'_>], tables: &Accounts, declared: &Dec
         let Ok(name) = Name::read(name) else {
             continue;
         };
-        let instance = Node::Intent(Intent::Module(module.clone()));
-        builder.node(instance.clone());
         for (kind, object, interface) in [
             (
                 ResourceKind::Account,
@@ -632,32 +657,60 @@ fn composed(installed: &[status::Package<'_>], tables: &Accounts, declared: &Dec
                 Interface::Group(name.clone()),
             ),
         ] {
-            let resource = Node::Component(Component::Resource(ResourceIdentity {
-                kind,
-                object: object.clone(),
-            }));
-            let object = Node::Object(object);
-            let interface = Node::Interface(interface);
-            let realised = || Reason {
-                derivation: Derivation::Realised,
-                evidence: String::new(),
-            };
-            builder
-                .node(resource.clone())
-                .node(object.clone())
-                .node(interface.clone())
-                .edge(resource.clone(), Relation::Contains, object, realised())
-                .edge(interface, Relation::HasMember, resource.clone(), realised())
-                .attributes(
-                    resource,
-                    Attributes {
-                        provenance: vec![instance.clone()],
-                        ..Attributes::default()
-                    },
-                );
+            resource(&mut builder, module, kind, object, interface);
         }
     }
+    for (name, module) in &declared.groups {
+        // As an account's: a name the composition cannot spell is declared
+        // by nothing.
+        let Ok(name) = Name::read(name) else {
+            continue;
+        };
+        resource(
+            &mut builder,
+            module,
+            ResourceKind::Group,
+            Object::Group(name.clone()),
+            Interface::Group(name),
+        );
+    }
     builder
+}
+
+/// One declared account or group: a resource of the module instance
+/// `module`, which contains its object and is a member of its interface.
+fn resource(
+    builder: &mut Builder,
+    module: &str,
+    kind: ResourceKind,
+    object: Object,
+    interface: Interface,
+) {
+    let instance = Node::Intent(Intent::Module(module.to_owned()));
+    let resource = Node::Component(Component::Resource(ResourceIdentity {
+        kind,
+        object: object.clone(),
+    }));
+    let object = Node::Object(object);
+    let interface = Node::Interface(interface);
+    let realised = || Reason {
+        derivation: Derivation::Realised,
+        evidence: String::new(),
+    };
+    builder
+        .node(instance.clone())
+        .node(resource.clone())
+        .node(object.clone())
+        .node(interface.clone())
+        .edge(resource.clone(), Relation::Contains, object, realised())
+        .edge(interface, Relation::HasMember, resource.clone(), realised())
+        .attributes(
+            resource,
+            Attributes {
+                provenance: vec![instance],
+                ..Attributes::default()
+            },
+        );
 }
 
 /// The memberships the image and the configuration do not agree on: each
@@ -728,6 +781,7 @@ mod tests {
         let installed = status::read(database).expect("a database");
         let declared = Declared {
             accounts: BTreeMap::new(),
+            groups: BTreeMap::new(),
             joins: BTreeSet::new(),
         };
         let refused = composed(&installed, &tables(), &declared)
@@ -742,10 +796,12 @@ mod tests {
     #[test]
     fn a_declared_name_the_composition_cannot_spell_is_declared_by_nothing() {
         // Technique: error guessing -- a name the composition's grammar
-        // refuses, which no configuration's grammar lets through. Oracle:
-        // the nodes drawn: no module's instance holds it.
+        // refuses, which no configuration's grammar lets through, as an
+        // account and as a group alone. Oracle: the nodes drawn: no
+        // module's instance holds it.
         let declared = Declared {
             accounts: BTreeMap::from([("-refused".to_owned(), "users".to_owned())]),
+            groups: BTreeMap::from([("-refused".to_owned(), "services".to_owned())]),
             joins: BTreeSet::new(),
         };
         let composition = composed(&[], &tables(), &declared)
