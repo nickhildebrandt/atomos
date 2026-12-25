@@ -4,20 +4,29 @@
 //! Varlink service on a socket in the kit's directory of the test's own
 //! (CONTRIBUTING §5d rule 31: the program connects to it by its path) that
 //! answers each call with the replies a test gives it and records what it
-//! was asked; and systemd's localed, timedated and accountsservice as
-//! objects on the harness's private bus, their properties what a test
+//! was asked; the time service, its interface served by its own server
+//! (`atomos-time-interface`'s, the one the time service serves it by), what
+//! it says what a test publishes; and systemd's localed and accountsservice
+//! as objects on the harness's private bus, their properties what a test
 //! sets -- localed leaving the bus and coming back as it does when idle,
 //! accountsservice refusing the account where a test says.
 
 use std::cell::{Cell, RefCell};
-use std::io::{BufRead as _, BufReader, ErrorKind, Write as _};
+use std::io::{BufRead as _, BufReader, ErrorKind, Read as _, Write as _};
+use std::net::Shutdown;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::mpsc;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread::JoinHandle;
 
 use atomos_desktop_testkit::wait;
+use atomos_testkit::timeout::Timeout;
+use atomos_time_interface::server::Product;
+use atomos_time_interface::serving::Serving;
+use atomos_time_interface::{Standing, Synchronisation};
 use atomos_varlink::message::{self, Call, Message, Reply};
 use gio::prelude::*;
 
@@ -234,8 +243,113 @@ pub(crate) fn reply(parameters: &str, continues: bool) -> Reply {
     }
 }
 
-/// localed's, timedated's and accountsservice's objects on the run's
-/// system bus, their properties what a test sets.
+/// The time service of the test's own: its interface, `de.ts13.atomos.Time`,
+/// served at a place of the test's by the one server the time service
+/// serves it by (`atomos_time_interface::serving`), saying what the test
+/// publishes; and what that server said of the connections it held, which
+/// a wait that missed tells.
+pub(crate) struct TimeService {
+    /// Where it listens.
+    place: Place,
+    /// Its socket, bound once and held listening while the service is
+    /// stopped, as systemd holds a socket-activated service's.
+    listening: Option<UnixListener>,
+    /// The server, while the service runs.
+    serving: Option<Serving>,
+    /// What the server said: a connection refused or ended, and why.
+    notes: Arc<Mutex<Vec<String>>>,
+}
+
+impl TimeService {
+    /// The service started, saying `now` until a test publishes another.
+    pub(crate) fn start(now: Synchronisation) -> Self {
+        let mut service = Self {
+            place: Place::new(),
+            listening: None,
+            serving: None,
+            notes: Arc::default(),
+        };
+        service.started(now);
+        service
+    }
+
+    /// Where it is reached.
+    pub(crate) fn address(&self) -> PathBuf {
+        self.place.address()
+    }
+
+    /// `now` published: sent to every watcher, as the time service sends
+    /// each change.
+    pub(crate) fn publish(&self, now: Synchronisation) {
+        self.serving
+            .as_ref()
+            .unwrap_or_else(|| panic!("the time service is stopped"))
+            .publish(now);
+    }
+
+    /// The service stopped: its server's thread ended with every
+    /// connection, its socket held listening, as systemd holds a stopped
+    /// service's socket: a connection made meanwhile waits in it until the
+    /// service is started again (decision 0217 as amended 2026-12-24).
+    pub(crate) fn stop(&mut self) {
+        self.serving = None;
+    }
+
+    /// The service started, or started again, on its socket, saying `now`.
+    pub(crate) fn started(&mut self, now: Synchronisation) {
+        let address = self.address();
+        let held = self.listening.get_or_insert_with(|| {
+            UnixListener::bind(&address).unwrap_or_else(|error| panic!("{}", said(&error)))
+        });
+        let listener = held
+            .try_clone()
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        let notes = Arc::clone(&self.notes);
+        self.serving = Some(
+            Serving::started(
+                listener,
+                Product {
+                    name: "the tests' time service",
+                    version: "0",
+                },
+                now,
+                Box::new(move |(priority, message, line)| {
+                    notes
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .push(format!("{priority:?} {}: {line}", message.id));
+                }),
+            )
+            .unwrap_or_else(|error| panic!("{}", said(&error))),
+        );
+    }
+
+    /// What its server said of the connections it held, in order, as a
+    /// wait that missed tells it -- whether the service runs or not.
+    pub(crate) fn told(&self) -> impl Fn() -> String + use<> {
+        let notes = Arc::clone(&self.notes);
+        move || {
+            format!(
+                "the time service said: {:?}",
+                notes
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+            )
+        }
+    }
+}
+
+/// What the time service says of a clock that stands as `standing`: the
+/// rest of what it says that of a clock nothing is known of.
+pub(crate) fn standing(standing: Standing) -> Synchronisation {
+    Synchronisation {
+        standing,
+        ..Synchronisation::default()
+    }
+}
+
+/// localed's and accountsservice's objects on the run's system bus, their
+/// properties what a test sets.
 pub(crate) struct Buses {
     /// The connection they are on.
     connection: gio::DBusConnection,
@@ -243,8 +357,6 @@ pub(crate) struct Buses {
     locale: Arc<Mutex<Vec<(String, glib::Variant)>>>,
     /// localed's name's ownership, while it holds the name.
     owner: Rc<RefCell<Option<gio::OwnerId>>>,
-    /// Whether timedated says the clock is synchronised.
-    synchronised: Rc<Cell<bool>>,
     /// The objects whose every call is refused, read on the bus's own
     /// thread, and how many calls were.
     refused: Arc<Refused>,
@@ -253,17 +365,6 @@ pub(crate) struct Buses {
     /// Whether accountsservice refuses to find the person.
     refusing: Rc<Cell<bool>>,
 }
-
-/// timedated's name and interface.
-pub(crate) const TIMEDATE: &str = "org.freedesktop.timedate1";
-
-/// timedated's object.
-const TIMEDATE_PATH: &str = "/org/freedesktop/timedate1";
-
-/// timedated's interface, the part the page reads.
-const TIMEDATE_XML: &str = r#"<node><interface name="org.freedesktop.timedate1">
-  <property name="NTPSynchronized" type="b" access="read"/>
-</interface></node>"#;
 
 /// The objects of the tests' services whose every call is refused, and
 /// how many calls were.
@@ -350,7 +451,6 @@ impl Buses {
             connection: buses.connection.clone(),
             locale: buses.locale.clone(),
             owner: buses.owner.clone(),
-            synchronised: buses.synchronised.clone(),
             refused: Arc::clone(&buses.refused),
             person: buses.person.clone(),
             refusing: buses.refusing.clone(),
@@ -398,7 +498,6 @@ impl Buses {
             connection,
             locale,
             owner: Rc::default(),
-            synchronised: Rc::new(Cell::new(true)),
             refused: Arc::default(),
             person: Rc::new(RefCell::new(vec![
                 (String::from("RealName"), String::from(PERSON_NAME)),
@@ -407,27 +506,16 @@ impl Buses {
             ])),
             refusing: Rc::default(),
         };
-        buses.timedated();
+        buses.refusing_by_policy();
         buses.accountsservice();
         buses.localed_returns();
         buses
     }
 
-    /// timedated's object registered, its name owned.
-    fn timedated(&self) {
-        let info = gio::DBusNodeInfo::for_xml(TIMEDATE_XML)
-            .unwrap_or_else(|error| panic!("{}", said(&error)))
-            .lookup_interface(TIMEDATE)
-            .unwrap_or_else(|| panic!("no interface {TIMEDATE}"));
-        let synchronised = self.synchronised.clone();
-        self.connection
-            .register_object(TIMEDATE_PATH, &info)
-            .property(move |_, _, _, _, _| synchronised.get().to_variant())
-            .build()
-            .unwrap_or_else(|error| panic!("{}", said(&error)));
-        // A refusal as a bus's policy says it: every call of a refused
-        // object answered `AccessDenied` before the object sees it, which a
-        // property's reader cannot answer.
+    /// A refusal as a bus's policy says it: every call of a refused object
+    /// answered `AccessDenied` before the object sees it, which a
+    /// property's reader cannot answer.
+    fn refusing_by_policy(&self) {
         let refused = Arc::clone(&self.refused);
         self.connection
             .add_filter(move |connection, message, incoming| {
@@ -447,13 +535,6 @@ impl Buses {
                 }
                 Some(message.clone())
             });
-        gio::bus_own_name_on_connection(
-            &self.connection,
-            TIMEDATE,
-            gio::BusNameOwnerFlags::NONE,
-            |_, _| {},
-            |_, _| {},
-        );
     }
 
     /// accountsservice's objects registered, its name owned: the
@@ -507,12 +588,6 @@ impl Buses {
         );
     }
 
-    /// Sets whether timedated says the clock is synchronised: read as it
-    /// is asked, as timedated reads the kernel's word.
-    pub(crate) fn synchronised(&self, synchronised: bool) {
-        self.synchronised.set(synchronised);
-    }
-
     /// Sets accountsservice's `name` of the person to `value`, and says so
     /// as accountsservice does.
     pub(crate) fn person(&self, name: &str, value: &str) {
@@ -535,11 +610,6 @@ impl Buses {
         let mut held = self.person.borrow_mut();
         held.retain(|(held, _)| held != name);
         held.push((name.to_owned(), value.to_owned()));
-    }
-
-    /// Whether timedated refuses this account.
-    pub(crate) fn time_refusing(&self, refusing: bool) {
-        self.refused.set(TIMEDATE_PATH, refusing);
     }
 
     /// Whether accountsservice refuses this account the person's object.
@@ -644,4 +714,156 @@ impl Buses {
         held.retain(|(held, _)| held != name);
         held.push((name.to_owned(), value.to_variant()));
     }
+}
+
+/// A listener's thread of the test's own, playing a time service that cuts
+/// its first watcher off (the Date & Time page's window test of a watch
+/// watched again), ended and waited for as it is dropped, however the test
+/// ends: told to end, the connections it took shut down -- a read of a
+/// call the page never wrote, its main loop no longer turning as a failed
+/// test unwinds, ends -- and its wait in accept woken by a connection.
+pub(crate) struct Listening {
+    /// Where it listens.
+    address: PathBuf,
+    /// The watches it was asked for.
+    pub(crate) accepted: Arc<AtomicUsize>,
+    /// What it says on a connection that asks [`PROBE`].
+    count: mpsc::Receiver<(usize, usize)>,
+    /// Whether it is to end.
+    ending: Arc<AtomicBool>,
+    /// The connections it took.
+    taken: Arc<Mutex<Vec<UnixStream>>>,
+    /// The thread.
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Listening {
+    /// A listener at `address` that answers the first watch with a
+    /// synchronised clock and ends it, as the time service's server cuts
+    /// off a watcher fallen behind, and answers each later one alike and
+    /// holds it open, as a watch is.
+    pub(crate) fn started(address: PathBuf) -> Self {
+        let listener =
+            UnixListener::bind(&address).unwrap_or_else(|error| panic!("{}", said(&error)));
+        let accepted = Arc::new(AtomicUsize::new(0));
+        let ending = Arc::new(AtomicBool::new(false));
+        let taken = Arc::new(Mutex::new(Vec::new()));
+        let (counted, count) = mpsc::channel();
+        let thread = {
+            let accepted = Arc::clone(&accepted);
+            let ending = Arc::clone(&ending);
+            let taken = Arc::clone(&taken);
+            std::thread::spawn(move || listened(&listener, &accepted, &ending, &taken, &counted))
+        };
+        Self {
+            address,
+            accepted,
+            count,
+            ending,
+            taken,
+            thread: Some(thread),
+        }
+    }
+
+    /// The watches the listener was asked for, and how many of those it
+    /// holds the page holds open, asked on a connection of the test's own:
+    /// the listener takes connections in the order they came, so that it
+    /// answers after any watch asked before.
+    pub(crate) fn probed(&self) -> (usize, usize) {
+        let mut probe =
+            UnixStream::connect(&self.address).unwrap_or_else(|error| panic!("{}", said(&error)));
+        probe
+            .write_all(PROBE)
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        self.count
+            .recv_timeout(Timeout::Answer.duration())
+            .unwrap_or_else(|error| panic!("the listener did not say its count: {}", said(&error)))
+    }
+}
+
+impl Drop for Listening {
+    fn drop(&mut self) {
+        {
+            // Under the lock the thread keeps a connection by: one it takes
+            // from now on is not read.
+            let taken = self.taken.lock().unwrap_or_else(PoisonError::into_inner);
+            self.ending.store(true, Ordering::SeqCst);
+            for taken in taken.iter() {
+                let _ = taken.shutdown(Shutdown::Both);
+            }
+        }
+        let _ = UnixStream::connect(&self.address);
+        let _ = self.thread.take().map(JoinHandle::join);
+    }
+}
+
+/// What a test asks a [`Listening`] on a connection of its own: how many
+/// watches it was asked for by then.
+const PROBE: &[u8] = b"how many watches\0";
+
+/// The listener's thread: each connection `listener` takes kept in `taken`
+/// until `ending`, its call read; [`PROBE`] answered on `counted`, each
+/// watch counted in `accepted` and answered.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
+fn listened(
+    listener: &UnixListener,
+    accepted: &AtomicUsize,
+    ending: &AtomicBool,
+    taken: &Mutex<Vec<UnixStream>>,
+    counted: &mpsc::Sender<(usize, usize)>,
+) {
+    let mut held = Vec::new();
+    for stream in listener.incoming() {
+        let stream = stream.unwrap_or_else(|error| panic!("{}", said(&error)));
+        {
+            let mut taken = taken.lock().unwrap_or_else(PoisonError::into_inner);
+            if ending.load(Ordering::SeqCst) {
+                return;
+            }
+            if let Ok(kept) = stream.try_clone() {
+                taken.push(kept);
+            }
+        }
+        let mut call = Vec::new();
+        BufReader::new(&stream)
+            .read_until(0, &mut call)
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        if call == PROBE {
+            let open = held.iter().filter(|held| still_open(held)).count();
+            let _ = counted.send((accepted.load(Ordering::SeqCst), open));
+            held.push(stream);
+            continue;
+        }
+        // Counted before the answer is written: the page's reading of it,
+        // on the main loop, comes after the count, and the wait on the
+        // count is woken by that reading.
+        let watches = accepted.fetch_add(1, Ordering::SeqCst);
+        let mut written = standing(Standing::Synchronised).reply(true).json();
+        written.push(0);
+        (&stream)
+            .write_all(&written)
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        // The first watch ended as the server cuts one off -- shut down, its
+        // kept twin holding it open otherwise -- the next held open, as a
+        // watch is.
+        if watches > 0 {
+            held.push(stream);
+        } else {
+            stream
+                .shutdown(Shutdown::Both)
+                .unwrap_or_else(|error| panic!("{}", said(&error)));
+        }
+    }
+}
+
+/// Whether the page holds `watch` open: nothing to read, and no end.
+fn still_open(watch: &UnixStream) -> bool {
+    watch.set_nonblocking(true).is_ok()
+        && matches!(
+            (&*watch).read(&mut [0_u8; 1]),
+            Err(error) if error.kind() == ErrorKind::WouldBlock
+        )
 }
