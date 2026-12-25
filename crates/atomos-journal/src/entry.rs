@@ -11,7 +11,10 @@
 //! from whoever called it, and a program's `say` that is itself
 //! `#[track_caller]` hands its own caller's on, so that `CODE_FILE` and
 //! `CODE_LINE` name the line that said it, not the function every line goes
-//! through.
+//! through. An entry a library the program links said through its own
+//! logging -- GLib's -- is placed where the library says it
+//! was said ([`Entry::library`]), not at the program's line that hands it
+//! on.
 
 use std::borrow::Cow;
 use std::fmt::Write as _;
@@ -53,6 +56,14 @@ impl FieldName {
             "a journal field's name is upper-case letters, digits and `_`, at most 64, not starting with `_` or a digit"
         );
         Self(Cow::Borrowed(name))
+    }
+
+    /// `name` as a field's name, where it is one: a name a library the
+    /// program links gave its own field at run time, which the program
+    /// hands on as it is or not at all.
+    #[must_use]
+    pub fn checked(name: &str) -> Option<Self> {
+        is_field_name(name.as_bytes()).then(|| Self(Cow::Owned(name.to_owned())))
     }
 
     /// The field `prefix` names for `thing`, a name of the program's run:
@@ -98,6 +109,73 @@ const fn is_field_name(name: &[u8]) -> bool {
     true
 }
 
+/// Where in the source an entry was said: `CODE_FILE`, `CODE_LINE` and,
+/// for a library's, `CODE_FUNC` (`systemd.journal-fields(7)`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place<'a> {
+    /// A line of the program's own source, taken by `#[track_caller]`.
+    Source(&'static Location<'static>),
+    /// A line of a library the program links ([`Entry::library`]).
+    Library(LibraryPlace<'a>),
+}
+
+/// A line of a library the program links, as the library's own logging
+/// names it -- GLib's `CODE_FILE`, `CODE_LINE` and `CODE_FUNC` -- each part
+/// where the library gave it: GLib's older interface gives none, which is
+/// the default.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct LibraryPlace<'a> {
+    /// Its file, as the library's build named it.
+    pub file: Option<&'a str>,
+    /// Its line.
+    pub line: Option<u32>,
+    /// Its function.
+    pub function: Option<&'a str>,
+}
+
+impl Place<'_> {
+    /// `CODE_FILE`, where the place has one.
+    #[must_use]
+    pub fn file(&self) -> Option<&str> {
+        match self {
+            Self::Source(location) => Some(location.file()),
+            Self::Library(place) => place.file,
+        }
+    }
+
+    /// `CODE_LINE`, where the place has one.
+    #[must_use]
+    pub fn line(&self) -> Option<u32> {
+        match self {
+            Self::Source(location) => Some(location.line()),
+            Self::Library(place) => place.line,
+        }
+    }
+
+    /// `CODE_FUNC`: a library's function, where it named it. A line of the
+    /// program's own has none, as `#[track_caller]` gives none.
+    #[must_use]
+    pub fn function(&self) -> Option<&str> {
+        match self {
+            Self::Source(_) => None,
+            Self::Library(place) => place.function,
+        }
+    }
+}
+
+/// The place as a person reads it: `file:line`, or as much of it as there
+/// is.
+impl std::fmt::Display for Place<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match (self.file(), self.line(), self.function()) {
+            (Some(file), Some(line), _) => write!(formatter, "{file}:{line}"),
+            (Some(file), None, _) => write!(formatter, "{file}"),
+            (None, _, Some(function)) => write!(formatter, "{function}"),
+            (None, _, None) => write!(formatter, "a place its library did not name"),
+        }
+    }
+}
+
 /// One entry, as a program says it.
 #[derive(Debug, Clone, Copy)]
 pub struct Entry<'a> {
@@ -109,8 +187,9 @@ pub struct Entry<'a> {
     pub identity: Option<&'static Message>,
     /// Fields of its own, each a name and its value.
     pub fields: &'a [(FieldName, &'a str)],
-    /// The line of the source that said it: `CODE_FILE` and `CODE_LINE`.
-    pub location: &'static Location<'static>,
+    /// The line of the source that said it: `CODE_FILE`, `CODE_LINE` and
+    /// a library's `CODE_FUNC`.
+    pub place: Place<'a>,
     /// Whether it is an audit record: an act of security the program
     /// performed -- a secret or a credential handed out or kept -- which is
     /// said whole however many there are, never left out for its number
@@ -129,7 +208,25 @@ impl<'a> Entry<'a> {
             message,
             identity: None,
             fields: &[],
-            location: Location::caller(),
+            place: Place::Source(Location::caller()),
+            audit: false,
+        }
+    }
+
+    /// An entry a library the program links said through its own logging,
+    /// GLib's: `text` as the library gave it, said at `place`, the
+    /// library's line. A library's text is its own, never an instance of
+    /// the catalogue's, and its place no line of the program's: by its
+    /// place's type such an entry is made here alone, apart from the
+    /// program's own entries.
+    #[must_use]
+    pub const fn library(priority: Priority, text: &'a str, place: LibraryPlace<'a>) -> Self {
+        Self {
+            priority,
+            message: text,
+            identity: None,
+            fields: &[],
+            place: Place::Library(place),
             audit: false,
         }
     }
@@ -168,7 +265,6 @@ impl<'a> Entry<'a> {
     pub fn native(&self, identifier: &str) -> Vec<u8> {
         let mut datagram = Vec::with_capacity(self.message.len() + 160);
         let level = self.priority.level().to_string();
-        let line = self.location.line().to_string();
         field(&mut datagram, "PRIORITY", &level);
         // A program started with no name has none to give; journald says its
         // command's name then (`_COMM`).
@@ -178,8 +274,15 @@ impl<'a> Entry<'a> {
         if let Some(message) = self.identity {
             field(&mut datagram, "MESSAGE_ID", &message.id());
         }
-        field(&mut datagram, "CODE_FILE", self.location.file());
-        field(&mut datagram, "CODE_LINE", &line);
+        if let Some(file) = self.place.file() {
+            field(&mut datagram, "CODE_FILE", file);
+        }
+        if let Some(line) = self.place.line() {
+            field(&mut datagram, "CODE_LINE", &line.to_string());
+        }
+        if let Some(function) = self.place.function() {
+            field(&mut datagram, "CODE_FUNC", function);
+        }
         for (name, value) in self.fields {
             field(&mut datagram, name.word(), value);
         }
@@ -238,7 +341,7 @@ fn cut(value: &str) -> Cow<'_, str> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Entry, FieldName, LONGEST_VALUE, cut, is_field_name};
+    use super::{Entry, FieldName, LONGEST_VALUE, LibraryPlace, Place, cut, is_field_name};
     use crate::Priority;
     use crate::message::ENTRIES_LEFT_OUT;
 
@@ -302,6 +405,66 @@ mod tests {
         assert_eq!(value(&fields, "MESSAGE_ID"), None);
         let unnamed = super::tests::fields(&entry.native(""));
         assert_eq!(value(&unnamed, "SYSLOG_IDENTIFIER"), None);
+    }
+
+    /// A library's entry is said at the library's place, each part where
+    /// the library named it (partition: every part, none, a file alone, a
+    /// function alone), with the library's text and no catalogue's message;
+    /// the program's own line has no function (oracle:
+    /// `systemd.journal-fields(7)`'s `CODE_FILE`, `CODE_LINE`, `CODE_FUNC`).
+    #[test]
+    fn a_library_s_entry_is_said_at_the_place_the_library_names() {
+        let whole = LibraryPlace {
+            file: Some("../gtk/gtkwidget.c"),
+            line: Some(4021),
+            function: Some("gtk_widget_measure"),
+        };
+        let entry = Entry::library(Priority::Warning, "Trying to measure", whole);
+        assert_eq!(entry.place, Place::Library(whole));
+        assert_eq!(entry.identity, None);
+        let said = fields(&entry.native("atomos-test"));
+        assert_eq!(value(&said, "PRIORITY"), Some(&b"4"[..]));
+        assert_eq!(value(&said, "MESSAGE"), Some(&b"Trying to measure"[..]));
+        assert_eq!(value(&said, "CODE_FILE"), Some(&b"../gtk/gtkwidget.c"[..]));
+        assert_eq!(value(&said, "CODE_LINE"), Some(&b"4021"[..]));
+        assert_eq!(value(&said, "CODE_FUNC"), Some(&b"gtk_widget_measure"[..]));
+        assert_eq!(Place::Library(whole).to_string(), "../gtk/gtkwidget.c:4021");
+        let none = LibraryPlace::default();
+        let said = fields(&Entry::library(Priority::Warning, "t", none).native("atomos-test"));
+        for name in ["CODE_FILE", "CODE_LINE", "CODE_FUNC"] {
+            assert_eq!(value(&said, name), None, "{name}");
+        }
+        assert_eq!(
+            Place::Library(none).to_string(),
+            "a place its library did not name"
+        );
+        let file = LibraryPlace {
+            file: Some("gmain.c"),
+            ..LibraryPlace::default()
+        };
+        assert_eq!(Place::Library(file).to_string(), "gmain.c");
+        let function = LibraryPlace {
+            line: Some(7),
+            function: Some("g_main_loop_run"),
+            ..LibraryPlace::default()
+        };
+        assert_eq!(Place::Library(function).to_string(), "g_main_loop_run");
+        let own = Entry::new(Priority::Info, "ours");
+        assert_eq!(own.place.function(), None);
+        assert_eq!(value(&fields(&own.native("x")), "CODE_FUNC"), None);
+    }
+
+    /// A name a library gives its field at run time is handed on where it
+    /// is a name a client may write (partition: one, and one with a
+    /// character the journal refuses).
+    #[test]
+    fn a_library_s_field_name_is_taken_where_the_journal_takes_it() {
+        assert_eq!(
+            FieldName::checked("GLIB_DOMAIN").map(|name| name.word().to_owned()),
+            Some(String::from("GLIB_DOMAIN"))
+        );
+        assert_eq!(FieldName::checked("glib-domain"), None);
+        assert_eq!(FieldName::checked("_PID"), None);
     }
 
     #[test]

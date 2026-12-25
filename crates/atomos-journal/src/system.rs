@@ -26,7 +26,7 @@ use std::time::Instant;
 
 use crate::Priority;
 use crate::entry::{Entry, FieldName};
-use crate::limit::{LeftOut, Limiter};
+use crate::limit::{LeftOut, Limiter, Line};
 use crate::message::ENTRIES_LEFT_OUT;
 
 /// The socket journald takes native entries on.
@@ -123,7 +123,9 @@ impl System {
             self.write(entry);
             return;
         }
-        let (admitted, ended) = self.limiter.admit(entry.location, now);
+        let (admitted, ended) = self
+            .limiter
+            .admit(Line::of(&entry.place, entry.message), now);
         for left_out in ended {
             self.write_left_out(&left_out);
         }
@@ -135,10 +137,9 @@ impl System {
     /// Says what `left_out` counts, at the line that said too much.
     fn write_left_out(&self, left_out: &LeftOut) {
         let text = format!(
-            "{} entries of {}:{} were left out in {} s, beyond the {} a line says",
+            "{} entries of {} were left out in {} s, beyond the {} a line says",
             left_out.count,
-            left_out.location.file(),
-            left_out.location.line(),
+            left_out.line,
             left_out.within.as_secs(),
             crate::limit::BURST,
         );
@@ -148,7 +149,7 @@ impl System {
             message: &text,
             identity: Some(&ENTRIES_LEFT_OUT),
             fields: &[(LEFT_OUT, &count)],
-            location: left_out.location,
+            place: left_out.line.place(),
             audit: false,
         });
     }
@@ -266,7 +267,7 @@ mod tests {
 
     use super::{Journal, System, native, stream_is_the_journal};
     use crate::Priority;
-    use crate::entry::Entry;
+    use crate::entry::{Entry, LibraryPlace};
     use crate::limit::{BURST, INTERVAL};
     use crate::message::ENTRIES_LEFT_OUT;
 
@@ -337,14 +338,19 @@ mod tests {
         let (mut looping, mut said) = (None, 0);
         for _ in 0..BURST + 3 {
             let entry = Entry::new(Priority::Error, "permission denied");
-            looping = Some(entry.location);
+            looping = Some(entry.place);
             journal.record_at(&entry, start + INTERVAL / 30);
             // Read as journald reads, as they come: a socket's queue holds a
             // few datagrams (`net.unix.max_dgram_qlen`), and a send to a full
             // one waits, as a write to journald's stream does.
             said += received(&socket).len();
         }
-        let location = looping.unwrap_or_else(|| panic!("the loop ran"));
+        let place = looping.unwrap_or_else(|| panic!("the loop ran"));
+        let (file, line) = (
+            place.file().unwrap_or_default(),
+            place.line().unwrap_or_default(),
+        );
+        assert_eq!(file, file!());
         assert_eq!(said, usize::try_from(BURST).unwrap_or(0));
         journal.record_at(&Entry::new(Priority::Info, "later"), start + INTERVAL * 2);
         let datagrams = received(&socket);
@@ -352,14 +358,47 @@ mod tests {
         assert!(datagrams[0].contains(&format!("MESSAGE_ID={}\n", ENTRIES_LEFT_OUT.id())));
         assert!(datagrams[0].contains("PRIORITY=4\n"));
         assert!(datagrams[0].contains("ATOMOS_LEFT_OUT=3\n"));
-        assert!(datagrams[0].contains(&format!("CODE_LINE={}\n", location.line())));
+        assert!(datagrams[0].contains(&format!("CODE_LINE={line}\n")));
         assert!(datagrams[0].contains(&format!(
-            "MESSAGE=3 entries of {}:{} were left out in 30 s, beyond the {} a line says\n",
-            location.file(),
-            location.line(),
-            BURST
+            "MESSAGE=3 entries of {file}:{line} were left out in 30 s, beyond the {BURST} a line says\n"
         )));
         assert!(datagrams[1].ends_with("MESSAGE=later\n"));
+    }
+
+    /// A library's line beyond its share (boundary: one past it) is counted
+    /// at the library's own place, which the count's entry names, its
+    /// function too (oracle: decision 0256 §3, the datagrams journald takes).
+    #[test]
+    fn a_library_s_line_beyond_its_share_is_counted_at_the_library_s_place() {
+        let directory = temporary();
+        let (socket, path) = journald(&directory);
+        let mut journal = System::to(&path, "atomos-test")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let start = Instant::now();
+        let place = LibraryPlace {
+            file: Some("../gtk/gtkwidget.c"),
+            line: Some(4021),
+            function: Some("gtk_widget_measure"),
+        };
+        let mut said = 0;
+        for _ in 0..=BURST {
+            journal.record_at(
+                &Entry::library(Priority::Warning, "Trying to measure", place),
+                start,
+            );
+            said += received(&socket).len();
+        }
+        assert_eq!(said, usize::try_from(BURST).unwrap_or(0));
+        journal.record_at(&Entry::new(Priority::Info, "later"), start + INTERVAL);
+        let datagrams = received(&socket);
+        assert_eq!(datagrams.len(), 2);
+        assert!(datagrams[0].contains(&format!("MESSAGE_ID={}\n", ENTRIES_LEFT_OUT.id())));
+        assert!(datagrams[0].contains(
+            "CODE_FILE=../gtk/gtkwidget.c\nCODE_LINE=4021\nCODE_FUNC=gtk_widget_measure\n"
+        ));
+        assert!(datagrams[0].contains(&format!(
+            "MESSAGE=1 entries of ../gtk/gtkwidget.c:4021 were left out in 30 s, beyond the {BURST} a line says\n"
+        )));
     }
 
     /// An audit record passes every limit (boundary: three past a line's

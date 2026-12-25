@@ -36,6 +36,21 @@ they do not play, nor does AV1, whose decoders are the bad set's -- AV1
 without the consent is roadmap M22.146. atomos deletes no plugin from
 Debian's packages; each app's own allow-list is M22.84's.
 
+WirePlumber is told what the image has, in a fragment of the directory it
+reads from the system's configuration,
+`/etc/wireplumber/wireplumber.conf.d/60-atomos-media.conf`, beside the
+package's own file: its main profile's `support.portal-permissionstore` and
+`script.client.access-portal` are disabled on every machine -- the portal's
+permission store is replaced by the one permission service (decision 0274),
+so the module would ask a store no image has, and the script needs the
+module; WirePlumber's own mixin for an instance without a person's session
+bus, `mixin.systemwide-session`, turns off the same two -- and
+`hardware.bluetooth` where the image
+lays no Bluetooth plugin of PipeWire's (`libspa-0.2-bluetooth`, laid by the
+[`drivers`](drivers.md) for a sound card and Bluetooth both), so that its
+Bluetooth monitors, the MIDI server's among them, make no node they have no
+plugin for (it said `can't create node` at warning at every start).
+
 ## Parameters
 
 None of its own. It reads:
@@ -194,7 +209,9 @@ for a sound card, GStreamer with a desktop session and its consented sets
 with `proprietary: true` alone, each drop-in as described (PipeWire's
 socket unit's among them), the decoders
 R22.18 refuses ranked NONE with a desktop session and the file absent
-without one, and the step pointing at the line that brought the stack.
+without one, WirePlumber's fragment for a sound card alone, with Bluetooth
+and for a desktop session, and the step pointing at the line that brought
+the stack.
 `crates/atomos-config/tests/expectations/media.rs` holds the claims: each
 pointed at the line that brought it -- the desktop session's, the sound
 card's, the consent's for the consented plugins.

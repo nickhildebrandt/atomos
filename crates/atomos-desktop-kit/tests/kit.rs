@@ -3,11 +3,14 @@
 //! The kit on a headless display: an app made of a program, its actions and
 //! their keys, its primary menu, its help, its about and shortcuts dialogs,
 //! its windows' state, its stylesheet, its settings and its translations,
-//! each as a person and a screen reader meet them.
+//! each as a person and a screen reader meet them; and GTK's own warning
+//! said in a program's journal through the kit's writer.
 
 mod common;
 #[path = "common/language.rs"]
 mod language;
+#[path = "kit/library.rs"]
+mod library;
 #[path = "common/pictures.rs"]
 mod pictures;
 
@@ -119,7 +122,17 @@ fn preferences(window: &gtk::Window) {
 }
 
 fn main() -> ExitCode {
+    // A run of this program as the child of GTK's own warning's test: no
+    // harness, a journal of the test's.
+    if let Some(socket) = std::env::var_os(library::JOURNAL_OF_THE_CHILD) {
+        library::the_child_s_gtk_warns(Path::new(&socket));
+        return ExitCode::SUCCESS;
+    }
     let tests = vec![
+        Test::new(
+            "gtk_s_own_warning_is_an_entry_at_gtk_s_place",
+            library::gtk_s_own_warning_is_an_entry_at_gtk_s_place,
+        ),
         Test::new(
             "the_application_has_the_common_actions_and_their_keys",
             common_actions,
