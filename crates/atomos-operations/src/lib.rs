@@ -20,6 +20,8 @@
 //! - [`executor`]: which work runs when, a queue for each device;
 //! - [`running`]: how a job runs, in its confined helper;
 //! - [`interface`]: the service's interface on the session bus;
+//! - [`proof`]: what an app proves of the folders it hands, and what the
+//!   service reads from that;
 //! - [`service`] and [`serving`]: the service itself, and on the bus.
 //!
 //! The library is there for the program, its tests and its fuzz targets
@@ -33,6 +35,7 @@ pub mod executor;
 pub mod interface;
 pub mod journal;
 pub mod journal_store;
+pub mod proof;
 pub mod recovery;
 pub mod running;
 pub mod service;

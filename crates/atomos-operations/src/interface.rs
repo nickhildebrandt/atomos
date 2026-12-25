@@ -9,11 +9,11 @@
 //!
 //! | Method | Arguments | Answer |
 //! | --- | --- | --- |
-//! | `Copy` | `aay` sources, `ay` destination, `s` conflict ([`Conflict::word`]), `a{ss}` words ([`WORD_KEYS`]), `h` the destination's descriptor, `h` the proof that the app may write there, `ah` each source folder's ([`Copy::folders`]) | `s` the work's id |
+//! | `Copy` | `aay` sources, `ay` destination, `s` conflict ([`Conflict::word`]), `a{ss}` words ([`WORD_KEYS`]), `h` the destination's descriptor, `ah` the proofs of what the app may do there ([`proof`]), `ah` each source folder's ([`Copy::folders`]) | `s` the work's id |
 //! | `List` | | `a(ssssttsay)` the caller's work ([`described`]) |
 //! | `Watch` | | as `List`, and from then on `Changed` and `Removed` for the caller's work, sent to the caller alone |
-//! | `Resume` | `s` id, `h` the destination's descriptor, `h` the proof, `ah` each source folder's | |
-//! | `Discard` | `s` id, `h` the destination's descriptor, `h` the proof | |
+//! | `Resume` | `s` id, `h` the destination's descriptor, `ah` the proofs, `ah` each source folder's | |
+//! | `Discard` | `s` id, `h` the destination's descriptor, `ah` the proofs | |
 //! | `Cancel`, `Dismiss` | `s` id | |
 //!
 //! **Descriptors, never paths, are what the service reaches.** The app
@@ -28,14 +28,14 @@
 //! (`storage::Anchored`).
 //!
 //! **What is handed is what the app itself may do there.** A folder
-//! opened for reading is one the app may read: its own confinement
+//! opened for reading is one the app may list: its own confinement
 //! (Landlock) let it open the folder so. A folder opened as a path alone
-//! (`O_PATH`), which no confinement refuses, is refused. Writing beneath
-//! the destination the app proves by a file it made there: unnamed
-//! (`O_TMPFILE`, opened for writing through the destination's descriptor),
-//! which only a process that may write files beneath the folder can make,
-//! and which leaves nothing behind. The service holds each descriptor to
-//! this before it takes the work (`service`).
+//! (`O_PATH`), which no confinement refuses, is refused. What the app may
+//! do beneath the destination it proves by a file, a folder and a link it
+//! made, renamed and removed there, each at most once and the file always
+//! ([`proof`], made by [`proof::made`]); the service holds each
+//! descriptor to this before it takes the work, and a job's helper is
+//! granted no more than was proven (`running::Operation`).
 //!
 //! A piece of work is described as `(id, kind, title, state, done,
 //! total, detail, folder)`: the state one of [`Shown::word`]'s, the bytes
@@ -57,6 +57,7 @@ use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_namespace::ReverseDomainName;
 
+use crate::proof;
 use crate::recovery::Interruption;
 use crate::work::{self, Conflict, Copy, Kind, Words, Work};
 
@@ -190,8 +191,8 @@ pub enum Refusal {
 pub struct Handles {
     /// The destination folder's.
     pub destination: u32,
-    /// The proof's: an unnamed file the app made beneath the destination.
-    pub proof: u32,
+    /// The proofs' ([`proof`]): at most one of each kind.
+    pub proofs: Vec<u32>,
     /// Each source folder's, in [`Copy::folders`]' order.
     pub folders: Vec<u32>,
 }
@@ -201,9 +202,10 @@ pub struct Handles {
 ///
 /// # Errors
 ///
-/// [`Refusal`] for arguments not of `(aayaysa{ss}hhah)`, a conflict or a
+/// [`Refusal`] for arguments not of `(aayaysa{ss}hahah)`, a conflict or a
 /// key of the words that is unknown, a word missing, a work that may not
-/// start, and a source folder without a descriptor or one too many.
+/// start, more proofs than [`proof::PROOFS`], and a source folder without a
+/// descriptor or one too many.
 pub fn read(arguments: &[Value]) -> Result<(Work, Handles), Refusal> {
     let [
         Value::Array(sources),
@@ -211,7 +213,7 @@ pub fn read(arguments: &[Value]) -> Result<(Work, Handles), Refusal> {
         Value::String(conflict),
         Value::Array(words),
         Value::UnixFd(destination_handle),
-        Value::UnixFd(proof),
+        Value::Array(proofs),
         Value::Array(source_handles),
     ] = arguments
     else {
@@ -253,7 +255,7 @@ pub fn read(arguments: &[Value]) -> Result<(Work, Handles), Refusal> {
     let Kind::Copy(copy) = &work.kind;
     let handles = handles(
         *destination_handle,
-        *proof,
+        proofs,
         source_handles,
         copy.folders().len(),
     )?;
@@ -265,12 +267,13 @@ pub fn read(arguments: &[Value]) -> Result<(Work, Handles), Refusal> {
 ///
 /// # Errors
 ///
-/// [`Refusal::Signature`] for arguments not of `(shhah)`.
+/// [`Refusal::Signature`] for arguments not of `(shahah)`, or more
+/// proofs than [`proof::PROOFS`].
 pub fn resumption(arguments: &[Value]) -> Result<(String, Handles), Refusal> {
     let [
         Value::String(id),
         Value::UnixFd(destination),
-        Value::UnixFd(proof),
+        Value::Array(proofs),
         Value::Array(sources),
     ] = arguments
     else {
@@ -278,53 +281,54 @@ pub fn resumption(arguments: &[Value]) -> Result<(String, Handles), Refusal> {
     };
     Ok((
         id.clone(),
-        handles(*destination, *proof, sources, sources.items().len())?,
+        handles(*destination, proofs, sources, sources.items().len())?,
     ))
 }
 
 /// The id and the descriptors a call of `Discard` with `arguments` hands:
-/// the destination's, and the proof's; no source folder's.
+/// the destination's, and the proofs'; no source folder's.
 ///
 /// # Errors
 ///
-/// [`Refusal::Signature`] for arguments not of `(shh)`.
+/// [`Refusal::Signature`] for arguments not of `(shah)`, or more proofs
+/// than [`proof::PROOFS`].
 pub fn discarding(arguments: &[Value]) -> Result<(String, Handles), Refusal> {
     let [
         Value::String(id),
         Value::UnixFd(destination),
-        Value::UnixFd(proof),
+        Value::Array(proofs),
     ] = arguments
     else {
         return Err(Refusal::Signature);
     };
-    Ok((
-        id.clone(),
-        Handles {
-            destination: *destination,
-            proof: *proof,
-            folders: Vec::new(),
-        },
-    ))
+    let empty = Array::new(Type::UnixFd, Vec::new()).map_err(|_| Refusal::Signature)?;
+    Ok((id.clone(), handles(*destination, proofs, &empty, 0)?))
 }
 
-/// The handles `destination`, `proof` and `folders`, one for each of
-/// `count` folders.
+/// The handles `destination`, `proofs` -- at most [`proof::PROOFS`] -- and
+/// `folders`, one for each of `count` folders.
 fn handles(
     destination: u32,
-    proof: u32,
+    proofs: &Array,
     folders: &Array,
     count: usize,
 ) -> Result<Handles, Refusal> {
-    let folders = folders
-        .items()
-        .iter()
-        .map(Value::unix_fd)
-        .collect::<Option<Vec<u32>>>()
+    let indices = |array: &Array| {
+        array
+            .items()
+            .iter()
+            .map(Value::unix_fd)
+            .collect::<Option<Vec<u32>>>()
+    };
+    let proofs = indices(proofs)
+        .filter(|proofs| proofs.len() <= proof::PROOFS)
+        .ok_or(Refusal::Signature)?;
+    let folders = indices(folders)
         .filter(|folders| folders.len() == count)
         .ok_or(Refusal::Signature)?;
     Ok(Handles {
         destination,
-        proof,
+        proofs,
         folders,
     })
 }
@@ -347,24 +351,29 @@ fn bytes(path: &Path) -> Value {
     Value::Array(Array::of_bytes(path.as_os_str().as_bytes()))
 }
 
-/// The handles an app writes: the destination's descriptor first, the
-/// proof's second, then each of `folders` source folders', in the order
-/// the message carries them.
-fn written_handles(folders: usize) -> [Value; 3] {
-    let count = u32::try_from(folders).unwrap_or(u32::MAX).saturating_add(1);
+/// The handles an app writes: the destination's descriptor first, each of
+/// its `proofs` proofs' after it, then each of `folders` source folders',
+/// in the order the message carries them.
+fn written_handles(proofs: usize, folders: usize) -> [Value; 3] {
+    let proofs = u32::try_from(proofs).unwrap_or(u32::MAX);
+    let count = u32::try_from(folders).unwrap_or(u32::MAX);
+    let indices = |range: std::ops::Range<u32>| {
+        Array::new(Type::UnixFd, range.map(Value::UnixFd).collect())
+            .map_or(Value::Boolean(false), Value::Array)
+    };
     [
         Value::UnixFd(0),
-        Value::UnixFd(1),
-        Array::new(Type::UnixFd, (2..=count).map(Value::UnixFd).collect())
-            .map_or(Value::Boolean(false), Value::Array),
+        indices(1..proofs.saturating_add(1)),
+        indices(proofs.saturating_add(1)..proofs.saturating_add(1).saturating_add(count)),
     ]
 }
 
 /// The arguments of a call of `Copy` for `work`, as an app writes them:
-/// its message then carries the destination's descriptor, the proof's and
-/// each source folder's ([`Copy::folders`]), in that order.
+/// its message then carries the destination's descriptor, its `proofs`
+/// proofs' ([`proof::made`]) and each source folder's ([`Copy::folders`]),
+/// in that order.
 #[must_use]
-pub fn written(work: &Work) -> Vec<Value> {
+pub fn written(work: &Work, proofs: usize) -> Vec<Value> {
     let Kind::Copy(copy) = &work.kind;
     let sources = Array::new(
         Type::Array(Box::new(Type::Byte)),
@@ -377,33 +386,34 @@ pub fn written(work: &Work) -> Vec<Value> {
         work.words.resume.clone(),
         work.words.discard.clone(),
     ]));
-    let [destination, proof, handles] = written_handles(copy.folders().len());
+    let [destination, proofs, handles] = written_handles(proofs, copy.folders().len());
     vec![
         sources,
         bytes(&copy.destination),
         copy.conflict.word().into(),
         Value::Array(words),
         destination,
-        proof,
+        proofs,
         handles,
     ]
 }
 
-/// The arguments of a call of `Resume` of work `id` whose sources are in
-/// `folders` folders, as an app writes them: its message carries the
-/// descriptors as a `Copy`'s does.
+/// The arguments of a call of `Resume` of work `id` with `proofs` proofs,
+/// whose sources are in `folders` folders, as an app writes them: its
+/// message carries the descriptors as a `Copy`'s does.
 #[must_use]
-pub fn resumed(id: &str, folders: usize) -> Vec<Value> {
-    let [destination, proof, handles] = written_handles(folders);
-    vec![id.into(), destination, proof, handles]
+pub fn resumed(id: &str, proofs: usize, folders: usize) -> Vec<Value> {
+    let [destination, proofs, handles] = written_handles(proofs, folders);
+    vec![id.into(), destination, proofs, handles]
 }
 
-/// The arguments of a call of `Discard` of work `id`, as an app writes
-/// them: its message carries the destination's descriptor and the
-/// proof's, in that order.
+/// The arguments of a call of `Discard` of work `id` with `proofs`
+/// proofs, as an app writes them: its message carries the destination's
+/// descriptor and the proofs', in that order.
 #[must_use]
-pub fn discarded(id: &str) -> Vec<Value> {
-    vec![id.into(), Value::UnixFd(0), Value::UnixFd(1)]
+pub fn discarded(id: &str, proofs: usize) -> Vec<Value> {
+    let [destination, proofs, _] = written_handles(proofs, 0);
+    vec![id.into(), destination, proofs]
 }
 
 #[cfg(test)]
@@ -420,6 +430,7 @@ mod tests {
         Description, Handles, Refusal, Shown, described, discarded, discarding, listed, read,
         resumed, resumption, written,
     };
+    use crate::proof::PROOFS;
     use crate::recovery::Interruption;
     use crate::work::{self, Conflict, Copy, Kind, Words, Work};
 
@@ -450,21 +461,36 @@ mod tests {
         ]);
         let handles = Handles {
             destination: 0,
-            proof: 1,
-            folders: vec![2, 3],
+            proofs: vec![1, 2, 3],
+            folders: vec![4, 5],
         };
-        assert_eq!(read(&written(&work)), Ok((work, handles.clone())));
         assert_eq!(
-            resumption(&resumed("00000000000000ff", 2)),
+            read(&written(&work, PROOFS)),
+            Ok((work.clone(), handles.clone()))
+        );
+        // An app that could make its file proof alone.
+        assert_eq!(
+            read(&written(&work, 1)),
+            Ok((
+                work,
+                Handles {
+                    destination: 0,
+                    proofs: vec![1],
+                    folders: vec![2, 3],
+                }
+            ))
+        );
+        assert_eq!(
+            resumption(&resumed("00000000000000ff", PROOFS, 2)),
             Ok(("00000000000000ff".to_owned(), handles))
         );
         assert_eq!(
-            discarding(&discarded("00000000000000ff")),
+            discarding(&discarded("00000000000000ff", PROOFS)),
             Ok((
                 "00000000000000ff".to_owned(),
                 Handles {
                     destination: 0,
-                    proof: 1,
+                    proofs: vec![1, 2, 3],
                     folders: Vec::new()
                 }
             ))
@@ -479,10 +505,10 @@ mod tests {
         let sources = (0..work::FOLDERS)
             .map(|folder| PathBuf::from(format!("/home/ada/{folder}/{folder}")))
             .collect();
-        let written = written(&work(sources));
+        let written = written(&work(sources), PROOFS);
         let (_, handles) = read(&written).expect("read");
         assert_eq!(
-            2 + handles.folders.len(),
+            1 + handles.proofs.len() + handles.folders.len(),
             atomos_syscall::net::MAX_DESCRIPTORS
         );
         assert_eq!(
@@ -494,7 +520,7 @@ mod tests {
     /// Verifies: REQ-OPS-6. Technique: syntax. Oracle: specification.
     #[test]
     fn a_call_not_of_its_signature_is_refused_before_anything_is_done() {
-        let good = written(&work(vec![PathBuf::from("/a")]));
+        let good = written(&work(vec![PathBuf::from("/a")]), PROOFS);
         let mut cases: Vec<Vec<Value>> = vec![Vec::new(), good[..6].to_vec()];
         let mut replaced = |index: usize, value: Value| {
             let mut arguments = good.clone();
@@ -532,9 +558,16 @@ mod tests {
                     .map(|key| ((*key).to_owned(), Value::Uint32(1))),
             )),
         );
-        // No proof, a folder without its descriptor, one too many, and none
-        // of the descriptor's type.
+        // Proofs that are no array, more proofs than one of each kind, a
+        // folder without its descriptor, one too many, and none of the
+        // descriptor's type.
         replaced(5, Value::Uint32(1));
+        replaced(
+            5,
+            Value::Array(
+                Array::new(Type::UnixFd, (1..=4).map(Value::UnixFd).collect()).expect("an array"),
+            ),
+        );
         replaced(
             6,
             Value::Array(Array::new(Type::UnixFd, Vec::new()).expect("an array")),
@@ -554,7 +587,7 @@ mod tests {
             assert_eq!(read(&arguments), Err(Refusal::Signature), "{arguments:?}");
         }
         assert_eq!(
-            read(&written(&work(Vec::new()))),
+            read(&written(&work(Vec::new()), PROOFS)),
             Err(Refusal::Work(work::Error::Empty))
         );
         assert_eq!(resumption(&["id".into()]), Err(Refusal::Signature));
@@ -564,7 +597,7 @@ mod tests {
         );
         assert_eq!(discarding(&["id".into()]), Err(Refusal::Signature));
         assert_eq!(
-            discarding(&["id".into(), Value::UnixFd(0)]),
+            discarding(&["id".into(), Value::UnixFd(0), Value::UnixFd(1)]),
             Err(Refusal::Signature)
         );
     }
@@ -648,9 +681,9 @@ mod tests {
             let expected = work.clone().checked().map_err(Refusal::Work).map(|work| {
                 let Kind::Copy(copy) = &work.kind;
                 let count = u32::try_from(copy.folders().len()).expect("few");
-                (work, Handles { destination: 0, proof: 1, folders: (2..=count + 1).collect() })
+                (work, Handles { destination: 0, proofs: vec![1, 2, 3], folders: (4..count + 4).collect() })
             });
-            prop_assert_eq!(read(&written(&work)), expected);
+            prop_assert_eq!(read(&written(&work, PROOFS)), expected);
         }
     }
 }
