@@ -576,6 +576,10 @@ struct Objects {
     modes: Vec<Vec<Mode>>,
     /// Whether each plane scans ARGB8888, which a cursor plane blends.
     argb: Vec<bool>,
+    /// The sizes each plane recommends, in its order of preference
+    /// (`SIZE_HINTS`, [`cursor::plan::size_hints`]): none where it names
+    /// none.
+    size_hints: Vec<Vec<(u32, u32)>>,
     properties: HashMap<Object, HashMap<String, PropertyId>>,
 }
 
@@ -729,6 +733,14 @@ impl Reader<'_> {
         self.objects
             .argb
             .push(found.formats().contains(&cursor::ARGB8888));
+        // A blob that cannot be read names no size: the device's is taken.
+        let hints = properties
+            .get("SIZE_HINTS")
+            .filter(|_| kind == PlaneKind::Cursor)
+            .and_then(|&(_, value)| BlobId::of(value))
+            .and_then(|blob| drm::get_blob(self.card, blob).ok())
+            .map_or_else(Vec::new, |blob| cursor::plan::size_hints(&blob));
+        self.objects.size_hints.push(hints);
         self.keep(Object::Plane(index), properties);
         Ok(())
     }
@@ -2128,6 +2140,8 @@ mod tests {
             pub(crate) buffers: u32,
             /// The pixels last written into each buffer, by its handle.
             pub(crate) written: Vec<(u32, Vec<u8>)>,
+            /// How many times a buffer was written, all of them together.
+            pub(crate) writes: usize,
         }
 
         /// The tests' card, and the GBM device of its cursor buffers.
@@ -2168,9 +2182,15 @@ mod tests {
                 Ok(())
             }
 
+            /// Refuses a flip that names no object, as the kernel does: an
+            /// event asked of a commit with no CRTC in it would never come
+            /// (`drm_atomic_uapi.c`, `prepare_signaling`).
             fn atomic_commit(&self, request: &AtomicRequest, commit: Commit) -> Result<(), Errno> {
                 let mut script = self.0.borrow_mut();
                 script.commits.push((commit, request.clone()));
+                if matches!(commit, Commit::Flip(_)) && *request == AtomicRequest::new() {
+                    return Err(Errno::INVAL);
+                }
                 script.answers.pop_front().unwrap_or(Ok(()))
             }
 
@@ -2262,6 +2282,7 @@ mod tests {
                 let mut pixels = vec![0xEE; row * rows];
                 write(&mut pixels, row);
                 let mut script = object.script.borrow_mut();
+                script.writes += 1;
                 script
                     .written
                     .retain(|(handle, _)| *handle != object.handle);
