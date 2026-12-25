@@ -230,6 +230,28 @@ pub struct Vault {
     pub unlock: Spanned<Unlock>,
 }
 
+impl Vault {
+    /// Whether the vault opens at boot, before the units the keyring gives
+    /// its entries to start (Q-115, decision 0031). Every way the schema
+    /// still reads does: the TPM, sealed to it by atomos Setup -- the one
+    /// regular way (Q-405, decision 0258) -- and the passphrase typed at the
+    /// console and a virtual machine's hypervisor credential, which Q-405
+    /// takes away and which remain in the code until M20.4 removes them
+    /// (decision 0258). The match names every way, so that a way added, or
+    /// one that opened later, is decided here for the readers that ask it:
+    /// a machine's ([`super::Config::vault_opened_at_boot`]) and its file's
+    /// before it is assembled. Coherence is not one of them: what needs a
+    /// vault accepts any `vault` block, and says it is opened at every boot
+    /// (`crate::coherence`); it is decided with the first way that opens
+    /// later, which no way does today.
+    #[must_use]
+    pub fn opens_at_boot(&self) -> bool {
+        match self.unlock.value {
+            Unlock::Tpm | Unlock::Passphrase | Unlock::Hypervisor => true,
+        }
+    }
+}
+
 /// The ways a vault opens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]

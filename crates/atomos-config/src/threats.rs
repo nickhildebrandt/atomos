@@ -267,8 +267,9 @@ pub fn of(config: &Config) -> Option<Protection> {
 
 /// The project's feeds `config` takes, in the catalogue's order: each its
 /// `threats` names, and one fetched with a secret -- abuse.ch's key, the
-/// collection's credentials -- only where it reaches the fetcher
-/// ([`key_at_boot`]).
+/// collection's credentials -- only where it reaches the fetcher: it is
+/// given from the vault, so where the vault opens at boot
+/// ([`Config::vault_opened_at_boot`]); a machine with none has no key.
 fn taken(config: &Config) -> Vec<Feed> {
     let named: Vec<Feed> = config
         .threats
@@ -278,7 +279,10 @@ fn taken(config: &Config) -> Vec<Feed> {
         .collect();
     Feed::ALL
         .into_iter()
-        .filter(|feed| named.contains(feed) && (feed.credential().is_none() || key_at_boot(config)))
+        .filter(|feed| {
+            named.contains(feed)
+                && (feed.credential().is_none() || config.vault_opened_at_boot().is_some())
+        })
         .collect()
 }
 
@@ -514,13 +518,6 @@ pub fn collection(config: &Config) -> Option<atomos_feeds::collection::Collectio
         .iter()
         .flat_map(|threats| &threats.value)
         .find_map(crate::schema::threats::Threat::collection)
-}
-
-/// Whether abuse.ch's key reaches the fetcher: it is given from the vault,
-/// which the keyring opens at boot, so a machine with none has no key.
-#[must_use]
-pub fn key_at_boot(config: &Config) -> bool {
-    config.vault.is_some()
 }
 
 /// The names `config` never blocks, fetching `feeds`: each a name a feed

@@ -313,7 +313,11 @@ fn identified(
              domain",
         ));
     }
-    if machine.vault.is_none() {
+    if !machine
+        .vault
+        .as_ref()
+        .is_some_and(|block| block.value.opens_at_boot())
+    {
         return Err(refused(
             path,
             at(&entry.instances),
