@@ -57,9 +57,6 @@ pub(crate) struct Read {
     pub(crate) lines: Lines,
     /// The entries of a project's vault no machine of it refers to.
     pub(crate) unused: Vec<String>,
-    /// What is said of the machine's SSH host certificate where it ends
-    /// soon, once it is bound (`crate::ssh_hosts::bound`).
-    pub(crate) lagging: Vec<atomos_config::warnings::Warning>,
 }
 
 /// What the secrets a configuration names come to.
@@ -580,7 +577,6 @@ pub(crate) fn checked(
             secrets,
             lines,
             unused,
-            lagging: Vec::new(),
         },
     ))
 }
@@ -761,7 +757,6 @@ impl Read {
                     ),
                 )
             }))
-            .chain(self.lagging.iter().cloned())
             .collect();
         atomos_config::warnings::said(&self.config, raised, None)
     }

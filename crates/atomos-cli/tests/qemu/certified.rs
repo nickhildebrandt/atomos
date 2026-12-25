@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The project's SSH host certificates on booted machines (decision 0268):
-//! a client that trusts the project's authority alone takes a machine by
-//! the certificate its image carries, without being asked; a machine
-//! re-keyed and certified again by the same one line; a machine answering
-//! with a key the authority did not certify refused; and a revoked key
-//! refused -- each as the machine's own claims say it too.
+//! The project's SSH host authority on booted machines (decision 0268): a
+//! client that trusts the project's authority alone refuses a machine whose
+//! key no certificate vouches for -- and no build certifies one, since no
+//! machine's key is admitted by a person comparing its fingerprint
+//! (D-20261222-2038) -- as the machine's own claims say; and a key the
+//! project revoked refused by the client `atomos ssh trust` writes and by
+//! the list the machine's next image carries. A machine taken by its
+//! certificate waits for the one mechanism that admits a device.
 
 #![expect(
     clippy::print_stderr,
@@ -48,8 +50,11 @@ fn certified_in_its_project(at: &Path) -> PathBuf {
     configuration
 }
 
+/// Verifies: REQ-VAULT-334, REQ-LOGIN-166, REQ-LOGIN-168. Technique: scenario,
+/// state-transition. Oracle: reference -- OpenSSH's own client (`ssh -v`)
+/// refusing the machine, as unknown and then as revoked.
 #[test]
-fn a_machine_is_taken_by_its_host_certificate_re_keyed_too_and_refused_foreign_or_revoked() {
+fn a_machine_nobody_certified_is_refused_and_its_key_once_revoked_refused_as_revoked() {
     let at = workspace();
     let configuration = certified_in_its_project(&at);
     signing_keys(&at.join("keys"));
@@ -61,10 +66,10 @@ fn a_machine_is_taken_by_its_host_certificate_re_keyed_too_and_refused_foreign_o
             &[PASSPHRASE],
         );
     };
-    let (kept, other) = (at.join("kept"), at.join("other"));
+    let kept = at.join("kept");
 
-    // The first image: the authority made, no key recorded yet, nothing
-    // certified. The machine makes its key and seals it to its TPM.
+    // The first image: the authority made, nothing certified. The machine
+    // makes its key and seals it to its TPM.
     build();
     let authority = std::fs::read_to_string(at.join("atomos.project.keys/ssh-host-authority.pub"))
         .expect("the authority's public half, beside the project's keys");
@@ -81,61 +86,22 @@ fn a_machine_is_taken_by_its_host_certificate_re_keyed_too_and_refused_foreign_o
         bare.contains("Host key verification failed") && !bare.contains(TAKEN),
         "a key nobody certified, refused by a client that trusts the authority alone:\n{bare}"
     );
-    assert!(!first.contains("ssh:host_certified"), "{}", tail(&first));
     assert!(
         claim_held(&first, "ssh:host_uncertified_refused"),
         "the machine's own client refuses its uncertified key:\n{}",
         tail(&first)
     );
 
-    // Recorded, as the console said it, and certified by the next image --
-    // which the machine is updated to, its ESP and so its sealed key kept.
-    vouched_for(&at, &key);
-    rebuilt_keeping_the_esp(&at, &build);
-    let (second, again, taken) = started_and_asked(&at, "certified", &kept, &known);
-    assert_eq!(again, key, "the machine kept its key across the update");
-    assert!(taken.contains(TAKEN), "{taken}");
-    assert!(
-        claim_held(&second, "ssh:host_certified"),
-        "{}",
-        tail(&second)
-    );
-
-    // Another TPM: a new key, which the image's certificate is not of --
-    // refused, as a machine answering with a planted or foreign key is.
-    let (elsewhere, rekeyed, foreign) = started_and_asked(&at, "elsewhere", &other, &known);
-    assert_ne!(rekeyed, key, "another TPM opened the key");
-    assert!(
-        foreign.contains("Host key verification failed") && !foreign.contains(TAKEN),
-        "{foreign}"
-    );
-    assert!(
-        !claim_held(&elsewhere, "ssh:host_certified"),
-        "a certificate of another key is not the machine's:\n{}",
-        tail(&elsewhere)
-    );
-
-    // Re-keyed: the new key admitted and certified, taken by the same line;
-    // the key it replaced revoked by the admission.
-    vouched_for(&at, &rekeyed);
-    rebuilt_keeping_the_esp(&at, &build);
-    let (third, still, retaken) = started_and_asked(&at, "re-keyed", &other, &known);
-    assert_eq!(still, rekeyed);
-    assert!(retaken.contains(TAKEN), "{retaken}");
-    assert!(
-        claim_held(&third, "ssh:host_certified") && claim_held(&third, "ssh:hosts_revoked"),
-        "taken by its certificate, and the key it replaced refused by the image's list:\n{}",
-        tail(&third)
-    );
-
-    // Revoked: the client `atomos ssh trust` writes refuses it, certificate
-    // and all.
+    // Revoked: the client `atomos ssh trust` writes refuses it as revoked,
+    // and the next image -- which the machine is updated to, its ESP and so
+    // its sealed key kept -- carries it in its list.
     let said = atomos_typed(
         &[
             "ssh".as_ref(),
             "revoke".as_ref(),
             at.as_os_str(),
-            "bounded".as_ref(),
+            "--key".as_ref(),
+            key.as_ref(),
         ],
         &[],
     );
@@ -151,33 +117,19 @@ fn a_machine_is_taken_by_its_host_certificate_re_keyed_too_and_refused_foreign_o
         &[],
     );
     assert!(said.contains("SSH host authority trusted"), "{said}");
-    let (_, _, revoked) = started_and_asked(&at, "revoked", &other, &known);
+    rebuilt_keeping_the_esp(&at, &build);
+    let (second, again, revoked) = started_and_asked(&at, "revoked", &kept, &known);
+    assert_eq!(again, key, "the machine kept its key across the update");
     assert!(
         revoked.contains("was revoked") && revoked.contains("Host key verification failed"),
         "{revoked}"
     );
-}
-
-/// `atomos ssh admit` of the machine's key `key`, by its own fingerprint:
-/// what the console of the machine said, which `ssh-keyscan` stands in for.
-fn vouched_for(at: &Path, key: &str) {
-    let fingerprint = atomos_vault::ssh::host_key(key)
-        .expect("an Ed25519 key")
-        .fingerprint();
-    let said = atomos_typed(
-        &[
-            "ssh".as_ref(),
-            "admit".as_ref(),
-            at.as_os_str(),
-            "bounded".as_ref(),
-            "--key".as_ref(),
-            key.as_ref(),
-            "--fingerprint".as_ref(),
-            fingerprint.as_ref(),
-        ],
-        &[],
+    assert!(
+        claim_held(&second, "ssh:hosts_revoked")
+            && claim_held(&second, "ssh:host_uncertified_refused"),
+        "its key refused by the image's own list:\n{}",
+        tail(&second)
     );
-    assert!(said.contains("SSH host key admitted"), "{said}");
 }
 
 /// The machine built anew, as an update reaches it: the host key it sealed

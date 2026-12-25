@@ -217,16 +217,12 @@ atomos settings check
 
 atomos ssh
 
-atomos ssh admit
-    <CONFIG> [MACHINE]  hidden
-    --key <KEY>  required
-    --fingerprint <FINGERPRINT>  required
-
 atomos ssh retire
     [CONFIG]
 
 atomos ssh revoke
-    <CONFIG> [MACHINE]  hidden
+    [CONFIG]
+    --key <KEY>  required
 
 atomos ssh trust
     [CONFIG]

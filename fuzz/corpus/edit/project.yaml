@@ -48,7 +48,8 @@ domain: reference.example.com
 # choice, written where a machine of the project takes one; every free feed
 # is recommended, and one left out is acknowledged as threat-feed-left-out.
 threats:
-  # The feed, by its word in the catalogue. Required.
+  # The feed, by its word in the catalogue. Required, but beside a
+  # collection, which an entry names instead.
   - feed: feodo  # abuse.ch Feodo Tracker, CC0: the addresses of botnets' command-and-control servers
   - feed: drop  # Spamhaus DROP, free of charge, credit to Spamhaus: the netblocks hijacked or leased by spam and cybercrime operations
   - feed: urlhaus  # abuse.ch URLhaus, not-for-profit use, or Spamhaus's licence: the hosts that serve malware
@@ -57,12 +58,21 @@ threats:
     key: vault:feeds-key
   - feed: threatfox  # abuse.ch ThreatFox, not-for-profit use, or Spamhaus's licence: the domains of malware's command and control and delivery
     key: vault:feeds-key
+  # Or the organisation's own TAXII 2.1 collection (roadmap M5.175), by its
+  # URL: its API root, `collections/` and its id. One a project, taken only
+  # where declared; an entry is a feed or a collection, never both. Its
+  # indicators of one address, network, domain or URL each are refused and
+  # dropped as every feed's lists.
+  - collection: https://cti.example.org/taxii2/api1/collections/91a7b528-80eb-42ed-a74d-c6fbd5a26116/
+    # The vault entry of an account of the collection's server, its user
+    # and password as `<user>:<password>`. Required.
+    key: vault:cti
 
 # Where the machines keep time from, each asked over NTS alone. A choice,
-# written where a machine of the project reaches the internet; PTB's and
-# Netnod's are recommended, two of each, so one that lies is outvoted.
+# written where a machine of the project reaches the internet; PTB's, Netnod's
+# and TimeNL's are recommended, two of each, so an operator that lies is outvoted.
 time:
-  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se]
+  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se, ntppool3.time.nl, ntppool4.time.nl]
 
 # What holds for the resolver of every machine of the project (decision
 # 0089). Default: none.
@@ -199,6 +209,16 @@ networks:
 
 proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
 
+# How long each class of the project's data is kept (decision 0160): whole
+# days, 1d to 3650d, each a choice written where the project keeps a kind of
+# data of its class. Security evidence -- the journal, incidents, containment,
+# the audit -- in every project; 90d is recommended (the BSI's minimum
+# standard for logging). `personal_detail` (7d recommended) and
+# `anonymous_aggregates` (397d) are written once the project keeps their
+# kinds apart, and refused before: nothing it builds does yet.
+retention:
+  security_evidence: 180d
+
 # Whom the project's desktops ask where they are (decision 0201): the
 # position of the access points around, for an application a person granted
 # its precise position while it asks, and of the public address -- never the
@@ -231,6 +251,16 @@ machines:
   - name: desk
     site: berlin
     instances: many
+
+# The single machine (`instances: one`) the project's atomos Management
+# Plane runs on, whole: written in a managed project -- a machine of it
+# serves a network, offers a service, ends a site link or holds its site's
+# backups, or it has two administrators or more -- and in no other (Q-511,
+# Q-621); written, it makes the project a managed one, and `atomos
+# validate` names the machine the placement model chooses where it is
+# missing. One field, one machine: nothing of the plane is switched off,
+# placed apart or listed.
+plane: gateway
 
 # WireGuard between two sites' machines, each the provider of its site's
 # networks and on an exposed network. Default: none.
@@ -344,10 +374,10 @@ brake:
 
 # How much of the build machine's cache what this project's builds alone use
 # may take. What an image, a project or a record still uses stays, and what
-# none of them does goes at the end of every build; past this size, what only
-# this project's records reach goes too, longest unused first -- never what
-# another project uses as well, nor what a running build holds. Default:
-# none -- reachability alone decides.
+# none of them does goes once every command that builds ends; past this size,
+# what only this project's records reach goes too, longest unused first --
+# never what another project uses as well, nor what a running build holds.
+# Default: none -- reachability alone decides.
 cache:
   # A size, a gibibyte at least. Default: none.
   size: 80GiB
@@ -357,9 +387,28 @@ cache:
 # 0122); each machine shows a certificate the project's CA issues it, so the
 # project needs its domain. Default: none -- no machine ships its journal.
 telemetry:
-  # The receiver: https://, its host, its port where it is not 443, and a
-  # path where it is under one; /v1/logs follows it. Required in the block.
-  to: https://telemetry.reference.example.com:4318
+  # The receiver: https://, its host -- a name, never an address -- its
+  # port where it is not 443, and a path where it is under one; /v1/logs
+  # follows it. Required in the block. Under the project's domain --
+  # https://telemetry.reference.example.com:4318 -- the project's CA
+  # certifies it and the shipper takes it by the project's root alone;
+  # outside it, as here, by the authority below alone.
+  to: https://logs.example.net:4318
+  # The certificate of the authority that certifies a receiver outside the
+  # project's domain, PEM, one certificate and nothing else. Default: none
+  # -- the receiver is under the domain; refused beside one that is.
+  authority: |
+    -----BEGIN CERTIFICATE-----
+    MIIBpDCCAUugAwIBAgIUHMNRgF0GDf5b6xNPVkMth9a5jBowCgYIKoZIzj0EAwIw
+    HzEdMBsGA1UEAwwURXhhbXBsZSBMb2dzIFJvb3QgQ0EwIBcNMjYxMjIzMDgyOTQ2
+    WhgPMjEyNjExMjkwODI5NDZaMB8xHTAbBgNVBAMMFEV4YW1wbGUgTG9ncyBSb290
+    IENBMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo31wOG2s8FodSP39QK+N6h4d
+    sBSsQXYgI9i5sNCp1xU1cADnjJ0jxBkGgV1nBUsnbHpZMNsldPwCFDZ3Szehn6Nj
+    MGEwHQYDVR0OBBYEFGu8aQ8lmmthE063DktioTDlrPT5MB8GA1UdIwQYMBaAFGu8
+    aQ8lmmthE063DktioTDlrPT5MA8GA1UdEwEB/wQFMAMBAf8wDgYDVR0PAQH/BAQD
+    AgEGMAoGCCqGSM49BAMCA0cAMEQCIGWDRqI92HA0Y8dQRQKBGcj71/bTgOEJXGG+
+    G6GnX7OSAiA3pvOvG964AsMrApy5Mztq/PliMRigPP4+ve4LGhk5QQ==
+    -----END CERTIFICATE-----
 
 # Tests between machines: each a machine's own kind, with the machine it is
 # a test of or the machine that asks it. Default: none.
@@ -388,36 +437,31 @@ acknowledge:
     # raises one for each of -- required where it has one, refused where it
     # has none.
     subject: vaduz-lan
+    # The digest of the facts it is given for, as the refusal of the finding
+    # says it to copy: it answers those facts alone, and lapses the day they
+    # change. Required of every finding of the configuration: one without
+    # answers nothing, and the refusal names the digest to write.
+    digest: 9b9d5f2d6ccbc151125cf2a010b8bc3bac6410020a8f7336a7d1a05a7e7af384
     # Why the configuration is right anyway, a sentence. Required.
     because: the branch's desks print on the printer beside them, until it has a network of its own
+    # The last day it answers, YYYY-MM-DD; from the day after, the finding
+    # holds again. Default: none, it answers until taken out.
+    expires: 2030-12-31
   - warning: external-administrator
     subject: dora
+    digest: 3065eb5b81f6c6a066ac66a43cb92434e9f418231a47a01a847a343062475584
     because: dora's firm runs the night helpdesk under contract, with diagnostics and lock alone
   - warning: location-on-google-maps-only
+    digest: 54c398bff9e86d629b840a428797ba6d1acc2b11653e5c6f47f7c23582ae5738
     because: the desks show positions in Google Maps alone, under the project's agreement
   - warning: unbuilt-password-policy
+    digest: 363a94b1509c36a0aeb20289f476e99db5191144313e4ec46378faead8f25aaa
     because: the minimum is held once the login daemon is in the images (M6.29)
-
-# Each single machine's SSH host key, which the project's SSH host
-# authority certifies at every build of the machine, for its names (decision
-# 0268). Default: none -- no machine is certified, and every client that
-# trusts the project's authority refuses its key: the project's machines,
-# and each administrator's computer `atomos ssh trust` wrote for; a client
-# without the authority asks about it, as OpenSSH's default does. Written by
-# `atomos ssh admit <machine> --key <key> --fingerprint <SHA256:...>`, the
-# fingerprint read on the machine's console:
-#
-# host_keys.machine   a single machine of the project, or a pair's member,
-#                     never a class
-# host_keys.key       its Ed25519 public key, as OpenSSH writes it; each once
-host_keys:
-  - machine: gateway
-    key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOdiMRjTDPBWOZAP+b8PFBlwCcI94ghGc7M9oiBsTLKp
 
 # The SSH host keys the project revoked: every machine's SSH client and
 # every administrator's `known_hosts` that `atomos ssh trust` writes refuses
 # each, certificate or not. Default: none. Written by `atomos ssh revoke
-# <machine>`, which moves the machine's key here from `host_keys`.
+# --key <key>`.
 revoked_host_keys:
   - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILE4dtw96ltaO7nn+jhuuqRrzOYjYN6Ubyt7acsDA+l0
 
@@ -461,7 +505,7 @@ revoked_host_keys:
 # recovery.rotated.by              the administrator who replaced it
 # recovery.rotated.signature       their signature over the key, the next and those uses
 #
-# Written by make-administrators.sh from here to the end of the file.
+# @generated by make-administrators.sh from here to the end of the file.
 administrators:
   - name: ada
     mail: ada@example.org

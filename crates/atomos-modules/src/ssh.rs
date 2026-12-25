@@ -102,10 +102,9 @@
 use std::fmt::Write as _;
 
 use atomos_config::expectations::{
-    SSH_CLIENT_CONFIGURATION, SSH_HOST_CERTIFICATE, SSH_HOST_KEY, SSH_HOST_KEY_AGENT,
-    SSH_HOST_KEY_AGENT_SOCKET, SSH_HOST_KEY_DIRECTORY, SSH_HOST_KEY_HANDED, SSH_HOST_KEY_OPEN,
-    SSH_HOST_KEY_SEAL, SSH_HOST_KEY_SEALED, SSH_KNOWN_HOSTS, SSH_POLICY, SSH_REVOKED_HOSTS,
-    SshDirective,
+    SSH_CLIENT_CONFIGURATION, SSH_HOST_KEY, SSH_HOST_KEY_AGENT, SSH_HOST_KEY_AGENT_SOCKET,
+    SSH_HOST_KEY_DIRECTORY, SSH_HOST_KEY_HANDED, SSH_HOST_KEY_OPEN, SSH_HOST_KEY_SEAL,
+    SSH_HOST_KEY_SEALED, SSH_KNOWN_HOSTS, SSH_POLICY, SSH_REVOKED_HOSTS, SshDirective,
 };
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
@@ -268,8 +267,6 @@ impl Module for Ssh {
             .map(|granted| granted.user.value.as_str())
             .collect();
 
-        let certificate = config.ssh_hosts.certificate.as_deref();
-
         // Two steps: the server, which is the same for every configuration
         // that has one, and who may log in, which is what an operator edits --
         // a step of its own the plan can put last, so that letting somebody
@@ -293,15 +290,8 @@ impl Module for Ssh {
             .reads_nothing()
             .writes(Place::path(CONFIGURATION))
             .with("users", allowed.join(&SEPARATOR.to_string()))
-            .with(CERTIFICATE, certificate.unwrap_or_default())
             .declared("ssh.users", Some(at(&ssh.users))),
         ];
-        if certificate.is_some() {
-            let last = steps.len() - 1;
-            steps[last] = steps[last]
-                .clone()
-                .writes(Place::path(SSH_HOST_CERTIFICATE));
-        }
         if let Some(authority) = &config.ssh_hosts.authority {
             steps.push(trusting(config, authority, &ssh.users));
         }
@@ -348,27 +338,6 @@ impl Module for Ssh {
              # it never holds the private half.\nHostKey {SSH_HOST_KEY}\nHostKeyAgent \
              {SSH_HOST_KEY_AGENT_SOCKET}"
         );
-        let certificate = step
-            .inputs
-            .get(CERTIFICATE)
-            .map(String::as_str)
-            .filter(|certificate| !certificate.is_empty());
-        if let Some(certificate) = certificate {
-            let _ = writeln!(
-                contents,
-                "\n# The project's SSH host authority's certificate of that key, for this\n\
-                 # machine's names (decision 0268): what a client trusts in place of the key.\n\
-                 HostCertificate {SSH_HOST_CERTIFICATE}"
-            );
-            build
-                .image
-                .write(
-                    SSH_HOST_CERTIFICATE,
-                    format!("{certificate}\n").as_bytes(),
-                    0o644,
-                )
-                .map_err(|error| Error::tree(ID, "the host certificate", error))?;
-        }
         systemfile::install(
             build.image,
             &SystemFile {
@@ -380,10 +349,6 @@ impl Module for Ssh {
         )
     }
 }
-
-/// The input the login step carries the machine's host certificate in,
-/// empty where it has none (decision 0268).
-const CERTIFICATE: &str = "certificate";
 
 /// The input the trust step carries the authority's public half in.
 const AUTHORITY: &str = "authority";

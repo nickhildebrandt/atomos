@@ -309,6 +309,7 @@ rather than left to answer nothing:
 | --- | --- |
 | `large-boot-image` | No boot image carries its system: there is no network boot (Q-404, [decision 0063](../decisions/0063-one-machine-type.md)), and every machine reads its system from its slot |
 | `databases-in-memory` | No machine runs a PostgreSQL of its own: PostgreSQL runs only through CloudNativePG in k3s (Q-362, the owner's decision of 2026-12-16; [roadmap M5.9](../planning/roadmap.md)) |
+| `ssh-host-certificate-ending` | No image carries an SSH host certificate: a machine's host key is admitted by no person comparing its fingerprint with its console's (the owner's decision of 2026-12-22 20:38, D-20261222-2038; [decision 0268](../decisions/0268-ssh-host-certificates-from-the-project-s-vault.md)'s amendment), and the one mechanism that admits a device is not built yet |
 
 ## The catalogue
 
@@ -327,7 +328,6 @@ rather than left to answer nothing:
 | [`administrator-key-expired`](administrator-key-expired.md) | security | An administrator's key has expired and signs nothing new | operational | -- |
 | [`own-administrator-key-expiring`](own-administrator-key-expiring.md) | security | Your own administrator key expires within a month, or has expired | operational | -- |
 | [`recovery-key-used`](recovery-key-used.md) | security | The recovery key was used, and no other administrator has confirmed it | operational | -- |
-| [`ssh-host-certificate-ending`](ssh-host-certificate-ending.md) | security | A machine's SSH host certificate ends within two months, or it ships none | operational | -- |
 | [`root-over-ssh`](root-over-ssh.md) | security | Root may log in over SSH, by key | held until acknowledged | -- |
 | [`updates-by-stick-alone`](updates-by-stick-alone.md) | security | Versions reach the machine by an installer stick alone | held until acknowledged | -- |
 | [`reached-from-the-internet`](reached-from-the-internet.md) | security | The internet reaches something that has no business there | held until acknowledged | thing the internet reaches -- `ssh`, `updates`, or a service, `service web` |

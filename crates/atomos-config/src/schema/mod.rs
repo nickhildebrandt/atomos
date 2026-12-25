@@ -335,10 +335,10 @@ pub struct Config {
     pub pair: Option<crate::project::Pair>,
 
     /// What the machine is told of the project's SSH host authority
-    /// (decision 0268): the names it is trusted for, this machine's names
-    /// and recorded host key, the keys revoked -- never in a file, made as
-    /// the machine is assembled -- and the authority's public half and this
-    /// machine's certificate, bound by the build from the project's keys.
+    /// (decision 0268): the names it is trusted for, this machine's names,
+    /// the keys revoked -- never in a file, made as the machine is
+    /// assembled -- and the authority's public half, bound by the build from
+    /// the project's keys.
     pub ssh_hosts: crate::project::SshHosts,
 
     /// What the machine is to its project's atomos Management Plane (Q-511):

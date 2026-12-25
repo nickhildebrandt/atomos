@@ -12,10 +12,9 @@
 //!   OpenSSH's atomos uses (Q-128), an
 //!   [`atomos_cryptography::ssh::SigningKey`] (decision 0074), kept as
 //!   an entry of the project's vault, [`ENTRY`], encrypted to every
-//!   administrator's key (decision 0057). It is opened where an
-//!   administrator's key opens the vault -- the build on their computer --
-//!   and never goes onto a machine: the image carries the certificate it
-//!   signed, and its public half.
+//!   administrator's key (decision 0057). It is opened only where an
+//!   administrator's key opens the vault, on their computer, and never goes
+//!   onto a machine: the image carries its public half.
 //! - **A host certificate** ([`HostCertificate`]), in the form OpenSSH's
 //!   `PROTOCOL.certkeys` writes down: `ssh-ed25519-cert-v01@openssh.com`, of
 //!   the type host, for one machine's host key, its principals the names
@@ -30,10 +29,11 @@
 //!   trusted for one host.
 //!
 //! The machine's key is the machine's: made on it at its first boot and
-//! never anywhere else (Q-128). The authority signs its public half, which
-//! the project records once an administrator vouched for it; a key it did
-//! not sign has no certificate, and a client that trusts the authority alone
-//! refuses it.
+//! never anywhere else (Q-128). The authority signs the key the device
+//! admission proves; no person's comparison of a fingerprint admits one
+//! (D-20261222-2038), and until the admission is built nothing calls
+//! [`HostCertificate::issued`] but its tests. A key it did not sign has no
+//! certificate, and a client that trusts the authority alone refuses it.
 
 mod certificate;
 pub mod pattern;
@@ -46,7 +46,7 @@ use atomos_secret::SecretBox;
 use crate::administrator::PublicKey;
 use crate::administrator::key::KIND;
 
-pub use certificate::{CERTIFICATE_DAYS, HostCertificate, Issuing, RENEWED_DAYS};
+pub use certificate::{CERTIFICATE_DAYS, HostCertificate, Issuing};
 pub use revocation::revocation_list;
 
 /// The vault entry the authority's key is: its private half, as PKCS#8.

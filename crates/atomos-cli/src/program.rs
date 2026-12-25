@@ -183,17 +183,8 @@ fn named_only_where_a_device_is_written(cli: &Cli) -> Result<(), Error> {
 /// the working directory.
 fn ssh_hosts(what: &SshHosts, output: &Output) -> Result<(), Error> {
     match what {
-        SshHosts::Admit {
-            words,
-            key,
-            fingerprint,
-        } => {
-            let (config, words) = reading::with_words(words, 1)?;
-            ssh_hosts::admit(&config, &words[0], (key, fingerprint), output)
-        }
-        SshHosts::Revoke { words } => {
-            let (config, words) = reading::with_words(words, 1)?;
-            ssh_hosts::revoke(&config, &words[0], output)
+        SshHosts::Revoke { config, key } => {
+            ssh_hosts::revoke(&reading::found(config.as_deref())?, key, output)
         }
         SshHosts::Trust {
             config,

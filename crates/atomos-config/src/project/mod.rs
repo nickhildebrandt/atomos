@@ -32,7 +32,7 @@ use crate::schema::units::{self, NAME, NETWORK_NAME};
 use crate::schema::variables::Variable;
 use crate::schema::{Config, at};
 
-pub use host_keys::{HostKey, SshHosts};
+pub use host_keys::SshHosts;
 pub use introduce::{NamedBy, Neighbour, Reached, Trust};
 pub use links::{Link, LinkEnd, LinkPeer};
 pub use network_plan::{AddressFromName, HeldBefore};
@@ -101,10 +101,11 @@ pub struct Project {
     /// for it, and every use of it.
     #[serde(default)]
     pub recovery: Option<crate::schema::recovery::Recovery>,
-    /// Each single machine's SSH host key, as an administrator vouched for
-    /// it: what the project's SSH host authority certifies (decision 0268).
+    /// Each machine's SSH host key as an administrator vouched for it:
+    /// removed, and refused where written
+    /// ([`crate::schema::removed::HostKeys`]).
     #[serde(default)]
-    pub host_keys: Vec<HostKey>,
+    pub host_keys: crate::schema::removed::Removed<crate::schema::removed::HostKeys>,
     /// The SSH host keys the project revoked: every machine and every
     /// administrator's client refuses each, certified or not (decision
     /// 0268).
@@ -635,7 +636,7 @@ impl Project {
         self.check_sites(path)?;
         self.check_networks(path)?;
         self.check_machines(path)?;
-        self.check_host_keys(path)?;
+        self.check_revoked_host_keys(path)?;
         self.names_apart(path)?;
         self.check_links(path)?;
         self.check_plane(path)?;

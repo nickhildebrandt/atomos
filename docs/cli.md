@@ -351,35 +351,28 @@ vault's back is never signed, nor re-encrypted to. `remove` encrypts anew
 to the vault's own recipients, the one leaving aside, the recovery key
 among them.
 
-## `atomos ssh <verb> [config] [machine]`
+## `atomos ssh <verb> [config]`
 
 The project's SSH host certificates ([decision 0268](decisions/0268-ssh-host-certificates-from-the-project-s-vault.md),
-[the module](modules/ssh.md#the-host-certificate)): each machine's host key,
-made on the machine, recorded once in the project's file, certified at every
-build of the machine by the project's SSH host authority -- a key the build
-makes in the vault and never puts on a machine -- and trusted by every
-client with one `@cert-authority` line.
+[the module](modules/ssh.md#the-host-certificate)): the project's SSH host
+authority -- a key the build makes in the vault and never puts on a machine
+-- trusted by every client with one `@cert-authority` line, and the keys the
+project revoked refused everywhere. No machine's key is admitted by a person
+comparing its fingerprint with its console's (the owner's decision of
+2026-12-22 20:38, D-20261222-2038: no interim): until the one mechanism that
+admits a device is built, no build certifies a machine, a client that trusts
+the authority alone refuses every machine of the project, and only an
+administrator at its console reaches it.
 
 | Verb | |
 | --- | --- |
-| `admit <machine> --key <key> --fingerprint <SHA256:...>` | Record the machine's host key under `host_keys` in the project's file, in place of one recorded before, which it revokes: the key as `ssh-ed25519 <base64>` -- the two words after the host on `ssh-keyscan -t ed25519`'s line -- or a file holding it, and its fingerprint as the machine's own console says it (`ssh-keygen -lf /run/atomos-ssh-host-key-agent/ssh_host_ed25519_key.pub`), which vouches for it. Refused for a fingerprint that is not the key's, a key that is not Ed25519, a key the project revoked, and a machine that is none of the project's single machines or pair members -- a class's devices share one image, which no certificate of one device's key belongs in. The next build of the machine certifies it |
-| `revoke <machine>` | Move the machine's recorded key from `host_keys` to `revoked_host_keys`: every machine built after holds every host key to the revocation list its image carries, and every computer `trust` writes refuses it. Never admitted again; the machine's next key is |
-| `trust` | Have this computer's OpenSSH client take the project's machines by their certificates alone, in `~/.ssh` or the directory `--ssh-directory` names: into its `known_hosts`, `@cert-authority` for the project's names -- every name below its domain, or each single machine's and pair member's name where it has none -- with the authority's public half (and, through a rotation's transition, the one it replaced), and `@revoked *` for each key revoked, each marked `atomos:<project>`, the lines marked so before taken out; `atomos-<project>.revoked`, the keys revoked; `atomos-<project>.conf`, a `Host` block of the project's names with `StrictHostKeyChecking yes` and `RevokedHostKeys` naming that list -- an uncertified key of a project's machine refused, never asked about; and, first in its `config`, `Include` of that file under a `# atomos:<project>` line, so that nothing after it weakens it. Nothing else of either file is touched. Refused where another project's authority trusted there is for patterns that take a name this project's take -- decided by OpenSSH's own pattern rules, so that `*.example` meets `*.office.example` and `g?` meets `gw` -- naming both projects, their patterns and the name; before a build made the authority, and for a project of classes alone without a domain, which names no machine a certificate is for. Run it again after `revoke`, after an `admit` that replaced a key, and after a rotation of the authority or `retire` |
-| `retire` | End the transition a rotation of the authority began: the one it replaced trusted no longer, by the next build of each machine and by `trust`. Refused while a machine whose keys are kept beside the project carries a certificate of it -- build it first -- and where no rotation is in its transition |
+| `revoke --key <key>` | Add the host key to `revoked_host_keys` in the project's file: the key as `ssh-ed25519 <base64>` -- the two words after the host on `ssh-keyscan -t ed25519`'s line -- or a file holding it. Every machine built after holds every host key to the revocation list its image carries, and every computer `trust` writes refuses it, certificate and all. A key revoked already: nothing written. Refused for a key that is not Ed25519 |
+| `trust` | Have this computer's OpenSSH client take the project's machines by their certificates alone, in `~/.ssh` or the directory `--ssh-directory` names: into its `known_hosts`, `@cert-authority` for the project's names -- every name below its domain, or each single machine's and pair member's name where it has none -- with the authority's public half (and, through a rotation's transition, the one it replaced), and `@revoked *` for each key revoked, each marked `atomos:<project>`, the lines marked so before taken out; `atomos-<project>.revoked`, the keys revoked; `atomos-<project>.conf`, a `Host` block of the project's names with `StrictHostKeyChecking yes` and `RevokedHostKeys` naming that list -- an uncertified key of a project's machine refused, never asked about; and, first in its `config`, `Include` of that file under a `# atomos:<project>` line, so that nothing after it weakens it. Its summary says what follows today: no machine is certified until the device admission is built, so the computer refuses every machine of the project's names, and only an administrator at a machine's console reaches it. Nothing else of either file is touched. Refused where another project's authority trusted there is for patterns that take a name this project's take -- decided by OpenSSH's own pattern rules, so that `*.example` meets `*.office.example` and `g?` meets `gw` -- naming both projects, their patterns and the name; before a build made the authority, and for a project of classes alone without a domain, which names no machine a certificate is for. Run it again after `revoke`, and after a rotation of the authority or `retire` |
+| `retire` | End the transition a rotation of the authority began: the one it replaced trusted no longer, by the next build of each machine and by `trust`. Refused where no rotation is in its transition |
 
-The build certifies: where SSH answers on a single machine whose key the
-project records, it opens the authority from the vault -- asking for the
-administrator's passphrase once, as for a key it makes -- and issues a
-certificate for the machine's names, for 365 days, kept as
-`atomos.project.keys/<machine>/ssh-host-certificate.pub`, and the image
-carries it. A certificate that still holds -- the key, the names and the
-authority the same, more than 60 days left -- is used again, and the vault
-not opened for it. A build where no administrator's key is
-(`ATOMOS_ADMIN_KEY`, `~/.ssh/id_atomos`) -- an automatic update -- never
-opens the vault: it ships the certificate kept and says, as
-[`ssh-host-certificate-ending`](warnings/ssh-host-certificate-ending.md),
-how long it holds once it is within 60 days of its end, or that the image
-carries none; `validate` says the same of the certificate kept.
+The build binds the authority's public half and the revocation list into
+every image of a machine SSH answers on; it carries no host certificate,
+and no command issues one.
 
 ## `atomos validate [config]`
 

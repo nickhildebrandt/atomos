@@ -295,6 +295,12 @@ const UNWRITTEN: &[Unwritten] = &[
     },
     Unwritten {
         kind: Kind::Project,
+        field: "host_keys",
+        refused: "syntax",
+        text: "host_keys:\n  - machine: gateway\n    key: ssh-ed25519 AAAA\n",
+    },
+    Unwritten {
+        kind: Kind::Project,
         field: "dns.threat_protection",
         refused: "syntax",
         text: "dns:\n  threat_protection: false\n",
@@ -572,4 +578,27 @@ fn a_cosigner_is_competent_where_the_reference_grants_the_right_used_or_full() {
         .expect("dora");
     dora.rights[0].right.value = "everything".to_owned();
     assert!(!cosigns(&read, "dora", Right::Diagnostics, "branch"));
+}
+
+/// The project reader's fuzz seed of the reference, from this crate's
+/// directory: a path ci/affected.py reads, so that a change to it runs this
+/// test again (M0.27).
+const READ_PROJECT_SEED: &str = "../../fuzz/corpus/read_project/reference.yaml";
+
+/// Technique: scenario. Oracle: specification -- the fuzz target
+/// `read_project` says its seed is the schema's reference without its
+/// comments, so that every run starts as deep as a project goes; a seed the
+/// reader refuses at its first lines -- a key the language no longer has --
+/// reaches none of the checks after.
+#[test]
+fn the_project_reader_s_seed_of_the_reference_is_read_to_its_end() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(READ_PROJECT_SEED);
+    let source = std::fs::read_to_string(&path).expect("the seed");
+    let read = project::read(READ_PROJECT_SEED, &source)
+        .unwrap_or_else(|error| panic!("the seed is refused: {}", atomos_error::said(&error)));
+    assert_eq!(read.name.value, "reference", "the reference's project");
+    assert!(
+        !read.administrators.is_empty() && !read.revoked_host_keys.is_empty(),
+        "read as far as its administrators and the keys it revokes"
+    );
 }

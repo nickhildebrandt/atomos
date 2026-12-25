@@ -20,8 +20,10 @@ threats:
     key: vault:feeds-key
   - feed: threatfox  # abuse.ch ThreatFox, not-for-profit use, or Spamhaus's licence: the domains of malware's command and control and delivery
     key: vault:feeds-key
+  - collection: https://cti.example.org/taxii2/api1/collections/91a7b528-80eb-42ed-a74d-c6fbd5a26116/
+    key: vault:cti
 time:
-  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se]
+  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se, ntppool3.time.nl, ntppool4.time.nl]
 dns:
   allowances:
     - name: calendar.partner.example.net
@@ -84,6 +86,8 @@ networks:
   - name: vaduz-uplink
     internet: exposed
 proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+retention:
+  security_evidence: 180d
 location:
   lookup: google
   key: vault:google-geolocation
@@ -99,6 +103,7 @@ machines:
   - name: desk
     site: berlin
     instances: many
+plane: gateway
 links:
   - name: berlin-vaduz
     between: [gateway, branch]
@@ -141,7 +146,19 @@ brake:
 cache:
   size: 80GiB
 telemetry:
-  to: https://telemetry.reference.example.com:4318
+  to: https://logs.example.net:4318
+  authority: |
+    -----BEGIN CERTIFICATE-----
+    MIIBpDCCAUugAwIBAgIUHMNRgF0GDf5b6xNPVkMth9a5jBowCgYIKoZIzj0EAwIw
+    HzEdMBsGA1UEAwwURXhhbXBsZSBMb2dzIFJvb3QgQ0EwIBcNMjYxMjIzMDgyOTQ2
+    WhgPMjEyNjExMjkwODI5NDZaMB8xHTAbBgNVBAMMFEV4YW1wbGUgTG9ncyBSb290
+    IENBMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo31wOG2s8FodSP39QK+N6h4d
+    sBSsQXYgI9i5sNCp1xU1cADnjJ0jxBkGgV1nBUsnbHpZMNsldPwCFDZ3Szehn6Nj
+    MGEwHQYDVR0OBBYEFGu8aQ8lmmthE063DktioTDlrPT5MB8GA1UdIwQYMBaAFGu8
+    aQ8lmmthE063DktioTDlrPT5MA8GA1UdEwEB/wQFMAMBAf8wDgYDVR0PAQH/BAQD
+    AgEGMAoGCCqGSM49BAMCA0cAMEQCIGWDRqI92HA0Y8dQRQKBGcj71/bTgOEJXGG+
+    G6GnX7OSAiA3pvOvG964AsMrApy5Mztq/PliMRigPP4+ve4LGhk5QQ==
+    -----END CERTIFICATE-----
 tests:
   - name: gateway-closes-telnet
     on: gateway
@@ -155,17 +172,19 @@ tests:
 acknowledge:
   - warning: clients-not-isolated
     subject: vaduz-lan
+    digest: 9b9d5f2d6ccbc151125cf2a010b8bc3bac6410020a8f7336a7d1a05a7e7af384
     because: the branch's desks print on the printer beside them, until it has a network of its own
+    expires: 2030-12-31
   - warning: external-administrator
     subject: dora
+    digest: 3065eb5b81f6c6a066ac66a43cb92434e9f418231a47a01a847a343062475584
     because: dora's firm runs the night helpdesk under contract, with diagnostics and lock alone
   - warning: location-on-google-maps-only
+    digest: 54c398bff9e86d629b840a428797ba6d1acc2b11653e5c6f47f7c23582ae5738
     because: the desks show positions in Google Maps alone, under the project's agreement
   - warning: unbuilt-password-policy
+    digest: 363a94b1509c36a0aeb20289f476e99db5191144313e4ec46378faead8f25aaa
     because: the minimum is held once the login daemon is in the images (M6.29)
-host_keys:
-  - machine: gateway
-    key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOdiMRjTDPBWOZAP+b8PFBlwCcI94ghGc7M9oiBsTLKp
 revoked_host_keys:
   - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILE4dtw96ltaO7nn+jhuuqRrzOYjYN6Ubyt7acsDA+l0
 administrators:

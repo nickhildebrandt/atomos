@@ -166,21 +166,25 @@ described in its `PROTOCOL.certkeys` document, and no chain of authorities.
   machine's state from afar, never as an account on it, as
   [Administrators and their rights](../../concepts/administrators-and-rights.md)
   explains.
-- Every machine's host key is certified by the project's own SSH host
-  authority, whose key lies in the project's vault and never on a machine:
-  an administrator vouches for a machine's key once, by its fingerprint on
-  the machine's console (`atomos ssh admit`), and every build an owner runs
-  certifies it for a year for the machine's names -- below the project's
-  domain, where it has one. `atomos ssh trust` has an administrator's client
-  take every machine of the project by its certificate, and refuse, never
-  ask about, a key of the project's names the authority did not certify --
-  a `@cert-authority` line in `known_hosts`, and a file of settings it
-  includes first in `~/.ssh/config`. A revoked key is in every image's key
-  revocation list, and refused on the administrators' computers too. A
-  certificate is issued again in its last two months; an automatic update,
-  which cannot open the vault, ships the one the machine has and says how
-  long it holds. A rotation of the authority trusts the old one beside the
-  new until every machine is built again and `atomos ssh retire` ends it.
+- The project has its own SSH host authority, whose key lies in the
+  project's vault and never on a machine, and every machine trusts it for
+  the project's names -- below the project's domain, where it has one.
+  `atomos ssh trust` has an administrator's client take every machine of
+  the project by its certificate, and refuse, never ask about, a key of the
+  project's names the authority did not certify -- a `@cert-authority` line
+  in `known_hosts`, and a file of settings it includes first in
+  `~/.ssh/config`. A key revoked with `atomos ssh revoke` is in every
+  image's key revocation list, and refused on the administrators' computers
+  too. A rotation of the authority trusts the old one beside the new until
+  `atomos ssh retire` ends it.
+- No machine is certified yet. A machine's key is never admitted by a
+  person comparing its fingerprint with the one its console shows -- the
+  owner's decision of 2026-12-22: one mechanism admits a device, the same
+  the first time and ever after -- and that mechanism, its design decided
+  on 2026-12-24, is not built yet.
+  Until it is, a client that trusts the project's authority alone refuses
+  every machine of the project, and an administrator reaches a machine at
+  its console.
 - Short-lived user certificates for administrators in place of keys on
   accounts are decided and planned, and so is `mlkem768x25519-sha256` alone
   as the key exchange, so that clients older than OpenSSH 9.9 cannot

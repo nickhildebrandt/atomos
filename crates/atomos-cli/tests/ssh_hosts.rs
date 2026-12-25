@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The project's SSH host certificates from the outside (decision 0268):
-//! a machine's host key admitted by its fingerprint, certified by the build
-//! from the authority it makes in the vault -- once, and again only where
-//! the certificate is due -- or shipped as it is by a build no owner's key
-//! opens the vault for, saying so; trusted on an administrator's computer,
-//! which refuses an uncertified key of the project's names; revoked; and
-//! the authority rotated through a transition, or at once.
+//! The project's SSH host authority from the outside (decision 0268, as
+//! amended for D-20261222-2038): the authority a build makes in the vault,
+//! and no machine certified -- no machine's key is admitted by a person
+//! comparing its fingerprint -- so that its own client refuses it; trusted
+//! on an administrator's computer, which refuses an uncertified key of the
+//! project's names; keys revoked; and the authority rotated through a
+//! transition, or at once.
 
 #[expect(
     dead_code,
@@ -16,9 +16,7 @@ mod common;
 
 use std::path::Path;
 
-use atomos_vault::ssh::HostCertificate;
-
-use common::{PHRASE, Workspace, built_until_it_stops, run, run_as};
+use common::{PHRASE, Workspace, built_until_it_stops, run};
 
 /// The project of one machine, `gw`, which SSH answers on, with a domain.
 const PROJECT: &str = "name: office
@@ -76,28 +74,11 @@ fn project(name: &str) -> Workspace {
     at
 }
 
-/// The fingerprint of `key`, as `ssh-keygen -l` and the console say it.
-fn fingerprint(key: &str) -> String {
-    atomos_vault::ssh::host_key(key)
-        .expect("a key")
-        .fingerprint()
-}
-
-/// `atomos ssh admit gw --key <key> --fingerprint <fingerprint>` in `at`.
-fn admit(at: &Path, key: &str, fingerprint: &str) -> (bool, String) {
-    run(
-        at,
-        &[
-            "ssh",
-            "admit",
-            "gw",
-            "--key",
-            key,
-            "--fingerprint",
-            fingerprint,
-        ],
-        &[],
-    )
+/// `atomos validate gw.atomos.yaml --expectations` in `at`: what it said.
+fn claimed(at: &Path) -> String {
+    let (ok, said) = run(at, &["validate", "gw.atomos.yaml", "--expectations"], &[]);
+    assert!(ok, "{said}");
+    said
 }
 
 /// `atomos ssh trust --ssh-directory ssh` in `at`.
@@ -118,13 +99,6 @@ fn authority(at: &Path) -> String {
         .to_owned()
 }
 
-/// The certificate the build kept for `gw` in `at`.
-fn certificate(at: &Path) -> HostCertificate {
-    let line = std::fs::read_to_string(at.join("atomos.project.keys/gw/ssh-host-certificate.pub"))
-        .expect("the certificate");
-    HostCertificate::read(&line).expect("a certificate")
-}
-
 /// `atomos ssh trust` in `at`, whose authority's public half is
 /// `authority`, on a client with lines and settings of its own: the project
 /// trusted by one line beside what it had, and an uncertified key of its
@@ -141,6 +115,16 @@ fn trusted_beside_its_own(at: &Path, authority: &str) {
     .expect("settings of its own");
     let (ok, said) = trust(at);
     assert!(ok && said.contains("refused, never asked about"), "{said}");
+    // The consequence said where it starts: no machine is certified yet, so
+    // this client refuses every one (D-20261222-2038).
+    assert!(
+        common::says_whole(&said, "this computer refuses every machine of these names")
+            && common::says_whole(
+                &said,
+                "only an administrator at a machine's console reaches it"
+            ),
+        "{said}"
+    );
     assert_eq!(
         client_file(at, "known_hosts"),
         format!(
@@ -169,127 +153,67 @@ fn trusted_beside_its_own(at: &Path, authority: &str) {
     assert_eq!(client_file(at, "atomos-office.revoked"), "");
 }
 
+/// Verifies: REQ-VAULT-334, REQ-LOGIN-111. Technique: state-transition,
+/// scenario. Oracle: specification -- decision 0268 as amended 2026-12-25.
 #[test]
-fn a_host_key_admitted_is_certified_by_the_build_once_and_trusted_by_one_line() {
+fn a_build_makes_the_authority_certifies_no_machine_and_its_own_client_refuses_it() {
+    // State transitions of a machine SSH answers on: no authority -> the
+    // authority made by its build, which certifies nothing, its own client
+    // refusing it -> trusted on an administrator's computer.
     let at = project("certified");
-
-    // Vouched for by another fingerprint than the key's: refused, nothing
-    // written.
-    let before = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
-    let (ok, said) = admit(&at, HOST_KEY, &fingerprint(NEXT_KEY));
-    assert!(!ok, "{said}");
-    assert!(
-        said.contains(&format!(
-            "the key's fingerprint is {}",
-            fingerprint(HOST_KEY)
-        )),
-        "{said}"
-    );
-    assert_eq!(
-        std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project"),
-        before
-    );
-
-    // Vouched for by its own, from the file the machine wrote: recorded.
-    std::fs::write(at.join("gw.pub"), format!("{HOST_KEY} root@gw\n")).expect("its key");
-    let (ok, said) = admit(&at, "gw.pub", &fingerprint(HOST_KEY));
-    assert!(ok, "{said}");
-    let recorded = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
-    assert!(
-        recorded.ends_with(&format!(
-            "host_keys:\n  - machine: gw\n    key: {HOST_KEY}\n"
-        )),
-        "{recorded}"
-    );
-    let (ok, said) = admit(&at, HOST_KEY, &fingerprint(HOST_KEY));
-    assert!(ok && said.contains("records it already"), "{said}");
 
     // Trusting before any build made the authority: said, nothing written.
     let (ok, said) = trust(&at);
     assert!(!ok && said.contains("ssh-host-authority.pub"), "{said}");
     assert!(!at.join("ssh").exists());
 
-    // The build makes the authority and certifies the key, for the
-    // machine's names.
+    // The build makes the authority and certifies nothing: no machine's key
+    // is admitted, so its own client refuses it.
     let said = built_until_it_stops(&at, "gw.atomos.yaml");
     assert!(said.contains("ssh_host_authority"), "{said}");
-    assert!(
-        said.contains(&format!(
-            "Certify gw's SSH host key {}",
-            fingerprint(HOST_KEY)
-        )),
-        "{said}"
-    );
-    let authority = authority(&at);
-    let issued = certificate(&at);
-    assert_eq!(issued.key().to_string(), HOST_KEY);
-    assert_eq!(
-        issued.principals(),
-        ["gw.office.example.com", "gw.lan.office.example.com"],
-        "below the project's domain alone: a bare name is any project's"
-    );
-    assert_eq!(issued.authority().to_string(), authority);
-    assert_eq!(issued.id(), "gw.lan.office.example.com");
+    let said = claimed(&at);
+    assert!(said.contains("ssh:host_uncertified_refused"), "{said}");
 
-    // Once: a certificate that holds is used again.
-    let again = built_until_it_stops(&at, "gw.atomos.yaml");
-    assert!(!again.contains("Certify gw's"), "{again}");
-    assert_eq!(certificate(&at), issued);
-    let (ok, said) = run(&at, &["validate", "gw.atomos.yaml", "--expectations"], &[]);
-    assert!(ok && said.contains("ssh:host_certified"), "{said}");
-
-    trusted_beside_its_own(&at, &authority);
-
-    // Re-keyed: the next key admitted in its place, certified anew -- and
-    // the key it replaces revoked, its certificate with it.
-    let (ok, said) = admit(&at, NEXT_KEY, &fingerprint(NEXT_KEY));
-    assert!(ok && said.contains("Revokes"), "{said}");
-    let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
-    assert!(
-        project.ends_with(&format!(
-            "host_keys:\n  - machine: gw\n    key: {NEXT_KEY}\n\nrevoked_host_keys:\n  - \
-             {HOST_KEY}\n"
-        )),
-        "{project}"
-    );
-    let said = built_until_it_stops(&at, "gw.atomos.yaml");
-    assert!(said.contains("Certify gw's"), "{said}");
-    assert_eq!(certificate(&at).key().to_string(), NEXT_KEY);
-    let (ok, said) = run(&at, &["validate", "gw.atomos.yaml", "--expectations"], &[]);
-    assert!(
-        ok && said.contains("ssh:host_certified") && said.contains("ssh:hosts_revoked"),
-        "{said}"
-    );
+    trusted_beside_its_own(&at, &authority(&at));
 }
 
+/// Verifies: REQ-LOGIN-168. Technique: partition, scenario.
+/// Oracle: specification -- decision 0268, "Revocation is a key revocation
+/// list".
 #[test]
-fn a_revoked_key_is_refused_everywhere_and_never_admitted_again() {
+fn a_revoked_key_is_added_once_and_refused_by_the_image_and_the_client() {
     let at = project("revoked");
-    let (ok, said) = run(&at, &["ssh", "revoke", "gw"], &[]);
-    assert!(
-        !ok && said.contains("records no host key of \"gw\""),
-        "{said}"
-    );
-
-    let (ok, said) = admit(&at, HOST_KEY, &fingerprint(HOST_KEY));
-    assert!(ok, "{said}");
     built_until_it_stops(&at, "gw.atomos.yaml");
-    let (ok, said) = run(&at, &["ssh", "revoke", "gw"], &[]);
-    assert!(ok, "{said}");
-    let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
-    assert!(!project.contains("\nhost_keys:"), "{project}");
+    let project = at.join("atomos.project.yaml");
+    let before = std::fs::read_to_string(&project).expect("the project");
+
+    // A key of another kind, or none: refused, nothing written.
+    for wrong in ["ssh-rsa AAAAB3NzaC1yc2E=", "not-there.pub"] {
+        let (ok, said) = run(&at, &["ssh", "revoke", "--key", wrong], &[]);
+        assert!(!ok, "{wrong}: {said}");
+        assert_eq!(
+            std::fs::read_to_string(&project).expect("the project"),
+            before
+        );
+    }
+
+    // Revoked, from the file the machine wrote; once.
+    std::fs::write(at.join("gw.pub"), format!("{HOST_KEY} root@gw\n")).expect("its key");
+    let (ok, said) = run(&at, &["ssh", "revoke", "--key", "gw.pub"], &[]);
+    assert!(ok && said.contains("SSH host key revoked"), "{said}");
+    let revoked = std::fs::read_to_string(&project).expect("the project");
     assert!(
-        project.ends_with(&format!("revoked_host_keys:\n  - {HOST_KEY}\n")),
-        "{project}"
+        revoked.ends_with(&format!("revoked_host_keys:\n  - {HOST_KEY}\n")),
+        "{revoked}"
+    );
+    let (ok, said) = run(&at, &["ssh", "revoke", "--key", HOST_KEY], &[]);
+    assert!(ok && said.contains("revokes it already"), "{said}");
+    assert_eq!(
+        std::fs::read_to_string(&project).expect("the project"),
+        revoked
     );
 
-    // Never a machine's again.
-    let (ok, said) = admit(&at, HOST_KEY, &fingerprint(HOST_KEY));
-    assert!(!ok && said.contains("is revoked in"), "{said}");
-
-    // The administrator's computer refuses it, and the machine is certified
-    // as nobody: its build issues nothing, and the certificate kept from
-    // before is not bound.
+    // The administrator's computer refuses it, and the machine's image.
     let (ok, said) = trust(&at);
     assert!(ok, "{said}");
     let known = client_file(&at, "known_hosts");
@@ -301,66 +225,32 @@ fn a_revoked_key_is_refused_everywhere_and_never_admitted_again() {
         client_file(&at, "atomos-office.revoked"),
         format!("{HOST_KEY}\n")
     );
-    let said = built_until_it_stops(&at, "gw.atomos.yaml");
-    assert!(!said.contains("Certify gw's"), "{said}");
-    let (ok, said) = run(&at, &["validate", "gw.atomos.yaml", "--expectations"], &[]);
+    let said = claimed(&at);
     assert!(
-        ok && !said.contains("ssh:host_certified")
-            && said.contains("ssh:host_uncertified_refused")
-            && said.contains("ssh:hosts_revoked"),
+        said.contains("ssh:host_uncertified_refused") && said.contains("ssh:hosts_revoked"),
         "{said}"
+    );
+
+    // The next board's key, revoked after the first.
+    let (ok, said) = run(&at, &["ssh", "revoke", "--key", NEXT_KEY], &[]);
+    assert!(ok, "{said}");
+    let revoked = std::fs::read_to_string(&project).expect("the project");
+    assert!(
+        revoked.ends_with(&format!(
+            "revoked_host_keys:\n  - {HOST_KEY}\n  - {NEXT_KEY}\n"
+        )),
+        "{revoked}"
     );
 }
 
+/// Verifies: REQ-LOGIN-111. Technique: fault-injection. Oracle:
+/// specification -- decision 0268, what `atomos ssh trust` reads.
 #[test]
-fn an_authority_or_a_file_that_is_not_the_one_the_vault_holds_is_refused_saying_which() {
+fn a_file_trust_reads_that_is_none_or_unreadable_is_refused_saying_which() {
     let at = project("refused");
-    let (ok, said) = admit(&at, HOST_KEY, &fingerprint(HOST_KEY));
-    assert!(ok, "{said}");
     built_until_it_stops(&at, "gw.atomos.yaml");
     let public = at.join("atomos.project.keys/ssh-host-authority.pub");
     let authority = std::fs::read_to_string(&public).expect("the authority's public half");
-
-    // Another key in its place: the image would trust one authority and
-    // carry another's certificate. Refused, nothing issued.
-    std::fs::write(&public, format!("{NEXT_KEY}\n")).expect("another key");
-    let (ok, said) = run(
-        &at,
-        &[
-            "--yes",
-            "build",
-            "gw.atomos.yaml",
-            "--program",
-            "atomos-init=not-there",
-            "--program",
-            "atomos-time=program",
-            "--program",
-            "atomos-keyring=program",
-            "--program",
-            "atomos-dyndns=program",
-            "--program",
-            "atomos-node=program",
-            "--program",
-            "atomos-pools=program",
-            "--program",
-            "atomos-update=program",
-            "--program",
-            "atomos-feeds=program",
-            "--program",
-            "atomos-ingress=program",
-            "--cache",
-            "cache",
-        ],
-        &[PHRASE],
-    );
-    assert!(
-        !ok && said.contains("ssh-host-authority.pub is not the public half of the authority"),
-        "{said}"
-    );
-    assert_eq!(
-        certificate(&at).authority().to_string(),
-        authority.trim_end()
-    );
 
     // No key at all, or no file: said, with what reads it.
     std::fs::write(&public, "not a key\n").expect("written");
@@ -376,19 +266,13 @@ fn an_authority_or_a_file_that_is_not_the_one_the_vault_holds_is_refused_saying_
     std::fs::remove_dir(&public).expect("removed");
     std::fs::write(&public, &authority).expect("put back");
 
-    // A known_hosts, the client's settings, or a kept certificate, that
-    // cannot be read.
+    // A known_hosts, or the client's settings, that cannot be read.
     std::fs::create_dir_all(at.join("ssh/known_hosts")).expect("a directory in its place");
     let (ok, said) = trust(&at);
     assert!(!ok && said.contains("reading"), "{said}");
     std::fs::remove_dir(at.join("ssh/known_hosts")).expect("taken out");
     std::fs::create_dir(at.join("ssh/config")).expect("a directory in its place");
     let (ok, said) = trust(&at);
-    assert!(!ok && said.contains("reading"), "{said}");
-    let kept = at.join("atomos.project.keys/gw/ssh-host-certificate.pub");
-    std::fs::remove_file(&kept).expect("removed");
-    std::fs::create_dir(&kept).expect("a directory in its place");
-    let (ok, said) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
     assert!(!ok && said.contains("reading"), "{said}");
 }
 
@@ -419,8 +303,6 @@ fn trust_writes_in_the_home_s_ssh_directory_and_says_what_it_cannot_write() {
     use std::os::unix::fs::PermissionsExt as _;
 
     let at = project("home");
-    let (ok, said) = admit(&at, HOST_KEY, &fingerprint(HOST_KEY));
-    assert!(ok, "{said}");
     built_until_it_stops(&at, "gw.atomos.yaml");
 
     // No file named: the home's, its `.ssh` made.
@@ -467,11 +349,11 @@ fn trust_writes_in_the_home_s_ssh_directory_and_says_what_it_cannot_write() {
     );
     assert!(!at.join("100%/known_hosts").exists());
 
-    // A project whose directory takes no file: the key is not admitted.
+    // A project whose directory takes no file: the key is not revoked.
     let project = at.join("atomos.project.yaml");
     let before = std::fs::read_to_string(&project).expect("the project");
     std::fs::set_permissions(&*at, std::fs::Permissions::from_mode(0o500)).expect("closed");
-    let (ok, said) = admit(&at, NEXT_KEY, &fingerprint(NEXT_KEY));
+    let (ok, said) = run(&at, &["ssh", "revoke", "--key", NEXT_KEY], &[]);
     std::fs::set_permissions(&*at, std::fs::Permissions::from_mode(0o700)).expect("opened");
     std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).expect("opened");
     assert!(!ok && said.contains("writing "), "{said}");
@@ -481,92 +363,12 @@ fn trust_writes_in_the_home_s_ssh_directory_and_says_what_it_cannot_write() {
     );
 }
 
-/// `atomos --yes build gw.atomos.yaml` in `at` with the administrator's key
-/// at `key`: what it said -- stopped, at the latest, by the init that is not
-/// there.
-fn built_with_the_key(at: &Path, key: &Path) -> String {
-    std::fs::write(at.join("program"), common::a_static_program()).expect("a program");
-    let (ok, said) = run_as(
-        at,
-        key,
-        &[
-            "--yes",
-            "build",
-            "gw.atomos.yaml",
-            "--program",
-            "atomos-init=not-there",
-            "--program",
-            "atomos-time=program",
-            "--program",
-            "atomos-keyring=program",
-            "--program",
-            "atomos-dyndns=program",
-            "--program",
-            "atomos-node=program",
-            "--program",
-            "atomos-pools=program",
-            "--program",
-            "atomos-update=program",
-            "--program",
-            "atomos-feeds=program",
-            "--program",
-            "atomos-ingress=program",
-            "--cache",
-            "cache",
-        ],
-        &[PHRASE],
-    );
-    assert!(!ok, "{said}");
-    said
-}
-
-#[test]
-fn a_build_no_owner_s_key_opens_the_vault_for_ships_what_is_kept_and_says_so() {
-    let at = project("unopened");
-    // The authority made by an owner's build, before a key is recorded.
-    built_until_it_stops(&at, "gw.atomos.yaml");
-    let (ok, said) = admit(&at, HOST_KEY, &fingerprint(HOST_KEY));
-    assert!(ok, "{said}");
-
-    // An automatic update: no administrator's key here, so no certificate
-    // -- said plainly, before the build goes on, and the vault never opened
-    // for it.
-    let nobody = at.join("no-administrator-key");
-    let said = built_with_the_key(&at, &nobody);
-    assert!(
-        said.contains("warning[ssh-host-certificate-ending]")
-            && said.contains("gw is built without its SSH host certificate"),
-        "{said}"
-    );
-    assert!(!said.contains("Certify gw's"), "{said}");
-    assert!(
-        !at.join("atomos.project.keys/gw/ssh-host-certificate.pub")
-            .exists()
-    );
-
-    // An owner's build certifies it; the next update ships that certificate,
-    // with a year left: nothing to say of it.
-    let said = built_until_it_stops(&at, "gw.atomos.yaml");
-    assert!(said.contains("Certify gw's"), "{said}");
-    let issued = certificate(&at);
-    let said = built_with_the_key(&at, &nobody);
-    assert!(
-        !said.contains("ssh-host-certificate-ending") && !said.contains("Certify gw's"),
-        "{said}"
-    );
-    assert_eq!(certificate(&at), issued);
-    let (ok, said) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
-    assert!(
-        ok && !said.contains("ssh-host-certificate-ending"),
-        "{said}"
-    );
-}
-
+/// Verifies: REQ-LOGIN-113, REQ-LOGIN-167. Technique: state-transition -- no transition,
+/// rotated through one, retired, rotated at once. Oracle: specification --
+/// decision 0268, "Rotation has a transition".
 #[test]
 fn a_rotation_trusts_the_authority_it_replaced_until_retired_or_at_once_not_at_all() {
     let at = project("rotated");
-    let (ok, said) = admit(&at, HOST_KEY, &fingerprint(HOST_KEY));
-    assert!(ok, "{said}");
     built_until_it_stops(&at, "gw.atomos.yaml");
     let first = authority(&at);
     let (ok, said) = run(&at, &["ssh", "retire"], &[]);
@@ -605,16 +407,7 @@ fn a_rotation_trusts_the_authority_it_replaced_until_retired_or_at_once_not_at_a
         "both, through the transition"
     );
 
-    // Not retired while a machine carries a certificate of the one it
-    // replaced; the next build issues one of the new.
-    let (ok, said) = run(&at, &["ssh", "retire"], &[]);
-    assert!(
-        !ok && said.contains("gw still carry a certificate of the authority the rotation replaced"),
-        "{said}"
-    );
-    let said = built_until_it_stops(&at, "gw.atomos.yaml");
-    assert!(said.contains("Certify gw's"), "{said}");
-    assert_eq!(certificate(&at).authority().to_string(), second);
+    // Retired: the one it replaced trusted no longer.
     let (ok, said) = run(&at, &["ssh", "retire"], &[]);
     assert!(ok && said.contains("SSH host authority retired"), "{said}");
     assert!(!previous.exists());
@@ -809,8 +602,6 @@ fn a_holder_removed_is_told_to_rotate_the_authority_at_once_and_a_routine_rotati
 #[ignore = "an oracle: needs ssh, and the mechanism stage runs it"]
 fn openssh_reads_the_settings_trust_writes_for_the_project_s_names_alone() {
     let at = project("oracle");
-    let (ok, said) = admit(&at, HOST_KEY, &fingerprint(HOST_KEY));
-    assert!(ok, "{said}");
     built_until_it_stops(&at, "gw.atomos.yaml");
     std::fs::create_dir(at.join("ssh")).expect("the client's directory");
     std::fs::write(

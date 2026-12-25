@@ -1,60 +1,48 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The project's SSH host certificates on the command line
+//! The project's SSH host authority on the command line
 //! ([decision 0268](../../../docs/decisions/0268-ssh-host-certificates-from-the-project-s-vault.md)):
 //!
-//! - **`atomos ssh admit`** records a machine's host key in the project file,
-//!   vouched for by its fingerprint as the machine's console says it -- the
-//!   one moment a person checks a key, once for the machine's life rather
-//!   than once for every client;
-//! - **every build** of a machine SSH answers on has the project's authority
-//!   certify that key for the machine's names, where no certificate is kept
-//!   that holds -- for the key recorded, the names, the authority, and more
-//!   than [`RENEWED_DAYS`] days left -- and the image carries it, with the
-//!   authority's public half and the revocation list; a build no owner's key
-//!   opens the vault for -- an automatic update -- ships the certificate
-//!   kept, and says how long it holds;
-//! - **`atomos ssh revoke`** moves a machine's key from what is recorded to
-//!   what is revoked, which every machine built after and every client
-//!   `atomos ssh trust` wrote refuses;
+//! - **every build and validation** of a machine SSH answers on binds the
+//!   project's authority's public half -- and the one a rotation replaced,
+//!   while its transition lasts -- which the image trusts for the project's
+//!   names, with the revocation list. No machine is certified: a machine's
+//!   host key is admitted by no person comparing its fingerprint with its
+//!   console's (the owner's decision of 2026-12-22 20:38, D-20261222-2038:
+//!   no interim), and the one mechanism that admits a device, the same the
+//!   first time and ever after, its design decided (D-20261224-1337), is
+//!   not built yet -- until it is, a client
+//!   that trusts the authority alone refuses every machine, and only an
+//!   administrator at its console reaches it;
+//! - **`atomos ssh revoke`** adds a host key to what the project revoked,
+//!   which every machine built after and every client `atomos ssh trust`
+//!   wrote refuses;
 //! - **`atomos ssh trust`** has an administrator's OpenSSH client take the
 //!   project's machines by their certificates alone: `@cert-authority` and
 //!   `@revoked` lines in its `known_hosts`, and a file of its own, included
 //!   at the top of its `config`, that refuses an uncertified key of the
 //!   project's names rather than asking about it;
 //! - **`atomos ssh retire`** ends the transition a rotation of the
-//!   authority began, once every machine carries a certificate of the new
-//!   one.
+//!   authority began.
 //!
-//! The authority's private half is opened only to issue, from the vault an
-//! administrator's key opens, on the computer that builds; a machine never
-//! sees it.
+//! The authority's private half stays in the vault an administrator's key
+//! opens; a machine never sees it.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
-use atomos_config::edit::{Operation, Path as At, Replacement, Value};
-use atomos_config::schema::Config;
-use atomos_config::warnings::Warning;
-use atomos_output::{Output, Route, Summary};
+use atomos_config::edit::{Path as At, Replacement, Value};
+use atomos_config::project::SshHosts;
+use atomos_output::{Output, Summary};
 use atomos_vault::administrator::PublicKey;
-use atomos_vault::ssh::{HostAuthority, HostCertificate, Issuing, RENEWED_DAYS};
 
 use crate::derived::{SSH_HOST_AUTHORITY_FILE, SSH_HOST_AUTHORITY_PREVIOUS_FILE};
-use crate::reading::Place;
-
-/// Where a machine's host certificate is kept, in the machine's own keys
-/// directory: the last one its builds issued, used again until it is due.
-pub(crate) const CERTIFICATE_FILE: &str = "ssh-host-certificate.pub";
 
 /// What marks the lines `atomos ssh trust` writes of a project, before the
 /// project's name: each `known_hosts` line's comment, and the comment over
 /// the `Include` of its file in the client's `config`.
 const MARK: &str = "atomos:";
-
-/// Seconds in a day.
-const DAY: u64 = 24 * 60 * 60;
 
 /// The public half of an authority in `file`, from the first of `keys` that
 /// holds it; none where none does.
@@ -87,228 +75,26 @@ fn public_in(keys: &[&Path], file: &str) -> Result<Option<PublicKey>, Error> {
     Ok(None)
 }
 
-/// Seconds since 1970, now.
-fn now() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs())
-}
-
-/// Whether `certificate` holds for `config` at `now`: it certifies the key
-/// the project recorded, for the machine's names exactly, by an authority
-/// the machine's peers trust -- the project's, or the one a rotation
-/// replaced while its transition lasts -- and is valid now.
-fn holds(certificate: &HostCertificate, config: &Config, now: u64) -> bool {
-    let hosts = &config.ssh_hosts;
-    let (after, before) = certificate.validity();
-    let trusted = [hosts.authority.as_ref(), hosts.previous_authority.as_ref()];
-    hosts.recorded.as_ref() == Some(certificate.key())
-        && certificate.principals() == hosts.principals.as_slice()
-        && trusted.contains(&Some(certificate.authority()))
-        && after <= now
-        && now < before
-}
-
-/// Whether a certificate that holds is to be issued again at `now`: one of
-/// the authority a rotation replaced, or one with [`RENEWED_DAYS`] days
-/// left or fewer.
-fn due(certificate: &HostCertificate, config: &Config, now: u64) -> bool {
-    let (_, before) = certificate.validity();
-    config.ssh_hosts.authority.as_ref() != Some(certificate.authority())
-        || before.saturating_sub(now) <= RENEWED_DAYS * DAY
-}
-
-/// The certificate kept in `machine_keys` where it holds for `config` at
-/// `now` ([`holds`]); none where there is none, or it does not hold.
+/// A machine's `hosts` told the project's authority's public half, from the
+/// first of `keys` that holds it -- and the one a rotation replaced, while
+/// its transition lasts: what validating and building bind. A project with
+/// no name to trust the authority for -- classes alone, and no domain --
+/// trusts none.
 ///
 /// # Errors
 ///
-/// A file there that cannot be read.
-fn kept(config: &Config, machine_keys: &Path, now: u64) -> Result<Option<HostCertificate>, Error> {
-    if config.ssh_hosts.authority.is_none() {
-        return Ok(None);
-    }
-    let file = machine_keys.join(CERTIFICATE_FILE);
-    let line = match std::fs::read_to_string(&file) {
-        Ok(line) => line,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(error).with_context(|| format!("reading {}", file.display())),
-    };
-    // A file that is no certificate is one the next build replaces.
-    Ok(HostCertificate::read(&line)
-        .ok()
-        .filter(|certificate| holds(certificate, config, now)))
-}
-
-/// What is said of `config`'s certificate `kept` at `now`, where it ends
-/// within [`RENEWED_DAYS`] days: the risk analysis's finding of a machine
-/// that lags (Q-485).
-fn ending(config: &Config, kept: Option<&HostCertificate>, now: u64) -> Vec<Warning> {
-    kept.map_or_else(Vec::new, |certificate| {
-        atomos_config::risk::lagging_host_certificates(
-            &[(config.name.value.clone(), certificate.validity().1)],
-            now,
-        )
-    })
-}
-
-/// `config` told the project's authority's public half, from the first of
-/// `keys` that holds it -- and the one a rotation replaced, while its
-/// transition lasts -- and its certificate kept in `machine_keys` where
-/// that still holds: what validating binds, and what a build binds before
-/// it issues what is due ([`issued`]). A project with no name to trust the
-/// authority for -- classes alone, and no domain -- trusts none: no machine
-/// of it is certified. What is said of the certificate kept where it ends
-/// soon ([`ending`]).
-///
-/// # Errors
-///
-/// As [`public_in`] and [`kept`].
-pub(crate) fn bound(
-    config: &mut Config,
-    keys: &[&Path],
-    machine_keys: &Path,
-) -> Result<Vec<Warning>, Error> {
-    let named = !config.ssh_hosts.patterns.is_empty();
+/// As [`public_in`].
+pub(crate) fn bound(hosts: &mut SshHosts, keys: &[&Path]) -> Result<(), Error> {
+    let named = !hosts.patterns.is_empty();
     let authority = public_in(keys, SSH_HOST_AUTHORITY_FILE)?.filter(|_| named);
     let previous = match &authority {
         Some(authority) => public_in(keys, SSH_HOST_AUTHORITY_PREVIOUS_FILE)?
             .filter(|previous| previous != authority),
         None => None,
     };
-    config.ssh_hosts.authority = authority;
-    config.ssh_hosts.previous_authority = previous;
-    let at = now();
-    let kept = kept(config, machine_keys, at)?;
-    config.ssh_hosts.certificate = kept.as_ref().map(ToString::to_string);
-    Ok(ending(config, kept.as_ref(), at))
-}
-
-/// What the build of `config` certifies at `now`, where it issues its
-/// machine a certificate -- SSH answers on it, the project recorded its key
-/// and has an authority, it has names, and the certificate `kept` is none
-/// or [`due`]: the key, and the names, its last the certificate's id.
-fn wanted(
-    config: &Config,
-    kept: Option<&HostCertificate>,
-    now: u64,
-) -> Option<(PublicKey, Vec<String>, String)> {
-    let hosts = &config.ssh_hosts;
-    let wanted = config.ssh.is_some()
-        && hosts.authority.is_some()
-        && kept.is_none_or(|kept| due(kept, config, now));
-    let key = hosts.recorded.clone().filter(|_| wanted)?;
-    let id = hosts.principals.last()?.clone();
-    Some((key, hosts.principals.clone(), id))
-}
-
-/// The authority the project's `vault` holds, held to be `trusted`: the
-/// public half beside the project's keys, which every image's
-/// `ssh_known_hosts` carries.
-///
-/// # Errors
-///
-/// A vault without the authority, an entry that is none, or an authority
-/// other than the one trusted -- a public half that is not the vault's.
-fn authority_of(
-    vault: &atomos_vault::project::Vault,
-    trusted: Option<&PublicKey>,
-) -> Result<HostAuthority, Error> {
-    let entry = vault.get(atomos_vault::ssh::ENTRY).with_context(|| {
-        format!(
-            "the project's vault holds no {}, which its build makes: build a machine SSH \
-             answers on",
-            atomos_vault::ssh::ENTRY
-        )
-    })?;
-    let authority = HostAuthority::read(entry.expose_secret())?;
-    let public = authority.public()?;
-    anyhow::ensure!(
-        trusted == Some(&public),
-        "{SSH_HOST_AUTHORITY_FILE} is not the public half of the authority the vault holds, \
-         {}: an image would trust one key and carry a certificate of another -- take the file \
-         out, and the next build writes it from the vault",
-        public.fingerprint()
-    );
-    Ok(authority)
-}
-
-/// What a build that cannot open the vault says of `config`'s certificate
-/// `kept` at `now`: how long the one it ships holds ([`ending`]) -- or,
-/// where it has none, that its image carries none.
-fn unrenewed(config: &Config, kept: Option<&HostCertificate>, now: u64) -> Vec<Warning> {
-    if kept.is_some() {
-        return ending(config, kept, now);
-    }
-    vec![Warning::new(
-        &atomos_config::warnings::SSH_HOST_CERTIFICATE_ENDING,
-        format!(
-            "{} is built without its SSH host certificate: no owner's key is here to open \
-                 the vault the project's SSH host authority is in, and no certificate of its \
-                 key is kept -- every client that trusts the authority refuses the machine \
-                 until an owner builds it",
-            config.name.value
-        ),
-    )]
-}
-
-/// What the build of `place`, whose machine `config` describes and whose
-/// own keys are `machine_keys`, issues: its certificate, where [`wanted`]
-/// -- the authority opened from the project's vault by an owner's key, the
-/// certificate kept in `machine_keys` and bound into `config`, as a step of
-/// `route`. Where no administrator's key is here to open it -- an
-/// automatic update -- the vault is not opened: the certificate kept is
-/// shipped, and what is said of it is answered ([`unrenewed`]); what is
-/// said of the certificate shipped otherwise, where it ends soon
-/// ([`ending`]).
-///
-/// # Errors
-///
-/// No home to find the administrator's key in, a vault that does not open
-/// or holds no authority, an authority that cannot sign, or a file that
-/// cannot be written.
-pub(crate) fn issued(
-    place: &Place,
-    config: &mut Config,
-    machine_keys: &Path,
-    (route, asking): (&Route, &crate::vault::Asking),
-) -> Result<Vec<Warning>, Error> {
-    let at = now();
-    let kept = kept(config, machine_keys, at)?;
-    let Some((key, principals, id)) = wanted(config, kept.as_ref(), at) else {
-        return Ok(ending(config, kept.as_ref(), at));
-    };
-    if !crate::vault::key_file()?.is_file() {
-        return Ok(unrenewed(config, kept.as_ref(), at));
-    }
-    let project = place.home();
-    crate::vault::asked_for_opening(project, asking)?;
-    let line = route.step(
-        format!(
-            "Certify {}'s SSH host key {}",
-            config.name.value,
-            key.fingerprint()
-        ),
-        || {
-            let vault = crate::vault::opened(project, asking)?;
-            let authority = authority_of(&vault, config.ssh_hosts.authority.as_ref())?;
-            let certificate = HostCertificate::issued(
-                &authority,
-                &Issuing {
-                    key,
-                    names: principals,
-                    serial: at,
-                    id,
-                    at,
-                },
-            )?;
-            let line = format!("{certificate}\n");
-            crate::material::replace_file(machine_keys, CERTIFICATE_FILE, &line, 0o644)?;
-            Ok::<_, anyhow::Error>(line)
-        },
-    )?;
-    config.ssh_hosts.certificate = Some(line.trim_end().to_owned());
-    Ok(Vec::new())
+    hosts.authority = authority;
+    hosts.previous_authority = previous;
+    Ok(())
 }
 
 /// A host key given on the command line: the line itself, or a file
@@ -346,135 +132,29 @@ fn written(project: &Path, source: &str, changed: &str) -> Result<(), Error> {
     .with_context(|| format!("writing {display}"))
 }
 
-/// The entry of `machine` in `host_keys` taken out of `document`, and the
-/// list with it where it was the last.
-fn without_entry(document: &mut atomos_config::edit::Document, machine: &str) -> Result<(), Error> {
-    let list = At::root().key("host_keys");
-    let entry = list.clone().item("machine", machine);
-    if !document.contains(&entry) {
-        return Ok(());
-    }
-    let path = if document.contains(&list.clone().index(1)) {
-        entry
-    } else {
-        list
-    };
-    document.apply(&Operation::Remove { path })?;
-    Ok(())
-}
-
-/// `atomos ssh admit`: `machine`'s host key `key` recorded in the project
-/// whose file is `project`, vouched for by `fingerprint`, in place of one
-/// recorded before -- which it revokes: a key replaced is one a board, a
-/// disk or a TPM that left took with it.
+/// `atomos ssh revoke`: the host key `key` -- the line itself, or a file
+/// holding it -- added to what the project whose file is `project` revoked,
+/// `revoked_host_keys`: every machine built after, and every client `atomos
+/// ssh trust` writes for, refuses it, certificate and all.
 ///
 /// # Errors
 ///
-/// A key that is none, a fingerprint that is not the key's, a machine the
-/// project does not have, a key the project revoked, or a file that cannot
-/// be written.
-pub(crate) fn admit(
-    project: &Path,
-    machine: &str,
-    (key, fingerprint): (&str, &str),
-    output: &Output,
-) -> Result<(), Error> {
+/// A key that is none, or a file that cannot be written.
+pub(crate) fn revoke(project: &Path, key: &str, output: &Output) -> Result<(), Error> {
     let key = given_key(key)?;
-    anyhow::ensure!(
-        key.fingerprint() == fingerprint,
-        "the key's fingerprint is {}, and you vouched for {fingerprint}: read it again on the \
-         machine's own console, `ssh-keygen -lf \
-         /run/atomos-ssh-host-key-agent/ssh_host_ed25519_key.pub`, and give the key it is the \
-         fingerprint of",
-        key.fingerprint()
-    );
     let read = crate::admin::read(project)?;
-    anyhow::ensure!(
-        !read.revoked_ssh_host_keys().contains(&key),
-        "{} is revoked in {}: a revoked key is never a machine's again -- the machine makes a \
-         new one, and that is the one to admit",
-        key.fingerprint(),
-        project.display()
-    );
-    let before = read.recorded_ssh_host_key(machine);
-    let mut summary = Summary::new("SSH host key admitted");
-    summary.row(["Machine", machine]);
+    let mut summary = Summary::new("SSH host key revoked");
     summary.row(["Fingerprint", &key.fingerprint()]);
-    if before.as_ref() == Some(&key) {
-        summary.row(["Project", "records it already: nothing written"]);
+    if read.revoked_ssh_host_keys().contains(&key) {
+        summary.row(["Project", "revokes it already: nothing written"]);
         output.summary(&summary);
         return Ok(());
     }
     let source = crate::reading::hand_written(project)?;
     let mut document = crate::admin::document(&source)?;
-    without_entry(&mut document, machine)?;
-    crate::admin::appended(
-        &mut document,
-        &At::root(),
-        (
-            "host_keys",
-            Value::mapping(vec![
-                ("machine", Value::text(machine)),
-                ("key", Value::text(&key.to_string())),
-            ]),
-        ),
-        &[],
-    )?;
-    if let Some(before) = &before {
-        crate::admin::appended(
-            &mut document,
-            &At::root(),
-            ("revoked_host_keys", Value::text(&before.to_string())),
-            &[],
-        )?;
-    }
+    let entry = ("revoked_host_keys", Value::text(&key.to_string()));
+    crate::admin::appended(&mut document, &At::root(), entry, &[])?;
     written(project, &source, document.text())?;
-    if let Some(before) = before {
-        summary.row([
-            "Revokes",
-            &format!(
-                "{}, the key it replaces: every machine built after, and every client `atomos \
-                 ssh trust` writes for, refuses it",
-                before.fingerprint()
-            ),
-        ]);
-    }
-    summary.section("Next");
-    summary.row([
-        "atomos build".to_owned(),
-        format!("{machine}'s image carries the certificate of this key"),
-    ]);
-    output.summary(&summary);
-    Ok(())
-}
-
-/// `atomos ssh revoke`: `machine`'s recorded host key moved, in the project
-/// whose file is `project`, from `host_keys` to `revoked_host_keys`.
-///
-/// # Errors
-///
-/// A machine with no key recorded, or a file that cannot be written.
-pub(crate) fn revoke(project: &Path, machine: &str, output: &Output) -> Result<(), Error> {
-    let read = crate::admin::read(project)?;
-    let key = read.recorded_ssh_host_key(machine).with_context(|| {
-        format!(
-            "{} records no host key of {machine:?} to revoke",
-            project.display()
-        )
-    })?;
-    let source = crate::reading::hand_written(project)?;
-    let mut document = crate::admin::document(&source)?;
-    without_entry(&mut document, machine)?;
-    crate::admin::appended(
-        &mut document,
-        &At::root(),
-        ("revoked_host_keys", Value::text(&key.to_string())),
-        &[],
-    )?;
-    written(project, &source, document.text())?;
-    let mut summary = Summary::new("SSH host key revoked");
-    summary.row(["Machine", machine]);
-    summary.row(["Fingerprint", &key.fingerprint()]);
     summary.section("Next");
     summary.row([
         "atomos build",
@@ -484,10 +164,6 @@ pub(crate) fn revoke(project: &Path, machine: &str, output: &Output) -> Result<(
     summary.row([
         "atomos ssh trust",
         "on every administrator's computer: its known_hosts refuses the key",
-    ]);
-    summary.row([
-        "atomos ssh admit",
-        "the key the machine makes next, once you read its fingerprint on its console",
     ]);
     output.summary(&summary);
     Ok(())
@@ -712,11 +388,35 @@ pub(crate) fn trust(
         mode: 0o600,
     });
     atomos_config::edit::replaced(&replacements).with_context(|| format!("writing in {shown}"))?;
+    output.summary(&trusted(
+        &known,
+        &configured,
+        &authority,
+        previous.as_ref(),
+        &patterns,
+        revoked.len(),
+    ));
+    Ok(())
+}
+
+/// What `atomos ssh trust` says it wrote: the client's files, the
+/// `authority` -- and the `previous` one a rotation replaced, while its
+/// transition lasts -- trusted for `patterns`, and the `revoked` keys'
+/// count; and what follows today, that no machine is certified yet, said
+/// where a client starts refusing them (D-20261222-2038).
+fn trusted(
+    known: &Path,
+    configured: &Path,
+    authority: &PublicKey,
+    previous: Option<&PublicKey>,
+    patterns: &[String],
+    revoked: usize,
+) -> Summary {
     let mut summary = Summary::new("SSH host authority trusted");
     summary.row(["known_hosts", &known.display().to_string()]);
     summary.row(["Settings", &configured.display().to_string()]);
     summary.row(["Authority", &authority.fingerprint()]);
-    if let Some(previous) = &previous {
+    if let Some(previous) = previous {
         summary.row([
             "And until retired",
             &format!(
@@ -730,9 +430,14 @@ pub(crate) fn trust(
         "Uncertified",
         "refused, never asked about: a machine of these names is taken by its certificate alone",
     ]);
-    summary.row(["Revoked", &revoked.len().to_string()]);
-    output.summary(&summary);
-    Ok(())
+    summary.row([
+        "Certified",
+        "none yet: no machine is certified until the device admission is built, so this \
+         computer refuses every machine of these names; only an administrator at a machine's \
+         console reaches it",
+    ]);
+    summary.row(["Revoked", &revoked.to_string()]);
+    summary
 }
 
 /// The SSH directory `named`, or else `~/.ssh` of the home `home` says:
@@ -776,15 +481,17 @@ pub(crate) fn replacing(project: &Path, at_once: bool) -> Result<(), Error> {
 /// `atomos ssh retire`: the transition a rotation of the SSH host authority
 /// of the project whose file is `project` began, ended -- the authority it
 /// replaced trusted no longer by the next build of each machine, nor by a
-/// client `atomos ssh trust` writes for -- once no machine whose keys are
-/// kept beside the project carries a certificate of it.
+/// client `atomos ssh trust` writes for. No machine carries a certificate
+/// of either: none is issued until the device admission is built
+/// (D-20261222-2038).
 ///
 /// # Errors
 ///
-/// No transition, a machine that still carries a certificate of the
-/// authority replaced, or a file that cannot be read or taken out.
+/// No transition, or a file that cannot be read or taken out.
 pub(crate) fn retire(project: &Path, output: &Output) -> Result<(), Error> {
-    let read = crate::admin::read(project)?;
+    // The project read as every verb reads it: a file that is none is
+    // refused before anything beside it is touched.
+    crate::admin::read(project)?;
     let keys = crate::material::beside(project);
     let previous = public_in(&[&keys], SSH_HOST_AUTHORITY_PREVIOUS_FILE)?.with_context(|| {
         format!(
@@ -793,21 +500,6 @@ pub(crate) fn retire(project: &Path, output: &Output) -> Result<(), Error> {
             keys.display()
         )
     })?;
-    let mut behind = Vec::new();
-    for machine in read.ssh_host_machines() {
-        let kept = read_if_there(&keys.join(&machine).join(CERTIFICATE_FILE))?;
-        let certificate = kept.and_then(|line| HostCertificate::read(&line).ok());
-        if certificate.is_some_and(|certificate| *certificate.authority() == previous) {
-            behind.push(machine);
-        }
-    }
-    anyhow::ensure!(
-        behind.is_empty(),
-        "{} still carry a certificate of the authority the rotation replaced, {}: build each \
-         first -- once the transition ends, every machine and every client refuses it",
-        behind.join(", "),
-        previous.fingerprint()
-    );
     let file = keys.join(SSH_HOST_AUTHORITY_PREVIOUS_FILE);
     atomos_config::edit::replaced(&[Replacement::of(&file, None, 0o644)?])?;
     let mut summary = Summary::new("SSH host authority retired");
@@ -829,13 +521,12 @@ pub(crate) fn retire(project: &Path, output: &Output) -> Result<(), Error> {
 mod tests {
     use std::path::Path;
 
-    use atomos_config::schema::Config;
+    use atomos_config::project::SshHosts;
     use atomos_vault::administrator::PublicKey;
-    use atomos_vault::ssh::{HostAuthority, HostCertificate, Issuing};
 
     use super::{
-        authority_of, due, ending, holds, included, overlapping, rewritten, settings,
-        ssh_directory, trusted_lines, unrenewed, wanted, without_entry,
+        SSH_HOST_AUTHORITY_FILE, SSH_HOST_AUTHORITY_PREVIOUS_FILE, bound, included, overlapping,
+        rewritten, settings, ssh_directory, trusted_lines,
     };
 
     /// Two keys, each a real Ed25519 public key.
@@ -844,118 +535,47 @@ mod tests {
     const OTHER: &str =
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOdiMRjTDPBWOZAP+b8PFBlwCcI94ghGc7M9oiBsTLKp";
 
-    /// Seconds in a day.
-    const DAY: u64 = 86_400;
-
-    /// 2026-12-22, noon.
-    const NOW: u64 = 1_797_940_800;
-
     fn key(line: &str) -> PublicKey {
         atomos_vault::ssh::host_key(line).expect("a key")
     }
 
-    /// `gw`, which SSH answers on, of a project without a domain: its key
-    /// `recorded` and `authority` bound.
-    fn machine(recorded: &PublicKey, authority: &PublicKey) -> Config {
-        let mut config = atomos_config::recommended::on(
-            "networks:\n  - name: lan\n    internet: none\n",
-            "networks:\n  - network: lan\nusers:\n  - name: ada\n    service: false\nssh:\n  \
-             reachable_from: [lan]\n  users:\n    - user: ada\n      keys:\n        - \
-             ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop\n",
-        )
-        .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_error::said(&error)));
-        config.ssh_hosts.recorded = Some(recorded.clone());
-        config.ssh_hosts.authority = Some(authority.clone());
-        config
-    }
-
-    /// `config`'s certificate, by `authority`, issued `days` days before
-    /// [`NOW`].
-    fn issued_ago(authority: &HostAuthority, config: &Config, days: u64) -> HostCertificate {
-        HostCertificate::issued(
-            authority,
-            &Issuing {
-                key: config.ssh_hosts.recorded.clone().expect("recorded"),
-                names: config.ssh_hosts.principals.clone(),
-                serial: 1,
-                id: "gw".to_owned(),
-                at: NOW - days * DAY,
-            },
-        )
-        .expect("issued")
-    }
-
+    /// Verifies: REQ-LOGIN-113. Technique: partition -- no
+    /// authority yet, the authority alone, the authority and the one a
+    /// rotation replaced, no name to trust either for, a replaced one that
+    /// is the authority itself. Oracle: specification -- decision 0268,
+    /// "Rotation has a transition".
     #[test]
-    fn a_certificate_is_issued_again_two_months_before_its_end_and_said_until_it_is() {
-        let authority = HostAuthority::made().expect("an authority");
-        let public = authority.public().expect("its public half");
-        let config = machine(&key(ONE), &public);
-        assert_eq!(config.ssh_hosts.principals, ["gw"]);
-
-        // 65 days left: it holds, and is used again; nothing said.
-        let fresh = issued_ago(&authority, &config, 300);
-        assert!(holds(&fresh, &config, NOW) && !due(&fresh, &config, NOW));
-        assert_eq!(wanted(&config, Some(&fresh), NOW), None);
-        assert_eq!(ending(&config, Some(&fresh), NOW), []);
-
-        // 59 days left: it holds, and is due -- and where no build issues
-        // it again, said, with its day.
-        let old = issued_ago(&authority, &config, 306);
-        assert!(holds(&old, &config, NOW) && due(&old, &config, NOW));
-        let (wanted_key, names, id) = wanted(&config, Some(&old), NOW).expect("wanted");
+    fn a_machine_is_bound_the_authority_and_through_a_transition_the_one_it_replaced() {
+        let keys = tempfile::tempdir().expect("the project's keys");
+        let at = keys.path();
+        let bind = |patterns: &[&str]| {
+            let mut hosts = SshHosts {
+                patterns: patterns.iter().map(|&pattern| pattern.to_owned()).collect(),
+                principals: Vec::new(),
+                revoked: Vec::new(),
+                revoked_at: None,
+                authority: None,
+                previous_authority: None,
+            };
+            bound(&mut hosts, &[at]).expect("bound");
+            (hosts.authority, hosts.previous_authority)
+        };
+        let named = ["*.office.example.com"];
+        assert_eq!(bind(&named), (None, None), "no authority made yet");
+        let write = |file: &str, line: &str| {
+            std::fs::write(at.join(file), format!("{line}\n")).expect("written");
+        };
+        write(SSH_HOST_AUTHORITY_FILE, ONE);
+        assert_eq!(bind(&named), (Some(key(ONE)), None));
+        write(SSH_HOST_AUTHORITY_PREVIOUS_FILE, OTHER);
         assert_eq!(
-            (wanted_key, names, id.as_str()),
-            (key(ONE), vec!["gw".to_owned()], "gw")
+            bind(&named),
+            (Some(key(ONE)), Some(key(OTHER))),
+            "through the transition, both"
         );
-        let said = ending(&config, Some(&old), NOW);
-        assert_eq!(said.len(), 1);
-        assert!(
-            said[0]
-                .text
-                .starts_with("gw's SSH host certificate ends on 2027-02-19 -- in 59 days"),
-            "{}",
-            said[0].text
-        );
-        assert_eq!(
-            unrenewed(&config, Some(&old), NOW),
-            said,
-            "shipped, and said how long it holds"
-        );
-
-        // Ended: it holds no longer, and is issued anew.
-        let ended = issued_ago(&authority, &config, 365);
-        assert!(!holds(&ended, &config, NOW));
-        assert!(wanted(&config, None, NOW).is_some());
-
-        // None at all, and no owner's key here to issue one: said, plainly.
-        let none = unrenewed(&config, None, NOW);
-        assert_eq!(none.len(), 1);
-        assert!(
-            none[0]
-                .text
-                .starts_with("gw is built without its SSH host certificate"),
-            "{}",
-            none[0].text
-        );
-    }
-
-    #[test]
-    fn a_certificate_of_the_authority_a_rotation_replaced_holds_through_the_transition_and_is_due()
-    {
-        let before = HostAuthority::made().expect("an authority");
-        let after = HostAuthority::made().expect("the next");
-        let mut config = machine(&key(ONE), &after.public().expect("its half"));
-        let fresh = issued_ago(&before, &config, 1);
-        assert!(!holds(&fresh, &config, NOW), "an authority nobody trusts");
-        config.ssh_hosts.previous_authority = Some(before.public().expect("its half"));
-        assert!(
-            holds(&fresh, &config, NOW),
-            "trusted through the transition"
-        );
-        assert!(due(&fresh, &config, NOW), "and issued anew by the new one");
-        // Of another key: not the machine's.
-        config.ssh_hosts.recorded = Some(key(OTHER));
-        assert!(!holds(&fresh, &config, NOW));
+        assert_eq!(bind(&[]), (None, None), "no name to trust them for");
+        write(SSH_HOST_AUTHORITY_PREVIOUS_FILE, ONE);
+        assert_eq!(bind(&named), (Some(key(ONE)), None), "one authority once");
     }
 
     #[test]
@@ -1085,65 +705,5 @@ mod tests {
             let said = format!("{:#}", ssh_directory(None, nowhere).expect_err("refused"));
             assert!(said.starts_with("HOME says no directory"), "{said}");
         }
-    }
-
-    #[test]
-    fn the_vault_s_authority_issues_only_where_it_is_the_one_trusted() {
-        let administrator = atomos_vault::administrator::PrivateKey::generate().expect("a key");
-        let mut vault =
-            atomos_vault::project::Vault::create(&[administrator.public().expect("its half")])
-                .expect("a vault");
-        let said = format!("{:#}", authority_of(&vault, None).expect_err("none held"));
-        assert!(said.contains("holds no ssh_host_authority"), "{said}");
-
-        let authority = atomos_vault::ssh::HostAuthority::made().expect("an authority");
-        vault
-            .put(
-                atomos_vault::ssh::ENTRY,
-                &authority.entry().expect("its entry"),
-            )
-            .expect("kept");
-        let public = authority.public().expect("its public half");
-        let read = authority_of(&vault, Some(&public)).expect("the one trusted");
-        assert_eq!(read.public().ok(), Some(public));
-
-        let other = atomos_vault::ssh::HostAuthority::made()
-            .and_then(|other| other.public())
-            .expect("another authority");
-        for trusted in [None, Some(&other)] {
-            let said = format!("{:#}", authority_of(&vault, trusted).expect_err("another"));
-            assert!(
-                said.starts_with("ssh-host-authority.pub is not the public half"),
-                "{said}"
-            );
-        }
-    }
-
-    #[test]
-    fn one_machine_s_entry_is_taken_out_and_the_others_kept_the_list_with_the_last() {
-        let mut document = crate::admin::document(
-            "name: office\nhost_keys:\n  - machine: gw\n    key: ssh-ed25519 AAAA\n  - \
-             machine: files\n    key: ssh-ed25519 BBBB\nsites: []\n",
-        )
-        .expect("a document");
-        without_entry(&mut document, "gw").expect("taken out");
-        let text = document.text().to_owned();
-        assert!(
-            !text.contains("machine: gw")
-                && text.contains("host_keys:\n  - machine: files\n    key: ssh-ed25519 BBBB\n"),
-            "{text}"
-        );
-        without_entry(&mut document, "gw").expect("nothing to take out");
-        assert_eq!(
-            document.text(),
-            text,
-            "a machine with no entry: nothing changed"
-        );
-        without_entry(&mut document, "files").expect("taken out");
-        let text = document.text();
-        assert!(
-            !text.contains("host_keys") && text.contains("sites: []"),
-            "{text}"
-        );
     }
 }

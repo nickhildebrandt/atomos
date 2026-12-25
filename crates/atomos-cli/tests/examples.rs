@@ -308,12 +308,7 @@ const STORY: &[Making] = &[
         typed: &[PASSPHRASE],
     },
     Making {
-        line: "atomos ssh admit first-image --key \"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOdiMRjTDPBWOZAP+b8PFBlwCcI94ghGc7M9oiBsTLKp\" --fingerprint SHA256:ffwZ+Cf9gOyestVVF5z1r9GZPmehemGDY6vuk5tcBp4",
-        by: By::Reader,
-        typed: &[],
-    },
-    Making {
-        line: "atomos ssh revoke first-image",
+        line: "atomos ssh revoke --key \"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOdiMRjTDPBWOZAP+b8PFBlwCcI94ghGc7M9oiBsTLKp\"",
         by: By::Reader,
         typed: &[],
     },

@@ -426,16 +426,10 @@ fn ready(
     // every client trusts is an update that breaks them all (§13). Made
     // before the configuration is bound, as a generated peer's public half
     // is in the profiles that binding writes (Q-158).
-    // The project's SSH host authority's public half, and the machine's
-    // certificate of it -- issued where none that holds is kept (decision
-    // 0268).
-    // What is said of it -- a certificate that ends soon, shipped by a build
-    // no owner's key opens the vault for -- said as it is found, before
-    // anything that can still stop the build.
-    crate::ssh_hosts::bound(&mut read.config, &given, &kept_in)?;
-    for warning in crate::ssh_hosts::issued(place, &mut read.config, &kept_in, (route, asking))? {
-        reading::warn(output, &warning);
-    }
+    // The project's SSH host authority's public half (decision 0268). No
+    // machine is certified: no build issues a certificate until the device
+    // admission is built (D-20261222-2038).
+    crate::ssh_hosts::bound(&mut read.config.ssh_hosts, &given)?;
     // The restore orders `atomos restore` wrote beside the machine's keys,
     // which the image carries (Q-300).
     reading::restoring(&display, &mut read.config, &kept_in)?;

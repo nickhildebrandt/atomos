@@ -44,17 +44,8 @@ const NONCE: usize = 32;
 /// How long a certificate is valid for, in days: a year, as a machine's
 /// certificate of the internal CA is (roadmap M7.5) -- the signer is opened
 /// only where an owner's key opens the vault, never on a machine, so the
-/// certificate outlasts the updates no owner builds, and is issued again
-/// within [`RENEWED_DAYS`] of its end.
+/// certificate outlasts the updates no owner builds.
 pub const CERTIFICATE_DAYS: u64 = 365;
-
-/// How many days before its end a certificate is issued again by a build an
-/// owner's key opens the vault for -- and, where none does, said by every
-/// `validate` and `build` as ending (Q-485: "the CLI warns well before
-/// expiry"): two months, so that a machine built only by updates that
-/// cannot open the vault is said to lag for weeks before its peers refuse
-/// it.
-pub const RENEWED_DAYS: u64 = 60;
 
 /// How long before it is issued a certificate is valid from: an hour, so
 /// that a client whose clock is behind the build's still takes it.

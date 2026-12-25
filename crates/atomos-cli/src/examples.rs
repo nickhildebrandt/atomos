@@ -457,17 +457,6 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
         }],
     ),
     (
-        "atomos ssh admit",
-        &[Example {
-            does: "Record the host key of the machine first-image, vouched for by the \
-                   fingerprint its console says.",
-            line: "atomos ssh admit first-image --key \"ssh-ed25519 \
-                   AAAAC3NzaC1lZDI1NTE5AAAAIOdiMRjTDPBWOZAP+b8PFBlwCcI94ghGc7M9oiBsTLKp\" --fingerprint \
-                   SHA256:ffwZ+Cf9gOyestVVF5z1r9GZPmehemGDY6vuk5tcBp4",
-            runs: Runs::InOrder,
-        }],
-    ),
-    (
         "atomos ssh retire",
         &[Example {
             does: "End the transition the last rotation of the SSH host authority began.",
@@ -478,8 +467,9 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
     (
         "atomos ssh revoke",
         &[Example {
-            does: "Revoke the recorded host key of the machine first-image.",
-            line: "atomos ssh revoke first-image",
+            does: "Revoke a host key, which every machine and every trusting computer refuses.",
+            line: "atomos ssh revoke --key \"ssh-ed25519 \
+                   AAAAC3NzaC1lZDI1NTE5AAAAIOdiMRjTDPBWOZAP+b8PFBlwCcI94ghGc7M9oiBsTLKp\"",
             runs: Runs::InOrder,
         }],
     ),

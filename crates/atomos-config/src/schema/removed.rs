@@ -55,6 +55,7 @@ pub const REMOVALS: &[Refusal] = &[
     Refusal::of::<ThreatProtection>(),
     Refusal::of::<ProjectFirewall>(),
     Refusal::of::<ServicePorts>(),
+    Refusal::of::<HostKeys>(),
 ];
 
 /// A removal, as a value: what [`REMOVALS`] lists of each.
@@ -301,4 +302,26 @@ impl Removal for ServicePorts {
          1.0 (decision 0082). Write `speaks`";
     const BESIDE: &'static [&'static str] = &["speaks"];
     const PATHS: &'static [(&'static str, &'static str)] = &[("machine", "services.ports")];
+}
+
+/// The project's `host_keys`, each machine's SSH host key as an
+/// administrator vouched for it by the fingerprint its console showed:
+/// removed on 2026-12-25 (the owner's decision of 2026-12-22 20:38,
+/// D-20261222-2038: no interim, no person comparing numbers). A device is
+/// admitted by one mechanism, the same the first time and ever after, its
+/// design decided (D-20261224-1337); until it is built, the project's SSH
+/// host authority certifies no machine.
+#[derive(Debug, Clone, Copy)]
+pub enum HostKeys {}
+
+impl Removal for HostKeys {
+    const KEY: &'static str = "host_keys";
+    const WHY: &'static str = "host_keys is no key any more: a machine's host key is not admitted \
+         by a person comparing its fingerprint with its console's (the owner's decision of \
+         2026-12-22 20:38, D-20261222-2038: no interim, no person comparing numbers); a device is \
+         admitted by one mechanism, the same the first time and ever after, whose design is \
+         decided (D-20261224-1337) and whose build alone waits; until it is built, the \
+         project's SSH host authority certifies no machine. Nothing is \
+         translated before 1.0 (decision 0082). Take it out";
+    const PATHS: &'static [(&'static str, &'static str)] = &[("project", "host_keys")];
 }

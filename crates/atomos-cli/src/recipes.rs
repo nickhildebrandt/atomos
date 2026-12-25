@@ -96,7 +96,7 @@ fn made(
     reading::trusting(&mut read.config, &[&given])?;
     reading::linking(&display, &mut read.config, &[&given], absent)?;
     reading::backing_up(&display, &mut read.config, &[&given], absent)?;
-    crate::ssh_hosts::bound(&mut read.config, &[&given], &place.keys())?;
+    crate::ssh_hosts::bound(&mut read.config.ssh_hosts, &[&given])?;
     let config = &read.config;
     let sources = crate::program::sources_beside(place.file());
     let root = crate::program::cache_root(cache)?;

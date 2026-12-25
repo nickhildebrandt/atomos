@@ -10,7 +10,7 @@
 //! the backup's SSH keys (Q-454): each backup endpoint's host key, the
 //! key a hub pulls with, and the key a machine fetches its backups back
 //! with -- and the project's SSH host authority (decision 0268), which
-//! certifies each machine's own host key.
+//! certifies the host key a device admission proves.
 //!
 //! Each is an entry of the project's vault and a public file beside the
 //! project's keys: the root's certificate, which a device is given to
@@ -72,7 +72,8 @@ enum Form {
     /// with.
     Client,
     /// The project's SSH host authority (decision 0268): an Ed25519 key that
-    /// certifies the machines' host keys, and never leaves the vault.
+    /// certifies the host keys a device admission proves, and never leaves
+    /// the vault.
     SshHostAuthority,
 }
 
@@ -185,7 +186,8 @@ impl Key {
             entry: atomos_vault::ssh::ENTRY.to_owned(),
             file: SSH_HOST_AUTHORITY_FILE.to_owned(),
             by: atomos_vault::ssh::ENTRY.to_owned(),
-            what: "the project's SSH host authority, which certifies its machines' host keys"
+            what: "the project's SSH host authority, which every machine trusts for the project's \
+                   names"
                 .to_owned(),
             form: Form::SshHostAuthority,
         }
@@ -313,9 +315,9 @@ pub(crate) fn needed(config: &Config) -> Vec<Key> {
     if let Some(pair) = &config.pair {
         out.push(Key::pair_authority(&pair.name));
     }
-    // The project's SSH host authority, which certifies the host key of a
-    // machine SSH answers on (decision 0268) -- where the project names one
-    // a certificate is for: a project of classes alone and no domain trusts
+    // The project's SSH host authority, which every machine SSH answers on
+    // trusts (decision 0268) -- where the project names one a certificate
+    // would be for: a project of classes alone and no domain trusts
     // no authority, and so needs none.
     if config.ssh.is_some() && !config.ssh_hosts.patterns.is_empty() {
         out.push(Key::ssh_host_authority());

@@ -344,6 +344,45 @@ fn a_near_miss_of_a_removed_key_hears_why_it_went() {
     assert!(!message.contains("is no key any more"), "{message}");
 }
 
+/// Verifies: REQ-VAULT-334. Technique: partition -- the list written with an
+/// entry, written empty, and written as a mapping, each refused where its
+/// value begins; a near miss hears the same. Oracle: specification -- the
+/// owner's decision of 2026-12-22 20:38 (D-20261222-2038), the device
+/// design decided 2026-12-24 13:37 (D-20261224-1337), and decision 0082's
+/// closed shape.
+#[test]
+fn host_keys_is_no_key_and_the_owner_s_ruling_is_said() {
+    let project = "name: club\ndomain: club.example.org\n";
+    for (tail, line) in [
+        (
+            "host_keys:\n  - machine: gw\n    key: ssh-ed25519 \
+             AAAAC3NzaC1lZDI1NTE5AAAAIOdiMRjTDPBWOZAP+b8PFBlwCcI94ghGc7M9oiBsTLKp\n",
+            4,
+        ),
+        ("host_keys: []\n", 3),
+        ("host_keys:\n  gw: ssh-ed25519 AAAA\n", 4),
+    ] {
+        let (message, at) = project_refused_as_read(&format!("{project}{tail}"));
+        for part in [
+            "host_keys is no key any more",
+            "D-20261222-2038",
+            "no person comparing numbers",
+            // The mechanism that replaces it is decided, its build alone
+            // waiting: said so, never as a question still open.
+            "D-20261224-1337",
+            "decision 0082",
+        ] {
+            assert!(message.contains(part), "{part}: {message}");
+        }
+        assert_eq!(at, line, "{tail}: {message}");
+    }
+    let (message, _) = project_refused_as_read(&format!("{project}host_key: []\n"));
+    assert!(
+        message.contains("host_keys is no key any more"),
+        "a near miss hears why the key went: {message}"
+    );
+}
+
 #[test]
 fn a_removed_key_is_a_key_of_no_block_but_as_its_refusal() {
     // A removal's word is left out of the keys the blocks that refuse it
@@ -379,7 +418,7 @@ fn every_removal_is_refused_at_paths_ending_in_its_key_and_listed_once() {
     // ends in the key a file writes there: a path elsewhere would refuse
     // another word.
     use atomos_config::schema::removed::{
-        DyndnsEvery, FeedsKey, Journal, Postgres, ProjectFirewall, REMOVALS, Refusal,
+        DyndnsEvery, FeedsKey, HostKeys, Journal, Postgres, ProjectFirewall, REMOVALS, Refusal,
         ThreatProtection, UseOfFeeds,
     };
     for one in [
@@ -390,6 +429,7 @@ fn every_removal_is_refused_at_paths_ending_in_its_key_and_listed_once() {
         Refusal::of::<FeedsKey>(),
         Refusal::of::<ThreatProtection>(),
         Refusal::of::<ProjectFirewall>(),
+        Refusal::of::<HostKeys>(),
     ] {
         assert_eq!(
             REMOVALS.iter().filter(|listed| **listed == one).count(),

@@ -53,8 +53,8 @@ mod crashed;
 #[path = "qemu/desktop_session.rs"]
 mod desktop_session;
 
-// The project's SSH host certificates: a machine taken by its certificate,
-// re-keyed too, and refused foreign or revoked (decision 0268).
+// The project's SSH host authority: a machine nobody certified refused, and
+// its key, once revoked, refused as revoked (decision 0268).
 #[path = "qemu/certified.rs"]
 mod certified;
 // The vault a machine's TPM opens: staged, sealed in full at the first

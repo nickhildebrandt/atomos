@@ -567,6 +567,23 @@ fn each_removed_field_is_refused_at_its_line_with_what_follows_it() {
             10,
             "the firewall drops by",
         ),
+        (
+            project_with(
+                "host_keys:\n  - machine: solo\n    key: ssh-ed25519 \
+                 AAAAC3NzaC1lZDI1NTE5AAAAIOdiMRjTDPBWOZAP+b8PFBlwCcI94ghGc7M9oiBsTLKp\n",
+            ),
+            "",
+            "host_keys",
+            10,
+            "D-20261222-2038: no interim, no person comparing numbers",
+        ),
+        (
+            project_with("host_keys: []\n"),
+            "",
+            "host_keys",
+            9,
+            "certifies no machine",
+        ),
     ] {
         // Refused as the file is read: no value of it is ever taken.
         let Err(Error::Parse {

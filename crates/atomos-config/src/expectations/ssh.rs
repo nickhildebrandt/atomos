@@ -251,14 +251,6 @@ pub const SSH_HOST_KEY_OPEN: &str = "atomos-ssh-host-key-open";
 /// The unit that seals a host key made at this boot to the TPM.
 pub const SSH_HOST_KEY_SEAL: &str = "atomos-ssh-host-key-seal";
 
-/// Where a machine's host certificate lies (decision 0268): the project's
-/// SSH host authority's signature over its host key, for its names, which
-/// `sshd` shows a client in place of the bare key (`HostCertificate`).
-/// Outside `/etc/ssh`, whose `ssh_host_*` the package facility takes out of
-/// every image as made for one machine, and outside `/etc/atomos/ssh`, whose
-/// every file is an account's keys.
-pub const SSH_HOST_CERTIFICATE: &str = "/etc/atomos/ssh-host-certificate.pub";
-
 /// The host keys the project revoked, as OpenSSH's key revocation list
 /// (decision 0268): what the machine's SSH client holds every host key to
 /// (`RevokedHostKeys`).
@@ -308,9 +300,10 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 }
 
 /// What the image claims of the project's SSH host authority (decision
-/// 0268), where it trusts one: the machine taken by its certificate, or --
-/// its key not certified yet -- refused; and every key the project revoked
-/// refused.
+/// 0268), where it trusts one: the machine, which no certificate vouches
+/// for, refused by its own client -- no image carries a certificate until
+/// the device admission certifies the key it proves (D-20261222-2038) --
+/// and every key the project revoked refused.
 fn certified(config: &Config) -> Vec<Expectation> {
     let hosts = &config.ssh_hosts;
     let mut out = Vec::new();
@@ -318,11 +311,7 @@ fn certified(config: &Config) -> Vec<Expectation> {
         return out;
     }
     if let Some(name) = hosts.principals.last() {
-        out.push(if hosts.certificate.is_some() {
-            taken(name, hosts.recorded_at)
-        } else {
-            refused_uncertified(name)
-        });
+        out.push(refused_uncertified(name));
     }
     if !hosts.revoked.is_empty() {
         out.push(revoked(config));
@@ -346,47 +335,14 @@ fn asked_as(name: &str) -> String {
     )
 }
 
-/// What `ssh -v` says once it took a host by its certificate.
+/// What `ssh -v` says once it took a host by its certificate: what the
+/// refusal of an uncertified machine never says.
 const TAKEN: &str = "is known and matches the ED25519-CERT host certificate";
 
-/// Where the image carries the machine's host certificate: `sshd` shows
-/// it, and the machine's own client takes the machine by it, for its last
-/// name, without being asked. Broken by setting the certificate aside and
-/// restarting `sshd`, which then shows the bare key, which the client
-/// refuses.
-fn taken(name: &str, recorded_at: Option<u64>) -> Expectation {
-    Expectation {
-        breaker: Breaker::Commands {
-            breaks: format!(
-                "mv {SSH_HOST_CERTIFICATE} {SSH_HOST_CERTIFICATE}.aside && systemctl restart \
-                 ssh.service"
-            ),
-            mends: format!(
-                "mv {SSH_HOST_CERTIFICATE}.aside {SSH_HOST_CERTIFICATE} && systemctl restart \
-                 ssh.service"
-            ),
-        },
-        id: "ssh:host_certified".to_owned(),
-        level: Level::Three,
-        origin: Origin::in_the_project("host_keys.key", recorded_at),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "{}; case $said in *'{TAKEN}'*) exit 0 ;; esac; \
-                     echo \"the machine's own client did not take it by its certificate \
-                     for {name}: $said\" >&2; exit 1",
-                    asked_as(name)
-                ),
-            ],
-        },
-    }
-}
-
-/// Where the project recorded no key of the machine's, so that its image
-/// carries no certificate: the machine's own client, trusting the
-/// authority alone, refuses it -- as every client of the project's does,
+/// Where the image trusts the project's authority, and carries no
+/// certificate of the machine's -- no machine's key is admitted by a person
+/// comparing its fingerprint (D-20261222-2038) -- the machine's own client,
+/// trusting the authority alone, refuses it, as every client of the project's does,
 /// never asking whether to trust the key. Broken by trusting the machine's
 /// bare key by its name, as a client asked would, and mended by taking the
 /// line out again.
@@ -401,7 +357,7 @@ fn refused_uncertified(name: &str) -> Expectation {
         },
         id: "ssh:host_uncertified_refused".to_owned(),
         level: Level::Three,
-        origin: Origin::in_the_project("host_keys.machine", None),
+        origin: Origin::defaulted("ssh"),
         check: Check::CommandSucceeds {
             argv: vec![
                 "sh".to_owned(),
