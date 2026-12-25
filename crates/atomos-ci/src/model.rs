@@ -116,6 +116,9 @@ pub enum Stage {
     Budgets,
     /// The mutants, by the router's VM.
     Mutation,
+    /// The tests and the fuzz targets under AddressSanitizer and
+    /// ThreadSanitizer, by the router's VM (decision 0259 §10).
+    Sanitizers,
 }
 
 impl Stage {
@@ -146,6 +149,7 @@ impl Stage {
         Self::Measurements,
         Self::Budgets,
         Self::Mutation,
+        Self::Sanitizers,
     ];
 
     /// The word the stage is written with.
@@ -176,12 +180,13 @@ impl Stage {
             Self::Measurements => "measurements",
             Self::Budgets => "budgets",
             Self::Mutation => "mutation",
+            Self::Sanitizers => "sanitizers",
         }
     }
 
-    /// The tiers that run the stage: none for the fuzz targets' campaigns
-    /// and the mutants, which the router's VM runs by name around the
-    /// clock; the gates replay the fuzz targets' corpora instead.
+    /// The tiers that run the stage: none for the fuzz targets' campaigns,
+    /// the mutants and the sanitizers, which the router's VM runs by name;
+    /// the gates replay the fuzz targets' corpora instead.
     #[must_use]
     pub fn tiers(self) -> &'static [Tier] {
         match self {
@@ -205,7 +210,7 @@ impl Stage {
             | Self::Outstanding
             | Self::Measurements
             | Self::Budgets => &[Tier::Release],
-            Self::Fuzz | Self::Mutation => &[],
+            Self::Fuzz | Self::Mutation | Self::Sanitizers => &[],
         }
     }
 
@@ -332,6 +337,9 @@ mod tests {
         // and never a lower tier's gate (§5d rule 33).
         assert_eq!(Stage::Measurements.tiers(), [Tier::Release]);
         assert!(Stage::Fuzz.tiers().is_empty() && Stage::Mutation.tiers().is_empty());
+        // The sanitizers' targets are installed on the router's VM alone,
+        // and no tier builds for them (Q-642).
+        assert!(Stage::Sanitizers.tiers().is_empty() && Stage::Sanitizers.compiles());
         assert!(!Stage::Docs.compiles() && Stage::Clippy.compiles() && Stage::Fuzz.compiles());
         assert!(Stage::Replay.compiles());
     }

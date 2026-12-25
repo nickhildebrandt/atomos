@@ -16,7 +16,9 @@
 //! that an edge counts whatever section, target or feature declares it and
 //! through whatever crate it is reached. A caller that reads the members
 //! alone asks for them alone ([`members`], `--no-deps --locked --offline`),
-//! and Cargo resolves no graph for it.
+//! and Cargo resolves no graph for it. A caller that asks what builds for
+//! one platform names it, and Cargo leaves out every edge and package
+//! another platform's declaration alone brings in (`--filter-platform`).
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -313,13 +315,19 @@ pub fn read_members(bytes: &[u8]) -> Result<Members, serde_json::Error> {
 
 /// The graph of the project in `directory` -- the workspace, or the fuzz
 /// targets' -- with every feature on, from its lock, offline, as `cargo`
-/// says it.
+/// says it: of every platform, or where `platform` names a target triple,
+/// of what builds for it alone.
 ///
 /// # Errors
 ///
 /// Cargo could not be asked, refused, or answered out of its form.
-pub fn asked(directory: &Path, project: &str, cargo: &Program) -> Result<Metadata, Error> {
-    answer(directory, project, cargo, "--all-features")
+pub fn asked(
+    directory: &Path,
+    project: &str,
+    cargo: &Program,
+    platform: Option<&str>,
+) -> Result<Metadata, Error> {
+    answer(directory, project, cargo, "--all-features", platform)
 }
 
 /// The members of the project in `directory`, from its lock, offline, as
@@ -329,17 +337,19 @@ pub fn asked(directory: &Path, project: &str, cargo: &Program) -> Result<Metadat
 ///
 /// Cargo could not be asked, refused, or answered out of its form.
 pub fn members(directory: &Path, project: &str, cargo: &Program) -> Result<Members, Error> {
-    answer(directory, project, cargo, "--no-deps")
+    answer(directory, project, cargo, "--no-deps", None)
 }
 
 /// What `cargo metadata` says of the project in `directory` asked with
 /// `asked` -- the graph with every feature on, or the members alone --
-/// from its lock, offline.
+/// from its lock, offline: of every platform, or of what builds for
+/// `platform` alone where it names one.
 fn answer<T: serde::de::DeserializeOwned>(
     directory: &Path,
     project: &str,
     cargo: &Program,
     asked: &str,
+    platform: Option<&str>,
 ) -> Result<T, Error> {
     let said = cargo
         .clone()
@@ -351,6 +361,11 @@ fn answer<T: serde::de::DeserializeOwned>(
             "--locked",
             "--offline",
         ])
+        .args(
+            platform
+                .into_iter()
+                .flat_map(|platform| ["--filter-platform", platform]),
+        )
         .current_dir(directory)
         .output(WITHIN)?;
     if !said.exit.success() {

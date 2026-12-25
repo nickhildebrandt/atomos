@@ -411,6 +411,29 @@ fn a_job_of_the_driver_s_own_is_told_its_run_by_the_run_s_environment() {
         matches!(&budgets, Outcome::Failed(why) if why.starts_with("budgets: ci/absolute-budgets.tsv could not be read")),
         "{budgets:?}"
     );
+    // A sanitizer's job is the driver's own: over a repository of no
+    // commit it fails, naming the revision it lacks.
+    let repository = tempfile::tempdir().expect("a directory of the test's own");
+    let initialised = atomos_testkit::run::Run::new("git")
+        .args(["init", "-q"])
+        .current_dir(repository.path())
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_INDEX_FILE")
+        .timeout(atomos_testkit::timeout::Timeout::Start)
+        .output()
+        .expect("git asked");
+    assert!(initialised.status.success());
+    let log = std::fs::File::create(directory.path().join("log")).expect("made");
+    let outcome = super::ran(
+        &plan::Work::Sanitizer(crate::sanitizers::selection::Sanitizer::Thread),
+        repository.path(),
+        log,
+        &within,
+    );
+    assert!(
+        matches!(&outcome, Outcome::Failed(why) if why.starts_with("git names no revision")),
+        "{outcome:?}"
+    );
 }
 
 // Requirement: REQ-CI-607 -- the driver's own program runs the job that
