@@ -28,7 +28,9 @@
 //! [`systemd`]. And an IPP Everywhere printer a test stands up, scripted
 //! to fail as real printers fail, over HTTP and over TLS: [`ipp`] -- served
 //! by the one server of a simulated device, `atomos-device-simulator`,
-//! which the eSCL scanner (`atomos-escl-simulator`) is served by too.
+//! which the eSCL scanner (`atomos-escl-simulator`) is served by too; and
+//! the dyndns2 provider a program that keeps a domain asks: [`dyndns2`],
+//! served by the same server.
 //! And a D-Bus [`bus`] of a test's own -- atomos's own broker, listening
 //! once it is started -- and both of the machine's buses closed to every
 //! program the testkit starts; and
@@ -99,6 +101,7 @@ pub mod case;
 pub mod changed;
 pub mod contention;
 pub mod credentials;
+pub mod dyndns2;
 pub mod elf;
 pub mod evidence;
 pub mod executable;
