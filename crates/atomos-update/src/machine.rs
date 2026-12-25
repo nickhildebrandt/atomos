@@ -151,6 +151,12 @@ pub enum Error {
         crate::release::FILE
     )]
     Unversioned,
+    /// No image named.
+    #[error(
+        "/usr/lib/os-release says no IMAGE_ID: this machine was not started from an atomos \
+         image, whose own os-release names it"
+    )]
+    Unnamed,
     /// The identifier the kernel shows of the verified root names no root
     /// hash.
     #[error(
@@ -404,7 +410,7 @@ impl Machine {
     /// [`Error::Write`].
     pub fn record_hardware(
         &self,
-        processor: std::collections::BTreeSet<atomos_hardware::capability::Capability>,
+        processor: &atomos_hardware::cpuid::Processor,
     ) -> Result<atomos_hardware::inventory::Inventory, Error> {
         let at = self
             .recorded_hardware()
@@ -532,6 +538,21 @@ impl Machine {
                 unsensed: Some(why),
             },
         }
+    }
+
+    /// The image the machine runs, by its configuration's name: the
+    /// `IMAGE_ID` the running system's own `os-release` says
+    /// ([`crate::release::FILE`]), which the build wrote and dm-verity
+    /// verifies, read by the one reader of an `os-release`
+    /// ([`atomos_init::slot::field`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Read`] or [`Error::Unnamed`].
+    pub fn named(&self) -> Result<String, Error> {
+        atomos_init::slot::field(&self.text(crate::release::FILE)?, "IMAGE_ID")
+            .map(str::to_owned)
+            .ok_or(Error::Unnamed)
     }
 
     /// The version the machine runs: the one its image says in

@@ -419,7 +419,7 @@ fn said_hardware(version: &str, hardware: &written::Hardware) {
 /// of its floor or the floor does not read -- each said at the highest
 /// priority, as no update is refused for it.
 fn hardware(machine: &Machine) -> u8 {
-    let read = match machine.record_hardware(atomos_hardware::cpuid::capabilities()) {
+    let read = match machine.record_hardware(&atomos_hardware::cpuid::Processor::detected()) {
         Ok(read) => read,
         Err(error) => {
             say(
@@ -468,7 +468,10 @@ fn hardware(machine: &Machine) -> u8 {
     // beyond it depends on its UKI's size and is not known here.
     match machine.hardware_floor() {
         Ok(floor) => {
-            let judgement = atomos_hardware::judged::judged(&floor, &read);
+            // The floor alone, and no rule: this unit knows no
+            // configuration, and the hardware's rules are the installer's
+            // and `atomos doctor`'s (decision 0099 as amended 2026-12-24).
+            let judgement = atomos_hardware::judged::judged(&floor, None, &read);
             if judgement.refuses() {
                 held = false;
                 say(
