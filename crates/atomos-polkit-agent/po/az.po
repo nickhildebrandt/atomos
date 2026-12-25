@@ -32,11 +32,13 @@ msgstr "Şifrə"
 msgid "Sorry, that didn’t work. Please try again."
 msgstr "Təəssüf ki, alınmadı. Lütfən yenidən cəhd edin."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Authentication is not available: the authentication service cannot be reached."
-msgstr ""
+msgstr "Autentifikasiya mümkün deyil: autentifikasiya xidmətinə müraciət etmək mümkün olmadı."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This answer cannot be given: it is too long or holds a line break."
-msgstr ""
+msgstr "Bu cavab verilə bilməz: o, çox uzundur və ya sətir keçidi ehtiva edir."
 
 msgid "Identity"
 msgstr "Kimlik"
