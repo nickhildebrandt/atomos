@@ -43,130 +43,131 @@ vm.panic_on_oom = 0
 kernel.panic_on_oops = 1
 kernel.keys.root_maxkeys = 1000000
 kernel.keys.root_maxbytes = 25000000
+== /etc/systemd/system-generators/systemd-debug-generator  link to /dev/null, 0777, 0:0
+== /etc/systemd/system-generators/systemd-fstab-generator  link to /dev/null, 0777, 0:0
+== /etc/systemd/system-generators/systemd-ssh-generator  link to /dev/null, 0777, 0:0
+== /etc/systemd/system/console-getty.service.d/15-atomos-credentials.conf  file, 0644, 0:0
+# Written by atomos: that console-getty.service imports no credential the machine was handed.
+# Changes here are replaced on the next build; change the configuration instead.
+# Imports no credential the machine was handed at boot (decision 0337):
+# agetty.autologin and login.noauth: a root shell on the console, unasked
+[Service]
+ImportCredential=
+== /etc/systemd/system/container-getty@.service.d/15-atomos-credentials.conf  file, 0644, 0:0
+# Written by atomos: that container-getty@.service imports no credential the machine was handed.
+# Changes here are replaced on the next build; change the configuration instead.
+# Imports no credential the machine was handed at boot (decision 0337):
+# agetty.autologin and login.noauth: a root shell on a pseudo-terminal, unasked
+[Service]
+ImportCredential=
+== /etc/systemd/system/debug-shell.service  link to /dev/null, 0777, 0:0
+== /etc/systemd/system/getty@.service.d/15-atomos-credentials.conf  file, 0644, 0:0
+# Written by atomos: that getty@.service imports no credential the machine was handed.
+# Changes here are replaced on the next build; change the configuration instead.
+# Imports no credential the machine was handed at boot (decision 0337):
+# agetty.autologin and login.noauth: a root shell at the console, unasked
+[Service]
+ImportCredential=
+== /etc/systemd/system/serial-getty@.service.d/15-atomos-credentials.conf  file, 0644, 0:0
+# Written by atomos: that serial-getty@.service imports no credential the machine was handed.
+# Changes here are replaced on the next build; change the configuration instead.
+# Imports no credential the machine was handed at boot (decision 0337):
+# agetty.autologin and login.noauth: a root shell on the serial line, unasked
+[Service]
+ImportCredential=
+== /etc/systemd/system/systemd-creds.socket.d/15-atomos-varlink.conf  file, 0644, 0:0
+# Written by atomos: that systemd-creds.socket is root's alone.
+# Changes here are replaced on the next build; change the configuration instead.
+# Root's alone until systemd 261 (GHSA-5rm9-cc37-35gq, decision 0337);
+# an account's own encryption with systemd-creds, which nothing of atomos's uses
+[Socket]
+SocketMode=0600
+== /etc/systemd/system/systemd-firstboot.service.d/15-atomos-credentials.conf  file, 0644, 0:0
+# Written by atomos: that systemd-firstboot.service imports no credential the machine was handed.
+# Changes here are replaced on the next build; change the configuration instead.
+# Imports no credential the machine was handed at boot (decision 0337):
+# passwd.* and firstboot.*: root's password and shell, the locale
+[Service]
+ImportCredential=
+== /etc/systemd/system/systemd-hostnamed.socket.d/15-atomos-varlink.conf  file, 0644, 0:0
+# Written by atomos: that systemd-hostnamed.socket is root's alone.
+# Changes here are replaced on the next build; change the configuration instead.
+# Root's alone until systemd 261 (GHSA-5rm9-cc37-35gq, decision 0337);
+# the host name over Varlink; hostnamectl and the desktop ask over D-Bus
+[Socket]
+SocketMode=0600
+== /etc/systemd/system/systemd-journald.service.d/15-atomos-credentials.conf  file, 0644, 0:0
+# Written by atomos: that systemd-journald.service imports no credential the machine was handed.
+# Changes here are replaced on the next build; change the configuration instead.
+# Imports no credential the machine was handed at boot (decision 0337):
+# journal.forward_to_socket: the journal sent to a socket of the credential's
+[Service]
+ImportCredential=
+== /etc/systemd/system/systemd-network-generator.service.d/15-atomos-credentials.conf  file, 0644, 0:0
+# Written by atomos: that systemd-network-generator.service imports no credential the machine was handed.
+# Changes here are replaced on the next build; change the configuration instead.
+# Imports no credential the machine was handed at boot (decision 0337):
+# network.*: networkd's links, devices and networks, beside the image's own
+[Service]
+ImportCredential=
+== /etc/systemd/system/systemd-networkd.service.d/15-atomos-credentials.conf  file, 0644, 0:0
+# Written by atomos: that systemd-networkd.service imports no credential the machine was handed.
+# Changes here are replaced on the next build; change the configuration instead.
+# Imports no credential the machine was handed at boot (decision 0337):
+# network.wireguard.*: the private key of a WireGuard device of networkd's
+[Service]
+ImportCredential=
+== /etc/systemd/system/systemd-sysctl.service.d/15-atomos-credentials.conf  file, 0644, 0:0
+# Written by atomos: that systemd-sysctl.service imports no credential the machine was handed.
+# Changes here are replaced on the next build; change the configuration instead.
+# Imports no credential the machine was handed at boot (decision 0337):
+# sysctl.extra: every kernel setting, the hardening's and kernel.modprobe among them
+[Service]
+ImportCredential=
+== /etc/systemd/system/systemd-sysusers.service.d/15-atomos-credentials.conf  file, 0644, 0:0
+# Written by atomos: that systemd-sysusers.service imports no credential the machine was handed.
+# Changes here are replaced on the next build; change the configuration instead.
+# Imports no credential the machine was handed at boot (decision 0337):
+# sysusers.extra and passwd.*: accounts, and root's password
+[Service]
+ImportCredential=
+== /etc/systemd/system/systemd-tmpfiles-clean.service.d/15-atomos-credentials.conf  file, 0644, 0:0
+# Written by atomos: that systemd-tmpfiles-clean.service imports no credential the machine was handed.
+# Changes here are replaced on the next build; change the configuration instead.
+# Imports no credential the machine was handed at boot (decision 0337):
+# tmpfiles.extra: any file removed as root
+[Service]
+ImportCredential=
+== /etc/systemd/system/systemd-tmpfiles-setup-dev-early.service.d/15-atomos-credentials.conf  file, 0644, 0:0
+# Written by atomos: that systemd-tmpfiles-setup-dev-early.service imports no credential the machine was handed.
+# Changes here are replaced on the next build; change the configuration instead.
+# Imports no credential the machine was handed at boot (decision 0337):
+# tmpfiles.extra: any file written as root, before the machine's own
+[Service]
+ImportCredential=
+== /etc/systemd/system/systemd-tmpfiles-setup-dev.service.d/15-atomos-credentials.conf  file, 0644, 0:0
+# Written by atomos: that systemd-tmpfiles-setup-dev.service imports no credential the machine was handed.
+# Changes here are replaced on the next build; change the configuration instead.
+# Imports no credential the machine was handed at boot (decision 0337):
+# tmpfiles.extra: any file written as root
+[Service]
+ImportCredential=
+== /etc/systemd/system/systemd-tmpfiles-setup.service.d/15-atomos-credentials.conf  file, 0644, 0:0
+# Written by atomos: that systemd-tmpfiles-setup.service imports no credential the machine was handed.
+# Changes here are replaced on the next build; change the configuration instead.
+# Imports no credential the machine was handed at boot (decision 0337):
+# tmpfiles.extra: any file written as root; ssh.authorized_keys.root: root's key
+[Service]
+ImportCredential=
+== /etc/systemd/system/systemd-udev-load-credentials.service.d/15-atomos-credentials.conf  file, 0644, 0:0
+# Written by atomos: that systemd-udev-load-credentials.service imports no credential the machine was handed.
+# Changes here are replaced on the next build; change the configuration instead.
+# Imports no credential the machine was handed at boot (decision 0337):
+# udev.rules.*: rules whose RUN runs a program as root
+[Service]
+ImportCredential=
 == /etc/udev/rules.d/72-atomos-graphics-device.rules  file, 0644, 0:0
 # Written by atomos: decision 0293, rule 1: no person is granted a graphics
 # card's primary node; the session's compositor is handed it by logind.
 # Changes here are replaced on the next build; change the configuration instead.
 SUBSYSTEM=="drm", KERNEL=="card[0-9]*", TAG-="uaccess"
-== /etc/udisks2/mount_options.conf  file, 0644, 0:0
-# Written by atomos: §12 and Q-636: UDF is mounted read-only alone.
-# Changes here are replaced on the next build; change the configuration instead.
-# UDF is mounted read-only, and nothing else (Q-636). Its kernel driver is
-# loaded for DVDs, Blu-ray discs and Windows' installation media; writing
-# reaches code of it that reading never does.
-#
-# udisks merges the options [defaults] allows into every filesystem's, so
-# rw leaves [defaults] and comes back below in the list of each filesystem
-# a person writes to; UDF is read-only by default, and rw in no list it
-# merges.
-[defaults]
-allow=exec,noexec,nodev,nosuid,atime,noatime,nodiratime,relatime,strictatime,lazytime,ro,sync,dirsync,noload,acl,nosymfollow
-udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-
-# The same where a caller names udf for a medium udisks found as another
-# filesystem: udisks then reads the lists of found:udf.
-apfs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-apfs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-bcachefs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-bcachefs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-befs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-befs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-bfs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-bfs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-btrfs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-btrfs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-cramfs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-cramfs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-drbdproxy_datalog:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-drbdproxy_datalog:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-erofs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-erofs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-exfat:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-exfat:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-exfs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-exfs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-ext2:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-ext2:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-ext3:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-ext3:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-ext4:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-ext4:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-ext4dev:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-ext4dev:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-f2fs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-f2fs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-gfs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-gfs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-gfs2:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-gfs2:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-hfs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-hfs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-hfsplus:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-hfsplus:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-hpfs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-hpfs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-iso9660:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-iso9660:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-jfs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-jfs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-minix:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-minix:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-mpool:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-mpool:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-nilfs2:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-nilfs2:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-nss:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-nss:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-ntfs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-ntfs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-ocfs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-ocfs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-ocfs2:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-ocfs2:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-oracleasm:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-oracleasm:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-refs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-refs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-reiser4:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-reiser4:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-reiserfs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-reiserfs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-romfs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-romfs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-squashfs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-squashfs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-squashfs3:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-squashfs3:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-sysv:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-sysv:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-ubifs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-ubifs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-ufs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-ufs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-vfat:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-vfat:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-vmfs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-vmfs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-vxfs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-vxfs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-xenix:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-xenix:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-xfs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-xfs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-zfs_member:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-zfs_member:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-zonefs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
-zonefs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
-
-# Read and written, as udisks mounts them by default.
-vfat_allow=uid=$UID,gid=$GID,flush,utf8,shortname,umask,dmask,fmask,codepage,iocharset,usefree,showexec,rw
-exfat_allow=uid=$UID,gid=$GID,dmask,errors,fmask,iocharset,namecase,umask,rw
-ntfs:ntfs_allow=uid=$UID,gid=$GID,umask,dmask,fmask,locale,norecover,ignore_case,windows_names,compression,nocompression,big_writes,rw
-ntfs:ntfs3_allow=uid=$UID,gid=$GID,umask,dmask,fmask,iocharset,discard,nodiscard,sparse,nosparse,hidden,nohidden,sys_immutable,nosys_immutable,showmeta,noshowmeta,prealloc,noprealloc,hide_dot_files,nohide_dot_files,windows_names,nocase,case,rw
-btrfs_allow=compress,compress-force,datacow,nodatacow,datasum,nodatasum,autodefrag,noautodefrag,degraded,device,discard,nodiscard,subvol,subvolid,space_cache,rw
-f2fs_allow=discard,nodiscard,compress_algorithm,compress_log_size,compress_extension,alloc_mode,rw
-xfs_allow=discard,nodiscard,inode32,largeio,wsync,rw
-reiserfs_allow=hashed_relocation,no_unhashed_relocation,noborder,notail,rw
-ext2_allow=errors=remount-ro,rw
-ext3_allow=errors=remount-ro,rw
-ext4_allow=errors=remount-ro,rw
