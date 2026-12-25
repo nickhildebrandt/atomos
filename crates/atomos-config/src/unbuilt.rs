@@ -151,7 +151,7 @@ const KEPT_ALONE: &str = "journald seals nothing, and atomos's own sealer is not
 /// key, which each machine's TPM makes for itself and no vault holds
 /// (M18.32).
 fn receiver(config: &Config) -> Option<Unbuilt> {
-    if config.pushed().is_some() && config.vault.is_none() {
+    if config.pushed().is_some() && config.vault_opened_at_boot().is_none() {
         return Some(Unbuilt {
             at: None,
             entry: &warnings::UNBUILT_RECEIVER,
