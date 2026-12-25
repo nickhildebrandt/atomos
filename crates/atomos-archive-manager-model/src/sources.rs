@@ -637,9 +637,10 @@ mod tests {
         );
         // The names of `inner` are read; it is replaced now by a link to a
         // folder of the same names.
-        held(fs::rename(
-            root.path().join("top/inner"),
-            root.path().join("moved"),
+        held(atomos_syscall_process::replacement::moved(
+            atomos_syscall_process::replacement::Name::path(&root.path().join("top/inner")),
+            atomos_syscall_process::replacement::Name::path(&root.path().join("moved")),
+            atomos_syscall_process::replacement::Existing::Refused,
         ));
         held(std::os::unix::fs::symlink(
             root.path().join("elsewhere"),

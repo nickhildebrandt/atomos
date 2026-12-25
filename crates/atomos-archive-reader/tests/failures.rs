@@ -1204,8 +1204,12 @@ fn a_file_replaced_by_another_of_its_size_is_said_as_changed() {
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)))
     .additions;
-    fs::rename(root.path().join("other"), root.path().join("data"))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    atomos_syscall_process::replacement::moved(
+        atomos_syscall_process::replacement::Name::path(&root.path().join("other")),
+        atomos_syscall_process::replacement::Name::path(&root.path().join("data")),
+        atomos_syscall_process::replacement::Existing::Replaced,
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
     for format in [TAR, ZIP] {
         let result = writing::create(
             &root.path().join("new"),
