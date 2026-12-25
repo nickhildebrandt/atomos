@@ -144,8 +144,9 @@ pub enum Command {
 
         /// The atomos Desktop -- its internal programs and its apps, with the
         /// apps' desktop entries, icons, message catalogues and settings schemas
-        /// -- for a machine with a desktop session. Defaults to `desktop` beside
-        /// this program.
+        /// -- for a machine whose screen shows it: all of it for a desktop
+        /// session, its compositor alone for a kiosk on a graphical display.
+        /// Defaults to `desktop` beside this program.
         #[arg(long)]
         desktop: Option<PathBuf>,
 
@@ -307,8 +308,9 @@ pub enum Command {
 
         /// The atomos Desktop -- its internal programs and its apps, with the
         /// apps' desktop entries, icons, message catalogues and settings schemas
-        /// -- for a machine with a desktop session. Defaults to `desktop` beside
-        /// this program.
+        /// -- for a machine whose screen shows it: all of it for a desktop
+        /// session, its compositor alone for a kiosk on a graphical display.
+        /// Defaults to `desktop` beside this program.
         #[arg(long)]
         desktop: Option<PathBuf>,
 
@@ -1117,8 +1119,9 @@ pub struct PublishArguments {
 
     /// The atomos Desktop -- its internal programs and its apps, with the
     /// apps' desktop entries, icons, message catalogues and settings schemas
-    /// -- for a machine with a desktop session. Defaults to `desktop` beside
-    /// this program.
+    /// -- for a machine whose screen shows it: all of it for a desktop
+    /// session, its compositor alone for a kiosk on a graphical display.
+    /// Defaults to `desktop` beside this program.
     #[arg(long)]
     pub desktop: Option<PathBuf>,
 
@@ -1343,8 +1346,9 @@ pub struct TestArguments {
 
     /// The atomos Desktop -- its internal programs and its apps, with the
     /// apps' desktop entries, icons, message catalogues and settings schemas
-    /// -- for a machine with a desktop session. Defaults to `desktop` beside
-    /// this program.
+    /// -- for a machine whose screen shows it: all of it for a desktop
+    /// session, its compositor alone for a kiosk on a graphical display.
+    /// Defaults to `desktop` beside this program.
     #[arg(long)]
     pub desktop: Option<PathBuf>,
 
@@ -1659,8 +1663,9 @@ pub enum Pins {
 
         /// The atomos Desktop -- its internal programs and its apps, with the
         /// apps' desktop entries, icons, message catalogues and settings schemas
-        /// -- for a machine with a desktop session. Defaults to `desktop` beside
-        /// this program.
+        /// -- for a machine whose screen shows it: all of it for a desktop
+        /// session, its compositor alone for a kiosk on a graphical display.
+        /// Defaults to `desktop` beside this program.
         #[arg(long)]
         desktop: Option<PathBuf>,
 

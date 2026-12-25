@@ -29,7 +29,7 @@ use atomos_testkit::served::Served;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{it_handed_over, tail};
-use super::building::{Starting, around, build_for_with_its_compositor, output};
+use super::building::{Starting, around, built_for, output};
 use super::kept::{SSHD, with_ssh_forwarded};
 use super::kiosk::{KIOSK_PAGE, PAGE};
 use super::kiosk_world;
@@ -103,7 +103,7 @@ pub(crate) fn a_kiosk_to_log_in_to(workspace: &Workspace) -> Kiosk {
     let configuration = lobby_kiosk_reached_as_root(at, &format!("{shown}\n{ROOT_OVER_SSH}"));
 
     let image = kiosk_world::built_beside_its_world(&world_at, || {
-        build_for_with_its_compositor(
+        built_for(
             at,
             configuration.to_str().expect("a path that is text"),
             &kiosk_world::settings(),

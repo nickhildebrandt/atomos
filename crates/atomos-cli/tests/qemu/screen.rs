@@ -8,7 +8,6 @@
 use atomos_testkit::qemu::workspace;
 
 use crate::acceptance::atomos_test::{atomos_test_told, held_when_first_told};
-use crate::acceptance::building::the_desktop;
 use crate::acceptance::vm::changed_in_its_project;
 use crate::common::fixtures::KIOSK_CONFIGURATION;
 
@@ -39,18 +38,12 @@ fn the_lobby_s_kiosk_tested_by_atomos_test_holds_every_claim_of_its_screen() {
     )
     .expect("the settings");
     let settings = settings.to_str().expect("a path that is text");
-    // The kiosk's compositor is the desktop's (M22.15), which the tests'
-    // copy of atomos, alone in its directory, finds beside it no more.
-    let desktop = the_desktop();
-    let desktop = desktop.to_str().expect("a path that is text");
     let (said, passed) = atomos_test_told(
         &kiosk,
         &at,
         &[
             "--settings",
             settings,
-            "--desktop",
-            desktop,
             "--leave-out",
             "breaking",
             "--leave-out",

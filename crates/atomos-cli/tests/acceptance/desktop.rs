@@ -23,9 +23,7 @@ use atomos_testkit::timeout::Timeout;
 
 use super::alarms::CALL;
 use super::booted::tail;
-use super::building::{
-    built_with_its_desktop, enrolled_firmware, its_raw_disk, signing_keys, started_from,
-};
+use super::building::{build_from, enrolled_firmware, its_raw_disk, signing_keys, started_from};
 use super::desktop_memory::readout;
 use super::desktop_overview::{course, watched};
 use super::kept::with_ssh_forwarded;
@@ -119,7 +117,7 @@ pub(crate) fn a_desktop_built(at: &Path) -> PathBuf {
     let public = std::fs::read_to_string(at.join("key.pub")).expect("its public half");
     let configuration = a_desktop_project(at, &public);
     signing_keys(&at.join("keys"));
-    built_with_its_desktop(at, &configuration.display().to_string());
+    build_from(at, &configuration.display().to_string());
     its_raw_disk(at);
     key
 }

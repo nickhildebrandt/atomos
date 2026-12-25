@@ -32,7 +32,7 @@ use atomos_testkit::qemu::workspace;
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::atomos_test::shared_with_every_test;
-use crate::acceptance::building::{every_program, its_vault_opens, signing_keys};
+use crate::acceptance::building::{everything_beside, its_vault_opens, signing_keys};
 use crate::acceptance::record::every_file_beside_the_record_is_the_one_it_names;
 use crate::acceptance::vaulted::{ADMINISTRATOR_KEY, PASSPHRASE, atomos_typed};
 use crate::common::administrator::admitted_at;
@@ -448,42 +448,25 @@ fn copied_with_permissions(from: &Path, to: &Path) {
 
 /// `atomos build` of the checkout at `project` of `example`, as its row
 /// says, under the cap `capped` says where it says one, into `cache`, with
-/// the atomos Manual and the atomos Desktop the effect stage lays beside
-/// the release programs -- the laptop's desktop session takes both --
-/// within [`Timeout::Build`]; for a project operated before its first
-/// build, which admits an administrator, the passphrase of their key typed
-/// as a person types it, which opens the project's vault and signs what
-/// the build proves: what it said, which is a success.
+/// everything a release puts beside `atomos` -- the laptop's desktop
+/// session takes the atomos Manual and the atomos Desktop -- within
+/// [`Timeout::Build`]; for a project operated before its first build,
+/// which admits an administrator, the passphrase of their key typed as a
+/// person types it, which opens the project's vault and signs what the
+/// build proves: what it said, which is a success.
 fn checkout_built(
     project: &Path,
     (example, capped): (Example, Option<&str>),
     cache: &Path,
 ) -> String {
     // The cap `capped` says, never that of whoever runs the tests.
-    let release = atomos_testkit::measured::programs();
-    let (manual, desktop) = (release.join("manual"), release.join("desktop"));
-    assert!(
-        manual.join("index.html").is_file()
-            && desktop.join("usr/lib/atomos/atomos-compositor").is_file(),
-        "{} and {} are the effect stage's to build; by hand: {}",
-        manual.display(),
-        desktop.display(),
-        crate::common::released::LAY
-    );
     let run = crate::common::atomos()
         .env("ATOMOS_ADMIN_KEY", ADMINISTRATOR_KEY)
         .env_remove("ATOMOS_CACHE_SIZE")
         .current_dir(project)
         .args(["build", "--yes"])
-        .args(every_program("build"))
-        .args([
-            "--manual".as_ref(),
-            manual.as_os_str(),
-            "--desktop".as_ref(),
-            desktop.as_os_str(),
-            "--cache".as_ref(),
-            cache.as_os_str(),
-        ])
+        .args(everything_beside("build"))
+        .args(["--cache".as_ref(), cache.as_os_str()])
         .args(
             capped
                 .map(|cap| ["--cache-size", cap])
