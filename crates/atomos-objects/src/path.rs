@@ -58,8 +58,16 @@ impl TreePath {
     /// The path a caller built of parts each of which holds no `/`, is
     /// neither empty, `.` nor `..` and holds no control character, joined
     /// below an absolute path in its one spelling: a path in its one
-    /// spelling by construction.
-    pub(crate) fn built(text: String) -> Self {
+    /// spelling by construction, which the composition builds a link's or
+    /// a drop-in's path of from names the vocabulary validated. A text
+    /// [`TreePath::read`] would refuse breaks that contract, and a test
+    /// build says so at once.
+    #[must_use]
+    pub fn built(text: String) -> Self {
+        debug_assert!(
+            Self::read(&text).is_ok(),
+            "{text} is no path in its one spelling"
+        );
         Self(text)
     }
 }

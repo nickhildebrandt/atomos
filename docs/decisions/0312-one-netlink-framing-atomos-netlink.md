@@ -176,3 +176,18 @@ and for the framing all families share.
   08-netwaysout), `lsnetwork` (46-lsnetwork) and the claims runner
   (03-claimsrunner) build on this layer and its objects; a family crate
   they add is a decision of its own, citing 0121 and this one.
+
+**Amended 2026-12-24 (block conflictoracle, roadmap M3.170):** the sockets'
+diagnostics are read whole by one module of the leaf,
+`atomos_netlink::diagnostics`: a dump of every socket of a network
+namespace a socket can claim an address or a name in -- TCP, UDP and raw of
+both of the internet's families, Unix and packet sockets -- and each socket
+as the kernel says it (REQ-NETLINK-10). The test harness's two lookups
+(§4) read each socket through it, and so does the test daemon's inventory of
+a booted machine's sockets (roadmap M3.170), which a
+program in the image runs and the harness may not be a dependency of. The
+packet family (`packet_diag`, linux/packet_diag.h), which
+`netlink-packet-sock-diag` does not read, is read by the leaf's own type,
+as the leaf's rule lets a family no maintained crate has be its reader's;
+`INET_DIAG_CGROUP_ID` and `UNIX_DIAG_UID`, which the crate hands on as
+attributes it does not know, are read from them. No crate is added.
