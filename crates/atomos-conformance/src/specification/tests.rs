@@ -8,7 +8,8 @@ use std::fmt::Write as _;
 use proptest::prelude::*;
 
 use super::pages::{RULEBOOK, ears};
-use super::{Reference, Tree, Vocabulary, references, requirements, tables};
+use super::rulebook::{self, is_rule};
+use super::{Reference, Tree, Vocabulary, is_requirement, references, requirements, tables};
 
 /// Verifies: REQ-CI-69. Technique: partition. Oracle: specification.
 ///
@@ -133,7 +134,7 @@ fn each_kind_of_reference_is_read_from_a_cell() {
     assert_eq!(references("[unclosed (no link) and [a]b"), []);
 }
 
-/// Verifies: REQ-CI-69, REQ-CI-70, REQ-CI-71. Technique: partition. Oracle: specification.
+/// Verifies: REQ-CI-69, REQ-CI-679, REQ-CI-71. Technique: partition. Oracle: specification.
 ///
 /// Each kind of reference resolves where the repository holds what it
 /// names, and does not where it holds nothing of that name.
@@ -246,7 +247,8 @@ fn a_table_is_read_with_each_cell_s_column() {
 /// Verifies: REQ-CI-69. Technique: partition. Oracle: specification.
 ///
 /// The requirements the traceability check reads are every row of rule
-/// 1's table on a page, with its level and whether it is in force; the
+/// 1's table on a page, with its level and whether it is in force -- in
+/// force, not met yet, or in force until a row supersedes it --; the
 /// README and the inventory hold none.
 #[test]
 fn the_requirements_are_the_rows_of_the_pages() {
@@ -254,7 +256,7 @@ fn the_requirements_are_the_rows_of_the_pages() {
     let mut tree = Tree::new();
     tree.insert(
         "docs/specification/vault.md",
-        format!("{header}| REQ-VAULT-1 | x | y | in force | security | critical | test: partition |\n| REQ-VAULT-2 | x | y | superseded by Q-1 | security | minor |\n| REQ-VAULT-3 | x | y | in force; not met until M8.30 | security | major |\n| not an id | x |\n"),
+        format!("{header}| REQ-VAULT-1 | x | y | in force | security | critical | test: partition |\n| REQ-VAULT-2 | x | y | superseded by Q-1 | security | minor |\n| REQ-VAULT-3 | x | y | in force; not met until M8.30 | security | major |\n| REQ-VAULT-4 | x | y | in force until M24.29; then superseded by Q-2 | security | minor |\n| not an id | x |\n"),
     );
     tree.insert(
         "docs/specification/README.md",
@@ -285,12 +287,141 @@ fn the_requirements_are_the_rows_of_the_pages() {
         [
             ("REQ-VAULT-1", 3, "critical", true),
             ("REQ-VAULT-2", 4, "minor", false),
-            ("REQ-VAULT-3", 5, "major", true)
+            ("REQ-VAULT-3", 5, "major", true),
+            ("REQ-VAULT-4", 6, "minor", true)
         ]
     );
     assert_eq!(read[0].path, "docs/specification/vault.md");
     let carried: Vec<Option<&str>> = read.iter().map(|found| found.carrier.as_deref()).collect();
-    assert_eq!(carried, [None, None, Some("M8.30")]);
+    assert_eq!(carried, [None, None, Some("M8.30"), None]);
+}
+
+/// Verifies: REQ-CI-680. Technique: partition. Oracle: specification.
+///
+/// A rule's id -- `R`, a section's number, a dot and the rule's -- is read
+/// from a cell as a requirement of the one registry, as a page's id is; a
+/// word of another form is no id, nor is a number of either registry
+/// written with a leading zero.
+#[test]
+fn a_rule_s_id_is_read_as_a_requirement_of_the_one_registry() {
+    assert_eq!(
+        references("R22.9 and R16.3; REQ-CI-8"),
+        [
+            Reference::Requirement("R22.9".to_owned()),
+            Reference::Requirement("R16.3".to_owned()),
+            Reference::Requirement("REQ-CI-8".to_owned()),
+        ]
+    );
+    for word in ["R1.1", "R22.35", "R10.30"] {
+        assert!(is_rule(word), "{word}");
+    }
+    for word in [
+        "R1", "R1.", "R.1", "Rx.1", "R1.1a", "r1.1", "R1.1.2", "1.1", "R016.3", "R16.03", "R0.1",
+    ] {
+        assert!(!is_rule(word), "{word}");
+    }
+    for word in ["REQ-CI-8", "REQ-CI-80", "REQ-TIME-102"] {
+        assert!(is_requirement(word), "{word}");
+    }
+    for word in ["REQ-CI-08", "REQ-CI-0", "REQ-ci-8", "REQ-CI-", "REQ--8"] {
+        assert!(!is_requirement(word), "{word}");
+    }
+}
+
+/// Verifies: REQ-CI-680. Technique: partition. Oracle: specification.
+///
+/// A rule is the item a line `- **R<section>.<n>**` begins, and its record
+/// each table of the record's header after it, before the next rule and
+/// every other line at the margin that is neither blank nor a table's --
+/// a heading, a paragraph, another item --, indented in the item or not, with a separator or
+/// without; a record after a heading stands beside no rule, a table of
+/// another header is the rule's own text, a rule's id may lead its title in
+/// the bold, and a line of another form begins no rule.
+#[test]
+fn a_rule_s_record_is_each_table_of_its_header_within_its_item() {
+    let text = "# Rules\n\n| Source | Status | Quality | Level | Verified by |\n| --- | --- | --- | --- | --- |\n| a | b | c | d | e |\n\n\
+                ## 1. Apps\n\n- **R1.1** One crate,\n  - a model.\n\n  | Source | Status | Quality | Level | Verified by |\n  | --- | --- | --- | --- | --- |\n  | a | b | c | d | e |\n\n\
+                - **R1.2** Two records.\n\n| Key | Meaning |\n| --- | --- |\n\n| Source | Status | Quality | Level | Verified by |\n| f | g | h | i | j |\n\n\
+                | Source | Status | Quality | Level | Verified by |\n| --- | --- | --- | --- | --- |\n\n\
+                - **R1.3 A titled rule**: none.\n- **Rx.4** No rule.\n- R1.5 no rule either.\n\n## 2. Next\n\n\
+                | Source | Status | Quality | Level | Verified by |\n| --- | --- | --- | --- | --- |\n\n\
+                - **R2.1** A rule a paragraph ends.\n\nA paragraph at the margin.\n\n\
+                | Source | Status | Quality | Level | Verified by |\n| --- | --- | --- | --- | --- |\n";
+    let read = rulebook::read(text);
+    let rules: Vec<(&str, usize, Vec<usize>)> = read
+        .rules
+        .iter()
+        .map(|rule| {
+            (
+                rule.id,
+                rule.line,
+                rule.records.iter().map(|table| table.header.line).collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        rules,
+        [
+            ("R1.1", 9, vec![12]),
+            ("R1.2", 16, vec![21, 24]),
+            ("R1.3", 27, vec![]),
+            ("R2.1", 36, vec![]),
+        ]
+    );
+    assert!(read.rules[0].records[0].separated && !read.rules[1].records[0].separated);
+    assert_eq!(read.rules[0].records[0].rows[0].cells[4].text, "e");
+    let strays: Vec<usize> = read.strays.iter().map(|table| table.header.line).collect();
+    assert_eq!(strays, [3, 33, 40]);
+    let empty = rulebook::read("");
+    assert!(empty.rules.is_empty() && empty.strays.is_empty());
+}
+
+/// Verifies: REQ-CI-680. Technique: partition. Oracle: specification.
+///
+/// The requirements the traceability check reads are the pages' rows and
+/// then the rulebook's rules, each rule with its record's source, status
+/// and level, and a rule with no record with none, in force or not.
+#[test]
+fn the_rulebook_s_rules_are_requirements_with_their_records() {
+    let mut tree = Tree::new();
+    tree.insert(
+        "docs/specification/vault.md",
+        "| ID | Requirement | Source | Status | Quality | Level | Verified by |\n| --- | --- | --- | --- | --- | --- | --- |\n\
+         | REQ-VAULT-1 | x | Q-1 | in force | security | critical | test: partition |\n",
+    );
+    tree.insert(
+        rulebook::BOOK,
+        "- **R16.3** Budgets.\n\n  | Source | Status | Quality | Level | Verified by |\n  | --- | --- | --- | --- | --- |\n\
+         \x20 | ESC-2 | in force; not met until M0.142 | performance | major | test: boundary |\n\
+         - **R22.1** No unsafe.\n\n  | Source | Status | Quality | Level | Verified by |\n  | --- | --- | --- | --- | --- |\n\
+         \x20 | Q-2 | superseded by Q-3 | maintainability | minor | analysis: lint |\n\
+         - **R22.2** No record.\n",
+    );
+    let read = requirements(&tree);
+    let said: Vec<String> = read
+        .iter()
+        .map(|found| {
+            format!(
+                "{} {}:{} level {:?} in force {} carrier {:?} source {:?}",
+                found.id,
+                found.path,
+                found.line,
+                found.level,
+                found.in_force,
+                found.carrier,
+                found.source
+            )
+        })
+        .collect();
+    assert_eq!(
+        said,
+        [
+            "REQ-VAULT-1 docs/specification/vault.md:3 level \"critical\" in force true carrier None source \"Q-1\"",
+            "R16.3 docs/desktop/rules.md:1 level \"major\" in force true carrier Some(\"M0.142\") source \"ESC-2\"",
+            "R22.1 docs/desktop/rules.md:6 level \"minor\" in force false carrier None source \"Q-2\"",
+            "R22.2 docs/desktop/rules.md:11 level \"\" in force false carrier None source \"\"",
+        ]
+    );
 }
 
 /// A page of `ids`, each in a sound row.
@@ -352,7 +483,7 @@ proptest! {
         prop_assert_eq!(findings.len(), twice + elsewhere, "{:?}", findings);
     }
 
-    /// Verifies: REQ-CI-69, REQ-CI-70, REQ-CI-71. Technique: property. Oracle: invariant.
+    /// Verifies: REQ-CI-69, REQ-CI-679, REQ-CI-71. Technique: property. Oracle: invariant.
     ///
     /// Whatever a page, a README and an inventory hold, the book's rules
     /// answer with findings in the book, and never stop.
@@ -374,5 +505,83 @@ proptest! {
                 );
             }
         }
+    }
+    /// Verifies: REQ-CI-679. Technique: property. Oracle: invariant.
+    ///
+    /// Over generated books -- requirements and rules each citing a set of
+    /// five sources -- an inventory whose every row yields exactly the
+    /// requirements that cite it, and why it yields none where none does,
+    /// keeps §7a rule 2; one requirement left out of a row its Source
+    /// names, or one yielded by a row its Source does not name, is found
+    /// exactly once, at that row (the inventory's yields the converse of the
+    /// book's Sources).
+    #[test]
+    fn the_inventory_yields_the_converse_of_the_book_s_sources(
+        cites in proptest::collection::vec(proptest::collection::btree_set(0usize..5, 1..4), 1..8),
+        rules in proptest::collection::vec(proptest::collection::btree_set(0usize..5, 1..4), 0..4),
+        fault in 0usize..64,
+    ) {
+        let source = |index: usize| format!("Q-{}", 101 + index);
+        let mut page = String::from(
+            "| ID | Requirement | Source | Status | Quality | Level | Verified by |\n| --- | --- | --- | --- | --- | --- | --- |\n",
+        );
+        let mut yields: Vec<Vec<String>> = vec![Vec::new(); 5];
+        for (number, cited) in cites.iter().enumerate() {
+            let id = format!("REQ-VAULT-{}", number + 1);
+            let named: Vec<String> = cited.iter().map(|index| source(*index)).collect();
+            let _ = writeln!(page, "| {id} | The vault shall hold. | {} | in force | security | major | test: partition |", named.join("; "));
+            for index in cited {
+                yields[*index].push(id.clone());
+            }
+        }
+        let mut book = String::from("## 1. Apps\n\n");
+        for (number, cited) in rules.iter().enumerate() {
+            let id = format!("R1.{}", number + 1);
+            let named: Vec<String> = cited.iter().map(|index| source(*index)).collect();
+            let _ = write!(book, "- **{id}** A rule.\n\n  | Source | Status | Quality | Level | Verified by |\n  | --- | --- | --- | --- | --- |\n  | {} | in force | security | minor | test: partition |\n", named.join("; "));
+            for index in cited {
+                yields[*index].push(id.clone());
+            }
+        }
+        let inventory = |yields: &[Vec<String>]| {
+            let mut text = String::from("| Source | Newest amendment | Status | Yields |\n| --- | --- | --- | --- |\n");
+            for (index, ids) in yields.iter().enumerate() {
+                let cell = if ids.is_empty() { "none: a study".to_owned() } else { ids.join(", ") };
+                let _ = writeln!(text, "| {} | - | in force | {cell} |", source(index));
+            }
+            text
+        };
+        let tree = |yields: &[Vec<String>]| {
+            let mut tree = Tree::new();
+            tree.insert("CONTRIBUTING.md", RULEBOOK);
+            tree.insert("docs/QUESTIONS.md", "| Q-101 | a |\n| Q-102 | b |\n| Q-103 | c |\n| Q-104 | d |\n| Q-105 | e |\n");
+            tree.insert("docs/specification/vault.md", page.clone());
+            tree.insert(rulebook::BOOK, book.clone());
+            tree.insert("docs/specification/sources.md", inventory(yields));
+            tree
+        };
+        prop_assert_eq!((super::sources::RULE.check)(&tree(&yields)), []);
+        // One fault: a requirement or rule left out of a row that it names,
+        // or one given to a row it does not name.
+        let all: Vec<(usize, String)> = yields
+            .iter()
+            .enumerate()
+            .flat_map(|(index, ids)| ids.iter().map(move |id| (index, id.clone())))
+            .collect();
+        let mut broken = yields.clone();
+        let (row, wanted) = if fault % 2 == 0 {
+            let (index, id) = &all[fault / 2 % all.len()];
+            broken[*index].retain(|other| other != id);
+            (*index, format!("yields no {id}"))
+        } else {
+            // A first requirement cites three sources at most of five.
+            let index = (0..5).find(|index| !cites[0].contains(index)).unwrap_or_default();
+            broken[index].push("REQ-VAULT-1".to_owned());
+            (index, "yields REQ-VAULT-1, whose Source does not name".to_owned())
+        };
+        let findings = (super::sources::RULE.check)(&tree(&broken));
+        prop_assert_eq!(findings.len(), 1, "{:?}", findings);
+        prop_assert_eq!(findings[0].line, row + 3, "{:?}", findings);
+        prop_assert!(findings[0].message.starts_with(&wanted), "{:?}", findings);
     }
 }

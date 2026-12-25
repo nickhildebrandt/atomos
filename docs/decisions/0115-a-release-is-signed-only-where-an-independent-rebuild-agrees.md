@@ -99,6 +99,15 @@ of 2026-12-24 00:10 (D-20261224-0010)
 > distributions, and a rented second machine take the router VM's place
 > after 2027-02-28.)*
 
+> **Amended 2026-12-25** (M0.129 fix round 1, the review's pair 10): the
+> list `SHA256SUMS` this record names (point 2 and what the key covers,
+> below; the builder's choice within the owner's frame of 2026-12-18,
+> built 2026-12-22 by the block compareandsign) is superseded by
+> `SHA512SUMS` of the owner's cryptography standard (F46, voice,
+> 2026-12-13; Q-410; `policy::SignedDigest`), an owner's decision over a
+> lane's. The code still writes `SHA256SUMS`; roadmap M2.12 is the row
+> that brings it, and the signed list, to `SHA512SUMS`.
+
 ## Context
 
 Stage 3 made every release on the test laptop: it built the release's
