@@ -10,6 +10,8 @@
 //!   under a `<!-- debian-13: <step> -->` line, each a `sh` block, and as
 //!   many as the README has such lines: ci/readme.py, which writes them for
 //!   the machine and holds their order, reads no block this reader does not.
+//!   The `build` step builds the programs by the one entry point
+//!   (`atomos_programs::BUILT_BY`, decision 0318).
 //!
 //! The paths, the status table and the steps' order are `ci/readme.py`'s,
 //! in the same contract stage.
@@ -84,6 +86,41 @@ fn every_atomos_command_the_readme_shows_is_one_the_command_line_takes() {
         "the README shows no atomos command to type"
     );
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Verifies: REQ-CI-493.
+/// Requirement: the README builds the programs as a release builds them,
+/// by the one entry point (decision 0318): its `build` step's first command
+/// is that command, whole, and the only one of the step that builds --
+/// never a `cargo build` of a part of the set, which cargo would resolve
+/// with other features. Technique: the step's commands, read as a shell
+/// reads them by the one reader of a page's commands. Oracle:
+/// `atomos_programs::BUILT_BY`.
+#[test]
+fn the_readme_builds_the_programs_by_the_one_entry_point() {
+    let (marked, _) = steps(&readme());
+    let build = marked
+        .iter()
+        .find(|block| block.said_above.as_deref() == Some(format!("{STEP} build").as_str()))
+        .expect("the README's build step");
+    let commands: Vec<Vec<String>> = common::command_lines::lines_run(&build.text, false)
+        .into_iter()
+        .flat_map(|(_, line)| common::command_lines::commands_of(&line))
+        .collect();
+    let entry: Vec<String> = atomos_programs::BUILT_BY
+        .split(' ')
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(commands.first(), Some(&entry), "{}", build.text);
+    assert_eq!(
+        commands
+            .iter()
+            .filter(|words| words.first().map(String::as_str) == Some("cargo"))
+            .collect::<Vec<_>>(),
+        [&entry],
+        "{}",
+        build.text
+    );
 }
 
 #[test]

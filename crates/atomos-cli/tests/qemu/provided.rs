@@ -60,7 +60,7 @@ fn every_library_a_shipped_program_needs_is_provided_by_the_base() {
             path.is_file(),
             "{} is not there. The effect stage builds it; running this test by hand needs\n  {}",
             path.display(),
-            crate::common::released::LAY
+            crate::common::released::lay()
         );
         let linked = atomos_testkit::linked::read(&path)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
