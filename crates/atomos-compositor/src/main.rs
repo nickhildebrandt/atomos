@@ -338,9 +338,19 @@ const ISOLATION: (Priority, &str) = if cfg!(panic = "unwind") {
 /// Runs the compositor as it was asked, to its end: its exit status, a
 /// greeter's where it served one.
 fn run() -> Result<u8, Error> {
-    // First, before any thread or client (decision 0293, rule 2).
-    console::refuse_console_switches()?;
-    say(Priority::Info, console::REFUSED);
+    // What was asked, read from the command line and nothing else: no
+    // thread, no descriptor, no library.
+    let asked = asked(
+        std::env::args().skip(1),
+        std::env::var_os("RUNTIME_DIRECTORY"),
+    )?;
+    // Then, on a device's screen -- the console's -- before any thread or
+    // client (decision 0293, rule 2): no compositor there serves without
+    // its filter. A headless screen has no console to guard.
+    if let Screen::Device(_) = asked.screen {
+        console::refuse_console_switches()?;
+        say(Priority::Info, console::REFUSED);
+    }
     say(ISOLATION.0, ISOLATION.1);
     // Undumpable before the lock's record is taken back or made: no other
     // process of the person's opens it anew through this process's
@@ -360,10 +370,6 @@ fn run() -> Result<u8, Error> {
     if let Some((priority, line)) = handed.said() {
         say(priority, line);
     }
-    let asked = asked(
-        std::env::args().skip(1),
-        std::env::var_os("RUNTIME_DIRECTORY"),
-    )?;
     // Before the screen is taken: a daemon not there leaves it as it is.
     let profile = asked.profile.connected()?;
     // Before the screen is taken too: a desktop's lock's record kept, or the

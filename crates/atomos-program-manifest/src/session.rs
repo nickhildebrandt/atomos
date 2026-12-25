@@ -128,41 +128,79 @@ impl Session {
     /// devices, and, for a compositor, how Mesa draws in it
     /// ([`MESA_ENVIRONMENT`]).
     pub(crate) fn confined(&self) -> Vec<String> {
-        // A session's console is the one device it opens itself: the screen
-        // and the input are handed over by logind, opened by logind, and
-        // need no grant. The policy is the unit's cgroup's, which the
-        // session's processes leave for logind's scope (Q-154).
+        // A program that draws in text opens one device itself, its
+        // console: the screen and the input are handed over by logind,
+        // opened by logind, and need no grant. The policy is the unit's
+        // cgroup's, which the session's processes leave for logind's scope
+        // (Q-154).
         //
         // So what they may open is held where they cannot leave it, in their
         // mount namespace: a `/dev` of their own with nothing in it but the
-        // pseudo devices and the console. A compositor reads each device's
-        // numbers from `/sys` ([`Screen::NodesFromLogind`]): what it holds of
-        // the seat is what logind hands over, and the GPUs' render nodes,
-        // which it draws on and which set no mode. Not the machine's disks,
-        // its memory or anything else plugged in (Q-154). How Mesa draws in
-        // that confinement follows from it, and is said with it
+        // pseudo devices and, for text, the console. A compositor reads each
+        // device's numbers from `/sys` ([`Screen::NodesFromLogind`]): what it
+        // holds of the seat is what logind hands over, and the GPUs' render
+        // nodes, which it draws on and which set no mode -- not its console,
+        // which its holder holds (decision 0293, rule 2). Not the machine's
+        // disks, its memory or anything else plugged in (Q-154). How Mesa
+        // draws in that confinement follows from it, and is said with it
         // ([`MESA_ENVIRONMENT`]).
-        let mut lines = vec![
-            format!("DeviceAllow=/dev/tty{} rw", self.console),
-            "PrivateDevices=yes".to_owned(),
-            format!("BindPaths=/dev/tty{}", self.console),
-        ];
         match self.screen {
             Screen::NodesFromLogind => {
                 let nodes: Vec<String> = RENDER_NODES
                     .map(|number| format!("-/dev/dri/renderD{number}"))
                     .collect();
-                lines.push(format!("BindPaths={}", nodes.join(" ")));
+                let mut lines = vec![
+                    "PrivateDevices=yes".to_owned(),
+                    format!("BindPaths={}", nodes.join(" ")),
+                ];
                 lines.extend(
                     MESA_ENVIRONMENT
                         .iter()
                         .map(|(name, value)| format!("Environment={name}={value}")),
                 );
+                lines
             }
-            Screen::Text => {}
+            Screen::Text => console_reached(self.console),
         }
-        lines
     }
+}
+
+/// What the unit of a console's holder says of its console: its path, the
+/// terminal reset, hung up and cleared at the start and the stop, and taken
+/// as the controlling terminal of the holder's session or not started at
+/// all; what it says goes to the journal, never onto the console.
+#[must_use]
+pub fn console_held(console: u8) -> Vec<String> {
+    let mut lines = vec![format!("TTYPath=/dev/tty{console}")];
+    lines.extend(
+        ["TTYReset", "TTYVHangup", "TTYVTDisallocate"]
+            .iter()
+            .map(|directive| format!("{directive}=yes")),
+    );
+    lines.extend([
+        "StandardInput=tty-fail".to_owned(),
+        "StandardOutput=journal".to_owned(),
+        "StandardError=journal".to_owned(),
+    ]);
+    lines
+}
+
+/// Why the console's holder is out of the out-of-memory killer's reach
+/// (`OOMScoreAdjust=-1000`), as its unit says it.
+pub const UNKILLED: &str = "Out of the out-of-memory killer's reach (decision 0293): the \
+    holder's end leaves the console free for a moment before its session ends, which \
+    root alone may then cause; it holds one descriptor and no data, so its end would free \
+    nothing.";
+
+/// What a unit that holds a console reaches of the machine's devices: its
+/// console alone, in a `/dev` of its own.
+#[must_use]
+pub(crate) fn console_reached(console: u8) -> Vec<String> {
+    vec![
+        format!("DeviceAllow=/dev/tty{console} rw"),
+        "PrivateDevices=yes".to_owned(),
+        format!("BindPaths=/dev/tty{console}"),
+    ]
 }
 
 impl PersonBus {
