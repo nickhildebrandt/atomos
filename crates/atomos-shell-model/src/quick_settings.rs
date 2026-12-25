@@ -292,7 +292,7 @@ impl Answer {
 
     /// Whether the menu offers it: as the owner said.
     #[must_use]
-    pub const fn offered(self) -> bool {
+    pub(crate) const fn offered(self) -> bool {
         match self {
             Self::Said(availability) => availability.offered(),
             Self::Unasked | Self::Unserved | Self::Hindered(_) => false,
@@ -301,7 +301,7 @@ impl Answer {
 
     /// What hinders it, where its owner could not say.
     #[must_use]
-    pub const fn hindrance(self) -> Option<Hindrance> {
+    pub(crate) const fn hindrance(self) -> Option<Hindrance> {
         match self {
             Self::Hindered(hindrance) => Some(hindrance),
             Self::Unasked | Self::Said(_) | Self::Unserved => None,
@@ -325,7 +325,7 @@ pub enum Action {
 
 impl Action {
     /// Every action, in the menu's order.
-    pub const ALL: [Self; 4] = [Self::Suspend, Self::Restart, Self::PowerOff, Self::LogOut];
+    pub(crate) const ALL: [Self; 4] = [Self::Suspend, Self::Restart, Self::PowerOff, Self::LogOut];
 }
 
 /// What the power menu's owner, the session manager, says of each action
@@ -693,7 +693,7 @@ impl Stream {
 
     /// The daemon left: nothing is known. A write or an asking still
     /// running is answered into nothing.
-    pub fn forgotten(&mut self) {
+    pub(crate) fn forgotten(&mut self) {
         self.volume = None;
         self.muted.forgotten();
         self.device.clear();
@@ -747,7 +747,7 @@ impl Stream {
 
     /// Its level's icon ([`level_icon`]): none where there is no device.
     #[must_use]
-    pub fn icon(&self, direction: Direction) -> Option<&'static str> {
+    pub(crate) fn icon(&self, direction: Direction) -> Option<&'static str> {
         let muted = self.muted();
         self.volume
             .map(|volume| level_icon(direction, volume, muted))

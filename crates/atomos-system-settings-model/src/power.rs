@@ -29,55 +29,57 @@ use serde::Deserialize;
 use crate::text::Text;
 use crate::view::{Group, Kind, Row, View};
 
-/// The window's stateful action a profile's row stands for.
+/// The window's stateful action a profile's row stands for, the name the
+/// window installs it by.
 pub const PROFILE_ACTION: &str = "win.power-profile";
 
 /// The profiles, in upstream's order, by the words the service names them.
-pub const PROFILES: [&str; 3] = ["performance", "balanced", "power-saver"];
+pub(crate) const PROFILES: [&str; 3] = ["performance", "balanced", "power-saver"];
 
 /// The page's messages, upstream's.
 pub mod messages {
     use atomos_gettext::Message;
 
     /// The battery group's title.
-    pub const BATTERY_LEVEL: Message = Message::new("Battery Level");
+    pub(crate) const BATTERY_LEVEL: Message = Message::new("Battery Level");
     /// The battery's row: `kind_to_description`'s battery.
-    pub const BATTERY: Message = Message::new("Battery");
+    pub(crate) const BATTERY: Message = Message::new("Battery");
     /// A percentage.
     pub const PERCENTAGE: Message = Message::new("%d %%");
     /// Being charged.
-    pub const CHARGING: Message = Message::new("Charging");
+    pub(crate) const CHARGING: Message = Message::new("Charging");
     /// Discharging, on battery.
-    pub const DISCHARGING: Message = Message::new("Discharging");
+    pub(crate) const DISCHARGING: Message = Message::new("Discharging");
     /// Full, on mains.
-    pub const FULLY_CHARGED: Message = Message::new("Fully charged");
+    pub(crate) const FULLY_CHARGED: Message = Message::new("Fully charged");
     /// On mains, not full and not being charged.
-    pub const NOT_CHARGING: Message = Message::new("Not charging");
+    pub(crate) const NOT_CHARGING: Message = Message::new("Not charging");
     /// The power modes' group.
-    pub const POWER_MODE: Message = Message::new("Power Mode");
+    pub(crate) const POWER_MODE: Message = Message::new("Power Mode");
     /// Performance.
-    pub const PERFORMANCE: Message = Message::in_context("Power profile", "P_erformance");
+    pub(crate) const PERFORMANCE: Message = Message::in_context("Power profile", "P_erformance");
     /// Performance's line.
-    pub const PERFORMANCE_LINE: Message = Message::new("High performance and power usage");
+    pub(crate) const PERFORMANCE_LINE: Message = Message::new("High performance and power usage");
     /// Balanced.
-    pub const BALANCED: Message = Message::in_context("Power profile", "Ba_lanced");
+    pub(crate) const BALANCED: Message = Message::in_context("Power profile", "Ba_lanced");
     /// Balanced's line.
-    pub const BALANCED_LINE: Message = Message::new("Standard performance and power usage");
+    pub(crate) const BALANCED_LINE: Message = Message::new("Standard performance and power usage");
     /// Power Saver.
-    pub const POWER_SAVER: Message = Message::in_context("Power profile", "P_ower Saver");
+    pub(crate) const POWER_SAVER: Message = Message::in_context("Power profile", "P_ower Saver");
     /// Power Saver's line.
-    pub const POWER_SAVER_LINE: Message = Message::new("Reduced performance and power usage");
+    pub(crate) const POWER_SAVER_LINE: Message =
+        Message::new("Reduced performance and power usage");
     /// Performance held back by heat.
-    pub const DEGRADED_TEMPERATURE: Message =
+    pub(crate) const DEGRADED_TEMPERATURE: Message =
         Message::new("Performance mode temporarily disabled due to high operating temperature");
     /// Performance held back on a lap.
-    pub const DEGRADED_LAP: Message = Message::new(
+    pub(crate) const DEGRADED_LAP: Message = Message::new(
         "Lap detected: performance mode temporarily unavailable. Move the device to a stable surface to restore.",
     );
     /// Performance held back for another reason.
-    pub const DEGRADED: Message = Message::new("Performance mode temporarily disabled");
+    pub(crate) const DEGRADED: Message = Message::new("Performance mode temporarily disabled");
     /// The low battery's power saver.
-    pub const LOW_BATTERY: Message = Message::new(
+    pub(crate) const LOW_BATTERY: Message = Message::new(
         "Power saver enabled due to low battery. Previous mode will be restored when battery is charged.",
     );
     /// A program's hold of the power saver.
@@ -332,7 +334,7 @@ fn notice(key: &str, text: Text) -> Row {
 
 /// Every message the page can show.
 #[must_use]
-pub fn all() -> Vec<Message> {
+pub(crate) fn all() -> Vec<Message> {
     vec![
         messages::BATTERY_LEVEL,
         messages::BATTERY,
