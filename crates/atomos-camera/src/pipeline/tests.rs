@@ -11,8 +11,9 @@ use std::time::{Duration, Instant};
 
 use atomos_camera_model::mode::{Choice, Encoding, Rate};
 use atomos_camera_model::orientation::{Orientation, Rotation};
-use atomos_camera_model::path::{self as way, CONVERTERS, Drawing, Memory, Shown, Unit};
-use atomos_camera_model::profile::Codec;
+use atomos_camera_model::path::{self as way, CONVERTERS, Drawing, Memory, Shown};
+use atomos_encoding::codec::VideoCodec;
+use atomos_encoding::unit::Unit;
 use atomos_journal::Priority;
 use atomos_qr::{CharacterSet, Segment};
 use gstreamer::prelude::*;
@@ -59,6 +60,55 @@ fn a_frame_without_a_time_begins_a_recording_of_no_length() {
         Span::with(Some(timed), Some(gstreamer::ClockTime::from_seconds(4))).length(),
         gstreamer::ClockTime::from_seconds(1)
     );
+}
+
+/// The catalogue of encodings' containers held to `GStreamer` 1.26's
+/// muxers (roadmap M22.213: what each container accepts): every
+/// stream a container accepts, in its caps and fields, intersects a
+/// sink pad template of the container's muxer. Example-based over the
+/// catalogue's whole table, the oracle the muxers' own templates.
+#[test]
+fn every_container_s_muxer_takes_every_stream_the_catalogue_says_it_accepts() {
+    use atomos_encoding::codec::Stream;
+    use atomos_encoding::container::Container;
+
+    atomos_gstreamer::start();
+    if let Err(error) = atomos_gstreamer::started() {
+        panic!("GStreamer does not start: {}", atomos_error::said(&error));
+    }
+    let mut checked = Vec::new();
+    for container in Container::ALL {
+        let Some(muxer) = container.muxer() else {
+            continue;
+        };
+        let factory = gstreamer::ElementFactory::find(muxer)
+            .unwrap_or_else(|| panic!("{muxer} is installed"));
+        let templates: Vec<gstreamer::Caps> = factory
+            .static_pad_templates()
+            .into_iter()
+            .filter(|template| template.direction() == gstreamer::PadDirection::Sink)
+            .map(|template| template.caps())
+            .collect();
+        for stream in Stream::all()
+            .into_iter()
+            .filter(|stream| container.accepts(*stream))
+        {
+            let mut taken = caps(stream.caps());
+            if let Some(structure) = taken.make_mut().structure_mut(0) {
+                for (field, value) in stream.fields() {
+                    structure.set(*field, *value);
+                }
+            }
+            assert!(
+                templates
+                    .iter()
+                    .any(|template| template.can_intersect(&taken)),
+                "{muxer} takes {taken}"
+            );
+            checked.push((muxer, stream));
+        }
+    }
+    assert!(checked.len() > Container::ALL.len(), "{checked:?}");
 }
 
 /// The caps `written` in `GStreamer`'s own notation.
@@ -356,19 +406,19 @@ fn a_codec_plays_where_a_decoder_ranked_for_players_takes_it() {
             })
             .any(|factory| factory.can_sink_any_caps(caps))
     };
-    let opaque = |codec: Codec| {
+    let opaque = |codec: VideoCodec| {
         gstreamer::Caps::builder(codec.caps())
             .field("codec-alpha", false)
             .build()
     };
-    for codec in Codec::ALL {
+    for codec in VideoCodec::ALL {
         assert_eq!(plays(codec), ranked(&opaque(codec)), "{codec:?}");
     }
     // A decoder of streams with an alpha channel alone takes the bare
     // codec, and plays no camera's video.
     if let Some(alpha) = gstreamer::ElementFactory::find("vp9alphadecodebin") {
         assert!(alpha.can_sink_any_caps(&gstreamer::Caps::new_empty_simple("video/x-vp9")));
-        assert!(!alpha.can_sink_any_caps(&opaque(Codec::Vp9)));
+        assert!(!alpha.can_sink_any_caps(&opaque(VideoCodec::Vp9)));
     }
     // libvpx's decoder of VP9 ranked out, as atomos-modules' `media`
     // ranks it on every desktop image: VP9 plays only by another one.
@@ -377,12 +427,12 @@ fn a_codec_plays_where_a_decoder_ranked_for_players_takes_it() {
     let vp9 = gstreamer::ElementFactory::find("vp9dec")
         .unwrap_or_else(|| panic!("the good set's vp9dec is installed"));
     let before = vp9.rank();
-    let played = plays(Codec::Vp9);
+    let played = plays(VideoCodec::Vp9);
     vp9.set_rank(gstreamer::Rank::NONE);
-    let unranked = (plays(Codec::Vp9), ranked(&opaque(Codec::Vp9)));
+    let unranked = (plays(VideoCodec::Vp9), ranked(&opaque(VideoCodec::Vp9)));
     vp9.set_rank(before);
     assert_eq!(unranked.0, unranked.1);
-    assert_eq!(plays(Codec::Vp9), played);
+    assert_eq!(plays(VideoCodec::Vp9), played);
 }
 
 /// A processor's encoder is handed 8-bit I420 for the whole video; the

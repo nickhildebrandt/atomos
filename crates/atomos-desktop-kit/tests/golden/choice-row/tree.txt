@@ -1,0 +1,25 @@
+Window AdwApplicationWindow
+  Generic AdwDialogHost
+    Generic AdwBin
+      Generic AdwBreakpointBin
+        Group AdwPreferencesPage [described]
+          Generic GtkScrolledWindow
+            Generic GtkViewport
+              Group AdwClamp
+                Generic GtkBox
+                  Group AdwPreferencesGroup
+                    Generic GtkBox
+                      Generic GtkBox
+                        List GtkListBox [named] [described]
+                          ComboBox AtomosKitChoiceRow [named] [described]
+                            Generic GtkBox
+                              Generic GtkBox
+                                Label GtkLabel "_Quality" [named]
+                                Label GtkLabel "The finest detail; the largest files.\nAbout 110 MB a minute \u{b7} The graphics card does the work" [named]
+                              Generic GtkBox
+                                List GtkListView
+                                  ListItem GtkListItemWidget
+                                    Generic GtkBox
+                                      Label GtkLabel "Best" [named]
+                                Generic GtkBox
+                                  Presentation GtkImage
