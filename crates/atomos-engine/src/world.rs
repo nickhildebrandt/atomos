@@ -35,8 +35,7 @@ use atomos_config::expectations::world::CLOCKS;
 /// The names the claims ask about, and what the world answers each with:
 /// the claims' own, so that what they ask and what answers are one list.
 use atomos_config::expectations::world::NAMES;
-use atomos_cryptography::Refused;
-use atomos_cryptography::certificate::{self, Certificate, Issuer, Purpose, Request, Role, Serial};
+use atomos_cryptography::certificate::{Certificate, Issuer};
 use atomos_cryptography::key::{Kind, PrivateKey};
 use atomos_cryptography::tls::trust::Hashed;
 // The record types the zone holds, by the numbers DNS's one codec names
@@ -46,6 +45,7 @@ use atomos_dns::message::{
     TYPE_SOA as SOA,
 };
 use atomos_dns::name::Name;
+use atomos_pki::profile::{self, Profile};
 
 /// The name served with its signature broken.
 pub const BOGUS: &str = atomos_config::expectations::world::FORGED.0;
@@ -308,19 +308,12 @@ pub fn authority() -> Result<String, Error> {
     let public = key
         .public()
         .map_err(failed("reading the world's authority's key"))?;
-    let certificate = certificate::issue(
-        &Request {
-            subject: AUTHORITY,
-            serial: Serial::Fixed(1),
-            from: AUTHORITY_FROM,
-            until: AUTHORITY_TO,
-            role: Role::Authority { path_length: 0 },
-            purpose: None,
-            names: &[],
-            permitted: None,
-        },
+    let certificate = profile::issue(
+        &Profile::WorldAuthority { name: AUTHORITY },
         &public,
         Issuer::Itself(&key),
+        AUTHORITY_FROM,
+        AUTHORITY_TO,
     )
     .map_err(failed("certifying the world's authority"))?;
     pem_of(&certificate)
@@ -347,25 +340,18 @@ fn clock(now: SystemTime, clocks: &[String]) -> Result<String, Error> {
         .unwrap_or(i64::MAX)
     };
     let names: Vec<&str> = clocks.iter().map(String::as_str).collect();
-    let certificate = key
-        .public()
-        .and_then(|public| {
-            certificate::issue(
-                &Request {
-                    subject: "atomos test world clock",
-                    serial: Serial::Random,
-                    from: since(now - BEFORE),
-                    until: since(now + AFTER),
-                    role: Role::Leaf,
-                    purpose: Some(Purpose::Server),
-                    names: &names,
-                    permitted: None,
-                },
-                &public,
-                Issuer::Authority(&issued_by, &signer),
-            )
-        })
-        .map_err(failed("certifying the world's clock"))?;
+    let public = key.public().map_err(failed("reading the clock's key"))?;
+    let certificate = profile::issue(
+        &Profile::WorldServer {
+            name: "atomos test world clock",
+            names: &names,
+        },
+        &public,
+        Issuer::Authority(&issued_by, &signer),
+        since(now - BEFORE),
+        since(now + AFTER),
+    )
+    .map_err(failed("certifying the world's clock"))?;
     let key = key.pem().map_err(failed("writing the clock's key"))?;
     Ok(pem_of(&certificate)? + key.expose_secret())
 }
@@ -400,11 +386,12 @@ fn anchored(dnskey: &[u8]) -> String {
     )
 }
 
-/// What OpenSSL could not do, while doing `what`.
-fn failed(what: &'static str) -> impl Fn(Refused) -> Error {
+/// What OpenSSL could not do, or a certificate's profile refused, while
+/// doing `what`: the error said whole.
+fn failed<E: std::error::Error>(what: &'static str) -> impl Fn(E) -> Error {
     move |error| Error {
         what,
-        why: error.to_string(),
+        why: atomos_error::said(&error),
     }
 }
 
@@ -720,7 +707,7 @@ fn name_of(kind: u16) -> &'static str {
 mod tests {
     use std::net::Ipv4Addr;
 
-    use atomos_cryptography::certificate::{self, Certificate};
+    use atomos_cryptography::certificate::{self, Certificate, Verification};
     use atomos_cryptography::key::PrivateKey;
     use atomos_dns::name::Name;
 
@@ -923,7 +910,10 @@ mod tests {
             &certificate,
             &[],
             std::slice::from_ref(&certificate),
-            Some(AUTHORITY_FROM + 1),
+            &Verification {
+                at: Some(AUTHORITY_FROM + 1),
+                ..Verification::default()
+            },
         )
         .expect("verified");
     }
@@ -970,7 +960,8 @@ mod tests {
         // Signed by the authority a test image trusts, and valid now.
         let authority =
             Certificate::read_pem(authority().expect("certified").as_bytes()).expect("it");
-        let verified = certificate::verify(&certificate, &[], &[authority], None);
+        let verified =
+            certificate::verify(&certificate, &[], &[authority], &Verification::default());
         assert!(verified.is_ok(), "{verified:?}: {}", world.clock);
         // The names in the zone, each where the world places it; the address
         // needs none.

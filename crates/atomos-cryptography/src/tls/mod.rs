@@ -2503,7 +2503,7 @@ pub(crate) mod tests {
         use atomos_testkit::timeout::Timeout;
 
         use crate::policy::{Allowance, DeclaredException, HIGHEST, MIDDLE, Named};
-        use crate::tls::mutual::tests::{credential, receiver};
+        use crate::tls::mutual::tests::{credential, pinned, receiver};
         use crate::tls::nonblocking::{Acceptor, Session};
         use crate::tls::{
             Certified, Client, Dates, Device, Exceptions, Fingerprint, Identity, NtsClient,
@@ -2795,7 +2795,8 @@ pub(crate) mod tests {
             })
             .agreed_at_once(HIGHEST, "the administrator's client");
             let (key, _) = Identity::generated().expect("a key");
-            let receiving = Receiver::new("gw", &key, Vec::new(), Vec::new()).expect("a receiver");
+            let receiving = Receiver::new(&pinned("gw", &key), &key, Vec::new(), Vec::new())
+                .expect("a receiver");
             let (other, _) = NtsServer::self_certified("gw").expect("another certificate");
             let accept: Accept = Box::new(move |stream| {
                 receiving

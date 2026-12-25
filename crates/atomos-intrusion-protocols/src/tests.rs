@@ -6,8 +6,6 @@
 //! within its bounds and budget.
 
 use atomos_budget::{Budget, Limits};
-use atomos_cryptography::certificate::{Issuer, Request, Role, Serial, issue};
-use atomos_cryptography::key::{Kind, PrivateKey};
 use atomos_dns::message::{self, Flag, Flags, Message, Question};
 use atomos_http::observer::Personality;
 
@@ -366,26 +364,37 @@ fn a_probe_whose_budget_is_spent_is_said() {
     assert!(application.unknown());
 }
 
+/// Self-signed Ed25519 certificates of `CN=<name>`, serial `0x0102`,
+/// valid from 2026-12-21 for a day, by name: frozen, certificates alone,
+/// each key thrown away once it signed. Only atomos-pki's profiles and
+/// the cryptography's own tests call the encoder, and no profile writes a
+/// serial its caller chooses (decision 0346). OpenSSL 3.5.10 made each:
+///
+/// ```text
+/// openssl genpkey -algorithm ed25519 -out key.pem
+/// openssl req -x509 -new -key key.pem -subj "/CN=<name>" -set_serial 0x0102 \
+///     -not_before 20261221000000Z -not_after 20261222000000Z \
+///     -outform DER -out certificate.der
+/// base64 -w0 certificate.der
+/// ```
+const CERTIFICATES: [(&str, &str); 2] = [
+    (
+        "leaf.test",
+        "MIIBKjCB3aADAgECAgIBAjAFBgMrZXAwFDESMBAGA1UEAwwJbGVhZi50ZXN0MB4XDTI2MTIyMTAwMDAwMFoXDTI2MTIyMjAwMDAwMFowFDESMBAGA1UEAwwJbGVhZi50ZXN0MCowBQYDK2VwAyEAS3MShFEL2nHj699epkhQglfrKy5ns8+Cqns0Iti3MnGjUzBRMB0GA1UdDgQWBBQxFzfeawelKmDo1sPLq2tOY5NGkjAfBgNVHSMEGDAWgBQxFzfeawelKmDo1sPLq2tOY5NGkjAPBgNVHRMBAf8EBTADAQH/MAUGAytlcANBAPMQMdNnXeIrVhAHBYweAFQgUW4mPOXrAkdGVnrpl3DE7pNo8BEBbTEAyye7nNGvRXfmK6D3s/LTpIUjUpLUuQs=",
+    ),
+    (
+        "root.test",
+        "MIIBKjCB3aADAgECAgIBAjAFBgMrZXAwFDESMBAGA1UEAwwJcm9vdC50ZXN0MB4XDTI2MTIyMTAwMDAwMFoXDTI2MTIyMjAwMDAwMFowFDESMBAGA1UEAwwJcm9vdC50ZXN0MCowBQYDK2VwAyEARYg7A5TxhCaXD/rUN2DE4uJ4+TWLEwmny0Xl1faNE9SjUzBRMB0GA1UdDgQWBBReiV/Rne1YdcN+qh0WPVMHHWeViTAfBgNVHSMEGDAWgBReiV/Rne1YdcN+qh0WPVMHHWeViTAPBgNVHRMBAf8EBTADAQH/MAUGAytlcANBAL40FAh2+uO29iaV0KJCioeVK/IxzzpnaS2uM99iKC2cn+JYHHsYvEA6YF0PpcNSb5/nydjAToYiS9g1ZfcS5gA=",
+    ),
+];
+
 /// A self-signed certificate of `name`, as DER.
 fn certificate(name: &str) -> Vec<u8> {
-    let key = PrivateKey::generate(Kind::Ed25519).expect("a key");
-    issue(
-        &Request {
-            subject: name,
-            serial: Serial::Fixed(0x0102),
-            from: 1_797_897_600,
-            until: 1_797_897_600 + 86_400,
-            role: Role::Leaf,
-            purpose: None,
-            names: &[],
-            permitted: None,
-        },
-        &key.public().expect("public"),
-        Issuer::Itself(&key),
-    )
-    .expect("issued")
-    .der()
-    .expect("DER")
+    let (_, base64) = CERTIFICATES
+        .iter()
+        .find(|(named, _)| *named == name)
+        .expect("a frozen certificate of the name");
+    atomos_cryptography::base64::decode(base64).expect("base64")
 }
 
 /// Verifies: REQ-IDS-26, REQ-IDS-30, REQ-IDS-31. Technique: scenario. Oracle: specification.
