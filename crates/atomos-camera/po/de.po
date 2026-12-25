@@ -37,17 +37,23 @@ msgstr ""
 msgid "_Picture Format"
 msgstr ""
 
-msgid "JPEG"
-msgstr "JPEG"
-
-msgid "PNG"
-msgstr "PNG"
+msgid "Picture _Quality"
+msgstr "_Bildqualität"
 
 msgid "Video Recording"
 msgstr "Videoaufnahme"
 
+msgid "_Video Format"
+msgstr "_Videoformat"
+
+msgid "Video Q_uality"
+msgstr "Video_qualität"
+
 msgid "_Record Audio"
 msgstr "Ton _aufnehmen"
+
+msgid "S_ound Quality"
+msgstr "_Tonqualität"
 
 msgid "_Microphone"
 msgstr ""
@@ -141,6 +147,113 @@ msgstr "Foto von {date}"
 #. TRANSLATORS Do NOT translate {date}. This will appear as, e.g. "Recording from 2023-05-21 11-05-59.12345" and it will be used as a file name.
 msgid "Recording from {date}"
 msgstr "Aufnahme von {date}"
+
+#. Translators: the choice that leaves a setting to the computer.
+msgid "Automatic (recommended)"
+msgstr "Automatisch (empfohlen)"
+
+msgctxt "quality step"
+msgid "Smallest"
+msgstr "Am kleinsten"
+
+msgctxt "quality step"
+msgid "Small"
+msgstr "Klein"
+
+msgctxt "quality step"
+msgid "Standard"
+msgstr "Standard"
+
+msgctxt "quality step"
+msgid "High"
+msgstr "Hoch"
+
+msgctxt "quality step"
+msgid "Best"
+msgstr "Am besten"
+
+msgid "Plays on every phone, computer and TV."
+msgstr "Läuft auf jedem Telefon, Computer und Fernseher."
+
+msgid "Plays on most newer devices; older ones cannot play it."
+msgstr "Läuft auf den meisten neueren Geräten; ältere können es nicht abspielen."
+
+msgid "A modern free format; older devices cannot play it."
+msgstr "Ein modernes freies Format; ältere Geräte können es nicht abspielen."
+
+msgid "A free format most computers and browsers play."
+msgstr "Ein freies Format, das die meisten Computer und Browser abspielen."
+
+msgid "The smallest files; fine detail and fast movement look blocky."
+msgstr "Die kleinsten Dateien; feine Details und schnelle Bewegungen wirken klötzchenhaft."
+
+msgid "Small files that still look good on a phone."
+msgstr "Kleine Dateien, die auf einem Telefon noch gut aussehen."
+
+msgid "Good quality at a moderate size, right for most videos."
+msgstr "Gute Qualität bei mäßiger Größe, richtig für die meisten Videos."
+
+msgid "Finer detail for large screens; larger files."
+msgstr "Feinere Details für große Bildschirme; größere Dateien."
+
+msgid "As close to the original as the format allows; the largest files."
+msgstr "So nah am Original, wie das Format es erlaubt; die größten Dateien."
+
+msgid "Enough for speech; music sounds dull."
+msgstr "Genug für Sprache; Musik klingt dumpf."
+
+msgid "Clear speech and acceptable music."
+msgstr "Klare Sprache und annehmbare Musik."
+
+msgid "Good for speech and music."
+msgstr "Gut für Sprache und Musik."
+
+msgid "Music with every detail most ears hear."
+msgstr "Musik mit jedem Detail, das die meisten Ohren hören."
+
+msgid "Hardly told apart from the original; the largest sound."
+msgstr "Kaum vom Original zu unterscheiden; der Ton braucht den meisten Platz."
+
+msgid "The smallest files; edges and skies show blocks."
+msgstr "Die kleinsten Dateien; Kanten und Himmel zeigen Klötzchen."
+
+msgid "Small files for sending; details soften when you look closely."
+msgstr "Kleine Dateien zum Versenden; bei genauem Hinsehen werden Details weich."
+
+msgid "Good quality at a moderate size, right for most pictures."
+msgstr "Gute Qualität bei mäßiger Größe, richtig für die meisten Bilder."
+
+msgid "Fine detail kept; larger files."
+msgstr "Feine Details bleiben erhalten; größere Dateien."
+
+msgid "Hardly any loss; the largest files."
+msgstr "Kaum ein Verlust; die größten Dateien."
+
+msgid "Opens everywhere; small files with a slight loss of detail."
+msgstr "Öffnet sich überall; kleine Dateien mit leichtem Detailverlust."
+
+msgid "No loss of detail at all; much larger files."
+msgstr "Keinerlei Detailverlust; viel größere Dateien."
+
+#. Translators: %s is a size, such as "45 MB".
+msgid "About %s a minute"
+msgstr "Etwa %s pro Minute"
+
+#. Translators: %s is a size, such as "2.1 MB".
+msgid "About %s a picture"
+msgstr "Etwa %s pro Bild"
+
+msgid "The graphics card does the work, which saves battery"
+msgstr "Die Grafikkarte erledigt die Arbeit, das schont den Akku"
+
+msgid "Little work for the processor"
+msgstr "Wenig Arbeit für den Prozessor"
+
+msgid "The processor does the work: a moderate load"
+msgstr "Der Prozessor erledigt die Arbeit: eine mäßige Last"
+
+msgid "The processor does the work: a heavy load that drains the battery faster"
+msgstr "Der Prozessor erledigt die Arbeit: eine hohe Last, die den Akku schneller leert"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -288,8 +401,23 @@ msgstr ""
 msgid "A video is being recorded"
 msgstr ""
 
-msgid "Automatic"
-msgstr ""
+msgid "The largest size up to Full HD at a smooth frame rate."
+msgstr "Die größte Auflösung bis Full HD bei flüssiger Bildrate."
+
+msgid "The sharpest picture; the largest files."
+msgstr "Das schärfste Bild; die größten Dateien."
+
+msgid "Less sharp than the largest; smaller files."
+msgstr "Weniger scharf als die größte; kleinere Dateien."
+
+msgid "The fastest rate the size allows, up to 30 frames a second."
+msgstr "Die schnellste Bildrate, die die Auflösung erlaubt, bis 30 Bilder pro Sekunde."
+
+msgid "The smoothest movement; the largest files."
+msgstr "Die flüssigste Bewegung; die größten Dateien."
+
+msgid "Less smooth movement; smaller files."
+msgstr "Weniger flüssige Bewegung; kleinere Dateien."
 
 msgid "Default Microphone"
 msgstr ""
@@ -437,6 +565,30 @@ msgstr "Bildformat"
 
 msgid "Whether to save pictures as png or jpeg"
 msgstr "Legt fest, ob Bilder als PNG- oder JPEG-Datei gespeichert werden"
+
+msgid "Picture quality"
+msgstr "Bildqualität"
+
+msgid "The quality step a JPEG picture is saved at, or automatic for the recommended one."
+msgstr "Die Qualitätsstufe, in der ein JPEG-Bild gespeichert wird, oder automatic für die empfohlene."
+
+msgid "Video format"
+msgstr "Videoformat"
+
+msgid "The video codec to record in where this computer records and plays it, or automatic for the best one it does."
+msgstr "Das Videoformat, in dem aufgenommen wird, wo dieser Computer es aufnimmt und abspielt, oder automatic für das beste, das er kann."
+
+msgid "Video quality"
+msgstr "Videoqualität"
+
+msgid "The quality step a video's picture is recorded at, or automatic for the recommended one."
+msgstr "Die Qualitätsstufe, in der das Bild eines Videos aufgenommen wird, oder automatic für die empfohlene."
+
+msgid "Sound quality"
+msgstr "Tonqualität"
+
+msgid "The quality step a video's sound is recorded at, or automatic for the recommended one."
+msgstr "Die Qualitätsstufe, in der der Ton eines Videos aufgenommen wird, oder automatic für die empfohlene."
 
 msgid "Window width"
 msgstr ""

@@ -21,8 +21,9 @@ use atomos_camera::devices::Devices;
 use atomos_camera::pipeline;
 use atomos_camera_model::capture::State;
 use atomos_camera_model::orientation::{Orientation, Rotation};
-use atomos_camera_model::path::{Drawing, Memory, Path, Shown, Unit};
+use atomos_camera_model::path::{Drawing, Memory, Path, Shown};
 use atomos_desktop_testkit::harness::Test;
+use atomos_encoding::unit::Unit;
 
 use super::capture::{Image, distance, sent};
 use super::common::decoder;

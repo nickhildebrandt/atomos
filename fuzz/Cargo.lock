@@ -225,6 +225,7 @@ dependencies = [
 name = "atomos-camera-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-encoding",
  "atomos-gettext",
  "thiserror",
 ]
@@ -536,6 +537,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-encoding"
+version = "0.1.0"
+dependencies = [
+ "atomos-gettext",
+]
+
+[[package]]
 name = "atomos-engine"
 version = "0.1.0"
 dependencies = [
@@ -736,6 +744,7 @@ dependencies = [
  "atomos-dns",
  "atomos-document-scanner-model",
  "atomos-dyndns",
+ "atomos-encoding",
  "atomos-engine",
  "atomos-epoch",
  "atomos-error",

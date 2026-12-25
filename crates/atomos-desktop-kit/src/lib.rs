@@ -39,6 +39,8 @@
 //!   shape, drawn of libadwaita 1.7's widgets;
 //! - [`location`]: an app of locations' path bar, which becomes its search,
 //!   and its view options;
+//! - [`choice_row`]: the row that offers choices and explains each by
+//!   its effect, its sentence and facts beside its label;
 //! - [`empty_state`]: the one empty state of every view -- an icon, what
 //!   is not there and the button that adds the first;
 //! - [`colour`]: the colour a person may give an item they name, from
@@ -70,6 +72,7 @@
 pub mod about;
 pub mod accessible;
 pub mod calendar;
+pub mod choice_row;
 pub mod colour;
 pub mod empty_state;
 pub mod help;

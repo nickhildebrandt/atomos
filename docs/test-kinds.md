@@ -39,6 +39,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-calculator-model | yes | yes | yes | yes |
 | atomos-camera | yes | yes | no -- what a camera, the portal and PipeWire hand it is GStreamer's and the model's to read, held by the model's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-camera-model |
 | atomos-camera-model | yes | yes | yes | yes |
+| atomos-encoding | yes | yes | yes | yes |
 | atomos-cargo-configuration | yes | no -- one reader over a text, held by its unit tests and by its callers' integration tests: the deps stage's, which hold a tree's configurations to it, and the image programs' build's | yes | yes |
 | atomos-code-coverage | yes | yes | yes | yes |
 | atomos-toolchain-file | yes | no -- one reader over a text, held by its unit tests and by its callers' integration tests: the deps stage's, which hold the index's pin to it, and the image programs' build's | yes | yes |

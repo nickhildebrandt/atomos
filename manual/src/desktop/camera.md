@@ -49,11 +49,12 @@ Choose the video mode with the second button at the bottom, or press R,
 and start the recording with the round button, T or Space. The time
 recorded shows over the picture, and the round button becomes a stop
 button; press it again to stop. The video is saved in the folder
-**Camera** of your videos folder, usually `~/Videos/Camera`. The file's
-name is also the video's title.
+**Camera** of your videos folder, usually `~/Videos/Camera`. A video
+carries no title of its own yet, so players show its file's name.
 
-Camera records a video with the best encoder your computer has, and on
-the graphics processor wherever it can, which spends far less power than
+Unless you choose a format in the preferences, Camera records a video
+with the best encoder your computer has, and on the graphics processor
+wherever it can, which spends far less power than
 the processor:
 
 - Where your system takes formats under patent fees -- the choice of
@@ -71,9 +72,7 @@ the processor:
 Camera chooses only a format your computer can also play, where it can
 record one. A system that takes nothing under patent fees records VP9,
 and has no player for it yet: copy such a video to another device to
-watch it. There is no setting for the format: the choice depends on the
-computer, not on taste, and the system's log names it as each video
-starts, for example `a video: H.264 and AAC in MP4, encoded by
+watch it. The system's log names the format as each video starts, for example `a video: H.264 and AAC in MP4, encoded by
 vah264lpenc on the graphics processor`. Read it with
 `journalctl --user -b | grep "a video:"`.
 
@@ -141,11 +140,29 @@ Open the preferences from the main menu, or with Ctrl+,.
   you, which makes moving in front of it natural. Pictures and videos are
   always saved as the camera sees, as others see you.
 - **Resolution** and **Frame Rate**: every mode the camera offers, for
-  each camera, until the window is closed. **Automatic**, where Camera starts,
-  chooses the largest picture the camera delivers smoothly. A choice the
-  camera no longer offers falls back to Automatic.
-- **Picture Format**, **Record Audio** and **Microphone**: as described in
-  the preceding sections.
+  each camera, until the window is closed. **Automatic (recommended)**,
+  where Camera starts, chooses the largest picture the camera delivers
+  smoothly. A choice the camera no longer offers falls back to Automatic.
+- **Picture Format** and **Picture Quality**: a picture is saved as
+  JPEG, which opens everywhere, or as PNG, which loses no detail and makes
+  much larger files; a JPEG at one of five quality steps, from Smallest to
+  Best. Automatic saves at Best.
+- **Video Format**: the formats your computer both records and plays,
+  such as H.264, which plays everywhere, or AV1, a modern free format
+  that older devices cannot play. Where the chosen format fails to start,
+  Camera records in the next one it can.
+- **Video Quality** and **Sound Quality**: five steps each, from Smallest
+  to Best. **Standard**, which Automatic records, suits most videos; a
+  higher step keeps finer detail and makes larger files.
+- **Record Audio** and **Microphone**: as described in the preceding
+  sections.
+
+Every choice starts with **Automatic (recommended)**, which leaves it to
+Camera. Under each setting, and beside each choice in its list, one
+sentence says what the choice does, followed by the size a minute of
+video or a picture takes in it and whether the graphics card or the
+processor does the work. The sizes are estimates for the camera's
+resolution and frame rate.
 
 ## How the picture reaches the screen
 

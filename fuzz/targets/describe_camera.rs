@@ -11,13 +11,18 @@
 //! answer, never a panic: the list holds each camera once and no infrared
 //! one, a camera is chosen where any is listed and the failed one only
 //! alone, and a mode chosen is one offered, at most the model's highest
-//! rate, encoded at a bit rate and key frame distance in their bounds.
+//! rate, encoded at every row and step of the catalogue of encodings at a
+//! bit rate that rises with the step and a key frame distance in its
+//! bounds.
 
 use std::collections::BTreeMap;
 
 use atomos_camera_model::camera::{self, Camera};
 use atomos_camera_model::mode::{self, Encoding, MAXIMUM_RATE, Offer, Rate};
-use atomos_camera_model::{orientation, profile};
+use atomos_camera_model::orientation;
+use atomos_encoding::codec::SoundCodec;
+use atomos_encoding::recording::{self, Recording};
+use atomos_encoding::step::Step;
 
 /// The modes of one `mode` line's fields, after its word.
 fn offers(fields: &[&str]) -> Option<Offer> {
@@ -126,18 +131,27 @@ fn exercise(data: &[u8]) {
                 );
             }
         }
-        for encoder in profile::ENCODERS {
-            let video = profile::video(
-                encoder,
-                profile::Sound::Opus,
-                &choice,
-                u32::try_from(data.len()).unwrap_or(u32::MAX),
-            );
-            assert!((1..=profile::MAXIMUM_THREADS).contains(&video.threads));
-            assert!(video.keyframe_distance >= 1);
-            assert_eq!(video.bitrate, profile::bitrate(encoder.codec, &choice));
-            assert!(video.bitrate >= mode::bitrate(&choice));
-            assert!(!video.settings().is_empty());
+        let frames = choice.frames();
+        for row in recording::ROWS {
+            let mut last = 0;
+            for step in Step::ALL {
+                let video = Recording::new(
+                    row,
+                    SoundCodec::Opus,
+                    (step, step),
+                    &frames,
+                    u32::try_from(data.len()).unwrap_or(u32::MAX),
+                );
+                assert!((1..=recording::MAXIMUM_THREADS).contains(&video.context.threads));
+                assert!(video.context.keyframe_distance >= 1);
+                assert_eq!(
+                    video.bitrate,
+                    recording::bitrate(row.encoder.codec, step, &frames)
+                );
+                assert!(video.bitrate >= last, "a higher step records no fewer bits");
+                last = video.bitrate;
+                assert!(!video.settings().is_empty());
+            }
         }
     }
 }
