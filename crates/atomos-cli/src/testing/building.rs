@@ -14,6 +14,7 @@ use atomos_cache::lease::Lease;
 use atomos_cache::roots::{Anchor, Registration};
 use atomos_cache::usage::Reference;
 use atomos_output::Output;
+use atomos_programs::every_image;
 use atomos_syscall_process::replacement::{Attributes, Existing, Name, moved, replace};
 
 use super::enrolling::Enrolled;
@@ -88,10 +89,7 @@ pub(super) fn prober(
     let named = at.join("prober");
     let cache = own_cache(root, &at)?;
     let keys = own_keys(&config)?;
-    let carried = asked
-        .building
-        .programs
-        .only(&atomos_programs::every_image());
+    let carried = asked.building.programs.only(&every_image());
     let building = prober_where(&asked.building, (&carried, &named), &cache, &keys);
     let made = prober_made(
         (root, &at),
@@ -211,7 +209,7 @@ fn under_its_own(system: crate::slot::Slot, fitted: &[u8], keys: &Path) -> Resul
 /// What the prober is built with: written to `named`, kept in its own
 /// `cache` and signed with its own `keys` -- of what the test was given,
 /// only the programs every image carries, `carried`
-/// ([`atomos_programs::every_image`]),
+/// ([`every_image`]),
 /// and how much the cache may keep. Never the project's keys, nor its
 /// settings or the other programs: the prober is no machine of the project
 /// ([`own_keys`]).
@@ -692,7 +690,9 @@ mod tests {
 
     use atomos_testkit::timeout::Timeout;
 
-    use super::{around, kept_for_a_test, laid_in, over, shared_with, taken, workspace};
+    use super::{
+        around, every_image, kept_for_a_test, laid_in, over, shared_with, taken, workspace,
+    };
 
     /// The system a build writes beside a UKI of version
     /// `20261214T0900Z`, and its systemd-boot: what a disk holds in slot A.
@@ -1481,7 +1481,7 @@ mod tests {
             settings: Some(&other),
             new_policy_key: true,
         };
-        let carried = building.programs.only(&atomos_programs::every_image());
+        let carried = building.programs.only(&every_image());
         let prober = super::prober_where(&building, (&carried, &named), &cache, &keys);
         assert_eq!(
             prober.keys,
@@ -1499,7 +1499,7 @@ mod tests {
             (Some(&init), Some(&time), Some(7))
         );
         for program in atomos_programs::beside() {
-            if !atomos_programs::every_image().contains(&program) {
+            if !every_image().contains(&program) {
                 assert_eq!(prober.program(program.name), None, "{}", program.name);
             }
         }

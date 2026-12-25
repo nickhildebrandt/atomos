@@ -92,7 +92,7 @@ fn told_at(named: Option<OsString>, case: &Case) -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Case, Unnamed, told_at};
+    use super::{Case, Unnamed, VARIABLE, ran, told_at};
 
     /// Verifies: REQ-CI-777. Technique: partition. Oracle: specification.
     #[test]
@@ -134,6 +134,13 @@ mod tests {
             Some(file.clone())
         );
         assert_eq!(std::fs::read_to_string(&file).expect("told"), "v3");
+    }
+
+    /// Verifies: REQ-CI-777. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_test_run_by_itself_tells_its_case_to_nobody() {
+        assert_eq!(std::env::var_os(VARIABLE), None, "no run times this test");
+        ran(&Case::named("v3").expect("a word"));
     }
 
     /// Verifies: REQ-CI-777. Technique: fault-injection. Oracle: specification.

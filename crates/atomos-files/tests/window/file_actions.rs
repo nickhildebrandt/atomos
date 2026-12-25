@@ -224,7 +224,11 @@ fn handed_over() {
     act(&window, ACTION, Some(&target(ROTATE)));
     toasted(&window, &filled(messages::COULD_NOT_RUN, &["Rotate"]));
     assert_eq!(rotate.action_parameters().len(), 1);
+    // A window closed while its action still runs is told nothing, and the
+    // actions asked after it run all the same.
+    act(&window, ACTION, Some(&target(ROTATE)));
     window.destroy();
+    drop(window);
     // Nothing is handed from the trash: the action asked there, then one
     // in the folder, which is the next the app is handed.
     let trash = window_at(Location::Trash, |_| ());
