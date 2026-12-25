@@ -131,6 +131,17 @@ asks exactly what a derived claim asks is said as a note,
 `test-repeats-a-claim`, and counts for nothing: the claim asks it already,
 and the test can go.
 
+How much of the surface your tests reach holds nothing back. A service no
+test of yours asks anything of does, where the risk analysis rates its
+machine elevated -- said `medium` -- high or critical: the internet
+reaches it, it serves a network to others, or it keeps data. `atomos
+validate` and `atomos build` stop at
+[`application-without-tests`](../../reference/warnings.md), once for each
+such service, with the tests `atomos coverage show` proposes for it. Copy
+one and write its open part, or, where the service is tested elsewhere,
+acknowledge the finding with that reason and the service as its
+`subject`. On a machine of low risk nothing is said.
+
 ## Verify
 
 `atomos validate` refuses a test it cannot ask -- a command reading the
