@@ -63,7 +63,8 @@ fn a_frame_without_a_time_begins_a_recording_of_no_length() {
 
 /// The caps `written` in `GStreamer`'s own notation.
 fn caps(written: &str) -> gstreamer::Caps {
-    if let Err(error) = gstreamer::init() {
+    atomos_gstreamer::start();
+    if let Err(error) = atomos_gstreamer::started() {
         panic!("GStreamer does not start: {}", atomos_error::said(&error));
     }
     written
@@ -277,7 +278,8 @@ fn a_card_s_encoder_is_fed_and_turned_by_the_post_processor_alone() {
 
 #[test]
 fn an_element_is_configured_with_its_settings_read_as_its_properties_types() {
-    if let Err(error) = gstreamer::init() {
+    atomos_gstreamer::start();
+    if let Err(error) = atomos_gstreamer::started() {
         panic!("GStreamer does not start: {}", atomos_error::said(&error));
     }
     let queue = configured(
@@ -337,7 +339,8 @@ fn an_element_is_configured_with_its_settings_read_as_its_properties_types() {
 /// plays nothing.
 #[test]
 fn a_codec_plays_where_a_decoder_ranked_for_players_takes_it() {
-    if let Err(error) = gstreamer::init() {
+    atomos_gstreamer::start();
+    if let Err(error) = atomos_gstreamer::started() {
         panic!("GStreamer does not start: {}", atomos_error::said(&error));
     }
     let ranked = |caps: &gstreamer::Caps| {
@@ -386,7 +389,8 @@ fn a_codec_plays_where_a_decoder_ranked_for_players_takes_it() {
 /// card's encoder whatever the post-processor hands it.
 #[test]
 fn a_processor_s_encoder_is_held_in_its_format_and_the_card_s_in_none() {
-    if let Err(error) = gstreamer::init() {
+    atomos_gstreamer::start();
+    if let Err(error) = atomos_gstreamer::started() {
         panic!("GStreamer does not start: {}", atomos_error::said(&error));
     }
     assert_eq!(
@@ -429,7 +433,8 @@ fn a_branch_s_failure_is_heard_by_the_tee_as_taken() {
 
 #[test]
 fn a_turn_is_the_card_s_where_none_is_needed_or_its_post_processor_turns() {
-    if let Err(error) = gstreamer::init() {
+    atomos_gstreamer::start();
+    if let Err(error) = atomos_gstreamer::started() {
         panic!("GStreamer does not start: {}", atomos_error::said(&error));
     }
     assert!(turns_on_card(Orientation::default()));
