@@ -998,14 +998,28 @@ const USER_HZ: f64 = 100.0;
 /// the session is revealed, read from `/proc` by root, whose key the build
 /// made (`root`): the compositor is undumpable, so its `/proc/<pid>` is
 /// closed to `ada`'s other processes (`atomos_compositor::lock_record`).
-/// Said for the record, and held to be there.
+/// Said for the record, and held to be there -- of the process that served
+/// first, never of a start after it: a session started again has a start of
+/// its own, which its first frame does not follow (the effect run of
+/// 2026-12-25, the session stopped by a claim and started again).
 pub(crate) fn the_compositor_s_cost(watched: &FromPowerOn, port: u16, root: &Path) {
+    let first = watched
+        .said
+        .lines()
+        .find(|line| line.contains(SERVING))
+        .and_then(|line| line.split_once("atomos-compositor[")?.1.split_once(']'))
+        .and_then(|(pid, _)| pid.parse::<u32>().ok())
+        .unwrap_or_else(|| panic!("never said {SERVING:?}\n{}", tail(&watched.said)));
     let (ran, read) = logged_in_as(
         "root",
         port,
         root,
-        "pid=$(systemctl show -p MainPID --value atomos-desktop.service) && \
-         cat /proc/$pid/stat && grep '^Pss:' /proc/$pid/smaps_rollup",
+        &format!(
+            "pid=$(systemctl show -p MainPID --value atomos-desktop.service) && {{ [ \"$pid\" = \
+             {first} ] || {{ echo \"the session's compositor is $pid now, not {first}, which \
+             served first\"; exit 1; }}; }} && cat /proc/$pid/stat && grep '^Pss:' \
+             /proc/$pid/smaps_rollup"
+        ),
     );
     assert!(ran, "the compositor's process read from /proc: {read}");
     // The start time is the 22nd field, the 20th after the command's name
