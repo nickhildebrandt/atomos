@@ -271,7 +271,15 @@ it is decided. Issues are `https://gitlab.gnome.org/World/vocalis/-/issues/N`;
    the constructor, a pipeline error or a missing plugin is only logged
    (`recorder.ts:229-262`), and an absent microphone yields an empty file
    (#33). Every failure reaches the journal whole and the person as a
-   toast, and the recorder returns to its idle state.
+   toast, and the recorder returns to its idle state. One loss is no
+   failure: `pulsesrc` says a resource error when `pipewire-pulse` is
+   restarted, which the person's systemd manager starts again at once by
+   its socket (measurement 0363), and a source that says it after it sent
+   sound is replaced by one made anew of the same microphone, the
+   recording going on into the same file and the preferences' level
+   going on; the journal hears it at `notice`. A successor lost before it
+   sent sound, a source that never sent any, a loss after the recording
+   was stopped, and any other part's failure still end it.
 3a. **F** No microphone, and Record still records: upstream has no device
    monitor at all (902c7ee's `src/` lists no source), so a machine without
    one records an empty file (#33, open since 2017), and #140 ("How do I
