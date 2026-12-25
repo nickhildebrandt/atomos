@@ -859,3 +859,392 @@ fn a_service_measured_that_is_not_one_is_refused_naming_what_is_wrong() {
         Err(record::Error::Malformed { .. })
     ));
 }
+
+// An application of the project's own without a test of its behaviour
+// (decision 0277 §9, the owner's F5 (a), roadmap M3.162): a finding held
+// until acknowledged, one for each service no test of the machine's asks
+// anything of, where the risk analysis rates the machine elevated or above.
+
+/// The project of the decision table: `uplink`, the internet reaching into
+/// it, and `home`, which the machine serves where `serves` is said and
+/// which no internet reaches else.
+fn levelled_project(serves: bool) -> String {
+    format!(
+        "domain: home.arpa\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: \
+         home\n    range: 192.168.1.0/24\n    vlan: 10\n{}",
+        if serves { "" } else { "    internet: none\n" }
+    )
+}
+
+/// A machine whose risk the analysis rates `level` (M5.16: a service the
+/// internet reaches weighs two, a network served one, a pool one), its
+/// service `web` reached from `uplink` or `home` and reading `/srv/www`, and
+/// `rest` after it: low, the service on `home` alone; medium, a pool
+/// besides; high, the service reached from `uplink` and the pool; critical,
+/// `home` served as well.
+fn levelled(level: atomos_catalogue::Severity, rest: &str) -> Config {
+    use atomos_catalogue::Severity::{Critical, High, Low};
+    let serves = level == Critical;
+    let from = if level >= High { "uplink" } else { "home" };
+    let mut own = String::from("networks:\n  - network: uplink\n  - network: home\n");
+    if serves {
+        own.push_str(
+            "    role: provider\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: \
+             passphrase\n",
+        );
+    }
+    own.push_str(
+        "services:\n  - name: web\n    package: nginx\n    command: [/usr/sbin/nginx, -g, \
+         \"daemon off;\"]\n    speaks: [https]\n    reachable_from: [",
+    );
+    own.push_str(from);
+    own.push_str("]\n    reads: [/srv/www]\n");
+    if level != Low {
+        own.push_str(
+            "pools:\n  - name: tank\n    disks: 2\n    datasets:\n      - name: www\n        \
+             path: /srv/www\n",
+        );
+    }
+    own.push_str(rest);
+    let config = on(&levelled_project(serves), &own)
+        .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
+    assert_eq!(
+        atomos_config::risk::assess(&config).level,
+        level,
+        "the table's precondition: {}",
+        atomos_config::risk::assess(&config).said()
+    );
+    config
+}
+
+/// A test of the project's that asks a file the service reads: what only
+/// its author knows, reaching the path `/srv/www` by its words.
+const ASKS_A_FILE: &str = "tests:\n  - name: web-index\n    file: /srv/www/index.html\n";
+
+/// The findings `application-without-tests` of `config`.
+fn untested(config: &Config) -> Vec<warnings::Warning> {
+    warnings::of_the_configuration(config)
+        .into_iter()
+        .filter(|warning| warning.id() == "application-without-tests")
+        .collect()
+}
+
+/// One cell of the decision table: the machine of `level`, its service
+/// asked by a test of the project's where `tested` is said, raises the
+/// finding exactly where its oracle -- the owner's F5 (a): above low, and no
+/// test -- says, once, of the service, at its name.
+fn cell(level: atomos_catalogue::Severity, tested: bool) {
+    let config = levelled(level, if tested { ASKS_A_FILE } else { "" });
+    let raised = untested(&config);
+    let expected = level > atomos_catalogue::Severity::Low && !tested;
+    assert_eq!(raised.len(), usize::from(expected), "{raised:?}");
+    for warning in &raised {
+        assert_eq!(warning.subject.as_deref(), Some("web"));
+        assert_eq!(
+            warning.at.as_ref().map(|(field, _)| field.as_str()),
+            Some("services.name")
+        );
+        assert_eq!(warning.entry.kind, atomos_catalogue::Kind::Held);
+        assert!(
+            warning.severity.is_some(),
+            "weighed as every held finding is"
+        );
+    }
+}
+
+// Technique: decision table over the risk analysis's four levels and
+// whether a test of the project's reaches the service, each cell a test.
+// Oracle: the owner's F5 (a) -- a finding where the machine is rated
+// elevated or above and no test asks the application, nothing at all on a
+// machine of low risk.
+
+/// Verifies: REQ-SERVICES-22. Technique: decision-table. Oracle: specification.
+#[test]
+fn an_untested_application_on_a_machine_of_low_risk_raises_nothing() {
+    cell(atomos_catalogue::Severity::Low, false);
+}
+
+/// Verifies: REQ-SERVICES-22. Technique: decision-table. Oracle: specification.
+#[test]
+fn a_tested_application_on_a_machine_of_low_risk_raises_nothing() {
+    cell(atomos_catalogue::Severity::Low, true);
+}
+
+/// Verifies: REQ-SERVICES-19. Technique: decision-table. Oracle: specification.
+#[test]
+fn an_untested_application_on_a_machine_of_medium_risk_is_a_finding() {
+    cell(atomos_catalogue::Severity::Medium, false);
+}
+
+/// Verifies: REQ-SERVICES-19. Technique: decision-table. Oracle: specification.
+#[test]
+fn a_tested_application_on_a_machine_of_medium_risk_raises_nothing() {
+    cell(atomos_catalogue::Severity::Medium, true);
+}
+
+/// Verifies: REQ-SERVICES-19. Technique: decision-table. Oracle: specification.
+#[test]
+fn an_untested_application_on_a_machine_of_high_risk_is_a_finding() {
+    cell(atomos_catalogue::Severity::High, false);
+}
+
+/// Verifies: REQ-SERVICES-19. Technique: decision-table. Oracle: specification.
+#[test]
+fn a_tested_application_on_a_machine_of_high_risk_raises_nothing() {
+    cell(atomos_catalogue::Severity::High, true);
+}
+
+/// Verifies: REQ-SERVICES-19. Technique: decision-table. Oracle: specification.
+#[test]
+fn an_untested_application_on_a_machine_of_critical_risk_is_a_finding() {
+    cell(atomos_catalogue::Severity::Critical, false);
+}
+
+/// Verifies: REQ-SERVICES-19. Technique: decision-table. Oracle: specification.
+#[test]
+fn a_tested_application_on_a_machine_of_critical_risk_raises_nothing() {
+    cell(atomos_catalogue::Severity::Critical, true);
+}
+
+/// The project of the catalogue page's example: `plant`, its machine
+/// `sensor`.
+const PLANT: &str = "domain: example.org\nnetworks:\n  - name: plant\n    range: \
+                     10.20.0.0/24\n    internet: none\nname: plant\nmachines:\n  - name: sensor\n    \
+                     instances: one\n";
+
+/// The service of the catalogue page's example, `readings`: reached from
+/// `plant` on `speaks`, reading `/srv/readings`.
+fn readings(speaks: &str) -> String {
+    format!(
+        "services:\n  - name: readings\n    package: nginx\n    command: [/usr/sbin/nginx, -g, \
+         \"daemon off;\"]\n    speaks: [{speaks}]\n    reachable_from: [plant]\n    reads: \
+         [/srv/readings]\n"
+    )
+}
+
+/// The sensor on `plant`, keeping the pool `tank`, with `services` and
+/// `rest` after them.
+fn sensor_with(services: &str, rest: &str) -> Config {
+    atomos_config::recommended::machine(
+        PLANT,
+        "sensor",
+        &format!(
+            "networks:\n  - network: plant\n{services}pools:\n  - name: tank\n    disks: 2\n    \
+             datasets:\n      - name: readings\n        path: /srv/readings\n{rest}"
+        ),
+    )
+    .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)))
+}
+
+/// Verifies: REQ-SERVICES-19. Technique: partition. Oracle: specification.
+#[test]
+fn a_test_that_repeats_a_derived_claim_leaves_its_application_untested() {
+    // The partition of a service whose only test asks what a derived claim
+    // asks -- that its unit runs, as `services:running/web` does: it counts
+    // for no part, and the service is untested as before.
+    let config = levelled(
+        atomos_catalogue::Severity::Medium,
+        "tests:\n  - name: web-runs\n    unit: web.service\n",
+    );
+    let raised = untested(&config);
+    assert_eq!(raised.len(), 1, "{raised:?}");
+    assert_eq!(raised[0].subject.as_deref(), Some("web"));
+}
+
+/// Verifies: REQ-SERVICES-19. Technique: partition. Oracle: specification.
+#[test]
+fn of_two_applications_the_one_no_test_asks_is_the_one_finding() {
+    // Two services on one machine of medium risk, a test of the machine's
+    // asking a file of one: one finding, of the other, each service judged
+    // by its own parts alone.
+    let config = sensor_with(
+        &format!(
+            "{}  - name: archive\n    package: nginx\n    command: [/usr/sbin/nginx, -g, \
+             \"daemon off;\"]\n    speaks: [tcp/8081]\n    reachable_from: [plant]\n",
+            readings("tcp/8080")
+        ),
+        "tests:\n  - name: readings-latest\n    file: /srv/readings/latest\n",
+    );
+    let raised = untested(&config);
+    assert_eq!(
+        raised
+            .iter()
+            .map(|warning| warning.subject.as_deref())
+            .collect::<Vec<_>>(),
+        [Some("archive")]
+    );
+}
+
+/// The sensor of the catalogue page's example, its service `readings` on
+/// tcp/8080, and `rest` after it.
+fn sensor(rest: &str) -> Config {
+    sensor_with(&readings("tcp/8080"), rest)
+}
+
+/// Verifies: REQ-SERVICES-21. Technique: partition. Oracle: specification.
+#[test]
+fn the_finding_says_the_surface_the_machine_s_risk_and_the_tests_to_copy_as_its_page_shows() {
+    // The partition of a service with tests proposed for its parts, said as
+    // the catalogue's page (docs/warnings/application-without-tests.md)
+    // shows it: the page's example is this machine's finding word for word,
+    // so that the page and what atomos says cannot drift apart. Its facts
+    // are its parts by kind and value, apart from how they are read.
+    let raised = untested(&sensor(""));
+    assert_eq!(raised.len(), 1, "{raised:?}");
+    let said = format!("warning[{}]: {}", raised[0].id(), raised[0].text);
+    let page = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/warnings/application-without-tests.md"
+    ))
+    .expect("the finding's page");
+    assert!(
+        page.lines().any(|line| line == said),
+        "the page's example is not what atomos says:\n{said}"
+    );
+    assert_eq!(
+        raised[0].facts.as_deref(),
+        Some(
+            "services.readings: port tcp/8080 plant; unit readings.service; path \
+             /srv/readings; dataset tank/readings /srv/readings"
+        )
+    );
+}
+
+/// Verifies: REQ-SERVICES-21. Technique: partition. Oracle: specification.
+#[test]
+fn an_application_with_no_test_proposed_says_why_none_is() {
+    // The partition of a service with no test proposed for any part: no
+    // port and no path it reads -- its unit is its whole surface, which no
+    // kind of test asks yet. Oracle: the unit's
+    // reason, as `atomos coverage show` gives it (`Unproposed::Unit`).
+    let config = sensor_with(
+        "services:\n  - name: worker\n    package: nginx\n    command: [/usr/sbin/nginx, -g, \
+         \"daemon off;\"]\n",
+        "",
+    );
+    let raised = untested(&config);
+    assert_eq!(raised.len(), 1, "{raised:?}");
+    assert!(
+        raised[0].text.ends_with(&format!(
+            "nothing is proposed for it: {}",
+            Unproposed::Unit.why()
+        )),
+        "{}",
+        raised[0].text
+    );
+}
+
+/// Verifies: REQ-SERVICES-21. Technique: partition. Oracle: specification.
+#[test]
+fn a_reason_two_parts_share_is_said_once() {
+    // The partition of a service whose parts share why nothing is proposed
+    // for them: two UDP ports no kind of test asks, beside its unit -- each
+    // reason once, in the order of the parts.
+    let config = sensor_with(
+        "services:\n  - name: telemetry\n    package: nginx\n    command: [/usr/sbin/nginx, -g, \
+         \"daemon off;\"]\n    speaks: [udp/4000, udp/4001]\n    reachable_from: [plant]\n",
+        "",
+    );
+    let raised = untested(&config);
+    assert_eq!(raised.len(), 1, "{raised:?}");
+    assert!(
+        raised[0].text.ends_with(&format!(
+            "nothing is proposed for it: {}; {}",
+            Unproposed::Udp.why(),
+            Unproposed::Unit.why()
+        )),
+        "{}",
+        raised[0].text
+    );
+}
+
+/// `source`'s acknowledgement of `warning`, for `because`, as the refusal
+/// says to copy it ([`warnings::Warning::acknowledgement_item`]).
+fn acknowledging(warning: &warnings::Warning, because: &str) -> String {
+    let mut acknowledge = String::from("acknowledge:\n");
+    for line in warning.acknowledgement_item(because).lines() {
+        acknowledge.push_str("  ");
+        acknowledge.push_str(line);
+        acknowledge.push('\n');
+    }
+    acknowledge
+}
+
+/// What `validate` says of `config`'s finding `application-without-tests`
+/// of `readings`, and whether it stops: none where nothing raises it.
+fn said_of_readings(config: &Config) -> Option<warnings::Said> {
+    warnings::said(
+        config,
+        warnings::of_the_configuration(config),
+        Some(atomos_catalogue::Known::Configuration),
+    )
+    .into_iter()
+    .find(|said| {
+        said.warning.id() == "application-without-tests"
+            && said.warning.subject.as_deref() == Some("readings")
+    })
+}
+
+/// Verifies: REQ-SERVICES-20. Technique: state-transition. Oracle: specification.
+#[test]
+fn an_acknowledgement_naming_the_service_answers_it_until_its_surface_changes() {
+    // Technique: state transitions of one finding through its
+    // acknowledgement (decision 0154): raised and stopping; acknowledged
+    // with a reason and the service as its subject, said with the reason
+    // and stopping nothing; a part declared since, the digest of its facts
+    // no longer its own, lapsed and stopping again. Oracle: the catalogue's
+    // rule for every held finding with a subject.
+    let raised = said_of_readings(&sensor("")).expect("raised");
+    assert!(warnings::stops(&raised));
+    let acknowledgement = acknowledging(
+        &raised.warning,
+        "the readings service's own repository tests every endpoint",
+    );
+    let answered = said_of_readings(&sensor(&acknowledgement)).expect("raised still");
+    assert_eq!(
+        answered.because.as_deref(),
+        Some("the readings service's own repository tests every endpoint")
+    );
+    assert!(!warnings::stops(&answered));
+    // A second port declared since: the surface it was acknowledged for is
+    // no longer the service's.
+    let grown = sensor_with(&readings("tcp/8080, tcp/8443"), &acknowledgement);
+    let lapsed = said_of_readings(&grown).expect("raised");
+    assert!(lapsed.lapsed.is_some(), "{lapsed:?}");
+    assert!(warnings::stops(&lapsed));
+}
+
+/// Verifies: REQ-SERVICES-19. Technique: partition. Oracle: specification.
+#[test]
+fn an_acknowledgement_of_an_application_a_test_asks_or_of_another_service_is_refused() {
+    // The partitions of an acknowledgement that answers nothing: the
+    // service tested since, and a subject that is no untested service. Oracle: decision 0154 -- an acknowledgement nothing
+    // raises is refused, `acknowledged-but-not-raised`.
+    let raised = said_of_readings(&sensor("")).expect("raised");
+    let acknowledgement = acknowledging(&raised.warning, "tested by its own repository");
+    let tested = sensor(&format!(
+        "{acknowledgement}tests:\n  - name: readings-latest\n    file: /srv/readings/latest\n"
+    ));
+    assert_eq!(said_of_readings(&tested), None);
+    let other = acknowledgement.replace("subject: readings", "subject: archive");
+    for config in [tested, sensor(&other)] {
+        let refused: Vec<_> = warnings::said(
+            &config,
+            warnings::of_the_configuration(&config),
+            Some(atomos_catalogue::Known::Configuration),
+        )
+        .into_iter()
+        .filter(|said| said.warning.id() == "acknowledged-but-not-raised")
+        .collect();
+        assert_eq!(refused.len(), 1, "{refused:?}");
+        assert!(
+            refused[0]
+                .warning
+                .text
+                .contains("\"application-without-tests\""),
+            "{}",
+            refused[0].warning.text
+        );
+        assert!(warnings::stops(&refused[0]));
+    }
+}

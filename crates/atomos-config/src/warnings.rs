@@ -387,6 +387,13 @@ entries! {
     /// (`backed_up: false`): what it holds is gone with its disks.
     NOT_BACKED_UP = "not-backed-up", Reliability, Held(High), Configuration, Some("entry"),
         "An entry that keeps data is written out of the backup";
+    /// A service of the project's own that no test of the project's asks
+    /// anything of beyond what atomos derives, on a machine the risk
+    /// analysis rates elevated or above (decision 0277 §9, the owner's F5
+    /// (a), roadmap M3.162): what it answers is shown by nothing -- once
+    /// for each service.
+    APPLICATION_WITHOUT_TESTS = "application-without-tests", Reliability, Held(Medium), Configuration, Some("service"),
+        "An application of the project's own has no test of its behaviour";
     /// Two declared accounts whose names lead to one id (Q-125), on a
     /// machine that keeps their files on a pool.
     ACCOUNT_ID_DISPLACED = "account-id-displaced", Sense, Held(Medium), Configuration, Some("account"),
@@ -1086,8 +1093,9 @@ pub fn acknowledged(path: &str, config: &crate::schema::Config) -> Result<(), cr
 
 /// Every finding the configuration raises by itself: its caveats, what it
 /// says that nothing builds yet -- what `validate` and `build` hold it to
-/// before anything is built -- and the information that a test of its own
-/// repeats a derived claim.
+/// before anything is built -- and what its own tests leave: the
+/// information that one repeats a derived claim, and an application of its
+/// own no test asks ([`crate::coverage::findings`]).
 #[must_use]
 pub fn of_the_configuration(config: &crate::schema::Config) -> Vec<Warning> {
     crate::risk::judged(
@@ -1099,7 +1107,7 @@ pub fn of_the_configuration(config: &crate::schema::Config) -> Vec<Warning> {
                     .iter()
                     .map(crate::unbuilt::Unbuilt::warning),
             )
-            .chain(crate::coverage::repeated(config))
+            .chain(crate::coverage::findings(config))
             .collect(),
     )
 }
