@@ -84,9 +84,9 @@ fn sockets_on_the_network_a_unit_cannot_say_as_given_are_refused() {
     let beside_records = Service {
         listening: Some(Listening {
             path: "/run/thing/socket".to_owned(),
+            framing: Framing::Records,
             mode: 0o666,
             owner: None,
-            framing: Framing::Records,
         }),
         ..answering_on_two_networks()
     };

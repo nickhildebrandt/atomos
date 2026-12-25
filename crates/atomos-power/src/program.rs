@@ -6,8 +6,24 @@
 //! (M5.27's processor part) --
 //! and then a loop that waits for the kernel's announcement of a power
 //! supply's change, a call on its socket, the firmware's switch of its
-//! platform profile, or, on battery, a minute; and that tells systemd's
-//! watchdog it is alive each round.
+//! platform profile, systemd's word to stop, or, on battery, a minute; and
+//! that tells systemd's watchdog it is alive each round.
+//!
+//! **Its socket is systemd's** (roadmap M12.50): `atomos-power.socket`
+//! listens on [`SOCKET`] from `sockets.target` on and hands it to the
+//! service as its standard input; the service binds nothing. The unit
+//! starts it at boot all the same -- its row is the boot's, and the empty
+//! battery's guard runs whether anyone asks or not -- and a connection
+//! made while it is started again waits for it in the socket's queue
+//! rather than fails, so that no caller waits and tries again.
+//!
+//! **It stops when systemd asks** (`SIGTERM`): the signal is blocked and
+//! read from a descriptor of its own in the one `poll(2)` (signalfd(2)),
+//! and the service ends, said. It runs as the first process of a PID
+//! namespace of its own, which no signal reaches that it has no handler
+//! for (`pid_namespaces(7)`): without it, a stop would wait for systemd's
+//! patience and its `SIGKILL`. Hung, it is killed by its watchdog's
+//! `SIGKILL` for the same reason (`WatchdogSignal=`).
 //!
 //! **The empty battery powers the machine off** (roadmap M22.73,
 //! [`crate::critical`]): on battery at 2 % or less, held 20 seconds, said
@@ -72,10 +88,12 @@ use atomos_journal::notify::Supervisor;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::Waiting as Blocking;
 use atomos_syscall::net::netlink::uevent::{self, Announcement, Heard};
+use atomos_syscall::signal::{self, Masking, SignalSet, SignalfdFlags};
 use atomos_syscall::time::{
     ClockId, Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec,
 };
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::process::Signal;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 use crate::critical::{self, Critical, Moment};
@@ -95,9 +113,6 @@ pub const SOCKET: &str = atomos_namespace::varlink_socket!("atomos-power", "Powe
 /// Where the profile the person chose is kept across restarts, in the
 /// service's state directory.
 pub const REMEMBERED: &str = "/var/lib/atomos-power/profile";
-
-/// The service's systemd unit, which the image lays (roadmap M12.50).
-pub const UNIT: &str = include_str!("../data/atomos-power.service");
 
 /// How the service paces what it does again by itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -137,8 +152,6 @@ impl Pace {
 pub struct Places {
     /// The kernel's sysfs.
     pub sysfs: PathBuf,
-    /// The socket.
-    pub socket: PathBuf,
     /// The seat whose user may change the profile.
     pub seat: PathBuf,
     /// The profile the person chose, kept.
@@ -154,12 +167,22 @@ impl Places {
     pub fn machine() -> Self {
         Self {
             sysfs: PathBuf::from("/sys"),
-            socket: PathBuf::from(SOCKET),
             seat: PathBuf::from(SEAT),
             remembered: PathBuf::from(REMEMBERED),
             manager: poweroff::MANAGER.to_owned(),
         }
     }
+}
+
+/// Why the socket systemd hands the service, [`SOCKET`], cannot be served.
+#[derive(Debug, thiserror::Error)]
+enum Taking {
+    /// The standard input it is handed as could not be taken.
+    #[error("systemd's socket {SOCKET} could not be taken from the standard input")]
+    Taken(#[source] io::Error),
+    /// What it was handed is not the socket.
+    #[error("systemd's socket {SOCKET} was not handed as the standard input")]
+    Refused(#[source] crate::server::Handed),
 }
 
 /// Why the service cannot go on.
@@ -171,6 +194,9 @@ pub enum Error {
     /// The boot clock's timer could not be made.
     #[error("a timer of the boot clock could not be made")]
     Timer(#[source] Errno),
+    /// systemd's word to stop could not be listened for.
+    #[error("systemd's word to stop could not be listened for")]
+    Stop(#[source] Errno),
     /// They could not be waited for.
     #[error("the kernel's announcements could not be waited for")]
     Wait(#[source] Errno),
@@ -179,12 +205,26 @@ pub enum Error {
     Ended,
 }
 
-/// How the service waits: for the kernel's announcements and for what its
-/// socket's connections send, or for time to pass.
+/// What ended a wait.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Woken {
+    /// A time passed, or a descriptor watched is ready: nothing the kernel
+    /// announced of a power supply.
+    Otherwise,
+    /// The kernel announced a power supply's change, or lost announcements
+    /// that may have been one.
+    Supply,
+    /// systemd asked the service to stop.
+    Stop,
+}
+
+/// How the service waits: for the kernel's announcements, systemd's word
+/// to stop and what its socket's connections send, or for time to pass.
 pub trait Waiting {
-    /// Waits until the kernel announces something, one of `watched` is
-    /// ready, or `longest` has passed where it says a time; says whether
-    /// the kernel announced anything, every announcement read.
+    /// Waits until the kernel announces something, systemd asks the
+    /// service to stop, one of `watched` is ready, or `longest` has passed
+    /// where it says a time; says which, every announcement read. A stop
+    /// asked comes first.
     ///
     /// # Errors
     ///
@@ -193,7 +233,7 @@ pub trait Waiting {
         &mut self,
         watched: &[(BorrowedFd<'_>, PollFlags)],
         longest: Option<Duration>,
-    ) -> Result<bool, Error>;
+    ) -> Result<Woken, Error>;
 }
 
 /// Whether an announcement of the kernel's is of a power supply's: only
@@ -204,39 +244,50 @@ pub fn names_a_supply(announcement: &Announcement<'_>) -> bool {
 }
 
 /// The kernel's announcements of its devices -- a power supply plugged,
-/// unplugged, charged -- on a socket of their own, and a timer of its boot
-/// clock. What they say is not read: an announcement says only that the
-/// supplies are to be read again, from sysfs, where the kernel says them
-/// whole. One buffer, of the longest announcement, is kept for every read,
-/// as PID 1 keeps its own.
+/// unplugged, charged -- on a socket of their own, systemd's word to stop,
+/// and a timer of its boot clock. What the announcements say is not read:
+/// an announcement says only that the supplies are to be read again, from
+/// sysfs, where the kernel says them whole. One buffer, of the longest
+/// announcement, is kept for every read, as PID 1 keeps its own.
 #[derive(Debug)]
 pub struct Kernel {
     announcements: OwnedFd,
     buffer: Vec<u8>,
+    /// Readable once systemd asked the service to stop.
+    stop: OwnedFd,
     /// What a wait for a time waits on: the boot clock counts the time
     /// suspended, which `poll(2)`'s own timeout does not.
     timer: OwnedFd,
 }
 
 impl Kernel {
-    /// Listening to the kernel's announcements: a netlink socket of
+    /// Listening to the kernel's announcements -- a netlink socket of
     /// `NETLINK_KOBJECT_UEVENT` in the kernel's group, which a process
-    /// without privilege may join.
+    /// without privilege may join -- and for systemd's `SIGTERM`, blocked
+    /// in the calling thread and every thread it starts after, and read
+    /// from a signal descriptor (signalfd(2)). The program calls it first,
+    /// before it starts a thread.
     ///
     /// # Errors
     ///
-    /// [`Error::Listen`], where the kernel refuses.
+    /// [`Error::Listen`], where the kernel refuses the announcements;
+    /// [`Error::Stop`], the signal.
     pub fn open() -> Result<Self, Error> {
+        let terminate = SignalSet::empty().with(Signal::TERM).map_err(Error::Stop)?;
+        signal::pthread_sigmask(Masking::Block, terminate).map_err(Error::Stop)?;
+        let stop = signal::signalfd(terminate, SignalfdFlags::NONBLOCK | SignalfdFlags::CLOEXEC)
+            .map_err(Error::Stop)?;
         let socket = uevent::listen(Blocking::Returns).map_err(Error::Listen)?;
-        Self::over(socket)
+        Self::over(socket, stop)
     }
 
-    /// Announcements that come on `announcements`, which does not wait.
+    /// Announcements that come on `announcements`, which does not wait,
+    /// and the word to stop on `stop`, readable once it is said.
     ///
     /// # Errors
     ///
     /// [`Error::Timer`], where the kernel makes no timer.
-    pub fn over(announcements: OwnedFd) -> Result<Self, Error> {
+    pub fn over(announcements: OwnedFd, stop: OwnedFd) -> Result<Self, Error> {
         let timer = atomos_syscall::time::timerfd_create(
             TimerfdClockId::Boottime,
             TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC,
@@ -245,6 +296,7 @@ impl Kernel {
         Ok(Self {
             announcements,
             buffer: vec![0; uevent::LONGEST],
+            stop,
             timer,
         })
     }
@@ -284,7 +336,7 @@ impl Waiting for Kernel {
         &mut self,
         watched: &[(BorrowedFd<'_>, PollFlags)],
         longest: Option<Duration>,
-    ) -> Result<bool, Error> {
+    ) -> Result<Woken, Error> {
         // A wait of nought is a look at what is ready, and no timer: a
         // timer set to nought is disarmed. Setting it clears what it
         // counted before.
@@ -303,8 +355,9 @@ impl Waiting for Kernel {
             },
         )
         .map_err(Error::Wait)?;
-        let mut asked: Vec<PollFd<'_>> = Vec::with_capacity(watched.len() + 2);
+        let mut asked: Vec<PollFd<'_>> = Vec::with_capacity(watched.len() + 3);
         asked.push(PollFd::new(&self.announcements, PollFlags::IN));
+        asked.push(PollFd::new(&self.stop, PollFlags::IN));
         asked.push(PollFd::new(&self.timer, PollFlags::IN));
         asked.extend(
             watched
@@ -315,10 +368,12 @@ impl Waiting for Kernel {
             atomos_syscall::event::poll(&mut asked, timeout.as_ref())
         })
         .map_err(Error::Wait)?;
-        if asked[0].revents().is_empty() {
-            Ok(false)
+        if !asked[1].revents().is_empty() {
+            Ok(Woken::Stop)
+        } else if asked[0].revents().is_empty() || !self.drained()? {
+            Ok(Woken::Otherwise)
         } else {
-            self.drained()
+            Ok(Woken::Supply)
         }
     }
 }
@@ -847,16 +902,18 @@ impl<'a> Service<'a> {
     }
 }
 
-/// The service run until it cannot go on: the machine under
-/// `places.sysfs` read, its kept profile's row written where it acts,
-/// `supervisor` told it is ready once the socket listens, every wakeup
-/// `waiting` brings served, and `supervisor` told it is alive each round,
-/// at least each half of its watchdog's time, where it watches. The exit
-/// status: 1 where the kernel's announcements could not be listened to or
-/// fail, or the socket cannot be bound -- the boot's row written all the
-/// same.
+/// The service run until it is asked to stop or cannot go on: the machine
+/// under `places.sysfs` read, its kept profile's row written where it
+/// acts, `socket` -- what systemd handed it, [`SOCKET`] -- taken, and
+/// `supervisor` told it is ready; every wakeup `waiting` brings served, and
+/// `supervisor` told it is alive each round, at least each half of its
+/// watchdog's time, where it watches. The exit status: 0 once systemd
+/// asked it to stop, said; 1 where the kernel's announcements could not be
+/// listened to or fail, or `socket` is no listening Unix stream socket --
+/// the boot's row written all the same.
 pub fn serve(
     places: &Places,
+    socket: Result<OwnedFd, io::Error>,
     supervisor: &mut dyn Supervisor,
     waiting: Result<impl Waiting, Error>,
     journal: &mut dyn atomos_journal::Journal,
@@ -871,18 +928,13 @@ pub fn serve(
             return 1;
         }
     };
-    let mut server = match Server::bind(&places.socket) {
+    let handed = socket
+        .map_err(Taking::Taken)
+        .and_then(|socket| Server::handed(socket).map_err(Taking::Refused));
+    let mut server = match handed {
         Ok(server) => server,
         Err(error) => {
-            say(
-                journal,
-                Priority::Error,
-                format!(
-                    "the socket {} could not be bound: {}",
-                    places.socket.display(),
-                    said(&error)
-                ),
-            );
+            say(journal, Priority::Error, said(&error));
             return 1;
         }
     };
@@ -921,7 +973,12 @@ pub fn serve(
         let mut watched = server.watched();
         watched.extend(service.watched());
         announced = match waiting.wait(&watched, longest) {
-            Ok(announced) => announced,
+            Ok(Woken::Stop) => {
+                supervisor.tell("STOPPING=1");
+                say(journal, Priority::Info, "systemd asked it to stop");
+                return 0;
+            }
+            Ok(woken) => woken == Woken::Supply,
             Err(error) => {
                 say(journal, Priority::Error, said(&error));
                 return 1;
@@ -946,7 +1003,9 @@ mod tests {
     fn one_buffer_of_the_longest_announcement_is_kept_for_every_read() {
         let (sent, heard) = UnixDatagram::pair().expect("a pair of datagram sockets");
         heard.set_nonblocking(true).expect("reads that do not wait");
-        let mut kernel = Kernel::over(OwnedFd::from(heard)).expect("a timer of the boot clock");
+        let (_stop, stopping) = UnixDatagram::pair().expect("a pair of datagram sockets");
+        let mut kernel = Kernel::over(OwnedFd::from(heard), OwnedFd::from(stopping))
+            .expect("a timer of the boot clock");
         let kept = (kernel.buffer.as_ptr(), uevent::LONGEST);
         let supply = b"change@/devices/LNXSYSTM:00/AC\0ACTION=change\0\
                        DEVPATH=/devices/LNXSYSTM:00/AC\0SUBSYSTEM=power_supply\0SEQNUM=4211\0";

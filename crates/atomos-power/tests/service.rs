@@ -10,14 +10,16 @@
 //! said before, asked of a systemd manager the test plays, called off by
 //! power connected or a reading that is not empty, and asked again where
 //! refused. The kernel's announcements come on a stream the test holds,
-//! and its end ends the service.
+//! and its end ends the service; systemd's word to stop on another; and
+//! the socket is the test's, bound and handed as systemd's socket unit
+//! hands it (roadmap M12.50).
 
 mod common;
 
 use std::io::Write as _;
 use std::os::fd::OwnedFd;
 use std::os::unix::fs::MetadataExt as _;
-use std::os::unix::net::UnixStream;
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::JoinHandle;
@@ -28,7 +30,9 @@ use atomos_power::interface::State;
 use atomos_power::interface::{LONGEST, NOT_HELD, NOT_OFFERED};
 use atomos_power::policy::Policy;
 use atomos_power::profile::Profile;
-use atomos_power::program::{Error, Kernel, Pace, Places, Waiting, names_a_supply, serve};
+use atomos_power::program::{
+    Error, Kernel, Pace, Places, SOCKET, Waiting, Woken, names_a_supply, serve,
+};
 use atomos_power::seat::Seat;
 use atomos_power::server::{PER_USER, Server};
 use atomos_power::supply::Supply;
@@ -61,21 +65,41 @@ struct Service {
     /// The socket's directory.
     run: TempDir,
     announce: UnixStream,
+    /// systemd's word to stop, said by writing to it.
+    stop: UnixStream,
     told: Receiver<String>,
     running: JoinHandle<(u8, String)>,
 }
 
-/// The kernel's announcements, as the test sends them on `heard`.
-fn kernel(heard: OwnedFd) -> Kernel {
-    Kernel::over(heard).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+/// The kernel's announcements, as the test sends them on `heard`, and
+/// systemd's word to stop, as it sends it on `stop`.
+fn kernel(heard: OwnedFd, stop: OwnedFd) -> Kernel {
+    Kernel::over(heard, stop).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
-/// The places of a service on `root` and `run`, systemd's manager at
-/// `manager`.
-fn places(root: &Path, run: &Path, manager: String) -> Places {
+/// A stream pair: the test's end, and the service's.
+fn pair() -> (UnixStream, OwnedFd) {
+    let (ours, theirs) =
+        UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    (ours, OwnedFd::from(theirs))
+}
+
+/// The socket systemd's socket unit listens on, bound in `run` by the
+/// name the machine's has, as the unit hands it.
+fn listening(run: &Path) -> OwnedFd {
+    let name = Path::new(SOCKET)
+        .file_name()
+        .unwrap_or_else(|| panic!("{SOCKET} names no file"));
+    OwnedFd::from(
+        UnixListener::bind(run.join(name))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+    )
+}
+
+/// The places of a service on `root`, systemd's manager at `manager`.
+fn places(root: &Path, manager: String) -> Places {
     Places {
         sysfs: root.join("sys"),
-        socket: run.join("de.ts13.atomos.Power"),
         seat: root.join("seat0"),
         remembered: root.join("state/profile"),
         manager,
@@ -136,9 +160,9 @@ fn supervised(
     watchdog: Option<Duration>,
 ) -> Service {
     let root = common::directory();
-    // The service binds its socket by its path, which an address holds
-    // only 107 bytes of: a shallow directory, wherever the checkout lies
-    // (§5d rule 31).
+    // The socket is bound by its path, which an address holds only 107
+    // bytes of: a shallow directory, wherever the checkout lies (§5d rule
+    // 31).
     let run = atomos_testkit::shallow::directory("power")
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     make(&root.path().join("sys"));
@@ -150,15 +174,17 @@ fn supervised(
     );
     std::fs::create_dir_all(root.path().join("state"))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let places = places(root.path(), run.path(), manager);
-    let (announce, heard) =
-        UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let places = places(root.path(), manager);
+    let socket = listening(run.path());
+    let (announce, heard) = pair();
+    let (stop, stopping) = pair();
     let (sender, told) = channel();
     let running = std::thread::spawn(move || {
         let mut journal = Vec::new();
-        let kernel = kernel(OwnedFd::from(heard));
+        let kernel = kernel(heard, stopping);
         let code = serve(
             &places,
+            Ok(socket),
             &mut Told(sender, watchdog),
             Ok(kernel),
             &mut journal,
@@ -174,6 +200,7 @@ fn supervised(
         root,
         run,
         announce,
+        stop,
         told,
         running,
     }
@@ -851,36 +878,110 @@ fn a_hold_whose_connection_cannot_be_answered_ends() {
     );
 }
 
-#[test]
-fn a_socket_that_cannot_be_bound_ends_the_service() {
+/// What `serve` says and ends with, handed `socket` on a machine without
+/// knobs, nothing told systemd.
+fn refused(socket: Result<OwnedFd, std::io::Error>) -> (u8, String) {
     let root = common::directory();
-    // Its directory missing, in a shallow one: not too long a path (§5d
-    // rule 31), so that what fails is the directory.
-    let run = atomos_testkit::shallow::directory("power-absent")
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let mut places = places(root.path(), run.path(), nowhere());
-    places.socket = run.path().join("absent/de.ts13.atomos.Power");
-    let (_announce, heard) =
-        UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let places = places(root.path(), nowhere());
+    let (_announce, heard) = pair();
+    let (_stop, stopping) = pair();
     let (sender, told) = channel();
     let mut journal = Vec::new();
     let code = serve(
         &places,
+        socket,
         &mut Told(sender, None),
-        Ok(kernel(OwnedFd::from(heard))),
+        Ok(kernel(heard, stopping)),
         &mut journal,
         slow(Timeout::Answer.duration()),
     );
-    assert_eq!(code, 1);
     assert!(told.try_recv().is_err());
-    let journal = String::from_utf8_lossy(&journal);
-    assert!(
-        journal.ends_with(
-            "de.ts13.atomos.Power could not be bound: No such file or directory (os error 2)\n"
+    let journal = String::from_utf8_lossy(&journal).into_owned();
+    // The boot's row comes first, whatever it was handed.
+    assert!(journal.contains("it offers no profile"), "{journal}");
+    (code, journal)
+}
+
+/// Requirement: the service serves the one socket systemd's socket unit
+/// hands it as its standard input, a Unix stream socket that listens, and
+/// is refused, said, everything else (roadmap M12.50) -- it binds nothing
+/// itself. Technique: equivalence classes -- no standard input to take,
+/// no socket, a socket that does not listen, one of another type, and
+/// (every other test of this file) the socket. Oracle: systemd.exec(5)'s
+/// `StandardInput=socket`, socket(7)'s `SO_DOMAIN`, `SO_TYPE` and
+/// `SO_ACCEPTCONN`.
+#[test]
+fn the_service_serves_the_socket_systemd_hands_it_and_nothing_else() {
+    let lines = [
+        (
+            Err(std::io::Error::from_raw_os_error(9)),
+            "could not be taken from the standard input: Bad file descriptor (os error 9)",
         ),
+        (
+            Ok(OwnedFd::from(
+                std::io::pipe()
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+                    .0,
+            )),
+            "was not handed as the standard input: what it is could not be asked: Socket \
+             operation on non-socket (os error 88)",
+        ),
+        (
+            Ok(pair().1),
+            "was not handed as the standard input: it is no Unix stream socket that listens",
+        ),
+        (
+            Ok(OwnedFd::from(
+                std::os::unix::net::UnixDatagram::unbound()
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+            )),
+            "was not handed as the standard input: it is no Unix stream socket that listens",
+        ),
+    ];
+    for (socket, said) in lines {
+        let (code, journal) = refused(socket);
+        assert_eq!(code, 1, "{journal}");
+        assert!(
+            journal.ends_with(&format!(
+                "<3>atomos-power: systemd's socket {SOCKET} {said}\n"
+            )),
+            "{journal}"
+        );
+    }
+}
+
+/// Requirement: systemd's stop (`SIGTERM`, read from a descriptor of its
+/// own) ends the service at once, said, its manager told it is stopping,
+/// with status 0, while a connection is open -- the first process of a PID
+/// namespace of its own, it would otherwise wait for `SIGKILL`. Technique:
+/// state transition, serving to stopped. Oracle: `sd_notify(3)`'s
+/// `STOPPING=1`, `pid_namespaces(7)`.
+#[test]
+fn systemd_s_word_to_stop_ends_the_service_said() {
+    let mut service = started(common::intel_laptop, Timeout::Answer.duration());
+    let mut client = service.client();
+    assert_eq!(
+        state(&asked(&mut client, &call("GetState", &json!({}), false)))["profile"],
+        "balanced"
+    );
+    service
+        .stop
+        .write_all(b"x")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let told = service
+        .told
+        .recv_timeout(Timeout::Answer.duration())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(told, "STOPPING=1");
+    let (code, journal) = service
+        .running
+        .join()
+        .unwrap_or_else(|_| panic!("the service's thread panicked"));
+    assert_eq!(code, 0, "{journal}");
+    assert!(
+        journal.ends_with("<6>atomos-power: systemd asked it to stop\n"),
         "{journal}"
     );
-    assert!(journal.contains("it offers no profile"), "{journal}");
 }
 
 #[test]
@@ -888,11 +989,16 @@ fn a_machine_whose_announcements_cannot_be_heard_keeps_its_boot_row() {
     let root = common::directory();
     common::intel_laptop(&root.path().join("sys"));
     common::write(root.path(), "state/profile", "performance\n");
-    let places = places(root.path(), root.path(), nowhere());
+    let places = places(root.path(), nowhere());
+    // Its socket in a shallow directory, as an address holds 107 bytes of
+    // its path (section 5d rule 31).
+    let run = atomos_testkit::shallow::directory("power-unheard")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let (sender, told) = channel();
     let mut journal = Vec::new();
     let code = serve(
         &places,
+        Ok(listening(run.path())),
         &mut Told(sender, None),
         Err::<Kernel, _>(Error::Listen(atomos_syscall_process::Errno::ACCESS)),
         &mut journal,
@@ -942,22 +1048,39 @@ fn the_kernel_s_announcements_are_listened_to_and_their_failure_said() {
     assert!(heard.is_ok(), "{heard:?}");
     // A time waited for is waited out on the boot clock's timer, and a
     // wait after it is not cut short by what it counted.
-    let (_quiet, silent) =
-        UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let mut timed = self::kernel(OwnedFd::from(silent));
+    let (_quiet, silent) = pair();
+    let (_stop, stopping) = pair();
+    let mut timed = self::kernel(silent, stopping);
     for _ in 0..2 {
         let began = Instant::now();
         let waited = timed.wait(&[], Some(Duration::from_millis(30)));
-        assert!(matches!(waited, Ok(false)), "{waited:?}");
+        assert!(matches!(waited, Ok(Woken::Otherwise)), "{waited:?}");
         assert!(began.elapsed() >= Duration::from_millis(30));
     }
+    // A supply's announcement is one; systemd's word to stop comes before
+    // it, as before any.
+    let (mut announcing, announced) = pair();
+    let (mut stop, stopping) = pair();
+    let mut told = self::kernel(announced, stopping);
+    let supply = b"change@/x\0SUBSYSTEM=power_supply\0";
+    let written = |stream: &mut UnixStream, bytes: &[u8]| {
+        stream
+            .write_all(bytes)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    };
+    written(&mut announcing, supply);
+    assert!(matches!(told.wait(&[], None), Ok(Woken::Supply)));
+    written(&mut stop, b"x");
+    written(&mut announcing, supply);
+    assert!(matches!(told.wait(&[], None), Ok(Woken::Stop)));
     // What is no socket cannot be read as one.
     let (reader, mut writer) =
         std::io::pipe().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     writer
         .write_all(b"x")
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let mut piped = self::kernel(OwnedFd::from(reader));
+    let (_stop, stopping) = pair();
+    let mut piped = self::kernel(OwnedFd::from(reader), stopping);
     let failed = piped.wait(&[], None);
     assert!(matches!(failed, Err(Error::Wait(_))), "{failed:?}");
     assert_eq!(
@@ -973,6 +1096,10 @@ fn the_kernel_s_announcements_are_listened_to_and_their_failure_said() {
     assert_eq!(
         atomos_error::said(&Error::Timer(atomos_syscall_process::Errno::MFILE)),
         "a timer of the boot clock could not be made: Too many open files (os error 24)"
+    );
+    assert_eq!(
+        atomos_error::said(&Error::Stop(atomos_syscall_process::Errno::INVAL)),
+        "systemd's word to stop could not be listened for: Invalid argument (os error 22)"
     );
 }
 

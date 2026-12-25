@@ -598,11 +598,12 @@ pub const OWN_DATASETS: [Unkept; 1] = [Unkept {
 
 /// Every state directory that is lost at every start and should not be: a
 /// gap named, to be closed by the design that keeps state a service needs
-/// before the pool is imported (decision 0094, "What is left").
-/// No unit names one by `StateDirectory=`: each is written by its program
-/// without one, which the audit cannot see, and is named here so that the
-/// manual and the decision say them all.
-pub const GAPS: [Unkept; 3] = [
+/// before the pool is imported (decision 0094, "What is left"), or by a
+/// place of this model. Each is named here so that the manual and the
+/// decision say them all: the power service's by its unit's
+/// `StateDirectory=`, the others written by their programs without one,
+/// which the audit cannot see.
+pub const GAPS: [Unkept; 4] = [
     Unkept {
         directory: "NetworkManager",
         because: "NetworkManager's secret key, from which it derives stable addresses, and its \
@@ -617,6 +618,12 @@ pub const GAPS: [Unkept; 3] = [
         directory: "systemd/credential.secret",
         because: "the host key systemd encrypts credentials with: a credential sealed to the \
                   host alone opens on the start that sealed it",
+    },
+    Unkept {
+        directory: "atomos-power",
+        because: "the power profile a person chose (decision 0202): a start without it writes \
+                  balanced's row, and a person chooses again, until it is a place of this \
+                  model, kept where the machine has a pool",
     },
 ];
 
@@ -1046,6 +1053,8 @@ mod tests {
         assert_eq!(class("NetworkManager"), Some(Class::Gap(&GAPS[0])));
         // The scanners' keys, kept as the feeds' zones are.
         assert_eq!(class("atomos-scand"), Some(Class::Kept(&SCANNER_KEYS)));
+        // The power service's kept profile, named by its unit.
+        assert_eq!(class("atomos-power"), Some(Class::Gap(&GAPS[3])));
         assert_eq!(class("atomos-update-floor"), None);
         assert_eq!(class(""), None);
         // No directory is of two classes.

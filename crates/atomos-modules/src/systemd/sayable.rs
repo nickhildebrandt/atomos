@@ -486,13 +486,13 @@ fn unsayable_user(service: &Service) -> Option<String> {
         }
         User::Root(case)
             if families(service) != Network::None.families()
-                && !(case.local_sockets() && families(service) == Network::Unix.families()) =>
+                && families(service) != case.families() =>
         {
             return Some(format!(
                 "it runs as root and may open sockets ({}), and a process of root's that \
                  reaches systemd or D-Bus is an administrator, whatever its capabilities: root \
-                 reaches no network, and a local socket only where its case says why, or the \
-                 service runs as an account of its own (§12b)",
+                 reaches no network, and a local socket or netlink only where its case says \
+                 why, or the service runs as an account of its own (§12b)",
                 families(service)
             ));
         }
@@ -500,9 +500,10 @@ fn unsayable_user(service: &Service) -> Option<String> {
         // handler for (pid_namespaces(7)): a program that keeps running and
         // handles none would be stopped only by `SIGKILL`, once systemd's
         // patience ran out. A case among the machine's processes is no first
-        // of one.
+        // of one, and a case whose program handles `SIGTERM` ends at it.
         User::Root(case)
             if case.shares_processes().is_none()
+                && !case.ends_at_its_stop()
                 && !matches!(service.kind, Kind::Oneshot | Kind::Standing | Kind::Held) =>
         {
             return Some(
