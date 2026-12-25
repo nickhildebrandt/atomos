@@ -10,12 +10,12 @@
 //! the machine suspends. Nothing else of the broker's takes part in the
 //! wake, and it decides nothing about sleep.
 //!
-//! A library for what else links it: the program's own `main`, the tests in
-//! `tests/`, the fuzz target `read_wake_request`, and the module that
-//! writes its units. The alarm service, GPL-licensed, links none of it and
-//! keeps its own copy of the protocol (CONTRIBUTING §11).
+//! A library for its own `main` and the tests in `tests/`. Where it
+//! listens, whom it answers and the request and answer it reads and writes
+//! are `atomos-wake-interface`'s, which the alarm service, the module that
+//! writes the units and the fuzz target `read_wake_request` link in its
+//! place (CONTRIBUTING §5d rule 4).
 //!
-//! - [`protocol`]: the request and the answer, read and written.
 //! - [`peer`]: who may ask -- the one unit it allows, judged by
 //!   `atomos_peer`.
 //! - [`wakes`]: the wakes held, one per person, and the bounds.
@@ -24,6 +24,5 @@
 #![forbid(unsafe_code)]
 
 pub mod peer;
-pub mod protocol;
 pub mod serving;
 pub mod wakes;
