@@ -103,10 +103,10 @@ fn a_machine_s_start_waits_buttons_and_questions_are_its_test_s_phases() {
     crate::evidence::begin_in(test, &workspace, &record, crate::evidence::Bounds::KEPT)
         .expect("begun");
     drop(prepared(&described(&workspace)));
+    let started = kernel_started("enabled");
     let mut machine = ended_before_its_line(
         &workspace,
-        "[    0.000000] Secure boot enabled\nTESTD round 1 starts\nTESTD ok a \n\
-         TESTD summary 1 ok\nlogin: ",
+        &format!("{started}TESTD round 1 starts\nTESTD ok a \nTESTD summary 1 ok\nlogin: "),
     );
     let patience = crate::timeout::Timeout::Answer.duration();
     assert!(
@@ -117,7 +117,7 @@ fn a_machine_s_start_waits_buttons_and_questions_are_its_test_s_phases() {
     assert!(
         machine
             .finished(patience)
-            .starts_with("[    0.000000] Secure boot enabled\nTESTD round 1 starts")
+            .starts_with(&format!("{started}TESTD round 1 starts"))
     );
     let qemu = answering(&machine.qmp, 2);
     machine.reset().expect("reset");
@@ -481,6 +481,36 @@ pub(in crate::qemu) fn ended_at_once() -> std::process::Child {
         "it never ended"
     );
     child
+}
+
+/// A kernel's start as a machine's console shows it: its banner, its
+/// verdict of Secure Boot, `found` -- `enabled` or `disabled` -- and the
+/// audit subsystem's first record. What every boot says before its own
+/// lines, which a machine is held to as it is read (decisions 0063 and
+/// 0102) and as it is dropped (roadmap M4.97).
+fn kernel_started(found: &str) -> String {
+    format!(
+        "[    0.000000] Linux version 6.12.48+deb13-amd64\n\
+         [    0.000000] Secure boot {found}\n\
+         [    0.512345] audit: type=2000 audit(1798123975.738:1): state=initialized \
+         audit_enabled=0 res=1\n"
+    )
+}
+
+/// Verifies: M4.97 (every QEMU test fails on a refusal). Technique: fault
+/// injection -- a machine whose serial line holds what `AppArmor` refused,
+/// ended and dropped. Oracle: the refusal named where the test ends.
+#[test]
+#[should_panic(expected = "AppArmor refused, on the serial line:")]
+fn a_machine_whose_line_holds_a_refusal_fails_its_test_at_its_end() {
+    let workspace = tempfile::tempdir().expect("a directory of the test's own");
+    let said = format!(
+        "{}[   12.000001] audit: type=1400 audit(1798123974.596:2): apparmor=\"DENIED\" \
+         operation=\"open\" profile=\"/usr/sbin/unbound\" name=\"/etc/shadow\" pid=812 \
+         comm=\"unbound\" requested_mask=\"r\" denied_mask=\"r\"\n",
+        kernel_started("enabled")
+    );
+    drop(ended_before_its_line(workspace.path(), &said));
 }
 
 /// A machine whose QEMU ended before it opened its serial line, as
@@ -947,8 +977,10 @@ fn a_wait_that_ends_without_its_line_fails_saying_what_it_awaited_and_the_last_l
 fn a_session_is_handed_out_once_the_claims_are_told_or_fails_naming_the_layers_claim() {
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
     // Every machine's kernel says what it found of Secure Boot first.
-    let said = "[    0.000000] Secure boot enabled\nTESTD ok layers:lower_layers_serve 12 ms\n\
-                TESTD summary 1 answered\n";
+    let said: &str = &format!(
+        "{}TESTD ok layers:lower_layers_serve 12 ms\nTESTD summary 1 answered\n",
+        kernel_started("enabled")
+    );
     let machine = running_having_said(temporary.path(), said);
     assert_eq!(machine.claims_told().said(), said);
     let before = std::time::Instant::now();
@@ -967,7 +999,10 @@ fn a_session_is_handed_out_once_the_claims_are_told_or_fails_naming_the_layers_c
     let ended = tempfile::tempdir().expect("a directory of the test's own");
     let machine = ended_before_its_line(
         ended.path(),
-        "[    0.000000] Secure boot enabled\nTESTD ok layers:lower_layers_serve\n",
+        &format!(
+            "{}TESTD ok layers:lower_layers_serve\n",
+            kernel_started("enabled")
+        ),
     );
     let made = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let making = std::sync::Arc::clone(&made);
@@ -990,7 +1025,7 @@ fn a_session_is_handed_out_once_the_claims_are_told_or_fails_naming_the_layers_c
     // A start measured to a moment of its boot: powered off by its button,
     // its session never made.
     let measured = tempfile::tempdir().expect("a directory of the test's own");
-    let serving = "[    0.000000] Secure boot enabled\nserving wayland-1\n";
+    let serving: &str = &format!("{}serving wayland-1\n", kernel_started("enabled"));
     let machine = ended_before_its_line(measured.path(), serving);
     let qemu = answering(&machine.qmp, 1);
     let making = std::sync::Arc::clone(&made);
@@ -1024,7 +1059,7 @@ fn a_session_is_handed_out_once_the_claims_are_told_or_fails_naming_the_layers_c
 #[test]
 fn a_machine_watched_reads_what_it_said_its_screen_and_its_process() {
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
-    let said = "[    0.000000] Secure boot enabled\nserving wayland-1\n";
+    let said: &str = &format!("{}serving wayland-1\n", kernel_started("enabled"));
     let machine = running_having_said(temporary.path(), said);
     let listener = std::os::unix::net::UnixListener::bind(&machine.qmp).expect("a socket");
     let qemu = std::thread::spawn(move || {
@@ -1102,9 +1137,12 @@ fn a_machine_s_kernel_that_found_secure_boot_as_its_firmware_enforces_it_is_read
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
     let machine = ended_before_its_line(temporary.path(), "BdsDxe: starting Boot0001\n");
     assert_eq!(machine.said(), "BdsDxe: starting Boot0001\n");
-    let enabled = "BdsDxe: starting Boot0001\n[    0.000000] Secure boot enabled\n\
-                   [    1.000000] systemd[1]: Reached target sysinit.target.\n";
-    std::fs::write(&machine.serial, enabled).expect("what it said");
+    let enabled = format!(
+        "BdsDxe: starting Boot0001\n{}[    1.000000] systemd[1]: Reached target \
+         sysinit.target.\n",
+        kernel_started("enabled")
+    );
+    std::fs::write(&machine.serial, &enabled).expect("what it said");
     assert_eq!(
         machine.until(
             &["sysinit.target"],
@@ -1156,11 +1194,11 @@ fn a_machine_on_a_store_its_test_switched_off_is_held_to_a_kernel_that_found_it_
     // Decision 0102: the metamorphic pair -- the same line on a store
     // switched off holds, and the other verdict is refused there.
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
-    let mut machine =
-        ended_before_its_line(temporary.path(), "[    0.000000] Secure boot disabled\n");
+    let disabled = kernel_started("disabled");
+    let mut machine = ended_before_its_line(temporary.path(), &disabled);
     machine.secure_boot.0 = Verdict::Disabled;
-    assert_eq!(machine.said(), "[    0.000000] Secure boot disabled\n");
-    std::fs::write(&machine.serial, "[    0.000000] Secure boot enabled\n").expect("what it said");
+    assert_eq!(machine.said(), disabled);
+    std::fs::write(&machine.serial, kernel_started("enabled")).expect("what it said");
     let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| machine.said()))
         .expect_err("a kernel that found it on is refused");
     assert!(
@@ -2280,7 +2318,7 @@ mod told {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let mut machine = super::ended_before_its_line(
             temporary.path(),
-            "[    0.000000] Secure boot enabled\nTESTD full old\n",
+            &format!("{}TESTD full old\n", super::kernel_started("enabled")),
         );
         let (ours, daemon) = std::os::unix::net::UnixStream::pair().expect("a line");
         machine.asked = Some(ours);
@@ -2343,8 +2381,10 @@ mod told {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let mut machine = super::ended_before_its_line(
             temporary.path(),
-            "[    0.000000] Secure boot enabled\nTESTD broke a:b\tit is broken already\nTESTD \
-             failed a:b [x:1]\tbefore\n",
+            &format!(
+                "{}TESTD broke a:b\tit is broken already\nTESTD failed a:b [x:1]\tbefore\n",
+                super::kernel_started("enabled")
+            ),
         );
         let (ours, daemon) = std::os::unix::net::UnixStream::pair().expect("a line");
         machine.asked = Some(ours);
@@ -2389,7 +2429,10 @@ mod told {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let mut machine = super::ended_before_its_line(
             temporary.path(),
-            "[    0.000000] Secure boot enabled\nTESTD woken old.service 1 1 1 1 1\n",
+            &format!(
+                "{}TESTD woken old.service 1 1 1 1 1\n",
+                super::kernel_started("enabled")
+            ),
         );
         let (ours, daemon) = std::os::unix::net::UnixStream::pair().expect("a line");
         machine.asked = Some(ours);
@@ -2606,8 +2649,10 @@ mod answers {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let mut machine = super::ended_before_its_line(
             temporary.path(),
-            "[    0.000000] Secure boot enabled\n\
-             TESTD failed backup:pulled/files [-]\tan earlier ask\n",
+            &format!(
+                "{}TESTD failed backup:pulled/files [-]\tan earlier ask\n",
+                super::kernel_started("enabled")
+            ),
         );
         let (ours, daemon) = std::os::unix::net::UnixStream::pair().expect("a line");
         machine.asked = Some(ours);
@@ -2645,7 +2690,7 @@ mod answers {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let mut machine = super::ended_before_its_line(
             temporary.path(),
-            "[    0.000000] Secure boot enabled\nTESTD mended a:b\n",
+            &format!("{}TESTD mended a:b\n", super::kernel_started("enabled")),
         );
         let (ours, daemon) = std::os::unix::net::UnixStream::pair().expect("a line");
         machine.asked = Some(ours);
