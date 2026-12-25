@@ -970,15 +970,6 @@ mod tests {
                 "//! Generated.\n".to_owned(),
             ),
             (
-                "crates/atomos-dyndns/src/say.rs",
-                "//! Saying.\n".to_owned(),
-            ),
-            (
-                "crates/atomos-keyring/src/say.rs",
-                "//! Saying.\n".to_owned(),
-            ),
-            ("crates/atomos-login/src/say.rs", "//! Saying.\n".to_owned()),
-            (
                 "crates/atomos-program-manifest/src/baseline.rs",
                 UNITS.to_owned(),
             ),
@@ -1010,6 +1001,10 @@ mod tests {
         ]
         .into_iter()
         .map(|(path, text)| (path.to_owned(), text))
+        .chain(["dyndns", "keyring", "login"].map(|program| {
+            let said = "//! Saying.\n".to_owned();
+            (format!("crates/atomos-{program}/src/say.rs"), said)
+        }))
         .chain(
             LINTED
                 .iter()
