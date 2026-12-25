@@ -64,6 +64,7 @@ mod digests;
 mod direction;
 pub mod documents;
 pub mod domains;
+mod durations;
 mod errors;
 mod examples;
 mod float_ranges;
@@ -424,7 +425,8 @@ pub enum Set {
     /// desktop's apps and its settings within GNOME's bound, a float drawn in
     /// a property test the one way, a window test's waits through the kit, no
     /// port a test writes bound on the network its binary shares, a program
-    /// that ends read by the identifier it says its lines under, the
+    /// that ends read by the identifier it says its lines under,
+    /// every literal duration of a test a pause or its subject listed, the
     /// accuracy statement, every property test's failing cases kept beside
     /// it, and a format of ours naming itself with no number.
     Lint,
@@ -631,6 +633,7 @@ pub const RULES: &[Rule] = &[
     provision::RULE,
     pauses::RULE,
     pauses::POLLS_RULE,
+    durations::RULE,
     pages::RULE,
     generated::RULE,
     cryptography::fences::OPENSSL,
@@ -947,6 +950,7 @@ mod tests {
         "C-SHIPPING-1",
         "C-TEST-44",
         "C-CODE-44",
+        "C-TEST-35",
         "C-GENERATED-1",
         "C-FORMATS-3",
         "C-RULES-1",
