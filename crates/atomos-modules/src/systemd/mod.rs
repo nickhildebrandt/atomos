@@ -576,6 +576,13 @@ fn what_it_does(out: &mut String, service: &Service) {
     restarting(out, service);
     if let Some(watchdog) = &service.program.watchdog {
         let _ = writeln!(out, "WatchdogSec={watchdog}");
+        // The first of a PID namespace is given no signal it has no handler
+        // for (pid_namespaces(7)) but `SIGKILL`: systemd's `SIGABRT` would
+        // fall on nothing, and a hung service would be killed only once
+        // the abort's time had passed as well.
+        if first_of_its_own(service) {
+            let _ = writeln!(out, "WatchdogSignal=SIGKILL");
+        }
     }
     if let Some(kept) = service.program.kept_descriptors {
         let _ = writeln!(out, "FileDescriptorStoreMax={kept}");
@@ -738,6 +745,16 @@ fn who(out: &mut String, service: &Service) {
                 }
             }
         }
+    }
+}
+
+/// Whether each process `service` runs is the first of a PID namespace of
+/// its own (`PrivatePIDs=yes`), as [`who`] writes it.
+fn first_of_its_own(service: &Service) -> bool {
+    match &service.program.user {
+        User::Dynamic => false,
+        User::Fixed(_) => service.program.pids == Pids::Own,
+        User::Root(case) => case.shares_processes().is_none(),
     }
 }
 

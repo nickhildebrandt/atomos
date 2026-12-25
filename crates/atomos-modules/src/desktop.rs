@@ -507,9 +507,20 @@ pub const FEEDS: u32 = 64;
 /// bytes, under 6 MiB together.
 const FEED_MEMORY: &str = "32M";
 
+/// The power service's unit and socket, without `.service` and
+/// `.socket` (decision 0202).
+pub const POWER_SERVICE: &str = "atomos-power";
+
+/// Of `/sys`, what the power service writes (decision 0202), a path a line
+/// below its comments: the program's own file, which its tests hold every
+/// place a row writes below, read as it is -- no crate but the program's
+/// names a power setting's file, and the build does not link the program.
+const POWER_WRITABLE: &str = include_str!("../../atomos-power/data/writable");
+
 /// What marks the step of the alarms, the step of the session's unit, the
 /// step of the Secret Service, the step of the grant, the step of the scan
-/// service, the drawing unit's step, the step of the search and the
+/// service, the drawing unit's step, the step of the search, the power
+/// service's step and the
 /// account's step, among the module's.
 const PART: &str = "part";
 
@@ -536,6 +547,9 @@ const SEARCH_PART: &str = "search";
 
 /// The step of the drawing unit and its account.
 const DRAWING_PART: &str = "drawing";
+
+/// The step of the power service.
+const POWER_PART: &str = "power";
 
 /// The module.
 #[derive(Debug)]
@@ -592,6 +606,7 @@ impl Module for Desktop {
                     taken(&atomos_programs::SCAND).then(|| scans_step(&person.value, declared)),
                     Some(drawing_step(&person.value, declared)),
                     taken(&atomos_programs::SEARCH).then(|| search_step(&person.value, declared)),
+                    taken(&atomos_programs::POWER).then(|| power_step(&person.value, declared)),
                     Some(opened_step(&person.value, declared)),
                 ]
                 .into_iter()
@@ -629,6 +644,7 @@ impl Module for Desktop {
             Some(SEARCH_PART) => return search_laid(build, person),
             Some(REALTIME_PART) => return realtime_laid(build),
             Some(DRAWING_PART) => return drawing_laid(build),
+            Some(POWER_PART) => return systemd::install(build.image, ID, &power()),
             _ => {}
         }
         for file in files() {
@@ -925,6 +941,25 @@ fn search_step(person: &str, declared: Location) -> Step {
         .with(PART, SEARCH_PART)
 }
 
+/// The step that installs the power service, declared by the block at
+/// `declared`: its unit and its socket's. `person` names the step as the
+/// session's does; the service is the machine's, whoever is at its screen.
+fn power_step(person: &str, declared: Location) -> Step {
+    systemd::written_by(&power())
+        .into_iter()
+        .fold(
+            Step::new(
+                ID,
+                "Install the power service: the power profiles and the empty battery's power-off",
+                crate::limits::INSTALLS,
+            ),
+            Step::writes,
+        )
+        .declared("desktop", declared)
+        .with("person", person.to_owned())
+        .with(PART, POWER_PART)
+}
+
 /// What the desktop installs: the browser, the compositor's packages, and
 /// the desktop's.
 fn installed() -> Vec<&'static str> {
@@ -1146,6 +1181,74 @@ pub fn realtime() -> Service {
         .reaching(Network::Unix)
         .excepted(atomos_program_manifest::Exception::RealtimeGrant)
     })
+}
+
+/// The power service (decision 0202, roadmap M12.50, M22.73): the power
+/// profiles written to the processors' and the firmware's knobs, the low
+/// battery's hold of power-saver, and the empty battery's power-off, served
+/// as `de.ts13.atomos.Power` to the Settings and the settings daemon, which
+/// need it.
+///
+/// **Its socket is systemd's.** `atomos-power.socket` listens on
+/// [`atomos_config::expectations::POWER_SOCKET`] from `sockets.target` on, a stream
+/// socket for Varlink's messages (decision 0136), everybody's to connect
+/// to -- the service judges each caller by the user the kernel names --
+/// and hands it to the service as its standard input. A connection made
+/// while the service is not running waits in the socket's queue until it
+/// is, and starts it where it is stopped: no caller tries again
+/// (D-20261223-0720-2). Started at boot all the same, before the session's
+/// unit: its row is the boot's, written before the desktop starts, and
+/// the empty battery's guard runs whether anyone asks or not.
+///
+/// **As root, without a capability** ([`Root::Power`]): the knobs are
+/// root's files under `/sys`, read-only under `ProtectKernelTunables=` but
+/// the processors' directory and the platform profile, where a machine has
+/// one; systemd's manager takes the power-off from root alone. Local
+/// sockets and netlink -- the kernel's announcements of a power supply --
+/// and no network. Watched by systemd: the loop that reads the battery says
+/// it is alive each round, at least each minute, and a hang is a restart;
+/// a failure is one too, within systemd's start limit, past which the
+/// socket fails and its callers say the service is not there. It keeps the
+/// profile a person chose under `/var/lib/atomos-power`, a gap of the state
+/// model ([`atomos_config::state::GAPS`]): lost at a start, the machine is
+/// balanced.
+#[must_use]
+pub fn power() -> Service {
+    let mut service = Service::declared(ProgramManifest {
+        kind: Kind::Notify,
+        user: User::Root(Root::Power),
+        restart: Restart::OnFailure,
+        netlink: true,
+        // No device of any kind: its knobs and batteries are sysfs files.
+        private_devices: true,
+        writable: POWER_WRITABLE
+            .lines()
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .map(str::to_owned)
+            .collect(),
+        directories: atomos_program_manifest::Directories {
+            state: vec![POWER_SERVICE.to_owned()],
+            ..atomos_program_manifest::Directories::default()
+        },
+        watchdog: Some("120s".to_owned()),
+        ..ProgramManifest::new(
+            POWER_SERVICE,
+            "The power profiles and the empty battery's power-off",
+        )
+        .program(&atomos_programs::POWER, &[])
+        .reaching(Network::Unix)
+    })
+    .wanted_by("multi-user.target");
+    service.listening = Some(Listening {
+        path: atomos_config::expectations::POWER_SOCKET.to_owned(),
+        framing: Framing::Stream,
+        mode: 0o666,
+        owner: None,
+    });
+    // The kept profile's row written before the desktop starts (roadmap
+    // M5.27, M12.50).
+    service.before = vec![format!("{SESSION}.service")];
+    service
 }
 
 /// The waits before the grant is started again after a failure: from a
