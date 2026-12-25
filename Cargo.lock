@@ -1832,6 +1832,7 @@ dependencies = [
  "atomos-http",
  "atomos-secret",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "atomos-usb",
  "jiff",

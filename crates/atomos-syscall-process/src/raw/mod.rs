@@ -396,6 +396,13 @@ mod tests {
         // tests' own (decision 0200); `unshare` and the card's index and
         // flags read moved beneath beside it, their `unsafe` unchanged.
         "set_interface_flags",
+        // a range of a file made to share another's blocks, by which a
+        // system is laid into a disk's file without a byte copied
+        // (roadmap M15.121, measurement 0370).
+        "ioctl_ficlonerange",
+        // a file's extents, by which a disk's file is seen to share its
+        // system's blocks (roadmap M15.121).
+        "ioctl_fiemap",
     ];
 
     #[test]
