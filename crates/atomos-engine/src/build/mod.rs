@@ -26,6 +26,7 @@ mod reach;
 use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_config::expectations;
+use atomos_config::project::plane::Management;
 use atomos_config::schema::{Config, Target};
 use atomos_config::warnings::{self, Said, Warning};
 use atomos_image::disk::OwnedSystem;
@@ -339,6 +340,18 @@ pub enum Error {
         if *.1 { "none" } else { "one" }
     )]
     Program(String, bool),
+
+    /// A module the configuration turns on runs a component of the atomos
+    /// Management Plane ([`atomos_programs::Program::plane`]) on a machine
+    /// that is not the plane's: a consumer of a managed project, or a
+    /// machine of an image project, which has no plane (Q-511, roadmap
+    /// M9.61). REQ-PLANE-29, class C (construction): the build's one laying
+    /// path cannot lay it there.
+    #[error(
+        "plane:consumers-lean: {0} is a component of the atomos Management Plane, which the \
+         plane's machine alone carries, and this machine is {1}"
+    )]
+    PlaneProgram(&'static str, &'static str),
 
     /// No version for the image: none was asked for, and nothing the build
     /// takes in has a moment -- no archive was asked -- so the image would
@@ -1522,7 +1535,11 @@ fn fit_out(
 /// libraries (decision 0039) -- or the build stops here rather than the
 /// machine at its first start. A program a module runs and the build was
 /// not handed, or one handed that no module runs, is the caller's mistake,
-/// said.
+/// said. The one way a program of atomos's enters an image beside the
+/// Desktop's, which takes none of the plane's: so a component of the
+/// Management Plane is laid on the plane's machine alone, and a consumer's
+/// image, or an image project's, is refused one (`plane:consumers-lean`,
+/// Q-511, roadmap M9.61).
 fn programs_laid(
     config: &Config,
     registry: &Registry,
@@ -1530,6 +1547,14 @@ fn programs_laid(
     handed: &deliver::Programs,
 ) -> Result<(), Error> {
     let runs = registry.runs(config);
+    let machine = match config.management {
+        Management::Plane { .. } => None,
+        Management::Consumer { .. } => Some("a consumer of the plane another machine runs"),
+        Management::Image => Some("a machine of an image project, which has no plane"),
+    };
+    if let (Some(machine), Some(run)) = (machine, runs.iter().find(|run| run.program.plane)) {
+        return Err(Error::PlaneProgram(run.program.name, machine));
+    }
     if let Some(name) = handed
         .keys()
         .find(|name| !runs.iter().any(|run| run.program.name == name.as_str()))
