@@ -84,7 +84,7 @@ fn where_to_write(packages: Option<&u64>) -> String {
 /// # Errors
 ///
 /// [`Unread`], for relationships of one of `among` that do not read.
-fn asked<'a>(
+pub(super) fn asked<'a>(
     name: &str,
     among: impl Iterator<Item = (&'a str, &'a Entry)>,
     step: Option<ModuleId>,
