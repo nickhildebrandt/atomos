@@ -338,7 +338,7 @@ pub fn through_one_switch(config: &Config) -> Vec<String> {
         })
         .filter_map(|network| {
             let name = &network.name.value;
-            if config.target.value == crate::schema::Target::Vm {
+            if config.target.value.virtual_machine() {
                 return Some(format!(
                     "{name} through its host's switch, which nothing of this machine's ends: \
                      mend it on the host, or acknowledge it here"

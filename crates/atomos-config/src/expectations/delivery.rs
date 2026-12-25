@@ -16,8 +16,8 @@
 //! and the disk on the running machine ([`root`]).
 
 use super::{Breaker, Check, Expectation, Level, Origin, Why};
+use crate::schema::Config;
 use crate::schema::storage::member;
-use crate::schema::{Config, Target};
 
 /// The UKI built, the recorded target, and a virtual machine's console and
 /// partitions.
@@ -57,7 +57,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // harness reading this same line (archreview-r9 item 3). Broken by the line
     // bound over with its first serial console another, as every claim of
     // the line is.
-    if target == Target::Vm {
+    if target.virtual_machine() {
         out.push(Expectation {
             breaker: the_command_line_saying("console=ttyS", "9"),
             id: "target:vm/serial_console".to_owned(),

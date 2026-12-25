@@ -229,10 +229,11 @@ pub const FIRMWARE_RECORD: &str = "/usr/lib/atomos/firmware";
 
 /// Whether a machine of `config` lays any firmware, and so writes
 /// [`FIRMWARE_RECORD`]: every real machine, its network's and storage's
-/// and each hardware category's it names; a `vm` target none, whatever it
-/// names (Q-466: "a `vm` target carries none") -- a card passed through
-/// to one is the owner's to bring up.
+/// and each hardware category's it names; a virtual machine none -- a
+/// `vm` target or a machine of the test world --, whatever it names (Q-466:
+/// "a `vm` target carries none") -- a card passed through to one is the
+/// owner's to bring up.
 #[must_use]
 pub fn firmware_laid(config: &Config) -> bool {
-    config.target.value != crate::schema::Target::Vm
+    !config.target.value.virtual_machine()
 }

@@ -133,7 +133,7 @@ No field of its own. One field reaches it:
 
 | Field | Type | Default | Required | What it changes here |
 | --- | --- | --- | --- | --- |
-| `target` | `installation` or `vm` | none: a choice | yes | `vm` leaves out the microcode and every firmware file, whatever hardware category it names (Q-466) |
+| `target` | `installation`, `vm` or `test_world` | none: a choice | yes | `vm` and `test_world` leave out the microcode and every firmware file, whatever hardware category it names (Q-466) |
 | `hardware` | categories | none | no | Each category adds its family's firmware |
 
 Where it lays firmware, the step carries the families, what it admits
