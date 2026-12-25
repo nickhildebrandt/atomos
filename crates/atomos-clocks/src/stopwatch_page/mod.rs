@@ -24,7 +24,7 @@ use atomos_clocks_model::export;
 use atomos_clocks_model::stopwatch::State;
 use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
-use atomos_label_colour::Colour;
+use atomos_palette::Accent;
 
 use crate::binding;
 use crate::lap_row::LapRow;
@@ -231,7 +231,7 @@ impl StopwatchPage {
         let dialog = StopwatchSetupDialog::new(Some(&item));
         dialog.connect_done(move |dialog| {
             item.set_name(dialog.name());
-            item.set_colour(dialog.colour().map_or("", Colour::word));
+            item.set_colour(dialog.colour().map_or("", Accent::word));
             dialog.close();
         });
         dialog.present(Some(self));

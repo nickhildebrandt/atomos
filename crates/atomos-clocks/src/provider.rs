@@ -35,7 +35,7 @@ use atomos_clocks_model::stopwatch::State;
 use atomos_desktop_kit::journal;
 use atomos_gettext::Message;
 use atomos_journal::Priority;
-use atomos_label_colour::Colour;
+use atomos_palette::Accent;
 use atomos_shell_interface::interface::Interface;
 use atomos_shell_interface::serving::Served;
 use atomos_shell_model::provided::{self, Action, Button, Item, Time};
@@ -226,7 +226,7 @@ pub fn stopwatch_item(stopwatch: &StopwatchItem) -> Option<Item> {
         title: stopwatch.title(),
         icon: Some(STOPWATCH_ICON.to_owned()),
         time: Some(time),
-        colour: Colour::of_word(&stopwatch.colour()),
+        colour: Accent::of_word(&stopwatch.colour()),
         buttons,
         ..Item::default()
     })

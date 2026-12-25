@@ -59,7 +59,7 @@ atomos-desktop-testkit = { workspace = true }
 atomos-error = { workspace = true }
 # The label colours an item written and read back carries (decision
 # 0267).
-atomos-label-colour = { workspace = true }
+atomos-palette = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

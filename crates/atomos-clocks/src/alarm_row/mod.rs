@@ -14,7 +14,7 @@
 
 mod imp;
 
-use atomos_label_colour::Colour;
+use atomos_palette::Accent;
 use glib::prelude::*;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
@@ -69,7 +69,7 @@ impl AlarmRow {
     // property to bind (R4.5).
     fn style(&self, item: &AlarmItem) {
         let imp = self.imp();
-        let tint = Colour::of_word(&item.colour());
+        let tint = Accent::of_word(&item.colour());
         atomos_desktop_kit::colour::apply(&*imp.content, tint);
         imp.swatch.set_visible(tint.is_some());
         if item.active() {
