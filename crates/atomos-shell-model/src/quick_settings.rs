@@ -3,9 +3,10 @@
 //! The quick settings menu the top bar's system area opens, without a
 //! screen: gnome-shell's `QuickSettingsMenu` and its grid
 //! (`js/ui/quickSettings.js`), the system row and its power menu
-//! (`js/ui/status/system.js`, `js/misc/systemActions.js`), the brightness
-//! slider (`status/brightness.js`) and Do Not Disturb
-//! (`status/doNotDisturb.js`), gnome-shell main at 119761e.
+//! (`js/ui/status/system.js`, `js/misc/systemActions.js`), the volume's
+//! sliders (`status/volume.js`), the brightness slider
+//! (`status/brightness.js`) and Do Not Disturb (`status/doNotDisturb.js`),
+//! gnome-shell main at 119761e.
 //!
 //! - [`Item`] is every item the menu can hold, in the menu's order: the
 //!   one place a later row adds its toggle or slider, as a variant, and
@@ -16,13 +17,18 @@
 //!   [`written`] the percent a slider's value asks for.
 //! - [`battery_icon`] and [`power_icon`] are the battery's and the
 //!   indicator's icons.
+//! - [`Sound`] is what the settings daemon says of the sound, each
+//!   [`Direction`]'s [`Stream`] -- its level, its muting, its devices --,
+//!   [`level_icon`] a level's icon and [`scrolled`] the level a scroll over
+//!   the top bar's volume reaches.
 //! - [`Availability`], [`Action`] and [`PowerMenu`] decide which of the
 //!   power menu's actions are offered.
 //! - [`Toggle`] is a switch whose state another process owns, asked and
 //!   told, and [`Slider`] a value it owns that the person drags.
 //!
 //! Every source is the one owner of its setting (decision 0217): the
-//! brightness and the battery the settings daemon's (decision 0215), Do Not
+//! brightness, the battery and the sound the settings daemon's (decision
+//! 0215), Do Not
 //! Disturb the notification daemon's, suspending logind's, and the session's
 //! end the session manager's.
 
@@ -32,16 +38,20 @@ pub const COLUMNS: u8 = 2;
 /// An item of the menu. The variants are in the menu's order, gnome-shell's
 /// (`QuickSettings._setupIndicators`): the whole-width items first -- the
 /// system row, then the sliders -- and the toggles after them. A later row
-/// adds its item here, where gnome-shell inserts it: the volume's two
-/// sliders after [`Item::System`] (roadmap M22.12's second part), the
-/// network's toggle before [`Item::DoNotDisturb`] and airplane mode after
-/// it (its third), Bluetooth after the network (M22.20), the location
+/// adds its item here, where gnome-shell inserts it: the network's toggle
+/// before [`Item::DoNotDisturb`] and airplane mode after it (roadmap
+/// M22.12's third part), Bluetooth after the network (M22.20), the location
 /// before the network (M12.67), the power profile after Bluetooth (M12.51)
 /// and the keep-awake toggle beside it (M12.41).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Item {
     /// The system row: the battery, Settings, Lock and the power menu.
     System,
+    /// The sound's output, a slider with its menu of devices.
+    Output,
+    /// The sound's input, a slider with its menu of devices, shown while an
+    /// app records.
+    Input,
     /// The panel's brightness, a slider.
     Brightness,
     /// Do Not Disturb, a toggle.
@@ -70,7 +80,13 @@ impl Span {
 
 impl Item {
     /// Every item, in the menu's order.
-    pub const ALL: [Self; 3] = [Self::System, Self::Brightness, Self::DoNotDisturb];
+    pub const ALL: [Self; 5] = [
+        Self::System,
+        Self::Output,
+        Self::Input,
+        Self::Brightness,
+        Self::DoNotDisturb,
+    ];
 
     /// How wide it is: the system row and the sliders take the whole width
     /// (`_addItemsBefore(..., N_QUICK_SETTINGS_COLUMNS)`), a toggle one
@@ -78,18 +94,19 @@ impl Item {
     #[must_use]
     pub const fn span(self) -> Span {
         match self {
-            Self::System | Self::Brightness => Span::Whole,
+            Self::System | Self::Output | Self::Input | Self::Brightness => Span::Whole,
             Self::DoNotDisturb => Span::Half,
         }
     }
 
     /// Whether it opens a submenu under its row (`QuickSettingsItem`'s
-    /// `hasMenu`): the system row its power menu; a later menu toggle --
-    /// the network's, Bluetooth's, the power profiles' -- its own.
+    /// `hasMenu`): the system row its power menu, a volume's slider its
+    /// devices; a later menu toggle -- the network's, Bluetooth's, the power
+    /// profiles' -- its own.
     #[must_use]
     pub const fn has_submenu(self) -> bool {
         match self {
-            Self::System => true,
+            Self::System | Self::Output | Self::Input => true,
             Self::Brightness | Self::DoNotDisturb => false,
         }
     }
@@ -417,11 +434,313 @@ impl Slider {
     }
 }
 
+/// The step a scroll over the top bar's volume moves it by, in percent: the
+/// slider's `SLIDER_SCROLL_STEP`, 0.02 of its range (`js/ui/slider.js`).
+pub const SCROLL_STEP: f64 = 2.0;
+
+/// A direction of the sound, each with its default device and its slider.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Direction {
+    /// The output: the speakers or the headphones.
+    Output,
+    /// The input: a microphone.
+    Input,
+}
+
+impl Direction {
+    /// Both, in the menu's order.
+    pub const ALL: [Self; 2] = [Self::Output, Self::Input];
+
+    /// The word the settings daemon's properties of it begin with:
+    /// `OutputVolume`, `OutputMuted`, `Output` and `Outputs` for the output,
+    /// the same with `Input` for the input.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Output => "Output",
+            Self::Input => "Input",
+        }
+    }
+
+    /// Its item of the menu: its slider.
+    #[must_use]
+    pub const fn item(self) -> Item {
+        match self {
+            Self::Output => Item::Output,
+            Self::Input => Item::Input,
+        }
+    }
+
+    /// Its level's icons, from muted to high (`StreamSlider._icons`). The
+    /// output's fifth, overamplified, is never reached: the settings
+    /// daemon's level ends at the norm, 100.
+    const fn icons(self) -> [&'static str; 4] {
+        match self {
+            Self::Output => [
+                "audio-volume-muted-symbolic",
+                "audio-volume-low-symbolic",
+                "audio-volume-medium-symbolic",
+                "audio-volume-high-symbolic",
+            ],
+            Self::Input => [
+                "microphone-sensitivity-muted-symbolic",
+                "microphone-sensitivity-low-symbolic",
+                "microphone-sensitivity-medium-symbolic",
+                "microphone-sensitivity-high-symbolic",
+            ],
+        }
+    }
+}
+
+/// The icon of a level of `direction`, `volume` in percent, `muted` or not
+/// (`StreamSlider.getIcon`): muted or at nought the first; else the third
+/// of the range the level is in, rounded up -- `ceil(3 * volume / 100)` --,
+/// low to 33, medium to 66, high above.
+#[must_use]
+pub const fn level_icon(direction: Direction, volume: u8, muted: bool) -> &'static str {
+    let [silent, low, medium, high] = direction.icons();
+    match (muted, volume) {
+        (true, _) | (false, 0) => silent,
+        (false, 1..=33) => low,
+        (false, 34..=66) => medium,
+        (false, _) => high,
+    }
+}
+
+/// The level a scroll over the top bar's volume reaches from `level`, the
+/// percent its slider shows: [`SCROLL_STEP`] a step of `dy`, GTK's vertical
+/// steps, a scroll up below nought raising it (`Slider.scroll`), within 0
+/// to 100.
+#[must_use]
+pub fn scrolled(level: u8, dy: f64) -> u8 {
+    written(f64::from(level) - dy * SCROLL_STEP)
+}
+
+/// A device the sound may go to or come from.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Device {
+    /// Its name, which the settings daemon is told to choose it.
+    pub name: String,
+    /// Its description, which the person reads.
+    pub description: String,
+}
+
+/// What the settings daemon says of a direction's default device, and what
+/// the person asked of it: its level, its muting -- a switch the daemon
+/// owns, shown as asked while the asking runs --, and the devices to
+/// choose from. Its slider shows nought while it is muted
+/// (`StreamSlider._updateVolume`), and what was written last while writes
+/// run.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Stream {
+    /// The level the daemon said: none where there is no default device.
+    volume: Option<u8>,
+    /// Its muting, as asked and told.
+    muted: Toggle,
+    /// The level its slider shows, as written and told.
+    slider: Slider,
+    /// The default device's name, empty where there is none.
+    device: String,
+    /// The devices, in the server's order.
+    devices: Vec<Device>,
+}
+
+impl Stream {
+    /// The daemon says the level is `published`: -1 for none, and any
+    /// other value outside 0 to 100, which it never publishes, none too.
+    pub fn told_volume(&mut self, published: i32) {
+        self.volume = percent(published);
+        self.retold();
+    }
+
+    /// The daemon says whether it is `muted`.
+    pub fn told_muted(&mut self, muted: bool) {
+        self.muted.told(Some(muted));
+        self.retold();
+    }
+
+    /// The daemon names the default device, `name`.
+    pub fn told_device(&mut self, name: &str) {
+        name.clone_into(&mut self.device);
+    }
+
+    /// The daemon lists the `devices`.
+    pub fn told_devices(&mut self, devices: Vec<Device>) {
+        self.devices = devices;
+    }
+
+    /// The daemon left: nothing is known. A write or an asking still
+    /// running is answered into nothing.
+    pub fn forgotten(&mut self) {
+        self.volume = None;
+        self.muted.forgotten();
+        self.device.clear();
+        self.devices.clear();
+        self.retold();
+    }
+
+    /// The person moves the slider to `percent`: whether the daemon is to
+    /// be written -- not where there is no device.
+    pub fn write(&mut self, percent: u8) -> bool {
+        self.slider.write(percent)
+    }
+
+    /// The daemon answered a write, taken or refused.
+    pub fn answered_write(&mut self) {
+        self.slider.answered();
+    }
+
+    /// The person presses the slider's icon (`icon-clicked`): the muting to
+    /// ask, the opposite of what is shown, with its asking's ticket; none
+    /// where there is no device.
+    pub fn ask_muted(&mut self) -> Option<(u32, bool)> {
+        self.volume?;
+        let on = !self.muted.shown();
+        let ticket = self.muted.ask(on)?;
+        self.retold();
+        Some((ticket, on))
+    }
+
+    /// The daemon answered the asking of `ticket`, taken or refused: what
+    /// it announced is shown. A taking is announced before it is answered,
+    /// so the answer itself tells nothing: read as the state, it would
+    /// take back a later announcement that reached the shell first.
+    pub fn answered_muted(&mut self, ticket: u32) {
+        self.muted.answered(ticket, false, false);
+        self.retold();
+    }
+
+    /// The level its slider shows, in percent: none where there is no
+    /// device.
+    #[must_use]
+    pub fn level(&self) -> Option<u8> {
+        self.slider.shown()
+    }
+
+    /// Whether it shows muted.
+    #[must_use]
+    pub fn muted(&self) -> bool {
+        self.muted.shown()
+    }
+
+    /// Its level's icon ([`level_icon`]): none where there is no device.
+    #[must_use]
+    pub fn icon(&self, direction: Direction) -> Option<&'static str> {
+        let muted = self.muted();
+        self.volume
+            .map(|volume| level_icon(direction, volume, muted))
+    }
+
+    /// The default device's name, empty where there is none.
+    #[must_use]
+    pub fn device(&self) -> &str {
+        &self.device
+    }
+
+    /// The devices, in the server's order.
+    #[must_use]
+    pub fn devices(&self) -> &[Device] {
+        &self.devices
+    }
+
+    /// Whether its slider's menu of devices may be opened: where there is
+    /// more than one device to choose from (`StreamSlider._sync`'s
+    /// `menuEnabled`).
+    #[must_use]
+    pub fn menu_enabled(&self) -> bool {
+        self.devices.len() > 1
+    }
+
+    /// The slider told again what it is to show: the level, nought while
+    /// muted.
+    fn retold(&mut self) {
+        let muted = self.muted();
+        self.slider
+            .told(self.volume.map(|volume| if muted { 0 } else { volume }));
+    }
+}
+
+/// What the settings daemon says of the sound
+/// (`de.ts13.atomos.SettingsDaemon.Sound`), and what the person asked of
+/// it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Sound {
+    /// The output.
+    pub output: Stream,
+    /// The input.
+    pub input: Stream,
+    /// Whether the default output is headphones.
+    pub headphones: bool,
+    /// Whether an app records from an input.
+    pub recording: bool,
+}
+
+impl Sound {
+    /// The stream of `direction`.
+    #[must_use]
+    pub const fn stream(&self, direction: Direction) -> &Stream {
+        match direction {
+            Direction::Output => &self.output,
+            Direction::Input => &self.input,
+        }
+    }
+
+    /// The stream of `direction`, to change.
+    pub const fn stream_mut(&mut self, direction: Direction) -> &mut Stream {
+        match direction {
+            Direction::Output => &mut self.output,
+            Direction::Input => &mut self.input,
+        }
+    }
+
+    /// Whether the slider of `direction` is shown: where it has a device,
+    /// the input's only while an app records (`_maybeShowInput`).
+    #[must_use]
+    pub fn shown(&self, direction: Direction) -> bool {
+        let device = self.stream(direction).level().is_some();
+        match direction {
+            Direction::Output => device,
+            Direction::Input => device && self.recording,
+        }
+    }
+
+    /// The icon of the slider of `direction`, the button that mutes it:
+    /// the output's the headphones' where the default output is headphones,
+    /// else the speakers' (`_updateSliderIcon`); the input's the
+    /// microphone's.
+    #[must_use]
+    pub const fn slider_icon(&self, direction: Direction) -> &'static str {
+        match direction {
+            Direction::Output if self.headphones => "audio-headphones-symbolic",
+            Direction::Output => "audio-speakers-symbolic",
+            Direction::Input => "audio-input-microphone-symbolic",
+        }
+    }
+
+    /// The top bar's icon of the volume: the output's level, while its
+    /// slider is shown (`OutputIndicator`). The input has none here: the
+    /// microphone in use is the privacy indicator's to show.
+    #[must_use]
+    pub fn indicator(&self) -> Option<&'static str> {
+        self.output
+            .icon(Direction::Output)
+            .filter(|_| self.shown(Direction::Output))
+    }
+
+    /// The daemon left: nothing is known of either direction.
+    pub fn forgotten(&mut self) {
+        self.output.forgotten();
+        self.input.forgotten();
+        self.headphones = false;
+        self.recording = false;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        Action, Availability, Item, PowerMenu, Slider, Span, Toggle, battery_icon, percent,
-        power_icon, rows, submenu, written,
+        Action, Availability, Device, Direction, Item, PowerMenu, Slider, Sound, Span, Stream,
+        Toggle, battery_icon, level_icon, percent, power_icon, rows, scrolled, submenu, written,
     };
 
     #[test]
@@ -433,6 +752,8 @@ mod tests {
             rows(&Item::ALL),
             [
                 vec![Item::System],
+                vec![Item::Output],
+                vec![Item::Input],
                 vec![Item::Brightness],
                 vec![Item::DoNotDisturb]
             ]
@@ -453,6 +774,17 @@ mod tests {
         assert_eq!(
             rows(&[Item::DoNotDisturb, Item::Brightness]),
             [vec![Item::Brightness], vec![Item::DoNotDisturb]]
+        );
+        // The volume's sliders after the system row, before the
+        // brightness (QuickSettings._setupIndicators).
+        assert_eq!(
+            rows(&[Item::Brightness, Item::Input, Item::System, Item::Output]),
+            [
+                vec![Item::System],
+                vec![Item::Output],
+                vec![Item::Input],
+                vec![Item::Brightness]
+            ]
         );
     }
 
@@ -619,8 +951,22 @@ mod tests {
         // and closed. Oracle: quickSettings.js -- one overlay, one menu
         // open; an item without a menu opens none.
         assert!(Item::System.has_submenu());
+        assert!(Item::Output.has_submenu() && Item::Input.has_submenu());
         assert!(!Item::Brightness.has_submenu() && !Item::DoNotDisturb.has_submenu());
         assert_eq!(submenu(None, Item::System, true), Some(Item::System));
+        assert_eq!(
+            submenu(Some(Item::System), Item::Output, true),
+            Some(Item::Output),
+            "the output's devices close the power menu"
+        );
+        assert_eq!(
+            submenu(Some(Item::Output), Item::Input, true),
+            Some(Item::Input)
+        );
+        assert_eq!(
+            submenu(Some(Item::Input), Item::Output, false),
+            Some(Item::Input)
+        );
         assert_eq!(submenu(None, Item::DoNotDisturb, true), None);
         assert_eq!(
             submenu(Some(Item::System), Item::Brightness, true),
@@ -634,7 +980,12 @@ mod tests {
             "closing another leaves the open one"
         );
         for item in Item::ALL {
-            for open in [None, Some(Item::System)] {
+            for open in [
+                None,
+                Some(Item::System),
+                Some(Item::Output),
+                Some(Item::Input),
+            ] {
                 let after = submenu(open, item, true);
                 assert!(after.is_none_or(Item::has_submenu));
                 assert_eq!(submenu(after, item, false), after.filter(|a| *a != item));
@@ -674,5 +1025,180 @@ mod tests {
         // The owner gone: none, whatever runs.
         slider.told(None);
         assert_eq!(slider.shown(), None);
+    }
+
+    #[test]
+    fn a_level_s_icon_is_the_third_it_is_in_rounded_up() {
+        // Requirement: M22.12, the volume shown as GNOME shows it.
+        // Technique: boundary values (0, 1, 33, 34, 66, 67, 100; muted).
+        // Oracle: StreamSlider.getIcon -- ceil(3 * volume / norm), muted or
+        // nought the first icon.
+        let output =
+            [0, 1, 33, 34, 66, 67, 100].map(|volume| level_icon(Direction::Output, volume, false));
+        assert_eq!(
+            output,
+            [
+                "audio-volume-muted-symbolic",
+                "audio-volume-low-symbolic",
+                "audio-volume-low-symbolic",
+                "audio-volume-medium-symbolic",
+                "audio-volume-medium-symbolic",
+                "audio-volume-high-symbolic",
+                "audio-volume-high-symbolic",
+            ]
+        );
+        let input =
+            [0, 1, 33, 34, 66, 67, 100].map(|volume| level_icon(Direction::Input, volume, false));
+        assert_eq!(
+            input,
+            [
+                "microphone-sensitivity-muted-symbolic",
+                "microphone-sensitivity-low-symbolic",
+                "microphone-sensitivity-low-symbolic",
+                "microphone-sensitivity-medium-symbolic",
+                "microphone-sensitivity-medium-symbolic",
+                "microphone-sensitivity-high-symbolic",
+                "microphone-sensitivity-high-symbolic",
+            ]
+        );
+        assert_eq!(
+            level_icon(Direction::Output, 100, true),
+            "audio-volume-muted-symbolic"
+        );
+        assert_eq!(
+            level_icon(Direction::Input, 50, true),
+            "microphone-sensitivity-muted-symbolic"
+        );
+        assert_eq!(
+            Direction::ALL.map(Direction::word),
+            ["Output", "Input"],
+            "the daemon's properties' words"
+        );
+        assert_eq!(
+            Direction::ALL.map(Direction::item),
+            [Item::Output, Item::Input]
+        );
+    }
+
+    #[test]
+    fn a_scroll_moves_the_volume_two_percent_a_step() {
+        // Requirement: M22.12, the volume scrolled over the top bar.
+        // Technique: boundary values. Oracle: slider.js's scroll --
+        // SLIDER_SCROLL_STEP 0.02 a step, up for a scroll up, within the
+        // range.
+        assert_eq!(scrolled(50, -1.0), 52);
+        assert_eq!(scrolled(50, 1.0), 48);
+        assert_eq!(scrolled(50, -3.0), 56);
+        assert_eq!(scrolled(99, -1.0), 100);
+        assert_eq!(scrolled(1, 1.0), 0);
+        assert_eq!(scrolled(0, 0.0), 0);
+    }
+
+    #[test]
+    fn a_stream_s_slider_shows_nought_while_it_is_muted() {
+        // Requirement: M22.12, the volume's slider. Technique: state
+        // transition (told, muted, written, asked, gone). Oracle:
+        // volume.js's _updateVolume -- `muted ? 0 : volume` --, its
+        // icon-clicked asking the opposite of the muting shown, and the
+        // daemon's word the state (decision 0217).
+        let mut stream = Stream::default();
+        assert_eq!(stream.level(), None);
+        assert_eq!(stream.icon(Direction::Output), None);
+        assert_eq!(stream.ask_muted(), None, "no device: nothing to mute");
+        assert!(!stream.write(30), "no device: nothing written");
+        stream.told_volume(40);
+        assert_eq!(stream.level(), Some(40));
+        assert_eq!(
+            stream.icon(Direction::Output),
+            Some("audio-volume-medium-symbolic")
+        );
+        stream.told_muted(true);
+        assert!(stream.muted());
+        assert_eq!(stream.level(), Some(0), "nought while muted");
+        assert_eq!(
+            stream.icon(Direction::Output),
+            Some("audio-volume-muted-symbolic")
+        );
+        // Pressed, the icon asks the opposite of what is shown, shown at
+        // once; the daemon refusing, as it was.
+        let (ticket, on) = stream.ask_muted().unwrap_or_else(|| panic!("not asked"));
+        assert!(!on);
+        assert_eq!(stream.level(), Some(40), "unmuted as asked");
+        stream.answered_muted(ticket);
+        assert_eq!(stream.level(), Some(0), "refused: muted again");
+        let (ticket, _) = stream.ask_muted().unwrap_or_else(|| panic!("not asked"));
+        stream.told_muted(false);
+        stream.answered_muted(ticket);
+        assert!(!stream.muted(), "taken, as announced before the answer");
+        // An answer after a later announcement does not take it back.
+        let (ticket, on) = stream.ask_muted().unwrap_or_else(|| panic!("not asked"));
+        assert!(on);
+        stream.told_muted(true);
+        stream.told_muted(false);
+        stream.answered_muted(ticket);
+        assert!(!stream.muted(), "the later announcement stands");
+        // A drag shows what was written while the write runs.
+        assert!(stream.write(70));
+        stream.told_volume(40);
+        assert_eq!(stream.level(), Some(70), "an echo does not pull it back");
+        stream.told_volume(70);
+        stream.answered_write();
+        assert_eq!(stream.level(), Some(70));
+        // A value outside the range is none.
+        stream.told_volume(101);
+        assert_eq!(stream.level(), None);
+        // The devices.
+        let device = |name: &str| Device {
+            name: name.to_owned(),
+            description: format!("{name}'s description"),
+        };
+        stream.told_volume(70);
+        stream.told_devices(vec![device("speakers")]);
+        stream.told_device("speakers");
+        assert!(!stream.menu_enabled(), "one device: nothing to choose");
+        stream.told_devices(vec![device("speakers"), device("headset")]);
+        assert!(stream.menu_enabled());
+        assert_eq!(stream.device(), "speakers");
+        assert_eq!(stream.devices()[1].description, "headset's description");
+        // Gone: nothing known; the askings' tickets go on.
+        stream.forgotten();
+        assert_eq!(
+            (stream.level(), stream.muted(), stream.device()),
+            (None, false, "")
+        );
+        assert_eq!(stream.devices(), []);
+        assert_ne!(stream, Stream::default(), "the tickets kept");
+    }
+
+    #[test]
+    fn the_input_s_slider_shows_only_while_an_app_records() {
+        // Requirement: M22.12, the volume's sliders and the top bar's
+        // indicator. Technique: decision table (a device, recording,
+        // headphones). Oracle: volume.js -- _maybeShowInput, the output's
+        // slider icon by its kind, OutputIndicator's icon while the output
+        // is shown, no input indicator (the privacy indicator's).
+        let mut sound = Sound::default();
+        assert!(!sound.shown(Direction::Output) && !sound.shown(Direction::Input));
+        assert_eq!(sound.indicator(), None);
+        sound.stream_mut(Direction::Input).told_volume(60);
+        assert!(!sound.shown(Direction::Input), "no app records");
+        sound.recording = true;
+        assert!(sound.shown(Direction::Input));
+        assert_eq!(sound.indicator(), None, "the input has no indicator");
+        sound.stream_mut(Direction::Output).told_volume(67);
+        assert!(sound.shown(Direction::Output));
+        assert_eq!(sound.indicator(), Some("audio-volume-high-symbolic"));
+        assert_eq!(sound.stream(Direction::Output).level(), Some(67));
+        assert_eq!(
+            Direction::ALL.map(|direction| sound.slider_icon(direction)),
+            ["audio-speakers-symbolic", "audio-input-microphone-symbolic"]
+        );
+        sound.headphones = true;
+        assert_eq!(
+            sound.slider_icon(Direction::Output),
+            "audio-headphones-symbolic"
+        );
+        sound.forgotten();
+        assert_eq!(sound, Sound::default());
     }
 }

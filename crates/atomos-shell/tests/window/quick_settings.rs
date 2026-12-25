@@ -31,14 +31,15 @@ use atomos_shell::panel::Panel;
 use atomos_shell::quick_menu_toggle::QuickMenuToggle;
 use atomos_shell::quick_settings::{
     self, LOGIND, LOGIND_MANAGER, LOGIND_PATH, NOTIFICATIONS, NOTIFICATIONS_PATH, POWER_INTERFACE,
-    POWER_PATH, QuickSettings, SETTINGS_DAEMON, SHELL,
+    POWER_PATH, QuickSettings, SETTINGS_DAEMON, SHELL, SOUND_INTERFACE, SOUND_PATH,
 };
 use atomos_shell::quick_settings_menu::{
-    self, DO_NOT_DISTURB, LOG_OUT, POWER_OFF, QuickSettingsMenu, RESTART, SETTINGS, SUSPEND,
+    self, DO_NOT_DISTURB, INPUT_DEVICE, LOG_OUT, OUTPUT_DEVICE, POWER_OFF, QuickSettingsMenu,
+    RESTART, SETTINGS, SUSPEND,
 };
 use atomos_shell::role::Role;
 use atomos_shell::state::State;
-use atomos_shell_model::quick_settings::Item;
+use atomos_shell_model::quick_settings::{Direction, Item, rows};
 use atomos_testkit::timeout::Timeout;
 use glib::translate::IntoGlib;
 
@@ -63,6 +64,26 @@ pub(crate) fn quick_settings_tests() -> Vec<Test> {
         test(
             "quick_settings::a_drag_is_not_pulled_back_by_the_daemon_s_echoes",
             a_drag_is_not_pulled_back_by_the_daemon_s_echoes,
+        ),
+        test(
+            "quick_settings::the_volume_is_the_settings_daemon_s",
+            the_volume_is_the_settings_daemon_s,
+        ),
+        test(
+            "quick_settings::a_scroll_over_the_top_bar_moves_the_volume",
+            a_scroll_over_the_top_bar_moves_the_volume,
+        ),
+        test(
+            "quick_settings::the_input_shows_while_an_app_records",
+            the_input_shows_while_an_app_records,
+        ),
+        test(
+            "quick_settings::a_slider_s_menu_chooses_its_device",
+            a_slider_s_menu_chooses_its_device,
+        ),
+        test(
+            "quick_settings::a_menu_of_devices_keeps_its_focus_as_devices_come_and_go",
+            a_menu_of_devices_keeps_its_focus_as_devices_come_and_go,
         ),
         test(
             "quick_settings::do_not_disturb_is_the_notification_daemon_s",
@@ -105,8 +126,8 @@ type Answered = Result<Option<glib::Variant>, &'static str>;
 /// A call an owner was made: its sender, method and parameters.
 pub(crate) type Call = (String, String, glib::Variant);
 
-/// A fake owner of a name on the test's bus, serving one interface at one
-/// object on a connection of its own, recording each call.
+/// A fake owner of a name on the test's bus, serving its interfaces at
+/// their objects on a connection of its own, recording each call.
 pub(crate) struct Owner {
     /// Its connection, closed as it is dropped: its name and object go.
     connection: gio::DBusConnection,
@@ -126,6 +147,14 @@ impl Owner {
         read: impl Fn(&str) -> glib::Variant + 'static,
         write: impl Fn(&gio::DBusConnection, &str, glib::Variant) -> bool + 'static,
     ) -> Self {
+        let owner = Self::connected();
+        owner.serving(path, (xml, interface), answer, read, write);
+        owner.named(name);
+        owner
+    }
+
+    /// A connection of its own to the test's bus, serving nothing yet.
+    fn connected() -> Self {
         let address =
             gio::dbus_address_get_for_bus_sync(gio::BusType::Session, gio::Cancellable::NONE)
                 .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -137,14 +166,31 @@ impl Owner {
             gio::Cancellable::NONE,
         )
         .unwrap_or_else(|error| panic!("{}", said(&error)));
+        Self {
+            connection,
+            asked: Rc::default(),
+        }
+    }
+
+    /// Serves `interface` of `xml` at `path` as [`Owner::served`] does,
+    /// before the name is asked for: the name's owner serves every object
+    /// as it gains the name.
+    fn serving(
+        &self,
+        path: &str,
+        (xml, interface): (&str, &str),
+        answer: impl Fn(&gio::DBusConnection, &str, &str, &glib::Variant) -> Answered + 'static,
+        read: impl Fn(&str) -> glib::Variant + 'static,
+        write: impl Fn(&gio::DBusConnection, &str, glib::Variant) -> bool + 'static,
+    ) {
         let node =
             gio::DBusNodeInfo::for_xml(xml).unwrap_or_else(|error| panic!("{}", said(&error)));
         let info = node
             .lookup_interface(interface)
             .unwrap_or_else(|| panic!("no {interface} in the fake's interface"));
-        let asked: Rc<RefCell<Vec<Call>>> = Rc::default();
-        let recorded = asked.clone();
-        let _registration = connection
+        let recorded = self.asked.clone();
+        let _registration = self
+            .connection
             .register_object(path, &info)
             .method_call(
                 move |connection, sender, _, _, method, parameters, invocation| {
@@ -166,7 +212,12 @@ impl Owner {
             })
             .build()
             .unwrap_or_else(|error| panic!("{}", said(&error)));
-        let owned = connection
+    }
+
+    /// Asks the bus for `name`, which no other connection holds.
+    fn named(&self, name: &str) {
+        let owned = self
+            .connection
             .call_sync(
                 Some("org.freedesktop.DBus"),
                 "/org/freedesktop/DBus",
@@ -180,7 +231,6 @@ impl Owner {
             )
             .unwrap_or_else(|error| panic!("{}", said(&error)));
         assert_eq!(owned.get::<(u32,)>(), Some((1,)), "{name} is another's");
-        Self { connection, asked }
     }
 
     /// The methods it was asked, with their parameters, in order.
@@ -220,22 +270,172 @@ pub(crate) struct Power {
     pub(crate) charging: bool,
 }
 
-/// `PropertiesChanged` of the settings daemon's interface, `changed` its
-/// properties.
+/// A direction of the settings daemon's published sound, as the fake holds
+/// it: the properties that begin with its word.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Side {
+    /// `OutputVolume`, `InputVolume`.
+    pub(crate) volume: i32,
+    /// `OutputMuted`, `InputMuted`.
+    pub(crate) muted: bool,
+    /// `Output`, `Input`.
+    pub(crate) device: String,
+    /// `Outputs`, `Inputs`.
+    pub(crate) devices: Vec<(String, String)>,
+}
+
+/// The settings daemon's published sound, as the fake holds it, and what
+/// it was asked to write.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Sound {
+    /// The output.
+    pub(crate) output: Side,
+    /// `OutputHeadphones`.
+    pub(crate) headphones: bool,
+    /// The input.
+    pub(crate) input: Side,
+    /// `Recording`.
+    pub(crate) recording: bool,
+    /// Every write it was asked, taken or refused, as `Property=value`.
+    pub(crate) written: Vec<String>,
+    /// Whether it refuses every write.
+    pub(crate) refusing: bool,
+}
+
+/// The device of a laptop's speakers.
+const SPEAKERS: (&str, &str) = (
+    "alsa_output.pci-0000_00_1f.3.analog-stereo",
+    "Built-in Audio Analog Stereo",
+);
+
+/// The device of a USB headset.
+const HEADSET: (&str, &str) = ("alsa_output.usb-headset.analog-stereo", "USB Headset");
+
+/// The device of a laptop's microphone.
+const MICROPHONE: (&str, &str) = (
+    "alsa_input.pci-0000_00_1f.3.analog-stereo",
+    "Built-in Audio Analog Stereo",
+);
+
+/// `device` as the daemon lists it.
+fn listed((name, description): (&str, &str)) -> (String, String) {
+    (name.to_owned(), description.to_owned())
+}
+
+impl Sound {
+    /// No sound server: no device either way.
+    pub(crate) fn none() -> Self {
+        let none = Side {
+            volume: -1,
+            ..Side::default()
+        };
+        Self {
+            output: none.clone(),
+            input: none,
+            ..Self::default()
+        }
+    }
+
+    /// A laptop's: its speakers at half, its microphone at 70 %, nothing
+    /// recording.
+    pub(crate) fn laptop() -> Self {
+        Self {
+            output: Side {
+                volume: 50,
+                muted: false,
+                device: SPEAKERS.0.to_owned(),
+                devices: vec![listed(SPEAKERS)],
+            },
+            input: Side {
+                volume: 70,
+                muted: false,
+                device: MICROPHONE.0.to_owned(),
+                devices: vec![listed(MICROPHONE)],
+            },
+            ..Self::default()
+        }
+    }
+
+    /// Its property `name`, as it publishes it.
+    fn read(&self, name: &str) -> glib::Variant {
+        match name {
+            "OutputVolume" => self.output.volume.to_variant(),
+            "OutputMuted" => self.output.muted.to_variant(),
+            "Output" => self.output.device.to_variant(),
+            "Outputs" => self.output.devices.to_variant(),
+            "OutputHeadphones" => self.headphones.to_variant(),
+            "InputVolume" => self.input.volume.to_variant(),
+            "InputMuted" => self.input.muted.to_variant(),
+            "Input" => self.input.device.to_variant(),
+            "Inputs" => self.input.devices.to_variant(),
+            _ => self.recording.to_variant(),
+        }
+    }
+
+    /// Writes `property` as `value`, as the daemon takes it (object.rs):
+    /// a level of nought mutes the device and any other unmutes it, an
+    /// unmuting raises a silent device to a quarter first, a device chosen
+    /// must be one listed. The properties that changed, none where it is
+    /// refused.
+    fn write(&mut self, property: &str, value: &glib::Variant) -> Option<Vec<&'static str>> {
+        self.written.push(format!("{property}={value}"));
+        if self.refusing {
+            return None;
+        }
+        let (side, [level_name, muted_name, device_name]) = if property.starts_with("Output") {
+            (&mut self.output, ["OutputVolume", "OutputMuted", "Output"])
+        } else {
+            (&mut self.input, ["InputVolume", "InputMuted", "Input"])
+        };
+        if let Some(level) = value.get::<i32>() {
+            side.volume = level.clamp(0, 100);
+            side.muted = level == 0;
+        } else if let Some(on) = value.get::<bool>() {
+            if !on && side.volume == 0 {
+                side.volume = 25;
+            }
+            side.muted = on;
+        } else {
+            let name = value.get::<String>().unwrap_or_default();
+            side.devices.iter().find(|(listed, _)| *listed == name)?;
+            side.device = name;
+            return Some(vec![device_name]);
+        }
+        Some(vec![level_name, muted_name])
+    }
+}
+
+/// `PropertiesChanged` of the settings daemon's interface of power,
+/// `changed` its properties.
 fn properties_changed(connection: &gio::DBusConnection, changed: &[(&str, glib::Variant)]) {
+    announced(connection, (POWER_PATH, POWER_INTERFACE), changed);
+}
+
+/// `PropertiesChanged` of the settings daemon's interface of the sound,
+/// `changed` its properties.
+pub(crate) fn sound_changed(owner: &Owner, changed: &[(&str, glib::Variant)]) {
+    announced(&owner.connection, (SOUND_PATH, SOUND_INTERFACE), changed);
+}
+
+/// `PropertiesChanged` of `interface` at `path`, `changed` its properties.
+fn announced(
+    connection: &gio::DBusConnection,
+    (path, interface): (&str, &str),
+    changed: &[(&str, glib::Variant)],
+) {
     let dictionary = glib::VariantDict::new(None);
     for (name, value) in changed {
         dictionary.insert_value(name, value);
     }
     let body = glib::Variant::tuple_from_iter([
-        POWER_INTERFACE.to_variant(),
+        interface.to_variant(),
         dictionary.end(),
         Vec::<String>::new().to_variant(),
     ]);
     connection
         .emit_signal(
             None,
-            POWER_PATH,
+            path,
             "org.freedesktop.DBus.Properties",
             "PropertiesChanged",
             Some(&body),
@@ -243,13 +443,40 @@ fn properties_changed(connection: &gio::DBusConnection, changed: &[(&str, glib::
         .unwrap_or_else(|error| panic!("{}", said(&error)));
 }
 
-/// A fake settings daemon publishing `power`, served from the daemon's own
-/// introspection; its brightness moves by twenty steps of five.
-pub(crate) fn settings_daemon(power: Power) -> (Owner, Rc<RefCell<Power>>) {
+/// The settings daemon's fake: its owner, its power and its sound.
+pub(crate) type SettingsDaemon = (Owner, Rc<RefCell<Power>>, Rc<RefCell<Sound>>);
+
+/// A fake settings daemon publishing `power` and `sound`, each object
+/// served from the daemon's own introspection; its brightness moves by
+/// twenty steps of five, and each write of the sound is announced before
+/// it is answered, as the daemon's are.
+pub(crate) fn settings_daemon(power: Power, sound: Sound) -> SettingsDaemon {
     let held = Rc::new(RefCell::new(power));
     let (stepped, read, written) = (held.clone(), held.clone(), held.clone());
-    let owner = Owner::served(
-        SETTINGS_DAEMON,
+    let owner = Owner::connected();
+    let sound = Rc::new(RefCell::new(sound));
+    let (heard, changed) = (sound.clone(), sound.clone());
+    owner.serving(
+        SOUND_PATH,
+        (
+            atomos_settingsd::sound::object::INTROSPECTION,
+            SOUND_INTERFACE,
+        ),
+        |_, _, _, _| Err("org.freedesktop.DBus.Error.UnknownMethod"),
+        move |property| heard.borrow().read(property),
+        move |connection, property, value| {
+            let mut sound = changed.borrow_mut();
+            let Some(names) = sound.write(property, &value) else {
+                return false;
+            };
+            let values: Vec<(&str, glib::Variant)> =
+                names.iter().map(|name| (*name, sound.read(name))).collect();
+            drop(sound);
+            announced(connection, (SOUND_PATH, SOUND_INTERFACE), &values);
+            true
+        },
+    );
+    owner.serving(
         POWER_PATH,
         (atomos_settingsd::interface::INTROSPECTION, POWER_INTERFACE),
         move |connection, _, method, _| {
@@ -279,7 +506,8 @@ pub(crate) fn settings_daemon(power: Power) -> (Owner, Rc<RefCell<Power>>) {
             true
         },
     );
-    (owner, held)
+    owner.named(SETTINGS_DAEMON);
+    (owner, held, sound)
 }
 
 /// The notification daemon's interface for the shell, the part the quick
@@ -425,10 +653,13 @@ fn ended(session: &Services, from: usize) -> Vec<String> {
 }
 
 /// Every owner of a laptop's: a battery at 57 % not charging, a backlight
-/// at half, Do Not Disturb off, suspending and the session's end offered.
+/// at half, its speakers at half and its microphone at 70 % with nothing
+/// recording, Do Not Disturb off, suspending and the session's end offered.
 pub(crate) struct Laptop {
-    /// The settings daemon.
+    /// The settings daemon: its owner and its power.
     pub(crate) power: (Owner, Rc<RefCell<Power>>),
+    /// The settings daemon's sound.
+    pub(crate) sound: Rc<RefCell<Sound>>,
     /// The notification daemon.
     pub(crate) notifications: (Owner, Rc<RefCell<bool>>, Rc<RefCell<bool>>),
     /// logind.
@@ -439,12 +670,17 @@ pub(crate) struct Laptop {
 
 /// A laptop's owners on the test's bus.
 pub(crate) fn laptop() -> Laptop {
-    Laptop {
-        power: settings_daemon(Power {
+    let (owner, power, sound) = settings_daemon(
+        Power {
             brightness: 50,
             battery: 57,
             charging: false,
-        }),
+        },
+        Sound::laptop(),
+    );
+    Laptop {
+        power: (owner, power),
+        sound,
         notifications: notification_daemon(false),
         logind: logind("yes"),
         session: session_manager(Ending::Served {
@@ -463,6 +699,7 @@ pub(crate) fn followed(state: &State) -> QuickSettings {
     until_undrained("the owners read", || {
         model.brightness() == 50
             && model.battery() == 57
+            && model.output_volume() == 50
             && model.notifications_reached()
             && model.can_suspend()
             && model.can_power_off()
@@ -533,12 +770,12 @@ fn action_of(widget: &gtk::Widget) -> Option<String> {
         .map(String::from)
 }
 
-/// The toggle that opens `item`'s submenu in `menu`.
-fn submenu_toggle(menu: &QuickSettingsMenu, item: Item) -> QuickMenuToggle {
-    let (toggle, _) = menu
+/// The button that opens `item`'s submenu in `menu`.
+fn opener(menu: &QuickSettingsMenu, item: Item) -> gtk::ToggleButton {
+    let (opener, _) = menu
         .submenu_of(item)
         .unwrap_or_else(|| panic!("{item:?} has no submenu"));
-    toggle
+    opener
 }
 
 /// The power menu of `menu`, under its system row.
@@ -552,13 +789,21 @@ fn power_menu(menu: &QuickSettingsMenu) -> gtk::Revealer {
 /// Presses the button that opens `item`'s submenu in `menu`, as a
 /// person's click does.
 fn pressed(menu: &QuickSettingsMenu, item: Item) {
-    submenu_toggle(menu, item).opener().emit_clicked();
+    opener(menu, item).emit_clicked();
     drained();
 }
 
 /// Runs `action` of `menu`, as a person's click or key does.
 fn activated(menu: &QuickSettingsMenu, action: &str) {
     menu.activate_action(action, None)
+        .unwrap_or_else(|error| panic!("{action}: {}", said(&error)));
+    drained();
+}
+
+/// Runs `action` of `menu` with the text `target`, as an item that runs
+/// it with that target does.
+fn activated_with(menu: &QuickSettingsMenu, action: &str, target: &str) {
+    menu.activate_action(action, Some(&target.to_variant()))
         .unwrap_or_else(|error| panic!("{action}: {}", said(&error)));
     drained();
 }
@@ -580,6 +825,7 @@ fn the_menu_shows_what_its_owners_say() {
         menu.laid(),
         [
             vec![Item::System],
+            vec![Item::Output],
             vec![Item::Brightness],
             vec![Item::DoNotDisturb]
         ]
@@ -596,7 +842,7 @@ fn the_menu_shows_what_its_owners_say() {
     // the four, the separator above Log Out.
     pressed(&shown, Item::System);
     assert_eq!(shown.open_submenu(), Some(Item::System));
-    assert!(submenu_toggle(&shown, Item::System).menu_open());
+    assert!(opener(&shown, Item::System).is_active());
     until_undrained("the power menu revealed", || {
         power_menu(&shown).is_child_revealed()
     });
@@ -627,7 +873,7 @@ fn the_menu_shows_what_its_owners_say() {
     panel.quick_settings_button().popdown();
     drained();
     assert_eq!(menu.open_submenu(), None);
-    assert!(!submenu_toggle(&menu, Item::System).menu_open());
+    assert!(!opener(&menu, Item::System).is_active());
     window.destroy();
     panel.destroy();
     drop(owners);
@@ -638,11 +884,14 @@ fn a_desktop_without_battery_or_backlight() {
     // Oracle: system.js's desktop row -- Settings and the power menu
     // apart, the power icon in the system area --, brightness.js's slider
     // hidden where there is no backlight, doNotDisturb.js's indicator.
-    let power = settings_daemon(Power {
-        brightness: -1,
-        battery: -1,
-        charging: false,
-    });
+    let power = settings_daemon(
+        Power {
+            brightness: -1,
+            battery: -1,
+            charging: false,
+        },
+        Sound::none(),
+    );
     let _notifications = notification_daemon(true);
     let _logind = logind("na");
     session_manager(Ending::Unserved)
@@ -660,6 +909,14 @@ fn a_desktop_without_battery_or_backlight() {
     drained();
     assert_eq!(model.brightness(), -1);
     assert_eq!(power.1.borrow().brightness, -1);
+    // No sound server: neither slider, nothing written or asked.
+    assert!(!model.output_shown() && !model.input_shown() && !model.volume_shown());
+    model.ask_volume(Direction::Output, 30);
+    model.toggle_muted(Direction::Input);
+    model.scroll_volume(-1.0);
+    drained();
+    assert_eq!(power.2.borrow().written, Vec::<String>::new());
+    assert_eq!(model.output_volume(), -1);
     assert_eq!(model.power_icon(), "system-shutdown-symbolic");
     assert!(!model.percentage_shown(), "no charge without a battery");
     assert!(!model.power_menu_shown(), "nothing to offer: no power menu");
@@ -682,7 +939,7 @@ fn the_brightness_is_the_settings_daemon_s() {
     let model = followed(&state);
     let (window, menu) = quick_settings_window(&model, &state);
     let scale = menu.brightness_scale();
-    let rows = gtk::prelude::WidgetExt::parent(&menu.brightness_scale());
+    let holder = gtk::prelude::WidgetExt::parent(&menu.brightness_scale());
     // A key steps by the daemon's step, the slider moved as the daemon
     // announces it; the slider keeps its place in the grid and its focus.
     model.ask_brightness(30);
@@ -698,7 +955,7 @@ fn the_brightness_is_the_settings_daemon_s() {
     assert!(scale.is_focus(), "the slider keeps the focus as it moves");
     assert_eq!(
         gtk::prelude::WidgetExt::parent(&menu.brightness_scale()),
-        rows,
+        holder,
         "the slider never taken out of the grid as it moves"
     );
     let methods: Vec<String> = owners
@@ -746,7 +1003,10 @@ fn the_brightness_is_the_settings_daemon_s() {
         &[("Brightness", 101_i32.to_variant())],
     );
     until_undrained("no brightness", || model.brightness() == -1);
-    assert_eq!(menu.laid(), [vec![Item::System], vec![Item::DoNotDisturb]]);
+    assert_eq!(
+        menu.laid(),
+        rows(&[Item::System, Item::Output, Item::DoNotDisturb])
+    );
     // The daemon gone: neither brightness nor battery.
     properties_changed(
         &owners.power.0.connection,
@@ -755,16 +1015,18 @@ fn the_brightness_is_the_settings_daemon_s() {
     until_undrained("a brightness again", || model.brightness() == 40);
     assert_eq!(
         menu.laid(),
-        [
-            vec![Item::System],
-            vec![Item::Brightness],
-            vec![Item::DoNotDisturb]
-        ]
+        rows(&[
+            Item::System,
+            Item::Output,
+            Item::Brightness,
+            Item::DoNotDisturb
+        ])
     );
     // The daemon gone while a write runs: the write refused, neither
     // brightness nor battery.
     let Laptop {
         power,
+        sound: _,
         notifications,
         logind,
         session,
@@ -821,6 +1083,432 @@ fn a_drag_is_not_pulled_back_by_the_daemon_s_echoes() {
     drop(owners);
 }
 
+/// The scroll controller of the top bar's volume in `panel`.
+fn volume_scroll(panel: &Panel) -> gtk::EventControllerScroll {
+    panel
+        .volume()
+        .observe_controllers()
+        .iter::<glib::Object>()
+        .filter_map(Result::ok)
+        .find_map(|controller| controller.downcast::<gtk::EventControllerScroll>().ok())
+        .unwrap_or_else(|| panic!("no scroll over the volume"))
+}
+
+/// Whether the value `scale` shows is `level`.
+fn at(scale: &gtk::Scale, level: f64) -> bool {
+    (scale.value() - level).abs() < f64::EPSILON
+}
+
+fn the_volume_is_the_settings_daemon_s() {
+    // Technique: state transition (told, dragged, echoed, stepped, muted,
+    // unmuted). Oracle: the Sound interface's documentation (object.rs) --
+    // OutputVolume written, nought muting and any other level unmuting,
+    // OutputMuted written, a silent device unmuted at a quarter, every
+    // change announced before the write is answered --, volume.js's
+    // StreamSlider -- the slider at nought while muted, its icon the
+    // speakers', named Mute or Unmute -- and OutputIndicator -- the level's
+    // icon in the top bar --, and the goldens.
+    let owners = laptop();
+    let (state, _) = state();
+    let model = followed(&state);
+    let (panel, _, _) = panel(&state);
+    let (window, menu) = quick_settings_window(&model, &state);
+    let scale = menu.volume_scale(Direction::Output);
+    let volume = panel.volume();
+    // Shown as the daemon says: the slider at its level, the speakers'
+    // icon, the level's icon in the top bar; the input hidden, no app
+    // recording.
+    assert!(at(&scale, 50.0), "the slider shows the daemon's level");
+    assert_eq!(model.output_icon(), "audio-speakers-symbolic");
+    assert!(volume.is_visible());
+    assert_eq!(
+        volume.icon_name().as_deref(),
+        Some("audio-volume-medium-symbolic")
+    );
+    assert!(!model.input_shown());
+    looks(
+        &panel.quick_settings_button(),
+        "panel-quick-settings-volume",
+    );
+    // A drag writes the level reached, shown at once.
+    let _: bool = scale.emit_by_name("change-value", &[&gtk::ScrollType::Jump, &80.4_f64]);
+    assert_eq!(model.output_volume(), 80, "shown as dragged");
+    until_undrained("written", || owners.sound.borrow().output.volume == 80);
+    until_undrained("the top bar follows", || {
+        volume.icon_name().as_deref() == Some("audio-volume-high-symbolic")
+    });
+    // The daemon's word on another level while a write runs does not pull
+    // the slider back; the write answered, the daemon's last word shows.
+    let seen: Rc<RefCell<Vec<i32>>> = Rc::default();
+    let shown = seen.clone();
+    let watch = model.connect_output_volume_notify(move |model| {
+        shown.borrow_mut().push(model.output_volume());
+    });
+    model.ask_volume(Direction::Output, 20);
+    sound_changed(&owners.power.0, &[("OutputVolume", 90_i32.to_variant())]);
+    until_undrained("the write answered", || {
+        owners.sound.borrow().output.volume == 20
+    });
+    drained();
+    assert_eq!(model.output_volume(), 20);
+    assert_eq!(*seen.borrow(), [20], "never pulled back to the echo");
+    model.disconnect(watch);
+    // A key steps by the slider's own step, ten percent, written as a
+    // drag is.
+    assert!(scale.grab_focus());
+    scale.emit_by_name::<()>("move-slider", &[&gtk::ScrollType::StepRight]);
+    until_undrained("stepped up", || owners.sound.borrow().output.volume == 30);
+    // The icon mutes: the slider at nought, the muted icon in the top bar,
+    // the icon named for unmuting.
+    let mute = menu.mute_button(Direction::Output);
+    mute.emit_clicked();
+    until_undrained("muted", || owners.sound.borrow().output.muted);
+    until_undrained("shown muted", || {
+        model.output_muted() && model.output_volume() == 0 && at(&scale, 0.0)
+    });
+    assert_eq!(
+        volume.icon_name().as_deref(),
+        Some("audio-volume-muted-symbolic")
+    );
+    assert_eq!(
+        owners.sound.borrow().written.last().map(String::as_str),
+        Some("OutputMuted=true")
+    );
+    looks(&window, "quick-settings-muted");
+    // Pressed again, it unmutes to the level before.
+    mute.emit_clicked();
+    until_undrained("unmuted", || {
+        !model.output_muted() && model.output_volume() == 30
+    });
+    // A drag to nought mutes, the daemon's; the icon then raises the silent
+    // device to a quarter.
+    let _: bool = scale.emit_by_name("change-value", &[&gtk::ScrollType::Jump, &0.0_f64]);
+    until_undrained("muted by nought", || owners.sound.borrow().output.muted);
+    until_undrained("shown muted", || model.output_muted());
+    mute.emit_clicked();
+    until_undrained("raised to a quarter", || {
+        model.output_volume() == 25 && !model.output_muted()
+    });
+    window.destroy();
+    panel.destroy();
+    drop(owners);
+}
+
+fn a_scroll_over_the_top_bar_moves_the_volume() {
+    // Technique: state transition (scrolled up and down, at the top,
+    // headphones, refused, a word of another shape, gone) and boundary
+    // values. Oracle: volume.js's OutputIndicator -- a scroll over the
+    // volume of SLIDER_SCROLL_STEP a step, within the range --, its
+    // OutputStreamSlider's icon the headphones' where they are the output,
+    // the Sound interface's writes refused as errors, and the module's
+    // documentation: a refusal said and the daemon's word shown again.
+    let owners = laptop();
+    let (state, _) = state();
+    let model = followed(&state);
+    let (panel, _, _) = panel(&state);
+    let volume = panel.volume();
+    let scroll = volume_scroll(&panel);
+    let _: bool = scroll.emit_by_name("scroll", &[&0.0_f64, &-1.0_f64]);
+    until_undrained("scrolled up", || owners.sound.borrow().output.volume == 52);
+    let _: bool = scroll.emit_by_name("scroll", &[&0.0_f64, &2.0_f64]);
+    until_undrained("scrolled down", || {
+        owners.sound.borrow().output.volume == 48
+    });
+    // At the top, a scroll up writes nothing.
+    model.ask_volume(Direction::Output, 100);
+    until_undrained("at the top", || owners.sound.borrow().output.volume == 100);
+    drained();
+    let writes = owners.sound.borrow().written.len();
+    let _: bool = scroll.emit_by_name("scroll", &[&0.0_f64, &-1.0_f64]);
+    drained();
+    assert_eq!(owners.sound.borrow().written.len(), writes);
+    // Headphones: the slider's icon is theirs.
+    sound_changed(&owners.power.0, &[("OutputHeadphones", true.to_variant())]);
+    until_undrained("the headphones' icon", || {
+        model.output_icon() == "audio-headphones-symbolic"
+    });
+    // A refusal is said, and the daemon's word shows again.
+    owners.sound.borrow_mut().refusing = true;
+    model.toggle_muted(Direction::Output);
+    assert!(model.output_muted(), "shown as asked");
+    until_undrained("the muting refused", || !model.output_muted());
+    model.ask_volume(Direction::Output, 60);
+    assert_eq!(model.output_volume(), 60, "shown as asked");
+    until_undrained("the volume refused", || model.output_volume() == 100);
+    owners.sound.borrow_mut().refusing = false;
+    // A word of another shape publishes nothing.
+    sound_changed(
+        &owners.power.0,
+        &[
+            ("OutputVolume", "loud".to_variant()),
+            ("Recording", 1_i32.to_variant()),
+        ],
+    );
+    drained();
+    assert_eq!(model.output_volume(), 100);
+    let (window, menu) = quick_settings_window(&model, &state);
+    // The daemon gone: no slider, no volume in the top bar, and a scroll
+    // writes nothing.
+    let Laptop {
+        power,
+        sound,
+        notifications,
+        logind,
+        session,
+    } = owners;
+    drop(power);
+    until_undrained("the daemon gone", || {
+        !model.output_shown() && !volume.is_visible()
+    });
+    assert_eq!(model.output_volume(), -1);
+    assert_eq!(menu.laid(), [vec![Item::System], vec![Item::DoNotDisturb]]);
+    model.scroll_volume(-1.0);
+    window.destroy();
+    panel.destroy();
+    drop((sound, notifications, logind, session));
+}
+
+fn the_input_shows_while_an_app_records() {
+    // Technique: state transition (recording, muted, dragged, no longer
+    // recording with its menu open). Oracle: volume.js's InputStreamSlider
+    // -- shown only while an app records (_maybeShowInput), named
+    // Microphone, its icon the microphone's --, the Sound interface's
+    // InputVolume and InputMuted, and the golden; the input has no icon in
+    // the top bar (the privacy indicator's, decision 0274).
+    let owners = laptop();
+    let (state, _) = state();
+    let model = followed(&state);
+    let (panel, _, _) = panel(&state);
+    let (window, menu) = quick_settings_window(&model, &state);
+    let scale = menu.volume_scale(Direction::Input);
+    assert!(!model.input_shown());
+    sound_changed(&owners.power.0, &[("Recording", true.to_variant())]);
+    until_undrained("recording", || model.input_shown());
+    assert_eq!(
+        menu.laid(),
+        [
+            vec![Item::System],
+            vec![Item::Output],
+            vec![Item::Input],
+            vec![Item::Brightness],
+            vec![Item::DoNotDisturb]
+        ]
+    );
+    assert!(at(&scale, 70.0));
+    assert_eq!(model.input_icon(), "audio-input-microphone-symbolic");
+    let microphones = descendants(panel.quick_settings_button().upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Image>().ok())
+        .filter(|image| {
+            image
+                .icon_name()
+                .is_some_and(|name| name.starts_with("microphone-"))
+        })
+        .count();
+    assert_eq!(microphones, 0, "no microphone in the top bar");
+    looks(&window, "quick-settings-recording");
+    // Its icon mutes it, a drag writes its level.
+    menu.mute_button(Direction::Input).emit_clicked();
+    until_undrained("muted", || owners.sound.borrow().input.muted);
+    until_undrained("shown at nought", || at(&scale, 0.0));
+    let _: bool = scale.emit_by_name("change-value", &[&gtk::ScrollType::Jump, &40.0_f64]);
+    until_undrained("written", || {
+        let sound = owners.sound.borrow();
+        sound.input.volume == 40 && !sound.input.muted
+    });
+    // Its menu of devices open as the app stops: the slider hidden, its
+    // menu closed.
+    devices_listed(
+        &owners,
+        Direction::Input,
+        &[MICROPHONE, ("alsa_input.usb-headset", "USB Headset")],
+    );
+    until_undrained("two inputs", || model.input_menu_enabled());
+    menu.set_submenu(Item::Input, true);
+    assert_eq!(menu.open_submenu(), Some(Item::Input));
+    sound_changed(&owners.power.0, &[("Recording", false.to_variant())]);
+    until_undrained("no longer recording", || !model.input_shown());
+    assert_eq!(menu.open_submenu(), None);
+    assert!(!menu.laid().concat().contains(&Item::Input));
+    window.destroy();
+    panel.destroy();
+    drop(owners);
+}
+
+/// The laptop's settings daemon lists `devices` of `direction`, and
+/// announces them.
+fn devices_listed(owners: &Laptop, direction: Direction, devices: &[(&str, &str)]) {
+    let devices: Vec<(String, String)> = devices.iter().copied().map(listed).collect();
+    let mut sound = owners.sound.borrow_mut();
+    let (side, name) = match direction {
+        Direction::Output => (&mut sound.output, "Outputs"),
+        Direction::Input => (&mut sound.input, "Inputs"),
+    };
+    side.devices.clone_from(&devices);
+    drop(sound);
+    sound_changed(&owners.power.0, &[(name, devices.to_variant())]);
+}
+
+/// The items of `item`'s menu of devices in `menu` that run `action`, each
+/// with its description and whether it is checked, read whether the menu
+/// is drawn or not.
+fn device_items(menu: &QuickSettingsMenu, item: Item, action: &str) -> Vec<(String, bool)> {
+    let (_, devices) = menu
+        .submenu_of(item)
+        .unwrap_or_else(|| panic!("{item:?} has no menu"));
+    descendants(devices.upcast_ref())
+        .into_iter()
+        .filter(|widget| action_of(widget).as_deref() == Some(action))
+        .map(|widget| {
+            let parts = descendants(&widget);
+            let description: String = parts
+                .iter()
+                .filter_map(|part| part.downcast_ref::<gtk::Label>())
+                .map(|label| label.label().to_string())
+                .collect();
+            let checked = parts
+                .iter()
+                .filter_map(|part| part.downcast_ref::<gtk::Image>())
+                .any(gtk::prelude::WidgetExt::is_visible);
+            (description, checked)
+        })
+        .collect()
+}
+
+fn a_menu_of_devices_keeps_its_focus_as_devices_come_and_go() {
+    // Requirement: R11.4, everything reachable by keyboard -- the menu made
+    // again under a person in it. Technique: state transition (a device
+    // come, the focused one gone). Oracle: the window's focus, on the item
+    // of the device that had it, or the first where it is gone.
+    let owners = laptop();
+    let (state, _) = state();
+    let model = followed(&state);
+    let (window, menu) = quick_settings_window(&model, &state);
+    let (arrow, _) = menu
+        .submenu_of(Item::Output)
+        .unwrap_or_else(|| panic!("no menu of outputs"));
+    devices_listed(&owners, Direction::Output, &[SPEAKERS, HEADSET]);
+    until_undrained("two outputs", || arrow.is_visible());
+    assert!(arrow.grab_focus());
+    arrow.emit_clicked();
+    assert_eq!(menu.open_submenu(), Some(Item::Output));
+    let focus = || {
+        gtk::prelude::GtkWindowExt::focus(&window)
+            .and_then(|widget| widget.ancestor(gtk::Button::static_type()))
+            .map(|item| texts(&item).concat())
+    };
+    assert_eq!(focus().as_deref(), Some("Built-in Audio Analog Stereo"));
+    let hdmi = ("alsa_output.hdmi-stereo", "HDMI Audio");
+    devices_listed(&owners, Direction::Output, &[HEADSET, SPEAKERS, hdmi]);
+    until_undrained("three outputs", || {
+        device_items(&menu, Item::Output, OUTPUT_DEVICE).len() == 3
+    });
+    assert_eq!(focus().as_deref(), Some("Built-in Audio Analog Stereo"));
+    devices_listed(&owners, Direction::Output, &[hdmi, HEADSET]);
+    until_undrained("the built-in gone", || {
+        device_items(&menu, Item::Output, OUTPUT_DEVICE).len() == 2
+    });
+    assert_eq!(focus().as_deref(), Some("HDMI Audio"));
+    assert_eq!(menu.open_submenu(), Some(Item::Output));
+}
+
+fn a_slider_s_menu_chooses_its_device() {
+    // Technique: state transition (one device, two, opened, chosen,
+    // refused, back to one while open). Oracle: volume.js's StreamSlider
+    // -- the menu enabled with more than one device (menuEnabled), its
+    // header the headphones and "Sound Output", an item a device by its
+    // description, the default one checked (Ornament.CHECK), choosing one
+    // making it the default --, quickSettings.js's one submenu open at a
+    // time, the Sound interface's Output, and the golden.
+    let owners = laptop();
+    let (state, _) = state();
+    let model = followed(&state);
+    let (window, menu) = quick_settings_window(&model, &state);
+    let (arrow, devices) = menu
+        .submenu_of(Item::Output)
+        .unwrap_or_else(|| panic!("no menu of outputs"));
+    assert!(!arrow.is_visible(), "one device: nothing to choose");
+    devices_listed(&owners, Direction::Output, &[SPEAKERS, HEADSET]);
+    until_undrained("two outputs", || arrow.is_visible());
+    // The arrow opens the menu in place, the focus on its first device.
+    assert!(arrow.grab_focus());
+    arrow.emit_clicked();
+    assert_eq!(menu.open_submenu(), Some(Item::Output));
+    until_undrained("the menu revealed", || devices.is_child_revealed());
+    assert_eq!(
+        texts(&devices),
+        [
+            "Sound Output",
+            "Built-in Audio Analog Stereo",
+            "USB Headset"
+        ]
+    );
+    assert_eq!(
+        device_items(&menu, Item::Output, OUTPUT_DEVICE),
+        [
+            ("Built-in Audio Analog Stereo".to_owned(), true),
+            ("USB Headset".to_owned(), false)
+        ]
+    );
+    let focused = gtk::prelude::GtkWindowExt::focus(&window)
+        .and_then(|widget| widget.ancestor(gtk::Button::static_type()))
+        .unwrap_or_else(|| panic!("nothing focused"));
+    assert_eq!(texts(&focused).concat(), "Built-in Audio Analog Stereo");
+    looks(&window, "quick-settings-output");
+    // The power menu opened closes it: one at a time.
+    pressed(&menu, Item::System);
+    assert_eq!(menu.open_submenu(), Some(Item::System));
+    assert!(!arrow.is_active());
+    // Chosen, the headset is the default, checked, and the menu closes.
+    arrow.emit_clicked();
+    assert_eq!(menu.open_submenu(), Some(Item::Output));
+    let headset = descendants(devices.upcast_ref())
+        .into_iter()
+        .find(|widget| texts(widget).concat() == "USB Headset" && action_of(widget).is_some())
+        .unwrap_or_else(|| panic!("no headset"));
+    assert!(headset.activate());
+    until_undrained("chosen", || {
+        owners.sound.borrow().output.device == HEADSET.0
+    });
+    assert_eq!(menu.open_submenu(), None);
+    assert!(!arrow.is_active());
+    until_undrained("checked", || {
+        device_items(&menu, Item::Output, OUTPUT_DEVICE)
+            == [
+                ("Built-in Audio Analog Stereo".to_owned(), false),
+                ("USB Headset".to_owned(), true),
+            ]
+    });
+    // A device the daemon does not know is refused, and said.
+    activated_with(&menu, OUTPUT_DEVICE, "gone");
+    until_undrained("refused", || {
+        owners
+            .sound
+            .borrow()
+            .written
+            .contains(&"Output='gone'".to_owned())
+    });
+    assert_eq!(owners.sound.borrow().output.device, HEADSET.0);
+    // Back to one device while its menu is open: the menu closes, the
+    // arrow hides.
+    arrow.emit_clicked();
+    assert_eq!(menu.open_submenu(), Some(Item::Output));
+    devices_listed(&owners, Direction::Output, &[HEADSET]);
+    until_undrained("one output", || !arrow.is_visible());
+    assert_eq!(menu.open_submenu(), None);
+    // An input chosen likewise.
+    activated_with(&menu, INPUT_DEVICE, MICROPHONE.0);
+    until_undrained("the input chosen", || {
+        owners
+            .sound
+            .borrow()
+            .written
+            .contains(&format!("Input='{}'", MICROPHONE.0))
+    });
+    window.destroy();
+    drop(owners);
+}
+
 fn do_not_disturb_is_the_notification_daemon_s() {
     // Technique: state transition (asked, answered, refused, told, gone).
     // Oracle: de.ts13.atomos.Notifications1 -- State and SetDoNotDisturb
@@ -865,6 +1553,7 @@ fn do_not_disturb_is_the_notification_daemon_s() {
     // The daemon gone: nothing known, and an asking goes nowhere.
     let Laptop {
         power,
+        sound: _,
         notifications,
         logind,
         session,
@@ -1038,6 +1727,7 @@ fn the_power_menu_offers_what_its_owners_offer() {
     // logind refusing: nothing offered by it.
     let Laptop {
         power,
+        sound: _,
         notifications,
         logind,
         session,
@@ -1062,15 +1752,16 @@ fn the_menu_by_keyboard_alone() {
     let (window, menu) = quick_settings_window(&model, &state);
     let focused = || gtk::prelude::GtkWindowExt::focus(&window);
     // Tab walks the battery, the Settings, the power menu's toggle, the
-    // slider and Do Not Disturb, in that order; the spacers and the closed
-    // power menu take nothing.
+    // output's icon and slider, the brightness slider and Do Not Disturb,
+    // in that order; the spacers, the closed menus and the output's arrow,
+    // hidden with one device, take nothing.
     let controls = descendants(menu.upcast_ref());
     let settings_buttons: Vec<gtk::Widget> = controls
         .iter()
         .filter(|widget| action_of(widget).as_deref() == Some(SETTINGS))
         .cloned()
         .collect();
-    let opener = submenu_toggle(&menu, Item::System).opener();
+    let opener = self::opener(&menu, Item::System);
     let do_not_disturb = controls
         .iter()
         .find(|widget| action_of(widget).as_deref() == Some(DO_NOT_DISTURB))
@@ -1080,6 +1771,8 @@ fn the_menu_by_keyboard_alone() {
         settings_buttons[0].clone(),
         settings_buttons[1].clone(),
         opener.clone().upcast(),
+        menu.mute_button(Direction::Output).upcast(),
+        menu.volume_scale(Direction::Output).upcast(),
         menu.brightness_scale().upcast(),
         do_not_disturb.clone(),
     ];
@@ -1089,13 +1782,15 @@ fn the_menu_by_keyboard_alone() {
         assert_eq!(focused().as_ref(), Some(next), "the focus moves in order");
     }
     // The arrow keys move between the rows: down from the power menu's
-    // toggle to the slider.
+    // toggle to the output's row.
     assert!(opener.grab_focus());
     assert!(menu.child_focus(gtk::DirectionType::Down));
-    assert_eq!(
-        focused(),
-        Some(menu.brightness_scale().upcast()),
-        "down to the next row"
+    let row = gtk::prelude::WidgetExt::parent(&menu.volume_scale(Direction::Output))
+        .unwrap_or_else(|| panic!("the output's slider in no row"));
+    assert!(
+        focused().is_some_and(|widget| widget.is_ancestor(&row)),
+        "down to the next row: {:?}",
+        focused()
     );
     // The power menu's toggle opens it by its key, the focus on its first
     // action.
@@ -1167,7 +1862,9 @@ fn a_menu_toggle_runs_its_setting_and_its_arrow_opens_its_menu() {
     // Technique: state transition (the toggle pressed, the arrow pressed,
     // the menu closed from outside). Oracle: quickSettings.js's
     // QuickMenuToggle -- the toggle runs its setting, the arrow beside it
-    // opens the menu and shows it open, each named for a screen reader.
+    // opens the menu, each named for a screen reader; whether a menu is
+    // open is the quick settings menu's alone to say (review finding 6 of
+    // the volume's fix round: the toggle kept a second state of it).
     let setting = gio::SimpleAction::new_stateful("setting", None, &false.to_variant());
     let actions = gio::SimpleActionGroup::new();
     actions.add_action(&setting);
@@ -1191,18 +1888,20 @@ fn a_menu_toggle_runs_its_setting_and_its_arrow_opens_its_menu() {
     toggle.toggle().emit_clicked();
     drained();
     assert_eq!(setting.state(), Some(true.to_variant()));
-    assert!(!toggle.menu_open());
-    // The arrow opens the menu, and shows it open; asked closed from the
-    // menu, it shows that too.
-    opener.emit_clicked();
-    assert!(toggle.menu_open() && opener.is_active());
-    toggle.set_menu_open(false);
     assert!(!opener.is_active());
+    // The arrow pressed is the menu asked open; the toggle keeps no state
+    // of its own of it.
+    opener.emit_clicked();
+    assert!(opener.is_active());
+    assert!(
+        toggle.find_property("menu-open").is_none(),
+        "a second state of whether the menu is open"
+    );
     // Without an action, the toggle opens the menu itself, no arrow shown.
     let item = QuickMenuToggle::new(None);
     assert_eq!(item.opener(), item.toggle());
     item.toggle().emit_clicked();
-    assert!(item.menu_open());
+    assert!(item.opener().is_active());
     window.destroy();
 }
 
@@ -1277,8 +1976,12 @@ fn without_its_buses_the_menu_shows_nothing_of_theirs() {
     model.ask_brightness(30);
     model.step_brightness(true);
     model.refresh();
+    model.ask_volume(Direction::Output, 30);
+    model.toggle_muted(Direction::Output);
+    model.choose_device(Direction::Input, "a microphone");
     drained();
     assert!(!model.do_not_disturb(), "an asking with no bus is no state");
+    assert_eq!(model.output_volume(), -1, "a volume with no bus is none");
     assert_eq!(menu.laid(), [vec![Item::System], vec![Item::DoNotDisturb]]);
     window.destroy();
     // The session bus without the system bus: the session's owners only.

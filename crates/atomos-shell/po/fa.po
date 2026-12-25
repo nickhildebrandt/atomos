@@ -83,6 +83,21 @@ msgstr "خاموش کردن…"
 msgid "Log Out…"
 msgstr "خروج…"
 
+msgid "Volume"
+msgstr "حجم صدا"
+
+msgid "Open menu"
+msgstr "گشودن فهرست"
+
+msgid "Sound Output"
+msgstr "خروجی صدا"
+
+msgid "Microphone"
+msgstr "صدابَر"
+
+msgid "Sound Input"
+msgstr "ورودی صدا"
+
 msgid "Brightness"
 msgstr "روشنایی"
 
@@ -271,3 +286,9 @@ msgstr ""
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "«%s» پاسخگو نیست"
+
+msgid "Mute"
+msgstr "بی‌صدا"
+
+msgid "Unmute"
+msgstr "باصدا"

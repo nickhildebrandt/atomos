@@ -4,7 +4,7 @@
 
 use std::cell::{Cell, RefCell};
 
-use atomos_shell_model::quick_settings::{PowerMenu, Slider, Toggle};
+use atomos_shell_model::quick_settings::{PowerMenu, Slider, Sound, Toggle};
 use glib::prelude::*;
 use glib::subclass::prelude::*;
 
@@ -62,6 +62,52 @@ pub struct QuickSettings {
     /// Whether the power menu is shown: where it offers anything.
     #[property(get)]
     pub(super) power_menu_shown: Cell<bool>,
+    /// The output's level as its slider shows it, in percent, nought while
+    /// it is muted; -1 where there is no default output.
+    #[property(get)]
+    pub(super) output_volume: Cell<i32>,
+    /// Whether the output shows muted.
+    #[property(get)]
+    pub(super) output_muted: Cell<bool>,
+    /// Whether the output's slider is shown: where there is a default output.
+    #[property(get)]
+    pub(super) output_shown: Cell<bool>,
+    /// The icon of the output's slider, the button that mutes it.
+    #[property(get)]
+    pub(super) output_icon: RefCell<String>,
+    /// The default output's name, empty where there is none.
+    #[property(get)]
+    pub(super) output_device: RefCell<String>,
+    /// Whether the output's slider opens its menu of devices: where there
+    /// is more than one to choose from.
+    #[property(get)]
+    pub(super) output_menu_enabled: Cell<bool>,
+    /// The input's level as its slider shows it, in percent, nought while
+    /// it is muted; -1 where there is no default input.
+    #[property(get)]
+    pub(super) input_volume: Cell<i32>,
+    /// Whether the input shows muted.
+    #[property(get)]
+    pub(super) input_muted: Cell<bool>,
+    /// Whether the input's slider is shown: where there is a default input and an app records.
+    #[property(get)]
+    pub(super) input_shown: Cell<bool>,
+    /// The icon of the input's slider, the button that mutes it.
+    #[property(get)]
+    pub(super) input_icon: RefCell<String>,
+    /// The default input's name, empty where there is none.
+    #[property(get)]
+    pub(super) input_device: RefCell<String>,
+    /// Whether the input's slider opens its menu of devices: where there
+    /// is more than one to choose from.
+    #[property(get)]
+    pub(super) input_menu_enabled: Cell<bool>,
+    /// The top bar's icon of the volume: the output's level.
+    #[property(get)]
+    pub(super) volume_icon: RefCell<String>,
+    /// Whether the top bar shows the volume: where the output's slider is.
+    #[property(get)]
+    pub(super) volume_shown: Cell<bool>,
     /// The Settings' desktop entry, where it is installed and D-Bus
     /// activatable: [`super::settings_entry`]'s, or a test's.
     #[property(get, construct_only)]
@@ -72,6 +118,13 @@ pub struct QuickSettings {
     pub(super) slider: Cell<Slider>,
     /// What the power menu's owners said.
     pub(super) power: Cell<PowerMenu>,
+    /// The sound, as written, asked and told.
+    pub(super) sound: RefCell<Sound>,
+    /// The outputs to choose from, each a `glib::BoxedAnyObject` of a
+    /// device.
+    pub(super) output_devices: gio::ListStore,
+    /// The inputs to choose from, likewise.
+    pub(super) input_devices: gio::ListStore,
     /// Whether the session manager's name has an owner, which is asked
     /// whether the session may end.
     pub(super) manager: Cell<bool>,
@@ -102,10 +155,27 @@ impl Default for QuickSettings {
             can_power_off: Cell::new(false),
             can_log_out: Cell::new(false),
             power_menu_shown: Cell::new(false),
+            output_volume: Cell::new(-1),
+            output_muted: Cell::new(false),
+            output_shown: Cell::new(false),
+            output_icon: RefCell::default(),
+            output_device: RefCell::default(),
+            output_menu_enabled: Cell::new(false),
+            input_volume: Cell::new(-1),
+            input_muted: Cell::new(false),
+            input_shown: Cell::new(false),
+            input_icon: RefCell::default(),
+            input_device: RefCell::default(),
+            input_menu_enabled: Cell::new(false),
+            volume_icon: RefCell::default(),
+            volume_shown: Cell::new(false),
             settings: RefCell::default(),
             toggle: Cell::default(),
             slider: Cell::default(),
             power: Cell::default(),
+            sound: RefCell::default(),
+            output_devices: gio::ListStore::new::<glib::BoxedAnyObject>(),
+            input_devices: gio::ListStore::new::<glib::BoxedAnyObject>(),
             manager: Cell::new(false),
             session: RefCell::default(),
             system: RefCell::default(),

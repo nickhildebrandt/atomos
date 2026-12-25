@@ -62,10 +62,10 @@ pub const NO_BACKLIGHT: &str =
     atomos_namespace::reverse_domain!("SettingsDaemon", "Error", "NoBacklight");
 
 /// The interface every object's introspection is asked over.
-const INTROSPECTABLE: &str = "org.freedesktop.DBus.Introspectable";
+pub(crate) const INTROSPECTABLE: &str = "org.freedesktop.DBus.Introspectable";
 
 /// The interface every peer answers.
-const PEER: &str = "org.freedesktop.DBus.Peer";
+pub(crate) const PEER: &str = "org.freedesktop.DBus.Peer";
 
 /// The object's introspection, as `Introspect` answers it: the D-Bus
 /// Specification's format, without the document type declaration, which

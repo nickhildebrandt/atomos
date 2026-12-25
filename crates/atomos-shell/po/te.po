@@ -83,6 +83,21 @@ msgstr ""
 msgid "Log Out…"
 msgstr ""
 
+msgid "Volume"
+msgstr "ధ్వనిస్థాయి"
+
+msgid "Open menu"
+msgstr ""
+
+msgid "Sound Output"
+msgstr ""
+
+msgid "Microphone"
+msgstr "మైక్రోఫోను"
+
+msgid "Sound Input"
+msgstr ""
+
 msgid "Brightness"
 msgstr "ప్రకాశత"
 
@@ -271,3 +286,9 @@ msgstr ""
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr ""
+
+msgid "Mute"
+msgstr "నిశబ్దం"
+
+msgid "Unmute"
+msgstr "శబ్దం"

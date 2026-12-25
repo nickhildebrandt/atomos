@@ -5,8 +5,10 @@
      middle the clock, which opens the date menu, at the right the system
      area: the providers' live items (decision 0262), and the quick
      settings' button with its indicators - Do Not Disturb while it is
-     on, and the battery, or the power icon where there is none - in
-     gnome-shell's order (QuickSettings._setupIndicators). -->
+     on, the output's volume while there is an output, and the battery, or
+     the power icon where there is none - in gnome-shell's order
+     (QuickSettings._setupIndicators). A scroll over the volume moves it
+     (status/volume.js). -->
 <interface domain="atomos-shell">
   <template class="AtomosShellPanel" parent="GtkWindow">
     <property name="decorated">false</property>
@@ -116,6 +118,27 @@
                         <property name="icon-name">notifications-disabled-symbolic</property>
                         <binding name="visible">
                           <lookup name="do-not-disturb" type="AtomosShellQuickSettings">
+                            <lookup name="quick-settings" type="AtomosShellState">
+                              <lookup name="state">AtomosShellPanel</lookup>
+                            </lookup>
+                          </lookup>
+                        </binding>
+                        <style>
+                          <class name="system-status-icon"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkImage" id="volume">
+                        <binding name="icon-name">
+                          <lookup name="volume-icon" type="AtomosShellQuickSettings">
+                            <lookup name="quick-settings" type="AtomosShellState">
+                              <lookup name="state">AtomosShellPanel</lookup>
+                            </lookup>
+                          </lookup>
+                        </binding>
+                        <binding name="visible">
+                          <lookup name="volume-shown" type="AtomosShellQuickSettings">
                             <lookup name="quick-settings" type="AtomosShellState">
                               <lookup name="state">AtomosShellPanel</lookup>
                             </lookup>

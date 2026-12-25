@@ -83,6 +83,21 @@ msgstr "Matikan…"
 msgid "Log Out…"
 msgstr ""
 
+msgid "Volume"
+msgstr "Volum"
+
+msgid "Open menu"
+msgstr ""
+
+msgid "Sound Output"
+msgstr ""
+
+msgid "Microphone"
+msgstr "Mikrofon"
+
+msgid "Sound Input"
+msgstr ""
+
 msgid "Brightness"
 msgstr "Kecerahan"
 
@@ -270,4 +285,10 @@ msgstr ""
 
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
+msgstr ""
+
+msgid "Mute"
+msgstr ""
+
+msgid "Unmute"
 msgstr ""

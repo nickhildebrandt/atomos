@@ -80,6 +80,21 @@ msgstr "পাওয়ার অফ..."
 msgid "Log Out…"
 msgstr "লগআউট..."
 
+msgid "Volume"
+msgstr "ভলিউম"
+
+msgid "Open menu"
+msgstr "মেন্যু খুলুন"
+
+msgid "Sound Output"
+msgstr "সাউন্ড আউটপুট"
+
+msgid "Microphone"
+msgstr "মাইক্রোফোন"
+
+msgid "Sound Input"
+msgstr "সাউন্ড ইনপুট"
+
 msgid "Brightness"
 msgstr "ঔজ্জ্বল্য"
 
@@ -268,3 +283,9 @@ msgstr ""
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr ""
+
+msgid "Mute"
+msgstr "নীরব করুন"
+
+msgid "Unmute"
+msgstr "সরব করুন"

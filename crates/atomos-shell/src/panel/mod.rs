@@ -7,7 +7,8 @@
 //! providers' live items (decision 0262) -- a running timer, a stopwatch,
 //! a ringing alarm, each its icon and its time, its buttons in a popover
 //! -- and the quick settings' button, its indicators beside it, which opens
-//! the quick settings menu ([`crate::quick_settings_menu`]). The compositor
+//! the quick settings menu ([`crate::quick_settings_menu`]); a scroll over
+//! its volume moves the output's level. The compositor
 //! gives it the output's width and keeps the windows below its height.
 
 mod imp;
@@ -75,6 +76,12 @@ impl Panel {
     #[must_use]
     pub fn dots(&self) -> crate::workspace_dots::WorkspaceDots {
         self.imp().dots.get()
+    }
+
+    /// The output's volume among the quick settings' indicators.
+    #[must_use]
+    pub fn volume(&self) -> gtk::Image {
+        self.imp().volume.get()
     }
 }
 

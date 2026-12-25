@@ -83,6 +83,21 @@ msgstr "关机…"
 msgid "Log Out…"
 msgstr "登出…"
 
+msgid "Volume"
+msgstr "音量"
+
+msgid "Open menu"
+msgstr "打开菜单"
+
+msgid "Sound Output"
+msgstr "声音输出"
+
+msgid "Microphone"
+msgstr "麦克风"
+
+msgid "Sound Input"
+msgstr "声音输入"
+
 msgid "Brightness"
 msgstr "亮度"
 
@@ -271,3 +286,9 @@ msgstr ""
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "“%s”无响应"
+
+msgid "Mute"
+msgstr "静音"
+
+msgid "Unmute"
+msgstr "取消静音"

@@ -341,6 +341,8 @@ mod tests {
             volumes: vec![level, level / 2],
             muted,
             monitor,
+            port: None,
+            form_factor: None,
         }
     }
 

@@ -83,6 +83,21 @@ msgstr "Izslēgt…"
 msgid "Log Out…"
 msgstr "Izrakstīties…"
 
+msgid "Volume"
+msgstr "Skaļums"
+
+msgid "Open menu"
+msgstr "Atvērt izvēlni"
+
+msgid "Sound Output"
+msgstr "Skaņas izvade"
+
+msgid "Microphone"
+msgstr "Mikrofons"
+
+msgid "Sound Input"
+msgstr "Skaņas ievade"
+
 msgid "Brightness"
 msgstr "Gaišums"
 
@@ -271,3 +286,9 @@ msgstr ""
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "“%s” nereaģē"
+
+msgid "Mute"
+msgstr "Apklusināt"
+
+msgid "Unmute"
+msgstr "Atjaunot skaņu"

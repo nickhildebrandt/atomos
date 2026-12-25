@@ -83,6 +83,21 @@ msgstr "關閉電源…"
 msgid "Log Out…"
 msgstr "登出…"
 
+msgid "Volume"
+msgstr "音量"
+
+msgid "Open menu"
+msgstr "開啟選單"
+
+msgid "Sound Output"
+msgstr "音訊輸出"
+
+msgid "Microphone"
+msgstr "麥克風"
+
+msgid "Sound Input"
+msgstr "音訊輸入"
+
 msgid "Brightness"
 msgstr "亮度"
 
@@ -271,3 +286,9 @@ msgstr ""
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "《%s》沒有回應"
+
+msgid "Mute"
+msgstr "靜音"
+
+msgid "Unmute"
+msgstr "取消靜音"
