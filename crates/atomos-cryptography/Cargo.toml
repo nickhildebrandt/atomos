@@ -40,6 +40,9 @@ atomos-testkit = { workspace = true }
 # target is fuzz/targets/read_https_head.rs, and over the digests and
 # signatures.
 proptest = { workspace = true }
+# The published vectors of the seal, Project Wycheproof's in JSON
+# (tests/fixtures/vectors; archreview-r35 R35-9 (1)).
+serde_json = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }

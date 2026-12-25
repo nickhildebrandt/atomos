@@ -113,8 +113,8 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
         ]
     );
     // What a planned row's code does today is said too, and is not the
-    // row's: the TLS client of TLS 1.2, the HKDF without the P-384 scalar,
-    // the MAC with no floor for its key.
+    // row's: the TLS client with OpenSSL's suites of TLS 1.3, the HKDF
+    // without the P-384 scalar, the MAC with no floor for its key.
     for purpose in [
         Purpose::TlsClientKeyAgreement,
         Purpose::TlsVersionsAndSuites,
@@ -145,9 +145,19 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
              serials of 159 bits; name constraints"
         )
     );
+    // The client's version is the profile's one typed value, which every
+    // client reads and the row's words say: TLS 1.3, and no other.
+    assert_eq!(policy::TLS_CLIENT.version, policy::TlsVersion::Tls13);
+    assert_eq!(policy::TLS_CLIENT.version.word(), "TLS 1.3");
     assert_eq!(
         Profile::TlsClient(&policy::TLS_CLIENT).primary(),
-        "TLS 1.2 at the least, the groups *X25519MLKEM768:*X25519:secp384r1:secp256r1"
+        "TLS 1.3 alone, the groups *X25519MLKEM768:*X25519:secp384r1:secp256r1"
+    );
+    assert_eq!(
+        Profile::TlsClient(&policy::TLS_CLIENT)
+            .parameters()
+            .as_deref(),
+        Some("TLS 1.3's suites OpenSSL's own")
     );
     assert!(matches!(
         Purpose::TlsServerKeyAgreement.row().status,
@@ -248,7 +258,6 @@ fn the_code_does_what_its_profile_says() {
     ] {
         assert_eq!((digest.word(), digest.length()), (name, length));
     }
-    assert_eq!(policy::TlsVersion::Tls13.word(), "TLS 1.3");
 }
 
 #[test]
