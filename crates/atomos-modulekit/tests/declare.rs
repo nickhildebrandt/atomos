@@ -12,7 +12,7 @@
 use std::collections::BTreeSet;
 
 use atomos_composition::resource::{Class, Directory, Identifier, Mode, Owner};
-use atomos_composition::{Footprint, Name, NormalPath, PackageName, ProjectPath, Resource};
+use atomos_composition::{Footprint, Resource};
 use atomos_config::block::{Keyboard, Networks};
 use atomos_config::error::Location;
 use atomos_config::expectations::{Breaker, Check, Expectation, Level, Origin, Why, wire};
@@ -27,6 +27,7 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::registry::{Derived, Registry};
 use atomos_modulekit::step::Step;
+use atomos_objects::{Name, NormalPath, PackageName, ProjectPath};
 use proptest::prelude::{prop, prop_assert_eq, proptest};
 
 fn name(text: &str) -> Name {

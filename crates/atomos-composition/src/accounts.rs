@@ -32,8 +32,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_graph::Relation;
+use atomos_objects::{Name, PackageName};
 
-use crate::name::{Name, PackageName};
 use crate::node::{Interface, Node};
 use crate::reason::{Derivation, Reason};
 use crate::record::Builder;
@@ -184,8 +184,9 @@ impl Accounts {
 
 #[cfg(test)]
 mod tests {
+    use atomos_objects::{Name, PackageName};
+
     use super::{Accounts, NoAccounts};
-    use crate::name::{Name, PackageName};
     use crate::node::{Interface, Node};
     use crate::record::Builder;
 
