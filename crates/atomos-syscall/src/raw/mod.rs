@@ -60,10 +60,11 @@
 //!   (DRM's), each address and its count are set from one slice, borrowed
 //!   for the call -- mutably where the kernel writes it -- so that the kernel
 //!   reads or writes no element past it.
-//! - **SC-8** A call that would make another thread's memory or
-//!   descriptors invalid has no argument that asks it: `unshare` cannot be
-//!   told `CLONE_FILES`, and no call here unmaps memory or closes a
-//!   descriptor it does not own.
+//! - SC-8, that no call has an argument that would make another thread's
+//!   memory or descriptors invalid, moved with `unshare`, the call it was
+//!   named for, to atomos-syscall-process, which defines it (decision
+//!   0200); no call here unmaps memory or closes a descriptor it does not
+//!   own.
 //! - **SC-9** A vector of pointers the C library reads (`execv`'s
 //!   arguments) ends with a null pointer, and each pointer before it is a
 //!   string of SC-1.
@@ -250,9 +251,7 @@ fn zeroed<T: Zeroable>() -> T {
 pub(crate) unsafe trait Zeroable {}
 
 // SAFETY: SC-4 -- each of these is a C structure of integers and arrays of
-// integers alone (glibc's declarations, as `libc` mirrors them), or a
-// union of such members (`ifreq`, whose pointer members are null when
-// zero and read only after the call that writes them).
+// integers alone (glibc's declarations, as `libc` mirrors them).
 unsafe impl Zeroable for libc::stat {}
 // SAFETY: SC-4 -- as above, integers, `statx_timestamp`s of integers, and
 // padding arrays of integers.
@@ -280,8 +279,6 @@ unsafe impl Zeroable for libc::ucred {}
 unsafe impl Zeroable for libc::timeval {}
 // SAFETY: SC-4 -- as above, two integers.
 unsafe impl Zeroable for libc::linger {}
-// SAFETY: SC-4 -- as above, a name of bytes and a union read after the call.
-unsafe impl Zeroable for libc::ifreq {}
 // SAFETY: SC-4 -- as above, two `in_addr`s of an integer each, and an
 // integer.
 unsafe impl Zeroable for libc::ip_mreqn {}

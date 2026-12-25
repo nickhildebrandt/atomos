@@ -107,6 +107,7 @@ pub mod cryptography;
 pub mod deadline;
 pub mod deps;
 pub mod features;
+pub mod flakes;
 pub mod fold;
 pub mod frametrace;
 pub mod generate;
