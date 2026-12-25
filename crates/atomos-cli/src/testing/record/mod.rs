@@ -876,7 +876,13 @@ impl Subject {
         line: &str,
         kinds: &BTreeMap<String, String>,
     ) -> Option<Entry> {
-        let kind = |id: &str| kinds.get(id).map(String::as_str);
+        // A case of a person's suite is of its suite's kind.
+        let kind = |id: &str| {
+            kinds
+                .get(id)
+                .or_else(|| report::suite_of(id).and_then(|suite| kinds.get(suite)))
+                .map(String::as_str)
+        };
         if phase == Phase::Breaking {
             let claim = report::broken(line)?;
             return Some(self.came((&claim.id, &claim.origin, kind(&claim.id)), &claim));
@@ -887,6 +893,7 @@ impl Subject {
             Verdict::Failed => (Outcome::Failed, said.reason.clone()),
             Verdict::Unbuilt => (Outcome::NotBuilt, said.reason.clone()),
             Verdict::Unjudged => (Outcome::Failed, format!("not judged: {}", said.reason)),
+            Verdict::Skipped => (Outcome::NotAsked, report::unasked(&said)),
             Verdict::Elsewhere => return None,
         };
         let entry = Entry {

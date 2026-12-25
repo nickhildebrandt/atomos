@@ -191,6 +191,9 @@ atomos-signer = { workspace = true }
 # The read costs' percentiles and the probe's connection time, a median,
 # by the one definition of a quantile (decision 0343).
 atomos-statistics = { workspace = true }
+# A person's suite's report -- JUnit's XML, CTRF or TAP -- read by what it
+# is, each case said as a result of its own (decision 0277 §5).
+atomos-suite-report = { workspace = true }
 # A path's access control list, read, and taken away and put back by a
 # breaker: extended attributes, which the standard library does not reach;
 # and the prober's raw and packet sockets, which send a SYN from a source

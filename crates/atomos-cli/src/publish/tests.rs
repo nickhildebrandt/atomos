@@ -2082,6 +2082,30 @@ fn a_machine_by_stick_or_without_a_vault_is_pushed_nothing() {
         assert_eq!(atomos_error::said(unaccepted.as_ref()), said);
         assert_eq!(machine.written(), []);
     }
+    // A machine of the test world alone, which nothing delivers
+    // (decision 0277 §5) -- and which no plane is on.
+    let project = Project::new();
+    let file = project.at.join("atomos.project.yaml");
+    let text = std::fs::read_to_string(&file).expect("the project");
+    std::fs::write(&file, text.replace("plane: gw\n", "")).expect("no plane");
+    std::fs::write(
+        project.at.join("gw.atomos.yaml"),
+        "target: test_world\nnetworks:\n  - network: lan\nusers:\n  - name: nick\n    \
+         service: false\n",
+    )
+    .expect("the machine");
+    atomos_config::recommended::write(&project.at).expect("its choices written");
+    let read = crate::reading::resolution(&file).expect("the project reads");
+    let refused = super::pinned(&read, "gw", &Output::new(false))
+        .map(|_| ())
+        .expect_err("none");
+    assert_eq!(
+        atomos_error::said(refused.as_ref()),
+        format!(
+            "gw is of the test world alone, and nothing is published to it: {}",
+            atomos_config::schema::TEST_WORLD_ALONE
+        )
+    );
     // A class: its devices would share the key, and none is pushed to.
     let project = Project::new();
     let file = project.at.join("atomos.project.yaml");

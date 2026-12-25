@@ -41,7 +41,9 @@ the name of a file.
 A version reaches a machine one of two ways. With a Management Server, the
 server builds it and the machine fetches it. Without one, `atomos publish`
 builds it on your computer and pushes it to the machine. Either way the
-same program on the machine writes it, and refuses the same things.
+same program on the machine writes it, and refuses the same things. A
+machine of the test world alone (`target: test_world`, decision 0277 §5)
+is refused: nothing is published to it.
 
 `atomos publish` sends the machine its system, its verity tree, its unified
 kernel image and a manifest that lists each part with its size and
