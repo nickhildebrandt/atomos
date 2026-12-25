@@ -64,7 +64,7 @@ pub(crate) const PAUSE: Duration = Duration::from_secs(1);
 const AGAIN: Duration = PAUSE;
 
 /// The program read.
-const JOURNALCTL: &str = "journalctl";
+pub(crate) const JOURNALCTL: &str = "journalctl";
 
 /// What `journalctl --show-cursor` prints before the cursor.
 const CURSOR: &str = "-- cursor: ";
@@ -579,7 +579,7 @@ impl std::fmt::Display for Logged {
 /// A message as `journalctl --output=json` writes it: text; the bytes of
 /// one that is no UTF-8, as an array of numbers; or, where an entry holds
 /// the field more than once, an array of those, said a line each.
-fn message(value: &serde_json::Value) -> String {
+pub(crate) fn message(value: &serde_json::Value) -> String {
     match value {
         serde_json::Value::String(text) => text.clone(),
         serde_json::Value::Array(items) if items.iter().all(serde_json::Value::is_number) => {
@@ -632,28 +632,14 @@ fn answered(journalctl: &str, asked: &Logged, logged: bool) -> Answer {
         "--output-fields=MESSAGE,MESSAGE_ID,PRIORITY",
         unit.as_str(),
     ];
-    let ran = match read_whole(&argv, crate::answer::PATIENCE, PAUSE) {
-        Ok(ran) => ran,
+    let printed = match printed_whole(&argv) {
+        Ok(printed) => printed,
         Err(why) => return Answer::Failed(why),
     };
     let read = argv.join(" ");
-    if !ran.worked {
-        return Answer::Failed(format!(
-            "{read} exited with {}: {}",
-            ran.status(),
-            crate::answer::shorten(ran.said.trim())
-        ));
-    }
-    if !ran.whole {
-        return Answer::Failed(format!(
-            "{read} left a journal file out in each of its {READS} reads, so what it did not \
-             print says nothing: {}",
-            crate::answer::shorten(ran.complained().trim())
-        ));
-    }
     let mut entries = 0;
     let mut found = None;
-    for line in ran.printed.lines().filter(|line| !line.trim().is_empty()) {
+    for line in printed.lines().filter(|line| !line.trim().is_empty()) {
         let Ok(entry) = serde_json::from_str::<serde_json::Value>(line) else {
             return Answer::Failed(format!(
                 "{read} wrote a line that is no JSON: {}",
@@ -678,6 +664,29 @@ fn answered(journalctl: &str, asked: &Logged, logged: bool) -> Answer {
             crate::answer::shorten(&line)
         )),
     }
+}
+
+/// What `argv`, a `journalctl` read, printed -- read whole ([`read_whole`])
+/// -- or why it says nothing: it failed, or left a file out in each of its
+/// reads.
+pub(crate) fn printed_whole(argv: &[&str]) -> Result<String, String> {
+    let ran = read_whole(argv, crate::answer::PATIENCE, PAUSE)?;
+    let read = argv.join(" ");
+    if !ran.worked {
+        return Err(format!(
+            "{read} exited with {}: {}",
+            ran.status(),
+            crate::answer::shorten(ran.said.trim())
+        ));
+    }
+    if !ran.whole {
+        return Err(format!(
+            "{read} left a journal file out in each of its {READS} reads, so what it did not \
+             print says nothing: {}",
+            crate::answer::shorten(ran.complained().trim())
+        ));
+    }
+    Ok(ran.printed)
 }
 
 /// A verb's failure, said on standard error.

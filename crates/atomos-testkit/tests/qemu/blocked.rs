@@ -66,10 +66,15 @@ fn booted_with(parts: &Parts, at: &std::path::Path, words: &[&str]) -> String {
         )
         .unwrap();
     }
-    // The console told only what is an error or worse, so that no message
-    // of the kernel's splits the guest's long line of the list; what the
-    // kernel says of the module is read back from its log all the same.
-    let line = format!("console=ttyS0 panic=1 loglevel=4 {}", words.join(" "));
+    // The console told the kernel's notices too, the level its audit
+    // records are printed at, so that the serial line judges the boot
+    // (roadmap M4.97); the guest's lines are read as whole lines, and what
+    // the kernel says of the module is read back from its log.
+    let line = format!(
+        "console=ttyS0 panic=1 {} loglevel=6 {}",
+        atomos_testkit::qemu::FITTING,
+        words.join(" ")
+    );
     let uki = uki_of(parts, &fs, b"ID=atomos\n", line.as_bytes());
     std::fs::create_dir_all(at).expect("a directory for the boot");
     let disk = vm_disk(at, &uki, Vec::new());

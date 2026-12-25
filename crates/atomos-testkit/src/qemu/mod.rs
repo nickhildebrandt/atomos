@@ -7,10 +7,17 @@
 //! boots them lives here rather than in one test file that another would have
 //! to copy ([§11c](../../../CONTRIBUTING.md)).
 //!
-//! **Nothing here asserts.** What a boot proves is the caller's business; what
-//! this does is start a machine, wait for it to say something, and stop it
-//! again — including when the caller panics halfway, because a guest left
-//! running holds a gigabyte of somebody's memory until they notice.
+//! **Nothing here asserts** -- but one thing. What a boot proves is the
+//! caller's business; what this does is start a machine, wait for it to say
+//! something, and stop it again — including when the caller panics halfway,
+//! because a guest left running holds a gigabyte of somebody's memory until
+//! they notice. The one thing every boot proves whatever its caller asks is
+//! that `AppArmor` refused the machine nothing (the owner, 2026-12-06: any
+//! refusal in a VM test fails the test; roadmap M4.97): a machine whose
+//! serial line shows a refusal fails its test as it is stopped
+//! ([`refused_nothing`]), so that no test boots a machine unjudged.
+
+mod refusals;
 
 use std::num::{NonZeroU32, NonZeroU64};
 use std::path::{Path, PathBuf};
@@ -25,6 +32,8 @@ use atomos_qemu::machine::{
 };
 use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_SETUP, Tpm};
 use atomos_qemu::{SECURE_FIRMWARE, VARIABLES, monitor};
+
+pub use refusals::{FITTING, Refused, refused_nothing};
 
 /// Why a machine could not be stopped by its power button.
 #[derive(Debug, thiserror::Error)]
@@ -754,6 +763,15 @@ impl Drop for Machine {
         // holds a gigabyte of somebody's memory until they notice.
         stopped(&mut self.guest);
         self.tpm.iter_mut().for_each(stopped);
+        // Judged once it said all it will -- its whole lines: one cut where
+        // the machine was stopped is no record -- and only where the test
+        // has not failed already: a second panic while one unwinds aborts
+        // the run.
+        if !std::thread::panicking()
+            && let Err(error) = refused_nothing(whole_lines(&self.said()))
+        {
+            panic!("{}", atomos_error::said(&error));
+        }
     }
 }
 
@@ -947,66 +965,12 @@ fn whole_lines(said: &str) -> &str {
 /// A boot is coloured: systemd writes `Welcome to \e[1m<name>\e[0m!`, and a
 /// test asserting on the sentence it *reads* would be asserting on a string
 /// with escape sequences in the middle of it. What is left here is the words —
-/// escape sequences gone, carriage returns gone, so a line is a line.
-///
-/// Two shapes are recognised, because those are the two a Linux console
-/// writes: a control sequence, which ends at the first character between `@`
-/// and `~`, and an operating-system command, which ends at a bell or at the
-/// string terminator `ESC \` -- the one systemd writes after a hyperlink.
+/// escape sequences gone, read by the one reader of a console's sequences
+/// ([`atomos_test_world::console::without_escapes`]), and carriage returns
+/// gone, so a line is a line.
 #[must_use]
 pub fn plain(said: &str) -> String {
-    const ESCAPE: char = '\u{1b}';
-    const BELL: char = '\u{7}';
-
-    let mut out = String::with_capacity(said.len());
-    let mut characters = said.chars().peekable();
-    // An escape read inside a command that it ended, whose own sequence is
-    // still to come. A loop rather than a call, because a log is not trusted
-    // to be short.
-    let mut escaped = false;
-    loop {
-        let character = if escaped {
-            escaped = false;
-            ESCAPE
-        } else {
-            match characters.next() {
-                Some(character) => character,
-                None => break,
-            }
-        };
-        if character != ESCAPE {
-            if character != '\r' {
-                out.push(character);
-            }
-            continue;
-        }
-        match characters.next() {
-            Some('[') => {
-                for inside in characters.by_ref() {
-                    if ('@'..='~').contains(&inside) {
-                        break;
-                    }
-                }
-            }
-            Some(']') => {
-                while let Some(inside) = characters.next() {
-                    if inside == BELL {
-                        break;
-                    }
-                    if inside == ESCAPE {
-                        // `ESC \` ends the command; any other escape ends it
-                        // too, and starts a sequence of its own.
-                        escaped = characters.next_if_eq(&'\\').is_none();
-                        break;
-                    }
-                }
-            }
-            // A two-character sequence, or a stray escape at the end: both are
-            // one character and it has already been taken.
-            _ => {}
-        }
-    }
-    out
+    atomos_test_world::console::without_escapes(said).replace('\r', "")
 }
 
 /// The directory of the test that calls it, emptied first.
@@ -1695,6 +1659,33 @@ mod tests {
         assert!(socket.exists(), "bound where its directory is");
         assert!(connected(&line, &mut running).is_some());
         stopped(&mut running);
+    }
+
+    /// Verifies: M4.97 (a refusal fails every test that boots a machine).
+    /// Technique: partition (a refusal said, a record cut where the machine
+    /// stopped). Oracle: the machine's drop panics naming the refusal, and
+    /// reads its whole lines alone.
+    #[test]
+    fn a_machine_that_said_a_refusal_fails_its_test_as_it_is_dropped() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let refused = "[ 0.0] Linux version 6.12\n\
+                       [ 1.0] audit: type=2000 audit(1798123974.000:1): state=initialized\n\
+                       [ 9.0] audit: type=1400 audit(1798123974.596:2): apparmor=\"DENIED\" \
+                       operation=\"open\" profile=\"p\" name=\"/etc/shadow\"\n";
+        let machine = ended_before_its_line(temporary.path(), refused);
+        let dropped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drop(machine)));
+        let said = dropped.expect_err("it panicked");
+        let said = said.downcast_ref::<String>().expect("a sentence");
+        assert_eq!(
+            said,
+            "AppArmor refused, on the serial line:\nprofile p:\n  open /etc/shadow at \
+             audit(1798123974.596:2)"
+        );
+        // A record cut short where the machine was stopped is not read.
+        drop(ended_before_its_line(
+            temporary.path(),
+            "[ 9.0] audit: type=1400 audit(1798",
+        ));
     }
 
     #[test]

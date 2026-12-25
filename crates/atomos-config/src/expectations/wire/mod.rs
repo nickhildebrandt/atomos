@@ -279,7 +279,9 @@ pub fn bindings(text: &str) -> Result<Vec<Binding>, Error> {
 /// The breakers of these claims, as a test image carries them for the
 /// daemon's breaking run (Q-230): a line for each claim whose breaker is its
 /// module's -- its id, `commands`, the script that breaks it and the one that
-/// mends it -- or that has none -- its id, `unbreakable`, and why. A claim
+/// mends it; or `refusing`, those scripts and the refusal of `AppArmor`'s the
+/// break provokes, its profile, operation and name or `-` (roadmap M4.97)
+/// -- or that has none -- its id, `unbreakable`, and why. A claim
 /// broken as its kind is broken is on no line: the daemon knows how.
 #[must_use]
 pub fn breakers(expectations: &[Expectation]) -> String {
@@ -289,6 +291,22 @@ pub fn breakers(expectations: &[Expectation]) -> String {
             Breaker::OfItsKind => continue,
             Breaker::Commands { breaks, mends } => {
                 vec![expectation.id.as_str(), "commands", breaks, mends]
+            }
+            Breaker::Refusing {
+                breaks,
+                mends,
+                provoked,
+            } => {
+                let [profile, operation, name] = provoked.fields();
+                vec![
+                    expectation.id.as_str(),
+                    "refusing",
+                    breaks,
+                    mends,
+                    profile,
+                    operation,
+                    name,
+                ]
             }
             Breaker::Unbreakable(_, why) => vec![expectation.id.as_str(), "unbreakable", why],
         };
@@ -754,6 +772,7 @@ fn check(check: &Check) -> Vec<String> {
         }
         Check::CommandSucceeds { argv } => listed("command-succeeds", None, argv),
         Check::CommandRefused { argv, needle } => listed("command-refused", Some(needle), argv),
+        Check::NothingDenied => vec!["nothing-denied".to_owned()],
         Check::PortReachableFrom { network, on, port } => {
             three("port-open", network, &port.written(), on)
         }
@@ -2170,6 +2189,33 @@ mod tests {
         assert_eq!(super::breakers(&file), "");
     }
 
+    /// Verifies: M4.97 (a breaker's own refusal is declared in its
+    /// definition). Technique: partition (a refusal of a named object, one
+    /// of none). Oracle: docs/boot/testd.md, the breakers file's `refusing`
+    /// line, read by atomos-test-world's one definition of the refusal.
+    #[test]
+    fn a_refusing_breaker_is_its_scripts_and_the_refusal_it_provokes() {
+        use atomos_test_world::refusal::Provoked;
+        let refusing = |name: &str| Expectation {
+            breaker: Breaker::Refusing {
+                breaks: "deny".to_owned(),
+                mends: "allow".to_owned(),
+                provoked: Provoked::of("/usr/sbin/unbound", "open", name),
+            },
+            ..claim(Check::NothingDenied)
+        };
+        assert_eq!(
+            super::breakers(&[refusing("/etc/unbound/unbound.conf")]),
+            "area:facet\trefusing\tdeny\tallow\t/usr/sbin/unbound\topen\t\
+             /etc/unbound/unbound.conf\n"
+        );
+        assert_eq!(
+            super::breakers(&[refusing("-")]),
+            "area:facet\trefusing\tdeny\tallow\t/usr/sbin/unbound\topen\t-\n"
+        );
+        assert!(write(&[claim(Check::NothingDenied)]).ends_with("\tnothing-denied\n"));
+    }
+
     #[test]
     fn the_hardware_seen_is_its_reader_s_unit_and_record() {
         assert!(
@@ -2576,6 +2622,7 @@ mod tests {
                 argv: Vec::new(),
                 needle: String::new(),
             },
+            Check::NothingDenied,
         ]
     }
 

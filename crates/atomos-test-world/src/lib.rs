@@ -48,6 +48,16 @@
 //! prober, is a line `atomos test` reads its record of the run from; that
 //! line is held here too ([`answer`]).
 //!
+//! ## The kernel's refusals
+//!
+//! What `AppArmor` refused a machine under test is read by the daemon in
+//! the machine's journal and by the harness on the machine's serial line,
+//! and a breaker's own refusal is written by the build and read by the
+//! daemon: one reader of the kernel's audit record and of a declared
+//! refusal holds all three ([`refusal`], roadmap M4.97) -- and of a
+//! console's lines, the serial line's, without the escape sequences a boot
+//! colours them with ([`console`]).
+//!
 //! ## The test's own slice
 //!
 //! What a test lays over the machine it boots runs apart from what the
@@ -62,6 +72,8 @@
 
 pub mod answer;
 pub mod clock;
+pub mod console;
+pub mod refusal;
 
 /// A kind of line the world holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

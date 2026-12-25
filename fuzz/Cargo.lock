@@ -1819,6 +1819,7 @@ dependencies = [
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-test-world",
  "atomos-usb",
  "flate2",
  "jiff",

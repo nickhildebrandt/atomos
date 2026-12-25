@@ -1,0 +1,2 @@
+1400	41	1798123974596000	AVC apparmor="DENIED" operation="open" profile="/usr/sbin/unbound" name="/etc/shadow" pid=812 comm="unbound"
+1107	9	1798123974700000	USER_AVC pid=1 uid=0 subj=dbus-broker (enforce) msg='apparmor="DENIED" operation="dbus_method_call" label="x"'

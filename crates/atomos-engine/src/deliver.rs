@@ -343,7 +343,16 @@ const NO_AUTOMATIC_MOUNTS: &str = " systemd.gpt_auto=0";
 ///
 /// And the rescue shell, which every initramfs carries (Q-094): a test boot
 /// that fails before the root is up is one somebody looks into.
-const TEST_FITTING: &str = " console=ttyS0 systemd.journald.forward_to_console=1 atomos.rescue";
+///
+/// And every record of the kernel's audit in its log: with no audit daemon,
+/// `kauditd` prints each record under the printk rate limit -- ten lines in
+/// five seconds, for every caller at once -- and drops the rest uncounted,
+/// so that a refusal of `AppArmor`'s could pass unseen behind a burst of
+/// profiles loaded. The test's daemon fails `hardening:apparmor/nothing_denied`
+/// where the limit is on (roadmap M4.97); the kernel takes the word before
+/// its first program starts.
+const TEST_FITTING: &str = " console=ttyS0 systemd.journald.forward_to_console=1 \
+                            sysctl.kernel.printk_ratelimit=0 atomos.rescue";
 
 /// What tells the daemon to break what it asked, once it has (Q-230): before
 /// the test fitting, which a test image's command line ends with.

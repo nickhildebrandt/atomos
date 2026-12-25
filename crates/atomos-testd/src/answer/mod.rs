@@ -198,6 +198,11 @@ pub(crate) fn about(claim: &Claim) -> Answer {
     if let Some(answer) = crate::disc::about(kind, &fields) {
         return answer;
     }
+    if kind == crate::denials::KIND
+        && let Some(answer) = crate::denials::about(&fields)
+    {
+        return answer;
+    }
     if let Some(answer) = not_from_here(kind) {
         return answer;
     }
@@ -1714,6 +1719,26 @@ mod tests {
                 "{kind}"
             );
         }
+    }
+
+    /// Requirement M4.97 (`nothing-denied`): asked as every claim is, by
+    /// the daemon's own reader of the kernel's records -- on the host the
+    /// test runs on, whatever its journal holds: an answer of the kind's
+    /// own, never one of a kind this daemon does not understand.
+    #[test]
+    fn a_claim_that_apparmor_refused_nothing_is_answered_by_the_daemon_s_own_reader() {
+        let answer = about(&claim("nothing-denied", &[]));
+        assert!(
+            !answer.detail().contains("this daemon does not understand"),
+            "{answer:?}"
+        );
+        assert_eq!(
+            about(&claim("nothing-denied", &["x"])),
+            Answer::Failed(
+                "this daemon does not understand a \"nothing-denied\" claim with 1 field(s)"
+                    .to_owned()
+            )
+        );
     }
 
     #[test]

@@ -66,6 +66,9 @@ atomos-secret = { workspace = true }
 # its process group killed whole (the run module).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# The kernel's audit record and AppArmor's refusals in it, read on every
+# machine's serial line by the one reader both sides share (roadmap M4.97).
+atomos-test-world = { workspace = true }
 # A USB interface's pipe, which the IPP-over-USB simulator's interfaces
 # are (ippusb.rs).
 atomos-usb = { workspace = true }

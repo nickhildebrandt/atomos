@@ -6,6 +6,7 @@
 //! netlink(7): the kernel's own sockets, their address and the protocols
 //! atomos speaks over them.
 
+pub mod audit;
 pub mod uevent;
 
 use std::os::fd::OwnedFd;
@@ -31,6 +32,10 @@ pub const NETFILTER: Protocol = Protocol::of(libc::NETLINK_NETFILTER);
 /// added, removed, changed -- which a process without privilege may hear
 /// in the kernel's group.
 pub const KOBJECT_UEVENT: Protocol = Protocol::of(libc::NETLINK_KOBJECT_UEVENT);
+
+/// `NETLINK_AUDIT`: the kernel's audit subsystem, its status asked by a
+/// process that holds `CAP_AUDIT_CONTROL` ([`audit`]).
+pub const AUDIT: Protocol = Protocol::of(libc::NETLINK_AUDIT);
 
 /// A netlink socket's address, `struct sockaddr_nl`: a port, nought for
 /// the kernel, and the multicast groups.
@@ -83,7 +88,7 @@ impl SocketAddress for SocketAddrNetlink {
 pub(crate) mod tests {
     use atomos_syscall_process::Errno;
 
-    use super::{KOBJECT_UEVENT, NETFILTER, ROUTE, SOCK_DIAG, SocketAddrNetlink};
+    use super::{AUDIT, KOBJECT_UEVENT, NETFILTER, ROUTE, SOCK_DIAG, SocketAddrNetlink};
     use crate::fs::OFlags;
     use crate::io::FdFlags;
     use crate::net::{RecvFlags, Waiting};
@@ -273,6 +278,7 @@ pub(crate) mod tests {
         assert_eq!(SOCK_DIAG.as_raw(), kernel::NETLINK_SOCK_DIAG);
         assert_eq!(NETFILTER.as_raw(), kernel::NETLINK_NETFILTER);
         assert_eq!(KOBJECT_UEVENT.as_raw(), kernel::NETLINK_KOBJECT_UEVENT);
+        assert_eq!(AUDIT.as_raw(), kernel::NETLINK_AUDIT);
     }
 
     #[test]
