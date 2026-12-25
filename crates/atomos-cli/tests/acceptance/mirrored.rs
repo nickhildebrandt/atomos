@@ -40,10 +40,10 @@ use atomos_testkit::qemu::{Machine, asked, card, failing, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{
-    beside_its_own, every_claim_it_makes_about_itself, pool_disks, pool_listed, tail,
+    beside_its_own, every_claim_it_makes_about_itself, pool_disks, pool_listed, reported_at, tail,
 };
 use super::building::{Starting, around, built_answering, enrolled_firmware, output, signing_keys};
-use super::kept::{said_times, vault_secret, with_ssh_forwarded};
+use super::kept::{vault_secret, with_ssh_forwarded};
 use super::pooled::{RESTARTING, as_root, started_between};
 use super::vaulted::{PASSPHRASE, admitted};
 use super::vm::{changed_in_its_project, root_logs_in};
@@ -62,7 +62,7 @@ pub(crate) const ABSENT: &[(&str, &str)] = &[
     (
         "storage:device_errors/data",
         "zpool status -x says what a pool that is not healthy is, and a mirror with a member \
-         absent is DEGRADED",
+       absent is DEGRADED",
     ),
     (
         "storage:disks/data",
@@ -74,13 +74,14 @@ pub(crate) const ABSENT: &[(&str, &str)] = &[
 /// room as `zpool list` and as its root dataset say it.
 pub(crate) const MEASURED: &str = "MEASURED 0203";
 
-/// What a start said, and what it left to read: the console, and what root
-/// read on the machine.
+/// What a start said, and what it left to read: the console, what its
+/// daemon answered on its own line, and what root read on the machine.
 pub(crate) struct Start {
     pub(crate) machine: Machine,
     port: u16,
     root: PathBuf,
     pub(crate) said: String,
+    pub(crate) answered: atomos_testkit::qemu::Answered,
     workspace: PathBuf,
 }
 
@@ -124,9 +125,9 @@ impl Start {
             &format!("the pool {when}"),
             &format!(
                 "zpool status -v {POOL}; zpool list -H -v -P -o name,health {POOL}; zpool events -v; \
-                 journalctl --boot --no-pager --output=verbose --unit=atomos-pool-import-{POOL}.service \
-                 --unit=atomos-device-errors-{POOL}.service --unit=atomos-pool-room-{POOL}.service \
-                 --unit=zfs-zed.service"
+               journalctl --boot --no-pager --output=verbose --unit=atomos-pool-import-{POOL}.service \
+               --unit=atomos-device-errors-{POOL}.service --unit=atomos-pool-room-{POOL}.service \
+               --unit=zfs-zed.service"
             ),
         );
     }
@@ -164,7 +165,7 @@ pub(crate) fn stopped_once_it_says(
             },
         )
     });
-    let heard = plain(&machine.until(&[said], Timeout::Boot.duration()));
+    let heard = plain(&machine.until(&[said], Timeout::Boot));
     assert!(
         heard.contains(said),
         "{name}: its console never said {said:?}:\n{}",
@@ -173,7 +174,7 @@ pub(crate) fn stopped_once_it_says(
     machine
         .press_together(&["ctrl", "alt", "delete"])
         .unwrap_or_else(|why| panic!("{name}: Ctrl-Alt-Del: {why}"));
-    let console = plain(&machine.until(&[RESTARTING], Timeout::Boot.duration()));
+    let console = plain(&machine.until(&[RESTARTING], Timeout::Boot));
     let Some((stopped, _)) = console.split_once(RESTARTING) else {
         panic!("{name}: the reboot asked was not done:\n{}", tail(&console));
     };
@@ -210,19 +211,20 @@ pub(crate) fn started(
     // Typed once the console's password agent reads: it lets go of what
     // was typed before it began.
     let asking = "Starting password query on /dev/ttyS0";
-    let said = said_times(&machine, asking, 1, Timeout::Boot.duration());
-    assert!(
-        said.contains(asking),
-        "{name}: it did not ask for its passphrase:\n{}",
-        tail(&said)
-    );
+    if let Err(unheard) = machine.try_until_said(asking, 1, Timeout::Boot) {
+        panic!(
+            "{name}: it did not ask for its passphrase: {}",
+            unheard.told(&format!("{asking:?}"))
+        );
+    }
     #[expect(
         clippy::disallowed_methods,
         reason = "the agent asks before it reads the console, and no line says it reads: the passphrase is typed a second after the question"
     )]
     std::thread::sleep(Duration::from_secs(1));
     machine.type_line(own);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let answered = reported_at(&machine, 0, Timeout::Boot);
+    let said = plain(&machine.said());
     let root = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &root);
     let start = Start {
@@ -230,9 +232,14 @@ pub(crate) fn started(
         port,
         root,
         said,
+        answered,
         workspace,
     };
     start.kept("the console, to the daemon's first summary", &start.said);
+    start.kept(
+        "the daemon's answers, to its first summary",
+        &start.answered,
+    );
     start
 }
 
@@ -272,23 +279,23 @@ pub(crate) fn a_mirror_absent_a_member_and_back(at: &Path) {
         "the pool was not created on its two disks:\n{}",
         tail(&whole.said)
     );
-    every_claim_it_makes_about_itself(&whole.said, &[], 20);
+    every_claim_it_makes_about_itself(&whole.answered, &[], 20);
     off(&mut whole);
 
     let absent_ids: Vec<&str> = ABSENT.iter().map(|(id, _)| *id).collect();
     let mut absent = started(machine, &members[..1], "absent", &absent_ids);
     absent.evidence("started without its second disk");
     degraded(&absent);
-    every_claim_it_makes_about_itself(&absent.said, ABSENT, 20);
+    every_claim_it_makes_about_itself(&absent.answered, ABSENT, 20);
     off(&mut absent);
 
     let mut back = started(machine, &members, "back", &[]);
     healed(&back);
-    let healthy = plain(&back.machine.ask_again(Timeout::Scenario.duration()));
+    let healthy = back.machine.ask_again(Timeout::Scenario);
     back.kept("every claim asked again once it was resilvered", &healthy);
     every_claim_it_makes_about_itself(&healthy, &[], 20);
     filled_by_hand(&back);
-    let filled = back.machine.filled(Timeout::Scenario.duration());
+    let filled = back.machine.filled(Timeout::Scenario);
     back.kept("the places filled", &filled);
     back.evidence("filled and emptied");
     for place in ["upper", &format!("pool {POOL} at /srv")] {
@@ -300,7 +307,7 @@ pub(crate) fn a_mirror_absent_a_member_and_back(at: &Path) {
         );
     }
     filled_through_its_own(&mut back);
-    let again = plain(&back.machine.ask_again(Timeout::Scenario.duration()));
+    let again = back.machine.ask_again(Timeout::Scenario);
     back.kept("every claim asked again after it was emptied", &again);
     every_claim_it_makes_about_itself(&again, &[], 20);
     off(&mut back);
@@ -316,7 +323,7 @@ fn filled_through_its_own(start: &mut Start) {
         "umount /srv && echo UNMOUNTED",
     );
     assert!(unmounted.contains("UNMOUNTED"), "{unmounted}");
-    let filled = start.machine.filled(Timeout::Scenario.duration());
+    let filled = start.machine.filled(Timeout::Scenario);
     start.kept("the pool filled through the daemon's own dataset", &filled);
     let made = format!("TESTD full pool {POOL} through {POOL}/atomos-full ");
     assert!(
@@ -353,9 +360,9 @@ fn filled_by_hand(start: &Start) {
         "the pool filled by hand: zpool list's capacity, and its root dataset's room",
         &format!(
             "f=/srv/.atomos-measured; dd if=/dev/urandom of=$f bs=1M 2>/dev/null; sync; \
-             zpool list -Hp -o size,allocated,free,capacity {POOL}; \
-             zfs get -Hp -o name,property,value used,available,reservation,refreservation \
-             {POOL} {POOL}/atomos-journal {POOL}/atomos-keyring; rm -f $f; sync"
+           zpool list -Hp -o size,allocated,free,capacity {POOL}; \
+           zfs get -Hp -o name,property,value used,available,reservation,refreservation \
+           {POOL} {POOL}/atomos-journal {POOL}/atomos-keyring; rm -f $f; sync"
         ),
     );
     let room = |property: &str| -> u64 {
@@ -381,7 +388,7 @@ fn filled_by_hand(start: &Start) {
 pub(crate) fn off(start: &mut Start) {
     start
         .machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
 }
 
@@ -394,7 +401,7 @@ fn degraded(start: &Start) {
         "the import's lines at the error level",
         &format!(
             "journalctl --boot --no-pager --output=cat --priority=err..err \
-             _SYSTEMD_UNIT=atomos-pool-import-{POOL}.service"
+           _SYSTEMD_UNIT=atomos-pool-import-{POOL}.service"
         ),
     );
     assert!(
@@ -471,14 +478,14 @@ fn degraded(start: &Start) {
 fn because_of_the_absent_member(start: &Start) {
     let failed = |id: &str| -> &str {
         start
-            .said
+            .answered
             .lines()
             .find_map(|line| {
-                line.split_once("TESTD failed ")
-                    .and_then(|(_, after)| after.strip_prefix(id))
+                line.strip_prefix("TESTD failed ")
+                    .and_then(|after| after.strip_prefix(id))
                     .filter(|rest| rest.starts_with(' '))
             })
-            .unwrap_or_else(|| panic!("the daemon did not fail {id}:\n{}", tail(&start.said)))
+            .unwrap_or_else(|| panic!("the daemon did not fail {id}:\n{}", tail(&start.answered)))
     };
     let disks = failed(&format!("storage:disks/{POOL}"));
     assert!(
@@ -503,10 +510,10 @@ fn because_of_the_absent_member(start: &Start) {
     // to the health check -- never the whole trim refused for it.
     assert!(
         !start
-            .said
+            .answered
             .contains(&format!("TESTD failed storage:trims/{POOL} ")),
         "the trim failed for a member it cannot write:\n{}",
-        tail(&start.said)
+        tail(&start.answered)
     );
     let left = start.read(
         "the trim's lines at the warning level so far",
@@ -525,8 +532,8 @@ fn because_of_the_absent_member(start: &Start) {
         "what ZFS lists of the pool's disks, and the check's lines at the error level so far",
         &format!(
             "zpool list -H -v -P -o name,health {POOL} | sed 's/^/LISTED /'; \
-             journalctl --boot --no-pager --quiet --output=cat --priority=err..err \
-             _SYSTEMD_UNIT=atomos-device-errors-{POOL}.service | sed 's/^/ASKED /'"
+           journalctl --boot --no-pager --quiet --output=cat --priority=err..err \
+           _SYSTEMD_UNIT=atomos-device-errors-{POOL}.service | sed 's/^/ASKED /'"
         ),
     );
     // The leaves: one disk by its path, online; one by its GUID, gone.
@@ -575,9 +582,9 @@ fn healed(start: &Start) {
         "the member back, resilvered: the events, the pool, its health",
         &format!(
             "zpool wait -t resilver {POOL} && \
-             zpool events | grep -c resilver_finish | sed 's/^/RESILVERS /'; \
-             zpool status {POOL} | sed 's/^/BEFORE /'; \
-             zpool status -x {POOL} | sed 's/^/HEALTH /'"
+           zpool events | grep -c resilver_finish | sed 's/^/RESILVERS /'; \
+           zpool status {POOL} | sed 's/^/BEFORE /'; \
+           zpool status -x {POOL} | sed 's/^/HEALTH /'"
         ),
     );
     start.evidence("with its second disk back");
@@ -629,10 +636,10 @@ fn healed(start: &Start) {
         );
         assert!(
             start
-                .said
+                .answered
                 .contains(&format!("TESTD failed storage:device_errors/{POOL} ")),
             "the daemon did not find the health check red:\n{}",
-            tail(&start.said)
+            tail(&start.answered)
         );
         format!("zpool clear {POOL}; systemctl reset-failed atomos-device-errors-{POOL}.service; ")
     } else {
@@ -648,8 +655,8 @@ fn healed(start: &Start) {
         },
         &format!(
             "{clear}if systemctl start atomos-device-errors-{POOL}.service; \
-             then echo 'RAN passed'; else echo 'RAN failed'; fi; \
-             zpool status -x {POOL} | sed 's/^/STATUS /'"
+           then echo 'RAN passed'; else echo 'RAN failed'; fi; \
+           zpool status -x {POOL} | sed 's/^/STATUS /'"
         ),
     );
     assert!(

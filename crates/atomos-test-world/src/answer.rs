@@ -10,31 +10,18 @@
 //!
 //! (each `<TAB>` a tab)
 //! The word after the prefix is the [`Verdict`]; the prober says `probed`
-//! before it, and `atomos test`, of a claim it answers itself, `run`
-//! ([`Speaker`]). Then the claim's id, its origin in brackets, and
+//! before it ([`Speaker`]). Then the claim's id, its origin in brackets, and
 //! -- after a tab, where there is anything to say -- the reason, then each
 //! value the answer has, `key=value`, in the order of [`Key`]: the network
-//! the claim was asked from, how long asking it took in milliseconds, the
-//! value the claim expects and the one the machine was found to hold; and
-//! the evidence of the answer, which a daemon says of every claim it
-//! answers, held or not (roadmap M0.268): the claim's kind, what was asked
-//! -- its fields --, the raw answer the verdict was drawn from, and when the
-//! verdict was given, in milliseconds since the Unix epoch by the clock of
-//! whoever answered. What was asked and the raw answer are each said whole
-//! where they are a value of at most [`SHOWN`] bytes, and otherwise by their
-//! length and SHA-256 ([`Said`]): a file's contents or a command's output
-//! by those alone, since they may hold a secret beside what was sought.
+//! the claim was asked from, how long asking it took in milliseconds, and
+//! the value the claim expects and the one the machine was found to hold.
 //! The reason and every value are escaped as a field of the claims file is
 //! ([`crate::escape`]), so that no output of the machine's -- a file's
 //! contents, a page's body -- breaks the line or reads as a field of its own.
 //!
-//! ```text
-//! TESTD ok system:hostname/live [hostname:4]<TAB><TAB>took=2<TAB>kind=file-equals<TAB>asked=/etc/hostname\tgw<TAB>raw=gw<TAB>at=1798134594000
-//! ```
-//!
-//! The line stands anywhere on a line of a serial console, after what the
-//! kernel or the journal put before it, and may end in the carriage return a
-//! console adds; it is read from the first `TESTD ` on it. The daemon that
+//! The line travels whole, a record of its own on the daemon's line
+//! ([`crate::record`]), never on a serial console other writers break into:
+//! it begins with `TESTD ` and ends where the record does. The daemon that
 //! writes it and every reader -- `atomos test`, which builds its record of the
 //! run from it -- hold it by this one definition (§5d rule 28).
 
@@ -46,14 +33,51 @@ pub const PREFIX: &str = "TESTD ";
 /// The word the prober says after [`PREFIX`], before its verdict.
 pub const PROBED: &str = "probed ";
 
-/// The word `atomos test` says after [`PREFIX`], before the verdict of a
-/// claim it answers itself.
-pub const RUN: &str = "run ";
+/// What the daemon's first line each time it starts begins with: `TESTD
+/// booted <boot id>`, the kernel's ID of the boot it runs in
+/// (`/proc/sys/kernel/random/boot_id`), said before anything else -- so
+/// that a reader of everything a machine's daemon said parts it by the boot
+/// it was said in ([`boots`]), never by when it happened to read it. No
+/// answer ([`Answer::read`]).
+pub const BOOTED: &str = "TESTD booted ";
 
-/// What another writer's line begins with where a serial console puts it
-/// into an answer's: the kernel's time, `[    3.1]`, or systemd's status,
-/// `[  OK  ]`.
-pub const INTERRUPTED: char = '[';
+/// What the daemon said in each boot of its machine, in order, out of
+/// `said`, its lines each ended by a line feed
+/// ([`crate::record::Reading::said`]):
+/// each stretch from a line `TESTD booted <id>` ([`BOOTED`]) whose ID is
+/// not the one the booted line before it said, up to the next such line.
+///
+/// A booted line with the ID the one before said is the daemon started
+/// again within one boot -- its unit restarted -- and goes on its boot's
+/// stretch. What comes before the first booted line was said by no daemon
+/// that said when it started, and is in none. A booted line is one that
+/// begins with [`BOOTED`]: the words quoted within another line -- a
+/// reason that quotes a command's output -- are none.
+#[must_use]
+pub fn boots(said: &str) -> Vec<&str> {
+    let mut stretches = Vec::new();
+    // Where the boot read so far began, and the ID it said.
+    let mut boot: Option<(usize, &str)> = None;
+    let mut at = 0;
+    for line in said.split_inclusive('\n') {
+        if let Some(id) = line.strip_prefix(BOOTED) {
+            let id = id.strip_suffix('\n').unwrap_or(id);
+            match boot {
+                Some((_, said_before)) if said_before == id => {}
+                Some((from, _)) => {
+                    stretches.push(&said[from..at]);
+                    boot = Some((at, id));
+                }
+                None => boot = Some((at, id)),
+            }
+        }
+        at += line.len();
+    }
+    if let Some((from, _)) = boot {
+        stretches.push(&said[from..]);
+    }
+    stretches
+}
 
 /// The kind of a claim that freezes, kills or starves the workload to prove
 /// the base keeps serving (decision 0152): the claims file's kind field, by
@@ -115,30 +139,22 @@ pub const THE_ATTACK_ROUND: &str =
     "the attack round's, which this start does not ask (decision 0152)";
 
 /// Who answered: the daemon inside the machine, of what can be asked from
-/// there; the prober, of what is asked from a network; or the run itself --
-/// `atomos test` -- of what neither daemon sees: the image it was handed,
-/// what crossed the wires.
+/// there, or the prober, of what is asked from a network.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Speaker {
     /// The daemon inside the machine: `TESTD <verdict> ...`.
     Machine,
     /// The prober: `TESTD probed <verdict> ...`.
     Prober,
-    /// The run: `TESTD run <verdict> ...`.
-    Run,
 }
 
 impl Speaker {
-    /// Every speaker.
-    pub const ALL: [Self; 3] = [Self::Machine, Self::Prober, Self::Run];
-
     /// What a line of this speaker's begins with.
     #[must_use]
     pub const fn prefix(self) -> &'static str {
         match self {
             Self::Machine => PREFIX,
             Self::Prober => "TESTD probed ",
-            Self::Run => "TESTD run ",
         }
     }
 }
@@ -155,6 +171,10 @@ pub enum Verdict {
     Elsewhere,
     /// About something not built yet, and it does not hold: `unbuilt`.
     Unbuilt,
+    /// A case of a person's suite the suite itself did not run -- skipped,
+    /// or a failure it expects -- and what it said: `skipped`. Neither a
+    /// pass nor a failure (decision 0277 §5).
+    Skipped,
     /// Not judged, and why: what it needs was not there to be judged by --
     /// an attack after one whose units outlived their kill, not made -- so
     /// that it neither held nor failed: `unjudged`. Never a pass: a run with
@@ -164,11 +184,12 @@ pub enum Verdict {
 
 impl Verdict {
     /// Every verdict.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Ok,
         Self::Failed,
         Self::Elsewhere,
         Self::Unbuilt,
+        Self::Skipped,
         Self::Unjudged,
     ];
 
@@ -180,6 +201,7 @@ impl Verdict {
             Self::Failed => "failed",
             Self::Elsewhere => "elsewhere",
             Self::Unbuilt => "unbuilt",
+            Self::Skipped => "skipped",
             Self::Unjudged => "unjudged",
         }
     }
@@ -203,36 +225,11 @@ pub enum Key {
     Expected,
     /// `found=`: the value the machine was found to hold.
     Found,
-    /// `kind=`: the claim's kind, as the claims file says it.
-    Kind,
-    /// `asked=`: what was asked, whole -- the claim's fields, a tab between
-    /// two.
-    Asked,
-    /// `asked-digest=`: what was asked, by its length and SHA-256.
-    AskedDigest,
-    /// `raw=`: the raw answer the verdict was drawn from, whole.
-    Raw,
-    /// `raw-digest=`: the raw answer, by its length and SHA-256.
-    RawDigest,
-    /// `at=`: when the verdict was given, in milliseconds since the Unix
-    /// epoch by the answerer's clock.
-    At,
 }
 
 impl Key {
     /// Every key, in the order they are written.
-    pub const ALL: [Self; 10] = [
-        Self::From,
-        Self::Took,
-        Self::Expected,
-        Self::Found,
-        Self::Kind,
-        Self::Asked,
-        Self::AskedDigest,
-        Self::Raw,
-        Self::RawDigest,
-        Self::At,
-    ];
+    pub const ALL: [Self; 4] = [Self::From, Self::Took, Self::Expected, Self::Found];
 
     /// The word before its `=`.
     #[must_use]
@@ -242,154 +239,7 @@ impl Key {
             Self::Took => "took",
             Self::Expected => "expected",
             Self::Found => "found",
-            Self::Kind => "kind",
-            Self::Asked => "asked",
-            Self::AskedDigest => "asked-digest",
-            Self::Raw => "raw",
-            Self::RawDigest => "raw-digest",
-            Self::At => "at",
         }
-    }
-}
-
-/// The most bytes a value is said whole in: what was asked of a claim and
-/// a raw answer longer than this are said by their length and digest alone,
-/// so that a round of several hundred claims stays a few hundred kilobytes
-/// on a serial line. A host name, an address, a mode, a symbolic link's
-/// target or a measurement fits; a file or a page does not, and is not
-/// meant to.
-pub const SHOWN: usize = 256;
-
-/// The length of a SHA-256 digest, in bytes.
-pub const DIGEST: usize = 32;
-
-/// The kind of a claim about what is not built, whose fields are its
-/// reason and its claim's kind before that claim's own.
-const UNBUILT: &str = "unbuilt";
-
-/// The kinds of a page claim, whose fields hold a request's content
-/// (`docs/boot/testd.md`, `http` and `http-node`).
-const PAGES: [&str; 4] = ["http", "http-not", "http-node", "http-node-not"];
-
-/// Where a page claim's request content stands among its fields:
-/// `network, on, url, status, seconds, method, media type, file, content`
-/// (`docs/boot/testd.md`, `http` and `http-node`).
-const REQUEST_CONTENT: usize = 8;
-
-/// What a daemon said of a value of an answer -- what was asked, or the raw
-/// answer: the value whole, or its length and SHA-256 (FIPS 180-4), which
-/// prove which bytes it was without holding them.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub enum Said {
-    /// The value whole, at most [`SHOWN`] bytes of UTF-8.
-    Whole(String),
-    /// The value by its length in bytes and its digest.
-    Digest {
-        /// Its length, in bytes.
-        length: u64,
-        /// Its SHA-256.
-        sha256: [u8; DIGEST],
-    },
-}
-
-impl Said {
-    /// A value, said whole where it is text of at most [`SHOWN`] bytes and
-    /// otherwise by its length and the digest `sha256` makes of it: what a
-    /// claim asked, a mode found, a link's target, a measurement.
-    #[must_use]
-    pub fn value(bytes: &[u8], sha256: impl FnOnce(&[u8]) -> [u8; DIGEST]) -> Self {
-        match std::str::from_utf8(bytes) {
-            Ok(text) if text.len() <= SHOWN => Self::Whole(text.to_owned()),
-            _ => Self::content(bytes, sha256),
-        }
-    }
-
-    /// Content -- a file's, a command's output, a page -- said by its
-    /// length and the digest `sha256` makes of it alone, whatever its
-    /// length: it may hold a secret beside what was sought (decision 0277
-    /// §6, `file-contains`).
-    #[must_use]
-    pub fn content(bytes: &[u8], sha256: impl FnOnce(&[u8]) -> [u8; DIGEST]) -> Self {
-        Self::Digest {
-            length: u64::try_from(bytes.len()).unwrap_or(u64::MAX),
-            sha256: sha256(bytes),
-        }
-    }
-
-    /// Its length in bytes.
-    #[must_use]
-    pub fn length(&self) -> u64 {
-        match self {
-            Self::Whole(text) => u64::try_from(text.len()).unwrap_or(u64::MAX),
-            Self::Digest { length, .. } => *length,
-        }
-    }
-
-    /// The value of its key: the text whole, or `<length> sha256:<digest>`
-    /// in lower-case hexadecimal.
-    #[must_use]
-    pub fn written(&self) -> String {
-        match self {
-            Self::Whole(text) => text.clone(),
-            Self::Digest { length, sha256 } => {
-                format!("{length} sha256:{}", hex::encode(sha256))
-            }
-        }
-    }
-
-    /// What a claim of `kind` with `fields` -- the claims file's, after its
-    /// kind, unescaped -- asked, as an answer line says it: its fields, a
-    /// tab between two, said whole where that is short and by its digest
-    /// otherwise ([`Said::value`]) -- and a page claim's request content
-    /// among them by its length and the digest `sha256` makes of it alone,
-    /// whatever its length, since it is content and may be a password
-    /// (roadmap M0.268). An unbuilt claim's fields are its reason and its
-    /// claim's kind before that claim's own. The one way both the test
-    /// daemon and `atomos test` say what a claim asked, so that neither
-    /// says a request's content the other keeps back.
-    #[must_use]
-    pub fn asked(kind: &str, fields: &[String], sha256: impl Fn(&[u8]) -> [u8; DIGEST]) -> Self {
-        let (kind, before) = match (kind, fields.get(1)) {
-            (UNBUILT, Some(inner)) => (inner.as_str(), 2),
-            (kind, _) => (kind, 0),
-        };
-        let content = PAGES.contains(&kind).then_some(before + REQUEST_CONTENT);
-        let said: Vec<String> = fields
-            .iter()
-            .enumerate()
-            .map(|(at, field)| {
-                if Some(at) == content && field != "-" {
-                    // Its digest's written form, never the bytes.
-                    Self::content(field.as_bytes(), &sha256).written()
-                } else {
-                    field.clone()
-                }
-            })
-            .collect();
-        Self::value(said.join("\t").as_bytes(), &sha256)
-    }
-
-    /// The digest form `value` says, where it is one: a length in decimal
-    /// digits, a space, `sha256:` and 64 lower-case hexadecimal digits.
-    fn digest(value: &str) -> Option<Self> {
-        let (length, hex) = value.split_once(" sha256:")?;
-        if hex.len() != DIGEST * 2 {
-            return None;
-        }
-        // Lower case alone, the one form a digest is written in: the hex
-        // crate reads upper case too.
-        if !hex
-            .bytes()
-            .all(|digit| matches!(digit, b'0'..=b'9' | b'a'..=b'f'))
-        {
-            return None;
-        }
-        let mut sha256 = [0; DIGEST];
-        hex::decode_to_slice(hex, &mut sha256).ok()?;
-        Some(Self::Digest {
-            length: decimal(length)?,
-            sha256,
-        })
     }
 }
 
@@ -416,17 +266,6 @@ pub struct Answer {
     pub expected: Option<String>,
     /// The value the machine was found to hold, where its kind has one.
     pub found: Option<String>,
-    /// The claim's kind, as the claims file says it.
-    pub kind: Option<String>,
-    /// What was asked: the claim's fields, a tab between two.
-    pub asked: Option<Said>,
-    /// The raw answer the verdict was drawn from, where there was one: a
-    /// claim that held always has it; one that failed says what was found
-    /// in its reason.
-    pub raw: Option<Said>,
-    /// When the verdict was given, in milliseconds since the Unix epoch by
-    /// the clock of whoever answered.
-    pub at: Option<u64>,
 }
 
 impl Answer {
@@ -444,10 +283,6 @@ impl Answer {
             took: None,
             expected: None,
             found: None,
-            kind: None,
-            asked: None,
-            raw: None,
-            at: None,
         }
     }
 
@@ -487,51 +322,28 @@ impl Answer {
         Key::ALL
             .into_iter()
             .filter_map(|key| {
-                let whole = |said: &Option<Said>| match said {
-                    Some(Said::Whole(text)) => Some(text.clone()),
-                    Some(Said::Digest { .. }) | None => None,
-                };
-                let digest = |said: &Option<Said>| match said {
-                    Some(digest @ Said::Digest { .. }) => Some(digest.written()),
-                    Some(Said::Whole(_)) | None => None,
-                };
                 let value = match key {
                     Key::From => self.from.clone(),
                     Key::Took => self.took.map(|took| took.to_string()),
                     Key::Expected => self.expected.clone(),
                     Key::Found => self.found.clone(),
-                    Key::Kind => self.kind.clone(),
-                    Key::Asked => whole(&self.asked),
-                    Key::AskedDigest => digest(&self.asked),
-                    Key::Raw => whole(&self.raw),
-                    Key::RawDigest => digest(&self.raw),
-                    Key::At => self.at.map(|at| at.to_string()),
                 };
                 value.map(|value| (key, value))
             })
             .collect()
     }
 
-    /// The answer `line` says, where it is one: from the first `TESTD ` on
-    /// it, a verdict, an id and an origin in brackets, and after a tab the
-    /// reason and each value -- once each, in the order of [`Key`]. None for
-    /// any other line: a summary, a round, a breaking run's line, or one cut
-    /// short or garbled, which is no answer.
-    ///
-    /// A serial console puts what another writer says -- the kernel's
-    /// messages, systemd's -- into a line where it comes, and that begins
-    /// with [`INTERRUPTED`]: where it follows the origin, or stands in a
-    /// field that is no field, the answer is what came before it.
+    /// The answer `line` says, where it is one: `TESTD `, a verdict, an id
+    /// and an origin in brackets, and after a tab the reason and each value
+    /// -- once each, in the order of [`Key`]. None for any other line: a
+    /// summary, a round, a breaking run's line, or one garbled, which is no
+    /// answer.
     #[must_use]
     pub fn read(line: &str) -> Option<Self> {
-        let line = line.trim_end_matches('\r');
-        let rest = &line[line.find(PREFIX)? + PREFIX.len()..];
-        let (speaker, rest) = if let Some(rest) = rest.strip_prefix(PROBED) {
-            (Speaker::Prober, rest)
-        } else if let Some(rest) = rest.strip_prefix(RUN) {
-            (Speaker::Run, rest)
-        } else {
-            (Speaker::Machine, rest)
+        let rest = line.strip_prefix(PREFIX)?;
+        let (speaker, rest) = match rest.strip_prefix(PROBED) {
+            Some(rest) => (Speaker::Prober, rest),
+            None => (Speaker::Machine, rest),
         };
         let (word, rest) = rest.split_once(' ')?;
         let verdict = Verdict::named(word)?;
@@ -548,18 +360,14 @@ impl Answer {
         let mut answer = Self::new(speaker, verdict, id, origin);
         let after = match after.strip_prefix('\t') {
             Some(fields) => fields,
-            None if after.is_empty() || after.starts_with(INTERRUPTED) => return Some(answer),
+            None if after.is_empty() => return Some(answer),
             None => return None,
         };
         let mut fields = after.split('\t');
         answer.reason = crate::unescape(fields.next().unwrap_or_default());
         let mut keys = Key::ALL.into_iter();
         for field in fields {
-            match answer.valued(&mut keys, field) {
-                Some(()) => {}
-                None if field.contains(INTERRUPTED) => break,
-                None => return None,
-            }
+            answer.valued(&mut keys, field)?;
         }
         Some(answer)
     }
@@ -575,21 +383,55 @@ impl Answer {
             Key::Took => self.took = Some(decimal(&value)?),
             Key::Expected => self.expected = Some(value),
             Key::Found => self.found = Some(value),
-            Key::Kind => self.kind = Some(value),
-            Key::Asked => self.asked = Some(Said::Whole(value)),
-            // Said whole or by its digest, never both.
-            Key::AskedDigest if self.asked.is_none() => self.asked = Some(Said::digest(&value)?),
-            Key::Raw => self.raw = Some(Said::Whole(value)),
-            Key::RawDigest if self.raw.is_none() => self.raw = Some(Said::digest(&value)?),
-            Key::AskedDigest | Key::RawDigest => return None,
-            Key::At => self.at = Some(decimal(&value)?),
         }
         Some(())
     }
 }
 
-/// A whole number written in decimal digits alone, as `took` is.
-fn decimal(text: &str) -> Option<u64> {
+/// The id of a case of a person's suite, which the claim `claim` ran and
+/// whose report says it (decision 0277 §5): the claim's id, `/` and the
+/// case's name as the suite says it -- each `%`, `#`, space and control
+/// character in it written as `%` and its two hexadecimal digits, byte by
+/// byte (RFC 3986, §2.1), so that the id holds no space, as every id does,
+/// and reads back as the name -- and, for the `occurrence`th case of one
+/// name from the second on, `#` and that number: a report may say one name
+/// twice, and each case is a result of its own.
+#[must_use]
+pub fn case(claim: &str, name: &str, occurrence: usize) -> String {
+    let mut id = format!("{claim}/");
+    for character in name.chars() {
+        if matches!(character, '%' | '#' | ' ') || character.is_control() {
+            let mut bytes = [0; 4];
+            for byte in character.encode_utf8(&mut bytes).bytes() {
+                let _ = write!(id, "%{byte:02X}");
+            }
+        } else {
+            id.push(character);
+        }
+    }
+    if occurrence > 1 {
+        let _ = write!(id, "#{occurrence}");
+    }
+    id
+}
+
+/// How the id of each of the operator's own tests begins (Q-186):
+/// `tests:<name>`, a name that holds no `/`.
+pub const OPERATORS_TEST: &str = "tests:";
+
+/// The claim whose suite the case `id` is of, where it is a case of one
+/// ([`case`]): `tests:<name>/<case>` (decision 0277 §5), a test's name
+/// holding no `/`.
+#[must_use]
+pub fn suite_of(id: &str) -> Option<&str> {
+    let rest = id.strip_prefix(OPERATORS_TEST)?;
+    let (name, _) = rest.split_once('/')?;
+    Some(&id[..OPERATORS_TEST.len() + name.len()])
+}
+
+/// A whole number written in decimal digits alone, as `took` is -- an
+/// answer's and a breaking run's line's ([`crate::broken`]).
+pub(crate) fn decimal(text: &str) -> Option<u64> {
     if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
@@ -600,7 +442,7 @@ fn decimal(text: &str) -> Option<u64> {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{Answer, DIGEST, Key, SHOWN, Said, Speaker, Takes, Verdict};
+    use super::{Answer, BOOTED, Key, Speaker, Takes, Verdict, boots};
 
     #[test]
     fn what_a_claim_takes_reads_back_from_its_word_and_from_no_other() {
@@ -673,37 +515,23 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TEST-3. Technique: partition. Oracle: specification (the answer's grammar, each speaker by each verdict).
     #[test]
-    fn each_speaker_and_verdict_is_read_from_wherever_a_console_puts_it() {
-        // Technique: partition -- the three speakers by the five verdicts --
-        // with what a console puts around a line: the kernel's time and the
-        // journal's prefix before it, a carriage return after it.
+    fn each_speaker_and_verdict_is_read_from_its_line() {
+        // Technique: partition -- the two speakers by the six verdicts.
         // Oracle: the specification's grammar.
-        for speaker in Speaker::ALL {
+        for speaker in [Speaker::Machine, Speaker::Prober] {
             for verdict in Verdict::ALL {
                 let answer = Answer::new(speaker, verdict, "ssh:reachable/private", "ssh:20");
-                let line = format!("[   12.0] atomos-testd[431]: {}\r", answer.written());
+                let line = answer.written();
                 assert_eq!(Answer::read(&line), Some(answer.clone()), "{line}");
                 assert_eq!(Verdict::named(verdict.word()), Some(verdict));
             }
         }
         assert_eq!(Verdict::named("held"), None);
-        // The run's word is no verdict, and none of the daemon's other
-        // lines begins with it: each reads as no answer.
-        for line in [
-            "TESTD run summary 2 answered",
-            "TESTD round 2",
-            "TESTD rebooting",
-            "TESTD run",
-        ] {
-            assert_eq!(Answer::read(line), None, "{line}");
-        }
-        assert_eq!(
-            Answer::read("TESTD run ok uki:built [-]").map(|answer| answer.speaker),
-            Some(Speaker::Run)
-        );
     }
 
+    /// Verifies: REQ-TEST-3. Technique: partition. Oracle: specification (the answer's grammar; a booted line is none).
     #[test]
     fn what_is_no_answer_is_read_as_none() {
         // Technique: partition of the lines that are not answers -- the
@@ -711,9 +539,11 @@ mod tests {
         // Oracle: the specification's grammar: a verdict, an id, an origin
         // in brackets, then the keys once each, in their order.
         for none in [
-            "TESTD summary 41 answered, 1 failed, 45 elsewhere, 1 unbuilt",
+            "TESTD summary 41 answered, 1 failed, 45 elsewhere, 1 unbuilt, 0 unjudged",
             "TESTD probed summary 45 answered, 1 failed",
             "TESTD round 2",
+            "TESTD booted 0d5f6d32-5b2e-4f3c-9c1a-6a3e2b1f9e7d",
+            "TESTD booted ok a:b [x]",
             "TESTD probing: on every wire, waiting for the machine",
             "TESTD broken failed system:hostname/live [hostname:4]",
             "TESTD broke ssh:reachable/private",
@@ -732,51 +562,15 @@ mod tests {
             "TESTD ok a:b [x]\twhy\tfound",
             "TESTD ok a:\u{1b}b [x]",
             "TESTD ok a:b [x\ny]",
+            "TESTD ok a:b [x]tail",
+            "TESTD ok a:b [x]\twhy\ttook=3x",
+            "TESTD ok a:b [x]\r",
+            "[   12.0] atomos-testd[431]: TESTD ok a:b [x]",
             "Welcome to gw!",
             "",
         ] {
             assert_eq!(Answer::read(none), None, "{none:?}");
         }
-    }
-
-    #[test]
-    fn an_answer_a_console_put_another_line_into_is_read_up_to_that_line() {
-        // Technique: fault injection -- the serial console of a run, where
-        // the kernel's message came in the middle of the daemon's line (the
-        // project's acceptance test, 2026-12-22). Oracle: the answer as the
-        // daemon wrote it, up to where the other line begins.
-        let cut = Answer::read(
-            "[  117.2] atomos-testd[681]: TESTD ok hardening:modules/needs_met \
-             [hardening:-][  116.571905] loop0: detected capacity change from 0 to 10486808",
-        )
-        .expect("an answer");
-        assert_eq!(
-            cut,
-            Answer::new(
-                Speaker::Machine,
-                Verdict::Ok,
-                "hardening:modules/needs_met",
-                "hardening:-"
-            )
-        );
-        let mut values = Answer::read(
-            "TESTD failed a:b [x:1]\twhy\tfrom=lan\ttook=3315[  116.5] loop0: detected\tfound=1",
-        )
-        .expect("an answer");
-        assert_eq!(
-            (values.reason.as_str(), values.from.as_deref(), values.took),
-            ("why", Some("lan"), None)
-        );
-        assert_eq!(
-            values.found, None,
-            "what came after the other line is not the answer's"
-        );
-        // What is read is written back as an answer of its own.
-        values.verdict = Verdict::Failed;
-        assert_eq!(Answer::read(&values.written()), Some(values));
-        // Text that is not another line is no answer.
-        assert_eq!(Answer::read("TESTD ok a:b [x]tail"), None);
-        assert_eq!(Answer::read("TESTD ok a:b [x]\twhy\ttook=3x"), None);
     }
 
     #[test]
@@ -809,149 +603,48 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TEST-3. Technique: partition. Oracle: specification (a boot begins where a new ID is said).
+    /// The kinds of booted line: the first, one of a new boot, one of the
+    /// daemon started again within its boot, one of a boot whose ID was
+    /// said two boots before; what came before the first; and the words
+    /// quoted within another line.
+    #[test]
+    fn what_the_daemon_said_is_parted_where_it_says_a_new_boot() {
+        assert_eq!(boots(""), Vec::<&str>::new());
+        assert_eq!(
+            boots("TESTD ok a [b:1]\nTESTD summary 1 answered\n"),
+            Vec::<&str>::new(),
+            "no booted line: said by no boot that said so"
+        );
+        let said = "TESTD ok before [x:1]\n\
+                    TESTD booted one\n\
+                    TESTD ok a [b:1]\tit printed TESTD booted two\n\
+                    TESTD booted one\n\
+                    TESTD summary 1 answered\n\
+                    TESTD booted two\n\
+                    TESTD round 2\n\
+                    TESTD booted one\n\
+                    TESTD booted onetwo";
+        assert_eq!(
+            boots(said),
+            [
+                "TESTD booted one\nTESTD ok a [b:1]\tit printed TESTD booted two\nTESTD booted \
+                 one\nTESTD summary 1 answered\n",
+                "TESTD booted two\nTESTD round 2\n",
+                "TESTD booted one\n",
+                "TESTD booted onetwo",
+            ]
+        );
+        assert!(BOOTED.starts_with(super::PREFIX));
+    }
+
     fn valued_keys(answer: &Answer) -> Vec<Key> {
         answer.values().into_iter().map(|(key, _)| key).collect()
     }
 
-    /// A stand-in digest for the tests: the length's bytes, repeated. The
-    /// daemon's own is SHA-256 (atomos-testd's answer module, tested there
-    /// against FIPS 180-4's vectors).
-    fn stand_in(bytes: &[u8]) -> [u8; DIGEST] {
-        [u8::try_from(bytes.len() % 256).unwrap_or_default(); DIGEST]
-    }
-
-    #[test]
-    fn a_page_claim_s_request_content_is_said_asked_by_its_digest_alone() {
-        // Technique: breaker -- a password planted in a request's content
-        // short enough that a value would be said whole -- and partition
-        // by the claim's kind: each page kind, the same claim unbuilt, one
-        // with no content (`-`), and a kind whose ninth field is no
-        // content. Oracle: the specification's rule that content is said
-        // by its length and digest alone, however short
-        // (docs/boot/testd.md, "What it says").
-        let secret = "password=dummy-planted-2";
-        let fields = |content: &str| -> Vec<String> {
-            [
-                "lan",
-                "lan",
-                "https://gw/login",
-                "200",
-                "5",
-                "POST",
-                "application/x-www-form-urlencoded",
-                "login.form",
-                content,
-            ]
-            .map(str::to_owned)
-            .to_vec()
-        };
-        let digest = Said::content(secret.as_bytes(), stand_in).written();
-        let said = |kind: &str, fields: &[String]| Said::asked(kind, fields, stand_in).written();
-        for kind in ["http", "http-not", "http-node", "http-node-not"] {
-            let asked = said(kind, &fields(secret));
-            assert!(!asked.contains(secret), "{kind}: {asked}");
-            assert_eq!(asked, fields(&digest).join("\t"), "{kind}");
-        }
-        let mut unbuilt = vec!["the pages module".to_owned(), "http".to_owned()];
-        unbuilt.extend(fields(secret));
-        let asked = said("unbuilt", &unbuilt);
-        assert!(
-            !asked.contains(secret) && asked.ends_with(&digest),
-            "{asked}"
-        );
-        assert_eq!(said("http", &fields("-")), fields("-").join("\t"));
-        // Another kind's fields are what was asked, whole.
-        assert_eq!(
-            said("command-succeeds", &fields(secret)),
-            fields(secret).join("\t")
-        );
-    }
-
-    #[test]
-    fn a_value_is_said_whole_up_to_its_bound_and_content_only_by_its_digest() {
-        // Technique: boundary value analysis at SHOWN, and partition by
-        // what a value is -- text, bytes that are no UTF-8, content.
-        // Oracle: the specification: whole where text of at most SHOWN
-        // bytes, else by length and digest; content always by its digest.
-        let at_bound = "a".repeat(SHOWN);
-        assert_eq!(
-            Said::value(at_bound.as_bytes(), stand_in),
-            Said::Whole(at_bound.clone())
-        );
-        let past = "a".repeat(SHOWN + 1);
-        let digested = Said::value(past.as_bytes(), stand_in);
-        assert_eq!(
-            digested,
-            Said::Digest {
-                length: 257,
-                sha256: [1; DIGEST]
-            }
-        );
-        assert_eq!(digested.length(), 257);
-        assert_eq!(Said::value(b"", stand_in), Said::Whole(String::new()));
-        assert!(matches!(
-            Said::value(&[0xff, 0xfe], stand_in),
-            Said::Digest { length: 2, .. }
-        ));
-        assert_eq!(
-            Said::content(b"gw", stand_in),
-            Said::Digest {
-                length: 2,
-                sha256: [2; DIGEST]
-            }
-        );
-        assert_eq!(Said::Whole("gw".to_owned()).length(), 2);
-    }
-
-    #[test]
-    fn the_evidence_of_an_answer_is_written_after_its_values_and_read_back() {
-        // Technique: specification-based, one line with every value, and
-        // partition of the digest's malformations. Oracle: the
-        // specification's order of keys and its digest form, `<length>
-        // sha256:<64 lower-case hexadecimal digits>`.
-        let answer = Answer {
-            took: Some(2),
-            kind: Some("file-equals".to_owned()),
-            asked: Some(Said::Whole("/etc/hostname\tgw".to_owned())),
-            raw: Some(Said::Digest {
-                length: 3,
-                sha256: [0xab; DIGEST],
-            }),
-            at: Some(1_798_134_594_000),
-            ..Answer::new(
-                Speaker::Machine,
-                Verdict::Ok,
-                "system:hostname/live",
-                "hostname:4",
-            )
-        };
-        let line = answer.written();
-        assert_eq!(
-            line,
-            format!(
-                "TESTD ok system:hostname/live [hostname:4]\t\ttook=2\tkind=file-equals\t\
-                 asked=/etc/hostname\\tgw\traw-digest=3 sha256:{}\tat=1798134594000",
-                "ab".repeat(DIGEST)
-            )
-        );
-        assert_eq!(Answer::read(&line), Some(answer));
-        for refused in [
-            // Both forms of one value.
-            "TESTD ok a:b [x]\t\traw=gw\traw-digest=2 sha256:".to_owned() + &"00".repeat(DIGEST),
-            "TESTD ok a:b [x]\t\tasked=x\tasked-digest=1 sha256:".to_owned() + &"00".repeat(DIGEST),
-            // A digest too short, upper-case, without its length or its name.
-            "TESTD ok a:b [x]\t\traw-digest=2 sha256:00".to_owned(),
-            "TESTD ok a:b [x]\t\traw-digest=2 sha256:".to_owned() + &"AB".repeat(DIGEST),
-            "TESTD ok a:b [x]\t\traw-digest= sha256:".to_owned() + &"00".repeat(DIGEST),
-            "TESTD ok a:b [x]\t\traw-digest=2 ".to_owned() + &"00".repeat(DIGEST),
-            // A time that is no whole number.
-            "TESTD ok a:b [x]\t\tat=soon".to_owned(),
-            // The evidence before the values it follows.
-            "TESTD ok a:b [x]\t\tkind=k\ttook=1".to_owned(),
-        ] {
-            assert_eq!(Answer::read(&refused), None, "{refused:?}");
-        }
-    }
+    /// A line of the daemon's that is no booted line, though it may quote
+    /// one: never beginning with `T`.
+    const NOT_BOOTED: &str = "[a-z\t ]{1,12}(TESTD booted [0-9a-f]{0,4})?";
 
     fn an_answer() -> impl Strategy<Value = Answer> {
         // A reason and a value hold any text: a tab, a line break and every
@@ -960,7 +653,7 @@ mod tests {
         let field = proptest::option::of(text);
         (
             (
-                proptest::sample::select(Speaker::ALL.to_vec()),
+                prop_oneof![Just(Speaker::Machine), Just(Speaker::Prober)],
                 proptest::sample::select(Verdict::ALL.to_vec()),
                 // An id and an origin as a claims file holds them: no
                 // control character, and no space in an id.
@@ -972,21 +665,11 @@ mod tests {
                 field.clone(),
                 proptest::option::of(any::<u64>()),
                 field.clone(),
-                field.clone(),
-            ),
-            (
                 field,
-                proptest::option::of(a_said()),
-                proptest::option::of(a_said()),
-                proptest::option::of(any::<u64>()),
             ),
         )
             .prop_map(
-                |(
-                    (speaker, verdict, id, origin),
-                    (reason, from, took, expected, found),
-                    (kind, asked, raw, at),
-                )| Answer {
+                |((speaker, verdict, id, origin), (reason, from, took, expected, found))| Answer {
                     speaker,
                     verdict,
                     id,
@@ -996,25 +679,77 @@ mod tests {
                     took,
                     expected,
                     found,
-                    kind,
-                    asked,
-                    raw,
-                    at,
                 },
             )
     }
 
-    /// A value said whole, any text, or by any length and digest.
-    fn a_said() -> impl Strategy<Value = Said> {
-        prop_oneof![
-            "(?s).{0,32}".prop_map(Said::Whole),
-            (any::<u64>(), any::<[u8; DIGEST]>())
-                .prop_map(|(length, sha256)| Said::Digest { length, sha256 }),
-        ]
+    #[test]
+    fn a_case_s_id_is_its_claim_s_and_its_name_with_what_would_break_the_line_encoded() {
+        // Technique: partition over the characters a name holds -- plain,
+        // the three the id reserves, a control character, one beyond ASCII
+        // -- and over a name said once and again. Oracle: RFC 3986 §2.1's
+        // percent-encoding of each byte, upper-case hexadecimal; decision
+        // 0277 §5's `tests:<name>/<case>`.
+        assert_eq!(
+            super::case("tests:suite", "test_api.test_health[1-2]", 1),
+            "tests:suite/test_api.test_health[1-2]"
+        );
+        assert_eq!(
+            super::case("tests:suite", "login page 100% #3", 1),
+            "tests:suite/login%20page%20100%25%20%233"
+        );
+        assert_eq!(
+            super::case("tests:suite", "a\tb\u{7f}", 1),
+            "tests:suite/a%09b%7F"
+        );
+        assert_eq!(
+            super::case("tests:suite", "\u{85}", 1),
+            "tests:suite/%C2%85"
+        );
+        assert_eq!(
+            super::case("tests:suite", "Gr\u{fc}\u{df}e \u{203a} x", 1),
+            "tests:suite/Gr\u{fc}\u{df}e%20\u{203a}%20x"
+        );
+        assert_eq!(
+            super::case("tests:suite", "again", 2),
+            "tests:suite/again#2"
+        );
+        assert_eq!(super::case("tests:suite", "", 1), "tests:suite/");
+        // And back to its claim: a case's, by the test's name, which holds
+        // no `/`; no other claim's, a `/` in its id or not.
+        assert_eq!(
+            super::suite_of(&super::case("tests:suite", "a/b", 1)),
+            Some("tests:suite")
+        );
+        assert_eq!(super::suite_of("tests:suite/a/b"), Some("tests:suite"));
+        assert_eq!(super::suite_of("dns:reaches/9.9.9.9"), None);
+        assert_eq!(super::suite_of("tests:suite"), None);
     }
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Technique: property over any name and occurrence. Oracle: the
+        /// invariant that a case's id is an id the line carries -- no space
+        /// or control character -- and that no two (name, occurrence) pairs
+        /// give one id: the encoding decodes back to the name, and `#` is
+        /// never the name's own.
+        #[test]
+        fn a_case_s_id_is_one_the_line_carries_and_names_one_case(
+            name in "(?s).{0,24}",
+            other in "(?s).{0,24}",
+            occurrence in 1_usize..4,
+            again in 1_usize..4,
+        ) {
+            let id = super::case("tests:suite", &name, occurrence);
+            prop_assert!(!id.contains(' ') && !id.chars().any(char::is_control));
+            let line = Answer::new(Speaker::Machine, Verdict::Ok, &id, "tests.command:1:1").written();
+            prop_assert_eq!(Answer::read(&line).map(|answer| answer.id), Some(id.clone()));
+            if (name.as_str(), occurrence) != (other.as_str(), again) {
+                prop_assert_ne!(id, super::case("tests:suite", &other, again));
+            }
+        }
+
         /// Technique: property over generated answers. Oracle: the
         /// invariant that a line is one line, and says what it was written
         /// from.
@@ -1033,6 +768,43 @@ mod tests {
             if let Some(answer) = Answer::read(&line) {
                 prop_assert_eq!(Answer::read(&answer.written()), Some(answer));
             }
+        }
+
+        /// Verifies: REQ-TEST-3. Technique: property. Oracle: relation (the boots written read back).
+        /// Boots written one after another -- each its booted line, what
+        /// its daemon said, some started again within it, every line maybe
+        /// quoting a booted line within it -- after lines of no boot, are
+        /// read back as the boots written, each whole and in order.
+        #[test]
+        fn each_boot_written_is_read_back_as_its_own_stretch(
+            before in proptest::collection::vec(NOT_BOOTED, 0..3),
+            written in proptest::collection::vec(
+                (
+                    proptest::collection::vec(NOT_BOOTED, 0..4),
+                    proptest::option::of(proptest::collection::vec(NOT_BOOTED, 0..3)),
+                ),
+                0..6,
+            ),
+        ) {
+            // Lines each ended by a line feed, as the daemon's are read.
+            let ended = |lines: &[String]| {
+                lines.iter().map(|line| [line.as_str(), "\n"].concat()).collect::<Vec<_>>().concat()
+            };
+            let mut said = ended(&before);
+            let mut expected = Vec::new();
+            for (index, (lines, again)) in written.iter().enumerate() {
+                // A new ID each boot, which the next boot's never is.
+                let booted = format!("{BOOTED}{index:x}-0d5f\n");
+                let mut boot = booted.clone();
+                boot.push_str(&ended(lines));
+                if let Some(again) = again {
+                    boot.push_str(&booted);
+                    boot.push_str(&ended(again));
+                }
+                said.push_str(&boot);
+                expected.push(boot);
+            }
+            prop_assert_eq!(boots(&said), expected);
         }
     }
 }
