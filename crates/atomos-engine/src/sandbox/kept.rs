@@ -3,12 +3,13 @@
 //! The tree the sandbox keeps on disk from one run to the next (Q-117).
 //!
 //! Written out whole once a build -- [`super::materialise`] -- and from then
-//! on brought up to date rather than written again. What modules changed in
-//! memory since the last run is staged beside it and moved in; what the
-//! programs changed is read off the overlay's upper layer and folded in, the
-//! way the overlay showed it to them. Both happen inside the sandbox, where the
-//! tree's owners exist, and both are moves rather than copies: a file goes
-//! from where it was written to where it belongs by being renamed.
+//! on brought up to date rather than written again. What changed in the
+//! image since the last run -- what modules wrote in memory, and what the
+//! last run's programs changed, which came back from their upper layer and
+//! went with its tmpfs (Q-308) -- is staged beside it from the image and
+//! moved in, inside the sandbox, where the tree's owners exist: a file goes
+//! from where it was written to where it belongs by being renamed. One way
+//! for both, so that the tree on disk is the image, whoever changed it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -18,9 +19,7 @@ use std::path::{Path, PathBuf};
 use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 
-use super::tree::{
-    ACLS, Changes, Leaf, Manifest, at, belong, belongs, carried, kept, on_every_core, write_leaves,
-};
+use super::tree::{Leaf, Manifest, at, belong, belongs, carried, write_leaves};
 
 /// What the tree on disk needs besides the files staged for it: the paths to
 /// take away, and the names to give files once they are in place.
@@ -219,60 +218,6 @@ pub fn sync(
     fs::remove_dir_all(staged)
 }
 
-/// Fold what the programs changed into the tree on disk, as the overlay showed
-/// it to them: what they took away goes, each directory they left is made or
-/// given what they gave it, and everything else is moved in from the upper
-/// layer -- a file with two names there by both, so it is one file here too.
-///
-/// Called inside the sandbox, once the overlay is gone.
-///
-/// # Errors
-///
-/// [`io::Error`], naming the path.
-pub fn fold(base: &Path, upper: &Path, changes: &Changes) -> Result<(), io::Error> {
-    for path in &changes.gone {
-        remove(base, path).map_err(at(path))?;
-    }
-    let kept_paths: Vec<(&String, bool)> = changes
-        .kept
-        .entries()
-        .iter()
-        .map(|(path, entry)| (path, entry.content == Content::Directory))
-        .collect();
-    for (path, is_directory) in kept_paths {
-        let to = within(base, path).map_err(at(path))?;
-        if is_directory {
-            let entry = &changes.kept.entries()[path];
-            directory(&to).map_err(at(path))?;
-            belong(base, &belongs(path, entry))?;
-            only(&to, &kept(&entry.xattrs)).map_err(at(path))?;
-        } else {
-            replace(&upper.join(path), &to).map_err(at(path))?;
-        }
-    }
-    // What overlayfs marked a file with on its way up stays behind with the
-    // overlay: on the next run's lower layer it would be read as its marks.
-    // So does an access control list a program set, and a capability or a
-    // set-ID bit, which the image does not carry: the next run's programs
-    // see the image. Once a file, by the name that is the file: its other
-    // names are the same file, and two threads taking one mark off it would
-    // race for it.
-    let moved: Vec<(&String, u32)> = changes
-        .kept
-        .entries()
-        .iter()
-        .filter(|(_, entry)| matches!(entry.content, Content::File(_)))
-        .map(|(path, entry)| (path, entry.mode))
-        .collect();
-    on_every_core(&moved, |(path, mode)| {
-        within(base, path)
-            .and_then(|path| unmarked(&path, *mode))
-            .map_err(at(path))
-    })
-    .into_iter()
-    .collect()
-}
-
 /// Whether every directory on the way to `relative` below `root` is one -- a
 /// directory, not a link to one -- asked without following any.
 ///
@@ -356,26 +301,6 @@ fn only(path: &Path, wanted: &BTreeMap<String, Vec<u8>>) -> Result<(), io::Error
         if carried(&name) && !wanted.contains_key(&name) {
             atomos_syscall::fs::lremovexattr(path, name.as_str())?;
         }
-    }
-    Ok(())
-}
-
-/// Take overlayfs's marks off a file, any access control list and its
-/// capabilities, and give it the mode the image has it with: `mode`, read
-/// back without a set-ID bit (decision 0325).
-fn unmarked(path: &Path, mode: u32) -> Result<(), io::Error> {
-    use std::os::unix::fs::PermissionsExt as _;
-    for name in names(path)? {
-        if name.starts_with("user.overlay.")
-            || name.starts_with("trusted.overlay.")
-            || ACLS.contains(&name.as_str())
-            || name == crate::unprivileged::CAPABILITY
-        {
-            atomos_syscall::fs::lremovexattr(path, name.as_str())?;
-        }
-    }
-    if path.symlink_metadata()?.permissions().mode() & 0o7777 != mode {
-        fs::set_permissions(path, fs::Permissions::from_mode(mode))?;
     }
     Ok(())
 }

@@ -501,7 +501,8 @@ impl super::Sandbox {
                     (super::handoff::Shape::Realise, &in_work),
                     Some(&order),
                     &[],
-                    &BTreeMap::new(),
+                    // A recipe's sandbox: no upper layer, so no room.
+                    (&BTreeMap::new(), None),
                 )
             });
         let removed = self.take_away(&place);
