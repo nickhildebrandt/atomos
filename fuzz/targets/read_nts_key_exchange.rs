@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Verifies: REQ-TIME-134. Technique: fuzz. Oracle: invariant.
+//!
 //! An NTS key exchange server's answer as `atomos-ntp` reads it (RFC 8915
 //! section 4, decision 0153): an answer read whole is one the test for a
 //! whole message finds whole at its very end.
