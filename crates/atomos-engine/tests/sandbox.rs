@@ -60,6 +60,11 @@ mod probes;
 #[path = "sandbox/left.rs"]
 mod left;
 
+/// A program past its stage's limit: ended, named, and the next run
+/// builds.
+#[path = "sandbox/limits.rs"]
+mod limits;
+
 /// What this binary answers to when it is the inside rather than the test.
 const SENTINEL: &str = "__sandbox";
 
@@ -366,7 +371,7 @@ const TESTS: &[(&str, Test)] = &[
     (
         "a program past its stage's limit is ended, and named by package and script, or by its \
          command line in a recipe's sandbox",
-        ended_past_its_limit,
+        limits::ended_past_its_limit,
     ),
     (
         "a module's step runs and builds in the same sandbox, under the grant the log names, and \
@@ -2102,13 +2107,13 @@ fn handed_over_from_the_pool(work: &Path) {
     let digest = hex::encode(atomos_cryptography::digest::sha256(DEB));
     let catalogue = atomos_engine::index::Catalogue::of(
         &format!("one\t1\tall\t{digest}\tpool/main/o/one/one_1_all.deb\t0\t0\t\t\t\tno\t\t\t\t\n"),
-        "http://archive/debian",
+        "debian",
         Some(atomos_engine::index::Component::Main),
     )
     .expect("a kept table");
     let asked = Mutex::new(0);
-    let fetch = |url: &str, _: u64| -> Result<Vec<u8>, atomos_engine::upstream::Unfetched> {
-        assert_eq!(url, "http://archive/debian/pool/main/o/one/one_1_all.deb");
+    let fetch = |path: &str, _: u64| -> Result<Vec<u8>, atomos_engine::upstream::Unfetched> {
+        assert_eq!(path, "debian/pool/main/o/one/one_1_all.deb");
         *asked.lock().expect("held by nobody") += 1;
         Ok(DEB.to_vec())
     };
@@ -2124,7 +2129,7 @@ fn handed_over_from_the_pool(work: &Path) {
         usage: &atomos_cache::usage::Usage::new(),
     };
     let wanted = Wanted {
-        url: "http://archive/debian/pool/main/o/one/one_1_all.deb".to_owned(),
+        path: "debian/pool/main/o/one/one_1_all.deb".to_owned(),
         file: "one_1_all.deb".to_owned(),
         size: DEB.len() as u64,
     };
@@ -2605,174 +2610,6 @@ fn nothing_to_write_to_outside(work: &Path) {
             "{shape:?}: a terminal was reached"
         );
     }
-}
-
-/// A maintainer script that hangs, run past its stage's limit: the watchdog
-/// ends it, names the package and the script, and the sandbox runs the next
-/// program as if the run had failed any other way (decision 0051); and a
-/// recipe's program, named by its command line (requirement M24.6;
-/// technique: one hung program per sandbox; oracle: the watchdog's report
-/// and the next run's result).
-fn ended_past_its_limit(work: &Path) {
-    let sandbox = Sandbox::with_helper(
-        work,
-        pool_of(work),
-        std::env::current_exe().expect("this binary"),
-        SENTINEL,
-    )
-    .expect("a sandbox of its own");
-    a_script_ended_past_its_limit(&sandbox);
-    a_recipe_ended_past_its_limit(&sandbox);
-}
-
-/// The limit of a stage whose program hangs: short, for the test's time,
-/// and made to be passed. It counts from the program's word that it started
-/// ([`begun_once_started`]).
-const PASSED: atomos_modulekit::limit::Limit = atomos_modulekit::limit::Limit::seconds(1);
-
-/// The limit of a stage that is to end: a step's, as every step of
-/// atomos-engine's tests carries it (a module's step that builds a recipe
-/// carries ten minutes and more). Counted from the stage's beginning, as a
-/// build counts it, its span on the clock grows with the machine's load, and
-/// a minute is far beyond what load draws a build of milliseconds out to.
-const KEPT: atomos_modulekit::limit::Limit = atomos_modulekit::limit::Limit::minutes(1);
-
-/// The word the hanging programs say once they run, before they hang.
-const STARTED: &str = "started";
-
-/// `run`, whose program says [`STARTED`] and then hangs, with its stage
-/// begun once the program has said it: the limit counts the program's time
-/// alone, and the sandbox's start, which a loaded machine draws out, is
-/// waited for as the event it is (CONTRIBUTING §5d rule 45), never raced
-/// by the limit. A program that never says it is ended all the same, its
-/// stage begun when the wait for a start is over, and the test fails with
-/// how the run ended and what it said.
-fn begun_once_started<R: Send>(
-    progress: &dyn atomos_engine::progress::Progress,
-    run: impl FnOnce() -> Result<R, sandbox::Error> + Send,
-) -> Result<R, sandbox::Error> {
-    let log = atomos_testkit::heard::listen();
-    std::thread::scope(|scope| {
-        let running = scope.spawn(atomos_testkit::heard::inherited(run));
-        let until = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Start.duration();
-        let started = log.awaited(|line| line.trim() == STARTED, until);
-        progress.began(0);
-        let ran = running
-            .join()
-            .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
-        assert!(
-            started,
-            "the program never said it started; the run {}; it said:\n{log}",
-            ran.as_ref().map_or_else(
-                |error| format!("failed: {}", atomos_error::said(error)),
-                |_| "ended".to_owned()
-            )
-        );
-        ran
-    })
-}
-
-/// [`ended_past_its_limit`]'s maintainer script, in a run of packages.
-fn a_script_ended_past_its_limit(sandbox: &Sandbox) {
-    use atomos_engine::progress::Silent;
-    use atomos_engine::watchdog::{self, Bound, Running};
-
-    let hangs = shell(&format!(
-        "mkdir -p /var/lib/dpkg/info
-         printf '#!/bin/sh\\necho {STARTED}\\nbusybox sleep 600\\n' > /var/lib/dpkg/info/demo.postinst
-         chmod 755 /var/lib/dpkg/info/demo.postinst
-         /var/lib/dpkg/info/demo.postinst configure"
-    ));
-    let mut image = with_a_shell();
-    let bounds = [Bound {
-        what: "step \"Install demo\" (module demo)".to_owned(),
-        limit: PASSED,
-    }];
-    let started = std::time::Instant::now();
-    let (ran, overran) = watchdog::within(&bounds, (&Silent, sandbox), None, |progress| {
-        begun_once_started(progress, || {
-            sandbox.run(&mut image, &hangs, (&path_only(), ROOM))
-        })
-    });
-    let took = started.elapsed();
-    assert!(ran.is_err(), "a run whose programs were killed fails");
-    assert!(
-        took < std::time::Duration::from_secs(60),
-        "ended in {took:?}"
-    );
-    let overran = overran.expect("past its limit");
-    assert_eq!(
-        overran.running,
-        Running::Script {
-            package: "demo".to_owned(),
-            script: "postinst".to_owned(),
-            path: "/var/lib/dpkg/info/demo.postinst".to_owned(),
-        },
-        "{overran}"
-    );
-    assert!(
-        !image.exists("/var/lib/dpkg/info/demo.postinst"),
-        "a run that was ended changes nothing"
-    );
-    sandbox
-        .run(&mut image, &shell("touch /after"), (&path_only(), ROOM))
-        .unwrap_or_else(|error| panic!("the next run: {}", atomos_error::said(&error)));
-    assert!(image.exists("/after"), "the next run runs");
-}
-
-/// [`ended_past_its_limit`]'s recipe (requirement M24.6, the watchdog's one
-/// place a run starts kept for both sandboxes): a program that hangs is
-/// ended at its limit and named by its command line, and the next build in
-/// the same sandbox builds, held to a step's limit as any build is.
-fn a_recipe_ended_past_its_limit(sandbox: &Sandbox) {
-    use atomos_engine::progress::Silent;
-    use atomos_engine::watchdog::{self, Bound, Running};
-
-    let root = with_a_shell();
-    let environment = path_only();
-    let recipe_built_by = |commands: &[Vec<String>]| {
-        let recipe = Recipe {
-            root: &root,
-            sources: &[],
-            declared: &BTreeMap::new(),
-        };
-        sandbox.build(&recipe, commands, &environment)
-    };
-    let bounds = |limit| {
-        [Bound {
-            what: "step \"Build demo\" (module demo)".to_owned(),
-            limit,
-        }]
-    };
-    let hangs = shell(&format!("echo {STARTED}; exec busybox sleep 600"));
-    let started = std::time::Instant::now();
-    let (built, overran) =
-        watchdog::within(&bounds(PASSED), (&Silent, sandbox), None, |progress| {
-            begun_once_started(progress, || recipe_built_by(&hangs))
-        });
-    let took = started.elapsed();
-    assert!(built.is_err(), "a build whose programs were killed fails");
-    assert!(
-        took < std::time::Duration::from_secs(60),
-        "ended in {took:?}"
-    );
-    let overran = overran.expect("past its limit");
-    assert!(
-        matches!(&overran.running, Running::Program { command, .. } if command.contains("sleep 600")),
-        "{overran}"
-    );
-    let (after, overran) = watchdog::within(&bounds(KEPT), (&Silent, sandbox), None, |progress| {
-        progress.began(0);
-        recipe_built_by(&shell("echo after > /out/after"))
-    });
-    assert!(overran.is_none(), "within its limit");
-    let after =
-        after.unwrap_or_else(|error| panic!("the next build: {}", atomos_error::said(&error)));
-    assert_eq!(
-        after.read("/after"),
-        Some(&b"after\n"[..]),
-        "the next build builds"
-    );
 }
 
 /// A tree of the range's ids, made through the sandbox's own mapping and

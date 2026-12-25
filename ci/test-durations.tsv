@@ -88,6 +88,9 @@ crates/atomos-dyndns/src/settings.rs	Duration::from_secs(300)	a value the settin
 crates/atomos-dyndns/tests/https.rs	Duration::from_millis(200)	the patience handed to the watch under test
 crates/atomos-dyndns/tests/https.rs	Duration::from_secs(10)	until: 2027-01-31	row: M0.162	the claim: the watch returns when its patience is spent
 crates/atomos-engine/src/build/mod.rs	Duration::from_millis(1500)	how long the steps took, said in the log line under test
+crates/atomos-engine/src/mirror/race.rs	Duration::from_millis(250)	how long a race took, said in the line under test
+crates/atomos-engine/src/mirror/race.rs	Duration::from_millis(700)	how long a kept mirror's release file took, judged against three times what it won in: within it
+crates/atomos-engine/src/mirror/race.rs	Duration::from_secs(1)	how long a kept mirror's release file took, judged against three times what it won in: past it
 crates/atomos-engine/src/openpgp/mod.rs	Duration::from_secs(1)	a time computed with: a second before the epoch
 crates/atomos-engine/src/progress.rs	Duration::from_secs(30)	a limit handed to the code under test
 crates/atomos-engine/src/variables.rs	Duration::from_millis(200)	a limit handed to the code under test
@@ -102,7 +105,7 @@ crates/atomos-engine/src/watchdog.rs	Duration::from_secs(20)	until: 2027-01-31	r
 crates/atomos-engine/tests/facility.rs	Duration::from_hours(498_984)	a time computed with: a day after the release whose signature is read was signed
 crates/atomos-engine/tests/index.rs	Duration::from_hours(48)	an index's age, set as its modification time
 crates/atomos-engine/tests/manifest.rs	Duration::from_hours(474_780)	a time computed with: the moment a record is from
-crates/atomos-engine/tests/sandbox.rs	Duration::from_secs(60)	until: 2027-01-31	row: M0.162	the claim: a run past its limit ends within it
+crates/atomos-engine/tests/sandbox/limits.rs	Duration::from_secs(60)	until: 2027-01-31	row: M0.162	the claim: a run past its limit ends within it
 crates/atomos-engine/tests/upstream.rs	Duration::from_hours(474_780)	a time computed with: the moment a record is from
 crates/atomos-engine/tests/upstream.rs	Duration::from_secs(5)	until: 2027-01-31	row: M0.162	the claim: a refusal takes no registry's time
 crates/atomos-engine/tests/variables.rs	Duration::from_secs(60)	until: 2027-01-31	row: M0.162	the claim: a command past its bound is stopped, not waited for
