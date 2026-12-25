@@ -811,6 +811,14 @@ name = "read_dns_frames"
 path = "targets/read_dns_frames.rs"
 
 [[bin]]
+name = "read_quic_handshake"
+path = "targets/read_quic_handshake.rs"
+
+[[bin]]
+name = "open_quic_packet"
+path = "targets/open_quic_packet.rs"
+
+[[bin]]
 name = "read_vault"
 path = "targets/read_vault.rs"
 

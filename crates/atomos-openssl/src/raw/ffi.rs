@@ -152,6 +152,8 @@ pub type SSL_CTX = ssl_ctx_st;
 pub type CRYPTO_EX_DATA = crypto_ex_data_st;
 /// OpenSSL's `OSSL_LIB_CTX`, declared in `<openssl/types.h>`.
 pub type OSSL_LIB_CTX = ossl_lib_ctx_st;
+/// OpenSSL's `OSSL_DISPATCH`, declared in `<openssl/types.h>`.
+pub type OSSL_DISPATCH = ossl_dispatch_st;
 /// OpenSSL's `OSSL_PARAM`, declared in `<openssl/types.h>`.
 pub type OSSL_PARAM = ossl_param_st;
 /// OpenSSL's `OSSL_PARAM_BLD`, declared in `<openssl/types.h>`.
@@ -208,6 +210,67 @@ pub type BIO_METHOD = bio_method_st;
 pub type ASN1_VALUE = ASN1_VALUE_st;
 /// OpenSSL's `CONF_METHOD`, declared in `<openssl/conf.h>`.
 pub type CONF_METHOD = conf_method_st;
+/// OpenSSL's `OSSL_FUNC_SSL_QUIC_TLS_crypto_send_fn`, declared in `<openssl/core_dispatch.h>`.
+pub type OSSL_FUNC_SSL_QUIC_TLS_crypto_send_fn = ::std::option::Option<
+    // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
+    unsafe extern "C" fn(
+        s: *mut SSL,
+        buf: *const ::std::os::raw::c_uchar,
+        buf_len: usize,
+        consumed: *mut usize,
+        arg: *mut ::std::os::raw::c_void,
+    ) -> ::std::os::raw::c_int,
+>;
+/// OpenSSL's `OSSL_FUNC_SSL_QUIC_TLS_crypto_recv_rcd_fn`, declared in `<openssl/core_dispatch.h>`.
+pub type OSSL_FUNC_SSL_QUIC_TLS_crypto_recv_rcd_fn = ::std::option::Option<
+    // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
+    unsafe extern "C" fn(
+        s: *mut SSL,
+        buf: *mut *const ::std::os::raw::c_uchar,
+        bytes_read: *mut usize,
+        arg: *mut ::std::os::raw::c_void,
+    ) -> ::std::os::raw::c_int,
+>;
+/// OpenSSL's `OSSL_FUNC_SSL_QUIC_TLS_crypto_release_rcd_fn`, declared in `<openssl/core_dispatch.h>`.
+pub type OSSL_FUNC_SSL_QUIC_TLS_crypto_release_rcd_fn = ::std::option::Option<
+    // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
+    unsafe extern "C" fn(
+        s: *mut SSL,
+        bytes_read: usize,
+        arg: *mut ::std::os::raw::c_void,
+    ) -> ::std::os::raw::c_int,
+>;
+/// OpenSSL's `OSSL_FUNC_SSL_QUIC_TLS_yield_secret_fn`, declared in `<openssl/core_dispatch.h>`.
+pub type OSSL_FUNC_SSL_QUIC_TLS_yield_secret_fn = ::std::option::Option<
+    // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
+    unsafe extern "C" fn(
+        s: *mut SSL,
+        prot_level: u32,
+        direction: ::std::os::raw::c_int,
+        secret: *const ::std::os::raw::c_uchar,
+        secret_len: usize,
+        arg: *mut ::std::os::raw::c_void,
+    ) -> ::std::os::raw::c_int,
+>;
+/// OpenSSL's `OSSL_FUNC_SSL_QUIC_TLS_got_transport_params_fn`, declared in `<openssl/core_dispatch.h>`.
+pub type OSSL_FUNC_SSL_QUIC_TLS_got_transport_params_fn = ::std::option::Option<
+    // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
+    unsafe extern "C" fn(
+        s: *mut SSL,
+        params: *const ::std::os::raw::c_uchar,
+        params_len: usize,
+        arg: *mut ::std::os::raw::c_void,
+    ) -> ::std::os::raw::c_int,
+>;
+/// OpenSSL's `OSSL_FUNC_SSL_QUIC_TLS_alert_fn`, declared in `<openssl/core_dispatch.h>`.
+pub type OSSL_FUNC_SSL_QUIC_TLS_alert_fn = ::std::option::Option<
+    // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
+    unsafe extern "C" fn(
+        s: *mut SSL,
+        alert_code: ::std::os::raw::c_uchar,
+        arg: *mut ::std::os::raw::c_void,
+    ) -> ::std::os::raw::c_int,
+>;
 /// OpenSSL's `point_conversion_form_t`, declared in `<openssl/ec.h>`.
 pub type point_conversion_form_t = ::std::os::raw::c_uint;
 /// OpenSSL's `EC_GROUP`, declared in `<openssl/ec.h>`.
@@ -246,6 +309,27 @@ pub type SSL_CTX_alpn_select_cb_func = ::std::option::Option<
         in_: *const ::std::os::raw::c_uchar,
         inlen: ::std::os::raw::c_uint,
         arg: *mut ::std::os::raw::c_void,
+    ) -> ::std::os::raw::c_int,
+>;
+/// OpenSSL's `SSL_psk_find_session_cb_func`, declared in `<openssl/ssl.h>`.
+pub type SSL_psk_find_session_cb_func = ::std::option::Option<
+    // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
+    unsafe extern "C" fn(
+        ssl: *mut SSL,
+        identity: *const ::std::os::raw::c_uchar,
+        identity_len: usize,
+        sess: *mut *mut SSL_SESSION,
+    ) -> ::std::os::raw::c_int,
+>;
+/// OpenSSL's `SSL_psk_use_session_cb_func`, declared in `<openssl/ssl.h>`.
+pub type SSL_psk_use_session_cb_func = ::std::option::Option<
+    // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
+    unsafe extern "C" fn(
+        ssl: *mut SSL,
+        md: *const EVP_MD,
+        id: *mut *const ::std::os::raw::c_uchar,
+        idlen: *mut usize,
+        sess: *mut *mut SSL_SESSION,
     ) -> ::std::os::raw::c_int,
 >;
 /// OpenSSL's `OTHERNAME`, declared in `<openssl/x509v3.h>`.
@@ -425,6 +509,14 @@ pub struct ossl_lib_ctx_st {
 #[derive(Debug)]
 pub struct ossl_param_bld_st {
     _unused: [u8; 0],
+}
+/// OpenSSL's `ossl_dispatch_st`, defined in `<openssl/core.h>`.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct ossl_dispatch_st {
+    pub function_id: ::std::os::raw::c_int,
+    // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
+    pub function: ::std::option::Option<unsafe extern "C" fn()>,
 }
 /// OpenSSL's `ossl_param_st`, defined in `<openssl/core.h>`.
 #[repr(C)]
@@ -648,6 +740,18 @@ pub const V_ASN1_IA5STRING: i32 = 22;
 pub const V_ASN1_BMPSTRING: i32 = 30;
 /// OpenSSL's `MBSTRING_UTF8`, defined in `<openssl/asn1.h>`.
 pub const MBSTRING_UTF8: i32 = 4096;
+/// OpenSSL's `OSSL_FUNC_SSL_QUIC_TLS_CRYPTO_SEND`, defined in `<openssl/core_dispatch.h>`.
+pub const OSSL_FUNC_SSL_QUIC_TLS_CRYPTO_SEND: i32 = 2001;
+/// OpenSSL's `OSSL_FUNC_SSL_QUIC_TLS_CRYPTO_RECV_RCD`, defined in `<openssl/core_dispatch.h>`.
+pub const OSSL_FUNC_SSL_QUIC_TLS_CRYPTO_RECV_RCD: i32 = 2002;
+/// OpenSSL's `OSSL_FUNC_SSL_QUIC_TLS_CRYPTO_RELEASE_RCD`, defined in `<openssl/core_dispatch.h>`.
+pub const OSSL_FUNC_SSL_QUIC_TLS_CRYPTO_RELEASE_RCD: i32 = 2003;
+/// OpenSSL's `OSSL_FUNC_SSL_QUIC_TLS_YIELD_SECRET`, defined in `<openssl/core_dispatch.h>`.
+pub const OSSL_FUNC_SSL_QUIC_TLS_YIELD_SECRET: i32 = 2004;
+/// OpenSSL's `OSSL_FUNC_SSL_QUIC_TLS_GOT_TRANSPORT_PARAMS`, defined in `<openssl/core_dispatch.h>`.
+pub const OSSL_FUNC_SSL_QUIC_TLS_GOT_TRANSPORT_PARAMS: i32 = 2005;
+/// OpenSSL's `OSSL_FUNC_SSL_QUIC_TLS_ALERT`, defined in `<openssl/core_dispatch.h>`.
+pub const OSSL_FUNC_SSL_QUIC_TLS_ALERT: i32 = 2006;
 /// OpenSSL's `ERR_TXT_STRING`, defined in `<openssl/err.h>`.
 pub const ERR_TXT_STRING: i32 = 2;
 /// OpenSSL's `ERR_LIB_SYS`, defined in `<openssl/err.h>`.
@@ -732,6 +836,10 @@ pub const EVP_CTRL_GCM_GET_TAG: i32 = 16;
 pub const EVP_CTRL_GCM_SET_TAG: i32 = 17;
 /// OpenSSL's `EVP_KDF_HKDF_MODE_EXTRACT_AND_EXPAND`, defined in `<openssl/kdf.h>`.
 pub const EVP_KDF_HKDF_MODE_EXTRACT_AND_EXPAND: i32 = 0;
+/// OpenSSL's `EVP_KDF_HKDF_MODE_EXTRACT_ONLY`, defined in `<openssl/kdf.h>`.
+pub const EVP_KDF_HKDF_MODE_EXTRACT_ONLY: i32 = 1;
+/// OpenSSL's `EVP_KDF_HKDF_MODE_EXPAND_ONLY`, defined in `<openssl/kdf.h>`.
+pub const EVP_KDF_HKDF_MODE_EXPAND_ONLY: i32 = 2;
 /// OpenSSL's `RSA_F4`, defined in `<openssl/rsa.h>`.
 pub const RSA_F4: i32 = 65537;
 /// OpenSSL's `RSA_PKCS1_PADDING`, defined in `<openssl/rsa.h>`.
@@ -802,6 +910,14 @@ pub const SSL_CTRL_SET_MIN_PROTO_VERSION: i32 = 123;
 pub const SSL_CTRL_SET_MAX_PROTO_VERSION: i32 = 124;
 /// OpenSSL's `OPENSSL_INIT_LOAD_SSL_STRINGS`, defined in `<openssl/ssl.h>`.
 pub const OPENSSL_INIT_LOAD_SSL_STRINGS: i32 = 2097152;
+/// OpenSSL's `OSSL_RECORD_PROTECTION_LEVEL_NONE`, defined in `<openssl/ssl.h>`.
+pub const OSSL_RECORD_PROTECTION_LEVEL_NONE: i32 = 0;
+/// OpenSSL's `OSSL_RECORD_PROTECTION_LEVEL_EARLY`, defined in `<openssl/ssl.h>`.
+pub const OSSL_RECORD_PROTECTION_LEVEL_EARLY: i32 = 1;
+/// OpenSSL's `OSSL_RECORD_PROTECTION_LEVEL_HANDSHAKE`, defined in `<openssl/ssl.h>`.
+pub const OSSL_RECORD_PROTECTION_LEVEL_HANDSHAKE: i32 = 2;
+/// OpenSSL's `OSSL_RECORD_PROTECTION_LEVEL_APPLICATION`, defined in `<openssl/ssl.h>`.
+pub const OSSL_RECORD_PROTECTION_LEVEL_APPLICATION: i32 = 3;
 /// OpenSSL's `GEN_EMAIL`, defined in `<openssl/x509v3.h>`.
 pub const GEN_EMAIL: i32 = 1;
 /// OpenSSL's `GEN_DNS`, defined in `<openssl/x509v3.h>`.
@@ -812,6 +928,18 @@ pub const GEN_URI: i32 = 6;
 pub const GEN_IPADD: i32 = 7;
 /// OpenSSL's `X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS`, defined in `<openssl/x509v3.h>`.
 pub const X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS: i32 = 4;
+#[expect(
+    clippy::identity_op,
+    reason = "bindgen's layout assertion of ossl_dispatch_st: it subtracts the expected offset 0 as it does every other, so that the index fails the build on a mismatch"
+)]
+const _: () = {
+    ["Size of ossl_dispatch_st"][::std::mem::size_of::<ossl_dispatch_st>() - 16usize];
+    ["Alignment of ossl_dispatch_st"][::std::mem::align_of::<ossl_dispatch_st>() - 8usize];
+    ["Offset of field: ossl_dispatch_st::function_id"]
+        [::std::mem::offset_of!(ossl_dispatch_st, function_id) - 0usize];
+    ["Offset of field: ossl_dispatch_st::function"]
+        [::std::mem::offset_of!(ossl_dispatch_st, function) - 8usize];
+};
 #[expect(
     clippy::identity_op,
     reason = "bindgen's layout assertion of ossl_param_st: it subtracts the expected offset 0 as it does every other, so that the index fails the build on a mismatch"
@@ -1450,13 +1578,13 @@ unsafe extern "C" {
     ) -> ::std::os::raw::c_int;
     /// OpenSSL's `ASN1_TIME_print`, declared in `<openssl/asn1.h>`.
     pub fn ASN1_TIME_print(bp: *mut BIO, tm: *const ASN1_TIME) -> ::std::os::raw::c_int;
+    /// OpenSSL's `OSSL_PARAM_free`, declared in `<openssl/params.h>`.
+    pub fn OSSL_PARAM_free(p: *mut OSSL_PARAM);
     /// OpenSSL's `EVP_PKEY_CTX_set_dh_pad`, declared in `<openssl/dh.h>`.
     pub fn EVP_PKEY_CTX_set_dh_pad(
         ctx: *mut EVP_PKEY_CTX,
         pad: ::std::os::raw::c_int,
     ) -> ::std::os::raw::c_int;
-    /// OpenSSL's `OSSL_PARAM_free`, declared in `<openssl/params.h>`.
-    pub fn OSSL_PARAM_free(p: *mut OSSL_PARAM);
     /// OpenSSL's `EC_GROUP_free`, declared in `<openssl/ec.h>`.
     pub fn EC_GROUP_free(group: *mut EC_GROUP);
     /// OpenSSL's `EC_GROUP_get_order`, declared in `<openssl/ec.h>`.
@@ -2330,6 +2458,13 @@ unsafe extern "C" {
         data: *mut *const ::std::os::raw::c_uchar,
         len: *mut ::std::os::raw::c_uint,
     );
+    /// OpenSSL's `SSL_CTX_set_psk_find_session_callback`, declared in `<openssl/ssl.h>`.
+    pub fn SSL_CTX_set_psk_find_session_callback(
+        ctx: *mut SSL_CTX,
+        cb: SSL_psk_find_session_cb_func,
+    );
+    /// OpenSSL's `SSL_CTX_set_psk_use_session_callback`, declared in `<openssl/ssl.h>`.
+    pub fn SSL_CTX_set_psk_use_session_callback(ctx: *mut SSL_CTX, cb: SSL_psk_use_session_cb_func);
     /// OpenSSL's `SSL_export_keying_material`, declared in `<openssl/tls1.h>`.
     pub fn SSL_export_keying_material(
         s: *mut SSL,
@@ -2373,6 +2508,20 @@ unsafe extern "C" {
     pub fn SSL_set_verify(s: *mut SSL, mode: ::std::os::raw::c_int, callback: SSL_verify_cb);
     /// OpenSSL's `SSL_state_string_long`, declared in `<openssl/ssl.h>`.
     pub fn SSL_state_string_long(s: *const SSL) -> *const ::std::os::raw::c_char;
+    /// OpenSSL's `SSL_SESSION_set_protocol_version`, declared in `<openssl/ssl.h>`.
+    pub fn SSL_SESSION_set_protocol_version(
+        s: *mut SSL_SESSION,
+        version: ::std::os::raw::c_int,
+    ) -> ::std::os::raw::c_int;
+    /// OpenSSL's `SSL_SESSION_set_cipher`, declared in `<openssl/ssl.h>`.
+    pub fn SSL_SESSION_set_cipher(
+        s: *mut SSL_SESSION,
+        cipher: *const SSL_CIPHER,
+    ) -> ::std::os::raw::c_int;
+    /// OpenSSL's `SSL_SESSION_new`, declared in `<openssl/ssl.h>`.
+    pub fn SSL_SESSION_new() -> *mut SSL_SESSION;
+    /// OpenSSL's `SSL_SESSION_free`, declared in `<openssl/ssl.h>`.
+    pub fn SSL_SESSION_free(ses: *mut SSL_SESSION);
     /// OpenSSL's `SSL_get1_peer_certificate`, declared in `<openssl/ssl.h>`.
     pub fn SSL_get1_peer_certificate(s: *const SSL) -> *mut X509;
     /// OpenSSL's `SSL_get_peer_cert_chain`, declared in `<openssl/ssl.h>`.
@@ -2435,8 +2584,14 @@ unsafe extern "C" {
     pub fn TLS_server_method() -> *const SSL_METHOD;
     /// OpenSSL's `TLS_client_method`, declared in `<openssl/ssl.h>`.
     pub fn TLS_client_method() -> *const SSL_METHOD;
+    /// OpenSSL's `SSL_do_handshake`, declared in `<openssl/ssl.h>`.
+    pub fn SSL_do_handshake(s: *mut SSL) -> ::std::os::raw::c_int;
     /// OpenSSL's `SSL_shutdown`, declared in `<openssl/ssl.h>`.
     pub fn SSL_shutdown(s: *mut SSL) -> ::std::os::raw::c_int;
+    /// OpenSSL's `SSL_set_connect_state`, declared in `<openssl/ssl.h>`.
+    pub fn SSL_set_connect_state(s: *mut SSL);
+    /// OpenSSL's `SSL_set_accept_state`, declared in `<openssl/ssl.h>`.
+    pub fn SSL_set_accept_state(s: *mut SSL);
     /// OpenSSL's `SSL_version`, declared in `<openssl/ssl.h>`.
     pub fn SSL_version(ssl: *const SSL) -> ::std::os::raw::c_int;
     /// OpenSSL's `SSL_CTX_set_default_verify_paths`, declared in `<openssl/ssl.h>`.
@@ -2451,6 +2606,12 @@ unsafe extern "C" {
     pub fn SSL_get_session(ssl: *const SSL) -> *mut SSL_SESSION;
     /// OpenSSL's `SSL_get_verify_result`, declared in `<openssl/ssl.h>`.
     pub fn SSL_get_verify_result(ssl: *const SSL) -> ::std::os::raw::c_long;
+    /// OpenSSL's `SSL_SESSION_set1_master_key`, declared in `<openssl/ssl.h>`.
+    pub fn SSL_SESSION_set1_master_key(
+        sess: *mut SSL_SESSION,
+        in_: *const ::std::os::raw::c_uchar,
+        len: usize,
+    ) -> ::std::os::raw::c_int;
     /// OpenSSL's `SSL_set_ex_data`, declared in `<openssl/ssl.h>`.
     pub fn SSL_set_ex_data(
         ssl: *mut SSL,
@@ -2475,6 +2636,9 @@ unsafe extern "C" {
     ) -> *mut ::std::os::raw::c_void;
     /// OpenSSL's `SSL_get_ex_data_X509_STORE_CTX_idx`, declared in `<openssl/ssl.h>`.
     pub fn SSL_get_ex_data_X509_STORE_CTX_idx() -> ::std::os::raw::c_int;
+    /// OpenSSL's `SSL_CIPHER_find`, declared in `<openssl/ssl.h>`.
+    pub fn SSL_CIPHER_find(ssl: *mut SSL, ptr: *const ::std::os::raw::c_uchar)
+    -> *const SSL_CIPHER;
     /// OpenSSL's `SSL_CTX_set_num_tickets`, declared in `<openssl/ssl.h>`.
     pub fn SSL_CTX_set_num_tickets(ctx: *mut SSL_CTX, num_tickets: usize) -> ::std::os::raw::c_int;
     /// OpenSSL's `SSL_session_reused`, declared in `<openssl/ssl.h>`.
@@ -2485,6 +2649,18 @@ unsafe extern "C" {
     pub fn OPENSSL_init_ssl(
         opts: u64,
         settings: *const OPENSSL_INIT_SETTINGS,
+    ) -> ::std::os::raw::c_int;
+    /// OpenSSL's `SSL_set_quic_tls_cbs`, declared in `<openssl/ssl.h>`.
+    pub fn SSL_set_quic_tls_cbs(
+        s: *mut SSL,
+        qtdis: *const OSSL_DISPATCH,
+        arg: *mut ::std::os::raw::c_void,
+    ) -> ::std::os::raw::c_int;
+    /// OpenSSL's `SSL_set_quic_tls_transport_params`, declared in `<openssl/ssl.h>`.
+    pub fn SSL_set_quic_tls_transport_params(
+        s: *mut SSL,
+        params: *const ::std::os::raw::c_uchar,
+        params_len: usize,
     ) -> ::std::os::raw::c_int;
     /// OpenSSL's `GENERAL_NAME_new`, declared in `<openssl/x509v3.h>`.
     pub fn GENERAL_NAME_new() -> *mut GENERAL_NAME;

@@ -163,6 +163,7 @@ pub mod pem;
 pub mod pkcs5;
 pub mod pkey;
 pub mod pkey_ctx;
+pub mod quic;
 pub mod rand;
 pub mod rsa;
 pub mod secret_service;
@@ -328,12 +329,12 @@ mod tests {
         (
             "EVP_CIPHER_fetch",
             Offered::Standard,
-            "AES-256-GCM-SIV, and AES-128-SIV and AES-256-SIV, NTS's AEADs (RFC 8915), each by the crate's own name alone",
+            "AES-256-GCM-SIV; AES-128-SIV and AES-256-SIV, NTS's AEADs (RFC 8915); AES-128-GCM and AES-256-GCM, QUIC's packets (RFC 9001 section 5); and AES-128-ECB and AES-256-ECB inside `quic::HeaderProtection` alone, as the one-block mask of QUIC's header protection (RFC 9001 section 5.4.3); each by the crate's own name alone",
         ),
         (
             "EVP_KDF_fetch",
             Offered::Standard,
-            "HKDF and Argon2id, by the crate's own names alone",
+            "HKDF, TLS13-KDF (QUIC's packet keys, RFC 9001 section 5.1) and Argon2id, by the crate's own names alone",
         ),
         (
             "EVP_PKEY_CTX_new_from_name",
