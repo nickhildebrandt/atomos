@@ -511,8 +511,6 @@ out eight packages and keeps Perl; what it saves is in
 
 - **A machine key signing the daily raise** -- the decision's later block:
   until then a person reviews the diff `atomos lock update` leaves.
-- **The rescue shell's package** (`busybox-static`, Q-094) is still kept in
-  the step store under its hash rather than in the pool.
 - **A build from a record of an image that downloads**: the record names
   each step's key but not yet the pins of its downloads, so the plan it is
   held to keys a downloading step unresolved, and such a build is refused

@@ -72,6 +72,11 @@ mod setup;
 #[path = "qemu/setup_try.rs"]
 mod setup_try;
 
+// The version before's atomos Setup from the boot menu, where this version
+// cannot start (D-20261224-1352): a seam of its own.
+#[path = "qemu/version_before.rs"]
+mod version_before;
+
 // `atomos install` as root onto two block devices, one of them in use: a
 // seam of its own.
 #[path = "qemu/admission.rs"]
@@ -136,7 +141,7 @@ use atomos_testkit::qemu::{Firmware, Machine, booted_from, described, esp, plain
 use atomos_testkit::timeout::Timeout;
 
 use devices::{cards_in, disks_in, handed_in, in_qemu_s_words, in_slots, placed};
-use drivers::{FOR_THE_INITRAMFS, initramfs_modules, measured, measured_line};
+use drivers::{FOR_THE_INITRAMFS, initramfs_modules, measured_line, measured_script};
 
 /// What a machine here boots: Debian's kernel, the modules the guests load, a
 /// static `busybox`, systemd's EFI stub and systemd-boot, and `fsck.fat`, each out of the
@@ -171,6 +176,11 @@ const LOADER: &str = "usr/lib/systemd/boot/efi/systemd-bootx64.efi";
 
 /// The package `fsck.fat` is in, and where in it.
 const FSCK_FAT: (&str, &str) = ("dosfstools", "usr/sbin/fsck.fat");
+
+/// The package of the static `busybox` the guests' scripts run on, and its
+/// path in it: a guest's tool, never a part of an image atomos builds,
+/// whose initramfs carries no shell (D-20261224-1352).
+const BUSYBOX: (&str, &str) = ("busybox-static", "usr/bin/busybox");
 
 /// The modules the guests load, below the kernel's `kernel/` directory: the
 /// only ones taken out of its package -- the disk's driver, dm-verity's
@@ -292,12 +302,21 @@ impl Parts {
             )
             .remove("fsck.fat")
             .unwrap_or_default();
+        let busybox = archive
+            .files(
+                &root,
+                BUSYBOX.0,
+                BUSYBOX.0,
+                &[("busybox".to_owned(), BUSYBOX.1.to_owned())],
+            )
+            .remove("busybox")
+            .unwrap_or_default();
 
         Self {
             kernel,
             release,
             modules,
-            busybox: archive.busybox(),
+            busybox,
             stub: boot.remove("stub").unwrap_or_default(),
             loader: boot.remove("loader").unwrap_or_default(),
             fsck_fat,
@@ -332,7 +351,6 @@ fn kernel_named(depends: &[Relation]) -> Option<&str> {
 /// engine verifies the signed release files and reads the indexes they name.
 struct Debian {
     client: Fetcher,
-    store: Cache,
     catalogue: Catalogue,
 }
 
@@ -367,11 +385,7 @@ impl Debian {
         }
         let (catalogue, _) = atomos_engine::index::read(&heard.indexes, &store, &fetch)
             .expect("the indexes the release files name");
-        Self {
-            client,
-            store,
-            catalogue,
-        }
+        Self { client, catalogue }
     }
 
     /// The newest package of this name the indexes name for the machine.
@@ -410,16 +424,6 @@ impl Debian {
                 .unwrap_or_else(|error| panic!("{}: {}", package.url, atomos_error::said(&error)));
             taken(&deb, wanted)
         })
-    }
-
-    /// A static `busybox`: the newest `busybox-static`, kept in the store
-    /// by its hash, as a build takes its rescue shell.
-    fn busybox(&self) -> Vec<u8> {
-        let fetch = |url: &str| self.client.bytes(url, FETCHED).map_err(Unfetched::from);
-        atomos_engine::rescue::shell(&self.catalogue, &self.store, &fetch)
-            .expect("a static busybox")
-            .0
-            .program
     }
 }
 
@@ -1143,13 +1147,12 @@ fn the_shipped_init_starting(
     parts: &Parts,
     root: &[u8],
 ) -> (Initramfs, String, Vec<u8>, atomos_image::verity::Written) {
-    the_shipped_init_starting_with(parts, root, initramfs_modules(parts))
+    the_shipped_init_starting_with(root, initramfs_modules(parts))
 }
 
 /// [`the_shipped_init_starting`], its initramfs carrying the tree of
 /// modules `modules` -- each file by its place below the module directory.
 fn the_shipped_init_starting_with(
-    parts: &Parts,
     root: &[u8],
     modules: Vec<(String, Vec<u8>)>,
 ) -> (Initramfs, String, Vec<u8>, atomos_image::verity::Written) {
@@ -1157,7 +1160,7 @@ fn the_shipped_init_starting_with(
     add_the_init(&mut fs);
     add_these_modules(modules, &mut fs);
     let (system, written) = held(root);
-    let line = measured(parts, &mut fs, &the_image_s_line(&written));
+    let line = measured_line(&the_image_s_line(&written));
     add_the_line(&mut fs, &line);
     (fs, line, system, written)
 }
@@ -1259,90 +1262,62 @@ fn atomos_init_brings_up_the_overlay_and_hands_over() {
     );
 }
 
-/// Verifies: STD-SEC-47 (CONTRIBUTING §15.3), first half -- no rescue shell unasked -- class P.
+/// Verifies: D-20261224-1352 (a boot that fails before the root says one
+/// sentence with its cause and its next step, and stops where no version
+/// starts by itself), class P.
 #[test]
-fn a_boot_that_cannot_continue_says_so_and_stops() {
+fn a_boot_that_cannot_continue_says_why_and_what_comes_next_and_stops() {
     // The failure path, which is the one nobody exercises until they need it.
     // The command line names no verified root, so PID 1 gets as far as
-    // looking for the system and finds nothing to start.
+    // looking for the system and finds nothing to start. The firmware counts
+    // no try of it: no version starts by itself any more, and the next step
+    // is atomos Setup from the boot menu. Technique: state transition, a
+    // failed boot to a stopped machine; oracle: the owner's words
+    // (D-20261224-1352) and `atomos_init::boot::cannot_start`.
     let at = workspace();
     let parts = Parts::fetched();
     build_initless_image(&parts, &at, "console=ttyS0 panic=1");
 
-    // Waited for the machine to stop, not for the last line of the message: a
-    // shell would come after that line, and a read that ended there would
-    // make the negative assertion below true for the wrong reason.
+    // Waited for the machine to stop, not for the line: what it says is to
+    // stand there, the last thing on the screen.
     let said = boot_expecting_failure(&at, &["reboot: System halted"]);
+    let sentence = said
+        .lines()
+        .find(|line| line.starts_with("atomos cannot start: "))
+        .unwrap_or_else(|| panic!("no sentence a person could act on:\n{said}"));
     assert_eq!(
-        said.matches("cannot start this system").count(),
+        said.matches("cannot start: ").count(),
         1,
-        "no message a person could act on, or the same one twice -- the console is the \
-         init's standard error as well:\n{said}"
+        "the sentence said twice -- the console is the init's standard error as well:\n{said}"
     );
     // Every machine reads its system from its slot (decision 0063), and the
-    // command line names none.
+    // command line names none: what was attempted, why, and what comes next.
     assert!(
-        said.contains("while: finding the system"),
-        "the message does not say what was being attempted:\n{said}"
+        sentence.starts_with("atomos cannot start: finding the system failed (")
+            && sentence.contains("names no verified root"),
+        "{sentence}"
     );
     assert!(
-        said.contains("names no verified root"),
-        "the message does not say why:\n{said}"
+        sentence.ends_with(
+            "choose the version before or its atomos Setup in the boot menu, which holding \
+             the space bar shows as the machine starts; if neither starts, start the machine \
+             from an atomos installation medium."
+        ),
+        "{sentence}"
     );
+    // Kept on the screen: nothing after it but the kernel's halt.
+    let after = &said[said.find(sentence).unwrap_or_default() + sentence.len()..];
     assert!(
-        said.contains("The machine will stop"),
-        "it did not say that it is stopping:\n{said}"
-    );
-    assert!(
-        !said.contains("rescue shell at"),
-        "a shell appeared without anybody asking for one:\n{said}"
+        after
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+            .all(|line| line.contains("reboot: System halted")),
+        "something followed the sentence:\n{after}"
     );
     // Stopped at once, as every stop on purpose is: nothing holds a halt up
     // (measurement 0358).
-    atomos_testkit::timed::stopped_within(&said, "cannot start this system")
+    atomos_testkit::timed::stopped_within(&said, "atomos cannot start: ")
         .unwrap_or_else(|held| panic!("{}", atomos_error::said(&*held)));
-}
-
-/// Verifies: STD-SEC-47 (CONTRIBUTING §15.3), its second half, class P.
-#[test]
-fn the_rescue_shell_appears_only_when_it_was_asked_for() {
-    // Same broken boot, with atomos.rescue on the command line. The difference
-    // has to be visible, because "there is no shell on purpose" is only true
-    // if the parameter that opens one does something.
-    let at = workspace();
-    let parts = Parts::fetched();
-    build_initless_image(&parts, &at, "console=ttyS0 panic=1 atomos.rescue");
-
-    // Waited for the shell itself, not for init saying it is starting one:
-    // init says so before it hands over, and the line was there for years
-    // while busybox, started under its own name, printed its help and ended
-    // -- which, as PID 1, is a kernel panic. Its prompt ends no line, so it
-    // is waited for at the end of what the machine said.
-    let machine = Machine::start(
-        &firmware(&at),
-        &at,
-        &machine::Machine {
-            memory: machine::mebibytes(1024),
-            disks: vec![esp(&at.join("esp"))],
-            ..described(&at)
-        },
-    );
-    let said = plain(&machine.until_asked(
-        SHELL_PROMPT,
-        &["no shell to start", "Kernel panic"],
-        Timeout::Boot.duration(),
-    ));
-    assert!(
-        said.contains("A rescue shell was asked for"),
-        "the message still says the machine will stop:\n{said}"
-    );
-    let announced = said
-        .find("starting the rescue shell at /bin/busybox")
-        .unwrap_or_else(|| panic!("the shell that was asked for was not started:\n{said}"));
-    assert!(
-        said[announced..].contains(SHELL_PROMPT),
-        "the shell was started and did not ask for anything:\n{said}"
-    );
 }
 
 // --- the command line a boot entry hands over (decision 0102) ------------
@@ -1497,9 +1472,10 @@ fn a_uki_started_with_a_firmware_s_load_options_stops_and_says_why() {
         Timeout::Boot.duration(),
     ));
     for needle in [
-        "while: holding the kernel's command line to the image's own",
+        "atomos cannot start: holding the kernel's command line to the image's own failed (",
         "where the image's says console=ttyS0, it says \\u{ac4e}\\u{8108}",
-        "The machine will stop",
+        "start it by the boot entry its installer wrote, which hands it no line of its own, \
+         and turn Secure Boot on.",
         "reboot: System halted",
     ] {
         assert!(said.contains(needle), "{needle:?} was not said:\n{said}");
@@ -1514,17 +1490,17 @@ fn a_uki_started_with_a_firmware_s_load_options_stops_and_says_why() {
         .unwrap_or_else(|held| panic!("{}", atomos_error::said(&*held)));
 }
 
-/// Verifies: STD-SEC-37 (the running line is the image's, every hardening word in effect)
-/// and STD-SEC-47 (`atomos.rescue` reaches the machine only in the signed UKI's line), class P.
+/// Verifies: STD-SEC-37 (the running line is the image's, every hardening word in effect),
+/// class P.
 #[test]
 fn under_secure_boot_the_image_s_line_holds_whatever_an_entry_hands_the_uki() {
     // Secure Boot on, the UKI started by the entry itself with a command
-    // line of the entry's -- a shell for an init, the lockdown lifted, the
-    // rescue shell: the stub drops it for the line the signature covers.
+    // line of the entry's -- a shell for an init, the lockdown lifted: the
+    // stub drops it for the line the signature covers.
     let at = workspace();
     let parts = Parts::fetched();
     let (disk, line) = the_shipped_init_s_disk(&parts, &at);
-    let handed = utf_16("init=/bin/sh lockdown=none atomos.rescue");
+    let handed = utf_16("init=/bin/sh lockdown=none");
     let firmware = firmware_with_an_entry(&at, true, &the_uki_s_path(), &handed);
     let mut machine = Machine::start(
         &firmware,
@@ -1538,10 +1514,6 @@ fn under_secure_boot_the_image_s_line_holds_whatever_an_entry_hands_the_uki() {
     let said = plain(&machine.finished(Timeout::Boot.duration()));
     handed_over_with(&said, &line);
 }
-
-/// What busybox's shell says when it is ready for a command: as root, in its
-/// home -- `/`, which is what the kernel gives PID 1 as `HOME`.
-const SHELL_PROMPT: &str = "~ # ";
 
 /// The kernel's modules an initramfs carries, at the place `atomos-init`
 /// reads them from, as a build lays them ([`initramfs_modules`]).
@@ -1564,16 +1536,14 @@ fn add_these_modules(modules: Vec<(String, Vec<u8>)>, fs: &mut Initramfs) {
     }
 }
 
-/// An initramfs with our init, its modules and a shell, and a command line
-/// that names no system for it to find, on the ESP of a workspace: nothing
-/// to start.
+/// An initramfs with our init and its modules, as a build lays one -- no
+/// shell in it (D-20261224-1352) -- and a command line that names no system
+/// for it to find, on the ESP of a workspace: nothing to start.
 fn build_initless_image(parts: &Parts, at: &Path, cmdline: &str) {
     let mut fs = Initramfs::new();
     add_the_init(&mut fs);
     add_the_modules(parts, &mut fs);
-    fs.add("bin/busybox", 0o755, Entry::File(parts.busybox.clone()))
-        .unwrap();
-    let cmdline = measured(parts, &mut fs, cmdline);
+    let cmdline = measured_line(cmdline);
     add_the_line(&mut fs, &cmdline);
     let image = uki_of(parts, &fs, b"ID=atomos\n", cmdline.as_bytes());
     let boot = at.join("esp/EFI/BOOT");
@@ -1584,7 +1554,7 @@ fn build_initless_image(parts: &Parts, at: &Path, cmdline: &str) {
 /// Boot something that is meant to fail, and return what it said.
 ///
 /// Unlike [`boot`], this does not wait for the guest to power itself off — a
-/// machine that has stopped, or is sitting at a rescue prompt, never will.
+/// machine that has stopped never will.
 ///
 /// What it waits for is the caller's business, because "the boot failed" is
 /// several lines and which one is last depends on how it failed. Returning on

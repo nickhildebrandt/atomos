@@ -138,7 +138,7 @@ seal its secrets to an empty PCR 12.
 - **The command line inside the image is fixed.** A person at the machine
   who needs to start with another parameter, to diagnose a fault, cannot
   type it while Secure Boot is on. A system that wants a rescue path has to
-  sign one in.
+  sign one in, such as a second profile that starts a repair system.
 - **The root file system is not in it.** A UKI covers what the kernel
   starts with. The system it then mounts is checked only if the command
   line carries something to check it against, such as the root hash of
@@ -175,6 +175,13 @@ seal its secrets to an empty PCR 12.
   no vault and reaches no network; its PCR 11 is its own, so nothing sealed
   to the image opens there, and its PCR 12 is not the empty value every
   seal of the image is bound to.
+- The initial file system holds no shell: no program but `atomos-init`
+  and the loader and libraries it names. A version on trial that cannot
+  start gives way to the version before; when no version starts by itself,
+  the screen names the version before or its atomos Setup in the boot menu
+  as the next step, and the installation medium last, as
+  [Troubleshoot a boot](../../guides/installing/troubleshoot-a-boot.md)
+  describes.
 - systemd-boot sorts its entries by a *sort key*, the `IMAGE_ID=` (else
   `ID=`) of each entry's `.osrel`, and an entry without one after every
   entry with one. Setup's profile carries its own `.osrel`, the image's

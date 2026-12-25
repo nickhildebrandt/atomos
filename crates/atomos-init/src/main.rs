@@ -10,18 +10,16 @@
 //! and the host ID that follow from it -- move the
 //! pseudo-filesystems across, and hand the machine to the real init.
 //!
-//! **If any of that fails, the machine stops** -- or, where the version is on
-//! trial, starts again after a minute, until systemd-boot starts the version
-//! before (decision 0067). There is no shell. A root
-//! shell that appears by itself on a physical console is a back door, not a
-//! convenience — anyone holding the machine gets root without holding a
-//! credential. The rescue shell is reachable only by putting `atomos.rescue` on
-//! the kernel command line, which is a decision someone made rather than a door
-//! that was already open (master prompt section 17). Until the new root is
-//! entered it is the initramfs's busybox (Q-094), because the image may be what
-//! failed; after, the initramfs lies under the new root out of reach, and it is
-//! the image's own. A version on trial starts again rather than offer it:
-//! falling back needs no person, and a shell would wait for one.
+//! **If any of that fails, it says so in one sentence**: where the version
+//! is on trial the machine starts again after a minute, until systemd-boot
+//! starts the version before (decision 0067), with nobody typing; where no
+//! version starts by itself it stops, the sentence naming the version before
+//! or its atomos Setup in the boot menu as the next step (decision 0260).
+//! The boot image carries no shell (D-20261224-1352, Q-094 as amended): a
+//! root shell on a physical console is a back door, not a convenience --
+//! anyone holding the machine gets root without holding a credential -- and
+//! a machine that does not start is repaired from Setup, not from a shell in
+//! the image that failed.
 //!
 //! **As a program of the started system** -- any process but the
 //! machine's first ([`atomos_init::boot::as_a_program`]) -- it does one
@@ -55,10 +53,6 @@ const LOWER: &str = "/mnt/lower";
 /// Where the writable layer lives.
 const UPPER: &str = "/mnt/upper";
 
-/// Where a rescue shell is looked for: in the initramfs until the new root is
-/// entered, and in the image after.
-const SHELLS: [&str; 2] = ["/bin/sh", "/bin/busybox"];
-
 /// Where the two are seen as one.
 const MERGED: &str = "/mnt/merged";
 
@@ -71,16 +65,15 @@ fn main() {
     if boot::as_a_program(std::process::id() == 1, &arguments) {
         std::process::exit(answered(arguments.into_iter(), &mut std::io::stderr()));
     }
+    #[cfg(coverage)]
+    measured();
     // `/proc` first and on its own, because the kernel command line is in it
-    // and the failure path has to know what the command line said. Reading it
-    // before mounting anything was the first version of this, and it found no
-    // command line at all -- so `atomos.rescue` did nothing, silently, which
-    // is the shape of defect this whole file is written against.
+    // and the failure path has to know what the command line said: whether
+    // this is atomos Setup's start, whose next step is another.
     let proc = mount_pseudo("proc", "/proc", "proc", sys::Pseudo::Inert);
     if proc.is_ok() {
         restarts_after_a_panic();
     }
-    let rescue = proc.is_ok() && wants_rescue();
 
     let booted = proc
         .and_then(|()| mount_pseudo("sysfs", "/sys", "sysfs", sys::Pseudo::Inert))
@@ -88,19 +81,18 @@ fn main() {
         .and_then(|()| run());
     if let Err(problem) = booted {
         // Everything after this point is about the person standing in front of
-        // the machine, who has no journal to read and no shell to get one
-        // from.
-        // On trial first: a version on trial falls back by itself, no
-        // person there -- a shell, which waits for one, would hold it where
-        // it stopped. `atomos.rescue` is a test image's (its own line asks
-        // for it), so a test takes the path a machine does. atomos Setup's
-        // start is no try of the version, here as where it runs (roadmap
-        // M8.32): a person chose it, and sees why it stopped -- and that
-        // the try its start was counted as, not given back, stays counted.
+        // the machine, who has no journal to read and, by design, no shell.
+        // A version on trial falls back by itself, no person there.
+        // atomos Setup's start is no try of the version, here as where it
+        // runs (roadmap M8.32): a person chose it, and sees why it stopped --
+        // and that the try its start was counted as, not given back, stays
+        // counted.
         let setup = wants_setup();
         let trial = !setup && on_trial();
-        report(&problem, rescue, trial);
-        setup_try::kept(setup);
+        let next = boot::NextStep::after(setup, trial, problem.of_the_start);
+        setup_try::kept(setup, setup_try::counted, last_words);
+        // The sentence last, under nothing else said.
+        report(&problem, &next);
         if trial {
             #[expect(
                 clippy::disallowed_methods,
@@ -109,9 +101,6 @@ fn main() {
             )]
             std::thread::sleep(RESTART_AFTER);
             sys::restart();
-        }
-        if rescue {
-            start_rescue_shell();
         }
         sys::halt();
     }
@@ -159,6 +148,222 @@ fn as_a_program(arguments: &[std::ffi::OsString], framebuffer: &Path) -> (i32, S
             ),
         ),
     }
+}
+
+/// A measured image's share ([`atomos_init::measurement`], roadmap M0.101),
+/// mounted by the `atomos-init` a measurement builds before anything it
+/// does is counted, and that `atomos-init` started again on it, its counters
+/// now mapped from the share; where the share is mounted already, this is
+/// that start, which carries the first start's record onto the share and
+/// does nothing else. A machine with no share starts unmeasured, said. Only
+/// a build for measuring has this (`cargo llvm-cov` builds with
+/// `--cfg=coverage`): no `atomos-init` that ships carries it.
+#[cfg(coverage)]
+fn measured() {
+    use std::os::unix::fs::MetadataExt as _;
+
+    use atomos_init::measurement::{FIRST_START, IN_THE_INITRAMFS, KEPT, UNKEPT};
+    let share = Path::new(IN_THE_INITRAMFS);
+    let first = Path::new(FIRST_START);
+    let device = |path: &Path| std::fs::metadata(path).map(|found| found.dev());
+    if device(share).is_ok_and(|on| device(Path::new("/")).is_ok_and(|root| root != on)) {
+        if let Err(why) = carry_the_first_start(first, share) {
+            say(
+                Priority::Warning,
+                &format!(
+                    "atomos-measurement: the first start's counters are not kept: {}",
+                    atomos_error::said(&why)
+                ),
+            );
+        }
+        return;
+    }
+    // The first start's record, mapped from where the share is mounted next:
+    // moved, still mapped, to where the start again finds it.
+    if let Err(why) = std::fs::rename(share, first) {
+        say(
+            Priority::Warning,
+            &format!(
+                "atomos-measurement: the first start's counters are not kept: {}: {}",
+                share.display(),
+                atomos_error::said(&why)
+            ),
+        );
+    }
+    let devices = Path::new("/dev");
+    if let Err(problem) = mount_pseudo("devtmpfs", "/dev", "devtmpfs", sys::Pseudo::Devices) {
+        say(
+            Priority::Warning,
+            &format!("{UNKEPT}: {} failed: {}", problem.doing, problem.because),
+        );
+        return;
+    }
+    let mounted = mount_the_share(share);
+    match &mounted {
+        Ok(()) => say(Priority::Info, KEPT),
+        Err(why) => say(
+            Priority::Warning,
+            &format!("{UNKEPT}: {}", atomos_error::said(why)),
+        ),
+    }
+    // As the start again finds the initramfs: `/dev` is its own to mount.
+    if let Err(why) = sys::unmount(devices) {
+        say(
+            Priority::Warning,
+            &format!("atomos-init: /dev is still mounted for the measurement: {why}"),
+        );
+    }
+    if mounted.is_ok() {
+        let refused = sys::exec(Path::new("/init"), "/init");
+        say(
+            Priority::Warning,
+            &format!(
+                "{UNKEPT}: atomos-init could not start again on the share: {}",
+                atomos_error::said(&refused)
+            ),
+        );
+    }
+}
+
+/// Why a measured image's share could not be mounted, or the first start's
+/// record not carried onto it.
+#[cfg(coverage)]
+#[derive(Debug, thiserror::Error)]
+enum Unshared {
+    /// The initramfs's tree of modules could not be read.
+    #[error("the initramfs's modules")]
+    Modules(#[source] machine_id::Error),
+    /// A driver of the share did not load.
+    #[error("the {name} driver")]
+    Driver {
+        /// The driver.
+        name: &'static str,
+        /// What the kernel said.
+        #[source]
+        why: machine_id::Unloaded,
+    },
+    /// The share's device was not made in its time.
+    #[error(
+        "{} was not made within {} s of its drivers' load",
+        atomos_init::measurement::DEVICE,
+        atomos_init::measurement::PATIENCE.as_secs()
+    )]
+    Unmade,
+    /// A file or a directory could not be made, read or opened to every
+    /// process, or the device's making not watched.
+    #[error("{}", path.display())]
+    Place {
+        /// The file or directory.
+        path: PathBuf,
+        /// What the system said.
+        #[source]
+        why: std::io::Error,
+    },
+    /// The share's device could not be mounted.
+    #[error("mounting {}", atomos_init::measurement::DEVICE)]
+    Mount(#[source] std::io::Error),
+}
+
+/// The share's drivers loaded from the initramfs's tree, its device waited
+/// for, and mounted at `share` as ext4 written directly, open to every
+/// process.
+#[cfg(coverage)]
+fn mount_the_share(share: &Path) -> Result<(), Unshared> {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    use atomos_init::measurement::{DEVICE, DRIVERS};
+    let place = |path: &Path| {
+        let path = path.to_path_buf();
+        move |why| Unshared::Place { path, why }
+    };
+    let modules =
+        machine_id::Modules::of(Path::new(boot::MODULE_DIRECTORY)).map_err(Unshared::Modules)?;
+    // Watched before the drivers load, so that no making is missed.
+    let made = Made::watching(Path::new(DEVICE)).map_err(place(Path::new("/dev")))?;
+    for &name in DRIVERS {
+        modules
+            .load(name)
+            .map_err(|why| Unshared::Driver { name, why })?;
+    }
+    made.waited(atomos_init::measurement::PATIENCE)?;
+    std::fs::create_dir_all(share).map_err(place(share))?;
+    sys::mount(DEVICE, share, "ext4", "dax=always,sync").map_err(Unshared::Mount)?;
+    std::fs::set_permissions(share, std::fs::Permissions::from_mode(0o1777)).map_err(place(share))
+}
+
+/// A device node devtmpfs makes, told by inotify on its directory: no
+/// poll, the kernel's event.
+#[cfg(coverage)]
+struct Made<'a> {
+    /// The node.
+    node: &'a Path,
+    /// The inotify instance, watching the node's directory for what is made
+    /// in it.
+    events: std::fs::File,
+}
+
+#[cfg(coverage)]
+impl<'a> Made<'a> {
+    /// `node`'s directory watched for what is made in it.
+    fn watching(node: &'a Path) -> Result<Self, std::io::Error> {
+        use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
+        let events = inotify::init(CreateFlags::CLOEXEC)?;
+        inotify::add_watch(
+            &events,
+            node.parent().unwrap_or(Path::new("/")),
+            WatchFlags::CREATE,
+        )?;
+        Ok(Self {
+            node,
+            events: std::fs::File::from(events),
+        })
+    }
+
+    /// Until the node is there, each making in its directory read, or
+    /// `patience` has passed.
+    fn waited(mut self, patience: std::time::Duration) -> Result<(), Unshared> {
+        use std::io::Read as _;
+
+        use atomos_syscall::event::{PollFd, PollFlags};
+        use atomos_syscall::time::Timespec;
+        let deadline = std::time::Instant::now() + patience;
+        let mut read = [0; 4096];
+        let unwatched = |why: std::io::Error| Unshared::Place {
+            path: self.node.to_path_buf(),
+            why,
+        };
+        while !self.node.exists() {
+            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            if left.is_zero() {
+                return Err(Unshared::Unmade);
+            }
+            let mut asked = [PollFd::new(&self.events, PollFlags::IN)];
+            let ready = atomos_syscall::event::poll(&mut asked, Some(&Timespec::from(left)))
+                .map_err(|errno| unwatched(errno.into()))?;
+            if ready > 0 {
+                self.events.read(&mut read).map_err(unwatched)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The first start's record, moved to `first` before the share was mounted,
+/// copied onto `share` beside the start again's, each named
+/// [`atomos_init::measurement::FIRST`] before its own name.
+#[cfg(coverage)]
+fn carry_the_first_start(first: &Path, share: &Path) -> Result<(), Unshared> {
+    use atomos_init::measurement::FIRST;
+    let place = |path: &Path| {
+        let path = path.to_path_buf();
+        move |why| Unshared::Place { path, why }
+    };
+    for entry in std::fs::read_dir(first).map_err(place(first))? {
+        let entry = entry.map_err(place(first))?;
+        let to = share.join(format!("{FIRST}{}", entry.file_name().to_string_lossy()));
+        std::fs::copy(entry.path(), &to).map_err(place(&to))?;
+    }
+    Ok(())
 }
 
 /// The kernel told to start the machine again ten seconds after it panics,
@@ -216,19 +421,17 @@ fn on_trial() -> bool {
     };
     let state = machine_id::boot_images(&modules).map_or(Trial::Restarted, |names| {
         Trial::of(Some(&counted), &names).unwrap_or_else(|error| {
-            say(
-                Priority::Warning,
-                &format!(
-                    "atomos-init: {}, and it is counted all the same\n",
-                    atomos_error::said(&error)
-                ),
-            );
+            // On the console at once, before the sentence that follows it
+            // (`last_words`).
+            last_words(&format!(
+                "atomos-init: {}, and it is counted all the same\n",
+                atomos_error::said(&error)
+            ));
             Trial::counted(&names)
         })
     });
     if state == Trial::Exhausted {
-        say(
-            Priority::Critical,
+        last_words(
             "atomos-init: the version is counted, and no version on the ESP has a try left: \
              starting the machine again would start this one again, or one no better, so it is \
              not on trial and stops where it stops -- a person decides\n",
@@ -237,25 +440,9 @@ fn on_trial() -> bool {
     state == Trial::Restarted
 }
 
-/// Whether `atomos.rescue` is on the kernel's command line or the image's
-/// own.
-///
-/// Read separately and early, tolerating a command line that cannot be read at
-/// all: the point of the rescue shell is the boots that go wrong, and refusing
-/// to look for it because something else failed would be exactly backwards.
-/// The kernel's line asks for it too where it is not the image's own -- a
-/// boot that then stops: a shell where the boot failed, as a person at the
-/// machine asked, which no secret sealed to the image opens beside, as the
-/// stub measured the line into PCR 12 (decision 0102).
-fn wants_rescue() -> bool {
-    [command_line(), image_command_line()]
-        .iter()
-        .any(|line| line.as_ref().is_ok_and(|line| boot::asks_for_rescue(line)))
-}
-
 /// Whether the kernel's line is atomos Setup's ([`boot::asks_for_setup`]):
-/// read on its own, as [`wants_rescue`] reads its parameter, for a boot
-/// that failed before the line was held. A line that cannot be read is not.
+/// read on its own, for a boot that failed before the line was held. A line
+/// that cannot be read is not.
 fn wants_setup() -> bool {
     command_line().is_ok_and(|line| boot::asks_for_setup(&line))
 }
@@ -271,53 +458,15 @@ fn image_command_line() -> Result<String, std::io::Error> {
     std::fs::read(boot::COMMAND_LINE).map(|bytes| boot::text(&bytes))
 }
 
-/// Start a shell instead of stopping, when the command line asked for one.
-///
-/// From the root this process is in: the initramfs while the image may still
-/// be the thing that failed to mount, and the image once its root has been
-/// entered -- the initramfs then lies under it, out of reach, and what failed
-/// is only the image's init. If there is no shell, that is said rather than
-/// silently becoming a halt — a rescue shell that was asked for and did not
-/// appear is worse than one that was never offered.
-fn start_rescue_shell() {
-    // On the console, which PID 1 may not have been given: a shell with
-    // nothing to read ends at once, and PID 1 ending is a kernel panic that
-    // scrolls everything above it away.
-    if let Err(error) = sys::console_as_standard_streams() {
-        last_words(&format!(
-            "atomos-init: the console could not be given to the shell: {}\n",
-            atomos_error::said(&error)
-        ));
-    }
-    for candidate in SHELLS {
-        let path = Path::new(candidate);
-        if !path.exists() {
-            continue;
-        }
-        last_words(&format!(
-            "atomos-init: starting the rescue shell at {candidate}.\n"
-        ));
-        // As `sh`: busybox is whatever its first argument names, and under
-        // its own name it prints its help and ends -- which, as PID 1, is the
-        // same panic.
-        let error = sys::exec(path, "sh");
-        last_words(&format!(
-            "atomos-init: {candidate} could not be started: {}\n",
-            atomos_error::said(&error)
-        ));
-    }
-    last_words(
-        "atomos-init: atomos.rescue was on the command line and there is no shell to \
-         start. The machine will stop.\n",
-    );
-}
-
 /// Anything that stops the boot, in words rather than as a number.
 struct Failure {
     /// What was being attempted.
     doing: String,
     /// What went wrong.
     because: String,
+    /// Whether the cause is how the machine was started rather than the
+    /// version ([`boot::Error::of_the_start`]).
+    of_the_start: bool,
 }
 
 impl Failure {
@@ -325,49 +474,35 @@ impl Failure {
         Self {
             doing: doing.into(),
             because: because.to_string(),
+            of_the_start: false,
         }
     }
 }
 
-/// Say what happened, and what happens next.
-///
-/// The rescue shell is offered only where there is one: every initramfs a
-/// build makes carries busybox (Q-094), but one made without it -- the archive
-/// unreachable -- does not, and telling somebody to ask for a shell there sends
-/// them to reboot for nothing.
-fn report(problem: &Failure, rescue: bool, trial: bool) {
+/// Say what happened and what happens next, in the one sentence
+/// [`boot::cannot_start`] writes, and leave it on the screen: the machine
+/// stops under it, or starts again after [`RESTART_AFTER`].
+fn report(problem: &Failure, next: &boot::NextStep) {
     // On the screen, where a desktop machine's kernel line keeps every
     // console off it (decision 0269): what follows is for the person in
     // front of it. Where that failed, why comes first.
     let mapped = sys::consoles_onto_the_screen();
-    let ending = if trial && rescue {
-        "This version is on trial: the machine starts again in a minute, a try of it\n         counted off, and once its tries ran out it starts the version before. The\n         rescue shell asked for on the kernel command line is not started on trial."
-    } else if trial {
-        "This version is on trial: the machine starts again in a minute, a try of it\n         counted off, and once its tries ran out it starts the version before."
-    } else if rescue {
-        "A rescue shell was asked for on the kernel command line and follows."
-    } else if SHELLS.iter().any(|shell| Path::new(shell).exists()) {
-        "The machine will stop. There is no shell here on purpose; boot with\n         atomos.rescue on the kernel command line if you need one."
-    } else {
-        "The machine will stop. There is no shell here on purpose."
-    };
     last_words(&format!(
-        "{mapped}\natomos-init: cannot start this system.\n\
-         \n  while: {}\n  because: {}\n\n{ending}\n",
-        problem.doing, problem.because
+        "{mapped}\n{}\n",
+        boot::cannot_start(&problem.doing, &problem.because, next)
     ));
 }
 
 /// Say something on the console, at once, where nothing comes after it but
-/// a stopped machine or a shell: the reason a boot ends, and the rescue
-/// shell's lines. The kernel puts a line of its log on a console in its own
-/// time, which on 6.12's serial console can be after the shell has already
-/// spoken; and no journal will ever read these.
+/// a stopped machine or a restart: the reason a boot ends. The kernel puts a
+/// line of its log on a console in its own time, which on 6.12's serial
+/// console can be after the machine has already stopped; and no journal will
+/// ever read these.
 #[expect(
     clippy::print_stderr,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
-fn last_words(message: &str) {
+pub(crate) fn last_words(message: &str) {
     match std::fs::OpenOptions::new().write(true).open("/dev/console") {
         Ok(mut console) => {
             let _ = console.write_all(message.as_bytes());
@@ -434,12 +569,15 @@ fn run() -> Result<(), Failure> {
     // The kernel's line held to the image's before anything is started of
     // the system: a kernel without the image's hardening never runs it
     // (decision 0102). The root and the options are the image's line's.
-    let options = boot::read(&image, &cmdline).map_err(|problem| match problem {
-        boot::Error::Departed(_) => Failure::new(
-            "holding the kernel's command line to the image's own",
-            problem,
-        ),
-        boot::Error::Unsized { .. } => Failure::new("reading its own parameters", problem),
+    let options = boot::read(&image, &cmdline).map_err(|problem| {
+        let doing = match problem {
+            boot::Error::Departed(_) => "holding the kernel's command line to the image's own",
+            boot::Error::Unsized { .. } => "reading its own parameters",
+        };
+        Failure {
+            of_the_start: problem.of_the_start(),
+            ..Failure::new(doing, &problem)
+        }
     })?;
 
     load_drivers()?;
@@ -490,12 +628,7 @@ fn run() -> Result<(), Failure> {
         layers_memory(Path::new(MERGED));
     }
     carry_over_pseudo_filesystems()?;
-    // Kept whole when the rescue shell was asked for: it lives here, for a
-    // failure to enter the new root. Once that is entered, this lies under it
-    // and a later failure finds the image's own shell.
-    if !options.rescue {
-        free_the_initramfs();
-    }
+    free_the_initramfs();
 
     sys::enter_root(Path::new(MERGED))
         .map_err(|error| Failure::new(format!("entering the new root at {MERGED}"), error))?;

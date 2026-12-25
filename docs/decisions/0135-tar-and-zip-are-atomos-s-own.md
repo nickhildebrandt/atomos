@@ -37,7 +37,8 @@ the project, is the one tar and the one ZIP of atomos.** Every reader and
 writer of either goes through it: the layer reader, the package reader and
 writer, the rescue shell, the engine's integrity check, the Archive
 Manager's model and the vulnerability scan. `tar` and `zip` leave both
-lock files.
+lock files. *(Amended 2026-12-24, D-20261224-1352: the boot image carries
+no rescue shell any more.)*
 
 1. **tar.** `Reader` reads a stream member by member: ustar, pax (extended
    headers, their `path`, `linkpath`, `uid`, `gid`, `uname`, `gname`,

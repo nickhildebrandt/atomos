@@ -49,7 +49,6 @@ crates/atomos-engine/src/images.rs	24
 crates/atomos-engine/src/material.rs	19
 crates/atomos-engine/src/openpgp/packet.rs	1
 crates/atomos-engine/src/peers.rs	1
-crates/atomos-engine/src/rescue.rs	3
 crates/atomos-engine/src/sandbox/kept.rs	1
 crates/atomos-engine/src/sandbox/mod.rs	162
 crates/atomos-engine/src/secure_boot.rs	16
@@ -127,7 +126,7 @@ crates/atomos-testd/src/radios.rs	139
 crates/atomos-testd/src/tls.rs	14
 crates/atomos-testd/src/tunnels.rs	27
 crates/atomos-testkit/src/pairwise.rs	1
-crates/atomos-testkit/src/qemu/mod.rs	66
+crates/atomos-testkit/src/qemu/mod.rs	53
 crates/atomos-testkit/src/screen.rs	1
 crates/atomos-testkit/src/served.rs	3
 crates/atomos-tui/src/lib.rs	29

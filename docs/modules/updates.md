@@ -442,9 +442,8 @@ QEMU forwards a port of the loopback to (`deliver::tested_pushed_to`):
   every claim holds, and the publication ends once it is marked good.
 - **A version pushed that never starts falls back**: its system spoiled
   past its parity, its record holding it; each of its three starts fails in
-  the init -- at the rescue shell a test image asks for, so the test
-  restarts the machine, as `atomos-init` does itself where none was asked
-  for -- the version before starts, still marked good, the failed version
+  the init -- which says so in one sentence and starts the machine again,
+  as on any machine (D-20261224-1352) -- the version before starts, still marked good, the failed version
   is not written again, and the publication says it fell back.
 - **A machine a generation behind is pushed each barrier first**: the
   version of the next generation published, the barrier kept as a
@@ -533,8 +532,7 @@ a kernel that panics, or PID 1 ending, starts it again ten seconds after;
 and the fallback timer, fifteen minutes after the vault is open -- at once on
 a machine without one -- starts it again where the boot was not marked
 good; emergency or rescue mode starts it again when its shell ends, and
-fifteen minutes after where it does not; and the rescue shell a test image
-asks for is not started on trial. Three tries, then the version before,
+fifteen minutes after where it does not. Three tries, then the version before,
 with no person -- **except
 where a person is asked**: a vault opened by its passphrase waits for it,
 and the fifteen minutes start once it is typed, so a person who types late is

@@ -67,8 +67,6 @@ pub struct Recorded {
     pub steps: Vec<Step>,
     /// Every package installed in the image.
     pub packages: Vec<Package>,
-    /// Every package the initramfs carries something of.
-    pub initramfs: Vec<Package>,
 }
 
 /// A record as the build writes it ([`crate::manifest::Manifest`]): every
@@ -85,7 +83,6 @@ struct Whole {
     variables: Vec<Variable>,
     steps: Vec<Step>,
     packages: Vec<Package>,
-    initramfs: Vec<Package>,
     #[serde(rename = "built")]
     _built: IgnoredAny,
     #[serde(rename = "version")]
@@ -120,7 +117,6 @@ impl From<Whole> for Recorded {
             variables: whole.variables,
             steps: whole.steps,
             packages: whole.packages,
-            initramfs: whole.initramfs,
         }
     }
 }
@@ -290,37 +286,34 @@ impl Recorded {
     fn names(&self, url: &str) -> bool {
         self.packages
             .iter()
-            .chain(&self.initramfs)
             .any(|package| package.url.as_deref() == Some(url))
     }
 
-    /// Whether the image holds the packages the record names, and the
-    /// initramfs the one it names -- every one by name, version,
-    /// architecture and SHA-256, and no other.
+    /// Whether the image holds the packages the record names -- every one
+    /// by name, version, architecture and SHA-256, and no other.
     ///
     /// # Errors
     ///
     /// A [`Refusal`] naming the first package that differs.
-    pub fn holds(&self, packages: &[Package], initramfs: &[Package]) -> Result<(), Refusal> {
-        let differs = |now: &[Package], then: &[Package], what: &str| {
-            if let Some(more) = now.iter().find(|package| !then.contains(package)) {
-                return Some(format!(
-                    "the {what} has {}, which the record's does not",
-                    said(more)
-                ));
-            }
-            then.iter()
-                .find(|package| !now.contains(package))
-                .map(|less| {
-                    format!(
-                        "the record's {what} has {}, which this one does not",
-                        said(less)
-                    )
-                })
-        };
-        differs(packages, &self.packages, "image")
-            .or_else(|| differs(initramfs, &self.initramfs, "initramfs"))
-            .map_or(Ok(()), |why| Err(Refusal(why)))
+    pub fn holds(&self, packages: &[Package]) -> Result<(), Refusal> {
+        if let Some(more) = packages
+            .iter()
+            .find(|package| !self.packages.contains(package))
+        {
+            return Err(Refusal(format!(
+                "the image has {}, which the record's does not",
+                said(more)
+            )));
+        }
+        self.packages
+            .iter()
+            .find(|package| !packages.contains(package))
+            .map_or(Ok(()), |less| {
+                Err(Refusal(format!(
+                    "the record's image has {}, which this one does not",
+                    said(less)
+                )))
+            })
     }
 }
 
@@ -390,8 +383,8 @@ fn unhex(text: &str) -> Option<[u8; 32]> {
 /// Whether the tree a build's steps made holds what its record names, for a
 /// build from one ([`Recorded::holds`]): the packages `dpkg` says are
 /// installed, as the verified indexes name them or as the steps noted the
-/// packages atomos built (`built`), and the rescue shell's --
-/// asked once the steps have run, before anything is packed.
+/// packages atomos built (`built`) -- asked once the steps have run, before
+/// anything is packed.
 ///
 /// # Errors
 ///
@@ -400,15 +393,11 @@ pub fn held(
     recorded: Option<&Recorded>,
     (tree, built): (&Rootfs, &[Built]),
     catalogue: &crate::index::Catalogue,
-    rescue: Option<&crate::rescue::Shell>,
 ) -> Result<(), Refusal> {
     recorded.map_or(Ok(()), |recorded| {
         let installed = crate::manifest::installed(tree, catalogue, built)
             .map_err(|error| Refusal(atomos_error::said(&error)))?;
-        recorded.holds(
-            &installed,
-            rescue.map_or(&[], |shell| std::slice::from_ref(&shell.package)),
-        )
+        recorded.holds(&installed)
     })
 }
 
@@ -668,8 +657,8 @@ mod tests {
         Recorded::read(text, Some(BUILDER))
     }
 
-    /// The record of a build of `gw`: one variable, one step, one package
-    /// and the rescue shell's.
+    /// The record of a build of `gw`: one variable, one step and one
+    /// package.
     fn recorded() -> Recorded {
         let releases = vec![release()];
         Recorded {
@@ -695,7 +684,6 @@ mod tests {
                 key: Key::root().to_string(),
             }],
             packages: vec![package("vim", "1")],
-            initramfs: vec![package("busybox-static", "2")],
         }
     }
 
@@ -755,7 +743,7 @@ mod tests {
                 "nothing-installed.json",
                 written(|value| {
                     value["archive"] = serde_json::Value::Null;
-                    for none in ["packages", "steps", "initramfs"] {
+                    for none in ["packages", "steps"] {
                         value[none] = serde_json::json!([]);
                     }
                 }),
@@ -880,7 +868,6 @@ mod tests {
                 cost: crate::accounting::Cost::default(),
             }],
             packages: record.packages,
-            initramfs: record.initramfs,
             ..crate::manifest::tests::a_record()
         };
         let mut value: serde_json::Value = serde_json::from_str(&written.json()).expect("JSON");
@@ -1129,20 +1116,16 @@ mod tests {
     #[test]
     fn the_image_holds_the_record_s_packages_and_no_other() {
         let recorded = recorded();
-        let shell = package("busybox-static", "2");
+        assert_eq!(recorded.holds(&[package("vim", "1")]), Ok(()));
         assert_eq!(
-            recorded.holds(&[package("vim", "1")], std::slice::from_ref(&shell)),
-            Ok(())
-        );
-        assert_eq!(
-            recorded.holds(&[package("vim", "3")], std::slice::from_ref(&shell)),
+            recorded.holds(&[package("vim", "3")]),
             Err(Refusal(format!(
                 "the image has vim 1.0-1 (amd64), its .deb {}, which the record's does not",
                 "3".repeat(64)
             )))
         );
         assert_eq!(
-            recorded.holds(&[], std::slice::from_ref(&shell)),
+            recorded.holds(&[]),
             Err(Refusal(format!(
                 "the record's image has vim 1.0-1 (amd64), its .deb {}, which this one does not",
                 "1".repeat(64)
@@ -1154,16 +1137,8 @@ mod tests {
         };
         assert!(
             recorded
-                .holds(
-                    &[package("vim", "1"), unnamed],
-                    std::slice::from_ref(&shell)
-                )
+                .holds(&[package("vim", "1"), unnamed])
                 .is_err_and(|refused| refused.0.contains("its .deb named by no index")),
-        );
-        assert!(
-            recorded
-                .holds(&[package("vim", "1")], &[])
-                .is_err_and(|refused| refused.0.starts_with("the record's initramfs has busybox")),
         );
     }
 
@@ -1179,28 +1154,22 @@ mod tests {
         )
         .expect("a catalogue");
         let mut tree = atomos_modulekit::rootfs::Rootfs::new();
-        assert_eq!(super::held(None, (&tree, &[]), &catalogue, None), Ok(()));
+        assert_eq!(super::held(None, (&tree, &[]), &catalogue), Ok(()));
         tree.write(
             "/var/lib/dpkg/status",
             b"Package: vim\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.0-1\n",
             0o644,
         )
         .expect("written");
-        let shell = crate::rescue::Shell {
-            program: Vec::new(),
-            package: package("busybox-static", "2"),
-        };
         assert_eq!(
-            super::held(Some(&recorded()), (&tree, &[]), &catalogue, Some(&shell)),
+            super::held(Some(&recorded()), (&tree, &[]), &catalogue),
             Ok(())
         );
-        assert!(super::held(Some(&recorded()), (&tree, &[]), &catalogue, None).is_err());
         assert!(
             super::held(
                 Some(&recorded()),
                 (&atomos_modulekit::rootfs::Rootfs::new(), &[]),
                 &catalogue,
-                Some(&shell)
             )
             .is_err_and(|refused| refused.0.starts_with("the record's image has vim")),
         );
@@ -1210,13 +1179,8 @@ mod tests {
         unreadable
             .write("/var/lib/dpkg/status", b"Package: vim\n", 0o644)
             .expect("written");
-        let refused = super::held(
-            Some(&recorded()),
-            (&unreadable, &[]),
-            &catalogue,
-            Some(&shell),
-        )
-        .expect_err("a database that does not read");
+        let refused = super::held(Some(&recorded()), (&unreadable, &[]), &catalogue)
+            .expect_err("a database that does not read");
         assert!(refused.0.contains("has no Status"), "{}", refused.0);
     }
 
@@ -1250,12 +1214,8 @@ mod tests {
             source: source.to_owned(),
         };
         let catalogue = crate::index::Catalogue::default();
-        let shell = crate::rescue::Shell {
-            program: Vec::new(),
-            package: package("busybox-static", "2"),
-        };
         let held = |built: &[atomos_modulekit::packages::Built]| {
-            super::held(Some(&recorded), (&tree, built), &catalogue, Some(&shell))
+            super::held(Some(&recorded), (&tree, built), &catalogue)
         };
         assert_eq!(held(&[noted("a")]), Ok(()));
         for built in [&[noted("b")][..], &[]] {

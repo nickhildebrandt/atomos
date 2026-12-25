@@ -23,6 +23,9 @@ flash only system management mode writes. virt-firmware writes Fedora's and
 RHEL's pre-enrolled stores straight into the volume the same way. And a
 test image carries a rescue shell and a daemon that runs what it is asked,
 so it is never signed with the db key ([the UKI](../output/uki.md)).
+*(Amended 2026-12-24, D-20261224-1352: the boot image carries no rescue
+shell any more; the daemon that runs what it is asked keeps a test image
+from the db key alone.)*
 
 ## Decision
 
