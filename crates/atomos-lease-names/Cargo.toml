@@ -1,0 +1,64 @@
+[package]
+name = "atomos-lease-names"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The names of the addresses DHCP hands out (decision 0076): one program whose leases come from Kea's files today and the Network Manager's model later, each held to what a lease may be named by a pure policy over each network's file of names, and told to the resolver over its control socket by atomos's own client, everything again once the resolver read its configuration again"
+
+[package.metadata.atomos]
+domain = "network"
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): who starts it, the data it carries,
+# what it needs, whether an image carries it yet.
+role = "service"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# A name, a label and an address's name in the reverse tree, held to
+# RFC 1035's bounds by the one name type (decision 0271).
+atomos-dns = { workspace = true }
+atomos-error = { workspace = true }
+# Kea's lease files read by the one reader of them, the ingress program's
+# definition's (decision 0086).
+atomos-ingress-definition = { workspace = true }
+atomos-journal = { workspace = true }
+# Each network's file of names, read by its one reader, which the build
+# writes it by (decision 0076).
+atomos-lease-names-definition = { workspace = true }
+# systemd's signals read from a signalfd, and the wait for them beside
+# Kea's directory, watched by the one watch of it, the ingress program's
+# too (decisions 0125 and 0086).
+atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
+# The resolver told the names over its control socket, by atomos's own
+# client (decision 0313).
+atomos-unbound-control = { workspace = true }
+# The line it says to `--version`, as every atomos program (decision 0068).
+atomos-version = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# What systemd is told, read from a socket of the test's own within its
+# bound (tests/program.rs, §5d rule 38).
+atomos-cryptography = { workspace = true }
+# The one paused accept, atomos-serving's, by which the stand-in for
+# Unbound accepts each connection as every listener does (decision 0381).
+atomos-serving = { workspace = true }
+# What the program is linked against (tests/linked.rs, decision 0039), and
+# the program run as its unit runs it.
+atomos-testkit = { workspace = true }
+# The policy, the source's changes and the reader of what the program told
+# held to any input (§7); the afl target of the last is
+# fuzz/targets/read_lease_names_told.rs.
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
