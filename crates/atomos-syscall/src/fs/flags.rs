@@ -37,6 +37,9 @@ bitflags! {
         const APPEND = libc::O_APPEND as u32;
         /// `O_NONBLOCK`: no call on it waits.
         const NONBLOCK = libc::O_NONBLOCK as u32;
+        /// `O_ASYNC`: its readiness signalled to its owner, `SIGIO` unless
+        /// told otherwise ([`crate::fs::fcntl_setown_thread`]).
+        const ASYNC = libc::O_ASYNC as u32;
         /// `O_DIRECT`: past the page cache.
         const DIRECT = libc::O_DIRECT as u32;
         /// `O_DIRECTORY`: a directory, or refused.
@@ -475,6 +478,13 @@ mod tests {
         ] {
             assert_eq!(ours.bits(), u64::from(theirs));
         }
+    }
+
+    /// `O_ASYNC`, oracle the kernel's UAPI header through linux-raw-sys,
+    /// which names it by its older name, `FASYNC`.
+    #[test]
+    fn async_is_the_kernel_s_bit_for_it() {
+        assert_eq!(OFlags::ASYNC.bits(), linux_raw_sys::general::FASYNC);
     }
 
     #[test]

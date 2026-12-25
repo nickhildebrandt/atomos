@@ -500,34 +500,27 @@ pub(crate) fn flood_discoveries(
 }
 
 /// The card a client's first message to a server is seen on, by the
-/// kernel's address of it -- waited for until `until`.
+/// kernel's address of it -- waited for until `until`: each frame read as
+/// it waits, the socket's readiness waited on between them
+/// ([`atomos_syscall::event::poll_until`]).
 fn card_of_a_client(socket: impl AsFd, until: Instant) -> Result<SocketAddrAny, std::io::Error> {
+    use atomos_syscall::event::{PollFd, PollFlags, poll_until};
+
     let mut frame = vec![0_u8; usize::from(u16::MAX)];
-    while Instant::now() < until {
-        let (_, length, from) =
-            atomos_syscall::net::recvfrom(&socket, &mut frame[..], RecvFlags::DONTWAIT).or_else(
-                |error| {
-                    if error == atomos_syscall_process::Errno::AGAIN {
-                        #[expect(
-                            clippy::disallowed_methods,
-                            reason = "debt (ci/polls.tsv): a poll of the packet socket for a client's message; the \
-                                      event would be poll(2) on the socket, bounded by `until`"
-                        )]
-                        std::thread::sleep(Duration::from_millis(10));
-                        Ok((0, 0, None))
-                    } else {
-                        Err(error)
-                    }
-                },
-            )?;
-        if let (true, Some(from)) = (to_a_server(&frame[..length]), from) {
-            return Ok(from);
+    loop {
+        match atomos_syscall::net::recvfrom(&socket, &mut frame[..], RecvFlags::DONTWAIT) {
+            Ok((_, length, Some(from))) if to_a_server(&frame[..length]) => return Ok(from),
+            Ok(_) => continue,
+            Err(atomos_syscall_process::Errno::AGAIN) => {}
+            Err(error) => return Err(error.into()),
+        }
+        if poll_until(&mut [PollFd::new(&socket, PollFlags::IN)], Some(until))? == 0 {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                "no client's message to a server was seen to learn the card from",
+            ));
         }
     }
-    Err(std::io::Error::new(
-        std::io::ErrorKind::TimedOut,
-        "no client's message to a server was seen to learn the card from",
-    ))
 }
 
 /// The index of the flood's made-up client `answer` is for, where it is
@@ -1564,10 +1557,29 @@ mod tests {
             std::net::SocketAddr::try_from(card).ok(),
             other.local_addr().ok()
         );
+        // A client's message sent while the wait waits wakes it, long
+        // before its bound.
+        let bound = atomos_testkit::timeout::Timeout::Answer.duration();
+        let address = socket.local_addr().expect("its address");
+        let began = std::time::Instant::now();
+        let sending = std::thread::spawn(move || {
+            other
+                .send_to(&discovery([0x02; 6], 2), address)
+                .expect("sent");
+            other
+        });
+        let card = card_of_a_client(&socket, began + bound).expect("a card");
+        let other = sending.join().expect("sent");
+        assert_eq!(
+            std::net::SocketAddr::try_from(card).ok(),
+            other.local_addr().ok()
+        );
+        assert!(began.elapsed() < bound, "woken by the message");
         let silent = loopback();
-        let none = card_of_a_client(&silent, std::time::Instant::now() + SHORT.lasting)
-            .expect_err("nothing came");
+        let began = std::time::Instant::now();
+        let none = card_of_a_client(&silent, began + SHORT.lasting).expect_err("nothing came");
         assert_eq!(none.kind(), std::io::ErrorKind::TimedOut);
+        assert!(began.elapsed() >= SHORT.lasting, "{:?}", began.elapsed());
         // A descriptor that is no socket is said as what it is.
         let file = std::fs::File::open("/dev/null").expect("a file");
         assert!(card_of_a_client(&file, until).is_err());

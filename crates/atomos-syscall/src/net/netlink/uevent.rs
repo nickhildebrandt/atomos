@@ -304,6 +304,62 @@ fn heard(
     }
 }
 
+/// What a wait for an announcement ([`awaited`]) came to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Awaited<T> {
+    /// An announcement the wait took, as it took it.
+    Announced(T),
+    /// Announcements were lost ([`Heard::Lost`]): the one waited for may
+    /// have been among them, so what it would have said is to be read
+    /// where the kernel keeps it, in sysfs.
+    Lost,
+    /// The socket ended ([`Heard::Ended`]).
+    Ended,
+    /// The deadline came first.
+    Late,
+}
+
+/// The first announcement on `socket` that `wanted` takes, read into
+/// `buffer`: those already waiting first, then each as it comes, until
+/// `deadline` -- the socket's readiness waited on ([`crate::event::poll_until`]),
+/// never looked at again after a pause. A datagram that is no announcement
+/// of the kernel's is passed over. Whoever waits for a device here
+/// subscribes ([`listen`]) first, looks at sysfs once, and then waits, so
+/// that nothing the kernel announces between the look and the wait goes
+/// unheard.
+///
+/// # Errors
+///
+/// What the kernel answered: `ENOTSOCK` for no socket.
+pub fn awaited<T>(
+    socket: impl AsFd,
+    buffer: &mut [u8],
+    deadline: std::time::Instant,
+    mut wanted: impl FnMut(&Announcement<'_>) -> Option<T>,
+) -> Result<Awaited<T>, Errno> {
+    loop {
+        while let Some(heard) = receive(&socket, buffer)? {
+            match heard {
+                Heard::Announced(announcement) => {
+                    if let Some(taken) = wanted(&announcement) {
+                        return Ok(Awaited::Announced(taken));
+                    }
+                }
+                Heard::Refused(_) => {}
+                Heard::Lost => return Ok(Awaited::Lost),
+                Heard::Ended => return Ok(Awaited::Ended),
+            }
+        }
+        let mut ready = [crate::event::PollFd::new(
+            &socket,
+            crate::event::PollFlags::IN,
+        )];
+        if crate::event::poll_until(&mut ready, Some(deadline))? == 0 {
+            return Ok(Awaited::Late);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::Write as _;
@@ -314,7 +370,7 @@ mod tests {
     use atomos_syscall_process::Errno;
     use proptest::prelude::{any, prop, prop_assert, prop_assert_eq, proptest};
 
-    use super::{Action, Announcement, Heard, LONGEST, Refusal};
+    use super::{Action, Announcement, Awaited, Heard, LONGEST, Refusal, awaited};
     use crate::net::Waiting;
 
     /// An announcement as the kernel writes one: the header, then the
@@ -507,6 +563,80 @@ mod tests {
         let (pipe, mut writer) = std::io::pipe().expect("a pipe");
         writer.write_all(b"x").expect("written");
         assert_eq!(super::receive(&pipe, &mut buffer), Err(Errno::NOTSOCK));
+    }
+
+    /// State transition, oracle `poll(2)`: a wait takes the first
+    /// announcement it wants, those already waiting first and then one sent
+    /// while it waits, long before its deadline; passes over what it does
+    /// not want and what is no announcement; says a loss, an end, and a
+    /// deadline that came first.
+    #[test]
+    fn a_wait_takes_the_announcement_it_wants_or_says_a_loss_an_end_or_its_deadline() {
+        use std::time::{Duration, Instant};
+
+        use atomos_testkit::timeout::Timeout;
+
+        let (sent, heard) = UnixDatagram::pair().expect("a pair");
+        heard.set_nonblocking(true).expect("not waiting");
+        let heard = OwnedFd::from(heard);
+        let mut buffer = vec![0_u8; LONGEST];
+        let card = |action: &str, name: &str| {
+            announced(
+                action,
+                &format!("/devices/virtual/net/{name}"),
+                "net",
+                &[&format!("INTERFACE={name}")],
+            )
+        };
+        let renamed = |announcement: &Announcement<'_>| {
+            (announcement.action() == Action::Move)
+                .then(|| announcement.field("INTERFACE").map(<[u8]>::to_vec))
+                .flatten()
+        };
+        sent.send(&card("add", "eth0")).expect("sent");
+        sent.send(b"libudev\0").expect("sent");
+        sent.send(&card("move", "enp0s5")).expect("sent");
+        let bound = Timeout::Answer.duration();
+        let began = Instant::now();
+        assert_eq!(
+            awaited(&heard, &mut buffer, began + bound, renamed),
+            Ok(Awaited::Announced(b"enp0s5".to_vec()))
+        );
+        let sending = std::thread::spawn(move || {
+            sent.send(&card("move", "enp0s6")).expect("sent");
+            sent
+        });
+        assert_eq!(
+            awaited(&heard, &mut buffer, began + bound, renamed),
+            Ok(Awaited::Announced(b"enp0s6".to_vec()))
+        );
+        assert!(began.elapsed() < bound, "woken by the announcement");
+        let sent = sending.join().expect("sent");
+
+        let short = Duration::from_millis(30);
+        let began = Instant::now();
+        assert_eq!(
+            awaited(&heard, &mut buffer, began + short, renamed),
+            Ok(Awaited::Late)
+        );
+        assert!(began.elapsed() >= short, "{:?}", began.elapsed());
+
+        sent.send(&vec![b'a'; LONGEST + 1]).expect("sent");
+        assert_eq!(
+            awaited(&heard, &mut buffer, Instant::now() + bound, renamed),
+            Ok(Awaited::Lost)
+        );
+        let (written, read) = UnixStream::pair().expect("a pair");
+        written.shutdown(Shutdown::Write).expect("shut");
+        assert_eq!(
+            awaited(&read, &mut buffer, Instant::now() + bound, renamed),
+            Ok(Awaited::Ended)
+        );
+        let (pipe, _writer) = std::io::pipe().expect("a pipe");
+        assert_eq!(
+            awaited(&pipe, &mut buffer, Instant::now() + bound, renamed),
+            Err(Errno::NOTSOCK)
+        );
     }
 
     #[test]

@@ -205,6 +205,33 @@ pub(crate) fn fcntl(
     checked(unsafe { libc::fcntl(file.as_raw_fd(), command, argument) })
 }
 
+/// `F_SETOWN_EX` of `fcntl(2)`: glibc's header declares it, and `libc`
+/// does not; the kernel's number (`include/uapi/asm-generic/fcntl.h`),
+/// held to it by `fs::descriptor`'s tests.
+pub(crate) const F_SETOWN_EX: libc::c_int = 15;
+
+/// `F_OWNER_TID`: the owner [`FOwnerEx`] names is one thread.
+pub(crate) const F_OWNER_TID: libc::c_int = 0;
+
+/// `struct f_owner_ex` of `include/uapi/asm-generic/fcntl.h`, field for
+/// field: whom an open file's signals are sent to. Held to the kernel's
+/// layout by `fs::descriptor`'s tests.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct FOwnerEx {
+    /// `type`: `F_OWNER_TID`, `F_OWNER_PID` or `F_OWNER_PGRP`.
+    pub(crate) kind: libc::c_int,
+    /// `pid`: the thread's, the process's or the group's ID.
+    pub(crate) pid: libc::pid_t,
+}
+
+/// `fcntl(F_SETOWN_EX)`: the signals of `file`'s readiness sent to `owner`.
+pub(crate) fn fcntl_setown_ex(file: BorrowedFd<'_>, owner: &FOwnerEx) -> Result<(), Errno> {
+    // SAFETY: SC-2; SC-4 as `struct f_owner_ex`, which the kernel only reads.
+    checked(unsafe { libc::fcntl(file.as_raw_fd(), F_SETOWN_EX, std::ptr::from_ref(owner)) })
+        .map(drop)
+}
+
 /// `lseek(2)`.
 pub(crate) fn lseek(file: BorrowedFd<'_>, offset: i64, whence: libc::c_int) -> Result<u64, Errno> {
     // SAFETY: SC-2; integers only.

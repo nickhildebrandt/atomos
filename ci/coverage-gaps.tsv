@@ -76,7 +76,7 @@ crates/atomos-search-feed/src/main.rs	2	open: M22.55, the program's success, whi
 crates/atomos-syscall/src/raw/usb.rs	3	open: M22.260, the count of bytes a bulk transfer in or out and a control transfer out return once the kernel made them, which only a USB device reaches: the usbredir device in QEMU runs them; every request number, structure and refusal before the call is held by atomos-syscall's tests against the kernel
 crates/atomos-testd/src/answer/mod.rs	54
 crates/atomos-testd/src/answer/running.rs	1
-crates/atomos-testd/src/asked.rs	20
+crates/atomos-testd/src/asked.rs	13
 crates/atomos-testd/src/breaking/mod.rs	16
 crates/atomos-testd/src/dhcp.rs	5
 crates/atomos-testd/src/dns.rs	2
@@ -90,7 +90,7 @@ crates/atomos-testd/src/probe/lookup.rs	60
 crates/atomos-testd/src/probe/mod.rs	122
 crates/atomos-testd/src/probe/pages.rs	30
 crates/atomos-testd/src/probe/ports.rs	36
-crates/atomos-testd/src/probe/provider.rs	90
+crates/atomos-testd/src/probe/provider.rs	57
 crates/atomos-testd/src/probe/ssh.rs	17
 crates/atomos-testd/src/probe/standing.rs	199
 crates/atomos-testd/src/probe/timing.rs	71
@@ -98,7 +98,7 @@ crates/atomos-testd/src/probe/tls.rs	63
 crates/atomos-testd/src/probe/tunnels.rs	170
 crates/atomos-testd/src/probe/world.rs	190
 crates/atomos-testd/src/provider.rs	10
-crates/atomos-testd/src/radios.rs	129
+crates/atomos-testd/src/radios.rs	92
 crates/atomos-testd/src/tls.rs	11
 crates/atomos-testkit/src/qemu/mod.rs	20	open: M0.496, until 2027-01-31: the harness's boot of a machine under QEMU, which only the QEMU tests reach: measured by them, for the machines' list (Q-708)
 crates/atomos-tui/src/lib.rs	27

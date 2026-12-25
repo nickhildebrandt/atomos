@@ -25,7 +25,7 @@
 
 pub(crate) mod alone;
 pub(crate) mod announcing;
-mod arrival;
+pub(crate) mod arrival;
 mod audits;
 mod beside;
 pub(crate) mod clock;
@@ -60,7 +60,7 @@ use self::lookup::resolved;
 use self::provider::kept;
 use self::tunnels::devices;
 use self::world::world;
-use crate::answer::{Answer, Running, output_within, start, talk_to};
+use crate::answer::{Answer, Running, output_within, start, start_saying, talk_to};
 use crate::asked::Service;
 use crate::claim::Claim;
 use crate::settling;
@@ -592,19 +592,23 @@ fn card(mac: &str) -> Result<String, String> {
 }
 
 impl Prober {
-    /// Start a server of the world's, kept as one a disturbance takes away.
+    /// Start a server of the world's, kept as one a disturbance takes away:
+    /// saying on its standard output what it is waited for by -- a DHCP
+    /// server each lease, which the machine's arrival is ([`arrival`]) --
+    /// and why, where it fails. One given back is not waited for again
+    /// ([`Prober::served`]).
     fn serving(&mut self, service: Service, argv: &[&str]) -> Result<(), String> {
         self.served.push(Served {
             service,
             argv: argv.iter().map(|word| (*word).to_owned()).collect(),
-            running: Some(start(argv)?),
+            running: Some(start_saying(argv)?),
         });
         Ok(())
     }
 
     /// Every server of `service` taken away, or given back -- started as it
-    /// was, so that a DHCP server hands out from the leases it kept: how
-    /// many there are.
+    /// was, so that a DHCP server hands out the address it handed before,
+    /// what it says read by nobody: how many there are.
     fn served(&mut self, service: Service, there: bool) -> Result<usize, String> {
         let mut count = 0;
         for served in self
@@ -641,9 +645,9 @@ impl Prober {
                 .iter()
                 .position(|word| word == "serve-dhcp")
                 .ok_or("a DHCP server started as no `serve-dhcp`")?;
-            // The device, its own address, the address it hands out, the
-            // prefix and the file it writes the address to; then its routes.
-            served.argv.truncate(at + 6);
+            // The device, its own address, the address it hands out and the
+            // prefix; then its routes.
+            served.argv.truncate(at + 5);
             served
                 .argv
                 .extend(routes.into_iter().flat_map(crate::dhcp::Routes::written));
@@ -1452,9 +1456,14 @@ fn stood_for_and_asked(contents: &str, left_out: &str) -> (Vec<Claim>, Vec<Claim
 /// Stand on the wires and answer every claim that is asked from a network,
 /// printing each answer as the daemon prints its own, after `probed` -- and
 /// then stay there, the world the machine asks, until stopped: asked again on
-/// its line, where it has one. False where it could not stand on them. Each
-/// line said into `transcript`.
-pub(crate) fn run_handed(handed: &Handed, transcript: &crate::transcript::Transcript) -> bool {
+/// its line, where it has one, told of its harness's end by `returns`.
+/// False where it could not stand on them. Each line said into
+/// `transcript`.
+pub(crate) fn run_handed(
+    handed: &Handed,
+    transcript: &crate::transcript::Transcript,
+    returns: crate::asked::Told,
+) -> bool {
     let (every, claims) = stood_for_and_asked(&handed.claims, &handed.left_out);
     let prober = handed
         .written
@@ -1507,7 +1516,9 @@ pub(crate) fn run_handed(handed: &Handed, transcript: &crate::transcript::Transc
     // asked again once it is mended (docs/boot/testd.md, "Asked on its
     // line").
     let mut rounds = 1;
-    crate::asked::serve(None, |command| {
+    // A line that could not be served is said in the journal: the prober
+    // stays the world all the same.
+    let _ = crate::asked::serve(crate::asked::Port::Unopened(returns), |command| {
         let (id, when) = match command {
             crate::asked::Command::Round => {
                 rounds += 1;
@@ -1720,7 +1731,7 @@ mod tests {
         prober.served = vec![
             super::Served {
                 service: super::Service::Dhcp,
-                argv: server(&["wire", "198.18.0.1", "198.18.0.10", "24", "/dev/null"]),
+                argv: server(&["wire", "198.18.0.1", "198.18.0.10", "24"]),
                 running: None,
             },
             super::Served {
@@ -1739,7 +1750,6 @@ mod tests {
                 "198.18.0.1",
                 "198.18.0.10",
                 "24",
-                "/dev/null",
                 "classful",
                 "192.168.39.0/24"
             ]
@@ -1747,7 +1757,7 @@ mod tests {
         assert!(prober.served[0].running.is_some());
         assert!(prober.served[1].running.is_none(), "a resolver as it was");
         assert_eq!(prober.leasing(None), Ok(1));
-        assert_eq!(prober.served[0].argv.len(), 9, "its routes gone again");
+        assert_eq!(prober.served[0].argv.len(), 8, "its routes gone again");
         // One started as no DHCP server is is said.
         prober.served[0].argv = vec!["cat".to_owned()];
         assert_eq!(

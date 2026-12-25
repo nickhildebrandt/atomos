@@ -215,10 +215,10 @@ impl Asked {
 }
 
 /// Where the machine is read: the roots of `/proc`, `/run` and `/sys`, the file
-/// that drops the page cache, the accounts' database, and the programs that
+/// that drops the page cache, the accounts' database, the programs that
 /// ask the managers -- the manager's client, its starter of transient units,
-/// and what changes the account a program runs as. A test's own tree and
-/// programs stand for them.
+/// and what changes the account a program runs as -- and the system bus the
+/// manager is on. A test's own tree, programs and bus stand for them.
 #[derive(Debug)]
 struct Machine {
     proc: PathBuf,
@@ -229,6 +229,7 @@ struct Machine {
     systemctl: String,
     systemd_run: String,
     setpriv: String,
+    bus: String,
     settling: Duration,
     starting: Duration,
 }
@@ -245,6 +246,7 @@ impl Machine {
             systemctl: "systemctl".to_owned(),
             systemd_run: "systemd-run".to_owned(),
             setpriv: "setpriv".to_owned(),
+            bus: atomos_dbus::address::SYSTEM_BUS.to_owned(),
             settling: SETTLING,
             starting: STARTING,
         }
@@ -257,15 +259,16 @@ impl Machine {
             .map_err(|error| format!("{}: {}", self.drop_caches.display(), said(&error)))
     }
 
-    /// The target the machine starts into, once it is active, and the
-    /// graphical session of each account of `sessions` once it is up
-    /// ([`Machine::session_active`]), waited for as long as
-    /// [`Machine::settling`] allows: what is measured after it is the
-    /// machine as it came up, the sessions a window is started in among it,
-    /// and not one still starting -- a desktop reaches its default target
-    /// before its person's compositor serves. Not `systemctl
-    /// is-system-running --wait`, whose start-up holds this daemon's own
-    /// unit, which waits for it in turn.
+    /// The target the machine starts into, once it is active -- woken by
+    /// the manager's word of its change on the system bus
+    /// ([`crate::unit_state::active_by`]) --, and the graphical session of
+    /// each account of `sessions` once it is up ([`Machine::session_active`]),
+    /// waited for as long as [`Machine::settling`] allows: what is measured
+    /// after it is the machine as it came up, the sessions a window is
+    /// started in among it, and not one still starting -- a desktop reaches
+    /// its default target before its person's compositor serves. Not
+    /// `systemctl is-system-running --wait`, whose start-up holds this
+    /// daemon's own unit, which waits for it in turn.
     fn settled(&self, sessions: &[(&str, (u32, u32))]) -> Result<String, String> {
         let default = crate::answer::ran_once(&[&self.systemctl, "get-default"], PATIENCE)?;
         if !default.worked {
@@ -276,28 +279,25 @@ impl Machine {
         }
         let target = default.printed.trim().to_owned();
         let deadline = Instant::now() + self.settling;
+        crate::unit_state::active_by(&self.bus, &target, deadline).map_err(|why| {
+            format!(
+                "not settled after {:?}: {target} is not active: {why}",
+                self.settling
+            )
+        })?;
         loop {
-            let state = crate::answer::ran_once(
-                &[&self.systemctl, "show", "--property=ActiveState", &target],
-                PATIENCE,
-            )?;
-            let waiting = if state.printed.trim() == "ActiveState=active" {
-                match sessions
-                    .iter()
-                    .find_map(|account| self.session_active(*account).err())
-                {
-                    None => return Ok(target),
-                    Some(why) => why,
-                }
-            } else {
-                format!("{target} is not active: {}", state.printed.trim())
+            let Some(waiting) = sessions
+                .iter()
+                .find_map(|account| self.session_active(*account).err())
+            else {
+                return Ok(target);
             };
             if Instant::now() >= deadline {
                 return Err(format!("not settled after {:?}: {waiting}", self.settling));
             }
             #[expect(
                 clippy::disallowed_methods,
-                reason = "debt (ci/polls.tsv): a poll of the target's ActiveState, and of each window start's person's graphical-session.target, every second until they are active; the events would be the units' PropertiesChanged on the system bus and on the person's bus"
+                reason = "debt (ci/polls.tsv): a poll of each window start's person's graphical-session.target, every second until it is active; the event would be the unit's PropertiesChanged on the person's bus"
             )]
             std::thread::sleep(Duration::from_secs(1));
         }
@@ -600,7 +600,7 @@ fn started(program: &[String], round: u32, machine: &Machine) -> Result<String, 
     let before = machine.devices()?;
     let began = Instant::now();
     let argv: Vec<&str> = program.iter().map(String::as_str).collect();
-    let ended = crate::answer::start(&argv).map(|running| running.waited(machine.starting));
+    let ended = crate::answer::start(&argv).and_then(|running| running.waited(machine.starting));
     let took = nanoseconds(began.elapsed());
     let read = difference(&before, &machine.devices()?);
     // A program the image does not have is said so, and the rest is
@@ -695,7 +695,7 @@ fn timed(
     });
     let mut output = running.output().ok_or("no standard output to read")?;
     std::thread::spawn(move || std::io::copy(&mut output, &mut std::io::sink()));
-    let ended = running.waited(patience);
+    let ended = running.waited(patience)?;
     let took = began.elapsed();
     let words = errors
         .and_then(|reading| reading.join().ok())
@@ -1156,12 +1156,13 @@ mod tests {
         of_the_system, pages, quoted_said, reached, regular_files, reported, service_started, stat,
         summary, told, window_shown,
     };
+    use crate::unit_state::tests::Standing;
 
     /// A test's machine: `/proc` and `/sys` as a tree of the test's own,
     /// with the slot `8:2` held by the dm-verity device `253:0` over `vda2`
     /// and `vda3`, and a manager that says `manager_says` -- a shell
     /// script, as `systemctl show` prints.
-    fn machine(at: &Path, manager_says: &str) -> Machine {
+    fn machine(at: &Path, manager_says: &str) -> (Machine, Standing) {
         machine_as(at, (manager_says, 0), "active")
     }
 
@@ -1170,8 +1171,9 @@ mod tests {
                                Id=graphical.target\\nActiveEnterTimestampMonotonic=9500\\n";
 
     /// [`machine`], its manager ending its answer about the boot with
-    /// `ends` and its default target in `state`.
-    fn machine_as(at: &Path, (manager_says, ends): (&str, u8), state: &str) -> Machine {
+    /// `ends` and its default target in `state` -- the manager on its bus,
+    /// which answers until it is dropped.
+    fn machine_as(at: &Path, (manager_says, ends): (&str, u8), state: &str) -> (Machine, Standing) {
         let proc = at.join("proc");
         std::fs::create_dir_all(proc.join("self")).expect("proc");
         std::fs::create_dir_all(proc.join("thread-self")).expect("thread-self");
@@ -1221,7 +1223,6 @@ mod tests {
                  *ActiveState\\ broken.service) echo ActiveState=failed;;\n\
                  *ActiveState\\ fleeting.service) rm {systemctl}; echo ActiveState=inactive;;\n\
                  *ActiveState\\ *.service) echo ActiveState=inactive;;\n\
-                 *ActiveState*) echo ActiveState={state};;\n\
                  *--property=Id*) printf '{TARGETS_SAY}';;\n\
                  *--user\\ is-active\\ graphical-session.target)\n\
                  if [ -e {asleep} ]; then echo inactive; exit 3; fi; echo active;;\n\
@@ -1271,7 +1272,8 @@ mod tests {
              bob:x:1001:1001:Bob:/home/bob:/bin/sh\n",
         )
         .expect("the accounts");
-        Machine {
+        let manager = Standing::start(&[state]);
+        let machine = Machine {
             proc,
             run,
             sys,
@@ -1280,9 +1282,11 @@ mod tests {
             systemctl: systemctl.display().to_string(),
             systemd_run: systemd_run.display().to_string(),
             setpriv: setpriv.display().to_string(),
+            bus: manager.address().to_owned(),
             settling: std::time::Duration::from_millis(1500),
             starting: std::time::Duration::from_secs(2),
-        }
+        };
+        (machine, manager)
     }
 
     /// A tree of `n` files of `size` bytes each, under `at/tree`.
@@ -1560,7 +1564,7 @@ mod tests {
     #[test]
     fn the_report_says_every_start_in_the_order_it_was_named() {
         let at = tempfile::TempDir::new().expect("a directory");
-        let machine = machine(at.path(), "x=1\\n");
+        let (machine, _manager) = machine(at.path(), "x=1\\n");
         let tree = tree(at.path(), 4, 9000);
         let report = at.path().join("report");
         let shows = app(at.path(), "shows", (":", SHOWN, "exec sleep 600"));
@@ -1606,7 +1610,7 @@ mod tests {
     #[test]
     fn the_report_says_the_boot_the_starts_and_the_reads_and_ends() {
         let at = tempfile::TempDir::new().expect("a directory");
-        let machine = machine(
+        let (machine, _manager) = machine(
             at.path(),
             "FirmwareTimestampMonotonic=0\\nUserspaceTimestampMonotonic=4000\\n",
         );
@@ -1712,7 +1716,7 @@ mod tests {
     #[test]
     fn a_program_that_does_not_end_is_said_timed_out() {
         let at = tempfile::TempDir::new().expect("a directory");
-        let machine = self::machine(at.path(), "x=1\\n");
+        let (machine, _manager) = self::machine(at.path(), "x=1\\n");
         let began = std::time::Instant::now();
         let line = super::started(&["/bin/sleep".to_owned(), "600".to_owned()], 1, &machine)
             .expect("the start measured");
@@ -1748,7 +1752,7 @@ mod tests {
             reported(&arguments(&words), machine)
         };
 
-        let machine = machine(&at.path().join("first"), "x=1\\n");
+        let (machine, _manager) = machine(&at.path().join("first"), "x=1\\n");
         assert!(run(&machine, &[], "3").is_err_and(|why| why.contains("not the 3 reads asked")));
         let unwritable = at.path().join("no/report").display().to_string();
         assert!(
@@ -1769,10 +1773,10 @@ mod tests {
         assert!(run(&absent, &[], "1").is_err_and(|why| why.contains("/no/systemctl")));
         // A manager that cannot say the boot's times, and a target never
         // reached within the time it is given.
-        let failing = machine_as(&at.path().join("failing"), ("x=1\\n", 1), "active");
+        let (failing, _failing) = machine_as(&at.path().join("failing"), ("x=1\\n", 1), "active");
         assert!(run(&failing, &[], "1").is_err_and(|why| why.contains("systemctl show failed")));
         // A manager that cannot say the target it starts into.
-        let silent = machine_as(&at.path().join("silent"), ("x=1\\n", 0), "active");
+        let (silent, _silent) = machine_as(&at.path().join("silent"), ("x=1\\n", 0), "active");
         atomos_testkit::executable::write(
             &silent.systemctl,
             "#!/bin/sh\necho no manager >&2\nexit 1\n",
@@ -1782,13 +1786,14 @@ mod tests {
             run(&silent, &[], "1")
                 .is_err_and(|why| { why == "systemctl get-default failed: no manager" })
         );
-        let starting = machine_as(&at.path().join("starting"), ("x=1\\n", 0), "activating");
+        let (starting, _starting) =
+            machine_as(&at.path().join("starting"), ("x=1\\n", 0), "activating");
         assert!(run(&starting, &[], "1").is_err_and(|why| {
             why == "not settled after 1.5s: graphical.target is not active: ActiveState=activating"
         }));
         // A person's graphical session a window is to be started in, never
         // up within the time: the target alone does not settle the machine.
-        let asleep = self::machine(&at.path().join("asleep"), "x=1\\n");
+        let (asleep, _asleep) = self::machine(&at.path().join("asleep"), "x=1\\n");
         std::fs::write(at.path().join("asleep/asleep"), "").expect("the session down");
         assert!(
             run(&asleep, &["window:ada:/bin/true"], "1").is_err_and(|why| {
@@ -1796,7 +1801,7 @@ mod tests {
             })
         );
 
-        let machine = self::machine(&at.path().join("second"), "x=1\\n");
+        let (machine, _manager) = self::machine(&at.path().join("second"), "x=1\\n");
         std::fs::write(machine.proc.join("uptime"), "").expect("emptied");
         assert!(run(&machine, &[], "1").is_err_and(|why| why.contains("says no uptime")));
         std::fs::remove_file(machine.proc.join("thread-self/schedstat")).expect("removed");
@@ -1941,7 +1946,7 @@ mod tests {
     #[test]
     fn a_window_s_start_is_timed_to_its_first_frame_or_says_why_not() {
         let at = tempfile::TempDir::new().expect("a directory");
-        let machine = machine(at.path(), "x=1\\n");
+        let (machine, _manager) = machine(at.path(), "x=1\\n");
         let shows = app(at.path(), "shows", (":", SHOWN, "exec sleep 600"));
         let line = window_shown(("ada", std::slice::from_ref(&shows)), (4, 2), &machine)
             .expect("measured");
@@ -2056,7 +2061,7 @@ mod tests {
     #[test]
     fn a_person_without_an_accounts_database_is_unstartable() {
         let at = tempfile::TempDir::new().expect("a directory");
-        let mut machine = machine(at.path(), "x=1\\n");
+        let (mut machine, _manager) = machine(at.path(), "x=1\\n");
         machine.passwd = at.path().join("no-passwd");
         let line =
             window_shown(("ada", &["/bin/true".to_owned()]), (0, 1), &machine).expect("measured");
@@ -2078,7 +2083,7 @@ mod tests {
     #[test]
     fn a_service_s_start_is_timed_to_its_readiness_or_says_why_not() {
         let at = tempfile::TempDir::new().expect("a directory");
-        let machine = machine(at.path(), "x=1\\n");
+        let (machine, _manager) = machine(at.path(), "x=1\\n");
         let line = service_started("unbound.service", 2, &machine).expect("measured");
         let fields: Vec<&str> = line.split('\t').collect();
         assert_eq!(
@@ -2145,7 +2150,7 @@ mod tests {
         // One whose client is gone once the state was read: the start
         // cannot be.
         let at = tempfile::TempDir::new().expect("a directory");
-        let mut machine = self::machine(at.path(), "x=1\\n");
+        let (mut machine, _manager) = self::machine(at.path(), "x=1\\n");
         let line = service_started("fleeting.service", 1, &machine).expect("measured");
         assert!(
             line.split('\t')

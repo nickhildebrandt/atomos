@@ -5,7 +5,7 @@
 //! what the machine hands out and to whom.
 
 use std::net::Ipv4Addr;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
 use super::lookup::{dug, reversed};
@@ -244,10 +244,28 @@ fn range_of(within: &str) -> Option<Box<dyn Fn(Ipv4Addr) -> bool>> {
     Some(Box::new(move |address| first <= address && address <= last))
 }
 
-/// Where the DHCP server the prober runs in `namespace` writes the address
-/// once the machine has taken it.
-pub(super) fn leases(namespace: &str) -> PathBuf {
-    PathBuf::from(RUN).join(format!("{namespace}.leases"))
+/// How the prober runs the DHCP server of `namespace`'s wire: this daemon,
+/// `program`, as `serve-dhcp` in the namespace, on its wire, `own` the
+/// server's address, handing `target` out, of a network of `prefix`
+/// ([`crate::dhcp::serve`], read by `crate::offered`).
+fn serving_dhcp(
+    program: &str,
+    namespace: &str,
+    (own, target, prefix): (Ipv4Addr, Ipv4Addr, u8),
+) -> Vec<String> {
+    [
+        "ip",
+        "netns",
+        "exec",
+        namespace,
+        program,
+        "serve-dhcp",
+        "wire",
+    ]
+    .map(str::to_owned)
+    .into_iter()
+    .chain([own.to_string(), target.to_string(), prefix.to_string()])
+    .collect()
 }
 
 /// What a DHCP client does with the address it is handed: put it on the card,
@@ -766,21 +784,10 @@ impl Prober {
         ])?;
         // The server hears and answers on the wire alone
         // (`crate::dhcp::serve`).
+        let server = serving_dhcp(&itself()?, namespace, (own, target, prefix));
         self.serving(
             Service::Dhcp,
-            &[
-                "ip",
-                "netns",
-                "exec",
-                namespace,
-                &itself()?,
-                "serve-dhcp",
-                "wire",
-                &own.to_string(),
-                &target.to_string(),
-                &prefix.to_string(),
-                &leases(namespace).to_string_lossy(),
-            ],
+            &server.iter().map(String::as_str).collect::<Vec<_>>(),
         )?;
         // And names, which the network says to ask of it: answered
         // as the world answers them.
@@ -1835,11 +1842,36 @@ mod tests {
         }
     }
 
+    /// The prober's server is started with what `serve-dhcp` reads: the
+    /// wire, the server's own address, the one it hands out and the
+    /// prefix, and nothing more.
     #[test]
-    fn the_server_s_leases_are_written_under_the_run_directory_by_its_namespace() {
+    fn the_prober_s_dhcp_server_is_started_with_what_serve_dhcp_reads() {
+        let own = std::net::Ipv4Addr::new(10, 9, 0, 254);
+        let target = std::net::Ipv4Addr::new(10, 9, 0, 20);
+        let argv = super::serving_dhcp("atomos-testd", "atomos-office", (own, target, 24));
         assert_eq!(
-            super::leases("atomos-office"),
-            std::path::Path::new(super::RUN).join("atomos-office.leases")
+            argv[..6],
+            [
+                "ip",
+                "netns",
+                "exec",
+                "atomos-office",
+                "atomos-testd",
+                "serve-dhcp"
+            ]
+        );
+        assert_eq!(
+            crate::offered(&argv[6..]),
+            Some((
+                "wire",
+                crate::dhcp::Offer {
+                    own,
+                    address: target,
+                    prefix: 24,
+                    routes: None,
+                }
+            ))
         );
     }
 

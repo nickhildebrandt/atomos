@@ -169,13 +169,18 @@ fn read_journal_prints_a_whole_read_as_journalctl_did_and_nothing_of_one_that_ne
 
     let skipping =
         Journal::saying("echo 'a line'; echo 'Journal file x is truncated, ignoring file.' >&2");
-    let (worked, printed, said) = skipping.asked(&["read-journal", "--boot"]);
+    // The journal's directory, which the reads watch for a rotation: the
+    // test's own, telling none.
+    let journal = tempfile::tempdir().expect("a directory");
+    let directory = format!("--directory={}", journal.path().display());
+    let (worked, printed, said) = skipping.asked(&["read-journal", "--boot", &directory]);
     assert!(!worked && printed.is_empty(), "{printed}");
     assert!(
-        said.starts_with(
-            "read-journal: journalctl --boot left a journal file out in each of its 3 reads, \
-             so what it did not print says nothing: Journal file x is truncated, ignoring file."
-        ),
+        said.starts_with(&format!(
+            "read-journal: journalctl --boot {directory} left a journal file out in each of its 3 \
+             reads, so what it did not print says nothing: Journal file x is truncated, ignoring \
+             file."
+        )),
         "{said}"
     );
 }

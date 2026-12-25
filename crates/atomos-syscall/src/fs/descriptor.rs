@@ -12,6 +12,7 @@
 use std::os::fd::{AsFd, OwnedFd};
 
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::process::Pid;
 
 use super::{Advice, FallocateFlags, MemfdFlags, OFlags, SeekFrom};
 use crate::io::kernel_offset;
@@ -29,13 +30,34 @@ pub fn fcntl_getfl(file: impl AsFd) -> Result<OFlags, Errno> {
 }
 
 /// `fcntl(F_SETFL)`: the status flags set. The kernel changes only
-/// `O_APPEND`, `O_ASYNC`, `O_DIRECT`, `O_NOATIME` and `O_NONBLOCK`.
+/// `O_APPEND`, `O_ASYNC` ([`OFlags::ASYNC`]), `O_DIRECT`, `O_NOATIME` and
+/// `O_NONBLOCK`.
 ///
 /// # Errors
 ///
 /// What the kernel answered.
 pub fn fcntl_setfl(file: impl AsFd, flags: OFlags) -> Result<(), Errno> {
     raw::fs::fcntl(file.as_fd(), libc::F_SETFL, flags.bits().cast_signed()).map(drop)
+}
+
+/// `fcntl(F_SETOWN_EX)` with `F_OWNER_TID`: the signal of `file`'s
+/// readiness, once [`OFlags::ASYNC`] is set on it (`SIGIO`), sent to the
+/// thread `thread` alone -- which may block it and read it from a
+/// signalfd ([`crate::signal::signalfd`]) while every other thread of the
+/// process is left as it is. Sent to the process instead, it would end it
+/// wherever a thread did not block it: `SIGIO`'s default action.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::SRCH`] for no such thread.
+pub fn fcntl_setown_thread(file: impl AsFd, thread: Pid) -> Result<(), Errno> {
+    raw::fs::fcntl_setown_ex(
+        file.as_fd(),
+        &raw::fs::FOwnerEx {
+            kind: raw::fs::F_OWNER_TID,
+            pid: thread.as_raw_nonzero().get(),
+        },
+    )
 }
 
 /// `ioctl(BLKSSZGET)`: a block device's logical block size, the unit I/O
@@ -280,6 +302,70 @@ mod tests {
     use atomos_syscall_process::Errno;
 
     use super::super::{Advice, CWD, FallocateFlags, MemfdFlags, Mode, OFlags, SeekFrom};
+
+    /// The kernel's layout and numbers of `F_SETOWN_EX`, oracle its UAPI
+    /// header through linux-raw-sys.
+    #[test]
+    fn the_owner_of_a_file_s_signals_is_said_as_the_kernel_reads_it() {
+        use linux_raw_sys::general as kernel;
+
+        use crate::raw::fs::{F_OWNER_TID, F_SETOWN_EX, FOwnerEx};
+
+        assert_eq!(F_SETOWN_EX.cast_unsigned(), kernel::F_SETOWN_EX);
+        assert_eq!(F_OWNER_TID.cast_unsigned(), kernel::F_OWNER_TID);
+        assert_eq!(
+            std::mem::size_of::<FOwnerEx>(),
+            std::mem::size_of::<kernel::f_owner_ex>()
+        );
+        assert_eq!(
+            std::mem::offset_of!(FOwnerEx, kind),
+            std::mem::offset_of!(kernel::f_owner_ex, type_)
+        );
+        assert_eq!(
+            std::mem::offset_of!(FOwnerEx, pid),
+            std::mem::offset_of!(kernel::f_owner_ex, pid)
+        );
+    }
+
+    /// State transition, oracle `fcntl(2)`: a pipe's reader set `O_ASYNC`,
+    /// its signals owned by this thread, which blocks `SIGIO`, has the
+    /// signal pending for this thread once the pipe is written to -- read
+    /// from a signalfd -- and none before; a thread that is none is
+    /// refused.
+    #[test]
+    fn a_file_s_readiness_is_signalled_to_the_thread_that_owns_it() {
+        use atomos_syscall_process::process::Signal;
+
+        use crate::signal::{
+            Masking, SignalSet, SignalfdFlags, pthread_sigmask, signalfd, signalfd_read,
+        };
+
+        // A thread of its own, so that the mask changes no other test's.
+        std::thread::spawn(|| {
+            let io = SignalSet::empty().with(Signal::IO).expect("a set");
+            pthread_sigmask(Masking::Block, io).expect("blocked");
+            let told =
+                signalfd(io, SignalfdFlags::CLOEXEC | SignalfdFlags::NONBLOCK).expect("made");
+            let (reader, mut writer) = std::io::pipe().expect("a pipe");
+            let thread = crate::thread::gettid().expect("this thread");
+            super::fcntl_setown_thread(&reader, thread).expect("owned");
+            let flags = super::fcntl_getfl(&reader).expect("its flags");
+            super::fcntl_setfl(&reader, flags | OFlags::ASYNC).expect("set");
+            assert_eq!(signalfd_read(&told), Err(Errno::AGAIN), "nothing yet");
+            writer.write_all(b"x").expect("written");
+            assert_eq!(signalfd_read(&told), Ok(Signal::IO));
+            assert!(
+                super::fcntl_getfl(&reader)
+                    .expect("its flags")
+                    .contains(OFlags::ASYNC)
+            );
+        })
+        .join()
+        .expect("the thread's assertions held");
+        let (reader, _writer) = std::io::pipe().expect("a pipe");
+        let none = atomos_syscall_process::process::Pid::from_raw(i32::MAX).expect("an ID");
+        assert_eq!(super::fcntl_setown_thread(&reader, none), Err(Errno::SRCH));
+    }
 
     fn temporary() -> (tempfile::TempDir, std::fs::File) {
         let directory = tempfile::tempdir().expect("a directory");

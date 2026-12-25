@@ -22,10 +22,12 @@ const DAEMON: &str = env!("CARGO_BIN_EXE_atomos-testd");
 /// client on `lan`, with no address; and the world on `wan`. The client is
 /// asked once with a server on `lan`'s address alone, `alone`, and once
 /// with the way out and its default route beside it, `beside`: each step
-/// says its name, a tab, and the address the client was handed, or
-/// `none`. Then a client of the world asks on `wan`, `elsewhere`: the step
-/// says what it was handed, and how many packets `lan`'s client heard
-/// meanwhile -- IPv6 off on `lan`, so that nothing else is sent there.
+/// says its name, a tab, the address the client was handed, or `none`, and
+/// the lease the server reported on its standard output, read from a FIFO
+/// as the server writes it (or `none`). Then a client of the world asks on
+/// `wan`, `elsewhere`: the step says what it was handed, how many packets
+/// `lan`'s client heard meanwhile -- IPv6 off on `lan`, so that nothing
+/// else is sent there -- and what the server reported once it ended.
 const SCRIPT: &str = r#"
 set -eu
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
@@ -51,25 +53,32 @@ printf '#!/bin/sh\n[ "$1" = bound ] && echo "handed $ip"\nexit 0\n' > "$scratch/
 chmod 0755 "$scratch/handed"
 asked() {
     printf '%s\t' "$1"
-    "$testd" serve-dhcp lan 10.88.0.1 10.88.0.2 24 "$scratch/taken" & server=$!
+    mkfifo "$scratch/told-$1"
+    "$testd" serve-dhcp lan 10.88.0.1 10.88.0.2 24 > "$scratch/told-$1" & server=$!
+    exec 3< "$scratch/told-$1"
     sleep 0.3
     said=$(c timeout 20 busybox udhcpc -i wire -n -q -f -t 3 -T 1 -s "$scratch/handed" 2>/dev/null || :)
+    handed=$(printf '%s\n' "$said" | sed -n 's/^handed //p' | grep . || echo none)
+    reported=none
+    [ "$handed" = none ] || IFS= read -r reported <&3 || :
     kill $server; wait $server 2>/dev/null || :
-    printf '%s\n' "$said" | sed -n 's/^handed //p' | grep . || echo none
+    exec 3<&-
+    printf '%s %s\n' "$handed" "$reported"
 }
 asked alone
 ip address add 198.18.0.10/24 dev wan; ip link set wan up
 ip route add default via 198.18.0.1
 asked beside
 heard() { c ip -s link show wire | awk '/RX:/ { getline; print $2; exit }'; }
-"$testd" serve-dhcp lan 10.88.0.1 10.88.0.2 24 "$scratch/elsewhere" & server=$!
+"$testd" serve-dhcp lan 10.88.0.1 10.88.0.2 24 > "$scratch/told-elsewhere" & server=$!
 sleep 0.3
 before=$(heard)
 said=$(w timeout 20 busybox udhcpc -i wire -n -q -f -t 3 -T 1 -s "$scratch/handed" 2>/dev/null || :)
 after=$(heard)
 kill $server; wait $server 2>/dev/null || :
 handed=$(printf '%s\n' "$said" | sed -n 's/^handed //p' | grep . || echo none)
-printf 'elsewhere\t%s %s\n' "$handed" $((after - before))
+reported=$(grep . "$scratch/told-elsewhere" || echo none)
+printf 'elsewhere\t%s %s %s\n' "$handed" $((after - before)) "$reported"
 "#;
 
 #[test]
@@ -113,12 +122,16 @@ fn a_client_without_an_address_is_answered_on_its_network_and_never_by_the_way_o
             .to_owned()
     };
     // On a namespace of one wire, with no route at all, as the prober runs
-    // it: handed the address.
-    assert_eq!(said("alone"), "acknowledged 10.88.0.2", "{steps}");
+    // it: handed the address, and the lease reported as the prober reads it.
+    assert_eq!(said("alone"), "10.88.0.2 acknowledged 10.88.0.2", "{steps}");
     // Beside a way out that holds the default route, as a breaker runs it
     // on a router: handed it all the same, on its own network.
-    assert_eq!(said("beside"), "acknowledged 10.88.0.2", "{steps}");
-    // A client of the other network asks: handed nothing, and nothing sent
-    // onto the server's own network for it.
-    assert_eq!(said("elsewhere"), "none 0", "{steps}");
+    assert_eq!(
+        said("beside"),
+        "10.88.0.2 acknowledged 10.88.0.2",
+        "{steps}"
+    );
+    // A client of the other network asks: handed nothing, nothing sent onto
+    // the server's own network for it, and no lease reported.
+    assert_eq!(said("elsewhere"), "none 0 none", "{steps}");
 }

@@ -28,8 +28,8 @@
 //!   script then does (`--after-cursor=`).
 //! - `journal-says [--within SECONDS] (--contains TEXT ... | --line TEXT) --
 //!   ARGUMENTS`: whether `journalctl ARGUMENTS` prints a line that holds
-//!   every `TEXT` -- or is `TEXT` -- read again until it does, `SECONDS` at
-//!   most, and saying what it read where it never did.
+//!   every `TEXT` -- or is `TEXT` -- read once, and followed until it does,
+//!   `SECONDS` at most, and saying what it read where it never did.
 //! - `read-journal ARGUMENTS`: what `journalctl ARGUMENTS` prints, read
 //!   whole -- once synchronised where root reads, and of what journald has
 //!   stored where a person does ([`may_synchronise`]) -- or nothing, and a
@@ -50,27 +50,24 @@
 //! within what `atomos test` waits for a step's answer.
 
 use std::process::ExitCode;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_journal::Priority;
 use atomos_journal::identity::{self, Read};
 use atomos_journal::message::Message;
-use atomos_monotonic::{Deadline, Monotonic};
+use atomos_monotonic::{Monotonic, Now as _};
 
 use crate::answer::{Answer, Ran, ran_once};
+use crate::rotation;
 
 /// How often a journal read is asked at most: once, and twice again where
 /// `journalctl` says it left a file out ([`left_a_file_out`]).
 pub(crate) const READS: usize = 3;
 
-/// How long a journal read waits before it is asked again: longer than
-/// journald takes to open the file it rotated to.
+/// The longest a journal read that left a file out waits for the journal's
+/// directories to change before it is asked again ([`read_whole`]): longer
+/// than journald takes to open the file it rotated to.
 pub(crate) const PAUSE: Duration = Duration::from_secs(1);
-
-/// How long [`says`] waits between reads that did not find the line: as
-/// long as [`PAUSE`], since a line is late by journald's reading of a
-/// stream, which takes no longer.
-const AGAIN: Duration = PAUSE;
 
 /// The program read.
 pub(crate) const JOURNALCTL: &str = "journalctl";
@@ -93,28 +90,54 @@ fn within_of(value: &str) -> Result<Duration, String> {
 }
 
 /// [`ran_once`] -- and a journal read that `journalctl` says left a file
-/// out read again, `pause` apart, [`READS`] times at most: the last read's
-/// answer, [`Ran::whole`] where it was read whole.
+/// out read again, [`READS`] times at most, each time once the journal's
+/// directories have told a change, `pause` at most
+/// ([`rotation::Rotations`]): the
+/// last read's answer, [`Ran::whole`] where it was read whole. journald
+/// announces a rotation nowhere, but the directory does: the rotation
+/// renames the file and makes the new one under its name, and inotify(7)
+/// tells both, as `sd_journal_wait` waits for them. The watch is made
+/// before the first read, so that a rotation between a read and the wait
+/// after it is told all the same.
+///
+/// # Errors
+///
+/// Why `argv` could not be run -- or, where a read left a file out, why
+/// none of the journal's directories could be watched for its rotation.
 pub(crate) fn read_whole(
     argv: &[&str],
     patience: Duration,
     pause: Duration,
 ) -> Result<Ran, String> {
+    let mut rotations = is_journalctl(argv).then(|| {
+        rotation::Rotations::of(&rotation::kept_in(argv, rotation::machine_id().as_deref()))
+    });
     let mut ran = ran_once(argv, patience)?;
     for _ in 1..READS {
-        if !left_a_file_out(argv, &ran) {
+        let Some(watched) = rotations.as_mut().filter(|_| left_a_file_out(argv, &ran)) else {
             return Ok(ran);
-        }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "a read that left a rotated file out asked again once journald has had the \
-                      time to open the file it rotated to, which it says nowhere"
-        )]
-        std::thread::sleep(pause);
+        };
+        watched
+            .as_mut()
+            .map_err(|why| {
+                format!(
+                    "{} left a journal file out, and {why}, so it was not read again: {}",
+                    argv.join(" "),
+                    crate::answer::shorten(ran.complained().trim())
+                )
+            })?
+            .within(pause)?;
         ran = ran_once(argv, patience)?;
     }
     ran.whole = !left_a_file_out(argv, &ran);
     Ok(ran)
+}
+
+/// Whether `argv` runs `journalctl`.
+fn is_journalctl(argv: &[&str]) -> bool {
+    argv.first()
+        .and_then(|program| std::path::Path::new(program).file_name())
+        .is_some_and(|name| name == JOURNALCTL)
 }
 
 /// Whether `argv` is `journalctl` and it complained of a file it skipped:
@@ -126,11 +149,7 @@ pub(crate) fn read_whole(
 /// and its successor written before journalctl opens it -- which no
 /// second read is asked for.
 fn left_a_file_out(argv: &[&str], ran: &Ran) -> bool {
-    let journalctl = argv
-        .first()
-        .and_then(|program| std::path::Path::new(program).file_name())
-        .is_some_and(|name| name == JOURNALCTL);
-    journalctl && ran.complained().contains(", ignoring file")
+    is_journalctl(argv) && ran.complained().contains(", ignoring file")
 }
 
 /// `journalctl` with `arguments` run within `patience`: journald
@@ -229,10 +248,17 @@ impl std::fmt::Display for Line {
 }
 
 /// Whether `journalctl` -- [`JOURNALCTL`], a test's stand-in in tests --
-/// with `arguments` prints a line that is `line`, read again,
-/// [`AGAIN`] apart, until it does or `within` has passed -- or, where it
-/// never does, what it was asked, how long, and what its last read said:
-/// that it left a file out each time, where it did.
+/// with `arguments` prints a line that is `line`, by `within`: read once,
+/// whole ([`read_whole`]), and, where it is not there yet and `within` is
+/// not over, followed from where that read ended -- one `journalctl
+/// --follow` from its cursor, whose every line is taken as it prints it
+/// once journald has it ([`crate::answer::Running::line_where`]). Where it
+/// never does, what it was asked, how long, and what it said: that it left
+/// a file out each time, where it did -- and a line of a file each read left
+/// out, older than the read's last, is then not followed either.
+/// `arguments` start nowhere of their own (`journal-says` refuses
+/// `--since` and `--cursor`): the follow starts after the read's cursor,
+/// which takes the place of an `--after-cursor` among them.
 pub(crate) fn says(
     journalctl: &str,
     arguments: &[&str],
@@ -240,38 +266,92 @@ pub(crate) fn says(
     within: Duration,
     patience: Duration,
 ) -> Result<(), String> {
+    let deadline = Monotonic.now() + within;
     let argv: Vec<&str> = std::iter::once(journalctl)
         .chain(arguments.iter().copied())
         .collect();
-    let deadline = Deadline::after(&Monotonic, within);
-    loop {
-        let ran = read_whole(&argv, patience, PAUSE)?;
-        if ran.printed.lines().any(|printed| line.is(printed)) {
-            return Ok(());
-        }
-        // Less left than the pause before the next read: none comes.
-        if deadline.left() < AGAIN {
-            let read = if !ran.worked {
-                format!("it exited with {}", ran.status())
-            } else if ran.whole {
-                "it read the journal whole".to_owned()
-            } else {
-                format!("it left a journal file out in each of its {READS} reads")
-            };
-            return Err(format!(
-                "{} printed no line {line} within {} s; {read}: {}",
-                argv.join(" "),
-                within.as_secs(),
-                crate::answer::shorten(ran.said.trim())
-            ));
-        }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/polls.tsv): a poll of the journal for the line; the event would be the line as \
-                      `journalctl --follow` prints it once journald has it"
-        )]
-        std::thread::sleep(AGAIN);
+    let looked: Vec<&str> = argv.iter().copied().chain(["--show-cursor"]).collect();
+    let ran = read_whole(&looked, patience, PAUSE)?;
+    let printed = || {
+        ran.printed
+            .lines()
+            .filter(|printed| !printed.starts_with(CURSOR))
+    };
+    if printed().any(|printed| line.is(printed)) {
+        return Ok(());
     }
+    let missing = |since: String| {
+        format!(
+            "{} printed no line {line} within {} s; {since}",
+            argv.join(" "),
+            within.as_secs()
+        )
+    };
+    if !ran.worked {
+        return Err(missing(format!(
+            "it exited with {}: {}",
+            ran.status(),
+            crate::answer::shorten(ran.said.trim())
+        )));
+    }
+    let read = if ran.whole {
+        "it read the journal whole".to_owned()
+    } else {
+        format!("it left a journal file out in each of its {READS} reads")
+    };
+    if Monotonic.now() >= deadline {
+        return Err(missing(format!(
+            "{read}: {}",
+            crate::answer::shorten(ran.said.trim())
+        )));
+    }
+    // From the last entry the read printed, so that nothing between the
+    // read and the follow is missed and nothing before it read twice; from
+    // the arguments' own start where it printed none.
+    let after = ran
+        .printed
+        .lines()
+        .rev()
+        .find_map(|printed| printed.strip_prefix(CURSOR));
+    let last = printed().next_back().map(str::to_owned);
+    match followed(&argv, (after, last), line, deadline)? {
+        None => Ok(()),
+        Some(how) => Err(missing(format!("{read}, and {how}"))),
+    }
+}
+
+/// `argv` followed (`--follow --no-tail`) after `cursor` -- a cursor given
+/// later on the command line is the one journalctl takes -- or from its own
+/// start where there is none, until it prints `line`, by `deadline`: none
+/// where it did, and otherwise what came of it -- the last line it printed,
+/// or `last`, the read's, where it printed none; or how it ended first.
+///
+/// # Errors
+///
+/// Why it could not be started or read.
+fn followed(
+    argv: &[&str],
+    (cursor, last): (Option<&str>, Option<String>),
+    line: &Line,
+    deadline: Instant,
+) -> Result<Option<String>, String> {
+    let after = cursor.map(|cursor| format!("--after-cursor={cursor}"));
+    let following: Vec<&str> = argv
+        .iter()
+        .copied()
+        .chain(["--follow", "--no-tail"])
+        .chain(after.as_deref())
+        .collect();
+    let mut follow = crate::answer::talk_to(&following)?;
+    let heard = follow.line_where(deadline, |printed| line.is(printed))?;
+    Ok(match heard {
+        crate::answer::Heard::Said(_) => None,
+        crate::answer::Heard::Late(printed) => Some(format!(
+            "followed it to the deadline: {}",
+            crate::answer::shorten(printed.or(last).unwrap_or_default().trim())
+        )),
+        crate::answer::Heard::Ended(how) => Some(format!("its follow ended with {how}")),
+    })
 }
 
 /// Where the journal ends now: the cursor of its last entry, read whole,
@@ -444,6 +524,17 @@ fn says_asked(rest: &[String]) -> Result<SaysAsked, String> {
     let (options, arguments) = optioned(rest, USAGE)?;
     let arguments =
         arguments.ok_or_else(|| format!("no -- before journalctl's arguments: {USAGE}"))?;
+    // What is not there at the read is followed after the read's cursor,
+    // which journalctl takes with no other start of its own.
+    if let Some(start) = arguments.iter().find(|argument| {
+        let option = argument.split('=').next().unwrap_or_default();
+        ["--since", "-S", "--cursor", "-c", "--cursor-file"].contains(&option)
+    }) {
+        return Err(format!(
+            "{start:?} is not taken: what the read does not hold is followed after its cursor, \
+             and journalctl starts at no other place beside it: {USAGE}"
+        ));
+    }
     let (mut within, mut holding, mut being) = (Duration::ZERO, Vec::new(), None);
     for (option, value) in options {
         match option {
@@ -1293,34 +1384,29 @@ pub(crate) mod tests {
         atomos_testkit::timeout::Timeout::Start.duration()
     }
 
-    #[test]
-    fn a_journal_read_that_left_a_file_out_is_read_again_and_its_second_answer_taken() {
-        // The first read meets a file rotated under it; the second reads it
-        // whole.
-        let (directory, journalctl) = counting(
-            "journalctl",
-            "if [ $n = 1 ]; then echo 'Journal file /run/log/journal/x/system.journal is \
-             truncated, ignoring file.' >&2; else echo 'iommu: DMA domain TLB invalidation \
-             policy: strict mode'; fi",
-        );
-        let ran =
-            read_whole(&[&journalctl, "--dmesg"], patience(), Duration::ZERO).expect("it ran");
-        assert_eq!(runs(&directory), "2");
-        assert!(ran.worked && ran.whole);
-        assert_eq!(
-            ran.printed,
-            "iommu: DMA domain TLB invalidation policy: strict mode\n"
-        );
-        assert!(!ran.said.contains("ignoring file"), "{}", ran.said);
+    /// A journal's directory of the test's own, named to `journalctl` as
+    /// `--directory=` names it: the one a read that left a file out
+    /// watches for the rotation ([`crate::rotation::Rotations`]).
+    pub(crate) fn kept() -> (tempfile::TempDir, String) {
+        let directory = tempfile::tempdir().expect("a directory");
+        let option = format!("--directory={}", directory.path().display());
+        (directory, option)
     }
 
+    /// Boundary: a read that leaves a file out every time, its directory
+    /// telling nothing, is asked [`READS`] times, each after the whole
+    /// pause, and says so.
     #[test]
     fn a_journal_read_that_leaves_a_file_out_every_time_is_asked_three_times_and_says_so() {
+        let (_journal, directory_option) = kept();
         let (directory, journalctl) = counting(
             "journalctl",
             "echo 'Journal file /run/log/journal/x/system.journal corrupted, ignoring file.' >&2",
         );
-        let ran = read_whole(&[&journalctl], patience(), Duration::ZERO).expect("it ran");
+        let pause = Duration::from_millis(50);
+        let began = std::time::Instant::now();
+        let ran = read_whole(&[&journalctl, &directory_option], patience(), pause).expect("it ran");
+        assert!(began.elapsed() >= pause * 2, "{:?}", began.elapsed());
         assert_eq!(runs(&directory), READS.to_string());
         assert!(!ran.whole);
         assert_eq!(ran.printed, "");
@@ -1468,13 +1554,14 @@ pub(crate) mod tests {
             "journalctl",
             "[ \"$1\" = --sync ] && exit 0; echo 'Journal file x corrupted, ignoring file.' >&2",
         );
-        let why = super::read_synchronised(&skipping, &["--boot"], patience())
+        let (_journal, directory_option) = kept();
+        let why = super::read_synchronised(&skipping, &["--boot", &directory_option], patience())
             .expect_err("an incomplete read");
         assert!(
-            why.contains(
-                "journalctl --boot left a journal file out in each of its 3 reads, so what it did \
-                 not print says nothing: Journal file x corrupted"
-            ),
+            why.contains(&format!(
+                "journalctl --boot {directory_option} left a journal file out in each of its 3 \
+                 reads, so what it did not print says nothing: Journal file x corrupted"
+            )),
             "{why}"
         );
     }
@@ -1490,26 +1577,99 @@ pub(crate) mod tests {
         assert!(!being.is(" kept 1234"));
     }
 
+    /// State transition: a line already in the journal is found by the one
+    /// read; a line journald has only after it is found by the follow from
+    /// that read's cursor -- journalctl run twice, never again -- as soon
+    /// as it is printed, long before the bound.
     #[test]
-    fn a_line_said_late_is_found_by_reading_again_and_one_never_said_is_said_missing() {
-        // journald has the line only from the third read on.
-        let (directory, journalctl) = counting(
-            "journalctl",
-            "[ $n -ge 3 ] && echo 'rpz: applied [feodo] 192.0.2.7/32 rpz-nxdomain'; true",
-        );
+    fn a_line_said_late_is_found_by_following_from_the_read_s_cursor() {
         let line = Line::Holding(vec!["rpz: applied [feodo] 192.0.2.7/32".to_owned()]);
         let within = atomos_testkit::timeout::Timeout::Answer.duration();
-        super::says(&journalctl, &["--boot"], &line, within, patience()).expect("said in time");
-        assert_eq!(runs(&directory), "3");
+        let (directory, there) = counting(
+            "journalctl",
+            "echo 'rpz: applied [feodo] 192.0.2.7/32 rpz-nxdomain'; echo '-- cursor: s=1'",
+        );
+        super::says(&there, &["--boot"], &line, within, patience()).expect("said");
+        assert_eq!(runs(&directory), "1");
 
-        let (_directory, silent) = counting("journalctl", "echo 'another line'");
-        // Read once, and said missing at once.
-        let short = Duration::ZERO;
-        let why = super::says(&silent, &["--boot"], &line, short, patience())
+        // The follow prints the line, and runs on as a follow does; what it
+        // was asked is kept beside it.
+        let (directory, journalctl) = counting(
+            "journalctl",
+            "case \"$*\" in *--follow*) echo \"$*\" > \"$(dirname \"$0\")/followed\"; \
+             echo 'another line'; echo 'rpz: applied [feodo] 192.0.2.7/32 rpz-nxdomain'; \
+             exec sleep 60;; esac; echo 'another line'; echo '-- cursor: s=1;i=2'",
+        );
+        let began = std::time::Instant::now();
+        super::says(&journalctl, &["--boot"], &line, within, patience()).expect("said in time");
+        assert!(began.elapsed() < within, "taken as it was printed");
+        assert_eq!(runs(&directory), "2");
+        assert_eq!(
+            std::fs::read_to_string(directory.path().join("followed")).expect("followed"),
+            "--boot --follow --no-tail --after-cursor=s=1;i=2\n"
+        );
+    }
+
+    /// Boundary of the follow: one that prints nothing and runs on is late
+    /// at its deadline, not before, said with the read's last line -- from
+    /// the cursor it is given, or its arguments' own start.
+    #[test]
+    fn a_follow_never_printing_the_line_is_late_at_its_deadline() {
+        let line = Line::Holding(vec!["rpz: applied [feodo] 192.0.2.7/32".to_owned()]);
+        let (_directory, quiet) = counting("journalctl", "exec sleep 60");
+        let short = Duration::from_millis(50);
+        for cursor in [Some("s=1;i=2"), None] {
+            let began = std::time::Instant::now();
+            let came = super::followed(
+                &[&quiet, "--boot"],
+                (cursor, Some("the read's last line".to_owned())),
+                &line,
+                began + short,
+            );
+            assert!(began.elapsed() >= short, "{:?}", began.elapsed());
+            assert_eq!(
+                came,
+                Ok(Some(
+                    "followed it to the deadline: the read's last line".to_owned()
+                ))
+            );
+        }
+    }
+
+    /// Boundaries and failures: a line not there and no time left is said
+    /// missing after the one read, with what it printed; one never printed
+    /// is said missing at the deadline with the follow's last line; a read
+    /// that left a file out each time, a read that failed and a follow
+    /// that ended are each said so.
+    #[test]
+    fn a_line_never_said_is_said_missing_with_what_was_read() {
+        let line = Line::Holding(vec!["rpz: applied [feodo] 192.0.2.7/32".to_owned()]);
+        let (directory, silent) = counting("journalctl", "echo 'another line'");
+        let why = super::says(&silent, &["--boot"], &line, Duration::ZERO, patience())
             .expect_err("a line never said");
+        assert_eq!(runs(&directory), "1", "read once, and said missing at once");
         assert!(why.contains("printed no line holding"), "{why}");
         assert!(
             why.contains("it read the journal whole: another line"),
+            "{why}"
+        );
+
+        let (_directory, ending) = counting(
+            "journalctl",
+            "case \"$*\" in *--follow*) echo 'no journal' >&2; exit 1;; esac",
+        );
+        let why = super::says(
+            &ending,
+            &["--boot"],
+            &line,
+            atomos_testkit::timeout::Timeout::Start.duration(),
+            patience(),
+        )
+        .expect_err("a follow that ended");
+        assert!(
+            why.contains(
+                "it read the journal whole, and its follow ended with exit status: 1: no journal"
+            ),
             "{why}"
         );
 
@@ -1517,15 +1677,22 @@ pub(crate) mod tests {
             "journalctl",
             "echo 'Journal file x is truncated, ignoring file.' >&2",
         );
-        let why = super::says(&skipping, &["--boot"], &line, short, patience())
-            .expect_err("a line never read");
+        let (_journal, directory_option) = kept();
+        let why = super::says(
+            &skipping,
+            &["--boot", &directory_option],
+            &line,
+            Duration::ZERO,
+            patience(),
+        )
+        .expect_err("a line never read");
         assert!(
             why.contains("it left a journal file out in each of its 3 reads"),
             "{why}"
         );
 
         let (_directory, failing) = counting("journalctl", "echo 'no such unit' >&2; exit 1");
-        let why = super::says(&failing, &["--boot"], &line, short, patience())
+        let why = super::says(&failing, &["--boot"], &line, Duration::ZERO, patience())
             .expect_err("a read that failed");
         assert!(
             why.contains("it exited with exit status: 1: no such unit"),
@@ -1548,11 +1715,10 @@ pub(crate) mod tests {
             "journalctl",
             "echo '-- cursor: s=1'; echo 'Journal file x corrupted, ignoring file.' >&2",
         );
+        // Read again where the machine's journal can be watched, and failed
+        // at once, saying so, where it cannot ([`read_whole`]'s tests).
         let why = super::cursor(&skipping, patience()).expect_err("an incomplete read");
-        assert!(
-            why.contains("left a journal file out in each of its 3 reads"),
-            "{why}"
-        );
+        assert!(why.contains("left a journal file out"), "{why}");
     }
 
     /// `journal-says`'s words, as a script writes them.
@@ -1598,6 +1764,14 @@ pub(crate) mod tests {
             (
                 &["--contains", "x", "--boot"][..],
                 "--boot with nothing after it",
+            ),
+            (
+                &["--line", "a", "--", "--boot", "--since=-1h"],
+                "\"--since=-1h\" is not taken",
+            ),
+            (
+                &["--line", "a", "--", "--cursor", "s=1"],
+                "\"--cursor\" is not taken",
             ),
             (&["--contains", "x", "--boot", "-o"], "no -- before"),
             (&["--", "--boot"], "one --line, or --contains"),
@@ -1817,9 +1991,11 @@ pub(crate) mod tests {
     fn a_read_that_shows_nothing_fails_the_claim_either_way() {
         for (script, said) in [
             ("echo broken >&2; exit 1", "exited with exit status: 1"),
+            // Read again where the machine's journal can be watched, and
+            // failed at once, saying so, where it cannot.
             (
                 "echo 'Journal file /x is truncated, ignoring file.' >&2",
-                "left a journal file out in each of its 3 reads",
+                "left a journal file out",
             ),
             ("echo 'not json'", "wrote a line that is no JSON"),
         ] {

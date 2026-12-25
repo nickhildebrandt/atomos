@@ -43,7 +43,7 @@
 use atomos_ingress_definition::units::{CARD_REFUSED, card_instance, card_named, instance};
 
 use super::judged::{drawn, judged_on};
-use super::units::{PACE, Pace, Units, undisturbed, within};
+use super::units::{PACE, Pace, Told, Units, undisturbed, within};
 use super::{Kernel, REFUSAL_NAMED, program_on};
 
 /// The command it answers to.
@@ -135,17 +135,21 @@ fn refused(
     // came before: the machine is left with its card and its unit's runs.
     // The refusal made once the unit stopped: the link its stop took away,
     // not refused.
-    let laid = within(pace, || Ok(units.card(socket).is_none().then_some(())))
-        .map_err(|why| format!("the card {socket} did not go: {why}"))
-        .and_then(|()| {
-            within(pace, || Ok(units.stopped(&unit)?.then_some(())))
-                .map_err(|why| format!("{unit} did not stop as its card went: {why}"))
+    let laid = within(pace, Told::Links, units, |units| {
+        Ok(units.card(socket).is_none().then_some(()))
+    })
+    .map_err(|why| format!("the card {socket} did not go: {why}"))
+    .and_then(|()| {
+        within(pace, Told::Units, units, |units| {
+            Ok(units.stopped(&unit)?.then_some(()))
         })
-        .and_then(|()| {
-            units
-                .refusing(true)
-                .map_err(|why| format!("the kernel was not made to refuse {unit}'s run: {why}"))
-        });
+        .map_err(|why| format!("{unit} did not stop as its card went: {why}"))
+    })
+    .and_then(|()| {
+        units
+            .refusing(true)
+            .map_err(|why| format!("the kernel was not made to refuse {unit}'s run: {why}"))
+    });
     let rescanned = units
         .rescan()
         .map_err(|why| format!("the buses were not looked through again: {why}"));
@@ -183,7 +187,7 @@ fn refusal_seen(
     (kernel, units): (&mut dyn Kernel, &mut dyn Units),
     pace: &Pace,
 ) -> Result<super::units::Ended, String> {
-    let ended = within(pace, || {
+    let ended = within(pace, Told::Units, units, |units| {
         Ok(units
             .ended(unit)?
             .filter(|ended| Some(ended.invocation.as_str()) != first))
@@ -241,18 +245,20 @@ fn returned(
         .map_err(|why| format!("the card {socket} ({card}) was not taken off its bus: {why}"))?;
     // The buses looked through again whatever the card's absence showed:
     // the machine is left with its card.
-    let absent = within(pace, || Ok(units.card(socket).is_none().then_some(())))
-        .map_err(|why| format!("the card {socket} did not go: {why}"))
-        .and_then(|()| undisturbed(units, &keas, &[]));
+    let absent = within(pace, Told::Links, units, |units| {
+        Ok(units.card(socket).is_none().then_some(()))
+    })
+    .map_err(|why| format!("the card {socket} did not go: {why}"))
+    .and_then(|()| undisturbed(units, &keas, &[]));
     let rescanned = units
         .rescan()
         .map_err(|why| format!("the buses were not looked through again: {why}"));
     absent.and(rescanned)?;
-    let back = within(pace, || {
+    let back = within(pace, Told::Links, units, |units| {
         Ok(units.card(socket).filter(|(_, index)| *index != before))
     })
     .map_err(|why| format!("the card {socket} did not come back: {why}"))?;
-    within(pace, || {
+    within(pace, Told::Links, units, |_| {
         Ok((kernel.cards(&port)?.len() >= bonded).then_some(()))
     })
     .map_err(|why| format!("the card {socket} did not come back into the bond {port}: {why}"))?;
@@ -260,7 +266,9 @@ fn returned(
     // udev's own a moment after the card is back.
     let mut seen = back;
     let mut last = String::new();
-    within(pace, || {
+    // The card's own unit attaches the program once udev named the card:
+    // its change, told by the service manager, is what is waited for.
+    within(pace, Told::Units, units, |units| {
         if let Some(now) = units.card(socket).filter(|(_, index)| *index != before) {
             seen = now;
         }
@@ -275,7 +283,7 @@ fn returned(
     // Every card of the bond judged, the card back among them: its return
     // took the program off none of the others.
     let mut unprotected = String::new();
-    within(pace, || {
+    within(pace, Told::Units, units, |_| {
         Ok(program_on(interface, kernel)
             .map_err(|why| unprotected = why)
             .ok())
@@ -1045,6 +1053,18 @@ mod tests {
 
         fn logged(&mut self, network: &str, after: &str, needle: &str) -> Result<bool, String> {
             self.machine.logged(network, after, needle)
+        }
+
+        fn watch(&mut self, told: crate::ingress::units::Told) -> Result<(), String> {
+            self.machine.watch(told)
+        }
+
+        fn changed(
+            &mut self,
+            told: crate::ingress::units::Told,
+            deadline: std::time::Instant,
+        ) -> Result<bool, String> {
+            self.machine.changed(told, deadline)
         }
     }
 

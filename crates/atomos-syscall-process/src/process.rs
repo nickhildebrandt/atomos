@@ -78,6 +78,9 @@ impl Signal {
     pub const USR1: Self = Self(libc::SIGUSR1);
     /// `SIGUSR2`: the second signal left to the program to give a meaning.
     pub const USR2: Self = Self(libc::SIGUSR2);
+    /// `SIGIO`: a file set `O_ASYNC` is ready, sent to its owner; it ends
+    /// a process that neither blocks nor handles it.
+    pub const IO: Self = Self(libc::SIGIO);
 
     /// `SIGRTMIN+offset`: a real-time signal, counted from the first the C
     /// library leaves to programs, as `systemd(1)` names the ones it takes
@@ -125,6 +128,7 @@ impl std::fmt::Display for Signal {
             Self::XFSZ => "SIGXFSZ",
             Self::USR1 => "SIGUSR1",
             Self::USR2 => "SIGUSR2",
+            Self::IO => "SIGIO",
             Self(number) => return write!(formatter, "signal {number}"),
         };
         formatter.write_str(name)
@@ -422,6 +426,7 @@ mod tests {
             Signal::USR2,
             Signal::QUIT,
             Signal::TSTP,
+            Signal::IO,
             Signal::from_raw(libc::SIGWINCH),
         ]
         .map(|signal| signal.to_string());
@@ -440,6 +445,7 @@ mod tests {
                 "SIGUSR2",
                 "SIGQUIT",
                 "SIGTSTP",
+                "SIGIO",
                 "signal 28"
             ]
         );
@@ -473,6 +479,7 @@ mod tests {
             (Signal::USR2, kernel::SIGUSR2),
             (Signal::QUIT, kernel::SIGQUIT),
             (Signal::TSTP, kernel::SIGTSTP),
+            (Signal::IO, kernel::SIGIO),
         ] {
             assert_eq!(ours.as_raw().cast_unsigned(), theirs);
         }
