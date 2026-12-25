@@ -374,19 +374,25 @@ pub const PUBLIC_TIME: Category = Category {
           a machine keeps its clock from them; a server's name does not tell a public one from \
           another",
     measured: Measured {
-        on: "2026-12-29",
-        agreed: "X25519 alone, under TLS 1.3, with each of the six atomos recommends; so did 19 \
-                 more public NTS servers of PTB, Netnod, SIDN, Cloudflare, System76, NIC.br, FAU \
-                 and others, while two run by private persons, time.txryan.com and \
-                 ntp1.glypnod.com, agreed SecP384r1MLKEM1024",
+        on: "2026-12-31",
+        agreed: "X25519 alone, under TLS 1.3, with each of the nine atomos recommends -- PTB's \
+                 two, Netnod's in Stockholm and Gothenburg, BEV's two, TimeNL's two and \
+                 Cloudflare's -- asked by the machine's client on a build machine on 2026-12-31 \
+                 at 17:51 UTC, BEV's and TimeNL's among them; on 2026-12-29 so did 19 more public \
+                 NTS servers of PTB, Netnod, SIDN, Cloudflare, System76, NIC.br, FAU and others, \
+                 while two run by private persons, time.txryan.com and ntp1.glypnod.com, agreed \
+                 SecP384r1MLKEM1024",
     },
     servers: &[
         "ptbtime1.ptb.de",
         "ptbtime4.ptb.de",
         "sth1.nts.netnod.se",
-        "sth2.nts.netnod.se",
+        "gbg1.nts.netnod.se",
+        "bevtime1.metrologie.at",
+        "bevtime2.metrologie.at",
         "ntppool3.time.nl",
         "ntppool4.time.nl",
+        "time.cloudflare.com",
     ],
     port: 4460,
 };

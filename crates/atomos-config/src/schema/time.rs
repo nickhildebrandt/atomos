@@ -8,17 +8,19 @@
 //!
 //! ```yaml
 //! time:
-//!   servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se,
-//!             ntppool3.time.nl, ntppool4.time.nl]
+//!   servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, gbg1.nts.netnod.se,
+//!             bevtime1.metrologie.at, bevtime2.metrologie.at, ntppool3.time.nl,
+//!             ntppool4.time.nl, time.cloudflare.com]
 //! ```
 //!
-//! What atomos recommends is [`crate::choices::TIME_SERVERS`]: two servers
-//! each of three operators (decision 0207) -- PTB's, which keeps Germany's
-//! legal time, Netnod's, which keeps Sweden's, and SIDN's, which carry
-//! the Netherlands'. Agreement is counted per operator, the registrable
-//! domain a server is named in: an operator whose servers lie together is
-//! outvoted by the other two, and one unreachable leaves two that still
-//! set the clock.
+//! What atomos recommends is [`crate::choices::TIME_SERVERS`]: the servers
+//! of five operators (decision 0207, amended 2026-12-25 and 2026-12-31) --
+//! PTB's, Netnod's and BEV's, the national time services of Germany, Sweden
+//! and Austria, and SIDN's, which carry the Netherlands' legal time, two
+//! each, and Cloudflare's. Agreement is counted per operator, the
+//! registrable domain a server is named in: an operator whose servers lie
+//! together is outvoted by the others, and one unreachable leaves four that
+//! still set the clock.
 //!
 //! Every server is asked over NTS (RFC 8915), which proves with TLS who
 //! answers: atomos never keeps its own clock over plain NTP (Q-243), which
