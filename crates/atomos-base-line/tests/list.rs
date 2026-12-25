@@ -180,9 +180,8 @@ fn chromium_s_own_vulkan_loader_provides_nothing_to_the_loader_s_search() {
         .collect();
     recipes.extend(atomos_base_line::toolchain_recipes().expect("the toolchain's"));
     let modules = atomos_base_line::module_recipes().expect("the modules' recipes");
-    let refused =
-        atomos_recipe::list::read(LIST, &recipes, &modules, &atomos_base_line::BASE.layout)
-            .expect_err("a library twice");
+    let refused = atomos_recipe::list::read(LIST, &recipes, &modules, &atomos_recipe::BASE.layout)
+        .expect_err("a library twice");
     assert!(
         atomos_error::said(&refused).contains(
             "libvulkan.so.1 is provided by chromium and by vulkan-loader: a library is one \
