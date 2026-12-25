@@ -1,0 +1,122 @@
+# lz4 1.11.1's liblz4 (liblz4.so.1), the LZ4 library of the base.
+# lz4 has no row in debianexit-recipes.tsv (the study missed libraries
+# atomos's own programs link, debianexit-report.md:175,987). Consumer: the
+# adopted lz4 and lz4-sys crates (roadmap M12.28: "the forks link atomos's
+# build of liblz4" through pkg-config), for the archive formats' lz4 frames
+# (M12.29); not yet in the workspace's Cargo.lock. systemd 263 is built
+# with lz4 off (the TSV's systemd row). No consumer needs the lz4 program
+# on an image, so only lib/ is built and installed. Newest stable release
+# on 2026-12-24: v1.11.1 (2026-11-10).
+#
+# Built with lib/Makefile, the project's build (README.md:57-74: `make`,
+# `make install`; CMake, Meson and Visual Studio are "alternative build
+# systems ... provided in build/"), configured by variables on make's
+# command line alone. Every variable is given on each make line and held
+# to make's own data base of what it read (`# command line`, the value as
+# given): the command line overrides the Makefile's own `BUILD_SHARED:=yes`
+# and `BUILD_STATIC:=yes` (lib/Makefile:46-47), which no directive
+# overrides back. The compiler is the plan's, on every make line (no
+# Makefile of the build assigns CC); the profile's flags reach the build
+# from the environment: lib/Makefile takes CFLAGS into its own
+# (`USERCFLAGS:= -O3 $(CFLAGS)`, :52,57), the profile's -O2 after the Makefile's -O3, so the profile's wins; the flags
+# the build needs stay apart from the user's (MCM_*, :49-51,
+# build/make/multiconf.make:43-45). The target is the Makefile's default
+# goal, lib-release (:117-119,149-151): the libraries without the warning
+# flags, and liblz4.pc. `install` (:295-329) installs what BUILD_SHARED and
+# BUILD_STATIC say; BUILD_STATIC=no leaves out liblz4.a and with it the
+# static-only headers lz4frame_static.h and lz4file.h (:307-311;
+# lz4file.h's functions are LZ4FLIB_STATIC_API, lib/lz4file.h:66).
+#
+# Left at upstream's default: JCC_ERRATUM (build/make/lz4defs.make:108-125),
+# which adds -mbranches-within-32B-boundaries where the compiler takes it
+# (Intel's JCC erratum mitigation, for speed).
+#
+# The check is the release's `make check` (Makefile:141-143), its target
+# test-lz4-essentials made in tests/ (tests/Makefile:339-343) with the
+# build's compiler and variables (a check by targets in a directory of its
+# own), not its directory variables: tests/Makefile names its library's
+# sources LIBDIR (:31). It builds the lz4 program from the library's
+# sources for its tests; it is never installed, and it leaves lib/'s
+# library as the build made it.
+name: lz4
+version: 1.11.1
+tag: v1.11.1
+# Unsigned: the GitHub release's publication time
+# (https://github.com/lz4/lz4/releases/tag/v1.11.1, published_at); NEWS
+# names no date.
+released: 2026-11-10T05:49:08Z
+licence:
+  # lib/ is BSD-2-Clause (LICENSE:1-3, lib/LICENSE:1-24); the programs,
+  # GPL-2.0-or-later, are not built.
+  expression: BSD-2-Clause
+  verified_in: ["LICENSE:1-3", "lib/LICENSE:1-24"]
+source:
+  url: https://github.com/lz4/lz4/releases/download/v1.11.1/lz4-1.11.1.tar.gz
+  sha256: 683fed08a844ad012196381e40badf80c0bbe4962959761416d41c9e67d77ec7
+  size: 553363
+  unsigned:
+    reason: "lz4 publishes no signature: its release carries only a .sha256 beside the tarball on the same page; the tag v1.11.1 is lightweight, on merge commit aa4647fad575d01a874aaaadcdbe8e6a40e072f5, which carries GitHub's web-flow signature (a merge in GitHub's interface), no key of the project. The release tarball is byte-identical to GitHub's archive of the tag, and its tree is the commit's (c5eb44cf1a00d3f768a87efbcb3996d87ef96a44)."
+    announced: https://github.com/lz4/lz4/releases/tag/v1.11.1
+watch:
+  github: lz4/lz4
+  fixes_in: series
+build:
+  makefile:
+    directory: lib
+    directories:
+      - variable: PREFIX
+        directory: prefix
+        verified_in: ["lib/Makefile:264-277"]
+      - variable: LIBDIR
+        directory: libdir
+        verified_in: ["lib/Makefile:274-275,282-284"]
+    targets:
+      targets: [lib-release]
+      verified_in: ["lib/Makefile:117-119,149-157"]
+    install:
+      targets: [install]
+      verified_in: ["lib/Makefile:293-329"]
+    switches:
+      - variable: BUILD_SHARED
+        value: "yes"
+        verified_in: ["lib/Makefile:46,209-211,224-225,312-324", "lib/README.md:151"]
+        reason: {row: M24.18}
+      # No liblz4.a: its consumers link the shared library (M12.28, through
+      # pkg-config); with it go the static-only headers (lz4frame_static.h,
+      # lz4file.h).
+      - variable: BUILD_STATIC
+        value: "no"
+        verified_in: ["lib/Makefile:47,153-157,177-179,296-311", "lib/README.md:152"]
+        reason: {row: M24.18}
+      # The shared library's default, written so that no probe of the build
+      # host decides it: without it, PTHREAD_PROBE
+      # (build/make/lz4defs.make:98-106) does (lib/Makefile:84-96).
+      - variable: MULTITHREAD
+        value: "1"
+        verified_in: ["lib/Makefile:65-115", "lib/README.md:153-157"]
+        reason: {row: M24.18}
+check:
+  directory: tests
+  targets: [test-lz4-essentials]
+  verified_in: ["Makefile:35,141-143", "tests/Makefile:339-343"]
+outputs:
+  runtime:
+    - file: /usr/lib/liblz4.so.1.11.1
+      mode: "0644"
+    - link: /usr/lib/liblz4.so.1
+      target: liblz4.so.1.11.1
+  development:
+    - link: /usr/lib/liblz4.so
+      target: liblz4.so.1.11.1
+    - file: /usr/include/lz4.h
+      mode: "0644"
+    - file: /usr/include/lz4hc.h
+      mode: "0644"
+    - file: /usr/include/lz4frame.h
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/liblz4.pc
+      mode: "0644"
+    # The install makes $(bindir) whatever it installs (lib/Makefile:304),
+    # and nothing goes into it on Linux (:316-318 is Windows's): declared,
+    # empty, never shipped.
+    - directory: /usr/bin
