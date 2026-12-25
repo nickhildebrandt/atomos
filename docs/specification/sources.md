@@ -180,7 +180,7 @@ entered by the block that adds it.
 | [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md) | amended 2026-12-22 | in force | REQ-LOGIN-36, REQ-LOGIN-37, REQ-PERM-68, REQ-PERM-76, REQ-PERM-77, REQ-PERM-78, REQ-PERM-79, REQ-PERM-80, REQ-PERM-81, REQ-PERM-82, REQ-PERM-83, REQ-VAULT-68, REQ-VAULT-70 |
 | [0217](../decisions/0217-atomos-system-settings-and-its-page-to-service-map.md) | amended by [0241](../decisions/0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md) | in force | owed: DESKTOP |
 | [0219](../decisions/0219-the-compositor-s-privileged-interfaces.md) | amended by [0257](../decisions/0257-the-desktop-s-one-motion.md) | in force | REQ-NAMESPACE-7, REQ-PERM-98; owed: DESKTOP |
-| [0220](../decisions/0220-the-media-stack-is-a-module-of-its-own.md) | amended 2026-12-22 | in force | REQ-LOGIN-59; owed: MODULE, SEC, DESKTOP |
+| [0220](../decisions/0220-the-media-stack-is-a-module-of-its-own.md) | amended 2026-12-25 | in force | REQ-LOGIN-59; owed: MODULE, SEC, DESKTOP |
 | [0222](../decisions/0222-input-methods.md) | amended 2026-12-22 | in force | owed: DESKTOP |
 | [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md) | amended 2026-12-22 | in force | REQ-PERM-167; owed: DESKTOP |
 | [0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md) | amended by [0248](../decisions/0248-the-project-file-is-openraster-with-atomos-s-namespace.md) | in force | owed: DESKTOP, CRYPTO, NET |

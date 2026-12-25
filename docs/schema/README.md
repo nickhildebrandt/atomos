@@ -64,7 +64,7 @@ accident — which is how ports get left open.
 | `description` | string | For a human reader: the machine's name for a person ([identity](../modules/identity.md)) |
 | `variables` | map | Values looked up once, before anything is built: `value`, `file` or `command`, each usable anywhere in the file as `{{ name }}` |
 | `keyboard`, `locale`, `sleep` | strings | Each at the top of the file, in no block, and each a choice ([decision 0100](../decisions/0100-no-implicit-choices.md)): the console's keyboard layout, written on every machine -- `us` the recommendation, which `atomos init` writes --; the locale, written on every machine -- `C.UTF-8` recommended where nobody sits at it, a person's language where people use it --; and `sleep`, written on a machine that provides nothing and refused on one that provides something, which never sleeps: `allowed`, the recommendation, or `never`, the lid, the keys and idling ignored ([sleep](../modules/sleep.md)). The host name is the machine's entry's, and `timezone` and — rarely — `country` its site's, in the project; a machine on no site is on UTC |
-| `packages` | list of strings | Debian packages to install. Recommends are never pulled in |
+| `packages` | list of strings | Debian packages to install. Recommends are never pulled in. A package of a sound server other than PipeWire is refused at its line ([below](#one-sound-stack)) |
 | `files` | list | `from`, `to`, `mode` (octal, quoted; absent is Git's: `0644`, or `0755` for a source its owner may execute; required for an absolute `from`), `owner`, `group` (both default `root`), `recursive`, `dot_files`, and — to replace a file atomos writes, said in so many words — `replaces_atomos` |
 | `users` | list | `name`; `service`, whether it is a program's account or a person's, a fact written on every account; `groups`; and `shell`, a choice written on a person's account -- `/bin/bash` the recommendation -- and refused on a program's, which has none |
 | `pools` | list | Pools of ZFS, each with `disks`, `mirrored` (default **true**), `encrypted`, `external` (default false: its members on the machine's own disks alone), `datasets` — each a `name` and the `path` it is mounted at —, on a virtual machine alone and there required, `capacity`: the room its partition offers on the virtual disk, sparse until written -- and `holds: backups`, which makes the pool the one its site's backups are pulled into and its machine the site's backup hub (Q-454, [`backup`](../modules/backup.md)), every pool of a machine it pulls `encrypted`; the project's `backup` says how often, `every`, and how long the hub keeps them, `keep` -- two choices, `1d` and `90d` the recommendations |
@@ -411,6 +411,38 @@ Video, and the warning says so. A kiosk's page is refused, as Chromium shows
 it; an application on a graphical display is not, as the atomos Desktop's
 compositor, which draws it, links no codec. NVIDIA's own driver is none of
 it either way: there is nouveau alone ([Q-072](../QUESTIONS.md)).
+
+## One sound stack
+
+```yaml
+packages:
+  - pipewire-jack  # PipeWire's JACK interface; jackd2 is refused here
+```
+
+An image carries one sound stack, PipeWire, and no other sound server beside
+it (Q-593, the desktop rulebook's R18.7): PipeWire's own layers serve the
+programs written for another server's interface -- `pipewire-pulse`, which
+every image with sound carries, for PulseAudio's; `pipewire-alsa` for ALSA's
+default device; `pipewire-jack` for JACK's, while packages are Debian's (the
+base built from upstream releases builds no JACK, [decision
+0300](../decisions/0300-the-exit-from-debian.md)); `libspa-0.2-bluetooth` for
+Bluetooth headsets, laid where the machine's `hardware` names `bluetooth`
+beside `audio`. A package of another server -- `pulseaudio`, `jackd`,
+`jackd1`, `jackd2`, `nas`, `rplay-server`, `sndiod`, `osspd`,
+`bluez-alsa-utils` -- is refused where `packages` or a service's `package`
+names it, saying what serves its programs instead (roadmap M22.147).
+`validate` reads no archive's index, so a server that only another package
+needs -- `qjackctl` needs JACK's, `pavucontrol-qt` PulseAudio's daemon or
+PipeWire's, the daemon first -- is refused by the build, before its first
+step runs, naming what asks for it; where that is a choice beside
+PipeWire's layer, the refusal says to write the layer -- `pipewire-pulse` --
+in `packages` beside it, which takes PipeWire's (a project's packages are
+resolved before the media stack's step; roadmap M15.134). Refused, never warned of: a second
+server opens the sound card itself, where PipeWire's indicator and each
+app's declared capture do not reach, so no machine has one harmlessly, and
+the owner's "no other sound stack shipped" leaves nothing to acknowledge.
+The clients' libraries and tools, `libpulse0`, `pulseaudio-utils` and
+`libjack-jackd2-0`, serve nobody and are taken as any package is.
 
 ## Which country the radio is in
 

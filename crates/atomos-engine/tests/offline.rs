@@ -109,6 +109,11 @@ const TESTS: &[(&str, Test)] = &[
         unknown_package,
     ),
     (
+        "a sound server beside PipeWire that a package needs is refused before anything is \
+         installed, naming what needs it",
+        a_second_sound_server,
+    ),
+    (
         "what the cache could not keep is said, and the build goes on",
         cache_unkept,
     ),
@@ -1033,6 +1038,50 @@ fn unknown_package(work: &Path) {
         "{said}"
     );
     assert_eq!(served.fetched(GREETING.file), 0, "nothing was installed");
+}
+
+/// Verifies: R18.7. Technique: scenario. Oracle: specification.
+///
+/// The build holds what its steps would install to the one sound stack
+/// before the first of them runs (roadmap M22.147): a package of the test
+/// archive that needs PulseAudio's daemon -- which `validate` cannot see,
+/// reading no index -- refuses the build with the daemon and what needs
+/// it named, and no package of the archive is fetched.
+fn a_second_sound_server(work: &Path) {
+    let served = Served::start();
+    let (cache, lock) = empty_cache(work);
+    let refused = a_whole_build(
+        work,
+        &cache,
+        Building {
+            names: Some(&["sound-panel"]),
+            ..Building::of(served.root(), lock)
+        },
+    );
+    let Err(error) = refused.built else {
+        panic!("a second sound server went into the image");
+    };
+    let build::Error::SoundServer(refusal) = &error else {
+        panic!("{}", atomos_error::said(&error));
+    };
+    let named: Vec<(&str, &str)> = refusal
+        .refused
+        .iter()
+        .map(|one| (one.server.package, one.asked.as_str()))
+        .collect();
+    assert_eq!(
+        named,
+        [(
+            "pulseaudio",
+            "needed by sound-panel, installed by the installs step"
+        )]
+    );
+    let fetched: Vec<String> = served
+        .every_fetched()
+        .into_keys()
+        .filter(|path| path.starts_with("pool/"))
+        .collect();
+    assert_eq!(fetched, Vec::<String>::new(), "a package was fetched");
 }
 
 fn cache_unkept(work: &Path) {

@@ -16,8 +16,10 @@
 //! the cache, which keeps what the steps did. The caller hands in something to
 //! write the image to, and that is the only output.
 
+mod asking;
 pub mod consent;
 pub(crate) mod laid;
+pub mod sound;
 
 use std::collections::BTreeMap;
 
@@ -251,6 +253,10 @@ pub enum Error {
     /// proprietary (Q-521).
     #[error(transparent)]
     Proprietary(#[from] consent::Refusal),
+
+    /// The image is to hold a sound server other than PipeWire (Q-593).
+    #[error(transparent)]
+    SoundServer(#[from] sound::Refusal),
 
     /// The package tooling could not be taken out (Q-402).
     #[error(transparent)]
@@ -1059,8 +1065,8 @@ fn about_the_tree(packages: &[manifest::Package], now: i64, read: bool) -> Vec<W
 
 /// What else is needed of the tree before it is packed: what the UKI is
 /// made of -- the early microcode where the machine takes it -- the Debian
-/// release, every package installed, held to the project's consent, and
-/// what atomos laid itself ([`laid`]).
+/// release, every package installed, held to the project's consent and to
+/// the one sound stack, and what atomos laid itself ([`laid`]).
 fn inventory(
     config: &Config,
     assembled: &Assembled,
@@ -1077,6 +1083,7 @@ fn inventory(
     let release = debian(rootfs)?;
     let packages = manifest::installed(rootfs, catalogue, &assembled.report.built)?;
     consent::held(config, catalogue, &packages)?;
+    sound::held(catalogue, &packages)?;
     let laid = laid::laid(
         rootfs,
         delivery.init,
@@ -1508,10 +1515,12 @@ fn assembled(
     let universe = crate::resolve::Universe::of(&supply.catalogue);
     let root = root_names(&universe);
     allowed(&plan, (&supply.catalogue, &root), progress, at.steps);
-    // What the steps would install, held to the project's consent before
-    // the first of them runs -- what they did install is held again once
-    // they have.
-    consent::ahead(config, &plan, (&supply.catalogue, &universe))?;
+    // What the steps would install, held to the project's consent and to
+    // the one sound stack before the first of them runs -- what they did
+    // install is held again once they have.
+    let planned = crate::supply::planned(&plan, (&supply.catalogue, &universe));
+    consent::ahead(config, &plan, (&supply.catalogue, &planned))?;
+    sound::ahead(&plan, (&supply.catalogue, &planned))?;
     let (rescue, no_rescue, rescue_unkept) = progress::stage(progress, at.rescue, || {
         Ok::<_, Error>(rescue_shell(&supply.catalogue, cache, &fetch))
     })?;
