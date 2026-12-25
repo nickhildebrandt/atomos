@@ -210,6 +210,9 @@ msgstr "Ulanmoqda"
 msgid "Disabled"
 msgstr "Oʻchirilgan"
 
+msgid "Cable unplugged"
+msgstr "Kabel rozetkadan uzilgan"
+
 msgid "Status unknown"
 msgstr "Holati noma'lum"
 

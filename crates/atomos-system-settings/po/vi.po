@@ -209,6 +209,9 @@ msgstr "Đang kết nối"
 msgid "Disabled"
 msgstr "Tắt"
 
+msgid "Cable unplugged"
+msgstr "Chưa cắm dây"
+
 msgid "Status unknown"
 msgstr "Trạng thái không rõ"
 

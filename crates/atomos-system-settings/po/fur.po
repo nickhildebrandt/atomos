@@ -210,6 +210,9 @@ msgstr "Daûr a coneti"
 msgid "Disabled"
 msgstr "Disativât"
 
+msgid "Cable unplugged"
+msgstr "Fil stacât"
+
 msgid "Status unknown"
 msgstr "Stât no cognossût"
 

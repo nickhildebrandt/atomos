@@ -211,6 +211,9 @@ msgstr "Connexion en cors"
 msgid "Disabled"
 msgstr "Desactivat"
 
+msgid "Cable unplugged"
+msgstr "Cable desbrancat"
+
 msgid "Status unknown"
 msgstr "Estat desconegut"
 

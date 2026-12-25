@@ -1480,7 +1480,7 @@ fn cards(plan: &Plan, observed: &Observed, contained: bool) -> BTreeMap<Interfac
                 name,
                 Card {
                     wireless: link.kind == KernelKind::Wireless,
-                    carrier: link.carrier == Some(true),
+                    carrier: link.carrier,
                 },
             ))
         })
