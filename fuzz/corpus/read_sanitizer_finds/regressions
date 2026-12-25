@@ -1,0 +1,1 @@
+address	SEGV	crates/atomos-a/src/b.rs:4	atomos-a	crates/atomos-a/src/b.rs::a_read_past_the_end_is_refused	a read past a buffer
