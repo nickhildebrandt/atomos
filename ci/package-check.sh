@@ -67,8 +67,8 @@ MACHINE_WITHIN=1200
 # machine's cores (2026-12-13); a slower machine may take ten times as long.
 # The atomos Desktop's programs, six of them then, with atomos-manual-build,
 # compiled from nothing in 100 seconds on 32 cores of atomos-build3
-# (2026-12-21), well within it; the fifteen of release_desktop_programs
-# since M22.124's first step -- Files and its thumbnailer, the Console, the
+# (2026-12-21), well within it; the fifteen of the Desktop's part of the
+# set since M22.124's first step -- Files and its thumbnailer, the Console, the
 # Camera and the System Monitor added -- in 65 seconds on 32 cores of
 # atomos-build5 at a load of 50 (2026-12-22).
 WITNESS_WITHIN=1800
@@ -78,25 +78,6 @@ WITNESS_WITHIN=1800
 # alone link. cargo-deb leaves libgcc-s1 out,
 # which libc6 depends on. A library linked anew changes this list on purpose.
 DEPENDS="libc6 libjemalloc2 liblzma5 libssl3t64 libzstd1 zlib1g"
-# The programs, by their names: ci/release-flags.sh's one list.
-# shellcheck source=ci/release-flags.sh
-. "$REPO_ROOT/ci/release-flags.sh"
-shipped="$(release_programs "$REPO_ROOT")" || {
-    echo "package-check: the programs a release ships could not be read" >&2
-    exit 1
-}
-PROGRAMS=()
-while read -r _ program; do PROGRAMS+=("$program"); done <<<"$shipped"
-# And the atomos Desktop's, which the package carries in its tree at
-# /usr/lib/atomos/desktop (release_desktop), each in the one directory the
-# list places it in, built with its profile.
-DESKTOP=()
-declare -A placed built_with
-while read -r program place profile; do
-    DESKTOP+=("$program")
-    placed[$program]="$place"
-    built_with[$program]="$profile"
-done < <(release_desktop_programs)
 
 say() { printf '  %s\n' "$*"; }
 FAILED=0
@@ -115,6 +96,29 @@ for tool in ar cargo cmp dpkg-deb git mmdebstrap python3 sha256sum tar taskset x
         exit 2
     }
 done
+
+# The programs the package ships beside the command line, by their names:
+# the one set a release builds (ci/release-flags.sh's release_set).
+# shellcheck source=ci/release-flags.sh
+. "$REPO_ROOT/ci/release-flags.sh"
+listed="$(release_set "$REPO_ROOT")" || exit 1
+# And the atomos Desktop's, which the package carries in its tree at
+# /usr/lib/atomos/desktop (gathered by `cargo xtask release programs`),
+# each in the directory the list names for it, built with its profile: the
+# same list, read once.
+PROGRAMS=()
+DESKTOP=()
+declare -A placed built_with
+while read -r _ program profile kind directory; do
+    case "$kind" in
+        command-line | beside) PROGRAMS+=("$program") ;;
+        desktop)
+            DESKTOP+=("$program")
+            placed[$program]="$directory"
+            built_with[$program]="$profile"
+            ;;
+    esac
+done <<<"$listed"
 
 workspace="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)"
 checked="${1:-$WORK/checked}"
@@ -293,7 +297,7 @@ for program in "${PROGRAMS[@]}"; do
         || failed "$program in the package is not the program the effect stage built"
 done
 # The desktop's programs, where an image takes them from: the effect
-# stage's, each in the directory release_desktop_programs places it in --
+# stage's, each in the directory the set's list names for it --
 # an internal program a unit starts in usr/lib/atomos, the helpers apps
 # start (Files's thumbnailer, the Archive Manager's archive reader, the
 # decode helper) in usr/libexec/atomos, an app in usr/bin -- and nowhere

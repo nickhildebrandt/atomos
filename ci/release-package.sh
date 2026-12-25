@@ -6,20 +6,20 @@
 # with `apt install ./atomos_<version>_amd64.deb`, which resolves what it
 # depends on. Made by cargo-deb from the metadata in
 # crates/atomos-cli/Cargo.toml, out of the very programs the effect stage
-# built and tested, and every list a release lays beside them, laid here
-# (ci/release-flags.sh's release_lay): the atomos Manual's HTML, built by
-# the atomos-manual-build the effect stage built with them and installed at
-# /usr/share/atomos/manual, which /usr/share/doc/atomos/html and
-# /usr/lib/atomos/manual name (M14.22); the atomos Desktop, its programs
-# with their entries, catalogues, icons and schemas, gathered by the same
-# atomos-manual-build and installed at /usr/lib/atomos/desktop, beside the
-# programs (M12.1); and the list of the crates each program is built from,
-# installed at /usr/lib/atomos/crates, beside them (M4.102).
+# built and tested, with the atomos Desktop's tree the same build gathers
+# beside them -- its programs with their entries, catalogues, icons and
+# schemas, installed at /usr/lib/atomos/desktop (M12.1) -- and every list a
+# release lays beside them, laid here (ci/release-flags.sh's release_lay):
+# the atomos Manual's HTML, built by the atomos-manual-build the effect
+# stage built with them and installed at /usr/share/atomos/manual, which
+# /usr/share/doc/atomos/html and /usr/lib/atomos/manual name (M14.22); and
+# the list of the crates each program is built from, installed at
+# /usr/lib/atomos/crates, beside them (M4.102).
 #
 #   ci/release-package.sh [--compile] <directory> [<version>]
 #
-# Without --compile nothing is compiled: cargo, asked for the programs with
-# the effect stage's command and flags, has to find every one of them built,
+# Without --compile nothing is compiled: cargo, asked for the programs by
+# the effect stage's one entry point, has to find every one of them built,
 # and where it would compile anything the package is not made -- it would
 # hold programs nobody tested. --compile lets cargo build them: what the
 # reproducibility check's second package is made of, in a checkout and a
@@ -37,7 +37,8 @@
 # reproducible-builds.org defines it; the entries are in one order, owned by
 # 0/0, with fixed modes; the compression is xz at its level 6, the output
 # the same on any number of cores. The programs are not stripped or touched
-# again: they are the bytes cargo built, with ci/release-flags.sh's paths.
+# again: they are the bytes cargo built, with the neutral paths the one
+# entry point writes the build machine's as.
 #
 # The maintainer, "<name> <address>" as Debian's policy asks for (5.6.2), is
 # the metadata's, which the changelog's trailer names as well. The
@@ -92,8 +93,8 @@ dpkg --validate-version "$debian_version" 2>/dev/null || {
     exit 1
 }
 # The revision the programs say (decision 0068), computed here as
-# ci/release-flags.sh states it to cargo below: the changelog says it by the
-# same definition of a tree with changes.
+# `cargo xtask release programs` states it to cargo below: the changelog
+# says it by the same definition of a tree with changes.
 stated="$(python3 -I ci/revision.py "$REPO_ROOT")" || {
     echo "release-package: the revision cannot be stated; ci/revision.py says why above" >&2
     exit 1
@@ -110,63 +111,30 @@ export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct HEAD)}"
 export LC_ALL=C.UTF-8 TZ=UTC
 umask 022
 
-# The programs, with the effect stage's command and flags: cargo, asked
-# again, builds nothing where they were tested -- and says of every unit it
-# looked at whether it was fresh.
-release_config=()
-# shellcheck source=ci/release-flags.sh
-. "$REPO_ROOT/ci/release-flags.sh"
-configured="$(release_build_config "$REPO_ROOT")" || {
-    echo "release-package: the release's build arguments could not be made" >&2
+# The programs, by the effect stage's one entry point (`cargo xtask release
+# programs`, decision 0318): asked again, it builds nothing where they were
+# tested -- with --unchanged it fails, naming what cargo would compile anew:
+# the package would hold programs nobody tested -- and lays the atomos
+# Desktop's tree beside them anew. With --compile cargo builds them.
+unchanged=(--unchanged)
+[ "$compile" -eq 0 ] || unchanged=()
+cargo xtask release programs "${unchanged[@]}" >&2 || {
+    echo "release-package: the programs could not be built as a release builds them (cargo xtask release programs, above)" >&2
     exit 1
 }
-mapfile -t release_config <<<"$configured"
-# The programs of a release, as the effect stage builds them, an
-# invocation of cargo at a time (ci/release-flags.sh's
-# release_invocations): the release set's packages in the one of the
-# release profile -- the programs it ships, the tools it is made with and
-# the atomos Desktop's of that profile, the root `release` of the epoch
-# generator, by the arguments release_package_arguments says, adding none
-# -- and the atomos Desktop's programs of each other profile in one of its
-# own, as release_desktop builds them. The package carries the Desktop's in
-# the tree it gathers, and the copyright file names their crates.
-if ! shipped="$(release_programs "$REPO_ROOT")" || ! built="$(release_invocations "$REPO_ROOT")" \
-    || ! desktop="$(release_desktop_programs)"; then
-    echo "release-package: the release set could not be read" >&2
+# The packages of every program the package carries -- beside the command
+# line and in the Desktop's tree -- whose crates the copyright file names:
+# the release set but its tools (ci/release-flags.sh's release_set).
+# shellcheck source=ci/release-flags.sh
+. "$REPO_ROOT/ci/release-flags.sh"
+listed="$(release_set "$REPO_ROOT")" || {
+    echo "release-package: the release set could not be read (above)" >&2
     exit 1
-fi
+}
 PROGRAMS=()
-declare -A packages=()
-while read -r program _; do
-    PROGRAMS+=("$program")
-done <<<"$shipped"
-while read -r profile arguments; do
-    packages[$profile]="$arguments"
-done <<<"$built"
-while read -r program _; do
-    PROGRAMS+=("$program")
-done <<<"$desktop"
-compiled=""
-for profile in "${!packages[@]}"; do
-    # shellcheck disable=SC2086 # the packages' arguments, a word each
-    anew="$(cargo build --quiet --locked --profile "$profile" --message-format=json-render-diagnostics \
-        "${release_config[@]}" ${packages[$profile]} | python3 -I -c '
-import json, sys
-names = set()
-for line in sys.stdin:
-    message = json.loads(line)
-    if message.get("reason") == "compiler-artifact" and not message["fresh"]:
-        names.add(message["target"]["name"])
-print(" ".join(sorted(names)))')" || {
-        echo "release-package: cargo could not build the programs of the $profile profile" >&2
-        exit 1
-    }
-    compiled="${compiled:+$compiled${anew:+ }}$anew"
-done
-if [ "$compile" -eq 0 ] && [ -n "$compiled" ]; then
-    echo "release-package: cargo compiled $compiled anew: the package would hold programs the effect stage did not test" >&2
-    exit 1
-fi
+while read -r package _ _ kind _; do
+    [ "$kind" = release-tool ] || PROGRAMS+=("$package")
+done <<<"$listed"
 
 # Where cargo put them, and the maintainer the metadata names.
 said="$(cargo metadata --quiet --format-version 1 --no-deps --locked | python3 -I -c '
@@ -212,10 +180,13 @@ for page in "$generated"/man/*.1; do gzip -9 -n "$page"; done
 "$target/release/atomos" completions fish >"$generated/atomos.fish"
 
 # Every list a release lays beside the programs (release_lists): the
-# manual and the desktop, as every image with a desktop session takes
-# them, and what each program is built from, which `atomos` reads for the
-# bill of materials of every image it lays them into (roadmap M4.102).
-release_lay "$REPO_ROOT" "$target" "${release_config[@]}" || {
+# manual, as every image with a desktop session takes it (the Desktop's
+# tree the build above laid), and what each program is built from, which
+# `atomos` reads for the bill of materials of every image it lays them into
+# (roadmap M4.102).
+# shellcheck source=ci/release-flags.sh
+. "$REPO_ROOT/ci/release-flags.sh"
+release_lay "$REPO_ROOT" "$target" || {
     echo "release-package: the lists a release lays could not be laid beside the programs" >&2
     exit 1
 }

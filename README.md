@@ -157,25 +157,23 @@ missing:
 cargo xtask setup --for package
 ```
 
-Build the command line and the programs it places into images. The first
-`cargo` in the checkout installs the Rust release that
-`rust-toolchain.toml` pins:
+Build the command line, the programs it places into images and the atomos
+Desktop, together and the way a release builds them -- every program in one
+set, so that cargo resolves each with the features of the release, the
+commit stated and the build machine's paths left out. The first `cargo` in
+the checkout installs the Rust release that `rust-toolchain.toml` pins:
 
 <!-- debian-13: build -->
 ```sh
-cargo build --locked --release \
-    -p atomos-cli -p atomos-init -p atomos-testd \
-    -p atomos-keyring -p atomos-dyndns -p atomos-pools \
-    -p atomos-update -p atomos-feeds -p atomos-ingress \
-    -p atomos-node -p atomos-reflect -p atomos-time -p atomos-trial-generator -p atomos-connection-table
+cargo xtask release programs
 target/release/atomos --version
 ```
 
-The programs run from `target/release`, side by side; nothing is installed.
-Built so, they say `(unknown)` in place of the commit they were built from;
-the package below, and a release build as [Building atomos](docs/building.md)
-shows it, state the commit and say it. That page explains the toolchain,
-the host setup, reproducible release builds and the checks.
+The programs run from `target/release`, side by side, with the atomos
+Desktop's tree in `target/release/desktop`; nothing is installed. Each says
+the commit it was built from, as a release's does. [Building
+atomos](docs/building.md) explains the toolchain, the host setup,
+reproducible release builds and the checks.
 
 ## Build the Debian package
 

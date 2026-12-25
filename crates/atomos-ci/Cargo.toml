@@ -52,6 +52,11 @@ atomos-intake = { workspace = true }
 # How the driver shows what it does, as every atomos tool does (§6b): the
 # route of its jobs, what each said, the summary.
 atomos-output = { workspace = true }
+# The one table of atomos's programs, from which `cargo xtask release
+# programs` takes the set a release builds together (decision 0318). A
+# leaf that depends on nothing, so that the driver still builds while the
+# product does not.
+atomos-programs = { workspace = true }
 # The secrets stage's scan of one file and its list's rows (decision
 # 0059), a leaf on regex alone.
 atomos-secret-patterns = { workspace = true }
