@@ -24,6 +24,9 @@ libc = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The symbol versions the test program requires of libcrypto, read from its
+# own image by the one reader of ELF.
+atomos-elf = { workspace = true }
 # An error said whole, its causes with it, in a test's report (CONTRIBUTING
 # section 5d rule 39).
 atomos-error = { workspace = true }

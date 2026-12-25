@@ -26,6 +26,10 @@ atomos-conformance = { workspace = true }
 # of the host's packages are installed. A pure leaf of thiserror alone, so
 # that the driver still builds while the product does not.
 atomos-debian = { workspace = true }
+# Whether a program the setup needs static names a loader, by the one
+# reader of ELF: a pure leaf, so that the driver still builds while the
+# product does not.
+atomos-elf = { workspace = true }
 # An error said with every cause under it, as every program says its last
 # word (§5d rule 39).
 atomos-error = { workspace = true }

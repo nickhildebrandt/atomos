@@ -34,11 +34,11 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # What the three recipes' plans made, read back by the one ELF reader
 # (roadmap M24.2).
-atomos-image = { workspace = true }
+atomos-elf = { workspace = true }
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
 # The release index's one grammar of a word, which a recipe's name and
 # version are held to (roadmap M24.7): a development dependency only, as
 # the index knows no recipe.

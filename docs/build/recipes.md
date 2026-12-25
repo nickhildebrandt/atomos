@@ -448,7 +448,7 @@ GCC 14 and Rust standing in for M24.5's toolchain: all three build, OpenSSL's
 is there. That build came before the owner chose Clang as
 the default compiler (2026-12-24), so its plans set no `CC`; the plans now
 name Clang, and they run again on M24.5's toolchain once the facility runs
-plans (M24.4). Read back by `atomos_image::elf::hardening`, held to readelf:
+plans (M24.4). Read back by `atomos_elf::hardening`, held to readelf:
 
 | Output | PIE | RELRO | BIND_NOW | Stack not executable | CET (IBT, SHSTK) |
 | --- | --- | --- | --- | --- | --- |

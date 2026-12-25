@@ -624,51 +624,17 @@ mod tests {
     }
 
     /// The names of the symbol versions this program needs from the shared
-    /// object named `file`, read from its own ELF image: the
-    /// `SHT_GNU_verneed` section and the string table it links to.
+    /// object named `file`, read from its own ELF image by the one reader
+    /// of ELF: what its `DT_VERNEED` requires of that library.
     fn version_needs(image: &[u8], file: &str) -> Vec<String> {
-        const SHT_GNU_VERNEED: u32 = 0x6fff_fffe;
-        let u16_at = |at: usize| u16::from_le_bytes([image[at], image[at + 1]]);
-        let u32_at = |at: usize| u32::from_le_bytes(image[at..at + 4].try_into().expect("4 bytes"));
-        let u64_at = |at: usize| u64::from_le_bytes(image[at..at + 8].try_into().expect("8 bytes"));
-        let offset = |value: u64| usize::try_from(value).expect("an offset of this image");
-        assert_eq!(&image[..4], b"\x7fELF", "an ELF image");
-        assert_eq!(image[4], 2, "a 64-bit ELF image");
-        assert_eq!(image[5], 1, "a little-endian ELF image");
-        let section_headers = offset(u64_at(0x28));
-        let header_size = usize::from(u16_at(0x3a));
-        let header_count = usize::from(u16_at(0x3c));
-        let header = |index: usize| section_headers + index * header_size;
-        let string = |table: usize, at: u32| {
-            let start = table + offset(u64::from(at));
-            let end = start
-                + image[start..]
-                    .iter()
-                    .position(|&byte| byte == 0)
-                    .expect("a NUL");
-            String::from_utf8_lossy(&image[start..end]).into_owned()
-        };
-        let mut names = Vec::new();
-        for index in 0..header_count {
-            let section = header(index);
-            if u32_at(section + 4) != SHT_GNU_VERNEED {
-                continue;
-            }
-            let strings = offset(u64_at(header(offset(u64::from(u32_at(section + 40)))) + 24));
-            let mut need = offset(u64_at(section + 24));
-            for _ in 0..u32_at(section + 44) {
-                let count = u16_at(need + 2);
-                let mut aux = need + offset(u64::from(u32_at(need + 8)));
-                if string(strings, u32_at(need + 4)) == file {
-                    for _ in 0..count {
-                        names.push(string(strings, u32_at(aux + 8)));
-                        aux += offset(u64::from(u32_at(aux + 12)));
-                    }
-                }
-                need += offset(u64::from(u32_at(need + 12)));
-            }
-        }
-        names
+        atomos_elf::symbols(image)
+            .unwrap_or_else(|why| panic!("the test program's own image: {why}"))
+            .requirements
+            .into_iter()
+            .filter(|requirement| requirement.library == file)
+            .flat_map(|requirement| requirement.versions)
+            .map(|version| version.name)
+            .collect()
     }
 
     #[test]

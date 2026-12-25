@@ -7,8 +7,8 @@
 //! M15.71). Whatever the object holds -- headers that point past its end, a
 //! count of sections that lies, a `.modinfo` that is no text -- the reading
 //! ends in what the module says or in a message, never in a panic. Its seeds
-//! are objects made by hand at the format's margins and Linux 7.3's own
-//! modules' `.modinfo`.
+//! are relocatable objects for x86-64 at the format's margins and Linux
+//! 7.3's own modules' `.modinfo`.
 
 /// One run: the input read as a module's object.
 fn exercise(data: &[u8]) {

@@ -117,8 +117,13 @@ fn a_module_s_name_and_needs_are_read_from_its_modinfo() {
     assert_eq!(extended.depends, ["a"]);
 }
 
+/// Verifies: REQ-IMAGE-325, M15.71. Technique: partition, boundary. Oracle: specification.
+/// What is no module's object whose `.modinfo` can be read is refused for
+/// what it lacks: what the one reader of ELF says of its header and its
+/// section headers, no `.modinfo`, or an entry there that is no text.
 #[test]
 fn what_is_no_module_s_object_is_refused_for_what_it_lacks() {
+    use atomos_elf::Error as Elf;
     use atomos_kernel_modules::modinfo::{Error, read};
 
     let module = object(&["depends=a"]);
@@ -131,37 +136,57 @@ fn what_is_no_module_s_object_is_refused_for_what_it_lacks() {
         module[0x28..0x30].try_into().expect("eight bytes"),
     ))
     .expect("an offset");
-    for (bytes, wanted) in [
-        (b"\x7fELF".to_vec(), "not an ELF64"),
-        (with(4, &[1]), "not an ELF64"),
-        (with(5, &[2]), "not an ELF64"),
-        (with(0x28, &[0; 8]), "no .modinfo"),
-        (with(0x3a, &[32, 0]), "no .modinfo"),
-        (with(0x28, &[0xff; 8]), "section headers lies beyond"),
-        (with(0x3c, &[9, 0]), "section headers lies beyond"),
-        // Numbered as extended, and the first header counting none.
-        (with(0x3c, &[0, 0]), "no .modinfo"),
-        (with(0x3e, &[7, 0]), "section names lies beyond"),
+    // Each object and what it is refused for: the one reader of ELF's
+    // reason, or, where it has none, no `.modinfo`.
+    let unread = Some;
+    let no_modinfo = None;
+    let cases = [
+        (b"\x7fELF".to_vec(), unread(Elf::HeaderCut)),
+        (with(4, &[1]), unread(Elf::Not64Bit)),
+        (with(5, &[2]), unread(Elf::BigEndian)),
+        // A core dump, and a module for another machine.
+        (with(0x10, &[4, 0]), unread(Elf::NotObject)),
+        (with(0x12, &[183, 0]), unread(Elf::NotX86_64)),
+        (with(0x28, &[0; 8]), no_modinfo),
+        (with(0x3a, &[32, 0]), unread(Elf::SectionHeaderSize)),
+        (with(0x28, &[0xff; 8]), unread(Elf::SectionsOutside)),
+        (with(0x3c, &[9, 0]), unread(Elf::SectionsOutside)),
+        // Numbered as extended, and the first header counting none: the
+        // table of names is a section that is not there.
+        (with(0x3c, &[0, 0]), unread(Elf::SectionNamesOutside)),
+        (with(0x3e, &[7, 0]), unread(Elf::SectionNamesOutside)),
         // The .modinfo section said to be empty space, as `.bss` is.
-        (with(headers + 64 + 4, &[8, 0, 0, 0]), "no .modinfo"),
+        (with(headers + 64 + 4, &[8, 0, 0, 0]), no_modinfo),
         // Its name not `.modinfo`.
-        (with(headers + 64, &[10, 0, 0, 0]), "no .modinfo"),
+        (with(headers + 64, &[10, 0, 0, 0]), no_modinfo),
         // Its bytes beyond the end.
         (
             with(headers + 64 + 0x20, &[0xff; 8]),
-            "section .modinfo lies beyond",
+            unread(Elf::SectionOutside),
         ),
         // Its name's index beyond the names.
-        (with(headers + 64, &[0xff, 0xff, 0, 0]), "no .modinfo"),
-        (not_text(), "not UTF-8"),
-    ] {
-        let error: Error = read(&bytes).expect_err(wanted);
-        assert!(
-            error.to_string().contains(wanted),
-            "{} for {wanted}",
-            atomos_error::said(&error)
-        );
+        (
+            with(headers + 64, &[0xff, 0xff, 0, 0]),
+            unread(Elf::SectionNamesOutside),
+        ),
+        // The file header itself cut short.
+        (module[..0x30].to_vec(), unread(Elf::HeaderCut)),
+    ];
+    for (bytes, wanted) in cases {
+        let error = read(&bytes).expect_err("refused");
+        let why = match &error {
+            Error::Object(why) => Some(*why),
+            Error::NoModinfo => None,
+            Error::NotText => panic!("{}", atomos_error::said(&error)),
+        };
+        assert_eq!(why, wanted, "{}", atomos_error::said(&error));
     }
+    let error = read(&not_text()).expect_err("refused");
+    assert!(
+        matches!(error, Error::NotText),
+        "{}",
+        atomos_error::said(&error)
+    );
 }
 
 /// A module whose `.modinfo` holds an entry that is not UTF-8.

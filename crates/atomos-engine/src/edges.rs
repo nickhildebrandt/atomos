@@ -11,7 +11,7 @@
 //!   the note names where the feature is that one note's, so that a module
 //!   can ask for the feature (`systemd:tpm2`), and by its soname where a
 //!   feature is several notes, each of which is wanted (systemd's `tpm` is
-//!   three); every file read by the one reader, `atomos_image::elf`;
+//!   three); every file read by the one reader, `atomos_elf`;
 //! - a script needs the interpreter its `#!` names, as the kernel reads the
 //!   line (`Shebang`), and, where that is `env`, the program `env` finds
 //!   by the name it is given (0064 point 7);
@@ -30,8 +30,8 @@ use std::collections::{BTreeMap, VecDeque};
 
 use atomos_composition::{Builder, Derivation, Feature, File, Interface, Node, Reason, Tree};
 use atomos_composition::{NormalPath, Priority as NotePriority, TreePath};
+use atomos_elf::dlopen::{Dlopen, Priority};
 use atomos_graph::{Relation, Strength};
-use atomos_image::elf::{self, dlopen::Dlopen, dlopen::Priority};
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 
 use crate::makeshift::{Unit, a_unit, unit_starts};
@@ -339,7 +339,7 @@ pub enum Undrawn {
         path: String,
         /// Why.
         #[source]
-        why: elf::Error,
+        why: atomos_elf::Error,
     },
     /// A path a file names that is no path in its one spelling.
     #[error("{path} names {named}, which is no absolute path in its one spelling")]
@@ -518,14 +518,17 @@ impl Drawing<'_> {
             path: path.to_owned(),
             why,
         };
-        let object = match elf::read(contents) {
+        let object = match atomos_elf::read(contents) {
             Ok(object) => object,
             // Another machine's -- another class, another machine, or
             // big-endian, which no loader of this machine loads -- or no
             // program: no edges of this tree's.
             Err(why)
                 if why.foreign()
-                    || matches!(why, elf::Error::NotProgram | elf::Error::BigEndian) =>
+                    || matches!(
+                        why,
+                        atomos_elf::Error::NotProgram | atomos_elf::Error::BigEndian
+                    ) =>
             {
                 return;
             }
@@ -543,7 +546,7 @@ impl Drawing<'_> {
             self.edge_to_path(&interpreter, Derivation::Interpreter, String::new());
         }
         // Notes it cannot read leave what the loader reads drawn.
-        let notes = match elf::dlopen(contents) {
+        let notes = match atomos_elf::dlopen(contents) {
             Ok(notes) if notes.is_empty() => return,
             Ok(notes) => notes,
             Err(why) => return self.undrawn.push(unreadable(why)),

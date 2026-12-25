@@ -107,45 +107,20 @@ pub enum Linked {
     /// A program interpreter asked for (`PT_INTERP`): the dynamic loader and
     /// the libraries it loads must be there.
     Dynamically,
-    /// No 64-bit little-endian ELF program, or none at all.
-    Unknown,
+    /// No program for this machine the one reader of ELF reads, or nothing
+    /// at all: why.
+    Unreadable(atomos_elf::Error),
 }
 
-/// How the ELF program `program` is linked: whether one of its program
-/// headers is `PT_INTERP`. Only the 64-bit little-endian form is read, the
-/// form of the machines the CI runs on.
+/// How the ELF program `program` is linked: whether it names a program
+/// interpreter, as the one reader of ELF reads it ([`atomos_elf::read`]) --
+/// a program for x86-64, the machines the CI runs on.
 #[must_use]
 pub fn linking(program: &[u8]) -> Linked {
-    /// `PT_INTERP`, as elf(5) numbers it.
-    const INTERPRETER: u32 = 3;
-    let number = |at: usize, width: usize| -> Option<u64> {
-        let bytes = program.get(at..at.checked_add(width)?)?;
-        Some(
-            bytes
-                .iter()
-                .rev()
-                .fold(0, |value, byte| (value << 8) | u64::from(*byte)),
-        )
-    };
-    let headers = || -> Option<bool> {
-        // The magic, the 64-bit class and little-endian data.
-        if program.get(..6)? != b"\x7fELF\x02\x01" {
-            return None;
-        }
-        let offset = usize::try_from(number(0x20, 8)?).ok()?;
-        let size = usize::try_from(number(0x36, 2)?).ok()?;
-        let count = usize::try_from(number(0x38, 2)?).ok()?;
-        let mut interpreted = false;
-        for index in 0..count {
-            let at = offset.checked_add(index.checked_mul(size)?)?;
-            interpreted |= number(at, 4)? == u64::from(INTERPRETER);
-        }
-        Some(interpreted)
-    };
-    match headers() {
-        Some(true) => Linked::Dynamically,
-        Some(false) => Linked::Statically,
-        None => Linked::Unknown,
+    match atomos_elf::read(program) {
+        Ok(object) if object.interpreter.is_some() => Linked::Dynamically,
+        Ok(_) => Linked::Statically,
+        Err(error) => Linked::Unreadable(error),
     }
 }
 
@@ -534,9 +509,11 @@ fn lacks(tool: &Tool, host: &Host) -> Option<String> {
                 Some(Linked::Dynamically) => Some(format!(
                     "installed, and {program} is linked dynamically: a test starts it in a root that holds no library"
                 )),
-                _ => Some(format!(
-                    "installed, and {program} is no 64-bit ELF program to be read"
+                Some(Linked::Unreadable(error)) => Some(format!(
+                    "installed, and {program} cannot be read as a program: {}",
+                    atomos_error::said(error)
                 )),
+                None => Some(format!("installed, and {program} was not looked at")),
             }
         }
         Kind::Cargo | Kind::Program => {
@@ -1122,49 +1099,45 @@ mod tests {
         assert!(said.contains("could not be started"), "{said}");
     }
 
-    /// A 64-bit little-endian ELF header and a program header of each of
-    /// `kinds`, as elf(5) lays them out.
-    fn elf(kinds: &[u32]) -> Vec<u8> {
-        let mut program = vec![0; 64];
-        program[..6].copy_from_slice(b"\x7fELF\x02\x01");
-        program[0x20..0x28].copy_from_slice(&64_u64.to_le_bytes());
-        program[0x36..0x38].copy_from_slice(&56_u16.to_le_bytes());
-        let count = u16::try_from(kinds.len()).expect("few");
-        program[0x38..0x3a].copy_from_slice(&count.to_le_bytes());
-        for kind in kinds {
-            let mut header = vec![0; 56];
-            header[..4].copy_from_slice(&kind.to_le_bytes());
-            program.extend(header);
-        }
-        program
+    /// A program for x86-64, as the one writer of a test's ELF files makes
+    /// one: linked dynamically where it names `interpreter`, else
+    /// statically.
+    fn linked(interpreter: Option<&str>) -> Vec<u8> {
+        let mut program = atomos_testkit::elf::Builder::new();
+        program.file_type(2);
+        match interpreter {
+            Some(path) => program.interpreter(path),
+            None => program.statically_linked(),
+        };
+        program.bytes()
     }
 
+    /// Verifies: REQ-CI-379. Technique: partition. Oracle: specification.
+    /// A program that names its loader is linked dynamically, one that
+    /// names none statically, and what the one reader of ELF does not read
+    /// as a program for this machine is said with its reason.
     #[test]
     fn a_program_is_linked_dynamically_where_it_asks_for_an_interpreter() {
-        // PT_LOAD and PT_NOTE alone; PT_PHDR, PT_INTERP and PT_LOAD.
-        assert_eq!(linking(&elf(&[1, 4])), Linked::Statically);
-        assert_eq!(linking(&elf(&[6, 3, 1])), Linked::Dynamically);
-        assert_eq!(linking(&elf(&[])), Linked::Statically);
-        // A script, nothing, a 32-bit program, a big-endian one.
-        assert_eq!(linking(b"#!/bin/sh\n"), Linked::Unknown);
-        assert_eq!(linking(b""), Linked::Unknown);
-        let mut narrow = elf(&[3]);
-        narrow[4] = 1;
-        assert_eq!(linking(&narrow), Linked::Unknown);
-        let mut big = elf(&[3]);
-        big[5] = 2;
-        assert_eq!(linking(&big), Linked::Unknown);
-        // Headers it counts and does not hold, and headers past the end of
-        // every address.
-        let mut cut = elf(&[1, 3]);
-        cut.truncate(64 + 56);
-        assert_eq!(linking(&cut), Linked::Unknown);
-        let mut far = elf(&[1]);
-        far[0x20..0x28].copy_from_slice(&u64::MAX.to_le_bytes());
-        assert_eq!(linking(&far), Linked::Unknown);
-        let mut short = elf(&[]);
-        short.truncate(0x30);
-        assert_eq!(linking(&short), Linked::Unknown);
+        assert_eq!(linking(&linked(None)), Linked::Statically);
+        let dynamic = linked(Some("/lib64/ld-linux-x86-64.so.2"));
+        assert_eq!(linking(&dynamic), Linked::Dynamically);
+        // A script, nothing, a 32-bit program, a big-endian one: what the
+        // reader says of each.
+        for (bytes, why) in [
+            (b"#!/bin/sh\n".to_vec(), atomos_elf::Error::NotElf),
+            (Vec::new(), atomos_elf::Error::Short),
+            (
+                [&dynamic[..4], &[1], &dynamic[5..]].concat(),
+                atomos_elf::Error::Not64Bit,
+            ),
+            (
+                [&dynamic[..5], &[2], &dynamic[6..]].concat(),
+                atomos_elf::Error::BigEndian,
+            ),
+            (dynamic[..0x30].to_vec(), atomos_elf::Error::HeaderCut),
+        ] {
+            assert_eq!(linking(&bytes), Linked::Unreadable(why));
+        }
     }
 
     #[test]
@@ -1192,9 +1165,16 @@ mod tests {
                 "installed, and /usr/bin/busybox is linked dynamically: a test starts it in a root that holds no library"
             ]
         );
-        let unread = ["installed, and /usr/bin/busybox is no 64-bit ELF program to be read"];
-        assert_eq!(found(Some(Linked::Unknown)), unread);
-        assert_eq!(found(None), unread);
+        assert_eq!(
+            found(Some(Linked::Unreadable(atomos_elf::Error::NotElf))),
+            [
+                "installed, and /usr/bin/busybox cannot be read as a program: it is not an ELF binary"
+            ]
+        );
+        assert_eq!(
+            found(None),
+            ["installed, and /usr/bin/busybox was not looked at"]
+        );
         assert_eq!(
             lacking(&tools, &[Stage::Affected], &Host::default())[0].found,
             "not installed"
@@ -1207,7 +1187,7 @@ mod tests {
             "/var/lib/dpkg/status" => b"Package: git\nStatus: install ok installed\n".to_vec(),
             "/etc/subuid" => b"ada:1:2\n".to_vec(),
             "/proc/sys/kernel/perf_event_paranoid" => b"2\n".to_vec(),
-            "/usr/bin/busybox" => elf(&[1]),
+            "/usr/bin/busybox" => linked(None),
             _ => Vec::new(),
         };
         let variables = |name: &str| match name {
@@ -1230,7 +1210,7 @@ mod tests {
         assert!(bare.path.is_empty() && bare.user.is_empty() && bare.perf.is_none());
         assert_eq!(
             bare.linked.get(std::path::Path::new("/usr/bin/busybox")),
-            Some(&Linked::Unknown)
+            Some(&Linked::Unreadable(atomos_elf::Error::Short))
         );
         let named = Host::read(&files, &|name| (name == "USER").then(|| "bob".into()));
         assert_eq!(named.user, "bob");
