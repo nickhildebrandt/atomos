@@ -1383,6 +1383,17 @@ fn fit_the_vault(config: &Config, rootfs: &mut Rootfs, vault: &str) -> Result<()
         .map_err(|error| Error::Vault(Box::new(error)))
 }
 
+/// What the build's program actions left running as each ended, one
+/// finding each (`command-left-a-process`, roadmap M15.93): ended with the
+/// program, and said, so that a step whose work needed it is seen.
+fn left_running(sandbox: &dyn Sandbox) -> Vec<Warning> {
+    sandbox
+        .left_running()
+        .into_iter()
+        .map(|said| Warning::new(&warnings::COMMAND_LEFT_A_PROCESS, said))
+        .collect()
+}
+
 /// What has to be said when a step that installs packages came from the cache
 /// and nothing checked whether the archive has moved since.
 ///
@@ -1680,6 +1691,7 @@ fn assembled(
         .chain(crate::disabled::notices(config, &plan, registry, &rootfs)?)
         .chain(left)
         .chain(crate::bootstrap::implied(&report.implied))
+        .chain(left_running(sandbox))
         .collect();
 
     Ok(Assembled {
@@ -1907,6 +1919,45 @@ mod tests {
             indexes: Vec::new(),
             snapshot: None,
         }
+    }
+
+    /// Verifies: REQ-PERM-192. Technique: partition -- a sandbox whose
+    /// programs left nothing, and one whose left two. Oracle: the
+    /// catalogue's `command-left-a-process`, one finding for each process,
+    /// saying what the sandbox said.
+    #[test]
+    fn each_process_a_program_left_running_is_one_finding() {
+        use atomos_modulekit::rootfs::Rootfs;
+        use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox};
+
+        struct Leaving(Vec<String>);
+        impl Sandbox for Leaving {
+            fn run(&self, _: &mut Rootfs, _: &Grant) -> Result<(), Refusal> {
+                Ok(())
+            }
+            fn left_running(&self) -> Vec<String> {
+                self.0.clone()
+            }
+        }
+
+        assert_eq!(super::left_running(&Leaving(Vec::new())).len(), 0);
+        let said = [
+            "/usr/bin/dpkg left gpg-agent --daemon running, which ended with it",
+            "/usr/bin/dpkg left [kworker] running, which ended with it",
+        ];
+        let raised = super::left_running(&Leaving(said.map(str::to_owned).to_vec()));
+        assert_eq!(
+            raised
+                .iter()
+                .map(|warning| (warning.entry.id, warning.text.as_str()))
+                .collect::<Vec<_>>(),
+            said.map(|text| ("command-left-a-process", text))
+        );
+        // A sandbox that runs nothing leaves nothing.
+        assert_eq!(
+            super::left_running(&atomos_modulekit::sandbox::Refusing).len(),
+            0
+        );
     }
 
     #[test]
