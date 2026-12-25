@@ -920,13 +920,17 @@ mod tests {
         let status = crate::raw::process::forked(|| {
             assert!(
                 crate::thread::in_namespaces()
-                    && crate::thread::unshare(crate::thread::UnshareFlags::NEWNET).is_ok()
+                    && atomos_syscall_process::thread::unshare(
+                        atomos_syscall_process::thread::UnshareFlags::NEWNET
+                    )
+                    .is_ok()
             );
             let longest = "abcdefghijklmno";
             assert!(crate::net::netlink::tests::wire::made(longest, "peer"));
             let socket =
                 crate::net::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("made");
-            let index = crate::net::netdevice::name_to_index(&socket, longest).expect("a card");
+            let index =
+                atomos_syscall_process::netdevice::name_to_index(&socket, longest).expect("a card");
             let index = libc::c_int::try_from(index).expect("an int");
             assert_eq!(
                 super::set_socket_bindtodevice(&socket, Some(longest)),
@@ -1191,7 +1195,10 @@ mod tests {
         let status = crate::raw::process::forked(|| {
             let (ours, _theirs) = UnixStream::pair().expect("a pair");
             if !(crate::thread::in_namespaces()
-                && crate::thread::unshare(crate::thread::UnshareFlags::NEWPID).is_ok())
+                && atomos_syscall_process::thread::unshare(
+                    atomos_syscall_process::thread::UnshareFlags::NEWPID,
+                )
+                .is_ok())
             {
                 return false;
             }

@@ -492,6 +492,26 @@ struct Asking<'a> {
     listed: &'a dyn Fn(&Start) -> Option<BTreeSet<String>>,
 }
 
+/// Whether the quarantine's row `entry` holds test `test` of the program
+/// `target` of crate `krate` on `today`: it names the test, and it is in
+/// force. The one rule of which test a row holds, the flakes stage's
+/// ([`crate::flakes::held`]) as every gate's.
+#[must_use]
+pub fn holds(entry: &Entry, (krate, target, test): (&str, &str, &str), today: Day) -> bool {
+    entry.krate == krate
+        && entry.target == target
+        && entry.test == test
+        && quarantine::standing(entry, today, 0) == Standing::Quarantined
+}
+
+/// Whether a failure's `cause`, its signature, is the cause the
+/// quarantine's row `entry` holds, its line aside
+/// ([`quarantine::unlined`]): a test is held only for its row's cause.
+#[must_use]
+pub fn of_its_cause(entry: &Entry, cause: &str) -> bool {
+    quarantine::unlined(cause) == quarantine::unlined(&entry.signature)
+}
+
 /// The tests `said` judged: `entries` the quarantine's rows, `starts` each
 /// program's start by its file, `asking` its programs. A failure a program
 /// does not list is no test of its own -- the output of a test's own
@@ -523,10 +543,9 @@ fn judge(
             continue;
         }
         let holds = |entry: &&Entry| {
-            program.krate.as_deref() == Some(entry.krate.as_str())
-                && program.target == entry.target
-                && test.name == entry.test
-                && quarantine::standing(entry, judging.today, 0) == Standing::Quarantined
+            program.krate.as_deref().is_some_and(|krate| {
+                holds(entry, (krate, &program.target, &test.name), judging.today)
+            })
         };
         let mut judged = Judged::first(program, Some(test));
         let signature = match &test.came {
@@ -540,9 +559,9 @@ fn judge(
         // of, its line aside ([`quarantine::unlined`]); a test that passed
         // is held by its entry whatever its cause.
         let holding = entries.iter().filter(holds).find(|entry| {
-            signature.as_ref().is_none_or(|signature| {
-                quarantine::unlined(signature) == quarantine::unlined(&entry.signature)
-            })
+            signature
+                .as_ref()
+                .is_none_or(|signature| of_its_cause(entry, signature))
         });
         let failed = signature.is_some();
         let repeat = test.libtest
@@ -563,11 +582,7 @@ fn judge(
             judged.failures = u32::try_from(causes.len()).unwrap_or(u32::MAX);
         }
         // Held only where it failed of the row's cause alone.
-        let holding = holding.filter(|entry| {
-            causes
-                .iter()
-                .all(|cause| quarantine::unlined(cause) == quarantine::unlined(&entry.signature))
-        });
+        let holding = holding.filter(|entry| causes.iter().all(|cause| of_its_cause(entry, cause)));
         let flaky = judged.failures > 0 && judged.failures < judged.runs;
         let class = match (failed, judged.runs > 1, flaky, holding) {
             (_, true, true, Some(entry)) => {

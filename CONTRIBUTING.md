@@ -1310,7 +1310,7 @@ can test.
 | `atomos-scand` | The atomos scan service (decision 0224): the one owner of every scanner the machine reaches, found by DNS-SD, spoken to in eSCL over TLS held to a key a person confirmed, and served to the desktop's apps over Varlink as de.ts13.atomos.Scanner, each page a descriptor streamed in bounded pieces |
 | `atomos-reflect` | mDNS and SSDP reflected one way along the firewall's allowances (decision 0284): a router's announcements heard on one network it provides re-sent into another only where that network's clients may reach what is announced, its questions passed the other way, from a table the build computes, rate-limited, by a service with no capability |
 | `atomos-usb` | USB as the scan service reaches it (roadmap M22.95): the devices attached, read from sysfs with their descriptors, a device's node opened, an interface claimed at its setting through the kernel's usbfs, and IPP over USB's interfaces chosen of a configuration, their transfers carried in whole packets and its devices' quirks as rows |
-| `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its mask and its terminal, and `openat2(2)`, a file opened beneath a directory through no symbolic link; and the one way a file's content is replaced and a name moved, with the temporary directory; moved there so that the CI's driver builds while atomos-syscall does not, and replaces as every program does (§3, decision 0200) |
+| `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its mask and its terminal, the namespaces it leaves, a network card's index and flags, and `openat2(2)`, a file opened beneath a directory through no symbolic link; and the one way a file's content is replaced and a name moved, with the temporary directory; moved there so that the CI's driver builds while atomos-syscall does not, and replaces as every program does (§3, decision 0200) |
 | `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, clients' DMA-BUFs imported as textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
 | `atomos-event-loop` | The atomos compositor's event loop: descriptors, timers, signals and wakeups from other threads waited for on epoll, each source's events handed to its callback (adopted from calloop) |
 | `atomos-wayland` | The Wayland protocol as the atomos compositor serves it: Smithay's protocol frontend, adopted and trimmed |
@@ -6686,7 +6686,7 @@ than after a QEMU boot, and the tiers that run each:
 | `affected` | the tests of the crates a block changed and of those depending on them, their targets over the network among them | feature |
 | `mechanism` | every L1--L2 test, every target over the network among them | release |
 | `coverage` | §7's coverage; in the release tier with the machines of the tests `ci/coverage-machines.tsv` names, measured inside them | feature, release |
-| `flakes` | the L1--L2 tests and the oracles of the crates changed since the last release, and of those depending on them, run 42 rounds, every binary beside others, each round under another row of thread count, zone, umask and network (`ci/flakes.py`); a test that fails in any round fails the stage, named with its rounds, their conditions and the processors' pressure ([measurement 0154](docs/measurements/0154-the-flake-hunt.md)) | release |
+| `flakes` | the L1--L2 test programs of the crates a change touches itself (stage 2: seven rounds, one a row, within 20 minutes), or of every crate (stage 3: 42 rounds within five hours), every program beside others, each round under another row of thread count, zone, umask, network and a starved processor (`atomos_ci::flakes`); a test that fails in any round fails the stage, named with its rounds, their conditions and the processors' pressure ([measurement 0154](docs/measurements/0154-the-flake-hunt.md)) | feature, release |
 | `effect` | the acceptance tests, L3--L4, machines booted: the test targets gated on `qemu` | release |
 | `package` | the release's Debian package: made of the effect stage's programs, made again from a second checkout compiled anew and compared byte for byte, its fields and files read, installed with `apt` on a new Debian 13, used and purged, lintian (decision 0069). Until 1.0 Debian 13 is the one system atomos supports and tests; the stage that booted the other distributions waits for 1.0 (roadmap M15.8) | release |
 | `readme` | the README's way to atomos followed on a new Debian 13 booted from Debian's cloud image: the source cloned, the host set up, the programs built, the package made and installed with `apt`, every command as the README writes it, and the atomos installed so held to the commit and an example (§8); and on a second new Debian 13, a gate host's slots (§2) made twice by `ci/host-setup.sh --slots 2` and held to its promises (`ci/slots-install.sh`) | release |
@@ -7287,14 +7287,40 @@ thread count, its zone, its umask, its network, the load of that moment. A
 test that depends on any of them passes there and fails in another block's
 gate, which changed nothing it reads, and the block pays a gate round for
 it: three rounds of about 45 minutes each in the night of 2026-12-20/21. So
-stage 3 runs the `flakes` stage (roadmap M0.100): the L1--L2 test binaries
-of the crates changed since the last release (`ATOMOS_FLAKES_BASE`, `main`,
-which every release moves) and of those depending on them, and the oracle
-groups of those crates but the ones that reach the internet, built once and
-run 42 rounds (`ATOMOS_FLAKES_ROUNDS`), a quarter of the processors'
-binaries at once -- never one test target twice at once, as no gate runs one --
-in orders drawn from the commit, the run's moment and the round. A round takes the next row of `ci/flakes.py`'s conditions
-(`ATOMOS_FLAKES_ROWS` names some alone, to run a failure's again):
+the `flakes` stage (roadmap M0.100) runs a scope's L1--L2 test programs
+again and again, a quarter of the processors' programs at once -- never one
+test target twice at once, as no gate runs one -- in orders drawn from the
+commit, the run's moment and the round, each round under the next row of
+the conditions. A failure is run again as it ran: `ATOMOS_FLAKES_SEED`
+gives the seed its run said (its first line, "their orders drawn from"),
+`ATOMOS_FLAKES_ROWS` the failure's row and `ATOMOS_FLAKES_ROUNDS` as many
+rounds as that row had come round: a round draws its order and its
+programs' starved windows by its row and that row's visit, not its number,
+so that a run of the row alone draws them as the whole table did.
+`ATOMOS_FLAKES_PROGRAMS` names a program alone (`<crate> <kind>/<name>`, a
+comma between), which keeps its windows but not the order and load of the
+others. More rounds than the tier's are given its budget as many times
+over, as the stage's bounds are. Its scope is the tier's, and
+asks no branch by its name:
+
+- **Stage 2** repeats the test programs of the crates the change touches
+  itself -- a file of `crates/<crate>/` changed since the base the driver
+  gives every stage (`ATOMOS_AFFECTED_BASE`, §10's affected base), or not
+  tracked yet -- seven rounds, one a row, within 20 minutes; their
+  dependents run once in `affected`. A change no crate's own files hold
+  (the lock, the toolchain, `ci/`) repeats nothing there, and says so. A
+  block's new flake is found in the block's own gate, as a commit queue
+  repeats the tests a change touches before it lands.
+- **Stage 3** repeats every crate's test programs, 42 rounds
+  (`ATOMOS_FLAKES_ROUNDS`) within five hours. A release run checks
+  `develop` out as it is, so the driver's base there is its last commit,
+  and `main` is a branch the release's checkout does not hold; what stage
+  3 is for is what no change's scope names -- a test made flaky by a change
+  elsewhere, a shared helper, the toolchain, the machine. (The shell's
+  stage took its scope from `git merge-base main HEAD` and failed after
+  0.0 s in every release run, archreview-r41 R41-4.)
+
+A base that names no commit fails the stage, naming it.
 
 | Row | Threads | Zone | umask | Network |
 |---|---|---|---|---|
@@ -7304,6 +7330,16 @@ in orders drawn from the commit, the run's moment and the round. A round takes t
 | 4 | libtest's own | Asia/Kathmandu, UTC+5:45 | 002 | the machine's |
 | 5 | one | America/St_Johns, UTC-3:30 | 022 | the machine's |
 | 6 | libtest's own | Australia/Lord_Howe, UTC+10:30 or +11 | 002 | its own: a user and a network namespace, the loopback alone, 1,024 ephemeral ports |
+| 7 | libtest's own | UTC | 022 | the machine's; the program starved: 1 % of one processor (`cpu.max`) on its own control group in windows of 0.2 to 2 s, between free stretches of 0.5 to 3 s, drawn from the run's seed |
+
+Row 7 makes a timing flake show on purpose: a test that holds a bound of the
+clock where it should count its own time (§5d rule 35) fails in a window
+the seed says again, not only where a loaded machine happened to stall it;
+a failure in it is said with the seed its windows were drawn from. The
+driver starts the stage's job in a scope of the user's service manager
+whose processor controller is handed to it (`systemd-run --user --scope -p
+Delegate=yes`), as the acceptance tests' runs are, and each starved program
+runs in a group of its own there, killed whole when it ends.
 
 The atomos Desktop's harness runs its tests on one thread whatever it is
 given -- GTK's thread is its main thread -- so its tests meet the rows'
@@ -7318,8 +7354,11 @@ owners or interfaces is listed in `ci/machine-bound.tsv` with why, the list
 a gate's runner holds to as well (§5d rule 33) -- a whole binary runs row 6
 on the machine's network, a test of libtest's is left out of it -- and a
 test the list names that its binary does not list fails the stage. The
-namespaces are the gate's runner's (`own_network` of
-`ci/test-programs.py`). The sandbox's rows are temporary: such a test runs
+namespaces are made by the driver's own program (`cargo xtask flakes
+enter`), which sets a round's conditions on itself and becomes the test
+program, as the gate's runner makes its own (`own_network` of
+`ci/test-programs.py`); the program is handed what `cargo test` hands it
+that a test reads, its crate's directory and name. The sandbox's rows are temporary: such a test runs
 in a namespace of its own once the stage's namespace maps the person's
 subordinate range, each ID to itself, and the test keeps CAP_SETUID and
 CAP_SETGID there -- the namespace's own capabilities, no privilege over the
@@ -7330,26 +7369,71 @@ ID for one it does not map, user_namespaces(7)), an ID it writes is one its
 namespace maps, and an interface it needs it adds in a network namespace of
 its own; one that does not is mended, and listed with why only until it is.
 
-A binary's run is bounded by three times what it took the first time it
-passed under the same row, `STEP_FLOOR` at the least, and by
-`STEP_UNMEASURED` before that: one thread is the sum of what libtest's
+A program's run is bounded by three times what it took the first time it
+passed under the same row, five minutes at the least, and by half an hour
+before that (a test step's bounds, `atomos_ci::deadline::STEP`): one thread is the sum of what libtest's
 threads did side by side, and a bound learnt under one row holds no other.
 A test that fails in any round fails the stage, named once with every round
 it failed in, that round's conditions, and the most the processors'
 pressure stall information said while its binary ran (`some`, over ten
 seconds) with the load -- as does a binary cut off at its bound, with the
 test it was still running, ended by a signal, or failed naming no test. The
-logs of the last five runs are kept under `target/flakes/`. The contract
-stage runs the stage's breakers in every gate (`ci/flakes.py --breakers`):
-fixtures that each fail under one row alone, run past their bound, are
+logs of the last five runs are kept under the target directory's
+`flakes/`. A test `ci/quarantine.tsv` holds in force that failed in some
+rounds and not in all, of its row's cause alone, is said with its row and
+owner and does not fail the stage: the job comes out quarantined and the run
+exits 2, never 0, as in every gate (§7a rule 15); one that failed in every
+round is broken, not flaky, and fails it. No program starts once the stage's
+budget is spent -- the budget bounds when programs start: one started before
+runs to its own bound, so stage 2's job ends within its 20 minutes, that
+bound and the tests' build (`atomos_ci::deadline::bounds_of`) -- and the
+round it ended in is said with how many of its programs ran. The stage is
+a measurement of a stated size, not a check its budget can skip:
+
+- Every run says how many rounds of how many programs it ran and how often
+  each ran. It also says what runs without a failure rule out: by the rule
+  of three, a failure rate above 3/n for n runs, with 95 % confidence,
+  rounded up.
+- It adds each program's runs under each row to the target directory's
+  kept count (`flakes/runs.tsv`, the last seven days; a target directory
+  made anew begins a new count, and the run says so). It does this however
+  the rounds ended.
+- A run starts with the rows that count holds least run, and each round
+  with the programs least run: over every row, then under the round's.
+  So a program the budget left behind comes before those that ran, and
+  none is out for ever.
+- A run whose budget ended its rounds passes and says its numbers, unless
+  a program is below the floor. In a run over every crate's programs
+  (stage 3), a program run fewer than seven times over the last seven days
+  fails the stage, once the count spans them. A change's run (stage 2)
+  keeps the count and is not judged by the floor: its programs may be new
+  that week.
+- A test that failed fails the stage either way
+  (`atomos_ci::flakes::record`).
+
+The stage's
+breakers are atomos-xtask's tests (`tests/flakes.rs`): fixtures that each
+fail under one row alone, fail one run in five, run past their bound, are
 deaf to SIGTERM there, are killed, fail two ways, run slower alone, hold
-that a test has no capability, or are bound to the machine, each of which
-the stage must name as it fails, and nothing else; the tool asks itself how
-it reads output, a plan and a pressure before every run; and the reading
-of what it says has breakers of its own.
+that a test has no capability, are bound to the machine, or are starved,
+each of which the stage must name as it fails, and nothing else. No
+outcome of theirs hangs on the machine's load: a fixture that is to run
+past its bound hangs forever, after a first pass that taught its bound
+under the load of that moment, and every other's bound is an hour. A
+program's output is read by the one reader of libtest's lines the driver
+has (`atomos_ci::verdict::log`).
+
+**Left out, for now: the oracle groups.** The shell's stage repeated the
+oracle groups of its scope too. Their resolution -- the programs a group
+needs, Debian's pinned packages laid out, a crate's groups' filters -- is
+the shell's `oracle_group_resolved`, which the mechanism and affected
+stages run; the port writes no second copy of it, and the groups come back
+into the rounds when those stages' port makes the one resolution the
+driver's (roadmap M0.87), or each oracle test names its own needs (M0.150).
 
 **The count.** A condition a test depends on fails it in the first round
-of that row, each row coming round seven times. A failure that is chance
+of that row, each row coming round six times in stage 3 and once in
+stage 2. A failure that is chance
 alone, at a probability p a round, is caught with 1 - (1 - p)^42: 88 % at
 one round in twenty, 57 % at one in fifty, 19 % at one in two hundred -- 90
 % at one in two hundred would take 460 rounds, more than a day. The rows
@@ -7359,25 +7443,23 @@ hundreds of runs fail nine in two hundred, and eight binaries at once on
 four processors a probe that never failed alone fail 29 in 80. A round of
 the whole workspace with its oracles, 4,579 runs of binaries, took four to
 six minutes on a build VM's 64 processors with libtest's threads and six
-to eleven with one: 42 rounds take about four and a half hours, beside a tier
-of a day or two. The scope is what changed since the last release and what
-depends on it: a crate that did not change gets no round, and a test of it
-that fails now and then is met when it changes. A second run of the same
-commit draws other orders.
+to eleven with one: 42 rounds take about four and a half hours, within
+the five hours stage 3 gives them. A second run of the same commit draws
+other orders.
 
 **The noise.** The stage loads the machine itself -- a quarter of the
 processors' binaries, each with its own threads, four a processor in row 3
--- and that load is one of its conditions; another's is not, which is why
-it runs on the release VM alone. A failure is a failure whatever the
-pressure. One marked "under overload" (90 % of the time some runnable task
+-- and that load is one of its conditions; another's is not: in stage 3
+it runs on the release VM alone, and in stage 2 on the gate's machine,
+which the job takes whole (the planner's need of the stage). A failure is
+a failure whatever the pressure. One marked "under overload" (90 % of the time some runnable task
 waited, or more) met a bound of the wall clock on a machine the stage
 overcommitted: §5d rule 35 counts a program's work on its own time, not the
 clock, so such a bound is mended to count what the program does, never
 lengthened by a guess. A failure the stage names is mended at its cause,
 never by a retry, a pause or a longer wait (§5d rule 44). The flakes it
-found and that are not mended yet each have a roadmap row (M0.106 to
-M0.110); until they land, the stage fails whenever their crates are in its
-scope.
+found and that are not mended yet are each in the quarantine with its
+roadmap row and owner (decision 0279's form), and leave it once mended.
 
 ### Nothing disables itself silently
 

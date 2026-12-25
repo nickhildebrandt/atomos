@@ -44,9 +44,9 @@ use atomos_search_feed::client::requested;
 use atomos_search_feed::grant::Refusal;
 use atomos_search_feed::service::{Scope, serve};
 use atomos_syscall::mount::{MountFlags, MountPropagationFlags, UnmountFlags};
-use atomos_syscall::thread::UnshareFlags;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
+use atomos_syscall_process::thread::UnshareFlags;
 use libtest_mimic::{Arguments, Failed, Trial};
 
 /// The tmpfs the test mounts over `/tmp` in its own mount namespace: what
@@ -90,7 +90,7 @@ fn namespaces() -> Result<(), String> {
         atomos_syscall::process::geteuid().as_raw(),
         atomos_syscall::process::getegid().as_raw(),
     );
-    atomos_syscall::thread::unshare(UnshareFlags::NEWUSER | UnshareFlags::NEWNS)
+    atomos_syscall_process::thread::unshare(UnshareFlags::NEWUSER | UnshareFlags::NEWNS)
         .map_err(|errno| format!("unshare: {}", atomos_error::said(&errno)))?;
     for (file, written) in [
         ("/proc/self/setgroups", "deny".to_owned()),

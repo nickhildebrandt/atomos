@@ -281,6 +281,10 @@ pub const GUARDED: &[Guarded] = &[
     program("atomos-network-manager", "supplicant", PERMISSIONS),
     // Confinement.
     program("atomos-picture-loader", "confined", PERMISSIONS),
+    // A packet socket confined to its own card (REQ-SYSCALL-3,
+    // confidentiality): the flakes stage's first run found one of its
+    // tests flaky, and the list held no part of it (flakesbase, 2026-12-25).
+    module("atomos-syscall", "net", PERMISSIONS),
     program("atomos-files-thumbnailer", "confined", PERMISSIONS),
     // Certificates.
     program("atomos-node", "shipped", SIGNATURES),
@@ -810,6 +814,7 @@ const SECURITY_PLACES: &[&str] = &[
     "crates/atomos-picture-loader/",
     "crates/atomos-polkit-agent/",
     "crates/atomos-polkit-agent-model/",
+    "crates/atomos-syscall/",
     "crates/atomos-secret/",
     "crates/atomos-secret-service/",
     "crates/atomos-update/",

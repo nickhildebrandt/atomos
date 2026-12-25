@@ -172,6 +172,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "hardware" => crate::hardware::main(rest),
         "release" => crate::release::main(rest),
         "features" => crate::features::main(rest),
+        "flakes" => crate::flakes::main(rest),
         "bench" => crate::bench::main(rest),
         "generate" => crate::generate::task(rest),
         "manual" | "desktop" | "site" | "oracles" | "wayland" => manual(&arguments),
@@ -263,6 +264,10 @@ fn usage() -> String {
          \x20 hardware <command> ...\n\
          \x20                    the hardware test harness: a claim asked of a machine under test\n\
          \x20                    over SSH (cargo xtask hardware help; its exit codes are its own)\n\
+         \x20 flakes enter [--group <group>] [--umask <mask>] [--network <low>-<high>] [--zone <zone>]\n\
+         \x20   -- <program> [<argument>...]\n\
+         \x20                    a test program started under a round's conditions, as the flakes\n\
+         \x20                    stage starts each\n\
          \x20 features regenerate|check [--workspace <directory>]\n\
          \x20                    what cargo resolves, the features each build root turns on,\n\
          \x20                    written down for the cache epochs, or held to the file\n\
@@ -964,7 +969,7 @@ fn pipeline(
     // Each job's deadline, drawn as it starts from its stage's runs here in
     // the run's tier (decision 0144, point 4, and decision 0200).
     let stages = history::read_file(&history.join(STAGES))?;
-    let work = deadline::Work::asked(|name| std::env::var(name).ok());
+    let work = deadline::Work::asked(plan.tier, |name| std::env::var(name).ok());
     let deadline_of =
         |job: &plan::Job| deadline::of_job(job.stage, kept_word(plan.kept), &stages, &work);
     let directory = run_directory(root)?;
@@ -1607,6 +1612,8 @@ fn ran(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within) -> O
         Work::Toolchain => crate::toolchain::run(root, log, &snapshots().toolchain),
         // Cargo, asked for each workspace's targets, within its bound.
         Work::Suites => crate::suites::run(root, log),
+        // The flakes stage's rounds, in the scope the run started it in.
+        Work::Flakes => crate::flakes::run(root, log, within),
         other => Outcome::Failed(format!("{other:?} is no job of the driver's own")),
     }
 }

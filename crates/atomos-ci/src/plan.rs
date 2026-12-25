@@ -114,6 +114,11 @@ pub enum Work {
     /// Every test target in the stages of its suite, on what Cargo says of
     /// both workspaces' targets ([`crate::suites`]).
     Suites,
+    /// The flakes stage's rounds over its scope's test programs, by the
+    /// driver's own program ([`crate::flakes`]), started in a delegated
+    /// scope of the user's service manager, whose processor controller
+    /// its starved row needs.
+    Flakes,
 }
 
 impl Work {
@@ -267,6 +272,15 @@ impl Job {
                 "cargo metadata of both workspaces, every test target in the stages of its suite"
                     .to_owned()
             }
+            Work::Flakes => {
+                return format!(
+                    "the test programs of its scope run in rounds under the conditions, the \
+                     driver's own program in a delegated scope: {} -- cargo xtask {} {}",
+                    FLAKES_SCOPE.join(" "),
+                    crate::task::JOB,
+                    self.id()
+                );
+            }
         };
         format!(
             "{what}, the driver's own program: cargo xtask {} {}",
@@ -390,7 +404,7 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
         // measurements boot theirs alike (stage_measurements); the
         // flakes stage runs a quarter of the processors' test programs at
         // once, each with its threads, the machine loaded by the others
-        // (stage_flakes), as the hunt ran them; fuzzing
+        // (crate::flakes), as the hunt ran them; fuzzing
         // and the mutants take what they are given, each building in its
         // own directory: the fuzz workspace's, instrumented by AFL
         // (stage_fuzz), and the copies cargo-mutants makes under its TMPDIR
@@ -423,6 +437,22 @@ pub const OWN: Need = Need {
     tests: false,
     build: None,
 };
+
+/// How the driver starts the flakes stage's job: in a transient scope of
+/// the user's service manager, its controllers handed to the job
+/// (`Delegate=yes`), which its starved row's groups are laid in
+/// ([`crate::flakes::groups`]) -- as the acceptance tests' runs are
+/// ([`crate::control_groups`]). `systemd-run --scope` becomes the program
+/// it starts, so that the job is the process the run started, in the
+/// group the run ends.
+pub const FLAKES_SCOPE: [&str; 6] = [
+    "systemd-run",
+    "--user",
+    "--scope",
+    "--quiet",
+    "--collect",
+    "--property=Delegate=yes",
+];
 
 /// What cargo is asked for the doc tests: those of every crate of the
 /// workspace, its lock held as it is -- a gate never writes it.
@@ -531,6 +561,9 @@ fn jobs_of(
             job("toolchain", Work::Toolchain, OWN),
             job("suites", Work::Suites, OWN),
         ],
+        // The driver's alone since the block flakesbase: the scope's test
+        // programs run in rounds by its own program.
+        Stage::Flakes => vec![job("rounds", Work::Flakes, need_of(stage, tier, machine))],
         _ => vec![job(
             "legacy",
             Work::Legacy { arguments },
@@ -1215,7 +1248,7 @@ mod tests {
             list.contains("  fuzz         none: the router's VM runs it, by its name\n"),
             "{list}"
         );
-        assert!(list.contains("  flakes       release\n"), "{list}");
+        assert!(list.contains("  flakes       feature release\n"), "{list}");
         assert!(list.contains("  measurements release\n"), "{list}");
         assert!(list.contains("  replay       feature release\n"), "{list}");
         assert!(list.contains("  bench        release\n"), "{list}");

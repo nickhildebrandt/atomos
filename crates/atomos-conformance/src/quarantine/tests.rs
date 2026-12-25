@@ -677,6 +677,19 @@ fn a_test_is_guarded_by_its_crate_its_program_or_its_module() {
     assert_eq!(why("atomos-node", "shipped", "a"), Some("signatures"));
     assert_eq!(why("atomos-node", "atomos_node", "a"), None);
     assert_eq!(why("atomos-files", "window", "a"), None);
+    // The packet socket's tests, of its card alone, and no other module's.
+    assert_eq!(
+        why(
+            "atomos-syscall",
+            "atomos_syscall",
+            "net::tests::a_dhcp_discovery_an_arp_probe_and_a_padi_leave_by_one_card_which_alone_is_heard"
+        ),
+        Some("permissions")
+    );
+    assert_eq!(
+        why("atomos-syscall", "atomos_syscall", "fs::tests::a"),
+        None
+    );
 }
 
 /// Example over the registry: the rule over the tests of security reads

@@ -31,7 +31,8 @@ atomos-qemu = { workspace = true }
 # The packet sockets the interoperability measurement drives the client
 # over, on a real card.
 atomos-syscall = { workspace = true }
-# The kernel's randomness the measurement draws from.
+# The kernel's randomness the measurement draws from, and a card's index
+# by its name, as the kernel answers it.
 atomos-syscall-process = { workspace = true }
 # How long a test waits before it fails, and a directory deeper than a
 # socket's address holds: the harness's (§7).

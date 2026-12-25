@@ -56,10 +56,18 @@ pub(crate) const FORGED: u32 = 3000;
 /// Its name and its command line.
 pub(crate) const MARKUP: &str = "<i>forged</i> & <b>";
 
-/// The boot, in seconds after the epoch: 2025-03-01 08:00 UTC, in an
-/// earlier year than any run of the tests, so that the processes' start
-/// is written as a date alone, the same whenever the tests run.
-pub(crate) const BOOT: u64 = 1_740_816_000;
+/// The boot, in seconds after the epoch: 2025-03-01 08:00 in the zone the
+/// test runs in, in an earlier year than any run of the tests, so that the
+/// processes' start is written as a date alone, the same whenever and
+/// wherever the tests run -- the window writes it in the zone it runs in,
+/// and 08:00 UTC was the last day of February at UTC-12, which failed the
+/// goldens under the flakes stage's zones.
+pub(crate) fn boot() -> u64 {
+    glib::DateTime::from_local(2025, 3, 1, 8, 0, 0.0)
+        .ok()
+        .and_then(|boot| u64::try_from(boot.to_unix()).ok())
+        .unwrap_or_else(|| panic!("2025-03-01 08:00 is a time in every zone"))
+}
 
 /// The scripted machine's accounts.
 const PASSWD: &[u8] = b"root:x:0:0:root:/root:/bin/sh\n\
@@ -401,7 +409,7 @@ impl Source for Scripted {
             cpus: Cpus {
                 total,
                 each,
-                boot: BOOT,
+                boot: boot(),
             },
             memory: Memory {
                 total: 16 << 30,
