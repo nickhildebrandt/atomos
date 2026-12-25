@@ -89,16 +89,18 @@ enum Untaken {
     /// The effect stage builds it, and it is not there.
     #[error(
         "{} is not there. The effect stage builds it; running this test by hand needs\n  \
-         cargo build -p {package} --profile {profile}",
+         {built_by}",
         path.display()
     )]
     NotBuilt {
         /// Where it was looked for.
         path: PathBuf,
-        /// The package that builds it.
-        package: &'static str,
-        /// The cargo profile it is built with.
-        profile: &'static str,
+        /// The command that builds it: the release's one entry point
+        /// ([`atomos_programs::BUILT_BY`]), which builds a program an image
+        /// carries with the rest of the release, and with `--tested` one a
+        /// machine's test alone runs, with the release's flags, as the
+        /// effect stage builds it.
+        built_by: String,
     },
 }
 
@@ -113,11 +115,12 @@ fn located(name: &str, directory: &Path) -> Result<PathBuf, Untaken> {
     if path.is_file() {
         Ok(path)
     } else {
-        Err(Untaken::NotBuilt {
-            path,
-            package: declared.package,
-            profile: declared.profile,
-        })
+        let built_by = if declared.carried {
+            atomos_programs::BUILT_BY.to_owned()
+        } else {
+            format!("{} --tested", atomos_programs::BUILT_BY)
+        };
+        Err(Untaken::NotBuilt { path, built_by })
     }
 }
 
@@ -263,7 +266,8 @@ mod tests {
     /// Technique: equivalence classes -- a program built, one the stage
     /// builds and is not there, one it builds for no test, no program.
     /// Oracle: the table's `atomos-device-signer` (built for machines'
-    /// tests) and `atomos-weather` (not), and cargo's command for a package.
+    /// tests), `atomos-init` (carried) and `atomos-weather` (neither), and
+    /// the command that builds each.
     #[test]
     fn a_program_is_taken_as_the_effect_stage_builds_it_or_named_with_what_is_missing() {
         let at = tempfile::tempdir().expect("a directory");
@@ -273,16 +277,24 @@ mod tests {
             absent,
             Err(Untaken::NotBuilt {
                 path: signer.clone(),
-                package: "atomos-device-signer",
-                profile: "release",
+                built_by: format!("{} --tested", atomos_programs::BUILT_BY),
             })
         );
         assert!(absent.is_err_and(|why| atomos_error::said(&why).ends_with(
             "atomos-device-signer is not there. The effect stage builds it; running this \
-                 test by hand needs\n  cargo build -p atomos-device-signer --profile release"
+                 test by hand needs\n  cargo xtask release programs --tested"
         )));
         std::fs::write(&signer, b"").expect("written");
         assert_eq!(located("atomos-device-signer", at.path()), Ok(signer));
+        // One an image carries is built with the rest of the release, by
+        // its one entry point, never alone (decision 0318).
+        assert_eq!(
+            located("atomos-init", at.path()),
+            Err(Untaken::NotBuilt {
+                path: at.path().join("atomos-init"),
+                built_by: atomos_programs::BUILT_BY.to_owned(),
+            })
+        );
         std::fs::write(at.path().join("atomos-weather"), b"").expect("written");
         assert_eq!(
             located("atomos-weather", at.path()),
