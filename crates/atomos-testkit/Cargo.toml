@@ -117,8 +117,9 @@ atomos-version = { workspace = true }
 # A screen's reference picture, kept as a gzip-compressed binary PPM:
 # QEMU's own format, a twentieth of its size; and the feeds a scan's tests
 # fetch, published as their publishers publish them: FIRST's scores
-# gzip-compressed. Written by Debian's zlib, read by the one bounded
-# decoder.
+# gzip-compressed; and a ZFS resume token's record, compressed with zlib
+# as OpenZFS compresses it. Written by Debian's zlib, read by the one
+# bounded decoder.
 flate2 = { workspace = true }
 # The user ID a test of the test bus authenticates as, in the hexadecimal
 # D-Bus's EXTERNAL mechanism asks for, and a measurement, a key's
