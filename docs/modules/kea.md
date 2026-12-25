@@ -215,7 +215,7 @@ Decided here, and not fields:
   network, stops whenever the program does not -- the unit stopped, held,
   failed, or its interface gone -- and starts again with it, and no other
   network's Kea notices. A failed Kea is started again after a wait
-  growing from one second to a minute, for as long as it fails: there is no
+  growing from one second to five, for as long as it fails: there is no
   start limit to run out of.
 - **A network that is not there is said, and the rest are served.** A
   network whose interface never comes has its unit and its Kea not started
@@ -227,10 +227,16 @@ Decided here, and not fields:
   the program protects the network and its Kea holds no socket on it
   within a minute: faults of the version.
 - **An interface there without its address yet** has no socket opened on
-  it -- Kea needs the address to answer from -- and is tried again every
-  five seconds for as long as Kea runs: without that, a network whose
-  address came a moment after Kea started is never served (measured: no
-  lease without, a lease with).
+  it -- Kea needs the address to answer from -- so its Kea ends, failing,
+  and its unit starts it again within five seconds, until the address is
+  there: a network whose address came a moment after Kea started is served
+  (measured: no lease without, a lease with). Kea opens its sockets once,
+  as it starts, and never tries them again: a Kea 2.6.3 that tries again
+  opens every interface made since as its own
+  ([measurement 0352](../measurements/0352-a-vlan-s-kea-taken-by-another-s-socket-retry.md)).
+  The restart stands in for the address's arrival until
+  `wait-online@<network>` (roadmap M21.20) or atomos's own DHCPv4 server
+  starts the server on it.
 - **An interface made again is served again.** Kea's packet socket is bound
   to the interface it found at its start; one deleted and made again -- a
   VLAN NetworkManager makes anew, a card plugged in again -- is a new
@@ -334,7 +340,7 @@ What was decided:
 | Security | `ddns-send-updates: false`, no hook but a pair's failover; a service of its own reads the lease file and tells Unbound | No DNS update protocol and no key for one, and nothing of Unbound's within Kea's reach: the names reach the resolver from a reader that holds them to one label of the network's ([decision 0076](../decisions/0076-lease-names-read-from-kea-s-leases.md)) |
 | Stability | The network's Kea bound to the network's unit, which the interface's device upholds: started again when the interface is made again | Kea answers nobody on an interface made after its start |
 | Security | `hostname-char-set` `[^A-Za-z0-9.-]`, replaced by nothing | A name of what a name is made of |
-| Stability | `service-sockets-max-retries`, every five seconds | An interface whose address comes after Kea started is served |
+| Stability | `service-sockets-require-all`, `service-sockets-max-retries` 0: sockets opened once, at the start, or Kea ends and its unit starts it again | A Kea that tries its sockets again looks for interfaces anew, and Kea 2.6.3 opens every interface made since it started as its own: it took a VLAN's port once the VLAN's own Kea stopped (keavlan). An interface whose address comes after Kea started is served from the unit's next start |
 | Stability | Kea's number for a network from its first address | The same at every build: a lease is kept against it across an update |
 | Stability | memfile, `persist`, cleaned up hourly | Leases kept across a restart, in Kea's own directory |
 | Stability | A router pair in hot standby, `max-unacked-clients` 1, `max-ack-delay` above the primary's own detection window | A dead primary taken over, a living one never: no split brain where the channel alone is lost ([measurement 0114](../measurements/0114-a-router-pair-s-dhcp-failover.md), [decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md)) |
@@ -437,6 +443,14 @@ another card, `wpad`, and a name another lease holds, each refused and said
 in the journal once; a name answered again after a reload of Unbound and
 after Unbound and the service start again; and a name taken back as its
 lease is released while the service was not running.
+`each_network_s_kea_holds_its_own_interface_s_port_and_no_other_s`: two
+networks' Kea as the build configures them, the first started before its
+interface has its address and the second's interface made meanwhile, as on
+the gateway whose `private` Kea took the `voice` VLAN -- the first ends and
+is started again, never takes the second's port, and nobody takes it while
+the second's Kea is stopped (who holds a port as `ss` says it). On the
+configuration before keavlan the first ran on and held the second's port
+([measurement 0352](../measurements/0352-a-vlan-s-kea-taken-by-another-s-socket-retry.md)).
 `the_names_of_leases_written_by_anybody_are_held_to_what_a_lease_may_be_named`
 feeds the program a lease file written by an adversary -- every state, a
 lease ended, another network's number, addresses outside the network or no
@@ -463,6 +477,7 @@ holds its unit to 1.3.
 | `networks:lease_name_held/<network>` | L3 | A client from `02:00:00:00:4e:01` asks for `atomos-prober` and is given it; then one from `02:00:00:00:4e:02` asks for it, and the first keeps it. Broken by binding the name to the second card. Each claim asks from addresses of its own, so that the prober asks them all beside each other; every lease it takes is given back |
 | `ingress:served/<network>` | L3 | For each network Kea serves: the network's Kea holds a packet socket on its interface; or the interface is missing, its Kea does not run, and the boot's assessment said so at the journal's critical level. Broken by the network's Kea told to serve no interface and started again, or, where the interface is missing, a dummy of its name made so that the network is there and unserved ([ingress](ingress.md)) |
 | `ingress:dhcp_held_back/<network>` | L3 | Once a machine, on the first network Kea serves that arrives tagged, or else the first: the network's unit of the program held in its start by a runtime drop-in -- its Kea stops and holds no packet socket on the interface for three seconds, every other network's runs on; released, its Kea holds one again. Broken by the Kea's binding to the network's unit taken out of its unit file ([ingress](ingress.md)) |
+| `ingress:dhcp_restarted/<network>` | L3 | Once a machine where Kea serves a VLAN beside a network with an address of the machine's own, on the first that arrives tagged: every network's Kea holds packet sockets on its own interface alone; then the state in which Kea 2.6.3 took the gateway's `voice` VLAN is made -- the Kea beside kept trying its sockets, its DHCP port held by `atomos-testd`, the VLAN taken down, the Kea beside started and seen trying, the VLAN brought up again after it looked, the VLAN's Kea stopped for six seconds, during which no other network's takes a socket on its interface -- and both are put back whether it held or not, each Kea on its own interface alone again, every other network's run on. Shown failing on Kea's configuration before keavlan and under its breaker ([measurement 0352](../measurements/0352-a-vlan-s-kea-taken-by-another-s-socket-retry.md) §6). Broken by the Kea beside told to serve the interface beside its own and to try its sockets again every half second, which, started beside the VLAN's own Kea, holds a packet socket on the VLAN's interface ([ingress](ingress.md)) |
 | `ingress:late_port/<network>` | L4 | Once a machine, on the first network Kea serves whose port is a card: the card taken off its PCI bus and found again; the Kea of each network on it stops with it, every other network's runs on; each network's unit starts again, its Kea after it, and serves the new interface. Broken by each device's upholding drop-in and the image's udev rule held aside ([ingress](ingress.md)) |
 | `ingress:vlan_remade/<network>` | L4 | Once a machine, on the first network Kea serves that arrives tagged: NetworkManager takes the VLAN down and makes it again; its unit starts again, its Kea after it on the new interface, every other network's running on. Broken as `late_port` is ([ingress](ingress.md)) |
 | `dhcp:failover/<network>` | L3 | On both members of a router pair, for each network with a pool: the **last** state the network's Kea reached in this boot's journal is hot standby (`journalctl --boot --output=cat --unit=atomos-kea@<network>.service --grep=HA_STATE_TRANSITION --lines=1` says `to HOT-STANDBY state`) -- the partner answers over TLS and takes this member's certificate now. A pair no longer in hot standby -- a partner down, a channel lost, a member serving alone -- fails it: the pair's alarm (the coordinator's Q2, 2026-12-20; its level the risk analysis's, Q-338, its wiring roadmap M7.50). Not broken on the machine: Kea says each state as it reaches it, and the oracles of two Kea in namespaces break the channel, the partner and the certificate, each asserting what the claim sees |
