@@ -155,6 +155,46 @@ needs what that design rules out:
    value or the watchdog's policy cannot be set, nothing guards the grants,
    and no thread is granted at all, said once as the service starts and
    in each refusal.
+   **Amended 2026-12-25** (block canaryonneed, roadmap M22.405; the
+   coordinator's brief of 2026-12-24 23:22, from the idle record of the
+   test laptop that night, where the grant was the largest waker of the
+   whole machine, 4796 wakeups in 600 s): the canary and its watchdog are
+   **on duty only while there is something to guard** -- from the grant
+   that holds a thread until a look of the watchdog's finds no thread held
+   running and no refusal under way; each held thread's pidfd is asked at
+   that look, which the watchdog makes every 250 ms on duty anyway, so the
+   end costs no wakeup of its own and the duty ends at most one look after
+   the last holder. Both threads still start with the service and set
+   their scheduling then, so that a service that cannot guard says so as
+   it starts; off duty both wait on a condition no timer wakes, and the
+   service is woken by nothing but a call -- and once an hour by the
+   thread that answers, whose wait on the bus is bounded so. The duty is
+   begun and ended under the lock the grant and the demotion share, so no
+   grant comes between. While a thread is held, and through a refusal, the
+   watch is unchanged: the same 250 ms, 750 ms and 300 s, the same
+   demotion and its lengthening. What is given up: with no thread held, a
+   starvation by realtime threads the grant never gave (the kernel's,
+   another service's) is no longer found before the next grant -- there
+   was nothing to demote, only grants to refuse; that grant now puts the
+   canary on duty, and a starvation that goes on is found at the
+   watchdog's first look past 750 ms of silence after it, and the grant
+   demoted and refused, as any is. And with no thread held, such a
+   starvation is no longer said: the warning "no thread granted ran to
+   demote" was the machine's one word of realtime starvation no grant
+   caused. It is the node's health readout's to say (roadmap M7.80, the
+   coordinator's ruling on this block's review, 2026-12-25), from the
+   kernel's own word and with no polling at rest -- this service's remedy
+   cannot reach those threads. **The canary and the watchdog share no
+   lock** (the same review): the shift is one atomic word and each waits
+   on a lock of its own, so that a canary preempted inside its lock keeps
+   the watchdog from nothing. **Not taken: ending the process when
+   idle**, for the bus to start it again by its name: off duty it wakes
+   once an hour and holds a few MiB, below the ten largest processes of
+   the record; ending would have to keep a refusal and the calls' windows
+   across the end (or wait them out) and release its name before it
+   drains its queue, to lose no call -- and on a desktop with sound it is
+   never idle: PipeWire and its PulseAudio server hold their data loops at
+   realtime for the whole session (measurement 0188).
 
 ## Alternatives not taken
 

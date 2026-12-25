@@ -39,10 +39,41 @@
 //! demoted. A grant holds the lock for the few reads and the call it
 //! makes; the watchdog waits that long at most, and a grant waits for the
 //! demotion.
+//!
+//! **The canary and the watchdog share no lock.** The canary takes
+//! nothing but its own wait's lock; the watchdog takes its own and the
+//! guard's. Were one lock both took, a canary preempted while it held it
+//! -- as realtime threads take its processor -- would keep the watchdog
+//! from looking, which std's locks, inheriting no priority, would not
+//! mend: the watchdog would look late, take its own lateness for a machine
+//! that stood still, and count the silence afresh. The canary's song is
+//! one atomic word, and so is the duty's shift (`Duty`).
+//!
+//! **On duty only while there is something to guard** (`Duty`). Both
+//! threads are started with the service and set their scheduling then, so
+//! that a service that cannot guard says so as it starts; then each waits
+//! on a condition of its own, which no timer wakes, until a grant is held.
+//! The grant that holds a thread puts them on duty, under the guard's lock,
+//! and rings them once it has let that lock go; the watchdog, at a look
+//! that finds no thread held running -- each one's pidfd asked at the look
+//! it makes anyway, which wakes nothing of its own -- and no refusal under
+//! way, takes them off it, under the same lock, so that no grant comes
+//! between. Off duty neither thread wakes; the thread that answers waits on
+//! the bus. What is given up is nothing the canary could act on: it sees
+//! starvation by any realtime thread, the kernel's and other services'
+//! among them, but its remedy reaches only the threads granted, and a
+//! refusal of grants. With none held there is nothing to demote; and the
+//! next grant puts it on duty again, so that starvation which goes on is
+//! found at the watchdog's first look past [`STARVED`] of silence after
+//! that grant, and the grant demoted and refused, as any is. Nor is a
+//! starvation with nothing held said any more: the warning "no thread
+//! granted ran to demote" was the machine's one word of realtime
+//! starvation no grant caused, which is the node's health readout's to say
+//! (roadmap M7.80), not a canary's that polls at rest. While a thread is
+//! held, and through a refusal, its watch is the same as ever.
 
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{Receiver, RecvTimeoutError};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
+use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use atomos_journal::Priority;
@@ -203,12 +234,149 @@ impl Guard {
             .filter(|until| now < *until)
             .map(|until| until.duration_since(now))
     }
+
+    /// Whether there is something to watch at `now`: a thread held that
+    /// runs -- those that ended are let go -- or a refusal under way, which
+    /// a starvation that goes on makes longer.
+    fn watched(&mut self, now: Instant) -> bool {
+        let compositors = self.compositors.holds();
+        let sound_servers = self.sound_servers.holds();
+        compositors || sound_servers || self.refusing(now).is_some()
+    }
 }
 
 /// `guard` locked; a lock whose holder panicked is taken as it is, as no
 /// holder leaves it half changed.
 pub(crate) fn locked(guard: &Mutex<Guard>) -> MutexGuard<'_, Guard> {
     guard.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The shift's bit of a duty under way, from a grant held until a look
+/// finds nothing to watch.
+const ON: u8 = 1;
+
+/// The shift's bit of the service's end, which ends both threads.
+const ENDED: u8 = 2;
+
+/// Which of the two threads waits on its [`Duty`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Watcher {
+    /// The canary, at the top of ordinary scheduling.
+    Canary,
+    /// Its watchdog, realtime above every grant.
+    Watchdog,
+}
+
+/// A thread's own wait: a lock that guards nothing but the wait, and the
+/// condition rung on it.
+#[derive(Debug, Default)]
+struct Bell {
+    lock: Mutex<()>,
+    rung: Condvar,
+}
+
+impl Bell {
+    /// The lock, as [`locked`] takes a lock.
+    fn held(&self) -> MutexGuard<'_, ()> {
+        self.lock.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Every wait on it told to look at the shift again: rung under its
+    /// lock, so that a waiter that read the shift before it changed is
+    /// waiting by then, and is woken.
+    fn ring(&self) {
+        let _held = self.held();
+        self.rung.notify_all();
+    }
+}
+
+/// When the canary and its watchdog are on duty: put on it by the grant
+/// that holds a thread, taken off it by the watchdog where nothing is to be
+/// watched (both under [`Guard`]'s lock), and ended with the service.
+///
+/// **The canary and the watchdog share no lock.** The shift is one atomic
+/// word; each thread waits on a [`Bell`] of its own, which the other never
+/// takes. A canary starved while it holds its own lock keeps nobody from
+/// it but those who ring it -- the grant, which rings once it has let the
+/// guard's lock go, and the service's end -- never the watchdog, which
+/// looks and demotes on its own lock and the guard's alone.
+#[derive(Debug, Default)]
+pub(crate) struct Duty {
+    shift: AtomicU8,
+    canary: Bell,
+    watchdog: Bell,
+}
+
+impl Duty {
+    /// `watcher`'s own bell.
+    const fn bell(&self, watcher: Watcher) -> &Bell {
+        match watcher {
+            Watcher::Canary => &self.canary,
+            Watcher::Watchdog => &self.watchdog,
+        }
+    }
+
+    /// The canary and its watchdog put on duty: whether they were off it,
+    /// so that the caller rings them ([`Duty::ring`]) once it holds no lock.
+    pub(crate) fn begin(&self) -> bool {
+        self.shift.fetch_or(ON, Ordering::AcqRel) & ON == 0
+    }
+
+    /// Both threads told the shift changed.
+    pub(crate) fn ring(&self) {
+        self.canary.ring();
+        self.watchdog.ring();
+    }
+
+    /// The canary and its watchdog off duty, each once its current wait
+    /// ends. The watchdog's own bell is rung, which the watchdog alone
+    /// waits on; the canary's is never taken here.
+    fn rest(&self) {
+        self.shift.fetch_and(!ON, Ordering::AcqRel);
+        self.watchdog.ring();
+    }
+
+    /// The service ended: both threads end as soon as they wait.
+    fn end(&self) {
+        self.shift.fetch_or(ENDED, Ordering::AcqRel);
+        self.ring();
+    }
+
+    /// Whether the service has ended.
+    fn ended(&self) -> bool {
+        self.shift.load(Ordering::Acquire) & ENDED != 0
+    }
+
+    /// Waits, as `watcher`, while off duty: whether the service goes on.
+    fn on_duty(&self, watcher: Watcher) -> bool {
+        let bell = self.bell(watcher);
+        let _held = bell
+            .rung
+            .wait_while(bell.held(), |()| self.shift.load(Ordering::Acquire) == 0)
+            .unwrap_or_else(PoisonError::into_inner);
+        !self.ended()
+    }
+
+    /// Waits, as `watcher`, `span`, or until the service ends: whether it
+    /// goes on.
+    fn waited(&self, watcher: Watcher, span: Duration) -> bool {
+        let bell = self.bell(watcher);
+        let _held = bell
+            .rung
+            .wait_timeout_while(bell.held(), span, |()| !self.ended())
+            .unwrap_or_else(PoisonError::into_inner);
+        !self.ended()
+    }
+}
+
+/// Ends its [`Duty`] as it is dropped: the service's threads end however
+/// the service does.
+pub(crate) struct Ending<'a>(pub(crate) &'a Duty);
+
+impl Drop for Ending<'_> {
+    fn drop(&mut self) {
+        self.0.end();
+    }
 }
 
 /// What came of demoting one thread.
@@ -284,48 +452,67 @@ fn report(journal: &Journal<'_>, unheard: Duration, demoted: &[Demoted], refuse:
     }
 }
 
-/// The canary: cheeps into `song` every `cheep`, at the time `clock`
-/// says, until `stop` ends.
-pub(crate) fn sing(song: &Song, cheep: Duration, clock: fn() -> Instant, stop: &Receiver<()>) {
-    song.cheep(clock());
-    while stop.recv_timeout(cheep) == Err(RecvTimeoutError::Timeout) {
+/// The canary: while `duty` holds it on, cheeps into `song` every `cheep`,
+/// at the time `clock` says -- the first as it comes on duty -- until the
+/// service ends.
+pub(crate) fn sing(song: &Song, cheep: Duration, clock: fn() -> Instant, duty: &Duty) {
+    while duty.on_duty(Watcher::Canary) {
         song.cheep(clock());
+        if !duty.waited(Watcher::Canary, cheep) {
+            break;
+        }
     }
 }
 
-/// The watchdog: looks at `song` as `watch` says, at the time `clock`
-/// says, until `stop` ends, and demotes every thread `guard` holds by
-/// `scheduler` where the canary starved, said to `journal` where the
-/// refusal begins.
+/// The watchdog: while `duty` holds it on, looks at `song` as `watch`
+/// says, at the time `clock` says, and demotes every thread `guard` holds
+/// by `scheduler` where the canary starved, said to `journal` where the
+/// refusal begins; takes itself and the canary off duty at a look that
+/// finds nothing to watch; until the service ends.
 pub(crate) fn watch(
     (scheduler, clock): (&dyn Scheduler, fn() -> Instant),
     song: &Song,
-    guard: &Mutex<Guard>,
+    (guard, duty): (&Mutex<Guard>, &Duty),
     watch: &Watch,
     journal: &Journal<'_>,
-    stop: &Receiver<()>,
 ) {
-    let mut watchdog = Watchdog::new(clock());
-    while stop.recv_timeout(watch.cheep) == Err(RecvTimeoutError::Timeout) {
-        let now = clock();
-        let Some(unheard) = watchdog.looks(now, song.heard(), watch) else {
-            continue;
-        };
-        let (begun, demoted) = {
-            let mut guard = locked(guard);
-            let begun = guard.refusing(now).is_none();
-            (begun, demote(scheduler, &mut guard, now, watch.refuse))
-        };
-        // Starved still while refusing: the refusal is longer, and said
-        // once, as it began.
-        if begun {
-            report(journal, unheard, &demoted, watch.refuse);
+    while duty.on_duty(Watcher::Watchdog) {
+        // The canary's silence counts from the duty's start: a song from
+        // an earlier duty is no silence of this one's.
+        let mut watchdog = Watchdog::new(clock());
+        let mut watched = true;
+        while watched && duty.waited(Watcher::Watchdog, watch.cheep) {
+            let now = clock();
+            let unheard = watchdog.looks(now, song.heard(), watch);
+            let starved = {
+                let mut guard = locked(guard);
+                let starved = unheard.map(|unheard| {
+                    let begun = guard.refusing(now).is_none();
+                    (
+                        unheard,
+                        begun,
+                        demote(scheduler, &mut guard, now, watch.refuse),
+                    )
+                });
+                watched = guard.watched(now);
+                if !watched {
+                    duty.rest();
+                }
+                starved
+            };
+            // Starved still while refusing: the refusal is longer, and said
+            // once, as it began.
+            if let Some((unheard, true, demoted)) = starved {
+                report(journal, unheard, &demoted, watch.refuse);
+            }
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::os::fd::OwnedFd;
+    use std::sync::atomic::Ordering;
     use std::sync::{Mutex, mpsc};
     use std::time::{Duration, Instant};
 
@@ -335,8 +522,8 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        CHEEP, Demoted, Guard, ORDINARY, REFUSE, STARVED, Scheduler, Song, Unguarded, Watch,
-        Watchdog, report, watch as watch_over,
+        CHEEP, Demoted, Duty, Ending, Guard, ON, ORDINARY, REFUSE, STARVED, Scheduler, Song,
+        Unguarded, Watch, Watchdog, Watcher, report, sing, watch as watch_over,
     };
     use crate::grant::Refusal;
     use crate::held::Threads;
@@ -403,22 +590,21 @@ mod tests {
         }
     }
 
+    /// This thread, and a pidfd of it.
+    fn this_thread() -> (Pid, OwnedFd) {
+        let thread = atomos_syscall::thread::gettid().expect("this thread");
+        let named =
+            atomos_syscall::process::pidfd_open(thread, PidfdFlags::THREAD).expect("a pidfd");
+        (thread, named)
+    }
+
     #[test]
     fn a_canary_that_stays_unheard_is_said_once_and_its_refusal_made_longer() {
         // A song never cheeped after its start: the watchdog finds the
         // canary starved again and again. The first demotes the thread
         // held -- this one -- and begins the refusal, said; each later one
         // makes the refusal longer, said no more.
-        let thread = crate::grant::thread_of(u64::from(
-            atomos_syscall::thread::gettid()
-                .expect("this thread")
-                .as_raw_nonzero()
-                .get()
-                .cast_unsigned(),
-        ))
-        .expect("a thread");
-        let named =
-            atomos_syscall::process::pidfd_open(thread, PidfdFlags::THREAD).expect("a pidfd");
+        let (thread, named) = this_thread();
         let mut guard = Guard::new(Threads::default());
         guard
             .sound_servers
@@ -431,14 +617,17 @@ mod tests {
             refuse: REFUSE,
         };
         let kept = Kept::default();
+        let duty = Duty::default();
+        duty.begin();
         let mut written = Vec::new();
         {
             let journal = Journal::new(&mut written);
-            let (stop, stops) = mpsc::channel::<()>();
             std::thread::scope(|scope| {
+                let _ending = Ending(&duty);
                 let (kept, song, guard, watch, journal) = (&kept, &song, &guard, &watch, &journal);
+                let duty = &duty;
                 scope.spawn(move || {
-                    watch_over((kept, Instant::now), song, guard, watch, journal, &stops);
+                    watch_over((kept, Instant::now), song, (guard, duty), watch, journal);
                 });
                 // Refused, then refused longer.
                 let until = Instant::now() + Timeout::Answer.duration();
@@ -461,7 +650,6 @@ mod tests {
                     )]
                     std::thread::sleep(watch.cheep);
                 }
-                drop(stop);
             });
         }
         assert_eq!(*kept.0.lock().expect("the list"), [(thread, ORDINARY)]);
@@ -475,6 +663,215 @@ mod tests {
                 )),
             "{written}"
         );
+    }
+
+    #[test]
+    fn something_is_watched_while_a_thread_held_runs_or_a_refusal_is_under_way() {
+        let mut guard = Guard::new(Threads::default());
+        let now = Instant::now();
+        assert!(!guard.watched(now));
+        // A thread held that runs, this one, by either asker.
+        let (thread, named) = this_thread();
+        let number = thread.as_raw_nonzero().get().cast_unsigned();
+        guard
+            .compositors
+            .keep(1000, number, named.try_clone().expect("a copy"));
+        assert!(guard.watched(now));
+        assert_eq!(guard.compositors.taken().len(), 1);
+        assert!(!guard.watched(now));
+        guard.sound_servers.keep(1000, number, named);
+        assert!(guard.watched(now));
+        assert_eq!(guard.sound_servers.taken().len(), 1);
+        // A refusal under way, nothing held: watched until it ends.
+        guard.refused_until = Some(now + Duration::from_secs(5));
+        assert!(guard.watched(now));
+        assert!(!guard.watched(now + Duration::from_secs(5)));
+    }
+
+    #[test]
+    fn a_duty_begins_rests_and_ends_and_each_wait_says_whether_the_service_goes_on() {
+        let duty = Duty::default();
+        std::thread::scope(|scope| {
+            let _ending = Ending(&duty);
+            // A wait for the duty is answered once it begins and is rung.
+            // (That it waits until then, with no timer, the kernel says of
+            // the service's threads: tests/service.rs.)
+            let (told, heard) = mpsc::channel();
+            let waiting = told.clone();
+            let duty = &duty;
+            scope.spawn(move || {
+                waiting.send(duty.on_duty(Watcher::Canary)).expect("told");
+            });
+            assert!(duty.begin());
+            duty.ring();
+            assert_eq!(heard.recv_timeout(Timeout::Answer.duration()), Ok(true));
+            // Begun again, it was on: a wait for it is answered at once, by
+            // either thread, and a span waited says the service goes on.
+            assert!(!duty.begin());
+            assert!(duty.on_duty(Watcher::Canary) && duty.on_duty(Watcher::Watchdog));
+            assert!(duty.waited(Watcher::Watchdog, Duration::ZERO));
+            // Rested, a wait for it is answered once the service ends, and
+            // says so; then every wait says it at once, however long.
+            duty.rest();
+            scope.spawn(move || {
+                told.send(duty.on_duty(Watcher::Watchdog)).expect("told");
+            });
+            duty.end();
+            assert_eq!(heard.recv_timeout(Timeout::Answer.duration()), Ok(false));
+            assert!(!duty.on_duty(Watcher::Canary));
+            assert!(!duty.waited(Watcher::Canary, Timeout::Answer.duration()));
+        });
+    }
+
+    #[test]
+    fn the_watchdog_takes_both_off_duty_at_a_look_that_finds_nothing_to_watch() {
+        // On duty with nothing held and nothing refused: a look of the
+        // watchdog's takes both off duty, rung on its own bell.
+        let guard = Mutex::new(Guard::new(Threads::default()));
+        let song = Song::new(Instant::now());
+        let duty = Duty::default();
+        let watch = Watch {
+            cheep: CHEEP / 25,
+            ..Watch::default()
+        };
+        let kept = Kept::default();
+        let mut written = Vec::new();
+        {
+            let journal = Journal::new(&mut written);
+            std::thread::scope(|scope| {
+                let _ending = Ending(&duty);
+                let (kept, song, guard, duty, watch, journal) =
+                    (&kept, &song, &guard, &duty, &watch, &journal);
+                scope.spawn(move || {
+                    watch_over((kept, Instant::now), song, (guard, duty), watch, journal);
+                });
+                scope.spawn(move || sing(song, watch.cheep, Instant::now, duty));
+                assert!(duty.begin());
+                duty.ring();
+                let bell = &duty.watchdog;
+                let (_held, waited) = bell
+                    .rung
+                    .wait_timeout_while(bell.held(), Timeout::Answer.duration(), |()| {
+                        duty.shift.load(Ordering::Acquire) & ON != 0
+                    })
+                    .expect("the watchdog's bell");
+                assert!(!waited.timed_out(), "never taken off duty");
+                assert_eq!(duty.shift.load(Ordering::Acquire), 0);
+            });
+        }
+    }
+
+    /// A scheduler that tells each scheduling it was asked to set.
+    #[derive(Debug)]
+    struct Telling(Mutex<mpsc::Sender<(Pid, Scheduling)>>);
+
+    impl Scheduler for Telling {
+        fn get(&self, _: Pid) -> Result<Scheduling, Errno> {
+            Ok(ORDINARY)
+        }
+
+        fn set(&self, thread: Pid, scheduling: Scheduling) -> Result<(), Errno> {
+            let _ = self
+                .0
+                .lock()
+                .expect("the teller")
+                .send((thread, scheduling));
+            Ok(())
+        }
+
+        fn canary(&self) -> Result<(), Errno> {
+            Ok(())
+        }
+
+        fn watchdog(&self) -> Result<(), Errno> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn the_watchdog_finds_the_canary_starved_while_the_canary_s_side_is_locked() {
+        // A canary starved with its own lock held -- preempted inside its
+        // wait's lock -- keeps the watchdog from nothing: held here for
+        // the whole look, the watchdog finds the silence and demotes the
+        // thread held, this one, as it would with the canary's side free.
+        let (thread, named) = this_thread();
+        let mut guard = Guard::new(Threads::default());
+        guard
+            .sound_servers
+            .keep(1000, thread.as_raw_nonzero().get().cast_unsigned(), named);
+        let guard = Mutex::new(guard);
+        let song = Song::new(Instant::now());
+        let duty = Duty::default();
+        let watch = Watch {
+            cheep: CHEEP / 25,
+            starved: STARVED / 25,
+            refuse: REFUSE,
+        };
+        let (told, demotions) = mpsc::channel();
+        let telling = Telling(Mutex::new(told));
+        let mut written = Vec::new();
+        {
+            let journal = Journal::new(&mut written);
+            std::thread::scope(|scope| {
+                let _ending = Ending(&duty);
+                assert!(duty.begin());
+                let canary_side = duty.canary.held();
+                let (telling, song, guard, duty, watch, journal) =
+                    (&telling, &song, &guard, &duty, &watch, &journal);
+                scope.spawn(move || {
+                    watch_over((telling, Instant::now), song, (guard, duty), watch, journal);
+                });
+                let demoted = demotions.recv_timeout(Timeout::Answer.duration());
+                // Let go before the end rings the canary's bell.
+                drop(canary_side);
+                assert_eq!(demoted, Ok((thread, ORDINARY)));
+            });
+        }
+        let written = String::from_utf8(written).expect("text");
+        assert!(
+            written.starts_with("<4>atomos-realtime: the canary went unheard for "),
+            "{written}"
+        );
+    }
+
+    /// Where the clock of
+    /// [`the_canary_cheeps_as_it_comes_on_duty_not_a_cheep_later`] tells
+    /// each time it is read.
+    static CHEEPED: Mutex<Option<mpsc::Sender<Instant>>> = Mutex::new(None);
+
+    /// The machine's clock, telling [`CHEEPED`] each time it is read.
+    fn telling_cheeps() -> Instant {
+        let now = Instant::now();
+        if let Some(told) = CHEEPED
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_ref()
+        {
+            let _ = told.send(now);
+        }
+        now
+    }
+
+    #[test]
+    fn the_canary_cheeps_as_it_comes_on_duty_not_a_cheep_later() {
+        // A cheep no test reaches: the canary's first cheep comes as its
+        // duty begins, or not within the test at all.
+        let song = Song::new(Instant::now());
+        let duty = Duty::default();
+        let (told, cheeps) = mpsc::channel();
+        *CHEEPED.lock().expect("the cheeps") = Some(told);
+        let cheeped = std::thread::scope(|scope| {
+            let _ending = Ending(&duty);
+            let (song, duty) = (&song, &duty);
+            scope.spawn(move || sing(song, Duration::from_secs(3600), telling_cheeps, duty));
+            assert!(duty.begin());
+            duty.ring();
+            cheeps.recv_timeout(Timeout::Answer.duration())
+        });
+        *CHEEPED.lock().expect("the cheeps") = None;
+        let cheeped = cheeped.expect("a cheep as the duty began");
+        // The canary's song says it, once the canary has ended.
+        assert_eq!(song.heard(), cheeped);
     }
 
     #[test]

@@ -29,7 +29,8 @@
 //! journal, with the thread, the process, the user and why, each user's
 //! held to [`crate::rate`]'s limit, and those of callers the bus cannot
 //! tell all together. One thread answers every call in the order it came;
-//! the canary and its watchdog run on two more.
+//! the canary and its watchdog run on two more, on duty while a thread is
+//! held or grants are refused, and otherwise waiting with no timer.
 //!
 //! **What a call costs** is bounded by what it is before it is read: a
 //! call's body is decoded only for the arguments the method takes, and
@@ -53,7 +54,7 @@ use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_peer::Roots;
 
 use crate::caller::{self, Asker};
-use crate::canary::{self, Guard, Song, Unguarded, Watch};
+use crate::canary::{self, Duty, Ending, Guard, Song, Unguarded, Watch};
 use crate::grant::{self, Caller, MOST_PRIORITY, MOST_REALTIME_TIME, Scheduler};
 use crate::held::Threads;
 use crate::rate::{Admission, Rate};
@@ -251,7 +252,8 @@ impl<'a> Journal<'a> {
 /// Serves on `connection` until the bus closes it, saying every grant and
 /// refusal to `journal`; `ready` is told once the name is the service's.
 /// The canary and its watchdog run beside it on threads of their own for
-/// as long ([`crate::canary`]).
+/// as long, each scheduled as it must be as the service starts, and on
+/// duty while a thread is held or grants are refused ([`crate::canary`]).
 ///
 /// # Errors
 ///
@@ -265,18 +267,19 @@ pub fn serve(
 ) -> Result<(), Error> {
     let journal = &Journal::new(journal);
     let guard = &Mutex::new(Guard::new(settings.bounds.threads));
+    let duty = &Duty::default();
     let song = &Song::new((settings.clock)());
     let served = std::thread::scope(|scope| {
+        // Both threads end however the scope is left.
+        let _ending = Ending(duty);
         let (told, outcomes) = mpsc::channel();
-        let (canary_stop, canary_stops) = mpsc::channel::<()>();
-        let (watchdog_stop, watchdog_stops) = mpsc::channel::<()>();
         let canary_told = told.clone();
         Builder::new()
             .name("canary".to_owned())
             .spawn_scoped(scope, move || {
                 let _ =
                     canary_told.send(settings.scheduler.canary().map_err(Unguarded::Canary).err());
-                canary::sing(song, settings.watch.cheep, settings.clock, &canary_stops);
+                canary::sing(song, settings.watch.cheep, settings.clock, duty);
             })
             .map_err(Error::Thread)?;
         Builder::new()
@@ -292,10 +295,9 @@ pub fn serve(
                 canary::watch(
                     (settings.scheduler, settings.clock),
                     song,
-                    guard,
+                    (guard, duty),
                     &settings.watch,
                     journal,
-                    &watchdog_stops,
                 );
             })
             .map_err(Error::Thread)?;
@@ -305,9 +307,14 @@ pub fn serve(
             .take(2)
             .flatten()
             .min_by_key(|why| matches!(why, Unguarded::Watchdog(_)));
-        let served = serving(connection, settings, guard, unguarded, journal, ready);
-        drop((canary_stop, watchdog_stop));
-        served
+        serving(
+            connection,
+            settings,
+            (guard, duty),
+            unguarded,
+            journal,
+            ready,
+        )
     });
     match served {
         // The bus ended, as it does when the machine stops: so does the
@@ -322,7 +329,7 @@ pub fn serve(
 fn serving(
     connection: &mut Connection,
     settings: &Settings<'_>,
-    guard: &Mutex<Guard>,
+    (guard, duty): (&Mutex<Guard>, &Duty),
     unguarded: Option<Unguarded>,
     journal: &Journal<'_>,
     ready: impl FnOnce(),
@@ -342,7 +349,7 @@ fn serving(
             format_args!("{}", atomos_error::said(&Refusal::Unguarded(why))),
         );
     }
-    let mut kept = Kept::new(settings.bounds, guard, unguarded);
+    let mut kept = Kept::new(settings.bounds, (guard, duty), unguarded);
     loop {
         // A call is answered; a signal, or nothing within the hour, is
         // passed over, and the service waits on.
@@ -368,17 +375,24 @@ struct Kept<'a> {
     untold: Rate<()>,
     /// The threads each user holds at realtime, shared with the watchdog.
     guard: &'a Mutex<Guard>,
+    /// When the canary and its watchdog are on duty: from a grant held on.
+    duty: &'a Duty,
     /// Why nothing guards the grants, where nothing does.
     unguarded: Option<Unguarded>,
 }
 
 impl<'a> Kept<'a> {
     /// Nothing kept yet, held to `bounds`.
-    const fn new(bounds: Bounds, guard: &'a Mutex<Guard>, unguarded: Option<Unguarded>) -> Self {
+    const fn new(
+        bounds: Bounds,
+        (guard, duty): (&'a Mutex<Guard>, &'a Duty),
+        unguarded: Option<Unguarded>,
+    ) -> Self {
         Self {
             rate: Rate::new(bounds.calls, bounds.window),
             untold: Rate::new(bounds.calls, bounds.window),
             guard,
+            duty,
             unguarded,
         }
     }
@@ -751,7 +765,8 @@ fn process_of(pidfd: &OwnedFd) -> Result<u32, Refusal> {
 /// The grant `request` of the caller `pidfd`, process `process` of `uid`:
 /// who asks, within its bound; whether anything guards the grants and
 /// none are refused; the threads it holds, then the thread, held once
-/// granted -- all of it holding the lock the watchdog demotes under.
+/// granted and the canary put on duty -- all of it holding the lock the
+/// watchdog demotes under.
 fn decide(
     settings: &Settings<'_>,
     kept: &Kept<'_>,
@@ -803,6 +818,15 @@ fn decide(
         priority,
     )?;
     held.keep(uid, number, named);
+    // Held: the canary and its watchdog watch from now on, put on duty
+    // under the lock their watchdog takes them off it under, and rung once
+    // that lock is let go -- the canary's own lock is never waited for
+    // while the watchdog may wait for the guard's.
+    let begun = kept.duty.begin();
+    drop(guard);
+    if begun {
+        kept.duty.ring();
+    }
     Ok(asker)
 }
 
