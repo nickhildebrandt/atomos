@@ -192,6 +192,7 @@ fn every_example_built_again_runs_no_step_where_it_was_built_and_from_a_fresh_ch
     let at = workspace();
     for &(_, example) in BUILT {
         let first = built_once(&at, example);
+        every_machine_joined(&first.checkout);
         assert!(
             first.steps_ran,
             "{}: the first build ran its steps:\n{}",
@@ -203,6 +204,7 @@ fn every_example_built_again_runs_no_step_where_it_was_built_and_from_a_fresh_ch
             &first.checkout,
             &checkout_built(&first.checkout, (example, None), &first.cache),
         );
+        every_machine_joined(&first.checkout);
         // A fresh checkout elsewhere, the first one gone with its records,
         // and more than the cache's hour since anything of it was used: the
         // project's files, its lock list and the keys a CI holds. Under a
@@ -221,6 +223,7 @@ fn every_example_built_again_runs_no_step_where_it_was_built_and_from_a_fresh_ch
             &fresh,
             &checkout_built(&fresh, (example, Some(CAP)), &first.cache),
         );
+        every_machine_joined(&fresh);
     }
 }
 
@@ -267,6 +270,32 @@ fn built_once(at: &Path, example: Example) -> FirstBuild {
         said,
         steps_ran,
     }
+}
+
+/// Every machine the build of the checkout at `project` wrote a record of
+/// -- `<machine>.manifest.json` beside its file -- joined to the other
+/// images of the run, signed with the db key the project keeps for it
+/// ([`KEYS`]): every example machine built from the release's programs is
+/// one build of what it shares with them (decision 0318).
+fn every_machine_joined(project: &Path) {
+    let mut joined = 0;
+    for entry in std::fs::read_dir(project).expect("the checkout") {
+        let path = entry.expect("an entry").path();
+        let Some(machine) = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .and_then(|name| name.strip_suffix(".manifest.json"))
+        else {
+            continue;
+        };
+        crate::acceptance::concordance::joined_to_its_run(
+            project,
+            &project.join(KEYS).join(machine),
+            &std::fs::read_to_string(&path).expect("the record"),
+        );
+        joined += 1;
+    }
+    assert!(joined > 0, "{}: no record of a machine", project.display());
 }
 
 /// Every entry of [`EXAMPLES`], by its name, sorted; each one a project.
