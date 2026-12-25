@@ -36,8 +36,14 @@
 //! never change a source file.
 //!
 //! **No semantics.** This does not know what a change means, and does not try:
-//! moving a comment invalidates a module's results. Rebuilding is seconds and
-//! a stale layer is a wrong image, so the trade is not close.
+//! moving a comment invalidates a module's results. Rebuilding a step is
+//! seconds and a stale layer is a wrong image, so the trade is not close.
+//! Rebuilding a compile is not seconds: OpenZFS's kernel module, which the
+//! `zfs` module's epoch keys until it is a recipe of the base line
+//! (02-kernelsign, decision 0300), took 187.8 s once a comment in the
+//! systemd module had moved that epoch (effectpool, 2026-12-23). The base
+//! line's recipes are keyed by what their build reads, never by an epoch of
+//! this crate (`atomos_recipe::key`).
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;

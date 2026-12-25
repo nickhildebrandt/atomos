@@ -1,0 +1,437 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A recipe's key, made of what its build reads and of nothing else, and
+//! the places its build is laid with, worked out from the one value the key
+//! is made of -- so that the sandbox lays exactly what the key holds, and an
+//! input the key forgot cannot be laid at all.
+//!
+//! A key is a list of **parts**, each named and each a SHA-256, and the key
+//! is the SHA-256 of that list, each name and digest framed by its length
+//! (`atomos_cryptography::digest::Framed`). Its parts:
+//!
+//! | Part | What it holds |
+//! | --- | --- |
+//! | `source` | the recipe's name and version, its release's pin -- a file's SHA-256 and size, or a commit's content -- every pinned crate's SHA-256, and the pin of every release unpacked beside it |
+//! | `plan` | the plan's build, printed: every variable -- the release's `SOURCE_DATE_EPOCH` among them -- every command, every output, and where the effective switches are read from; not its check |
+//! | `line` | the processor's baseline and the build profile, as words |
+//! | `protocol` | the epoch of the code that carries a plan out: how a step of the plan runs, what the sandbox shows the build, and how its result is taken back out (decision 0056's "the engine's code that ran it"); the narrow epoch of the runner's own crate, which links none of the line's recipes (M24.4); never a module's epoch, nor the whole engine's |
+//! | `environment` | the output digest of the build environment: the tools every recipe runs |
+//! | `description` | the digest of the environment's description: what a probe inside the sandbox reads of it |
+//! | `compiler <name>` | the identity of each compiler laid for it: its C and C++ compiler, and Rust for a cargo build |
+//! | `input <recipe>` | per input, how it is used, and of a `link` input its interface digest, of a `run` input its output digest ([`crate::input`]) |
+//!
+//! Never in it: what a citation, a reason, the watch or the release's
+//! licence say, a module's epoch, the host, the time, the place of a
+//! checkout. The engine's epoch of a module is what keyed a recipe before
+//! (`atomos-epoch`): a comment in the systemd module gave OpenZFS's kernel
+//! module a new key and cost a compile of three minutes in every tree.
+//!
+//! Because the key is its parts, a key that differs from the one a record
+//! kept says which of its parts changed, with both digests
+//! ([`Key::changed`]) -- the reason a build gives for running a recipe
+//! again.
+//!
+//! **The check has a key of its own** ([`Keyed::check`]): the recipe's key,
+//! the check as planned, and the output digest of every input and of the
+//! environment. A change to an input's code that keeps its interface
+//! rebuilds nothing that only links against it, and runs the check of
+//! each such recipe again, against what it will load.
+
+use std::collections::BTreeMap;
+use std::fmt;
+
+use atomos_cryptography::digest::Framed;
+
+use super::compiler::Compiler;
+use super::input::Use;
+use super::plan;
+use super::system::Build;
+use super::value::Name;
+use super::{Line, Recipe};
+
+/// A SHA-256.
+pub type Digest = [u8; 32];
+
+/// Where every input is laid for a build: each at a place of its own,
+/// `/inputs/<recipe>` -- as Nix lays each at its own prefix -- so that no
+/// two inputs, nor an input and the environment, ever meet at one path.
+pub const INPUTS: &str = "/inputs";
+
+/// An artefact as a key reads it: its two digests
+/// ([`crate::artefact::Artefact::digests`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Digests {
+    /// The digest of everything it holds.
+    pub output: Digest,
+    /// The digest of its interface: everything it holds but the code of
+    /// its shared libraries, of which their interface to a linker.
+    pub interface: Digest,
+}
+
+/// The build environment: the tools every recipe runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Environment {
+    /// The digest of what it holds.
+    pub output: Digest,
+    /// The digest of its description: what a probe inside the sandbox
+    /// reads of it before a build -- the kernel's answers, the mounts, the
+    /// variables, the limits.
+    pub description: Digest,
+}
+
+/// The identity of each compiler the line has: the digest of the official
+/// release a compiler is fetched as, or of the artefact it was built as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Compilers {
+    /// The official Clang and LLVM release's.
+    pub clang: Digest,
+    /// GCC's artefact's, built from its release.
+    pub gcc: Digest,
+    /// The official Rust release's.
+    pub rust: Digest,
+}
+
+/// What a recipe's key is made of besides the recipe and its line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Given<'a> {
+    /// The epoch of the code that carries a plan out.
+    pub protocol: &'a Digest,
+    /// The build environment.
+    pub environment: &'a Environment,
+    /// The line's compilers.
+    pub compilers: &'a Compilers,
+    /// The artefact of each input, by its recipe's name: exactly the
+    /// recipe's inputs.
+    pub inputs: &'a BTreeMap<String, Digests>,
+}
+
+/// Why a recipe cannot be keyed with what it is given.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unkeyed {
+    /// An input the recipe declares whose artefact is not given.
+    #[error("{recipe}: its input {input} is not built, so it has no key yet")]
+    Unbuilt {
+        /// The recipe.
+        recipe: String,
+        /// The input.
+        input: String,
+    },
+    /// An artefact given that the recipe does not declare as its input.
+    #[error(
+        "{recipe}: {input} is given as an input it does not declare; what is laid for a build \
+         is what it declares"
+    )]
+    Undeclared {
+        /// The recipe.
+        recipe: String,
+        /// The artefact's recipe.
+        input: String,
+    },
+}
+
+/// One part of a key: its name and its digest.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Part {
+    /// Its name: `plan`, `input zlib-rs`.
+    pub name: String,
+    /// Its digest.
+    pub digest: Digest,
+}
+
+/// A key: its parts, and the digest of them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Key {
+    parts: Vec<Part>,
+    digest: Digest,
+}
+
+impl Key {
+    /// The key of `parts`, in their order.
+    fn of(kind: &str, parts: Vec<Part>) -> Self {
+        let mut framed = Framed::new(kind);
+        for part in &parts {
+            framed.field(part.name.as_bytes()).field(&part.digest);
+        }
+        let digest = framed.finish();
+        Self { parts, digest }
+    }
+
+    /// The key's digest: what a result is kept under.
+    #[must_use]
+    pub fn digest(&self) -> &Digest {
+        &self.digest
+    }
+
+    /// Its parts, in their order.
+    #[must_use]
+    pub fn parts(&self) -> &[Part] {
+        &self.parts
+    }
+
+    /// Each part in which it differs from `earlier`, the key a record kept:
+    /// in its order, a part either lacks named with none on that side. None
+    /// where the two are one key.
+    #[must_use]
+    pub fn changed(&self, earlier: &Self) -> Vec<Change> {
+        let before: BTreeMap<&str, &Digest> = earlier
+            .parts
+            .iter()
+            .map(|part| (part.name.as_str(), &part.digest))
+            .collect();
+        let now: BTreeMap<&str, &Digest> = self
+            .parts
+            .iter()
+            .map(|part| (part.name.as_str(), &part.digest))
+            .collect();
+        let mut changes: Vec<Change> = self
+            .parts
+            .iter()
+            .filter(|part| before.get(part.name.as_str()) != Some(&&part.digest))
+            .map(|part| Change {
+                part: part.name.clone(),
+                earlier: before.get(part.name.as_str()).map(|digest| **digest),
+                now: Some(part.digest),
+            })
+            .collect();
+        changes.extend(
+            earlier
+                .parts
+                .iter()
+                .filter(|part| !now.contains_key(part.name.as_str()))
+                .map(|part| Change {
+                    part: part.name.clone(),
+                    earlier: Some(part.digest),
+                    now: None,
+                }),
+        );
+        changes
+    }
+}
+
+/// A part in which two keys differ: why a recipe is built again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Change {
+    /// The part's name.
+    pub part: String,
+    /// Its digest in the earlier key; none where that had no such part.
+    pub earlier: Option<Digest>,
+    /// Its digest now; none where the key has it no more.
+    pub now: Option<Digest>,
+}
+
+impl fmt::Display for Change {
+    /// `its input `zlib-rs` changed: <earlier> -> <now>`, each digest in
+    /// hexadecimal, `none` for a side without the part.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let side = |digest: Option<Digest>| digest.map_or_else(|| "none".to_owned(), hex::encode);
+        let part = match self.part.split_once(' ') {
+            Some((kind, name)) => format!("{kind} `{name}`"),
+            None => self.part.clone(),
+        };
+        write!(
+            formatter,
+            "its {part} changed: {} -> {}",
+            side(self.earlier),
+            side(self.now)
+        )
+    }
+}
+
+/// A place the sandbox lays for a build: an input's artefact.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Place {
+    /// Where it is laid: `/inputs/<recipe>`.
+    pub path: String,
+    /// The recipe whose artefact it is.
+    pub recipe: Name,
+    /// The artefact laid, by its output digest.
+    pub artefact: Digest,
+    /// Whether a program may be run from it: a `run` input's alone, a
+    /// `link` input laid `noexec`.
+    pub executable: bool,
+}
+
+/// A recipe keyed: its key, its check's key, and what its build is laid
+/// with -- each worked out from the one value it is given, so that what is
+/// laid is what the key holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Keyed {
+    key: Key,
+    check: Option<Key>,
+    places: Vec<Place>,
+    compilers: Vec<(&'static str, Digest)>,
+    environment: Environment,
+}
+
+impl Keyed {
+    /// The recipe's key.
+    #[must_use]
+    pub fn key(&self) -> &Key {
+        &self.key
+    }
+
+    /// Its check's key: none for a recipe that runs no check.
+    #[must_use]
+    pub fn check(&self) -> Option<&Key> {
+        self.check.as_ref()
+    }
+
+    /// Every input's place, in the order the recipe names its inputs.
+    #[must_use]
+    pub fn places(&self) -> &[Place] {
+        &self.places
+    }
+
+    /// Each compiler laid for the build, by its name and identity.
+    #[must_use]
+    pub fn compilers(&self) -> &[(&'static str, Digest)] {
+        &self.compilers
+    }
+
+    /// The environment it is built in.
+    #[must_use]
+    pub fn environment(&self) -> &Environment {
+        &self.environment
+    }
+}
+
+/// The digest of `fields`, framed as one part of a key.
+fn part(name: &str, fields: &[&[u8]]) -> Part {
+    let mut framed = Framed::new("atomos recipe key part");
+    framed.field(name.as_bytes());
+    for field in fields {
+        framed.field(field);
+    }
+    Part {
+        name: name.to_owned(),
+        digest: framed.finish(),
+    }
+}
+
+/// The `source` part of `recipe`'s key: its name and version, its
+/// release's pin, every pinned crate's SHA-256 for a cargo build, and the
+/// pin of every release unpacked beside its own -- what a build unpacks.
+pub(crate) fn source(recipe: &Recipe) -> Part {
+    let mut framed = Framed::new("atomos recipe key part");
+    framed
+        .field(b"source")
+        .field(recipe.name.as_str().as_bytes())
+        .field(recipe.version.as_str().as_bytes());
+    recipe.source.pin.keyed(&mut framed);
+    if let Build::Cargo(cargo) = &recipe.build {
+        for pinned in cargo.crates() {
+            framed.field(pinned.sha256.bytes());
+        }
+    }
+    for beside in recipe.build.beside() {
+        beside.source.pin.keyed(&mut framed);
+    }
+    Part {
+        name: "source".to_owned(),
+        digest: framed.finish(),
+    }
+}
+
+/// The `line` part of a key: the processor's baseline and the build
+/// profile, as words.
+pub(crate) fn line_part(line: &Line) -> Part {
+    part(
+        "line",
+        &[
+            line.baseline.word().as_bytes(),
+            line.profile.canonical().as_bytes(),
+        ],
+    )
+}
+
+/// Each compiler a recipe's build is given: its C and C++ compiler, and
+/// Rust where cargo builds it.
+fn compilers(recipe: &Recipe, given: &Compilers) -> Vec<(&'static str, Digest)> {
+    let mut laid = vec![match recipe.compiler {
+        Compiler::Clang => ("clang", given.clang),
+        Compiler::Gcc(_) => ("gcc", given.gcc),
+    }];
+    if matches!(recipe.build, Build::Cargo(_)) {
+        laid.push(("rust", given.rust));
+    }
+    laid
+}
+
+/// `recipe` in `line`, keyed by what it is given.
+///
+/// # Errors
+///
+/// [`Unkeyed`]: an input it declares that is not given, or an artefact
+/// given that it does not declare.
+pub fn keyed(recipe: &Recipe, line: &Line, given: &Given<'_>) -> Result<Keyed, Unkeyed> {
+    let name = recipe.name.as_str();
+    if let Some(extra) = given
+        .inputs
+        .keys()
+        .find(|input| recipe.inputs.of(input).is_none())
+    {
+        return Err(Unkeyed::Undeclared {
+            recipe: name.to_owned(),
+            input: extra.clone(),
+        });
+    }
+    let planned = plan::plan(recipe, line);
+    let built = planned.build_text();
+    let laid = compilers(recipe, given.compilers);
+    let mut parts = vec![
+        source(recipe),
+        part("plan", &[built.as_bytes()]),
+        line_part(line),
+        part("protocol", &[given.protocol]),
+        part("environment", &[&given.environment.output]),
+        part("description", &[&given.environment.description]),
+    ];
+    for (compiler, identity) in &laid {
+        parts.push(part(&format!("compiler {compiler}"), &[identity]));
+    }
+    let mut places = Vec::new();
+    let mut outputs = Vec::new();
+    for input in &recipe.inputs {
+        let artefact = given
+            .inputs
+            .get(input.recipe.as_str())
+            .ok_or_else(|| Unkeyed::Unbuilt {
+                recipe: name.to_owned(),
+                input: input.recipe.to_string(),
+            })?;
+        let read = match input.used {
+            Use::Link => &artefact.interface,
+            Use::Run => &artefact.output,
+        };
+        let named = format!("input {}", input.recipe);
+        parts.push(part(&named, &[input.used.word().as_bytes(), read]));
+        outputs.push(part(&named, &[&artefact.output]));
+        places.push(Place {
+            path: format!("{INPUTS}/{}", input.recipe),
+            recipe: input.recipe.clone(),
+            artefact: artefact.output,
+            executable: input.used == Use::Run,
+        });
+    }
+    let key = Key::of("atomos recipe", parts);
+    let check = (!planned.check.is_empty()).then(|| {
+        let checked = planned.check_text();
+        let mut parts = vec![
+            Part {
+                name: "build".to_owned(),
+                digest: key.digest,
+            },
+            part("check", &[checked.as_bytes()]),
+            part("environment", &[&given.environment.output]),
+        ];
+        parts.extend(outputs);
+        Key::of("atomos recipe check", parts)
+    });
+    Ok(Keyed {
+        key,
+        check,
+        places,
+        compilers: laid,
+        environment: *given.environment,
+    })
+}
