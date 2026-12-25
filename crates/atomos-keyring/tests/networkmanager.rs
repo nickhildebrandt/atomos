@@ -98,6 +98,9 @@ const PATIENCE: Duration = Timeout::Answer.duration();
 /// as an agent meets of it.
 struct NetworkManager {
     connection: Connection,
+    /// What the keyring last wrote back of the PPPoE session's profile it
+    /// let dial: its settings, and `Update2`'s flags.
+    updated: Option<(Value, u32)>,
 }
 
 impl NetworkManager {
@@ -114,7 +117,10 @@ impl NetworkManager {
                 .expect("the name"),
             1
         );
-        Self { connection }
+        Self {
+            connection,
+            updated: None,
+        }
     }
 
     /// The next agent to register: by its name on the bus and the
@@ -153,13 +159,73 @@ impl NetworkManager {
                 Some(0),
                 "an agent with no capabilities beyond secrets"
             );
-            if let Some(answer) = answer(&call) {
-                self.connection.send(&answer, PATIENCE).expect("answered");
+            let answered = answer(&call);
+            if let Some(answered) = &answered {
+                self.connection.send(answered, PATIENCE).expect("answered");
+            }
+            // Taken, the keyring lets each PPPoE session the table names
+            // dial: asked for here as NetworkManager is asked.
+            if answered.is_some_and(|answered| answered.kind() == Kind::MethodReturn) {
+                self.updated = Some(self.sessions_let_dial());
             }
             return (
                 call.sender().map(ToString::to_string).expect("a sender"),
                 identifier.string().expect("an identifier").to_owned(),
             );
+        }
+    }
+
+    /// The keyring's letting the PPPoE sessions of [`secrets_table`] dial,
+    /// answered as NetworkManager answers it: the profile of [`EXTERNAL`]
+    /// found, its settings read, and written back -- the others, of no
+    /// profile this NetworkManager holds, refused as it refuses them. What
+    /// the keyring wrote back, once it did: its settings and flags.
+    fn sessions_let_dial(&mut self) -> (Value, u32) {
+        loop {
+            let call = self
+                .connection
+                .receive(PATIENCE)
+                .expect("the bus")
+                .expect("the keyring lets the sessions dial");
+            if call.kind() != Kind::MethodCall {
+                continue;
+            }
+            let body = call.body().expect("its body").to_vec();
+            let member = call.member().map_or_else(String::new, ToString::to_string);
+            let answer = match (member.as_str(), &body[..]) {
+                ("GetConnectionByUuid", [uuid]) if uuid.string() == Some(EXTERNAL) => {
+                    Message::method_return(&call)
+                        .and_then(|answer| answer.with_body(vec![profile()]))
+                        .expect("an answer")
+                }
+                ("GetConnectionByUuid", [_]) => Message::error(
+                    &call,
+                    "org.freedesktop.NetworkManager.Settings.InvalidConnection",
+                    "No connection with the UUID was found.",
+                )
+                .expect("a refusal"),
+                ("GetSettings", []) => {
+                    assert_eq!(
+                        call.path().map(ToString::to_string),
+                        profile().string_or_path().map(ToOwned::to_owned)
+                    );
+                    Message::method_return(&call)
+                        .and_then(|answer| answer.with_body(vec![session_settings(false)]))
+                        .expect("an answer")
+                }
+                ("Update2", [settings, flags, _]) => {
+                    let written = (settings.clone(), flags.uint32().expect("flags of a number"));
+                    let answer = Message::method_return(&call)
+                        .and_then(|answer| {
+                            answer.with_body(vec![Array::variant_dictionary(Vec::new()).into()])
+                        })
+                        .expect("an answer");
+                    self.connection.send(&answer, PATIENCE).expect("answered");
+                    return written;
+                }
+                _ => panic!("not a question NetworkManager answers here: {member} {body:?}"),
+            };
+            self.connection.send(&answer, PATIENCE).expect("answered");
         }
     }
 
@@ -286,6 +352,38 @@ fn settings(uuid: Option<&str>) -> Value {
     .into()
 }
 
+/// The settings of [`EXTERNAL`]'s profile, a PPPoE session's, as
+/// `GetSettings` answers them: its identity, `autoconnect` as given, and
+/// its `pppoe` setting -- the password left to an agent.
+fn session_settings(autoconnect: bool) -> Value {
+    let keys = |entries: Vec<(&str, Value)>| {
+        Value::from(Array::variant_dictionary(
+            entries
+                .into_iter()
+                .map(|(key, value)| (key.to_owned(), value)),
+        ))
+    };
+    let identity = keys(vec![
+        ("id", "external".into()),
+        ("uuid", EXTERNAL.into()),
+        ("type", "pppoe".into()),
+        ("autoconnect", autoconnect.into()),
+        ("autoconnect-retries", 0_i32.into()),
+    ]);
+    let pppoe = keys(vec![
+        ("parent", "external_port".into()),
+        ("username", "office@isp.example".into()),
+        ("password-flags", 1_u32.into()),
+    ]);
+    Array::dictionary(
+        Type::String,
+        identity.type_of(),
+        vec![("connection".into(), identity), ("pppoe".into(), pppoe)],
+    )
+    .expect("settings")
+    .into()
+}
+
 /// The profile's path, as NetworkManager names it.
 fn profile() -> Value {
     ObjectPath::read("/org/freedesktop/NetworkManager/Settings/1")
@@ -357,6 +455,11 @@ fn network_manager_is_answered_for_the_secrets_the_table_names() {
     let (agent_name, identifier) = nm.registration();
     assert_eq!(identifier, IDENTIFIER);
     taken.recv_timeout(PATIENCE).expect("and says it was taken");
+    // Taken, it let the PPPoE session dial whose profile NetworkManager
+    // holds -- `connection.autoconnect` on, in NetworkManager's memory
+    // alone (`NM_SETTINGS_UPDATE2_FLAG_IN_MEMORY`), and every other key as
+    // it was -- having said the two it does not hold.
+    assert_eq!(nm.updated, Some((session_settings(true), 0x2)));
     let mut nm = nm.connection;
 
     let answer = ask(&mut nm, &agent_name, EXTERNAL, "pppoe").expect("the PPPoE password");

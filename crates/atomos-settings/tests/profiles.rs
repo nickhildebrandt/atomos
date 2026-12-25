@@ -226,7 +226,9 @@ fn a_pppoe_session_has_the_network_s_name_and_what_it_runs_over_a_name_of_its_ow
     }
     let session = &file(&files, &format!("{KEYFILES}/external.nmconnection")).contents;
     for line in [
-        "type=pppoe\ninterface-name=external\nautoconnect-retries=0\n",
+        // Not dialled by itself: the keyring lets it dial once its
+        // password is there (decision 0032).
+        "type=pppoe\ninterface-name=external\nautoconnect=false\nautoconnect-retries=0\n",
         "[pppoe]\nparent=external_port\nusername=isp-user@provider\npassword-flags=1\n",
         // Asked whether its line is there, and proved by CHAP alone, the
         // standard (A-7): every other method refused.

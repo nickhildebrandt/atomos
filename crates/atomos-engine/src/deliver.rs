@@ -1982,16 +1982,11 @@ fn test_layer(
             Content::File(devices.into_bytes()),
         )?;
     }
-    let said = update_said().into_iter().map(|path| {
-        (
-            path,
-            "# Written by atomos for a test: what the updater says, on the console too.\n\
-             [Service]\nStandardError=journal+console\n"
-                .to_owned(),
-        )
-    });
-    let said: Vec<(String, String)> = if update { said.collect() } else { Vec::new() };
-    for (path, content) in trusting_the_world(testable.world)?.into_iter().chain(said) {
+    let drop_ins = tests_drop_ins(update, testable.claims);
+    for (path, content) in trusting_the_world(testable.world)?
+        .into_iter()
+        .chain(drop_ins)
+    {
         layer.add(
             &format!("{TEST_LAYER}{path}"),
             0o644,
@@ -2022,6 +2017,62 @@ fn test_layer(
     }
     fixtures_laid(&mut layer, fixtures)?;
     Ok(layer)
+}
+
+/// The test's drop-ins over the image's units, each a path and its text:
+/// what the updater says, on the console too, where the test updates
+/// (`update`), and the vault opened late where a claim of `claims` asks
+/// ([`vault_opened_late`]).
+fn tests_drop_ins(update: bool, claims: &str) -> impl Iterator<Item = (String, String)> {
+    update_said()
+        .into_iter()
+        .filter(move |_| update)
+        .map(|path| {
+            (
+                path,
+                "# Written by atomos for a test: what the updater says, on the console too.\n\
+                 [Service]\nStandardError=journal+console\n"
+                    .to_owned(),
+            )
+        })
+        .chain(vault_opened_late(claims))
+}
+
+/// Where a test holds the keyring back ([`vault_opened_late`]): a drop-in of
+/// the test's over its unit.
+const KEYRING_HELD_BACK: &str =
+    "/etc/systemd/system/atomos-keyring.service.d/95-atomos-test-world.conf";
+
+/// How long the keyring is held back, in seconds: more than NetworkManager
+/// takes from its start to a `PPPoE` session dialled -- a second and a
+/// half, the session refused twenty times in it (the QEMU run of
+/// 2026-12-25).
+const HELD_BACK: u32 = 5;
+
+/// The vault opened late, where a claim of `claims` -- the claims file, a
+/// claim's id first on each line -- asks that a `PPPoE` session waits for
+/// its password ([`DIALS_WITH_ITS_PASSWORD`]): the keyring's start held
+/// back [`HELD_BACK`] seconds by a drop-in of the test's, as a person types
+/// the passphrase late, or a hypervisor hands it over late -- so that a
+/// session dialled before its password is there is dialled while the
+/// vault is shut, and the claim sees the provider refuse it. The image that
+/// ships opens its vault as soon as it can.
+fn vault_opened_late(claims: &str) -> Option<(String, String)> {
+    use atomos_config::expectations::DIALS_WITH_ITS_PASSWORD;
+    claims
+        .lines()
+        .any(|claim| claim.starts_with(DIALS_WITH_ITS_PASSWORD))
+        .then(|| {
+            (
+                KEYRING_HELD_BACK.to_owned(),
+                format!(
+                    "# Written by atomos for a test: the vault opened late, so that a PPPoE\n\
+                     # session dialled before its password is there is seen\n\
+                     # ({DIALS_WITH_ITS_PASSWORD}).\n\
+                     [Service]\nExecStartPre=/usr/bin/sleep {HELD_BACK}\n"
+                ),
+            )
+        })
 }
 
 /// The files the operator's tests place, laid in the test's layer `layer`
@@ -2439,8 +2490,8 @@ mod tests {
     use atomos_modulekit::rootfs::{Content, Entry};
 
     use super::{
-        Aired, Booted, SCREEN_COMMAND_LINE, cmdline, directory, followed, menu_release, needed,
-        setup_release, stands_in_for_setup,
+        Aired, Booted, KEYRING_HELD_BACK, SCREEN_COMMAND_LINE, cmdline, directory, followed,
+        menu_release, needed, setup_release, stands_in_for_setup, tests_drop_ins, update_said,
     };
 
     /// Verifies: REQ-IMAGE-4. Technique: partition. Oracle: specification.
@@ -2760,5 +2811,35 @@ mod tests {
             "# Written by atomos: what the system is.\nNAME=\"atomos\"\nID=atomos\n\
              PRETTY_NAME=\"atomos 0.1.0\"\nIMAGE_ID=gw01\n"
         );
+    }
+
+    #[test]
+    fn a_test_image_holds_its_keyring_back_only_where_a_session_waits_for_its_password() {
+        // The claim that a PPPoE session dials with its password holds the
+        // keyring back five seconds by a drop-in, so that the vault opens
+        // late; a test without that claim keeps the keyring's start as the
+        // image has it, and the updater's drop-ins come only where the test
+        // updates.
+        let dials = format!(
+            "time:set\t2\n{}external\t3\n",
+            atomos_config::expectations::DIALS_WITH_ITS_PASSWORD
+        );
+        let held: Vec<(String, String)> = tests_drop_ins(false, &dials).collect();
+        assert_eq!(held.len(), 1, "{held:?}");
+        assert_eq!(held[0].0, KEYRING_HELD_BACK);
+        assert!(
+            held[0]
+                .1
+                .ends_with("[Service]\nExecStartPre=/usr/bin/sleep 5\n"),
+            "{}",
+            held[0].1
+        );
+        assert!(
+            tests_drop_ins(false, "networks:pppoe_user/external\t3\n")
+                .next()
+                .is_none()
+        );
+        let updated: Vec<String> = tests_drop_ins(true, "").map(|(path, _)| path).collect();
+        assert_eq!(updated, update_said());
     }
 }
