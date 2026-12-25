@@ -274,6 +274,7 @@ Build examples/office/gw01.atomos.yaml · 54 steps
 │ Archive          Debian's archive: trixie, trixie-updates and trixie-security, for amd64, asked  │
 │                  now                                                                             │
 │ Steps            0 run, 31 from the cache                                                        │
+│ Bound            at least [..]: the steps one after another took [..], every one from the cache  │
 ```
 
 ## A machine tested

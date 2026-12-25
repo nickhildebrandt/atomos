@@ -2,15 +2,17 @@
 
 //! The calls whose effect is the whole process's, each held in a process of
 //! its own (§5d rule 36): its signals' handlers, its mask of permissions,
-//! the orphans it takes in, and the end of its parent it hears. A test of a
-//! harness runs beside others on threads of one process; this is a program
-//! of its own, run once, that panics on the first claim that fails.
+//! the orphans it takes in, and the end of its parent it hears -- and the
+//! processor time the kernel accounts to the control group it is in. A test of a harness runs beside others on
+//! threads of one process; this is a program of its own, run once, that
+//! panics on the first claim that fails.
 
-use std::io::{BufRead as _, BufReader, Read as _};
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::process::Stdio;
 use std::time::Duration;
 
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::control_group::{Group, Hierarchy};
 use atomos_syscall_process::process::{
     self, Pid, Signal, WaitId, WaitIdOptions, kill_process, note_signals, noted_signal,
 };
@@ -23,13 +25,15 @@ const ROLE: &str = "ATOMOS_SYSCALL_PROCESS_ROLE";
 const WITHIN: Duration = Duration::from_secs(30);
 
 fn main() {
-    if std::env::var_os(ROLE).is_some_and(|role| role == "heir") {
-        heir();
-        return;
+    match std::env::var_os(ROLE) {
+        Some(role) if role == "heir" => return heir(),
+        Some(role) if role == "spinner" => return spinner(),
+        _ => {}
     }
     a_noted_signal_is_kept_rather_than_ending_the_process();
     the_mask_is_set_and_the_one_before_handed_back();
     the_signal_a_parent_s_end_sends_is_set_and_taken_away();
+    a_group_s_processor_time_counts_what_a_reaped_child_in_it_spent();
     an_orphan_is_handed_to_its_reaper_and_hears_its_parent_s_end();
 }
 
@@ -49,6 +53,73 @@ fn heir() {
     println!("set {}", std::process::id());
     let _ = std::io::stdin().read_to_end(&mut Vec::new());
     std::process::exit(3);
+}
+
+/// The role of a child a group's claim reaps: it waits for a byte on its
+/// standard input and spends the processor on a fixed count of steps, then
+/// ends.
+fn spinner() {
+    let mut go = [0u8; 1];
+    std::io::stdin().read_exact(&mut go).expect("told to go on");
+    let mut state = 0x2545_f491_4f6c_dd1d_u64;
+    for _ in 0..20_000_000_u32 {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state = std::hint::black_box(state);
+    }
+}
+
+/// Verifies: REQ-SYSCALL-7. Technique: differential. Oracle: specification,
+/// observation -- the kernel's accounting by two interfaces, cgroup-v2.rst's
+/// "cpu.stat" of the group this program is in, and wait4(2)'s of a reaped
+/// child.
+///
+/// A child spends the processor in this program's own group and is reaped:
+/// the group's count grew by no less than what `wait4` says the child spent
+/// all its life -- the group counts this program's own and every other
+/// process's in it besides. Nothing is made or written, so the claim holds
+/// in whatever group the program runs, an SSH session's scope, which is
+/// root's, among them.
+fn a_group_s_processor_time_counts_what_a_reaped_child_in_it_spent() {
+    let own = Hierarchy::system()
+        .own_group()
+        .expect("this program's group");
+    let micros = |group: &Group| group.processor_time().expect("read").total().as_micros();
+    let program = std::env::current_exe().expect("this program");
+    let before = micros(&own);
+    let spent = spun(&program);
+    let after = micros(&own);
+    assert!(spent > 0, "the child spent nothing");
+    // Each count is rounded down to the microsecond on its own: the user
+    // and system counts of each reading, and the child's two.
+    assert!(
+        after + 4 >= before + spent,
+        "the group said {before} us, then {after} us; its child spent {spent} us"
+    );
+}
+
+/// The microseconds of the processor a spinner spent all its life, by
+/// `wait4`: started from `program`, told to go on, and reaped.
+#[expect(
+    clippy::zombie_processes,
+    reason = "reaped by wait4, whose account of the child is the claim's oracle, rather than the standard library's wait"
+)]
+fn spun(program: &std::path::Path) -> u128 {
+    let mut child = atomos_testkit::run::command(program)
+        .env(ROLE, "spinner")
+        .stdin(Stdio::piped())
+        .spawn()
+        .expect("started");
+    child
+        .stdin
+        .take()
+        .expect("its input")
+        .write_all(b"g")
+        .expect("told to go on");
+    let reaped = process::wait4(Pid::from_child(child.id()).expect("its ID")).expect("reaped");
+    assert_eq!(reaped.status, 0, "the spinner ended well");
+    reaped.processor.total().as_micros()
 }
 
 fn a_noted_signal_is_kept_rather_than_ending_the_process() {
