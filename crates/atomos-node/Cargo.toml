@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The agent every machine runs (Q-366): the journal shipped as OpenTelemetry's logs over HTTPS with mutual TLS to the project's telemetry receiver, read from journald's own files by a cursor kept per file, so that the journal is the buffer and nothing is lost while the receiver is away; the machine's metrics, read from the providers of `io.systemd.Metrics` its configuration installs at one clock and shipped as OpenTelemetry's metrics over the same client, a buffer on disk while the receiver is away (decision 0324); and, on a member of a site's cluster, the cluster's authorities laid down, how k3s joins and what its kubelet keeps of the machine for the base"
+description = "The agent every machine runs (Q-366): the journal shipped as OpenTelemetry's logs over HTTPS with mutual TLS to the project's telemetry receiver, read from journald's own files by a cursor kept per file, so that the journal is the buffer and nothing is lost while the receiver is away; the machine's metrics, read from the providers of `io.systemd.Metrics` its configuration installs at one clock and shipped as OpenTelemetry's metrics over the same client, a buffer on disk while the receiver is away (decision 0324); and, on a member of a site's cluster, the cluster's authorities laid down, how k3s joins and what its kubelet keeps of the machine for the base; and the networks kept apart that the machine is a client of, observed without privilege for a device that reaches it directly past their provider"
 
 [package.metadata.atomos]
 domain = "machine"
@@ -17,6 +17,12 @@ role = "service"
 
 [package.metadata.atomos.origin]
 kind = "own"
+
+# The observer of isolation against the kernel's own neighbour table, in a
+# user and a network namespace the target enters on its one thread.
+[[test]]
+harness = false
+name = "isolation"
 
 [dependencies]
 # A field journald compressed -- with Zstandard, its default, or with XZ --
@@ -46,6 +52,9 @@ atomos-namespace = { workspace = true }
 # metrics are read at, by the power service's one reader of the power
 # supplies (performance-and-power).
 atomos-power = { workspace = true }
+# The kernel's neighbour table dumped over route netlink and its entries
+# read, by the one reading of netlink (decision 0312).
+atomos-netlink = { workspace = true }
 # OTLP's protocol buffers written and its answers read by the workspace's
 # one wire format (decision 0384).
 atomos-protobuf = { workspace = true }
@@ -53,9 +62,10 @@ atomos-protobuf = { workspace = true }
 # into the box every secret is held in, wiped and never printed (decision
 # 0156).
 atomos-secret = { workspace = true }
-# The journal's directory watched by inotify(7), the wait for it, and the
-# machine's name, which the standard library has no call for (decision
-# 0125), as atomos-ingress watches Kea's.
+# The journal's directory watched by inotify(7), the wait for it, the
+# machine's name, and the route netlink sockets the neighbour table is read
+# and its changes heard on, which the standard library has no call for
+# (decision 0125), as atomos-ingress watches Kea's.
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
 # The connection's failures told apart: a provider that did not answer from
@@ -68,6 +78,11 @@ atomos-vault = { workspace = true }
 atomos-version = { workspace = true }
 # A file's identity in the cursor, as hexadecimal (decision 0053).
 hex = { workspace = true }
+# The kernel's neighbour table, whose dump is framed and read by the one
+# reading of netlink, in netlink-packet-core's and -route's messages
+# (decisions 0121, 0312).
+netlink-packet-core = { workspace = true }
+netlink-packet-route = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
@@ -76,9 +91,14 @@ thiserror = { workspace = true }
 atomos-testkit = { workspace = true }
 # Fields compressed as journald compresses them, with XZ and Zstandard.
 liblzma = { workspace = true }
+# The tests of the observer of isolation in a network namespace of their
+# own, entered before any thread is started (`tests/isolation.rs`): the
+# harness of decision 0104.
+libtest-mimic = { workspace = true }
 # Its readers held to any input (§7); the afl targets are
 # fuzz/targets/read_otlp_*.rs (read_otlp_request, read_otlp_metrics,
-# read_otlp_answer) and fuzz/targets/read_journal_entries.rs.
+# read_otlp_answer), fuzz/targets/read_journal_entries.rs and
+# fuzz/targets/read_isolation_settings.rs.
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
