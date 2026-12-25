@@ -32,6 +32,8 @@ atomos-gettext = { workspace = true }
 # A code's text read as a URI reference by the one reader of them (RFC
 # 3986) before it is offered as a link to open.
 atomos-uri = { workspace = true }
+# The cameras in the desktop's one order of names (decision 0205).
+atomos-matching = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

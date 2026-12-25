@@ -307,7 +307,8 @@ Debian 13 is what every image is made of, and its versions are the ceiling:
   `ci/dependency-direction.tsv`, every edge with its reason, and
   CONTRIBUTING §5 explains it: `atomos-gettext` and `atomos-matching` for
   every model -- the latter the one way every list and search of the
-  desktop matches what is typed (decision 0205) -- and for a model whose
+  desktop matches what is typed and orders names (decision 0205) -- and
+  for a model whose
   domain needs it, the leaf of that domain, which §5's table names with
   its reason and this rule does not list again, or, for a helper's
   client, the calls beneath `atomos-syscall` and `atomos-syscall-process`,
@@ -3749,6 +3750,15 @@ cleared -- so that the target's later tests do not pay for it.
     screenful, and type-to-search through `key-capture-widget` always.
   - In a document, find is a bar in the document: `Ctrl+F`, `Ctrl+G`,
     `Shift+Ctrl+G`, `Ctrl+H` to replace.
+  - A list that orders names orders them in the desktop's one order of
+    names, `atomos_matching::compare_names` (decision 0205, amended
+    2026-12-25): numbers by their value, a dot before anything else, the
+    letters by the one folding, then accents, case and leading zeros; a
+    GTK list by the kit's sorter of names
+    (`atomos_desktop_kit::order::names`) where `gtk::StringSorter` and
+    `glib::CollationKey` would collate by the language -- so that `file2`
+    comes before `file10` and `\u{E9}` stands beside `e` in every list
+    alike.
   - View options -- sort, a flat or folder view, hidden files, the size of
     icons -- have their own control beside the content, as Files's View
     Options, and are remembered without a Preferences entry, each written
