@@ -17,6 +17,9 @@ domain = "test"
 kind = "own"
 
 [dependencies]
+# A schema's patterns, ECMA-262's, by the workspace's one matcher of them:
+# a leaf.
+atomos-ecmascript-pattern = { workspace = true }
 # A `uri` not judged, said with atomos-uri's refusal whole (§5d rule 39).
 atomos-error = { workspace = true }
 # The documents a schema and a bill are, as atomos-engine writes them.
@@ -38,7 +41,6 @@ atomos-cryptography = { workspace = true }
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
 hex = { workspace = true }
-proptest = { workspace = true }
 
 [lints]
 workspace = true
