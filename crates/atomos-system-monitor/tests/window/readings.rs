@@ -12,6 +12,8 @@ use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
+use atomos_journal::Priority;
 use atomos_system_monitor::graph;
 use atomos_system_monitor::sampler::Sampler;
 use atomos_system_monitor::settings::keys;
@@ -372,17 +374,20 @@ fn held() {
 }
 
 /// File systems that cannot be read are said once, however often they
-/// are read; the graphs go on.
+/// are read, and warned of in the journal; the graphs go on.
 fn unreadable_file_systems() {
     let window = window(Some(Box::new(Scripted::file_systems_unreadable())));
     read(&window);
     assert_eq!(shown(&window, "The system's state could not be read"), 1);
+    let failure = journal::awaited(Sought::Failure("the system could not be read"));
+    assert_eq!(failure.priority(), Priority::Warning);
     assert_eq!(window.file_systems_page().rows().len(), 0);
     assert_eq!(processor_points(&window), 2);
     window.destroy();
 }
 
-/// Processes the list cannot hold are said once while they are left out.
+/// Processes the list cannot hold are said once while they are left out:
+/// to the person, and in the journal, with their count.
 fn omitted() {
     let window = window(Some(Box::new(Scripted::omitting(3))));
     read(&window);
@@ -393,6 +398,10 @@ fn omitted() {
         ),
         1
     );
+    let message = "3 processes are not listed: more run than the list holds";
+    let left_out = journal::awaited(Sought::Field("MESSAGE", message));
+    assert_eq!(left_out.priority(), Priority::Warning);
+    assert_eq!(journal::count(Sought::Field("MESSAGE", message)), 1);
     window.destroy();
 }
 
