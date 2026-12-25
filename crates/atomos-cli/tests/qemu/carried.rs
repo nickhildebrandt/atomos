@@ -8,17 +8,19 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use atomos_engine::carried::{Carried, Catalogue, Identity};
+use atomos_engine::carried::{Carried, Concordance, Identity, ProjectKey};
 use atomos_testkit::qemu::workspace;
 
-use crate::acceptance::building::{built, the_project_keys_of};
+use crate::acceptance::building::{built, db_certificate, the_project_keys_of};
 use crate::acceptance::projects::{BACKED_UP, with_its_vault};
 
-/// What the image built into `at` carries, as its record says it.
+/// What the image built into `at` carries, as its record says it, signed
+/// under the db key in `at/keys`.
 fn carried_by(at: &Path) -> Carried {
     let record = std::fs::read_to_string(at.join("image.manifest.json"))
         .expect("the record is beside the image");
-    Carried::read(&record).unwrap_or_else(|unread| panic!("{}", atomos_error::said(&unread)))
+    let key = ProjectKey::of_certificate(&db_certificate(&at.join("keys")));
+    Carried::read(&record, &key).unwrap_or_else(|unread| panic!("{}", atomos_error::said(&unread)))
 }
 
 /// A store of recipe results of the build into `at`'s own, made before the
@@ -99,17 +101,17 @@ fn two_machines_of_one_project_carry_one_build_of_everything_they_share() {
     );
 
     let carried = [carried_by(&hub), carried_by(&server)];
-    let catalogue = Catalogue::of(&carried)
+    let concordance = Concordance::of(&carried)
         .unwrap_or_else(|diverged| panic!("{}", atomos_error::said(&diverged)));
     assert_eq!(
-        catalogue.unverified().count(),
+        concordance.unverified().count(),
         0,
         "every package a build installs is named by its checksum"
     );
     // What each kind of thing both carry is one build, carried by both: the
     // package the build compiled and signed, Debian's C library, and a
     // program atomos laid into the system and one into the initramfs.
-    let shared: Vec<&Identity> = catalogue
+    let shared: Vec<&Identity> = concordance
         .iter()
         .filter(|(_, entry)| entry.images.len() == 2)
         .map(|(identity, _)| identity)
