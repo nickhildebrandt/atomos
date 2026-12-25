@@ -261,6 +261,13 @@ disallowed-methods = [
     { path = "atomos_modulekit::rootfs::Rootfs::restore", reason = "the tree's doors that ask nothing of what they put in -- systemd's directories open to them -- are the package manager's, the sandbox's and the cache's: a module writes through the checked writers, and a unit only through the unit builder's grant (§12, archreview-r16 R16-5)", allow-invalid = true },
     { path = "atomos_modulekit::rootfs::Rootfs::seeded", reason = "the tree's doors that ask nothing of what they put in -- systemd's directories open to them -- are the package manager's, the sandbox's and the cache's: a module writes through the checked writers, and a unit only through the unit builder's grant (§12, archreview-r16 R16-5)", allow-invalid = true },
     { path = "atomos_modulekit::rootfs::Rootfs::payload", reason = "the tree's doors that ask nothing of what they put in -- systemd's directories open to them -- are the package manager's, the sandbox's and the cache's: a module writes through the checked writers, and a unit only through the unit builder's grant (§12, archreview-r16 R16-5)", allow-invalid = true },
+    # Decision 0346: every certificate atomos makes is a profile's, chosen by
+    # what it is for: atomos-pki's profiles are the one caller of the one
+    # encoder. The test world's TLS server in the crate below them, and the
+    # breakers that sign what no profile would -- an admission past its hour,
+    # a stolen intermediate's leaf, a chain outside the domain -- say why in
+    # an expect.
+    { path = "atomos_cryptography::certificate::issue", reason = "a certificate is issued by its profile, atomos_pki::profile::issue, the one caller of the one encoder (decision 0346)", allow-invalid = true },
     # The desktop's rulebook, R22.16 (decisions 0235 and 0247): a picture a
     # program must not trust -- a photo from a web page, a message, a USB
     # stick, the picture a person chose -- is decoded in the confined decode

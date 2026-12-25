@@ -59,9 +59,7 @@
 use std::fmt;
 use std::io::{Read, Write};
 
-use atomos_openssl::ec::EcGroup;
 use atomos_openssl::error::ErrorStack;
-use atomos_openssl::nid::Nid;
 use atomos_openssl::pkey::PKey;
 use atomos_openssl::ssl::{
     self, Ssl, SslAcceptor, SslAcceptorBuilder, SslStream, Unagreed, select_next_proto,
@@ -69,6 +67,7 @@ use atomos_openssl::ssl::{
 use atomos_openssl::x509::X509;
 
 use super::{Asked, Client, NO_SITE_READ, Offered, alpn_list, server};
+use crate::key::{Kind, PrivateKey};
 use crate::policy::{Named, Peer};
 
 /// What a step of a [`Session`] came to.
@@ -188,14 +187,11 @@ impl Acceptor {
     /// certificate or the server, or a protocol's name is empty or longer
     /// than 255 bytes.
     pub fn self_certified(name: &str, protocols: &[&[u8]]) -> Result<Self, Error> {
-        let made = (|| -> Result<_, ErrorStack> {
-            let curve = EcGroup::from_curve_name(Nid::SECP384R1)?;
-            let key = PKey::generate_ec(&curve)?;
-            let own = server::certified(name, &key)?;
-            Ok((server::acceptor(&own, &key, Peer::Visitor(None))?, own))
-        })();
-        let (acceptor, own) = made.map_err(unmade)?;
-        Self::of(acceptor, protocols, &own)
+        let key = PrivateKey::generate(Kind::EcdsaP384).map_err(|why| Error::Unmade { why })?;
+        let own = server::certified(name, &key).map_err(|why| Error::Unmade { why })?;
+        let acceptor =
+            server::acceptor(&own.x509, &key.key, Peer::Visitor(None)).map_err(unmade)?;
+        Self::of(acceptor, protocols, &own.x509)
     }
 
     /// The server `acceptor` makes, showing `own`: agreeing the first of
@@ -491,12 +487,10 @@ fn unmet<S>(stream: &SslStream<S>, error: &ssl::Error) -> String {
 mod tests {
     use std::os::unix::net::UnixStream;
 
-    use atomos_openssl::ec::EcGroup;
-    use atomos_openssl::nid::Nid;
-    use atomos_openssl::pkey::PKey;
     use atomos_openssl::ssl;
 
     use super::{Acceptor, Error, Session, Step, Want, stepped};
+    use crate::key::{Kind, PrivateKey};
     use crate::tls::{Client, server};
 
     /// A server's session from `acceptor` and a client's from `client` to
@@ -610,11 +604,11 @@ mod tests {
 
     #[test]
     fn a_server_presents_the_certificate_and_key_it_is_handed_with_the_chain_above() {
-        let curve = EcGroup::from_curve_name(Nid::SECP384R1).expect("the curve");
-        let key = PKey::generate_ec(&curve).expect("the key");
+        let key = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
         let own = server::certified("presented.test", &key).expect("a certificate");
-        let pem = own.to_pem().expect("its PEM");
+        let pem = own.x509.to_pem().expect("its PEM");
         let key = key
+            .key
             .private_key_to_pem_pkcs8()
             .expect("the key's PEM")
             .expose_secret()
@@ -719,16 +713,17 @@ mod tests {
         );
         // A server of the world's in the classical group alone, to a client
         // of atomos's.
-        let curve = EcGroup::from_curve_name(Nid::SECP384R1).expect("P-384");
-        let key = PKey::generate_ec(&curve).expect("a key");
+        let key = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
         let own = server::certified("world.test", &key).expect("a certificate");
-        let pem = own.to_pem().expect("its PEM");
+        let pem = own.x509.to_pem().expect("its PEM");
         let (theirs, ours) = UnixStream::pair().expect("a pair");
         let world = thread::spawn(move || {
             let mut acceptor =
                 SslAcceptor::mozilla_modern_v5(SslMethod::tls_server()).expect("made");
-            acceptor.set_private_key(&key).expect("its key");
-            acceptor.set_certificate(&own).expect("its certificate");
+            acceptor.set_private_key(&key.key).expect("its key");
+            acceptor
+                .set_certificate(&own.x509)
+                .expect("its certificate");
             acceptor.set_groups_list("X25519").expect("X25519");
             let _ = acceptor.build().accept(theirs);
         });
