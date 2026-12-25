@@ -60,8 +60,9 @@ atomos-ci = { path = "../crates/atomos-ci" }
 # file leaves out as recommended, so that `check_machine` reaches past
 # `choice-not-written` from any input (decision 0100).
 # The backup's lines, besides: a request to its endpoint, the list it
-# answers and a restore order (`read_backup_request`, `read_backup_list`,
-# `read_restore_order`).
+# answers, the scope a key forces, a resume token and a restore order
+# (`read_backup_request`, `read_backup_list`, `read_backup_scope`,
+# `read_resume_token`, `read_restore_order`).
 atomos-config = { path = "../crates/atomos-config", features = ["recommended"] }
 # A helper's list of the system calls it may make (`read_system_calls`).
 atomos-confinement = { path = "../crates/atomos-confinement" }
@@ -273,7 +274,8 @@ atomos-time-record = { path = "../crates/atomos-time-record" }
 # run-checks' log of meson (`read_meson_log`).
 atomos-recipe = { path = "../crates/atomos-recipe" }
 # A replicated volume's generation, its fencing token
-# (`read_replication_generation`).
+# (`read_replication_generation`), and a resume token's scope
+# (`read_resume_token`).
 atomos-replication = { path = "../crates/atomos-replication" }
 atomos-revision = { path = "../crates/atomos-revision" }
 # The firewall's ruleset, read and evaluated for the proof before the
@@ -2024,6 +2026,14 @@ path = "targets/read_backup_request.rs"
 [[bin]]
 name = "read_backup_list"
 path = "targets/read_backup_list.rs"
+
+[[bin]]
+name = "read_backup_scope"
+path = "targets/read_backup_scope.rs"
+
+[[bin]]
+name = "read_resume_token"
+path = "targets/read_resume_token.rs"
 
 [[bin]]
 name = "read_restore_order"

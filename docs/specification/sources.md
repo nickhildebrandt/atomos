@@ -142,7 +142,7 @@ entered by the block that adds it.
 | [0122](../decisions/0122-the-journal-shipped-by-atomos-node.md) | - | in force | owed: OBSERVE, IDENTITY |
 | [0125](../decisions/0125-atomos-syscall.md) | amended by [0205](../decisions/0205-the-central-search-s-names-index.md) | in force | REQ-BOOT-148, REQ-BOOT-152, REQ-CI-1, REQ-CI-2, REQ-CI-3, REQ-CI-4, REQ-CI-523, REQ-CI-524, REQ-CI-525, REQ-CI-542, REQ-CI-571, REQ-FIREWALL-99, REQ-FIREWALL-100, REQ-FIREWALL-103, REQ-FIREWALL-104, REQ-FIREWALL-105, REQ-FIREWALL-106, REQ-FIREWALL-107, REQ-FIREWALL-108, REQ-FIREWALL-109, REQ-FIREWALL-110, REQ-FIREWALL-111, REQ-FIREWALL-112, REQ-FIREWALL-113, REQ-FIREWALL-114, REQ-FIREWALL-115, REQ-FIREWALL-116, REQ-FIREWALL-117, REQ-FIREWALL-118, REQ-FIREWALL-119, REQ-FIREWALL-120, REQ-FIREWALL-122, REQ-SYSCALL-1, REQ-VAULT-51, REQ-VAULT-52, REQ-VAULT-53, REQ-VAULT-54, REQ-VAULT-55, REQ-VAULT-56, REQ-VAULT-58, REQ-VAULT-59, REQ-VAULT-60, REQ-VAULT-61, REQ-VAULT-62, REQ-VAULT-63, REQ-VAULT-64, REQ-VAULT-67, REQ-VAULT-68, REQ-VAULT-69, REQ-VAULT-70, REQ-VAULT-72, REQ-VAULT-73; owed: SYSCALL |
 | [0126](../decisions/0126-atomos-yaml.md) | - | in force | REQ-BOOT-20, REQ-BOOT-21, REQ-BOOT-22, REQ-CI-31; owed: CONFIG |
-| [0127](../decisions/0127-volumes-replicated-by-atomos.md) | - | in force | REQ-REPLICATION-1, REQ-REPLICATION-2, REQ-REPLICATION-3, REQ-REPLICATION-4, REQ-REPLICATION-5, REQ-REPLICATION-6, REQ-REPLICATION-7, REQ-REPLICATION-8, REQ-REPLICATION-9, REQ-SIMULATION-5; owed: CLUSTER, STORAGE |
+| [0127](../decisions/0127-volumes-replicated-by-atomos.md) | amended 2026-12-25 | in force | REQ-BACKUP-182, REQ-BACKUP-183, REQ-BACKUP-184, REQ-BACKUP-186, REQ-BACKUP-187, REQ-BACKUP-188, REQ-REPLICATION-1, REQ-REPLICATION-2, REQ-REPLICATION-3, REQ-REPLICATION-4, REQ-REPLICATION-5, REQ-REPLICATION-6, REQ-REPLICATION-7, REQ-REPLICATION-8, REQ-REPLICATION-9, REQ-SIMULATION-5; owed: CLUSTER, STORAGE |
 | [0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md) | amended 2026-12-20 | in force | REQ-FIREWALL-37, REQ-VAULT-84, REQ-VAULT-148, REQ-VAULT-150, REQ-VAULT-151; owed: NET, CLUSTER |
 | [0131](../decisions/0131-multiprecision-adopted-from-rug.md) | - | in force | REQ-NUM-1, REQ-NUM-2, REQ-NUM-3, REQ-NUM-4, REQ-NUM-5, REQ-NUM-6, REQ-NUM-7; owed: DESKTOP, DEP |
 | [0132](../decisions/0132-the-world-keeps-the-machine-s-clock.md) | - | in force | owed: TEST |
@@ -1681,7 +1681,7 @@ entered by the block that adds it.
 | M10.21 | amended 2026-12-20 | superseded by Q-511 | owed: BACKUP, FLEET |
 | M10.22 | amended 2026-12-20 | in force | owed: BACKUP, CLUSTER |
 | M10.23 | amended 2026-12-20 | in force | owed: BACKUP, FLEET, TEST |
-| M10.24 | amended 2026-12-20 | in force | owed: BACKUP, STORAGE |
+| M10.24 | amended 2026-12-20 | in force | REQ-BACKUP-185, REQ-BACKUP-186; owed: BACKUP, STORAGE |
 | M10.25 | amended 2026-12-20 | in force | owed: BACKUP |
 | M10.26 | - | in force | owed: BACKUP |
 | M10.27 | - | in force | owed: BACKUP, NET |
@@ -1697,7 +1697,7 @@ entered by the block that adds it.
 | M10.37 | - | in force | owed: BACKUP |
 | M10.38 | - | in force | owed: BACKUP, TEST |
 | M10.39 | amended 2026-12-20 | in force | owed: DOCS, BACKUP |
-| M10.40 | - | in force | owed: BACKUP, STORAGE |
+| M10.40 | - | in force | REQ-BACKUP-182, REQ-BACKUP-183, REQ-BACKUP-184, REQ-BACKUP-185, REQ-BACKUP-186, REQ-BACKUP-187, REQ-BACKUP-188, REQ-BACKUP-189; owed: BACKUP, STORAGE |
 | M10.41 | - | in force | none: the audit's blocks sorted into rows or the closing table, planning |
 | M10.42 | - | in force | owed: BACKUP, CLUSTER |
 | M11.1 | amended 2026-12-20 | in force | owed: VM, CLUSTER |

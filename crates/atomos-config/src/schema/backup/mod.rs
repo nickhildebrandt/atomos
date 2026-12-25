@@ -15,18 +15,32 @@
 //! What crosses the network between a machine and its hub is lines of one
 //! grammar, each with one reader and one writer here: the request a client
 //! asks the backup's endpoint ([`Request`]) and the list the endpoint
-//! answers ([`List`], [`Listed`]); a restore order ([`Order`]) names its
-//! pool and its moments by the same rules. A dataset is named one way
-//! ([`Dataset`]), a moment one way ([`Moment`]), and what one reader takes
-//! the writer writes again as the very text it read.
+//! answers ([`List`], [`Listed`]), in the scope the key it asks with is
+//! given ([`Scope`]); a restore order ([`Order`]) names its pool and its
+//! moments by the same rules. A dataset is named one way ([`Dataset`]), a
+//! moment one way ([`Moment`]), and what one reader takes the writer writes
+//! again as the very text it read.
+//!
+//! The same endpoint serves a replicated volume's copies and the hub's
+//! backup of it (decision 0127; replication-review §3.2, §4: one code path,
+//! no second replication beside the backup's): in the scope `copy
+//! <volume>` its list names the volume, each snapshot with the generation
+//! it was taken in ([`atomos_replication::generation`]) under the signature
+//! of the machine that took it ([`Listed::signed`]), and a copy at another
+//! site may ask a cut send resumed by OpenZFS's token ([`ResumeToken`]).
 //!
 //! [Q-454]: ../../../../docs/QUESTIONS.md
 //! [decision 0058]: ../../../../docs/decisions/0058-the-backup-role.md
+
+pub mod resume;
 
 use std::fmt;
 use std::num::NonZeroU64;
 use std::str::FromStr;
 
+use atomos_replication::copies::{self, Refusal, Snapshot};
+use atomos_replication::generation::{self, Generation};
+use atomos_replication::interval;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
@@ -34,6 +48,7 @@ use super::at;
 use super::storage::LONGEST_POOL_NAME;
 use super::units::{Duration, Malformed, NAME, is_name};
 use crate::error::{Error, Location};
+use resume::{ResumeToken, Unresumable};
 
 /// How often atomos recommends a machine is backed up, in days: every day
 /// -- the most data a loss may cost.
@@ -178,6 +193,11 @@ pub const ALLOWED_SIGNERS: &str = "/etc/atomos/backup/allowed_signers";
 /// word of what it signs: `atomos-backup <machine> <pool>/<dataset>@<snapshot>
 /// <guid>`.
 pub const NAMESPACE: &str = "atomos-backup";
+
+/// The first word of the text a replicated volume's snapshot is signed by
+/// ([`Listed::signed`]), where a dataset's begins with [`NAMESPACE`]: the
+/// two texts kept apart by construction, not by today's grammar of names.
+pub const REPLICATED: &str = "atomos-replication";
 
 /// The directory of the moment marker ([`MOMENT_MARKER`]) below where each
 /// dataset of a pool's key is mounted: the snapshots' account's own, made
@@ -593,6 +613,256 @@ impl fmt::Display for Signature {
     }
 }
 
+/// A machine of the project as the backup's lines name it: a name by the
+/// one grammar of names ([`is_name`]), as its configuration names it.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Machine(String);
+
+impl FromStr for Machine {
+    type Err = Malformed;
+
+    /// A name.
+    fn from_str(text: &str) -> Result<Self, Malformed> {
+        if is_name(text, NAME) {
+            Ok(Self(text.to_owned()))
+        } else {
+            Err(Malformed {
+                expected: "a machine, a name",
+            })
+        }
+    }
+}
+
+impl fmt::Display for Machine {
+    /// `files`.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+/// A replicated volume as the backup's lines name it (decision 0127): a
+/// name by the one grammar of names ([`is_name`]), never a dataset -- the
+/// dataset it is on differs from machine to machine, and its copies,
+/// signatures and place on the hub are the volume's, wherever it is held.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Volume(String);
+
+impl FromStr for Volume {
+    type Err = Malformed;
+
+    /// A name.
+    fn from_str(text: &str) -> Result<Self, Malformed> {
+        if is_name(text, NAME) {
+            Ok(Self(text.to_owned()))
+        } else {
+            Err(Malformed {
+                expected: "a volume, a name",
+            })
+        }
+    }
+}
+
+impl fmt::Display for Volume {
+    /// `forgejo-repositories`.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+/// The dataset of a holding pool, beside [`RECEIVED`], that holds the
+/// replicated volumes' backups, each volume below it by its name: beside
+/// the machines' and not among them, so that no machine's name is a
+/// volume's place and no machine's receive account, delegated below its
+/// part of [`RECEIVED`], reaches a volume.
+pub const RECEIVED_VOLUMES: &str = "atomos-volume-backups";
+
+/// Where a hub keeps what it received of a replicated volume, below its
+/// holding pool: `atomos-volume-backups/<volume>`, the volume's and not a
+/// machine's (replication-review §3.2) -- a volume moves between machines,
+/// and a record kept by machine would begin anew at every move. Each chain
+/// the hub received is a dataset below it, as below a machine's.
+#[must_use]
+pub fn volume_place(volume: &Volume) -> String {
+    format!("{RECEIVED_VOLUMES}/{volume}")
+}
+
+/// What a key that reaches the backup's endpoint may ask, as its
+/// `authorized_keys` line forces it and the endpoint is started with it:
+/// `own`, `returned <machine>`, `copy <volume> [other-site]` or `hub
+/// <volume>`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Scope {
+    /// `own`: the machine's own datasets, for its hub.
+    Own,
+    /// `returned <machine>`: what the hub received of the machine, for the
+    /// machine.
+    Returned(Machine),
+    /// `copy <volume>`, or `copy <volume> other-site`: a replicated volume
+    /// the machine holds, for a copy of it -- at another site where it says
+    /// so, the one path a cut send is resumed on
+    /// ([`atomos_replication::resumption`]).
+    Copy {
+        /// The volume.
+        volume: Volume,
+        /// Where the client is, against the holder's site.
+        path: interval::Scope,
+    },
+    /// `hub <volume>`: a replicated volume the machine holds, for a hub's
+    /// backup of it, at its site or another -- which resumes no send
+    /// (roadmap M10.24 as changed 2026-12-20): the hub pulls the newest
+    /// alone, and a pull cut short is pulled again.
+    Hub(Volume),
+}
+
+/// The word a scope's copy at another site ends with.
+const OTHER_SITE: &str = "other-site";
+
+/// Why a forced scope is none the endpoint has.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unscoped {
+    /// Words not one space apart, or a space before the first or after the
+    /// last.
+    #[error("its words are not one space apart, with none before or after")]
+    Spaced,
+    /// No scope's word, or the wrong number of words after it.
+    #[error("{} is no scope it has", asked_word(.0))]
+    Unknown(String),
+    /// A machine that is none.
+    #[error("{} is no machine", printable(.0))]
+    NoMachine(String),
+    /// A volume that is none.
+    #[error("{} is no volume", printable(.0))]
+    NoVolume(String),
+}
+
+impl Scope {
+    /// The scope `text` forces, or why it is none.
+    ///
+    /// # Errors
+    ///
+    /// [`Unscoped`], the first fault in the order the words come.
+    pub fn read(text: &str) -> Result<Self, Unscoped> {
+        if is_spaced(text) {
+            return Err(Unscoped::Spaced);
+        }
+        let words: Vec<&str> = text.split(' ').collect();
+        match words[..] {
+            ["own"] => Ok(Self::Own),
+            ["returned", machine] => machine
+                .parse()
+                .map(Self::Returned)
+                .map_err(|_| Unscoped::NoMachine(machine.to_owned())),
+            ["copy", volume] => Self::copy(volume, interval::Scope::Site),
+            ["copy", volume, OTHER_SITE] => Self::copy(volume, interval::Scope::OtherSite),
+            ["hub", volume] => volume
+                .parse()
+                .map(Self::Hub)
+                .map_err(|_| Unscoped::NoVolume(volume.to_owned())),
+            _ => Err(Unscoped::Unknown(text.to_owned())),
+        }
+    }
+
+    /// The scope of a copy of `volume` on `path`.
+    fn copy(volume: &str, path: interval::Scope) -> Result<Self, Unscoped> {
+        Ok(Self::Copy {
+            volume: volume
+                .parse()
+                .map_err(|_| Unscoped::NoVolume(volume.to_owned()))?,
+            path,
+        })
+    }
+
+    /// The scope's words, as [`Scope::read`] reads them back.
+    #[must_use]
+    pub fn line(&self) -> String {
+        match self {
+            Self::Own => "own".to_owned(),
+            Self::Returned(machine) => format!("returned {machine}"),
+            Self::Copy {
+                volume,
+                path: interval::Scope::Site,
+            } => format!("copy {volume}"),
+            Self::Copy {
+                volume,
+                path: interval::Scope::OtherSite,
+            } => format!("copy {volume} {OTHER_SITE}"),
+            Self::Hub(volume) => format!("hub {volume}"),
+        }
+    }
+
+    /// Whose list an endpoint in this scope answers.
+    #[must_use]
+    pub fn sender(&self) -> Sender {
+        match self {
+            Self::Own => Sender::Machine,
+            Self::Returned(_) => Sender::Hub,
+            Self::Copy { volume, .. } | Self::Hub(volume) => Sender::Holder(volume.clone()),
+        }
+    }
+
+    /// Whether the scope lets `request` be asked: a dataset only of a
+    /// machine's own or what the hub returns, the scope's volume only of a
+    /// copy's or the hub's scope of it, and a resumption only for a copy at
+    /// another site.
+    ///
+    /// # Errors
+    ///
+    /// [`Unrequested`], in the words the endpoint refuses with.
+    pub fn admits(&self, request: &Request) -> Result<(), Unrequested> {
+        match (self, request) {
+            (_, Request::List)
+            | (Self::Own | Self::Returned(_), Request::Send { .. })
+            | (
+                Self::Copy {
+                    path: interval::Scope::OtherSite,
+                    ..
+                },
+                Request::Resume(_),
+            ) => Ok(()),
+            (
+                Self::Copy { volume, .. } | Self::Hub(volume),
+                Request::SendVolume { volume: asked, .. },
+            ) if asked == volume => Ok(()),
+            (Self::Own | Self::Returned(_), Request::SendVolume { volume, .. }) => {
+                Err(Unrequested::NoDataset(volume.to_string()))
+            }
+            (Self::Copy { .. } | Self::Hub(_), Request::SendVolume { volume, .. }) => {
+                Err(Unrequested::NoVolume(volume.to_string()))
+            }
+            (Self::Copy { .. } | Self::Hub(_), Request::Send { dataset, .. }) => {
+                Err(Unrequested::NoVolume(dataset.to_string()))
+            }
+            (_, Request::Resume(_)) => Err(Unrequested::InSite),
+        }
+    }
+}
+
+/// What a line of the backup's names: a dataset of a machine's, which
+/// names its pool before a `/`, or a replicated volume, which names none.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Named<D, V> {
+    /// A dataset, `<pool>/<dataset>`.
+    Dataset(D),
+    /// A volume, a name.
+    Volume(V),
+}
+
+impl Named<Dataset, Volume> {
+    /// What `word` names, or, of the kind it would name, the word that
+    /// names none.
+    fn read(word: &str) -> Result<Self, Named<String, String>> {
+        if word.contains('/') {
+            word.parse()
+                .map(Self::Dataset)
+                .map_err(|_| Named::Dataset(word.to_owned()))
+        } else {
+            word.parse()
+                .map(Self::Volume)
+                .map_err(|_| Named::Volume(word.to_owned()))
+        }
+    }
+}
+
 /// What a client asks the backup's endpoint, as `SSH_ORIGINAL_COMMAND`
 /// carries it: a line of words, one space apart.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -612,6 +882,22 @@ pub enum Request {
         /// The GUID the stream goes on from: none for a stream whole.
         from: Option<Guid>,
     },
+    /// `send <volume> <snapshot> [<guid>]`: a replicated volume's
+    /// snapshot as a raw stream, whole or from the bookmark or snapshot
+    /// whose GUID is given -- asked in the scope `copy <volume>`.
+    SendVolume {
+        /// The volume.
+        volume: Volume,
+        /// The moment of the snapshot, whose name is
+        /// [`Moment::snapshot`]'s.
+        moment: Moment,
+        /// The GUID the stream goes on from: none for a stream whole.
+        from: Option<Guid>,
+    },
+    /// `resume <token>`: the rest of a send a copy's receive was cut short
+    /// in, as OpenZFS's token names it -- asked in the scope `copy <volume>
+    /// other-site` alone.
+    Resume(ResumeToken),
 }
 
 /// Why a line is no request the endpoint answers: in the words the endpoint
@@ -640,6 +926,18 @@ pub enum Unrequested {
     /// A GUID that is none.
     #[error("{} is no GUID", printable(.0))]
     NoGuid(String),
+    /// A volume that is none, or not the scope's.
+    #[error("{} is no volume of the scope", printable(.0))]
+    NoVolume(String),
+    /// `resume` with no word after it, or more than one.
+    #[error("resume takes a token")]
+    ResumeArity,
+    /// A token that is none of OpenZFS's, or one atomos does not resume.
+    #[error("its token is refused")]
+    NoToken(#[source] Unresumable),
+    /// `resume` in a scope that is no copy's at another site.
+    #[error("a send is resumed only for a copy at another site")]
+    InSite,
 }
 
 /// Whether a line's words are not one space apart, or a space stands before
@@ -690,27 +988,42 @@ impl Request {
         match (asked, &given[..]) {
             ("list", []) => Ok(Self::List),
             ("list", _) => Err(Unrequested::ListArity),
-            ("send", [dataset, snapshot]) => Self::send(dataset, snapshot, None),
-            ("send", [dataset, snapshot, from]) => Self::send(dataset, snapshot, Some(from)),
+            ("send", [named, snapshot]) => Self::send(named, snapshot, None),
+            ("send", [named, snapshot, from]) => Self::send(named, snapshot, Some(from)),
             ("send", _) => Err(Unrequested::SendArity),
+            ("resume", [token]) => ResumeToken::read(token)
+                .map(Self::Resume)
+                .map_err(Unrequested::NoToken),
+            ("resume", _) => Err(Unrequested::ResumeArity),
             (word, _) => Err(Unrequested::Unanswered(word.to_owned())),
         }
     }
 
-    /// A send of `dataset`'s `snapshot`, from `from`.
-    fn send(dataset: &str, snapshot: &str, from: Option<&str>) -> Result<Self, Unrequested> {
-        Ok(Self::Send {
-            dataset: dataset
-                .parse()
-                .map_err(|_| Unrequested::NoDataset(dataset.to_owned()))?,
-            moment: Moment::of_snapshot(snapshot)
-                .ok_or_else(|| Unrequested::NoSnapshot(snapshot.to_owned()))?,
-            from: from
-                .map(|from| {
-                    from.parse()
-                        .map_err(|_| Unrequested::NoGuid(from.to_owned()))
-                })
-                .transpose()?,
+    /// A send of `named`'s `snapshot`, from `from`.
+    fn send(named: &str, snapshot: &str, from: Option<&str>) -> Result<Self, Unrequested> {
+        let named = Named::read(named).map_err(|refused| match refused {
+            Named::Dataset(word) => Unrequested::NoDataset(word),
+            Named::Volume(word) => Unrequested::NoVolume(word),
+        })?;
+        let moment = Moment::of_snapshot(snapshot)
+            .ok_or_else(|| Unrequested::NoSnapshot(snapshot.to_owned()))?;
+        let from = from
+            .map(|from| {
+                from.parse()
+                    .map_err(|_| Unrequested::NoGuid(from.to_owned()))
+            })
+            .transpose()?;
+        Ok(match named {
+            Named::Dataset(dataset) => Self::Send {
+                dataset,
+                moment,
+                from,
+            },
+            Named::Volume(volume) => Self::SendVolume {
+                volume,
+                moment,
+                from,
+            },
         })
     }
 
@@ -729,11 +1042,24 @@ impl Request {
                 moment,
                 from: Some(from),
             } => format!("send {dataset} {} {from}", moment.snapshot()),
+            Self::SendVolume {
+                volume,
+                moment,
+                from: None,
+            } => format!("send {volume} {}", moment.snapshot()),
+            Self::SendVolume {
+                volume,
+                moment,
+                from: Some(from),
+            } => format!("send {volume} {} {from}", moment.snapshot()),
+            Self::Resume(token) => format!("resume {token}"),
         }
     }
 }
 
-/// A line of the backup's list: a snapshot, or, from a machine, a bookmark.
+/// A line of the backup's list: a snapshot, or, from a machine, a bookmark;
+/// in a copy's scope a replicated volume's snapshot, with the generation
+/// it was taken in, or its bookmark.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Listed {
     /// `<pool>/<dataset>@<snapshot> <guid> <signature|->`.
@@ -756,15 +1082,42 @@ pub enum Listed {
         /// The GUID of the snapshot it marks.
         guid: Guid,
     },
+    /// `<volume>@<snapshot> <guid> <generation> <signature>`: a replicated
+    /// volume's snapshot, the generation its holder took it in, and that
+    /// holder's signature over both ([`Listed::signed`]) -- never without
+    /// either, so that no generation is listed but the one signed.
+    VolumeSnapshot {
+        /// The volume.
+        volume: Volume,
+        /// The moment it was taken at.
+        moment: Moment,
+        /// Its GUID.
+        guid: Guid,
+        /// The generation it was taken in.
+        generation: Generation,
+        /// The signature of the machine that took it.
+        signature: Signature,
+    },
+    /// `<volume>#<snapshot> <guid>`: a replicated volume's bookmark.
+    VolumeBookmark {
+        /// The volume.
+        volume: Volume,
+        /// The moment of the snapshot it marks.
+        moment: Moment,
+        /// The GUID of the snapshot it marks.
+        guid: Guid,
+    },
 }
 
 /// Why a line is none of the backup's list.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Unlisted {
-    /// Neither of the two shapes a line has.
+    /// None of the shapes a line has.
     #[error(
-        "not `<pool>/<dataset>@atomos-<moment> <guid> <signature|->` or \
-         `<pool>/<dataset>#atomos-<moment> <guid>`"
+        "not `<pool>/<dataset>@atomos-<moment> <guid> <signature|->`, \
+         `<pool>/<dataset>#atomos-<moment> <guid>`, \
+         `<volume>@atomos-<moment> <guid> <generation> <signature>` or \
+         `<volume>#atomos-<moment> <guid>`"
     )]
     Unshaped,
     /// Words not one space apart, or a space before the first or after the
@@ -774,15 +1127,46 @@ pub enum Unlisted {
     /// A dataset that is none.
     #[error("{0:?} is not a dataset as the machine names it, <pool>/<dataset>")]
     NoDataset(String),
+    /// A volume that is none, or a dataset where only a volume's snapshot
+    /// carries a generation.
+    #[error("{0:?} is not a volume, a name")]
+    NoVolume(String),
     /// A snapshot's or bookmark's name that is none of the backup's.
     #[error("{0:?} is not a name of the backup's, atomos-YYYYMMDDTHHMMSSZ")]
     NoSnapshot(String),
     /// A GUID that is none.
     #[error("{0:?} is not a GUID, a whole number from 1 without a leading zero")]
     NoGuid(String),
+    /// A volume's snapshot listed without the generation it was taken in.
+    #[error("a volume's snapshot is listed with the generation it was taken in")]
+    Ungenerated,
+    /// A generation that is none.
+    #[error("{word:?} is not a generation")]
+    NoGeneration {
+        /// The word.
+        word: String,
+        /// Why.
+        #[source]
+        why: generation::Error,
+    },
+    /// A volume's snapshot listed without its signature, `-`.
+    #[error("a volume's snapshot is listed with its signature, never `-`")]
+    Unsigned,
     /// A signature that is none: not quoted, as it may be long.
     #[error("its signature is neither `-` nor standard base64 of fewer than 8192 bytes")]
     NoSignature,
+}
+
+/// The shape of a list's line, by its words after the name: a bookmark's
+/// GUID alone, a dataset's snapshot's GUID and signature, a volume's
+/// snapshot's GUID, generation and signature.
+enum Shape<'a> {
+    /// `<guid>`.
+    Bookmark,
+    /// `<guid> <signature|->`.
+    Snapshot(&'a str),
+    /// `<guid> <generation> <signature>`.
+    VolumeSnapshot(&'a str, &'a str),
 }
 
 impl Listed {
@@ -797,42 +1181,73 @@ impl Listed {
             return Err(Unlisted::Spaced);
         }
         let words: Vec<&str> = line.split(' ').collect();
-        // A snapshot's line has three words and names it after `@`; a
-        // bookmark's has two and names it after `#`.
-        let (named, guid, signed) = match words[..] {
-            [named, guid, signed] => (named, guid, Some(signed)),
-            [named, guid] => (named, guid, None),
+        // A snapshot's line names it after `@`; a bookmark's, two words
+        // long, after `#`.
+        let (named, guid, shape) = match words[..] {
+            [named, guid, generation, signed] => {
+                (named, guid, Shape::VolumeSnapshot(generation, signed))
+            }
+            [named, guid, signed] => (named, guid, Shape::Snapshot(signed)),
+            [named, guid] => (named, guid, Shape::Bookmark),
             _ => return Err(Unlisted::Unshaped),
         };
-        let separator = if signed.is_some() { '@' } else { '#' };
-        let (dataset, name) = named.split_once(separator).ok_or(Unlisted::Unshaped)?;
-        let dataset: Dataset = dataset
-            .parse()
-            .map_err(|_| Unlisted::NoDataset(dataset.to_owned()))?;
+        let separator = if matches!(shape, Shape::Bookmark) {
+            '#'
+        } else {
+            '@'
+        };
+        let (named, name) = named.split_once(separator).ok_or(Unlisted::Unshaped)?;
+        let named = Named::read(named).map_err(|refused| match refused {
+            Named::Dataset(word) => Unlisted::NoDataset(word),
+            Named::Volume(word) => Unlisted::NoVolume(word),
+        })?;
         let moment =
             Moment::of_snapshot(name).ok_or_else(|| Unlisted::NoSnapshot(name.to_owned()))?;
         let guid: Guid = guid
             .parse()
             .map_err(|_| Unlisted::NoGuid(guid.to_owned()))?;
-        Ok(match signed {
-            None => Self::Bookmark {
+        match (named, shape) {
+            (Named::Dataset(dataset), Shape::Bookmark) => Ok(Self::Bookmark {
                 dataset,
                 moment,
                 guid,
-            },
-            Some("-") => Self::Snapshot {
+            }),
+            (Named::Volume(volume), Shape::Bookmark) => Ok(Self::VolumeBookmark {
+                volume,
+                moment,
+                guid,
+            }),
+            (Named::Dataset(dataset), Shape::Snapshot(signed)) => Ok(Self::Snapshot {
                 dataset,
                 moment,
                 guid,
-                signature: None,
-            },
-            Some(signed) => Self::Snapshot {
-                dataset,
-                moment,
-                guid,
-                signature: Some(signed.parse().map_err(|_| Unlisted::NoSignature)?),
-            },
-        })
+                signature: match signed {
+                    "-" => None,
+                    signed => Some(signed.parse().map_err(|_| Unlisted::NoSignature)?),
+                },
+            }),
+            (Named::Volume(_), Shape::Snapshot(_)) => Err(Unlisted::Ungenerated),
+            (Named::Dataset(dataset), Shape::VolumeSnapshot(..)) => {
+                Err(Unlisted::NoVolume(dataset.to_string()))
+            }
+            (Named::Volume(volume), Shape::VolumeSnapshot(generation, signed)) => {
+                Ok(Self::VolumeSnapshot {
+                    volume,
+                    moment,
+                    guid,
+                    generation: generation::read(generation).map_err(|why| {
+                        Unlisted::NoGeneration {
+                            word: generation.to_owned(),
+                            why,
+                        }
+                    })?,
+                    signature: match signed {
+                        "-" => return Err(Unlisted::Unsigned),
+                        signed => signed.parse().map_err(|_| Unlisted::NoSignature)?,
+                    },
+                })
+            }
+        }
     }
 
     /// The line, as [`Listed::read`] reads it back.
@@ -856,18 +1271,71 @@ impl Listed {
                 moment,
                 guid,
             } => format!("{dataset}#{} {guid}", moment.snapshot()),
+            Self::VolumeSnapshot {
+                volume,
+                moment,
+                guid,
+                generation,
+                signature,
+            } => format!(
+                "{volume}@{} {guid} {generation} {signature}",
+                moment.snapshot()
+            ),
+            Self::VolumeBookmark {
+                volume,
+                moment,
+                guid,
+            } => format!("{volume}#{} {guid}", moment.snapshot()),
+        }
+    }
+
+    /// The text a listed snapshot's signature is over, as `machine`, which
+    /// took it, signs it in [`NAMESPACE`] (SSHSIG): a dataset's snapshot's
+    /// begins with the namespace, a volume's with [`REPLICATED`], so that
+    /// neither is ever the other's; then the machine, the snapshot's name
+    /// and its GUID, and a volume's snapshot's generation after them, one
+    /// space apart and ended by a line feed -- so that a signature binds the
+    /// generation a holder took a snapshot in, and one made over a snapshot
+    /// without it verifies no listed generation. None for a bookmark, which
+    /// is not signed.
+    #[must_use]
+    pub fn signed(&self, machine: &Machine) -> Option<String> {
+        match self {
+            Self::Snapshot {
+                dataset,
+                moment,
+                guid,
+                ..
+            } => Some(format!(
+                "{NAMESPACE} {machine} {dataset}@{} {guid}\n",
+                moment.snapshot()
+            )),
+            Self::VolumeSnapshot {
+                volume,
+                moment,
+                guid,
+                generation,
+                ..
+            } => Some(format!(
+                "{REPLICATED} {machine} {volume}@{} {guid} {generation}\n",
+                moment.snapshot()
+            )),
+            Self::Bookmark { .. } | Self::VolumeBookmark { .. } => None,
         }
     }
 }
 
 /// Whose endpoint answered a list: what it may hold.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Sender {
     /// A machine's, scope `own`: its snapshots and its bookmarks.
     Machine,
     /// The hub's, scope `returned <machine>`: what it received of that
     /// machine, snapshots alone -- a hub keeps no bookmark of the backup's.
     Hub,
+    /// A replicated volume's holder's, scope `copy <volume>`: the volume's
+    /// snapshots, each with its generation, and its bookmarks.
+    Holder(Volume),
 }
 
 /// The backup's list, as an endpoint answers `list`: a line each
@@ -900,6 +1368,14 @@ pub enum Mislisted {
         /// The line, from one.
         number: usize,
     },
+    /// A line naming what the sender's scope does not reach: a volume in a
+    /// machine's or the hub's list, a dataset or another volume in a
+    /// holder's.
+    #[error("its line {number} names what the scope does not reach")]
+    Foreign {
+        /// The line, from one.
+        number: usize,
+    },
 }
 
 impl List {
@@ -909,7 +1385,7 @@ impl List {
     /// # Errors
     ///
     /// Its first line that is none of the list's, or an answer cut short.
-    pub fn read(text: &str, sender: Sender) -> Result<Self, Mislisted> {
+    pub fn read(text: &str, sender: &Sender) -> Result<Self, Mislisted> {
         let Some(lines) = text.strip_suffix('\n') else {
             return if text.is_empty() {
                 Ok(Self {
@@ -923,8 +1399,17 @@ impl List {
         for (index, line) in lines.split('\n').enumerate() {
             let number = index + 1;
             let listed = Listed::read(line).map_err(|why| Mislisted::Line { number, why })?;
-            if sender == Sender::Hub && matches!(listed, Listed::Bookmark { .. }) {
-                return Err(Mislisted::Bookmark { number });
+            match (sender, &listed) {
+                (Sender::Machine, Listed::Snapshot { .. } | Listed::Bookmark { .. })
+                | (Sender::Hub, Listed::Snapshot { .. }) => {}
+                (Sender::Hub, Listed::Bookmark { .. }) => {
+                    return Err(Mislisted::Bookmark { number });
+                }
+                (
+                    Sender::Holder(scope),
+                    Listed::VolumeSnapshot { volume, .. } | Listed::VolumeBookmark { volume, .. },
+                ) if volume == scope => {}
+                _ => return Err(Mislisted::Foreign { number }),
             }
             entries.push(listed);
         }
@@ -940,6 +1425,55 @@ impl List {
             text.push('\n');
         }
         text
+    }
+
+    /// A holder's list as the copy's pull and the hub's plan read it
+    /// ([`atomos_replication::copies::plan`], [`atomos_replication::hub::plan`]):
+    /// its volume's snapshots in the order listed, oldest first, numbered
+    /// as the holder's chain with the generation each was taken in.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::Inconsistent`] where a snapshot is of an earlier
+    /// generation than one listed before it.
+    pub fn chain(&self) -> Result<Vec<Snapshot>, Refusal> {
+        copies::chain(self.entries.iter().filter_map(|listed| match listed {
+            Listed::VolumeSnapshot {
+                guid, generation, ..
+            } => Some((*generation, guid.number())),
+            _ => None,
+        }))
+    }
+
+    /// The GUIDs of the bookmarks of the volume a holder's list names, in
+    /// its order: what a pull may go on from besides its snapshots. A
+    /// dataset's bookmarks are none of a volume's.
+    #[must_use]
+    pub fn bookmarks(&self) -> Vec<u64> {
+        self.entries
+            .iter()
+            .filter_map(|listed| match listed {
+                Listed::VolumeBookmark { guid, .. } => Some(guid.number()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The snapshots of the volume a holder's list names, each by its name
+    /// and GUID, in its order: what a resume token's target is held to
+    /// ([`atomos_replication::resumption::Served`]). A dataset's snapshots
+    /// are none of a volume's.
+    #[must_use]
+    pub fn snapshots(&self) -> Vec<(String, u64)> {
+        self.entries
+            .iter()
+            .filter_map(|listed| match listed {
+                Listed::VolumeSnapshot { moment, guid, .. } => {
+                    Some((moment.snapshot(), guid.number()))
+                }
+                _ => None,
+            })
+            .collect()
     }
 }
 
@@ -1292,10 +1826,15 @@ pub fn invalid(
 
 #[cfg(test)]
 mod tests {
+    use atomos_replication::copies::{self, Refusal};
+    use atomos_replication::generation;
+    use atomos_replication::interval;
+
+    use super::resume::tests::{cut_send, token_of};
     use super::{
-        Dataset, Guid, LONGEST_PROPERTY, List, Listed, Mislisted, Moment, Order, Request, Sender,
-        Signature, Unlisted, Unrequested, calendar, host_entry, pull_entry, receive_account,
-        restore_entry, signer_entry,
+        Dataset, Guid, LONGEST_PROPERTY, List, Listed, Machine, Mislisted, Moment, Order, Request,
+        Scope, Sender, Signature, Unlisted, Unrequested, Unresumable, Unscoped, Volume, calendar,
+        host_entry, pull_entry, receive_account, restore_entry, signer_entry, volume_place,
     };
 
     /// A signature as the snapshots' program keeps it: `ssh-keygen -Y sign`
@@ -1566,9 +2105,9 @@ mod tests {
                 "send takes a dataset, a snapshot and a GUID",
             ),
             (
-                "send data atomos-x 0",
-                Unrequested::NoDataset("data".to_owned()),
-                "data is no dataset of the scope",
+                "send data/ atomos-x 0",
+                Unrequested::NoDataset("data/".to_owned()),
+                "data/ is no dataset of the scope",
             ),
             (
                 "send data/files 20261215T020000Z 0",
@@ -1604,6 +2143,41 @@ mod tests {
                 "send data/files atomos-20261215T020000Z 1\t",
                 Unrequested::NoGuid("1\t".to_owned()),
                 "1\\t is no GUID",
+            ),
+        ] {
+            let refused = Request::read(line).expect_err(line);
+            assert_eq!(refused, refusal, "{line:?}");
+            assert_eq!(said(&refused), words, "{line:?}");
+        }
+    }
+
+    /// Verifies: REQ-BACKUP-188. Technique: partition, syntax. Oracle:
+    /// specification -- a copy's requests (docs/modules/backup.md): a
+    /// volume's name by the one grammar of names, `resume` with one token,
+    /// the first fault said in the endpoint's words.
+    #[test]
+    fn every_other_copy_s_request_is_refused_in_the_endpoint_s_words() {
+        for (line, refusal, words) in [
+            (
+                "send Data atomos-x 0",
+                Unrequested::NoVolume("Data".to_owned()),
+                "Data is no volume of the scope",
+            ),
+            (
+                "send data atomos-x 0",
+                Unrequested::NoSnapshot("atomos-x".to_owned()),
+                "atomos-x is no snapshot of the backup's",
+            ),
+            ("resume", Unrequested::ResumeArity, "resume takes a token"),
+            (
+                "resume 1-0-1-00 x",
+                Unrequested::ResumeArity,
+                "resume takes a token",
+            ),
+            (
+                "resume 2-0-1-00",
+                Unrequested::NoToken(Unresumable::Version("2".to_owned())),
+                "its token is refused: its version is 2, where OpenZFS writes 1",
             ),
         ] {
             let refused = Request::read(line).expect_err(line);
@@ -1665,7 +2239,7 @@ mod tests {
             ("data/files@atomos-20261215T020000Z", Unlisted::Unshaped),
             (
                 "data/files@atomos-20261215T020000Z 1 - x",
-                Unlisted::Unshaped,
+                Unlisted::NoVolume("data/files".to_owned()),
             ),
             ("data/files@atomos-20261215T020000Z 1", Unlisted::Unshaped),
             ("data/files#atomos-20261215T020000Z 1 -", Unlisted::Unshaped),
@@ -1673,8 +2247,12 @@ mod tests {
             (" data/files#atomos-20261215T020000Z 1", Unlisted::Spaced),
             ("data/files#atomos-20261215T020000Z 1 ", Unlisted::Spaced),
             (
-                "data@atomos-20261215T020000Z 0 x",
-                Unlisted::NoDataset("data".to_owned()),
+                "data/@atomos-20261215T020000Z 0 x",
+                Unlisted::NoDataset("data/".to_owned()),
+            ),
+            (
+                "Data@atomos-20261215T020000Z 0 x",
+                Unlisted::NoVolume("Data".to_owned()),
             ),
             (
                 "data/files@20261215T020000Z 0 x",
@@ -1737,18 +2315,18 @@ mod tests {
             (snapshot, Sender::Hub, 1),
             (&machine[..], Sender::Machine, 2),
         ] {
-            let list = List::read(text, sender).expect(text);
+            let list = List::read(text, &sender).expect(text);
             assert_eq!(list.entries.len(), entries);
             assert_eq!(list.text(), text);
         }
         assert_eq!(
-            List::read(&machine, Sender::Hub),
+            List::read(&machine, &Sender::Hub),
             Err(Mislisted::Bookmark { number: 2 })
         );
         let cut = machine.trim_end_matches('\n');
-        assert_eq!(List::read(cut, Sender::Machine), Err(Mislisted::Unended));
+        assert_eq!(List::read(cut, &Sender::Machine), Err(Mislisted::Unended));
         let blank = format!("{snapshot}\n");
-        let refused = List::read(&blank, Sender::Machine).expect_err("a blank line");
+        let refused = List::read(&blank, &Sender::Machine).expect_err("a blank line");
         assert_eq!(
             refused,
             Mislisted::Line {
@@ -1812,5 +2390,578 @@ mod tests {
             let told = atomos_error::said(&Order::read(line).expect_err(line));
             assert!(told.contains(why), "{line}: {told}");
         }
+    }
+
+    // --- a replicated volume's copies (decision 0127) -------------------
+
+    /// Verifies: REQ-BACKUP-182, REQ-BACKUP-7. Technique: partition,
+    /// syntax. Oracle: specification -- the scope's grammar
+    /// (docs/modules/backup.md): `own`, `returned <machine>`, `copy
+    /// <volume>`, `copy <volume> other-site` and `hub <volume>`, each read
+    /// and written again as itself, everything else refused for its first
+    /// fault.
+    #[test]
+    fn a_scope_reads_as_its_key_forces_it_and_nothing_else_reads() {
+        let forgejo: Volume = "forgejo".parse().expect("a volume");
+        for (line, scope) in [
+            ("own", Scope::Own),
+            (
+                "returned files",
+                Scope::Returned("files".parse().expect("a machine")),
+            ),
+            (
+                "copy forgejo",
+                Scope::Copy {
+                    volume: forgejo.clone(),
+                    path: interval::Scope::Site,
+                },
+            ),
+            (
+                "copy forgejo other-site",
+                Scope::Copy {
+                    volume: forgejo.clone(),
+                    path: interval::Scope::OtherSite,
+                },
+            ),
+            ("hub forgejo", Scope::Hub(forgejo.clone())),
+        ] {
+            assert_eq!(Scope::read(line), Ok(scope.clone()), "{line}");
+            assert_eq!(scope.line(), line);
+        }
+        for (line, refusal, words) in [
+            (
+                "",
+                Unscoped::Unknown(String::new()),
+                "nothing is no scope it has",
+            ),
+            (
+                "own ",
+                Unscoped::Spaced,
+                "its words are not one space apart, with none before or after",
+            ),
+            (
+                "copy",
+                Unscoped::Unknown("copy".to_owned()),
+                "copy is no scope it has",
+            ),
+            (
+                "own files",
+                Unscoped::Unknown("own files".to_owned()),
+                "own files is no scope it has",
+            ),
+            (
+                "copy forgejo elsewhere",
+                Unscoped::Unknown("copy forgejo elsewhere".to_owned()),
+                "copy forgejo elsewhere is no scope it has",
+            ),
+            (
+                "returned ../x",
+                Unscoped::NoMachine("../x".to_owned()),
+                "../x is no machine",
+            ),
+            (
+                "copy data/forgejo",
+                Unscoped::NoVolume("data/forgejo".to_owned()),
+                "data/forgejo is no volume",
+            ),
+            (
+                "hub forgejo other-site",
+                Unscoped::Unknown("hub forgejo other-site".to_owned()),
+                "hub forgejo other-site is no scope it has",
+            ),
+            (
+                "hub data/forgejo",
+                Unscoped::NoVolume("data/forgejo".to_owned()),
+                "data/forgejo is no volume",
+            ),
+            (
+                "copy forgejo\n",
+                Unscoped::NoVolume("forgejo\n".to_owned()),
+                "forgejo\\n is no volume",
+            ),
+        ] {
+            let refused = Scope::read(line).expect_err(line);
+            assert_eq!(refused, refusal, "{line:?}");
+            assert_eq!(said(&refused), words, "{line:?}");
+        }
+    }
+
+    /// Verifies: REQ-BACKUP-186. Technique: decision-table over (scope) x
+    /// (request). Oracle: specification -- a dataset only in a machine's
+    /// own scope or what the hub returns, the scope's volume alone in a
+    /// copy's or the hub's, `resume` only in a copy's at another site, never
+    /// the hub's (replication-review §3.11 catch 7; roadmap M10.24 as
+    /// changed 2026-12-20).
+    #[test]
+    fn a_scope_admits_its_own_requests_and_refuses_every_other_in_the_endpoint_s_words() {
+        let own = Scope::Own;
+        let returned = Scope::read("returned files").expect("a scope");
+        let site = Scope::read("copy forgejo").expect("a scope");
+        let other = Scope::read("copy forgejo other-site").expect("a scope");
+        let hub = Scope::read("hub forgejo").expect("a scope");
+        let dataset = Request::read("send data/files atomos-20261215T020000Z").expect("a request");
+        let volume = Request::read("send forgejo atomos-20261215T020000Z 7").expect("a request");
+        let another = Request::read("send immich atomos-20261215T020000Z").expect("a request");
+        let resume =
+            Request::read(&format!("resume {}", token_of(&cut_send()))).expect("a request");
+        let admitted = |scope: &Scope, request: &Request| {
+            scope.admits(request).map_err(|refused| said(&refused))
+        };
+        for scope in [&own, &returned, &site, &other, &hub] {
+            assert_eq!(admitted(scope, &Request::List), Ok(()));
+        }
+        for scope in [&own, &returned] {
+            assert_eq!(admitted(scope, &dataset), Ok(()));
+            assert_eq!(
+                admitted(scope, &volume),
+                Err("forgejo is no dataset of the scope".to_owned())
+            );
+            assert_eq!(
+                admitted(scope, &resume),
+                Err("a send is resumed only for a copy at another site".to_owned())
+            );
+        }
+        for scope in [&site, &other, &hub] {
+            assert_eq!(admitted(scope, &volume), Ok(()));
+            assert_eq!(
+                admitted(scope, &another),
+                Err("immich is no volume of the scope".to_owned())
+            );
+            assert_eq!(
+                admitted(scope, &dataset),
+                Err("data/files is no volume of the scope".to_owned())
+            );
+        }
+        for scope in [&site, &hub] {
+            assert_eq!(
+                admitted(scope, &resume),
+                Err("a send is resumed only for a copy at another site".to_owned())
+            );
+        }
+        assert_eq!(admitted(&other, &resume), Ok(()));
+        assert_eq!(own.sender(), Sender::Machine);
+        assert_eq!(returned.sender(), Sender::Hub);
+        for scope in [&site, &other, &hub] {
+            assert_eq!(
+                scope.sender(),
+                Sender::Holder("forgejo".parse().expect("a volume"))
+            );
+        }
+    }
+
+    /// Verifies: REQ-BACKUP-188, REQ-BACKUP-7. Technique: partition. Oracle:
+    /// specification -- a volume's send whole and from a GUID, and a
+    /// resumption, read and written again as the very line.
+    #[test]
+    fn a_copy_s_requests_read_as_they_are_written() {
+        let token = token_of(&cut_send());
+        for line in [
+            "send forgejo atomos-20261215T020000Z".to_owned(),
+            "send forgejo atomos-20261215T020000Z 9216473215066402315".to_owned(),
+            format!("resume {token}"),
+        ] {
+            let request = Request::read(&line).expect(&line);
+            assert_eq!(request.line(), line);
+        }
+        assert!(matches!(
+            Request::read("send forgejo atomos-20261215T020000Z 7"),
+            Ok(Request::SendVolume { volume, from: Some(from), .. })
+                if volume.to_string() == "forgejo" && from.number() == 7
+        ));
+    }
+
+    /// Verifies: REQ-BACKUP-183, REQ-BACKUP-7. Technique: partition,
+    /// syntax. Oracle: specification -- a holder's lines
+    /// (docs/modules/backup.md): a volume's snapshot with its generation and
+    /// its signature, a volume's bookmark; read and written as themselves,
+    /// and a volume's snapshot without its generation or its signature, a
+    /// dataset's with a generation and a generation that is none refused at
+    /// the line.
+    #[test]
+    fn a_holder_lists_each_snapshot_with_its_generation_and_signature_or_not_at_all() {
+        let volume: Volume = "forgejo".parse().expect("a volume");
+        let moment: Moment = "20261215T020000Z".parse().expect("a moment");
+        let guid: Guid = "9216473215066402315".parse().expect("a GUID");
+        let generation = generation::read("0.7").expect("a generation");
+        for (line, listed) in [
+            (
+                format!("forgejo@atomos-20261215T020000Z 9216473215066402315 0.7 {SIGNED}"),
+                Listed::VolumeSnapshot {
+                    volume: volume.clone(),
+                    moment: moment.clone(),
+                    guid,
+                    generation,
+                    signature: SIGNED.parse().expect("a signature"),
+                },
+            ),
+            (
+                "forgejo#atomos-20261215T020000Z 9216473215066402315".to_owned(),
+                Listed::VolumeBookmark {
+                    volume,
+                    moment,
+                    guid,
+                },
+            ),
+        ] {
+            assert_eq!(Listed::read(&line), Ok(listed.clone()), "{line}");
+            assert_eq!(listed.line(), line);
+        }
+        for (line, refusal) in [
+            (
+                format!("forgejo@atomos-20261215T020000Z 1 {SIGNED}"),
+                Unlisted::Ungenerated,
+            ),
+            (
+                "forgejo@atomos-20261215T020000Z 1 -".to_owned(),
+                Unlisted::Ungenerated,
+            ),
+            (
+                "forgejo@atomos-20261215T020000Z 1 0.7 -".to_owned(),
+                Unlisted::Unsigned,
+            ),
+            (
+                "forgejo@atomos-20261215T020000Z 1 0.7 x".to_owned(),
+                Unlisted::NoSignature,
+            ),
+            (
+                format!("data/files@atomos-20261215T020000Z 1 0.7 {SIGNED}"),
+                Unlisted::NoVolume("data/files".to_owned()),
+            ),
+            (
+                format!("forgejo@atomos-20261215T020000Z 1 0.07 {SIGNED}"),
+                Unlisted::NoGeneration {
+                    word: "0.07".to_owned(),
+                    why: generation::Error::Number {
+                        part: generation::Part::InSite,
+                    },
+                },
+            ),
+            (
+                format!("forgejo@atomos-20261215T020000Z 1 0.2147483648 {SIGNED}"),
+                Unlisted::NoGeneration {
+                    word: "0.2147483648".to_owned(),
+                    why: generation::Error::Range {
+                        part: generation::Part::InSite,
+                        most: generation::MOST_IN_SITE,
+                    },
+                },
+            ),
+            (
+                format!("forgejo@atomos-20261215T020000Z 1 -1.7 {SIGNED}"),
+                Unlisted::NoGeneration {
+                    word: "-1.7".to_owned(),
+                    why: generation::Error::Number {
+                        part: generation::Part::Site,
+                    },
+                },
+            ),
+        ] {
+            assert_eq!(Listed::read(&line), Err(refusal), "{line:?}");
+        }
+    }
+
+    /// Verifies: REQ-BACKUP-183. Technique: partition. Oracle: the
+    /// refusals' own words, naming what a holder's line lacks.
+    #[test]
+    fn every_refusal_of_a_holder_s_line_says_what_it_lacks() {
+        for (refusal, words) in [
+            (
+                Unlisted::Ungenerated,
+                "a volume's snapshot is listed with the generation it was taken in",
+            ),
+            (
+                Unlisted::Unsigned,
+                "a volume's snapshot is listed with its signature, never `-`",
+            ),
+            (
+                Unlisted::NoVolume("data/files".to_owned()),
+                "\"data/files\" is not a volume, a name",
+            ),
+            (
+                Unlisted::NoGeneration {
+                    word: "0.07".to_owned(),
+                    why: generation::Error::Number {
+                        part: generation::Part::InSite,
+                    },
+                },
+                "\"0.07\" is not a generation: the in-site part of a generation is no canonical decimal number",
+            ),
+        ] {
+            assert_eq!(said(&refusal), words);
+        }
+    }
+
+    /// Verifies: REQ-BACKUP-183. Technique: boundary. Oracle: decision 0127
+    /// rule 2 -- the generation in a listed line by the one reader: its
+    /// bounds (`MOST_IN_SITE`, `u32::MAX` for the site), a leading nought,
+    /// a sign.
+    #[test]
+    fn a_listed_generation_is_read_to_its_bounds_and_not_beyond() {
+        let line =
+            |generation: &str| format!("forgejo@atomos-20261215T020000Z 1 {generation} {SIGNED}");
+        for read in [
+            "0.0",
+            "0.2147483647",
+            "4294967295.0",
+            "4294967295.2147483647",
+        ] {
+            let listed = Listed::read(&line(read)).expect(read);
+            assert_eq!(listed.line(), line(read));
+        }
+        for refused in [
+            "0.2147483648",
+            "4294967296.0",
+            "00.1",
+            "0.01",
+            "+0.1",
+            "0.-1",
+            "0",
+            "0.1.1",
+        ] {
+            assert!(
+                matches!(
+                    Listed::read(&line(refused)),
+                    Err(Unlisted::NoGeneration { .. })
+                ),
+                "{refused}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-BACKUP-183. Technique: partition, combinatorial over
+    /// (sender) x (kind of line). Oracle: specification -- a machine lists
+    /// its datasets, the hub their snapshots, a holder its volume's lines
+    /// and no other's.
+    #[test]
+    fn each_sender_lists_only_what_its_scope_reaches() {
+        let dataset = "data/files@atomos-20261215T020000Z 1 -\n".to_owned();
+        let mark = "data/files#atomos-20261215T020000Z 1\n".to_owned();
+        let volume = format!("forgejo@atomos-20261215T020000Z 1 0.7 {SIGNED}\n");
+        let volume_mark = "forgejo#atomos-20261215T020000Z 1\n".to_owned();
+        let another = format!("immich@atomos-20261215T020000Z 1 0.7 {SIGNED}\n");
+        let holder = Sender::Holder("forgejo".parse().expect("a volume"));
+        for (sender, line, read) in [
+            (Sender::Machine, &dataset, Ok(())),
+            (Sender::Machine, &mark, Ok(())),
+            (
+                Sender::Machine,
+                &volume,
+                Err(Mislisted::Foreign { number: 1 }),
+            ),
+            (
+                Sender::Machine,
+                &volume_mark,
+                Err(Mislisted::Foreign { number: 1 }),
+            ),
+            (Sender::Hub, &dataset, Ok(())),
+            (Sender::Hub, &mark, Err(Mislisted::Bookmark { number: 1 })),
+            (Sender::Hub, &volume, Err(Mislisted::Foreign { number: 1 })),
+            (holder.clone(), &volume, Ok(())),
+            (holder.clone(), &volume_mark, Ok(())),
+            (
+                holder.clone(),
+                &another,
+                Err(Mislisted::Foreign { number: 1 }),
+            ),
+            (
+                holder.clone(),
+                &dataset,
+                Err(Mislisted::Foreign { number: 1 }),
+            ),
+            (holder.clone(), &mark, Err(Mislisted::Foreign { number: 1 })),
+        ] {
+            assert_eq!(
+                List::read(line, &sender).map(|_| ()),
+                read,
+                "{sender:?} {line}"
+            );
+        }
+        assert_eq!(
+            said(&Mislisted::Foreign { number: 3 }),
+            "its line 3 names what the scope does not reach"
+        );
+    }
+
+    /// Verifies: REQ-BACKUP-183. Technique: partition. Oracle: decision 0127
+    /// rule 9 and replication-review §3.2 -- a holder's list read as the
+    /// chain the copy's and the hub's plans take, its bookmarks and its
+    /// snapshots' names beside it, and a list whose generation falls
+    /// refused as contradicting itself.
+    #[test]
+    fn a_holder_s_list_is_the_chain_its_copies_and_the_hub_pull_by() {
+        let text = format!(
+            "forgejo#atomos-20261215T010000Z 10\n\
+             forgejo@atomos-20261215T020000Z 11 0.1 {SIGNED}\n\
+             forgejo@atomos-20261215T021500Z 20 0.2 {SIGNED}\n"
+        );
+        let list = List::read(&text, &Sender::Holder("forgejo".parse().expect("a volume")))
+            .expect("a holder's list");
+        let chain = list.chain().expect("a rising chain");
+        let generations: Vec<String> = chain.iter().map(|one| one.generation.to_string()).collect();
+        assert_eq!(generations, ["0.1", "0.2"]);
+        assert_eq!(
+            chain
+                .iter()
+                .map(|one| (one.sequence, one.guid))
+                .collect::<Vec<_>>(),
+            [(1, 11), (2, 20)]
+        );
+        assert_eq!(copies::held_generation(&chain).to_string(), "0.2");
+        assert_eq!(list.bookmarks(), [10]);
+        assert_eq!(
+            list.snapshots(),
+            [
+                ("atomos-20261215T020000Z".to_owned(), 11),
+                ("atomos-20261215T021500Z".to_owned(), 20)
+            ]
+        );
+        // A dataset's lines are none of a volume's, whatever list holds them.
+        let own = List::read(
+            &format!(
+                "data/files#atomos-20261215T010000Z 10\n\
+                 data/files@atomos-20261215T020000Z 11 {SIGNED}\n"
+            ),
+            &Sender::Machine,
+        )
+        .expect("a machine's list");
+        assert!(own.snapshots().is_empty() && own.bookmarks().is_empty());
+        let falling = format!(
+            "forgejo@atomos-20261215T020000Z 11 0.2 {SIGNED}\n\
+             forgejo@atomos-20261215T021500Z 20 0.1 {SIGNED}\n"
+        );
+        let list = List::read(
+            &falling,
+            &Sender::Holder("forgejo".parse().expect("a volume")),
+        )
+        .expect("a holder's list");
+        assert_eq!(
+            list.chain(),
+            Err(Refusal::Inconsistent {
+                why: "a snapshot of an earlier generation after a later one's"
+            })
+        );
+    }
+
+    /// Verifies: REQ-BACKUP-187. Technique: partition. Oracle: the
+    /// snapshots' program's signed text (atomos-modules,
+    /// `backup/programs.rs`, SNAPSHOT: `printf '%s\n' "atomos-backup
+    /// $machine $one $guid"`) for a dataset's snapshot, and the same with
+    /// [`REPLICATED`](super::REPLICATED) first, and the generation after
+    /// it, for a volume's.
+    #[test]
+    fn a_snapshot_s_signature_is_over_its_machine_name_guid_and_generation() {
+        let machine: Machine = "files".parse().expect("a machine");
+        let dataset = Listed::read("data/files@atomos-20261215T020000Z 9 -").expect("a line");
+        assert_eq!(
+            dataset.signed(&machine).as_deref(),
+            Some("atomos-backup files data/files@atomos-20261215T020000Z 9\n")
+        );
+        let volume = Listed::read(&format!("forgejo@atomos-20261215T020000Z 9 3.7 {SIGNED}"))
+            .expect("a line");
+        assert_eq!(
+            volume.signed(&machine).as_deref(),
+            Some("atomos-replication files forgejo@atomos-20261215T020000Z 9 3.7\n")
+        );
+        for bookmark in [
+            "data/files#atomos-20261215T020000Z 9",
+            "forgejo#atomos-20261215T020000Z 9",
+        ] {
+            assert_eq!(
+                Listed::read(bookmark).expect("a line").signed(&machine),
+                None
+            );
+        }
+        assert_eq!(
+            "Files"
+                .parse::<Machine>()
+                .map_err(|refused| refused.expected),
+            Err("a machine, a name")
+        );
+        assert_eq!(
+            "files"
+                .parse::<Machine>()
+                .map(|machine| machine.to_string()),
+            Ok("files".to_owned())
+        );
+    }
+
+    /// A real SSHSIG, made as `ssh-keygen -Y sign` makes it (atomos-vault's
+    /// `administrator::Signature`), over `text` by `key`, joined as the list
+    /// carries it.
+    fn sshsig(key: &atomos_vault::administrator::PrivateKey, text: &str) -> Signature {
+        let armoured =
+            atomos_vault::administrator::Signature::made(key, super::NAMESPACE, text.as_bytes())
+                .expect("signed")
+                .to_string();
+        let joined: String = armoured
+            .lines()
+            .filter(|line| !line.starts_with("-----"))
+            .collect();
+        joined.parse().expect("a signature the list carries")
+    }
+
+    /// Whether `signature`, as a list carries it, is `key`'s over `text`.
+    fn verifies(signature: &Signature, text: &str) -> bool {
+        let armoured =
+            format!("-----BEGIN SSH SIGNATURE-----\n{signature}\n-----END SSH SIGNATURE-----\n");
+        atomos_vault::administrator::Signature::read(&armoured)
+            .and_then(|read| read.verify(super::NAMESPACE, text.as_bytes()))
+            .is_ok()
+    }
+
+    /// Verifies: REQ-BACKUP-187. Technique: fault-injection, a forged
+    /// signature in the list. Oracle: the roadmap's
+    /// claim (M10.40, "a lower generation listed") -- a signature made over
+    /// a snapshot's machine, name and GUID alone, or over a higher
+    /// generation, verifies no listed generation; the holder's signature
+    /// over the line's own text does.
+    #[test]
+    fn a_lower_generation_listed_under_another_signature_does_not_verify() {
+        let key = atomos_vault::administrator::PrivateKey::generate().expect("a key");
+        let machine: Machine = "holder".parse().expect("a machine");
+        let listed = |generation: &str, signature: &Signature| {
+            Listed::read(&format!(
+                "forgejo@atomos-20261215T020000Z 9 {generation} {signature}"
+            ))
+            .expect("a line")
+        };
+        let honest = sshsig(
+            &key,
+            "atomos-replication holder forgejo@atomos-20261215T020000Z 9 0.7\n",
+        );
+        let line = listed("0.7", &honest);
+        let text = line.signed(&machine).expect("a snapshot's text");
+        assert!(verifies(&honest, &text));
+        // Without the generation: the text the backup's snapshots sign.
+        let without = sshsig(
+            &key,
+            "atomos-backup holder forgejo@atomos-20261215T020000Z 9\n",
+        );
+        assert!(!verifies(
+            &without,
+            &listed("0.7", &without).signed(&machine).expect("a text")
+        ));
+        // A lower generation listed under the higher one's signature.
+        let lower = listed("0.6", &honest);
+        assert!(!verifies(&honest, &lower.signed(&machine).expect("a text")));
+        // Another machine's name in the text.
+        let other: Machine = "copy".parse().expect("a machine");
+        assert!(!verifies(&honest, &line.signed(&other).expect("a text")));
+    }
+
+    /// Verifies: REQ-BACKUP-189. Technique: partition. Oracle:
+    /// replication-review §3.2 -- a volume's place on the hub is its own,
+    /// beside the machines' place and not within it, whatever a machine is
+    /// named.
+    #[test]
+    fn a_volume_is_kept_on_the_hub_in_a_place_of_its_own() {
+        let volume: Volume = "forgejo".parse().expect("a volume");
+        assert_eq!(volume_place(&volume), "atomos-volume-backups/forgejo");
+        assert_eq!(
+            "Forgejo"
+                .parse::<Volume>()
+                .map_err(|refused| refused.expected),
+            Err("a volume, a name")
+        );
     }
 }

@@ -142,6 +142,56 @@ with a space after the snapshot, which the grammar refuses; their ports to
 Rust write and read every line with these types alone, both sides at once
 (roadmap M10.46).
 
+**A replicated volume's copies speak the same grammar**
+([decision 0127](../decisions/0127-volumes-replicated-by-atomos.md);
+replication-review §3.2, §4: one code path, no zrepl or syncoid). The scope
+a key forces is one grammar too (`Scope`, fuzzed as `read_backup_scope`):
+`own`, `returned <machine>`, `copy <volume>` -- the volume a machine holds,
+for a copy of it in the site -- or `copy <volume> other-site` for a copy at
+another site, and `hub <volume>` for the hub's backup of it, wherever the
+hub is. In a copy's scope a request names the volume, never a dataset --
+`send <volume> atomos-<moment> [<guid>]` -- since the dataset it is on
+differs from machine to machine; a request is admitted only in the scope it
+belongs to: a dataset in `own` and `returned`, the scope's own volume in
+`copy` and `hub`. The holder's list names the volume too:
+`<volume>@atomos-<moment> <guid> <generation> <signature>` for a snapshot,
+with the generation its holder took it in (`<site>.<in-site>`, read by the
+one reader of `atomos_replication::generation`) and that holder's
+signature, never `-`, and `<volume>#atomos-<moment> <guid>` for a bookmark;
+a volume's snapshot without its generation is refused at its line, and a
+holder's list holds its volume's lines alone. A dataset's snapshot's
+signature is over `atomos-backup <machine> <name> <guid>`, a volume's over
+`atomos-replication <machine> <name> <guid> <generation>`, ended by a line
+feed (`Listed::signed`): the two never one another's, and a lower
+generation listed under a signature made for a higher one, or for none,
+does not verify. The hub keeps a volume's backups in a place of its own
+beside the machines', `atomos-volume-backups/<volume>`, since a volume
+moves between machines -- not within `atomos-backups`, where a machine's
+name or its receive account would reach it -- and takes the signatures of
+every machine the volume may be held on; it pulls from the holder alone,
+from its newest to the holder's newest in one step, while a copy pulls
+every snapshot between (`atomos_replication::hub`, `copies`). The programs
+that serve and pull copies are not built yet (roadmap M10.40, part 2).
+
+**A copy at another site may resume a cut send**, and only it: within a
+site and at the hub a cut send is sent again from its base. Its request is
+`resume <token>`, OpenZFS's `receive_resume_token` as the receive kept it,
+read by atomos's own reader (`resume::ResumeToken`, fuzzed as
+`read_resume_token`): `1-<checksum>-<length>-<record>`, the record a
+name-value list packed natively and compressed with zlib, its checksum the
+first word of Fletcher-4 -- the fields of an ordinary send alone, anything
+else (a redacted send's, a saved stream's, a later OpenZFS's) refused, so
+that the send is begun again rather than resumed on a field nobody judged.
+The reader follows OpenZFS's native packing as its sources write it
+(`nvpair.c`: four bytes of header, the list's own 24-byte `nvlist_t`, then
+the pairs); no token a real OpenZFS wrote is among its tests yet -- the
+differential test against `zfs send -nvt` waits for the copy path's QEMU
+scenario (roadmap M10.40, part 2). The holder honours a token only within
+its scope (`atomos_replication::resumption`): the scope's volume's dataset,
+a snapshot it lists by name and GUID, a base it lists as a snapshot or a
+bookmark, and a raw stream -- which the endpoint's `send:encrypted` would
+enforce in the kernel anyway (OpenZFS #14153), and the scope says itself.
+
 **The keys are the vault's, and atomos makes them** (`atomos vault rotate`
 makes each anew): `backup_host_<machine>`, the host key each endpoint
 answers with; `backup_pull_<hub>`, the key the hub pulls with;
@@ -297,7 +347,7 @@ names the pool's root or a dataset further down, or a key no build read, is
 refused (`tests/build.rs`, the module's own tests). Goldens:
 `backup/hub`, `backup/pulled`.
 
-**The grammar** (`crates/atomos-config/src/schema/backup.rs`, and the
+**The grammar** (`crates/atomos-config/src/schema/backup/`, and the
 properties in `crates/atomos-config/tests/properties.rs`): each field at its
 boundaries -- a moment one character short and one past, each month's last
 day and the day after it, the 29th of February by the leap rule, a pool's and a
@@ -311,7 +361,19 @@ written again as it was, every prefix of a list refused unless it ends
 between two lines, a byte of no field's alphabet refused wherever it is put,
 and moments sorting as the times they name. The fuzz targets
 `read_backup_request`, `read_backup_list` and `read_restore_order` hold the
-same of any input.
+same of any input. **A copy's grammar**: each scope read and written as
+itself and every other refused; a decision table of each scope against
+each request; a holder's lines with a generation at its bounds and one
+past, without a generation or a signature refused at the line, and each
+sender crossed with each kind of line; the signed text against the
+snapshots' program's, and a real SSHSIG over it that verifies and, as the
+breaker of a lower generation listed, over the text without the generation
+or with a higher one, that does not; tokens packed by the tests as
+OpenZFS's `nvpair.c` and `get_receive_resume_token_impl` lay them out, read
+whole and refused for each fault alone, a plaintext token refused and a raw
+one resumed only at another site; properties over every scope and token
+the grammar allows. The fuzz targets `read_backup_scope` and
+`read_resume_token` hold the same of any input.
 
 **The programs, run** (`crates/atomos-modules/src/backup/programs.rs`),
 against a model of `zfs` -- datasets, snapshots, bookmarks, holds,

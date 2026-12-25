@@ -1444,7 +1444,10 @@ inherited from the workspace, each by the crate it is:
   -- so that the node agent that holds a Lease, the program a copy is
   pulled by and the model check that holds both to their properties run
   one function each, and a successor, the holder and a copy weigh a
-  generation alike (decision 0127).
+  generation alike (decision 0127). `atomos-config` reads a copy's list of
+  the backup's endpoint with its one reader of a generation and hands what
+  it read to its decisions -- whom a copy and the hub pull from, a resume
+  token's scope -- so that the grammar and the decisions are one.
 - `atomos-dbus` depends on `atomos-syscall`, whose sockets carry its
   messages and their descriptors, on `atomos-syscall-process`, whose
   error number they fail with, and on `atomos-namespace`, whose typed

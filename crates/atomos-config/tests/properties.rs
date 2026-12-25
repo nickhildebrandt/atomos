@@ -18,7 +18,9 @@ use std::fmt::Write as _;
 
 use atomos_config::error::Error;
 use atomos_config::project;
-use atomos_config::schema::backup::{List, Listed, Mislisted, Moment, Order, Request, Sender};
+use atomos_config::schema::backup::{
+    List, Listed, Mislisted, Moment, Order, Request, Scope, Sender,
+};
 use atomos_config::schema::{Config, parse_mode};
 use proptest::prelude::*;
 
@@ -458,19 +460,43 @@ fn backup_listed(bookmarks: bool) -> BoxedStrategy<String> {
     }
 }
 
-/// A request, from the grammar: `list`, or `send` of a dataset's snapshot,
-/// whole or from a GUID.
+/// A generation as decision 0127 rule 2 writes it: the site's token and the
+/// one in the site, canonical decimal, the latter at most 2^31 - 1.
+fn backup_generation() -> impl Strategy<Value = String> {
+    (any::<u32>(), 0..=2_147_483_647_u32).prop_map(|(site, in_site)| format!("{site}.{in_site}"))
+}
+
+/// A line of a holder's list of `volume`, from the grammar: a snapshot with
+/// its generation and signature, or a bookmark.
+fn backup_volume_listed(volume: &str) -> BoxedStrategy<String> {
+    let snapshot = (
+        Just(volume.to_owned()),
+        BACKUP_MOMENT,
+        1..=u64::MAX,
+        backup_generation(),
+        backup_signature(),
+    )
+        .prop_map(|(volume, moment, guid, generation, signature)| {
+            format!("{volume}@atomos-{moment} {guid} {generation} {signature}")
+        });
+    let bookmark = (Just(volume.to_owned()), BACKUP_MOMENT, 1..=u64::MAX)
+        .prop_map(|(volume, moment, guid)| format!("{volume}#atomos-{moment} {guid}"));
+    prop_oneof![snapshot, bookmark].boxed()
+}
+
+/// A request, from the grammar: `list`, or `send` of a dataset's or a
+/// volume's snapshot, whole or from a GUID.
 fn backup_request() -> impl Strategy<Value = String> {
     prop_oneof![
         Just("list".to_owned()),
         (
-            backup_dataset(),
+            prop_oneof![backup_dataset(), backup_name(63)],
             BACKUP_MOMENT,
             proptest::option::of(1..=u64::MAX)
         )
-            .prop_map(|(dataset, moment, from)| match from {
-                Some(from) => format!("send {dataset} atomos-{moment} {from}"),
-                None => format!("send {dataset} atomos-{moment}"),
+            .prop_map(|(named, moment, from)| match from {
+                Some(from) => format!("send {named} atomos-{moment} {from}"),
+                None => format!("send {named} atomos-{moment}"),
             }),
     ]
 }
@@ -500,10 +526,12 @@ proptest! {
                 .prop_map(|lines| (Sender::Machine, lines)),
             proptest::collection::vec(backup_listed(false), 0..8)
                 .prop_map(|lines| (Sender::Hub, lines)),
+            proptest::collection::vec(backup_volume_listed("forgejo"), 0..8)
+                .prop_map(|lines| (Sender::Holder("forgejo".parse().expect("a volume")), lines)),
         ],
     ) {
         let text: String = lines.iter().flat_map(|line| [line.as_str(), "\n"]).collect();
-        let list = List::read(&text, sender);
+        let list = List::read(&text, &sender);
         prop_assert!(list.is_ok(), "{text:?}: {list:?}");
         let list = list.map_err(|refusal| TestCaseError::fail(atomos_error::said(&refusal)))?;
         prop_assert_eq!(list.entries.len(), lines.len());
@@ -512,6 +540,26 @@ proptest! {
             prop_assert_eq!(&Listed::read(line), &Ok(listed.clone()));
         }
         prop_assert_eq!(list.text(), text);
+    }
+
+    /// Verifies: REQ-BACKUP-182, REQ-BACKUP-7. Technique: property. Oracle:
+    /// relation -- a scope generated from the grammar docs/modules/backup.md
+    /// states (`own`, `returned <machine>`, `copy <volume> [other-site]`,
+    /// `hub <volume>`) reads, and is written again as the very words.
+    #[test]
+    fn every_scope_the_grammar_allows_reads_and_is_written_as_it_was(
+        line in prop_oneof![
+            Just("own".to_owned()),
+            backup_name(63).prop_map(|machine| format!("returned {machine}")),
+            (backup_name(63), any::<bool>()).prop_map(|(volume, other)| {
+                if other { format!("copy {volume} other-site") } else { format!("copy {volume}") }
+            }),
+            backup_name(63).prop_map(|volume| format!("hub {volume}")),
+        ],
+    ) {
+        let scope = Scope::read(&line);
+        prop_assert!(scope.is_ok(), "{line:?}: {scope:?}");
+        prop_assert_eq!(scope.map(|scope| scope.line()), Ok(line));
     }
 
     /// Verifies: REQ-BACKUP-6. Technique: property. Oracle: invariant -- a
@@ -526,7 +574,7 @@ proptest! {
         let text: String = lines.iter().flat_map(|line| [line.as_str(), "\n"]).collect();
         let at = cut.index(text.len());
         let prefix = &text[..at];
-        let read = List::read(prefix, Sender::Machine);
+        let read = List::read(prefix, &Sender::Machine);
         if prefix.is_empty() || prefix.ends_with('\n') {
             let whole = prefix.matches('\n').count();
             prop_assert_eq!(read.map(|list| list.entries.len()), Ok(whole));
@@ -543,7 +591,7 @@ proptest! {
     #[test]
     fn a_line_with_a_byte_of_no_field_s_alphabet_is_refused_wherever_it_stands(
         request in backup_request(),
-        listed in backup_listed(true),
+        listed in prop_oneof![backup_listed(true), backup_volume_listed("forgejo")],
         foreign in prop::sample::select(vec!["!", "'", ";", "\t", "\0", "\u{e9}", "$"]),
         at in any::<prop::sample::Index>(),
     ) {

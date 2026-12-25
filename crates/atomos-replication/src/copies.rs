@@ -149,6 +149,43 @@ pub enum Refusal {
 /// [`Refusal`] where the source is not the Lease's holder, is behind the
 /// Lease or the copy, or lists what cannot be.
 pub fn plan(source: &Source<'_>, own: &[Snapshot], highest: Generation) -> Result<Pull, Refusal> {
+    let listed = admitted(source, highest)?;
+    let Some(&to) = listed.last() else {
+        return Ok(Pull::Current);
+    };
+    let guids: BTreeSet<u64> = listed.iter().map(|snapshot| snapshot.guid).collect();
+    let own: BTreeSet<Snapshot> = own.iter().copied().collect();
+    let common = own
+        .iter()
+        .rev()
+        .find(|snapshot| guids.contains(&snapshot.guid))
+        .copied();
+    let tail = own
+        .iter()
+        .filter(|snapshot| common.is_none_or(|common| **snapshot > common))
+        .count();
+    Ok(match common {
+        _ if tail > 0 => Pull::Diverged { common, tail, to },
+        None => Pull::Whole { to },
+        Some(common) if common.guid == to.guid => Pull::Current,
+        Some(from) => Pull::Incremental { from, to },
+    })
+}
+
+/// What `source` lists, in the order of the volume's history, once it is
+/// shown to be a source anything may be pulled from by a party that has
+/// received up to `highest`: the Lease's holder, at the Lease's generation
+/// or above it and at `highest` or above it, its list consistent. A copy's
+/// pull and the hub's ([`crate::hub`]) are admitted by this one check.
+///
+/// # Errors
+///
+/// [`Refusal`] where the source is not the Lease's holder, is behind the
+/// Lease or the party, or lists what cannot be.
+pub(crate) fn admitted(
+    source: &Source<'_>,
+    highest: Generation,
+) -> Result<BTreeSet<Snapshot>, Refusal> {
     if source.holder != Some(source.machine) {
         return Err(Refusal::NotTheHolder {
             machine: source.machine.to_owned(),
@@ -183,26 +220,54 @@ pub fn plan(source: &Source<'_>, own: &[Snapshot], highest: Generation) -> Resul
             why: "a snapshot of a later generation than the source's",
         });
     }
-    let Some(&to) = listed.last() else {
-        return Ok(Pull::Current);
-    };
-    let guids: BTreeSet<u64> = listed.iter().map(|snapshot| snapshot.guid).collect();
-    let own: BTreeSet<Snapshot> = own.iter().copied().collect();
-    let common = own
+    Ok(listed)
+}
+
+/// A holder's snapshots as its list gives them, oldest first, each with
+/// the generation it was taken in and its GUID: numbered in that order as
+/// the holder's chain ([`Snapshot::sequence`], from one). The numbers are
+/// the list's own: a copy's snapshots, numbered by its own list, compare
+/// with each other and meet the holder's by GUID alone, as [`plan`] reads
+/// them.
+///
+/// # Errors
+///
+/// [`Refusal::Inconsistent`] where a snapshot is of an earlier generation
+/// than one listed before it: a chain's generation only rises, as each
+/// holder continues the one before it.
+pub fn chain(
+    listed: impl IntoIterator<Item = (Generation, u64)>,
+) -> Result<Vec<Snapshot>, Refusal> {
+    let mut chain: Vec<Snapshot> = Vec::new();
+    for (sequence, (generation, guid)) in (1..).zip(listed) {
+        if chain
+            .last()
+            .is_some_and(|before| before.generation > generation)
+        {
+            return Err(Refusal::Inconsistent {
+                why: "a snapshot of an earlier generation after a later one's",
+            });
+        }
+        chain.push(Snapshot {
+            generation,
+            sequence,
+            guid,
+        });
+    }
+    Ok(chain)
+}
+
+/// The generation a holder's list says it holds the volume in: its newest
+/// snapshot's, as the signed list states it -- a holder states it nowhere
+/// else, and the caller verifies each snapshot's signature before -- and the
+/// first where it lists none, which no Lease taken over passes.
+#[must_use]
+pub fn held_generation(chain: &[Snapshot]) -> Generation {
+    chain
         .iter()
-        .rev()
-        .find(|snapshot| guids.contains(&snapshot.guid))
-        .copied();
-    let tail = own
-        .iter()
-        .filter(|snapshot| common.is_none_or(|common| **snapshot > common))
-        .count();
-    Ok(match common {
-        _ if tail > 0 => Pull::Diverged { common, tail, to },
-        None => Pull::Whole { to },
-        Some(common) if common.guid == to.guid => Pull::Current,
-        Some(from) => Pull::Incremental { from, to },
-    })
+        .map(|snapshot| snapshot.generation)
+        .max()
+        .unwrap_or(Generation::FIRST)
 }
 
 /// Where a dataset set aside as diverged is kept, below its pool: by its
@@ -255,12 +320,15 @@ mod tests {
     use proptest::sample::Index;
     use proptest::strategy::Strategy;
 
-    use super::{Kind, Pull, Refusal, Snapshot, Source, diverged, plan, promoted, received};
+    use super::{
+        Kind, Pull, Refusal, Snapshot, Source, chain, diverged, held_generation, plan, promoted,
+        received,
+    };
     use crate::generation::Generation;
 
     /// Generation `in_site` at the first site.
     fn generation(in_site: u32) -> Generation {
-        Generation { site: 0, in_site }
+        Generation::of_lease(0, in_site).expect("a Lease counts so far")
     }
 
     /// A snapshot of generation `in_site`, numbered `sequence`, its GUID
@@ -593,5 +661,77 @@ mod tests {
             let planned = plan(&source, &[], generation(highest));
             prop_assert_eq!(planned.is_err(), listed < highest);
         }
+
+        /// A holder's list numbered as its chain keeps its order and its
+        /// GUIDs, and every snapshot is numbered one more than the one
+        /// before; a list whose generation falls anywhere is refused.
+        /// Technique: property; oracle: decision 0127 rule 2 (the token
+        /// only rises along a volume's history) and rule 9 (a list that
+        /// contradicts itself is refused).
+        #[test]
+        fn a_list_is_numbered_as_its_chain_or_refused_where_its_generation_falls(
+            generations in proptest::collection::vec(0u32..4, 0..12),
+        ) {
+            let listed: Vec<(Generation, u64)> = generations
+                .iter()
+                .zip(1u64..)
+                .map(|(&in_site, guid)| (generation(in_site), guid * 7))
+                .collect();
+            let rising = generations.windows(2).all(|pair| pair[0] <= pair[1]);
+            match chain(listed.clone()) {
+                Ok(numbered) => {
+                    prop_assert!(rising);
+                    prop_assert_eq!(numbered.len(), listed.len());
+                    for ((snapshot, (generation, guid)), sequence) in numbered.iter().zip(&listed).zip(1u64..) {
+                        prop_assert_eq!(snapshot.generation, *generation);
+                        prop_assert_eq!(snapshot.guid, *guid);
+                        prop_assert_eq!(snapshot.sequence, sequence);
+                    }
+                    prop_assert!(numbered.windows(2).all(|pair| pair[0] < pair[1]));
+                    prop_assert_eq!(held_generation(&numbered), numbered.last().map_or(Generation::FIRST, |newest| newest.generation));
+                }
+                Err(refused) => {
+                    prop_assert!(!rising);
+                    prop_assert_eq!(refused, Refusal::Inconsistent {
+                        why: "a snapshot of an earlier generation after a later one's",
+                    });
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_holder_lists_its_newest_snapshot_s_generation_and_the_first_where_it_lists_none() {
+        // Technique: partition (none, one generation, several); oracle:
+        // decision 0127 rule 9 (a source listing a generation below the
+        // Lease's is refused) with the copy path's signed list
+        // (replication-review §3.2: the list names the generation it holds).
+        assert_eq!(held_generation(&[]), Generation::FIRST);
+        let numbered = chain([
+            (generation(1), 11),
+            (generation(1), 12),
+            (generation(3), 31),
+        ])
+        .expect("a rising chain");
+        assert_eq!(held_generation(&numbered), generation(3));
+        // An empty list at a Lease taken over is behind it: nothing signed
+        // says the machine holds the volume in the Lease's generation.
+        assert_eq!(
+            plan(
+                &Source {
+                    machine: "b",
+                    holder: Some("b"),
+                    lease: generation(2),
+                    listed: held_generation(&[]),
+                    snapshots: &[],
+                },
+                &[],
+                generation(0)
+            ),
+            Err(Refusal::Stale {
+                listed: Generation::FIRST,
+                required: generation(2)
+            })
+        );
     }
 }
