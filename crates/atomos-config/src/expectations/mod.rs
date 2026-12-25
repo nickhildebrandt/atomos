@@ -91,6 +91,7 @@ pub use hardening::{
     udisks_declared, udisks_mount_options, unprofiled_on,
 };
 pub use health::CRASH_STORE;
+pub use k3s::CLUSTER_COMMAND_LINE;
 pub use networks::{
     ASKING, Asking, DIALS_WITH_ITS_PASSWORD, DISPATCHER, DISPATCHER_BUS_NAME,
     DISPATCHER_NOT_UNPACKED, HELD, KEA_SUBNETS, LEASE_NAMES, NEVER_GIVEN, PUBLISHED,
