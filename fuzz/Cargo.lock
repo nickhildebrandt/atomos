@@ -765,6 +765,7 @@ dependencies = [
  "atomos-shell-model",
  "atomos-sound-recorder-model",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-system-monitor-model",
  "atomos-system-settings-model",
  "atomos-template",

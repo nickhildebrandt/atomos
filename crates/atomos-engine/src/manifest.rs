@@ -178,6 +178,11 @@ pub struct Step {
     pub key: String,
     /// Whether its result came from the cache rather than from running it.
     pub from_cache: bool,
+    /// What it cost ([`crate::accounting`]): its time on the clock, and
+    /// what its programs spent of the processor and held of the memory --
+    /// how the build ran, as `built` says when, and nothing of what went
+    /// into it.
+    pub cost: crate::accounting::Cost,
 }
 
 /// One installed package.

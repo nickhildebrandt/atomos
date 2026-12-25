@@ -1006,11 +1006,18 @@ fn what_a_step_noted_of_a_package_atomos_built_comes_back_with_its_result() {
         assert_eq!(image.built(), [], "taken out of the image, step by step");
         report
     };
+    let from_cache = |report: &run::Report| -> Vec<bool> {
+        report
+            .outcomes
+            .iter()
+            .map(|outcome| outcome.from_cache)
+            .collect()
+    };
     let ran = built();
-    assert_eq!(ran.from_cache, [false, false]);
+    assert_eq!(from_cache(&ran), [false, false]);
     assert_eq!(ran.built, [noted("2")]);
     let again = built();
-    assert_eq!(again.from_cache, [true, true]);
+    assert_eq!(from_cache(&again), [true, true]);
     assert_eq!(again.built, ran.built);
 }
 

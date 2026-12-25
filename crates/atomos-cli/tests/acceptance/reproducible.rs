@@ -88,8 +88,18 @@ pub(crate) fn record_of(at: &Path) -> serde_json::Value {
 ///   a version, and the second could not update the first.
 const WHEN_IT_RAN: [&str; 2] = ["built", "version"];
 
-/// The record of the build at `at`, without [`WHEN_IT_RAN`]: what two builds
-/// of one configuration must record alike.
+/// What each step of a record may say differently of two builds of one
+/// configuration, and why: how the step ran, and nothing of what went into
+/// it.
+///
+/// - `cost`: its time on the clock, and what its programs spent of the
+///   processor and held of the memory (roadmap M15.107), which the
+///   machine's load decides.
+const HOW_IT_RAN: &str = "cost";
+
+/// The record of the build at `at`, without [`WHEN_IT_RAN`] and each
+/// step's [`HOW_IT_RAN`]: what two builds of one configuration must record
+/// alike.
 pub(crate) fn what_was_built(at: &Path) -> serde_json::Value {
     let mut record = record_of(at);
     for field in WHEN_IT_RAN {
@@ -98,6 +108,14 @@ pub(crate) fn what_was_built(at: &Path) -> serde_json::Value {
             "the record names its {field}: {record}"
         );
         record[field] = serde_json::Value::Null;
+    }
+    let steps = record["steps"].as_array_mut().expect("a list of steps");
+    for step in steps {
+        assert!(
+            step[HOW_IT_RAN].is_object(),
+            "each step names its {HOW_IT_RAN}: {step}"
+        );
+        step[HOW_IT_RAN] = serde_json::Value::Null;
     }
     record
 }

@@ -422,6 +422,10 @@ pub struct Delivery<'a> {
     /// (decision 0051): the command line says why and exits. None leaves it
     /// to run on, said in the log.
     pub ends: Option<&'a crate::watchdog::Ends<'a>>,
+    /// What measures each step's cost for the record
+    /// ([`crate::accounting`]): the one the sandbox moves each step's
+    /// programs into its group by.
+    pub accounting: &'a crate::accounting::Accounting,
 }
 
 impl std::fmt::Debug for Delivery<'_> {
@@ -632,7 +636,7 @@ fn held(
     let mut assembled = assembled(
         (config, registry, sources),
         (sandbox, delivery.signer),
-        cache,
+        (cache, delivery.accounting),
         prepared,
         at,
         watching,
@@ -992,12 +996,13 @@ fn the_record(
             .plan
             .steps
             .iter()
-            .zip(&assembled.report.from_cache)
-            .map(|(planned, from_cache)| manifest::Step {
+            .zip(&assembled.report.outcomes)
+            .map(|(planned, outcome)| manifest::Step {
                 module: planned.module.word(),
                 summary: planned.step.summary.clone(),
                 key: planned.key.to_string(),
-                from_cache: *from_cache,
+                from_cache: outcome.from_cache,
+                cost: outcome.cost,
             })
             .collect(),
         packages,
@@ -1305,8 +1310,8 @@ fn unchecked(plan: &plan::Plan, report: &run::Report, upstream: &Asked) -> Optio
     let served = plan
         .steps
         .iter()
-        .zip(&report.from_cache)
-        .any(|(planned, from_cache)| planned.installs && *from_cache);
+        .zip(&report.outcomes)
+        .any(|(planned, outcome)| planned.installs && outcome.from_cache);
     (served && *upstream == Asked::Nothing).then(|| {
         Warning::new(
             &warnings::PACKAGES_NOT_CHECKED,
@@ -1339,12 +1344,13 @@ pub fn assemble(
     let material = Material::produced(&Material::wanted(config), given)?;
     let prepared = prepare(config, registry, sources, material)?;
     let stages = prepared.stages(config);
+    let accounting = crate::accounting::Accounting::of_the_clock_alone(UNRECORDED);
     let (assembled, overran) =
         crate::watchdog::within(stages.bounds(), (progress, sandbox), None, |watching| {
             assembled(
                 (config, registry, sources),
                 (sandbox, signer),
-                cache,
+                (cache, &accounting),
                 prepared,
                 stages.at(),
                 watching,
@@ -1352,6 +1358,10 @@ pub fn assemble(
         });
     overran.map_or(assembled, |overran| Err(Error::Overran(Box::new(overran))))
 }
+
+/// Why [`assemble`] and [`recipes`] measure nothing of their steps but
+/// their time on the clock: they write no record to keep it in.
+const UNRECORDED: &str = "the steps were run for no record of a build";
 
 /// Run the steps of `prepared`'s plan the first through the last that builds
 /// from source in the facility (decision 0056), and say what each recipe
@@ -1380,12 +1390,13 @@ pub fn recipes(
     };
     prepared.plan.steps.truncate(last + 1);
     let stages = prepared.stages(config);
+    let accounting = crate::accounting::Accounting::of_the_clock_alone(UNRECORDED);
     let (assembled, overran) =
         crate::watchdog::within(stages.bounds(), (progress, sandbox), None, |watching| {
             assembled(
                 (config, registry, sources),
                 (sandbox, signer),
-                cache,
+                (cache, &accounting),
                 prepared,
                 stages.at(),
                 watching,
@@ -1393,8 +1404,8 @@ pub fn recipes(
         });
     let assembled = overran.map_or(assembled, |overran| Err(Error::Overran(Box::new(overran))))?;
     let kept = (assembled.plan.steps.iter())
-        .zip(&assembled.report.from_cache)
-        .filter(|(planned, from_cache)| **from_cache && from_source(planned))
+        .zip(&assembled.report.outcomes)
+        .filter(|(planned, outcome)| outcome.from_cache && from_source(planned))
         .map(|(planned, _)| (planned.module, planned.step.summary.clone()))
         .collect();
     Ok(Prebuilt {
@@ -1467,7 +1478,7 @@ fn root_names(universe: &crate::resolve::Universe<'_>) -> Vec<String> {
 fn assembled(
     (config, registry, sources): (&Config, &Registry, &Sources),
     (sandbox, signer): (&dyn Sandbox, &crate::secure_boot::Signer),
-    cache: &Cache,
+    (cache, accounting): (&Cache, &crate::accounting::Accounting),
     mut prepared: Prepared,
     at: &At,
     progress: &dyn Progress,
@@ -1544,7 +1555,7 @@ fn assembled(
         &mut rootfs,
         sources,
         (sandbox, Some(&supplies)),
-        &cache,
+        (&cache, accounting),
         &Shifted {
             first: at.steps,
             to: progress,
@@ -2117,7 +2128,13 @@ mod tests {
 
         fn report(from_cache: &[bool]) -> Report {
             Report {
-                from_cache: from_cache.to_vec(),
+                outcomes: from_cache
+                    .iter()
+                    .map(|&from_cache| crate::run::Outcome {
+                        from_cache,
+                        ..crate::run::Outcome::default()
+                    })
+                    .collect(),
                 ..Report::default()
             }
         }

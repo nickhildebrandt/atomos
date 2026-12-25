@@ -192,6 +192,36 @@ fn a_packaged_unit(changed: &std::collections::BTreeSet<String>) -> Option<Strin
         .cloned()
 }
 
+/// How one step of the plan was had, as the record keeps it beside the
+/// step's key: one for each, so that neither can be had without the other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Outcome {
+    /// Whether its result came from the cache.
+    pub from_cache: bool,
+    /// What it cost ([`crate::accounting`]): its time on the clock, and
+    /// where it ran and the build could measure them, what its programs
+    /// spent of the processor and held of the memory.
+    pub cost: crate::accounting::Cost,
+}
+
+impl Outcome {
+    /// A step whose result came from the cache, restored in `elapsed`.
+    fn restored(elapsed: std::time::Duration) -> Self {
+        Self {
+            from_cache: true,
+            cost: crate::accounting::Cost::on_the_clock(elapsed),
+        }
+    }
+
+    /// A step that ran, at `cost`.
+    const fn ran(cost: crate::accounting::Cost) -> Self {
+        Self {
+            from_cache: false,
+            cost,
+        }
+    }
+}
+
 /// What a build did, for the log and for the manifest.
 #[derive(Debug, PartialEq, Eq, Default)]
 pub struct Report {
@@ -201,9 +231,10 @@ pub struct Report {
     /// The steps that did not have to, because the cache had their result.
     pub reused: Vec<String>,
 
-    /// For every step of the plan, in its order: whether its result came from
-    /// the cache. What a manifest records beside each step's key (§13).
-    pub from_cache: Vec<bool>,
+    /// For every step of the plan, in its order: how its result was had --
+    /// from the cache or by running -- and what that cost. What a manifest
+    /// records beside each step's key (§13).
+    pub outcomes: Vec<Outcome>,
 
     /// For every step of the plan, in its order: the paths its module wrote
     /// itself -- as against what its programs did in the sandbox -- whether
@@ -230,6 +261,11 @@ pub struct Report {
     /// name and architecture, as dpkg holds one: a later step's note of the
     /// same package is the one that stands.
     pub built: Vec<Built>,
+
+    /// What of the steps' cost could not be measured, and why
+    /// ([`crate::accounting::Accounting::unmeasured`]): none where
+    /// everything was.
+    pub unmeasured: Option<crate::accounting::Unmeasured>,
 }
 
 impl Report {
@@ -1109,13 +1145,38 @@ pub fn run(
         image,
         sources,
         (sandbox, None),
-        cache,
+        (
+            cache,
+            &crate::accounting::Accounting::of_the_clock_alone(UNACCOUNTED),
+        ),
         &Silent,
     )
 }
 
+/// Why [`run`] measures nothing of its steps but their time on the clock:
+/// it is the run of a test, which hands no sandbox the build's accounting.
+const UNACCOUNTED: &str = "the steps were run without the build's accounting";
+
+/// Why a step whose result did not come from `cache` ran, as far as the run
+/// knows it (Q-312): the cache was not asked, a package step ran before it,
+/// the archive's state was not known to key it by, or its result was not
+/// kept.
+fn why_it_ran(cache: &Cache, installed_afresh: bool, keyed: bool) -> Miss {
+    if !cache.serves() {
+        Miss::Unasked
+    } else if installed_afresh {
+        Miss::AfterPackages
+    } else if keyed {
+        Miss::Absent
+    } else {
+        Miss::ArchiveUnknown
+    }
+}
+
 /// Run every step of a plan, saying to `progress` as each begins and ends: by
-/// its place in the plan, counting from nought.
+/// its place in the plan, counting from nought -- and what each cost,
+/// measured by `accounting`, which the sandbox moves the programs of the
+/// step running into ([`crate::accounting`]).
 ///
 /// # Errors
 ///
@@ -1126,7 +1187,7 @@ pub fn watched(
     image: &mut Rootfs,
     sources: &Sources,
     (sandbox, supplies): (&dyn Sandbox, Option<&Supplies<'_>>),
-    cache: &Cache,
+    (cache, accounting): (&Cache, &crate::accounting::Accounting),
     progress: &dyn Progress,
 ) -> Result<Report, Error> {
     let total = plan.len();
@@ -1151,6 +1212,8 @@ pub fn watched(
     for (index, planned) in plan.steps.iter().enumerate() {
         let position = index + 1;
         progress.began(index);
+        // From its beginning: a step from the cache costs its restoring.
+        let started = std::time::Instant::now();
         let Planned {
             step,
             module,
@@ -1198,25 +1261,20 @@ pub fn watched(
             tracing::info!("step {position} of {total}, {summary:?}: from the cache");
             tracing::debug!("step {position}: {key}");
             report.reused.push(step.summary.clone());
-            report.from_cache.push(true);
+            report.outcomes.push(Outcome::restored(started.elapsed()));
             progress.ended(index, Ended::FromTheCache);
             continue;
         }
 
-        report.missed.push(if !cache.serves() {
-            Miss::Unasked
-        } else if installed_afresh {
-            Miss::AfterPackages
-        } else if stored.is_none() {
-            Miss::ArchiveUnknown
-        } else {
-            Miss::Absent
-        });
-        let started = std::time::Instant::now();
+        report
+            .missed
+            .push(why_it_ran(cache, installed_afresh, stored.is_some()));
+        // Its programs, from here to its result kept, in a group of its own.
+        let begun = accounting.begin(started);
         // What the step uses while it runs is what its result is made of:
         // kept beside it, so that it stays as long as the result does.
         let scope = cache.scope();
-        let (changed, by_module) = ran(
+        let (changed, by_module) = match ran(
             implementation,
             planned,
             (position, total),
@@ -1224,7 +1282,14 @@ pub fn watched(
             sources,
             (sandbox, supplies),
             &written,
-        )?;
+        ) {
+            Ok(ran) => ran,
+            Err(error) => {
+                // Its group taken away whichever way it ended.
+                let _failed = accounting.end(begun);
+                return Err(error);
+            }
+        };
         let references = scope.ended();
         installed_afresh |= *installs;
         written.wrote(module, &by_module);
@@ -1234,9 +1299,10 @@ pub fn watched(
         // Kept with the step's layer first, so that a step from the cache
         // notes them again.
         report.noted(image);
+        let cost = accounting.end(begun);
         // Worked out whether anybody listens: each is a line of its own, and
         // the log reads them only when it is asked to.
-        let (summary, took, paths) = (&step.summary, started.elapsed(), changed.len());
+        let (summary, took, paths) = (&step.summary, cost.elapsed(), changed.len());
         let kept_or_not = if kept.is_ok() { "kept" } else { "not kept" };
         tracing::info!("step {position} of {total}, {summary:?}: ran in {took:.1?}");
         tracing::debug!("step {position}: {key}, {paths} path(s) changed, {kept_or_not}");
@@ -1249,10 +1315,11 @@ pub fn watched(
             });
         }
         report.ran.push(step.summary.clone());
-        report.from_cache.push(false);
+        report.outcomes.push(Outcome::ran(cost));
         report.wrote.push(by_module);
         progress.ended(index, Ended::Ran);
     }
+    report.unmeasured = accounting.unmeasured();
     Ok(report)
 }
 

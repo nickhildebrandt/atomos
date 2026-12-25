@@ -134,6 +134,7 @@ mod tests {
             summary: summary.to_owned(),
             key: key.to_owned(),
             from_cache,
+            cost: crate::accounting::Cost::default(),
         }
     }
 
