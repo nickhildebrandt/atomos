@@ -40,6 +40,25 @@ pub fn say(priority: Priority, text: impl std::fmt::Display) {
     atomos_journal::say(priority, &format!("atomos-login: {text}"));
 }
 
+/// Says `text` to the journal at `priority` as an instance of the
+/// catalogue's `message`, `fields` beside it (decision 0256): an entry a
+/// reader finds by its identity, not its words -- an authentication's
+/// outcome, which a security receiver takes by it (`atomos_node::security`).
+#[track_caller]
+pub fn record(
+    priority: Priority,
+    message: &'static atomos_journal::message::Message,
+    fields: &[(atomos_journal::entry::FieldName, &str)],
+    text: impl std::fmt::Display,
+) {
+    let text = format!("atomos-login: {text}");
+    atomos_journal::record(
+        &atomos_journal::entry::Entry::new(priority, &text)
+            .of(message)
+            .with(fields),
+    );
+}
+
 /// [`say()`], the words written as `format!` takes them.
 #[macro_export]
 macro_rules! say {
