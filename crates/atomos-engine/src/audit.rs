@@ -887,6 +887,65 @@ pub fn every_state_is_classified(image: &Rootfs) -> Result<(), Carries> {
     Ok(())
 }
 
+/// The rule of a stop, alone: every service unit of `image` -- of any
+/// writer's, with every drop-in over it -- whose commands each run the
+/// first process of a PID namespace of its own (`PrivatePIDs=yes`) is
+/// stopped by `SIGKILL`, the one signal the kernel gives such a process
+/// from outside its namespace unasked, or says why its program answers
+/// `SIGTERM` ([`STOP_ANSWERED`]). What [`fit_to_ship`] asks of the
+/// finished image.
+///
+/// Why: the first process of a PID namespace -- each command a unit that
+/// says `PrivatePIDs=yes` runs -- is given no signal from outside it that
+/// it has no handler for, but
+/// `SIGKILL` and `SIGSTOP` (`pid_namespaces(7)`): systemd's `SIGTERM` is
+/// dropped, and systemd waits until the program ends by itself or the
+/// stop's limit passes: the unit's stop limit, a minute and a half unless
+/// it says another, or its start limit for a step started during the stop.
+/// A halt or a shutdown during such a unit's run waited that long
+/// (measurement 0358: the minimum's wait for the clock, 90 s and 120 s).
+/// So every such service unit, of any writer's, with every drop-in over it,
+/// is stopped by `SIGKILL` (`KillSignal=`), or says why its program answers
+/// `SIGTERM` (`X-AtomosStopAnswered=`): a kiosk's program, which the
+/// operator chooses and may end at it by a handler of its own, killed five
+/// seconds after where it does not. What the rule does not reach: a step
+/// of a oneshot whose failure is ignored (`ExecStart=-`) and that a stop
+/// ends is followed by the next, which systemd starts under the stop and
+/// signals not at all, bounded by the start limit alone -- in the
+/// minimum's unit a read of milliseconds (measurement 0358).
+///
+/// # Errors
+///
+/// [`Carries::StopUnreached`], naming the first such unit in the order of
+/// their names.
+pub fn every_stop_reaches_its_service(image: &Rootfs) -> Result<(), Carries> {
+    for unit in &services(image) {
+        let own = unit
+            .service
+            .last("PrivatePIDs")
+            .is_some_and(crate::units::yes);
+        // An empty assignment resets it to systemd's own, SIGTERM.
+        let signal = unit
+            .service
+            .last("KillSignal")
+            .map(str::trim)
+            .filter(|signal| !signal.is_empty())
+            .unwrap_or("SIGTERM");
+        let killed = matches!(signal, "SIGKILL" | "KILL" | "9");
+        let declared = unit
+            .service
+            .last(STOP_ANSWERED)
+            .is_some_and(|why| !why.trim().is_empty());
+        if own && !killed && !declared {
+            return Err(Carries::StopUnreached {
+                unit: unit.path.clone(),
+                signal: signal.to_owned(),
+            });
+        }
+    }
+    Ok(())
+}
+
 /// The name of the group `user` is a member of by `etc/passwd` in `image`:
 /// none where either table does not say.
 fn primary_group(image: &Rootfs, user: &str) -> Option<String> {

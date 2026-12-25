@@ -913,6 +913,10 @@ fn a_whole_tier_sweeps_first_runs_the_driver_s_own_jobs_and_keeps_its_own_time()
         all.contains("stage 1's bound 900 s, at most the change's base's 900 s"),
         "{all}"
     );
+    assert!(
+        all.contains("rule(s) over the change: ") && all.contains("C-BUDGETS-2, §5d rule 45 (B): "),
+        "{all}"
+    );
     let kept = fixture.kept();
     assert_eq!(kept.len(), 8, "{kept:?}");
     assert!(

@@ -60,6 +60,9 @@ use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use atomos_release_record::checks::SUMS;
+use atomos_release_record::statement::Statement;
+use atomos_release_record::sums::Digest;
 use atomos_syscall_process::replacement::{self, Existing, Name};
 
 use crate::json::Unparsed;

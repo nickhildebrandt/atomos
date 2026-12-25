@@ -928,6 +928,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-BUILD-19. Technique: property. Oracle:
         /// specification (the bound is no less than either of its two
         /// terms, and is one of them).

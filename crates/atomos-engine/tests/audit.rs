@@ -7,6 +7,11 @@
 //! key a secret would be a check somebody switches off, and then the image with
 //! the real key in it ships.
 
+// Who asked for a package, and what the rule of the journal makes of a
+// service of it: a seam of its own.
+#[path = "audit/asked.rs"]
+mod asked;
+
 use atomos_engine::audit;
 use atomos_modulekit::rootfs::{Entry, Owner, Rootfs, Unresolvable};
 

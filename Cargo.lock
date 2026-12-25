@@ -2707,6 +2707,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-project-ledger"
+version = "0.1.0"
+dependencies = [
+ "atomos-brake",
+ "atomos-error",
+ "atomos-ledger",
+ "atomos-secret",
+ "atomos-statement",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-vault",
+ "hex",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-provider-simulator"
 version = "0.1.0"
 dependencies = [
@@ -3296,6 +3314,27 @@ dependencies = [
  "atomos-testkit",
  "proptest",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-statement"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-testkit",
+ "atomos-vault",
+ "hex",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-synthetic"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "proptest",
 ]
 
 [[package]]
