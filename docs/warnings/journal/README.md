@@ -1072,7 +1072,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`slot-link-unread`](#slot-link-unread) | `atomos-update` | A device is linked to no slot |
 | [`unit-memory-peak`](#unit-memory-peak) | `atomos-update` | The most memory a unit held |
 | [`unit-memory-peak-unread`](#unit-memory-peak-unread) | `atomos-update` | The most memory a unit held could not be read |
-| [`update-clock-waited`](#update-clock-waited) | `atomos-update` | The check of the minimum waited for the clock |
+| [`update-clock-waited`](#update-clock-waited) | `atomos-update` | The updater asked the time service for the clock |
 | [`update-clock-word-unknown`](#update-clock-word-unknown) | `atomos-update` | The updater was told of a clock it does not know |
 | [`minimum-raise-outstanding`](#minimum-raise-outstanding) | `atomos-update` | The raise of the minimum version waits for the clock |
 | [`brake-metrics-not-served`](#brake-metrics-not-served) | `atomos-update` | The velocity brake's metrics were not answered |
@@ -13416,11 +13416,11 @@ Nothing: the raise runs again once the version is marked good.
 
 ### What it says
 
-The kernel would not say whether the wall clock is set, and atomos-update takes it as not set: a minimum is not told ahead of the clock, and a push is not judged. The entry says the kernel's answer.
+The time service would not say whether the wall clock is set -- it was not reached, or gave no answer within ten seconds -- and atomos-update takes it as not set: a minimum is not told ahead of the clock, and the velocity brake counts no window across boots by it. At the alert level a push's writer asked it, and the push failed, nothing judged; or the service said the clock is synchronised where the kernel marks it unsynchronised or would not say how it marks it, and a push, which may write a version older than one taken, does not believe it and is refused, nothing judged. The entry says the cause, or both answers.
 
 ### What to do
 
-See whether the unit's confinement grants reading the clock; it is a fault of the image where it does not.
+See `atomos-time status` and the time service's units, atomos-time.socket and atomos-time.service; where the unit's confinement does not show it the time service's socket, it is a fault of the image. Where the service and the kernel disagree, the kernel's flag is the one the steerer (atomos-time-steer.service) alone clears: see both units' entries, and do not trust the service's word until they agree.
 
 ## minimum-unread
 
@@ -13848,7 +13848,7 @@ Where the bytes did not read back, see whether the disk is failing; otherwise no
 
 ### What it says
 
-Writing the version pushed failed, and the free slot is left cleared; the machine keeps the version it runs. Either a fault of the machine's -- a device refused, the ESP is full, the TPM refused -- or what was written is not what its manifest is signed for: its root hash, the version its signed os-release says, or the administrators, recovery key and limits it declares differ from the manifest's (decisions 0078 and 0097), and the version is noted not to be taken again. The entry says what failed.
+Writing the version pushed failed, and the free slot is left cleared; the machine keeps the version it runs. Either a fault of the machine's -- a device refused, the ESP is full, the TPM refused -- or what was written is not what its manifest is signed for: its root hash, the version its signed os-release says, or the administrators, recovery key and limits it declares differ from the manifest's (decisions 0078 and 0097), and the version is noted not to be taken again. At the alert level the ESP has no room left for the velocity brake's ledger, its one bound: no evidence is taken away for room, and no act passes until room is made. The entry says what failed.
 
 ### What to do
 
@@ -13964,15 +13964,15 @@ See the unit's drop-ins for a setting that gives it a group namespace or a group
 
 ## update-clock-waited
 
-**The check of the minimum waited for the clock.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9ba72edbb6d745a6a9efcb5d0b54cbc9`
+**The updater asked the time service for the clock.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9ba72edbb6d745a6a9efcb5d0b54cbc9`
 
 ### What it says
 
-The version that runs is of an earlier day than the minimum the TPM holds, the one verdict the clock decides, and something can set the machine's clock: atomos-update-floor.service waited for it, two minutes at most, and judges the version again by the clock then. At the info level the clock is synchronised; at the warning level it is not, and the version stays below the minimum; at the error level the wait failed, and the clock is taken as not set. The entry says how the wait ended.
+A judgement of the minimum version needs the clock, and atomos-update asked the time service whether it is set: the check of the minimum (atomos-update-floor.service), where the version that runs is of an earlier day than the minimum the TPM holds, the one verdict the clock decides, following it two minutes at most; the raise's condition (atomos-update-raise.service), five -- each its first answer alone where nothing the machine reaches can set its clock. At the info level the clock is synchronised; at the warning or notice level it is not, and the version stays below the minimum, or the raise is skipped on this pass; at the error level the time service would not say, the clock is taken as not set, and at the alert level the raise's unit fails on it, or the check heard the service say the clock is synchronised where the kernel marks it unsynchronised or would not say how it marks it, and does not believe it: the version stays below the minimum. The entry says how the asking ended, both answers where they disagreed.
 
 ### What to do
 
-At the info level nothing. Otherwise see `atomos-time status`, which says why the clock is not set; the check is judged again once it is.
+At the info level nothing. Otherwise see `atomos-time status`, which says why the clock is not set; the check is judged again once it is, and the raise runs again once the clock is synchronised.
 
 ## update-clock-word-unknown
 
@@ -14220,11 +14220,11 @@ Where the machine can set its clock, let it reach its time servers.
 
 ### What it says
 
-The ledger of the velocity brake on the ESP could not be kept for its days: the ESP's lock or the brake's clock could not be had. The ledger stays as it was until the next round. The entry says why.
+The ledger of the velocity brake on the ESP could not be kept for its days: the ESP's lock or the brake's clock could not be had; or, at the alert level, the time service said the clock is synchronised where the kernel marks it unsynchronised or would not say how it marks it, and what would be taken away for good is not taken by a clock not believed. At the alert level the ESP has no room left for the velocity brake's ledger, its one bound: no evidence is taken away for room, and no act passes until room is made. The ledger stays as it was until the next round. The entry says why, both answers where they disagreed.
 
 ### What to do
 
-See why the ESP or the TPM's clock could not be had.
+See why the ESP or the TPM's clock could not be had. Where the service and the kernel disagree, the kernel's flag is the one the steerer (atomos-time-steer.service) alone clears: see both units' entries, and do not trust the service's word until they agree.
 
 ## update-networks-misasked
 

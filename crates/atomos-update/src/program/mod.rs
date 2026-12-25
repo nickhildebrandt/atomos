@@ -8,14 +8,15 @@
 //!
 //! | Started as | By | It |
 //! | --- | --- | --- |
-//! | `atomos-update floor check <clock>` | `atomos-update-floor.service`, before `boot-complete.target`; `<clock>` is `settable` or `unsettable`, as the configuration says whether anything can set the machine's clock | takes away the pass an earlier run left (`held` in `/run/atomos-update-floor`) before it reads, 1 where it cannot, said; then reads the TPM's counter of the minimum version and the record of the last version marked good beside it through `atomos-tpm`, each held to the Name atomos defines it with, and leaves what it read -- or why not -- in `/run/atomos-update-floor` for the units and programs that reach no TPM, defining, counting and writing nothing in the TPM (atomos Setup defined both); 1 where nothing could be left; then says the minimum version the TPM holds, 0; 0 too where it is ahead of a clock its keeper set, said at the highest priority and not enforced -- where then no record of the last version marked good holds the version that runs, only a version of the last thirty days by its own signed moment passes, said as a warning; 1 where the TPM refused the unit -- the cause named: not reached, busy, an index missing or another program's -- the counter is not atomos's, the image says no version, or the version is of an earlier day than the minimum or the record: a version on trial then falls back, and one marked good is said, a unit failed. Of an earlier day, and only then, the clock waited for -- two minutes at most where `settable`, asked once where `unsettable` -- and where its keeper did not set it: 1, said at the highest priority (decisions 0078 and 0094); every other verdict at once, no clock waited for (decision 0078, as amended 2026-12-26); 2 for a `<clock>` it does not know, said; its pass left on a passing verdict alone -- which `boot-complete.target` asserts -- and 1 where it could not be, said (roadmap M9.101) |
+//! | `atomos-update floor check <clock>` | `atomos-update-floor.service`, before `boot-complete.target`; `<clock>` is `settable` or `unsettable`, as the configuration says whether anything can set the machine's clock | takes away the pass an earlier run left (`held` in `/run/atomos-update-floor`) before it reads, 1 where it cannot, said; then reads the TPM's counter of the minimum version and the record of the last version marked good beside it through `atomos-tpm`, each held to the Name atomos defines it with, and leaves what it read -- or why not -- in `/run/atomos-update-floor` for the units and programs that reach no TPM, defining, counting and writing nothing in the TPM (atomos Setup defined both); 1 where nothing could be left; then says the minimum version the TPM holds, 0; 0 too where it is ahead of a clock its keeper set, said at the highest priority and not enforced -- where then no record of the last version marked good holds the version that runs, only a version of the last thirty days by its own signed moment passes, said as a warning; 1 where the TPM refused the unit -- the cause named: not reached, busy, an index missing or another program's -- the counter is not atomos's, the image says no version, or the version is of an earlier day than the minimum or the record: a version on trial then falls back, and one marked good is said, a unit failed. Of an earlier day, and only then, the time service asked whether the clock is set and followed until it says so ([`crate::clock`]) -- two minutes at most where `settable`, its first answer where `unsettable` -- and believed only where the kernel's flag agrees (decision 0078 as amended 2026-12-31), and where its keeper did not set it, or the service and the kernel disagree: 1, said at the highest priority (decisions 0078 and 0094); every other verdict at once, the clock never asked (decision 0078, as amended 2026-12-26); 2 for a `<clock>` it does not know, said; its pass left on a passing verdict alone -- which `boot-complete.target` asserts -- and 1 where it could not be, said (roadmap M9.101) |
 //! | `atomos-update floor held <clock>` | `atomos-update-raise.service`, once it raised the minimum; `<clock>` as `floor check`'s | as `floor check`, but judges what `floor raise` left in `/run/atomos-update-floor`, reading no TPM again, and takes away and leaves no pass |
 //! | `atomos-update networks held <networks>` | `atomos-update-networks.service`, before `boot-complete.target`, once NetworkManager started, as its own account, `atomos-networks`, that reaches the system bus alone; `<networks>` the administration and update networks the machine binds to a card, each `<network>:<uuid>` of its profile, apart by commas | asks NetworkManager of each ([`crate::networks`]): its profile loaded, and its device brought up or coming up, never failed for a reason of the configuration's, within [`crate::networks::PATIENCE`] of its start, waited on by NetworkManager's signals alone -- 0 where each is, or its card has no link, or nothing answers it, or its card is not there, said at the highest priority (decision 0086); 1 where a profile is not loaded, a device failed for a reason of the configuration's, a wired card with its link is never brought up or NetworkManager leaves it alone -- a version on trial then falls back -- or NetworkManager could not be asked; 2 where it was asked wrongly |
 //! | `atomos-update floor record` | `atomos-update-raise.service`, once the version that runs is marked good and the clock set, before `floor raise` | reads the boot's assessment itself first, and writes nothing where the version that runs is not marked good, or that cannot be said, 1, said; then writes the day of the version that runs into the TPM's record of the last version marked good, by its write policy, where it is of a later day than the record or the record holds none; a record missing, not read, another's, or of its shape under another write policy is never written, said as a warning; 0 |
 //! | `atomos-update floor raise` | `atomos-update-raise.service`, once the version that runs is marked good and the clock set | reads the boot's assessment itself first, and counts nothing where the version that runs is not marked good, or that cannot be said, 1, said; then counts the TPM's counter up to the day of the version that runs as its image says it; 0; 1 where it is raised to none: for an image that says no version, one of no day, one built after tomorrow, or a minimum ahead of the clock -- said at the highest priority, the unit failed on every start -- or where the TPM refused |
+//! | `atomos-update floor clocked <clock>` | `atomos-update-raise.service`, confined, as its second `ExecCondition=`, once the version that runs is marked good; `<clock>` as `floor check`'s | exits 0 once the time service says the clock is synchronised, followed five minutes at most where `settable` and its first answer alone where `unsettable` ([`crate::clock`]); 1 where it says nothing this machine reaches can set the clock, or the time ran out first, said, which skips the raise; 255 where the service would not say how the clock stands, said at an alert's priority, which fails the raise's unit rather than skip it; 2 for a `<clock>` it does not know, said |
 //! | `atomos-update trial` | `atomos-update-fallback.service`, confined, started by its timer the trial window after the vault is open and by a check of the boot's assessment that failed for good | takes away the reason to start the machine again an earlier run of its own left ([`Machine::restart_cleared_of`]) -- 1 where it cannot; a version a push wrote keeps its own, its restart waiting for its moment (M9.63) -- then leaves the reason to start the machine again in `/run/atomos-update-restart` ([`Restart::Trial`]), its last act, where the boot that runs is counted, its file not renamed since, and a version's UKI on the ESP keeps a try -- the reason starts the unit that starts the machine again by itself, as it is there -- 0; 0 where it is not counted, or renamed since -- where it is not counted, started by a check that failed rather than by its timer (`$TRIGGER_UNIT`), and a version's UKI on the ESP has no try left, said at the highest priority, the versions named and what a person can do, nothing repaired; 1 where no version keeps one -- said at the highest priority: the machine stays where it is rather than start again into what has no try left -- and 1 where the ESP or the firmware's variable does not read, or the reason could not be left |
 //! | `atomos-update marked-good` | `atomos-update-raise.service`, confined, as its first `ExecCondition=` | exits 0 where the version that runs is marked good, as the Boot Loader Interface's assessment says it -- on this boot (`good`) or before it (`clean`); 1 where it is on trial or marked bad (`indeterminate`, `bad`); 255 where that cannot be said -- the firmware's variable or the ESP unread, the file counted in under none of the names its assessment gives it -- said at an alert's priority |
-//! | `atomos-update take <slot>` | the writer of a push, systemd's instance for each connection accepted on `<slot>`'s socket, the connection its standard input and output (decision 0098) | writes into `<slot>`, which has to be the free one, what the administrator's command hands over as it asks -- the manifest first, an approval of it where the velocity brake blocks it, then each file, as it asks the administrator's command -- taking away every reason to start the machine again earlier runs left ([`Machine::restart_cleared`]) as it first changes the free slot, and no sooner, so that a push refused leaves a version written before and its restart alone (decision 0067, amended 2026-12-29) -- 1 where they cannot be, nothing changed -- and says its verdict on the connection last: 0 where it wrote -- said as a warning where its acts reach half a limit -- the reason to start the machine again into it left in `/run/atomos-update-restart` with the version and the deadline its manifest signs ([`Machine::restart_into`]; [`Restart::Written`]; on a server of a site's cluster, once it asked the administrator's word on the cluster's quorum, [`Restart::Risked`] where they risk it), which the unit its success starts is started on; a version written before and never started beside the running one counting no boots -- the restart into it not made -- is taken so again, nothing written, only as the very image signed for now; 3 where it took nothing and nothing is wrong with the machine -- a manifest it refuses, one the velocity brake blocks, said at the highest priority with how to release it, a version on trial, nothing newer, a connection cut and what was written of it cleared -- which its unit counts as a success, so that a push a machine refuses fails no unit, and no trial, and takes no reason to start the machine again away; 1 where writing failed, or the reason could not be left |
+//! | `atomos-update take <slot>` | the writer of a push, systemd's instance for each connection accepted on `<slot>`'s socket, the connection its standard input and output (decision 0098) | writes into `<slot>`, which has to be the free one, what the administrator's command hands over as it asks -- the manifest first, an approval of it where the velocity brake blocks it, then each file, as it asks the administrator's command -- taking away every reason to start the machine again earlier runs left ([`Machine::restart_cleared`]) as it first changes the free slot, and no sooner, so that a push refused leaves a version written before and its restart alone (decision 0067, amended 2026-12-29) -- 1 where they cannot be, nothing changed -- and says its verdict on the connection last: 0 where it wrote -- said as a warning where its acts reach half a limit -- the reason to start the machine again into it left in `/run/atomos-update-restart` with the version and the deadline its manifest signs ([`Machine::restart_into`]; [`Restart::Written`]; on a server of a site's cluster, once it asked the administrator's word on the cluster's quorum, [`Restart::Risked`] where they risk it), which the unit its success starts is started on; a version written before and never started beside the running one counting no boots -- the restart into it not made -- is taken so again, nothing written, only as the very image signed for now; 3 where it took nothing and nothing is wrong with the machine -- a clock the time service does not say is synchronised as the push arrives (its first answer, [`crate::clock`]), or says so where the kernel's flag does not agree, said at an alert's priority, a manifest it refuses, one the velocity brake blocks, said at the highest priority with how to release it, a version on trial, nothing newer, a connection cut and what was written of it cleared -- which its unit counts as a success, so that a push a machine refuses fails no unit, and no trial, and takes no reason to start the machine again away; 1 where writing failed, or the reason could not be left, or the time service would not say whether the clock is set -- said at an alert's priority, nothing judged |
 //! | `atomos-update restart` | `atomos-update-restart.service`, confined, the `OnSuccess=` of each writer, started on systemd's condition that a reason is left in `/run/atomos-update-restart`; its success starts the unit that starts the machine again -- on a server of a site's cluster the admission first | decides when the machine starts again, never whether: 0 at that moment -- at once for a version on trial ([`Restart::Trial`]), and for a version written ([`Restart::Written`], [`Restart::Risked`]) at the moment a person in front of it, logind's block inhibitors and the deadline its reason carries -- a version marked security-critical's alone -- decide ([`crate::restart`], M9.63), waiting on logind's changes, the wall clock and the reasons -- decided anew where they change, by the deadline of the oldest version not yet run and the warning already said, and waited for where a later push's writer took them away -- its reason still left; 1, said, where the reasons or the settings do not read, or logind fails it: a failure starts nothing, and systemd starts the unit again while a reason is left |
 //! | `atomos-update admission` | `atomos-update-admission.service` on a server of a site's cluster, the success of `atomos-update restart` once the restart's moment came (M9.63) -- the turn's lease never held through the restart's wait --, where a reason to start the machine again is left, as a user of the moment with k3s's client of etcd as its credentials and the loopback alone (roadmap M5.244) | says how the restart stands in `/run/atomos-update-admission/standing` as it goes; 0 where a version the administrator risked the quorum for is written, said as a warning, or where its restart is admitted ([`crate::quorum`]) -- the unit that starts the machine again started on its success; 1 where it is not within one start of k3s, the cluster's turn given back and the refusal said at the highest priority with the counts and what to do: the version stays laid, and the next push of it restarts the machine |
 //! | `atomos-update rejoin` | `atomos-update-rejoin.service` on a server of a site's cluster where versions are pushed, at every start once k3s started, as the admission's user and with its credentials | says how its look stands in `/run/atomos-update-rejoin/standing`; its member back and the others keeping the quorum without it, the cluster's turn given back; 0 either way, said: a cluster not whole within one start of k3s is no fault of this machine's |
@@ -23,11 +24,10 @@
 //! | `atomos-update receive` | the receiver, systemd's instance for each connection accepted on its port, the connection its standard input (decision 0098) | completes mutual TLS on the connection under the key its credential holds, admitting an administrator's certificate for the machine's `update:` or `report:` principal alone, and hands it to the free slot's push socket or to the report's ([`crate::receive`]): 0 however the connection ended for its client -- refused, cut, or the version refused by the writer --, said; 1 where the machine's settings, administrators or key could not be read, or its writer or report could not be reached |
 //! | `atomos-update hardware` | `atomos-update-hardware.service`, at every start and again before each of the writer's instances, which want and start after it, where the machine's network interfaces can be seen (decision 0099) | reads the hardware the machine has -- its processor's answer to CPUID, its kernel's files -- and records it for the writer, the last record taken away first: 0 where it was recorded; 1, each cause said at the highest priority, where it could not be read or recorded -- the writer then holds each version to nothing this machine has, and writes only one that asks nothing of it -- or where Secure Boot is off or in setup mode, or where the machine is short of the floor its image carries or that floor does not read (Q-513), for none of which an update is refused |
 //! | `atomos-update slot-of <device>` | udev, for each disk and partition the machine could start from | says `ATOMOS_SLOT=<link>` where the device is one of the slots' partitions of the disk the machine started from ([`Machine::linked`]), nothing for any other; 0 always |
-//! | `atomos-update brake` | a person, or a test, on the machine | says on its standard output what the velocity brake counts (decision 0097): an epoch and the publishes still blocked first, as alerts, then each class's limits -- one administrator's and all together -- and the counts in both windows, then the plans and releases, from the ledger on the ESP, which it reads and never writes; 0, 1 where the ledger or what the image carries do not read |
+//! | `atomos-update brake` | a person, or a test, on the machine | says on its standard output what the velocity brake counts (decision 0097), by the clocks read now and the time service's first answer on whether the clock is set ([`crate::clock`]): an epoch and the publishes still blocked first, as alerts, then each class's limits -- one administrator's and all together -- and the counts in both windows, then the plans and releases, from the ledger on the ESP, which it reads and never writes; 0, 1 where the ledger or what the image carries do not read |
 //! | `atomos-update brake metrics` | `atomos-brake-metrics@.service`, an instance a connection to the brake's socket `/run/systemd/report/de.ts13.atomos.Brake`, where versions are pushed | answers the connection -- its standard input and output -- with the same as its metric families ([`atomos_brake::metrics`]), every class, scope and window, by `io.systemd.Metrics` ([`atomos_metrics::serving`]), which `atomos-node` reads and ships (roadmap M7.2); a ledger or an image that does not read said and answered as an error; 0 -- also where the connection carried what is no call, said at debug (CONTRIBUTING §6) --; 1 where its stream failed on its own side |
-//! | `atomos-update clock` | a person, or a test, on the machine -- the claim `updates:writer_clock` in the writer's sandbox | says on its standard output whether the kernel says the clock is set, as every judgement of the program reads it: `set` and 0, `not set` and 3; 1 where the kernel would not say, as a sandbox that refuses the reading makes it |
 //! | `atomos-update brake anchor` | the brake's clock unit, before each writer's pass | reads the ledger's anchor in the TPM and the record of the count it was begun at beside it through `atomos-tpm` (`NvIndex::LedgerAnchor`, `NvIndex::AnchorBegun`), does what the ledger asks of it -- begins it where the ledger asks for the begin and it was never counted, raises it where the ledger's last anchor is the one above the counter's -- and leaves what it holds then in `/run/atomos-brake/anchor` for the pass; 0, 1 where the TPM refused, the cause said and left for the pass |
-//! | `atomos-update brake keep <days>` | `atomos-update-brake-keep.service`, from its timer every hour, once the brake's clock unit read the clocks | keeps the velocity brake's ledger for `<days>`, the project's `retention.security_evidence` (decision 0160): closes its open tile with padding where its first entry is a tenth of the days old, carries forward the last decision of each statement still blocked, and takes away every entry past the days by a wall clock NTS set both then and now and past every window ([`crate::ledger::kept`]); 0, said; 4 where entries a wall clock nobody authenticated says are past the days are kept for want of an authenticated one, said as a warning; 1 where the ledger does not read -- put aside and begun anew, as a pass would -- or cannot be kept, the ESP full among them, which takes nothing away; 2 for days that are no whole number from 1 to 3650 |
+//! | `atomos-update brake keep <days>` | `atomos-update-brake-keep.service`, from its timer every hour, once the brake's clock unit read the clocks | keeps the velocity brake's ledger for `<days>`, the project's `retention.security_evidence` (decision 0160): closes its open tile with padding where its first entry is a tenth of the days old, carries forward the last decision of each statement still blocked, and takes away every entry past the days by a wall clock NTS set both then and now and past every window ([`crate::ledger::kept`]); 0, said; 4 where entries a wall clock nobody authenticated says are past the days are kept for want of an authenticated one, said as a warning; 1 where the ledger does not read -- put aside and begun anew, as a pass would -- or cannot be kept, the ESP full among them, which takes nothing away and is said at an alert's priority, or where the time service says the clock is synchronised and the kernel's flag does not agree, nothing taken away or moved, said at an alert's priority; 2 for days that are no whole number from 1 to 3650 |
 //!
 //! Every part a unit starts says, as it ends, what its unit held at most
 //! until then -- `<unit> held at most <bytes> bytes`, its group's peak
@@ -51,6 +51,7 @@ use atomos_journal::{Journal, Priority, Process, say};
 use atomos_ledger::anchor::{self, Asked};
 use atomos_peer::peak::{self, Peak};
 use atomos_quantity_notation::{Memory, Notation, Rounding};
+use atomos_time_interface::client::{ForWhatCannotBeUndone, Kernel, for_what_cannot_be_undone};
 use atomos_vault::administrator::Day;
 
 use crate::braked::Clocks;
@@ -92,9 +93,10 @@ pub struct Context {
     /// command line the hardware's unit is handed
     /// ([`atomos_hardware::vulnerability::COMMAND_LINE_HANDED`]).
     pub credentials: Option<PathBuf>,
-    /// How the clocks are read, and whether the kernel says the wall clock
-    /// is set: [`Clocks::read`] on a machine.
-    pub clocks: fn() -> Result<Clocks, atomos_syscall_process::Errno>,
+    /// How the wall clock and `CLOCK_BOOTTIME` are read, with whether the
+    /// time service said the clock is set, as given: [`Clocks::read`] on a
+    /// machine.
+    pub clocks: fn(bool) -> Result<Clocks, atomos_syscall_process::Errno>,
     /// How `CLOCK_BOOTTIME` alone is read, in milliseconds, by a step that
     /// asks the clock nothing else -- the units that ask the cluster's etcd,
     /// which are granted no read of the clock's state:
@@ -103,11 +105,17 @@ pub struct Context {
     /// How what the unit that runs the program held at most is read, as a
     /// part a unit starts ends: [`own_peak`] on a machine.
     pub peak: fn() -> Result<Option<Peak>, peak::Error>,
-    /// The clock waited for to be set, the time given at most, answering
-    /// how the wait ended as the check says it ([`waited_said`]):
-    /// [`wait_for_the_clock`] on a machine. The clock is read anew after it
-    /// ([`Context::clocks`]), never taken from it.
-    pub wait_for_the_clock: fn(Duration) -> (Priority, String),
+    /// How the time service is asked whether the clock is set, followed for
+    /// the span given at most -- the updater's one wait for the clock:
+    /// [`crate::clock::asked`] on a machine, at the interface under its
+    /// root.
+    pub clock: fn(&Self, Duration) -> Result<Clock, crate::clock::Error>,
+    /// How the kernel's flag is read where the time service said the clock
+    /// is synchronised and a judgement that cannot be undone believes it
+    /// only with that flag ([`atomos_time_interface::client::for_what_cannot_be_undone`]):
+    /// [`atomos_time_interface::client::kernel_marks_synchronised`] on a
+    /// machine.
+    pub kernel: fn() -> Result<bool, atomos_syscall_process::Errno>,
     /// The TPM the units that reach one ask: the kernel's resource manager
     /// on a machine, a test's own emulator in a test.
     pub tpm: Device,
@@ -168,7 +176,8 @@ pub fn run(arguments: impl IntoIterator<Item = OsString>, root: &Path) -> u8 {
         clocks: Clocks::read,
         boottime: crate::braked::boottime,
         peak: own_peak,
-        wait_for_the_clock,
+        clock: |context, within| crate::clock::asked(&context.root, within),
+        kernel: atomos_time_interface::client::kernel_marks_synchronised,
         tpm: Device::Kernel,
         trigger: std::env::var(TRIGGER_UNIT).ok(),
         floor_read: read_the_tpm,
@@ -209,10 +218,12 @@ pub struct Mode {
     /// starts the machine again at once.
     says_held: bool,
     /// Whether it reads whether the kernel says the clock is set -- the
-    /// clocks as [`Context::clocks`] reads them, or the wait for the clock
-    /// ([`Context::wait_for_the_clock`]): `clock_adjtime`, a call of
-    /// `@clock`, which its unit is granted (decision 0207) and a unit of a
-    /// mode that reads `CLOCK_BOOTTIME` alone is not.
+    /// kernel's flag ([`Context::kernel`]), read beside the time service's
+    /// word where a judgement cannot be undone (decision 0078 as amended
+    /// 2026-12-31): `clock_adjtime`, a call of `@clock`, which its unit is
+    /// granted (decision 0207), and a unit of a mode that asks the time
+    /// service alone, or reads the wall clock and `CLOCK_BOOTTIME` alone
+    /// ([`Context::clocks`], [`Context::boottime`]), is not.
     reads_clocks: bool,
     /// What it runs, on the machine, in its context, with the words given,
     /// its standard input and its standard output.
@@ -321,8 +332,15 @@ pub const MODES: &[Mode] = &[
         words: &["floor", "outstanding", "<clock>"],
         starter: Starter::Unit,
         says_held: true,
-        reads_clocks: true,
+        reads_clocks: false,
         run: |machine, context, given, _, _| floor_outstanding(machine, context, given[0]),
+    },
+    Mode {
+        words: &["floor", "clocked", "<clock>"],
+        starter: Starter::Unit,
+        says_held: true,
+        reads_clocks: false,
+        run: |_, context, given, _, _| floor_clocked(context, given[0]),
     },
     Mode {
         words: &["networks", "held", "<networks>"],
@@ -393,14 +411,14 @@ pub const MODES: &[Mode] = &[
         words: &["brake", "anchor"],
         starter: Starter::Unit,
         says_held: true,
-        reads_clocks: true,
+        reads_clocks: false,
         run: |machine, context, _, _, _| brake_anchor(machine, context),
     },
     Mode {
         words: &["brake", "metrics"],
         starter: Starter::Unit,
         says_held: false,
-        reads_clocks: true,
+        reads_clocks: false,
         run: |machine, context, _, input, output| provided(machine, context, input, output),
     },
     Mode {
@@ -428,21 +446,8 @@ pub const MODES: &[Mode] = &[
         words: &["brake"],
         starter: Starter::Person,
         says_held: false,
-        reads_clocks: true,
+        reads_clocks: false,
         run: |machine, context, _, _, output| brake(machine, context, output),
-    },
-    Mode {
-        words: &["clock"],
-        starter: Starter::Person,
-        says_held: false,
-        reads_clocks: true,
-        run: |_, _, _, _, output| {
-            clock(
-                atomos_syscall::time::clock_adjtime(&atomos_syscall::time::Timex::READ)
-                    .map(|(_, read)| read.synchronised()),
-                output,
-            )
-        },
     },
 ];
 
@@ -1195,7 +1200,8 @@ fn kept_said(kept: &crate::braked::Kept, journal: &mut dyn Journal) {
 /// [`REFUSED`] -- one that follows another publication than the one the
 /// machine took last after what the brake's pass kept of the ledger and
 /// the clocks, said whatever the pass decided -- and a failure of the
-/// machine's an error and 1.
+/// machine's an error and 1, an alert where the ESP has no room left for
+/// the brake's ledger ([`at_its_room`]).
 fn unwritten(error: &written::Error, journal: &mut dyn Journal) -> (Verdict, u8) {
     let said = atomos_error::said(error);
     if let written::Error::Superseded { kept, .. } = error {
@@ -1205,7 +1211,13 @@ fn unwritten(error: &written::Error, journal: &mut dyn Journal) -> (Verdict, u8)
         journal.say(Priority::Notice, message, &said);
         (Verdict::Refused { said }, REFUSED)
     } else {
-        journal.say(Priority::Error, &update::UPDATE_NOT_WRITTEN, &said);
+        // The ESP full for the brake's ledger: its one bound reached, so
+        // that no act passes until room is made -- an alert.
+        let priority = match error {
+            written::Error::Braked(crate::braked::Error::Ledger(ledger)) => at_its_room(ledger),
+            _ => Priority::Error,
+        };
+        journal.say(priority, &update::UPDATE_NOT_WRITTEN, &said);
         (Verdict::Failed { said }, 1)
     }
 }
@@ -1291,7 +1303,9 @@ enum Unbraked {
 
 /// What the velocity brake counts on this machine, read -- never written:
 /// its ledger, what the image declares, and the clocks as `context` reads
-/// them; a reading of the clocks that is not whole said, where `warned`.
+/// them, the wall clock `set` as the caller had it -- the time service's
+/// first answer ([`set_now`]), or not set where it cannot ask; a reading of
+/// the clocks that is not whole said, where `warned`.
 ///
 /// # Errors
 ///
@@ -1299,6 +1313,7 @@ enum Unbraked {
 fn braked(
     machine: &Machine,
     context: &Context,
+    set: bool,
     warned: bool,
 ) -> Result<
     (
@@ -1308,17 +1323,31 @@ fn braked(
     ),
     Unbraked,
 > {
-    let sensing = (context.clocks)()
+    let sensing = (context.clocks)(set)
         .map(|clocks| machine.reading(clocks))
         .map_err(Unbraked::Unclocked)?;
     if let Some(why) = sensing.unsensed.as_ref().filter(|_| warned) {
         say(Priority::Warning, &update::BRAKE_UNSENSED, Unsensed(why));
     }
+    let (ledger, declared) = ledgered(machine)?;
+    Ok((ledger, declared, sensing))
+}
+
+/// The velocity brake's ledger on this machine and what the image
+/// declares, read -- never written -- asking nothing of the clocks: what
+/// its anchor in the TPM is to be is the ledger's and the counter's alone.
+///
+/// # Errors
+///
+/// [`Unbraked`]: what does not read.
+fn ledgered(
+    machine: &Machine,
+) -> Result<(atomos_brake::ledger::Ledger, crate::manifest::Declared), Unbraked> {
     let ledger = crate::ledger::read(&machine.path(crate::machine::ESP))
         .map_err(Unbraked::Unopened)?
         .map_err(Unbraked::Ledger)?;
     let declared = machine.declared().map_err(Unbraked::Undeclared)?;
-    Ok((ledger, declared, sensing))
+    Ok((ledger, declared))
 }
 
 /// `brake metrics`: the brake's metric families answered over the
@@ -1341,15 +1370,18 @@ fn provided(
         // Neither warned of an unsensed clock nor said at error where the
         // ledger does not read: the reader asks every minute, and says once,
         // at error, that the replies are no reading -- this line, at debug,
-        // says why; `ClockAnchored` says the clock.
-        let (ledger, declared, sensing) = braked(machine, context, false).map_err(|error| {
-            say(
-                Priority::Debug,
-                &update::BRAKE_UNREAD,
-                atomos_error::said(&error),
-            );
-            std::io::Error::other(error)
-        })?;
+        // says why; `ClockAnchored` says the clock. The time service never
+        // asked: the provider's unit reaches no socket at all, its
+        // connection handed in, so the wall clock is taken as not set.
+        let (ledger, declared, sensing) =
+            braked(machine, context, false, false).map_err(|error| {
+                say(
+                    Priority::Debug,
+                    &update::BRAKE_UNREAD,
+                    atomos_error::said(&error),
+                );
+                std::io::Error::other(error)
+            })?;
         let names: Vec<String> = declared
             .administrators
             .iter()
@@ -1379,48 +1411,21 @@ fn provided(
     }
 }
 
-/// `clock`: whether the kernel says the clock is set, as `asked` says --
-/// the reading every judgement of the program's makes ([`Clocks::read`]),
-/// in the sandbox the program runs in -- onto `output`: `set` and 0, `not
-/// set` and 3 (the status `atomos-time wait` ends with where the clock is
-/// not set), and 1 where the kernel would not say, said.
-fn clock(asked: Result<bool, atomos_syscall_process::Errno>, output: &mut dyn Write) -> u8 {
-    let (said, status) = match asked {
-        Ok(true) => ("set", 0),
-        Ok(false) => ("not set", 3),
-        Err(error) => {
-            say(
-                Priority::Error,
-                &update::CLOCK_STATE_UNREAD,
-                format_args!(
-                    "the kernel would not say whether the clock is set: {}",
-                    atomos_error::said(&error)
-                ),
-            );
-            return 1;
-        }
-    };
-    match writeln!(output, "{said}") {
-        Ok(()) => status,
-        Err(error) => {
-            say(
-                Priority::Error,
-                &update::ANSWER_NOT_WRITTEN,
-                format_args!(
-                    "saying whether the clock is set: {}",
-                    atomos_error::said(&error)
-                ),
-            );
-            1
-        }
-    }
+/// Whether the time service says the clock is set, asked once -- its
+/// first answer ([`Context::clock`]) -- as the velocity brake's keeper and
+/// a person asking the brake take it, asked before the wall clock is read
+/// ([`Clocks::read`]). Where the service would not say, that is said as a
+/// warning and the clock taken as not set (a push's writer fails instead,
+/// [`taken`]).
+fn set_now(context: &Context) -> bool {
+    matches!(clock_now(context), Clock::Synchronised(_))
 }
 
 /// `brake`: what the velocity brake counts on this machine, onto `output`
 /// -- read, never written: a ledger that does not read is said, and put
 /// aside only by the writer.
 fn brake(machine: &Machine, context: &Context, output: &mut dyn Write) -> u8 {
-    let (ledger, declared, sensing) = match braked(machine, context, true) {
+    let (ledger, declared, sensing) = match braked(machine, context, set_now(context), true) {
         Ok(read) => read,
         Err(error) => {
             say(
@@ -1461,6 +1466,9 @@ fn brake(machine: &Machine, context: &Context, output: &mut dyn Write) -> u8 {
 /// of now, under the ESP's lock ([`crate::ledger::kept`]). On a machine whose
 /// clock nothing can set (`unsettable`, decision 0207) the entries no
 /// authenticated time proves old are kept, said, and the round succeeds.
+/// Where the time service says the clock is synchronised and the kernel's
+/// flag does not agree, nothing is taken away or moved: 1, said at an
+/// alert's priority (decision 0078 as amended 2026-12-31).
 fn brake_keep(machine: &Machine, context: &Context, days: &str, settable: bool) -> u8 {
     let Some(days) = days
         .parse::<u64>()
@@ -1474,14 +1482,24 @@ fn brake_keep(machine: &Machine, context: &Context, days: &str, settable: bool) 
         );
         return 2;
     };
+    // Asked before the ESP is locked: a service slow to answer holds no
+    // writer back.
+    let Some(set) = set_for_keeping(context) else {
+        return 1;
+    };
     let esp = crate::esp::Esp::at(&machine.path(crate::machine::ESP));
     let kept = esp
         .locked()
-        .map_err(|error| atomos_error::said(&error))
+        .map_err(|error| (Priority::Error, atomos_error::said(&error)))
         .and_then(|alone| {
-            let sensing = (context.clocks)()
+            let sensing = (context.clocks)(set)
                 .map(|clocks| machine.reading(clocks))
-                .map_err(|error| atomos_error::said(&Unbraked::Unclocked(error)))?;
+                .map_err(|error| {
+                    (
+                        Priority::Error,
+                        atomos_error::said(&Unbraked::Unclocked(error)),
+                    )
+                })?;
             if let Some(why) = &sensing.unsensed {
                 say(Priority::Warning, &update::BRAKE_UNSENSED, Unsensed(why));
             }
@@ -1490,7 +1508,7 @@ fn brake_keep(machine: &Machine, context: &Context, days: &str, settable: bool) 
                 sensing.now,
                 days * atomos_brake::limits::Window::Day.milliseconds(),
             )
-            .map_err(|error| atomos_error::said(&error));
+            .map_err(|error| (at_its_room(&error), atomos_error::said(&error)));
             drop(alone);
             kept
         });
@@ -1545,9 +1563,46 @@ fn brake_keep(machine: &Machine, context: &Context, days: &str, settable: bool) 
             );
             1
         }
-        Err(why) => {
-            say(Priority::Error, &update::BRAKE_LEDGER_NOT_KEPT, why);
+        Err((priority, why)) => {
+            say(priority, &update::BRAKE_LEDGER_NOT_KEPT, why);
             1
+        }
+    }
+}
+
+/// The priority a failure of the velocity brake's ledger is said at: an
+/// alert where the ESP has no room left for it -- its one bound, which
+/// evidence is never taken away to meet, so that no act passes until room
+/// is made ([`crate::ledger::Error::Room`]) -- above all while the keeper
+/// takes nothing away for a clock not believed ([`set_for_keeping`]); an
+/// error otherwise.
+fn at_its_room(error: &crate::ledger::Error) -> Priority {
+    if matches!(error, crate::ledger::Error::Room { .. }) {
+        Priority::Alert
+    } else {
+        Priority::Error
+    }
+}
+
+/// Whether the wall clock counts as set for the velocity brake's keeper:
+/// the time service's first answer ([`clock_now`]), believed only with the
+/// kernel's flag beside it, as what the keeper takes away is gone for good
+/// ([`believed`]). Nothing where the two disagree: nothing of the ledger
+/// is then taken away or moved, both answers said at an alert's priority.
+fn set_for_keeping(context: &Context) -> Option<bool> {
+    match believed(context, clock_now(context)) {
+        Ok(clock) => Some(matches!(clock, Clock::Synchronised(_))),
+        Err(kernel) => {
+            say(
+                Priority::Alert,
+                &update::BRAKE_LEDGER_NOT_KEPT,
+                format!(
+                    "{}: the clock is not believed, so nothing of the velocity brake's ledger is \
+                     taken away or moved",
+                    atomos_error::said(&kernel)
+                ),
+            );
+            None
         }
     }
 }
@@ -1559,8 +1614,9 @@ fn brake_keep(machine: &Machine, context: &Context, days: &str, settable: bool) 
 /// filled where a begin left it unwritten ([`Kept::anchor`]); begun or
 /// raised ([`Kept::anchor_asked`]); read again -- and what it holds left
 /// in [`atomos_brake::clock::ANCHOR`] for the pass, which reaches no TPM
-/// ([`crate::kept::left_anchor`]). A ledger that does not read asks
-/// nothing, said as a warning: the pass puts it aside and begins it anew.
+/// ([`crate::kept::left_anchor`]). It asks nothing of the clocks
+/// ([`ledgered`]). A ledger that does not read asks nothing, said as a
+/// warning: the pass puts it aside and begins it anew.
 /// 0; 1 where the TPM refused -- the cause, its response code among it,
 /// said at error and left for the pass, which then keeps its ledger's last
 /// anchor -- or what was read could not be left.
@@ -1578,8 +1634,8 @@ fn brake_anchor(machine: &Machine, context: &Context) -> u8 {
         );
         return 1;
     }
-    let anchored = match braked(machine, context, false) {
-        Ok((ledger, _, _)) => ledger.anchor(),
+    let anchored = match ledgered(machine) {
+        Ok((ledger, _)) => ledger.anchor(),
         Err(error) => {
             say(
                 Priority::Warning,
@@ -1656,124 +1712,117 @@ fn slot_of(machine: &Machine, device: &str, output: &mut dyn Write) -> u8 {
     0
 }
 
-/// The clock what is outstanding of the minimum is judged by: `context`'s
-/// day, where the kernel says the clock is set as the clocks are read now;
-/// not set where it does not, or where the clocks would not read, said.
-fn clock_of(context: &Context) -> Clock {
-    clock_by(context, |_| context.today)
+/// The clock as the time service says it stands now, its first answer
+/// ([`Context::clock`]): set, with today by the clock it set, or not.
+/// Where the service would not say, that is said as a warning, and the
+/// clock taken as not set.
+fn clock_now(context: &Context) -> Clock {
+    (context.clock)(context, Duration::ZERO).unwrap_or_else(|error| {
+        say(
+            Priority::Warning,
+            &update::CLOCK_STATE_UNREAD,
+            format_args!(
+                "{}, and the clock is taken as not set",
+                atomos_error::said(&error)
+            ),
+        );
+        Clock::Unsynchronised
+    })
 }
 
-/// The clock as `context`'s reader says it stands now, the day it gives
-/// where the kernel says it is set the one `day` takes from its reading:
-/// the context's today, or the wall clock's own day in the same reading
-/// ([`day_of_the_wall`]). Where the kernel would not say, that is said and
-/// the clock taken as not set.
-fn clock_by(context: &Context, day: impl FnOnce(&Clocks) -> Day) -> Clock {
-    match (context.clocks)() {
-        Ok(clocks) if clocks.synchronised => Clock::Synchronised(day(&clocks)),
-        Ok(_) => Clock::Unsynchronised,
-        Err(error) => {
-            say(
-                Priority::Warning,
-                &update::CLOCK_STATE_UNREAD,
-                format_args!(
-                    "{}, and the clock is taken as not set",
-                    atomos_error::said(&Unbraked::Unclocked(error))
-                ),
-            );
-            Clock::Unsynchronised
-        }
-    }
-}
-
-/// The day the wall clock of `clocks` gives: what the check of the minimum
-/// judges by, read with the kernel's word that the clock is set -- never
-/// the day the program began on, which the time service may have stepped
-/// since, as it may during a wait for the clock.
-fn day_of_the_wall(clocks: &Clocks) -> Day {
-    let since = Duration::from_millis(u64::try_from(clocks.wall).unwrap_or(0));
-    Day::of(std::time::UNIX_EPOCH + since)
-}
-
-/// [`Context::wait_for_the_clock`] on a machine: the time service asked over
-/// its interface ([`atomos_time_interface::SOCKET`], decision 0207,
-/// D-20261224-1329-4) -- the one client every program that waits for the
-/// clock calls, which `atomos-time wait` waits by too -- `within` at most,
-/// answering how it ended as the program says its lines ([`waited_said`]).
-#[must_use]
-pub fn wait_for_the_clock(within: Duration) -> (Priority, String) {
-    wait_for_the_clock_at(Path::new(atomos_time_interface::SOCKET), within)
-}
-
-/// [`wait_for_the_clock`], the time service's interface at `interface`: its
-/// first answer waited for [`atomos_time_interface::client::ANSWERED_WITHIN`]
-/// at least -- the service's start, where the call started it, and a round
-/// of its own, as `atomos-time wait` gives it -- and the whole wait
-/// `within` at most beyond that: a wait with a deadline, however the
-/// service answers or does not.
-#[must_use]
-pub fn wait_for_the_clock_at(interface: &Path, within: Duration) -> (Priority, String) {
-    waited_said(
-        interface,
-        within,
-        &atomos_time_interface::client::wait(
-            interface,
-            within,
-            atomos_time_interface::client::ANSWERED_WITHIN,
-        ),
-    )
-}
-
-/// How a wait of `within` for the clock at the time service's `interface`
-/// ended, `waited`, as the program says it: information where the service
-/// says the clock is synchronised, a warning where it says it is not --
-/// nothing can set it, or the time ran out with the service answering --
-/// and an error, every cause said, where the service would not say how the
-/// clock stands: not reached, failed, or no answer at all in the time
-/// ([`atomos_time_interface::client::Error::Unanswered`]). The clock is
-/// then taken as not set, never as set, nor as not yet.
-#[must_use]
-pub fn waited_said(
-    interface: &Path,
-    within: Duration,
-    waited: &Result<atomos_time_interface::client::Waited, atomos_time_interface::client::Error>,
-) -> (Priority, String) {
-    use atomos_time_interface::client::Waited;
-    match waited {
-        Ok(Waited::Synchronised(synchronisation)) => (
+/// The clock the check of the minimum judges a version of an earlier day
+/// than the minimum by: the time service followed `within` at most until
+/// it says the clock is synchronised ([`Context::clock`]), and today the
+/// day the wall clock gives then -- never the day the program began on,
+/// which the time service may have stepped since. How the wait ended is
+/// said ([`update::CLOCK_WAITED`]): information where the clock is set, a
+/// warning where it is not -- nothing can set it, or the time ran out with
+/// the service answering -- and an error, the cause said, where the
+/// service would not say how the clock stands, the clock then taken as not
+/// set, never as set. The verdict lets a version older than the minimum
+/// run, so the clock is believed only with the kernel's flag beside the
+/// service's word ([`believed`]): where they disagree, both said at an
+/// alert's priority, and the clock taken as not set -- the version held
+/// closed.
+fn clock_waited(context: &Context, within: Duration) -> Clock {
+    let asked = (context.clock)(context, within).map(|clock| believed(context, clock));
+    let (priority, said, clock) = match asked {
+        Ok(Ok(clock @ Clock::Synchronised(_))) => (
             Priority::Info,
-            format!(
-                "the clock is synchronised{}",
-                synchronisation
-                    .uncertainty
-                    .map_or_else(String::new, |uncertainty| format!(
-                        ", within {} microseconds",
-                        uncertainty / 1000
-                    ))
-            ),
+            "the clock is synchronised, as the time service says".to_owned(),
+            clock,
         ),
-        Ok(Waited::Unsettable { reason }) => (
-            Priority::Warning,
+        Ok(Ok(Clock::Unsynchronised)) => (Priority::Warning, unset(within), Clock::Unsynchronised),
+        Ok(Err(kernel)) => (
+            Priority::Alert,
             format!(
-                "the clock is not synchronised, and nothing this machine reaches can set it: \
-                 {reason}"
+                "{}: the clock is not believed, and taken as not set",
+                atomos_error::said(&kernel)
             ),
-        ),
-        Ok(Waited::NotYet(_)) => (
-            Priority::Warning,
-            format!(
-                "the clock is not synchronised after {} s: no source met the quorum yet",
-                within.as_secs()
-            ),
+            Clock::Unsynchronised,
         ),
         Err(error) => (
             Priority::Error,
             format!(
-                "the time service at {} would not say how the clock stands: {}",
-                interface.display(),
-                atomos_error::said(error)
+                "{}, and the clock is taken as not set",
+                atomos_error::said(&error)
             ),
+            Clock::Unsynchronised,
         ),
+    };
+    say(priority, &update::CLOCK_WAITED, said);
+    clock
+}
+
+/// `clock`, as the time service said it, as a judgement that cannot be
+/// undone believes it -- one whose answer decides whether a version older
+/// than one already taken may run or be written, or whether the velocity
+/// brake's evidence is taken away for its age: set only where the kernel's flag agrees, read once
+/// as the service said so and only then
+/// ([`atomos_time_interface::client::for_what_cannot_be_undone`], decision 0078 as
+/// amended 2026-12-31) -- the flag the guard against a service that lies.
+///
+/// # Errors
+///
+/// [`Kernel`], what the kernel said where the service said the clock is
+/// synchronised and the kernel did not agree: never believed.
+fn believed(context: &Context, clock: Clock) -> Result<Clock, Kernel> {
+    match for_what_cannot_be_undone(matches!(clock, Clock::Synchronised(_)), context.kernel) {
+        ForWhatCannotBeUndone::Believed | ForWhatCannotBeUndone::NotSaid => Ok(clock),
+        ForWhatCannotBeUndone::Disagreeing(kernel) => Err(kernel),
+    }
+}
+
+/// What a wait of `within` for the clock that ended with it not set says:
+/// at the time service's first answer where it was given no time, within
+/// the time where it was -- ended early where the service said nothing
+/// this machine reaches can set it.
+fn unset(within: Duration) -> String {
+    if within.is_zero() {
+        "the clock is not synchronised, as the time service first answered (`atomos-time \
+         status` says why)"
+            .to_owned()
+    } else {
+        format!(
+            "the clock is not synchronised within {} s, as the time service says (`atomos-time \
+             status` says why)",
+            within.as_secs()
+        )
+    }
+}
+
+/// How long a judgement of the minimum follows the time service: `seconds`
+/// where something can set the clock (`settable`), as decision 0078 lets
+/// it wait; its first answer alone where nothing the machine reaches can,
+/// as the build found from the configuration -- a wait there is a verdict
+/// delayed and never changed, and the service, given every server the
+/// project names, those this machine has no way to among them, would say
+/// only that the clock is not set yet.
+fn patience(settable: bool, seconds: u32) -> Duration {
+    if settable {
+        Duration::from_secs(u64::from(seconds))
+    } else {
+        Duration::ZERO
     }
 }
 
@@ -1860,20 +1909,21 @@ fn floor_prepared(
 
 /// `floor check <clock>` and `floor held <clock>`: the minimum version the
 /// TPM holds, said, and the version that runs held to it -- the check
-/// `boot-complete.target` waits for (decision 0078) -- by the clock, the
-/// day of the reading in which the kernel says it is set
-/// ([`Clocks::synchronised`], [`day_of_the_wall`]).
+/// `boot-complete.target` waits for (decision 0078) -- by the clock the
+/// time service says, and the day the wall clock gives once it says it is
+/// set ([`clock_waited`]).
 /// The version that runs is the one its verified root says
 /// ([`Machine::version`]), and one that says none fails the check. The
 /// clock decides one verdict alone: a version of an
 /// earlier day than the minimum, below it or under a minimum ahead of the
 /// clock ([`crate::floor::Error::Unsynchronised`]). There, and only there,
-/// the clock is waited for, two minutes at most
-/// ([`atomos_image::floor::CLOCK_PATIENCE`]), where `clock` says something
-/// can set it -- asked once where nothing the machine reaches can -- and the
-/// version judged again by the clock then; every other verdict is given at
-/// once, so that a version's trial waits for no clock it does not need
-/// (decision 0078, as amended 2026-12-26: an update proves itself offline).
+/// the time service is asked, and followed two minutes at most
+/// ([`atomos_image::floor::CLOCK_PATIENCE`]) where `clock` says something
+/// can set the clock -- its first answer alone where nothing the machine
+/// reaches can -- and the version judged by the clock then; every other
+/// verdict is given at once, the clock never asked, so that a version's
+/// trial waits for no clock it does not need (decision 0078, as amended
+/// 2026-12-26: an update proves itself offline).
 /// A minimum ahead of the clock is said at the highest priority, and never
 /// fails the check; a version below the minimum with no clock its keeper
 /// set fails it, said at the highest priority. With the minimum ahead and
@@ -1904,18 +1954,18 @@ fn floor_held(machine: &Machine, context: &Context, clock: &str, pass: Pass) -> 
     let recorded = record
         .as_ref()
         .map_or(Proven::Lost(Lost::Unread), |proven| *proven);
-    // Judged by the day of the reading that says the clock is set, never
+    // The clock asked only where the verdict needs it, and judged by the
+    // day the wall clock gives once the time service says it is set, never
     // the day the program began on: the check runs while the time service
     // may set the clock for the first time, and a day taken before that
     // step may be the firmware's, set back.
-    let judged = |clock| crate::floor::held(floor, &running, clock, recorded);
-    let mut verdict = judged(clock_by(context, day_of_the_wall));
-    if settable && matches!(verdict, Err(crate::floor::Error::Unsynchronised { .. })) {
-        let patience = Duration::from_secs(u64::from(atomos_image::floor::CLOCK_PATIENCE));
-        let (priority, said) = (context.wait_for_the_clock)(patience);
-        say(priority, &update::CLOCK_WAITED, said);
-        verdict = judged(clock_by(context, day_of_the_wall));
-    }
+    let patience = patience(settable, atomos_image::floor::CLOCK_PATIENCE);
+    let verdict = crate::floor::held(
+        floor,
+        &running,
+        || clock_waited(context, patience),
+        recorded,
+    );
     match verdict {
         Ok(Minimum::InForce(floor)) => {
             if let Err(unread) = &record {
@@ -2210,6 +2260,65 @@ fn unmarked_said(
     }
 }
 
+/// `floor clocked <clock>`: whether the minimum's raise judges by a clock
+/// set (decision 0078) -- the raise's condition, after `marked-good`: the
+/// time service followed until it says the clock is synchronised
+/// ([`Context::clock`]), five minutes at most
+/// ([`atomos_image::floor::RAISE_CLOCK_PATIENCE`]) where `clock` says
+/// something can set it, its first answer alone where nothing can
+/// ([`patience`]). 0 once it says so; 1 where it says nothing this machine
+/// reaches can set the clock or the time ran out, said, which skips the
+/// raise -- and [`floor_outstanding`] says what is held back; 255 where
+/// it would not say how the clock stands, at an alert's priority, which
+/// fails the raise's unit rather than skip it: a minimum never raised and
+/// nobody told would be no minimum. A `clock` it does not know: 2, said,
+/// which skips the raise as a condition's 1 to 254 do.
+fn floor_clocked(context: &Context, clock: &str) -> u8 {
+    let Some(settable) = settable_of(
+        clock,
+        "whether the raise of the minimum judges by the clock",
+    ) else {
+        return 2;
+    };
+    let within = patience(settable, atomos_image::floor::RAISE_CLOCK_PATIENCE);
+    let (status, priority, said) = floor_clocked_judged((context.clock)(context, within), within);
+    say(priority, &update::CLOCK_WAITED, said);
+    status
+}
+
+/// What [`floor_clocked`] ends with where the time service, followed
+/// `within`, came to `asked`: its status, and what it says at which
+/// priority.
+fn floor_clocked_judged(
+    asked: Result<Clock, crate::clock::Error>,
+    within: Duration,
+) -> (u8, Priority, String) {
+    match asked {
+        Ok(Clock::Synchronised(_)) => (
+            0,
+            Priority::Info,
+            "the clock is synchronised, as the time service says: the minimum is raised".to_owned(),
+        ),
+        Ok(Clock::Unsynchronised) => (
+            1,
+            Priority::Notice,
+            format!(
+                "{}, and the minimum is not raised on this pass: the raise judges a version's \
+                 day by it",
+                unset(within)
+            ),
+        ),
+        Err(error) => (
+            255,
+            Priority::Alert,
+            format!(
+                "{}: whether the clock is set is not known, so the minimum is not raised",
+                atomos_error::said(&error)
+            ),
+        ),
+    }
+}
+
 /// `floor outstanding <clock>`: after every pass of the raise's unit,
 /// however it ended -- skipped by its condition among them, which systemd
 /// follows with the unit's `ExecStopPost=` too -- the raise said as
@@ -2217,8 +2326,9 @@ fn unmarked_said(
 /// it happen -- the clock as it comes where `clock` is
 /// [`atomos_image::floor::SETTABLE`], a time source in the configuration
 /// where it is [`atomos_image::floor::UNSETTABLE`], as the module writes
-/// the unit from the configuration -- where the kernel says the clock
-/// is not set, the version that runs is marked good, as the raise's
+/// the unit from the configuration -- where the time service does not say
+/// the clock is set, its first answer ([`clock_now`]), the version that
+/// runs is marked good, as the raise's
 /// condition judges it ([`marked_good_judged`]), and the minimum the TPM
 /// holds, as the minimum's units last read it, is of an earlier day than
 /// the version. Judged from that state alone, so that it is said for as
@@ -2235,7 +2345,7 @@ fn floor_outstanding(machine: &Machine, context: &Context, clock: &str) -> u8 {
     };
     let marked_good = || marked_good_read(machine).0 == 0;
     let held = || machine.floor().ok().zip(machine.version().ok());
-    if let Some(outstanding) = outstanding_judged(clock_of(context), settable, marked_good, held) {
+    if let Some(outstanding) = outstanding_judged(clock_now(context), settable, marked_good, held) {
         say(Priority::Warning, &update::RAISE_OUTSTANDING, outstanding);
     }
     0
@@ -2463,9 +2573,6 @@ fn uncleared(error: &crate::machine::Error) -> String {
 
 /// `take <slot>`'s verdict and status ([`take`]).
 fn taken(machine: &Machine, context: &Context, slot: &str, pushed: &Pushed) -> (Verdict, u8) {
-    // Read as the push arrives: today's word on the clock, however long
-    // after the boot.
-    let clocks = (context.clocks)();
     match SlotName::read(slot) {
         None => (
             Verdict::Failed {
@@ -2474,50 +2581,95 @@ fn taken(machine: &Machine, context: &Context, slot: &str, pushed: &Pushed) -> (
             1,
         ),
         // Nothing judged by a clock nobody set: the manifest's thirty days
-        // and the administrator's key's are days of the clock.
-        Some(_) if clocks.as_ref().is_ok_and(|clocks| !clocks.synchronised) => {
-            let said = UNSET_CLOCK.to_owned();
-            say(Priority::Notice, &update::UPDATE_NOT_TAKEN, &said);
-            (Verdict::Refused { said }, REFUSED)
-        }
+        // and the administrator's key's are days of the clock -- asked as
+        // the push arrives, the time service's word on the clock now,
+        // however long after the boot. Where the service would not say at
+        // all, the writer fails, said at an alert's priority, rather than
+        // refuse as for a clock not set: every push refused for a service
+        // out of reach, and nobody told, would be no update (as the raise
+        // fails for it, `floor clocked`).
         Some(slot) => {
-            let written = clocks.map_err(written::Error::from).and_then(|now| {
-                let pass = written::Pass {
-                    today: context.today,
-                    now,
-                };
-                written::written(machine, pushed, pass, slot)
-            });
-            match written {
-                Ok(written) => {
-                    said_written(&written);
-                    let waiting = crate::machine::Waiting {
-                        version: written.version,
-                        deadline: written.deadline,
-                    };
-                    restarted_into(machine, waiting, on_quorum(machine, pushed))
+            match (context.clock)(context, Duration::ZERO).map(|clock| believed(context, clock)) {
+                Ok(Ok(Clock::Synchronised(today))) => {
+                    written_into(machine, context, today, slot, pushed)
                 }
-                // Blocked by the velocity brake: said at the highest
-                // priority with how it is released, and refused -- nothing
-                // is wrong with the machine.
-                Err(
-                    ref error @ written::Error::Blocked {
-                        ref version,
-                        ref signer,
-                        ref blocked,
-                    },
-                ) => {
-                    blocked_by_the_brake(version, signer, blocked, &mut Process);
-                    (
-                        Verdict::Refused {
-                            said: atomos_error::said(error),
-                        },
-                        REFUSED,
-                    )
+                Ok(Ok(Clock::Unsynchronised)) => {
+                    let said = UNSET_CLOCK.to_owned();
+                    say(Priority::Notice, &update::UPDATE_NOT_TAKEN, &said);
+                    (Verdict::Refused { said }, REFUSED)
                 }
-                Err(error) => unwritten(&error, &mut Process),
+                // The service says set, the kernel does not: a version older
+                // than one taken could be written by a clock set back, so the
+                // push is refused, both answers said at an alert's priority.
+                Ok(Err(kernel)) => {
+                    let said = format!(
+                        "{}: the clock is not believed, so nothing is judged and nothing is \
+                         written",
+                        atomos_error::said(&kernel)
+                    );
+                    say(Priority::Alert, &update::CLOCK_STATE_UNREAD, &said);
+                    (Verdict::Refused { said }, REFUSED)
+                }
+                Err(error) => {
+                    let said = format!(
+                        "{}: whether the clock is set is not known, so nothing is judged and \
+                     nothing is written",
+                        atomos_error::said(&error)
+                    );
+                    say(Priority::Alert, &update::CLOCK_STATE_UNREAD, &said);
+                    (Verdict::Failed { said }, 1)
+                }
             }
         }
+    }
+}
+
+/// The pushed version written into `slot`, the time service having said
+/// the clock is synchronised as the push arrived ([`taken`]), and judged
+/// by `today`, the day the clock gave once it said so -- never the day the
+/// program began on, which the time service may have stepped since: its
+/// verdict and status.
+fn written_into(
+    machine: &Machine,
+    context: &Context,
+    today: Day,
+    slot: SlotName,
+    pushed: &Pushed,
+) -> (Verdict, u8) {
+    let written = (context.clocks)(true)
+        .map_err(written::Error::from)
+        .and_then(|now| {
+            let pass = written::Pass { today, now };
+            written::written(machine, pushed, pass, slot)
+        });
+    match written {
+        Ok(written) => {
+            said_written(&written);
+            let waiting = crate::machine::Waiting {
+                version: written.version,
+                deadline: written.deadline,
+            };
+            restarted_into(machine, waiting, on_quorum(machine, pushed))
+        }
+        // Blocked by the velocity brake: said at the highest priority with
+        // how it is released, and refused -- nothing is wrong with the
+        // machine.
+        Err(
+            ref error @ written::Error::Blocked {
+                ref version,
+                ref signer,
+                ref blocked,
+            },
+        ) => {
+            blocked_by_the_brake(version, signer, blocked, &mut Process);
+            (
+                Verdict::Refused {
+                    said: atomos_error::said(error),
+                },
+                REFUSED,
+            )
+        }
+        Err(error) => unwritten(&error, &mut Process),
     }
 }
 
@@ -2599,8 +2751,9 @@ fn restarted_into(
     }
 }
 
-/// What a push is refused with where the kernel does not say the clock is
-/// set as the push arrives ([`Clocks::synchronised`], decision 0098).
+/// What a push is refused with where the time service does not say the
+/// clock is synchronised as the push arrives ([`crate::clock`], decision
+/// 0098).
 pub const UNSET_CLOCK: &str = "the clock is not set by a source that proved who it is, and a \
                                version's days and its signer's are judged by it: nothing is \
                                judged before it is -- `atomos-time status` says why";

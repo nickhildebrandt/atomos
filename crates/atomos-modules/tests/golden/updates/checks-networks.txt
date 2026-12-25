@@ -87,10 +87,13 @@ profile "atomos-update-brake-keep" {
   /efi rwkl,
   /efi/ rwkl,
   /efi/** rwkl,
-  # BindReadOnlyPaths (its own /run)=/run/atomos-brake
+  # BindReadOnlyPaths (its own /run)=/run/atomos-brake /run/atomos-time/de.ts13.atomos.Time
   /run/atomos-brake r,
   /run/atomos-brake/ r,
   /run/atomos-brake/** r,
+  /run/atomos-time/de.ts13.atomos.Time r,
+  /run/atomos-time/de.ts13.atomos.Time/ r,
+  /run/atomos-time/de.ts13.atomos.Time/** r,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
   owner /tmp/** rwkl,
@@ -100,7 +103,11 @@ profile "atomos-update-brake-keep" {
   owner /dev/shm/** rwkl,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
-  # RestrictAddressFamilies=none
+  # RestrictAddressFamilies=AF_UNIX
+  network unix dgram,
+  network unix seqpacket,
+  unix,
+  dbus,
   # The signals its manager stops it with, and those among its own processes.
   signal (receive) peer=unconfined,
   signal (send, receive) peer="atomos-update-brake-keep",
@@ -501,7 +508,7 @@ profile "atomos-update-push-a" {
   /efi rwkl,
   /efi/ rwkl,
   /efi/** rwkl,
-  # BindReadOnlyPaths (its own /run)=/run/atomos-update-floor /run/atomos-update-hardware /run/atomos-brake
+  # BindReadOnlyPaths (its own /run)=/run/atomos-update-floor /run/atomos-update-hardware /run/atomos-brake /run/atomos-time/de.ts13.atomos.Time
   /run/atomos-update-floor r,
   /run/atomos-update-floor/ r,
   /run/atomos-update-floor/** r,
@@ -511,6 +518,9 @@ profile "atomos-update-push-a" {
   /run/atomos-brake r,
   /run/atomos-brake/ r,
   /run/atomos-brake/** r,
+  /run/atomos-time/de.ts13.atomos.Time r,
+  /run/atomos-time/de.ts13.atomos.Time/ r,
+  /run/atomos-time/de.ts13.atomos.Time/** r,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
   owner /tmp/** rwkl,
@@ -525,9 +535,11 @@ profile "atomos-update-push-a" {
   /dev/mmcblk[0-9]*p[0-9]* rw,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
-  # RestrictAddressFamilies=none
-  # The sockets its manager binds and hands it (ListenStream= and the others).
+  # RestrictAddressFamilies=AF_UNIX
+  network unix dgram,
+  network unix seqpacket,
   unix,
+  dbus,
   # The signals its manager stops it with, and those among its own processes.
   signal (receive) peer=unconfined,
   signal (send, receive) peer="atomos-update-push-a",
@@ -559,7 +571,7 @@ profile "atomos-update-push-b" {
   /efi rwkl,
   /efi/ rwkl,
   /efi/** rwkl,
-  # BindReadOnlyPaths (its own /run)=/run/atomos-update-floor /run/atomos-update-hardware /run/atomos-brake
+  # BindReadOnlyPaths (its own /run)=/run/atomos-update-floor /run/atomos-update-hardware /run/atomos-brake /run/atomos-time/de.ts13.atomos.Time
   /run/atomos-update-floor r,
   /run/atomos-update-floor/ r,
   /run/atomos-update-floor/** r,
@@ -569,6 +581,9 @@ profile "atomos-update-push-b" {
   /run/atomos-brake r,
   /run/atomos-brake/ r,
   /run/atomos-brake/** r,
+  /run/atomos-time/de.ts13.atomos.Time r,
+  /run/atomos-time/de.ts13.atomos.Time/ r,
+  /run/atomos-time/de.ts13.atomos.Time/** r,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
   owner /tmp/** rwkl,
@@ -583,9 +598,11 @@ profile "atomos-update-push-b" {
   /dev/mmcblk[0-9]*p[0-9]* rw,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
-  # RestrictAddressFamilies=none
-  # The sockets its manager binds and hands it (ListenStream= and the others).
+  # RestrictAddressFamilies=AF_UNIX
+  network unix dgram,
+  network unix seqpacket,
   unix,
+  dbus,
   # The signals its manager stops it with, and those among its own processes.
   signal (receive) peer=unconfined,
   signal (send, receive) peer="atomos-update-push-b",
@@ -609,7 +626,6 @@ profile "atomos-update-raise" {
   /dev/urandom r,
   network unix stream,
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
-  /usr/lib/atomos/atomos-time mr,
   /usr/lib/atomos/atomos-update mr,
   # RuntimeDirectory=atomos-update-floor
   /run/atomos-update-floor/ rwkl,
@@ -978,7 +994,7 @@ ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
 ProtectControlGroups=yes
-# ProtectClock= left out: it reads the kernel's discipline of the clock, which ProtectClock= refuses; without CAP_SYS_TIME the kernel refuses every change.
+ProtectClock=yes
 ProtectHostname=yes
 RestrictSUIDSGID=yes
 RemoveIPC=yes
@@ -987,12 +1003,11 @@ RestrictNamespaces=yes
 LockPersonality=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service memfd_secret
-SystemCallFilter=@clock
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
-X-AtomosExposure=1.4
+X-AtomosExposure=1.1
 == /etc/systemd/system/atomos-update-brake-keep.service  file, 0644, 0:0
 # Written by atomos: the atomos-update-brake-keep service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1016,13 +1031,15 @@ Group=root
 PrivatePIDs=yes
 TemporaryFileSystem=/run
 BindReadOnlyPaths=-/run/atomos-brake
+BindReadOnlyPaths=-/run/atomos-time/de.ts13.atomos.Time
 ReadWritePaths=/efi
+InaccessiblePaths=-/var/lib -/var/cache -/var/log -/var/spool -/var/opt -/var/local -/srv -/workload -/opt -/mnt -/media
 TimeoutStartSec=10min
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
 IPAddressDeny=any
-RestrictAddressFamilies=none
+RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
 NoNewPrivileges=yes
 ProtectSystem=strict
@@ -1165,6 +1182,7 @@ RuntimeDirectory=atomos-update-floor
 RuntimeDirectoryPreserve=yes
 TemporaryFileSystem=/run
 BindReadOnlyPaths=-/run/atomos-time/de.ts13.atomos.Time
+InaccessiblePaths=-/var/lib -/var/cache -/var/log -/var/spool -/var/opt -/var/local -/srv -/workload -/opt -/mnt -/media
 TimeoutStartSec=300s
 
 # Decided by atomos, not by the service (§12).
@@ -1385,15 +1403,17 @@ TemporaryFileSystem=/run
 BindReadOnlyPaths=-/run/atomos-update-floor
 BindReadOnlyPaths=-/run/atomos-update-hardware
 BindReadOnlyPaths=/run/atomos-brake
+BindReadOnlyPaths=-/run/atomos-time/de.ts13.atomos.Time
 BindReadOnlyPaths=/dev
 ReadWritePaths=/efi
+InaccessiblePaths=-/var/lib -/var/cache -/var/log -/var/spool -/var/opt -/var/local -/srv -/workload -/opt -/mnt -/media
 TimeoutStartSec=1d
 IOAccounting=yes
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
 IPAddressDeny=any
-RestrictAddressFamilies=none
+RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
 DeviceAllow=/dev/disk/atomos/a rw
 DeviceAllow=/dev/disk/atomos/a-verity rw
@@ -1422,7 +1442,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
-X-AtomosExposure=1.4
+X-AtomosExposure=1.5
 == /etc/systemd/system/atomos-update-push-b.socket  file, 0644, 0:0
 # Written by atomos: the socket of the atomos-update-push-b service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1473,15 +1493,17 @@ TemporaryFileSystem=/run
 BindReadOnlyPaths=-/run/atomos-update-floor
 BindReadOnlyPaths=-/run/atomos-update-hardware
 BindReadOnlyPaths=/run/atomos-brake
+BindReadOnlyPaths=-/run/atomos-time/de.ts13.atomos.Time
 BindReadOnlyPaths=/dev
 ReadWritePaths=/efi
+InaccessiblePaths=-/var/lib -/var/cache -/var/log -/var/spool -/var/opt -/var/local -/srv -/workload -/opt -/mnt -/media
 TimeoutStartSec=1d
 IOAccounting=yes
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
 IPAddressDeny=any
-RestrictAddressFamilies=none
+RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
 DeviceAllow=/dev/disk/atomos/b rw
 DeviceAllow=/dev/disk/atomos/b-verity rw
@@ -1510,7 +1532,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
-X-AtomosExposure=1.4
+X-AtomosExposure=1.5
 == /etc/systemd/system/atomos-update-raise.service  file, 0644, 0:0
 # Written by atomos: the atomos-update-raise service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1530,7 +1552,7 @@ OOMScoreAdjust=-999
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
 ExecCondition=/usr/lib/atomos/atomos-update marked-good
-ExecCondition=/usr/lib/atomos/atomos-time wait 0
+ExecCondition=/usr/lib/atomos/atomos-update floor clocked unsettable
 ExecStart=/usr/lib/atomos/atomos-update floor record
 ExecStart=/usr/lib/atomos/atomos-update floor raise
 ExecStart=/usr/lib/atomos/atomos-update floor held unsettable
@@ -1546,6 +1568,7 @@ RuntimeDirectory=atomos-update-floor
 RuntimeDirectoryPreserve=yes
 TemporaryFileSystem=/run
 BindReadOnlyPaths=-/run/atomos-time/de.ts13.atomos.Time
+InaccessiblePaths=-/var/lib -/var/cache -/var/log -/var/spool -/var/opt -/var/local -/srv -/workload -/opt -/mnt -/media
 TimeoutStartSec=1200s
 
 # Decided by atomos, not by the service (§12).
