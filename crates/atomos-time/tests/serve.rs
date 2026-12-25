@@ -4,7 +4,7 @@
 //! its certificate and key read from the credentials' directory as systemd
 //! names it -- asked by the time service's own NTS client: its key exchange
 //! ([`atomos_time::key_exchange`]) and its NTS source
-//! ([`atomos_ntp::source::NtpSource`], the synchroniser's), and by a device
+//! ([`atomos_ntp::source::Source`], the synchroniser's), and by a device
 //! that speaks plain NTP. The proof that atomos's client and atomos's server
 //! speak RFC 8915 to each other: keys agreed over TLS 1.3 with `ntske/1`,
 //! and the time answered sealed under them, as the time service's interface
@@ -30,11 +30,11 @@ use atomos_ntp::algorithm::kalman::AlgorithmConfiguration;
 use atomos_ntp::configuration::{SourceConfiguration, SourceId, Synchronisation};
 use atomos_ntp::identifiers::ReferenceId;
 use atomos_ntp::key_exchange;
-use atomos_ntp::packet::{self, NtpAssociationMode, NtpLeapIndicator, NtpPacket};
+use atomos_ntp::packet::{self, AssociationMode, LeapIndicator, Packet};
 use atomos_ntp::server::cookie::{KeySet, ROTATED_EVERY};
-use atomos_ntp::source::{NtpSourceAction, NtsSession, Unselectable};
+use atomos_ntp::source::{NtsSession, SourceAction, Unselectable};
 use atomos_ntp::system::System;
-use atomos_ntp::time::{NtpInstant, NtpTimestamp, PollInterval};
+use atomos_ntp::time::{MonotonicInstant, PollInterval, Timestamp};
 use atomos_syscall::net::{Shutdown, shutdown};
 use atomos_syscall::time::{ClockId, clock_gettime};
 use atomos_testkit::run::Run;
@@ -105,7 +105,7 @@ fn unix_now() -> i64 {
 }
 
 /// The wall clock now, as NTP counts it.
-fn ntp_now() -> NtpTimestamp {
+fn ntp_now() -> Timestamp {
     timestamp(clock_gettime(ClockId::Realtime).expect("the clock"))
 }
 
@@ -247,7 +247,7 @@ impl World {
 
     /// `request` sent to its NTP socket from a socket of the test's: what
     /// came back, and the moments it left and came.
-    fn asked(&self, request: &[u8]) -> (Vec<u8>, NtpTimestamp, NtpTimestamp) {
+    fn asked(&self, request: &[u8]) -> (Vec<u8>, Timestamp, Timestamp) {
         asked_at(self.ntp, request)
     }
 
@@ -274,7 +274,7 @@ impl World {
 
 /// `request` sent to the NTP socket at `ntp` from a socket of the test's:
 /// what came back, and the moments it left and came.
-fn asked_at(ntp: SocketAddr, request: &[u8]) -> (Vec<u8>, NtpTimestamp, NtpTimestamp) {
+fn asked_at(ntp: SocketAddr, request: &[u8]) -> (Vec<u8>, Timestamp, Timestamp) {
     let socket = UdpSocket::bind((ntp.ip(), 0)).expect("a port");
     socket.connect(ntp).expect("connected");
     let sent = ntp_now();
@@ -290,7 +290,7 @@ fn asked_at(ntp: SocketAddr, request: &[u8]) -> (Vec<u8>, NtpTimestamp, NtpTimes
 
 /// RFC 5905's offset of an answer whose request left at `sent` and which
 /// came at `came`: half of the server's time ahead on each leg, in seconds.
-fn offset(answer: &NtpPacket, sent: NtpTimestamp, came: NtpTimestamp) -> f64 {
+fn offset(answer: &Packet, sent: Timestamp, came: Timestamp) -> f64 {
     ((answer.receive_timestamp() - sent) + (answer.transmit_timestamp() - came)).to_seconds() / 2.0
 }
 
@@ -306,7 +306,7 @@ fn our_client_agrees_keys_with_our_server_and_takes_its_time_authenticated() {
 
     // One request as the client writes it, with two placeholders.
     let (request, identifier) =
-        NtpPacket::nts_request(agreed.cookies[0].clone(), 2, PollInterval::default())
+        Packet::nts_request(agreed.cookies[0].clone(), 2, PollInterval::default())
             .expect("randomness");
     let bytes = request
         .write(Some(&agreed.client_to_server))
@@ -317,8 +317,8 @@ fn our_client_agrees_keys_with_our_server_and_takes_its_time_authenticated() {
     let packet = packet::read(&answer, &agreed.server_to_client).expect("authenticated");
     assert!(packet.answers(&identifier));
     assert_eq!(packet.new_cookies().count(), 3);
-    assert_eq!(packet.mode(), NtpAssociationMode::Server);
-    assert_eq!(packet.leap(), NtpLeapIndicator::NoWarning);
+    assert_eq!(packet.mode(), AssociationMode::Server);
+    assert_eq!(packet.leap(), LeapIndicator::NoWarning);
     assert_eq!(packet.stratum(), 2);
     assert_eq!(
         packet.reference_id(),
@@ -348,16 +348,18 @@ fn our_client_agrees_keys_with_our_server_and_takes_its_time_authenticated() {
             agreed.cookies[1..].to_vec(),
         ),
     );
-    let actions = source.handle_timer(NtpInstant::now()).expect("a request");
-    let Some(NtpSourceAction::Send(request)) = actions.first() else {
+    let actions = source
+        .handle_timer(MonotonicInstant::now())
+        .expect("a request");
+    let Some(SourceAction::Send(request)) = actions.first() else {
         panic!("a request first: {actions:?}");
     };
     let (answer, sent, came) = world.asked(request);
-    let actions = source.handle_incoming(&answer, NtpInstant::now(), sent, came);
+    let actions = source.handle_incoming(&answer, MonotonicInstant::now(), sent, came);
     let update = actions
         .iter()
         .find_map(|action| match action {
-            NtpSourceAction::UpdateSystem(update) => Some(update),
+            SourceAction::UpdateSystem(update) => Some(update),
             _ => None,
         })
         .unwrap_or_else(|| panic!("a measurement: {actions:?}"));
@@ -410,16 +412,18 @@ fn our_client_takes_a_server_following_it_over_ipv6_for_a_loop_and_one_following
                 agreed.cookies,
             ),
         );
-        let actions = source.handle_timer(NtpInstant::now()).expect("a request");
-        let Some(NtpSourceAction::Send(request)) = actions.first() else {
+        let actions = source
+            .handle_timer(MonotonicInstant::now())
+            .expect("a request");
+        let Some(SourceAction::Send(request)) = actions.first() else {
             panic!("a request first: {actions:?}");
         };
         let (answer, sent, came) = world.asked(request);
-        let actions = source.handle_incoming(&answer, NtpInstant::now(), sent, came);
+        let actions = source.handle_incoming(&answer, MonotonicInstant::now(), sent, came);
         let update = actions
             .iter()
             .find_map(|action| match action {
-                NtpSourceAction::UpdateSystem(update) => Some(update),
+                SourceAction::UpdateSystem(update) => Some(update),
                 _ => None,
             })
             .unwrap_or_else(|| panic!("an update: {actions:?}"));
@@ -482,7 +486,7 @@ fn a_clock_that_keeps_no_time_is_answered_with_the_alarm_and_each_change_followe
     };
     // Each request answered as the newest the service said: followed as it
     // is published, within an answer's bound.
-    let until = |world: &World, answered: &dyn Fn(&NtpPacket) -> bool| {
+    let until = |world: &World, answered: &dyn Fn(&Packet) -> bool| {
         let deadline = Instant::now() + Timeout::Answer.duration();
         loop {
             let answer = plain(world);
@@ -494,7 +498,7 @@ fn a_clock_that_keeps_no_time_is_answered_with_the_alarm_and_each_change_followe
         }
     };
     let alarm = plain(&world);
-    assert_eq!(alarm.leap(), NtpLeapIndicator::Unsynchronised);
+    assert_eq!(alarm.leap(), LeapIndicator::Unsynchronised);
     assert_eq!(alarm.stratum(), 0);
     // Published anew: 1000 s old, its dispersion grown by 15 ppm of them,
     // 15 ms.
@@ -510,7 +514,7 @@ fn a_clock_that_keeps_no_time_is_answered_with_the_alarm_and_each_change_followe
     until(&world, &|answer| answer.stratum() == 2);
     world.interface.1 = None;
     until(&world, &|answer| {
-        answer.leap() == NtpLeapIndicator::Unsynchronised
+        answer.leap() == LeapIndicator::Unsynchronised
     });
     world.until_said("said nothing more; answering with the alarm: ");
     // The service started again at its socket: followed again, asked by
@@ -539,7 +543,7 @@ fn a_cookie_or_a_seal_that_does_not_open_is_answered_with_ntsn() {
     let agreed = world.agreed();
     // A cookie this server never made.
     let (request, identifier) =
-        NtpPacket::nts_request(vec![7; 104], 0, PollInterval::default()).expect("randomness");
+        Packet::nts_request(vec![7; 104], 0, PollInterval::default()).expect("randomness");
     let bytes = request
         .write(Some(&agreed.client_to_server))
         .expect("sealed");
@@ -547,7 +551,7 @@ fn a_cookie_or_a_seal_that_does_not_open_is_answered_with_ntsn() {
     assert!(refusal.is_kiss_ntsn() && refusal.answers(&identifier));
     // A cookie of its own, the request sealed under another key.
     let (request, identifier) =
-        NtpPacket::nts_request(agreed.cookies[0].clone(), 0, PollInterval::default())
+        Packet::nts_request(agreed.cookies[0].clone(), 0, PollInterval::default())
             .expect("randomness");
     let bytes = request
         .write(Some(&agreed.server_to_client))
@@ -734,8 +738,8 @@ fn a_cookie_opens_while_its_key_is_kept_and_is_refused_once_it_is_forgotten() {
     let world = World::new(&keeping(0), Duration::from_millis(250));
     let agreed = world.agreed();
     let asked_with = |cookie: &[u8]| {
-        let (request, _) = NtpPacket::nts_request(cookie.to_vec(), 0, PollInterval::default())
-            .expect("randomness");
+        let (request, _) =
+            Packet::nts_request(cookie.to_vec(), 0, PollInterval::default()).expect("randomness");
         let bytes = request
             .write(Some(&agreed.client_to_server))
             .expect("sealed");
@@ -801,13 +805,13 @@ fn a_server_handed_no_stream_socket_reads_no_credentials_and_answers_ntp() {
     let mut plain = vec![0_u8; 48];
     plain[0] = (4 << 3) | 3;
     let answer = packet::read_unopened(&asked_at(ntp, &plain).0).expect("a packet");
-    assert_eq!(answer.mode(), NtpAssociationMode::Server);
+    assert_eq!(answer.mode(), AssociationMode::Server);
     assert_eq!(answer.stratum(), 2);
     // Over NTS: no cookie opens under keys no key exchange ever handed
     // out, and the client is told so.
     let key = Key::new(Algorithm::SivCmac256, atomos_secret::bytes(&[7; 32])).expect("a key");
     let (request, identifier) =
-        NtpPacket::nts_request(vec![7; 104], 0, PollInterval::default()).expect("randomness");
+        Packet::nts_request(vec![7; 104], 0, PollInterval::default()).expect("randomness");
     let bytes = request.write(Some(&key)).expect("sealed");
     let refusal = packet::read_unopened(&asked_at(ntp, &bytes).0).expect("a packet");
     assert!(refusal.is_kiss_ntsn() && refusal.answers(&identifier));
