@@ -1662,11 +1662,11 @@ mod tests {
             "{:?}",
             read.keys()
         );
-        // The time service, atomos Setup's install program and the power
-        // service, which every machine's modules run (decision 0207, roadmap
-        // M8.29, roadmap M12.104) -- what every image carries but the init,
-        // which the engine lays -- read for each; said apart from those a
-        // condition brings.
+        // The time service, atomos Setup's install program, the power service
+        // and the health watch, which every machine's modules run (decision
+        // 0207, roadmap M8.29, roadmap M12.104, roadmap M7.16) -- what every
+        // image carries but the init, which the engine lays -- read for each;
+        // said apart from those a condition brings.
         for every in atomos_programs::every_image() {
             if every != &atomos_programs::INIT {
                 assert!(read.remove(every.name).is_some(), "{:?}", read.keys());
@@ -1882,6 +1882,10 @@ mod tests {
             },
             crate::command_line::arguments::ProgramAt {
                 program: &atomos_programs::POWER,
+                path: std::path::PathBuf::from("/bin/true"),
+            },
+            crate::command_line::arguments::ProgramAt {
+                program: &atomos_programs::NODE_HEALTH,
                 path: std::path::PathBuf::from("/bin/true"),
             },
         ];
