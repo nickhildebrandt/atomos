@@ -449,7 +449,9 @@ pub fn built(cache: &Cache, key: &[u8; 32]) -> Option<Rootfs> {
 
 /// The result of the recipe under `key` ([`Facility::recipe`]): what an
 /// earlier build kept, or what `build` makes, kept for the next -- the key
-/// held from the look until it is kept ([`Cache::recipe_making`]). The one
+/// held from the look until it is kept ([`Cache::recipe_making`]); where
+/// the cache's recipes are served only, what was kept or a refusal naming
+/// the key, never a build ([`Cache::recipes_served_only`]). The one
 /// place every recipe passes, whatever module asks: the look, the build and
 /// the keeping are the `recipe` span of a command's timeline
 /// (`ATOMOS_TIMINGS`, roadmap M15.49), entered once the key is held, so that
@@ -458,7 +460,8 @@ pub fn built(cache: &Cache, key: &[u8; 32]) -> Option<Rootfs> {
 ///
 /// # Errors
 ///
-/// What `build` said.
+/// What `build` said; [`atomos_modulekit::module::Error::Unserved`] for a
+/// recipe a store that is served only does not hold.
 ///
 /// [`Facility::recipe`]: atomos_modulekit::facility::Facility::recipe
 pub fn recipe(
@@ -472,6 +475,12 @@ pub fn recipe(
     if let Some(result) = built(cache, key) {
         tracing::info!("the recipe {what} ({named}): in the cache");
         return Ok((result, Made::Kept));
+    }
+    if cache.recipes_served_only() {
+        return Err(atomos_modulekit::module::Error::Unserved {
+            what: what.to_owned(),
+            key: named,
+        });
     }
     let started = std::time::Instant::now();
     let result = build()?;
@@ -706,6 +715,62 @@ mod tests {
             refused.0
         );
         assert_eq!(cache.blob(&digest, None), None, "nothing kept of it");
+    }
+
+    /// Requirement: a cache whose recipes are served only -- an acceptance
+    /// test's -- serves what the recipes job kept and refuses a recipe it
+    /// does not hold at once, by its key, never building or keeping one
+    /// (effectpool's sketch; the coordinator's ruling of 2026-12-25 on
+    /// 02-recipekeys). Technique: state transition -- a result kept, then
+    /// the flag laid; a key kept, one missed, one kept after. Oracle: the
+    /// flag's meaning, `store::RECIPES_SERVED_ONLY`.
+    #[test]
+    fn a_store_served_only_serves_what_was_kept_and_refuses_a_miss_by_its_key() {
+        use atomos_modulekit::facility::Made;
+        let directory = tempfile::TempDir::new().expect("a directory");
+        let keeping = Cache::at(directory.path()).expect("a store");
+        assert!(
+            !keeping.recipes_served_only(),
+            "no flag, a store that keeps"
+        );
+        let mut result = atomos_modulekit::rootfs::Rootfs::new();
+        result.write("/out", b"built", 0o644).expect("written");
+        super::keep(&keeping, &[7; 32], &result);
+        std::fs::write(
+            directory.path().join(crate::store::RECIPES_SERVED_ONLY),
+            b"",
+        )
+        .expect("the flag");
+        let served = Cache::at(directory.path()).expect("the store again");
+        assert!(served.recipes_served_only());
+        assert!(served.recipe_making(&[8; 32]).is_none(), "no key held");
+        let never = &mut || -> Result<_, atomos_modulekit::module::Error> {
+            panic!("built where the recipes are served only")
+        };
+        let (kept, made) = super::recipe(&served, ("OpenZFS", &[7; 32]), never).expect("served");
+        assert_eq!((kept.entries(), made), (result.entries(), Made::Kept));
+        let refused = super::recipe(&served, ("OpenZFS", &[8; 32]), never).expect_err("missed");
+        assert!(
+            matches!(
+                &refused,
+                atomos_modulekit::module::Error::Unserved { what, key }
+                    if what == "OpenZFS" && *key == hex::encode([8; 32])
+            ),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        assert!(
+            atomos_error::said(&refused).starts_with(&format!(
+                "the recipe OpenZFS ({}) is not in the store of recipes",
+                hex::encode([8; 32])
+            )),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        served
+            .keep_recipe_result(&[9; 32], b"no layer")
+            .expect("nothing to keep");
+        assert!(keeping.recipe_result(&[9; 32]).is_none(), "nothing kept");
     }
 
     #[test]

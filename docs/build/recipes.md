@@ -11,12 +11,12 @@ util-linux 2.42.4's libraries and zlib-rs 0.6.10's C library; the core
 libraries of roadmap M24.18 followed ("The core libraries", below).
 
 ```text
-recipe file ──read──▶ Recipe ──plan(line)──▶ Plan ──key(line, inputs)──▶ key
-   │                    │                     │
-   │ source, keys       │ outputs, licence    │ every variable, every command,
-   ▼                    ▼                     ▼ every output
-verify(source, …)   held to what the build   golden: tests/fixtures/plans/plans.txt
-                    installed
+recipe file ──read──▶ Recipe ──plan(line)──▶ Plan ──keyed(line, given)──▶ key, check's key, places
+   │                    │                     │                            │
+   │ source, keys       │ outputs, licence    │ every variable, every      │ of each input: link -> its
+   ▼                    ▼                     ▼ command, every output      ▼ interface, run -> all of it
+verify(source, …)   held to what the build   golden: tests/fixtures/      what the sandbox lays,
+                    installed                plans/plans.txt              from the same value
 ```
 
 ## What a recipe says
@@ -30,7 +30,8 @@ verify(source, …)   held to what the build   golden: tests/fixtures/plans/plan
 | `watch` | Where new releases are seen (`github`, `gitlab`, `listing`, `kernel`, `gnome`, `chromium`), how its fixes arrive -- `fixes_in: point`, `series` or `major` -- and, for the kernel, what bounds it (`limited_by: openzfs`, OpenZFS's `META` `Linux-Maximum`). |
 | `build` | The build system's kind -- `autotools`, `meson`, `cmake`, `make`, `cargo` or `kernel` -- and its switches as typed data, each with its `reason` (below). |
 | `profile` | Departures from the build profile and upstream constraints (below); usually nothing. |
-| `check` | The project's own test command, run after the build, or `none` with the reason; a recipe that says neither does not parse. |
+| `inputs` | The other recipes of the line it is built from, each `link: <recipe>` or `run: <recipe>` with `verified_in`, where the release's own build asks for it ([below](#its-inputs)); none where it builds from its release and the environment alone. |
+| `check` | The project's own test command, run after the build is installed, under a key of its own, or `none` with the reason; a recipe that says neither does not parse. |
 | `outputs` | Every file, link and directory it installs, each with its mode and, where it is not root's, its owner: `runtime` what an image ships, `development` what only other recipes build against. |
 
 Every claim about the release -- a switch, the licence, a constraint, the
@@ -430,15 +431,141 @@ A plan runs in an environment of its own: nothing of the machine's leaks
 in. The evidence build learned this from cargo, which followed an inherited
 `CARGO_TARGET_DIR` out of the release's tree.
 
-A recipe's **key** is the SHA-256 of its parts, each framed by its length:
-the recipe's name, its source's SHA-256 and size, every pinned crate's
-SHA-256, the plan printed, the baseline, the profile, the toolchain
-recipe's key (M24.5) and the epoch. Changing any one of them changes the
-key, which a property test checks for each -- the baseline excepted, of
-which one is decided, so it has no second value to change to; what makes
-no other bytes -- the watch, a citation, the release's licence -- does
-not. An output's own licence is part of the outputs the plan declares, and
-so of the key.
+The plan's **check** -- the release's own tests -- is printed last,
+`check: run in <directory>: <command>`, apart from its build: it runs in
+the build's tree once the build is installed, so that what is installed
+never depends on whether it ran, and under a key of its own (below).
+
+### Its inputs
+
+A recipe names every other recipe of the line its build is built from,
+and how its build uses it -- one that compiles against zlib-rs and whose
+tests run OpenSSL's program writes:
+
+```yaml
+inputs:
+  - link: zlib-rs
+    verified_in: [configure.ac:1180-1190]
+  - run: openssl
+    verified_in: [tests/Makefile.am:40]
+```
+
+A tool the build runs from the build environment -- a compiler, `make`,
+Python -- is no input: the environment is keyed as a whole, by its output
+and description digests ([its key](#its-key)).
+
+- **`link`**: compiled and linked against, never run. The sandbox lays it
+  where nothing runs (`noexec`), and the key holds its **interface**
+  (below): a change to its code that keeps its interface rebuilds nothing
+  that only links against it.
+- **`run`**: a program of it is run -- a tool, a code generator -- or a
+  program the build has just made loads it, as a test does. The sandbox
+  lays it executable, and the key holds **all of it**.
+
+Each input is laid at a place of its own, `/inputs/<recipe>` -- as Nix lays
+each at its own prefix -- so that no two inputs, nor an input and the
+environment, meet at one path; and the plan finds it where every kind of
+build looks: pkg-config's directories (its `lib/pkgconfig` and
+`share/pkgconfig`), `CMAKE_PREFIX_PATH`, and `-I` and `-L` after the
+profile's flags, in the order the recipe names its inputs. pkg-config and
+CMake look nowhere else: `PKG_CONFIG_LIBDIR` names the inputs' directories
+alone -- none for a recipe without inputs -- and CMake is configured with
+`CMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF`, so that a library a recipe forgets
+to declare is not found in the environment and built against in its
+place. Two things the plan cannot do alone
+wait for the facility that runs it (roadmap M24.81): an input's `.pc` file
+names the prefix it was built for, `/usr`, so pkg-config must be told to
+take the prefix from where it found the file (pkgconf's `--define-prefix`),
+which is not yet shown on a real build; and a `run` input's programs and
+libraries are found by the run's `PATH` and loader path, which the
+facility sets. An input is named once; a recipe is not
+its own; and the line holds every input to a recipe of its own and orders
+them, each after what it is built from, by the one dependency model's
+engine (decision 0159) -- an input of no recipe, or a cycle, refuses the
+line, naming it. A configure or meson run-check against a `link` input
+cannot run its program; the hold step refuses such a check by its loader's
+refusal ([above](#the-effective-switches)), and the input is then declared
+`run`. libgcrypt's input libgpg-error and MPFR's GMP are not in the line
+yet; each is declared when its recipe is laid.
+
+### Its key
+
+A recipe's **key** is a list of named **parts**, each a SHA-256, and the
+SHA-256 of that list, each name and digest framed by its length
+(`atomos_recipe::key`):
+
+| Part | What it holds |
+| --- | --- |
+| `source` | the recipe's name and version, its release's SHA-256 and size, every pinned crate's SHA-256 |
+| `plan` | the plan's build printed: every variable -- `SOURCE_DATE_EPOCH` among them -- every command, every output, where the effective switches are read from; not its check |
+| `line` | the baseline and the profile |
+| `protocol` | the epoch of the code that carries a plan out -- how a step runs, what the sandbox shows the build, how its result is taken back out (decision 0056's "the engine's code that ran it") -- the narrow epoch of the runner's own crate, which links none of the line's recipes (M24.4); never a module's epoch, nor the whole engine's |
+| `environment`, `description` | the build environment's output digest, and the digest of what a probe inside the sandbox reads of it |
+| `compiler <name>` | the identity of each compiler laid for it: its C and C++ compiler -- Clang's release, or GCC's artefact -- and Rust's release where cargo builds it |
+| `input <recipe>` | how the input is used, and of a `link` input its interface digest, of a `run` input its output digest |
+
+Nothing else: not a citation, a reason, the watch, the release's licence
+or how its source is authenticated, and not a module's epoch, which keyed
+a recipe before -- a comment in the systemd module gave OpenZFS's kernel
+module a new key, and a compile of three minutes in every tree (effectpool,
+2026-12-23; [measurement 0384](../measurements/0384-how-often-a-recipe-was-built-again-and-why.md):
+46 builds in 100 commits, one for an input). One thing more than the build
+reads is in it: the plan prints each output with its owner and its own
+licence, so a change to either builds the recipe again -- a cost, never a
+wrong key. A property test changes each part alone, and the file written
+otherwise with the same value -- a comment, its fields in another order --
+keeps the key. The base line's recipes are not yet built by this key: the
+store keeps a recipe's result under the engine's epoch until the facility
+runs a plan by `keyed` (M24.4).
+
+The places the sandbox lays for the build -- each input's artefact by its
+output digest, `noexec` where it is linked, and the compilers -- are worked
+out from the same value the key is, by the one function that keys it
+(`Recipe::keyed`): an input the recipe does not declare is refused, one it
+declares and nobody built has no key yet, so what is laid is what the key
+holds, and an input the key forgot cannot be laid at all. The facility that
+lays them as mounts is M24.4's.
+
+**The check's key** holds the recipe's key, the check as planned, and the
+output digest of the environment and of every input, linked or run: a
+change to an input's code under the same interface leaves the artefact as
+it is, and the keys of every recipe built from it, and runs its check again,
+against what it will load. A check runs in the build's tree, which the
+cache does not keep; whether a check run alone keeps that tree or builds it
+again is the choice of the stage that runs checks (03-baseci).
+
+**Why a recipe is built again** is the parts of its key that changed since
+the key a record kept, each by its name with both digests -- `its input
+`zlib-rs` changed: <old> -> <new>` (`Key::changed`).
+
+### An artefact's two digests
+
+An artefact -- what a recipe's build installed, every file, link and
+directory by its path and mode (`atomos_recipe::artefact`) -- has two
+digests. Its **output digest** is of all of it: what a `run` input and a
+check are keyed by, and the result's SHA-256 the [release
+index](#the-release-index-and-the-date-of-a-base) names. Its **interface
+digest** is of all of it but the code of its shared libraries, of each of
+which its interface to a linker instead (`atomos_image::elf::interface`,
+the one ELF reader): its own name, the libraries it needs and where it
+looks for them, the versions it defines and requires, every symbol it
+defines with its version, type, binding and visibility -- and of every
+symbol but a function the size and alignment a program's copy of it is
+given, as lld works them out -- which of its definitions share an address,
+and every symbol it takes from another object. Headers, `pkg-config` and
+CMake files, static archives and objects, linker scripts and data are held
+whole, and so is a program, a file the reader cannot read as a library,
+an object with no dynamic segment, as an `llvm-ifs` stub is, which a
+linker reads by its section headers, and a library whose section headers
+place its dynamic section, symbols, their names or versions elsewhere than
+its program headers do -- the two views a linker and the reader read it by:
+a doubt costs a rebuild, never a wrong key. Held to zlib-rs, libpng, OpenSSL and GLib built by LLVM 23 and GCC 16,
+an equal interface digest never linked two programs in 224 cases
+([measurement 0385](../measurements/0385-a-library-s-interface-held-to-real-libraries.md)). An upstream release
+almost always changes the interface -- its version is in its headers and
+its `.pc` -- so its direct `link` users are built again and the cut-off
+works one level down; it pays fully for a rebuild of the same version
+(basebuildplan §3.2).
 
 ## What was built, and what was read back
 

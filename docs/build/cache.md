@@ -173,13 +173,30 @@ else changed in the image. The step's own result is kept under the db
 certificate's digest as well: never served to a build that signs with
 another key. Every build has one (Q-405).
 
+**The base line's recipes are keyed by what their build reads, never by a
+module's epoch** ([the recipes](recipes.md#its-key)): the release, the
+plan, the line, the epoch of the code that carries a plan out, the
+environment, the compilers, and of each input it declares its interface
+-- where it only links against it -- or all of it. A module's epoch moves
+with a comment in any module it reaches: on 2026-12-23 one in the systemd
+module gave OpenZFS's kernel module a new key above, and every tree, VM
+and user paid a compile of three minutes for it (effectpool). OpenZFS's
+module keeps the key above until it is a recipe of the base line
+(02-kernelsign, decision 0300), and the store adds the engine's epoch to a
+kept recipe's result until the facility runs a plan by the recipe's key
+(roadmap M24.4).
+
 Nothing of one machine is in such a key, so one `recipes/` can serve many
 builds: the acceptance tests link theirs to one directory under `target/`,
 as they do the downloads, and the effect stage's recipes job builds every
 recipe the example projects reach there before the first test starts
-(`atomos build --recipes-only`, [its recipes alone](../cli.md#its-recipes-alone)),
-holding the store at the stage's end to what it left: a test that built one
-itself fails the stage, named.
+(`atomos build --recipes-only`, [its recipes alone](../cli.md#its-recipes-alone)).
+The tests' caches serve those recipes and never keep one: each holds the
+flag `recipes-served-only` in its directory, and a recipe its store does
+not hold fails the build that asked at once, naming the recipe and its key
+-- no test builds a recipe, and none falls back to building one. The job
+alone keeps, in caches without the flag, and holds the store at the
+stage's end to what it left.
 
 A build holds a recipe's key from the moment it looks for the result until
 it is kept: `.making-<key>.lock` in the store's staging folder, taken as

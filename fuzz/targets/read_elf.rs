@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Verifies: REQ-IMAGE-1, REQ-IMAGE-2, REQ-IMAGE-3. Technique: property. Oracle: invariant.
+//! Verifies: REQ-IMAGE-1, REQ-IMAGE-2, REQ-IMAGE-3, REQ-IMAGE-324, REQ-BUILD-703. Technique: property. Oracle: invariant.
 //!
 //! A program or a library as `atomos_image::elf` reads it: what it asks of
 //! the loader, the libraries it loads itself by its dlopen notes, its
 //! dynamic symbols and their versions, whether it keeps LLVM's coverage
-//! counters, and how it was linked to be hard to exploit, its property note
-//! among it -- what the build reads of every program it lays into an image
-//! and of each library one needs (§7: every parser boundary). Whatever the
+//! counters, how it was linked to be hard to exploit, its property note
+//! among it, whether it is a library or a program, and a library's
+//! interface to a linker -- what the build reads of every program it lays into an
+//! image and of each library one needs, and what a recipe's artefact's
+//! interface digest reads of a library (§7: every parser boundary). Whatever the
 //! bytes hold -- headers that point past their end, a count of sections the
 //! first header says, names past their table, a hash table's chain that
 //! never ends, versions that name one another -- the reading ends in an
@@ -21,6 +23,28 @@ fn exercise(data: &[u8]) {
     let hardening = atomos_image::elf::hardening(data);
     let dlopen = atomos_image::elf::dlopen(data);
     let symbols = atomos_image::elf::symbols(data);
+    let library = atomos_image::elf::library(data);
+    let interface = atomos_image::elf::interface(data);
+    // An artefact holding it has an interface digest, a function of it,
+    // whatever it is: a library read whole or anything else held whole.
+    let mut artefact = atomos_recipe::artefact::Artefact::new();
+    artefact.insert(
+        "usr/lib/libfuzzed.so",
+        atomos_recipe::artefact::Content::File {
+            mode: 0o644,
+            bytes: data.to_vec(),
+        },
+    );
+    assert_eq!(artefact.interface(), artefact.clone().interface());
+    // A library's interface is a function of it, and its text one text;
+    // a program has none.
+    if let Ok(Some(read)) = &interface {
+        assert_eq!(library, Ok(true));
+        assert_eq!(read.canonical(), read.clone().canonical());
+    }
+    if library == Ok(false) {
+        assert_eq!(interface, Ok(None));
+    }
     match atomos_image::elf::read(data) {
         Ok(program) => {
             assert!(
@@ -43,6 +67,8 @@ fn exercise(data: &[u8]) {
             assert_eq!(hardening, Err(error));
             assert_eq!(dlopen, Err(error));
             assert_eq!(symbols, Err(error));
+            assert_eq!(library, Err(error));
+            assert_eq!(interface, Err(error));
         }
     }
     if let Ok(entries) = dlopen {

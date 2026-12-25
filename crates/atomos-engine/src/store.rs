@@ -64,6 +64,11 @@ pub struct Cache {
     blobs: Option<Store>,
     /// What recipes built, by the recipe's own key.
     recipes: Option<Store>,
+    /// Whether the recipes' store serves and never keeps: a cache that
+    /// holds the flag [`RECIPES_SERVED_ONLY`] -- an acceptance test's,
+    /// whose store only the effect stage's recipes job keeps. A recipe
+    /// missed there fails at once, by its key, and is never built.
+    recipes_served_only: bool,
     /// The pinned sources of recipes, by their SHA-256: kept for good.
     sources: Option<Store>,
     /// What the results of the steps from the first one that installs packages
@@ -182,6 +187,7 @@ impl Cache {
             steps: None,
             blobs: None,
             recipes: None,
+            recipes_served_only: false,
             sources: None,
             beyond: Beyond::Nothing,
             serves: false,
@@ -230,6 +236,7 @@ impl Cache {
             steps: Some(store(STEPS)?),
             blobs: Some(store(BLOBS)?),
             recipes: Some(store(RECIPES)?),
+            recipes_served_only: root.join(RECIPES_SERVED_ONLY).exists(),
             sources: Some(store(SOURCES)?),
             beyond: Beyond::Nothing,
             serves: true,
@@ -593,16 +600,25 @@ impl Cache {
         opened(&under, &bytes).map(<[u8]>::to_vec)
     }
 
+    /// Whether the recipes' store serves and never keeps
+    /// ([`RECIPES_SERVED_ONLY`]): a recipe it does not hold is refused,
+    /// never built ([`crate::facility::recipe`]).
+    #[must_use]
+    pub const fn recipes_served_only(&self) -> bool {
+        self.recipes_served_only
+    }
+
     /// The recipe's key `key` held for this build while it looks for, builds
     /// and keeps its result ([`atomos_cache::Store::making`]): a build that
     /// asks for a key another holds waits, and finds the result kept when
     /// its turn comes, so that two builds at once build a recipe once. None
     /// for a build that serves nothing from the cache -- it builds every
-    /// recipe anyway -- or where the key cannot be held, which is said and
-    /// only costs a build twice.
+    /// recipe anyway -- for one whose recipes are served only, which builds
+    /// none, or where the key cannot be held, which is said and only costs
+    /// a build twice.
     #[must_use]
     pub fn recipe_making(&self, key: &[u8; 32]) -> Option<atomos_cache::arriving::Lock> {
-        if !self.serves {
+        if !self.serves || self.recipes_served_only {
             return None;
         }
         let store = self.recipes.as_ref()?;
@@ -631,7 +647,7 @@ impl Cache {
     ///
     /// The message the cache gave. Never fatal, like every other write to it.
     pub fn keep_recipe_result(&self, key: &[u8; 32], result: &[u8]) -> Result<(), Error> {
-        let Some(store) = &self.recipes else {
+        let Some(store) = self.recipes.as_ref().filter(|_| !self.recipes_served_only) else {
             return Ok(());
         };
         let under = recipe_key(key);
@@ -996,6 +1012,14 @@ pub const BLOBS: &str = "blobs";
 
 /// Where under a cache what recipes built is kept ([`crate::facility`]).
 pub const RECIPES: &str = "recipes";
+
+/// The flag, a file in a cache's directory, that its recipes' store serves
+/// and never keeps ([`Cache::recipes_served_only`]): the acceptance tests'
+/// caches hold it (`shared_with_every_test`), whose store of recipes only
+/// the effect stage's recipes job keeps (`atomos_ci::recipes`), so that a
+/// test whose recipe was not built before it fails at once, naming the key
+/// it missed, and no test builds one.
+pub const RECIPES_SERVED_ONLY: &str = "recipes-served-only";
 
 /// Where under a cache the pinned sources of the recipes are kept, by their
 /// SHA-256 (roadmap M24.2): retained, not cached. A collection keeps it

@@ -29,8 +29,15 @@
 //! only ever under `[build-dependencies]`, on `atomos-graph` and
 //! `atomos-error` alone of this project.
 //!
-//! **No semantics**: a moved comment changes an epoch. A rebuild is seconds;
-//! a stale result is a wrong image.
+//! **No semantics**: a moved comment changes an epoch. Where a result is a
+//! step's, whose code decides it, a rebuild is seconds and a stale result a
+//! wrong image. It is not seconds where a result is a compile: OpenZFS's
+//! kernel module took 187.8 s against 75.8 s for the whole flagship's build
+//! phase once a comment in the systemd module had moved its module's epoch
+//! (effectpool, 2026-12-23). So a recipe of the base line is never keyed by
+//! an epoch of the code that asks for it: it is keyed by what its build
+//! reads (`atomos_recipe::key`), and of code only by the epoch of the code
+//! that carries its plan out.
 //!
 //! What it cannot read or follow is an [`Error`], and the build script that
 //! asked stops the build over it with [`stop`], saying which epochs could

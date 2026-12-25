@@ -128,7 +128,7 @@ fn leaving_nothing_out<'a>(arguments: &[&'a str]) -> Vec<&'a str> {
 }
 
 /// A test's `cache`, with the downloads and recipe results every run and
-/// test shares, and the
+/// test shares -- the recipes served only, never built by a test -- and the
 /// prober every acceptance test stands up: one directory all of a run's
 /// tests share, under `target/`, which the prober builds in with a cache of
 /// its own (measurement 0069). It is the test's, not what is
@@ -161,6 +161,12 @@ pub(crate) fn shared_with_every_test(cache: &Path) {
     if std::fs::symlink_metadata(&prober).is_err() {
         std::os::unix::fs::symlink(&shared, &prober).expect("the prober, linked in");
     }
+    // The recipes are served and never kept: only the effect stage's
+    // recipes job keeps them (atomos_ci::recipes), so that a recipe it did
+    // not build fails the test that asked at once, by its key, and no test
+    // builds one (atomos_engine::store::RECIPES_SERVED_ONLY).
+    std::fs::write(cache.join(atomos_engine::store::RECIPES_SERVED_ONLY), b"")
+        .expect("the recipes served only");
 }
 
 /// The same, with more said on its command line and `typed` on its standard

@@ -9,12 +9,13 @@ use std::fmt::Write as _;
 
 use atomos_recipe::compiler::Compiler;
 use atomos_recipe::effective::Format;
+use atomos_recipe::key::{Compilers, Environment, Given};
 use atomos_recipe::line::{self, BASE};
 use atomos_recipe::plan::{Step, plan};
 use atomos_recipe::profile::{BuildProfile, Language, PROFILE};
 use atomos_recipe::reason::Reason;
 use atomos_recipe::value::{Moment, Version};
-use atomos_recipe::{Inputs, Line, Recipe, read};
+use atomos_recipe::{Line, Recipe, read};
 use proptest::prelude::*;
 
 /// The crate's directory.
@@ -179,8 +180,27 @@ fn switch_blocks(text: &str) -> Vec<(usize, usize)> {
         .collect()
 }
 
-fn inputs<'a>(environment: &'a [u8; 32], epoch: &'a [u8]) -> Inputs<'a> {
-    Inputs { environment, epoch }
+/// The digest of `recipe`'s key in `line`, built in an environment whose
+/// output digest is `environment` by code that carries a plan out at
+/// `protocol`, from no input.
+fn key(recipe: &Recipe, line: &Line, environment: &[u8; 32], protocol: &[u8; 32]) -> [u8; 32] {
+    let environment = Environment {
+        output: *environment,
+        description: [0; 32],
+    };
+    let compilers = Compilers {
+        clang: [1; 32],
+        gcc: [2; 32],
+        rust: [3; 32],
+    };
+    let inputs = std::collections::BTreeMap::new();
+    let given = Given {
+        protocol,
+        environment: &environment,
+        compilers: &compilers,
+        inputs: &inputs,
+    };
+    *recipe.keyed(line, &given).expect("keyed").key().digest()
 }
 
 /// A profile other than the line's in one setting.
@@ -189,20 +209,21 @@ const OTHER_PROFILE: BuildProfile = BuildProfile {
     ..PROFILE
 };
 
-/// Requirement: each recipe of the line has a key of its own, the same each
-/// time and another for another epoch (decision 0056: "the engine's code
-/// that ran it"). Technique: examples of the line's own recipes, beside the
-/// property test, which the coverage stage does not run. Oracle: equality.
+/// Verifies: REQ-BUILD-702. Requirement: each recipe of the line has a
+/// key of its own, the same each time and another for other code that
+/// carries a plan out (decision 0056: "the engine's code that ran it").
+/// Technique: examples of the line's own recipes, beside the property
+/// test, which the coverage stage does not run. Oracle: equality.
 #[test]
 fn the_line_s_keys_are_each_recipe_s_own_and_stable() {
     let keys: Vec<[u8; 32]> = line::recipes()
         .expect("the line's recipes")
         .iter()
         .map(|recipe| {
-            let key = recipe.key(&BASE, inputs(&[0; 32], b"epoch"));
-            assert_eq!(key, recipe.key(&BASE, inputs(&[0; 32], b"epoch")));
-            assert_ne!(key, recipe.key(&BASE, inputs(&[0; 32], b"another")));
-            key
+            let kept = key(recipe, &BASE, &[0; 32], &[0; 32]);
+            assert_eq!(kept, key(recipe, &BASE, &[0; 32], &[0; 32]));
+            assert_ne!(kept, key(recipe, &BASE, &[0; 32], &[1; 32]));
+            kept
         })
         .collect();
     let distinct: std::collections::BTreeSet<&[u8; 32]> = keys.iter().collect();
@@ -210,9 +231,10 @@ fn the_line_s_keys_are_each_recipe_s_own_and_stable() {
 }
 
 proptest! {
-    /// Requirement: a recipe's key changes with every input -- source,
-    /// switch, environment, baseline, build profile, epoch (brief) -- and
-    /// with nothing that makes no other bytes: the watch, a citation, the
+    /// Verifies: REQ-BUILD-702. Requirement: a recipe's key changes with
+    /// every input -- source, switch, environment, baseline, build
+    /// profile, the code that carries a plan out (brief) -- and with
+    /// nothing that makes no other bytes: the watch, a citation, the
     /// licence, a switch's reason (recipeeffective, item 1).
     /// Technique: property, each input changed alone. Oracle: the
     /// invariant that a key names everything its result is made of
@@ -221,37 +243,34 @@ proptest! {
     fn a_recipe_s_key_changes_with_every_input(
         environment in any::<[u8; 32]>(),
         other_environment in any::<[u8; 32]>(),
-        epoch in proptest::collection::vec(any::<u8>(), 0..16),
-        other_epoch in proptest::collection::vec(any::<u8>(), 0..16),
+        protocol in any::<[u8; 32]>(),
+        other_protocol in any::<[u8; 32]>(),
         which in 0..64_usize,
         flip in 0..32_usize,
         drop_switch in 0..16_usize,
     ) {
         let line = line::recipes().expect("the line");
         let recipe = line[which % line.len()].clone();
-        let key = |recipe: &Recipe, line: &Line, environment: &[u8; 32], epoch: &[u8]| {
-            recipe.key(line, inputs(environment, epoch))
-        };
-        let base = key(&recipe, &BASE, &environment, &epoch);
-        prop_assert_eq!(base, key(&recipe, &BASE, &environment, &epoch), "a function");
+        let base = key(&recipe, &BASE, &environment, &protocol);
+        prop_assert_eq!(base, key(&recipe, &BASE, &environment, &protocol), "a function");
         if other_environment != environment {
-            prop_assert_ne!(base, key(&recipe, &BASE, &other_environment, &epoch));
+            prop_assert_ne!(base, key(&recipe, &BASE, &other_environment, &protocol));
         }
-        if other_epoch != epoch {
-            prop_assert_ne!(base, key(&recipe, &BASE, &environment, &other_epoch));
+        if other_protocol != protocol {
+            prop_assert_ne!(base, key(&recipe, &BASE, &environment, &other_protocol));
         }
         let mut source = recipe.clone();
         let mut digest = *source.source.sha256.bytes();
         digest[flip] ^= 1;
         source.source.sha256 =
             atomos_recipe::value::Sha256::try_from(hex::encode(digest)).expect("a digest");
-        prop_assert_ne!(base, key(&source, &BASE, &environment, &epoch));
+        prop_assert_ne!(base, key(&source, &BASE, &environment, &protocol));
         let mut sized = recipe.clone();
         sized.source.size += 1;
-        prop_assert_ne!(base, key(&sized, &BASE, &environment, &epoch));
+        prop_assert_ne!(base, key(&sized, &BASE, &environment, &protocol));
         let mut renamed = recipe.clone();
         renamed.name = atomos_recipe::value::Name::try_from("renamed".to_owned()).expect("a name");
-        prop_assert_ne!(base, key(&renamed, &BASE, &environment, &epoch));
+        prop_assert_ne!(base, key(&renamed, &BASE, &environment, &protocol));
         let written = file_of(&recipe);
         // A crate a cargo build compiles, by its pin, as written.
         if let atomos_recipe::system::Build::Cargo(cargo) = &recipe.build {
@@ -261,7 +280,7 @@ proptest! {
             let repinned = written.replacen(&pinned, &hex::encode(digest), 1);
             prop_assert_ne!(&repinned, &written);
             let repinned = read(recipe.name.as_str(), &repinned).expect("a recipe");
-            prop_assert_ne!(base, key(&repinned, &BASE, &environment, &epoch));
+            prop_assert_ne!(base, key(&repinned, &BASE, &environment, &protocol));
         }
         // A switch dropped from the recipe as written, where it sets one.
         let blocks = switch_blocks(&written);
@@ -270,12 +289,12 @@ proptest! {
             let lines: Vec<&str> = written.lines().collect();
             let dropped = [&lines[..from], &lines[to..]].concat().join("\n") + "\n";
             let switched = read(recipe.name.as_str(), &dropped).expect("a recipe");
-            prop_assert_ne!(base, key(&switched, &BASE, &environment, &epoch));
+            prop_assert_ne!(base, key(&switched, &BASE, &environment, &protocol));
         }
         // The baseline is framed into every key as its word; with one level
         // decided (decision 0301) there is no second value to vary it by.
         let other = Line { profile: OTHER_PROFILE, ..BASE };
-        prop_assert_ne!(base, key(&recipe, &other, &environment, &epoch));
+        prop_assert_ne!(base, key(&recipe, &other, &environment, &protocol));
         // What makes no other bytes keeps the key: the watch, citations,
         // the licence.
         let mut unmade = recipe.clone();
@@ -286,7 +305,7 @@ proptest! {
         .expect("citations");
         unmade.licence.expression =
             atomos_recipe::value::Licence::try_from("MIT".to_owned()).expect("a licence");
-        prop_assert_eq!(base, key(&unmade, &BASE, &environment, &epoch));
+        prop_assert_eq!(base, key(&unmade, &BASE, &environment, &protocol));
         // A switch's reason is the review's text, not the build's: a
         // changed reason rebuilds nothing (brief recipeeffective, item 1).
         let reasoned: String = written
@@ -302,7 +321,7 @@ proptest! {
             .collect();
         prop_assert_eq!(reasoned != written, !blocks.is_empty());
         let reasoned = read(recipe.name.as_str(), &reasoned).expect("a recipe");
-        prop_assert_eq!(base, key(&reasoned, &BASE, &environment, &epoch));
+        prop_assert_eq!(base, key(&reasoned, &BASE, &environment, &protocol));
     }
 
     /// Requirement: every recipe's compile line carries the baseline and
@@ -395,11 +414,13 @@ fn a_cargo_recipe_builds_with_the_release_profile_and_the_baseline() {
         .collect();
     wanted.push(format!("RUSTFLAGS=-C target-cpu={}", BASE.baseline.word()));
     // Its release's moment first, as every recipe's, then its build
-    // scripts' C by its compiler, before cargo's own profile.
+    // scripts' C by its compiler and pkg-config's directories (none, as
+    // it has no input), before cargo's own profile.
     let mut compiled = vec![
         format!("SOURCE_DATE_EPOCH={}", recipe("zlib-rs").released.seconds()),
         "CC=clang".to_owned(),
         "CXX=clang++".to_owned(),
+        "PKG_CONFIG_LIBDIR=".to_owned(),
     ];
     compiled.extend(wanted);
     assert_eq!(variables, compiled);
@@ -524,7 +545,7 @@ fn a_cargo_recipe_without_a_library_is_cargo_s_build_alone() {
 fn a_build_is_held_to_what_its_plan_says() {
     let recipe = recipe("util-linux-libraries");
     let environment = [7; 32];
-    let base = recipe.key(&BASE, inputs(&environment, b"1"));
+    let base = key(&recipe, &BASE, &environment, &[1; 32]);
     let text = file_of(&recipe);
     assert!(text.contains("conditional: BUILD_LIBUUID\n"));
     let renamed = read(
@@ -546,7 +567,7 @@ fn a_build_is_held_to_what_its_plan_says() {
         hold(&renamed)
     );
     assert!(hold(&recipe).contains("\n    conditional BUILD_LIBUUID true\n"));
-    assert_ne!(base, renamed.key(&BASE, inputs(&environment, b"1")));
+    assert_ne!(base, key(&renamed, &BASE, &environment, &[1; 32]));
 }
 
 /// Requirement: Clang builds a recipe by default; GCC only where the
@@ -586,12 +607,12 @@ fn a_recipe_is_built_by_clang_unless_it_says_why_gcc() {
     let environment = plan(&decided, &BASE).environment;
     assert!(environment.contains(&("CC".to_owned(), "gcc".to_owned())));
     assert!(environment.contains(&("CXX".to_owned(), "g++".to_owned())));
-    let key = [7; 32];
-    let base = util_linux.key(&BASE, inputs(&key, b"1"));
-    assert_ne!(decided.key(&BASE, inputs(&key, b"1")), base);
+    let environment = [7; 32];
+    let base = key(&util_linux, &BASE, &environment, &[1; 32]);
+    assert_ne!(key(&decided, &BASE, &environment, &[1; 32]), base);
     assert_eq!(
-        decided.key(&BASE, inputs(&key, b"1")),
-        cited.key(&BASE, inputs(&key, b"1"))
+        key(&decided, &BASE, &environment, &[1; 32]),
+        key(&cited, &BASE, &environment, &[1; 32])
     );
     // The default is never written; GCC never without why.
     for refused in ["compiler: clang\n", "compiler:\n  gcc: {}\n"] {
@@ -671,13 +692,17 @@ fn a_kernel_recipe_is_its_configuration_and_no_compile_line() {
     );
     let kernel = read("linux", &text).expect("a kernel recipe");
     let planned = plan(&kernel, &BASE);
-    // No compile line: its release's moment alone, as every recipe's.
+    // No compile line: its release's moment, as every recipe's, and
+    // pkg-config's directories, none as it has no input.
     assert_eq!(
         planned.environment,
-        [(
-            "SOURCE_DATE_EPOCH".to_owned(),
-            kernel.released.seconds().to_string()
-        )]
+        [
+            (
+                "SOURCE_DATE_EPOCH".to_owned(),
+                kernel.released.seconds().to_string()
+            ),
+            ("PKG_CONFIG_LIBDIR".to_owned(), String::new()),
+        ]
     );
     let Step::Write { path, lines } = &planned.steps[0] else {
         panic!("the configuration first: {:?}", planned.steps[0]);
@@ -722,7 +747,7 @@ fn a_kernel_recipe_is_its_configuration_and_no_compile_line() {
         }
     );
     assert!(
-        planned.to_string().ends_with(
+        planned.build_text().ends_with(
             "\neffective /effective/switches read from /source/.config, the kernel's .config\n"
         ),
         "{planned}"
@@ -736,8 +761,8 @@ fn a_kernel_recipe_is_its_configuration_and_no_compile_line() {
 
 /// Requirement: meson and `CMake` build apart from their source, in
 /// [`atomos_recipe::plan::BUILD`], into the line's layout, their switches after the
-/// configuration and the check run where they built (brief: the build
-/// system's kind). Technique: one example of each kind. Oracle: meson's
+/// configuration and the check run where they built, apart from the build
+/// (brief: the build system's kind; 02-recipekeys: the check's own key). Technique: one example of each kind. Oracle: meson's
 /// and `CMake`'s own manuals (`meson setup`, `cmake -S -B`, `DESTDIR`).
 #[test]
 fn meson_and_cmake_build_apart_into_the_line_s_layout() {
@@ -764,10 +789,14 @@ fn meson_and_cmake_build_apart_into_the_line_s_layout() {
         "{}",
         said[0]
     );
-    assert_eq!(said[2], "run in /build: make check");
     assert_eq!(
-        said[3],
+        said[2],
         "run in /source: meson install -C /build --no-rebuild --destdir /destination"
+    );
+    // The check is run apart from the build, where it built.
+    assert_eq!(
+        meson.check.as_ref().map(ToString::to_string).as_deref(),
+        Some("run in /build: make check")
     );
     let cmake = planned("cmake");
     let said = runs(&cmake);
@@ -776,12 +805,17 @@ fn meson_and_cmake_build_apart_into_the_line_s_layout() {
             "run in /source: cmake -S /source -B /build --warn-uninitialized \
              -DCMAKE_INSTALL_PREFIX=/usr \
              -DCMAKE_INSTALL_LIBDIR=/usr/lib -DCMAKE_INSTALL_SYSCONFDIR=/etc \
-             -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=None -Dall-programs=OFF"
+             -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=None \
+             -DCMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF -Dall-programs=OFF"
         ),
         "{}",
         said[0]
     );
-    assert_eq!(said[3], "run in /source: cmake --install /build");
+    assert_eq!(said[2], "run in /source: cmake --install /build");
+    assert_eq!(
+        cmake.check.as_ref().map(ToString::to_string).as_deref(),
+        Some("run in /build: make check")
+    );
     assert!(
         cmake
             .environment
@@ -1004,8 +1038,8 @@ fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
         let mut later = recipe.clone();
         later.released = Moment::try_from("2027-01-01T00:00:00Z".to_owned()).expect("a moment");
         assert_ne!(
-            recipe.key(&BASE, inputs(&[0; 32], b"epoch")),
-            later.key(&BASE, inputs(&[0; 32], b"epoch")),
+            key(&recipe, &BASE, &[0; 32], &[0; 32]),
+            key(&later, &BASE, &[0; 32], &[0; 32]),
             "{}",
             recipe.name
         );

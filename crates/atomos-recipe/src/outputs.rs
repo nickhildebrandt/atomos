@@ -47,11 +47,7 @@ impl Outputs {
             .into_iter()
             .flat_map(|(part, outputs)| outputs.iter().map(move |output| (part, output)))
             .map(|(part, output)| {
-                let mut line = match &output.kind {
-                    Kind::File { mode, .. } => format!("{part} file {} {mode}", output.path),
-                    Kind::Link { target } => format!("{part} link {} -> {target}", output.path),
-                    Kind::Directory => format!("{part} directory {}", output.path),
-                };
+                let mut line = format!("{part} {}", built(output));
                 if let Some((owner, group)) = &output.owner {
                     let _ = write!(line, " {owner}:{group}");
                 }
@@ -61,6 +57,24 @@ impl Outputs {
                 line
             })
             .collect()
+    }
+
+    /// Every output as what a build installs of it, a line each in the
+    /// order of [`Outputs::lines`]: its kind, its path, and a file's mode or
+    /// a link's target -- not its part, its owner or its licence, which no
+    /// build reads, so that a recipe's key does not hold them.
+    #[must_use]
+    pub fn built(&self) -> Vec<String> {
+        self.all().map(built).collect()
+    }
+}
+
+/// `output` as a build installs it: `file /usr/lib/libz.so.1 0644`.
+fn built(output: &Output) -> String {
+    match &output.kind {
+        Kind::File { mode, .. } => format!("file {} {mode}", output.path),
+        Kind::Link { target } => format!("link {} -> {target}", output.path),
+        Kind::Directory => format!("directory {}", output.path),
     }
 }
 
