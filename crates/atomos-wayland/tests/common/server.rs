@@ -198,6 +198,8 @@ pub(crate) struct Server {
     pub(crate) drags_refused: usize,
     /// Each cursor a client asked for, in order.
     pub(crate) cursors: Vec<CursorImage>,
+    /// Each caption the shell set: its window, its icon and its title.
+    pub(crate) captions: Vec<(u32, WlSurface, WlSurface)>,
     /// Each grab a popup asked for, with its serial, in order: granted.
     pub(crate) grabs: Vec<(PopupSurface, Serial)>,
     /// xdg-activation's global and the tokens held.
@@ -294,6 +296,7 @@ impl Served for Server {
             drags_ended: 0,
             drags_refused: 0,
             cursors: Vec::new(),
+            captions: Vec::new(),
             grabs: Vec::new(),
             activation: ActivationState::new::<Self>(handle),
             now_us: 1_000_000,
@@ -562,7 +565,8 @@ impl VirtualKeyboardHandler for Server {
 }
 atomos_wayland::delegate_shell!(Server);
 
-// The shell's global is only shown and bound here: nothing is asked of it.
+// The shell's global is shown and bound here, and a caption set kept;
+// nothing else is asked of it.
 impl ShellHandler for Server {
     fn shell_state(&mut self) -> &mut ShellState {
         &mut self.shell
@@ -589,6 +593,10 @@ impl ShellHandler for Server {
     fn click_switcher_application(&mut self, _window: u32) {}
 
     fn click_switcher_window(&mut self, _window: u32) {}
+
+    fn set_caption(&mut self, window: u32, icon: WlSurface, title: WlSurface) {
+        self.captions.push((window, icon, title));
+    }
 }
 
 atomos_wayland::delegate_activation!(Server);

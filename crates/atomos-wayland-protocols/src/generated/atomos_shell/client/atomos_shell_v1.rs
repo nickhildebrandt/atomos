@@ -24,6 +24,7 @@ use wayland_backend::client::{InvalidId, ObjectData, ObjectId, WeakBackend};
 use wayland_backend::protocol::{Argument, Interface, Message, same_interface};
 use wayland_backend::smallvec::SmallVec;
 use wayland_client::{Connection, DispatchError, Proxy, Weak};
+use wayland_client::protocol::wl_surface;
 
 use crate::WireString;
 use crate::atomos_shell::interfaces::ATOMOS_SHELL_V1_INTERFACE;
@@ -34,17 +35,24 @@ use crate::atomos_shell::interfaces::ATOMOS_SHELL_V1_INTERFACE;
 pub enum Error {
     /// a value outside the request's range
     InvalidValue = 0,
+    /// a surface given as a caption has another role
+    Role = 1,
 }
 
 impl Error {
     /// Every value, in the protocol's order.
-    pub const ALL: [Self; 1] = [Self::InvalidValue];
+    pub const ALL: [Self; 2] = [Self::InvalidValue, Self::Role];
 
+    #[expect(
+        clippy::match_same_arms,
+        reason = "an arm a value, in the protocol's order; values of one version share their body"
+    )]
     /// The version of the interface the value came in.
     #[must_use]
     pub const fn since(self) -> u32 {
         match self {
             Self::InvalidValue => 1,
+            Self::Role => 1,
         }
     }
 
@@ -131,6 +139,12 @@ pub const REQUEST_CLICK_SWITCHER_WINDOW_SINCE: u32 = 1;
 /// This request's opcode on the wire.
 pub const REQUEST_CLICK_SWITCHER_WINDOW_OPCODE: u16 = 9;
 
+/// The first version of the interface with this request.
+pub const REQUEST_SET_CAPTION_SINCE: u32 = 1;
+
+/// This request's opcode on the wire.
+pub const REQUEST_SET_CAPTION_OPCODE: u16 = 10;
+
 /// The first version of the interface with this event.
 pub const EVENT_WINDOW_SINCE: u32 = 1;
 
@@ -162,16 +176,16 @@ pub const EVENT_WORKSPACES_SINCE: u32 = 1;
 pub const EVENT_WORKSPACES_OPCODE: u16 = 4;
 
 /// The first version of the interface with this event.
-pub const EVENT_SLOT_SINCE: u32 = 1;
-
-/// This event's opcode on the wire.
-pub const EVENT_SLOT_OPCODE: u16 = 5;
-
-/// The first version of the interface with this event.
 pub const EVENT_SWITCHER_SINCE: u32 = 1;
 
 /// This event's opcode on the wire.
-pub const EVENT_SWITCHER_OPCODE: u16 = 6;
+pub const EVENT_SWITCHER_OPCODE: u16 = 5;
+
+/// The first version of the interface with this event.
+pub const EVENT_CAPTIONS_SINCE: u32 = 1;
+
+/// This event's opcode on the wire.
+pub const EVENT_CAPTIONS_OPCODE: u16 = 6;
 
 /// The first version of the interface with this event.
 pub const EVENT_DONE_SINCE: u32 = 1;
@@ -313,6 +327,48 @@ pub enum Request {
         /// the window's number
         window: u32,
     },
+    /// what the overview shows with a window
+    ///
+    /// ```text
+    /// The surfaces that show, in the overview, what the window numbered
+    /// window is: icon, its application's icon, and title, its title, each
+    /// drawn by the component at the size it is to be seen in, in logical
+    /// pixels as the surface's buffer scale and viewport say. Each surface
+    /// is given the role of a caption; a surface that has another role, or
+    /// one surface given as both, is the error role. A caption set again
+    /// for the window replaces the one before, whose surfaces are no
+    /// caption from then on and may be destroyed; a surface destroyed is a
+    /// caption no longer. A window hidden keeps its number and its
+    /// caption, shown again. A number no window holds is ignored: the
+    /// window may have gone while the request travelled. The component
+    /// sets captions for the windows the captions event names, each
+    /// title at most as wide as it says, and destroys the others'.
+    ///
+    /// The compositor draws both with the window, wherever and however
+    /// large the window is drawn in that frame -- opening and leaving the
+    /// overview, closing a window from it and laying the others out anew
+    /// -- as windowPreview.js draws them: the icon centred under the
+    /// window, across its bottom edge, 0.7 of the icon's height above it,
+    /// grown from nothing to its size as the overview opens and shrunk
+    /// back as it is left, at the window's opacity; the title centred
+    /// under the icon, 6 pixels below it, while the window is highlighted
+    /// alone -- under the pointer or chosen by the keys -- fading in and
+    /// out with the highlight, above the overview's, the top bar's and the
+    /// dock's surfaces and beneath the banners and the switcher, and moved
+    /// where it would leave the output so that it is shown whole. Neither
+    /// surface takes input of its own: the pointer over the icon is over
+    /// the window, and over the title shown it is over the window too,
+    /// where nothing drawn above the title holds the point, so that a
+    /// press on it chooses the window.
+    /// ```
+    SetCaption {
+        /// the window's number
+        window: u32,
+        /// its application's icon
+        icon: wl_surface::WlSurface,
+        /// its title
+        title: wl_surface::WlSurface,
+    },
 }
 
 impl Request {
@@ -330,6 +386,7 @@ impl Request {
             Self::SetOverviewAreas { .. } => 7,
             Self::ClickSwitcherApplication { .. } => 8,
             Self::ClickSwitcherWindow { .. } => 9,
+            Self::SetCaption { .. } => 10,
         }
     }
 }
@@ -396,26 +453,6 @@ pub enum Event {
         /// the active one's index
         active: u32,
     },
-    /// where the overview shows a window
-    ///
-    /// ```text
-    /// Where the compositor draws the window numbered window while the
-    /// overview is shown, in the output's logical coordinates; sent when
-    /// the overview opens and whenever its layout changes. A slot of no
-    /// width or no height: the window has no slot.
-    /// ```
-    Slot {
-        /// the window's number
-        window: u32,
-        /// from the left
-        x: i32,
-        /// from the top
-        y: i32,
-        /// its width
-        width: i32,
-        /// its height
-        height: i32,
-    },
     /// the window switcher's entries and its choice
     ///
     /// ```text
@@ -430,11 +467,31 @@ pub enum Event {
         /// the index of the chosen entry
         chosen: u32,
     },
+    /// the windows whose captions the overview shows
+    ///
+    /// ```text
+    /// The windows the overview shows, from its opening until its leaving
+    /// has ended -- those of the workspace shown, and one asked to close
+    /// from it while it fades out, with the width it had -- each as its
+    /// number and the full width of its slot in logical pixels, the width
+    /// it has with the overview wholly open: pairs of 32-bit unsigned
+    /// integers in the host's byte order. Their captions are wanted (set_caption),
+    /// each title no wider than its slot; no other window's is. Sent
+    /// again where the list or a width changed: as the overview opens,
+    /// as its layout changes, and as its leaving ends, with an empty
+    /// array -- the overview is closed, and no caption is wanted. At most
+    /// 510 windows are named, the most a message holds: the first in the
+    /// overview's order.
+    /// ```
+    Captions {
+        /// pairs of a window's number and its slot's width
+        windows: Vec<u8>,
+    },
     /// the end of a group of changes
     ///
     /// ```text
-    /// The events since the last done are applied together: each window,
-    /// slot and value that changed at most once, as it is when told; for a
+    /// The events since the last done are applied together: each window
+    /// and value that changed at most once, as it is when told; for a
     /// component just bound, the whole state.
     /// ```
     Done,
@@ -450,8 +507,8 @@ impl Event {
             Self::Focus { .. } => 2,
             Self::Overview { .. } => 3,
             Self::Workspaces { .. } => 4,
-            Self::Slot { .. } => 5,
-            Self::Switcher { .. } => 6,
+            Self::Switcher { .. } => 5,
+            Self::Captions { .. } => 6,
             Self::Done => 7,
         }
     }
@@ -593,8 +650,8 @@ impl Proxy for AtomosShellV1 {
             2 => read_focus(arguments),
             3 => read_overview(arguments),
             4 => read_workspaces(arguments),
-            5 => read_slot(arguments),
-            6 => read_switcher(arguments),
+            5 => read_switcher(arguments),
+            6 => read_captions(arguments),
             7 => Some(Event::Done),
             _ => None,
         };
@@ -674,6 +731,19 @@ impl Proxy for AtomosShellV1 {
             Request::ClickSwitcherWindow { window } => {
                 (9, [Argument::Uint(window)].into_iter().collect(), None)
             }
+            Request::SetCaption { window, icon, title } => {
+                (
+                    10,
+                    [
+                        Argument::Uint(window),
+                        Argument::Object(Proxy::id(&icon)),
+                        Argument::Object(Proxy::id(&title)),
+                    ]
+                        .into_iter()
+                        .collect(),
+                    None,
+                )
+            }
         };
         Ok((
             Message {
@@ -751,34 +821,6 @@ fn read_workspaces(
     Some(Event::Workspaces { count, active })
 }
 
-/// `slot`, read from its arguments; none where they are not what its table says.
-fn read_slot(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
-) -> Option<Event> {
-    let (
-        Some(Argument::Uint(window)),
-        Some(Argument::Int(x)),
-        Some(Argument::Int(y)),
-        Some(Argument::Int(width)),
-        Some(Argument::Int(height)),
-    ) = (
-        arguments.next(),
-        arguments.next(),
-        arguments.next(),
-        arguments.next(),
-        arguments.next(),
-    ) else {
-        return None;
-    };
-    Some(Event::Slot {
-        window,
-        x,
-        y,
-        width,
-        height,
-    })
-}
-
 /// `switcher`, read from its arguments; none where they are not what its table says.
 fn read_switcher(
     mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
@@ -791,6 +833,17 @@ fn read_switcher(
     };
     let windows = *windows;
     Some(Event::Switcher { windows, chosen })
+}
+
+/// `captions`, read from its arguments; none where they are not what its table says.
+fn read_captions(
+    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+) -> Option<Event> {
+    let Some(Argument::Array(windows)) = arguments.next() else {
+        return None;
+    };
+    let windows = *windows;
+    Some(Event::Captions { windows })
 }
 
 impl AtomosShellV1 {
@@ -1002,6 +1055,62 @@ impl AtomosShellV1 {
                 self,
                 Request::ClickSwitcherWindow {
                     window,
+                },
+                None,
+            );
+    }
+
+    /// what the overview shows with a window
+    ///
+    /// ```text
+    /// The surfaces that show, in the overview, what the window numbered
+    /// window is: icon, its application's icon, and title, its title, each
+    /// drawn by the component at the size it is to be seen in, in logical
+    /// pixels as the surface's buffer scale and viewport say. Each surface
+    /// is given the role of a caption; a surface that has another role, or
+    /// one surface given as both, is the error role. A caption set again
+    /// for the window replaces the one before, whose surfaces are no
+    /// caption from then on and may be destroyed; a surface destroyed is a
+    /// caption no longer. A window hidden keeps its number and its
+    /// caption, shown again. A number no window holds is ignored: the
+    /// window may have gone while the request travelled. The component
+    /// sets captions for the windows the captions event names, each
+    /// title at most as wide as it says, and destroys the others'.
+    ///
+    /// The compositor draws both with the window, wherever and however
+    /// large the window is drawn in that frame -- opening and leaving the
+    /// overview, closing a window from it and laying the others out anew
+    /// -- as windowPreview.js draws them: the icon centred under the
+    /// window, across its bottom edge, 0.7 of the icon's height above it,
+    /// grown from nothing to its size as the overview opens and shrunk
+    /// back as it is left, at the window's opacity; the title centred
+    /// under the icon, 6 pixels below it, while the window is highlighted
+    /// alone -- under the pointer or chosen by the keys -- fading in and
+    /// out with the highlight, above the overview's, the top bar's and the
+    /// dock's surfaces and beneath the banners and the switcher, and moved
+    /// where it would leave the output so that it is shown whole. Neither
+    /// surface takes input of its own: the pointer over the icon is over
+    /// the window, and over the title shown it is over the window too,
+    /// where nothing drawn above the title holds the point, so that a
+    /// press on it chooses the window.
+    /// ```
+    pub fn set_caption(
+        &self,
+        window: u32,
+        icon: &wl_surface::WlSurface,
+        title: &wl_surface::WlSurface,
+    ) {
+        let Some(backend) = self.backend.upgrade() else {
+            return;
+        };
+        let connection = Connection::from_backend(backend);
+        let _ = connection
+            .send_request(
+                self,
+                Request::SetCaption {
+                    window,
+                    icon: icon.clone(),
+                    title: title.clone(),
                 },
                 None,
             );

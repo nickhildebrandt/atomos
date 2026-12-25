@@ -52,11 +52,6 @@ const BATTERY_PERCENTAGE: &str = "show-battery-percentage";
 /// The desktop's calendar settings: whether weeks are numbered.
 const CALENDAR: &str = "org.gnome.desktop.calendar";
 
-/// The shell's own settings' key of the dock's favourites, gnome-shell's
-/// (`org.gnome.shell favorite-apps`) in the shell's own schema,
-/// `de.ts13.atomos.Shell`, which is installed with the shell.
-pub const FAVOURITES: &str = "favorite-apps";
-
 /// GTK's message that names the locale's first day of the week, in GTK's
 /// own domain (`Shell.util_get_week_start`).
 const WEEK_START: &str = "calendar:week_start:0";
@@ -329,35 +324,14 @@ pub fn calendar_of(clock: &WallClock, settings: Option<&gio::Settings>) -> Calen
     calendar
 }
 
-/// The apps installed and the favourites, read into `state`.
+/// The apps installed, read into `state`.
 pub fn read_apps(state: &State) {
     let installed: Vec<Installed> = gio::AppInfo::all()
         .iter()
         .filter(|info| info.should_show())
         .filter_map(Installed::of)
         .collect();
-    state.set_apps(installed, favourites(settings::open(IDENTIFIER)));
-}
-
-/// The dock's favourites, as the shell's `settings` hold them; none where
-/// the schema could not be opened, which is said to the journal (R13.2).
-#[must_use]
-pub fn favourites(settings: Result<gio::Settings, settings::Error>) -> Vec<String> {
-    match settings {
-        Ok(settings) => settings
-            .strv(FAVOURITES)
-            .iter()
-            .map(ToString::to_string)
-            .collect(),
-        Err(error) => {
-            journal::failed(
-                Priority::Warning,
-                "the dock's favourites could not be read",
-                &error,
-            );
-            Vec::new()
-        }
-    }
+    state.set_apps(installed);
 }
 
 /// The providers the image declares beneath `installed` (decision 0262),

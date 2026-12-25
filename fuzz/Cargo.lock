@@ -1720,6 +1720,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-gettext",
  "atomos-label-colour",
+ "atomos-matching",
  "jiff",
  "thiserror",
 ]

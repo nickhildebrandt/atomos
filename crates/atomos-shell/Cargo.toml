@@ -13,7 +13,7 @@ description = "The atomos Desktop's shell: gnome-shell's top bar, activities ove
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
 carried = false
-data = ["schema", "catalogue"]
+data = ["catalogue"]
 identifier = "de.ts13.atomos.Shell"
 role = "service"
 

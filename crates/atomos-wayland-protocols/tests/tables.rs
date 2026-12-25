@@ -169,8 +169,10 @@ fn every_compiled_table_is_what_its_pinned_xml_says() {
     // primary_selection adds one protocol of 4 interfaces and 14 messages
     // (`grep -c` of `<interface` and of `<request|<event` in its XML). The
     // layer shell's removal (M22.295) takes one protocol of 2 interfaces and
-    // the 12 messages its tables held away.
-    assert_eq!((sources.len(), interfaces, messages), (15, 59, 323));
+    // the 12 messages its tables held away. atomos_shell_v1 traded its
+    // `slot` event for the `set_caption` request and added the `captions`
+    // event: one message more.
+    assert_eq!((sources.len(), interfaces, messages), (15, 59, 324));
 }
 
 /// Verifies: M22.74 (the enumerations arguments are typed by are the

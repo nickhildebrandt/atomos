@@ -185,6 +185,21 @@ and at once where animations are off. It closes at once: GTK hides a
 popover on the press that closes it, and no change waits for its motion,
 so a closing menu never takes a press meant for what lies under it.
 
+**Amended 2026-12-24 (D-20261224-1450 and D-20261224-1450-2; Nick,
+2026-12-24 14:50):** a window's caption in the overview is part of the
+window's motion. The overview's process draws each caption -- the app's
+icon, the title -- once, into two surfaces it hands the compositor
+(`atomos_shell_v1.set_caption`), and the compositor draws them with the
+window at every frame of its opening, closing and rearranging: the icon
+across the window's bottom edge, grown with the overview's passage as
+gnome-shell's `_updateIconScale`; the title on the highlighted window
+alone -- under the pointer or the keyboard's choice -- faded in as
+`showOverlay`, above the shell and whole on the output. Drawn by the shell
+at each window's final place, the captions stood while the windows flew
+there, a second motion beside the window's. The dock moves in no one's
+order but its own: every app by its name, folded, with no favourites,
+pinning or reordering by the person.
+
 ## Consequences
 
 - Every app's content now moves, the same way; the owner's examples --
