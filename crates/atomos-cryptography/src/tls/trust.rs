@@ -30,8 +30,8 @@
 //! configuration file's `MinProtocol`, `CipherString`, security level -- is
 //! read where the linked OpenSSL reads it: Debian's libssl reads
 //! `/etc/ssl/openssl.cnf`, a compiled-in OpenSSL reads none of the
-//! distribution's. The client's own floor, TLS 1.2, is set in code either
-//! way. No root is compiled in (Q-237).
+//! distribution's. The client's own version, TLS 1.3 alone, is set in code
+//! either way. No root is compiled in (Q-237).
 
 use std::ffi::OsString;
 use std::fmt;
