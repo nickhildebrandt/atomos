@@ -55,7 +55,7 @@ note: an atomos image carries the proprietary parts its hardware needs -- proces
  ✓ [2] Check schema and coherence [..] s
  ✓ [3] Check build inputs on this machine [..] s
  ✓ [4] Check secret references against the vault [..] s
-error: atomos-node-health is not in elsewhere, where this atomos takes its programs from (--programs, or beside it): a working copy builds it with `cargo xtask release programs`, and target/release/atomos-node-health belongs into elsewhere
+error: atomos-hotplug is not in elsewhere, where this atomos takes its programs from (--programs, or beside it): a working copy builds it with `cargo xtask release programs`, and target/release/atomos-hotplug belongs into elsewhere
 ```
 
 The advice after the colon is for a working copy of atomos's source. For

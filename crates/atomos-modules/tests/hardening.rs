@@ -633,7 +633,12 @@ fn the_step_says_which_of_the_two_it_is() {
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
 
-    let steps = plan::steps_of(&plan, atomos_modules::hardening::ID);
+    // The module's other step is the one loader of the enforced profiles,
+    // which every machine has for the USB admission's two units.
+    let steps: Vec<_> = plan::steps_of(&plan, atomos_modules::hardening::ID)
+        .into_iter()
+        .filter(|planned| !planned.step.inputs.contains_key("enforced"))
+        .collect();
     assert_eq!(steps.len(), 1);
     assert_eq!(
         steps[0].step.summary,
@@ -643,9 +648,10 @@ fn the_step_says_which_of_the_two_it_is() {
 
 /// Verifies: STD-SEC-77, M4.9 (the coordinator's ruling of 2026-12-30 on
 /// simpler-r31 E2). Technique: partition -- a machine with a pool, whose
-/// ARC's unit is enforced, and one without -- and every machine of every
-/// example project. Oracle: the claims' own list
-/// (`expectations::enforced_on`).
+/// ARC's unit is enforced, and one without, which enforces the USB
+/// admission's two units alone, as every machine does (D-20261230-0038-3)
+/// -- and every machine of every example project. Oracle: the claims' own
+/// list (`expectations::enforced_on`).
 ///
 /// Where a unit is enforced, the module plans a step of its own that lays
 /// the one loader of the enforced profiles, naming exactly the profiles
@@ -680,14 +686,20 @@ fn the_one_loader_is_a_step_of_its_own_where_a_profile_is_enforced() {
          path: /srv\n",
     );
     let registry = atomos_modules::registry().expect("it registers");
-    for (config, loads) in [(&pooled, true), (&consumer(), false)] {
+    for (config, enforced) in [
+        (
+            &pooled,
+            &["atomos-hotplug", "atomos-hotplug-open", "atomos-zfs-arc"][..],
+        ),
+        (&consumer(), &["atomos-hotplug", "atomos-hotplug-open"][..]),
+    ] {
         let plan = plan::derive(config, &registry, &Auxiliary::new()).expect("a plan");
         let steps = plan::steps_of(&plan, atomos_modules::hardening::ID);
         let loading: Vec<_> = steps
             .iter()
             .filter(|planned| planned.step.inputs.contains_key("enforced"))
             .collect();
-        assert_eq!(loading.len(), usize::from(loads), "{} steps", steps.len());
+        assert_eq!(loading.len(), 1, "{} steps", steps.len());
         for planned in loading {
             assert_eq!(
                 planned.step.summary,
@@ -701,7 +713,7 @@ fn the_one_loader_is_a_step_of_its_own_where_a_profile_is_enforced() {
                 planned.step.inputs.get("enforced"),
                 Some(&profiles.join(" "))
             );
-            assert_eq!(profiles, ["atomos-zfs-arc"]);
+            assert_eq!(profiles, enforced);
         }
     }
 }
@@ -1113,7 +1125,8 @@ fn a_tree_that_refuses_the_write_says_which_file() {
         )
         .with("forwards", "false")
         .with("ptrace_scope", "2")
-        .with("udisks", "false"),
+        .with("udisks", "false")
+        .with("seated", "false"),
         &mut Build {
             image: &mut blocked,
             sources: &common::nothing_to_read(),
@@ -1153,6 +1166,7 @@ fn a_cluster_setting_sysctl_d_cannot_hold_is_refused_and_nothing_written() {
         .with("forwards", "false")
         .with("ptrace_scope", "2")
         .with("udisks", "false")
+        .with("seated", "false")
         .with("cluster:-vm.overcommit_memory", "1"),
         &mut Build {
             image: &mut image,
@@ -1194,7 +1208,8 @@ fn a_generator_whose_mask_cannot_be_linked_is_refused_saying_which_and_why() {
         )
         .with("forwards", "false")
         .with("ptrace_scope", "2")
-        .with("udisks", "false"),
+        .with("udisks", "false")
+        .with("seated", "false"),
         &mut Build {
             image: &mut image,
             sources: &common::nothing_to_read(),
@@ -2347,7 +2362,8 @@ fn a_member_s_kubelet_keys_are_said_to_be_the_kubelet_s_in_their_file() {
             )
             .with("forwards", "true")
             .with("ptrace_scope", "2")
-            .with("udisks", "false"),
+            .with("udisks", "false")
+            .with("seated", "false"),
             |step, (key, value)| step.with(format!("cluster:{key}"), *value),
         );
         atomos_modules::hardening::Hardening
@@ -2679,4 +2695,132 @@ fn every_unit_an_example_asks_at_a_console_with_starts_after_the_keymap_is_loade
         unordered_after_the_keymap(&unlaid).0,
         ["systemd-ask-password-console.service"]
     );
+}
+
+// --- new hardware at a locked machine ----------------------------------
+
+/// Verifies: REQ-PERIPHERAL-20, decision 0310 ("The unit"; "The service dies"), the coordinator's
+/// ruling of 2026-12-24 03:21. Technique: equivalence partitioning -- a machine nobody sits at and
+/// one with a person's session. Oracle: the decision's list of what the unit is: started where the
+/// kernel holds new USB devices, in a network namespace of its own, root with no capability and no
+/// device, the system bus's and the readiness's sockets alone of `/run`, kept out of the
+/// out-of-memory killer's reach, its runtime directory kept until the machine stops, started again
+/// at once and, failed for good, the unit that opens every gate; each under its own `AppArmor`
+/// profile, enforced (D-20261230-0038-3), and `usbcore`'s paths named as paths that may not be
+/// there (attack-r27's second finding).
+#[test]
+fn every_image_carries_the_admission_service_started_where_the_kernel_holds_new_devices() {
+    let unit_at = |image: &Rootfs, name: &str| text(image, &format!("/etc/systemd/system/{name}"));
+    let server = build("", &Nothing);
+    let desk = build(
+        "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
+         users: [ada]\n",
+        &common::sandboxes::Recording::default(),
+    );
+    for (image, start) in [
+        (&server, "ExecStart=/usr/lib/atomos/atomos-hotplug serve\n"),
+        (
+            &desk,
+            "ExecStart=/usr/lib/atomos/atomos-hotplug serve --seat seat0\n",
+        ),
+    ] {
+        let unit = unit_at(image, "atomos-hotplug.service");
+        for wanted in [
+            start,
+            "ConditionKernelCommandLine=usbcore.authorized_default=0\n",
+            "OnFailure=atomos-hotplug-open.service\n",
+            "Before=systemd-user-sessions.service\n",
+            "Type=notify\n",
+            "Restart=always\n",
+            "User=root\n",
+            "PrivatePIDs=yes\n",
+            // Its stop answered by its own reading of SIGTERM (§12b).
+            "X-AtomosStopAnswered=atomos-hotplug blocks SIGTERM and reads it from a signal \
+             descriptor of its own",
+            "RuntimeDirectory=atomos-hotplug\n",
+            "RuntimeDirectoryPreserve=yes\n",
+            "RuntimeDirectoryMode=0700\n",
+            // The probe `usbcore`'s, not there on a machine without a USB
+            // controller (attack-r27's second finding).
+            "ReadWritePaths=/sys/devices -/sys/bus/usb/drivers_probe\n",
+            "ReadOnlyPaths=-/sys/bus/usb/devices /usr/lib/modules\n",
+            "TasksMax=4\n",
+            // Under its own profile, enforced, loaded before it starts by
+            // the one loader, which loads its opening's with it
+            // (D-20261230-0038-3, D-20261230-1133).
+            "AppArmorProfile=atomos-hotplug\n",
+            "Wants=atomos-apparmor-profiles.service\n",
+            "After=atomos-apparmor-profiles.service\n",
+            "TemporaryFileSystem=/run\n",
+            "BindReadOnlyPaths=/run/systemd/notify\n",
+            "BindReadOnlyPaths=/run/dbus\n",
+            "OOMScoreAdjust=-1000\n",
+            "RestrictAddressFamilies=AF_UNIX AF_NETLINK\n",
+            "PrivateNetwork=yes\n",
+            "CapabilityBoundingSet=\n",
+            "PrivateDevices=yes\n",
+        ] {
+            assert!(unit.contains(wanted), "{wanted:?} in:\n{unit}");
+        }
+        let opening = unit_at(image, "atomos-hotplug-open.service");
+        for wanted in [
+            "ExecStart=/usr/lib/atomos/atomos-hotplug open\n",
+            "ConditionKernelCommandLine=usbcore.authorized_default=0\n",
+            "Type=oneshot\n",
+            "ReadWritePaths=/sys/devices -/sys/bus/usb/drivers_probe \
+             -/sys/module/usbcore/parameters/authorized_default\n",
+            "ReadOnlyPaths=-/sys/bus/usb/devices\n",
+            "AppArmorProfile=atomos-hotplug-open\n",
+            "Wants=atomos-apparmor-profiles.service\n",
+            "After=atomos-apparmor-profiles.service\n",
+            "BindReadOnlyPaths=-/run/atomos-hotplug\n",
+            "StandardError=journal+console\n",
+            "RestrictAddressFamilies=none\n",
+            "CapabilityBoundingSet=\n",
+        ] {
+            assert!(opening.contains(wanted), "{wanted:?} in:\n{opening}");
+        }
+    }
+}
+
+/// Verifies: decision 0310 ("The unit"), the review of admissionport
+/// (finding 4). Requirement: the admission service and its opening are held
+/// under ceilings that are their scores and the room a systemd update moving
+/// a weight needs, no more -- a ceiling far above the score lets a
+/// regression that adds weight pass `hardening:confined/<unit>`. Technique:
+/// an oracle, systemd's own measure of each unit as the build writes it.
+/// Oracle: `systemd-analyze security --offline`: each under the ceiling
+/// its unit says (`X-AtomosExposure=`, derived from its walls), and no more
+/// than three tenths under it.
+#[test]
+#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+fn systemd_analyze_scores_the_admission_units_just_under_their_ceilings() {
+    use expectations::{ADMISSION_UNIT, OPENING_UNIT};
+    let image = build("", &Nothing);
+    for unit in [ADMISSION_UNIT, OPENING_UNIT] {
+        let unit = format!("{unit}.service");
+        let ceiling = atomos_modules::systemd::exposure::said(&text(
+            &image,
+            &format!("/etc/systemd/system/{unit}"),
+        ))
+        .unwrap_or_else(|| panic!("{unit} says its ceiling"))
+        .0;
+        let (passes, score, said) =
+            common::oracle::exposure(&image, &unit, &[atomos_programs::HOTPLUG.path], ceiling);
+        assert!(passes, "{unit} over {ceiling}: {score}\n{said}");
+        // `... exposure level for <unit>: 1.2 OK :-)`, in tenths.
+        let tenths: u32 = score
+            .rsplit_once(": ")
+            .and_then(|(_, level)| level.split_whitespace().next())
+            .and_then(|level| level.split_once('.'))
+            .and_then(|(whole, tenth)| {
+                Some(whole.parse::<u32>().ok()? * 10 + tenth.parse::<u32>().ok()?)
+            })
+            .unwrap_or_else(|| panic!("no level in {score:?}"));
+        assert!(
+            ceiling.saturating_sub(tenths) <= 3,
+            "{unit} scores {tenths} tenths, {ceiling} its ceiling: more room than an update needs"
+        );
+        eprintln!("{unit}: {score}");
+    }
 }

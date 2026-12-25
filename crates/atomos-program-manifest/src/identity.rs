@@ -262,6 +262,42 @@ pub enum Root {
     /// its end at every start, holds that one capability and opens no
     /// socket.
     Policy,
+    /// The USB admission service, `atomos-hotplug serve` (decision 0310;
+    /// the coordinator, 2026-12-24 03:21): the kernel's switches of which
+    /// USB device and interface gets a driver -- each device's and
+    /// interface's `authorized`, each controller's defaults, the bus's
+    /// `drivers_probe` -- are files of root's, mode 0644 or 0200, which the
+    /// kernel checks by owner and no capability. So it runs as root with
+    /// no capability at all and no device ([`Root::holds_nothing`]):
+    /// ownership is the one thing it needs root for. It hears the kernel
+    /// announce a device on the uevent netlink socket, received only,
+    /// which is the kernel's and no network ([`Root::hears_the_kernel`]),
+    /// and whether a person is present from logind on the system bus
+    /// ([`Root::acts_on_the_manager`] says why the bus is in its reach):
+    /// netlink and local sockets, in a network namespace of its own, which
+    /// the kernel's announcements reach since Linux 4.18 (the coordinator,
+    /// 2026-12-24 10:05). It reads the kernel's module tables
+    /// ([`Root::reads_the_module_tables`]). It keeps running as the first of
+    /// a PID namespace of its own, because it handles `SIGTERM` itself,
+    /// read from a signalfd ([`Root::answers_its_stop`]). Of `/sys` it may
+    /// write `/sys/devices` and the probe, which its unit cannot name more
+    /// narrowly before the machine's controllers are known; the program
+    /// confines itself further, by Landlock, to the controllers it finds,
+    /// the probe and its runtime directory ([`Root::calls`]). Below a
+    /// controller that grants what drivers make below a USB device as well,
+    /// which Landlock cannot narrow below a directory: a SCSI device's
+    /// `delete`, `rescan` and `state`, a block device's `queue/*`, an input
+    /// device's `inhibited`, an LED's `brightness` and `trigger` -- more
+    /// than `authorized` gives, each named in decision 0310's table of what
+    /// stays writable.
+    Peripherals,
+    /// What opens every USB gate where the admission service could not run,
+    /// `atomos-hotplug open` (decision 0310, "What opens the gates"),
+    /// started by systemd once the service failed for good: it writes the
+    /// same switches of root's, and `usbcore`'s default for devices to come,
+    /// with no capability, no socket and no device, confined as the
+    /// service is, and runs to its end.
+    PeripheralsOpening,
 }
 
 impl Root {
@@ -312,7 +348,9 @@ impl Root {
             | Self::VaultOpened
             | Self::DeviceVault
             | Self::DeviceVaultRecord
-            | Self::Policy => None,
+            | Self::Policy
+            | Self::Peripherals
+            | Self::PeripheralsOpening => None,
         }
     }
 
@@ -359,7 +397,8 @@ impl Root {
             | Self::PoolEvents
             | Self::DeviceVault
             | Self::DeviceVaultRecord
-            | Self::HostKeyMaking => true,
+            | Self::HostKeyMaking
+            | Self::Peripherals => true,
             // The container host reaches the network by its exception, and
             // by nothing of its case (Q-550).
             Self::Storage
@@ -374,7 +413,8 @@ impl Root {
             | Self::ContainerHost
             | Self::Install
             | Self::VaultOpened
-            | Self::Policy => false,
+            | Self::Policy
+            | Self::PeripheralsOpening => false,
         }
     }
 
@@ -397,10 +437,50 @@ impl Root {
     /// Whether it hears the kernel's announcements over netlink beside its
     /// local sockets: the power service, of a power supply's coming and
     /// going, argued above; zed, of a disk's from udev; NetworkManager, of
-    /// the links' and the routes'.
+    /// the links' and the routes'; the USB admission service, of a device's.
     #[must_use]
     pub fn hears_the_kernel(self) -> bool {
-        matches!(self, Self::Power | Self::PoolEvents | Self::NetworkManager)
+        matches!(
+            self,
+            Self::Power | Self::PoolEvents | Self::NetworkManager | Self::Peripherals
+        )
+    }
+
+    /// Whether it reads the kernel's module tables under
+    /// `/usr/lib/modules`, which `ProtectKernelModules=` would hide: the
+    /// USB admission service, which tells by them which driver's family
+    /// would take an interface (decision 0310). Loading a module stays
+    /// closed to it: `CAP_SYS_MODULE` is outside its bounding set, the
+    /// module calls outside `@system-service`, and `/usr` read-only.
+    #[must_use]
+    pub fn reads_the_module_tables(self) -> bool {
+        self == Self::Peripherals
+    }
+
+    /// Whether it holds no capability and no device, and sees a `/dev` of
+    /// its own: what its case argues it needs root for is ownership alone
+    /// -- the USB admission service and its opening (decision 0310).
+    #[must_use]
+    pub fn holds_nothing(self) -> bool {
+        matches!(self, Self::Peripherals | Self::PeripheralsOpening)
+    }
+
+    /// The system calls beyond the baseline's set it makes: the three of
+    /// Landlock, which narrow what the program may write below what its
+    /// unit can name, and lift nothing (`@sandbox`'s, without `seccomp`),
+    /// for the USB admission service and its opening (decision 0310); none
+    /// for any other case.
+    #[must_use]
+    pub fn calls(self) -> &'static [&'static str] {
+        if self.holds_nothing() {
+            &[
+                "landlock_create_ruleset",
+                "landlock_add_rule",
+                "landlock_restrict_self",
+            ]
+        } else {
+            &[]
+        }
     }
 
     /// Why its program ends at `SIGTERM`, which it handles -- the signal
@@ -426,6 +506,11 @@ impl Root {
                  (signalfd(2)), which the kernel lets reach the first process of a PID \
                  namespace, and ends at it at once with status 1, saying how far it came",
             ),
+            Self::Peripherals => Some(
+                "atomos-hotplug blocks SIGTERM and reads it from a signal descriptor of its own \
+                 (signalfd(2)), which the kernel lets reach the first process of a PID \
+                 namespace, and ends at it with status 0",
+            ),
             Self::Storage
             | Self::PoolUpkeep
             | Self::JournalRetention
@@ -446,7 +531,8 @@ impl Root {
             | Self::HostKeyMaking
             | Self::DeviceVault
             | Self::DeviceVaultRecord
-            | Self::Policy => None,
+            | Self::Policy
+            | Self::PeripheralsOpening => None,
         }
     }
 
@@ -469,6 +555,16 @@ impl Root {
                 "it starts poweroff.target (StartUnit, replace-irreversibly) at an empty \
                  battery, over the system bus",
             ),
+            // It asks logind alone, never the manager; but root with the
+            // bus in reach is an administrator whatever it asks, which is
+            // why no shipped image starts it until presence is relayed by a
+            // process that is not root (decision 0310, "The unit"; roadmap
+            // M4.176).
+            Self::Peripherals => Some(
+                "it hears logind say whether a person is present, over the system bus, until a \
+                 process that is not root relays that to it (M4.176); it asks the manager \
+                 nothing",
+            ),
             Self::EarlyKey
             | Self::PasswordAgent
             | Self::Storage
@@ -489,7 +585,8 @@ impl Root {
             | Self::HostKeyMaking
             | Self::DeviceVault
             | Self::DeviceVaultRecord
-            | Self::Policy => None,
+            | Self::Policy
+            | Self::PeripheralsOpening => None,
         }
     }
 
@@ -604,6 +701,18 @@ impl Root {
             Self::Policy => {
                 "loads the enforced services' AppArmor profiles into the kernel's policy, \
                  root's alone to write with CAP_MAC_ADMIN, before the services start under them"
+            }
+            Self::Peripherals => {
+                "decides which USB device and interface gets a driver: the kernel's switches \
+                 are files of root's, which it writes with no capability; it hears the kernel \
+                 announce devices on netlink, received only, and logind on the system bus, and \
+                 handles its own stop; below the USB controllers it may also write what drivers \
+                 make there -- a USB disk's delete, rescan and state, a block device's queue, an \
+                 input device's inhibited, an LED's brightness and trigger"
+            }
+            Self::PeripheralsOpening => {
+                "opens every USB gate where the admission service could not run: the kernel's \
+                 switches are files of root's, which it writes with no capability"
             }
         }
     }

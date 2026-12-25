@@ -423,6 +423,175 @@ fn a_stop_reaches_the_first_process_of_a_pid_namespace_by_the_signal_it_takes() 
     }
 }
 
+/// Requirement: REQ-PERIPHERAL-20, section 12b and decision 0310 -- the
+/// admission service's case is root with no capability and no device, the kernel's
+/// announcements and local sockets alone, and a root unit that keeps
+/// running as the first of a PID namespace of its own, its program ending
+/// at `SIGTERM`. Technique:
+/// equivalence partitioning -- the case as its argument allows it, each
+/// property taken away in turn (a capability, a device, the machine's
+/// `/dev`, the network), and the opening's case, which opens no socket and
+/// runs to its end (the next test, with the module tables the service
+/// reads, which `ProtectKernelModules=` would hide). Oracle: section 12b,
+/// the coordinator's rulings of 2026-12-24 03:21 and 10:05 (a network
+/// namespace of its own), and systemd.exec(5).
+#[test]
+fn the_admission_service_s_root_holds_nothing_hears_the_kernel_and_handles_its_stop() {
+    let unit = unit_of(&Service::declared(admission_service()));
+    assert_eq!(values_of(&unit, "User"), ["root"], "{unit}");
+    assert_eq!(values_of(&unit, "CapabilityBoundingSet"), [""], "{unit}");
+    assert!(values_of(&unit, "AmbientCapabilities").is_empty(), "{unit}");
+    assert_eq!(
+        values_of(&unit, "RestrictAddressFamilies"),
+        ["AF_UNIX AF_NETLINK"],
+        "{unit}"
+    );
+    // A network namespace of its own, which the kernel's announcements
+    // reach since Linux 4.18 -- measured in `qemu::admitted`.
+    assert_eq!(values_of(&unit, "PrivateNetwork"), ["yes"], "{unit}");
+    // What stays writable beyond the switches, named where the unit says
+    // why it runs as root (decision 0310's table).
+    assert!(
+        unit.contains(
+            "below the USB controllers it may also write what drivers make there -- a USB disk's \
+             delete, rescan and state, a block device's queue, an input device's inhibited, an \
+             LED's brightness and trigger"
+        ),
+        "{unit}"
+    );
+    assert_eq!(values_of(&unit, "IPAddressDeny"), ["any"], "{unit}");
+    assert_eq!(values_of(&unit, "PrivateDevices"), ["yes"], "{unit}");
+    assert_eq!(values_of(&unit, "DevicePolicy"), ["closed"], "{unit}");
+    assert!(values_of(&unit, "DeviceAllow").is_empty(), "{unit}");
+    assert_eq!(values_of(&unit, "PrivatePIDs"), ["yes"], "{unit}");
+    // Its stop answered: it reads SIGTERM from a signalfd of its own.
+    assert_eq!(
+        values_of(&unit, atomos_config::accounts::STOP_ANSWERED).len(),
+        1,
+        "{unit}"
+    );
+    assert!(
+        values_of(&unit, "SystemCallFilter")
+            .contains(&"landlock_create_ruleset landlock_add_rule landlock_restrict_self"),
+        "{unit}"
+    );
+    for (program, named) in [
+        (
+            ProgramManifest {
+                capabilities: vec![Capability::OverridePermissions],
+                ..admission_service()
+            },
+            "holds no capability and no device",
+        ),
+        (
+            ProgramManifest {
+                devices: vec![Device::Disks],
+                private_devices: false,
+                ..admission_service()
+            },
+            "holds no capability and no device",
+        ),
+        (
+            ProgramManifest {
+                private_devices: false,
+                ..admission_service()
+            },
+            "sees a /dev of its own",
+        ),
+        (
+            peripherals(Network::Internet),
+            "may open sockets (AF_UNIX AF_INET AF_INET6)",
+        ),
+        (
+            ProgramManifest {
+                user: User::Root(Root::PeripheralsOpening),
+                ..peripherals(Network::None)
+            },
+            "runs as root and keeps running",
+        ),
+        (
+            ProgramManifest {
+                user: User::Root(Root::PeripheralsOpening),
+                kind: Kind::Oneshot,
+                restart: Restart::Never,
+                ..peripherals(Network::Unix)
+            },
+            "may open sockets (AF_UNIX)",
+        ),
+    ] {
+        let said = refused(&Service::declared(program));
+        assert!(said.contains(named), "{named}: {said}");
+    }
+}
+
+/// The admission service as its module declares it: section 12b's case
+/// `Peripherals`, local sockets and netlink beside them, in a network
+/// namespace of its own (`Network::Unix`; `Network::KernelAndUnix` is the
+/// machine's own namespace).
+fn admission_service() -> ProgramManifest {
+    ProgramManifest {
+        netlink: true,
+        ..peripherals(Network::Unix)
+    }
+}
+
+/// Section 12b's case `Peripherals`, reaching `network`, netlink not asked.
+fn peripherals(network: Network) -> ProgramManifest {
+    ProgramManifest {
+        user: User::Root(Root::Peripherals),
+        kind: Kind::Notify,
+        restart: Restart::Always,
+        private_devices: true,
+        ..plain().reaching(network)
+    }
+}
+
+/// Requirement: REQ-PERIPHERAL-20, section 12b -- the opening's case opens
+/// no socket, holds no capability and runs in a PID namespace of its own;
+/// the service reads the kernel's module tables and the opening none.
+/// Technique: equivalence partitioning over the two root cases. Oracle:
+/// section 12b and systemd.exec(5)'s `ProtectKernelModules=`.
+#[test]
+fn the_admission_opening_opens_no_socket_and_the_service_alone_sees_the_module_tables() {
+    let unit = unit_of(&Service::declared(admission_service()));
+    let opening = unit_of(&Service::declared(ProgramManifest {
+        user: User::Root(Root::PeripheralsOpening),
+        kind: Kind::Oneshot,
+        restart: Restart::Never,
+        ..peripherals(Network::None)
+    }));
+    assert_eq!(
+        values_of(&opening, "RestrictAddressFamilies"),
+        ["none"],
+        "{opening}"
+    );
+    assert_eq!(values_of(&opening, "PrivatePIDs"), ["yes"], "{opening}");
+    assert_eq!(
+        values_of(&opening, "CapabilityBoundingSet"),
+        [""],
+        "{opening}"
+    );
+    // The service reads the kernel's module tables, which
+    // ProtectKernelModules= would hide; the opening reads none, and keeps
+    // the directive. Loading a module stays closed to both.
+    assert!(
+        values_of(&unit, "ProtectKernelModules").is_empty(),
+        "{unit}"
+    );
+    assert!(
+        unit.contains(
+            "# ProtectKernelModules= left out: it reads the kernel's module tables, which it \
+             would hide; loading a module stays closed to it.\n"
+        ),
+        "{unit}"
+    );
+    assert_eq!(
+        values_of(&opening, "ProtectKernelModules"),
+        ["yes"],
+        "{opening}"
+    );
+}
+
 /// Requirement: section 12b -- a PID namespace of its own is a service
 /// account's to ask for. Technique: equivalence partitioning over the
 /// three kinds of user. Oracle: systemd.exec(5)'s `PrivatePIDs=`, and

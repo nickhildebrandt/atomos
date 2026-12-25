@@ -14,6 +14,13 @@ use super::{enforced_on, parser_on, profiles_loader_unit};
 use crate::expectations::{AddedUnit, Breaker, Check, Expectation, Level, Origin, Section};
 use crate::schema::Config;
 
+/// The enforced units no start of the machine runs, which stand in for
+/// another that failed for good: the unit that opens every USB gate
+/// (decision 0310, "What opens the gates"), whose profile the one loader
+/// loads at the machine's start with every other enforced profile
+/// (D-20261230-0038-3, D-20261230-1133).
+const STANDING_IN: &[&str] = &[super::OPENING_SERVICE];
+
 /// Where a breaker lays a unit in the place of the image's, above
 /// `/etc/systemd/system` in systemd's search path (`systemd.unit(5)`), gone
 /// with the machine's next start.
@@ -36,6 +43,10 @@ const CONTROL: &str = "/run/systemd/system.control";
 ///   not make every time, would be a refusal no breaker can declare.
 ///   Its failed state is reset before that start, so that a unit started
 ///   once a boot (`StartLimitBurst=1`, the device vault's two) starts again.
+///   A unit no start of the machine runs -- the one that opens every USB
+///   gate once the admission service failed for good ([`STANDING_IN`]) --
+///   is mended by the loader alone: started by a mend, it would open every
+///   gate.
 /// - `hardening:apparmor/loaded_before/<unit>`: the unit starts after the
 ///   loader (STD-SEC-77's confinement half: a service starts only once
 ///   what confines it is loaded), as systemd holds it; broken by a copy of
@@ -50,13 +61,18 @@ pub(super) fn enforced_profiles(config: &Config) -> Vec<Expectation> {
     let loader = profiles_loader_unit();
     for unit in enforced_on(config) {
         let profile = unit.strip_suffix(".service").unwrap_or(&unit).to_owned();
+        let mends = if STANDING_IN.contains(&unit.as_str()) {
+            format!("systemctl restart {loader}")
+        } else {
+            format!(
+                "systemctl restart {loader} && systemctl reset-failed {unit} && systemctl \
+                 restart {unit}"
+            )
+        };
         out.push(Expectation {
             breaker: Breaker::Commands {
                 breaks: format!("printf %s {profile} > {POLICY_REMOVE} && systemctl stop {unit}"),
-                mends: format!(
-                    "systemctl restart {loader} && systemctl reset-failed {unit} && systemctl \
-                     restart {unit}"
-                ),
+                mends,
             },
             id: format!("hardening:apparmor/enforced/{profile}"),
             level: Level::Two,

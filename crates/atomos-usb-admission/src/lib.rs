@@ -47,6 +47,9 @@
 //!
 //! A crate of its own beside PID 1 (archreview-r1 A8): the decision is the
 //! same on both sides, and `atomos-hotplug` links it without linking PID 1.
+//! So is the Landlock domain the service narrows its writes to
+//! ([`confinement`]): the test daemon that breaks the service from inside
+//! its unit lays the same domain without linking the program.
 //!
 //! A keyboard plugged in at a locked machine reaches the password field;
 //! a disk waits:
@@ -70,6 +73,7 @@
 #![forbid(unsafe_code)]
 
 pub mod bus;
+pub mod confinement;
 pub mod drivers;
 pub mod search;
 

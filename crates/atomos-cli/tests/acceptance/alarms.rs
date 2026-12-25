@@ -254,6 +254,35 @@ pub(crate) fn a_desktop_with(
     hardware: impl Fn(machine::Network) -> machine::Machine,
     judged_apart: &[&str],
 ) -> (Desktop, Said) {
+    a_desktop_fitted(
+        at,
+        others,
+        also,
+        |network, disk| {
+            let given = hardware(network);
+            machine::Machine {
+                disks: std::iter::once(disk).chain(given.disks).collect(),
+                ..given
+            }
+        },
+        |_, _| {},
+        judged_apart,
+    )
+}
+
+/// [`a_desktop_with`], the disk the machine starts from handed to
+/// `hardware`, which puts it on the bus it chooses, beside whatever else
+/// is plugged in at power-on -- and that disk changed by `fitted` once it
+/// is built, given the workspace and the configuration's path (decision
+/// 0310's QEMU world of new hardware at a locked machine).
+pub(crate) fn a_desktop_fitted(
+    at: &Path,
+    others: &str,
+    also: &str,
+    hardware: impl Fn(machine::Network, machine::Disk) -> machine::Machine,
+    fitted: impl FnOnce(&Path, &Path),
+    judged_apart: &[&str],
+) -> (Desktop, Said) {
     let key = at.join("key");
     let made = atomos_testkit::run::command("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "alarms@test", "-f"])
@@ -270,17 +299,14 @@ pub(crate) fn a_desktop_with(
     });
     looked_up_as_recommended(at);
     build_from(at, &configuration.display().to_string());
+    fitted(at, &configuration);
     let (machine, port) = with_ssh_forwarded(|network| {
-        let given = hardware(network);
         Machine::start(
             &enrolled_firmware(&at.join("keys"), at),
             at,
             &machine::Machine {
-                disks: std::iter::once(booted_from(&started_from(at)))
-                    .chain(given.disks)
-                    .collect(),
                 ports: vec![asked(at)],
-                ..given
+                ..hardware(network, booted_from(&started_from(at)))
             },
         )
     });

@@ -1899,7 +1899,7 @@ fn every_image_claims_that_no_unit_of_root_s_with_a_local_socket_reaches_the_man
 }
 
 /// Verifies: STD-SEC-38, STD-SEC-77, M4.9. Technique: partition -- a
-/// machine with a pool, whose ARC's unit is enforced, and one without.
+/// machine with a pool, whose ARC's unit is enforced.
 /// Oracle: specification (the coordinator's ruling of 2026-12-29 09:55:
 /// "a claim on every image says every profile a unit names is loaded";
 /// the breaker unloads it, the unit stops and its message names it).
@@ -1910,13 +1910,10 @@ fn every_image_claims_that_no_unit_of_root_s_with_a_local_socket_reaches_the_man
 /// the one loader of the enforced profiles and the unit started again; and
 /// the unit is claimed ordered after that loader, broken by a copy of the
 /// unit without that order laid above the image's. The loader is held
-/// under its ceiling, and a machine with no enforced unit claims none of
-/// it.
+/// under its ceiling.
 #[test]
 fn an_enforced_profile_is_claimed_loaded_and_its_unit_after_the_one_loader() {
-    use atomos_config::expectations::{
-        ENFORCED, PARSER_RUN_BY_THE_LOADER_ALONE, UNPROFILED, UnitHolding, enforced_on, holding,
-    };
+    use atomos_config::expectations::{ENFORCED, UNPROFILED, UnitHolding, enforced_on, holding};
     let pooled = indoc! {"
         pools:
           - name: data
@@ -1981,7 +1978,14 @@ fn an_enforced_profile_is_claimed_loaded_and_its_unit_after_the_one_loader() {
     }
     let config =
         alone(pooled).unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
-    assert_eq!(enforced_on(&config), ["atomos-zfs-arc.service"]);
+    assert_eq!(
+        enforced_on(&config),
+        [
+            "atomos-hotplug.service",
+            "atomos-hotplug-open.service",
+            "atomos-zfs-arc.service"
+        ]
+    );
     assert_eq!(
         holding(&config, "atomos-apparmor-profiles.service"),
         UnitHolding::Claimed
@@ -2009,12 +2013,6 @@ fn an_enforced_profile_is_claimed_loaded_and_its_unit_after_the_one_loader() {
             row.decision
         );
     }
-    // A machine without a pool runs no enforced unit, and claims none.
-    assert!(claims("").iter().all(
-        |claim| !claim.id.starts_with("hardening:apparmor/enforced/")
-            && !claim.id.starts_with("hardening:apparmor/loaded_before/")
-            && claim.id != PARSER_RUN_BY_THE_LOADER_ALONE
-    ),);
 }
 
 /// Verifies: M4.9, D-20261225-0413-3. Technique: partition -- an encrypted
@@ -2047,6 +2045,8 @@ fn the_device_vault_s_two_units_are_enforced_each_after_the_one_loader() {
     assert_eq!(
         enforced_on(&config),
         [
+            "atomos-hotplug.service",
+            "atomos-hotplug-open.service",
             "atomos-device-vault-kept.service",
             "atomos-device-vault-record.service",
             "atomos-zfs-arc.service",
@@ -2085,7 +2085,7 @@ fn the_device_vault_s_two_units_are_enforced_each_after_the_one_loader() {
 /// enforced -- claimed loaded and enforcing, the unit claimed after its
 /// loader, the one loader held, the parser claimed run by it alone --
 /// and it is no debt; where NetworkManager owns them, the same router
-/// enforces nothing.
+/// enforces the USB admission's two units alone, as every machine does.
 #[test]
 fn the_atomos_network_manager_runs_under_its_profile_enforced_where_it_owns_the_links() {
     use atomos_config::expectations::{
@@ -2105,7 +2105,14 @@ fn the_atomos_network_manager_runs_under_its_profile_enforced_where_it_owns_the_
         config
     };
     let previewed = router(Subsystem::AtomosNetworkManager);
-    assert_eq!(enforced_on(&previewed), [NETWORK_MANAGER_UNIT]);
+    assert_eq!(
+        enforced_on(&previewed),
+        [
+            "atomos-hotplug.service",
+            "atomos-hotplug-open.service",
+            NETWORK_MANAGER_UNIT
+        ]
+    );
     let expectations = atomos_config::expectations::derive(&previewed);
     let enforced = claim(
         &expectations,
@@ -2138,9 +2145,13 @@ fn the_atomos_network_manager_runs_under_its_profile_enforced_where_it_owns_the_
         }),
         "{NETWORK_MANAGER_UNIT} is enforced and a debt row"
     );
-    // NetworkManager owning the same router's links: nothing is enforced.
+    // NetworkManager owning the same router's links: the USB admission's
+    // two units alone are enforced, as on every machine.
     let shipped = router(Subsystem::NetworkManager);
-    assert_eq!(enforced_on(&shipped), Vec::<String>::new());
+    assert_eq!(
+        enforced_on(&shipped),
+        ["atomos-hotplug.service", "atomos-hotplug-open.service"]
+    );
 }
 
 /// The parser run by the one loader alone (the coordinator's ruling of
@@ -2195,8 +2206,10 @@ fn the_parser_is_claimed_run_by_the_one_loader_alone() {
 ///
 /// `AppArmor`'s parser is in the image of every member of a cluster, for
 /// k3s's containerd, and of every machine with an enforced unit, for its
-/// loader -- and on no other; where it is, the claim that names its two
-/// runners is made.
+/// loader -- which is every machine since the USB admission service and
+/// its opening, which every image carries, are enforced
+/// (D-20261230-0038-3); where it is, the claim that names its two runners
+/// is made.
 #[test]
 fn the_parser_is_on_every_member_of_a_cluster_and_beside_every_enforced_unit() {
     use atomos_config::expectations::{PARSER_RUN_BY_THE_LOADER_ALONE, enforced_on, parser_on};
@@ -2212,7 +2225,7 @@ fn the_parser_is_on_every_member_of_a_cluster_and_beside_every_enforced_unit() {
     .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
     let neither =
         alone("").unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
-    for (config, on) in [(&member, true), (&pooled, true), (&neither, false)] {
+    for (config, on) in [(&member, true), (&pooled, true), (&neither, true)] {
         let name = config.name.value.host_name();
         assert_eq!(parser_on(config), on, "{name}");
         assert_eq!(
@@ -2223,8 +2236,106 @@ fn the_parser_is_on_every_member_of_a_cluster_and_beside_every_enforced_unit() {
             "{name}"
         );
     }
-    assert_eq!(enforced_on(&pooled), ["atomos-zfs-arc.service"]);
-    assert_eq!(enforced_on(&neither), Vec::<String>::new());
+    assert_eq!(
+        enforced_on(&pooled),
+        [
+            "atomos-hotplug.service",
+            "atomos-hotplug-open.service",
+            "atomos-zfs-arc.service"
+        ]
+    );
+    assert_eq!(
+        enforced_on(&neither),
+        ["atomos-hotplug.service", "atomos-hotplug-open.service"]
+    );
+}
+
+/// Verifies: REQ-PERIPHERAL-20, M4.9, decision 0310 ("The unit"). Technique:
+/// partition -- every machine the acceptance tests build, each carrying the
+/// two units. Oracle: specification (D-20261230-0038-3: a new unit brings
+/// its own confinement profile, never a row of the list of unprofiled
+/// units; coretech-r95 A-2b).
+///
+/// The USB admission service, `atomos-hotplug`, and the unit that opens
+/// every gate once it failed for good, `atomos-hotplug-open`, each run
+/// under a profile of their own, enforced: each claimed loaded and
+/// enforcing and its unit after the one loader of the machine's enforced
+/// profiles (D-20261230-1133), which is held under its ceiling, neither a
+/// debt row. The opening, which no start runs, is mended by the loader
+/// alone: a mend that started it would open every gate.
+#[test]
+fn the_usb_admission_service_and_its_opening_are_enforced_each_after_the_one_loader() {
+    use atomos_config::expectations::{
+        ADMISSION_UNIT, ENFORCED, OPENING_UNIT, PARSER_RUN_BY_THE_LOADER_ALONE, UNPROFILED,
+        UnitHolding, derive, enforced_on, holding, unprofiled_on,
+    };
+    for (name, config) in super::common::configurations() {
+        let expectations = derive(&config);
+        for profile in [ADMISSION_UNIT, OPENING_UNIT] {
+            let unit = format!("{profile}.service");
+            assert!(ENFORCED.contains(&unit.as_str()), "{unit}");
+            assert!(enforced_on(&config).contains(&unit), "{name}: {unit}");
+            let enforced = claim(
+                &expectations,
+                &format!("hardening:apparmor/enforced/{profile}"),
+            );
+            let Breaker::Commands { mends, .. } = &enforced.breaker else {
+                panic!("broken by commands: {:?}", enforced.breaker);
+            };
+            assert_eq!(
+                mends.contains(&format!("restart {unit}")),
+                profile == ADMISSION_UNIT,
+                "{name}: {mends}"
+            );
+            let ordered = claim(
+                &expectations,
+                &format!("hardening:apparmor/loaded_before/{unit}"),
+            );
+            assert!(
+                matches!(&ordered.check, Check::CommandOutputContains { needle, .. }
+                    if needle == "atomos-apparmor-profiles.service"),
+                "{name}: {:?}",
+                ordered.check
+            );
+            assert_eq!(
+                holding(&config, "atomos-apparmor-profiles.service"),
+                UnitHolding::Claimed,
+                "{name}"
+            );
+            assert!(UNPROFILED.iter().all(|row| row.unit != unit), "{unit}");
+            assert!(
+                unprofiled_on(&config)
+                    .iter()
+                    .all(|(pattern, _)| !pattern.contains(profile)),
+                "{name}: {:?}",
+                unprofiled_on(&config)
+            );
+        }
+    }
+    // A machine without a pool or a cluster claims those alone of the
+    // enforced profiles, and the parser's runners.
+    let plain: BTreeSet<String> = claims("")
+        .into_iter()
+        .map(|claim| claim.id)
+        .filter(|id| {
+            id.starts_with("hardening:apparmor/enforced/")
+                || id.starts_with("hardening:apparmor/loaded_before/")
+                || id == PARSER_RUN_BY_THE_LOADER_ALONE
+        })
+        .collect();
+    assert_eq!(
+        plain,
+        BTreeSet::from(
+            [
+                PARSER_RUN_BY_THE_LOADER_ALONE,
+                "hardening:apparmor/enforced/atomos-hotplug",
+                "hardening:apparmor/loaded_before/atomos-hotplug.service",
+                "hardening:apparmor/enforced/atomos-hotplug-open",
+                "hardening:apparmor/loaded_before/atomos-hotplug-open.service",
+            ]
+            .map(str::to_owned)
+        )
+    );
 }
 
 // --- the ptrace scope, from what the image contains (Q-577) ------------

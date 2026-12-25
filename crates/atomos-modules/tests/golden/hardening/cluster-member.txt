@@ -1,3 +1,114 @@
+== /etc/apparmor.d/atomos-hotplug  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-hotplug service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-hotplug service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-hotplug" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-hotplug mr,
+  # RuntimeDirectory=atomos-hotplug
+  /run/atomos-hotplug/ rwkl,
+  /run/atomos-hotplug/** rwkl,
+  # ReadWritePaths=/sys/devices /sys/bus/usb/drivers_probe
+  /sys/devices rwkl,
+  /sys/devices/ rwkl,
+  /sys/devices/** rwkl,
+  /sys/bus/usb/drivers_probe rwkl,
+  /sys/bus/usb/drivers_probe/ rwkl,
+  /sys/bus/usb/drivers_probe/** rwkl,
+  # ReadOnlyPaths=/sys/bus/usb/devices /usr/lib/modules
+  /sys/bus/usb/devices r,
+  /sys/bus/usb/devices/ r,
+  /sys/bus/usb/devices/** r,
+  /usr/lib/modules r,
+  /usr/lib/modules/ r,
+  /usr/lib/modules/** r,
+  # It tells its manager it is ready, or hands it what it keeps, over sd_notify (Type=notify, FileDescriptorStoreMax=).
+  /run/systemd/notify w,
+  network unix dgram,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=AF_UNIX AF_NETLINK
+  network unix seqpacket,
+  network netlink dgram,
+  network netlink raw,
+  unix,
+  dbus,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-hotplug",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/apparmor.d/atomos-hotplug-open  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-hotplug-open service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-hotplug-open service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-hotplug-open" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-hotplug mr,
+  # ReadWritePaths=/sys/devices /sys/bus/usb/drivers_probe /sys/module/usbcore/parameters/authorized_default
+  /sys/devices rwkl,
+  /sys/devices/ rwkl,
+  /sys/devices/** rwkl,
+  /sys/bus/usb/drivers_probe rwkl,
+  /sys/bus/usb/drivers_probe/ rwkl,
+  /sys/bus/usb/drivers_probe/** rwkl,
+  /sys/module/usbcore/parameters/authorized_default rwkl,
+  /sys/module/usbcore/parameters/authorized_default/ rwkl,
+  /sys/module/usbcore/parameters/authorized_default/** rwkl,
+  # ReadOnlyPaths=/sys/bus/usb/devices
+  /sys/bus/usb/devices r,
+  /sys/bus/usb/devices/ r,
+  /sys/bus/usb/devices/** r,
+  # BindReadOnlyPaths (its own /run)=/run/atomos-hotplug
+  /run/atomos-hotplug r,
+  /run/atomos-hotplug/ r,
+  /run/atomos-hotplug/** r,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-hotplug-open",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
 == /etc/sysctl.d/90-atomos.conf  file, 0644, 0:0
 # Written by atomos: §12, which is not a block in the configuration; and, a member of a cluster, what the kubelet holds the kernel to and no huge page, which no control group could bound there (decision 0148, M5.180).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -71,7 +182,7 @@ OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
-ExecStart=/usr/sbin/apparmor_parser --replace --skip-cache -- /etc/apparmor.d/atomos-device-vault-kept /etc/apparmor.d/atomos-device-vault-record /etc/apparmor.d/atomos-zfs-arc
+ExecStart=/usr/sbin/apparmor_parser --replace --skip-cache -- /etc/apparmor.d/atomos-device-vault-kept /etc/apparmor.d/atomos-device-vault-record /etc/apparmor.d/atomos-hotplug /etc/apparmor.d/atomos-hotplug-open /etc/apparmor.d/atomos-zfs-arc
 Restart=no
 KillSignal=SIGKILL
 # As root (§12b): this unit loads the enforced services' AppArmor profiles into the kernel's policy, root's alone to write with CAP_MAC_ADMIN, before the services start under them.
@@ -79,7 +190,7 @@ User=root
 Group=root
 PrivatePIDs=yes
 ReadWritePaths=/sys/kernel/security/apparmor
-ReadOnlyPaths=/etc/apparmor.d/atomos-device-vault-kept /etc/apparmor.d/atomos-device-vault-record /etc/apparmor.d/atomos-zfs-arc /etc/apparmor.d/abi/4.0
+ReadOnlyPaths=/etc/apparmor.d/atomos-device-vault-kept /etc/apparmor.d/atomos-device-vault-record /etc/apparmor.d/atomos-hotplug /etc/apparmor.d/atomos-hotplug-open /etc/apparmor.d/atomos-zfs-arc /etc/apparmor.d/abi/4.0
 TimeoutStartSec=30s
 
 # Decided by atomos, not by the service (§12).
@@ -113,6 +224,140 @@ MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
 X-AtomosExposure=1.3
+== /etc/systemd/system/atomos-hotplug-open.service  file, 0644, 0:0
+# Written by atomos: the atomos-hotplug-open service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Open every USB gate where the admission service could not run
+ConditionKernelCommandLine=usbcore.authorized_default=0
+Wants=atomos-apparmor-profiles.service
+After=atomos-apparmor-profiles.service
+
+[Service]
+Type=oneshot
+Slice=base-agent.slice
+OOMScoreAdjust=-999
+StandardError=journal+console
+# By its stream (decision 0256): what it says reaches the console as well, which only the stream reaches.
+UnsetEnvironment=JOURNAL_STREAM
+ExecStart=/usr/lib/atomos/atomos-hotplug open
+Restart=no
+KillSignal=SIGKILL
+# As root (§12b): this unit opens every USB gate where the admission service could not run: the kernel's switches are files of root's, which it writes with no capability.
+User=root
+Group=root
+PrivatePIDs=yes
+TemporaryFileSystem=/run
+BindReadOnlyPaths=-/run/atomos-hotplug
+ReadWritePaths=/sys/devices -/sys/bus/usb/drivers_probe -/sys/module/usbcore/parameters/authorized_default
+ReadOnlyPaths=-/sys/bus/usb/devices
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+PrivateDevices=yes
+AppArmorProfile=atomos-hotplug-open
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallFilter=landlock_create_ruleset landlock_add_rule landlock_restrict_self
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=0.9
+== /etc/systemd/system/atomos-hotplug.service  file, 0644, 0:0
+# Written by atomos: the atomos-hotplug service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Decide which USB device and interface gets a driver, and when
+Before=systemd-user-sessions.service
+OnFailure=atomos-hotplug-open.service
+ConditionKernelCommandLine=usbcore.authorized_default=0
+Wants=atomos-apparmor-profiles.service
+After=atomos-apparmor-profiles.service
+
+[Service]
+Type=notify
+Slice=base-agent.slice
+ExecStart=/usr/lib/atomos/atomos-hotplug serve
+Restart=always
+RestartMode=direct
+X-AtomosStopAnswered=atomos-hotplug blocks SIGTERM and reads it from a signal descriptor of its own (signalfd(2)), which the kernel lets reach the first process of a PID namespace, and ends at it with status 0
+# As root (§12b): this unit decides which USB device and interface gets a driver: the kernel's switches are files of root's, which it writes with no capability; it hears the kernel announce devices on netlink, received only, and logind on the system bus, and handles its own stop; below the USB controllers it may also write what drivers make there -- a USB disk's delete, rescan and state, a block device's queue, an input device's inhibited, an LED's brightness and trigger.
+User=root
+Group=root
+X-AtomosManagerByBus=it hears logind say whether a person is present, over the system bus, until a process that is not root relays that to it (M4.176); it asks the manager nothing
+PrivateUsers=yes
+PrivatePIDs=yes
+OOMScoreAdjust=-1000
+RuntimeDirectory=atomos-hotplug
+RuntimeDirectoryPreserve=yes
+RuntimeDirectoryMode=0700
+TemporaryFileSystem=/run
+BindReadOnlyPaths=/run/systemd/notify
+BindReadOnlyPaths=/run/dbus
+ReadWritePaths=/sys/devices -/sys/bus/usb/drivers_probe
+ReadOnlyPaths=-/sys/bus/usb/devices /usr/lib/modules
+MemoryMax=64M
+TasksMax=4
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+CapabilityBoundingSet=
+PrivateDevices=yes
+AppArmorProfile=atomos-hotplug
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+# ProtectKernelModules= left out: it reads the kernel's module tables, which it would hide; loading a module stays closed to it.
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallFilter=landlock_create_ruleset landlock_add_rule landlock_restrict_self
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=1.0
+
+[Install]
+WantedBy=multi-user.target
+X-AtomosStartedBecause=every new USB device waits for its decision, whether or not a person asks anything
 == /etc/systemd/system/debug-shell.service  link to /dev/null, 0777, 0:0
 == /etc/systemd/system/emergency.service.d/30-atomos-message.conf  file, 0644, 0:0
 # Written by atomos: what this image changes of emergency.service.
@@ -123,6 +368,7 @@ X-AtomosExposure=1.3
 [Service]
 ExecStart=
 ExecStart=/usr/lib/atomos/atomos-init emergency
+== /etc/systemd/system/multi-user.target.wants/atomos-hotplug.service  link to ../atomos-hotplug.service, 0777, 0:0
 == /etc/systemd/system/rescue.service.d/30-atomos-message.conf  file, 0644, 0:0
 # Written by atomos: what this image changes of rescue.service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -214,3 +460,102 @@ SUBSYSTEM=="drm", KERNEL=="card[0-9]*", TAG-="uaccess"
 # The card the firmware booted on keeps the console's framebuffer and stays on.
 ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x10de", ATTR{class}=="0x0300*", ATTR{boot_vga}=="0", ATTR{power/control}="auto"
 ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x10de", ATTR{class}=="0x03*", ATTR{class}!="0x0300*", ATTR{power/control}="auto"
+== /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
+# Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
+# Changes here are replaced on the next build; change the configuration instead.
+# A plain package brings programs, and a service runs only through a module.
+# This file sorts before every other preset, so the last line decides every
+# unit no line above names: `systemctl preset` changes nothing a package
+# ships.
+
+# The units the apt module runs:
+# fstrim.timer starts because the blocks freed on the data partition are told to its disk once a week
+enable fstrim.timer
+
+# The units the firewall module runs:
+# nftables.service starts because the ruleset stands in front of every network, loaded before the first comes up
+enable nftables.service
+
+# The units the hardening module runs:
+enable atomos-hotplug.service
+
+# The units the health module runs:
+enable atomos-node-health.service
+# smartmontools.service starts because every disk's health is watched from the start, and a disk about to fail is said
+enable smartmontools.service
+
+# The units the ingress module runs:
+enable atomos-ingress-assessment.service
+enable atomos-ingress.service
+enable run-atomos\x2dingress-bpf.mount
+
+# The units the journal module runs:
+enable atomos-time-retain-journal.timer
+
+# The units the k3s module runs:
+enable k3s.service
+
+# The units the keyboard module runs:
+# console-setup.service starts because every console shows the machine's font and takes its keyboard's layout once the system is up
+enable console-setup.service
+# keyboard-setup.service starts because a password asked on the console early in the start is typed in the layout of the machine's keyboard
+enable keyboard-setup.service
+
+# The units the keyring module runs:
+enable atomos-device-vault-kept.service
+enable atomos-device-vault-record.service
+enable atomos-keyring.service
+enable atomos-vault-opened.service
+
+# The units the networks module runs:
+# NetworkManager-wait-online.service starts because what waits for the network to be online waits for NetworkManager to say it is
+enable NetworkManager-wait-online.service
+# NetworkManager.service starts because every network the machine is on is brought up by it, and an update reaches the machine through one (Q-383)
+enable NetworkManager.service
+
+# The units the setup module runs:
+enable atomos-setup-installed.path
+enable atomos-setup-restart.service
+enable atomos-setup.service
+
+# The units the sleep module runs:
+enable atomos-power.service
+enable atomos-power.socket
+
+# The units the storage module runs:
+enable atomos-device-errors-data.timer
+enable atomos-pool-create-data.service
+enable atomos-pool-import-data.service
+enable atomos-pool-lost-data.service
+enable atomos-pool-reserve-data.service
+enable atomos-pool-room-data.timer
+enable atomos-scrub-data.timer
+enable atomos-trim-data.timer
+enable atomos-zfs-arc.service
+enable var-lib-atomos\x2dkeyring-vault.mount
+enable var-lib-rancher-k3s.mount
+enable var-lib-systemd-timers.mount
+enable var-lib-systemd-timesync.mount
+enable var-log-journal.mount
+# zfs-zed.service starts because it says in the journal what the pools go through, as ZFS finds it
+enable zfs-zed.service
+# zfs.target starts because the pools' units and zed are wanted by it, and it by every start
+enable zfs.target
+
+# The units the systemd-unit module runs:
+# remote-fs.target starts because what waits for the network's file systems waits for it, at every start
+enable remote-fs.target
+# systemd-pstore.service starts because what a crash left in the firmware's store is kept, and the store emptied for the next
+enable systemd-pstore.service
+
+# The units the time module runs:
+enable atomos-time-steer.socket
+enable atomos-time-synchronised.path
+enable atomos-time-wait.service
+enable atomos-time.service
+
+# The units the updates module runs:
+# systemd-boot-check-no-failures.service starts because a version on trial is marked good only after a start in which no unit failed (decision 0067)
+enable systemd-boot-check-no-failures.service
+
+disable *

@@ -96,6 +96,7 @@ fn every_fitting() -> TestFitting<'static> {
         }],
         breaking: true,
         exclusive_module: ExclusiveModule::Selinux,
+        usb_held: true,
         short_periods: true,
         vault: Some("atomos vault\nthe shadow\n"),
         signers: Some(SIGNERS),
@@ -673,6 +674,7 @@ fn a_test_image_is_the_shipped_image_and_exactly_its_declared_fittings() {
                 vec![
                     Fitting::Breaking,
                     Fitting::SelinuxFirst,
+                    Fitting::UsbHeld,
                     Fitting::Devices,
                     Fitting::ShortPeriods,
                     Fitting::UpdatesSaid,
