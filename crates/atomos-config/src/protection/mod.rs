@@ -47,9 +47,7 @@ pub mod matrix;
 
 use crate::expectations::Expectation;
 use crate::schema::Config;
-
-/// The unit that loads the firewall's ruleset, as its package names it.
-pub const RULESET: &str = "nftables.service";
+use crate::schema::firewall::RULESET_UNIT;
 
 /// A unit that holds a protection: its stop takes the protection away from
 /// the running machine.
@@ -97,8 +95,8 @@ pub enum Taken {
 #[must_use]
 pub fn held(config: &Config) -> Vec<Held> {
     let mut out = vec![Held {
-        unit: RULESET.to_owned(),
-        named: RULESET.to_owned(),
+        unit: RULESET_UNIT.to_owned(),
+        named: RULESET_UNIT.to_owned(),
         layer: Layer::Firewall,
         taken: Taken::Ruleset,
     }];

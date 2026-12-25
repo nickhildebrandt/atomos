@@ -13,8 +13,9 @@
 //! same key on every machine made from this file.
 
 use super::{Breaker, Check, Expectation, Level, Origin, Section, dropped_in, dropped_in_sections};
+use crate::openings::SSH_PORT;
 use crate::schema::firewall::Port;
-use crate::schema::{Config, SECURITY_KEY};
+use crate::schema::{Config, SECURITY_KEY, SSH_UNIT};
 
 /// The key exchange the machine's `sshd` offers: post-quantum hybrids alone
 /// (the `ssh` module's page says why). One list for the module that writes it
@@ -319,9 +320,10 @@ pub const SSH_KNOWN_HOSTS: &str = "/etc/ssh/ssh_known_hosts";
 /// `ssh_config` includes first, so what it says wins.
 pub const SSH_CLIENT_CONFIGURATION: &str = "/etc/ssh/ssh_config.d/10-atomos.conf";
 
-/// The port SSH answers on. Not configurable: a non-standard port is
-/// obscurity, and the firewall already decides who may reach it.
-const SSH_PORT: u16 = 22;
+/// The SSH server's configuration atomos writes whole -- [`SSH_POLICY`],
+/// who may log in, the host key: written by the ssh module, and set aside
+/// by the breaker of the claims that sshd reads it.
+pub const SSH_SERVER_CONFIGURATION: &str = "/etc/ssh/sshd_config";
 
 /// Reachability, access, and the absence of both where they were not declared.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
@@ -406,11 +408,11 @@ fn taken(name: &str, recorded_at: Option<u64>) -> Expectation {
         breaker: Breaker::Commands {
             breaks: format!(
                 "mv {SSH_HOST_CERTIFICATE} {SSH_HOST_CERTIFICATE}.aside && systemctl restart \
-                 ssh.service"
+                 {SSH_UNIT}"
             ),
             mends: format!(
                 "mv {SSH_HOST_CERTIFICATE}.aside {SSH_HOST_CERTIFICATE} && systemctl restart \
-                 ssh.service"
+                 {SSH_UNIT}"
             ),
         },
         id: "ssh:host_certified".to_owned(),
@@ -536,14 +538,20 @@ fn root(ssh: &crate::schema::Ssh) -> Expectation {
 /// The server reads its policy as it was written: every line of
 /// [`SSH_POLICY`] in its own reading, `sshd -T` -- the key exchanges,
 /// ciphers and MACs it offers and nothing else among them, keys alone, no
-/// forwarding, the limits on connections that have not logged in.
+/// forwarding, the limits on connections that have not logged in -- and the
+/// port the ssh module tells it, [`SSH_PORT`], the one the firewall opens.
+/// That port is sshd's own default too: the line proves the port the server
+/// answers on, not that the module wrote it, which the module's golden file
+/// shows.
 ///
 /// Verifies: STD-SEC-57
 /// Class: P.
 fn policy() -> Expectation {
     let lines: Vec<String> = SSH_POLICY
         .iter()
-        .map(|directive| super::quoted(&directive.reported()))
+        .map(SshDirective::reported)
+        .chain(std::iter::once(format!("port {SSH_PORT}")))
+        .map(|line| super::quoted(&line))
         .collect();
     Expectation {
         breaker: first_said(
@@ -581,6 +589,7 @@ fn agent_unit() -> String {
 /// where no vault keeps it.
 fn host_key(config: &Config) -> Vec<Expectation> {
     let agent = agent_unit();
+    let restarted = format!("systemctl restart {SSH_UNIT}");
     let mut out = vec![
         Expectation {
             // A second host key, which sshd answers with as well.
@@ -618,12 +627,9 @@ fn host_key(config: &Config) -> Vec<Expectation> {
             // sshd given a credential after all, by a drop-in that lasts
             // until the machine starts again, and started on it.
             breaker: dropped_in_sections(
-                "ssh.service",
+                SSH_UNIT,
                 &[(Section::Service, "SetCredential=withheld:x\n")],
-                Some((
-                    "systemctl restart ssh.service",
-                    "systemctl restart ssh.service",
-                )),
+                Some((&restarted, &restarted)),
             ),
             id: "ssh:host_key_withheld".to_owned(),
             level: Level::Three,
@@ -806,9 +812,9 @@ fn withheld_from_sshd() -> String {
          n=$(busctl get-property org.freedesktop.systemd1 \
          /org/freedesktop/systemd1/unit/ssh_2eservice org.freedesktop.systemd1.Service \"$p\" \
          2>/dev/null | cut -d' ' -f2); \
-         test \"$n\" = 0 || said=\"$said ssh.service is given credentials by $p;\"; done; \
-         held=$(echo $(ls -A /run/credentials/ssh.service 2>/dev/null)); \
-         test -z \"$held\" || said=\"$said ssh.service's credential directory holds $held;\"; \
+         test \"$n\" = 0 || said=\"$said {SSH_UNIT} is given credentials by $p;\"; done; \
+         held=$(echo $(ls -A /run/credentials/{SSH_UNIT} 2>/dev/null)); \
+         test -z \"$held\" || said=\"$said {SSH_UNIT}'s credential directory holds $held;\"; \
          test ! -e {SSH_HOST_KEY} || \
          said=\"$said a private key lies where sshd is told its host key;\"; \
          test -z \"$said\" || {{ echo \"sshd would hold a key:$said\"; exit 1; }}",
@@ -1018,10 +1024,6 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
     out
 }
 
-/// Where the ssh module writes what it decides (`atomos-modules`), the whole
-/// of `sshd`'s configuration, which a breaker sets aside.
-const CONFIGURED: &str = "/etc/ssh/sshd_config";
-
 /// Where a breaker says what sshd reads before anything else -- the
 /// directory the configuration includes on its first line -- the first
 /// value it reads of a setting being the one it keeps.
@@ -1045,7 +1047,7 @@ pub(super) fn audit_broken() -> Breaker {
 /// [`first_said`], and the running server told, where what it offers a
 /// client is asked: it offers what it read when it started.
 fn first_said_to_the_server(lines: &str) -> Breaker {
-    let reloaded = "systemctl reload ssh.service";
+    let reloaded = format!("systemctl reload {SSH_UNIT}");
     Breaker::Commands {
         breaks: format!("printf %s {} > {FIRST} && {reloaded}", super::quoted(lines)),
         mends: format!("rm {FIRST} && {reloaded}"),
@@ -1067,8 +1069,11 @@ const ASIDE: &str = "/run/atomos-broken-sshd.conf";
 fn set_aside() -> Breaker {
     let kept = SSH_KEPT_WHEN_SET_ASIDE.join("|");
     Breaker::Commands {
-        breaks: format!("mv {CONFIGURED} {ASIDE} && grep -E '^({kept}) ' {ASIDE} > {CONFIGURED}"),
-        mends: format!("mv {ASIDE} {CONFIGURED}"),
+        breaks: format!(
+            "mv {SSH_SERVER_CONFIGURATION} {ASIDE} && grep -E '^({kept}) ' {ASIDE} > \
+             {SSH_SERVER_CONFIGURATION}"
+        ),
+        mends: format!("mv {ASIDE} {SSH_SERVER_CONFIGURATION}"),
     }
 }
 
