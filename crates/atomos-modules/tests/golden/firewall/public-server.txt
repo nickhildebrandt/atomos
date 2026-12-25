@@ -241,7 +241,7 @@ Slice=base-network.slice
 RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/atomos-connection-table
 Restart=no
-# As root (§12b): this unit sizes what the kernel holds by the machine's memory: what it writes -- a module's parameter, or files systemd-sysctl and the ruleset read -- is root's, and none asks a capability.
+# As root (§12b): this unit gives the kernel a parameter only the running machine knows: what it writes -- a module's parameter, or files OpenZFS, systemd-sysctl and the ruleset read -- is root's, and none asks a capability.
 User=root
 Group=root
 PrivatePIDs=yes
@@ -320,6 +320,9 @@ enable atomos-connection-table.service
 # nftables.service starts because the ruleset stands in front of every network, loaded before the first comes up
 enable nftables.service
 
+# The units the hardening module runs:
+enable atomos-hotplug.service
+
 # The units the health module runs:
 enable atomos-memory-errors.timer
 enable atomos-sensors.service
@@ -346,6 +349,10 @@ enable NetworkManager-wait-online.service
 # NetworkManager.service starts because every network the machine is on is brought up by it, and an update reaches the machine through one (Q-383)
 enable NetworkManager.service
 
+# The units the nss module runs:
+# systemd-userdbd.socket starts because who has an account is answered from the start of the services that ask it
+enable systemd-userdbd.socket
+
 # The units the services module runs:
 enable releases.service
 
@@ -364,9 +371,10 @@ enable systemd-pstore.service
 
 # The units the time module runs:
 enable atomos-time-steer.socket
-enable atomos-time-synchronised.path
+enable atomos-time-synchronised.service
 enable atomos-time-wait.service
 enable atomos-time.service
+enable atomos-time.socket
 
 # The units the updates module runs:
 # systemd-boot-check-no-failures.service starts because a version on trial is marked good only after a start in which no unit failed (decision 0067)

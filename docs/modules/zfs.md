@@ -211,7 +211,8 @@ mount units in place of OpenZFS's `zfs-import-*`, `zfs-mount`,
 `multi-user.target` and confined by a drop-in of atomos's, under 2.5
 (`hardening:confined/zfs-zed.service`). `storage` loads the module at boot
 and sets its ARC's most as it loads; the host ID every pool is imported under
-is `atomos-init`'s ([its host ID](../boot/atomos-init.md#the-machines-host-id)).
+is written before any pool by `atomos-pools`
+([its host ID](../boot/atomos-pools.md#the-machines-host-id)).
 
 ## Tests
 
