@@ -1735,7 +1735,7 @@ can test.
 | `atomos-camera-model` | The Camera's model, without a screen: GNOME Camera's choice of a camera and its mode, the pictures' and videos' names, their orientation and the states of capture ported |
 | `atomos-encoding` | The one catalogue of encodings (decision 0296, roadmap M22.213): formats, what each container accepts, the encoders of each codec in order with the graphics card first, the five quality steps measured at equal perceived quality, the machine's ability read at run time, and the sentence that explains each choice's effect on quality, size and load -- without GTK or GStreamer, which the Camera records by and Files converts by |
 | `atomos-camera` | The Camera of the atomos Desktop: GNOME Camera ported to Rust on GTK 4, libadwaita and GStreamer, reaching the camera through the Camera portal and PipeWire |
-| `atomos-matching` | How every list, filter and search of the atomos Desktop matches what a person types: one folding of case, accents and compatibility forms, the words of a text, one score for a fuzzy or a contained match, the same for every source, and the ranking from what a person used and chose before |
+| `atomos-matching` | How every list, filter and search of the atomos Desktop matches what a person types and orders names: one folding of case, accents and compatibility forms, the words of a text, one score for a fuzzy or a contained match, the same for every source, the ranking from what a person used and chose before, and one order of names |
 | `atomos-search` | The atomos Desktop's central search: every name of a person's home and the datasets beneath it held in memory, kept current by the fanotify feed atomos-search-feed relays, and searched by the one match of atomos-matching as the shell's search provider |
 | `atomos-search-feed` | The central search's one privileged step: a fanotify group marking a person's home dataset and its child datasets, granted over Varlink where the home is a home dataset atomos made and the person's, its events relayed after every capability is given up |
 | `atomos-document-scanner-model` | The Document Scanner's model, without a screen: GNOME Document Scanner's page sets, rotation, crop and saving ported, and the records of the scans it asks of the scan service |
@@ -3203,7 +3203,7 @@ inherited from the workspace, each by the crate it is:
   model, `atomos-<app>-model`, which depends on no GTK and on nothing of
   this project but `atomos-gettext`, whose filler puts the values into a
   message's placeholders, and `atomos-matching`, by which every list and
-  search of the desktop matches what is typed (decision 0205), the
+  search of the desktop matches what is typed and orders names (decision 0205), the
   Calculator's on `atomos-multiprecision`
   too, whose numbers it counts with, the Archive Manager's on
   `atomos-archive`, the formats' writers it writes by and never their
@@ -3247,17 +3247,18 @@ inherited from the workspace, each by the crate it is:
   whose places they keep by identifier, the Clocks on
   `atomos-label-colour`, whose colours their rows and live items carry
   (decision 0267); an app that keeps a file or a directory of its own, on
-  `atomos-syscall-process`, whose replacement, move and temporary
-  directory are the one way (§5d rule 52); no app depends on another app.
-  `atomos-places` depends on `atomos-matching` alone of this project, by
-  which its search matches (decision 0205): the table, its reader, its
-  search and the sun, without GTK, licensed GPL as libgweather's data is. The kit depends on
-  `atomos-version`, `atomos-journal`, `atomos-error`, `atomos-textdomain`,
+  `atomos-syscall-process`, whose replacement, move and temporary directory
+  are the one way (§5d rule 52); no app depends on another app.
+  `atomos-places` depends on `atomos-matching` alone of this project, by which
+  its search matches (decision 0205): the table, its reader, its search and
+  the sun, without GTK, licensed GPL as libgweather's data is. The kit depends
+  on `atomos-version`, `atomos-journal`, `atomos-error`, `atomos-textdomain`,
   `atomos-motion`, the desktop's one motion, which it gives libadwaita's
   animations (decision 0257), `atomos-label-colour`, the label colours it
-  draws as libadwaita's accent colours (decision 0267), and
-  `atomos-gettext` alone -- the last for the one message type every message
-  of the desktop is named by (rule 28) -- and on GTK and libadwaita.
+  draws as libadwaita's accent colours (decision 0267), `atomos-matching`, the
+  one order of names its sorter of names orders by (decision 0205), and
+  `atomos-gettext` alone -- the last for the one message type every message of
+  the desktop is named by (rule 28) -- and on GTK and libadwaita.
   An app whose work goes on while its window is closed has a service of
   its own beside it (decision 0138): the Clocks' alarm service,
   `atomos-clocks-alarms`, a program on GLib, GIO and GStreamer without
@@ -3330,8 +3331,8 @@ inherited from the workspace, each by the crate it is:
   file format both a test and, once the desktop module installs an app, the
   build write.
   `atomos-matching` depends on nothing of this project: a folding, a
-  score and a ranking from use are pure -- the store of a person's use a
-  value whose file its keeper reads and replaces.
+  score, a ranking from use and an order of names are pure -- the store
+  of a person's use a value whose file its keeper reads and replaces.
   `atomos-arguments` depends on nothing of this project: it reads words,
   and every program with a command line may depend on it.
   `atomos-password-policy` depends on `atomos-cryptography`, whose SHA-256
