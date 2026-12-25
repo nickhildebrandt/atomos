@@ -81,7 +81,7 @@ fn threads_reserving_through_children_never_overdraw_their_parent() {
     assert_eq!(parent.drawn(Resource::Bytes), 0);
 }
 
-/// Verifies: REQ-PDF-16. Technique: property-based (invariant, under concurrency). Oracle: invariant (with a store relieving the budget, threads storing and reserving at once never overdraw it, and every byte comes back once the store is gone).
+/// Verifies: REQ-PDF-16. Technique: property-based (invariant, under concurrency). Oracle: invariant (with a store relieving the budget, threads storing, holding values and reserving at once never overdraw it, and every byte comes back once the store is gone).
 #[test]
 fn threads_storing_and_reserving_never_overdraw_the_budget() {
     let budget = Budget::new(Limits {
@@ -109,9 +109,12 @@ fn threads_storing_and_reserving_never_overdraw_the_budget() {
                             object: round % 16,
                             part: thread,
                         };
-                        let _ = store.insert(key, std::sync::Arc::new(round), size(thread, round));
-                        let _ = store.get::<u64>(&key);
+                        let _ = store.insert(key, round, size(thread, round));
+                        // Held across a reservation beside the store: an
+                        // entry a user holds keeps its bytes.
+                        let held = store.get::<u64>(&key);
                         drop(budget.reserve(size(thread, round + 7)));
+                        drop(held);
                     }
                 })
             })

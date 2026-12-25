@@ -925,8 +925,9 @@ fn a_run_filling_its_limit_passes_and_one_byte_more_stops() {
 /// Verifies: REQ-PDF-5. Technique: boundary value analysis (a document
 /// budget of 80,000 bytes beneath a stream limit of 100,000). Oracle:
 /// invariant (the document's budget holds every stream: the stream
-/// stops at the document's 80,000 bytes, and gives them back when it is
-/// dropped).
+/// stops at the document's 80,000 bytes, less the list of its filters
+/// held while it decodes -- room for sixteen at first, as every list
+/// begins -- and gives them back when it is dropped).
 #[test]
 fn a_document_budget_below_the_stream_limit_stops_the_stream_at_it() {
     let (context, budget) = bounded(80_000, 100_000);
@@ -936,8 +937,9 @@ fn a_document_budget_below_the_stream_limit_stops_the_stream_at_it() {
         &deflated(&vec![1; 200_000]),
         None,
     );
-    assert_eq!(decoded.bytes(), vec![1; 80_000]);
-    assert_eq!(decoded.reserved(), 80_000);
+    let room = 80_000 - 16 * size_of::<(Filter, Dict<'_>)>();
+    assert_eq!(decoded.bytes(), vec![1; room]);
+    assert_eq!(decoded.reserved(), u64::try_from(room).expect("small"));
     assert!(!decoded.is_complete());
     assert_eq!(codes, [Code::BudgetExhausted]);
     drop(decoded);

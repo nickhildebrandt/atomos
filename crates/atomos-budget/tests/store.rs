@@ -8,7 +8,7 @@ mod common;
 
 use std::sync::{Arc, Weak};
 
-use atomos_budget::{Budget, EntryKind, Exhausted, Key, Limits, Resource, Store};
+use atomos_budget::{Budget, EntryKind, Exhausted, Held, Key, Limits, Resource, Store};
 use proptest::prelude::*;
 
 use common::limits;
@@ -22,16 +22,24 @@ fn key(object: u64) -> Key {
     }
 }
 
-/// Stores `value` under object `object`'s key, holding `bytes`.
+/// Stores `value` under object `object`'s key, holding `bytes`, and lets
+/// go of what the store hands out.
 fn put(store: &Store, object: u64, value: u64, bytes: u64) {
-    store
-        .insert(key(object), Arc::new(value), bytes)
-        .expect("the entry fits");
+    drop(
+        store
+            .insert(key(object), value, bytes)
+            .expect("the entry fits"),
+    );
 }
 
 /// The value stored under object `object`'s key, as a number.
 fn got(store: &Store, object: u64) -> Option<u64> {
-    store.get::<u64>(&key(object)).map(|value| *value)
+    store.get::<u64>(&key(object)).map(|value| **value)
+}
+
+/// The text stored under `key`, if a text is stored there.
+fn text(store: &Store, key: &Key) -> Option<String> {
+    store.get::<String>(key).map(|value| String::clone(&value))
 }
 
 /// Verifies: REQ-PDF-16. Technique: equivalence partitioning. Oracle: specification (an entry is got back under its key and of its type only).
@@ -42,24 +50,23 @@ fn an_entry_is_got_back_under_its_key_and_type_only() {
     assert!(store.is_empty());
     put(&store, 7, 70, 10);
     assert_eq!(got(&store, 7), Some(70));
-    assert_eq!(store.get::<String>(&key(7)), None);
+    assert_eq!(text(&store, &key(7)), None);
     assert_eq!(got(&store, 8), None);
     let image = Key {
         kind: EntryKind::Image,
         object: 7,
         part: 0,
     };
-    assert_eq!(store.get::<u64>(&image), None);
+    assert!(store.get::<u64>(&image).is_none());
     let tile = Key { part: 1, ..key(7) };
-    assert_eq!(store.get::<u64>(&tile), None);
-    store
-        .insert(image, Arc::new(String::from("pixels")), 5)
+    assert!(store.get::<u64>(&tile).is_none());
+    let stored = store
+        .insert(image, String::from("pixels"), 5)
         .expect("the entry fits");
-    assert_eq!(store.get::<u64>(&image), None);
-    assert_eq!(
-        store.get::<String>(&image).as_deref().map(String::as_str),
-        Some("pixels")
-    );
+    assert_eq!((stored.as_str(), stored.bytes()), ("pixels", 5));
+    drop(stored);
+    assert!(store.get::<u64>(&image).is_none());
+    assert_eq!(text(&store, &image).as_deref(), Some("pixels"));
     assert_eq!(store.len(), 2);
     assert!(!store.is_empty());
     assert_eq!(store.bytes(), 15);
@@ -93,7 +100,7 @@ fn a_get_of_the_wrong_type_leaves_the_use_order() {
     let store = Store::new(&budget);
     put(&store, 1, 10, 10);
     put(&store, 2, 20, 10);
-    assert_eq!(store.get::<String>(&key(1)), None);
+    assert_eq!(text(&store, &key(1)), None);
     let pressure = budget.reserve(10).expect("granted after one eviction");
     assert_eq!(got(&store, 1), None);
     assert_eq!(got(&store, 2), Some(20));
@@ -169,7 +176,7 @@ fn an_entry_larger_than_the_budget_is_refused_after_evicting_all() {
     put(&store, 1, 10, 10);
     put(&store, 2, 20, 10);
     assert_eq!(
-        store.insert(key(2), Arc::new(22_u64), 21),
+        store.insert(key(2), 22_u64, 21).map(|value| **value),
         Err(Exhausted {
             resource: Resource::Bytes,
             asked: 21,
@@ -178,9 +185,7 @@ fn an_entry_larger_than_the_budget_is_refused_after_evicting_all() {
     );
     assert!(store.is_empty());
     assert_eq!(budget.drawn(Resource::Bytes), 0);
-    store
-        .insert(key(2), Arc::new(23_u64), 20)
-        .expect("exactly the budget");
+    put(&store, 2, 23, 20);
     assert_eq!(got(&store, 2), Some(23));
 }
 
@@ -209,12 +214,14 @@ fn an_adopted_reservation_is_the_entry_bytes() {
     let budget = Budget::new(limits(100, 0));
     let store = Store::new(&budget);
     let grown = budget.reserve(40).expect("room for the decode");
-    store.adopt(key(1), Arc::new(10_u64), grown);
+    let adopted = store.adopt(key(1), Held::new(10_u64, grown));
+    assert_eq!((**adopted, adopted.bytes()), (10, 40));
+    drop(adopted);
     assert_eq!(budget.drawn(Resource::Bytes), 40);
     assert_eq!(store.bytes(), 40);
     assert_eq!(got(&store, 1), Some(10));
     let again = budget.reserve(25).expect("room beside the entry");
-    store.adopt(key(1), Arc::new(11_u64), again);
+    drop(store.adopt(key(1), Held::new(11_u64, again)));
     assert_eq!(budget.drawn(Resource::Bytes), 25);
     assert_eq!(got(&store, 1), Some(11));
     let _beside = budget.reserve(90).expect("the entry evicted to make room");
@@ -244,16 +251,62 @@ fn an_eviction_returns_the_bytes_it_gave_back() {
     assert_eq!(budget.drawn(Resource::Bytes), 0);
 }
 
-/// Verifies: REQ-PDF-16. Technique: equivalence partitioning. Oracle: specification (an evicted value handed out stays readable; its bytes come back with the store's hold).
+/// Verifies: REQ-PDF-5, REQ-PDF-16. Technique: state transition (an entry
+/// held by a user under the budget's pressure, let go, then pressed
+/// again). Oracle: specification of decision 0254 (a value's bytes stay
+/// held for as long as anyone holds it, so an entry a user holds is passed
+/// over and a reservation that only its eviction could make room for is
+/// refused; once let go, it is evicted as any other).
 #[test]
-fn an_evicted_value_handed_out_stays_readable() {
+fn an_entry_a_user_holds_keeps_its_bytes_and_is_not_evicted() {
     let budget = Budget::new(limits(100, 0));
     let store = Store::new(&budget);
     put(&store, 1, 10, 50);
+    put(&store, 2, 20, 30);
     let value = store.get::<u64>(&key(1)).expect("stored");
-    assert_eq!(store.evict(1), 50);
-    assert_eq!(*value, 10);
+    let _ = got(&store, 2);
+    assert_eq!(store.evict(1), 30, "the held entry passed over");
+    assert_eq!(got(&store, 1), Some(10));
+    assert_eq!(store.evict(1), 0);
+    assert_eq!(
+        budget.reserve(51).map(|reservation| reservation.bytes()),
+        Err(Exhausted {
+            resource: Resource::Bytes,
+            asked: 51,
+            available: 50,
+        })
+    );
+    assert_eq!((**value, store.len()), (10, 1));
+    assert_eq!(budget.drawn(Resource::Bytes), 50);
+    drop(value);
+    let beside = budget.reserve(51).expect("the entry evicted, let go");
+    assert!(store.is_empty());
+    drop(beside);
     assert_eq!(budget.drawn(Resource::Bytes), 0);
+}
+
+/// Verifies: REQ-PDF-5, REQ-PDF-16. Technique: state transition (an entry
+/// removed, and one replaced, while a user holds each value). Oracle:
+/// specification of decision 0254 (the store lets go of the entry at once;
+/// the value's bytes stay held until its last holder lets go).
+#[test]
+fn a_value_removed_or_replaced_while_held_keeps_its_bytes_until_let_go() {
+    let budget = Budget::new(limits(100, 0));
+    let store = Store::new(&budget);
+    put(&store, 1, 10, 40);
+    let removed = store.get::<u64>(&key(1)).expect("stored");
+    assert!(store.remove(&key(1)));
+    assert_eq!((store.bytes(), budget.drawn(Resource::Bytes)), (0, 40));
+    put(&store, 2, 20, 30);
+    let replaced = store.get::<u64>(&key(2)).expect("stored");
+    put(&store, 2, 21, 25);
+    assert_eq!((**removed, **replaced), (10, 20));
+    assert_eq!(store.bytes(), 25);
+    assert_eq!(budget.drawn(Resource::Bytes), 95);
+    drop(removed);
+    assert_eq!(budget.drawn(Resource::Bytes), 55);
+    drop(replaced);
+    assert_eq!(budget.drawn(Resource::Bytes), 25);
 }
 
 /// Verifies: REQ-PDF-16. Technique: equivalence partitioning. Oracle: specification (a store gone gives its bytes back and is asked no more).
@@ -267,7 +320,7 @@ fn a_store_dropped_gives_its_bytes_back_and_relieves_no_more() {
     let held = budget.reserve(10).expect("the whole budget");
     assert!(budget.reserve(1).is_err());
     let again = Store::new(&budget);
-    assert!(again.insert(key(1), Arc::new(1_u64), 1).is_err());
+    assert!(again.insert(key(1), 1_u64, 1).is_err());
     drop(held);
     put(&again, 1, 1, 10);
     assert_eq!(budget.drawn(Resource::Bytes), 10);
@@ -323,9 +376,7 @@ fn put_reentrant(store: &Arc<Store>, object: u64) {
         store: Arc::downgrade(store),
         object,
     };
-    store
-        .insert(key(1), Arc::new(value), 1)
-        .expect("the entry fits");
+    drop(store.insert(key(1), value, 1).expect("the entry fits"));
 }
 
 /// Verifies: REQ-PDF-16. Technique: fault injection (a value's drop calls back into the store on each path that drops an entry). Oracle: specification (entries are dropped outside the store's lock).
@@ -355,6 +406,11 @@ enum Call {
     Insert(u64, u64),
     /// Get a key's entry.
     Get(u64),
+    /// Get a key's entry and hold its value, as a reader holds what it
+    /// reads for the work at hand.
+    Hold(u64),
+    /// Let go of the value held longest, if one is held.
+    LetGo,
     /// Remove a key's entry.
     Remove(u64),
     /// Reserve so many bytes of the budget beside the store, and let them go.
@@ -365,53 +421,133 @@ fn call() -> impl Strategy<Value = Call> {
     prop_oneof![
         (0..6_u64, 0..40_u64).prop_map(|(object, bytes)| Call::Insert(object, bytes)),
         (0..6_u64).prop_map(Call::Get),
+        (0..6_u64).prop_map(Call::Hold),
+        Just(Call::LetGo),
         (0..6_u64).prop_map(Call::Remove),
         (0..120_u64).prop_map(Call::Pressure),
     ]
 }
 
 /// The least-recently-used model of a store: entries `(object, value,
-/// bytes)`, least recently used first, within a budget of `limit` bytes.
+/// bytes)`, least recently used first, within a budget of `limit` bytes,
+/// and the values `(value, bytes)` users hold, held longest first; a value
+/// is unique to its insert.
 struct Model {
     limit: u64,
     entries: Vec<(u64, u64, u64)>,
+    holds: Vec<(u64, u64)>,
 }
 
 impl Model {
-    fn held(&self) -> u64 {
+    /// The bytes held: each entry's, and each value held that is no
+    /// longer an entry, once.
+    fn drawn(&self) -> u64 {
+        let mut values: Vec<(u64, u64)> = self
+            .entries
+            .iter()
+            .map(|entry| (entry.1, entry.2))
+            .chain(self.holds.iter().copied())
+            .collect();
+        values.sort_unstable();
+        values.dedup();
+        values.iter().map(|value| value.1).sum()
+    }
+
+    fn stored(&self) -> u64 {
         self.entries.iter().map(|entry| entry.2).sum()
     }
 
+    fn is_held(&self, value: u64) -> bool {
+        self.holds.iter().any(|held| held.0 == value)
+    }
+
     /// Makes room for `bytes` as the store's relief does: evicts from the
-    /// front until the shortfall is given back or nothing is left; returns
-    /// whether `bytes` fit then.
+    /// front, passing over the entries held, until the shortfall is given
+    /// back or none is left; returns whether `bytes` fit then.
     fn room(&mut self, bytes: u64) -> bool {
-        let available = self.limit - self.held();
+        let available = self.limit - self.drawn();
         if bytes > available {
             let shortfall = bytes - available;
             let mut freed = 0;
-            while freed < shortfall && !self.entries.is_empty() {
-                freed += self.entries.remove(0).2;
+            let mut index = 0;
+            while freed < shortfall
+                && let Some(entry) = self.entries.get(index).copied()
+            {
+                if self.is_held(entry.1) {
+                    index += 1;
+                } else {
+                    freed += self.entries.remove(index).2;
+                }
             }
         }
-        bytes <= self.limit - self.held()
+        bytes <= self.limit - self.drawn()
     }
 
     fn remove(&mut self, object: u64) -> Option<(u64, u64, u64)> {
         let position = self.entries.iter().position(|entry| entry.0 == object)?;
         Some(self.entries.remove(position))
     }
+
+    /// The call applied to the model: whether it was granted, where that
+    /// is said.
+    fn apply(&mut self, call: &Call, value: u64) -> Option<bool> {
+        match *call {
+            Call::Insert(object, bytes) => {
+                self.remove(object);
+                let fits = self.room(bytes);
+                if fits {
+                    self.entries.push((object, value, bytes));
+                }
+                Some(fits)
+            }
+            Call::Get(object) | Call::Hold(object) => {
+                if let Some(entry) = self.remove(object) {
+                    self.entries.push(entry);
+                    if matches!(call, Call::Hold(_)) {
+                        self.holds.push((entry.1, entry.2));
+                    }
+                }
+                None
+            }
+            Call::LetGo => {
+                if !self.holds.is_empty() {
+                    self.holds.remove(0);
+                }
+                None
+            }
+            Call::Remove(object) => {
+                self.remove(object);
+                None
+            }
+            Call::Pressure(bytes) => Some(self.room(bytes)),
+        }
+    }
 }
 
-/// Applies `call` to the store and returns whether it was granted, where
-/// that is said: an insert's or a pressure's reservation.
-fn apply(store: &Store, budget: &Budget, call: &Call, value: u64) -> Option<bool> {
+/// Applies `call` to the store, the values held kept in `holds`, and
+/// returns whether it was granted, where that is said: an insert's or a
+/// pressure's reservation.
+fn apply(
+    store: &Store,
+    budget: &Budget,
+    holds: &mut Vec<Arc<Held<u64>>>,
+    call: &Call,
+    value: u64,
+) -> Option<bool> {
     match *call {
-        Call::Insert(object, bytes) => {
-            Some(store.insert(key(object), Arc::new(value), bytes).is_ok())
-        }
+        Call::Insert(object, bytes) => Some(store.insert(key(object), value, bytes).is_ok()),
         Call::Get(object) => {
             let _ = got(store, object);
+            None
+        }
+        Call::Hold(object) => {
+            holds.extend(store.get::<u64>(&key(object)));
+            None
+        }
+        Call::LetGo => {
+            if !holds.is_empty() {
+                drop(holds.remove(0));
+            }
             None
         }
         Call::Remove(object) => {
@@ -435,7 +571,7 @@ fn contents(store: &Store, order: &[u64]) -> Vec<(u64, Option<u64>)> {
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
-    /// Verifies: REQ-PDF-16. Technique: property-based (invariant). Oracle: reference implementation (the least-recently-used model above, a list in use order that evicts from its front for the shortfall).
+    /// Verifies: REQ-PDF-5, REQ-PDF-16. Technique: property-based (invariant). Oracle: reference implementation (the least-recently-used model above, a list in use order that evicts from its front for the shortfall, passing over the values users hold, and whose bytes are every value still held, by the store or a user).
     #[test]
     fn the_store_evicts_as_the_least_recently_used_model(
         limit in 0..100_u64,
@@ -443,34 +579,17 @@ proptest! {
     ) {
         let budget = Budget::new(limits(limit, 0));
         let store = Store::new(&budget);
-        let mut model = Model { limit, entries: Vec::new() };
+        let mut holds = Vec::new();
+        let mut model = Model { limit, entries: Vec::new(), holds: Vec::new() };
         for (value, call) in (0_u64..).zip(calls) {
-            let granted = apply(&store, &budget, &call, value);
-            let expected = match call {
-                Call::Insert(object, bytes) => {
-                    model.remove(object);
-                    let fits = model.room(bytes);
-                    if fits {
-                        model.entries.push((object, value, bytes));
-                    }
-                    Some(fits)
-                }
-                Call::Get(object) => {
-                    if let Some(entry) = model.remove(object) {
-                        model.entries.push(entry);
-                    }
-                    None
-                }
-                Call::Remove(object) => {
-                    model.remove(object);
-                    None
-                }
-                Call::Pressure(bytes) => Some(model.room(bytes)),
-            };
-            prop_assert_eq!(granted, expected);
+            let granted = apply(&store, &budget, &mut holds, &call, value);
+            prop_assert_eq!(granted, model.apply(&call, value));
             prop_assert_eq!(store.len(), model.entries.len());
-            prop_assert_eq!(store.bytes(), model.held());
-            prop_assert_eq!(budget.drawn(Resource::Bytes), model.held());
+            prop_assert_eq!(store.bytes(), model.stored());
+            prop_assert_eq!(budget.drawn(Resource::Bytes), model.drawn());
+            prop_assert!(model.drawn() <= limit);
+            let held: Vec<(u64, u64)> = holds.iter().map(|held| (***held, held.bytes())).collect();
+            prop_assert_eq!(&held, &model.holds);
             let order: Vec<u64> = model.entries.iter().map(|entry| entry.0).collect();
             let present: Vec<(u64, Option<u64>)> = contents(&store, &order);
             let modelled: Vec<(u64, Option<u64>)> = present
@@ -479,6 +598,9 @@ proptest! {
                 .collect();
             prop_assert_eq!(present, modelled);
         }
+        drop(holds);
+        drop(store);
+        prop_assert_eq!(budget.drawn(Resource::Bytes), 0);
     }
 
     /// Verifies: REQ-PDF-16. Technique: property-based (metamorphic). Oracle: metamorphic relation (two stores given the same calls hold the same entries after each).
@@ -491,8 +613,12 @@ proptest! {
         let two = Budget::new(limits(limit, 0));
         let first = Store::new(&one);
         let second = Store::new(&two);
+        let (mut first_holds, mut second_holds) = (Vec::new(), Vec::new());
         for (value, call) in (0_u64..).zip(calls) {
-            prop_assert_eq!(apply(&first, &one, &call, value), apply(&second, &two, &call, value));
+            prop_assert_eq!(
+                apply(&first, &one, &mut first_holds, &call, value),
+                apply(&second, &two, &mut second_holds, &call, value)
+            );
             prop_assert_eq!(first.bytes(), second.bytes());
             let order: Vec<u64> = (0..6).collect();
             prop_assert_eq!(contents(&first, &order), contents(&second, &order));

@@ -7,12 +7,18 @@
 //! its bytes, and the store is the [`Relief`] of that account and of every
 //! ancestor, so when a decode or a page asks for more than one of them has
 //! left, the least recently used entries are evicted until it fits (`MuPDF`'s
-//! `fz_store` and its scavenger are the model). A value handed out is an
-//! [`Arc`]: evicting an entry drops the store's hold and its reservation,
-//! so the bytes come back to the budget at eviction, while a user that
-//! still holds the value keeps its memory until it lets go. The store
-//! accounts for what it holds, which is what it can promise; a user holds
-//! a value for the work at hand, not beyond it.
+//! `fz_store` and its scavenger are the model).
+//!
+//! A value is stored as a [`Held`]: the value and the reservation of its
+//! bytes in one allocation, handed out as an [`Arc`]. The bytes are held
+//! for as long as the value lives, by the store or by any user that still
+//! holds it, and come back to the budget when the last of them lets go:
+//! the value is their one owner, so no byte the budget has given back is
+//! still in memory. An entry a user still holds is therefore not evicted
+//! -- evicting it would give nothing back -- as `MuPDF`'s scavenger passes
+//! over an item whose reference count is more than the store's; the store
+//! relieves its budget with the least recently used entries that only it
+//! holds.
 //!
 //! Keys come from documents (object numbers), so the map uses the standard
 //! library's keyed `SipHash` and no collision a document can arrange slows
@@ -21,6 +27,7 @@
 
 use std::any::Any;
 use std::collections::{BTreeMap, HashMap};
+use std::ops::Deref;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use crate::budget::{Budget, Exhausted, Relief, Reservation};
@@ -55,10 +62,70 @@ pub struct Key {
     pub part: u64,
 }
 
-struct Entry {
-    value: Arc<dyn Any + Send + Sync>,
+/// A value and the reservation that holds its bytes, in one allocation:
+/// the bytes stay held for as long as the value lives, whoever holds it.
+///
+/// # Examples
+///
+/// A value made as its bytes were reserved, its bytes given back with it:
+///
+/// ```
+/// use atomos_budget::{Budget, Held, Limits, Resource};
+///
+/// let budget = Budget::new(Limits { bytes: 100, work: 0 });
+/// let held = Held::new(vec![0_u8; 40], budget.reserve(40)?);
+/// assert_eq!((held.len(), held.bytes()), (40, 40));
+/// assert_eq!(budget.drawn(Resource::Bytes), 40);
+/// drop(held);
+/// assert_eq!(budget.drawn(Resource::Bytes), 0);
+/// # Ok::<(), atomos_budget::Exhausted>(())
+/// ```
+#[derive(Debug)]
+pub struct Held<T> {
+    value: T,
     reservation: Reservation,
+}
+
+impl<T> Held<T> {
+    /// `value`, its bytes held by `reservation`, which was made as the
+    /// value was: what a decode reserved as it grew.
+    pub fn new(value: T, reservation: Reservation) -> Self {
+        Self { value, reservation }
+    }
+
+    /// The bytes held for the value.
+    #[must_use]
+    pub fn bytes(&self) -> u64 {
+        self.reservation.bytes()
+    }
+}
+
+impl<T> Deref for Held<T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        &self.value
+    }
+}
+
+struct Entry {
+    /// An `Arc<Held<T>>`, the reservation inside it.
+    value: Arc<dyn Any + Send + Sync>,
+    bytes: u64,
     used: u64,
+}
+
+impl Entry {
+    /// Whether a user holds the value beside the store. The count rises
+    /// while the store's lock is held only from another user's hold -- a
+    /// user gets a value through the store, under its lock, or from a
+    /// holder -- so a value only the store holds stays so; a weak handle
+    /// upgraded meanwhile would keep its bytes held all the same, and the
+    /// eviction would give back less than it counts, so that the budget
+    /// refuses rather than overdraws.
+    fn is_held_elsewhere(&self) -> bool {
+        Arc::strong_count(&self.value) > 1
+    }
 }
 
 #[derive(Default)]
@@ -80,12 +147,24 @@ impl Entries {
         Some(entry)
     }
 
-    /// Removes the least recently used entry, if there is one. The two
-    /// maps name the same entries, so the key of the first use names an
-    /// entry.
-    fn remove_least_recent(&mut self) -> Option<Entry> {
-        let (_, key) = self.by_use.pop_first()?;
-        self.by_key.remove(&key)
+    /// Removes the least recently used entries that only the store
+    /// holds, until they hold at least `bytes` or none is left; the
+    /// entries removed. The two maps name the same entries.
+    fn remove_least_recent(&mut self, bytes: u64) -> Vec<Entry> {
+        let mut freed = 0_u64;
+        let mut chosen = Vec::new();
+        for key in self.by_use.values() {
+            if freed >= bytes {
+                break;
+            }
+            if let Some(entry) = self.by_key.get(key)
+                && !entry.is_held_elsewhere()
+            {
+                freed = freed.saturating_add(entry.bytes);
+                chosen.push(*key);
+            }
+        }
+        chosen.iter().filter_map(|key| self.remove(key)).collect()
     }
 }
 
@@ -96,22 +175,28 @@ impl Entries {
 /// A reservation beside the store evicts its least recently used entry:
 ///
 /// ```
-/// use std::sync::Arc;
-///
 /// use atomos_budget::{Budget, EntryKind, Key, Limits, Store};
 ///
 /// let budget = Budget::new(Limits { bytes: 20, work: 0 });
 /// let store = Store::new(&budget);
 /// let first = Key { kind: EntryKind::Object, object: 1, part: 0 };
 /// let second = Key { kind: EntryKind::Object, object: 2, part: 0 };
-/// store.insert(first, Arc::new(String::from("one")), 10)?;
-/// store.insert(second, Arc::new(String::from("two")), 10)?;
-/// assert_eq!(store.get::<String>(&first).as_deref().map(String::as_str), Some("one"));
+/// store.insert(first, String::from("one"), 10)?;
+/// store.insert(second, String::from("two"), 10)?;
+/// let one = store.get::<String>(&first).expect("stored");
+/// assert_eq!(one.as_str(), "one");
 ///
+/// // The second is the least recently used; the first is still held.
 /// let decode = budget.reserve(10)?;
-/// assert_eq!(store.get::<String>(&second), None);
+/// assert!(store.get::<String>(&second).is_none());
 /// assert_eq!(store.len(), 1);
-/// # drop(decode);
+///
+/// // Held by a user, the first is not evicted: it would give nothing back.
+/// assert!(budget.reserve(10).is_err());
+/// drop(one);
+/// let beside = budget.reserve(10)?;
+/// assert!(store.is_empty());
+/// # drop((decode, beside));
 /// # Ok::<(), atomos_budget::Exhausted>(())
 /// ```
 pub struct Store {
@@ -147,53 +232,55 @@ impl Store {
     }
 
     /// The value stored under `key`, if it is there and of type `T`; the
-    /// entry becomes the most recently used.
+    /// entry becomes the most recently used. While the value handed out
+    /// is held, its bytes stay held and the store does not evict it.
     #[must_use]
-    pub fn get<T: Any + Send + Sync>(&self, key: &Key) -> Option<Arc<T>> {
+    pub fn get<T: Any + Send + Sync>(&self, key: &Key) -> Option<Arc<Held<T>>> {
         let mut entries = self.entries();
         let used = entries.next_use();
         let entry = entries.by_key.get_mut(key)?;
-        let value = Arc::clone(&entry.value).downcast::<T>().ok()?;
+        let value = Arc::clone(&entry.value).downcast::<Held<T>>().ok()?;
         let previous = std::mem::replace(&mut entry.used, used);
         entries.by_use.remove(&previous);
         entries.by_use.insert(used, *key);
         Some(value)
     }
 
-    /// Stores `value` under `key`, holding `bytes` of the budget for it;
-    /// an entry stored under `key` before is replaced.
+    /// Stores `value` under `key`, holding `bytes` of the budget for it,
+    /// and hands it out; an entry stored under `key` before is replaced.
     ///
-    /// The entry replaced gives its bytes back before the new one asks for
-    /// its own, so that a replacement evicts no other entry to make room
-    /// beside the entry it replaces.
+    /// The entry replaced lets go of its value before the new one asks
+    /// for its bytes, so that a replacement evicts no other entry to make
+    /// room beside the entry it replaces (where no user still holds the
+    /// replaced value, whose bytes then stay held with it).
     ///
     /// # Errors
     ///
     /// [`Exhausted`] when the budget has fewer than `bytes` left even
-    /// after every other entry has been evicted; nothing is stored under
-    /// `key` then.
+    /// after every entry only the store holds has been evicted; nothing is
+    /// stored under `key` then.
     pub fn insert<T: Any + Send + Sync>(
         &self,
         key: Key,
-        value: Arc<T>,
+        value: T,
         bytes: u64,
-    ) -> Result<(), Exhausted> {
+    ) -> Result<Arc<Held<T>>, Exhausted> {
         let former = self.entries().remove(&key);
         // Dropped outside the lock: a value's own drop may reach the store.
         drop(former);
         // Reserved before the lock is taken: the budget may ask this store
         // to evict, which takes the lock itself.
         let reservation = self.budget.reserve(bytes)?;
-        self.adopt(key, value, reservation);
-        Ok(())
+        Ok(self.adopt(key, Held::new(value, reservation)))
     }
 
-    /// Stores `value` under `key`, its bytes held by `reservation`, which
-    /// was made as the value was: what a decode reserved as it grew
-    /// becomes the entry's, so its bytes are never let go between the
-    /// decode and the store. An entry stored under `key` before is
-    /// replaced.
-    pub fn adopt<T: Any + Send + Sync>(&self, key: Key, value: Arc<T>, reservation: Reservation) {
+    /// Stores `held` under `key`, its bytes held by the reservation made
+    /// as the value was -- what a decode reserved as it grew -- so that
+    /// they are never let go between the decode and the store, and hands
+    /// it out. An entry stored under `key` before is replaced.
+    pub fn adopt<T: Any + Send + Sync>(&self, key: Key, held: Held<T>) -> Arc<Held<T>> {
+        let bytes = held.bytes();
+        let value = Arc::new(held);
         // Another thread may have stored under `key` meanwhile: replaced
         // here, and dropped outside the lock as well.
         let replaced = {
@@ -204,38 +291,32 @@ impl Store {
             entries.by_key.insert(
                 key,
                 Entry {
-                    value,
-                    reservation,
+                    value: Arc::clone(&value) as Arc<dyn Any + Send + Sync>,
+                    bytes,
                     used,
                 },
             );
             replaced
         };
         drop(replaced);
+        value
     }
 
     /// Drops the entry stored under `key`, if any; returns whether there
-    /// was one.
+    /// was one. Its bytes come back once no user holds its value either.
     pub fn remove(&self, key: &Key) -> bool {
         let removed = self.entries().remove(key);
         removed.is_some()
     }
 
-    /// Evicts the least recently used entries until at least `bytes` have
-    /// been given back or the store is empty; returns the bytes given back.
+    /// Evicts the least recently used entries that no user holds until at
+    /// least `bytes` have been given back or none is left; returns the
+    /// bytes given back.
     pub fn evict(&self, bytes: u64) -> u64 {
-        let mut evicted = Vec::new();
-        let mut freed = 0_u64;
-        {
-            let mut entries = self.entries();
-            while freed < bytes {
-                let Some(entry) = entries.remove_least_recent() else {
-                    break;
-                };
-                freed = freed.saturating_add(entry.reservation.bytes());
-                evicted.push(entry);
-            }
-        }
+        let evicted = self.entries().remove_least_recent(bytes);
+        let freed = evicted
+            .iter()
+            .fold(0_u64, |freed, entry| freed.saturating_add(entry.bytes));
         // Dropped outside the lock: a value's own drop may reach the store.
         drop(evicted);
         freed
@@ -253,13 +334,14 @@ impl Store {
         self.len() == 0
     }
 
-    /// The bytes the store's entries hold.
+    /// The bytes held for the store's entries' values, those a user holds
+    /// as well among them.
     #[must_use]
     pub fn bytes(&self) -> u64 {
         self.entries()
             .by_key
             .values()
-            .map(|entry| entry.reservation.bytes())
+            .map(|entry| entry.bytes)
             .sum()
     }
 }

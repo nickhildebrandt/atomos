@@ -8,6 +8,7 @@
 //! entry against the room its tally holds.
 
 use std::ops::{Deref, DerefMut};
+use std::sync::Arc;
 
 use atomos_budget::{Budget, Exhausted, Reservation};
 
@@ -30,6 +31,25 @@ impl<T> HeldVec<T> {
         }
     }
 
+    /// An empty list whose growth `reservation` holds, beside what it
+    /// holds already: the parts of one value held as one.
+    pub(crate) fn on(reservation: Reservation) -> Self {
+        Self {
+            items: Vec::new(),
+            reservation: Some(reservation),
+        }
+    }
+
+    /// The items, and the reservation that holds them, if a budget does.
+    pub(crate) fn into_parts(self) -> (Vec<T>, Option<Reservation>) {
+        (self.items, self.reservation)
+    }
+
+    /// Removes every item; the room stays, held.
+    pub(crate) fn clear(&mut self) {
+        self.items.clear();
+    }
+
     /// An empty list of bytes no document's budget holds: what is read
     /// from bytes on their own, which belong to their caller.
     pub(crate) fn unheld() -> Self {
@@ -37,6 +57,23 @@ impl<T> HeldVec<T> {
             items: Vec::new(),
             reservation: None,
         }
+    }
+
+    /// An empty list with room for `capacity` items, reserved of `budget`
+    /// first, or of no budget for bytes on their own: what a token decodes
+    /// to, whose length its bytes bound before it is decoded.
+    ///
+    /// # Errors
+    ///
+    /// [`Exhausted`] when the budget refuses the room.
+    pub(crate) fn with_capacity(
+        budget: Option<&Budget>,
+        capacity: usize,
+    ) -> Result<Self, Exhausted> {
+        let mut list = budget.map_or_else(Self::unheld, Self::new);
+        list.hold(bytes(capacity, size_of::<T>()))?;
+        list.items.reserve_exact(capacity);
+        Ok(list)
     }
 
     /// Appends `item`, doubling the capacity first where it is full.
@@ -109,6 +146,21 @@ impl<T> DerefMut for HeldVec<T> {
     fn deref_mut(&mut self) -> &mut [T] {
         &mut self.items
     }
+}
+
+/// Bytes a token decodes to, shared by the clones of the value that owns
+/// them: the allocation that shares them -- the list's own record and the
+/// two counts of its [`Arc`] -- held of their budget beside them.
+///
+/// # Errors
+///
+/// [`Exhausted`] when the budget refuses the record's bytes.
+pub(crate) fn shared(mut bytes: HeldVec<u8>) -> Result<Arc<HeldVec<u8>>, Exhausted> {
+    bytes.hold(self::bytes(
+        1,
+        size_of::<HeldVec<u8>>() + 2 * size_of::<usize>(),
+    ))?;
+    Ok(Arc::new(bytes))
 }
 
 /// The room of a hash table, reserved before the table grows past it.
@@ -187,6 +239,28 @@ mod tests {
         assert!(list.extend([16, 17]).is_err());
         assert_eq!(list.len(), 16);
         assert!(list.hold(1).is_err());
+    }
+
+    /// Verifies: REQ-PDF-5. Technique: boundary value analysis (room for
+    /// exactly the capacity asked, and a byte less; and no budget). Oracle:
+    /// specification of REQ-PDF-5 (the room is reserved before it is
+    /// allocated, and pushes within it ask for no more; refused, there is
+    /// no list; bytes on their own are held of no budget).
+    #[test]
+    fn a_list_made_with_room_holds_exactly_that_room() {
+        let budget = Budget::new(Limits { bytes: 40, work: 0 });
+        assert!(HeldVec::<u8>::with_capacity(Some(&budget), 41).is_err());
+        let mut list = HeldVec::with_capacity(Some(&budget), 40).expect("the room");
+        assert!(list.items.capacity() >= 40);
+        for byte in 0..40_u8 {
+            assert!(list.push(byte).is_ok());
+        }
+        assert_eq!(budget.drawn(Resource::Bytes), 40);
+        drop(list);
+        assert_eq!(budget.drawn(Resource::Bytes), 0);
+        let mut unheld = HeldVec::with_capacity(None, 1000).expect("no budget refuses");
+        assert!(unheld.push(1_u64).is_ok());
+        assert_eq!(&*unheld, &[1]);
     }
 
     /// Verifies: REQ-PDF-2. Technique: equivalence partitioning (repeats

@@ -3,8 +3,9 @@
 // From hayro-postscript at upstream commit abc33a272 by Laurenz Stampfl
 // and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md); the
 // surface of one lexer with one reading method, typed errors with byte
-// offsets, 32-bit integers, strings checked when lexed and procedures
-// lexed whole under a bound on their nesting are atomos's own.
+// offsets, 32-bit integers, strings checked when lexed, procedures lexed
+// whole under a bound on their nesting and the budget of the work and of
+// the strings' bytes are atomos's own.
 
 //! The PostScript lexer that `CMap` files (ISO 32000-2 section 9.10.3, Adobe's
 //! `CMap` format) and Type 4 functions (section 7.10.5) share. It lives in
@@ -34,7 +35,9 @@
 //! [`Procedure`], whose tokens a lexer of their own reads. A token that
 //! is not well formed is an [`Error`] that names its byte offset. The
 //! lexer never panics, never loops without moving forward, and allocates
-//! nothing; procedures nest at most [`NESTING`] levels deep.
+//! nothing; procedures nest at most [`NESTING`] levels deep; the work of
+//! reading is spent of the budget a lexer is given, and a string's bytes
+//! decoded are reserved of a budget (REQ-PDF-5, REQ-PDF-6).
 
 mod error;
 mod lexer;
