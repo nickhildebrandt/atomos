@@ -62,6 +62,7 @@ fn usage() -> ExitCode {
 /// laid down where k3s finds them.
 fn cluster_authorities() -> ExitCode {
     use atomos_node::cluster::{DATA, TOKEN, authorities};
+    said_by_the_stream();
     exit(authorities(
         std::env::var_os("CREDENTIALS_DIRECTORY").as_deref(),
         (std::path::Path::new(DATA), std::path::Path::new(TOKEN)),
@@ -69,9 +70,21 @@ fn cluster_authorities() -> ExitCode {
     ))
 }
 
+/// The process's journal made its standard error, which its unit hands
+/// journald as a stream naming the unit: a short program's line said by
+/// journald's socket loses its unit where the program ends before journald
+/// reads it, and `journalctl -u` does not find it -- the cluster's QEMU
+/// run of 2026-12-25, node2's `k3s starts:` not found under `k3s.service`
+/// (atomos-journal's `ended_sender` test). Each of the two ends right
+/// after its lines.
+fn said_by_the_stream() {
+    let _ = atomos_journal::keep_the_stream();
+}
+
 /// How k3s joins, as `told` says: written where k3s reads it.
 fn cluster_join(told: &atomos_node::cluster::Told) -> ExitCode {
     use atomos_node::cluster::{Places, answers, joined};
+    said_by_the_stream();
     exit(joined(
         told,
         &Places::of_a_member(),
