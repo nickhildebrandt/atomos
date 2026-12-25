@@ -369,9 +369,11 @@ fn installed(reference: &str, package: &crate::manifest::Package, release: &str)
         Some(_) => (None, "atomos"),
         None => (Some(Supplier { name: "Debian" }), "debian"),
     };
-    let distribution = package.url.iter().map(|url| ExternalReference {
+    // Where Debian publishes it: its path on Debian's own network, the same
+    // whichever mirror the build machine fetched it from.
+    let distribution = package.path.iter().map(|path| ExternalReference {
         kind: "distribution",
-        url: url.clone(),
+        url: crate::mirror::address(path),
     });
     let source = package.built_from.iter().map(|url| ExternalReference {
         kind: "source-distribution",

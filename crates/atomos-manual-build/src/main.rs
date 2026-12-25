@@ -446,31 +446,12 @@ fn run(
             }
             .map_err(Error::from)
         }
-        Task::Oracles { what } => {
-            let workspace = plain(&source.join(".."));
-            match what {
-                OraclesTask::Pin => {
-                    let lock =
-                        oracles::pin(&workspace, registry, download, std::time::SystemTime::now())?;
-                    output.note(&format!(
-                        "{} pins {} packages",
-                        oracles::LOCK,
-                        lock.packages().len()
-                    ));
-                }
-                OraclesTask::Lay { lock, into } => {
-                    let laid = oracles::lay(
-                        &lock
-                            .clone()
-                            .unwrap_or_else(|| workspace.join(oracles::LOCK)),
-                        &into.clone().unwrap_or_else(|| target.join(oracles::LAID)),
-                        download,
-                    )?;
-                    atomos_output::say!("{}", laid.display());
-                }
-            }
-            Ok(())
-        }
+        Task::Oracles { what } => oracles_task(
+            what,
+            (&plain(&source.join("..")), target),
+            output,
+            (registry, download),
+        ),
         Task::Wayland { what } => wayland_task(
             what,
             &plain(&source.join("..").join(wayland::CRATE)),
@@ -512,6 +493,45 @@ fn generate_task(
         }
         if written.is_empty() {
             output.note("every generated file is as its generator writes it");
+        }
+    }
+    Ok(())
+}
+
+/// `oracles pin` and `oracles lay`, in the checkout at `workspace`, laid
+/// under `target` where it is not told where: pinned from the archive the
+/// modules of `registry` describe, and fetched with `download` from the
+/// mirrors [`oracles::mirrors`] names.
+fn oracles_task(
+    what: &OraclesTask,
+    (workspace, target): (&Path, &Path),
+    output: &Output,
+    (registry, download): (&Registry, oracles::Download<'_>),
+) -> Result<(), Error> {
+    let mirrors = oracles::mirrors()?;
+    match what {
+        OraclesTask::Pin => {
+            let lock = oracles::pin(
+                workspace,
+                registry,
+                (download, &mirrors),
+                std::time::SystemTime::now(),
+            )?;
+            output.note(&format!(
+                "{} pins {} packages",
+                oracles::LOCK,
+                lock.packages().len()
+            ));
+        }
+        OraclesTask::Lay { lock, into } => {
+            let laid = oracles::lay(
+                &lock
+                    .clone()
+                    .unwrap_or_else(|| workspace.join(oracles::LOCK)),
+                &into.clone().unwrap_or_else(|| target.join(oracles::LAID)),
+                (download, &mirrors),
+            )?;
+            atomos_output::say!("{}", laid.display());
         }
     }
     Ok(())
