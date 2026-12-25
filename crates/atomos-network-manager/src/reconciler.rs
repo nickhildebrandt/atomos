@@ -49,10 +49,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use atomos_ip_address::Family;
 use atomos_netlink::route::{
     KernelAddress, KernelKind, KernelLink, KernelRoute, KernelRule, Observed, ObservedRule,
 };
-use atomos_network_plan::{Family, InterfaceName, LinkKind};
+use atomos_network_plan::{InterfaceName, LinkKind};
 
 use crate::departure::{Departed, Departure, Ended, Ending, Held, Incarnation, Planned, Waiting};
 use crate::intended::{Intended, IntendedLink, IntendedRoute, IntendedRule};
