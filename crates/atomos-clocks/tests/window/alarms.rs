@@ -37,7 +37,9 @@ use atomos_clocks_model::timer::Timer;
 use atomos_clocks_model::weekdays::Weekdays;
 use atomos_clocks_model::{TimeZone, Timestamp, Weekday};
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::{motion, picture};
+use atomos_journal::Priority;
 
 use crate::{
     MINUTE, START, act, advance, clock, dialog, engine, fresh_settings, looks, narrowest, of_type,
@@ -1051,7 +1053,7 @@ fn bell_failing() {
 
 /// A stream that fails while it plays: GTK pauses it and leaves it not
 /// ended (`gtk_media_stream_gerror`), so the bell reads the error itself,
-/// says it once, and rings no longer.
+/// says it once, in the journal as a warning, and rings no longer.
 ///
 /// Verifies: R13.2, R22.18. Technique: fault-injection -- an error
 /// planted in a playing stream, then a second one. Oracle: observation --
@@ -1079,6 +1081,13 @@ fn bell_stream_failing() {
     );
     assert!(!bell.is_ringing(), "a failed bell rings no longer");
     assert_eq!(count.get(), 1, "the ringer is told when it fails");
+    let unrung = Sought::Failure("a bell could not ring");
+    let failure = journal::awaited(unrung);
+    assert_eq!(failure.priority(), Priority::Warning);
+    assert_eq!(
+        failure.message(),
+        "a bell could not ring: a planted failure"
+    );
     // GTK keeps the first error; a second neither replaces it nor tells
     // the ringer again.
     stream.set_error(glib::Error::new(glib::FileError::Noent, "a second"));
@@ -1087,6 +1096,7 @@ fn bell_stream_failing() {
         Some("a planted failure")
     );
     assert_eq!(count.get(), 1, "the ringer is told once");
+    assert_eq!(journal::count(unrung), 1, "the journal is told once");
     bell.stop();
     assert_eq!(bell.stream(), None);
 }
@@ -1266,7 +1276,8 @@ fn rings_outside_a_window() {
 }
 
 /// No alarm service to reach -- none owns its name, or there is no bus:
-/// the faces show nothing, ask in vain, and say so; nothing breaks.
+/// the faces show nothing, ask in vain, and say so, in the journal as a
+/// warning; nothing breaks.
 fn unserved() {
     let clock = clock();
     let connection = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
@@ -1283,6 +1294,9 @@ fn unserved() {
     let timers: TimerFace = glib::Object::new();
     timers.attach(&clock, &nobody);
     until("the failed reading", || nobody.failure().is_some());
+    let reading = nobody.failure().unwrap_or_default();
+    let unread = journal::awaited(Sought::Field("MESSAGE", &reading));
+    assert_eq!(unread.priority(), Priority::Warning);
     assert_eq!(refused.get(), 0, "a reading is no change a person asked");
     assert!(!alarms.is_read() && !timers.is_read());
     alarms.add(set(&clock, 10, 0, ""));
@@ -1292,6 +1306,8 @@ fn unserved() {
     let failure = nobody.failure().unwrap_or_default();
     assert!(failure.contains("StartTimer"), "{failure}");
     assert!(failure.contains("ServiceUnknown"), "{failure}");
+    let untaken = journal::awaited(Sought::Field("MESSAGE", &failure));
+    assert_eq!(untaken.priority(), Priority::Warning);
     assert!(format!("{nobody:?}").contains("Nobody"));
     // A switch is shown at once, and as the service holds it again where
     // the service did not take it.
@@ -1311,6 +1327,9 @@ fn unserved() {
     // No bus at all.
     let unbussed = AlarmService::on(None, interface::NAME);
     assert!(unbussed.failure().is_some());
+    let unreached = unbussed.failure().unwrap_or_default();
+    let unasked = journal::awaited(Sought::Field("MESSAGE", &unreached));
+    assert_eq!(unasked.priority(), Priority::Warning);
     let counted = Rc::new(Cell::new(0_u32));
     unbussed.connect_refused(glib::clone!(
         #[strong]
@@ -1324,6 +1343,9 @@ fn unserved() {
             .failure()
             .is_some_and(|failure| failure.starts_with("RemoveAlarm"))
     );
+    let removal = unbussed.failure().unwrap_or_default();
+    let unremoved = journal::awaited(Sought::Field("MESSAGE", &removal));
+    assert_eq!(unremoved.priority(), Priority::Warning);
     let alone = AlarmItem::new(set(&clock, 10, 0, ""), &clock, Some(&unbussed));
     alone.switch(false);
     assert!(alone.active(), "no bus: shown as held again at once");
