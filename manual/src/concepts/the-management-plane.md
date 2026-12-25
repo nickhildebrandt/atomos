@@ -113,9 +113,7 @@ the single machine that comes first by these facts, in this order:
    network of it is `internet: exposed`, and it holds no PPPoE session --
    and it serves no network to others. The perimeter is where an attack
    arrives first, and what reaches the plane's machine reaches the key,
-   the directory and the CA at once. The precedent is the rule for the CA
-   (Q-345): never on an internet-facing router where another machine
-   could carry it.
+   the directory and the CA at once.
 2. **No desktop session.** The people working at a machine are no place
    for the project's management (Q-622).
 3. **A redundant pool**, mirrored over two disks or more, which repairs
