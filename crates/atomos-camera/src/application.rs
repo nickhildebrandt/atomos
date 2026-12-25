@@ -7,12 +7,13 @@
 //! (the rulebook, R7.1 and R23.2).
 //!
 //! The Camera is unique, as upstream: a second launch shows the window of
-//! the first. The settings are opened before anything else, so that a
-//! missing schema is said on the command line and the program ends. The
-//! portal is asked after the window's first frame, and `GStreamer` started
-//! then, on a worker thread: its registry is a file read (the rulebook,
-//! R12.4). Upstream forces the dark style, as a viewfinder is shown best
-//! on black; so does the port.
+//! the first. `GStreamer` is started first in `main`, before the
+//! application (`atomos_gstreamer`, the rulebook's R12.4 as amended), and
+//! the settings are opened next, so that a missing schema is said on the
+//! command line and the program ends. The portal is asked after the
+//! window's first frame, and the cameras' device provider started then, on
+//! a worker thread (R12.4). Upstream forces the dark style, as a viewfinder
+//! is shown best on black; so does the port.
 
 use std::cell::RefCell;
 use std::ops::ControlFlow;
@@ -71,9 +72,10 @@ pub static PROGRAM: Program = Program {
 /// The settings, opened before the application starts.
 type Launch = Rc<RefCell<Option<gio::Settings>>>;
 
-/// Runs the Camera with the process's arguments, and returns its exit code.
+/// Runs the Camera with the process's arguments, and returns its exit code;
+/// `GStreamer` started first, which is what it takes (`atomos_gstreamer`).
 #[must_use]
-pub fn run() -> glib::ExitCode {
+pub fn run(_gstreamer: atomos_gstreamer::Start) -> glib::ExitCode {
     translate_from(Path::new(program::LOCALE_DIRECTORY));
     application().run()
 }

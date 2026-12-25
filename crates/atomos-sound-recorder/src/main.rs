@@ -5,5 +5,5 @@
 #![forbid(unsafe_code)]
 
 fn main() -> glib::ExitCode {
-    atomos_sound_recorder::application::run()
+    atomos_sound_recorder::application::run(atomos_gstreamer::start())
 }

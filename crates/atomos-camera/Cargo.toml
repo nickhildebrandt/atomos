@@ -52,6 +52,9 @@ atomos-error = { workspace = true }
 # The desktop's one message type and its one way of filling a translated
 # message's placeholders.
 atomos-gettext = { workspace = true }
+# GStreamer started the one way, first in main, and its start read where
+# it is used (measurement 0345, roadmap M22.386).
+atomos-gstreamer = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
 # The sound server's sources, followed, and the one choice of what a

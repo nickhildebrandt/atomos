@@ -179,7 +179,7 @@ impl Player {
         if let Some(playbin) = self.imp().playbin.borrow().as_ref() {
             return Ok(playbin.clone());
         }
-        gstreamer::init().map_err(Error::Started)?;
+        atomos_gstreamer::started().map_err(Error::Started)?;
         let sink = named("sink", (self.imp().devices.get().sink)())?;
         let playbin = named(
             "playbin3",
@@ -308,7 +308,8 @@ mod tests {
 
     #[test]
     fn the_decoder_beside_a_source_is_found_in_the_bins_around_it() {
-        gstreamer::init().expect("GStreamer");
+        atomos_gstreamer::start();
+        atomos_gstreamer::started().expect("GStreamer");
         let made = |factory| {
             gstreamer::ElementFactory::make(factory)
                 .build()
@@ -346,7 +347,9 @@ mod tests {
     /// `block_on` there could have dispatched a player's watch on its own
     /// thread, or taken the message a test waits for.
     fn on_a_context_of_its_own(test: impl FnOnce()) {
-        gstreamer::init().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        atomos_gstreamer::start();
+        atomos_gstreamer::started()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         glib::MainContext::new()
             .with_thread_default(test)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

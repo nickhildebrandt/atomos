@@ -20,9 +20,10 @@ use crate::{journal, wake};
 pub const LOCALE_DIRECTORY: &str = "/usr/share/locale";
 
 /// Runs the program with the process's arguments: its version where
-/// `--version` asks it, the service otherwise.
+/// `--version` asks it, the service otherwise; `GStreamer`, which its bells
+/// ring through, started first, which is what it takes (`atomos_gstreamer`).
 #[must_use]
-pub fn run() -> glib::ExitCode {
+pub fn run(_gstreamer: atomos_gstreamer::Start) -> glib::ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if let Some(status) = atomos_version::answered(&arguments, "atomos-clocks-alarms") {
         return glib::ExitCode::from(status);

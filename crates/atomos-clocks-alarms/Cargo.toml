@@ -45,6 +45,9 @@ atomos-error = { workspace = true }
 # The desktop's one message type, which the service names its
 # notifications' texts by (§5d rule 28).
 atomos-gettext = { workspace = true }
+# GStreamer started the one way, first in main, and its start read where
+# it is used (measurement 0345, roadmap M22.386).
+atomos-gstreamer = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39), and the
 # journal's priorities.
 atomos-journal = { workspace = true }
