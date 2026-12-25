@@ -414,6 +414,10 @@ impl Slot {
 
     /// The page the views and the pages of no items lie on: the widget the
     /// path bar's typing is caught from.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the template's stack, whose motion the slot gives as it is made (rulebook R20.8), handed to the window that catches the path bar's typing on it"
+    )]
     pub(crate) fn pages(&self) -> adw::ViewStack {
         self.imp().pages.get()
     }
