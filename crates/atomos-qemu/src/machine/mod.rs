@@ -77,7 +77,8 @@
 //! the block layer with no file name to parse.
 //!
 //! A path that is no UTF-8 is refused ([`Error::NotUnicode`]), never told
-//! with its bytes replaced, as another path.
+//! with its bytes replaced, as another path -- but for a monitors' bus's
+//! socket, told as a D-Bus address writes any byte, escaped.
 //!
 //! ## Under QEMU's own system call filter
 //!
@@ -104,6 +105,7 @@
 //! TPM's state where the record says they are, first.
 
 mod arguments;
+mod display;
 mod slots;
 
 use std::num::{NonZeroU32, NonZeroU64};
@@ -113,6 +115,7 @@ use std::str::FromStr;
 use crate::directory::Unaddressed;
 use crate::tpm::Tpm;
 
+pub use display::{Display, HEADS, Monitor, Monitors};
 pub use slots::{Device, Place, Slots};
 
 /// QEMU, where Debian's [`QEMU_PACKAGE`] installs it.
@@ -320,6 +323,22 @@ pub enum Error {
         /// The block it was said to answer in.
         block: u32,
     },
+    /// Monitors told a screen other than a virtio GPU's: QEMU tells the
+    /// size of a monitor to a virtio GPU alone.
+    #[error(
+        "the machine's screen is {display:?}, and monitors are told a virtio GPU alone: \
+         its screen is Display::VirtioVga"
+    )]
+    MonitorsNeedVirtioGpu {
+        /// The screen it has.
+        display: Display,
+    },
+    /// A virtio GPU given no monitor, or more than it has heads.
+    #[error("the machine's virtio GPU is given {count} monitors, and it has 1 to {HEADS} heads")]
+    HeadCount {
+        /// How many it was given.
+        count: usize,
+    },
     /// A socket that cannot be told by its name in the machine's directory.
     #[error(transparent)]
     Socket(#[from] Unaddressed),
@@ -439,6 +458,11 @@ pub struct Machine {
     pub ports: Vec<Port>,
     /// Its screen.
     pub display: Display,
+    /// The monitors on its virtio GPU's heads, told it over the bus QEMU's
+    /// D-Bus display joins ([`Monitors`]); none where the GPU makes its one
+    /// monitor up itself -- 1280 by 800 pixels at 100 an inch, QEMU's EDID
+    /// where no display tells it a size -- and QEMU joins no bus.
+    pub monitors: Option<Monitors>,
     /// Its sound card.
     pub sound: Sound,
     /// Where its programs keep their coverage counters, where it is
@@ -982,44 +1006,6 @@ pub struct Port {
     pub socket: PathBuf,
 }
 
-/// A machine's screen. Nothing of it is shown on this host: what a person
-/// would see is asked over QMP.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Display {
-    /// None.
-    None,
-    /// QEMU's standard VGA card, which the kernel drives by `bochs-drm`.
-    Vga,
-    /// A virtio GPU with a VGA card's interface for the firmware
-    /// (`virtio-vga`), which the kernel drives by `virtio_gpu`: a mode set
-    /// scans out a buffer of the guest's own, and clears none.
-    VirtioVga,
-}
-
-impl Display {
-    /// The device QEMU is told to plug in for it, where there is one.
-    #[must_use]
-    pub fn device(self) -> Option<&'static str> {
-        match self {
-            Self::None => None,
-            Self::Vga => Some("VGA"),
-            Self::VirtioVga => Some("virtio-vga"),
-        }
-    }
-}
-
-impl Display {
-    /// The adapter of a machine something shows on the screen of, where
-    /// `shows` says something does -- a kiosk's page, a desktop's sessions
-    /// -- and none for one nothing shows on: chosen here once, for `atomos
-    /// test` and the acceptance tests alike, so that a machine's screen is
-    /// asked of the same card wherever it is tested.
-    #[must_use]
-    pub const fn for_screen(shows: bool) -> Self {
-        if shows { Self::Vga } else { Self::None }
-    }
-}
-
 /// A machine's sound card.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sound {
@@ -1106,7 +1092,7 @@ mod tests {
 
     /// A machine with nothing but what every machine has, its files in
     /// `/run/m`.
-    fn bare() -> Machine {
+    pub(super) fn bare() -> Machine {
         Machine {
             accelerator: Accelerator::Kvm,
             processor: Processor::Newest,
@@ -1130,6 +1116,7 @@ mod tests {
             credentials: Vec::new(),
             ports: Vec::new(),
             display: Display::None,
+            monitors: None,
             sound: Sound::None,
             measurement: None,
         }
@@ -1173,7 +1160,7 @@ mod tests {
     }
 
     /// What `arguments` says, one string.
-    fn told(machine: &Machine) -> String {
+    pub(super) fn told(machine: &Machine) -> String {
         machine.arguments().expect("told").join(" ")
     }
 
@@ -2012,16 +1999,6 @@ mod tests {
     }
 
     #[test]
-    fn a_machine_something_shows_on_the_screen_of_gets_a_vga_card_and_another_none() {
-        // Technique: equivalence classes -- something shown, nothing.
-        // Oracle: the kiosk's and the desktop's acceptance tests, which ask
-        // their screens of a VGA card: `atomos test` starts them with the
-        // same, through this one choice.
-        assert_eq!(Display::for_screen(true), Display::Vga);
-        assert_eq!(Display::for_screen(false), Display::None);
-    }
-
-    #[test]
     fn its_ports_are_on_one_controller_in_the_last_slot_and_its_screen_in_the_first() {
         let machine = Machine {
             ports: vec![
@@ -2060,6 +2037,7 @@ mod tests {
         };
         assert_eq!(virtio.slots().expect("placed").display, Some(DISPLAY_SLOT));
         assert!(told(&virtio).ends_with("-device virtio-vga,addr=0x01"));
+        assert!(told(&virtio).contains(" -display none "));
         // A port found by its name, and none by another.
         assert_eq!(
             machine.port(TESTD_PORT).map(|port| port.socket.clone()),

@@ -7,10 +7,12 @@
 use std::fmt::Write as _;
 use std::path::Path;
 
+use atomos_dbus::address::Address;
+
 use super::{
-    Accelerator, BLOCK, CREDENTIALS_UNDER, Card, Credential, Disk, Error, Format, Forward,
-    HANDED_PATH_LENGTH, HANDED_UNDER, Handed, Identity, Machine, Network, Place, Processor, Reboot,
-    SANDBOX, Serial, Slots, Start, Written,
+    Accelerator, BLOCK, CREDENTIALS_UNDER, Card, Credential, Disk, Display, Error, Format, Forward,
+    HANDED_PATH_LENGTH, HANDED_UNDER, HEADS, Handed, Identity, Machine, Network, Place, Processor,
+    Reboot, SANDBOX, Serial, Slots, Start, Written,
 };
 use crate::directory::name_in;
 
@@ -62,9 +64,12 @@ impl Machine {
         // can reach is said.
         told.extend(["-sandbox", SANDBOX].map(str::to_owned));
         // Nothing QEMU would add by itself, no configuration of the host's
-        // own, and no window.
-        told.extend(["-nodefaults", "-no-user-config", "-display", "none"].map(str::to_owned));
-        if self.start == Start::Held {
+        // own, and no window: its screen is asked over QMP, and where it has
+        // monitors, they are told it over its D-Bus display's bus, before it
+        // runs ([`super::Monitors`]).
+        told.extend(["-nodefaults", "-no-user-config", "-display"].map(str::to_owned));
+        told.push(self.display_told()?);
+        if self.start == Start::Held || self.monitors.is_some() {
             told.push("-S".to_owned());
         }
         if self.reboot == Reboot::Ends {
@@ -118,6 +123,33 @@ impl Machine {
         Ok(told)
     }
 
+    /// Where its screen goes, as `-display` takes it: nowhere, or where it
+    /// has monitors, to QEMU's D-Bus display on their bus -- by the
+    /// socket's name in its directory, as a D-Bus address writes a path:
+    /// escaped, so that no comma is left for QEMU to split it at.
+    ///
+    /// # Errors
+    ///
+    /// Monitors of a screen that is no virtio GPU, none or more than its
+    /// heads; a bus's socket not below its directory.
+    fn display_told(&self) -> Result<String, Error> {
+        let Some(monitors) = &self.monitors else {
+            return Ok("none".to_owned());
+        };
+        if self.display != Display::VirtioVga {
+            return Err(Error::MonitorsNeedVirtioGpu {
+                display: self.display,
+            });
+        }
+        if !(1..=HEADS).contains(&monitors.plugged.len()) {
+            return Err(Error::HeadCount {
+                count: monitors.plugged.len(),
+            });
+        }
+        let name = name_in(&self.directory, &monitors.bus)?;
+        Ok(format!("dbus,addr={}", Address::of_socket(name)))
+    }
+
     /// What QEMU is told of its ports, its watchdog, its screen, its sound
     /// card and its measurement's share, each in its slot: the devices after
     /// its disks and cards.
@@ -147,7 +179,14 @@ impl Machine {
             told.extend(["-device".to_owned(), format!("i6300esb,addr={slot:#04x}")]);
         }
         if let (Some(slot), Some(device)) = (slots.display, self.display.device()) {
-            told.extend(["-device".to_owned(), format!("{device},addr={slot:#04x}")]);
+            // A virtio GPU with monitors has a head for each.
+            let heads = self.monitors.as_ref().map_or_else(String::new, |monitors| {
+                format!(",max_outputs={}", monitors.plugged.len())
+            });
+            told.extend([
+                "-device".to_owned(),
+                format!("{device}{heads},addr={slot:#04x}"),
+            ]);
         }
         if let Some(slot) = slots.sound {
             told.extend(
