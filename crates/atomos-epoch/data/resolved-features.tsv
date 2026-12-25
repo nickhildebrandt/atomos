@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	b7dac0ad35ff2fe8
+inputs	d36cffb41c158534
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -98,6 +98,7 @@ workspace	atomos-document-scanner 0.1.0	-
 workspace	atomos-document-scanner-model 0.1.0	-
 workspace	atomos-dyndns 0.1.0	-
 workspace	atomos-dyndns-interface 0.1.0	-
+workspace	atomos-ecmascript-pattern 0.1.0	-
 workspace	atomos-ecosystem 0.1.0	-
 workspace	atomos-elf 0.1.0	-
 workspace	atomos-encoding 0.1.0	-
@@ -192,6 +193,7 @@ workspace	atomos-notifications 0.1.0	-
 workspace	atomos-ntp 0.1.0	-
 workspace	atomos-objects 0.1.0	-
 workspace	atomos-oci 0.1.0	-
+workspace	atomos-openapi 0.1.0	-
 workspace	atomos-openraster 0.1.0	-
 workspace	atomos-openssl 0.1.0	-
 workspace	atomos-oscal 0.1.0	-
@@ -729,6 +731,7 @@ workspace-tests	atomos-document-scanner 0.1.0	-
 workspace-tests	atomos-document-scanner-model 0.1.0	-
 workspace-tests	atomos-dyndns 0.1.0	-
 workspace-tests	atomos-dyndns-interface 0.1.0	-
+workspace-tests	atomos-ecmascript-pattern 0.1.0	-
 workspace-tests	atomos-ecosystem 0.1.0	-
 workspace-tests	atomos-elf 0.1.0	-
 workspace-tests	atomos-encoding 0.1.0	-
@@ -823,6 +826,7 @@ workspace-tests	atomos-notifications 0.1.0	-
 workspace-tests	atomos-ntp 0.1.0	-
 workspace-tests	atomos-objects 0.1.0	-
 workspace-tests	atomos-oci 0.1.0	-
+workspace-tests	atomos-openapi 0.1.0	-
 workspace-tests	atomos-openraster 0.1.0	-
 workspace-tests	atomos-openssl 0.1.0	-
 workspace-tests	atomos-oscal 0.1.0	-
