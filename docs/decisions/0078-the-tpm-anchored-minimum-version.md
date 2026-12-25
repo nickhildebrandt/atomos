@@ -875,14 +875,16 @@ brief trialoffline, read from the units by raiseunsaid, and measured, see
 below). Now `atomos-update floor held <clock>` judges at once and waits
 for the clock in its own process, inside the unit's sandbox, only where its
 verdict needs it (`floor::Error::Unsynchronised`): by the one wait for
-the clock (`atomos_time_record::waiting::on_the_machine`, which `atomos-time
-wait` runs too -- amended 2026-12-30, [decision
-0207](0207-the-time-service.md), D-20261224-1329-4: the time service asked
-over its interface by its one client, `atomos_time_interface::client::wait`,
-which `atomos-time wait` runs too, in place of the kernel's word beside the
-time service's record and markers; its first answer waited for 10 s at
-least, and a service not reached or not answering within that an error
-of its own, the clock taken as not set, never as set), two minutes at most where something can set the clock, once
+the clock, the time service asked over its interface by its one client,
+`atomos_time_interface::client::wait`, which `atomos-time wait` runs too
+(amended 2026-12-30, [decision 0207](0207-the-time-service.md),
+D-20261224-1329-4: in place of the time service's status record and
+markers, which a wait of a crate of its own read beside the kernel's
+word until then; its first answer waited for 10 s at least, and a
+service not reached or not answering within that an error of its own,
+the clock taken as not set, never as set; and amended 2026-12-31, below:
+the service's word believed only with the kernel's flag beside it), two
+minutes at most where something can set the clock, once
 where nothing can -- the word `settable` or `unsettable` the module writes
 from the configuration, as for `floor outstanding` -- and the version
 judged again by the clock as the wait leaves it, today read anew. The
@@ -898,10 +900,10 @@ What each ordering guards against, and that it still holds:
 - **A rollback to an older signed version**, put on the ESP or chosen from
   the boot menu -- of an earlier day than the minimum: the check waits for
   the clock as long as before and fails closed without it, a version on
-  trial falling back. It judges by the day of the reading in which the
-  kernel says the clock is set -- as it first reads the clock, and again
-  as the wait ends -- that reading asking the kernel before the wall
-  clock, never by the day the program began on: the check now runs while
+  trial falling back. It judges by the day the wall clock gives once the
+  clock is said set -- by the time service, and with the kernel's flag
+  beside its word (the amendment of 2026-12-31, below), read before the
+  wall clock -- never by the day the program began on: the check now runs while
   the time service may make its first step, and a firmware clock set back
   a year would make any minimum look ahead (held by the program's test,
   the day the program began on set back a year, the clock set before the
@@ -957,6 +959,72 @@ decision 2, option (b)), under the owner's rule D-20261226-1701 (no
 stopgaps), that no unit `multi-user.target` or `graphical.target` waits
 for may wait for the network, a block of its own (the brief trialnetwork;
 corrected 2026-12-27: this text first named the ruling the owner's).
+
+**Amended 2026-12-25 (block `clockjudge`, laid 2026-12-31), the updater
+asks the time service itself:** the owner's D-20261224-1329-4 (programs
+learn the clock's state through an interface of the time service, never a
+file) and D-20261225-0926-5 (the update service may always ask the time
+service of its machine). `atomos-update` learns how the clock stands
+from the time service (`atomos_update::clock`), by the one wait for the
+clock above (`atomos_time_interface::client::wait`), as long as each
+judgement may wait: **the interface is the one way to learn the clock's
+state.** The minimum's check asks as the amendment above says, only
+where the version that runs is of a day before the minimum.
+
+**Amended 2026-12-31 (the coordinator's ruling on clockjudge, option b),
+the kernel's flag is the guard against a service that lies:** where the
+answer decides whether a version older than one already taken may run or
+be written -- the minimum's check and each push's writer -- the clock is
+believed only where the time service says it is synchronised **and** the
+kernel's flag agrees, `adjtimex(2)` read only, `STA_UNSYNC` clear and a
+second of error at most: one function, beside the interface's client
+(`atomos_time_interface::client::for_what_cannot_be_undone`). The owner's word is
+"through a proper interface of the time service, not through files"; it
+does not say the service alone. The synchronising process faces the
+internet and has no right over the clock -- only the steerer, which
+holds `CAP_SYS_TIME`, clears the flag -- so the service's word alone
+would let it open a rollback window of up to 30 days over a firmware
+clock set back, which the flag shuts. No wait is added: the service's
+answer is the event, and the flag is read once as it comes. Where the
+two disagree -- the flag set, or the kernel not saying -- the version is
+not let in: the check holds it closed, and the writer refuses the push,
+each saying both answers at an alert's priority. **And so for the
+velocity brake's keeper** (the coordinator, 2026-12-31: a check is not
+weakened by a tidy-up): it takes the brake's evidence away for its age,
+for good, by a wall clock it counts set only where the two agree; where
+they disagree it takes nothing away and moves nothing, both answers said
+at an alert's priority, and a writer refuses each push by the same clock
+before the brake's pass, so nothing is added either: the ledger's one
+bound, the ESP's room, which no evidence is taken away to meet, comes no
+nearer, and where it is reached it is said at an alert's priority. The function is the one for every judgement that
+cannot be undone. Those three units are granted the reading of the
+clock's discipline and nothing to change it (`ClockAccess::Read`: no
+`ProtectClock=`, `@clock` allowed); the raise, whose verdict lets no
+older version in, asks the service alone, and the brake's clock unit,
+which judges nothing by the wall clock -- its anchor is the ledger's and
+the counter's alone -- asks nothing; both keep `ProtectClock=yes`, as do
+the programs that only show the time or wait for it. Held by the
+program's tests of a service that says synchronised where the kernel's
+flag is set or unread: the older version held closed, the push refused,
+nothing of the ledger taken away.
+
+The raise's
+second condition is `atomos-update floor clocked <clock>` in place of
+`atomos-time wait 300`, five minutes at most where something can set the
+clock and the service's first answer where nothing can: a clock not set
+skips the pass, said -- "nothing this machine reaches can set the clock"
+and the service's reason where it says so -- and a service that would not
+say how the clock stands fails the unit at an alert's priority, as a
+minimum never raised and nobody told would be no minimum. A clock counts
+as set where the service says `synchronised` alone: `holdover`, set since
+the boot and its keeper's word lost, may be a clock another moved since.
+A service that took the question and never answered is no answer. The
+table above reads "the time service says the clock is synchronised, and
+the kernel's flag agrees" for "the kernel says the clock is set", and the
+check judges by the day read once the clock was said set, never by the
+day the program began on.
+`updates:clock_wait_unprivileged` finds the raise's waiting
+`atomos-update` by its command line.
 
 ### The boot assessment by what the machine runs
 
@@ -1185,7 +1253,10 @@ once, and started by hand from the boot menu it is said so.
   holds it to swtpm: another counter counted and taken away, atomos's
   defined above it, ahead.
 - **The cost of the clock rule**: every start of the floor's unit waits
-  until chrony set the clock, two minutes at most -- on a counted start,
+  until the time service says the clock is synchronised, two minutes at
+  most (amended 2026-12-25: only a start whose version is of a day before
+  the minimum, the one that needs the clock, above; it read "until chrony
+  set the clock" before) -- on a counted start,
   the time the boot's assessment completes later; on others, nothing waits
   on it that does not wait for the clock anyway. (*Amended 2026-12-26:*
   only a start of a version below the minimum waits, as the amendment of
