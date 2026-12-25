@@ -1,0 +1,20 @@
+atomos rollout record
+plan 5555555555555555555555555555555555555555555555555555555555555555
+begun 0
+deadline 2592000
+observed 0 desk-1 runs 20261201T0000Z settled yes failing - fell-back-from -
+observed 0 desk-3 runs 20261201T0000Z settled yes failing - fell-back-from -
+pushed 20
+observed 70 desk-3 written 20261225T0600Z restarts-by 900
+observed 80 desk-1 runs 20261225T0600Z settled yes failing a:b fell-back-from -
+resumed 100
+acknowledged desk-1 since 80 claim-fails a:b
+elapsed 4500
+observed 4600 desk-2 runs 20261201T0000Z settled no failing a:b,c:d fell-back-from 20261225T0600Z
+observed 4700 desk-1 unreached
+resumed 5000
+acknowledged desk-3 since 1 fell-back 20261201T0000Z
+acknowledged desk-3 since 1 unseen
+acknowledged desk-3 since 1 missed-arrival
+acknowledged desk-3 since 1 late-restart 7
+acknowledged desk-3 since 1 unplanned-version 20261224T0000Z
