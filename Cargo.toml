@@ -189,6 +189,7 @@ members = [
     "crates/atomos-pdf-syntax",
     "crates/atomos-ipp",
     "crates/atomos-printd",
+    "crates/atomos-av1-decoder",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay
@@ -241,6 +242,10 @@ bzip2 = { version = "0.6.1", default-features = false, features = ["bzip2-sys"] 
 clap = { version = "4.6.7", default-features = false, features = ["std", "help", "usage", "error-context", "suggestions"] }
 clap_complete = "4.6.11"
 clap_mangen = "0.3.4"
+# dav1d's Rust wrapper, rust-av's, the one code that calls dav1d through
+# dav1d-sys, its library asked of pkg-config: what atomos's AV1 decoder,
+# gst-plugins-rs's dav1ddec adopted, decodes with (decision 0272).
+dav1d = "0.11.1"
 # The channel a desktop crate's worker thread sends what it finds to the
 # main thread through, the one GLib's futures support builds on (decision
 # 0104, amended 2026-12-22).

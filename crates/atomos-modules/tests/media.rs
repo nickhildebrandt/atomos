@@ -154,16 +154,16 @@ fn a_desktop_session_never_autoplugs_the_decoders_r22_18_refuses() {
             .expect("a setting");
         assert_eq!(
             line,
-            "GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE",
+            "GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE,av1dec:NONE",
             "{blocks:?}"
         );
         let [step] = steps(blocks, DESKTOP).try_into().expect("one step");
         assert_eq!(
             step.inputs.get("unranked").map(String::as_str),
-            Some("vp8dec,vp9dec,openh264dec,libde265dec")
+            Some("vp8dec,vp9dec,openh264dec,libde265dec,av1dec")
         );
     }
-    assert_eq!(NEVER_PLAYED_BY.len(), 4);
+    assert_eq!(NEVER_PLAYED_BY.len(), 5);
     // Without a desktop session no player is there to rank them for.
     let (image, _) = asked_and_written("", "hardware: [audio]\n");
     assert!(!image.exists(ENVIRONMENT));

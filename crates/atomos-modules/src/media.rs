@@ -34,8 +34,14 @@
 //!   depends on x265, `OpenH264`, FAAD2, libde265 and `VisualOn`'s AAC encoder,
 //!   so it cannot be taken without the consent; the VA-API drivers it drives
 //!   are the graphics categories' (`drivers`). The decoders R22.18 never
-//!   plays through, libvpx's of the good set among them, are ranked out of
-//!   every player's choice ([`NEVER_PLAYED_BY`]).
+//!   plays through, libvpx's of the good set and libaom's of the bad set
+//!   among them, are ranked out of every player's choice
+//!   ([`NEVER_PLAYED_BY`]). AV1 is to be dav1d's, through atomos's own
+//!   element (`atomos-av1-decoder`, decision 0272), with the consent and
+//!   without it, once the players' own graph (roadmap M22.171) links it
+//!   into the program that plays and lays dav1d's library with it: nothing
+//!   of it is laid here, and until then GTK's media backend, which
+//!   autoplugs, finds no software AV1 decoder.
 
 use atomos_config::media::SOUND_UNITS;
 use atomos_config::schema::Config;
@@ -74,13 +80,13 @@ pub const CONSENTED: &[&str] = &[
     "gstreamer1.0-libav",
 ];
 
-/// The decoders R22.18 never lets play: libvpx's, `OpenH264`'s and
-/// libde265's. Debian's good set carries libvpx's, its bad set the other
-/// two; each is ranked NONE in the person's service manager's environment
-/// ([`ENVIRONMENT`]), and `decodebin3`, which `playbin3` and `GstPlay`
-/// decode through, autoplugs no element of that rank. Their encoders keep
-/// theirs.
-pub const NEVER_PLAYED_BY: &[&str] = &["vp8dec", "vp9dec", "openh264dec", "libde265dec"];
+/// The decoders R22.18 never lets play: libvpx's, `OpenH264`'s,
+/// libde265's and libaom's (decision 0272: AV1 is dav1d's). Debian's good
+/// set carries libvpx's, its bad set the other three; each is ranked NONE
+/// in the person's service manager's environment ([`ENVIRONMENT`]), and
+/// `decodebin3`, which `playbin3` and `GstPlay` decode through, autoplugs
+/// no element of that rank. Their encoders keep theirs.
+pub const NEVER_PLAYED_BY: &[&str] = &["vp8dec", "vp9dec", "openh264dec", "libde265dec", "av1dec"];
 
 /// The person's service manager's environment from the media stack, with a
 /// desktop session: what every app started in it reads.

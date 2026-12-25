@@ -1,0 +1,32 @@
+[package]
+name = "atomos-av1-decoder"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The AV1 decoder of every player: gst-plugins-rs's dav1ddec adopted as atomos's own element over dav1d, without unsafe, registered in the program that decodes and nowhere else, and the one choice of a stream's decoder -- the graphics card's where it takes the stream, dav1d otherwise, libaom never"
+
+[dependencies]
+dav1d = { workspace = true }
+gstreamer = { workspace = true }
+# The video decoder the element is, and the frames it fills.
+gstreamer-video = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The MD5 libaom's test vectors list each frame by (decision 0272).
+atomos-cryptography = { workspace = true }
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The bounds a test waits by, each a category (§5d rule 35).
+atomos-testkit = { workspace = true }
+# A frame's MD5 written as libaom's test set lists it.
+hex = { workspace = true }
+proptest = { workspace = true }
+# The broken files a test writes, each in a directory of its own.
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

@@ -37,13 +37,19 @@ without, as the machine's configuration has it:
 - **the desktop session's codecs under patent pools**, where the machine
   has a desktop session: GStreamer's bad, ugly and libav sets are not
   installed, so its apps play no H.264, HEVC or AAC and decode nothing
-  through the graphics card — nor VP8, VP9 or AV1, whose decoders are
-  FFmpeg's and the bad set's, libvpx's never played through; Vorbis, Opus,
-  FLAC and Theora play
-  ([decision 0220](../decisions/0220-the-media-stack-is-a-module-of-its-own.md)).
+  through the graphics card — nor VP8 or VP9, whose decoders are FFmpeg's,
+  libvpx's never played through; AV1 plays through atomos's own decoder
+  over dav1d once the players decode through atomos's own graph, and not
+  before; Vorbis, Opus, FLAC and Theora play
+  ([decision 0220](../decisions/0220-the-media-stack-is-a-module-of-its-own.md),
+  [decision 0272](../decisions/0272-playback-stays-with-gstreamer-in-an-explicit-graph.md)).
   libvpx's decoders, which Debian's good set carries, are ranked so that no
-  player autoplugs them (R22.18); AV1 without the consent, through dav1d's
-  GStreamer element and an atomos-built `va` plugin, is roadmap M22.146.
+  player autoplugs them (R22.18). The AV1 decoder needs nothing of the bad
+  set: it is atomos's own element, linked into the program that decodes
+  with dav1d's library (roadmap M22.85), and the graph that makes it is
+  roadmap M22.171; until then GTK's media backend, which autoplugs, finds
+  no AV1 decoder. Nothing more is built for a project without the consent
+  (decision 0272, point 6): the graphics card decodes no AV1 there.
 
 Going without the processor's security fixes and the firmware the hardware
 needs is a risk the project accepts: every machine of the project that would
@@ -94,10 +100,13 @@ What `false` does not change: NVIDIA cards are driven by nouveau either way
 (Q-072); Mesa's Vulkan drivers, which a graphics category installs, are
 built by Debian with Vulkan Video's H.264 and H.265 decoding in them, and
 Mesa's shared library carries the same decoders — a residue only a build of
-Mesa of atomos's own would remove (roadmap M3.77); and the free decoders of
-royalty-free formats are nobody's consent, though under `false` none of
-VP8, VP9 and AV1 has one that plays yet: libvpx is never played through
-(R22.18), and dav1d's GStreamer element is M22.146's. A list of sources
+Mesa of atomos's own would remove, and none is built for a project without
+the consent alone (decision 0272, point 6; roadmap M3.77), so the residue
+is kept and said; and the free decoders of royalty-free formats are
+nobody's consent, though under `false` neither VP8 nor VP9 has one that
+plays: libvpx is never played through (R22.18). AV1 plays there through
+atomos's own decoder over dav1d once the players' graph makes it (roadmap
+M22.171). A list of sources
 is as complete as its last reading of the archive: a new package that
 carries such a codec is refused once the list names it.
 

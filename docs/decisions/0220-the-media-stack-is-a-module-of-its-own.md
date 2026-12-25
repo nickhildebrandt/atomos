@@ -13,7 +13,10 @@ the sound server) · [measurement
 0157](../measurements/0157-the-media-stack-s-closure-and-confinement.md) ·
 [the module's page](../modules/media.md) · **Amended by:**
 [0253](0253-realtime-scheduling-is-granted-by-a-service-of-its-own.md) (point 3:
-the grant is `atomos-realtime`'s, not the login daemon's)
+the grant is `atomos-realtime`'s, not the login daemon's) ·
+[0272](0272-playback-stays-with-gstreamer-in-an-explicit-graph.md) (AV1
+without the consent: atomos's own element over dav1d, no build of the bad
+set's `va` plugin)
 
 **Amended 2026-12-22** (the coordinator; block systemusers): the sound
 services are a person's alone. Every service manager reads the user units,
@@ -168,8 +171,12 @@ ranked out of every player's choice.
   decoding through GStreamer, and no VP8, VP9 or AV1 either -- their
   decoders are FFmpeg's and the bad set's, and libvpx's is never played
   through (R22.18, as written on 2026-12-21; whether it admits libvpx is
-  the owner's). The warning says so. AV1 without the consent, through
-  dav1d's element and an atomos-built `va` plugin: roadmap M22.146.
+  the owner's). The warning says so. AV1 without the consent (amended by
+  [0272](0272-playback-stays-with-gstreamer-in-an-explicit-graph.md),
+  points 5 and 6): through atomos's own element over dav1d, which needs
+  nothing of the bad set, once the players' graph makes it (roadmap M22.85
+  and M22.171); nothing is built for that project alone, so the graphics
+  card decodes no AV1 there and roadmap M22.146 is dropped.
 - Realtime scheduling for PipeWire through the login daemon's grant:
   roadmap M22.100. (Amended by
   [0253](0253-realtime-scheduling-is-granted-by-a-service-of-its-own.md):

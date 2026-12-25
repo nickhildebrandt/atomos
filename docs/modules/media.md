@@ -24,16 +24,25 @@ categories' ([`drivers`](drivers.md)) under the same consent; GStreamer's
 `va` plugin, in the bad set, decodes through them first.
 
 Debian's good set carries libvpx's VP8 and VP9 decoders, and its bad set
-`OpenH264`'s and libde265's, all of which R22.18 never plays through. With
-a desktop session the module ranks each NONE in the person's service
+`OpenH264`'s, libde265's and libaom's AV1 decoder, all of which R22.18 never
+plays through ([decision
+0272](../decisions/0272-playback-stays-with-gstreamer-in-an-explicit-graph.md)).
+With a desktop session the module ranks each NONE in the person's service
 manager's environment, `/etc/environment.d/61-atomos-media.conf`
-(`GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE`),
+(`GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE,av1dec:NONE`),
 which every app of the session reads; `decodebin3`, which `playbin3` and
 `GstPlay` decode through, autoplugs no element of that rank. Their
 encoders keep theirs. VP8 and VP9 then play through FFmpeg's or the
 graphics card's decoders, with the consent; under `proprietary: false`
-they do not play, nor does AV1, whose decoders are the bad set's -- AV1
-without the consent is roadmap M22.146. atomos deletes no plugin from
+they are not played. AV1 is to be decoded by dav1d, through atomos's own
+element (`atomos-av1-decoder`, decision 0272) linked into the program that
+plays and registered in its process alone, with the consent and without
+it, and by the graphics card's decoder first where the card takes the
+stream: once the players play through atomos's own graph (roadmap
+M22.171), which links the element and lays dav1d's library, `libdav1d7`,
+with it. Nothing of it is laid here, and nothing before: until then GTK's
+media backend, which `GtkVideo` plays through and which autoplugs, finds
+no software AV1 decoder, libaom's being ranked out. atomos deletes no plugin from
 Debian's packages; each app's own allow-list is M22.84's.
 
 ## Parameters

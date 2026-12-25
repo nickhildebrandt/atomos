@@ -1342,8 +1342,11 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   not touch it (reworded to its substance by the coordinator, 2026-12-22,
   on the review of block camerapath; it read "linked directly"); no app
   bundles codecs; `va*dec` first, then avdec or
-  dav1d; never libvpx, openh264 or libde265 for playback; libaom only
-  while no dav1d element ships (ME-5, ME-10).
+  dav1d; never libvpx, openh264, libde265 or libaom for playback
+  (ME-5, ME-10; libaom's "only while no dav1d element ships" ended
+  2026-12-23, decision 0272: AV1 is dav1d's, through atomos's own
+  element adopted from gst-plugins-rs's, linked into the program that
+  decodes).
 - **R22.19** [A] Each app's GStreamer plugin allow-list lives in its
   sandbox profile; no network source unless the app's purpose is network
   media (ME-2).

@@ -113,3 +113,8 @@ crates/atomos-pdf-syntax/src/object/keys.rs:gray	ISO 32000-2's names /DefaultGra
 crates/atomos-pdf-syntax/src/object/keys.rs:linearized	ISO 32000-2's name /Linearized, which the constant spells as the file writes it
 crates/atomos-pdf-syntax/src/filter/predictor.rs:colors	ISO 32000-2's name /Colors of a predictor's parameters, read by its constant
 crates/atomos-pdf-syntax/src/xref/repair.rs:catalog	ISO 32000-2's name /Catalog, read by its constant
+crates/atomos-av1-decoder/src/element/imp.rs:color	GStreamer's GstDebugColorFlags and gstreamer-video's VideoColorMatrix, which the element's debug category and colorimetry name
+crates/atomos-av1-decoder/src/picture.rs:color	gstreamer-video's VideoColorMatrix, VideoColorPrimaries and VideoColorRange and dav1d's ColorPrimaries, the code points a picture's colorimetry maps
+crates/atomos-av1-decoder/src/picture.rs:quantizer	dav1d's TransferCharacteristic::PerceptualQuantizer, AV1's transfer of SMPTE ST 2084
+crates/atomos-av1-decoder/tests/picture.rs:color	gstreamer-video's VideoColorMatrix, VideoColorPrimaries and VideoColorRange and dav1d's ColorPrimaries, the code points the mappings are held to
+crates/atomos-av1-decoder/tests/picture.rs:quantizer	dav1d's TransferCharacteristic::PerceptualQuantizer, AV1's transfer of SMPTE ST 2084

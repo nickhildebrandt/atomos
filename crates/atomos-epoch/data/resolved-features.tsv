@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	4d2f7f373c6f6d98
+inputs	7209faf611556ef4
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -26,6 +26,7 @@ workspace	atomos-archive-encoder 0.1.0	-
 workspace	atomos-archive-manager 0.1.0	-
 workspace	atomos-archive-manager-model 0.1.0	-
 workspace	atomos-archive-reader 0.1.0	-
+workspace	atomos-av1-decoder 0.1.0	-
 workspace	atomos-bluetooth 0.1.0	-
 workspace	atomos-brake 0.1.0	-
 workspace	atomos-budget 0.1.0	-
@@ -203,6 +204,7 @@ workspace	atomos-xml 0.1.0	-
 workspace	atomos-xtask 0.1.0	-
 workspace	atomos-yaml 0.1.0	-
 workspace	autocfg 1.5.1	-
+workspace	av-data 0.4.4	-
 workspace	aya 0.16.0	-
 workspace	aya-obj 0.6.0	-
 workspace	base64 0.23.1	alloc,std
@@ -210,6 +212,7 @@ workspace	bitflags 2.13.2	std
 workspace	block-buffer 0.12.1	-
 workspace	brotli 9.1.6	alloc-stdlib,std
 workspace	brotli-decompressor 6.4.2	alloc-stdlib,std
+workspace	byte-slice-cast 1.2.3	default,std
 workspace	byteorder-lite 0.1.0	default,std
 workspace	bytes 1.12.1	default,std
 workspace	bzip2 0.6.1	bzip2-sys
@@ -235,6 +238,8 @@ workspace	crypto-common 0.2.2	-
 workspace	darling 0.20.11	default,suggestions
 workspace	darling_core 0.20.11	strsim,suggestions
 workspace	darling_macro 0.20.11	-
+workspace	dav1d 0.11.1	-
+workspace	dav1d-sys 0.8.3	-
 workspace	derive_builder 0.20.2	default,std
 workspace	derive_builder_core 0.20.2	lib_has_std
 workspace	derive_builder_macro 0.20.2	lib_has_std
@@ -348,10 +353,12 @@ workspace	netlink-packet-core 0.9.0	-
 workspace	netlink-packet-route 0.34.0	-
 workspace	netlink-packet-sock-diag 0.5.0	-
 workspace	new_debug_unreachable 1.0.6	-
-workspace	num-integer 0.1.47	i128
+workspace	num-bigint 0.4.8	std
+workspace	num-derive 0.4.2	-
+workspace	num-integer 0.1.47	i128,std
 workspace	num-modular 0.6.5	-
 workspace	num-order 1.2.0	default
-workspace	num-rational 0.4.2	-
+workspace	num-rational 0.4.2	default,num-bigint,std
 workspace	num-traits 0.2.19	default,i128,std
 workspace	object 0.39.1	archive,coff,elf,macho,pe,read,read_core,std,xcoff
 workspace	object 0.40.0	coff,elf,macho,pe,read_core,std,write,write_core,write_std,xcoff
@@ -497,6 +504,7 @@ workspace-tests	atomos-archive-encoder 0.1.0	-
 workspace-tests	atomos-archive-manager 0.1.0	-
 workspace-tests	atomos-archive-manager-model 0.1.0	-
 workspace-tests	atomos-archive-reader 0.1.0	-
+workspace-tests	atomos-av1-decoder 0.1.0	-
 workspace-tests	atomos-bluetooth 0.1.0	-
 workspace-tests	atomos-brake 0.1.0	-
 workspace-tests	atomos-budget 0.1.0	-
@@ -674,6 +682,7 @@ workspace-tests	atomos-xml 0.1.0	-
 workspace-tests	atomos-xtask 0.1.0	-
 workspace-tests	atomos-yaml 0.1.0	-
 workspace-tests	autocfg 1.5.1	-
+workspace-tests	av-data 0.4.4	-
 workspace-tests	aya 0.16.0	-
 workspace-tests	aya-obj 0.6.0	-
 workspace-tests	base64 0.23.1	alloc,std
@@ -681,6 +690,7 @@ workspace-tests	bitflags 2.13.2	std
 workspace-tests	block-buffer 0.12.1	-
 workspace-tests	brotli 9.1.6	alloc-stdlib,std
 workspace-tests	brotli-decompressor 6.4.2	alloc-stdlib,std
+workspace-tests	byte-slice-cast 1.2.3	default,std
 workspace-tests	byteorder-lite 0.1.0	default,std
 workspace-tests	bytes 1.12.1	default,std
 workspace-tests	bzip2 0.6.1	bzip2-sys
@@ -706,6 +716,8 @@ workspace-tests	crypto-common 0.2.2	-
 workspace-tests	darling 0.20.11	default,suggestions
 workspace-tests	darling_core 0.20.11	strsim,suggestions
 workspace-tests	darling_macro 0.20.11	-
+workspace-tests	dav1d 0.11.1	-
+workspace-tests	dav1d-sys 0.8.3	-
 workspace-tests	derive_builder 0.20.2	default,std
 workspace-tests	derive_builder_core 0.20.2	lib_has_std
 workspace-tests	derive_builder_macro 0.20.2	lib_has_std
@@ -818,10 +830,12 @@ workspace-tests	netlink-packet-core 0.9.0	-
 workspace-tests	netlink-packet-route 0.34.0	-
 workspace-tests	netlink-packet-sock-diag 0.5.0	-
 workspace-tests	new_debug_unreachable 1.0.6	-
-workspace-tests	num-integer 0.1.47	i128
+workspace-tests	num-bigint 0.4.8	std
+workspace-tests	num-derive 0.4.2	-
+workspace-tests	num-integer 0.1.47	i128,std
 workspace-tests	num-modular 0.6.5	-
 workspace-tests	num-order 1.2.0	default
-workspace-tests	num-rational 0.4.2	-
+workspace-tests	num-rational 0.4.2	default,num-bigint,std
 workspace-tests	num-traits 0.2.19	default,i128,std
 workspace-tests	object 0.39.1	archive,coff,elf,macho,pe,read,read_core,std,xcoff
 workspace-tests	object 0.40.0	coff,elf,macho,pe,read_core,std,write,write_core,write_std,xcoff

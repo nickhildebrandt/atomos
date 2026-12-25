@@ -435,8 +435,10 @@ fn a_desktop_session_s_codecs_follow_the_consent_and_are_said_either_way() {
         [
             "the desktop session's codecs under patent pools: GStreamer's bad, ugly and libav \
              sets are not installed, so its apps play no H.264, HEVC or AAC and decode nothing \
-             through the graphics card -- nor VP8, VP9 or AV1, whose decoders are FFmpeg's and \
-             the bad set's, libvpx's never played through; Vorbis, Opus, FLAC and Theora play"
+             through the graphics card -- nor VP8 or VP9, whose decoders are FFmpeg's, libvpx's \
+             never played through; AV1 plays through atomos's own decoder over dav1d once the \
+             players decode through atomos's own graph, and not before; Vorbis, Opus, FLAC and \
+             Theora play"
         ]
     );
     assert!(

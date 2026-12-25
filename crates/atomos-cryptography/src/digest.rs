@@ -206,8 +206,11 @@ pub fn sha1_fingerprint(bytes: &[u8]) -> [u8; 20] {
     atomos_openssl::sha::sha1(bytes)
 }
 
-/// MD5 as dpkg's `md5sums` lists a file (phase 2, item 24): a list dpkg
-/// writes and `dpkg --verify` reads, which nothing atomos verifies by.
+/// MD5 as a list another project writes names its entries, which nothing
+/// atomos verifies by: dpkg's `md5sums` a file (phase 2, item 24), which
+/// dpkg writes and `dpkg --verify` reads, and libaom's test vectors each
+/// decoded frame, which the AV1 decoder's conformance test compares
+/// (decision 0272).
 ///
 /// # Errors
 ///

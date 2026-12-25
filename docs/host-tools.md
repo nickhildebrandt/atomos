@@ -46,6 +46,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `libjemalloc-dev` | Debian 13's | compile | jemalloc, the allocator atomos links (decision 0039) |
 | `libgstreamer1.0-dev` | Debian 13's | workspace, effect, package, bench | GStreamer, the Sound Recorder's capture, playback and decoding (decision 0111) |
 | `libgstreamer-plugins-base1.0-dev` | Debian 13's | workspace, effect, package, bench | GStreamer's encoding profiles and discoverer, the Sound Recorder's (decision 0111) |
+| `libdav1d-dev` | Debian 13's | workspace, effect, package, bench | dav1d, the AV1 decoder atomos's own GStreamer element links through the dav1d crate (decision 0272) |
 | `uidmap` | Debian 13's | tests, effect, measurements, bench | newuidmap and newgidmap, which map the build sandbox's subordinate IDs (section 15.4) |
 | `libegl-mesa0` | Debian 13's | tests | Mesa's EGL, which the compositor's tests draw with where there is no GPU (decision 0113) |
 | `libgl1-mesa-dri` | Debian 13's | tests | Mesa's drivers, llvmpipe among them (decision 0113) |
@@ -72,7 +73,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `gstreamer1.0-pulseaudio` | Debian 13's | tests | the PulseAudio protocol's source, which records on the image as on the host (decision 0111) |
 | `gstreamer1.0-gtk4` | Debian 13's | tests | GTK's paintable sink, which every viewfinder of the Camera draws through (decision 0223) |
 | `gstreamer1.0-pipewire` | Debian 13's | tests | PipeWire's GStreamer elements, the device provider and the source the Camera reaches its cameras by (decision 0223) |
-| `gstreamer1.0-plugins-bad` | Debian 13's | tests | SVT-AV1's encoder, the AV1 and H.264 parsers and libaom's AV1 decoder, which the Camera's tests record and play a video of every encoder the machine has with (decision 0330) |
+| `gstreamer1.0-plugins-bad` | Debian 13's | tests | SVT-AV1's encoder, the AV1 and H.264 parsers and libaom's AV1 decoder, which the Camera's tests record and play a video of every encoder the machine has with (decision 0330); the IVF demuxer and the AV1 parser the AV1 decoder's tests read libaom's vectors and the broken files with (decision 0272) |
 | `gstreamer1.0-libav` | Debian 13's | tests | FFmpeg's AAC encoder, the sound of H.264's MP4, which the Camera's tests record (decision 0330) |
 | `pipewire` | Debian 13's | tests | PipeWire's daemon, pw-link and pw-cli, which the Camera's window test of the PipeWire path, the Settings' Sound tests and the Sound Recorder's window test of the socket-started server start on a runtime directory of their own, the latter two with the daemon's PulseAudio module (decision 0241), not the pipewire-pulse package; where the setup brings it, its user units are masked (decision 0223) |
 | `dosfstools` | Debian 13's | tests | mkfs.fat and fsck.fat, the oracles of atomos's own FAT32 (atomos-init) |
