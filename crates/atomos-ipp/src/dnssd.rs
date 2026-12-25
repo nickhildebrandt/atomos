@@ -32,6 +32,7 @@ use std::net::{IpAddr, SocketAddr};
 use atomos_dns::name::Name;
 use atomos_mdns::admission;
 use atomos_mdns::browse::Instance;
+use atomos_uri::percent;
 
 /// The DNS-SD service of IPP over TLS.
 pub const SECURE: &str = "_ipps._tcp.local";
@@ -195,24 +196,17 @@ fn is_path(path: &str) -> bool {
         })
 }
 
-/// `segment`'s octets, each percent-encoded one decoded (RFC 3986 section
-/// 2.1); none where a character is not a segment's or a `%` is followed by
-/// no two hexadecimal digits.
+/// `segment`'s octets, each percent-encoded one decoded by the one decoder
+/// (RFC 3986 section 2.1, decision 0366); none where a character is not a
+/// segment's (section 3.3) or a `%` is followed by no two hexadecimal
+/// digits.
 fn decoded(segment: &str) -> Option<Vec<u8>> {
-    let mut octets = Vec::with_capacity(segment.len());
-    let mut bytes = segment.bytes();
-    while let Some(byte) = bytes.next() {
-        if byte == b'%' {
-            let high = char::from(bytes.next()?).to_digit(16)?;
-            let low = char::from(bytes.next()?).to_digit(16)?;
-            octets.push(u8::try_from(high * 16 + low).ok()?);
-        } else if byte.is_ascii_alphanumeric() || b"-._~!$&'()*+,;=:@".contains(&byte) {
-            octets.push(byte);
-        } else {
-            return None;
-        }
-    }
-    Some(octets)
+    let characters = segment
+        .bytes()
+        .all(|byte| byte == b'%' || percent::SEGMENT.contains(byte));
+    characters
+        .then(|| percent::read(segment.as_bytes()).ok())
+        .flatten()
 }
 
 /// Whether `uuid` reads as a UUID: 32 hexadecimal digits in groups of

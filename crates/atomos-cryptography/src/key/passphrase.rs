@@ -11,10 +11,11 @@
 //! OpenSSH's own format for a private key derives its key with
 //! `bcrypt_pbkdf`, which OpenSSL does not have; OpenSSL's own writer of
 //! PKCS #8 offers PBKDF2 alone, so the structure around what OpenSSL
-//! encrypts is DER written here field by field -- a structure, not
-//! cryptography -- and OpenSSL reads it back. Moved here from the vault
-//! (decision 0074) with its calls unchanged: a key file written before
-//! opens as it did, and the same salt and IV write the same bytes.
+//! encrypts is DER written field by field by the crate's `der` -- a
+//! structure, not cryptography -- and OpenSSL reads it back. Moved here
+//! from the vault (decision 0074) with its calls unchanged: a key file
+//! written before opens as it did, and the same salt and IV write the same
+//! bytes.
 
 use atomos_secret::{SecretBox, SecretString};
 
@@ -118,7 +119,7 @@ impl PrivateKey {
             iv,
             plain.expose_secret(),
         )?;
-        let der = der::encrypted_key_info(salt, iv, &encrypted);
+        let der = encrypted_key_info(salt, iv, &encrypted);
         let encoded = crate::base64::encode(&der);
         let lines: Vec<&str> = encoded
             .as_bytes()
@@ -132,47 +133,32 @@ impl PrivateKey {
     }
 }
 
-/// The DER of an `EncryptedPrivateKeyInfo` (RFC 5958, RFC 8018, RFC 7914):
-/// the structure around what OpenSSL encrypted, written field by field.
-mod der {
-    use super::{SCRYPT_N, SCRYPT_P, SCRYPT_R};
-    use crate::der::element;
-
-    /// PBES2, 1.2.840.113549.1.5.13.
-    const PBES2: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x05, 0x0d];
-    /// scrypt, 1.3.6.1.4.1.11591.4.11.
-    const SCRYPT: &[u8] = &[0x2b, 0x06, 0x01, 0x04, 0x01, 0xda, 0x47, 0x04, 0x0b];
-    /// AES-256-CBC, 2.16.840.1.101.3.4.1.42.
-    const AES_256_CBC: &[u8] = &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x01, 0x2a];
-
-    fn sequence(parts: &[Vec<u8>]) -> Vec<u8> {
-        element(0x30, &parts.concat())
-    }
-
-    /// A non-negative INTEGER, in as few bytes as it takes, a zero byte in
-    /// front of one whose highest bit is set ([`crate::der::unsigned`]).
-    pub(super) fn integer(value: u64) -> Vec<u8> {
-        crate::der::unsigned(&value.to_be_bytes())
-    }
-
-    /// The whole structure, for `encrypted` under a key scrypt derived with
-    /// `salt`, and AES-256-CBC's `iv`.
-    pub(super) fn encrypted_key_info(salt: &[u8], iv: &[u8], encrypted: &[u8]) -> Vec<u8> {
-        let scrypt = sequence(&[
-            element(0x06, SCRYPT),
-            sequence(&[
-                element(0x04, salt),
-                integer(SCRYPT_N),
-                integer(SCRYPT_R),
-                integer(SCRYPT_P),
-            ]),
-        ]);
-        let aes = sequence(&[element(0x06, AES_256_CBC), element(0x04, iv)]);
-        sequence(&[
-            sequence(&[element(0x06, PBES2), sequence(&[scrypt, aes])]),
-            element(0x04, encrypted),
-        ])
-    }
+/// The DER of an `EncryptedPrivateKeyInfo` (RFC 5958, RFC 8018, RFC 7914)
+/// for `encrypted` under a key scrypt derived with `salt`, and
+/// AES-256-CBC's `iv`: the structure around what OpenSSL encrypted, written
+/// field by field by the crate's [`der`](crate::der).
+fn encrypted_key_info(salt: &[u8], iv: &[u8], encrypted: &[u8]) -> Vec<u8> {
+    use crate::der::{Arcs, integer, octets, oid, sequence};
+    /// PBES2 (RFC 8018, appendix A.4).
+    const PBES2: Arcs = Arcs(1, 2, &[840, 113_549, 1, 5, 13]);
+    /// scrypt (RFC 7914, section 7).
+    const SCRYPT: Arcs = Arcs(1, 3, &[6, 1, 4, 1, 11_591, 4, 11]);
+    /// AES-256-CBC (RFC 8018, appendix B.2.5; NIST's arc).
+    const AES_256_CBC: Arcs = Arcs(2, 16, &[840, 1, 101, 3, 4, 1, 42]);
+    let scrypt = sequence(&[
+        &oid(&SCRYPT),
+        &sequence(&[
+            &octets(salt),
+            &integer(SCRYPT_N),
+            &integer(SCRYPT_R),
+            &integer(SCRYPT_P),
+        ]),
+    ]);
+    let aes = sequence(&[&oid(&AES_256_CBC), &octets(iv)]);
+    sequence(&[
+        &sequence(&[&oid(&PBES2), &sequence(&[&scrypt, &aes])]),
+        &octets(encrypted),
+    ])
 }
 
 #[cfg(test)]
@@ -180,9 +166,7 @@ mod tests {
     use atomos_openssl::pkey::{Id, PKey};
     use atomos_secret::SecretBox;
 
-    use super::der::integer;
     use super::{PrivateKey, Unopened};
-    use crate::der::element;
 
     /// The vault's pinned administrator's key
     /// (`atomos-vault/tests/fixtures/known/administrator.key`), written by
@@ -304,18 +288,5 @@ Kn2u5pFSV5LdgA5hqWQ=
         )
         .expect("it opens");
         assert_eq!(read.key.id(), Id::X25519);
-    }
-
-    #[test]
-    fn a_length_and_an_integer_are_written_as_der_writes_them() {
-        assert_eq!(element(0x04, &[1, 2]), [0x04, 2, 1, 2]);
-        let long = element(0x04, &[0; 300]);
-        assert_eq!(&long[..4], &[0x04, 0x82, 0x01, 0x2c]);
-        assert_eq!(long.len(), 304);
-        assert_eq!(element(0x04, &[0; 128])[..3], [0x04, 0x81, 0x80]);
-        assert_eq!(integer(0), [0x02, 1, 0]);
-        assert_eq!(integer(8), [0x02, 1, 8]);
-        assert_eq!(integer(0x80), [0x02, 2, 0, 0x80]);
-        assert_eq!(integer(16_384), [0x02, 2, 0x40, 0]);
     }
 }

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The one reader of URI references (RFC 3986), and their resolution
-//! against a base (decision 0405 point 7, §5d rule 28).
+//! The one reader of URI references (RFC 3986) with their resolution
+//! against a base (decision 0405 point 7), and the one percent-encoding of
+//! atomos (RFC 3986 section 2.1) with the one `file` URI (RFC 8089) on it
+//! (decision 0366); §5d rule 28.
 //!
 //! [`Reference`] reads a URI reference -- a URI, or a reference relative to
 //! one -- strictly by the grammar of RFC 3986's appendix A: a byte outside
@@ -13,11 +15,23 @@
 //! base as section 5.2 says, strictly: a `Location` a server answers with,
 //! an address a document names relative to its own.
 //!
+//! [`percent`] decodes bytes, refusing a `%` not followed by two
+//! hexadecimal digits at the byte it stands, and encodes them over a set
+//! the caller leaves bare; [`file`](mod@file) writes a path as GLib's
+//! `g_filename_to_uri` writes it and reads a `file` URI strictly, handing
+//! the caller its host to judge. Each format that percent-encodes -- a
+//! proxy's credentials, a D-Bus address, a package URL, a Trash
+//! information file, a terminal's working directory -- keeps its own rules
+//! on top: which bytes it leaves bare, and what the decoded bytes may be.
+//!
 //! A leaf on nothing of this project, Apache-2.0, so that every program --
-//! the one client, the build, the desktop's GPL models -- reads one grammar.
+//! the one client, the build, the programs inside an image and the
+//! desktop's GPL models -- reads one grammar and reaches one codec.
 //!
 //! ```
-//! use atomos_uri::Reference;
+//! use std::path::Path;
+//!
+//! use atomos_uri::{Reference, file, percent};
 //!
 //! let base = Reference::read("http://a/b/c/d;p?q")?;
 //! let location = Reference::read("../g?y#s")?;
@@ -25,11 +39,24 @@
 //!     Some("http://a/b/g?y#s".to_owned()));
 //! assert_eq!(Reference::read("HTTP://a/%7e")?.to_string(), "http://a/%7e");
 //! assert_eq!(Reference::read("http://a/%7").map_err(|error| error.offset), Err(9));
-//! # Ok::<(), atomos_uri::Error>(())
+//!
+//! let uri = file::write(Path::new("/home/ada/a=b c.txt"))?;
+//! assert_eq!(uri, "file:///home/ada/a=b%20c.txt");
+//! assert_eq!(file::write(Path::new("a.txt")), Err(file::NotAbsolute));
+//! let read = file::read(&uri)?;
+//! assert_eq!(read.host, file::Host::Local);
+//! assert_eq!(read.path, Path::new("/home/ada/a=b c.txt"));
+//!
+//! assert_eq!(percent::read(b"p%40ss")?, b"p@ss");
+//! assert_eq!(percent::read(b"100%"), Err(percent::Error { offset: 3 }));
+//! assert_eq!(percent::write(b"a b/c", percent::UNRESERVED), "a%20b%2Fc");
+//! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
 #![forbid(unsafe_code)]
 
+pub mod file;
+pub mod percent;
 mod reference;
 
 pub use reference::{Authority, Component, Error, Reference};
