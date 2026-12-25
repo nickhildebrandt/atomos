@@ -1,7 +1,7 @@
-== brotli 1.2.1 (v1.2.1, cmake build, check: none: the release's ctest suite (CMakeLists.txt:208-301) is defined only where BROTLI_BUILD_TOOLS builds the brotli program (CMakeLists.txt:210,231), which no consumer needs and this recipe leaves out; the evidence build ran it with the tools on: 14 of 14 tests with the release's files, 49 of 49 with its testdata.txz)
+== brotli 1.2.1 (v1.2.1, cmake build, check: ctest --output-on-failure)
 tuning: kept -- its project's release: CMake's Release, its own default; its first measurement (row 9) is not taken, and nothing departs without one
 switch -DBUILD_SHARED_LIBS=ON -- CMakeLists.txt:39@v1.2.1 CMakeLists.txt:110-117@v1.2.1 -- row M24.18 -- held: BUILD_SHARED_LIBS ON
-switch -DBROTLI_BUILD_TOOLS=OFF -- CMakeLists.txt:40@v1.2.1 CMakeLists.txt:180-192@v1.2.1 -- row M24.18 -- held: BROTLI_BUILD_TOOLS OFF
+switch -DBROTLI_BUILD_TOOLS=ON -- CMakeLists.txt:40@v1.2.1 CMakeLists.txt:180-192@v1.2.1 CMakeLists.txt:210-231@v1.2.1 -- row M24.18 -- held: BROTLI_BUILD_TOOLS ON
 switch -DBROTLI_BUILD_FOR_PACKAGE=OFF -- CMakeLists.txt:41-45@v1.2.1 CMakeLists.txt:106-109@v1.2.1 CMakeLists.txt:136-140@v1.2.1 -- row M24.18 -- held: BROTLI_BUILD_FOR_PACKAGE OFF
 environment SOURCE_DATE_EPOCH=1792610854
 environment CC=clang
@@ -11,11 +11,11 @@ environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIO
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
 environment PKG_CONFIG_LIBDIR=
 environment DESTDIR=/destination
-run in /source: cmake -S /source -B /build --warn-uninitialized -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=/usr/lib -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=Release -DCMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF -DBUILD_SHARED_LIBS=ON -DBROTLI_BUILD_TOOLS=OFF -DBROTLI_BUILD_FOR_PACKAGE=OFF
+run in /source: cmake -S /source -B /build --warn-uninitialized -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=/usr/lib -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=Release -DCMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF -DBUILD_SHARED_LIBS=ON -DBROTLI_BUILD_TOOLS=ON -DBROTLI_BUILD_FOR_PACKAGE=OFF
 hold /build/CMakeCache.txt, CMake's CMakeCache.txt, to the switches asked, and keep what it took as /effective/switches:
     CMAKE_BUILD_TYPE Release
     BUILD_SHARED_LIBS ON
-    BROTLI_BUILD_TOOLS OFF
+    BROTLI_BUILD_TOOLS ON
     BROTLI_BUILD_FOR_PACKAGE OFF
 run in /source: cmake --build /build
 run in /source: cmake --install /build
@@ -33,11 +33,14 @@ output development link /usr/lib/libbrotlienc.so -> libbrotlienc.so.1
 output development file /usr/lib/pkgconfig/libbrotlicommon.pc 0644
 output development file /usr/lib/pkgconfig/libbrotlidec.pc 0644
 output development file /usr/lib/pkgconfig/libbrotlienc.pc 0644
+output development file /usr/bin/brotli 0755
+output development file /usr/share/man/man1/brotli.1 0644
 output development file /usr/share/man/man3/constants.h.3 0644
 output development file /usr/share/man/man3/decode.h.3 0644
 output development file /usr/share/man/man3/encode.h.3 0644
 output development file /usr/share/man/man3/types.h.3 0644
 effective /effective/switches read from /build/CMakeCache.txt, CMake's CMakeCache.txt
+check: run in /build: ctest --output-on-failure
 == curl 8.24.0 (curl-8_24_0, autotools build, check: make test TFLAGS=-n)
 tuning: kept -- its project's release flags, Autoconf's -O2, taken as they are; no measurement has been made for this recipe
 release flags -O2 -- configure:5393,5399@curl-8_24_0 m4/curl-compilers.m4:208,720-737@curl-8_24_0

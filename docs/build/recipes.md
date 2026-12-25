@@ -554,6 +554,37 @@ one, a signature by another key, a file that is not the pinned one, a
 signature missing, a list that does not name the file, a tag object that
 names another commit or tag.
 
+**When a key ends.** A release is pinned by its hash and signed once, so
+the key that signed it is judged at the moment its signature says it was
+made (`release::verify`, `Keyring::when_signed`), its revocations at the
+moment of the check: a key that has ended since still vouches for what it
+signed while it lasted, as `gpgv` takes such a signature, and a revoked
+key vouches for nothing (the corelibs ruling of 2026-12-24, item 10).
+expat's key ends on 2026-12-28; expat 2.11.0 stays checkable by its pin
+after it. A release not yet pinned is admitted (`release::admit`) with
+its key's life judged at the moment of the check: its signature's moment
+is the signer's own word, and a key that has ended would otherwise vouch
+for whatever is dated back into its life. A subkey, or a key trusted
+unpinned, that has ended admits nothing, so what ends with it is the
+project's next release, until its renewed certificate is carried --
+whole, with the self-signatures that held when the releases already
+pinned were signed, as `gpg --export` gives it: a minimal one would leave
+those releases without a binding that held when they were made. expat's
+key signs by such a subkey. A pinned primary does not: it signs on its pin
+alone (Q-283), whatever its own self-signatures say, its expiry among
+them, so its end is named, not enforced -- past it, a release it signs is
+still admitted, and only a renewed certificate or a pin replaced on the
+watch's word answers it. xz's key is one, ending on 2027-02-10. Whether
+admission should hold a pinned primary to its end is a question of its
+own (the coordinator's ruling of 2026-12-25 on corelibs2's review).
+A verified release says when its signers' keys stop signing, a subkey by
+its binding or its primary's self-signature, a pinned primary by its own,
+and `Verified::ending` names that moment from sixty days before it
+(`release::NOTICE`) for the watch (M24.9) to name; the watch and the bump
+of a pin (M24.12) take a new release by `admit`.
+The archive's `InRelease` and an update are held to keys that count at
+the moment of the check: what they say must be current.
+
 **What the tag proves, and what it does not.** A signed tag vouches for a
 commit and, through the commit, for a tree -- not for the archive GitHub
 generates from it. GitHub's archive is the tag's `git archive` export:
@@ -952,7 +983,7 @@ yet (below); MPFR's GMP and libgcrypt's libgpg-error came so:
 | Recipe | Kind | Its project's word | Its check on the VM |
 | --- | --- | --- | --- |
 | xz 5.8.5 (`liblzma.so.5`) | autotools | signature | `make check`: 17 passed, 6 skipped (they need the `xz` program, not built) |
-| brotli 1.2.1 | cmake | unsigned | none in the recipe: its tests exist only with the `brotli` program; a build with it passed 49 of 49 |
+| brotli 1.2.1 | cmake | unsigned | `ctest`: 14 of 14 (its program built for the check alone, never laid in an image); 73 of 73 with the release's `testdata.txz` beside (below) |
 | expat 2.11.0 | autotools | signature | `make check`: 5556 checks, none failed |
 | pcre2 10.50 (8-bit, no JIT) | cmake | signature | `ctest`: 2 of 2 |
 | libpsl 0.23.3 (its list built in) | meson | signature | `meson test`: 8 of 8 |
@@ -1060,11 +1091,28 @@ structures with one-element arrays used as flexible ones
 profile's `-fstrict-flex-arrays=3` its fortified copies into them abort
 (`t-argparse`, `t-strlist`; by Clang and by GCC); leaving that flag out is
 a departure from the profile, not the release's build file's constraint.
-Two more wait for the verifier: MPC's and
-nghttp2's keys are DSA, which `atomos_engine::release` does not check
-(nghttp2's DSA-1024 primary binds the RSA subkey it signs with). OpenSSL,
-expat and pcre2 sign with a subkey of the pinned primary, which counts
-once its binding and back-signature hold, so their releases verify.
+Two more are not on the line: MPC 1.4.1 and nghttp2 1.72.0, whose keys
+are DSA, which the verifier does not check for a source it fetches, so
+atomos would pin them by its own SHA-256 (the corelibs ruling of
+2026-12-24). Neither has the tuning row every recipe carries (M24.55):
+MPC comes back with its own, and nghttp2's one user is curl, whose place
+on the images is still open. brotli's suite reads `tests/testdata/`, of which the
+release's archive carries two compressed files and the GitHub release the
+rest as `testdata.txz`: a recipe has one source, so the check runs the
+14 tests of the archive until the format lays a release beside the
+source (roadmap M24.82). The ruling counted 49 tests, from the corelibs
+block's evidence build; the count is 73. CMake defines a test of a
+compressed file only where the file exists when it configures, asked by a
+relative path, so from where it runs (`EXISTS`, CMakeLists.txt:294):
+configured in the source with `testdata.txz` unpacked first, as
+`scripts/download_testdata.sh` asks and as the plan configures, it defines
+73 and all pass; configured from another directory, 28 (and 12 without
+the file). The 49 was a build that found part of the files when it
+configured; its log does not say which, and it is not reproduced (the
+evidence builds of 2026-12-25). OpenSSL, expat and pcre2 sign with a subkey of the pinned primary,
+which counts once its binding and back-signature hold, so their releases
+verify (each line release fetched and verified on a build VM on
+2026-12-25, and again as of a week past the end of expat's key).
 
 ## The release index and the date of a base
 

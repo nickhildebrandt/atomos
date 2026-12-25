@@ -468,9 +468,9 @@ fn a_check_is_keyed_apart_from_the_build() {
         inputs: BTreeMap::new(),
         ..World::new()
     };
-    let brotli = read("brotli", &text_of("brotli")).expect("brotli");
-    assert_eq!(plan(&brotli, &BASE).check, Vec::<Step>::new());
-    assert!(lone.keyed(&brotli).expect("keyed").check().is_none());
+    let ncurses = read("ncurses", &text_of("ncurses")).expect("ncurses");
+    assert_eq!(plan(&ncurses, &BASE).check, Vec::<Step>::new());
+    assert!(lone.keyed(&ncurses).expect("keyed").check().is_none());
 }
 
 /// Verifies: REQ-BUILD-702. Technique: metamorphic -- the recipe's file
