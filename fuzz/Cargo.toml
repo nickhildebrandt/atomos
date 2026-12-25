@@ -317,9 +317,11 @@ atomos-time-record = { path = "../crates/atomos-time-record" }
 # A recipe of the base line, read, planned and keyed (`read_recipe`,
 # roadmap M24.2), and the records of the switches its build took
 # (`read_kernel_configuration`, `read_meson_options`, `read_autoconf_log`,
-# `read_openssl_options`, `read_cmake_cache`, `read_cargo_tree`), and the
-# run-checks' log of meson (`read_meson_log`), and its toolchain, held to
-# its recipes (`read_toolchain`, M24.5).
+# `read_dickey_log`, `read_openssl_options`, `read_make_database`,
+# `read_cmake_cache`, `read_cargo_tree`), the run-checks' log of meson
+# (`read_meson_log`), the options a configure script takes
+# (`judge_configure_options`), and its toolchain, held to its recipes
+# (`read_toolchain`, M24.5).
 atomos-recipe = { path = "../crates/atomos-recipe" }
 # A replicated volume's generation, its fencing token
 # (`read_replication_generation`).
@@ -1655,6 +1657,18 @@ path = "targets/read_meson_log.rs"
 [[bin]]
 name = "read_openssl_options"
 path = "targets/read_openssl_options.rs"
+
+[[bin]]
+name = "read_make_database"
+path = "targets/read_make_database.rs"
+
+[[bin]]
+name = "read_dickey_log"
+path = "targets/read_dickey_log.rs"
+
+[[bin]]
+name = "judge_configure_options"
+path = "targets/judge_configure_options.rs"
 
 [[bin]]
 name = "read_cmake_cache"

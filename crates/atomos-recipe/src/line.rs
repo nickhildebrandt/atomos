@@ -35,10 +35,16 @@ pub const BASE: Line = Line {
 };
 
 /// Every image recipe's file, by its name.
-const RECIPES: [(&str, &str); 14] = [
+const RECIPES: [(&str, &str); 24] = [
     ("brotli", include_str!("../data/recipes/brotli.yaml")),
+    ("curl", include_str!("../data/recipes/curl.yaml")),
     ("expat", include_str!("../data/recipes/expat.yaml")),
+    ("gmp", include_str!("../data/recipes/gmp.yaml")),
+    ("jemalloc", include_str!("../data/recipes/jemalloc.yaml")),
     ("libbz2-rs", include_str!("../data/recipes/libbz2-rs.yaml")),
+    ("libcap-ng", include_str!("../data/recipes/libcap-ng.yaml")),
+    ("libcap", include_str!("../data/recipes/libcap.yaml")),
+    ("libffi", include_str!("../data/recipes/libffi.yaml")),
     ("libgcrypt", include_str!("../data/recipes/libgcrypt.yaml")),
     ("libpsl", include_str!("../data/recipes/libpsl.yaml")),
     (
@@ -46,7 +52,10 @@ const RECIPES: [(&str, &str); 14] = [
         include_str!("../data/recipes/libseccomp.yaml"),
     ),
     ("libtirpc", include_str!("../data/recipes/libtirpc.yaml")),
+    ("libxcrypt", include_str!("../data/recipes/libxcrypt.yaml")),
+    ("lz4", include_str!("../data/recipes/lz4.yaml")),
     ("mpfr", include_str!("../data/recipes/mpfr.yaml")),
+    ("ncurses", include_str!("../data/recipes/ncurses.yaml")),
     ("openssl", include_str!("../data/recipes/openssl.yaml")),
     ("pcre2", include_str!("../data/recipes/pcre2.yaml")),
     ("systemd", include_str!("../data/recipes/systemd.yaml")),
@@ -56,6 +65,7 @@ const RECIPES: [(&str, &str); 14] = [
     ),
     ("xz", include_str!("../data/recipes/xz.yaml")),
     ("zlib-rs", include_str!("../data/recipes/zlib-rs.yaml")),
+    ("zstd", include_str!("../data/recipes/zstd.yaml")),
 ];
 
 /// Every file of a recipe the toolchain builds as its passes, by its name:
@@ -74,8 +84,9 @@ const TOOLCHAIN_RECIPES: [(&str, &str); 4] = [
 const TOOLCHAIN: &str = include_str!("../data/toolchain.yaml");
 
 /// Every key the recipes name, by its file's name.
-const KEYS: [(&str, &[u8]); 15] = [
+const KEYS: [(&str, &[u8]); 20] = [
     ("binutils.asc", include_bytes!("../data/keys/binutils.asc")),
+    ("curl.asc", include_bytes!("../data/keys/curl.asc")),
     ("expat.asc", include_bytes!("../data/keys/expat.asc")),
     ("gcc.asc", include_bytes!("../data/keys/gcc.asc")),
     ("gmp.asc", include_bytes!("../data/keys/gmp.asc")),
@@ -83,13 +94,19 @@ const KEYS: [(&str, &[u8]); 15] = [
         "gnupg-dist-2020.asc",
         include_bytes!("../data/keys/gnupg-dist-2020.asc"),
     ),
+    ("libcap.asc", include_bytes!("../data/keys/libcap.asc")),
     ("libpsl.asc", include_bytes!("../data/keys/libpsl.asc")),
     (
         "libseccomp.asc",
         include_bytes!("../data/keys/libseccomp.asc"),
     ),
+    (
+        "libxcrypt.asc",
+        include_bytes!("../data/keys/libxcrypt.asc"),
+    ),
     ("linux.asc", include_bytes!("../data/keys/linux.asc")),
     ("mpfr.asc", include_bytes!("../data/keys/mpfr.asc")),
+    ("ncurses.asc", include_bytes!("../data/keys/ncurses.asc")),
     ("openssl.asc", include_bytes!("../data/keys/openssl.asc")),
     ("pcre2.asc", include_bytes!("../data/keys/pcre2.asc")),
     ("systemd.asc", include_bytes!("../data/keys/systemd.asc")),
@@ -99,6 +116,7 @@ const KEYS: [(&str, &[u8]); 15] = [
     ),
     ("xz.asc", include_bytes!("../data/keys/xz.asc")),
     ("zlib-rs.asc", include_bytes!("../data/keys/zlib-rs.asc")),
+    ("zstd.asc", include_bytes!("../data/keys/zstd.asc")),
 ];
 
 /// Every tag object the recipes name, by its file's name.

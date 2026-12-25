@@ -666,9 +666,9 @@ mod tests {
             "      - with: build-sysroot\n",
             "      - variable: build-sysroot\n",
         ))
-        .expect_err("no variable's name");
+        .expect_err("a variable's name is a letter or _");
         assert!(
-            atomos_error::said(&switched).contains("no variable's name"),
+            atomos_error::said(&switched).contains("a variable's name is a letter or _"),
             "{}",
             atomos_error::said(&switched)
         );
