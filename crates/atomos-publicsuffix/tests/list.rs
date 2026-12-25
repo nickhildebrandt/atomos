@@ -242,7 +242,8 @@ fn a_name_s_registrable_domain_is_its_public_suffix_and_one_label_more() {
         ("ptbtime1.ptb.de", "ptb.de"),
         ("sth1.nts.netnod.se", "netnod.se"),
         ("nts.netnod.se", "netnod.se"),
-        ("ntppool4.time.nl", "time.nl"),
+        ("bevtime1.metrologie.at", "metrologie.at"),
+        ("time.cloudflare.com", "cloudflare.com"),
         ("a.b.example.co.uk", "example.co.uk"),
         // The private section: a project's own pages are its own.
         ("time.project.github.io", "project.github.io"),
