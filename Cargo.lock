@@ -594,6 +594,7 @@ dependencies = [
  "clap_mangen",
  "flate2",
  "hex",
+ "libtest-mimic",
  "memchr",
  "proptest",
  "pulldown-cmark",

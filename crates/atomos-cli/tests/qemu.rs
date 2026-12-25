@@ -263,7 +263,6 @@ use acceptance::rights::{
 use acceptance::shares::{every_part_held_within_its_share, its_uki};
 use acceptance::slots::on_the_esp;
 use acceptance::threats::refused_and_let_through;
-use acceptance::variants::{VARIANTS_AT_ONCE, booted, to_boot};
 use acceptance::vaulted::{PASSPHRASE, RADIO_CONFIGURATION, admitted, atomos_typed};
 use acceptance::vm::{changed_in_its_project, root_logs_in};
 use common::administrator::acknowledging;
@@ -1874,49 +1873,6 @@ fn the_flagship_bound_by_atomos_test_holds_every_claim() {
         !said.contains("the ISP's password") && !said.contains(PASSPHRASE),
         "a secret was said"
     );
-}
-
-// --- the pairwise variants ---------------------------------------------------
-
-#[test]
-fn a_pairwise_variant_holds_every_claim_it_makes() {
-    // Round 14's A1: the schema's blocks a factor each, in rows that hold
-    // every pair of levels of every two -- each a configuration a build
-    // takes, which the modules' tests build in process. Booted here as
-    // `atomos test` boots a configuration, its claims asked from inside and
-    // from every network: one a merge, a different one each day, and every
-    // one in the release tier, disturbed besides. What `atomos test` cannot
-    // boot yet says why.
-    let at = workspace();
-    let named: Vec<_> = atomos_testkit::variants::rows()
-        .into_iter()
-        .map(|variant| {
-            let name = variant.name.clone();
-            (variant, name)
-        })
-        .collect();
-    let chosen = to_boot(named);
-    assert!(!chosen.is_empty(), "no variant to boot");
-    let queue = std::sync::Mutex::new(chosen.into_iter());
-    let failed = std::sync::Mutex::new(Vec::new());
-    let at_once = if release_tier() { VARIANTS_AT_ONCE } else { 1 };
-    std::thread::scope(|scope| {
-        for _ in 0..at_once {
-            scope.spawn(|| {
-                loop {
-                    let next = queue.lock().expect("nothing else holds it").next();
-                    let Some((variant, name)) = next else {
-                        break;
-                    };
-                    if let Err(why) = booted(&at, &variant, &name) {
-                        failed.lock().expect("nothing else holds it").push(why);
-                    }
-                }
-            });
-        }
-    });
-    let failed = failed.into_inner().expect("nothing else holds it");
-    assert!(failed.is_empty(), "{}", failed.join("\n\n"));
 }
 
 /// The prober's card on a project's wire, as the test world's plan draws
