@@ -814,7 +814,7 @@ mod tests {
             version: "1".to_owned(),
             architecture: "amd64".to_owned(),
             file: Wanted {
-                url: format!("http://deb.debian.org/debian/pool/main/{file}"),
+                path: format!("debian/pool/main/{file}"),
                 file,
                 size: 0,
             },

@@ -114,8 +114,11 @@ it is on disk, not as its bytes arrived: what is on disk is what the build
 uses. A file in several parts is first joined into a file of its own. Only a
 file whose size and SHA-256 are the ones the signed index names, and whose
 lock its build still holds, is renamed into its place, under its hash. Whatever the cache holds under a name is
-therefore what that name says, and a file that changed on the way fails the
-build, naming the address. It never reaches an image.
+therefore what that name says. A file that comes out other than its hash
+says is asked of the next place that has it, from its first byte -- a
+package of Debian's from Debian's own network after the mirror -- and
+where no place gives it as it should be, the build fails, naming each
+place. It never reaches an image.
 
 ## Cut short, then resumed
 
@@ -243,6 +246,80 @@ naming the variable and the entry. A proxy whose name has no address, or
 that takes no connection, is asked again as any lost transfer is, and its
 failure names the proxy rather than the host asked for. The build's
 summary names the proxy, never its credentials.
+
+## From the nearest mirror
+
+Which mirror of Debian's archive a build fetches from is a fact of the
+build machine, not of the project: the lock list and the record name a
+release file or a package by its path below the archive's root --
+`debian/dists/trixie/InRelease`, `debian/pool/main/v/vim/...` -- and never
+by a host, so the same lock list is the same state on a machine in an
+office in Munich and on a build server in a data centre.
+
+A build machine names its own mirror in `ATOMOS_MIRROR`, as it names its
+proxy in `http_proxy`: `debian=<address>`, the address the one its `dists`
+and `pool` are under, `debian=http://mirror.example/debian`. A mirror the
+machine names stands alone: nothing past it is asked, as an office whose
+machines reach only their own mirror requires. A mirror that stopped
+following holds back every update that is not a security update, so where
+the newest of its release files a build verified is more than a week old,
+every build says so, naming the mirror and that date (`mirror-behind`).
+The security archive, `debian-security`, cannot be named: its updates come
+from Debian itself, and a machine behind a firewall reaches Debian through
+its proxy. An address with a user name, a
+password, a query or a fragment is refused, naming the variable and
+withholding what it holds.
+
+Where the machine names none, a build races for `debian`: Debian's own
+network, `deb.debian.org`, and the official mirror of the country of the
+machine's time zone, `ftp.<country>.debian.org` -- the country the zone's
+reference location is in, as tzdata lists it (`Europe/Berlin` is `de`,
+`Europe/London` is `uk`). Both are asked at once for the release file
+Debian signs most often, trixie-updates', which it signs again at least
+every week; the first answer that verifies and is as new as Debian's
+network's wins, the build takes that answer as it is, and the others are
+stopped. The winner is remembered in the build cache for a week where
+Debian's network answered to hold it to -- for an hour where it did not,
+so that a machine whose network answers nothing does not wait for it at
+every build -- and only while it is one of the machine's candidates; it
+is raced again sooner where it was passed over or where the same release
+file took three times longer than in its race. A machine on
+`Etc/UTC`, the zone of most cloud machines, has no country, and asks
+Debian's network alone. The security archive, `debian-security`, is never
+raced: Debian publishes it from its own network only, and a security
+update is asked of nobody else.
+The build's summary names the mirror and how it was chosen.
+
+A mirror is trusted with nothing. Every release file is held to Debian's
+archive keyring, whichever mirror served it, and to the suite its path
+names: Debian's keys sign every suite, and trixie-updates' release file
+served in trixie's place verifies as well as trixie's own. Every index is
+held to the hash its release file names, every package to the hash its
+index names or the lock list pins. What a mirror serves that does not hold
+is passed over: the file is asked of Debian's network, and the build goes
+on. A release file, an index or a package passed over is said, where and
+why, in one warning, `mirror-passed-over`, and the next build races
+again.
+
+What a mirror can still do is serve less than there is. Two threats are
+told apart:
+
+- **Freezing**: a mirror that stopped following Debian keeps serving a
+  release file it once had, signed and valid. A release file older than
+  the newest this machine already took of its suite, or older than the
+  lock list's, is refused by its `Date` -- the same rule apt's
+  `Date` check and The Update Framework's freeze attack name.
+- **Withholding**: a mirror that answers, current enough to pass that
+  rule, but behind Debian's network. The race takes no answer older than
+  the network's, so a raced mirror cannot win while it is behind on the
+  file the race compares -- one that fell behind since is held to this
+  machine's newest dates, and passed over once they refuse it; a mirror
+  the machine names is asked alone and can hold a build back as far as
+  Debian's `Valid-Until` lets it: a week for the updates and security
+  suites, and for trixie itself, which Debian signs with no
+  `Valid-Until`, as far back as the lock list or the newest this machine
+  took. A project that builds from a lock list raised daily is held to that
+  day's state either way.
 
 ## What is not fetched ahead
 

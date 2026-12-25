@@ -95,13 +95,11 @@ pub(crate) const ROOT: &[(&str, &str)] = &[
 ];
 
 /// The package module, as far as a build is concerned: it says what it
-/// installs from -- the test archive at `root`, the components named -- and
+/// installs from -- the test archive, the components named -- and
 /// its two steps lay the root and install the packages named, each chosen
 /// and fetched by the extractor and installed by dpkg in the sandbox, as
 /// `atomos_modules::apt` does it.
 pub(crate) struct Installs {
-    /// The test archive's root.
-    pub(crate) root: String,
     /// The components of the suite it reads the indexes of.
     pub(crate) components: &'static [&'static str],
     /// What its second step installs, by name.
@@ -253,7 +251,7 @@ impl Module for Installs {
             asking: Ok(Archive {
                 keyring: signer(),
                 releases: vec![Release {
-                    url: format!("{}/{SUITE}/InRelease", self.root),
+                    path: format!("debian/{SUITE}/InRelease"),
                     indexes: self
                         .components
                         .iter()

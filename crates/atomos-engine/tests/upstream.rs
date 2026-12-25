@@ -14,6 +14,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use atomos_engine::keys::Key;
+use atomos_engine::mirror::Mirrors;
 use atomos_engine::miss::{Miss, Outcome};
 use atomos_engine::store::{Cache, Remembered, Unstored};
 use atomos_engine::upstream::{self, Asked};
@@ -232,6 +233,9 @@ struct TestArchive {
     unable: Option<&'static str>,
     /// The fixture of the keys it is signed with.
     keyring: &'static str,
+    /// The suite whose release file it asks for: `trixie`, or what a
+    /// fixture of another suite is signed as.
+    suite: &'static str,
 }
 
 impl Module for &'static TestArchive {
@@ -257,7 +261,7 @@ impl Module for &'static TestArchive {
                 None => Ok(Archive {
                     keyring: openpgp(self.keyring),
                     releases: vec![Release {
-                        url: "test://archive/dists/trixie/InRelease".to_owned(),
+                        path: format!("debian/dists/{}/InRelease", self.suite),
                         indexes: vec!["main/binary-amd64/Packages".to_owned()],
                     }],
                 }),
@@ -288,10 +292,16 @@ fn registry_of(archive: &'static TestArchive) -> Registry {
 }
 
 fn archive() -> &'static TestArchive {
+    of_suite("trixie")
+}
+
+/// The test archive, asking for the release file of `suite`.
+fn of_suite(suite: &'static str) -> &'static TestArchive {
     Box::leak(Box::new(TestArchive {
         asked: AtomicUsize::new(0),
         unable: None,
         keyring: "debian-archive-keyring.pgp",
+        suite,
     }))
 }
 
@@ -318,39 +328,48 @@ fn ask_at(
     now: SystemTime,
 ) -> (Asked, Option<Unstored>) {
     let fetch = |url: &str| -> Result<Vec<u8>, upstream::Unfetched> {
-        assert!(url.starts_with("test://archive/"), "{url}");
-        match served {
-            Served::File(name) => Ok(openpgp(name)),
-            Served::Bytes(bytes) => Ok(bytes.clone()),
-            Served::Nothing(why) => Err(unfetched(url, why)),
-        }
+        assert!(
+            url.starts_with("http://deb.debian.org/debian/dists/"),
+            "{url}"
+        );
+        serving(served, url)
     };
-    let heard = upstream::ask(registry, cache, true, &fetch, now);
+    let heard = upstream::ask(
+        (registry, cache),
+        true,
+        (&Mirrors::network(), &[]),
+        &fetch,
+        now,
+    );
     (heard.asked, heard.unkept)
 }
 
-/// The morning's archive, and the archive after a security update: two
-/// release files that say different things.
-const MORNING_FILE: Served = Served::File("trixie-updates.InRelease");
-const UPDATED_FILE: Served = Served::File("trixie-security.InRelease");
+/// What `served` answers for `url`.
+fn serving(served: &Served, url: &str) -> Result<Vec<u8>, upstream::Unfetched> {
+    match served {
+        Served::File(name) => Ok(openpgp(name)),
+        Served::Bytes(bytes) => Ok(bytes.clone()),
+        Served::Nothing(why) => Err(unfetched(url, why)),
+    }
+}
+
+/// The morning's archive, and the archive after a point release: two
+/// release files of trixie that say different things, the second newer.
+const MORNING_FILE: Served = Served::File("trixie-2026-07-11.InRelease");
+const UPDATED_FILE: Served = Served::File("trixie.InRelease");
 
 #[test]
 fn the_moment_is_the_date_of_the_release_s_own_suite() {
     // Q-277, as the owner confirmed on 2026-12-09: the date of the release
     // file of the one Debian release atomos builds on -- here the test
-    // archive's `dists/trixie` -- whatever it says of its validity. Served
-    // trixie's own file, 2026-09-12 07:55:41; served one signed to stay
-    // valid in its place, that one's date, as it is the suite's file then.
-    let main = ask(
-        &registry_of(archive()),
-        &Cache::none(),
-        &Served::File("trixie.InRelease"),
-    )
-    .0;
+    // archive's `dists/trixie`. Served trixie's file of 2026-09-12
+    // 07:55:41, that date; served the one of the point release before,
+    // 2026-07-11 09:02:23, that one's.
+    let main = ask(&registry_of(archive()), &Cache::none(), &UPDATED_FILE).0;
     assert_eq!(main.epoch(), Some(1_789_199_741));
-    let resigned = ask(&registry_of(archive()), &Cache::none(), &UPDATED_FILE).0;
-    assert_eq!(resigned.epoch(), Some(1_791_360_153));
-    assert_ne!(main.state(), resigned.state(), "the date is in the state");
+    let before = ask(&registry_of(archive()), &Cache::none(), &MORNING_FILE).0;
+    assert_eq!(before.epoch(), Some(1_783_760_543));
+    assert_ne!(main.state(), before.state(), "the date is in the state");
 }
 
 #[test]
@@ -361,7 +380,13 @@ fn a_fetch_that_panics_on_its_thread_is_the_asks_own_panic() {
         |_: &str| -> Result<Vec<u8>, upstream::Unfetched> { panic!("the fetch broke down") };
     let registry = registry_of(archive());
     let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        upstream::ask(&registry, &Cache::none(), true, &panicking, common::then())
+        upstream::ask(
+            (&registry, &Cache::none()),
+            true,
+            (&Mirrors::network(), &[]),
+            &panicking,
+            common::then(),
+        )
     }))
     .expect_err("the ask panics");
     assert_eq!(panic.downcast_ref::<&str>(), Some(&"the fetch broke down"));
@@ -372,9 +397,9 @@ fn a_build_that_installs_nothing_asks_nothing() {
     let answering = archive();
     let fetch = |_: &str| -> Result<Vec<u8>, upstream::Unfetched> { panic!("not one request") };
     let asked = upstream::ask(
-        &registry_of(answering),
-        &Cache::none(),
+        (&registry_of(answering), &Cache::none()),
         false,
+        (&Mirrors::network(), &[]),
         &fetch,
         common::then(),
     )
@@ -405,8 +430,8 @@ fn an_answer_is_used_and_remembered_and_stands_in_when_the_next_one_does_not_com
         panic!("answered: {first:?}");
     };
     assert_eq!(source, "the test archive");
-    // Its moment, the release file's own date (Q-277): 2026-10-07 08:09:22.
-    assert_eq!(first.epoch(), Some(1_791_360_562));
+    // Its moment, the release file's own date (Q-277): 2026-07-11 09:02:23.
+    assert_eq!(first.epoch(), Some(1_783_760_543));
     assert_eq!(first.warning(), None, "an answer is not news");
     assert_eq!(first.state(), Some(*state));
 
@@ -432,12 +457,12 @@ fn an_answer_is_used_and_remembered_and_stands_in_when_the_next_one_does_not_com
         "the last answer, not the first"
     );
     // With the moment it carried: the remembered state is stamped as the
-    // answered one was, 2026-10-07 08:02:33, never as of today.
-    assert_eq!(offline.epoch(), Some(1_791_360_153));
+    // answered one was, 2026-09-12 07:55:41, never as of today.
+    assert_eq!(offline.epoch(), Some(1_789_199_741));
     assert_eq!(offline.epoch(), moved.epoch());
     assert_eq!(
         why,
-        "test://archive/dists/trixie/InRelease: the mirror did not answer"
+        "http://deb.debian.org/debian/dists/trixie/InRelease: the mirror did not answer"
     );
     let warning = offline.warning().expect("said");
     assert_eq!(warning.id(), "archive-not-asked");
@@ -478,9 +503,9 @@ fn a_release_file_past_its_valid_until_is_no_answer() {
     // touched.
     let a_week_on = common::moment(1_792_000_000);
     let asked = ask_at(
-        &registry_of(archive()),
+        &registry_of(of_suite("trixie-updates")),
         &Cache::none(),
-        &MORNING_FILE,
+        &Served::File("trixie-updates.InRelease"),
         a_week_on,
     )
     .0;
@@ -499,6 +524,7 @@ fn a_release_file_signed_well_and_dated_wrong_is_no_answer() {
         asked: AtomicUsize::new(0),
         unable: None,
         keyring: "test-signer.pgp",
+        suite: "test",
     }));
     let a_minute_on = common::moment(1_767_225_660);
     for (file, said) in [
@@ -551,6 +577,7 @@ fn an_archive_that_cannot_say_what_to_ask_is_unknown_and_says_what_that_costs() 
         asked: AtomicUsize::new(0),
         unable: Some("the module carries no keyring"),
         keyring: "debian-archive-keyring.pgp",
+        suite: "trixie",
     }));
     let asked = ask(&registry_of(unable), &Cache::none(), &MORNING_FILE).0;
     assert_eq!(asked.state(), None);
@@ -568,6 +595,7 @@ fn keys_that_do_not_read_are_no_answer_and_are_said() {
         asked: AtomicUsize::new(0),
         unable: None,
         keyring: "test-release-undated.txt",
+        suite: "trixie",
     }));
     let asked = ask(&registry_of(unreadable), &Cache::none(), &MORNING_FILE).0;
     assert_eq!(asked.state(), None);
@@ -578,13 +606,252 @@ fn keys_that_do_not_read_are_no_answer_and_are_said() {
     );
 }
 
+// --- a mirror that withholds, freezes or substitutes ---------------------
+
+/// What `served` holds, by address: the rest refused as a server that has
+/// no such file refuses it.
+fn served_at<'a>(
+    served: &'a [(&'a str, &'a Served)],
+) -> impl Fn(&str) -> Result<Vec<u8>, upstream::Unfetched> + Sync + 'a {
+    move |url: &str| match served.iter().find(|(at, _)| *at == url) {
+        Some((_, served)) => serving(served, url),
+        None => Err(unfetched(url, "no such file")),
+    }
+}
+
+/// trixie's release file at a mirror, and at Debian's network.
+const AT_THE_MIRROR: &str = "http://mirror.test/debian/dists/trixie/InRelease";
+const AT_THE_NETWORK: &str = "http://deb.debian.org/debian/dists/trixie/InRelease";
+
+// Requirement (decision 0357, and apt's own rule): a release file is taken
+// only of the suite its path names -- Debian's keys sign every suite, and
+// another suite's file served in a suite's place verifies. Technique:
+// equivalence class (a well-signed file of another suite); oracle: the
+// path's suite. Breaker: the same file at its own suite's path is taken.
+#[test]
+fn another_suite_s_release_file_served_in_a_suite_s_place_is_refused() {
+    let substituted = ask(
+        &registry_of(archive()),
+        &Cache::none(),
+        &Served::File("trixie-security.InRelease"),
+    )
+    .0;
+    assert_eq!(substituted.state(), None);
+    let warning = substituted.warning().expect("said").text;
+    assert!(
+        warning.contains(
+            "debian/dists/trixie/InRelease says it is of the suite \
+             `stable-security/trixie-security`, not `trixie`"
+        ),
+        "{warning}"
+    );
+    let at_its_own = ask(
+        &registry_of(of_suite("trixie-security")),
+        &Cache::none(),
+        &Served::File("trixie-security.InRelease"),
+    )
+    .0;
+    assert!(
+        matches!(at_its_own, Asked::Answered { .. }),
+        "{at_its_own:?}"
+    );
+}
+
+// Requirement (Q-635, the owner's 2026-12-21 07:50, decision 0357): a
+// release file older than one of its path this build machine verified, or
+// than the lock list names, is refused -- a frozen or withholding mirror, or
+// a rollback (TUF's freeze and rollback attacks). Technique: state
+// transition (verified newer -> served older), boundary (the same date is
+// taken); oracle: the dates Debian signed.
+#[test]
+fn a_release_file_older_than_this_machine_verified_or_the_lock_names_is_refused() {
+    let workspace = common::directory("older");
+    let registry = registry_of(archive());
+    let newer = ask(&registry, &common::cache(workspace.path()), &UPDATED_FILE).0;
+    assert!(matches!(newer, Asked::Answered { .. }), "{newer:?}");
+    // The same date again is no rollback.
+    let again = ask(&registry, &common::cache(workspace.path()), &UPDATED_FILE).0;
+    assert_eq!(again.state(), newer.state());
+    let rolled_back = ask(&registry, &common::cache(workspace.path()), &MORNING_FILE).0;
+    let Asked::Remembered { state, why, .. } = &rolled_back else {
+        panic!("the newer answer stands in: {rolled_back:?}");
+    };
+    assert_eq!(Some(*state), newer.state());
+    assert!(
+        why.contains(
+            "debian/dists/trixie/InRelease is dated 2026-07-11 09:02 UTC, older than the \
+             2026-09-12 07:55 UTC this build machine verified before"
+        ),
+        "{why}"
+    );
+
+    // A machine that verified nothing, held to a lock list's newer file.
+    let Asked::Answered { releases, .. } = &newer else {
+        panic!("answered: {newer:?}");
+    };
+    let fetch = served_at(&[(AT_THE_NETWORK, &MORNING_FILE)]);
+    let heard = upstream::ask(
+        (&registry, &Cache::none()),
+        true,
+        (&Mirrors::network(), releases),
+        &fetch,
+        common::then(),
+    );
+    let Asked::Unknown { why, .. } = &heard.asked else {
+        panic!("refused: {:?}", heard.asked);
+    };
+    assert!(
+        why.contains("older than the 2026-09-12 07:55 UTC the lock list names"),
+        "{why}"
+    );
+
+    // A lock list older than what the machine verified lowers nothing: the
+    // machine's newer file is the floor still.
+    let older = ask(&registry, &Cache::none(), &MORNING_FILE).0;
+    let Asked::Answered {
+        releases: older, ..
+    } = &older
+    else {
+        panic!("answered: {older:?}");
+    };
+    let heard = upstream::ask(
+        (&registry, &common::cache(workspace.path())),
+        true,
+        (&Mirrors::network(), older),
+        &fetch,
+        common::then(),
+    );
+    let Asked::Remembered { why, .. } = &heard.asked else {
+        panic!("the newer answer stands in: {:?}", heard.asked);
+    };
+    assert!(
+        why.contains("older than the 2026-09-12 07:55 UTC this build machine verified before"),
+        "{why}"
+    );
+}
+
+// Requirement (Q-635 Q2, the brief): a raced mirror that serves a frozen
+// release file, one of another suite, or none, is passed over for Debian's
+// network and named; one that serves what holds is taken. Technique:
+// decision table over the mirror's answer; oracle: decision 0357. Breaker:
+// a mirror that answers as new as the network is never passed over.
+#[test]
+fn a_raced_mirror_that_froze_or_substitutes_is_passed_over_for_debian_s_network_and_named() {
+    let workspace = common::directory("passed-over");
+    let registry = registry_of(archive());
+    // This machine verified September's file before.
+    let first = ask(&registry, &common::cache(workspace.path()), &UPDATED_FILE).0;
+    assert!(matches!(first, Asked::Answered { .. }), "{first:?}");
+    let mirrors = Mirrors::network().raced("debian", "http://mirror.test/debian");
+    let substituted = Served::File("trixie-security.InRelease");
+    let refused = Served::Nothing("connection refused");
+    for (mirror, said) in [
+        (&MORNING_FILE, "older than the 2026-09-12 07:55 UTC"),
+        (&substituted, "not `trixie`"),
+        (&refused, "connection refused"),
+    ] {
+        let places = [(AT_THE_MIRROR, mirror), (AT_THE_NETWORK, &UPDATED_FILE)];
+        let fetch = served_at(&places);
+        let heard = upstream::ask(
+            (&registry, &common::cache(workspace.path())),
+            true,
+            (&mirrors, &[]),
+            &fetch,
+            common::then(),
+        );
+        assert_eq!(heard.asked.state(), first.state(), "{said}");
+        assert_eq!(heard.passed_over.len(), 1, "{said}");
+        assert_eq!(heard.passed_over[0].place, AT_THE_MIRROR);
+        assert!(
+            heard.passed_over[0].why.contains(said),
+            "{:?}",
+            heard.passed_over
+        );
+        let warning = atomos_engine::mirror::passed_over_warning(&heard.passed_over).expect("said");
+        assert_eq!(warning.id(), "mirror-passed-over");
+        assert!(warning.text.contains(AT_THE_MIRROR), "{}", warning.text);
+    }
+    // A mirror as new as the network: taken, and the network never asked.
+    let fetch = served_at(&[(AT_THE_MIRROR, &UPDATED_FILE)]);
+    let heard = upstream::ask(
+        (&registry, &common::cache(workspace.path())),
+        true,
+        (&mirrors, &[]),
+        &fetch,
+        common::then(),
+    );
+    assert_eq!(heard.asked.state(), first.state());
+    assert_eq!(heard.passed_over, Vec::new());
+    assert_eq!(atomos_engine::mirror::passed_over_warning(&[]), None);
+    // A mirror the machine names stands alone: its frozen file is no
+    // answer, and the network is never asked behind it.
+    let named = Mirrors::network().named("debian", "http://mirror.test/debian");
+    let fetch = served_at(&[(AT_THE_MIRROR, &MORNING_FILE)]);
+    let heard = upstream::ask(
+        (&registry, &common::cache(workspace.path())),
+        true,
+        (&named, &[]),
+        &fetch,
+        common::then(),
+    );
+    assert!(
+        matches!(heard.asked, Asked::Remembered { .. }),
+        "{:?}",
+        heard.asked
+    );
+    assert_eq!(heard.passed_over, Vec::new());
+}
+
+// Requirement: a race is run on the release file Debian signs most often,
+// held as `ask` holds it. Technique: one taken and one refused answer;
+// oracle: the date Debian signed and this machine's floor.
+#[test]
+fn a_race_takes_an_answer_as_ask_would_take_it() {
+    let workspace = common::directory("raced");
+    let registry = registry_of(archive());
+    let (rest, accept) =
+        upstream::raced(&registry, &common::cache(workspace.path()), common::then())
+            .expect("trixie is asked");
+    assert_eq!(rest, "dists/trixie/InRelease");
+    assert_eq!(accept(&openpgp("trixie.InRelease")), Ok(1_789_199_741));
+    let verified = ask(&registry, &common::cache(workspace.path()), &UPDATED_FILE).0;
+    assert!(matches!(verified, Asked::Answered { .. }), "{verified:?}");
+    let (_, accept) = upstream::raced(&registry, &common::cache(workspace.path()), common::then())
+        .expect("trixie is asked");
+    let why = accept(&openpgp("trixie-2026-07-11.InRelease")).expect_err("frozen");
+    assert!(why.contains("older than"), "{why}");
+    assert!(
+        upstream::raced(
+            &registry_of(of_suite("bookworm")),
+            &Cache::none(),
+            common::then()
+        )
+        .is_none(),
+        "a registry that asks no trixie races nothing"
+    );
+    // A registry that asks for the updates suite races on it: Debian signs
+    // it again every week at least, so that a mirror that stopped following
+    // shows it by its date.
+    let (rest, accept) = upstream::raced(
+        &registry_of(of_suite("trixie-updates")),
+        &Cache::none(),
+        common::then(),
+    )
+    .expect("trixie-updates is asked");
+    assert_eq!(rest, "dists/trixie-updates/InRelease");
+    assert_eq!(
+        accept(&openpgp("trixie-updates.InRelease")),
+        Ok(1_791_360_562)
+    );
+}
+
 // --- what is remembered -------------------------------------------------
 
 /// An index as a remembered answer names it.
 fn remembered_index() -> atomos_engine::index::Index {
     atomos_engine::index::Index {
-        archive: "http://deb.debian.org/debian".to_owned(),
-        dists: "http://deb.debian.org/debian/dists/trixie".to_owned(),
+        archive: "debian".to_owned(),
+        dists: "debian/dists/trixie".to_owned(),
         path: "main/binary-amd64/Packages".to_owned(),
         sha256: "ab".repeat(32),
         size: 56_620_099,
@@ -596,7 +863,7 @@ fn remembered_index() -> atomos_engine::index::Index {
 /// trixie's release file as a remembered answer names it, verified.
 fn trixie_verified() -> Vec<upstream::ReleaseFile> {
     vec![upstream::ReleaseFile {
-        url: "http://deb.debian.org/debian/dists/trixie/InRelease".to_owned(),
+        path: "debian/dists/trixie/InRelease".to_owned(),
         date: 1_791_360_562,
         indexes: vec![upstream::Named {
             path: "main/binary-amd64/Packages".to_owned(),
@@ -614,20 +881,12 @@ fn a_build_that_cannot_ask_reads_the_indexes_the_last_answer_named() {
     // Q-090).
     let workspace = common::directory("indexes");
     let registry = registry_of(archive());
-    let fetch = |served: &'static Served| {
-        move |url: &str| -> Result<Vec<u8>, upstream::Unfetched> {
-            match served {
-                Served::File(name) => Ok(openpgp(name)),
-                Served::Bytes(bytes) => Ok(bytes.clone()),
-                Served::Nothing(why) => Err(unfetched(url, why)),
-            }
-        }
-    };
+    let fetch = |served: &'static Served| move |url: &str| serving(served, url);
     let heard = |served: &'static Served| {
         upstream::ask(
-            &registry,
-            &common::cache(workspace.path()),
+            (&registry, &common::cache(workspace.path())),
             true,
+            (&Mirrors::network(), &[]),
             &fetch(served),
             common::then(),
         )
