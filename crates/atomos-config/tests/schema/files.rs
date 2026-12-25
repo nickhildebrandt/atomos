@@ -76,6 +76,20 @@ fn a_copy_where_the_hardening_lives_is_refused_naming_what_to_use_instead() {
         ),
         ("/usr/local/lib/systemd/system/door.service", None),
         ("/etc/systemd/system-generators/door", None),
+        // A preset enables a unit at the first boot; a program at shutdown
+        // or around sleep runs as root outside every unit (review of
+        // archreview-r16 R16-5, finding 3).
+        (
+            "/usr/lib/systemd/system-preset/10-door.preset",
+            Some("`services`"),
+        ),
+        (
+            "/etc/systemd/user-preset/10-door.preset",
+            Some("`services`"),
+        ),
+        ("/usr/lib/systemd/system-shutdown/door", None),
+        ("/etc/systemd/system-sleep/door", None),
+        ("/lib/systemd/system-sleep/door", None),
         ("/usr/local/lib/modprobe.d/allow.conf", Some("`hardware`")),
         // UDF mounted read-only alone (Q-636).
         ("/etc/udisks2/mount_options.conf", None),
@@ -104,6 +118,32 @@ fn a_copy_where_the_hardening_lives_is_refused_naming_what_to_use_instead() {
                 invalid.remedy
             ),
         }
+    }
+
+    // What runs at shutdown or around sleep is said as a unit's `ExecStop=`.
+    let invalid =
+        expect_invalid("files:\n  - from: ./x\n    to: /usr/lib/systemd/system-sleep/x\n");
+    assert!(invalid.remedy.contains("`ExecStop=`"), "{}", invalid.remedy);
+
+    // A file or a link above systemd's directories decides what it finds
+    // below: refused for a file, as in them (finding 3, "and above").
+    for to in [
+        "/usr/lib/systemd",
+        "/etc/systemd",
+        "/lib",
+        "/usr/local/lib/systemd",
+    ] {
+        let invalid = expect_invalid(&format!("files:\n  - from: ./x\n    to: {to}\n"));
+        assert_eq!(invalid.field, "files.to", "{to}");
+        assert!(
+            invalid
+                .problem
+                .contains("a place above a directory systemd reads")
+                && invalid.remedy.contains("somewhere of its own"),
+            "{to}: {} {}",
+            invalid.problem,
+            invalid.remedy
+        );
     }
 
     // Beside them, and not in them.
