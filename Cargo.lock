@@ -1532,9 +1532,11 @@ dependencies = [
 name = "atomos-elf"
 version = "0.1.0"
 dependencies = [
+ "atomos-cryptography",
  "atomos-error",
  "atomos-json",
  "atomos-testkit",
+ "hex",
  "proptest",
  "thiserror",
 ]
