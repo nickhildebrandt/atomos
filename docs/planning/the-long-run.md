@@ -47,6 +47,8 @@ of renewals, rotations and leases -- and these, of the run itself:
 - nothing grew past its bound: the journal within `SystemMaxUse`, the
   writable layer and each pool within what they were plus what the run
   wrote on purpose, the memory a service holds within its `MemoryMax`;
+  and nothing grows so that it would within thirty days ([judged by its
+  slope](#its-resources-judged-by-their-slope));
 - no unit failed, and none restarted but those a renewal restarts.
 
 **Built: the world keeps the machine's clock** ([decision
@@ -95,6 +97,63 @@ that, by its own clock and by every client's, was not yet valid. The keyring
 issues another wherever its clock says the one there has not begun
 ([the keyring](../boot/atomos-keyring.md)), at its next look -- a minute
 later in the long run.
+
+## Its resources judged by their slope
+
+**Built (roadmap M0.138, 2026-12-25); no booted run has reached the
+judgement yet.** Nothing a machine holds may run out
+in the thirty days it runs between two updates, and the long run is the only
+place that lives long enough to see a slow growth: no run of its own, the
+same machine and hours. As its long run begins, `atomos test` tells the
+machine's test daemon `sample` and, once it is over, `endured`
+([the daemon](../boot/testd.md#asked-on-its-line)): every ten minutes of the
+machine's own, the daemon samples its memory and tasks; each unit's memory
+it cannot give back, its tasks and the descriptors of its process nearest
+its limit, against the lowest limits of it and its slices; the journal's
+bytes against journald's share; each writable file system's -- a ZFS
+pool's -- room taken against what it could hold at first, and its inodes,
+the journal's taken out -- each a level and the
+ceiling it is exhausted at -- and judges each, at the end, by its slope
+(`atomos_test_world::endurance`):
+
+- over its samples after its own first hour, when every short period has
+  run once and made what it keeps;
+- Sen's slope -- the median of the slopes between every two samples, which
+  one outlier moves by a rank, not by its size -- with Kendall's interval
+  at 99 %, widened by Hamed and Rao's factor where samples in a row go
+  together, as a resource that steps up and stays has them;
+- a resource exhausts where its interval shows a growth that would use up
+  what is left within thirty days -- the interval's low end above the
+  slope that does -- or where nothing is left. Everything else lasts: a
+  gate fails on a growth it shows, never on one the noise merely allows,
+  as atomos's comparison of times fails only a slowdown its interval shows;
+- the journal is held to its share, not judged by its slope: journald
+  removes its oldest files there -- its bound, decision 0295 -- so a
+  journal at its share lasts, and one that holds more than its share
+  exhausts, journald having broken its own bound; its growth is judged
+  once, with its file system's, whose ceiling the share is kept from;
+- fewer than ten samples after the hour judge nothing; the machine's own
+  memory and threads, which last the whole run, fail then -- a run too
+  short proves nothing -- and so does a run that judged no unit's
+  descriptors, no journal or no file system.
+
+One resource that exhausts, one that had to be judged and was not, or a
+judgement the console lost fails the disturbance, named with its figures
+in the run's summary ("Not shown to last thirty days"). Every image kind
+M0.78 boots for its long run takes the same sampling and judgement with no
+change: the daemon is in every test image.
+
+What is not judged, and why: the machine's open files -- systemd sets the
+kernel's `file-max` to 2^63 - 1, and what a leak of descriptors exhausts is
+its process's own limit, which each unit's line judges; the page cache and
+reclaimable slab of a unit, which the kernel takes back before anything
+runs out; the slope of a journal, which ends at journald's share; a unit
+restarted during the run is judged across its restarts, as its group is
+made again under the same name -- a leak a restart clears every hour does
+not exhaust anything in thirty days. How sharp the judgement is depends on
+the run's length: an eight-hour run tells a growth from its noise only
+where the noise is small beside it; M0.78's 36 hours give it some two
+hundred samples.
 
 ## How it runs
 
