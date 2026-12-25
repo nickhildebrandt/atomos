@@ -3,9 +3,12 @@
 //! `atomos-node`: the agent every machine runs (Q-366). `atomos-node
 //! ship-journal` ships the machine's journal ([`atomos_node::program`]) and
 //! `atomos-node ship-metrics` the metrics of atomos's own programs
-//! ([`atomos_node::sampling`]), each as its unit runs it; on a member of a
-//! site's cluster, `atomos-node cluster-authorities` lays the cluster's
-//! authorities down and `atomos-node cluster-join` says how k3s joins
+//! ([`atomos_node::sampling`]), each as its unit runs it;
+//! `atomos-node observe-isolation` observes the networks the machine is a
+//! client of whose provider keeps their clients apart, as its unit runs it
+//! ([`atomos_node::isolation::program`]); on a member of a site's cluster,
+//! `atomos-node cluster-authorities` lays the cluster's authorities down
+//! and `atomos-node cluster-join` says how k3s joins
 //! ([`atomos_node::cluster`]), and `atomos-node cluster-pods` the addresses
 //! its pods send from ([`atomos_node::pods`]).
 
@@ -29,6 +32,13 @@ fn main() -> ExitCode {
             &mut atomos_journal::Process,
             None,
         ),
+        [command] if command == "observe-isolation" => {
+            atomos_node::isolation::program::observe_isolation(
+                atomos_node::isolation::program::settings_file(),
+                &mut atomos_journal::Process,
+                None,
+            )
+        }
         [command] if command == "cluster-authorities" => cluster_authorities(),
         [command, range, seconds] if command == "cluster-pods" => {
             match (
@@ -58,7 +68,8 @@ fn main() -> ExitCode {
 )]
 fn usage() -> ExitCode {
     eprintln!(
-        "usage: atomos-node ship-journal | ship-metrics | cluster-authorities | cluster-join \
+        "usage: atomos-node ship-journal | ship-metrics | observe-isolation | \
+         cluster-authorities | cluster-join \
          founder|member <address>... | cluster-pods <range> <seconds>"
     );
     ExitCode::from(2)
