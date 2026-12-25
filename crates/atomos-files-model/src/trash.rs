@@ -71,7 +71,7 @@ pub const COULD_NOT_DETERMINE_ORIGINAL: Message =
     Message::new("Could not determine original location of \u{201c}%s\u{201d} ");
 
 /// What an information file's name adds to its file's.
-pub const INFO_SUFFIX: &str = ".trashinfo";
+pub(crate) const INFO_SUFFIX: &str = ".trashinfo";
 
 /// The group an information file's keys are in.
 const GROUP: &str = "Trash Info";
