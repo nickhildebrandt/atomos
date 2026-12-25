@@ -172,7 +172,13 @@ app's Help opens, and **the browser** it opens in, offline.
   and the permission service through `atomos_peer::unit::app_named`,
   decision 0227), wanted by `atomos-desktop.target`, which binds
   `graphical-session.target`. The compositor starts the target itself,
-  once it serves, as its session's display server: its unit tells it the
+  once it serves and every monitor on has presented its first frame after
+  the mode set, as its session's display server -- the apps, started
+  together, took the processors from that frame and left a mode set's
+  black on the screen 650 ms on a loaded machine of two processors
+  (2026-12-25); away from the front, or with no monitor on, it starts it
+  at once, and a monitor that joins meanwhile delays nothing: its unit
+  tells it the
   target (`--session-target atomos-desktop.target`), and it asks the
   person's service manager on the session bus (`StartUnit`), as its end
   asks the manager to stop the graphical session -- one program starts and
