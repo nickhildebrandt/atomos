@@ -5,7 +5,7 @@
 //! per managed project, written), Q-621 (the boundary's list),
 //! D-20261229-2348-3 (a network served is no reason: a router alone, or
 //! with the machines it serves, has no plane), D-20261227-1526-31
-//! (administrators, however many, are no reason), Q-622/Q-345 with
+//! (administrators, however many, are no reason), Q-622 with
 //! D-20261223-0828 (a desktop session first, then the perimeter, by facts)
 //! and the coordinator's ruling of 2026-12-29 on Q-622 (the plane on one
 //! named member of a router pair, never moved by itself: D-20261226-1644,
@@ -588,10 +588,12 @@ fn best(machines: &[(&str, &str)]) -> Option<String> {
 /// Verifies: REQ-PLANE-12. Technique: partition. Oracle: specification.
 #[test]
 fn among_machines_with_no_desktop_session_the_plane_goes_off_the_perimeter() {
-    // Partition of the model's second fact (Q-345's precedent without kinds
-    // of machine, D-20261223-0828): between machines with no desktop
-    // session, serving a network and being reached from the internet each
-    // put a machine behind one that is neither, whatever else the first
+    // Partition of the model's second fact (the perimeter known by facts,
+    // never by kinds of machine: D-20261223-0828): between machines with no desktop
+    // session, serving a network and
+    // being reached from the internet each
+    // put a machine behind one that
+    // is neither, whatever else the first
     // has.
     assert_eq!(
         best(&[("gw", ROUTER), ("nas", SLEEPS)]).as_deref(),
@@ -721,9 +723,9 @@ fn every_machine_is_told_what_it_is_to_the_plane() {
 /// Verifies: REQ-PLANE-13. Technique: partition. Oracle: specification.
 #[test]
 fn a_plane_on_the_perimeter_where_another_machine_is_not_says_which() {
-    // Q-345's precedent: `alpha` is reached from the internet and serves
-    // `lan`; `beta` is neither -- the plane on `alpha` is told so, on
-    // `beta` nothing is.
+    // The perimeter by facts: `alpha` is reached from the internet and
+    // serves `lan`; `beta` is neither -- the plane on `alpha` is told so,
+    // on `beta` nothing is.
     let read = Read::written(&[Fact::Network], Some("alpha"));
     let said = plane::managed(&read.project, &read.files());
     let Management::Plane {
