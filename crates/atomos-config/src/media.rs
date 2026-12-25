@@ -9,7 +9,8 @@
 //! - **Sound** wherever a person's programs make it: a desktop session, or a
 //!   machine whose hardware names a sound card. There is one sound stack,
 //!   PipeWire (R18.7, Q-593), with its session manager, its PulseAudio and
-//!   ALSA faces.
+//!   ALSA faces -- and no image carries another sound server
+//!   ([`OTHER_SERVERS`]), on a machine with sound or without.
 //! - **Video and the media framework**, GStreamer, with a desktop session
 //!   alone: its apps are what play and record (R22.18).
 //! - **The codecs under patent pools** -- GStreamer's "bad", "ugly" and
@@ -115,6 +116,126 @@ pub const CONSENTED_PLUGINS: &[(&str, &str)] = &[
 pub fn consented_codecs(config: &Config) -> bool {
     framework(config) && crate::proprietary::parts(config).codecs
 }
+
+/// A sound server other than PipeWire, by the Debian package that ships it
+/// or brings it, which no image carries (R18.7, Q-593).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OtherServer {
+    /// The package, as Debian names it.
+    pub package: &'static str,
+    /// What it is.
+    pub is: &'static str,
+    /// What serves the programs written for it instead: PipeWire's own
+    /// layer for its interface, or that none does.
+    pub instead: &'static str,
+    /// PipeWire's layer for its interface, by its package, where a package
+    /// can take that in its stead: Debian's `pulseaudio | pipewire-pulse`.
+    pub layer: Option<&'static str>,
+}
+
+/// What serves the programs written for JACK: PipeWire's JACK interface,
+/// which Q-593 names, while an image's packages are Debian's -- the base
+/// built from upstream releases builds no JACK at all (decision 0300,
+/// point 3).
+const JACK_INSTEAD: &str = "pipewire-jack, PipeWire's JACK interface, serves the programs \
+                            written for JACK";
+
+/// The sound servers other than PipeWire that Debian's release ships, in
+/// the order of their packages' names: a daemon other programs hand their
+/// sound to, or a package that brings one, or -- `osspd` -- a sound device
+/// of its own for programs, which PipeWire's layers alone are to give
+/// (Q-593: "nothing more is provided"). Read from the release's index and
+/// held to it by the oracle `every_other_sound_server_is_one_debian_has`:
+/// each a package of the release, and every package of its `sound` section
+/// that calls itself a server or a daemon either one of these or judged no
+/// sound server there, with why.
+///
+/// An image carries one sound stack, PipeWire, and no other server beside
+/// it, whatever asks for one: the machine's `packages`, a service's
+/// `package` ([`crate::schema`]) or what a package needs (the build's
+/// guard, `atomos_engine`). Refused, never warned of: Q-593 leaves it to
+/// the risk analysis, and there is no machine on which a second server is
+/// harmless -- it opens the sound card itself, where PipeWire's indicator
+/// and each app's declared capture (REQ-PERM-96) do not reach, and the
+/// owner's "no other sound stack shipped" leaves nothing a project could
+/// acknowledge. The clients' libraries and tools -- `libpulse0`,
+/// `pulseaudio-utils`, `libjack-jackd2-0` -- serve nobody and are none of
+/// them.
+pub const OTHER_SERVERS: &[OtherServer] = &[
+    OtherServer {
+        package: "bluez-alsa-utils",
+        is: "BlueALSA's daemon, a Bluetooth audio server of its own beside PipeWire's",
+        instead: "PipeWire's own Bluetooth audio, libspa-0.2-bluetooth, serves Bluetooth \
+                  headsets: name `bluetooth` beside `audio` in the machine's `hardware`, and \
+                  atomos lays it",
+        layer: None,
+    },
+    OtherServer {
+        package: "jackd",
+        is: "JACK's server, as Debian's default chooses it, jackd2 or jackd1",
+        instead: JACK_INSTEAD,
+        layer: Some("pipewire-jack"),
+    },
+    OtherServer {
+        package: "jackd1",
+        is: "JACK's first server",
+        instead: JACK_INSTEAD,
+        layer: Some("pipewire-jack"),
+    },
+    OtherServer {
+        package: "jackd2",
+        is: "JACK's server",
+        instead: JACK_INSTEAD,
+        layer: Some("pipewire-jack"),
+    },
+    OtherServer {
+        package: "nas",
+        is: "the Network Audio System's server",
+        instead: "PipeWire has no layer for the Network Audio System's protocol, and a program \
+                  that speaks only it is not served",
+        layer: None,
+    },
+    OtherServer {
+        package: "osspd",
+        is: "the OSS Proxy Daemon, which serves OSS's `/dev/dsp` to programs through CUSE",
+        instead: "PipeWire has no layer for OSS's devices, and a program that speaks only them \
+                  is not served",
+        layer: None,
+    },
+    OtherServer {
+        package: "pulseaudio",
+        is: "PulseAudio's daemon",
+        instead: "pipewire-pulse, PipeWire's PulseAudio server, serves the programs written for \
+                  PulseAudio, and every image with sound carries it",
+        layer: Some("pipewire-pulse"),
+    },
+    OtherServer {
+        package: "rplay-server",
+        is: "rplay's network audio server",
+        instead: "PipeWire has no layer for rplay's protocol, and a program that speaks only it \
+                  is not served",
+        layer: None,
+    },
+    OtherServer {
+        package: "sndiod",
+        is: "sndio's server",
+        instead: "PipeWire has no layer for sndio's protocol, and a program that speaks only it \
+                  is not served",
+        layer: None,
+    },
+];
+
+/// The sound server other than PipeWire the package `name` ships or
+/// brings, where [`OTHER_SERVERS`] names it.
+#[must_use]
+pub fn other_server(name: &str) -> Option<&'static OtherServer> {
+    OTHER_SERVERS.iter().find(|server| server.package == name)
+}
+
+/// What an image carries of sound servers, said by every refusal of one of
+/// [`OTHER_SERVERS`].
+pub const ONE_SOUND_STACK: &str = "no sound server but PipeWire, the one sound stack an image \
+                                   carries (Q-593, rulebook R18.7)";
 
 /// The sound stack's services, each a unit of the person's own service
 /// manager as PipeWire's packages ship them: the server, its session
