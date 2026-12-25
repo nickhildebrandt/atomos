@@ -79,7 +79,7 @@ msgstr "Montri ĉiujn _langetojn"
 msgid "_Fullscreen"
 msgstr "_Plenekrano"
 
-msgid "Leave _Fullscreen"
+msgid "_Leave Fullscreen"
 msgstr "Eliri el _plenekrano"
 
 msgid "Shrink Text"

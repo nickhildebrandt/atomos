@@ -147,7 +147,10 @@ pub const PRINT_FAILED: Message = Message::new("The document could not be printe
 pub const OPEN_FAILED: Message = Message::new("Could Not Open File");
 /// The text view's context menu item that trims the blanks every line ends
 /// in (new in the port).
-pub const TRIM_TRAILING_WHITESPACE: Label = Label::new("_Trim Trailing Whitespace");
+pub const TRIM_TRAILING_WHITESPACE: Label = Label::new("Trim Trailing Whitespace");
+/// The items the editor adds to `GtkTextView`'s own context menu, in their
+/// order. None has an access key: GTK's catalogues give GTK's items theirs,
+pub const CONTEXT_MENU: [Message; 1] = [TRIM_TRAILING_WHITESPACE.message()];
 /// A save made by itself that failed, said in a banner over the page while
 /// the document is saved by hand alone (new in the port): `%s` the
 /// document's title, then why.
@@ -187,7 +190,7 @@ pub const FILE_TOO_LARGE: Message =
     Message::new("The file is %s, larger than the %s the Text Editor opens");
 /// The submenu of the actions apps offer on the file shown past the main
 /// menu's first few (new in the port, decision 0329).
-pub const MORE_ACTIONS: Message = Message::new("More Actio_ns");
+pub const MORE_ACTIONS: Message = Message::new("_More Actions");
 /// An action an app offers on the file shown that did not run (new in the
 /// port, decision 0329), `%s` what the menu said.
 pub const COULD_NOT_RUN: Message = Message::new("Could not run \u{201c}%s\u{201d}");
