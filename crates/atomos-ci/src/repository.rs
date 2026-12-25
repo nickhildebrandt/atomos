@@ -104,6 +104,41 @@ pub fn root(directory: &Path) -> Result<PathBuf, Error> {
     ))
 }
 
+/// The files under `places` as the working directory at `root` holds them:
+/// each file the index tracks and each it does not that Git does not ignore,
+/// with the bytes on the disk -- what a build compiles, and so what a
+/// coverage run measured (decision 0358). A tracked file gone from the disk
+/// is none, and so is a symbolic link, which [`index`] reads as no file
+/// either.
+///
+/// # Errors
+///
+/// Git could not be asked or refused; a file could not be read.
+pub fn working(root: &Path, places: &[&str]) -> Result<Tree, Error> {
+    let mut arguments = vec![
+        "--no-optional-locks",
+        "ls-files",
+        "-z",
+        "--cached",
+        "--others",
+        "--exclude-standard",
+        "--",
+    ];
+    arguments.extend(places);
+    let mut tree = Tree::new();
+    for path in names(&asked(root, &arguments, None)?) {
+        let at = root.join(&path);
+        if std::fs::symlink_metadata(&at).is_ok_and(|kind| kind.is_file()) {
+            let bytes = std::fs::read(&at).map_err(|source| Error::Refused {
+                asked: format!("reading {path}"),
+                said: atomos_error::said(&source),
+            })?;
+            tree.insert(path, bytes);
+        }
+    }
+    Ok(tree)
+}
+
 /// The files of the index under `places`, each with what the index holds of
 /// it: the tree the next commit would be. The empty place is every file. A
 /// symbolic link a place names is the tree's, for the rule that reads it; one
@@ -571,6 +606,282 @@ pub enum Malformed {
         /// Answered.
         answered: usize,
     },
+    /// A line of `diff --unified=0` that is neither a file's header nor a
+    /// hunk's in their form.
+    #[error("a line of the difference that is not in its form: {0:?}")]
+    Difference(String),
+}
+
+/// The lines of each file under `crates/` that the working tree at `root`
+/// adds or alters against the commit `base` (decision 0358, the change's
+/// own lines): every line of a hunk's new side, a file moved whole judged
+/// by what it changed, and every line of a file Git does not track yet and
+/// does not ignore. A line the change only removes is none.
+///
+/// # Errors
+///
+/// Git could not be asked or refused; its answer was out of its form; a
+/// file it does not track could not be read.
+pub fn changed_lines(
+    root: &Path,
+    base: &str,
+) -> Result<std::collections::BTreeMap<String, std::collections::BTreeSet<usize>>, Error> {
+    // Read only: no optional lock taken, no stat data of the index
+    // refreshed -- a lane's tree is read as it is, never written.
+    let difference = [
+        "--no-optional-locks",
+        "-c",
+        "core.quotePath=false",
+        "diff",
+        "--no-color",
+        "--no-ext-diff",
+        // The sides' prefixes named, whatever a configuration says of them
+        // (`diff.noprefix`, `diff.mnemonicPrefix`).
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+        "--unified=0",
+        "--find-renames",
+        "--diff-filter=AMR",
+        base,
+        "--",
+        "crates/",
+    ];
+    let mut lines = difference_read(&asked(root, &difference, None)?)?;
+    let untracked = asked(
+        root,
+        &[
+            "--no-optional-locks",
+            "ls-files",
+            "--others",
+            "--exclude-standard",
+            "-z",
+            "--",
+            "crates/",
+        ],
+        None,
+    )?;
+    for path in untracked
+        .split(|byte| *byte == 0)
+        .filter(|path| !path.is_empty())
+    {
+        let path = String::from_utf8_lossy(path).into_owned();
+        let bytes = std::fs::read(root.join(&path)).map_err(|source| Error::Refused {
+            asked: format!("reading {path}"),
+            said: atomos_error::said(&source),
+        })?;
+        let count = bytes.split(|byte| *byte == b'\n').count()
+            - usize::from(bytes.last().is_none_or(|last| *last == b'\n'));
+        lines.insert(path, (1..=count).collect());
+    }
+    Ok(lines)
+}
+
+/// A name Git quoted as C quotes a string, `quoted` its text after the
+/// opening quote: the escapes `\"`, `\\`, `\a`, `\b`, `\t`, `\n`, `\v`,
+/// `\f`, `\r` and a byte in three octal digits read, the closing quote its
+/// end; none where it is out of that form.
+fn unquoted(quoted: &str) -> Option<String> {
+    let mut bytes = Vec::new();
+    let mut rest = quoted.bytes();
+    loop {
+        match rest.next()? {
+            b'"' => break,
+            b'\\' => {
+                let escaped = rest.next()?;
+                bytes.push(match escaped {
+                    b'"' | b'\\' => escaped,
+                    b'a' => 0x07,
+                    b'b' => 0x08,
+                    b't' => b'\t',
+                    b'n' => b'\n',
+                    b'v' => 0x0b,
+                    b'f' => 0x0c,
+                    b'r' => b'\r',
+                    b'0'..=b'3' => {
+                        let digit = |byte: u8| (b'0'..=b'7').contains(&byte).then(|| byte - b'0');
+                        let (second, third) = (digit(rest.next()?)?, digit(rest.next()?)?);
+                        (escaped - b'0') * 64 + second * 8 + third
+                    }
+                    _ => return None,
+                });
+            }
+            byte => bytes.push(byte),
+        }
+    }
+    rest.next()
+        .is_none()
+        .then(|| String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// The lines of each file the new side of `difference`, `git diff
+/// --unified=0`'s answer, adds or alters: a hunk `@@ -a,b +c,d @@` holds the
+/// lines `c` to `c + d - 1` of its file, `d` one where it is not said, none
+/// where it is nought; a file the new side does not hold (`+++ /dev/null`)
+/// is none.
+///
+/// # Errors
+///
+/// A hunk before any file, or a header out of its form.
+pub fn hunks(
+    difference: &[u8],
+) -> Result<std::collections::BTreeMap<String, std::collections::BTreeSet<usize>>, Malformed> {
+    let mut lines: std::collections::BTreeMap<String, std::collections::BTreeSet<usize>> =
+        std::collections::BTreeMap::new();
+    let mut file: Option<String> = None;
+    // A file's header runs from its `diff --git` line to its first hunk:
+    // within a hunk, a line added that begins `++ ` reads `+++ `.
+    let mut header = false;
+    let malformed = |line: &str| Malformed::Difference(line.to_owned());
+    for line in difference.split(|byte| *byte == b'\n') {
+        let line = String::from_utf8_lossy(line);
+        if line.starts_with("diff --git ") {
+            header = true;
+            file = None;
+        } else if let Some(path) = line.strip_prefix("+++ ").filter(|_| header) {
+            // Git ends the name of a file with a space in it by a tab, and
+            // quotes one with a quote, a backslash or a control character.
+            let path = path.strip_suffix('\t').unwrap_or(path);
+            let path = match path.strip_prefix('"') {
+                Some(quoted) => unquoted(quoted).ok_or_else(|| malformed(&line))?,
+                None => path.to_owned(),
+            };
+            file = match path.as_str() {
+                "/dev/null" => None,
+                _ => Some(
+                    path.strip_prefix("b/")
+                        .ok_or_else(|| malformed(&line))?
+                        .to_owned(),
+                ),
+            };
+        } else if let Some(hunk) = line.strip_prefix("@@ ") {
+            header = false;
+            let new = hunk
+                .split(' ')
+                .find_map(|part| part.strip_prefix('+'))
+                .ok_or_else(|| malformed(&line))?;
+            let number = |text: &str| text.parse::<usize>().map_err(|_| malformed(&line));
+            let (start, count) = match new.split_once(',') {
+                Some((start, count)) => (number(start)?, number(count)?),
+                None => (number(new)?, 1),
+            };
+            let Some(path) = &file else {
+                if count == 0 {
+                    continue;
+                }
+                return Err(malformed(&line));
+            };
+            lines
+                .entry(path.clone())
+                .or_default()
+                .extend(start..start + count);
+        }
+    }
+    Ok(lines)
+}
+
+/// Whether the commit `ancestor` is in the history of `commit` -- it, or
+/// one before it -- in the repository at `root`: false where Git cannot
+/// say, or either names no commit.
+#[must_use]
+pub fn is_ancestor(root: &Path, ancestor: &str, commit: &str) -> bool {
+    asked(
+        root,
+        &["merge-base", "--is-ancestor", ancestor, commit],
+        None,
+    )
+    .is_ok()
+}
+
+/// The name of the tree the working directory at `root` holds: the object
+/// name Git gives the tree of every file it tracks or would track, each as
+/// the directory holds it now -- what `git add --all` and `git write-tree`
+/// would name -- written into a directory of objects of its own, so that the
+/// repository's objects and index are left as they are (a build VM's Git
+/// directory is read-only to a lane), in a directory of its own made in
+/// `within` -- made first, readable by its owner alone, where it is
+/// missing ([`scratch`]) -- and removed again. Two runs of one tree have one
+/// name, whatever their commits (decision 0358: a slowness is judged by two
+/// runs of the same tree).
+///
+/// # Errors
+///
+/// No directory could be made for the objects, or Git could not be asked
+/// or refused.
+pub fn tree_name(root: &Path, within: &Path) -> Result<String, Error> {
+    use std::os::unix::fs::DirBuilderExt as _;
+    let line = |said: Vec<u8>| String::from_utf8_lossy(&said).trim().to_owned();
+    let objects = line(asked(
+        root,
+        &[
+            "rev-parse",
+            "--path-format=absolute",
+            "--git-path",
+            "objects",
+        ],
+        None,
+    )?);
+    let index = line(asked(
+        root,
+        &["rev-parse", "--path-format=absolute", "--git-path", "index"],
+        None,
+    )?);
+    let unmade = |source| Error::Scratch {
+        within: within.to_owned(),
+        source,
+    };
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(within)
+        .map_err(unmade)?;
+    let scratch = tempfile::Builder::new()
+        .prefix("atomos-tree-")
+        .tempdir_in(within)
+        .map_err(unmade)?;
+    let own_index = scratch.path().join("index");
+    // The index's entries spare Git hashing every file again; none yet is
+    // an index of nothing.
+    if let Err(source) = std::fs::copy(&index, &own_index)
+        && source.kind() != std::io::ErrorKind::NotFound
+    {
+        return Err(unmade(source));
+    }
+    let own_objects = scratch.path().join("objects");
+    std::fs::create_dir(&own_objects).map_err(unmade)?;
+    let git = |arguments: &[&str]| {
+        let program = Program::new("git")
+            .args(arguments)
+            .current_dir(root)
+            .env("GIT_INDEX_FILE", &own_index)
+            .env("GIT_OBJECT_DIRECTORY", &own_objects)
+            .env("GIT_ALTERNATE_OBJECT_DIRECTORIES", &objects);
+        let said = program.output(WITHIN)?;
+        if said.exit.success() {
+            Ok(said.output)
+        } else {
+            Err(Error::Refused {
+                asked: program.said(),
+                said: String::from_utf8_lossy(&said.errors).trim().to_owned(),
+            })
+        }
+    };
+    git(&["add", "--all", "--", "."])?;
+    Ok(line(git(&["write-tree"])?))
+}
+
+/// The lines `git diff --unified=0` says, `said`, adds or alters, by file
+/// ([`hunks`]).
+///
+/// # Errors
+///
+/// An answer out of the form.
+fn difference_read(
+    said: &[u8],
+) -> Result<std::collections::BTreeMap<String, std::collections::BTreeSet<usize>>, Error> {
+    hunks(said).map_err(|source| Error::Malformed {
+        asked: "git diff --unified=0".to_owned(),
+        source,
+    })
 }
 
 /// The entries of `git ls-files --stage -z`: each regular file's object and
@@ -1343,12 +1654,282 @@ mod tests {
         assert!(super::base(std::path::Path::new("/"), None).is_err());
     }
 
+    /// Verifies: REQ-CI-778. Technique: equivalence partitioning over a
+    /// hunk's new side -- lines added, a count left out (one line), a count
+    /// of nought (lines removed alone), a file the new side does not hold,
+    /// an added line that reads as a file's header, a hunk before any
+    /// file. Oracle: specification -- Git's unified format with no
+    /// context.
+    #[test]
+    fn a_difference_s_new_sides_are_the_lines_a_change_adds_or_alters() {
+        let difference = b"diff --git a/crates/a/src/x.rs b/crates/a/src/x.rs\n\
+            index 1..2 100644\n\
+            --- a/crates/a/src/x.rs\n\
+            +++ b/crates/a/src/x.rs\n\
+            @@ -3,0 +4,2 @@ fn a() {\n\
+            +++ a line that begins as a header\n\
+            +b\n\
+            @@ -9 +11 @@\n\
+            -c\n\
+            +d\n\
+            @@ -20,2 +21,0 @@\n\
+            -e\n\
+            -f\n\
+            diff --git a/crates/a/src/gone.rs b/crates/a/src/gone.rs\n\
+            --- a/crates/a/src/gone.rs\n\
+            +++ /dev/null\n\
+            @@ -1 +0,0 @@\n\
+            -g\n\
+            diff --git a/crates/a/src/a b.rs b/crates/a/src/a b.rs\n\
+            --- a/crates/a/src/a b.rs\t\n\
+            +++ b/crates/a/src/a b.rs\t\n\
+            @@ -1 +1 @@\n\
+            -h\n\
+            +i\n";
+        let lines = super::hunks(difference).expect("read");
+        assert_eq!(
+            lines,
+            [
+                ("crates/a/src/a b.rs".to_owned(), [1].into_iter().collect()),
+                (
+                    "crates/a/src/x.rs".to_owned(),
+                    [4, 5, 11].into_iter().collect()
+                )
+            ]
+            .into()
+        );
+        assert!(super::hunks(b"@@ -1 +1 @@\n+a\n").is_err());
+        assert!(super::hunks(b"diff --git a/x b/x\n+++ x\n").is_err());
+        assert!(super::hunks(b"diff --git a/x b/x\n+++ b/x\n@@ -1 +one @@\n").is_err());
+        assert!(super::hunks(b"diff --git a/x b/x\n+++ b/x\n@@ nothing\n").is_err());
+        assert!(matches!(
+            super::difference_read(b"@@ -1 +1 @@\n+a\n"),
+            Err(super::Error::Malformed { .. })
+        ));
+    }
+
+    /// Verifies: REQ-CI-778, REQ-CI-780. Technique: state transition over a
+    /// working tree -- committed, changed, a file added and not tracked, a
+    /// file moved whole, a file moved and changed, a change undone -- each
+    /// read against its base, and named. Oracle: specification -- Git's own
+    /// tree name, `git add --all` then `git write-tree`, which the reading
+    /// is held to without touching the repository's index.
+    #[test]
+    fn a_change_s_own_lines_and_its_tree_s_name_are_read_against_git_s_own() {
+        use std::fmt::Write as _;
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = &directory.path().join("repository");
+        // Made by the naming, beside the repository and never in it.
+        let within = &directory.path().join("scratch");
+        let git = |arguments: &[&str]| -> String {
+            let said = crate::process::Program::new("git")
+                .args(arguments)
+                .current_dir(root)
+                .env("GIT_AUTHOR_NAME", "atomos")
+                .env("GIT_AUTHOR_EMAIL", "atomos@invalid")
+                .env("GIT_COMMITTER_NAME", "atomos")
+                .env("GIT_COMMITTER_EMAIL", "atomos@invalid")
+                .output(super::WITHIN)
+                .expect("git ran");
+            assert!(said.exit.success(), "git {arguments:?}: {said:?}");
+            String::from_utf8_lossy(&said.output).trim().to_owned()
+        };
+        std::fs::create_dir_all(root.join("crates/a/src")).expect("made");
+        let moved = (1..=20).fold(String::new(), |mut text, line| {
+            let _ = writeln!(text, "line {line}");
+            text
+        });
+        std::fs::write(root.join("crates/a/src/x.rs"), "a\nb\nc\n").expect("written");
+        std::fs::write(root.join("crates/a/src/moved.rs"), &moved).expect("written");
+        std::fs::write(root.join("README"), "outside the crates\n").expect("written");
+        git(&["init", "-q"]);
+        git(&["add", "--all"]);
+        git(&["commit", "-q", "-m", "base"]);
+        let base = git(&["rev-parse", "HEAD"]);
+        let committed = git(&["rev-parse", "HEAD^{tree}"]);
+        // Nothing changed: no line, and the tree is the commit's.
+        assert!(super::changed_lines(root, &base).expect("read").is_empty());
+        assert_eq!(super::tree_name(root, within).expect("named"), committed);
+        // No directory can be made below a file: no name, and said why.
+        assert!(matches!(
+            super::tree_name(root, &root.join("README/scratch")),
+            Err(super::Error::Scratch { .. })
+        ));
+        // Changed, added untracked, moved whole, a file outside the crates.
+        std::fs::write(root.join("crates/a/src/x.rs"), "a\nB\nc\nd\n").expect("written");
+        std::fs::write(root.join("crates/a/src/new.rs"), "one\ntwo").expect("written");
+        git(&["mv", "crates/a/src/moved.rs", "crates/a/src/there.rs"]);
+        std::fs::write(root.join("README"), "changed\n").expect("written");
+        let index = std::fs::read(root.join(".git/index")).expect("the index");
+        let lines = super::changed_lines(root, &base).expect("read");
+        assert_eq!(
+            lines,
+            [
+                (
+                    "crates/a/src/new.rs".to_owned(),
+                    [1, 2].into_iter().collect()
+                ),
+                ("crates/a/src/x.rs".to_owned(), [2, 4].into_iter().collect()),
+            ]
+            .into()
+        );
+        // The tree's name is Git's own for what the directory holds, and
+        // the repository's index is as it was.
+        let named = super::tree_name(root, within).expect("named");
+        assert_ne!(named, committed);
+        assert_eq!(
+            std::fs::read(root.join(".git/index")).expect("the index"),
+            index
+        );
+        git(&["add", "--all"]);
+        assert_eq!(git(&["write-tree"]), named);
+        // Moved and changed: the changed line alone.
+        let changed = moved.replace("line 7\n", "line seven\n");
+        std::fs::write(root.join("crates/a/src/there.rs"), changed).expect("written");
+        assert_eq!(
+            super::changed_lines(root, &base)
+                .expect("read")
+                .get("crates/a/src/there.rs"),
+            Some(&[7].into_iter().collect())
+        );
+        // A base that is none: refused.
+        assert!(super::changed_lines(root, "no-such-commit").is_err());
+    }
+
+    /// Verifies: REQ-CI-778. Technique: equivalence partitioning of a name
+    /// Git quotes -- a quote, a backslash, a tab, every other escape, bytes
+    /// in octal -- and error guessing: no closing quote, an escape of no
+    /// meaning, an octal digit out of range, text after the quote. Oracle:
+    /// specification -- Git's quoting of a path, C's string escapes.
+    #[test]
+    fn a_name_git_quotes_is_read_as_it_is() {
+        let difference = "diff --git \"a/crates/a/src/q\\\"b.rs\" \"b/crates/a/src/q\\\"b.rs\"\n\
+            +++ \"b/crates/a/src/q\\\"b.rs\"\n\
+            @@ -1 +1 @@\n\
+            diff --git \"a/crates/a/src/\\303\\244.rs\" \"b/crates/a/src/\\303\\244.rs\"\n\
+            +++ \"b/crates/a/src/\\303\\244.rs\"\n\
+            @@ -0,0 +1,2 @@\n";
+        let lines = super::hunks(difference.as_bytes()).expect("read");
+        assert_eq!(
+            lines.keys().collect::<Vec<_>>(),
+            ["crates/a/src/q\"b.rs", "crates/a/src/\u{e4}.rs"]
+        );
+        assert_eq!(
+            super::unquoted("\\\\\\t\\a\\b\\n\\v\\f\\r\\\"\"").as_deref(),
+            Some("\\\t\u{7}\u{8}\n\u{b}\u{c}\r\"")
+        );
+        for wrong in ["open", "\\q\"", "\\38x\"", "\\4\"", "a\"b", "\\"] {
+            assert_eq!(super::unquoted(wrong), None, "{wrong:?}");
+        }
+        assert!(super::hunks(b"diff --git a b\n+++ \"b/open\n").is_err());
+    }
+
+    /// Verifies: REQ-CI-778. Technique: partition of a working tree's
+    /// files -- tracked and edited, tracked and gone, not tracked, ignored,
+    /// a symbolic link, outside the places. Oracle: specification -- the
+    /// files as they lie, which a build compiles.
+    #[test]
+    fn the_working_tree_is_read_as_its_files_lie() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = &directory.path().join("repository");
+        std::fs::create_dir_all(root.join("crates/a/src")).expect("made");
+        let git = |arguments: &[&str]| {
+            let said = crate::process::Program::new("git")
+                .args(arguments)
+                .current_dir(root)
+                .output(super::WITHIN)
+                .expect("git ran");
+            assert!(said.exit.success(), "git {arguments:?}: {said:?}");
+        };
+        for (path, text) in [
+            ("crates/a/src/edited.rs", "before\n"),
+            ("crates/a/src/gone.rs", "gone\n"),
+            (".gitignore", "*.ignored\n"),
+            ("README", "outside\n"),
+        ] {
+            std::fs::write(root.join(path), text).expect("written");
+        }
+        git(&["init", "-q"]);
+        git(&["add", "--all"]);
+        std::fs::write(root.join("crates/a/src/edited.rs"), "after\n").expect("written");
+        std::fs::remove_file(root.join("crates/a/src/gone.rs")).expect("removed");
+        std::fs::write(root.join("crates/a/src/new.rs"), "new\n").expect("written");
+        std::fs::write(root.join("crates/a/src/a.ignored"), "ignored\n").expect("written");
+        std::os::unix::fs::symlink("edited.rs", root.join("crates/a/src/link.rs")).expect("linked");
+        let tree = super::working(root, &["crates/"]).expect("read");
+        assert_eq!(
+            tree.under(&["crates/"])
+                .map(|(path, bytes)| (path.to_owned(), bytes.to_vec()))
+                .collect::<Vec<_>>(),
+            [
+                ("crates/a/src/edited.rs".to_owned(), b"after\n".to_vec()),
+                ("crates/a/src/new.rs".to_owned(), b"new\n".to_vec()),
+            ]
+        );
+        assert_eq!(tree.file("README"), None);
+    }
+
+    /// Verifies: REQ-CI-778, REQ-CI-780. Technique: error guessing -- a
+    /// file not tracked that cannot be read, a repository within that Git
+    /// cannot add, an index that is no file. Oracle: specification -- what
+    /// cannot be read is refused and said, never read as nothing.
+    #[test]
+    fn what_git_cannot_read_is_refused() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = &directory.path().join("repository");
+        let within = &directory.path().join("scratch");
+        std::fs::create_dir_all(root.join("crates/a/src")).expect("made");
+        let git = |at: &std::path::Path, arguments: &[&str]| {
+            crate::process::Program::new("git")
+                .args(arguments)
+                .current_dir(at)
+                .output(super::WITHIN)
+                .expect("git ran")
+        };
+        git(root, &["init", "-q"]);
+        let base = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+        // A file not tracked that cannot be read: refused, by its name.
+        let unreadable = root.join("crates/a/src/unreadable.rs");
+        std::fs::write(&unreadable, "a\n").expect("written");
+        std::fs::set_permissions(
+            &unreadable,
+            <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o000),
+        )
+        .expect("closed");
+        assert!(matches!(
+            super::changed_lines(root, base),
+            Err(super::Error::Refused { asked, .. }) if asked == "reading crates/a/src/unreadable.rs"
+        ));
+        assert!(matches!(
+            super::working(root, &["crates/"]),
+            Err(super::Error::Refused { asked, .. }) if asked == "reading crates/a/src/unreadable.rs"
+        ));
+        std::fs::remove_file(&unreadable).expect("removed");
+        // A repository within that Git cannot add: no name, and Git's word.
+        std::fs::create_dir(root.join("within")).expect("made");
+        git(&root.join("within"), &["init", "-q"]);
+        assert!(matches!(
+            super::tree_name(root, within),
+            Err(super::Error::Refused { .. })
+        ));
+        // An index that is no file cannot be copied: no name.
+        let other = directory.path().join("other");
+        std::fs::create_dir(&other).expect("made");
+        git(&other, &["init", "-q"]);
+        std::fs::create_dir(other.join(".git/index")).expect("made");
+        assert!(matches!(
+            super::tree_name(&other, within),
+            Err(super::Error::Scratch { .. })
+        ));
+    }
+
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn git_s_answers_are_parsed_or_refused_never_panicking(bytes in proptest::collection::vec(any::<u8>(), 0..300)) {
             let _ = batch(&bytes);
             let _ = staged(&bytes);
+            let _ = super::hunks(&bytes);
         }
     }
 }

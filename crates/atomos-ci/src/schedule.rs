@@ -174,6 +174,19 @@ pub const MUTATION: Job = Job {
     place: Place::RouterVm,
 };
 
+/// The whole tree's coverage on `develop`, at least once a day (decision
+/// 0358): a landing judges its own lines alone, and the lines no landing
+/// wrote are judged here.
+pub const COVERAGE: Job = Job {
+    name: "coverage",
+    title: "Whole coverage",
+    does: "every line of the newest `develop` measured and held to the coverage's lists, the whole tree (`ATOMOS_COVERAGE_SCOPE=whole`, as the stage named alone judges): a loss -- a file short of more lines than its row allows, or short and on no list -- fails it, named; it gets an owner and is mended within a day (decision 0358)",
+    work: Work::Stage("coverage"),
+    schedule: Schedule::Every { hours: 24 },
+    needs: "`cargo-llvm-cov`; a checkout of its own on the release VM, its unit's working directory, brought to the newest `develop` before each run (`git fetch origin develop`, `git checkout --detach FETCH_HEAD`, its unit's `ExecStartPre=`); its unit's `OnFailure=`, which reports a red run with the files it names to the coordinator -- each the coordinator's to install",
+    place: Place::ReleaseVm,
+};
+
 /// The advisory snapshot (Q-625).
 pub const ADVISORY_SNAPSHOT: Job = Job {
     name: "advisory-snapshot",
@@ -249,9 +262,10 @@ pub const RELEASE_SIGNATURE: Job = Job {
 };
 
 /// Every scheduled job, in the order the table says them.
-pub const JOBS: [Job; 8] = [
+pub const JOBS: [Job; 9] = [
     FUZZING,
     MUTATION,
+    COVERAGE,
     ADVISORY_SNAPSHOT,
     TOOLCHAIN_SNAPSHOT,
     RELEASE_BUILD,

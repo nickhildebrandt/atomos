@@ -22,6 +22,7 @@ cargo xtask ci clippy docbuild   # those stages alone
 cargo xtask ci --plan --tier feature   # what a run would do, nothing started
 cargo xtask ci --list            # the stages and the tiers that run each
 cargo xtask judge --replay <history> <tier>   # the judge of times over a history
+cargo xtask coverage <exports> <host|machines>  # a coverage run's exports judged against the lists
 cargo xtask job lint/rules       # a job of the driver's own, as a run starts it
 cargo xtask judge <history> <tier> <records> <phases>   # a run's times judged, the phase that grew named
 cargo xtask fold rows docs/QUESTIONS.md        # a conflicted index merged row by row
@@ -309,7 +310,11 @@ class of its own. A flaky test `ci/quarantine.tsv` holds in force, every
 run of it failing of the row's cause -- its signature, the panic's site and
 message in their normal form, matched without the site's line, so that an
 edit that moves the test makes no new cause -- is `quarantined`; only a row the run's base
-holds alike is honoured, so that no change quarantines its own reds. A job
+holds alike is honoured, so that no change quarantines its own reds, and
+of those only one whose proof's commit (`captured:`) is of the base's
+history -- a tree without the change -- and that its registry class
+admits: no test of a security property (`quarantine::admit`, decision
+0358). A row passed over is said in the job's log. A job
 whose every failure is such a test, whose stage found nothing but failed
 tests, as many as it counted, and none of whose programs ran past its
 deadline comes out **quarantined**, counted apart from a skip, and the run
@@ -324,6 +329,71 @@ whole, its sibling tests beside it, as cargo started it in that run, under
 the run's mask -- and reads the test's own result line; 300 passes in a
 row mend a test in quarantine, and the summary says that the stage's load
 is no part of what it reproduces.
+
+## What stops a landing
+
+CONTRIBUTING §10 ("What stops a landing") is the rule, by the owner's
+decisions of 2026-12-25 ([decision
+0358](decisions/0358-what-stops-a-landing.md)); this is how the driver
+holds it.
+
+```text
+  stage 2, a landing                     after it, on develop
+  ------------------                     --------------------
+  coverage: the lines the change         coverage: the whole tree, held
+  adds or alters against its base,       to the lists (stage 3, and the
+  each covered or granted                job `coverage` every 24 hours)
+          |                                       |
+  times: twice the level in a            a loss: named by its file, an
+  second run of the same tree            owner, mended within a day
+          |
+  reds: a listed test, proven on
+  the base, run again, named: exit 2
+```
+
+**Coverage** (`atomos_ci::coverage`, `cargo xtask coverage`, which the
+coverage stage starts on its lcov exports). In the feature tier, a
+landing's, the scope is the change: the lines `git diff --unified=0
+--find-renames` names as added or altered under `crates/` against the
+base the driver names (`ATOMOS_AFFECTED_BASE`, as the affected stage
+reads it), every line of a file not yet tracked among them. Of those, the
+lines the host's measure counts -- code, an item marked `#[cfg(test)]` and
+a test file aside -- are each covered, or granted by
+`ci/coverage-exceptions.tsv` (a whole file, or its `lines:`) or, where
+the host's tests ran alone, by `ci/coverage-machines.tsv`; any other
+fails, named by its file and its lines. A row of `ci/coverage-gaps.tsv`
+grants nothing to them, and a file the change did not touch is not
+judged; a row of a file it touches, short by fewer lines than it allows,
+is said, never failed -- unless a test reaches the file by its timing
+(`varies:`), when it is not said at all: what the host's tests measured of
+a file at a landing is no whole count, and a row lowered by it would fail
+the daily run as a loss where a machine's line or a test's timing was
+missing. A source of the change no program held is named; a measure that
+names no file at all fails. A change that deletes or narrows a test so
+loses the lines it no longer reaches unseen at its landing: they are no
+lines of its own, and the daily run finds them, a day later. In the
+release tier, and where the stage is named alone, the scope is the whole
+tree, as before: each file's uncovered lines held to its row, a loss
+failing with its file named, a row short by fewer said -- a gain is no
+loss -- and lowered from that run's measure by `ATOMOS_COVERAGE_GAPS=write`.
+`ATOMOS_COVERAGE_SCOPE=change|whole` names either. The lists are held in
+both scopes -- each there and read whole, the core naming a file at
+least, no core path on a list, no file on two, no row of the exceptions or
+the machines naming no file -- and
+`ATOMOS_COVERAGE_GAPS=write` writes the gaps' list from a whole measure.
+
+**Times** (`atomos_ci::judge`, below): a test or a stage more than twice
+its level, whatever its spread, is `slow`, said; again on the same tree,
+`slow-again`, a failure -- judged before three runs that agree move the
+level, so that a slowness seen twice is never taken for the test's own.
+The second run is the gate's own: a stage that compiles nothing, `slow` in
+a run whose jobs all passed, is run again at once on the same tree -- its
+jobs alone, in the run's directory `again/` (`atomos_ci::times::again`) --
+and an acceptance test so by `acceptance_again` of `ci/legacy.sh`, each
+judged with its first run kept before it, both times said.
+
+**Chance reds** (`ci/quarantine.tsv`, the verdict above): the one list a
+gate honours; a red not on it, or on a row past its last day, fails.
 
 ## The stages
 
@@ -401,14 +471,15 @@ of acceptance tests and test steps -- saying the clock's alone.
   each job, a program  --wait4-->  its processor time
           |                                 |
           v                                 v
-  a stage: its jobs'          stages.tsv: when, tier, commit, clock,
+  a stage: its jobs'          stages.tsv: when, tier, tree, clock,
   together                    result, stage, processor
           |                                 |
           v                                 v
   the judge, on the processor:      the deadline, on the clock:
   its level, its spread;            three times the most of its
-  slow fails a stage that           last five runs -- what ends
-  compiles nothing                  a job that hangs
+  twice its level twice on one      last five runs -- what ends
+  tree fails a stage that           a job that hangs
+  compiles nothing
           |
           v
   stage 1, a whole commit tier: its jobs' processor time
@@ -419,7 +490,8 @@ of acceptance tests and test steps -- saying the clock's alone.
 **A stage's time is judged on the processor** (decision 0279 section 4, the
 cpu gate): its processor time is held to its runs before on the machine, in
 the tier, by the judge below. A stage that compiles nothing -- stage 1's --
-fails the run where it is slow; one that compiles is said instead, for what
+fails the run where it is slow again on the same tree; one that compiles is
+said instead, for what
 it spends is what its build directory left it to compile, all of it on a
 build VM that was evicted, which is no work of the change it gates. That is
 provisional: roadmap M0.213 ends it (the coordinator's ruling of
@@ -428,7 +500,8 @@ stages alike -- those that compile, or those that do not -- so that a cold
 build's several-fold swing widens no floor of a stage whose time is its own.
 **Stage 1 is bounded**: a whole run of the commit tier whose jobs spent more
 of the processor together than its bound fails, whatever the clock says, and
-is kept as `slow`; the clock's time is shown beside it (the owner's "one
+is kept as `slow` -- a budget of the stage, not a level of the judge's,
+which stays as it is (decision 0358); the clock's time is shown beside it (the owner's "one
 minute", decision 12.2 of 2026-12-22). The bound is written in
 `ci/stage-one.tsv`, a list of `ci/`'s data whose one row is the bound in
 whole seconds, the roadmap's row that steps it down and why, and only ever
@@ -453,8 +526,23 @@ M0.125). A time -- a stage's of the processor, an acceptance test's still
 of the clock -- is held to what it took
 before on the same machine in the same tier, in its logarithm: its level
 the median of its last twenty passing runs, its spread a robust one never
-below the machine's own; six spreads above and a minute over fails, three
-is said, three runs in a row that agree move the level (Q-269, Q-286).
+below the machine's own; three spreads above is said, three runs in a row
+that agree move the level (Q-269, Q-286), and more than twice the level --
+its logarithm above the level's by more than ln 2, never at it -- is said
+as `slow` once and fails as `slow-again` where a run before **of the same
+tree** was slow too ([decision 0358](decisions/0358-what-stops-a-landing.md)).
+A tree is git's name of the working tree the run gated: the driver adds
+every file to a copy of the index, writes the tree into objects of its
+own beside the repository's, and gives the name to its stages as
+`ATOMOS_CI_TREE`, which every row of the history keeps in its third
+column; a row kept outside the driver keeps `-`, no tree, which is never
+the same as another, and is run again for nothing. One loaded moment of a
+host so fails nothing; a test truly slower fails the gate that found it,
+by its run again at once on the same tree, whose two times it says. The history is the
+host's, per tier, and so the level -- per features as well, since a test
+program is built with one set of them (`atomos_ci::suites`). An absolute
+deadline a test asserts of a security or real-time property is no time
+the judge reads: it is the test's claim, and stays as it is.
 `cargo xtask judge --replay` judges a whole history as each run would have
 been judged then.
 
@@ -1229,6 +1317,7 @@ written from it as well; a test fails while it says otherwise
 | --- | --- | --- | --- | --- |
 | Fuzzing | `cargo xtask ci fuzz`: every fuzz target, `ATOMOS_FUZZ_SECONDS` long, rebuilt at each new `develop` | always, one run after another | AFL++ (`cargo-afl`) | the router's VM |
 | Mutation | `cargo xtask ci mutation`: the mutants, `ATOMOS_MUTATION_SCOPE=all` | always, one run after another | `cargo-mutants` | the router's VM |
+| Whole coverage | `cargo xtask ci coverage`: every line of the newest `develop` measured and held to the coverage's lists, the whole tree (`ATOMOS_COVERAGE_SCOPE=whole`, as the stage named alone judges): a loss -- a file short of more lines than its row allows, or short and on no list -- fails it, named; it gets an owner and is mended within a day (decision 0358) | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | `cargo-llvm-cov`; a checkout of its own on the release VM, its unit's working directory, brought to the newest `develop` before each run (`git fetch origin develop`, `git checkout --detach FETCH_HEAD`, its unit's `ExecStartPre=`); its unit's `OnFailure=`, which reports a red run with the files it names to the coordinator -- each the coordinator's to install | the release VM, `atomos-build4` |
 | Advisory snapshot | `cargo xtask schedule run advisory-snapshot`: refreshes the local snapshot of the RustSec database that stages 1 and 2 judge against, and crates.io's index entries of the crates adopted code follows, for its yanked check; a snapshot older than 24 hours fails them | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to RustSec's repository and crates.io's index, `cargo-deny`, `cargo-audit` | every machine that runs stages 1 and 2 |
 | Toolchain snapshot | `cargo xtask schedule run toolchain-snapshot`: refreshes the local snapshot of Rust's current stable release, which `rust-toolchain.toml` is held to (§2); a snapshot older than 24 hours fails the stage that holds it | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to static.rust-lang.org, `curl` | every machine that runs stages 1 and 2 |
 | Release build | `cargo xtask release build --environment reference --tested-by <run> <commit> ~/.local/state/atomos-release/builds`: in stage 3's own checkout: its tested programs packaged, nothing compiled, the run named; a commit built already is not built again (roadmap M2.14) | after each green stage-3 run, as its last step | stage 3's checkout and the programs it tested | the release VM, `atomos-build4` |
@@ -1236,6 +1325,19 @@ written from it as well; a test fails while it says otherwise
 | Release evidence | `cargo xtask release compare --evidence <builds>/<commit>.evidence <builds>/<commit> <fetched>/<commit>`: the rebuild's named artefact fetched beside the release VM's own: diffoscope's report, bounded, never where the key is (`ci/jobs/atomos-release-evidence@.service`, the commit its instance) | once the signing machine refused a candidate | diffoscope (`diffoscope-minimal`) | the release VM, `atomos-build4` |
 | Release signature | `cargo xtask release request <commit> <first> <second> /var/lib/atomos-release-sign`: both builds' `SHA256SUMS` and `provenance.json` fetched; answered by `cargo xtask release sign` through its path unit (`ci/jobs/atomos-release-sign.{path,service}`, `ci/jobs/tmpfiles.d/`, `ci/jobs/sysusers.d/`); held until the release set is a root of the epoch generator | once both builds of a candidate are there | the release key in the laptop's TPM | the test laptop, whose TPM holds the release key |
 <!-- schedule: end -->
+
+The daily `coverage` job (decision 0358) runs in a checkout of its own on
+the release VM, its unit's working directory, brought to the newest
+`develop` before each run -- `git fetch origin develop` and `git checkout
+--detach FETCH_HEAD`, its unit's `ExecStartPre=` -- so that it judges what
+landed, never a tree a lane left. A red run is reported by its unit's
+`OnFailure=` to the coordinator with the files it names, each given an
+owner who mends it within the day; the rows a run says short by fewer
+are lowered by the coordinator, who writes the list from its measure
+(`ATOMOS_COVERAGE_GAPS=write`) and lands it. The
+checkout, the steps before the run and the report are the coordinator's
+to install: `cargo xtask schedule install` writes the gate machines' jobs
+alone.
 
 The release lane's steps (decision 0115) are jobs of the same definition,
 so that the table says them with the rest. They run by units of their own

@@ -181,6 +181,9 @@ pub const STRICT: &str = "ATOMOS_CI_STRICT";
 pub const RUN: &str = "ATOMOS_CI_RUN";
 /// The driver's own program, which the driver hands every job.
 pub const DRIVER: &str = "ATOMOS_CI_DRIVER";
+/// The tree a run gates, by its name, which the driver hands every job:
+/// every time the run keeps is kept under it (decision 0358).
+pub const TREE: &str = "ATOMOS_CI_TREE";
 /// The file a legacy stage writes its skips to, which the driver hands it.
 pub const SKIPS: &str = "ATOMOS_CI_SKIPS";
 /// The cores the ledger granted a legacy stage, which the driver hands it.
@@ -196,7 +199,7 @@ pub const REVISION: [&str; 2] = ["ATOMOS_COMMIT", "ATOMOS_COMMIT_DATE"];
 /// ([`crate::process::REAPER`]) and the revision's ([`REVISION`]). A
 /// driver a job started finds them set by the one that started it, so
 /// that a plan does not say them as the caller's.
-pub const OF_THE_DRIVER: [&str; 13] = [
+pub const OF_THE_DRIVER: [&str; 14] = [
     "ATOMOS_CI_CORES",
     "ATOMOS_CI_HISTORY",
     TIER,
@@ -205,6 +208,7 @@ pub const OF_THE_DRIVER: [&str; 13] = [
     RUN,
     crate::run::RECORDS_VARIABLE,
     DRIVER,
+    TREE,
     SKIPS,
     JOB_CORES,
     crate::process::REAPER,

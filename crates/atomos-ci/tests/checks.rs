@@ -617,6 +617,46 @@ fn every_stage_lists_a_test_program_through_the_driver_s_gating() {
     }
 }
 
+/// Verifies: REQ-CI-780. Technique: structural inspection of the
+/// acceptance tests' judging in `ci/legacy.sh`: a test the judge calls
+/// `slow` is handed to `acceptance_again`, which runs it, judges it with
+/// the driver's judge, keeps its time and fails it `slow-again` -- once:
+/// it hands nothing on again. Oracle: decision 0358 and the coordinator's
+/// ruling of 2026-12-25 -- a slow test is run again at once on the same
+/// tree, and fails where it is slow again.
+#[test]
+fn a_slow_acceptance_test_is_run_again_at_once_and_judged_again() {
+    let script = std::fs::read_to_string(LEGACY).expect("ci/legacy.sh read");
+    let bodies = bodies(&script);
+    let tests = &bodies["acceptance_tests"];
+    assert!(
+        tests.iter().any(|line| line.trim_start() == "slow)"),
+        "acceptance_tests no longer sets a slow test apart"
+    );
+    assert!(
+        tests
+            .iter()
+            .any(|line| line.contains("! acceptance_again \"$what\"")),
+        "acceptance_tests no longer runs a slow test again"
+    );
+    let again = &bodies["acceptance_again"];
+    for asked in [
+        "run_acceptance \"$dir\"",
+        "| \"$ATOMOS_CI_DRIVER\" judge \"$history\" \"$KEPT\" \"${ATOMOS_CI_TREE:--}\"",
+        "keep_time \"$history\"",
+        "slow-again)",
+    ] {
+        assert!(
+            again.iter().any(|line| line.contains(asked)),
+            "acceptance_again no longer holds {asked}"
+        );
+    }
+    assert!(
+        !again.iter().any(|line| line.contains("acceptance_again")),
+        "a test run again is run again once, never more"
+    );
+}
+
 #[test]
 fn a_listing_is_told_from_a_message_that_names_one() {
     assert!(lists_a_test_program(

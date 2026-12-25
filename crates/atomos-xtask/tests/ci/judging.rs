@@ -22,15 +22,16 @@ fn the_judge_says_a_run_s_verdicts_and_replays_a_history() {
     let path = history.display().to_string();
     let said = fixture.xtask(&["judge", "--replay", &path, "release"], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
+    // More than twice its level once: said, no run failed (decision 0358).
     assert!(said.output.contains("slow\tc6\tt\t400 s"), "{said:?}");
     assert!(
-        said.output.ends_with("1 of 7 runs would have failed\n"),
+        said.output.ends_with("0 of 7 runs would have failed\n"),
         "{said:?}"
     );
     let judged = |input: &[u8]| {
         Said::from(
             fixture
-                .command(&["judge", &path, "release"])
+                .command(&["judge", &path, "release", "c7"])
                 .current_dir(fixture.root())
                 .stdin(input)
                 .output()
@@ -99,14 +100,9 @@ fn judged_run(fixture: &Fixture) -> (String, PathBuf, String) {
     )
 }
 
-/// What the judge said, asked with `arguments` and the results `input`,
-/// the commit `commit` stated or none.
-fn judged_by(fixture: &Fixture, arguments: &[&str], input: &[u8], commit: Option<&str>) -> Said {
+/// What the judge said, asked with `arguments` and the results `input`.
+fn judged_by(fixture: &Fixture, arguments: &[&str], input: &[u8]) -> Said {
     let run = fixture.command(arguments).current_dir(fixture.root());
-    let run = match commit {
-        Some(commit) => run.env("ATOMOS_COMMIT", commit),
-        None => run.env_remove("ATOMOS_COMMIT"),
-    };
     Said::from(run.stdin(input).output().expect("ran"))
 }
 
@@ -115,7 +111,7 @@ fn judged_by(fixture: &Fixture, arguments: &[&str], input: &[u8], commit: Option
 // and each test's phases are kept for the runs after it.
 // Technique: example of a phase made slower (the build, its level 50 s,
 // taking 300 s), partition of records (one there, one missing) and of the
-// commit (stated, none). Oracle: the judge's rule -- the phase most
+// tree (named, none known: `-`). Oracle: the judge's rule -- the phase most
 // seconds above its own level named, with both -- and the history's form
 // of a row.
 #[test]
@@ -123,11 +119,10 @@ fn the_judge_names_the_phase_that_grew_and_keeps_every_test_s_phases() {
     let fixture = Fixture::new(TOOLS);
     let (path, phases, records) = judged_run(&fixture);
     let phases_file = phases.display().to_string();
-    let asked = ["judge", &path, "release", &records, &phases_file];
-    let commit = Some("0123456789abcdef0123456789abcdef01234567");
+    let asked = ["judge", &path, "release", "c7", &records, &phases_file];
     // The test took 5 s more than its record holds: its phases add up to
     // its time with the rest kept as its own phase.
-    let said = judged_by(&fixture, &asked, b"t 350 ok\nmissing 400 ok\n", commit);
+    let said = judged_by(&fixture, &asked, b"t 350 ok\nmissing 400 ok\n");
     assert_eq!(said.code, Some(0), "{said:?}");
     let lines: Vec<&str> = said.output.lines().collect();
     assert!(
@@ -149,13 +144,14 @@ fn the_judge_names_the_phase_that_grew_and_keeps_every_test_s_phases() {
             .map(|row| row.split_once('\t').map_or(*row, |(_, rest)| rest))
             .collect::<Vec<_>>(),
         [
-            "release\t0123456789\t300.0\tslow\tt/build",
-            "release\t0123456789\t45.0\tslow\tt/start",
-            "release\t0123456789\t5.0\tslow\tt/unrecorded"
+            "release\tc7\t300.0\tslow\tt/build",
+            "release\tc7\t45.0\tslow\tt/start",
+            "release\tc7\t5.0\tslow\tt/unrecorded"
         ]
     );
-    // Without a commit stated, kept as the stage keeps a time without one.
-    let said = judged_by(&fixture, &asked, b"t 345 ok\n", None);
+    // On a tree of no name, kept as the stage keeps a time without one.
+    let unnamed = ["judge", &path, "release", "-", &records, &phases_file];
+    let said = judged_by(&fixture, &unnamed, b"t 345 ok\n");
     assert_eq!(said.code, Some(0), "{said:?}");
     let rows = std::fs::read_to_string(&phases).expect("kept");
     assert!(
@@ -177,8 +173,8 @@ fn a_record_that_cannot_be_read_is_said_and_unkept_phases_fail_the_judge() {
     let fixture = Fixture::new(TOOLS);
     let (path, phases, records) = judged_run(&fixture);
     let phases_file = phases.display().to_string();
-    let asked = ["judge", &path, "release", &records, &phases_file];
-    let said = judged_by(&fixture, &asked, b"unread 100 ok\n", None);
+    let asked = ["judge", &path, "release", "c7", &records, &phases_file];
+    let said = judged_by(&fixture, &asked, b"unread 100 ok\n");
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(
         said.errors.contains("unread: its record ")
@@ -189,7 +185,7 @@ fn a_record_that_cannot_be_read_is_said_and_unkept_phases_fail_the_judge() {
     );
     assert!(said.output.starts_with("unread\tnew\tok\t"), "{said:?}");
     // A record that is no file: said as well, by what the system said.
-    let said = judged_by(&fixture, &asked, b"directory 100 ok\n", None);
+    let said = judged_by(&fixture, &asked, b"directory 100 ok\n");
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(
         said.errors.contains("directory: its record ")
@@ -199,29 +195,27 @@ fn a_record_that_cannot_be_read_is_said_and_unkept_phases_fail_the_judge() {
         "{said:?}"
     );
     // A line that is no test and its seconds: the judge's to refuse.
-    let said = judged_by(&fixture, &asked, b"t\n", None);
+    let said = judged_by(&fixture, &asked, b"t\n");
     assert_eq!(said.code, Some(1), "{said:?}");
     // Records without the history of their phases is no command line.
     let said = judged_by(
         &fixture,
-        &["judge", &path, "release", &records],
+        &["judge", &path, "release", "c7", &records],
         b"t 100 ok\n",
-        None,
     );
     assert_eq!(said.code, Some(3), "{said:?}");
     // A history of phases that cannot be read: a directory.
     let said = judged_by(
         &fixture,
-        &["judge", &path, "release", &records, &records],
+        &["judge", &path, "release", "c7", &records, &records],
         b"t 100 ok\n",
-        None,
     );
     assert_eq!(said.code, Some(1), "{said:?}");
     // One that cannot be written.
     {
         use std::os::unix::fs::PermissionsExt as _;
         std::fs::set_permissions(&phases, std::fs::Permissions::from_mode(0o444)).expect("set");
-        let said = judged_by(&fixture, &asked, b"t 345 ok\n", None);
+        let said = judged_by(&fixture, &asked, b"t 345 ok\n");
         std::fs::set_permissions(&phases, std::fs::Permissions::from_mode(0o644)).expect("set");
         assert_eq!(said.code, Some(1), "{said:?}");
         assert!(said.errors.contains("phases.tsv"), "{said:?}");

@@ -200,11 +200,13 @@ seconds_since() {
 # One run's time of `name`, which came out `result`, kept in `file`, under the
 # tier the run's times are kept under.
 keep_time() {
-    local file="$1" seconds="$2" result="$3" name="$4" commit
-    commit="$(git rev-parse --short HEAD 2>/dev/null || printf -- -)"
+    # Kept under the tree the run gates, by the name the driver gives it
+    # (ATOMOS_CI_TREE; decision 0358: two runs of one tree are known as
+    # such); `-`, no tree's, outside the driver.
+    local file="$1" seconds="$2" result="$3" name="$4"
     mkdir -p "$(dirname "$file")"
-    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(date +%s)" "$KEPT" "$commit" "$seconds" "$result" \
-        "$name" >>"$file"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(date +%s)" "$KEPT" "${ATOMOS_CI_TREE:--}" "$seconds" \
+        "$result" "$name" >>"$file"
 }
 
 in_list() {
@@ -4595,12 +4597,9 @@ stage_mechanism() {
     test_steps_finish
 }
 
-# What is short of 100 % line coverage, and why (§7): the gaps measured when
-# the rule came in, which only shrink, and what only a running machine
-# reaches -- excepted, or measured in the machines of the tests it names,
-# which the release tier boots for it (M0.101).
-COVERAGE_GAPS="$REPO_ROOT/ci/coverage-gaps.tsv"
-COVERAGE_EXCEPTIONS="$REPO_ROOT/ci/coverage-exceptions.tsv"
+# What only a running machine reaches (§7), measured in the machines of the
+# tests it names, which the release tier boots for it (M0.101); the driver's
+# coverage reads it and the other lists itself (atomos_ci::coverage).
 COVERAGE_MACHINES="$REPO_ROOT/ci/coverage-machines.tsv"
 
 # The crates whose oracle group the coverage stage runs in its measurement,
@@ -4943,8 +4942,9 @@ coverage_report() {
 # reported (`cargo xtask conservation`, atomos_ci::conservation, measurement
 # 0180): each profile evaluated alone by the program its binary ID names; one
 # with a region below zero moved to `$2.apart/`, which the report does not
-# read, and the lines it counted written to $3, an lcov export ci/coverage.py
-# joins to the report's as one that marks lines reached and measures none.
+# read, and the lines it counted written to $3, an lcov export the driver's
+# coverage (atomos_ci::coverage) joins to the report's as one that marks
+# lines reached and measures none.
 # Each run makes `$2.apart/` anew, and leaves it, as it leaves `$2`, for
 # whoever reads it. A profile a process's end tore in the runtime's first
 # write -- refused as empty or as shorter than its header states, and
@@ -5172,7 +5172,7 @@ release_arguments() {
 # count them under different hashes, and one report of both keeps one
 # record a function -- which made thousands of lines the host's tests run
 # read as uncovered (2026-12-21). The two reports are joined line by line
-# (ci/coverage.py): the host's says which lines are measured, and the
+# (atomos_ci::coverage): the host's says which lines are measured, and the
 # machines' only adds what they ran.
 #
 # The programs are the release's, built as it builds them -- its profile,
@@ -5374,8 +5374,6 @@ stage_coverage() {
         skip "coverage: cargo-llvm-cov is not installed"
         return
     fi
-    have_python "coverage" || return
-    core_paths || return
 
     # The property tests, by name. Coverage is measured without them: a line
     # only one of them reaches is covered in one run and not in the next, and
@@ -5432,7 +5430,7 @@ stage_coverage() {
     # machine), the machines of the tests ci/coverage-machines.tsv names are
     # measured too: their programs and their counters in a run of their own,
     # reported apart and joined to the host's line by line (coverage_machines,
-    # ci/coverage.py). Each run's processes that ended inside a call are set
+    # atomos_ci::coverage). Each run's processes that ended inside a call are set
     # apart first, and joined to its report as what they counted
     # (coverage_set_apart).
     local ran=host reports
@@ -5484,10 +5482,13 @@ stage_coverage() {
     # in -- a number that only goes down, until the list is empty (M0.8). A
     # core path is on none.
     local said
-    if ! said="$(python3 -I "$REPO_ROOT/ci/coverage.py" "$reports" "$REPO_ROOT" "$COVERAGE_GAPS" \
-        "$COVERAGE_EXCEPTIONS" "$COVERAGE_MACHINES" "$ran" "${ATOMOS_COVERAGE_GAPS:-}" "${CORE_PATHS[@]}")"; then
+    # Judged by the driver (decision 0358): in the feature tier, a
+    # landing's, the lines the change adds or alters against its base; the
+    # whole tree in the release tier and where the stage is named alone --
+    # ATOMOS_COVERAGE_SCOPE names either.
+    if ! said="$(cd "$REPO_ROOT" && "$ATOMOS_CI_DRIVER" coverage "$reports" "$ran")"; then
         # A judging that ended by an error judged nothing, whatever it said.
-        fail "ci/coverage.py ended by an error, and the coverage was not judged (§7)"
+        fail "the driver's coverage ended by an error, and the coverage was not judged (§7)"
     fi
     rm -f "$lcov" "$lcov.apart" "$lcov.machines" "$lcov.machines.apart"
     local kind text
@@ -6402,8 +6403,8 @@ acceptance_tests() {
     wall="$(awk -v a="$(date +%s.%N)" -v b="$started" 'BEGIN { print a - b }')"
     shared="$(awk '$1 > 0 { n++ } END { if (n) printf "%d of %d", n, NR }' "$beside" 2>/dev/null)"
 
-    local test key status seconds peak failed=0 sum=0 times=() grew=() asked=()
-    local -A held=()
+    local test key status seconds peak failed=0 sum=0 times=() grew=() asked=() again=()
+    local -A held=() first=()
     for test in "${tests[@]}"; do
         if [ ! -f "$results/$test.done" ]; then
             fail "$what: $test did not finish"
@@ -6444,11 +6445,13 @@ acceptance_tests() {
     done
     # Each time held to the test's own on this machine (Q-269, Q-286):
     # judged by the driver's judge (`cargo xtask judge`, decision 0200)
-    # before the run is kept, which says how it is kept. A test far slower
-    # than its level fails; one above it, or one whose level moved, is said,
-    # with the phase of it that grew the most: each test's record in the
-    # run's evidence (atomos-testkit's evidence module) held to the history
-    # of its phases, which the judge keeps (roadmap M0.268).
+    # before the run is kept, which says how it is kept. A test more than
+    # twice its level is run again at once, on the same tree, and fails
+    # where it is so again (acceptance_again); above its level, or with its
+    # level moved, it is said (decision 0358) -- each with the phase of it
+    # that grew the most: each test's record in the run's evidence
+    # (atomos-testkit's evidence module) held to the history of its phases,
+    # which the judge keeps (roadmap M0.268).
     # The records are where the test harness puts them in a run: in the
     # directory the driver names its run's records (ATOMOS_CI_RECORDS).
     local verdicts="" records="$ATOMOS_CI_RECORDS/${binary##*/}"
@@ -6456,7 +6459,7 @@ acceptance_tests() {
         # A judge that could not judge is a failure, not a run with no
         # verdict: its times would be kept unjudged.
         if ! verdicts="$(printf '%s\n' "${asked[@]}" \
-            | "$ATOMOS_CI_DRIVER" judge "$history" "$KEPT" \
+            | "$ATOMOS_CI_DRIVER" judge "$history" "$KEPT" "${ATOMOS_CI_TREE:--}" \
                 "$records" "$TIMES/phases-$crate-$name.tsv")"; then
             fail "$what: the tests' times could not be judged"
             failed=$((failed + 1))
@@ -6472,9 +6475,14 @@ acceptance_tests() {
         fi
         keep_time "$history" "$seconds" "${kept:-$status}" "$test"
         case "$verdict" in
-            slow)
+            slow-again)
                 fail "$what: $test took $seconds s, $words"
                 failed=$((failed + 1))
+                ;;
+            slow)
+                again+=("${test%%\[*}")
+                # shellcheck disable=SC2034 # read by acceptance_again, by its name
+                first[${test%%\[*}]="$seconds"
                 ;;
             high | moved) grew+=("$test took $seconds s, $words") ;;
         esac
@@ -6484,6 +6492,13 @@ acceptance_tests() {
             'BEGIN { printf "%8.1f s %s  %s", s, h, t }')${words:+  ($words)}")
     done
     rm -rf "$results"
+    local most="$MOST_AT_ONCE"
+    # Outside the driver no tree is named, and no run is the same tree's.
+    if [ ${#again[@]} -gt 0 ] && [ "${ATOMOS_CI_TREE:--}" != - ] && ! acceptance_again "$what" "$REPO_ROOT/crates/$crate" \
+        "$binary" "$memory" "$history" first "${again[@]}"; then
+        failed=$((failed + 1))
+    fi
+    MOST_AT_ONCE="$most"
     note "$what: ${#tests[@]} tests in $(awk -v s="$wall" 'BEGIN { printf "%.0f", s }') s, \
 up to $MOST_AT_ONCE at a time of $ACCEPTANCE_JOBS${ACCEPTANCE_MEMORY:+ in \
 $(awk -v m="$ACCEPTANCE_MEMORY" 'BEGIN { printf "%.1f", m / 1024 }') GiB} \
@@ -6507,6 +6522,68 @@ in %s half-minute looks%s\n' "$YELLOW" "$shared" "$OFF"
     fi
     note "$what passed (${#tests[@]} tests)"
     return 0
+}
+
+# The acceptance tests $7... of the test program $3, each more than twice
+# its level, run again at once on the same tree and judged again, the first
+# run kept before them (decision 0358; the coordinator's ruling of
+# 2026-12-25): one slow again fails; each says both its times, its first
+# from the associative array named $6, by the test's name. $1 names them in
+# what is said, $2 is the crate's directory, $4 and $5 the files of memory
+# and times; it fails where one failed, did not end, or was slow again.
+acceptance_again() {
+    local what="$1" dir="$2" binary="$3" memory="$4" history="$5"
+    local -n before="$6"
+    shift 6
+    local tests=("$@") results test key status seconds peak failed=0 asked=() verdicts=""
+    local -A of=()
+    results="$(mktemp -d -p "$REPO_ROOT/target/acceptance-results")"
+    run_acceptance "$dir" "$binary" "$results" "$memory" "$history" "${tests[@]}"
+    for test in "${tests[@]}"; do
+        if ! read -r status seconds peak 2>/dev/null <"$results/$test.done" \
+            || ! [[ "$status" =~ ^[0-9]+$ && "$seconds" =~ ^[0-9.]+$ ]]; then
+            fail "$what: $test, run again as it took ${before[$test]} s, did not say how it came out"
+            failed=$((failed + 1))
+            continue
+        fi
+        key="$test"
+        if [ -s "$results/$test.case" ]; then
+            key="${test}[$(<"$results/$test.case")]"
+        fi
+        of[$key]="$test"
+        if [ "$status" -ne 0 ]; then
+            cat "$results/$test.log" >&2
+            fail "$what: $test, run again as it took ${before[$test]} s, failed after $seconds s"
+            failed=$((failed + 1))
+        fi
+        asked+=("$key $seconds $([ "$status" -eq 0 ] && echo ok || echo failed)")
+    done
+    if [ ${#asked[@]} -gt 0 ] && ! verdicts="$(printf '%s\n' "${asked[@]}" \
+        | "$ATOMOS_CI_DRIVER" judge "$history" "$KEPT" "${ATOMOS_CI_TREE:--}")"; then
+        fail "$what: the times of the tests run again could not be judged"
+        failed=$((failed + 1))
+        verdicts=""
+    fi
+    local line verdict kept words both
+    for line in "${asked[@]}"; do
+        read -r key seconds status <<<"$line"
+        verdict="" kept="$status" words=""
+        if [ -n "$verdicts" ]; then
+            IFS=$'\t' read -r _ verdict kept words < <(awk -F '\t' -v t="$key" '$1 == t' <<<"$verdicts")
+        fi
+        keep_time "$history" "$seconds" "${kept:-$status}" "$key"
+        both="$key took ${before[${of[$key]}]} s, then $seconds s run again at once on the same tree"
+        case "$verdict" in
+            slow-again)
+                fail "$what: $both, $words"
+                failed=$((failed + 1))
+                ;;
+            "" | failed) ;;
+            *) note "$what: $both: $words" ;;
+        esac
+    done
+    rm -rf "$results"
+    [ "$failed" -eq 0 ]
 }
 
 # ---------------------------------------------------------------------------
