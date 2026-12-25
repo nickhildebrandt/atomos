@@ -205,6 +205,45 @@ fn release(url: &str, date: u64) -> crate::upstream::ReleaseFile {
     }
 }
 
+/// Verifies: REQ-PERM-192. Technique: partition -- a sandbox whose
+/// programs left nothing, and one whose left two. Oracle: the
+/// catalogue's `command-left-a-process`, one finding for each process,
+/// saying what the sandbox said.
+#[test]
+fn each_process_a_program_left_running_is_one_finding() {
+    use atomos_modulekit::rootfs::Rootfs;
+    use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox};
+
+    struct Leaving(Vec<String>);
+    impl Sandbox for Leaving {
+        fn run(&self, _: &mut Rootfs, _: &Grant) -> Result<(), Refusal> {
+            Ok(())
+        }
+        fn left_running(&self) -> Vec<String> {
+            self.0.clone()
+        }
+    }
+
+    assert_eq!(super::left_running(&Leaving(Vec::new())).len(), 0);
+    let said = [
+        "/usr/bin/dpkg left gpg-agent --daemon running, which ended with it",
+        "/usr/bin/dpkg left [kworker] running, which ended with it",
+    ];
+    let raised = super::left_running(&Leaving(said.map(str::to_owned).to_vec()));
+    assert_eq!(
+        raised
+            .iter()
+            .map(|warning| (warning.entry.id, warning.text.as_str()))
+            .collect::<Vec<_>>(),
+        said.map(|text| ("command-left-a-process", text))
+    );
+    // A sandbox that runs nothing leaves nothing.
+    assert_eq!(
+        super::left_running(&atomos_modulekit::sandbox::Refusing).len(),
+        0
+    );
+}
+
 #[test]
 fn the_version_is_the_newest_moment_of_the_inputs_the_lock_holds() {
     // Q-325, amended 2026-12-23: the newest date among the release
