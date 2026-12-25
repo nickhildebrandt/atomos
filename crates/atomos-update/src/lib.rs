@@ -39,6 +39,7 @@
 
 pub mod administrators;
 pub mod braked;
+pub mod clock;
 pub mod esp;
 pub mod floor;
 pub mod judged;
