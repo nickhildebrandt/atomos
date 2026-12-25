@@ -60,7 +60,7 @@ impl PublicKey {
                 ),
             });
         }
-        let blob = atomos_cryptography::base64::decode_exact(encoded).map_err(|_| Error::Key {
+        let blob = atomos_cryptography::base64::decode(encoded).map_err(|_| Error::Key {
             why: "what follows `ssh-ed25519` is not base64".to_owned(),
         })?;
         Self::from_blob(&blob)
@@ -108,11 +108,14 @@ impl PublicKey {
     /// of its blob in base64, the padding left off.
     #[must_use]
     pub fn fingerprint(&self) -> String {
-        let digest = atomos_cryptography::base64::encode(&atomos_cryptography::digest::standard(
+        let digest = atomos_cryptography::digest::standard(
             atomos_cryptography::digest::Standard::OpenSshFingerprint,
             &self.blob(),
-        ));
-        format!("SHA256:{}", digest.trim_end_matches('='))
+        );
+        format!(
+            "SHA256:{}",
+            atomos_cryptography::base64::encode_unpadded(&digest)
+        )
     }
 
     /// Whether `signature` is this key's over `message`.
