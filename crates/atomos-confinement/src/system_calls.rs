@@ -280,6 +280,9 @@ pub struct AllowList {
     /// The calls of [`COMMANDED`] its program lets run with any command,
     /// each with why.
     unrestricted: BTreeMap<SystemCall, &'static str>,
+    /// Why its program's list was not made, where it was not
+    /// ([`AllowList::made`]): such a list holds no call.
+    unmade: Option<String>,
 }
 
 /// One argument of a call held to a set of values.
@@ -477,7 +480,42 @@ impl AllowList {
             entries,
             restrictions: BTreeMap::new(),
             unrestricted: BTreeMap::new(),
+            unmade: None,
         }
+    }
+
+    /// The list a program confines itself by: the one its file `text`
+    /// says, with `restrictions` laid on it. Where the file does not read,
+    /// a restriction names a call Linux 6.12 does not know, or one is
+    /// refused, the list holds why and no call, and
+    /// `layers::restrict_system_calls` refuses it: the program ends at its
+    /// start with the reason, never confined by another list than its own
+    /// and never by none.
+    #[must_use]
+    pub fn made(text: &str, restrictions: impl IntoIterator<Item = Option<Restriction>>) -> Self {
+        let made = Self::read(text)
+            .map_err(|error| atomos_error::said(&error))
+            .and_then(|list| {
+                let laid = restrictions
+                    .into_iter()
+                    .collect::<Option<Vec<Restriction>>>()
+                    .ok_or_else(|| {
+                        String::from("a restriction names a call Linux 6.12 does not know")
+                    })?;
+                list.restricted(laid)
+                    .map_err(|error| atomos_error::said(&error))
+            });
+        made.unwrap_or_else(|why| Self {
+            unmade: Some(why),
+            ..Self::of([])
+        })
+    }
+
+    /// Why its program's list was not made, where it was not
+    /// ([`Self::made`]).
+    #[must_use]
+    pub fn unmade(&self) -> Option<&str> {
+        self.unmade.as_deref()
     }
 
     /// The list of the run a helper's list is traced from: every call Linux
@@ -1181,6 +1219,41 @@ io_uring_setup  # a faster read
                 answer,
                 "fcntl command {command}"
             );
+        }
+    }
+
+    /// Verifies: REQ-PERM-186. Technique: partition. Oracle: the
+    /// documentation of [`AllowList::made`] -- a list a program could not
+    /// make holds why and no call.
+    ///
+    /// A program's list is made of its file and its restrictions; a file
+    /// that does not read, a restriction of a call the kernel does not
+    /// know, and one the list refuses each leave a list of no call that
+    /// says why, never a list of the file's calls without the restriction.
+    #[test]
+    fn a_list_not_made_holds_why_and_no_call() {
+        let flags_read = Restriction::descriptor_flags_read;
+        let made = AllowList::made("fcntl\nread\n", [flags_read()]);
+        assert_eq!(made.unmade(), None);
+        assert!(made.restriction(call("fcntl")).is_some());
+        assert_eq!(AllowList::made("read\n", []).unmade(), None);
+        for (unmade, why) in [
+            (
+                AllowList::made("nosuchcall\n", []),
+                "line 1 names no system call: \"nosuchcall\" is no system call that Linux 6.12 \
+                 knows on x86-64",
+            ),
+            (
+                AllowList::made("read\n", [None]),
+                "a restriction names a call Linux 6.12 does not know",
+            ),
+            (
+                AllowList::made("read\n", [flags_read()]),
+                "fcntl is restricted, and the list does not hold it",
+            ),
+        ] {
+            assert_eq!(unmade.unmade(), Some(why));
+            assert_eq!(unmade.entries(), &[] as &[Entry]);
         }
     }
 

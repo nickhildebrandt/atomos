@@ -55,12 +55,11 @@ pub const LIMITS: Limits = Limits {
 /// `ATOMOS_BLESS=1`).
 pub const SYSTEM_CALLS: &str = include_str!("../data/system-calls");
 
-/// The reader's list: [`SYSTEM_CALLS`] read. A list that did not read
-/// would be no list at all -- every call ends the reader -- and the tests
-/// read it, so that none ships.
+/// The reader's list: [`SYSTEM_CALLS`] read. A list not made holds why,
+/// and the reader's start ends with it (`AllowList::made`).
 #[must_use]
 pub fn system_calls() -> AllowList {
-    AllowList::read(SYSTEM_CALLS).unwrap_or_else(|_| AllowList::of([]))
+    AllowList::made(SYSTEM_CALLS, [])
 }
 
 /// What the reader is handed: the archive, descriptor 0, its length, and

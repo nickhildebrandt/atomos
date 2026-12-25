@@ -66,12 +66,11 @@ const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
 /// first marker's.
 const JPEG: &[u8] = b"\xff\xd8\xff";
 
-/// The helper's list: [`SYSTEM_CALLS`] read. A list that did not read
-/// would be no list at all -- every call ends the helper -- and the tests
-/// read it, so that none ships.
+/// The helper's list: [`SYSTEM_CALLS`] read. A list not made holds why,
+/// and the helper's start ends with it (`AllowList::made`).
 #[must_use]
 pub fn system_calls() -> AllowList {
-    AllowList::read(SYSTEM_CALLS).unwrap_or_else(|_| AllowList::of([]))
+    AllowList::made(SYSTEM_CALLS, [])
 }
 
 /// What the helper is handed: the image, descriptor 0, and the channel,

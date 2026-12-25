@@ -91,16 +91,11 @@ pub const SYSTEM_CALLS: &str = include_str!("../data/system-calls");
 /// on the picture's file, its status flags changed, a descriptor copied,
 /// seals or pipe sizes set end the helper (decision 0247, as amended
 /// 2026-12-23). The restriction is laid here, in the helper's code, as
-/// every program lays its own (`AllowList::restricted`). A list that did
-/// not read, or a restriction not laid, would be no list at all -- every
-/// call ends the helper -- and the tests read it, so that none ships.
+/// every program lays its own (`AllowList::restricted`). A list not made
+/// holds why, and the helper's start ends with it (`AllowList::made`).
 #[must_use]
 pub fn system_calls() -> AllowList {
-    AllowList::read(SYSTEM_CALLS)
-        .ok()
-        .zip(Restriction::descriptor_flags_read())
-        .and_then(|(list, flags_read)| list.restricted([flags_read]).ok())
-        .unwrap_or_else(|| AllowList::of([]))
+    AllowList::made(SYSTEM_CALLS, [Restriction::descriptor_flags_read()])
 }
 
 /// What the helper is handed: the picture's file, descriptor 0, and the

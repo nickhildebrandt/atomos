@@ -103,16 +103,11 @@ pub const DESCRIPTORS: u64 = 1 << 16;
 /// flags read or changed, or a descriptor copied, end the broker: every
 /// socket it reads comes to it not blocking (decision 0139). The
 /// restriction is laid here, in the broker's code
-/// ([`Restriction::descriptor_flags_read`]). A list that did not read, or a
-/// restriction not laid, would be no list at all -- every call ends the
-/// broker -- and the tests read it, so that none ships.
+/// ([`Restriction::descriptor_flags_read`]). A list not made holds why,
+/// and the broker's start ends with it ([`AllowList::made`]).
 #[must_use]
 pub fn system_calls() -> AllowList {
-    AllowList::read(SYSTEM_CALLS)
-        .ok()
-        .zip(Restriction::descriptor_flags_read())
-        .and_then(|(list, flags_read)| list.restricted([flags_read]).ok())
-        .unwrap_or_else(|| AllowList::of([]))
+    AllowList::made(SYSTEM_CALLS, [Restriction::descriptor_flags_read()])
 }
 
 /// The broker's limits: its address space bounded; the files it grows
