@@ -1,0 +1,48 @@
+# The fetcher of the exchange rates (decision 0369): it asks the European
+# Central Bank for its reference rates where those held are older than the
+# newest it has published, and keeps its document whole in the cache
+# directory the answerers read. Its timer alone starts it; it has no socket
+# and no caller. It has the network -- IPv4 alone, as IPv6 is off as a
+# stack on every atomos machine and the fetcher asks over IPv4 alone.
+[Unit]
+Description=The exchange rates, fetched from the European Central Bank
+After=network.target nss-lookup.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/atomos/atomos-exchange-rates fetch
+DynamicUser=yes
+User=atomos-exchange-rates
+CacheDirectory=atomos-exchange-rates
+CacheDirectoryMode=0700
+TimeoutStartSec=60s
+RestrictAddressFamilies=AF_UNIX AF_INET
+
+# Decided by atomos, not by the service (§12): the baseline every atomos
+# unit has, and a device of its own of none.
+CapabilityBoundingSet=
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed

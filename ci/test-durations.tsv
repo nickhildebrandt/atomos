@@ -816,3 +816,5 @@ crates/atomos-status/tests/judgement.rs	Duration::from_mins(1)	how old a stated 
 crates/atomos-status/tests/pages.rs	Duration::from_hours(3 * 24 + 2)	how long the sample machine has been up, a value the pages write
 crates/atomos-status/tests/pages.rs	Duration::from_micros(400)	the sample clock's offset, a value the pages write
 crates/atomos-status/tests/pages.rs	Duration::from_hours(21 * 24)	what is left of the sample certificate, a value the pages write
+crates/atomos-exchange-rates/tests/answering.rs	Duration::from_millis(50)	how long the answerer lets a quiet caller be in the test, the bound whose end the test expects
+crates/atomos-exchange-rates/tests/answering.rs	Duration::from_secs(10)	the answerer's patience, PATIENCE, held to the 10 s decision 0369 gives it: a value compared, never waited on

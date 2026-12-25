@@ -18,6 +18,7 @@ atomos-console-host	atomos-console-host	usr/lib/atomos	release	none
 atomos-device-signer	atomos-device-signer	usr/lib/atomos	release	tested
 atomos-document-scanner	atomos-document-scanner	usr/bin	release	none
 atomos-dyndns	atomos-dyndns	usr/lib/atomos	release	beside
+atomos-exchange-rates	atomos-exchange-rates	usr/lib/atomos	release	none
 atomos-feeds	atomos-feeds	usr/lib/atomos	release	beside
 atomos-files	atomos-files	usr/bin	release	desktop
 atomos-files-thumbnailer	atomos-files-thumbnailer	usr/libexec/atomos	release	desktop

@@ -36,6 +36,7 @@ passed sth1.nts.netnod.se
 passed sth2.nts.netnod.se
 passed usertrust.com
 passed www.cisa.gov
+passed www.ecb.europa.eu
 passed www.spamhaus.org
 == /etc/group  file, 0644, 0:0
 root:x:0:
@@ -420,8 +421,9 @@ $TTL 300
 ; sth2.nts.netnod.se: a server the clock is kept from
 ; usertrust.com: Sectigo's revocation lists and OCSP
 ; www.cisa.gov: CISA's catalogue of exploited vulnerabilities, which atomos scan reads
+; www.ecb.europa.eu: the European Central Bank's reference rates, which a desktop's exchange rates service fetches (decision 0369)
 ; www.spamhaus.org: where Spamhaus DROP is fetched from
-@ SOA localhost. nobody.invalid. 1558699204 3600 600 86400 300
+@ SOA localhost. nobody.invalid. 3639603707 3600 600 86400 300
 @ NS localhost.
 api.met.no CNAME rpz-passthru.
 *.api.met.no CNAME rpz-passthru.
@@ -481,6 +483,8 @@ usertrust.com CNAME rpz-passthru.
 *.usertrust.com CNAME rpz-passthru.
 www.cisa.gov CNAME rpz-passthru.
 *.www.cisa.gov CNAME rpz-passthru.
+www.ecb.europa.eu CNAME rpz-passthru.
+*.www.ecb.europa.eu CNAME rpz-passthru.
 www.spamhaus.org CNAME rpz-passthru.
 *.www.spamhaus.org CNAME rpz-passthru.
 == /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0

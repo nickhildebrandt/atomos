@@ -83,6 +83,10 @@ pub struct Heard {
     /// Whether it asked whether the document changed: `If-None-Match` or
     /// `If-Modified-Since`.
     pub conditional: bool,
+    /// Its headers, each its name as written and its value, in the order
+    /// they came -- `Authorization`'s value withheld, empty, as a secret
+    /// is never kept where a test prints it.
+    pub headers: Vec<(String, String)>,
     /// The status it was answered with.
     pub status: u16,
     /// Whether its connection resumed a session the publisher gave an
@@ -588,20 +592,25 @@ fn heard(record: &Record) -> Vec<Heard> {
     let unaccepted = record.unaccepted.iter().map(|line| Heard {
         path: line.clone(),
         conditional: false,
+        headers: Vec::new(),
         status: 0,
         resumed: false,
     });
-    let asked = record.exchanges.iter().map(|exchange| Heard {
-        path: exchange.request.target().to_owned(),
-        conditional: request(&exchange.request).validators.is_some(),
-        status: exchange.status,
-        resumed: exchange.resumed,
+    let asked = record.exchanges.iter().map(|exchange| {
+        let request = request(&exchange.request);
+        Heard {
+            path: request.path,
+            conditional: request.validators.is_some(),
+            headers: request.headers,
+            status: exchange.status,
+            resumed: exchange.resumed,
+        }
     });
     unaccepted.chain(asked).collect()
 }
 
-/// A request's path, what it asks of its document's form, and the
-/// validators it names.
+/// A request's path, what it asks of its document's form, the
+/// validators it names, and its headers as [`Heard`] keeps them.
 #[derive(Debug, Clone)]
 struct Request {
     path: String,
@@ -609,11 +618,13 @@ struct Request {
     validators: Option<(Option<String>, Option<String>)>,
     authorization: Option<SecretString>,
     accept: Option<String>,
+    headers: Vec<(String, String)>,
 }
 
 /// What the publisher reads of `head`: its path, whether it takes gzip, the
-/// validators it names, `If-None-Match` and `If-Modified-Since`, and what it
-/// says of its credentials and the media type it accepts.
+/// validators it names, `If-None-Match` and `If-Modified-Since`, what it
+/// says of its credentials and the media type it accepts, and its headers
+/// -- `Authorization`'s value withheld, empty.
 fn request(head: &atomos_http::Request) -> Request {
     let text = |name| head.fields().text(name).map(str::to_owned);
     let (tag, modified) = (text("If-None-Match"), text("If-Modified-Since"));
@@ -626,6 +637,18 @@ fn request(head: &atomos_http::Request) -> Request {
         validators: (tag.is_some() || modified.is_some()).then_some((tag, modified)),
         authorization: head.fields().text("Authorization").map(SecretString::from),
         accept: text("Accept"),
+        headers: head
+            .fields()
+            .iter()
+            .map(|field| {
+                let value = if field.named("Authorization") {
+                    String::new()
+                } else {
+                    String::from_utf8_lossy(field.value()).into_owned()
+                };
+                (field.name().to_owned(), value)
+            })
+            .collect(),
     }
 }
 
@@ -726,6 +749,7 @@ mod tests {
 
     use atomos_cryptography::tls::{Client, Server, Uninterrupted};
     use atomos_http::{Head as _, Limits};
+    use atomos_secret::SecretString;
 
     use super::{Document, Published, Publisher, Request, SETTINGS, answered, heard, request};
     use crate::http::Serving;
@@ -739,6 +763,7 @@ mod tests {
                 .then(|| (tag.map(str::to_owned), modified.map(str::to_owned))),
             authorization: None,
             accept: None,
+            headers: Vec::new(),
         }
     }
 
@@ -879,7 +904,7 @@ mod tests {
     }
 
     #[test]
-    fn a_requests_head_is_read_for_its_path_encoding_and_validators() {
+    fn a_requests_head_is_read_for_its_path_encoding_validators_and_headers() {
         let read = request(&head(
             b"GET /feed HTTP/1.1\r\nHost: x\r\nAccept-Encoding: gzip\r\n\
               If-None-Match: \"1\"\r\n\r\n",
@@ -887,6 +912,31 @@ mod tests {
         assert_eq!(read.path, "/feed");
         assert!(read.gzip);
         assert_eq!(read.validators, Some((Some("\"1\"".to_owned()), None)));
+        let named = |pairs: &[(&str, &str)]| {
+            pairs
+                .iter()
+                .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            read.headers,
+            named(&[
+                ("Host", "x"),
+                ("Accept-Encoding", "gzip"),
+                ("If-None-Match", "\"1\"")
+            ])
+        );
+        let credentialed = request(&head(
+            b"GET / HTTP/1.1\r\nauthorization: Basic YTpi\r\n\r\n",
+        ));
+        assert_eq!(
+            credentialed
+                .authorization
+                .as_ref()
+                .map(SecretString::expose_secret),
+            Some("Basic YTpi")
+        );
+        assert_eq!(credentialed.headers, named(&[("authorization", "")]));
         let plain = request(&head(b"GET / HTTP/1.1\r\nIf-Modified-Since: d\r\n\r\n"));
         assert_eq!(plain.validators, Some((None, Some("d".to_owned()))));
         assert!(!plain.gzip);

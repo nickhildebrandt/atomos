@@ -1,0 +1,18 @@
+# The starts of the exchange rates' fetcher (decision 0369): at twenty
+# past each hour, every day, and once at each boot. A start that finds the
+# newest rates held asks nothing, so that the ECB is asked on a working
+# day once its 16:00 in Frankfurt has passed -- the first start after it
+# is twenty minutes after it -- and on no other day; a start after a fetch
+# that failed, after the machine woke or came back to a network, or with
+# rates older than the newest asks again within the hour. Persistent: a
+# start missed while the machine was off or asleep is made at its start.
+[Unit]
+Description=The exchange rates' fetches
+
+[Timer]
+OnCalendar=*-*-* *:20:00 UTC
+OnBootSec=2min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
