@@ -90,8 +90,8 @@ fn the_kernel_s_simulated_radios_are_read_as_iw_reads_them() {
             },
             PathBuf::from,
         );
-    let parts = Parts::fetched();
     let at = workspace();
+    let parts = Parts::fetched();
     let disk = vm_disk(&at, &radios_guest_image(&parts, &environment), Vec::new());
     let mut machine = Machine::start(
         &firmware(&at),
