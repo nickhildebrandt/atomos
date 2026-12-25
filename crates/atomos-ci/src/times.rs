@@ -34,7 +34,7 @@ use std::time::{Duration, SystemTime};
 
 use crate::deadline;
 use crate::history::{self, Row};
-use crate::judge::{self, SLOW, SLOW_AGAIN, Time, Verdict};
+use crate::judge::{self, NEW, SLOW, SLOW_AGAIN, Time, Verdict};
 use crate::model::{Stage, Tier, kept_word};
 use crate::plan::Plan;
 use crate::run::{Done, Outcome};
@@ -501,7 +501,9 @@ pub fn within(spent: Duration, bound: Duration) -> bool {
 }
 
 /// What a run's times say: a line for each stage the judge found above its
-/// level or whose level moved, and stage 1's processor time against its
+/// level or whose level moved, one line naming the stages with too few runs
+/// on the machine since their level was set to be judged (`judge::NEW`,
+/// kept and failing nothing), and stage 1's processor time against its
 /// bound, the clock's beside it, for a whole run of the commit tier whose
 /// jobs all ran to their end and passed; and the failures among them, each
 /// a line.
@@ -525,10 +527,15 @@ pub fn said(
     bound: Option<&Bound>,
 ) -> Said {
     let mut said = Said::default();
+    let mut unlevelled = Vec::new();
     for stage in timed {
         let Some(verdict) = &stage.verdict else {
             continue;
         };
+        if verdict.verdict == NEW {
+            unlevelled.push(format!("{} ({})", stage.stage, verdict.words));
+            continue;
+        }
         let spent = stage.processor.unwrap_or_default().as_secs_f64();
         let line = format!(
             "{}: {spent:.1} s of the processor, {}",
@@ -543,6 +550,16 @@ pub fn said(
             SLOW | "high" | "moved" => said.notes.push(line),
             _ => {}
         }
+    }
+    // A stage with too few runs on this machine since its level was set --
+    // a fresh machine, or a level just moved -- keeps its time, and says
+    // that it judged none (decision 0358): never a red, never silent.
+    if !unlevelled.is_empty() {
+        said.notes.push(format!(
+            "too few runs on this machine since its level was set, so kept and not judged \
+             (decision 0358): {}",
+            unlevelled.join(", ")
+        ));
     }
     // Weighed for a whole commit tier whose every job ran to its end: one
     // that failed, or was ended, spent part of what it would have.
@@ -629,6 +646,19 @@ mod tests {
         plan.jobs
             .iter()
             .map(|_| done(Outcome::Passed, wall, processor))
+            .collect()
+    }
+
+    /// How the note of the stages no level holds yet begins.
+    const UNLEVELLED: &str = "too few runs on this machine since its level was set";
+
+    /// What `notes` say but the note of the stages no level holds yet on
+    /// the machine: what a test of another subject holds them to.
+    fn levelled(notes: &[String]) -> Vec<&str> {
+        notes
+            .iter()
+            .map(String::as_str)
+            .filter(|note| !note.starts_with(UNLEVELLED))
             .collect()
     }
 
@@ -740,8 +770,10 @@ mod tests {
             Some(&goal),
         );
         assert_eq!(quick.failures, Vec::<String>::new());
+        // A fresh machine: every stage said as held to no level.
+        assert!(quick.notes[0].starts_with(UNLEVELLED), "{:?}", quick.notes);
         assert_eq!(
-            quick.notes,
+            levelled(&quick.notes),
             [
                 "the commit tier spent 59.9 s of the processor, its bound 60 s, in 600.0 s of the \
                  clock; its goal 60 s, which M0.213 steps it down to (the owner's grant of \
@@ -775,7 +807,7 @@ mod tests {
             Some(&bound(240)),
         );
         assert_eq!(stepped.failures, Vec::<String>::new());
-        assert_eq!(stepped.notes.len(), 1);
+        assert_eq!(levelled(&stepped.notes).len(), 1);
         // Not a whole run of the commit tier, or a job never accounted:
         // no bound weighed.
         let named = planned(&Asked {
@@ -783,15 +815,21 @@ mod tests {
             ..Asked::default()
         });
         let lint = passed(&named, 30.0, 100.0);
+        let lint_said = said(
+            &named,
+            &timed(&named, &lint, &[], "t"),
+            &lint,
+            Duration::ZERO,
+            Some(&goal),
+        );
+        assert_eq!(lint_said.failures, Vec::<String>::new());
+        assert_eq!(levelled(&lint_said.notes), Vec::<&str>::new());
         assert_eq!(
-            said(
-                &named,
-                &timed(&named, &lint, &[], "t"),
-                &lint,
-                Duration::ZERO,
-                Some(&goal)
-            ),
-            super::Said::default()
+            lint_said.notes,
+            [format!(
+                "{UNLEVELLED}, so kept and not judged (decision 0358): lint (0 runs before, too \
+                 few to judge by)"
+            )]
         );
         // A job that failed, or that the run ended: the rest spent part of
         // what they would have, and no bound is weighed.
@@ -804,7 +842,13 @@ mod tests {
             Duration::ZERO,
             Some(&goal),
         );
-        assert_eq!(failed_said, super::Said::default());
+        assert_eq!(failed_said.failures, Vec::<String>::new());
+        assert_eq!(levelled(&failed_said.notes), Vec::<&str>::new());
+        assert!(
+            matches!(failed_said.notes.as_slice(), [note] if note.starts_with(UNLEVELLED)),
+            "{:?}",
+            failed_said.notes
+        );
         let mut unaccounted = over.clone();
         unaccounted[0].processor = None;
         assert_eq!(spent(&unaccounted), None);
@@ -887,8 +931,7 @@ mod tests {
                 said.failures,
                 [
                     "format: 105.0 s of the processor, its level 15.0 s of 6, +19.5 spreads: more \
-                     than twice its level, and so before on the same tree: no time of its own on \
-                     this machine (decision 0358)"
+                     than twice its level in two runs of this tree on this machine (decision 0358)"
                 ]
             );
         }
@@ -930,6 +973,49 @@ mod tests {
             "{:?}",
             said.notes
         );
+    }
+
+    /// Verifies: REQ-CI-780. Technique: boundary value analysis at the
+    /// fewest runs a level is made of -- four before, five before -- for a
+    /// stage ten times its time before. Oracle: specification -- decision
+    /// 0358 as amended on 2026-12-25: a machine with no level of its own
+    /// for a stage keeps its run and says so, fails nothing and runs
+    /// nothing again; from its fifth run it is held to its level.
+    #[test]
+    fn a_stage_with_no_level_on_the_machine_is_kept_and_said_and_fails_nothing() {
+        let named = planned(&Asked {
+            stages: vec![Stage::Format, Stage::Clippy],
+            ..Asked::default()
+        });
+        // Format ten times its time before, clippy at its level, both
+        // kept in the tier the two are named together under.
+        let ten_times = vec![
+            done(Outcome::Passed, 20.0, 150.0),
+            done(Outcome::Passed, 100.0, 200.0),
+        ];
+        let mut four: Vec<Row> = (0..4).map(|when| before(when, "format", 15.0)).collect();
+        four.extend((0..6).map(|when| before(when, "clippy", 200.0)));
+        let fresh = timed(&named, &ten_times, &four, "t");
+        assert_eq!(fresh[0].kept, "ok");
+        assert!(!fresh[0].fails());
+        assert_eq!(again(&fresh, &ten_times, "t"), Vec::<Stage>::new());
+        assert_eq!(
+            said(&named, &fresh, &ten_times, Duration::ZERO, None),
+            super::Said {
+                notes: vec![
+                    "too few runs on this machine since its level was set, so kept and not \
+                     judged (decision 0358): format (4 runs before, too few to judge by)"
+                        .to_owned()
+                ],
+                failures: Vec::new(),
+            }
+        );
+        // A fifth run before: a level, and the stage held to it.
+        let mut five = four;
+        five.push(before(4, "format", 15.0));
+        let held = timed(&named, &ten_times, &five, "t");
+        assert_eq!(held[0].kept, "slow");
+        assert_eq!(again(&held, &ten_times, "t"), [Stage::Format]);
     }
 
     /// Verifies: REQ-CI-780. Technique: decision table of what is run

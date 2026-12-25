@@ -383,7 +383,11 @@ the machines naming no file -- and
 `ATOMOS_COVERAGE_GAPS=write` writes the gaps' list from a whole measure.
 
 **Times** (`atomos_ci::judge`, below): a test or a stage more than twice
-its level, whatever its spread, is `slow`, said; again on the same tree,
+its level, whatever its spread, is `slow`, said -- below a second only
+where it is also more than its margin above it, three of its runs'
+spreads in seconds, at least three tenths and at most a second, since
+a time kept in tenths and a job's start make twice a few tenths no
+slowness (decision 0358, amended 2026-12-25); again on the same tree,
 `slow-again`, a failure -- judged before three runs that agree move the
 level, so that a slowness seen twice is never taken for the test's own.
 The second run is the gate's own: a stage that compiles nothing, `slow` in
@@ -555,6 +559,21 @@ that agree move the level (Q-269, Q-286), and more than twice the level --
 its logarithm above the level's by more than ln 2, never at it -- is said
 as `slow` once and fails as `slow-again` where a run before **of the same
 tree** was slow too ([decision 0358](decisions/0358-what-stops-a-landing.md)).
+Below a second, twice the level is a few tenths, which the tenth a
+history writes a time in and a job's start decide as much as its work: a
+run is more than twice its level only where it is also more than its
+**margin** above it -- three of its level's runs' spreads in seconds
+(their median distance from their median, 1.4826 times it), the spread
+never below a tenth, so the margin at least three tenths, and the margin
+never above a second (decision 0358, amended 2026-12-25). A run more
+than twice a level of a second or more is more than a second above it,
+so the margin decides only below a second: a job of half a second that
+takes five is slow whatever its spread, and one of a fifth of a second
+whose runs agree is slow only past half a second. A job with fewer than
+five passing runs on the machine since its level was set -- a fresh
+machine, or a level just moved -- is held to none: the run is kept, said
+`new` -- a test beside its time, the stages together in one note of the
+run's summary -- and fails nothing.
 A tree is git's name of the working tree the run gated: the driver adds
 every file to a copy of the index, writes the tree into objects of its
 own beside the repository's, and gives the name to its stages as
@@ -965,7 +984,8 @@ and why:
   `C-LISTS-1`'s.
 - **Every parser is fuzzed.** The history, the tool list, git's answers,
   the rules' reading of Rust, of the lists of `ci/` (`ci/pauses.tsv`,
-  `ci/polls.tsv` and `ci/generated.tsv` among them), of the owner table
+  `ci/polls.tsv`, `ci/test-durations.tsv` and `ci/generated.tsv` among
+  them), of the owner table
   and of the documentation's links, the command lines, the machine's
   files, a fold's sides and locks, a bless's list and the bench's
   timelines each have a fuzz target; so do the dependency rules over any
@@ -982,6 +1002,13 @@ and why:
   marked pauses both ways. A window test makes no deadline on the clock:
   it waits through `atomos_desktop_testkit::main_loop`, or bounds a wait
   off the main loop on its own time (§5d rule 44 deadlines).
+- **A timeout is a category, never a literal** (C-TEST-35, CONTRIBUTING
+  §5d rule 35). A literal `Duration` in test code -- what the compiler
+  compiles into the tests alone, by the module graph, and every item under
+  `#[test]` or a test's `cfg` -- is a pause handed to `sleep`, or the
+  test's subject listed in `ci/test-durations.tsv` by file and literal with
+  why; a timeout is one of `atomos_testkit::timeout::Timeout`'s
+  categories. The rule holds the list to the literals both ways.
 - **A tool never changes what it judges.** Every run of Cargo in a stage
   is locked -- `cargo metadata --locked`, `cargo deny --frozen` -- so that
   a lock that no longer fits its manifests is a finding, not rewritten

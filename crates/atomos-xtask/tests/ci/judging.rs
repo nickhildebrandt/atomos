@@ -221,3 +221,90 @@ fn a_record_that_cannot_be_read_is_said_and_unkept_phases_fail_the_judge() {
         assert!(said.errors.contains("phases.tsv"), "{said:?}");
     }
 }
+
+/// Verifies: REQ-CI-780. Technique: fault injection end to end, as a
+/// stage's script keeps and judges its tests: two breakers, each judged on
+/// one tree twice with its first verdict kept between -- a test of 30 s
+/// made twice as slow and a little more, a test of half a second that
+/// takes five -- and one test of a fifth of a second that takes 0.45 s
+/// twice, inside its margin. Oracle: decision 0358 as amended on
+/// 2026-12-25 (timejudges): a slower test is found by its second run on the
+/// tree, and below a second only beyond its margin in seconds.
+#[test]
+fn a_slower_test_fails_its_second_run_and_a_short_one_only_beyond_its_margin() {
+    let fixture = Fixture::new(TOOLS);
+    let history = fixture.directory.path().join("acceptance.tsv");
+    let mut rows = String::new();
+    for (when, (long, short, shortest)) in [
+        (30.0, 0.5, 0.2),
+        (29.5, 0.4, 0.2),
+        (30.5, 0.5, 0.1),
+        (30.0, 0.6, 0.2),
+        (29.0, 0.5, 0.3),
+        (31.0, 0.5, 0.2),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        for (test, seconds) in [("long", long), ("short", short), ("shortest", shortest)] {
+            let _ = writeln!(rows, "{when}\trelease\tc{when}\t{seconds:.1}\tok\t{test}");
+        }
+    }
+    std::fs::write(&history, rows).expect("written");
+    let path = history.display().to_string();
+    let run = b"long 61.0 ok\nshort 5.0 ok\nshortest 0.45 ok\n";
+    let verdicts = |said: &Said| -> Vec<(String, String)> {
+        said.output
+            .lines()
+            .map(|line| {
+                let fields: Vec<&str> = line.split('\t').collect();
+                (fields[0].to_owned(), fields[1].to_owned())
+            })
+            .collect()
+    };
+    let first = judged_by(&fixture, &["judge", &path, "release", "broken"], run);
+    assert_eq!(first.code, Some(0), "{first:?}");
+    assert_eq!(
+        verdicts(&first),
+        [
+            ("long".to_owned(), "slow".to_owned()),
+            ("short".to_owned(), "slow".to_owned()),
+            ("shortest".to_owned(), "high".to_owned())
+        ],
+        "{first:?}"
+    );
+    // Each kept as the script keeps it: by the verdict's result, on the
+    // run's tree.
+    let mut kept = std::fs::read_to_string(&history).expect("read");
+    for line in first.output.lines() {
+        let fields: Vec<&str> = line.split('\t').collect();
+        let seconds = match fields[0] {
+            "long" => "61.0",
+            "short" => "5.0",
+            _ => "0.45",
+        };
+        let _ = writeln!(
+            kept,
+            "6\trelease\tbroken\t{seconds}\t{}\t{}",
+            fields[2], fields[0]
+        );
+    }
+    std::fs::write(&history, kept).expect("written");
+    let second = judged_by(&fixture, &["judge", &path, "release", "broken"], run);
+    assert_eq!(second.code, Some(0), "{second:?}");
+    assert_eq!(
+        verdicts(&second),
+        [
+            ("long".to_owned(), "slow-again".to_owned()),
+            ("short".to_owned(), "slow-again".to_owned()),
+            ("shortest".to_owned(), "high".to_owned())
+        ],
+        "{second:?}"
+    );
+    assert!(
+        second
+            .output
+            .contains("more than twice its level and 0.30 s above it in two runs of this tree"),
+        "{second:?}"
+    );
+}

@@ -23,19 +23,35 @@
 //! - one of three runs in a row, each more than [`SAID`] spreads above the
 //!   level before them and agreeing with each other within [`AGREED`] of
 //!   its spreads, moves the level;
-//! - a run more than [`TWICE`] its level is said, [`SLOW`], and fails
-//!   nothing alone: a run of the same tree ([`crate::repository::tree_name`])
-//!   that took more than twice its level before makes it [`SLOW_AGAIN`],
-//!   which fails -- the owner's rule of 2026-12-25 (decision 0358): a
-//!   slower test stops a landing only where it took more than twice as long
-//!   in two runs of one tree, so that one run on a loaded machine stops
-//!   nothing and a tree that is slower is still stopped;
+//! - a run more than [`TWICE`] its level, and more than its `margin`
+//!   above it, is said, [`SLOW`], and fails nothing alone: a run of the
+//!   same tree ([`crate::repository::tree_name`]) that was so before makes
+//!   it [`SLOW_AGAIN`], which fails -- the owner's rule of 2026-12-25
+//!   (decision 0358): a slower test stops a landing only where it took
+//!   more than twice as long in two runs of one tree, both measured on
+//!   this machine, so that one run on a loaded machine stops nothing and a
+//!   tree that is slower is still stopped;
 //! - any other run more than [`SAID`] spreads above its level is said.
 //!
+//! **A margin in seconds** (`margin`; decision 0358 as amended on
+//! 2026-12-25, timejudges): twice a level far below a second is a few
+//! tenths, which a time kept in tenths, a job's start and the moment's
+//! load add or take away at random -- the noise of a short job is a
+//! number of seconds, not a share of its level. So a run is more than
+//! twice its level only where it is also more than [`SAID`] of its spreads
+//! in seconds above it, that spread never below the [`TENTH`] a history
+//! writes a time in, and the margin never above [`MARGIN_MOST`], a
+//! second: a run more than twice a level of a second or more is more than
+//! a second above it, so the margin decides only below a second, and a
+//! longer test is held to twice its level whatever its spread, as the
+//! decision holds it.
+//!
 //! A run is never judged for being quick, and fewer than [`FEWEST`] runs
-//! judge nothing. A time the history wrote as `0.0` -- under its tenth of
-//! a second -- is taken as [`SHORTEST`], half that tenth: a logarithm of
-//! nought is none. The levels are a machine's -- each history is kept
+//! since its level was set -- on a fresh machine, or just after its level
+//! moved -- judge nothing: such a run is kept and said [`NEW`], and fails
+//! nothing. A time the history wrote
+//! as `0.0` -- under its [`TENTH`] -- is taken as [`SHORTEST`], half that
+//! tenth: a logarithm of nought is none. The levels are a machine's -- each history is kept
 //! under its host's name -- and a tier's; a test program is built with the
 //! one set of features its gate names (`crate::suites`), so a test's level
 //! is its features' too. An absolute bound -- stage 1's processor time
@@ -103,9 +119,19 @@ pub const AGREED: f64 = 3.0;
 /// tenth.
 pub const UNSAID_SPREAD: f64 = 0.1;
 
-/// The least time judged: half the tenth of a second a history writes a
-/// time in, for one written as nought.
-pub const SHORTEST: f64 = 0.05;
+/// The tenth of a second a history writes a time in
+/// ([`crate::history::Row::line`]): what is kept of a run is measured no
+/// finer.
+pub const TENTH: f64 = 0.1;
+
+/// The least time judged: half the [`TENTH`] a history writes a time in,
+/// for one written as nought.
+pub const SHORTEST: f64 = TENTH / 2.0;
+
+/// The most a run's `margin` above its level is: a second. A run more
+/// than [`TWICE`] a level of a second or more lies more than a second
+/// above it, so that the margin decides only for a level below a second.
+pub const MARGIN_MOST: f64 = 1.0;
 
 /// The logarithm a time is judged in.
 fn logarithm(seconds: f64) -> f64 {
@@ -114,6 +140,11 @@ fn logarithm(seconds: f64) -> f64 {
 
 /// The results a level is made of; [`SLOW`] and [`SLOW_AGAIN`] are none.
 pub const PASSING: [&str; 3] = ["ok", "high", "moved"];
+
+/// The verdict on a run of a test with fewer than [`FEWEST`] runs before
+/// it on this machine: no level of its own to be held to, kept `ok`, and
+/// failing nothing.
+pub const NEW: &str = "new";
 
 /// The verdict on a run more than [`TWICE`] its level: said, and failing
 /// nothing alone.
@@ -240,6 +271,15 @@ fn level_of(runs: &[Run<'_>]) -> Vec<f64> {
     logs[logs.len().saturating_sub(LEVEL)..].to_vec()
 }
 
+/// How far above its level, in seconds, a run of a test held to the runs
+/// `logs` ([`level_of`]) is to lie to be more than the noise of its time:
+/// [`SAID`] of their spread in seconds, never below the [`TENTH`] a
+/// history writes a time in, and at most [`MARGIN_MOST`].
+fn margin(logs: &[f64]) -> f64 {
+    let seconds: Vec<f64> = logs.iter().map(|log| log.exp()).collect();
+    (SAID * robust(&seconds).1.max(TENTH)).min(MARGIN_MOST)
+}
+
 /// The verdict on one run.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Verdict {
@@ -268,7 +308,7 @@ pub fn judged(runs: &[Run<'_>], seconds: f64, floor: f64, tree: &str) -> Verdict
     let logs = level_of(runs);
     if logs.len() < FEWEST {
         return Verdict {
-            verdict: "new",
+            verdict: NEW,
             kept: "ok",
             words: format!("{} runs before, too few to judge by", logs.len()),
         };
@@ -281,18 +321,25 @@ pub fn judged(runs: &[Run<'_>], seconds: f64, floor: f64, tree: &str) -> Verdict
         "its level {level:.1} s of {}, {away:+.1} spreads",
         logs.len()
     );
-    // More than twice its level, whatever its spread (decision 0358): once
-    // said, and failed where a run before of the same tree was so too --
-    // before the level is moved by them, which would take a slowness seen
-    // twice for the test's own.
-    let twice = logarithm(seconds) - middle > TWICE.ln() + AT_TWICE;
+    // More than twice its level, and more than its margin above it, which
+    // decides below a second alone (decision 0358, amended): once said, and
+    // failed where a run before of the same tree was so too -- before the
+    // level is moved by them, which would take a slowness seen twice for
+    // the test's own.
+    let margin = margin(&logs);
+    let twice = logarithm(seconds) - middle > TWICE.ln() + AT_TWICE && seconds - level > margin;
+    let beyond = if level < MARGIN_MOST {
+        format!(" and {margin:.2} s above it")
+    } else {
+        String::new()
+    };
     let known = tree != UNKNOWN_TREE && !tree.is_empty();
     if twice && known && runs.iter().any(|run| run.tree == tree && slow(run.result)) {
         return Verdict::of(
             SLOW_AGAIN,
             format!(
-                "{words}: more than twice its level, and so before on the same tree: no time \
-                 of its own on this machine (decision 0358)"
+                "{words}: more than twice its level{beyond} in two runs of this tree on this \
+                 machine (decision 0358)"
             ),
         );
     }
@@ -327,8 +374,8 @@ pub fn judged(runs: &[Run<'_>], seconds: f64, floor: f64, tree: &str) -> Verdict
         return Verdict::of(
             SLOW,
             format!(
-                "{words}: more than twice its level, said -- a second run of the same tree as \
-                 slow fails (decision 0358)"
+                "{words}: more than twice its level{beyond}, said -- a second run of the same \
+                 tree as slow fails (decision 0358)"
             ),
         );
     }
@@ -603,8 +650,9 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        FEWEST, Malformed, Phases, Recorded, Run, SLOW, SLOW_AGAIN, Time, UNKNOWN_TREE, UNRECORDED,
-        grown, judge, judged, median, phase_named, phases_of, pooled, replay, runs_of,
+        FEWEST, MARGIN_MOST, Malformed, Phases, Recorded, Run, SLOW, SLOW_AGAIN, Time,
+        UNKNOWN_TREE, UNRECORDED, grown, judge, judged, level_of, median, phase_named, phases_of,
+        pooled, replay, runs_of,
     };
     use crate::history::Row;
 
@@ -725,8 +773,8 @@ mod tests {
         assert_eq!((second.verdict, second.kept), (SLOW_AGAIN, SLOW_AGAIN));
         assert!(
             second.words.ends_with(
-                ": more than twice its level, and so before on the same tree: no time of its own \
-                 on this machine (decision 0358)"
+                ": more than twice its level in two runs of this tree on this machine (decision \
+                 0358)"
             ),
             "{}",
             second.words
@@ -753,6 +801,165 @@ mod tests {
             tree: "a",
         });
         assert_eq!(judged(&failed, 300.0, 0.1, "a").verdict, SLOW);
+    }
+
+    /// Runs of `seconds` on a tree of their own, and one more than twice
+    /// its level before, of the tree `tree`.
+    fn slow_before(seconds: &[f64], slow: f64, tree: &'static str) -> Vec<Run<'static>> {
+        let mut runs = passed(seconds);
+        runs.push(Run {
+            seconds: slow,
+            result: SLOW,
+            tree,
+        });
+        runs
+    }
+
+    /// The level runs of `seconds` hold a test to, in seconds.
+    fn level(seconds: &[f64]) -> f64 {
+        median(&level_of(&passed(seconds))).exp()
+    }
+
+    /// Verifies: REQ-CI-780. Technique: boundary value analysis at a run's
+    /// margin above a level below a second -- three tenths where its runs
+    /// agree, three of their spreads where they do not, a second at most
+    /// -- and a partition by the level, below a second and from one.
+    /// Oracle: specification -- decision 0358 as amended on 2026-12-25
+    /// (timejudges): below a second a run is more than twice its level only
+    /// where it is also more than its margin above it; from a second on,
+    /// twice its level alone holds.
+    #[test]
+    fn a_run_below_a_second_is_slow_only_beyond_its_margin_in_seconds() {
+        // Runs that agree, 0.2 s each: the margin is three tenths, so
+        // 0.49 s is within it and 0.51 s is beyond it.
+        let agreeing = passed(&[0.2; 6]);
+        assert_eq!(judged(&agreeing, 0.49, 0.1, "a").verdict, "high");
+        let beyond = judged(&agreeing, 0.51, 0.1, "a");
+        assert_eq!(beyond.verdict, SLOW, "{}", beyond.words);
+        assert!(
+            beyond.words.ends_with(
+                ": more than twice its level and 0.30 s above it, said -- a second run of the \
+                 same tree as slow fails (decision 0358)"
+            ),
+            "{}",
+            beyond.words
+        );
+        // Runs between nought and six tenths, a job short and uneven: its
+        // level 0.2 s, its spread 0.22 s, its margin 0.67 s. Runs of 0.4 s
+        // to 0.86 s are no slowness, even on a tree slow before; 0.9 s is,
+        // and fails there.
+        let uneven = [0.0, 0.2, 0.2, 0.4, 0.4, 0.2, 0.6, 0.0];
+        assert!((level(&uneven) - 0.2).abs() < 1e-9);
+        let before = slow_before(&uneven, 0.9, "f");
+        for second in [0.4, 0.5, 0.6, 0.7, 0.86] {
+            let verdict = judged(&before, second, 0.1, "f");
+            assert!(
+                !matches!(verdict.verdict, SLOW | SLOW_AGAIN),
+                "{second}: {}",
+                verdict.words
+            );
+        }
+        let again = judged(&before, 0.9, 0.1, "f");
+        assert_eq!(again.verdict, SLOW_AGAIN, "{}", again.words);
+        assert!(
+            again.words.ends_with(
+                ": more than twice its level and 0.67 s above it in two runs of this tree on \
+                 this machine (decision 0358)"
+            ),
+            "{}",
+            again.words
+        );
+        // Train F's seven reds (2026-12-25, atomos-build18): the commit
+        // stage, "its level 0.2 s of 20, +0.4 spreads" at 0.5 s. A spread
+        // of 2.1 in the logarithm about a level of 0.2 s is half the runs
+        // at 0.8 s or more and half at nought -- runs of one commit and
+        // runs of many: these twenty say the verdict's own figures, +0.4,
+        // +0.5 and +0.6 spreads at 0.5 s, 0.6 s and 0.7 s. Its margin is
+        // a second, and the seven second runs, 0.4 s to 0.7 s, are no
+        // slowness; twice the level alone failed them.
+        let train = [[0.0; 10], [0.8; 10]].concat();
+        let slow_first = slow_before(&train, 0.8, "f");
+        let said = judged(&slow_first, 0.5, 0.1, "f");
+        assert!(
+            said.words
+                .starts_with("its level 0.2 s of 20, +0.4 spreads"),
+            "{}",
+            said.words
+        );
+        for second in [0.4, 0.5, 0.6, 0.7] {
+            let verdict = judged(&slow_first, second, 0.1, "f");
+            assert!(
+                !matches!(verdict.verdict, SLOW | SLOW_AGAIN),
+                "{second}: {}",
+                verdict.words
+            );
+        }
+        assert!(
+            [0.5, 0.6, 0.7]
+                .iter()
+                .all(|second| *second > 2.0 * level(&train))
+        );
+        // Runs that swing by seconds around half a second: the margin is
+        // a second at most, so that 5 s is slow however they swing.
+        let swinging = passed(&[0.1, 0.5, 2.0, 0.5, 3.0, 0.1]);
+        let five = judged(&swinging, 5.0, 0.1, "a");
+        assert_eq!(five.verdict, SLOW, "{}", five.words);
+        assert!(
+            five.words.contains(" and 1.00 s above it"),
+            "{}",
+            five.words
+        );
+        assert_eq!(judged(&swinging, 1.4, 0.1, "a").verdict, "ok");
+        assert_eq!(judged(&swinging, 1.6, 0.1, "a").verdict, SLOW);
+        // A level of a second: twice it alone, and no margin said.
+        let second = passed(&[1.0; 6]);
+        assert_eq!(judged(&second, 2.0, 0.1, "a").verdict, "high");
+        let past = judged(&second, 2.01, 0.1, "a");
+        assert_eq!(past.verdict, SLOW);
+        assert!(
+            past.words.ends_with(
+                ": more than twice its level, said -- a second run of the same tree as \
+                            slow fails (decision 0358)"
+            ),
+            "{}",
+            past.words
+        );
+    }
+
+    /// Verifies: REQ-CI-780. Technique: fault injection -- two breakers,
+    /// each run twice on one tree as the gate runs a slow one again: a
+    /// test of 30 s made twice as slow and a little more, and a job of
+    /// half a second that takes five. Oracle: specification -- decision
+    /// 0358: a test truly slower is found at the landing, by its second
+    /// run; exactly twice its level is no more than twice it.
+    #[test]
+    fn a_test_made_twice_as_slow_and_a_short_job_ten_times_as_slow_fail_on_their_second_run() {
+        for (level, first, second) in [
+            (&[29.5, 30.0, 30.5, 30.0, 29.0, 31.0, 30.0][..], 60.5, 61.0),
+            (&[0.4, 0.5, 0.5, 0.6, 0.5, 0.5][..], 5.0, 5.0),
+        ] {
+            let runs = passed(level);
+            let found = judged(&runs, first, 0.1, "broken");
+            assert_eq!(found.verdict, SLOW, "{first}: {}", found.words);
+            let mut kept = runs.clone();
+            kept.push(Run {
+                seconds: first,
+                result: found.kept,
+                tree: "broken",
+            });
+            let failed = judged(&kept, second, 0.1, "broken");
+            assert_eq!(
+                (failed.verdict, failed.kept),
+                (SLOW_AGAIN, SLOW_AGAIN),
+                "{second}: {}",
+                failed.words
+            );
+        }
+        // Exactly twice its level is the owner's bound, never past it.
+        assert_eq!(
+            judged(&passed(&[30.0; 6]), 60.0, 0.1, "broken").verdict,
+            "high"
+        );
     }
 
     #[test]
@@ -1108,7 +1315,7 @@ mod tests {
         assert_eq!(
             replay(&history, "release", Time::Wall),
             "slow\tt6\tt\t400 s\tits level 100.0 s of 6, +13.9 spreads: more than twice its level, said -- a second run of the same tree as slow fails (decision 0358)\n\
-             slow-again\tt6\tt\t410 s\tits level 100.0 s of 6, +14.1 spreads: more than twice its level, and so before on the same tree: no time of its own on this machine (decision 0358)\n\
+             slow-again\tt6\tt\t410 s\tits level 100.0 s of 6, +14.1 spreads: more than twice its level in two runs of this tree on this machine (decision 0358)\n\
              moved\tt10\tt\t405 s\tits level 100.0 s of 6, +14.0 spreads: its level moved to 405.0 s, as its last three runs agree\n\
              judged 9: {'new': 5, 'ok': 1, 'slow': 1, 'slow-again': 1, 'moved': 1}; 1 of 10 runs would have failed\n"
         );
@@ -1207,6 +1414,44 @@ mod tests {
             let lowest = times.iter().copied().fold(f64::INFINITY, f64::min);
             let verdict = judged(&runs, lowest * quicker, 0.1, "a");
             prop_assert_eq!(verdict.verdict, "ok");
+        }
+
+        /// Verifies: REQ-CI-780. Technique: property -- whatever the runs
+        /// before, short or long, and a slow run of the same tree among
+        /// them, a run no more than three tenths above its level is never
+        /// slow. Oracle: specification -- decision 0358 as amended: the
+        /// margin is never below three tenths, the history's own grain.
+        #[test]
+        fn a_run_within_three_tenths_of_its_level_is_never_slow(
+            times in proptest::collection::vec(floats::within(0.0f64..10.0), FEWEST..30),
+            above in floats::within(0.0f64..0.3),
+        ) {
+            let level = level(&times);
+            let runs = slow_before(&times, level * 10.0 + 1.0, "a");
+            let verdict = judged(&runs, level + above, 0.1, "a");
+            prop_assert!(
+                !matches!(verdict.verdict, SLOW | SLOW_AGAIN),
+                "{}",
+                verdict.words
+            );
+        }
+
+        /// Verifies: REQ-CI-780. Technique: property -- a level of a second
+        /// or more, any spread, a run more than twice it on a tree slow
+        /// before fails; a level below a second, a run more than twice it
+        /// and more than a second above it fails too. Oracle:
+        /// specification -- decision 0358: twice its level in two runs of
+        /// one tree, the margin deciding only below a second.
+        #[test]
+        fn more_than_twice_and_a_second_above_the_level_fails_on_a_second_run(
+            times in proptest::collection::vec(floats::within(0.0f64..10_000.0), FEWEST..30),
+            factor in floats::within(2.001f64..20.0),
+        ) {
+            let level = level(&times);
+            let seconds = (level * factor).max(level + MARGIN_MOST + 0.001);
+            let runs = slow_before(&times, seconds, "a");
+            let verdict = judged(&runs, seconds, 1.0, "a");
+            prop_assert_eq!(verdict.verdict, SLOW_AGAIN, "{}", verdict.words);
         }
 
         /// Verifies: REQ-CI-780. Technique: property -- whatever the runs
