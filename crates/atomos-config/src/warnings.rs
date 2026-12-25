@@ -306,8 +306,9 @@ entries! {
         "A person's password may be shorter than the standard's fifteen characters";
     /// The project's Management Plane on a machine the internet reaches or
     /// that serves networks to others, where another single machine of the
-    /// project is neither (Q-345's precedent, read without kinds of machine:
-    /// D-20261223-0828; Q-622 lets such a machine carry it, acknowledged).
+    /// project is neither (the perimeter known by facts, never by kinds of
+    /// machine: D-20261223-0828; Q-622 lets such a machine carry it,
+    /// acknowledged).
     PLANE_ON_THE_PERIMETER = "plane-on-the-perimeter", Security, Held(High), Configuration, None,
         "The Management Plane runs on the perimeter, where another machine could carry it";
     /// Fewer than two persons hold `full` in a large project -- 250 people
