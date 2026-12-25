@@ -7,9 +7,25 @@
 
 use std::fmt::Write as _;
 
+use atomos_cryptography::key::{Kind, RsaBits};
 use atomos_cryptography::password::Cost;
 use atomos_cryptography::policy::{self, Exception, Profile, Purpose, Status};
 use atomos_cryptography::{chap, derive, digest, mac, object, password, seal, tls};
+
+/// The internal CA's profile (decision 0346).
+const P384: policy::CertificateProfile = policy::INTERNAL_CERTIFICATES;
+
+/// The same, of Ed25519 keys.
+const ED25519: policy::CertificateProfile = policy::CertificateProfile {
+    key: Kind::Ed25519,
+    ..P384
+};
+
+/// The same, of RSA keys.
+const RSA: policy::CertificateProfile = policy::CertificateProfile {
+    key: Kind::Rsa(RsaBits::B4096),
+    ..P384
+};
 
 #[test]
 fn every_purpose_has_its_one_row_in_the_standard_s_order() {
@@ -70,6 +86,27 @@ fn planned(item: &str) -> bool {
         .flat_map(|part| part.split(" and "))
         .flat_map(|part| part.split(" to "))
         .all(|number| number == "1a" || number.parse::<u8>().is_ok_and(|n| (1..=28).contains(&n)))
+}
+
+/// Verifies: REQ-CRYPTO-4. Technique: partition (each kind of the internal
+/// CA's key). Oracle: specification (decision 0346: the profile's algorithm
+/// by its key's kind, and its lifetimes).
+#[test]
+fn the_internal_ca_s_profile_says_its_algorithm_by_its_key_s_kind() {
+    for (profile, said) in [
+        (&P384, "ECDSA P-384 with SHA-384"),
+        (&ED25519, "Ed25519"),
+        (&RSA, "RSA, PKCS #1 v1.5 with SHA-256"),
+    ] {
+        assert_eq!(Profile::Certificates(profile).primary(), said);
+    }
+    assert_eq!(
+        Profile::Certificates(&P384).parameters().as_deref(),
+        Some(
+            "a root valid 3650 days, until 2035-12-31 at the latest; intermediates 365 days; \
+             serials of 159 bits; name constraints"
+        )
+    );
 }
 
 /// Verifies: REQ-CRYPTO-4. Technique: partition (every held row, the
