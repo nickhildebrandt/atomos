@@ -300,7 +300,7 @@ pub(crate) mod tests {
             )
             .expect("a socket to ask for cards by");
             let index = |name: &str| {
-                crate::net::netdevice::name_to_index(&probe, name)
+                atomos_syscall_process::netdevice::name_to_index(&probe, name)
                     .ok()
                     .and_then(|index| i32::try_from(index).ok())
                     .unwrap_or_else(|| panic!("the card {name} there"))
@@ -406,7 +406,10 @@ pub(crate) mod tests {
         let status = crate::raw::process::forked(|| {
             assert!(
                 crate::thread::in_namespaces()
-                    && crate::thread::unshare(crate::thread::UnshareFlags::NEWNET).is_ok(),
+                    && atomos_syscall_process::thread::unshare(
+                        atomos_syscall_process::thread::UnshareFlags::NEWNET
+                    )
+                    .is_ok(),
                 "a network of the test's own"
             );
             let probe = crate::net::socket(
@@ -415,13 +418,15 @@ pub(crate) mod tests {
                 None,
             )
             .expect("made");
-            let loopback =
-                i32::try_from(crate::net::netdevice::name_to_index(&probe, "lo").expect("a card"))
-                    .expect("an index");
+            let loopback = i32::try_from(
+                atomos_syscall_process::netdevice::name_to_index(&probe, "lo").expect("a card"),
+            )
+            .expect("an index");
             let up = libc::IFF_UP.cast_unsigned();
             assert!(wire::new_link(0, &wire::link_message(loopback, up, up)));
-            let flags = crate::net::netdevice::interface_flags(&probe, "lo").expect("its flags");
-            assert!(flags.contains(crate::net::netdevice::InterfaceFlags::RUNNING));
+            let flags = atomos_syscall_process::netdevice::interface_flags(&probe, "lo")
+                .expect("its flags");
+            assert!(flags.contains(atomos_syscall_process::netdevice::InterfaceFlags::RUNNING));
             assert_eq!(
                 wire::operational_state(loopback),
                 u8::try_from(libc::IF_OPER_UNKNOWN).ok()
