@@ -71,9 +71,11 @@ msgstr "关机菜单"
 msgid "%b %-e_%R"
 msgstr "%-m月%-e日_%R"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. The time left, as minutes and seconds: 4:05.
 msgid "Too many failed attempts. Try again in %s."
-msgstr ""
+msgstr "失败次数过多。请在 %s 后重试。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The session could not be started."
-msgstr ""
+msgstr "无法启动会话。"

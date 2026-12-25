@@ -143,7 +143,7 @@ msgstr "_Mappe della memoria"
 msgid "_Open Files"
 msgstr "_File aperti"
 
-msgid "_Pause"
+msgid "P_ause"
 msgstr ""
 
 msgid "_Resume"
@@ -289,6 +289,9 @@ msgstr "Terminare i processi può causare perdita di dati, crash e guasti del si
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
+msgstr ""
+
+msgid "_Pause"
 msgstr ""
 
 msgid "Name"
