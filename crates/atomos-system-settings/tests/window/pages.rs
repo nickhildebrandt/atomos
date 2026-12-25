@@ -39,6 +39,10 @@ pub(crate) fn pages_tests() -> Vec<Test> {
         ),
         Test::new("the_network_page_shows_the_wired_networks", network),
         Test::new(
+            "a_network_on_a_card_without_a_carrier_says_its_cable_is_unplugged_in_the_person_s_language",
+            network_unplugged,
+        ),
+        Test::new(
             "a_network_stream_of_another_lineage_is_subscribed_to_again",
             network_resubscribed,
         ),
@@ -289,7 +293,8 @@ const SNAPSHOT: &str = r#"{"generation": 7, "lineage": "aa", "snapshot": true, "
     {"kind": "network", "key": "lab & test", "generation": 4,
      "network": {"name": "lab & test", "link": "enp2s0", "configured": false, "addresses": []}},
     {"kind": "link", "key": "enp2s0", "generation": 4,
-     "link": {"name": "enp2s0", "up": false, "state": "held"}}
+     "link": {"name": "enp2s0", "kind": "ethernet", "up": false, "carrier": false,
+              "state": "held"}}
 ]}"#;
 
 /// The Network page: the wired networks by name, their status and
@@ -322,6 +327,46 @@ fn network() {
     }
     drawn_and_named(&window, "network");
     window.destroy();
+}
+
+/// A network configured on a wired card the plan holds up, its cable out.
+const UNPLUGGED: &str = r#"{"generation": 2, "lineage": "aa", "snapshot": true, "objects": [
+    {"kind": "network", "key": "office", "generation": 2,
+     "network": {"name": "office", "link": "enp3s0", "configured": true,
+                 "addresses": ["192.0.2.9/24"]}},
+    {"kind": "link", "key": "enp3s0", "generation": 2,
+     "link": {"name": "enp3s0", "kind": "ethernet", "up": true, "carrier": false,
+              "state": "held"}}
+]}"#;
+
+/// Verifies: M21.35. Technique: scenario. Oracle: specification.
+///
+/// The Network page in German: a network on a card without a carrier says
+/// upstream's "Cable unplugged", connected or not, in the words upstream's
+/// German catalogue has for it -- the catalogue's string, so its
+/// translations apply (decision 0217).
+fn network_unplugged() {
+    let compiled = atomos_desktop_testkit::translations::compiled(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("po/de.po"),
+        atomos_system_settings::messages::DOMAIN,
+        std::path::Path::new(env!("CARGO_TARGET_TMPDIR")),
+    )
+    .unwrap_or_else(|error| panic!("{}", super::said(&error)));
+    atomos_system_settings::application::PROGRAM.translate_from(compiled.path());
+    let service = Service::start(|_| vec![reply(UNPLUGGED, true)]);
+    let (_directory, sources) = sources(None, Some(&service));
+    let window = window_on(sources);
+    let page = fed(&window, Panel::Network);
+    until("the cable is said unplugged in German", || {
+        texts(&page)
+            .iter()
+            .any(|text| text == "Kabel nicht angeschlossen")
+    });
+    assert!(texts(&page).iter().any(|text| text == "192.0.2.9/24"));
+    window.destroy();
+    atomos_system_settings::application::PROGRAM.translate_from(std::path::Path::new(
+        atomos_desktop_kit::program::LOCALE_DIRECTORY,
+    ));
 }
 
 /// An answer of another lineage than the one followed asks for the

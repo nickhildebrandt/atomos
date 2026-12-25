@@ -20,8 +20,9 @@ use atomos_network_manager::control::{
     REFUSED, RESYNC_REQUIRED, Request, TOO_MANY, called, is_set_name, read,
 };
 use atomos_network_manager::intended::{Hardware, Lease, LeaseRoute, Served};
-use atomos_network_manager::model::Kind;
+use atomos_network_manager::model::{Kind, Object};
 use atomos_network_manager::snapshot;
+use atomos_network_manager::transaction::Layers;
 use atomos_varlink::message::{self, Call, Message};
 use atomos_varlink::service::Failure;
 use serde_json::{Value, json};
@@ -783,7 +784,10 @@ fn the_varlink_fuzzer_s_seeds_are_read_as_what_they_stand_for() {
 fn the_snapshot_fuzzer_s_seeds_are_read_as_what_they_stand_for() {
     let seeds = seeds("read_model_snapshot");
     let names: Vec<&str> = seeds.iter().map(|(name, _)| name.as_str()).collect();
-    assert_eq!(names, ["empty.json", "kept.json", "refused.json"]);
+    assert_eq!(
+        names,
+        ["empty.json", "kept.json", "linked.json", "refused.json"]
+    );
     let empty = snapshot::read(&seeds[0].1).expect("a kept model");
     assert_eq!(empty.model.generation, 0);
     assert_eq!(empty.model.lineage, "5c0f6a1e2d3b4c5d6e7f8091a2b3c4d5");
@@ -793,7 +797,23 @@ fn the_snapshot_fuzzer_s_seeds_are_read_as_what_they_stand_for() {
     assert_eq!(layers.facts.served.len(), 1);
     assert_eq!(layers.enforcement.elements.len(), 1);
     assert_eq!(kept.model.history.len(), 2);
-    let refused = snapshot::read(&seeds[2].1).expect_err("refused");
+    // Links with a carrier, none and none said: read, and no layer's.
+    let linked = snapshot::read(&seeds[2].1).expect("a kept model");
+    let carriers: Vec<Option<bool>> = linked
+        .model
+        .entries
+        .values()
+        .filter_map(|entry| match &entry.object {
+            Object::Link(link) => Some(link.carrier),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(carriers, [None, Some(true), Some(false)]);
+    assert_eq!(
+        snapshot::layers(&linked.model).expect("its layers"),
+        Layers::default()
+    );
+    let refused = snapshot::read(&seeds[3].1).expect_err("refused");
     assert_eq!(
         refused.to_string(),
         "its object servedLease lan/192.168.10.51 does not hold together"

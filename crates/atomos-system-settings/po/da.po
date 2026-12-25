@@ -209,6 +209,9 @@ msgstr "Forbinder"
 msgid "Disabled"
 msgstr "Deaktiveret"
 
+msgid "Cable unplugged"
+msgstr "Kabel ikke tilsluttet"
+
 msgid "Status unknown"
 msgstr "Status ukendt"
 

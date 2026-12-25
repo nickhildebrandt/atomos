@@ -211,6 +211,9 @@ msgstr "តភ្ជាប់"
 msgid "Disabled"
 msgstr "បាន​បិទ"
 
+msgid "Cable unplugged"
+msgstr "ខ្សែ​ត្រូវ​បាន​ដក"
+
 msgid "Status unknown"
 msgstr "មិន​ស្គាល់​ស្ថានភាព"
 

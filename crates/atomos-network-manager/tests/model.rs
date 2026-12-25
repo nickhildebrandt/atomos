@@ -178,7 +178,9 @@ fn a_kernel_that_holds_the_plan_holds_every_link_and_configures_every_network() 
             kind: "bond".to_owned(),
             managed: true,
             up: true,
+            carrier: Some(false),
             master: None,
+            parent: None,
             state: LinkState::Held,
             addresses: vec!["192.168.10.1/24".to_owned()],
             departures: Vec::new(),
@@ -192,7 +194,9 @@ fn a_kernel_that_holds_the_plan_holds_every_link_and_configures_every_network() 
             kind: "ethernet".to_owned(),
             managed: true,
             up: true,
+            carrier: Some(false),
             master: Some("lan".to_owned()),
+            parent: None,
             state: LinkState::Held,
             addresses: Vec::new(),
             departures: Vec::new(),
@@ -211,22 +215,6 @@ fn a_kernel_that_holds_the_plan_holds_every_link_and_configures_every_network() 
             ("loop", "dummy"),
             ("vpn", "wireguard"),
         ])
-    );
-    // The loopback is the kernel's own: foreign, and only read, said as
-    // what the kernel's flag makes it (`IFF_LOOPBACK`).
-    assert_eq!(
-        *link(&objects, "lo"),
-        LinkObject {
-            name: "lo".to_owned(),
-            index: Some(1),
-            kind: "loopback".to_owned(),
-            managed: false,
-            up: false,
-            master: None,
-            state: LinkState::Foreign,
-            addresses: Vec::new(),
-            departures: Vec::new(),
-        }
     );
     assert_eq!(
         *network(&objects, "lan"),
@@ -261,6 +249,28 @@ fn a_kernel_that_holds_the_plan_holds_every_link_and_configures_every_network() 
             router: Some("203.0.113.1".to_owned()),
             routes: Vec::new(),
         }))
+    );
+}
+
+#[test]
+fn the_loopback_is_the_kernel_s_own_foreign_and_only_read() {
+    let objects = objects_of(&held(), &leased(), &Enforcement::default());
+    // Said as what the kernel's flag makes it (`IFF_LOOPBACK`).
+    assert_eq!(
+        *link(&objects, "lo"),
+        LinkObject {
+            name: "lo".to_owned(),
+            index: Some(1),
+            kind: "loopback".to_owned(),
+            managed: false,
+            up: false,
+            carrier: Some(false),
+            master: None,
+            parent: None,
+            state: LinkState::Foreign,
+            addresses: Vec::new(),
+            departures: Vec::new(),
+        }
     );
 }
 
@@ -322,7 +332,9 @@ fn a_link_s_state_is_how_the_kernel_holds_it() {
             kind: "dummy".to_owned(),
             managed: true,
             up: false,
+            carrier: None,
             master: None,
+            parent: None,
             state: LinkState::Absent,
             addresses: Vec::new(),
             departures: Vec::new(),
@@ -349,7 +361,7 @@ fn foreign(index: u32, name: &str, kind: KernelKind, master: Option<u32>) -> Ker
         master,
         parent: None,
         up: true,
-        carrier: Some(true),
+        carrier: true,
         state: OperationalState::Up,
         multicast: true,
         promote_secondaries: None,
@@ -419,7 +431,9 @@ fn a_link_the_plan_does_not_declare_is_foreign_and_said_as_the_kernel_says_it() 
             kind: "veth".to_owned(),
             managed: false,
             up: true,
+            carrier: Some(true),
             master: Some("docker0".to_owned()),
+            parent: None,
             state: LinkState::Foreign,
             addresses: Vec::new(),
             departures: Vec::new(),
@@ -432,6 +446,168 @@ fn a_link_the_plan_does_not_declare_is_foreign_and_said_as_the_kernel_says_it() 
         link(&objects, "docker0").addresses,
         ["172.16.0.1/16", "172.17.0.1/16"]
     );
+}
+
+/// Verifies: M21.35. Technique: partition. Oracle: specification.
+#[test]
+fn a_vlan_s_and_a_macvlan_link_s_parent_is_said_and_no_other_link_s() {
+    // Partition: a declared VLAN and macvlan link (the plan's parent), a
+    // declared bond and card (none), a foreign VLAN (the kernel's parent,
+    // by its index), a foreign macvlan link on a link the kernel does not
+    // have (none), and a foreign pair's end, whose `IFLA_LINK` names its
+    // other end, not a parent (none).
+    let mut observed = held();
+    let lan_b = index(&observed, "lan_b");
+    let mut vlan = foreign(100, "vlan9", KernelKind::Vlan { id: 9 }, None);
+    vlan.parent = Some(lan_b);
+    let mut macvlan = foreign(101, "mac9", KernelKind::Macvlan { mode: None }, None);
+    macvlan.parent = Some(999);
+    let mut pair = foreign(102, "veth0", KernelKind::Veth, None);
+    pair.parent = Some(lan_b);
+    observed.links.extend([vlan, macvlan, pair]);
+    let objects = objects_of(&observed, &leased(), &Enforcement::default());
+    let parents: BTreeMap<&str, Option<&str>> =
+        ["iot", "probe", "lan", "lan_a", "vlan9", "mac9", "veth0"]
+            .into_iter()
+            .map(|name| (name, link(&objects, name).parent.as_deref()))
+            .collect();
+    assert_eq!(
+        parents,
+        BTreeMap::from([
+            ("iot", Some("lan")),
+            ("probe", Some("uplink")),
+            ("lan", None),
+            ("lan_a", None),
+            ("vlan9", Some("lan_b")),
+            ("mac9", None),
+            ("veth0", None),
+        ])
+    );
+}
+
+/// `observed` with the carrier of each link named in `carriers` as given.
+fn with_carriers(mut observed: Observed, carriers: &[(&str, bool)]) -> Observed {
+    for found in &mut observed.links {
+        if let Some((_, carrier)) = carriers.iter().find(|(name, _)| *name == found.name) {
+            found.carrier = *carrier;
+        }
+    }
+    observed
+}
+
+/// Verifies: M21.35, REQ-NETLINK-6. Technique: partition. Oracle: specification.
+#[test]
+fn a_link_s_carrier_is_the_kernel_s_whatever_its_state_up_and_addresses() {
+    // Partition (rtnetlink(7), `IFF_LOWER_UP`): a carrier and none -- on
+    // a declared link held, one down, one the kernel does not have, and a
+    // foreign one.
+    let mut observed = with_carriers(
+        held(),
+        &[
+            ("lan_a", true),
+            ("uplink", false),
+            ("lab_port", true),
+            ("loop", false),
+        ],
+    );
+    observed.links.retain(|link| link.name != "iot");
+    for found in &mut observed.links {
+        if found.name == "loop" {
+            // A dummy held down: the kernel sets no carrier for a link
+            // that is down, and up and carrier stay two facts.
+            found.up = false;
+        }
+    }
+    observed
+        .links
+        .push(foreign(100, "veth0", KernelKind::Veth, None));
+    observed.links.last_mut().expect("the foreign link").carrier = false;
+    let objects = objects_of(&observed, &leased(), &Enforcement::default());
+    let carriers: BTreeMap<&str, (Option<bool>, bool)> =
+        ["lan_a", "uplink", "lab_port", "loop", "iot", "veth0"]
+            .into_iter()
+            .map(|name| {
+                (
+                    name,
+                    (link(&objects, name).carrier, link(&objects, name).up),
+                )
+            })
+            .collect();
+    assert_eq!(
+        carriers,
+        BTreeMap::from([
+            ("lan_a", (Some(true), true)),
+            ("uplink", (Some(false), true)),
+            ("lab_port", (Some(true), true)),
+            ("loop", (Some(false), false)),
+            // Not in the kernel: no carrier to say.
+            ("iot", (None, false)),
+            ("veth0", (Some(false), true)),
+        ])
+    );
+    // Without its carrier the uplink keeps its addresses, its state and its
+    // network configured: the carrier is said beside them, never read from
+    // them, nor they from it.
+    assert_eq!(link(&objects, "uplink").state, LinkState::Held);
+    assert_eq!(link(&objects, "uplink").addresses, ["203.0.113.10/24"]);
+    assert!(network(&objects, "uplink").configured);
+    // The interface's form: `carrier: ?bool`, null where none is said.
+    let written =
+        |name: &str| serde_json::to_value(link(&objects, name)).expect("json")["carrier"].clone();
+    assert_eq!(
+        [written("lan_a"), written("uplink"), written("iot")],
+        [json!(true), json!(false), json!(null)]
+    );
+}
+
+/// Verifies: M21.35. Technique: state-transition. Oracle: specification.
+#[test]
+fn a_carrier_lost_and_regained_is_a_generation_each_with_the_link_whole() {
+    // States: a carrier, none; events: the kernel says it lost, regained,
+    // and the same again. Each change is one generation whose one change is
+    // the link's whole object (decision 0136); saying the same again is
+    // none.
+    let mut model = Model::default();
+    let carried = with_carriers(held(), &[("uplink", true)]);
+    let first = objects_of(&carried, &leased(), &Enforcement::default());
+    model
+        .commit(&first, &Cause::of(CauseKind::Start), 10, "first")
+        .expect("a delta");
+    let uplink = (Kind::Link, "uplink".to_owned());
+    for (generation, carrier, at) in [(2, false, 11), (3, true, 12)] {
+        let objects = objects_of(
+            &with_carriers(held(), &[("uplink", carrier)]),
+            &leased(),
+            &Enforcement::default(),
+        );
+        let delta = model
+            .commit(&objects, &Cause::of(CauseKind::Kernel), at, "carrier")
+            .expect("a delta");
+        let Some(Object::Link(before)) = first.get(&uplink) else {
+            panic!("no uplink in {first:?}");
+        };
+        assert_eq!(
+            delta,
+            Delta {
+                generation,
+                changes: vec![Change {
+                    key: uplink.clone(),
+                    object: Some(Object::Link(LinkObject {
+                        carrier: Some(carrier),
+                        ..before.clone()
+                    })),
+                }],
+            }
+        );
+        assert_eq!(
+            model
+                .commit(&objects, &Cause::of(CauseKind::Kernel), at, "again")
+                .map(|delta| delta.generation),
+            None,
+            "nothing changed"
+        );
+    }
+    assert_eq!(model.entries[&uplink].changed, [1, 2, 3]);
 }
 
 #[test]
@@ -839,7 +1015,9 @@ fn a_commit_that_changes_something_is_a_generation_and_one_that_does_not_is_none
         kind: "bond".to_owned(),
         managed: true,
         up: true,
+        carrier: None,
         master: None,
+        parent: None,
         state: LinkState::Held,
         addresses: Vec::new(),
         departures: Vec::new(),
@@ -1130,7 +1308,9 @@ fn a_link_another_changed_is_departed_and_says_what_departed() {
             kind: "bond".to_owned(),
             managed: true,
             up: true,
+            carrier: Some(false),
             master: None,
+            parent: None,
             state: LinkState::Departed,
             addresses: Vec::new(),
             departures: vec![

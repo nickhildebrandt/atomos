@@ -209,6 +209,9 @@ msgstr "در حال وصل شدن"
 msgid "Disabled"
 msgstr "از کار افتاده"
 
+msgid "Cable unplugged"
+msgstr "کابل قطع شد"
+
 msgid "Status unknown"
 msgstr "وضعیت ناشناس"
 

@@ -209,6 +209,9 @@ msgstr "Connexion en cours"
 msgid "Disabled"
 msgstr "Désactivé"
 
+msgid "Cable unplugged"
+msgstr "Câble débranché"
+
 msgid "Status unknown"
 msgstr "État inconnu"
 
