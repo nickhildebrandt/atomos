@@ -176,7 +176,7 @@ fn service() -> Service {
     program.directories.private_runtime = true;
     // Its mark that it installed the machine, kept past its run for the
     // restart's condition ([`restart`]).
-    program.directories.runtime_preserved = true;
+    program.directories.runtime_preserved = atomos_program_manifest::Preserved::Yes;
     program.standard_error = Output::JournalAndConsole;
     program.standard_output = Output::JournalAndConsole;
     program.limits.time = Some(INSTALL_LIMIT.to_owned());
