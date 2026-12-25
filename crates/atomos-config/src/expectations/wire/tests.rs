@@ -1579,6 +1579,38 @@ fn a_locked_password_is_asked_by_the_account_s_name() {
     assert!(written.ends_with("password-locked\troot\n"), "{written}");
 }
 
+/// Verifies: R9.5. Technique: partition. Oracle: specification.
+#[test]
+fn a_catalogue_s_messages_are_written_three_fields_each() {
+    // docs/boot/testd.md's `translated` row: the domain, the release,
+    // the locale, then each message's context or `-`, the message and
+    // its translation's digest.
+    let written = write(&[claim(Check::Translated {
+        domain: "gtk40".to_owned(),
+        release: "GTK 4.18.6".to_owned(),
+        locale: "de_DE.UTF-8".to_owned(),
+        messages: vec![
+            crate::expectations::Translated {
+                context: None,
+                identifier: "Pick a File".to_owned(),
+                sha256: "aa".to_owned(),
+            },
+            crate::expectations::Translated {
+                context: Some("keyboard label".to_owned()),
+                identifier: "Ctrl".to_owned(),
+                sha256: "bb".to_owned(),
+            },
+        ],
+    })]);
+    assert!(
+        written.ends_with(
+            "translated\tgtk40\tGTK 4.18.6\tde_DE.UTF-8\t-\tPick a File\taa\tkeyboard \
+             label\tCtrl\tbb\n"
+        ),
+        "{written}"
+    );
+}
+
 #[test]
 fn a_mode_is_written_the_way_it_is_read() {
     let written = write(&[claim(Check::FileMode {
@@ -1746,6 +1778,12 @@ fn of_the_desktop() -> Vec<Check> {
         },
         Check::ManualPage {
             path: String::new(),
+        },
+        Check::Translated {
+            domain: String::new(),
+            release: String::new(),
+            locale: String::new(),
+            messages: Vec::new(),
         },
         Check::FontScripts {
             directory: String::new(),

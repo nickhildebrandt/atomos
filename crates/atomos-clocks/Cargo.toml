@@ -17,8 +17,13 @@ domain = "desktop/apps/clocks"
 identifier = "de.ts13.atomos.Clocks"
 needs = ["atomos-clocks-alarms", "atomos-wake"]
 # GStreamer, its core and base libraries, which it starts first in its
-# `main` (`atomos_gstreamer`).
-packages = ["libgstreamer1.0-0", "libgstreamer-plugins-base1.0-0"]
+# `main` (`atomos_gstreamer`); and libgweather's catalogue of its places'
+# names, which it looks a place's name up in (decision 0108) and which no
+# package it installs depends on. The desktop is always fully translated
+# (decision 0105; the owner, 2026-12-20, Q12), which the claim
+# `desktop:translated/libgweather-4.0-locations` holds on the machine
+# (roadmap M12.36).
+packages = ["libgstreamer1.0-0", "libgstreamer-plugins-base1.0-0", "libgweather-4-common"]
 role = "app"
 set = "utilities"
 

@@ -356,6 +356,13 @@ pub const PACKAGES: &[&str] = &[
     // The apps' toolkit.
     "libgtk-4-1",
     "libadwaita-1-0",
+    // The catalogue of GLib's messages, which every app's toolkit asks
+    // and no package the desktop installs depends on: libglib2.0-0t64
+    // only recommends it, and recommends are never installed. The desktop
+    // is always fully translated (decision 0105; the owner, 2026-12-20,
+    // Q12), which the claim `desktop:translated/glib20` holds on the
+    // machine (roadmap M12.36).
+    "libglib2.0-data",
     // The kit's About and release notes read AppStream data.
     "libappstream5",
     // The fonts, the icons, the types of files, and the loader the icon

@@ -211,7 +211,8 @@ pub struct Program {
     /// the services it asks -- its need edges.
     pub needs: &'static [&'static Program],
     /// The Debian packages it needs beyond the atomos Desktop's toolkit,
-    /// which every desktop installs: the libraries it links, each named by
+    /// which every desktop installs: the libraries it links and the data of
+    /// theirs it reads (libgweather's catalogues, the Clocks'), each named by
     /// its package, which an app's about dialog reads to credit them -- its typed
     /// needs on packages (decision 0264's `typed-need`), installed where it
     /// is carried; another part of the image may need one too (GStreamer,
