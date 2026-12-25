@@ -204,6 +204,8 @@ members = [
     "crates/atomos-printd",
     "crates/atomos-cbor",
     "crates/atomos-security-documents",
+    "crates/atomos-oscal",
+    "crates/atomos-compliance",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay
@@ -435,6 +437,7 @@ atomos-cache = { path = "crates/atomos-cache", version = "0.1.0" }
 atomos-cargo = { path = "crates/atomos-cargo", version = "0.1.0" }
 atomos-ci = { path = "crates/atomos-ci", version = "0.1.0" }
 atomos-cli = { path = "crates/atomos-cli", version = "0.1.0" }
+atomos-compliance = { path = "crates/atomos-compliance", version = "0.1.0" }
 atomos-composition = { path = "crates/atomos-composition", version = "0.1.0" }
 atomos-config = { path = "crates/atomos-config", version = "0.1.0" }
 atomos-confinement = { path = "crates/atomos-confinement", version = "0.1.0" }
@@ -527,6 +530,7 @@ atomos-node = { path = "crates/atomos-node", version = "0.1.0" }
 atomos-places = { path = "crates/atomos-places", version = "0.1.0" }
 atomos-ntp = { path = "crates/atomos-ntp", version = "0.1.0" }
 atomos-oci = { path = "crates/atomos-oci", version = "0.1.0" }
+atomos-oscal = { path = "crates/atomos-oscal", version = "0.1.0" }
 atomos-output = { path = "crates/atomos-output", version = "0.1.0" }
 atomos-peer = { path = "crates/atomos-peer", version = "0.1.0" }
 atomos-tpm = { path = "crates/atomos-tpm", version = "0.1.0" }
