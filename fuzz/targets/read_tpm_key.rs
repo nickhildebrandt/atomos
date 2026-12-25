@@ -4,11 +4,13 @@
 //! What atomos-tpm reads (§7: every parser boundary; decision 0065 as
 //! amended 2026-12-23), the first byte choosing:
 //!
-//! - `0`: the rest as a kept key, through `key::KeyBlob::read`: a key read
-//!   is the bytes it reads from when written again;
-//! - `1`: the rest as `.pcrsig`, systemd-measure's JSON, through
-//!   `policy::SignedPolicy::read`, for a fixed key: a policy read was
-//!   signed for PCR 11 by that key, as the text says.
+//! - an even one: the rest as a kept key, through `key::KeyBlob::read`: a
+//!   key read is the bytes it reads from when written again;
+//! - an odd one: the rest as `.pcrsig`, systemd-measure's JSON, through
+//!   `policy::SignedPolicy::read`, for a fixed key: a file read is one
+//!   `serde_json`'s `Value`, which reads every value, reads too, and names
+//!   under `sha256` an entry for PCR 11 alone by that key whose policy is
+//!   the one read. The signature is the TPM's to check, not the reader's.
 //!
 //! A kept key comes from its caller; `.pcrsig` from the ESP, which whoever
 //! holds the disk writes.
