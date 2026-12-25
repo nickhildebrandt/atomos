@@ -239,12 +239,6 @@ pub fn by_name(name: &str) -> Option<(&'static Type, &'static str)> {
         .max_by_key(|(_, extension)| extension.len())
 }
 
-/// The type of a MIME type.
-#[must_use]
-pub fn by_mime(mime: &str) -> Option<&'static Type> {
-    TYPES.iter().find(|candidate| candidate.mime == mime)
-}
-
 /// A file name without the extension of its type: what a single
 /// compressed file holds, and the folder an archive is extracted into.
 #[must_use]
@@ -257,7 +251,7 @@ pub fn stem(name: &str) -> &str {
 
 #[cfg(test)]
 mod tests {
-    use super::{Compression, Container, TYPES, by_mime, by_name, stem};
+    use super::{Compression, Container, TYPES, by_name, stem};
 
     #[test]
     fn the_longest_extension_names_the_type() {
@@ -274,11 +268,6 @@ mod tests {
         assert_eq!(by_name("notes.txt"), None);
         assert_eq!(stem("photos.tar.xz"), "photos");
         assert_eq!(stem("notes.txt"), "notes.txt");
-        assert_eq!(
-            by_mime("application/zip").map(|found| found.extensions[0]),
-            Some(".zip")
-        );
-        assert_eq!(by_mime("application/x-rar"), None);
         // `.tzma` is upstream's short name of an LZMA tar archive; `.tlz`
         // is lzip's, which the engine does not read.
         assert_eq!(
