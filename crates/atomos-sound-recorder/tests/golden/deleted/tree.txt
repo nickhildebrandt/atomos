@@ -1,0 +1,79 @@
+Window AtomosSoundRecorderWindow [named]
+  Generic AdwDialogHost
+    Generic AdwBin
+      Generic AdwBreakpointBin
+        Group AdwToolbarView
+          Group AdwToastOverlay
+            Group AdwViewStack
+              TabPanel AdwViewStackPage
+              TabPanel AdwViewStackPage
+                Generic GtkScrolledWindow
+                  Generic GtkViewport
+                    Group AdwClamp
+                      List GtkListBox
+                        ListItem AtomosSoundRecorderRow
+                          Generic GtkBox
+                            Group GtkStack
+                              TabPanel GtkStackPage
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Interview" [named]
+                                    Label GtkLabel "3 days ago" [named]
+                                  Generic GtkBox
+                                    Label GtkLabel "00 \u{2236} 00 \u{2236} 02 . <small>5</small>" [named]
+                              TabPanel GtkStackPage
+                            Group GtkRevealer
+                        ListItem AtomosSoundRecorderRow
+                          Generic GtkBox
+                            Group GtkStack
+                              TabPanel GtkStackPage
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Recording 1" [named]
+                                    Label GtkLabel "Last year" [named]
+                                  Generic GtkBox
+                                    Label GtkLabel "00 \u{2236} 00 \u{2236} 01 . <small>0</small>" [named]
+                              TabPanel GtkStackPage
+                            Group GtkRevealer
+              TabPanel AdwViewStackPage
+              TabPanel AdwViewStackPage
+            Alert AdwToastWidget
+              Generic AdwBin
+                Label GtkLabel "\"Lecture\" deleted" [named]
+              Button GtkButton "Undo" [named]
+                Label GtkLabel "Undo" [named]
+              Button GtkButton
+                Presentation GtkImage
+          Group GtkRevealer
+            Generic GtkWindowHandle
+              Generic GtkBox
+                Group AdwHeaderBar
+                  Generic GtkWindowHandle
+                    Generic GtkCenterBox
+                      Generic AdwGizmo
+                        Generic GtkBox
+                          Button GtkButton [named]
+                            Group AdwButtonContent
+                              Generic GtkBox
+                                Presentation GtkImage
+                                Label GtkLabel "Record" [named]
+                      Generic AdwBin
+                        Label GtkLabel "Sound Recorder" [named]
+                      Generic AdwGizmo
+                        Generic GtkBox
+                          ToggleButton GtkToggleButton [named]
+                            Presentation GtkImage
+                          Button GtkMenuButton [named]
+                            ToggleButton GtkToggleButton [named]
+                              Generic GtkBox
+                                Presentation GtkImage
+                          Group GtkWindowControls
+                            Button GtkButton [named] [described]
+                              Presentation GtkImage
+                Group AdwBanner [named]
+                  Group GtkRevealer
+                Search GtkSearchBar
+                  Group GtkRevealer
+          Group GtkRevealer
+            Generic GtkWindowHandle
+              Generic GtkBox

@@ -16,9 +16,11 @@ mod commands;
 mod configuration;
 pub(crate) mod contrast;
 mod diagrams;
+mod directives;
 pub(crate) mod links;
 mod notices;
 mod pages;
+mod pictures;
 mod structure;
 pub(crate) mod terminology;
 
@@ -30,6 +32,8 @@ use atomos_output::{Output, Summary};
 
 #[cfg(test)]
 pub(crate) use diagrams::tests::{RECIPED, rendered_for};
+#[cfg(test)]
+pub(crate) use pictures::tests::{LISTED, workspace as pictured};
 
 /// The manual's sources: `book.toml`, `src/`, the theme, the listings.
 pub(crate) const SOURCE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../manual");
@@ -118,7 +122,9 @@ pub(crate) fn build(
     let route = output.route("Build the manual");
     let step = route.add(format!("Build the pages into {}", into.display()));
     route.plan();
-    let built = route.run(step, || book::build(source, into, target))?;
+    let built = route.run(step, || {
+        book::build(source, &source.join(".."), into, target)
+    })?;
     let mut summary = Summary::new("Manual built");
     summary.row(["Pages", &built.to_string()]);
     summary.row(["Into", &into.display().to_string()]);
@@ -132,6 +138,33 @@ pub(crate) fn build(
 /// it where the manual's `.vale.ini` looks for it.
 pub(crate) fn vocabulary(source: &Path) -> Result<Vec<(String, String)>, Error> {
     Ok(terminology::vale(&terms(source)?))
+}
+
+/// `cargo xtask manual pin`: the pixels of every picture of the manual in
+/// `source` recorded in `pictures.lock` with its id, once its alt text and
+/// caption are read against it -- what the build then holds each picture's
+/// words to.
+pub(crate) fn pin(source: &Path, output: &Output) -> Result<(), Error> {
+    let route = output.route("Pin the pictures' words");
+    let step = route.add(format!(
+        "Record the pixels each picture of {} shows in {}",
+        pictures::LIST,
+        pictures::LOCK
+    ));
+    route.plan();
+    let pinned = route.run(step, || {
+        let (pictures, found) = pictures::made(source, &source.join(".."), true);
+        faults(found)?;
+        write(
+            &source.join(pictures::LOCK),
+            pictures::lock(&pictures).as_bytes(),
+        )?;
+        Ok::<_, Error>(pictures.len())
+    })?;
+    let mut summary = Summary::new("Pictures pinned");
+    summary.row(["Pictures", &pinned.to_string()]);
+    output.summary(&summary);
+    Ok(())
 }
 
 /// `cargo xtask manual check`: every rule of the manual in `source` that
@@ -149,6 +182,9 @@ pub(crate) fn check(
     let copy = scratch.join("sources");
     let generated = scratch.join(GENERATED);
     let grammar = atomos_cli::command_line::command();
+    // The manual is the workspace's, and the tests' pictures are there: the
+    // copy is built with the same workspace.
+    let workspace = source.join("..");
 
     let route = output.route("Check the manual");
     let reference = route.add("Check that every command and option has its page and manual page");
@@ -185,7 +221,7 @@ pub(crate) fn check(
     let (pages, additional) = route.run(built, || {
         let config = book::config(source)?;
         faults(book::sidebar(&config))?;
-        let pages = book::build(source, &first, target)?;
+        let pages = book::build(source, &workspace, &first, target)?;
         let additional = config
             .html_config()
             .map_or_else(Vec::new, |html| html.additional_css);
@@ -193,7 +229,7 @@ pub(crate) fn check(
     })?;
     route.run(again, || {
         copied(source, &copy)?;
-        book::build(&copy, &second, target)?;
+        book::build(&copy, &workspace, &second, target)?;
         faults(differences(&tree(&first)?, &tree(&second)?))
     })?;
     route.run(written, || {
@@ -215,9 +251,9 @@ pub(crate) fn check(
         let stylesheet = read(&source.join(contrast::STYLESHEET))?;
         let mut found = contrast::faults(&contrast::stock(&files), &stylesheet);
         found.extend(contrast::overrides(&stylesheet));
-        found.extend(contrast::confined(&read(
-            &source.join(contrast::DIAGRAMS.0),
-        )?));
+        for figures in contrast::FIGURES {
+            found.extend(contrast::confined(figures, &read(&source.join(figures.0))?));
+        }
         faults(found)
     })?;
 
@@ -265,9 +301,10 @@ pub(crate) fn links(directory: &Path, output: &Output) -> Result<(), Error> {
 pub(crate) const GENERATED: &str = "generated";
 
 /// The pages the build generates for the manual in `source`, from
-/// `grammar` and the diagrams rendered beneath `target`, written as
-/// Markdown under `into`, which is emptied first: each diagram's words are
-/// prose of the manual's as its pages are.
+/// `grammar`, the diagrams rendered beneath `target` and the pictures'
+/// list, written as Markdown under `into`, which is emptied first: each
+/// diagram's words and each picture's alt text and caption are prose of
+/// the manual's as its pages are.
 fn copied_generated(
     source: &Path,
     grammar: &clap::Command,
@@ -286,6 +323,12 @@ fn copied_generated(
             diagrams::worded(&drawing).as_bytes(),
         )?;
     }
+    // The builds before this step refused a list that does not read.
+    let entries = pictures::listed(source).unwrap_or_default();
+    write(
+        &into.join(format!("{}.md", pictures::BUILT)),
+        pictures::worded(&entries).as_bytes(),
+    )?;
     let glossary = format!("# Glossary\n{}", terminology::glossary(&terms(source)?));
     write(&into.join("reference/glossary.md"), glossary.as_bytes())
 }
