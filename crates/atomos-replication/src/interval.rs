@@ -19,7 +19,7 @@
 //! where the copies keep up. A copy that lags, its newer siblings silent,
 //! may take the volume over further behind; the lag each copy shows
 //! (roadmap M5.38) and its alert say when the loss shown no longer holds.
-//! Where the old holder still answers, its sealed final snapshot holds what
+//! Where the old holder still answers, its quiesced final snapshot holds what
 //! it wrote since; a successor pulling it before it promotes (replication-
 //! review §2.4.6) is to bring the loss to nothing, and is not built yet.
 
@@ -106,6 +106,7 @@ mod tests {
 
     use super::{FLOOR, NotMet, Scope, interval, worst_loss};
 
+    /// Verifies: REQ-REPLICATION-13. Technique: partition. Oracle: specification.
     #[test]
     fn without_a_recovery_point_the_standard_interval_applies() {
         let transfer = Duration::from_secs(13);
@@ -119,6 +120,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-REPLICATION-13. Technique: boundary. Oracle: specification.
     #[test]
     fn a_recovery_point_leaves_room_for_the_transfer_in_whole_minutes() {
         // 3.3 GB, the review's fifteen minutes of random writes, at 1 Gbit/s.
@@ -135,6 +137,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-REPLICATION-13. Technique: boundary. Oracle: specification.
     #[test]
     fn a_recovery_point_below_the_floor_and_the_transfer_is_not_met() {
         let transfer = Duration::from_secs(30);
@@ -154,6 +157,7 @@ mod tests {
         assert!(interval(Scope::Site, Some(Duration::ZERO), Duration::ZERO).is_err());
     }
 
+    /// Verifies: REQ-REPLICATION-13. Technique: partition. Oracle: specification.
     #[test]
     fn the_worst_loss_is_an_interval_and_a_transfer() {
         assert_eq!(
@@ -168,6 +172,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-REPLICATION-13. Technique: property. Oracle: invariant.
         #[test]
         fn a_derived_interval_always_meets_its_recovery_point(
             point in 0u64..100_000,
