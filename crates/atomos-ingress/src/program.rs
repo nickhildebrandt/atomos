@@ -22,6 +22,11 @@
 //!   assessment reads ([`crate::assessment`]). A link is pinned by the
 //!   index of the interface it runs on: every network there shares it, and
 //!   it goes with the last of them.
+//! - `reattach <attachment>`, as the instance reloads -- a card of its bond
+//!   come back: `attach` again in place, the network's entries and links
+//!   made to match the cards there now, and nothing detached first. A
+//!   reload that fails stops nothing, so it says that the network's Kea
+//!   serves on.
 //! - `detach <attachment>`, as the instance stops: the statement first,
 //!   then the network's entries, then each link no network needs any more.
 //!
@@ -59,8 +64,8 @@ pub const ACCOUNT: &str = "atomos-ingress";
 /// ships, in the verified system.
 pub const PROGRAM: &str = atomos_programs::INGRESS.path;
 
-/// The rule of udev's that starts a network's unit again whenever its
-/// interface appears, which the build writes.
+/// The rule of udev's that reloads a network's unit whenever a card of its
+/// bond appears anew, which the build writes.
 pub const RULES: &str = "/etc/udev/rules.d/90-atomos-ingress.rules";
 
 /// The unit systemd has for the network device `interface`, its name
@@ -218,7 +223,8 @@ pub enum Asked {
     /// None of the program's ways to be started.
     #[error(
         "atomos-ingress is started by its units as `load`, `unload`, `attach <attachment>`, \
-         `detach <attachment>`, `clients <attachment>...` or `assess <attachment>...`"
+         `reattach <attachment>`, `detach <attachment>`, `clients <attachment>...` or `assess \
+         <attachment>...`"
     )]
     Usage,
     /// An attachment that does not read.
@@ -232,9 +238,9 @@ pub enum Asked {
     Unlimited(String),
 }
 
-/// Run as `words` asks -- `load`, `unload`, `attach` or `detach` -- through
-/// `kernel`, saying what it does to `journal`: 0 where it did it, 1 where it
-/// did not, 2 where it was asked wrongly.
+/// Run as `words` asks -- `load`, `unload`, `attach`, `reattach` or
+/// `detach` -- through `kernel`, saying what it does to `journal`: 0 where
+/// it did it, 1 where it did not, 2 where it was asked wrongly.
 pub fn run<K: Kernel>(
     words: &[String],
     context: &Context,
@@ -245,8 +251,13 @@ pub fn run<K: Kernel>(
     match words.as_slice() {
         ["load"] => load(context, kernel, journal),
         ["unload"] => unload(context, kernel, journal),
-        [verb @ ("attach" | "detach"), written] => match read(written) {
-            Ok(attachment) if *verb == "attach" => attach(&attachment, context, kernel, journal),
+        [verb @ ("attach" | "reattach" | "detach"), written] => match read(written) {
+            Ok(attachment) if *verb == "attach" => {
+                attach(&attachment, Attaching::Started, context, kernel, journal)
+            }
+            Ok(attachment) if *verb == "reattach" => {
+                attach(&attachment, Attaching::Renewed, context, kernel, journal)
+            }
             Ok(attachment) => detach(&attachment, context, kernel, journal),
             Err(error) => {
                 say(journal, Priority::Error, said(&Asked::from(error)));
@@ -435,9 +446,25 @@ fn locked<E: std::error::Error>(
     atomos_syscall_process::locked::Locked::exclusive(directory).map_err(unlockable)
 }
 
-/// `attach`: the network protected on its port, and stated.
+/// Whether the network's unit is started or, running, reloaded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Attaching {
+    /// `attach`: the unit's start, which fails where the program does not
+    /// protect the network -- and its Kea, bound to the unit, is not
+    /// started.
+    Started,
+    /// `reattach`: the running unit's reload, as a card of the network's
+    /// bond comes back -- the network attached anew in place, its entries
+    /// and links made to match the cards there now. A reload that fails
+    /// leaves the unit running and its Kea serving: systemd stops nothing
+    /// for it, so the program says so.
+    Renewed,
+}
+
+/// `attach` and `reattach`: the network protected on its port, and stated.
 fn attach<K: Kernel>(
     attachment: &Attachment,
+    attaching: Attaching,
     context: &Context,
     kernel: &mut K,
     journal: &mut dyn atomos_journal::Journal,
@@ -466,13 +493,23 @@ fn attach<K: Kernel>(
             0
         }
         Err(error) => {
+            let interface = &attachment.interface;
+            let what = match attaching {
+                Attaching::Started => format!(
+                    "the ingress program does not protect the network of {interface}, and its \
+                     Kea does not serve it"
+                ),
+                Attaching::Renewed => format!(
+                    "the ingress program could not attach the network of {interface} anew as a \
+                     card of it came back, and its Kea serves on: a frame on a card the program \
+                     is not linked to goes unjudged"
+                ),
+            };
             say(
                 journal,
                 Priority::Error,
                 format!(
-                    "the ingress program does not protect the network of {}, and its Kea does \
-                     not serve it; the firewall still holds every rule: {}",
-                    attachment.interface,
+                    "{what}; the firewall still holds every rule: {}",
                     said(&error)
                 ),
             );
@@ -1099,6 +1136,49 @@ mod tests {
         assert_eq!(code, 1);
         assert!(
             journal.contains("the statement that it is protected is not written"),
+            "{journal}"
+        );
+    }
+
+    /// Verifies: REQ-FIREWALL-198. Technique: scenario, the reload of a
+    /// network's running unit. Oracle: specification (decision 0086 as
+    /// amended 2026-12-24).
+    #[test]
+    fn a_reattach_renews_the_network_in_place_and_one_that_fails_says_its_kea_serves_on() {
+        let root = tempfile::tempdir().expect("a directory");
+        let context = machine(root.path());
+        // Its entry on a port it no longer arrives on, the link there kept
+        // for nothing else: taken away, and the network entered and linked
+        // where it arrives now -- nothing detached first.
+        let mut kernel = Stand {
+            entries: BTreeMap::from([([9, 0], [5, 1])]),
+            links: BTreeMap::from([(9, 9)]),
+            ..Stand::default()
+        };
+        let (code, journal) = ran(&["reattach", "1:lan=early,storm"], &context, &mut kernel);
+        assert_eq!(code, 0, "{journal}");
+        assert!(
+            journal.contains("protects 1:lan=early,storm on the port 3"),
+            "{journal}"
+        );
+        assert_eq!(kernel.entries, BTreeMap::from([([3, 0], [5, 1])]));
+        assert_eq!(kernel.made, [3]);
+        assert_eq!(kernel.unlinked, [9]);
+        // Asked again with nothing changed, it changes nothing.
+        let (code, journal) = ran(&["reattach", "1:lan=early,storm"], &context, &mut kernel);
+        assert_eq!(code, 0, "{journal}");
+        assert!(journal.contains("(3, a link there already)"), "{journal}");
+        assert_eq!(kernel.made, [3]);
+        // One that fails says the unit runs on and its Kea with it.
+        let (code, journal) = ran(&["reattach", "1:gone=early"], &context, &mut kernel);
+        assert_eq!(code, 1);
+        assert!(
+            journal.contains(
+                "<3>atomos-ingress: the ingress program could not attach the network of gone \
+                 anew as a card of it came back, and its Kea serves on: a frame on a card the \
+                 program is not linked to goes unjudged; the firewall still holds every rule: \
+                 its interface gone is not there"
+            ),
             "{journal}"
         );
     }

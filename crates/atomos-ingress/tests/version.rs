@@ -34,7 +34,8 @@ fn refuses(words: &[&str]) {
     assert!(
         said.contains(
             "atomos-ingress is started by its units as `load`, `unload`, `attach <attachment>`, \
-             `detach <attachment>`, `clients <attachment>...` or `assess <attachment>...`"
+             `reattach <attachment>`, `detach <attachment>`, `clients <attachment>...` or `assess \
+             <attachment>...`"
         ),
         "{said}"
     );
