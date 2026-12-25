@@ -242,7 +242,7 @@ impl Budget {
 
     /// The limits.
     #[must_use]
-    pub fn limits(&self) -> &Limits {
+    pub(crate) fn limits(&self) -> &Limits {
         &self.limits
     }
 
@@ -258,7 +258,7 @@ impl Budget {
     /// # Errors
     ///
     /// The evaluation timed out (upstream's word for a cancellation too).
-    pub fn check(&self) -> Result<(), Error> {
+    pub(crate) fn check(&self) -> Result<(), Error> {
         let cancelled = self
             .cancelled
             .as_ref()
@@ -310,7 +310,7 @@ impl Budget {
     /// # Errors
     ///
     /// The evaluation timed out, or the expression is too complex.
-    pub fn check_tokens(&self, tokens: usize) -> Result<(), Error> {
+    pub(crate) fn check_tokens(&self, tokens: usize) -> Result<(), Error> {
         self.check()?;
         let limit = self.limits.tokens;
         if limit > 0 && tokens > limit {
@@ -324,7 +324,7 @@ impl Budget {
     /// # Errors
     ///
     /// The evaluation timed out, or the result is too large.
-    pub fn check_output_digits(&self, digits: usize) -> Result<(), Error> {
+    pub(crate) fn check_output_digits(&self, digits: usize) -> Result<(), Error> {
         self.check()?;
         let limit = self.limits.output_digits;
         if limit > 0 && digits > limit {
@@ -338,7 +338,7 @@ impl Budget {
     /// # Errors
     ///
     /// The expression nests deeper than allowed, which is "too complex".
-    pub fn check_nesting(&self, depth: usize) -> Result<(), Error> {
+    pub(crate) fn check_nesting(&self, depth: usize) -> Result<(), Error> {
         if depth > self.limits.nesting {
             return Err(exhausted(text::EXPRESSION_TOO_COMPLEX));
         }
@@ -350,7 +350,7 @@ impl Budget {
     /// # Errors
     ///
     /// The tree is deeper than allowed, which is "too complex".
-    pub fn check_depth(&self, depth: usize) -> Result<(), Error> {
+    pub(crate) fn check_depth(&self, depth: usize) -> Result<(), Error> {
         if depth > self.limits.depth {
             return Err(exhausted(text::EXPRESSION_TOO_COMPLEX));
         }

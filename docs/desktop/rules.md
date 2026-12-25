@@ -307,6 +307,24 @@ Debian 13 is what every image is made of, and its versions are the ceiling:
 - **R3.2** A model crate is a library tested like every atomos library:
   unit, property, oracle and fuzz tests, every line covered (§15). Its
   user-visible text is message identifiers, not translations (§9).
+  **It publishes what is used** (roadmap M22.297): an item is `pub` only
+  where a crate outside the model -- its program, its helper, another
+  crate of the desktop -- a fuzz target or the model's own `tests/` names
+  it, where a public item's signature carries it, or where a public item's
+  documentation names it as part of its contract (a bound a reader holds,
+  a word a record keeps); every other item is `pub(crate)` or private, and
+  one that only the crate's unit tests reach is `#[cfg(test)]`. An item
+  the model's own code uses and only its `tests/` name besides is part of
+  the surface those tests specify -- a bound its readers hold, a message
+  it returns, an enumeration of a type's values or their written names, a
+  record's accessor, an operation of the engine its upstream's tests name
+  -- and stays `pub`. An item no code of the model's reaches but a test is
+  dead code (CONTRIBUTING §5c): it goes with its tests, unless its
+  documentation names the row that brings its program (the Calculator's
+  algebra, M12.58); roadmap M22.432 lists those that remain, each to
+  remove or wire. Review holds the rule, with no check of its own (the
+  owner, 2026-12-22): the compiler shows what a crate names when its
+  items are made `pub(crate)`.
 - **R3.3** *(CONTRIBUTING §5d rule 4.)* The program is `src/main.rs`. A
   `src/lib.rs` beside it exists only for what its `harness = false` tests
   or a fuzz target must link, and its `//!` says which.

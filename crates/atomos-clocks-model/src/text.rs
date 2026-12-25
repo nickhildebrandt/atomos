@@ -111,56 +111,56 @@ impl fmt::Display for Text {
 // The messages of src/utils.vala (51.0).
 
 /// A place at the local offset.
-pub const CURRENT_TIMEZONE: Message = Message::new("Current timezone");
+pub(crate) const CURRENT_TIMEZONE: Message = Message::new("Current timezone");
 /// A place whose clock is behind the local one, by `%s` hours.
-pub const HOURS_BEHIND: Message = Message::counted("%s hour behind", "%s hours behind");
+pub(crate) const HOURS_BEHIND: Message = Message::counted("%s hour behind", "%s hours behind");
 /// A place whose clock is ahead of the local one, by `%s` hours.
-pub const HOURS_AHEAD: Message = Message::counted("%s hour ahead", "%s hours ahead");
+pub(crate) const HOURS_AHEAD: Message = Message::counted("%s hour ahead", "%s hours ahead");
 /// The repeat toggle of Monday.
-pub const MONDAY_SYMBOL: Message = Message::in_context("Alarm|Repeat-On|Monday", "M");
+pub(crate) const MONDAY_SYMBOL: Message = Message::in_context("Alarm|Repeat-On|Monday", "M");
 /// The repeat toggle of Tuesday.
-pub const TUESDAY_SYMBOL: Message = Message::in_context("Alarm|Repeat-On|Tuesday", "T");
+pub(crate) const TUESDAY_SYMBOL: Message = Message::in_context("Alarm|Repeat-On|Tuesday", "T");
 /// The repeat toggle of Wednesday.
-pub const WEDNESDAY_SYMBOL: Message = Message::in_context("Alarm|Repeat-On|Wednesday", "W");
+pub(crate) const WEDNESDAY_SYMBOL: Message = Message::in_context("Alarm|Repeat-On|Wednesday", "W");
 /// The repeat toggle of Thursday.
-pub const THURSDAY_SYMBOL: Message = Message::in_context("Alarm|Repeat-On|Thursday", "T");
+pub(crate) const THURSDAY_SYMBOL: Message = Message::in_context("Alarm|Repeat-On|Thursday", "T");
 /// The repeat toggle of Friday.
-pub const FRIDAY_SYMBOL: Message = Message::in_context("Alarm|Repeat-On|Friday", "F");
+pub(crate) const FRIDAY_SYMBOL: Message = Message::in_context("Alarm|Repeat-On|Friday", "F");
 /// The repeat toggle of Saturday.
-pub const SATURDAY_SYMBOL: Message = Message::in_context("Alarm|Repeat-On|Saturday", "S");
+pub(crate) const SATURDAY_SYMBOL: Message = Message::in_context("Alarm|Repeat-On|Saturday", "S");
 /// The repeat toggle of Sunday.
-pub const SUNDAY_SYMBOL: Message = Message::in_context("Alarm|Repeat-On|Sunday", "S");
+pub(crate) const SUNDAY_SYMBOL: Message = Message::in_context("Alarm|Repeat-On|Sunday", "S");
 /// An alarm that repeats on Mondays alone.
-pub const MONDAYS: Message = Message::new("Mondays");
+pub(crate) const MONDAYS: Message = Message::new("Mondays");
 /// An alarm that repeats on Tuesdays alone.
-pub const TUESDAYS: Message = Message::new("Tuesdays");
+pub(crate) const TUESDAYS: Message = Message::new("Tuesdays");
 /// An alarm that repeats on Wednesdays alone.
-pub const WEDNESDAYS: Message = Message::new("Wednesdays");
+pub(crate) const WEDNESDAYS: Message = Message::new("Wednesdays");
 /// An alarm that repeats on Thursdays alone.
-pub const THURSDAYS: Message = Message::new("Thursdays");
+pub(crate) const THURSDAYS: Message = Message::new("Thursdays");
 /// An alarm that repeats on Fridays alone.
-pub const FRIDAYS: Message = Message::new("Fridays");
+pub(crate) const FRIDAYS: Message = Message::new("Fridays");
 /// An alarm that repeats on Saturdays alone.
-pub const SATURDAYS: Message = Message::new("Saturdays");
+pub(crate) const SATURDAYS: Message = Message::new("Saturdays");
 /// An alarm that repeats on Sundays alone.
-pub const SUNDAYS: Message = Message::new("Sundays");
+pub(crate) const SUNDAYS: Message = Message::new("Sundays");
 /// An alarm that repeats on all seven days.
-pub const EVERY_DAY: Message = Message::new("Every Day");
+pub(crate) const EVERY_DAY: Message = Message::new("Every Day");
 /// An alarm that repeats from Monday to Friday.
-pub const WEEKDAYS: Message = Message::new("Weekdays");
+pub(crate) const WEEKDAYS: Message = Message::new("Weekdays");
 /// An alarm that repeats on Saturday and Sunday.
-pub const WEEKENDS: Message = Message::new("Weekends");
+pub(crate) const WEEKENDS: Message = Message::new("Weekends");
 
 // The unit phrases of the duration, from src/utils.vala of 49.0, which 50
 // replaced by ICU's; and the list patterns new in the port, which join them
 // as ICU's English joins units (the porting specification, section 2.5).
 
 /// A number of days.
-pub const DAYS: Message = Message::counted("%s day", "%s days");
+pub(crate) const DAYS: Message = Message::counted("%s day", "%s days");
 /// A number of hours.
-pub const HOURS: Message = Message::counted("%s hour", "%s hours");
+pub(crate) const HOURS: Message = Message::counted("%s hour", "%s hours");
 /// A number of minutes.
-pub const MINUTES: Message = Message::counted("%s minute", "%s minutes");
+pub(crate) const MINUTES: Message = Message::counted("%s minute", "%s minutes");
 /// Two units of a duration, the larger first.
 pub const TWO_UNITS: Message = Message::in_context("Units of a duration", "%1$s, %2$s");
 /// Three units of a duration, the largest first.
@@ -169,89 +169,89 @@ pub const THREE_UNITS: Message = Message::in_context("Units of a duration", "%1$
 // The messages of src/world-item.vala.
 
 /// A place whose date is a day after the local one.
-pub const TOMORROW: Message = Message::new("Tomorrow");
+pub(crate) const TOMORROW: Message = Message::new("Tomorrow");
 /// A place whose date is a day before the local one.
-pub const YESTERDAY: Message = Message::new("Yesterday");
+pub(crate) const YESTERDAY: Message = Message::new("Yesterday");
 
 // The messages of src/alarm-row.vala.
 
 /// A named alarm, snoozed until a time.
-pub const SNOOZED_NAMED: Message = Message::new("%s: Snoozed until %s");
+pub(crate) const SNOOZED_NAMED: Message = Message::new("%s: Snoozed until %s");
 /// An unnamed alarm, snoozed until a time.
-pub const SNOOZED: Message = Message::new("Snoozed until %s");
+pub(crate) const SNOOZED: Message = Message::new("Snoozed until %s");
 /// A named alarm that rang unanswered.
-pub const MISSED_NAMED: Message = Message::new("Alarm %s was missed");
+pub(crate) const MISSED_NAMED: Message = Message::new("Alarm %s was missed");
 /// An unnamed alarm that rang unanswered.
-pub const MISSED: Message = Message::new("Alarm was missed");
+pub(crate) const MISSED: Message = Message::new("Alarm was missed");
 
 // The ring and snooze durations of src/alarm-setup-dialog.vala.
 
 /// One minute.
-pub const ONE_MINUTE: Message = Message::new("1 minute");
+pub(crate) const ONE_MINUTE: Message = Message::new("1 minute");
 /// Five minutes.
-pub const FIVE_MINUTES: Message = Message::new("5 minutes");
+pub(crate) const FIVE_MINUTES: Message = Message::new("5 minutes");
 /// Ten minutes.
-pub const TEN_MINUTES: Message = Message::new("10 minutes");
+pub(crate) const TEN_MINUTES: Message = Message::new("10 minutes");
 /// Fifteen minutes.
-pub const FIFTEEN_MINUTES: Message = Message::new("15 minutes");
+pub(crate) const FIFTEEN_MINUTES: Message = Message::new("15 minutes");
 /// Twenty minutes.
-pub const TWENTY_MINUTES: Message = Message::new("20 minutes");
+pub(crate) const TWENTY_MINUTES: Message = Message::new("20 minutes");
 /// Thirty minutes.
-pub const THIRTY_MINUTES: Message = Message::new("30 minutes");
+pub(crate) const THIRTY_MINUTES: Message = Message::new("30 minutes");
 
 // The sounds of src/alarm-sound-model.vala and data/ui/sound-chooser.ui.
 
 /// No sound.
-pub const SILENT: Message = Message::new("Silent");
+pub(crate) const SILENT: Message = Message::new("Silent");
 /// The sound `beep-beep`.
-pub const BEEP_BEEP: Message = Message::new("Beep-Beep");
+pub(crate) const BEEP_BEEP: Message = Message::new("Beep-Beep");
 /// The sound `bird`.
-pub const BIRD: Message = Message::new("Bird");
+pub(crate) const BIRD: Message = Message::new("Bird");
 /// The sound `bonfire`.
-pub const BONFIRE: Message = Message::new("Bonfire");
+pub(crate) const BONFIRE: Message = Message::new("Bonfire");
 /// The sound `boudoir`.
-pub const BOUDOIR: Message = Message::new("Boudoir");
+pub(crate) const BOUDOIR: Message = Message::new("Boudoir");
 /// The sound `bouncing`.
-pub const BOUNCING: Message = Message::new("Bouncing");
+pub(crate) const BOUNCING: Message = Message::new("Bouncing");
 /// The sound `cautious-steps`.
-pub const CAUTIOUS_STEPS: Message = Message::new("Cautious Steps");
+pub(crate) const CAUTIOUS_STEPS: Message = Message::new("Cautious Steps");
 /// The sound `chirping`.
-pub const CHIRPING: Message = Message::new("Chirping");
+pub(crate) const CHIRPING: Message = Message::new("Chirping");
 /// The sound `class-act`.
-pub const CLASS_ACT: Message = Message::new("Class Act");
+pub(crate) const CLASS_ACT: Message = Message::new("Class Act");
 /// The sound `crossing-bell`.
-pub const CROSSING_BELL: Message = Message::new("Crossing Bell");
+pub(crate) const CROSSING_BELL: Message = Message::new("Crossing Bell");
 /// The sound `daydreaming`.
-pub const DAYDREAMING: Message = Message::new("Daydreaming");
+pub(crate) const DAYDREAMING: Message = Message::new("Daydreaming");
 /// The sound `digitone`.
-pub const DIGITONE: Message = Message::new("Digitone");
+pub(crate) const DIGITONE: Message = Message::new("Digitone");
 /// The sound `enchanting`.
-pub const ENCHANTING: Message = Message::new("Enchanting");
+pub(crate) const ENCHANTING: Message = Message::new("Enchanting");
 /// The sound `glass-bell`.
-pub const GLASS_BELL: Message = Message::new("Glass Bell");
+pub(crate) const GLASS_BELL: Message = Message::new("Glass Bell");
 /// The sound `guitar`.
-pub const GUITAR: Message = Message::new("Guitar");
+pub(crate) const GUITAR: Message = Message::new("Guitar");
 /// The sound `jolly`.
-pub const JOLLY: Message = Message::new("Jolly");
+pub(crate) const JOLLY: Message = Message::new("Jolly");
 /// The sound `mystery`.
-pub const MYSTERY: Message = Message::new("Mystery");
+pub(crate) const MYSTERY: Message = Message::new("Mystery");
 /// The sound `ping-ping`.
-pub const PING_PING: Message = Message::new("Ping Ping");
+pub(crate) const PING_PING: Message = Message::new("Ping Ping");
 /// The sound `school-bell`.
-pub const SCHOOL_BELL: Message = Message::new("School Bell");
+pub(crate) const SCHOOL_BELL: Message = Message::new("School Bell");
 /// The sound `sonar`.
-pub const SONAR: Message = Message::new("Sonar");
+pub(crate) const SONAR: Message = Message::new("Sonar");
 /// The sound `sparkling`.
-pub const SPARKLING: Message = Message::new("Sparkling");
+pub(crate) const SPARKLING: Message = Message::new("Sparkling");
 /// The sound `tingling`.
-pub const TINGLING: Message = Message::new("Tingling");
+pub(crate) const TINGLING: Message = Message::new("Tingling");
 /// The sound `toys`.
-pub const TOYS: Message = Message::new("Toys");
+pub(crate) const TOYS: Message = Message::new("Toys");
 
 // The message of src/stopwatch-laps-row.vala.
 
 /// A lap's number.
-pub const LAP: Message = Message::new("Lap %i");
+pub(crate) const LAP: Message = Message::new("Lap %i");
 
 // The port's: the columns of the laps a stopwatch copies (decision 0138).
 
@@ -259,11 +259,11 @@ pub const LAP: Message = Message::new("Lap %i");
 const LAPS_COPIED: &str = "Columns of the laps copied";
 
 /// The column of a lap's number.
-pub const LAP_COLUMN: Message = Message::in_context(LAPS_COPIED, "Lap");
+pub(crate) const LAP_COLUMN: Message = Message::in_context(LAPS_COPIED, "Lap");
 /// The column of a lap's duration.
-pub const LAP_TIME_COLUMN: Message = Message::in_context(LAPS_COPIED, "Lap time");
+pub(crate) const LAP_TIME_COLUMN: Message = Message::in_context(LAPS_COPIED, "Lap time");
 /// The column of the time counted at the end of a lap.
-pub const TOTAL_COLUMN: Message = Message::in_context(LAPS_COPIED, "Total");
+pub(crate) const TOTAL_COLUMN: Message = Message::in_context(LAPS_COPIED, "Total");
 
 /// The comment for translators of the columns of the laps copied.
 const COLUMN_NOTE: &str = "Translators: A column's heading of a stopwatch's laps, copied to\n\

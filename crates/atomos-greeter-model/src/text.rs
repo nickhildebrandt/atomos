@@ -18,7 +18,7 @@ use atomos_gettext::Message;
 pub const NOT_LISTED: Message = Message::new("Not listed?");
 
 /// The entry's hint where the greeter asks for an account by name.
-pub const USERNAME: Message = Message::new("Username");
+pub(crate) const USERNAME: Message = Message::new("Username");
 
 /// The entry's hint where PAM asks `Password:`, PAM's own word replaced so
 /// that it is translated.
@@ -30,7 +30,7 @@ pub const CANCEL: Message = Message::new("Cancel");
 
 /// What the greeter says where the login daemon failed closed, or cannot
 /// be reached at all (`util.js`, a verifier that could not start).
-pub const AUTHENTICATION_ERROR: Message = Message::new("Authentication error");
+pub(crate) const AUTHENTICATION_ERROR: Message = Message::new("Authentication error");
 
 /// What the greeter says where an authentication failed and PAM's modules
 /// said nothing of why: GDM's worker's words.
@@ -86,7 +86,7 @@ pub const WAITING: Message = Message::new("Too many failed attempts. Try again i
 
 /// What the greeter says where systemd did not start the person's session.
 /// New in the port: GDM's worker starts the session itself.
-pub const SESSION_FAILED: Message = Message::new("The session could not be started.");
+pub(crate) const SESSION_FAILED: Message = Message::new("The session could not be started.");
 
 /// Every message the model and the program can show.
 #[must_use]
