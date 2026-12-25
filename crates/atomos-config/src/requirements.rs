@@ -1464,10 +1464,9 @@ fn nothing(_: &Config, _: u64) -> Contribution {
 
 #[cfg(test)]
 mod tests {
+    use atomos_hardware::asked::{BOOT_COPIES, MEMORY_STEP};
     use atomos_hardware::capability::Capability;
     use atomos_hardware::level::BASELINE;
-
-    use atomos_hardware::asked::{BOOT_COPIES, MEMORY_STEP};
 
     use super::{BOOT_DISK, CONTRIBUTORS, GENERATED, Image, derived, documented, memory};
     use crate::schema::Config;
