@@ -9,10 +9,23 @@
 //! are fixed, so that no path of a builder reaches a result: the release
 //! unpacked into [`SOURCE`] (its top directory stripped), a build directory
 //! [`BUILD`] for the kinds that build apart, the crates a cargo build
-//! compiles unpacked into [`CRATES`], what it installs into
+//! compiles unpacked into [`CRATES`], the modules a Go build takes laid as
+//! a module proxy's files in [`MODULES`], what it installs into
 //! [`DESTINATION`], and the record of its switches a build system prints
-//! rather than writes into [`EFFECTIVE`]. Parallelism is the facility's
-//! (`MAKEFLAGS`, cargo's jobs), never the plan's: it makes no other bytes.
+//! rather than writes into [`EFFECTIVE`].
+//!
+//! A Go build takes its modules from [`MODULES`] alone (`GOPROXY=file://`,
+//! no network): the go command holds each module it takes to its hash in
+//! the release's own `go.sum` as it unpacks it, and fails where one
+//! differs or is missing -- Go's own check, with the release's own lock,
+//! and with no checksum database, which is the network (`GOSUMDB=off`). It
+//! builds with the Go of its environment and no other (`GOTOOLCHAIN=local`:
+//! a `go.mod` asking a newer one fails rather than fetching it), reads no
+//! person's settings (`GOENV=off`), builds for the line's level as Go
+//! names it (`GOAMD64`), and leaves its module cache writable
+//! (`GOFLAGS=-modcacherw`), so that its build directory can be removed.
+//! Parallelism is the facility's (`MAKEFLAGS`, cargo's jobs), never the
+//! plan's: it makes no other bytes.
 //!
 //! Once its build is configured, a plan holds the build system's own record
 //! of what it took to every switch the recipe asks ([`Step::Hold`],
@@ -59,8 +72,8 @@ use super::options;
 use super::outputs::{Kind, Outputs};
 use super::profile::{CMAKE_RELEASE, Language, MESON_RELEASE, Phase};
 use super::system::{
-    Autotools, Build, Check, Configuration, DirectoryVariable, Kernel, Makefile, ReleasePath,
-    SetApart, Switch, Targets, Toggle,
+    Autotools, Build, Check, Configuration, DirectoryVariable, GoTests, Kernel, Makefile,
+    ReleasePath, SetApart, Switch, Targets, Toggle,
 };
 use super::value::Word;
 use super::{Line, Recipe};
@@ -74,6 +87,11 @@ pub const BUILD: &str = "/build";
 
 /// Where the crates a cargo build compiles are unpacked, one directory each.
 pub const CRATES: &str = "/crates";
+
+/// Where the modules a Go build takes are laid, as a module proxy's files
+/// (`<module>/@v/<version>.mod`, `.zip`, `list`): what its release's
+/// `go.sum` pins, never fetched by the build.
+pub const MODULES: &str = "/modules";
 
 /// Where the build installs into.
 pub const DESTINATION: &str = "/destination";
@@ -145,6 +163,10 @@ pub struct Record {
     /// held to having run their program ([`super::checks`]); none for a
     /// kind that runs none.
     pub log: Option<Logged>,
+    /// Where the plan captures each program's symbols, to which every
+    /// string the link sets is held ([`super::symbols::set`]): a Go
+    /// build's, one a program; none for another kind.
+    pub symbols: Vec<String>,
 }
 
 /// A configuration's log of its checks: where the build leaves it, and
@@ -173,6 +195,7 @@ impl Record {
             // The kernel's headers are installed, never configured: they
             // write no record.
             Build::Headers(_) => return None,
+            Build::Go(_) => format!("{EFFECTIVE}/go-build-information"),
         };
         let format = Format::of(build)?;
         let log = Log::of(build).map(|log| Logged {
@@ -183,7 +206,20 @@ impl Record {
             },
             log,
         });
-        Some(Self { path, format, log })
+        let symbols = match build {
+            Build::Go(go) => go
+                .programs()
+                .iter()
+                .map(|program| format!("{EFFECTIVE}/go-symbols-{}", program.name))
+                .collect(),
+            _ => Vec::new(),
+        };
+        Some(Self {
+            path,
+            format,
+            log,
+            symbols,
+        })
     }
 }
 
@@ -225,7 +261,9 @@ pub enum Step {
     /// read is kept as the recipe's effective switches ([`SWITCHES`]). And
     /// the configuration's log of its checks, where its kind writes one,
     /// held to every run-check having run its program
-    /// ([`super::checks::ran`]).
+    /// ([`super::checks::ran`]); and each program's symbols, where its
+    /// kind's link sets strings, held to every one naming a variable
+    /// ([`super::symbols::set`]).
     Hold {
         /// The record, where the build leaves it.
         record: String,
@@ -233,6 +271,8 @@ pub enum Step {
         format: Format,
         /// The configuration's log of its checks.
         log: Option<Logged>,
+        /// Each program's symbols.
+        symbols: Vec<String>,
         /// Each entry the record is held to with its value -- in the plan,
         /// and printed as the record says it ([`Requested::said`]), so that
         /// a recipe's key changes with what its build is held to.
@@ -298,6 +338,23 @@ pub enum Step {
         /// The switches, as Kconfig spells each.
         lines: Vec<String>,
     },
+    /// A Go build's tests ([`super::system::GoTests`]): `list` run in a
+    /// directory, the packages it prints held to holding each excepted one
+    /// -- the build fails naming one it does not, so that no exception
+    /// outlives its package -- and `test` run there with every other one
+    /// after it, so that a package the release adds is tested by itself.
+    /// Where none is left, the build fails rather than run `test` alone,
+    /// which would test the directory's own package.
+    GoTests {
+        /// The directory both run in.
+        directory: String,
+        /// `go list` of the pattern, with the build's tags.
+        list: Vec<String>,
+        /// `go test`, with the build's tags, before the packages.
+        test: Vec<String>,
+        /// The import paths of the packages not tested.
+        except: Vec<String>,
+    },
     /// A file written with these lines: a build's own file of make
     /// variables, a check's list of the tests it sets apart, a probe.
     Write {
@@ -352,19 +409,9 @@ impl fmt::Display for Step {
                 record,
                 format,
                 log,
+                symbols,
                 asked,
-            } => {
-                write!(formatter, "hold {record}, {format}, to the switches asked")?;
-                if let Some(Logged { path, log }) = log {
-                    let checks = "every run-check having run its program";
-                    write!(formatter, ", and {path}, {log}, to {checks}")?;
-                }
-                write!(formatter, ", and keep what it took as {SWITCHES}:")?;
-                for entry in asked {
-                    write!(formatter, "\n    {}", entry.said(*format))?;
-                }
-                Ok(())
-            }
+            } => write_hold(formatter, record, *format, log.as_ref(), symbols, asked),
             Self::Guest {
                 directory,
                 command,
@@ -410,6 +457,12 @@ impl fmt::Display for Step {
                 }
                 Ok(())
             }
+            Self::GoTests {
+                directory,
+                list,
+                test,
+                except,
+            } => write_go_tests(formatter, directory, list, test, except),
             Self::Write { path, lines } => {
                 write!(formatter, "write {path}:")?;
                 for line in lines {
@@ -426,6 +479,66 @@ impl fmt::Display for Step {
             ),
         }
     }
+}
+
+/// Writes a [`Step::Hold`] as a plan prints it: the record `record` in
+/// `format` held to the switches asked, the configuration's `log` to every
+/// run-check having run, the programs' `symbols` to the link's strings,
+/// and each entry of `asked` on a line of its own, as the record says it.
+/// Returns what the formatter returns.
+fn write_hold(
+    formatter: &mut fmt::Formatter<'_>,
+    record: &str,
+    format: Format,
+    log: Option<&Logged>,
+    symbols: &[String],
+    asked: &[Requested],
+) -> Result<(), fmt::Error> {
+    write!(formatter, "hold {record}, {format}, to the switches asked")?;
+    if let Some(Logged { path, log }) = log {
+        let checks = "every run-check having run its program";
+        write!(formatter, ", and {path}, {log}, to {checks}")?;
+    }
+    if !symbols.is_empty() {
+        let named = format!(
+            ", and {}, the symbols, to every string the link sets naming a variable",
+            symbols.join(", ")
+        );
+        formatter.write_str(&named)?;
+    }
+    write!(formatter, ", and keep what it took as {SWITCHES}:")?;
+    for entry in asked {
+        write!(formatter, "\n    {}", entry.said(format))?;
+    }
+    Ok(())
+}
+
+/// Writes a [`Step::GoTests`] as a plan prints it: `test` run in
+/// `directory` with each package `list` prints, held to printing each of
+/// `except`, which follow a line each. Returns what the formatter returns.
+fn write_go_tests(
+    formatter: &mut fmt::Formatter<'_>,
+    directory: &str,
+    list: &[String],
+    test: &[String],
+    except: &[String],
+) -> Result<(), fmt::Error> {
+    let list: Vec<String> = list.iter().map(|word| quoted(word)).collect();
+    let test: Vec<String> = test.iter().map(|word| quoted(word)).collect();
+    let each = format!(
+        "test in {directory}: {} with each package {} prints",
+        test.join(" "),
+        list.join(" ")
+    );
+    formatter.write_str(&each)?;
+    if !except.is_empty() {
+        let held = ", held to print each of these, which it leaves out:";
+        formatter.write_str(held)?;
+    }
+    for package in except {
+        write!(formatter, "\n    {package}")?;
+    }
+    Ok(())
 }
 
 impl Plan {
@@ -617,31 +730,12 @@ pub fn placed(recipe: &Recipe, line: &Line, placement: &Placement<'_>) -> Plan {
         recipe,
         line,
         placement,
+        applied: &applied,
         switches: passed.iter().map(|switch| switch.spelled()).collect(),
         passed,
         record: Record::of(&recipe.build),
     };
-    let mut environment: Vec<(String, String)> = placement
-        .environment
-        .iter()
-        .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
-        .collect();
-    // The moment its project signed the release, which every program of
-    // the build stamps for now (Q-277 as amended by decision 0300; the
-    // reproducible-builds specification's `SOURCE_DATE_EPOCH`): so that
-    // the recipe built on any day gives the same bytes, and a recipe's
-    // date moves only with its release.
-    environment.push((
-        "SOURCE_DATE_EPOCH".to_owned(),
-        recipe.released.seconds().to_string(),
-    ));
-    // Every C and C++ compile of a recipe -- a cargo build's build scripts
-    // and their `cc` crate too -- by its compiler; the kernel's Makefile
-    // takes its own on each make line.
-    if placement.compiler && !recipe.build.kernel_s_own() {
-        environment.push(("CC".to_owned(), recipe.compiler.c().to_owned()));
-        environment.push(("CXX".to_owned(), recipe.compiler.cxx().to_owned()));
-    }
+    let mut environment = seen_first(recipe, placement);
     // Each input at a place of its own ([`super::key::INPUTS`]), found
     // where every kind of build looks for what it builds against:
     // pkg-config's path, CMake's prefixes, and the compile and link lines.
@@ -682,36 +776,14 @@ pub fn placed(recipe: &Recipe, line: &Line, placement: &Placement<'_>) -> Plan {
             cargo_steps(&given, cargo)
         }
         Build::Kernel(own) => {
-            // The line's processor level for every C file of the kernel,
-            // by Kbuild's own variable, which it appends after the
-            // architecture's flags (`Makefile:1234@v7.3.10`, after
-            // `arch/x86/Makefile:172`'s `-march=x86-64 -mtune=generic`):
-            // the later `-march` is the one the compiler takes, and the
-            // architecture's `-mno-sse`, `-mno-avx` and the rest stand
-            // (decision 0301; the coordinator, 2026-12-24, on basebuildplan
-            // section 9 question 5).
-            environment.push((
-                "KCFLAGS".to_owned(),
-                format!("-march={}", line.baseline.word()),
-            ));
-            // What the kernel writes of its build into `uname -v` and
-            // `/proc/version` and dates its built-in initramfs by, which
-            // Kbuild takes from these and not from `SOURCE_DATE_EPOCH`
-            // (`init/Makefile:33@v7.3.10`, `usr/Makefile:67`;
-            // `Documentation/kbuild/reproducible-builds.rst`): the
-            // release's moment and the builder atomos, as OpenZFS's module
-            // is built (`atomos_modules::zfs`).
-            environment.extend(
-                [
-                    ("KBUILD_BUILD_TIMESTAMP", recipe.released.to_string()),
-                    ("KBUILD_BUILD_USER", "atomos".to_owned()),
-                    ("KBUILD_BUILD_HOST", "atomos".to_owned()),
-                ]
-                .map(|(name, value)| (name.to_owned(), value)),
-            );
+            environment.extend(kernel_environment(recipe, line));
             kernel(&given, own)
         }
         Build::Headers(_) => headers(&given),
+        Build::Go(go) => {
+            environment.extend(go_environment(go, line));
+            go_steps(&given, go)
+        }
     });
     // Only what goes into the destination is the recipe's outputs: a pass
     // of the toolchain for its tools or its sysroot installs elsewhere and
@@ -739,6 +811,63 @@ pub fn placed(recipe: &Recipe, line: &Line, placement: &Placement<'_>) -> Plan {
         check: checked_in(&recipe.build).map_or_else(Vec::new, |directory| given.check(&directory)),
         effective: given.record,
     }
+}
+
+/// What every build of `recipe` placed as `placement` sees before the
+/// variables of its kind: the placement's own, the release's moment, and
+/// the recipe's compilers where the placement names them. Returns the
+/// variables in that order.
+fn seen_first(recipe: &Recipe, placement: &Placement<'_>) -> Vec<(String, String)> {
+    let mut environment: Vec<(String, String)> = placement
+        .environment
+        .iter()
+        .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+        .collect();
+    // The moment its project signed the release, which every program of
+    // the build stamps for now (Q-277 as amended by decision 0300; the
+    // reproducible-builds specification's `SOURCE_DATE_EPOCH`): so that
+    // the recipe built on any day gives the same bytes, and a recipe's
+    // date moves only with its release.
+    environment.push((
+        "SOURCE_DATE_EPOCH".to_owned(),
+        recipe.released.seconds().to_string(),
+    ));
+    // Every C and C++ compile of a recipe -- a cargo build's build scripts
+    // and their `cc` crate too -- by its compiler; the kernel's Makefile
+    // takes its own on each make line.
+    if placement.compiler && !recipe.build.kernel_s_own() {
+        environment.push(("CC".to_owned(), recipe.compiler.c().to_owned()));
+        environment.push(("CXX".to_owned(), recipe.compiler.cxx().to_owned()));
+    }
+    environment
+}
+
+/// What a kernel build of `recipe` in `line` sees beside the common
+/// variables: the line's processor level for every C file, and the moment
+/// and builder the kernel writes of its build. Returns the variables.
+fn kernel_environment(recipe: &Recipe, line: &Line) -> [(String, String); 4] {
+    // The line's processor level for every C file of the kernel, by
+    // Kbuild's own variable, which it appends after the architecture's
+    // flags (`Makefile:1234@v7.3.10`, after `arch/x86/Makefile:172`'s
+    // `-march=x86-64 -mtune=generic`): the later `-march` is the one the
+    // compiler takes, and the architecture's `-mno-sse`, `-mno-avx` and
+    // the rest stand (decision 0301; the coordinator, 2026-12-24, on
+    // basebuildplan section 9 question 5).
+    let level = format!("-march={}", line.baseline.word());
+    // What the kernel writes of its build into `uname -v` and
+    // `/proc/version` and dates its built-in initramfs by, which Kbuild
+    // takes from these and not from `SOURCE_DATE_EPOCH`
+    // (`init/Makefile:33@v7.3.10`, `usr/Makefile:67`;
+    // `Documentation/kbuild/reproducible-builds.rst`): the release's
+    // moment and the builder atomos, as OpenZFS's module is built
+    // (`atomos_modules::zfs`).
+    [
+        ("KCFLAGS", level),
+        ("KBUILD_BUILD_TIMESTAMP", recipe.released.to_string()),
+        ("KBUILD_BUILD_USER", "atomos".to_owned()),
+        ("KBUILD_BUILD_HOST", "atomos".to_owned()),
+    ]
+    .map(|(name, value)| (name.to_owned(), value))
 }
 
 /// Where pkg-config and `CMake` search for what a build is built against:
@@ -770,13 +899,15 @@ fn searched(line: &Line, places: &[String]) -> Vec<(String, String)> {
 
 /// Where a build of `build`'s kind runs its release's tests: where it was
 /// built -- its source for the kinds that build in it, its build directory
-/// for those that build apart, and the crate's directory for cargo; none
-/// for the kernel's headers, of which nothing is compiled.
+/// for those that build apart, the crate's directory for cargo and the
+/// main module's for Go; none for the kernel's headers, of which nothing
+/// is compiled.
 fn checked_in(build: &Build) -> Option<String> {
     match build {
         Build::Autotools(autotools) => Some(configured_in(autotools).to_owned()),
         Build::Meson(_) | Build::Cmake(_) => Some(BUILD.to_owned()),
-        Build::Cargo(cargo) => Some(format!("{SOURCE}/{}", cargo.directory())),
+        Build::Cargo(cargo) => Some(within(Some(cargo.directory()))),
+        Build::Go(go) => Some(within(go.directory())),
         Build::Make(_) | Build::Makefile(_) | Build::Kernel(_) => Some(SOURCE.to_owned()),
         Build::Headers(_) => None,
     }
@@ -845,12 +976,13 @@ fn compile_line(
 }
 
 /// What every kind's steps are worked out from: the recipe, its line, its
-/// switches as its build system spells them, and the record its build
-/// system writes.
+/// placement, the profile as the recipe applies it, its switches as its
+/// build system spells them, and the record its build system writes.
 struct Given<'a> {
     recipe: &'a Recipe,
     line: &'a Line,
     placement: &'a Placement<'a>,
+    applied: &'a [(Phase, String)],
     /// The switches passed: the recipe's own where the placement passes
     /// them, then the placement's.
     passed: Vec<&'a Switch>,
@@ -892,9 +1024,39 @@ impl Given<'_> {
                     ),
                 },
             }],
+            (Check::Go(tests), _) => vec![self.go_tests(directory, tests)],
             // A check by targets of another kind is refused as the recipe
             // is read (`Contradiction::CheckTargets`).
             (Check::Targets { .. } | Check::None(_), _) => Vec::new(),
+        }
+    }
+
+    /// A Go build's tests, run in `directory`: built as the programs are,
+    /// with the profile's flags and the build's tags, so that what is tested
+    /// is what is built; the packages are listed with the tags, which alone
+    /// choose their files.
+    fn go_tests(&self, directory: &str, tests: &GoTests) -> Step {
+        let tags = go_tags(&self.recipe.build);
+        let mut list = vec!["go".to_owned(), "list".to_owned()];
+        list.extend(tags.clone());
+        list.push(tests.packages.to_string());
+        let mut test = vec!["go".to_owned(), "test".to_owned()];
+        test.extend(
+            self.applied
+                .iter()
+                .filter(|(phase, _)| *phase == Phase::Go)
+                .map(|(_, setting)| setting.clone()),
+        );
+        test.extend(tags);
+        Step::GoTests {
+            directory: directory.to_owned(),
+            list,
+            test,
+            except: tests
+                .except
+                .iter()
+                .map(|exception| exception.package.to_string())
+                .collect(),
         }
     }
 
@@ -916,6 +1078,7 @@ impl Given<'_> {
             record: record.path.clone(),
             format,
             log: record.log.clone(),
+            symbols: record.symbols.clone(),
             asked,
         })
     }
@@ -1285,7 +1448,7 @@ fn cargo_environment(applied: &[(Phase, String)], line: &Line) -> Vec<(String, S
 /// flags, its soname and, where the project has one, its symbols' version
 /// script.
 fn cargo_steps(given: &Given<'_>, cargo: &super::system::Cargo) -> Vec<Step> {
-    let directory = format!("{SOURCE}/{}", cargo.directory());
+    let directory = within(Some(cargo.directory()));
     // What both cargo commands are given: the crates offline from where they
     // are unpacked, and the features the switches ask.
     let mut asked = vec![
@@ -1402,6 +1565,173 @@ fn linked(given: &Given<'_>, library: &super::system::Library, directory: String
     Step::Run { directory, command }
 }
 
+/// The directory `directory` of the release where it is unpacked: its top
+/// where none is named.
+fn within(directory: Option<&ReleasePath>) -> String {
+    directory.map_or_else(
+        || SOURCE.to_owned(),
+        |directory| format!("{SOURCE}/{directory}"),
+    )
+}
+
+/// The level of x86-64 the line compiles for, as Go names it in `GOAMD64`:
+/// the psABI's level, `v3` of `x86-64-v3`.
+fn go_level(line: &Line) -> &'static str {
+    let word = line.baseline.word();
+    word.strip_prefix("x86-64-").unwrap_or(word)
+}
+
+/// The release configuration of a Go project's C: what the go command gives
+/// cgo's compiler where `CGO_CFLAGS` is unset (`go env CGO_CFLAGS`:
+/// `-O2 -g`), but the `-g` the profile gives already. Setting the variable
+/// replaces the go command's own, so the plan gives it back.
+const CGO_RELEASE: &str = "-O2";
+
+/// What every command of a Go build sees: whether it builds with cgo, and
+/// where it does, the go command's own release flags and the C half of the
+/// profile for its C; the line's level;
+/// the modules from where they are laid, held by the release's `go.sum`
+/// alone; its Go and no other; no person's settings; and its caches in the
+/// build directory.
+fn go_environment(go: &super::system::Go, line: &Line) -> Vec<(String, String)> {
+    let mut environment = Vec::new();
+    let cgo = if go.cgo() { "1" } else { "0" };
+    environment.push(("CGO_ENABLED".to_owned(), cgo.to_owned()));
+    if go.cgo() {
+        let flags = line
+            .profile
+            .applied(Language::C, &super::profile::Changes::default());
+        let mut compile = format!(
+            "-march={} {CGO_RELEASE} {}",
+            line.baseline.word(),
+            joined(&flags, Phase::Compile)
+        );
+        environment.push(("CGO_CXXFLAGS".to_owned(), compile.clone()));
+        if let Some(definitions) = go.definitions() {
+            for definition in &definitions.definitions {
+                compile.push(' ');
+                compile.push_str(definition.as_str());
+            }
+        }
+        environment.push(("CGO_CFLAGS".to_owned(), compile));
+        environment.push(("CGO_LDFLAGS".to_owned(), joined(&flags, Phase::Link)));
+    }
+    environment.extend(
+        [
+            ("GOOS", "linux".to_owned()),
+            ("GOARCH", "amd64".to_owned()),
+            ("GOAMD64", go_level(line).to_owned()),
+            ("GOTOOLCHAIN", "local".to_owned()),
+            ("GOENV", "off".to_owned()),
+            ("GOPROXY", format!("file://{MODULES}")),
+            ("GOSUMDB", "off".to_owned()),
+            ("GOPATH", format!("{BUILD}/go")),
+            ("GOCACHE", format!("{BUILD}/go-cache")),
+            ("GOFLAGS", "-modcacherw".to_owned()),
+        ]
+        .map(|(name, value)| (name.to_owned(), value)),
+    );
+    environment
+}
+
+/// The build tags `build`'s switches enable, as the go command takes them
+/// (`-tags=a,b`): every enabled switch but `cgo`, which is
+/// `CGO_ENABLED`'s; none where it enables none.
+fn go_tags(build: &Build) -> Option<String> {
+    let tags: Vec<&str> = build
+        .switches()
+        .iter()
+        .filter(|switch| {
+            matches!(switch.toggle(), Toggle::Enable(name, None)
+                if name.as_str() != super::system::CGO)
+        })
+        .map(|switch| switch.toggle().name().as_str())
+        .collect();
+    (!tags.is_empty()).then(|| format!("-tags={}", tags.join(",")))
+}
+
+/// Each program built, with the profile's flags, the build tags and the
+/// strings the link sets, into the release's `bin`; Go's record of each
+/// captured and held; the check.
+fn go_steps(given: &Given<'_>, go: &super::system::Go) -> Vec<Step> {
+    let directory = within(go.directory());
+    let switches = given.recipe.build.switches();
+    let variables: Vec<&str> = switches
+        .iter()
+        .filter(|switch| matches!(switch.toggle(), Toggle::Set(..)))
+        .map(super::system::Switch::spelled)
+        .collect();
+    let mut asked: Vec<String> = vec!["go".to_owned(), "build".to_owned()];
+    asked.extend(
+        given
+            .applied
+            .iter()
+            .filter(|(phase, _)| *phase == Phase::Go)
+            .map(|(_, setting)| setting.clone()),
+    );
+    asked.push("-buildvcs=false".to_owned());
+    asked.extend(go_tags(&given.recipe.build));
+    if !variables.is_empty() {
+        asked.push(format!("-ldflags={}", variables.join(" ")));
+    }
+    let mut steps: Vec<Step> = go
+        .embedded()
+        .iter()
+        .map(|embedded| {
+            let from = format!("{}/.", embedded.from);
+            run(&directory, &["cp", "-R", &from, embedded.into.as_str()])
+        })
+        .collect();
+    steps.extend(go.programs().iter().map(|program| {
+        Step::Run {
+            directory: directory.clone(),
+            command: asked
+                .iter()
+                .cloned()
+                .chain([
+                    "-o".to_owned(),
+                    format!("bin/{}", program.name),
+                    program.package.to_string(),
+                ])
+                .collect(),
+        }
+    }));
+    steps.push(Step::Capture {
+        directory: directory.clone(),
+        command: ["go", "version", "-m"]
+            .map(str::to_owned)
+            .into_iter()
+            .chain(
+                go.programs()
+                    .iter()
+                    .map(|program| format!("bin/{}", program.name)),
+            )
+            .collect(),
+        into: given.record_path(),
+    });
+    let symbols = given
+        .record
+        .as_ref()
+        .map_or(&[][..], |record| &record.symbols);
+    steps.extend(
+        go.programs()
+            .iter()
+            .zip(symbols)
+            .map(|(program, into)| Step::Capture {
+                directory: directory.clone(),
+                command: vec![
+                    "go".to_owned(),
+                    "tool".to_owned(),
+                    "nm".to_owned(),
+                    format!("bin/{}", program.name),
+                ],
+                into: into.clone(),
+            }),
+    );
+    steps.extend(given.hold());
+    steps
+}
+
 /// The kernel's configuration -- the one the line carries, then its
 /// switches -- filled in by its own defaults, held to its switches, built
 /// for the line's architecture, its modules installed under the layout's
@@ -1497,14 +1827,15 @@ fn headers(given: &Given<'_>) -> Vec<Step> {
     )]
 }
 
-/// What a build that installs nothing itself (cargo's) leaves to the plan:
-/// each file it declares taken from where the build left it, then each link
-/// made -- to it, as a link's target is there by then.
+/// What a build that installs nothing itself (cargo's, Go's) leaves to the
+/// plan: each file it declares taken from where the build left it, then
+/// each link made -- to it, as a link's target is there by then.
 fn installed(recipe: &Recipe) -> Vec<Step> {
-    let Build::Cargo(cargo) = &recipe.build else {
-        return Vec::new();
+    let directory = match &recipe.build {
+        Build::Cargo(cargo) => within(Some(cargo.directory())),
+        Build::Go(go) => within(go.directory()),
+        _ => return Vec::new(),
     };
-    let directory = format!("{SOURCE}/{}", cargo.directory());
     let files = recipe
         .outputs
         .all()
