@@ -10,6 +10,7 @@ description = "The central search's one privileged step: a fanotify group markin
 
 [package.metadata.atomos]
 domain = "desktop/session/search"
+libraries = ["libc.so.6", "libgcc_s.so.1"]
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
@@ -73,8 +74,7 @@ atomos-search = { workspace = true }
 # and output, on the main thread, which entered the namespaces (decision
 # 0104).
 atomos-test-harness = { workspace = true }
-# What the program is linked against (tests/linked.rs, decision 0039), a
-# test's timeouts, and the program started as its socket unit starts it.
+# A test's timeouts, and the program started as its socket unit starts it.
 atomos-testkit = { workspace = true }
 # A test's home, removed when the test ends (§5d rule 31, decision 0052).
 tempfile = { workspace = true }

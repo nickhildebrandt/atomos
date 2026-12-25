@@ -13,6 +13,7 @@ description = "The power service of atomos (decision 0202): the power profiles w
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
 domain = "machine"
+libraries = ["libc.so.6", "libgcc_s.so.1"]
 role = "service"
 serves = ["Power"]
 
@@ -58,8 +59,7 @@ atomos-version = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# How long a test waits for the service (§5d rule 35), and what the
-# program is linked against (tests/linked.rs, decision 0039).
+# How long a test waits for the service (§5d rule 35).
 atomos-testkit = { workspace = true }
 # Property tests over supplies, machines and the policy's sequences (§7).
 proptest = { workspace = true }

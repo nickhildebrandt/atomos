@@ -196,8 +196,8 @@ Three questions had to be answered by atomos's rules, not by habit:
 
 - `atomos-compositor` links `libinput`, `libudev` and
   `libxkbcommon` beside decision 0113's Mesa libraries, which its
-  `tests/linked.rs` holds; the build hosts install `libinput-dev`,
-  `libudev-dev`, `libxkbcommon-dev` and `xkb-data` (`ci/host-setup.sh`).
+  crate's `libraries` holds (decision 0039's Later, 2026-12-24); the
+  build hosts install `libinput-dev`, `libudev-dev`, `libxkbcommon-dev` and `xkb-data` (`ci/host-setup.sh`).
 - The devices' events are the one part no test outside a machine reaches:
   `input/libinput.rs` is excepted from coverage below the release tier,
   which measures it in the desktop machine of M12.1

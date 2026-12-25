@@ -69,8 +69,9 @@ fn smoothstep(low: f64, high: f64, value: f64) -> f64 {
 }
 
 /// The length of the vector (`dx`, `dy`). Not `f64::hypot`, which is the C
-/// library's `hypot` and would link `libm` into the compositor
-/// (`tests/linked.rs`); at the sizes of a close button nothing overflows.
+/// library's `hypot` and would link `libm` into the compositor (its
+/// `libraries` names none); at the sizes of a close button nothing
+/// overflows.
 fn length(dx: f64, dy: f64) -> f64 {
     (dx * dx + dy * dy).sqrt()
 }
