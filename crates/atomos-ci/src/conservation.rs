@@ -996,7 +996,6 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
-    use std::time::{Duration, Instant};
 
     use atomos_testkit::timeout::Timeout;
 
@@ -1645,16 +1644,12 @@ mod tests {
         let stop = go();
         let error = std::thread::scope(|scope| {
             scope.spawn(|| {
-                let deadline = Instant::now() + Timeout::Start.duration();
-                while !ready.exists() {
-                    assert!(Instant::now() < deadline, "the tool never ran");
-                    #[expect(
-                        clippy::disallowed_methods,
-                        reason = "debt (ci/pauses.tsv): the tool's ready file looked for every 10 ms; the event it should wait on instead: the file made, watched by inotify as atomos_testkit::run::watched waits"
-                    )]
-                    std::thread::sleep(Duration::from_millis(10));
-                }
+                // Its ready file made, as inotify says a name was made in
+                // its directory; the stop raised either way, so that the
+                // run ends and the test says why.
+                let ran = atomos_testkit::watched::made(&ready, Timeout::Start.duration());
                 stop.store(true, Ordering::SeqCst);
+                assert!(ran, "the tool never ran within Timeout::Start");
             });
             streamed(&Program::new(&tool), &stop, super::below_zero).expect_err("stopped")
         });

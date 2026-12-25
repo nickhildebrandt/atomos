@@ -8,6 +8,7 @@
 //! ends the run with why; a test job comes out as the judging of its tests
 //! says, held to its deadline.
 
+use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicI32;
@@ -20,8 +21,12 @@ use atomos_ci::model::Stage;
 use atomos_ci::plan::{self, Asked, GIB, Job};
 use atomos_ci::run::{Done, Outcome, Ran, Setting, execute};
 use atomos_output::Output;
+use atomos_syscall::event::{PollFd, PollFlags, poll};
+use atomos_syscall::fs::inotify::{self, CreateFlags, EventFlags, WatchFlags};
+use atomos_syscall::fs::{Mode, OFlags, open};
+use atomos_syscall::process::{PidfdFlags, pidfd_ended_by, pidfd_open};
 use atomos_syscall_process::Errno;
-use atomos_syscall_process::process::{Pid, Signal, kill_process, kill_process_group};
+use atomos_syscall_process::process::{Pid, Signal, kill_process};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
@@ -30,14 +35,19 @@ use atomos_testkit::timeout::Timeout;
 /// property does, and fails; told to leave nothing readable, any puts a
 /// file where the crates were, and passes; told to hang for some seconds,
 /// any starts a child deaf to SIGTERM that sleeps twice as long, says its
-/// group, sleeps those seconds and passes; `contract` fails where asked,
-/// once `outstanding` has started, leaving the mark its environment names;
+/// group and that child through the named pipe its environment names,
+/// holds until the test answers a line on the one beside it with `.go`,
+/// then becomes a sleep of those seconds and passes;
+/// `contract` fails where asked, once `outstanding` has started, leaving
+/// the mark its environment names;
 /// `outstanding` waits for that mark, and then passes or, told to linger
 /// some seconds, runs until it is ended or they are out -- so that which
 /// ends first is never a race of the machine's load -- or, told to wait,
 /// says its process's ID through the named pipe its environment names,
 /// with `.started`, and waits for the file its environment names;
-/// every other passes. A hang and a linger end by themselves once the test
+/// `effect` keeps a test's record in the run's records its environment
+/// names, with a program's timeline, as a QEMU test's harness does; every
+/// other passes. A hang and a linger end by themselves once the test
 /// that asked for them has failed: a driver that ends neither fails its
 /// test at the test's own bound and leaves nothing running.
 const LEGACY: &str = r#"#!/bin/bash
@@ -52,11 +62,19 @@ if [ -n "$ATOMOS_FIXTURE_UNREAD" ]; then
     rm -r crates && : > crates
     exit 0
 fi
+if [ "$stage" = effect ] && [ -n "${ATOMOS_CI_RECORDS:-}" ]; then
+    echo "records in $ATOMOS_CI_RECORDS"
+    mkdir -p "$ATOMOS_CI_RECORDS/qemu-1/a_test/programs"
+    printf '[\n{"name":"Start gw01","cat":"start","ph":"X","ts":0,"dur":2500000,"args":{"route":"Test gw01"}},\n{"name":"Test gw01","cat":"route","ph":"X","ts":0,"dur":3000000}' \
+        > "$ATOMOS_CI_RECORDS/qemu-1/a_test/programs/1.json"
+fi
 if [ -n "$ATOMOS_FIXTURE_HANG" ]; then
     (trap '' TERM; exec sleep "$((2 * ATOMOS_FIXTURE_HANG_FOR))") &
-    echo "$$" > "$ATOMOS_FIXTURE_HANG.part" && mv "$ATOMOS_FIXTURE_HANG.part" "$ATOMOS_FIXTURE_HANG"
-    sleep "$ATOMOS_FIXTURE_HANG_FOR"
-    exit 0
+    exec 3<>"$ATOMOS_FIXTURE_HANG.go"
+    echo "$$ $!" > "$ATOMOS_FIXTURE_HANG"
+    read -r _ <&3
+    exec 3<&-
+    exec sleep "$ATOMOS_FIXTURE_HANG_FOR"
 fi
 case "$stage" in
     affected)
@@ -201,6 +219,7 @@ fn failing(directory: &Path, linger: bool) -> Vec<(String, String)> {
     told
 }
 
+/// Verifies: REQ-CI-368, REQ-CI-376, REQ-CI-604. Technique: decision-table. Oracle: specification.
 #[test]
 fn a_failure_ends_the_others_unless_the_run_keeps_going() {
     let (directory, root, run) = fixture();
@@ -352,6 +371,49 @@ fn a_place_the_run_cannot_read_for_kept_cases_is_named_beside_the_outcomes() {
     );
 }
 
+#[test]
+fn the_effect_stage_s_log_ends_with_its_tests_programs_summed_from_their_records() {
+    // Technique: equivalence partition -- the effect stage, another stage.
+    // Oracle: archreview-r44 R44-6's addendum: every build and test the
+    // effect stage runs keeps its timeline in its record in the run's
+    // directory, summed by phase in the stage's report.
+    let (_directory, root, run) = fixture();
+    let records = run.join(atomos_ci::run::RECORDS);
+    let environment = [(
+        atomos_ci::run::RECORDS_VARIABLE.to_owned(),
+        records.display().to_string(),
+    )];
+    let done = ran(
+        &root,
+        &run,
+        &[Stage::Effect, Stage::Readme],
+        &environment,
+        false,
+    )
+    .expect("ran");
+    assert_eq!(outcomes(&done.done), ["passed", "passed"]);
+    let logged = std::fs::read_to_string(run.join("effect-legacy.log")).expect("its log");
+    assert_eq!(
+        logged,
+        format!(
+            "== effect\nrecords in {records}\ntimelines: 1 commands of 1 tests timed in \
+             {records}, by phase -- said, never judged: start 2.5 s\n          3.0 s  a_test: \
+             start 2.5 s\n",
+            records = records.display()
+        )
+    );
+    assert_eq!(
+        std::fs::read_to_string(run.join("effect-legacy.phases.tsv")).expect("its table"),
+        "test\tphase\tseconds\na_test\tstart\t2.500\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(run.join("readme-legacy.log")).expect("its log"),
+        "== readme\n",
+        "another stage sums nothing"
+    );
+    assert!(!run.join("readme-legacy.phases.tsv").exists());
+}
+
 /// Whether the process `pid` still runs: neither gone nor a zombie, one
 /// not yet reaped (`Z`) or being reaped (`X`, until the kernel lets its ID
 /// go) -- which a reaper that waits for its orphans as they end, the
@@ -361,6 +423,75 @@ fn alive(pid: &str) -> bool {
         stat.rsplit_once(") ")
             .is_some_and(|(_, rest)| !rest.starts_with(['Z', 'X']))
     })
+}
+
+/// The members of the stage's group, said through the named pipe `group`
+/// while the stage holds for the test's answer -- both alive, their IDs
+/// theirs -- each named by a pidfd whatever reaps it and takes its ID
+/// since; then the stage is let go by a line on the pipe `go`.
+fn members_held(group: &Path, go: &Path) -> Vec<OwnedFd> {
+    let said = atomos_testkit::told::told("the stage's group", group, Timeout::Answer);
+    let members = said
+        .split_whitespace()
+        .map(|member| {
+            let pid = member
+                .parse()
+                .ok()
+                .and_then(Pid::from_raw)
+                .unwrap_or_else(|| panic!("a process's ID: {said:?}"));
+            pidfd_open(pid, PidfdFlags::empty())
+                .unwrap_or_else(|error| panic!("{member}'s pidfd: {}", atomos_error::said(&error)))
+        })
+        .collect::<Vec<OwnedFd>>();
+    // The stage holds the answer's pipe open itself, so that this
+    // open finds its reader at once, or says it is gone.
+    let answer = open(
+        go,
+        OFlags::WRONLY | OFlags::NONBLOCK | OFlags::CLOEXEC,
+        Mode::empty(),
+    )
+    .unwrap_or_else(|error| panic!("the stage's answer pipe: {}", atomos_error::said(&error)));
+    std::io::Write::write_all(&mut std::fs::File::from(answer), b"go\n").expect("the stage let go");
+    members
+}
+
+/// Until `log` has been read whole twice from now, within
+/// [`Timeout::Start`]: two closes of a read of it, inotify's
+/// `IN_CLOSE_NOWRITE` on the file. The second read was opened after the
+/// first closed, after the watch was set: whatever was written to the log
+/// before now, it read.
+fn read_twice(log: &Path) {
+    let watch =
+        inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK).expect("an inotify descriptor");
+    // Its opens too, so that two closes in a row are never told as one
+    // (`inotify(7)` joins an event to the same one unread before it).
+    inotify::add_watch(&watch, log, WatchFlags::OPEN | WatchFlags::CLOSE_NOWRITE)
+        .expect("the log watched");
+    let deadline = Instant::now() + Timeout::Start.duration();
+    let mut closes = 0;
+    let mut buffer = [0_u8; 4096];
+    while closes < 2 {
+        let said = atomos_testkit::polled::within(deadline, |left| {
+            poll(&mut [PollFd::new(&watch, PollFlags::IN)], Some(left))
+        })
+        .unwrap_or_else(|error| panic!("the log's reads: {}", atomos_error::said(&error)));
+        assert!(
+            said > 0,
+            "the run did not read the stage's log twice within Timeout::Start: {closes} read(s)"
+        );
+        loop {
+            match inotify::read_events(&watch, &mut buffer) {
+                Ok(events) => {
+                    closes += events
+                        .iter()
+                        .filter(|event| event.mask.contains(EventFlags::CLOSE_NOWRITE))
+                        .count();
+                }
+                Err(Errno::AGAIN) => break,
+                Err(error) => panic!("the log's events: {}", atomos_error::said(&error)),
+            }
+        }
+    }
 }
 
 /// The run of the `outstanding` stage, waiting, with `meanwhile` done to its log
@@ -382,20 +513,18 @@ fn with_its_log(
             ran(&root, &run, &[Stage::Outstanding], &environment, false).map(|ran| ran.done)
         });
         let stage = atomos_testkit::told::told("the stage's ID", &started, Timeout::Start);
-        // What the stage said is relayed by now, or soon: then its log
-        // is changed under it.
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the run's look at the stage's log, which relays what the stage said, before the log is changed under it; the event it should wait on instead: the run's read of the log closed, inotify's IN_CLOSE_NOWRITE on it, which atomos_syscall's watch flags do not offer yet"
-        )]
-        std::thread::sleep(Duration::from_millis(200));
-        meanwhile(&run.join("outstanding-legacy.log"));
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the run's look at the changed log while the stage still runs, before the stage is let go; the event it should wait on instead: the run's own word of each look -- a look that finds no log opens nothing, so no watch of the file tells it -- which the run does not give yet"
-        )]
-        std::thread::sleep(Duration::from_millis(200));
+        // What the stage said is relayed by now: a look of the run's that
+        // began after it said its ID -- its log read whole twice from here
+        // -- read it. Then its log is changed under it.
+        let log = run.join("outstanding-legacy.log");
+        read_twice(&log);
+        meanwhile(&log);
         if released {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): the run's look at the changed log while the stage still runs, before the stage is let go; the event it should wait on instead: the run's own word of each look -- a look that finds no log opens nothing, so no watch of the file tells it -- which the run does not give yet"
+            )]
+            std::thread::sleep(Duration::from_millis(200));
             std::fs::write(&wait, "").expect("written");
         }
         let answer = running.join().expect("the run did not panic");
@@ -438,6 +567,7 @@ fn a_log_that_cannot_be_read_ends_the_run_with_why() {
     );
 }
 
+/// Verifies: REQ-CI-378. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_run_whose_directory_cannot_be_made_starts_nothing() {
     let (directory, root, _) = fixture();
@@ -446,14 +576,16 @@ fn a_run_whose_directory_cannot_be_made_starts_nothing() {
     assert!(ran(&root, &file.join("run"), &[Stage::Contract], &[], false).is_err());
 }
 
-// Requirement: decisions 0051 and 0200 -- every job has a deadline, past
-// which its group is sent SIGTERM and, ten seconds later, SIGKILL -- and
-// the audit's finding that a hung stage was ended only by vm-gate's outer
-// timeout, unnamed. The breaker: a job that sleeps past its deadline, with
-// a child deaf to SIGTERM in its group. Technique: state transition through
-// the run, the deadline drawn by the CI's one rule from a history of the
-// test's own. Oracle: the decision's text -- the stage failed, named with
-// its deadline, how long it ran and its log; nothing of its group is left.
+/// Verifies: REQ-CI-397, REQ-CI-368, REQ-CI-377. Technique: state-transition, fault-injection.
+/// Oracle: specification (the stage failed, named with its deadline, how long it ran and its
+/// log; nothing of its group is left).
+///
+/// Decisions 0051 and 0200 -- every job has a deadline, past which its group
+/// is sent SIGTERM and, ten seconds later, SIGKILL -- and the audit's finding
+/// that a hung stage was ended only by vm-gate's outer timeout, unnamed. The
+/// fault: a job that sleeps past its deadline, with a child deaf to SIGTERM in
+/// its group, through the run, the deadline drawn by the CI's one rule from a
+/// history of the test's own.
 #[test]
 fn a_job_past_its_deadline_is_ended_with_its_group_and_named() {
     let (directory, root, run) = fixture();
@@ -490,23 +622,27 @@ fn a_job_past_its_deadline_is_ended_with_its_group_and_named() {
     let rule =
         |job: &Job| deadline::deadline(&history, "commit", &COUNTED, job.stage.word(), bounds);
     let began = Instant::now();
-    let done = held(
-        &root,
-        &run,
-        &[Stage::Outstanding],
-        &environment,
-        false,
-        &rule,
-        &Arc::new(AtomicI32::new(0)),
-    )
-    .expect("ran")
-    .done;
-    let leader: i32 = std::fs::read_to_string(&group)
-        .expect("the stage said its group before its deadline")
-        .trim()
-        .parse()
-        .expect("a process's ID");
-    let group = Pid::from_raw(leader).expect("an ID");
+    let go = PathBuf::from(format!("{}.go", group.display()));
+    atomos_testkit::told::pipe(&group);
+    atomos_testkit::told::pipe(&go);
+    let (done, members) = std::thread::scope(|scope| {
+        // A pidfd of each member of its group, the leader and its deaf
+        // child, opened while the stage holds.
+        let members = scope.spawn(|| members_held(&group, &go));
+        let done = held(
+            &root,
+            &run,
+            &[Stage::Outstanding],
+            &environment,
+            false,
+            &rule,
+            &Arc::new(AtomicI32::new(0)),
+        )
+        .expect("ran")
+        .done;
+        (done, members.join().expect("its members named"))
+    });
+    assert_eq!(members.len(), 2, "the leader and its deaf child");
     // Ended at its deadline, not after the hang the test bounds it by.
     let Outcome::Overran(overrun) = &done[0].outcome else {
         panic!(
@@ -533,16 +669,15 @@ fn a_job_past_its_deadline_is_ended_with_its_group_and_named() {
     assert!(said.starts_with(&named), "{said}");
     assert!(said.contains("outstanding-legacy.log"), "{said}");
     // Nothing of its group is left: the child deaf to SIGTERM, which sleeps
-    // past this look, ended with it. Asked of the group alone, never of the
-    // machine's processes.
+    // past this look, ended with it -- each member's end on its pidfd,
+    // never a look at the machine's processes.
     let looked = Instant::now() + Timeout::Answer.duration();
-    while kill_process_group(group, Signal::from_raw(0)) != Err(Errno::SRCH) {
-        assert!(Instant::now() < looked, "a process of its group lived on");
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the end of every process of the stage's group, the group signalled with 0 every 10 ms; the event it should wait on instead: a pidfd for each member the stage says, each readable within the bound"
-        )]
-        std::thread::sleep(Duration::from_millis(10));
+    for member in &members {
+        assert!(
+            pidfd_ended_by(member, looked)
+                .unwrap_or_else(|error| panic!("its end: {}", atomos_error::said(&error))),
+            "a process of its group lived on past Timeout::Answer"
+        );
     }
     // The run's events say the deadline it started with, and how it ended.
     let events = std::fs::read_to_string(run.join("events.jsonl")).expect("read");
@@ -622,12 +757,14 @@ fn affected_judged(
     (directory, run, done)
 }
 
-/// Verifies: REQ-CI-603, REQ-CI-622. Technique: scenario -- a test job
-/// whose judging writes a judgement of a test in quarantine. Oracle: 0259 §9
-/// and archreview-r48 R48-6 -- the job comes out as its judgement makes
-/// it, the run's events hold no record of a test (02-testrecord's), and
-/// what the judging said follows the stage's own lines in the job's log,
-/// given the run's directory and a quarter of the job's deadline.
+/// Verifies: REQ-CI-603, REQ-CI-622. Technique: scenario. Oracle: specification (decision 0259
+/// section 9 and archreview-r48 R48-6).
+///
+/// A test job whose judging writes a judgement of a test in quarantine: the
+/// job comes out as its judgement makes it, the run's events hold no record
+/// of a test (02-testrecord's), and what the judging said follows the
+/// stage's own lines in the job's log, given the run's directory and a
+/// quarter of the job's deadline.
 #[test]
 fn a_test_job_comes_out_as_its_judging_says() {
     use atomos_ci::verdict::program::Judgement;
@@ -670,14 +807,16 @@ fn a_test_job_comes_out_as_its_judging_says() {
     );
 }
 
-/// Verifies: REQ-CI-622. Technique: decision table of the judging's end
-/// -- a verdict that does not read, a judging that fails after a job that
-/// failed and after one that passed, one a signal the driver did not send
-/// ends, one that hangs past the job's deadline, one the run asks to end.
-/// Oracle: decision 0200 and 0259 §9 -- a judging that fails or wrote
-/// nothing fails its job, saying why beside the job's own failure; the
-/// judging is held to the job's deadline, as every program of a job is; a
-/// judging the driver ended leaves the job as its program came out.
+/// Verifies: REQ-CI-622. Technique: decision-table. Oracle: specification (decisions 0200 and
+/// 0259 section 9).
+///
+/// The table, of the judging's end: a verdict that does not read, a judging
+/// that fails after a job that failed and after one that passed, one a
+/// signal the driver did not send ends, one that hangs past the job's
+/// deadline, one the run asks to end. A judging that fails or wrote nothing
+/// fails its job, saying why beside the job's own failure; the judging is
+/// held to the job's deadline, as every program of a job is; a judging the
+/// driver ended leaves the job as its program came out.
 #[test]
 fn a_judging_that_fails_fails_its_job_held_to_its_deadline() {
     let within = Timeout::Start.duration();
@@ -724,10 +863,10 @@ fn a_judging_that_fails_fails_its_job_held_to_its_deadline() {
     assert!(run.join("judging").exists());
 }
 
-/// Verifies: REQ-CI-604. Technique: scenario -- two jobs that fail, a
-/// third that passes, in a run asked to keep going. Oracle:
-/// archreview-r27 point 5 -- no failure ends another job, and each is its
-/// own failure.
+/// Verifies: REQ-CI-604. Technique: scenario. Oracle: specification (archreview-r27 point 5).
+///
+/// Two jobs that fail, a third that passes, in a run asked to keep going:
+/// no failure ends another job, and each is its own failure.
 #[test]
 fn a_run_that_keeps_going_ends_with_every_failure_it_met() {
     let (directory, root, run) = fixture();

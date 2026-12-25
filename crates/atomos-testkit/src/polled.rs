@@ -5,7 +5,9 @@
 //! never restarted, whatever `SA_RESTART` says (`signal(7)`) -- which tells
 //! nothing of what the wait waits for. The kit's event waits
 //! ([`crate::processes::ended_within`], [`crate::watched::until`]) ask
-//! again with the time left, as atomos-syscall's own forked tests do.
+//! again with the time left, as atomos-syscall's own forked tests do, and
+//! so does every test's own wait on a descriptor: this is its one way
+//! (§5d rule 44).
 
 use std::time::Instant;
 
@@ -18,10 +20,10 @@ use atomos_syscall_process::Errno;
 /// # Errors
 ///
 /// What `poll` answered but [`Errno::INTR`].
-pub(crate) fn within(
+pub fn within<T>(
     deadline: Instant,
-    mut poll: impl FnMut(&Timespec) -> Result<usize, Errno>,
-) -> Result<usize, Errno> {
+    mut poll: impl FnMut(&Timespec) -> Result<T, Errno>,
+) -> Result<T, Errno> {
     loop {
         let left = Timespec::from(deadline.saturating_duration_since(Instant::now()));
         match poll(&left) {
@@ -75,7 +77,7 @@ mod tests {
     #[test]
     fn any_other_answer_ends_the_wait_at_once() {
         let mut asked = 0;
-        let answered = within(Instant::now(), |left| {
+        let answered: Result<usize, Errno> = within(Instant::now(), |left| {
             asked += 1;
             assert_eq!(nanoseconds(left), 0, "a deadline passed leaves no time");
             Err(Errno::NOMEM)

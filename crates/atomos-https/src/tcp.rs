@@ -206,7 +206,11 @@ impl Connector for TcpConnector {
                         })
                     })?;
                 resolver
-                    .resolve(&uri, details.config, left(ends, details.timeout.reason)?)
+                    .resolve(
+                        &uri,
+                        details.config,
+                        left(ends, Instant::now(), details.timeout.reason)?,
+                    )
                     .map_err(|error| match error {
                         ureq::Error::Io(error) => ureq::Error::Io(unreached(Some(proxy), error)),
                         ureq::Error::HostNotFound => ureq::Error::Io(unreached(
@@ -412,17 +416,18 @@ pub(crate) fn deadline(from: Instant, timeout: NextTimeout) -> Option<Instant> {
     bound(timeout).map(|after| from + after)
 }
 
-/// What is left before `deadline`, as `ureq` names a timeout for `reason`:
-/// no bound where there is no deadline, and the timeout itself once it
-/// has passed.
+/// What is left before `deadline` at `now`, as `ureq` names a timeout for
+/// `reason`: no bound where there is no deadline, and the timeout itself
+/// once it has passed.
 pub(crate) fn left(
     deadline: Option<Instant>,
+    now: Instant,
     reason: ureq::Timeout,
 ) -> Result<NextTimeout, ureq::Error> {
     let after = match deadline {
         None => time::Duration::NotHappening,
         Some(deadline) => {
-            let left = deadline.saturating_duration_since(Instant::now());
+            let left = deadline.saturating_duration_since(now);
             if left.is_zero() {
                 return Err(ureq::Error::Timeout(reason));
             }
@@ -636,7 +641,7 @@ fn open(socket: &TcpStream) -> bool {
 mod tests {
     use std::io::{ErrorKind, Read as _, Write as _};
     use std::net::{SocketAddr, TcpListener, TcpStream};
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use atomos_cryptography::tls::Uninterrupted;
     use atomos_testkit::http::{self, Answer, Asked, Settings};
@@ -816,17 +821,21 @@ mod tests {
 
     #[test]
     fn what_is_left_of_a_deadline_is_a_timeout_until_it_has_passed() {
-        let left = |deadline| super::left(deadline, ureq::Timeout::Connect);
+        let left = |deadline| super::left(deadline, Instant::now(), ureq::Timeout::Connect);
         let unbounded = left(None).expect("no deadline");
         assert_eq!(unbounded.after, time::Duration::NotHappening);
         assert_eq!(unbounded.reason, ureq::Timeout::Connect);
         let ahead = Timeout::Answer.duration();
-        let bounded = left(Some(std::time::Instant::now() + ahead)).expect("time left");
+        let bounded = left(Some(Instant::now() + ahead)).expect("time left");
         assert!(
             *bounded.after <= ahead && *bounded.after > ahead / 2,
             "{bounded:?}"
         );
-        let passed = left(Some(std::time::Instant::now())).expect_err("passed");
+        // Reckoned at the moment given, never at the clock's own now.
+        let now = Instant::now();
+        let exact = super::left(Some(now + ahead), now, ureq::Timeout::Connect).expect("time left");
+        assert_eq!(exact.after, time::Duration::Exact(ahead));
+        let passed = left(Some(Instant::now())).expect_err("passed");
         assert!(
             matches!(passed, ureq::Error::Timeout(ureq::Timeout::Connect)),
             "{passed:?}"

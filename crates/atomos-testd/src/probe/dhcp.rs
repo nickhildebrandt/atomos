@@ -1855,7 +1855,8 @@ mod tests {
     /// the lock time of its neighbour entries 0, so that an answer after the
     /// first moves one at once; the wire's card `wire` of the prober's
     /// hardware address beside it; and Kea's configuration: the pool
-    /// 10.30.0.100 to 10.30.0.110, its leases in a file of their own. Says
+    /// 10.30.0.100 to 10.30.0.110, its leases in a file of their own, its
+    /// log in Debian's place and on its output, which the lab keeps. Says
     /// `ready`, then holds the namespaces while the test asks.
     const BESIDE_A_ROUTER: &str = r#"
 set -eu
@@ -1885,7 +1886,8 @@ cat > /run/kea.json <<'CONFIGURATION'
                "pools": [{"pool": "10.30.0.100-10.30.0.110"}],
                "option-data": [{"name": "routers", "data": "10.30.0.1"}]}],
   "loggers": [{"name": "kea-dhcp4", "severity": "INFO",
-               "output-options": [{"output": "/var/log/kea/kea-dhcp4.log"}]}]
+               "output-options": [{"output": "/var/log/kea/kea-dhcp4.log"},
+                                  {"output": "stdout"}]}]
 }}
 CONFIGURATION
 echo ready
@@ -2202,11 +2204,14 @@ exec sleep 600
 
         /// Kea in the router's namespace -- the program itself, which the
         /// shell, `nsenter`, `env` and `ip netns exec` become, so that ending
-        /// it ends Kea -- what it says before its log is open written to a
-        /// file of the lab's, and waited for until it listens.
+        /// it ends Kea -- what it says written to a file of the lab's, and
+        /// waited for until it says it started, its socket then listening.
         fn kea(&self) -> atomos_testkit::run::Kept {
             let said_by_kea = self.scratch.path().join("kea-dhcp4.said");
             let said_by_kea_named = said_by_kea.display().to_string();
+            // Where this Kea's words will begin: an earlier Kea's are in the
+            // file before them.
+            let earlier = std::fs::metadata(&said_by_kea).map_or(0, |file| file.len());
             let argv = self.entered(&[
                 "ip",
                 "netns",
@@ -2231,22 +2236,31 @@ exec sleep 600
                 .chain(argv.iter().map(String::as_str)),
             )
             .expect("Kea starts");
-            let deadline = std::time::Instant::now() + Timeout::Start.duration();
-            while !self
-                .run(&["ip", "netns", "exec", "router", "cat", "/proc/net/udp"])
-                .is_ok_and(|table| table.contains(":0043 "))
-            {
-                assert!(
-                    std::time::Instant::now() < deadline,
-                    "Kea never listened: {}",
-                    std::fs::read_to_string(&said_by_kea).unwrap_or_default()
-                );
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "debt (ci/pauses.tsv): Kea's socket tried every 50 ms until it listens; the event it should wait on instead: Kea's line of listening in its log, watched by inotify"
-                )]
-                std::thread::sleep(std::time::Duration::from_millis(50));
-            }
+            // Kea says `DHCP4_STARTED` once it has opened its sockets and
+            // "is ready to process DHCPv4 packets" (Kea's messages manual,
+            // 2.6): its log, written to its output too, is read again each
+            // time the file grows, from where this Kea's words begin.
+            let started = || {
+                std::fs::read(&said_by_kea).is_ok_and(|said| {
+                    said.get(usize::try_from(earlier).unwrap_or(usize::MAX)..)
+                        .is_some_and(|own| String::from_utf8_lossy(own).contains(" DHCP4_STARTED "))
+                })
+            };
+            assert!(
+                atomos_testkit::watched::until(
+                    self.scratch.path(),
+                    atomos_syscall::fs::inotify::WatchFlags::MODIFY,
+                    Timeout::Start.duration(),
+                    started
+                ),
+                "Kea never said it started: {}",
+                std::fs::read_to_string(&said_by_kea).unwrap_or_default()
+            );
+            let table = self.run(&["ip", "netns", "exec", "router", "cat", "/proc/net/udp"]);
+            assert!(
+                table.as_ref().is_ok_and(|table| table.contains(":0043 ")),
+                "Kea started without listening on the DHCP server's port: {table:?}"
+            );
             running
         }
     }

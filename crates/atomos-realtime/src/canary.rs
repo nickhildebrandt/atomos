@@ -150,12 +150,16 @@ impl Song {
     /// The canary heard at `now`.
     fn cheep(&self, now: Instant) {
         let since = now.saturating_duration_since(self.start).as_nanos();
+        // Ordering: Release -- pairs with the Acquire load in `Song::heard`; only the
+        // time's own value passes between them, `start` being immutable.
         self.heard
             .store(u64::try_from(since).unwrap_or(u64::MAX), Ordering::Release);
     }
 
     /// When the canary was last heard.
     fn heard(&self) -> Instant {
+        // Ordering: Acquire -- pairs with the Release store in `Song::cheep`; only the
+        // time's own value passes between them, `start` being immutable.
         self.start + Duration::from_nanos(self.heard.load(Ordering::Acquire))
     }
 }
@@ -319,6 +323,10 @@ impl Duty {
     /// The canary and its watchdog put on duty: whether they were off it,
     /// so that the caller rings them ([`Duty::ring`]) once it holds no lock.
     pub(crate) fn begin(&self) -> bool {
+        // Ordering: AcqRel -- pairs with the shift's Acquire loads in `on_duty` and
+        // `ended`, and with its other changes; the shift is all that passes
+        // between the threads -- what a grant holds passes under the guard's
+        // lock -- and each change reads the shift before it.
         self.shift.fetch_or(ON, Ordering::AcqRel) & ON == 0
     }
 
@@ -332,24 +340,32 @@ impl Duty {
     /// ends. The watchdog's own bell is rung, which the watchdog alone
     /// waits on; the canary's is never taken here.
     fn rest(&self) {
+        // Ordering: AcqRel -- as in `begin`: pairs with the shift's Acquire loads
+        // and its other changes, the shift all that passes.
         self.shift.fetch_and(!ON, Ordering::AcqRel);
         self.watchdog.ring();
     }
 
     /// The service ended: both threads end as soon as they wait.
     fn end(&self) {
+        // Ordering: AcqRel -- as in `begin`: pairs with the shift's Acquire loads
+        // and its other changes, the shift all that passes.
         self.shift.fetch_or(ENDED, Ordering::AcqRel);
         self.ring();
     }
 
     /// Whether the service has ended.
     fn ended(&self) -> bool {
+        // Ordering: Acquire -- pairs with the AcqRel change in `end`; only the
+        // shift's own value passes.
         self.shift.load(Ordering::Acquire) & ENDED != 0
     }
 
     /// Waits, as `watcher`, while off duty: whether the service goes on.
     fn on_duty(&self, watcher: Watcher) -> bool {
         let bell = self.bell(watcher);
+        // Ordering: Acquire -- pairs with the AcqRel changes in `begin` and `end`;
+        // only the shift's own value passes.
         let _held = bell
             .rung
             .wait_while(bell.held(), |()| self.shift.load(Ordering::Acquire) == 0)
@@ -359,6 +375,10 @@ impl Duty {
 
     /// Waits, as `watcher`, `span`, or until the service ends: whether it
     /// goes on.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the canary cheeps and the watchdog looks every `cheep`, their own period, until the service ends"
+    )]
     fn waited(&self, watcher: Watcher, span: Duration) -> bool {
         let bell = self.bell(watcher);
         let _held = bell
@@ -513,7 +533,7 @@ pub(crate) fn watch(
 mod tests {
     use std::os::fd::OwnedFd;
     use std::sync::atomic::Ordering;
-    use std::sync::{Mutex, mpsc};
+    use std::sync::{Condvar, Mutex, PoisonError, mpsc};
     use std::time::{Duration, Instant};
 
     use atomos_syscall::process::{PidfdFlags, Scheduling};
@@ -598,6 +618,45 @@ mod tests {
         (thread, named)
     }
 
+    /// How often the watchdog of the test that counts them read its clock,
+    /// each read told to the test, waiting for the next.
+    static LOOKS: (Mutex<u64>, Condvar) = (Mutex::new(0), Condvar::new());
+
+    /// The machine's clock, each read of it counted and told
+    /// ([`LOOKS`]). The watchdog reads it as it starts, and at each look
+    /// before anything else: a read says the look before it is done.
+    fn counted() -> Instant {
+        let (looks, looked) = &LOOKS;
+        *looks.lock().unwrap_or_else(PoisonError::into_inner) += 1;
+        looked.notify_all();
+        Instant::now()
+    }
+
+    /// What `found` finds in `guard`, looked at now and again after each
+    /// look of the watchdog that reads [`counted`], until it finds
+    /// something or [`Timeout::Answer`] has passed: then the test fails,
+    /// saying that the canary was never `what`.
+    fn looked_until<T>(guard: &Mutex<Guard>, what: &str, found: impl Fn(&Guard) -> Option<T>) -> T {
+        let until = Instant::now() + Timeout::Answer.duration();
+        let (looks, looked) = &LOOKS;
+        loop {
+            let seen = *looks.lock().expect("the looks");
+            if let Some(found) = found(&guard.lock().expect("the guard")) {
+                return found;
+            }
+            assert!(Instant::now() < until, "never {what}");
+            let (later, waited) = atomos_testkit::waited::notified(
+                looked,
+                looks.lock().expect("the looks"),
+                Timeout::Answer,
+                |looks| *looks == seen,
+            )
+            .expect("the looks");
+            drop(later);
+            assert!(!waited.timed_out(), "never {what}");
+        }
+    }
+
     #[test]
     fn a_canary_that_stays_unheard_is_said_once_and_its_refusal_made_longer() {
         // A song never cheeped after its start: the watchdog finds the
@@ -627,29 +686,13 @@ mod tests {
                 let (kept, song, guard, watch, journal) = (&kept, &song, &guard, &watch, &journal);
                 let duty = &duty;
                 scope.spawn(move || {
-                    watch_over((kept, Instant::now), song, (guard, duty), watch, journal);
+                    watch_over((kept, counted), song, (guard, duty), watch, journal);
                 });
                 // Refused, then refused longer.
-                let until = Instant::now() + Timeout::Answer.duration();
-                let first = loop {
-                    if let Some(first) = guard.lock().expect("the guard").refused_until {
-                        break first;
-                    }
-                    assert!(Instant::now() < until, "never found starved");
-                    #[expect(
-                        clippy::disallowed_methods,
-                        reason = "debt (ci/pauses.tsv): the guard read every cheep until the canary is found starved; the event it should wait on instead: a Condvar the watch notifies as it refuses"
-                    )]
-                    std::thread::sleep(watch.cheep);
-                };
-                while guard.lock().expect("the guard").refused_until == Some(first) {
-                    assert!(Instant::now() < until, "never found starved again");
-                    #[expect(
-                        clippy::disallowed_methods,
-                        reason = "debt (ci/pauses.tsv): the guard read every cheep until the canary is found starved; the event it should wait on instead: a Condvar the watch notifies as it refuses"
-                    )]
-                    std::thread::sleep(watch.cheep);
-                }
+                let first = looked_until(guard, "found starved", |guard| guard.refused_until);
+                looked_until(guard, "found starved again", |guard| {
+                    guard.refused_until.filter(|until| *until != first)
+                });
             });
         }
         assert_eq!(*kept.0.lock().expect("the list"), [(thread, ORDINARY)]);
@@ -704,7 +747,10 @@ mod tests {
             });
             assert!(duty.begin());
             duty.ring();
-            assert_eq!(heard.recv_timeout(Timeout::Answer.duration()), Ok(true));
+            assert_eq!(
+                atomos_testkit::waited::received(&heard, Timeout::Answer),
+                Ok(true)
+            );
             // Begun again, it was on: a wait for it is answered at once, by
             // either thread, and a span waited says the service goes on.
             assert!(!duty.begin());
@@ -717,7 +763,10 @@ mod tests {
                 told.send(duty.on_duty(Watcher::Watchdog)).expect("told");
             });
             duty.end();
-            assert_eq!(heard.recv_timeout(Timeout::Answer.duration()), Ok(false));
+            assert_eq!(
+                atomos_testkit::waited::received(&heard, Timeout::Answer),
+                Ok(false)
+            );
             assert!(!duty.on_duty(Watcher::Canary));
             assert!(!duty.waited(Watcher::Canary, Timeout::Answer.duration()));
         });
@@ -749,13 +798,17 @@ mod tests {
                 assert!(duty.begin());
                 duty.ring();
                 let bell = &duty.watchdog;
-                let (_held, waited) = bell
-                    .rung
-                    .wait_timeout_while(bell.held(), Timeout::Answer.duration(), |()| {
-                        duty.shift.load(Ordering::Acquire) & ON != 0
-                    })
-                    .expect("the watchdog's bell");
+                let (_held, waited) = atomos_testkit::waited::notified(
+                    &bell.rung,
+                    bell.held(),
+                    Timeout::Answer,
+                    // Ordering: Acquire -- pairs with the watchdog's AcqRel change in
+                    // `Duty::rest`; only the shift's own value passes.
+                    |()| duty.shift.load(Ordering::Acquire) & ON != 0,
+                )
+                .expect("the watchdog's bell");
                 assert!(!waited.timed_out(), "never taken off duty");
+                // Ordering: Acquire -- as the wait's: pairs with `Duty::rest`'s AcqRel.
                 assert_eq!(duty.shift.load(Ordering::Acquire), 0);
             });
         }
@@ -821,7 +874,7 @@ mod tests {
                 scope.spawn(move || {
                     watch_over((telling, Instant::now), song, (guard, duty), watch, journal);
                 });
-                let demoted = demotions.recv_timeout(Timeout::Answer.duration());
+                let demoted = atomos_testkit::waited::received(&demotions, Timeout::Answer);
                 // Let go before the end rings the canary's bell.
                 drop(canary_side);
                 assert_eq!(demoted, Ok((thread, ORDINARY)));
@@ -866,7 +919,7 @@ mod tests {
             scope.spawn(move || sing(song, Duration::from_secs(3600), telling_cheeps, duty));
             assert!(duty.begin());
             duty.ring();
-            cheeps.recv_timeout(Timeout::Answer.duration())
+            atomos_testkit::waited::received(&cheeps, Timeout::Answer)
         });
         *CHEEPED.lock().expect("the cheeps") = None;
         let cheeped = cheeped.expect("a cheep as the duty began");

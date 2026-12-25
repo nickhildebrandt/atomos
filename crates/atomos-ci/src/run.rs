@@ -37,7 +37,9 @@
 //! ([`kept_cases`]), and each place under the crates that could not be read
 //! for them, which fails the run but takes no job's outcome with it --, the
 //! plan as `--plan` says it, and each job's log, whole -- and the QEMU
-//! tests' records, which the test harness writes there; the last
+//! tests' records, which the test harness writes there, the effect
+//! stage's log ending with the timelines of every program its tests ran,
+//! read from their records and summed by phase ([`crate::timelines`]); the last
 //! [`KEPT_RUNS`] runs' directories are kept, the older removed as a run
 //! starts, and the records of a week ago with them ([`pruned`]). A job that
 //! failed is started again alone by `cargo xtask ci <stage>`.
@@ -72,7 +74,9 @@ pub const ENDING: Duration = Duration::from_secs(1);
 /// (2026-12-21), so that fifty -- a few days' runs on one worktree -- are
 /// 3 MiB at most beside the gigabytes of the target directory they sit in;
 /// and a run that boots QEMU tests their records besides, kept for
-/// [`RECORDS_KEPT_FOR`] at most.
+/// [`RECORDS_KEPT_FOR`] at most: 17.7 MiB for the 145 tests of an effect
+/// run (atomos-qa-7, 2026-12-24) to 29 MiB (atomos-qa-9), so that fifty
+/// runs a week hold under 1.5 GiB of them.
 pub const KEPT_RUNS: usize = 50;
 
 /// What a run's directory keeps the records of its QEMU tests in: each
@@ -292,6 +296,10 @@ struct Slot {
     /// which the job's start draws; and where it writes its judgement.
     judging: Option<Program>,
     verdict: PathBuf,
+    /// For the effect stage's job, the run's records ([`RECORDS`]), whose
+    /// programs' timelines its log ends with, summed by phase
+    /// ([`crate::timelines`]); none for any other job.
+    records: Option<PathBuf>,
 }
 
 /// Every job of `plan` run as `setting` says: what each did, in the order
@@ -392,8 +400,8 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Ran, std::io::Error
         #[expect(
             clippy::disallowed_methods,
             reason = "debt (ci/polls.tsv): a poll of the jobs' ends, the jobserver's tokens and the logs' growth; the \
-                      events would be SIGCHLD from a signal descriptor, the tokens' channel and an \
-                      inotify watch on the logs"
+                    events would be SIGCHLD from a signal descriptor, the tokens' channel and an \
+                    inotify watch on the logs"
         )]
         std::thread::sleep(LOOK);
     }
@@ -449,7 +457,7 @@ fn kept_named(
         )?;
         setting.output.error(&format!(
             "the cases property tests kept could not all be read ({place}); a case found \
-             there may be named nowhere (\u{a7}5d rule 51)"
+           there may be named nowhere (\u{a7}5d rule 51)"
         ));
     }
     for kept in kept_cases::added(before, &after) {
@@ -470,7 +478,8 @@ fn kept_named(
 }
 
 /// The slots of `plan`'s jobs, each with its log, its skips and, for a
-/// test job, the judging of its tests.
+/// test job, the judging of its tests; for the effect stage's, the run's
+/// records.
 fn slots(plan: &Plan, setting: &Setting<'_>) -> Vec<Slot> {
     plan.jobs
         .iter()
@@ -485,6 +494,7 @@ fn slots(plan: &Plan, setting: &Setting<'_>) -> Vec<Slot> {
                 relayed: 0,
                 judging: judging(job, setting),
                 verdict: named(setting.directory, &id, crate::verdict::program::VERDICT),
+                records: (job.stage == Stage::Effect).then(|| setting.directory.join(RECORDS)),
             }
         })
         .collect()
@@ -588,7 +598,8 @@ fn start(job: &Job, slot: &Slot, setting: &Setting<'_>) -> Result<Started, std::
 /// last look: a test job's once the judging of its tests ended too, which
 /// starts as its program ends -- unless the run is `ending` -- and runs in
 /// what is left of its deadline, holding its token and its share of the
-/// machine.
+/// machine; the effect stage's, its log ended with its tests' programs
+/// summed by phase ([`crate::timelines`]).
 fn ended(work: &Work, slot: &mut Slot, ending: bool) -> Result<Option<Done>, std::io::Error> {
     let finished = match &mut slot.running {
         None => false,
@@ -661,6 +672,10 @@ fn ended(work: &Work, slot: &mut Slot, ending: bool) -> Result<Option<Done>, std
         outcome
     };
     drop(tokens);
+    // The effect stage's log ends with what its tests' programs took.
+    if let Some(records) = &slot.records {
+        crate::timelines::summed_into(records, &slot.log);
+    }
     Ok(Some(Done {
         outcome,
         ran: Some((at, ran)),
@@ -1076,6 +1091,7 @@ mod tests {
     use crate::plan::{Job, Need, Work};
     use crate::process::{Exit, Program};
 
+    /// Verifies: REQ-CI-371. Technique: partition. Oracle: specification.
     #[test]
     fn a_stage_s_status_is_its_outcome() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1113,6 +1129,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CI-368. Technique: decision-table. Oracle: specification.
     #[test]
     fn a_job_is_cancelled_only_where_the_driver_ended_it() {
         let skips = Some(Path::new("/none"));
@@ -1170,11 +1187,11 @@ mod tests {
         }
     }
 
-    // Requirement: a failed job of the driver's own is named in the summary
+    // A failed job of the driver's own is named in the summary
     // by what it said of why, as a thread of the driver's was (decision
-    // 0154; review finding 8 of 2026-12-23). Technique: partitions by the
-    // job's work (the driver's own, the shell script's), by its outcome,
-    // and by its log (a reason last, nothing). Oracle: the log's last line.
+    // 0154; review finding 8 of 2026-12-23). The classes: the job's work
+    // (the driver's own, the shell script's), its outcome, and its log (a
+    // reason last, nothing). Decided by the log's last line.
     #[test]
     fn a_failed_job_of_the_driver_s_own_is_said_with_its_own_reason() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1211,10 +1228,10 @@ mod tests {
         );
     }
 
-    // Requirement: each job's processor time is kept beside its wall time
+    // Each job's processor time is kept beside its wall time
     // (CONTRIBUTING §5d rule 45, decision 0279 section 4): what its
-    // program spent, read as the job is reaped. Technique: state transition
-    // (running, ended and accounted). Oracle: getrusage(2)'s definition --
+    // program spent, read as the job is reaped. The states: running, ended
+    // and accounted. Decided by getrusage(2)'s definition --
     // the work of a loop is processor time, and no more than its processes
     // could spend in the time it ran on the processors it had.
     #[test]
@@ -1231,6 +1248,14 @@ mod tests {
             ])
             .start(&file, None)
             .expect("started");
+        // Positive, as every process's ID is: its number as the kernel's
+        // `pid_t` says it.
+        let program = started
+            .id()
+            .expect("its ID")
+            .as_raw_nonzero()
+            .get()
+            .unsigned_abs();
         let mut slot = Slot {
             skips: log.with_extension("skips"),
             division: log.with_extension("division"),
@@ -1251,19 +1276,18 @@ mod tests {
             relayed: 0,
             judging: None,
             verdict: PathBuf::from("/run/lint-legacy.verdict.json"),
+            records: None,
         };
-        let bound = Instant::now() + Timeout::Build.duration();
-        let done = loop {
-            if let Some(done) = ended(&Work::Rules(Set::Lint), &mut slot, false).expect("looked") {
-                break done;
-            }
-            assert!(Instant::now() < bound, "it never ended");
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the job's end looked for every 10 ms; the event it should wait on instead: its program's end, its pidfd readable, polled with the bound left"
-            )]
-            std::thread::sleep(Duration::from_millis(10));
-        };
+        // Its program's end, on its pidfd -- unreaped until the job's end
+        // is looked at, which reaps it.
+        assert_eq!(
+            atomos_testkit::processes::ended_within(program, Timeout::Build),
+            Ok(true),
+            "its program never ended within Timeout::Build"
+        );
+        let done = ended(&Work::Rules(Set::Lint), &mut slot, false)
+            .expect("looked")
+            .expect("the job ended with its program");
         assert_eq!(done.outcome, Outcome::Passed);
         let spent = done.processor.expect("accounted");
         let (_, took) = done.ran.expect("it ran");
@@ -1275,9 +1299,10 @@ mod tests {
         );
     }
 
-    // Requirement: decision 0154, a finding names what failed and how;
-    // the CI's, the job, its deadline, how long it ran and its log.
-    // Technique: partition over the outcomes. Oracle: the outcome's words.
+    /// Verifies: REQ-CI-397. Technique: partition. Oracle: specification (the outcome's words).
+    ///
+    /// Decision 0154, a finding names what failed and how; the CI's, the job,
+    /// its deadline, how long it ran and its log. The partition: the outcomes.
     #[test]
     fn an_overrun_is_a_failure_said_with_its_deadline_its_time_and_its_log() {
         let overrun = Overrun {
@@ -1294,8 +1319,8 @@ mod tests {
             outcome.failure().as_deref(),
             Some(
                 "it ran past its deadline of 15 min 00 s (three times the most its last 5 \
-                 runs here took) and was ended after 15 min 02 s (log \
-                 target/ci/1-2/coverage-legacy.log)"
+               runs here took) and was ended after 15 min 02 s (log \
+               target/ci/1-2/coverage-legacy.log)"
             )
         );
         assert_eq!(
@@ -1314,9 +1339,9 @@ mod tests {
         }
     }
 
-    // Requirement: every public type says itself for a debugger
+    // Every public type says itself for a debugger
     // (`missing_debug_implementations`); a rule of deadlines, a closure,
-    // has nothing to say. Technique: partition. Oracle: the fields shown.
+    // has nothing to say. Decided by the fields shown.
     #[test]
     fn a_setting_is_said_without_its_rule_of_deadlines() {
         let jobserver = jobserver::Client::new(1).expect("a jobserver");
@@ -1505,9 +1530,11 @@ mod tests {
             relayed: 0,
             judging: None,
             verdict: log.with_extension("verdict.json"),
+            records: None,
         }
     }
 
+    /// Verifies: REQ-CI-376, REQ-CI-377. Technique: state-transition. Oracle: specification.
     #[test]
     fn every_job_that_ran_is_relayed_whole_past_one_that_never_started() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1533,6 +1560,7 @@ mod tests {
         assert_eq!(slots[2].relayed, 18);
     }
 
+    /// Verifies: REQ-CI-377. Technique: partition. Oracle: specification.
     #[test]
     fn the_newest_runs_are_kept_and_nothing_else_is_touched() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1651,10 +1679,9 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CI-377. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_run_that_cannot_be_taken_away_is_said() {
-        use std::os::unix::fs::PermissionsExt as _;
-
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let runs = directory.path().join("ci");
         let locked = runs.join("1797800000-9").join("locked");
@@ -1663,9 +1690,9 @@ mod tests {
         std::fs::create_dir_all(runs.join("1797900000-1")).expect("made");
         // A file in a folder its owner may not write to cannot be taken
         // out of it.
-        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500)).expect("set");
+        atomos_testkit::mode::set(&locked, 0o500).expect("set");
         let refused = pruned(&runs, 1, 0);
-        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).expect("set");
+        atomos_testkit::mode::set(&locked, 0o700).expect("set");
         assert_eq!(
             refused.map_err(|error| error.kind()),
             Err(std::io::ErrorKind::PermissionDenied)

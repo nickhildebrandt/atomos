@@ -16,7 +16,8 @@
 //! `CARGO_TARGET_TMPDIR`: the app connects to it by the path it is given
 //! (CONTRIBUTING.md section 5d, rules 31 and 40). Each connection is served
 //! on a thread of its own, as the app opens one a call and holds a scan's
-//! for the scan; every wait for the app is bounded by an answer's time.
+//! for the scan; every wait for the app is a wait on its socket (`poll(2)`)
+//! or on the test's word, bounded by an answer's time.
 //! Every call is kept, for a test to read what the app asked.
 
 use std::collections::VecDeque;
@@ -25,11 +26,13 @@ use std::os::fd::OwnedFd;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
-use std::time::Duration;
 
 use atomos_scanner_interface::reply::INTERFACE;
+use atomos_syscall::event::{PollFd, PollFlags, poll};
+use atomos_syscall::time::Timespec;
+use atomos_testkit::own_time::Within;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
 use atomos_varlink::message::{Call, Message, Reply};
@@ -138,13 +141,23 @@ struct Served {
     capabilities_answered: usize,
 }
 
+/// What the service was asked and does now, and the word that the test
+/// changed it, shared with its threads.
+#[derive(Debug, Default)]
+struct Shared {
+    /// What it was asked and does now.
+    served: Mutex<Served>,
+    /// Told as the test changes the script or lets the withheld answers go.
+    changed: Condvar,
+}
+
 /// The tests' scan service, served while it is held.
 #[derive(Debug)]
 pub(crate) struct ScanService {
     /// The service's socket.
     socket: PathBuf,
     /// What it answers and was asked.
-    served: Arc<Mutex<Served>>,
+    served: Arc<Shared>,
     /// Whether it is to stop taking connections.
     stopping: Arc<AtomicBool>,
     /// The thread that takes them; none once it stopped.
@@ -169,10 +182,13 @@ impl ScanService {
     pub(crate) fn serving_at(socket: &Path, script: Script) -> Self {
         let listener =
             UnixListener::bind(socket).unwrap_or_else(|error| panic!("{}", said(&error)));
-        let served = Arc::new(Mutex::new(Served {
-            script,
-            ..Served::default()
-        }));
+        let served = Arc::new(Shared {
+            served: Mutex::new(Served {
+                script,
+                ..Served::default()
+            }),
+            changed: Condvar::new(),
+        });
         let stopping = Arc::new(AtomicBool::new(false));
         let accepting = std::thread::spawn({
             let served = served.clone();
@@ -196,12 +212,14 @@ impl ScanService {
     /// The service's state, the lock taken back where a panicking thread
     /// poisoned it.
     fn state(&self) -> MutexGuard<'_, Served> {
-        self.served.lock().unwrap_or_else(PoisonError::into_inner)
+        locked(&self.served)
     }
 
-    /// Changes what it answers from now on.
+    /// Changes what it answers from now on, and tells the threads that
+    /// withhold answers.
     pub(crate) fn script(&self, change: impl FnOnce(&mut Script)) {
         change(&mut self.state().script);
+        self.served.changed.notify_all();
     }
 
     /// The parameters of every call of `member`, in order.
@@ -215,9 +233,11 @@ impl ScanService {
             .collect()
     }
 
-    /// Lets the withheld `GetCapabilities` answers go.
+    /// Lets the withheld `GetCapabilities` answers go, and tells the
+    /// threads that withhold them.
     pub(crate) fn let_go(&self) {
         self.state().let_go = true;
+        self.served.changed.notify_all();
     }
 
     /// How many `GetCapabilities` answers were sent.
@@ -257,7 +277,7 @@ impl Drop for ScanService {
 
 /// Takes connections on `listener` until `stopping`, each served on a
 /// thread of its own.
-fn accepted(listener: &UnixListener, served: &Arc<Mutex<Served>>, stopping: &AtomicBool) {
+fn accepted(listener: &UnixListener, served: &Arc<Shared>, stopping: &AtomicBool) {
     for stream in listener.incoming() {
         if stopping.load(Ordering::Acquire) {
             return;
@@ -270,14 +290,35 @@ fn accepted(listener: &UnixListener, served: &Arc<Mutex<Served>>, stopping: &Ato
     }
 }
 
-/// The state of `served`, the lock taken back where a panicking thread
+/// The state of `shared`, the lock taken back where a panicking thread
 /// poisoned it.
-fn locked(served: &Mutex<Served>) -> MutexGuard<'_, Served> {
-    served.lock().unwrap_or_else(PoisonError::into_inner)
+fn locked(shared: &Shared) -> MutexGuard<'_, Served> {
+    shared.served.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Whether `connection`'s socket is ready for `events` within an answer's
+/// time, bounded on the process's own time as a wait off a window test's
+/// main loop is (`own_time::Within`; no deadline on the clock, §5d rule
+/// 44): `poll(2)` on it, given the bound and asked again -- where the
+/// clock ran it out or a signal ended it -- until the own time reaches it.
+fn socket_ready(connection: &Connection, events: PollFlags) -> bool {
+    let within = Within::new(Timeout::Answer.duration());
+    let bound = Timespec::from(within.bound());
+    loop {
+        let mut waited = [PollFd::new(connection, events)];
+        let again = match poll(&mut waited, Some(&bound)) {
+            Ok(0) => true,
+            Ok(_) => return true,
+            Err(errno) => std::io::Error::from(errno).kind() == std::io::ErrorKind::Interrupted,
+        };
+        if !again || within.passed() {
+            return false;
+        }
+    }
 }
 
 /// Answers the calls of one connection until the app ends it.
-fn answered(stream: UnixStream, served: &Mutex<Served>) {
+fn answered(stream: UnixStream, served: &Shared) {
     let mut connection = Connection::new(stream, LONGEST_CALL, Descriptors::Refused);
     let mut scanned = false;
     while let Some(call) = next_call(&mut connection) {
@@ -327,21 +368,14 @@ fn answered(stream: UnixStream, served: &Mutex<Served>) {
 }
 
 /// Waits, where the scanner `id`'s answers are withheld, until the test
-/// lets them go or an answer's time passed.
-fn withheld_until_let_go(served: &Mutex<Served>, id: &str) {
-    let within = atomos_testkit::own_time::Within::new(Timeout::Answer.duration());
-    while !within.passed() {
-        let state = locked(served);
-        if state.let_go || !state.script.withheld.iter().any(|withheld| withheld == id) {
-            return;
-        }
-        drop(state);
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the withheld page let go, the served state looked at every 2 ms; the event it should wait on instead: a condition variable signalled as the state changes, waited on within the bound"
-        )]
-        std::thread::sleep(Duration::from_millis(2));
-    }
+/// lets them go -- told by it -- or an answer's time passed.
+fn withheld_until_let_go(shared: &Shared, id: &str) {
+    let _ = shared
+        .changed
+        .wait_timeout_while(locked(shared), Timeout::Answer.duration(), |state| {
+            !state.let_go && state.script.withheld.iter().any(|withheld| withheld == id)
+        })
+        .unwrap_or_else(PoisonError::into_inner);
 }
 
 /// The answer to `GetCapabilities` of the scanner `id`.
@@ -362,11 +396,7 @@ fn capabilities_answer(script: &mut Script, id: &str) -> Reply {
 
 /// Answers a scan with `steps`, or with one page where none are given;
 /// whether the connection is still there.
-fn scan_answered(
-    connection: &mut Connection,
-    served: &Mutex<Served>,
-    steps: Option<Vec<Step>>,
-) -> bool {
+fn scan_answered(connection: &mut Connection, served: &Shared, steps: Option<Vec<Step>>) -> bool {
     let steps = steps.unwrap_or_else(|| {
         vec![
             Step::Page("image/png", paper(Shade::Blue)),
@@ -413,9 +443,9 @@ fn page_handed(connection: &mut Connection, page: u64, format: &str, bytes: &[u8
 }
 
 /// Begins the page `page` and holds it, part of it written, until the app
-/// ends the connection -- as it does to stop the scan -- or an answer's
-/// time has passed; the pipe is closed then, as the service closes it.
-fn held(connection: &mut Connection, served: &Mutex<Served>, page: u64) {
+/// ends the connection -- as it does to stop the scan -- or is silent for
+/// an answer's time; the pipe is closed then, as the service closes it.
+fn held(connection: &mut Connection, served: &Shared, page: u64) {
     let (reader, mut writer) = std::io::pipe().unwrap_or_else(|error| panic!("{}", said(&error)));
     let begun = continuing(object(json!({ "page": page, "descriptor": 0 })));
     if !sent(connection, &begun, vec![OwnedFd::from(reader)]) {
@@ -424,16 +454,11 @@ fn held(connection: &mut Connection, served: &Mutex<Served>, page: u64) {
     let part = paper(Shade::Green);
     let _ = writer.write_all(&part[..part.len() / 2]);
     locked(served).holding = true;
-    let within = atomos_testkit::own_time::Within::new(Timeout::Answer.duration());
-    while !within.passed() {
+    loop {
         match connection.fill() {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the client's next bytes, the connection filled every 2 ms; the event it should wait on instead: the connection's socket readable, polled with the remaining bound"
-            )]
-            Ok(Filled::Waiting) => std::thread::sleep(Duration::from_millis(2)),
+            Ok(Filled::Waiting) if socket_ready(connection, PollFlags::IN) => {}
             Ok(Filled::Read) => {}
-            Ok(Filled::Ended) | Err(_) => break,
+            Ok(Filled::Waiting | Filled::Ended) | Err(_) => break,
         }
     }
     drop(writer);
@@ -443,7 +468,6 @@ fn held(connection: &mut Connection, served: &Mutex<Served>, page: u64) {
 /// The next call on `connection`; none once the app ended it, sent
 /// something else, or was silent for an answer's time.
 fn next_call(connection: &mut Connection) -> Option<Call> {
-    let within = atomos_testkit::own_time::Within::new(Timeout::Answer.duration());
     loop {
         match connection.received() {
             Ok(Some(received)) => {
@@ -457,32 +481,21 @@ fn next_call(connection: &mut Connection) -> Option<Call> {
         }
         match connection.fill() {
             Ok(Filled::Read) => {}
-            Ok(Filled::Waiting) if !within.passed() => {
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "debt (ci/pauses.tsv): the client's next call, the connection filled every 2 ms; the event it should wait on instead: the connection's socket readable, polled with the remaining bound"
-                )]
-                std::thread::sleep(Duration::from_millis(2));
-            }
+            Ok(Filled::Waiting) if socket_ready(connection, PollFlags::IN) => {}
             Ok(Filled::Waiting | Filled::Ended) | Err(_) => return None,
         }
     }
 }
 
-/// Sends `reply` with `descriptors` to its end; whether the app took it.
+/// Sends `reply` with `descriptors` to its end, waiting for room on the
+/// socket while the app takes none; whether the app took it within an
+/// answer's time.
 fn sent(connection: &mut Connection, reply: &Reply, descriptors: Vec<OwnedFd>) -> bool {
     connection.send(&reply.json(), descriptors);
-    let within = atomos_testkit::own_time::Within::new(Timeout::Answer.duration());
     loop {
         match connection.flush() {
             Ok(true) => return true,
-            Ok(false) if !within.passed() => {
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "debt (ci/pauses.tsv): the reply sent whole, the connection flushed every 2 ms; the event it should wait on instead: the connection's socket writable, polled with the remaining bound"
-                )]
-                std::thread::sleep(Duration::from_millis(2));
-            }
+            Ok(false) if socket_ready(connection, PollFlags::OUT) => {}
             Ok(false) | Err(_) => return false,
         }
     }
