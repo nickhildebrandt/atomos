@@ -32,19 +32,10 @@ fn grey(width: u32, samples: &[u8]) -> Pixels {
     }
 }
 
-/// A chunk of a PNG: its length, its type, its data and their CRC.
+/// A chunk of a PNG -- its length, its type, its data and their CRC-32 --
+/// framed by the one writer of a PNG's framing (decision 0251).
 fn chunk(kind: [u8; 4], data: &[u8]) -> Vec<u8> {
-    let mut crc = flate2::Crc::new();
-    crc.update(&kind);
-    crc.update(data);
-    let mut bytes = u32::try_from(data.len())
-        .expect("a length")
-        .to_be_bytes()
-        .to_vec();
-    bytes.extend_from_slice(&kind);
-    bytes.extend_from_slice(data);
-    bytes.extend_from_slice(&crc.sum().to_be_bytes());
-    bytes
+    atomos_png::framed(kind, data).expect("a chunk of four letters and a short length")
 }
 
 /// A PNG that says it is `width` by `height` grey pixels, its data a

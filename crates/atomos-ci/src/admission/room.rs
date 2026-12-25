@@ -37,7 +37,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_syscall_process::control_group::{self, Group};
 
-use crate::machine::{Kernel, available_memory, total_memory};
+use crate::machine::Kernel;
 
 /// A mebibyte, in bytes.
 const MEBIBYTE: u64 = 1 << 20;
@@ -61,6 +61,15 @@ pub enum Error {
         path: PathBuf,
         /// What it does not say.
         what: &'static str,
+    },
+    /// The kernel's account of the memory is not as the kernel writes it.
+    #[error("{} is not the kernel's account of the memory", path.display())]
+    Malformed {
+        /// The file.
+        path: PathBuf,
+        /// What its one reader refused.
+        #[source]
+        source: atomos_syscall_process::meminfo::Error,
     },
     /// What a bounded group holds could not be read.
     #[error(transparent)]
@@ -196,8 +205,15 @@ impl Host {
                     what,
                 })
         };
-        let available = said(available_memory(&meminfo), "MemAvailable in kilobytes")?;
-        let total = said(total_memory(&meminfo), "MemTotal in kilobytes")?;
+        // The account read by its one parser (`atomos_syscall_process::meminfo`).
+        let account = atomos_syscall_process::meminfo::read(meminfo.as_bytes()).map_err(
+            |source| Error::Malformed {
+                path: self.meminfo.clone(),
+                source,
+            },
+        )?;
+        let available = said(account.bytes("MemAvailable"), "MemAvailable in kilobytes")?;
+        let total = said(account.total(), "MemTotal in kilobytes")?;
         let least = |groups: &[(PathBuf, u64)]| -> Result<Option<u64>, Error> {
             let mut least: Option<u64> = None;
             for (group, bound) in groups {
@@ -368,6 +384,28 @@ mod tests {
     /// manager, below `user.slice`.
     const GATE: &str = "/user.slice/user-1036.slice/user@1036.service/atomos.slice/\
                         gate.slice/gate.service";
+
+    /// Verifies: REQ-CI-641. Technique: partition (the field there, absent,
+    /// not in kibibytes). Oracle: specification: proc(5), `MemAvailable`,
+    /// read by the file's one parser.
+    #[test]
+    fn the_available_memory_is_the_kernel_s_estimate() {
+        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let kernel = kernel(at.path(), 64 * GIB, "/");
+        let host = Host::of(&kernel).expect("of");
+        assert_eq!(host.read().expect("read").available, 64 * 1024);
+        for (written, said) in [
+            ("MemTotal: 1 kB\n", "does not say MemAvailable in kilobytes"),
+            (
+                "MemTotal: 1 kB\nMemAvailable: 1 MB\n",
+                "is not the kernel's account of the memory",
+            ),
+        ] {
+            std::fs::write(&kernel.meminfo, written).expect("written");
+            let error = host.read().expect_err(written).to_string();
+            assert!(error.ends_with(said), "{error}");
+        }
+    }
 
     /// Verifies: REQ-CI-641. Technique: decision table (the run's own slice
     /// bounded or not; a shared group above it bounded or not, with less

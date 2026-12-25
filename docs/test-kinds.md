@@ -132,6 +132,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-crc | yes | yes | yes | yes |
 | atomos-png | yes | yes | yes | yes |
 | atomos-json | yes | yes | yes | yes |
+| atomos-uri | yes | yes | yes | yes |
 | atomos-jsonpath | yes | yes | yes | yes |
 | atomos-graph | yes | yes | yes | yes |
 | atomos-grafana | yes | yes | yes | yes |
@@ -191,6 +192,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-revision | yes | yes | yes | yes |
 | atomos-scan | yes | yes | yes | yes |
 | atomos-settings | yes | yes | yes | yes |
+| atomos-setting-lines | yes | no -- one reader and one writer over a text, held by its unit tests and its documentation's example, and read through by the integration tests of the services that read their settings by it and of the build's modules that write them | yes | yes |
 | atomos-setup | yes | yes | yes | no -- what it reads is read by its libraries' readers, each fuzzed there: the declared installation (`read_installation`), the settings (`read_settings`), the verified root's words (`read_verity_parameters`, which holds `verity::rooted` too) and systemd-boot's entry (`check_boot_entry`) |
 | atomos-syscall | yes | yes | yes | yes |
 | atomos-syscall-process | yes | yes | yes | yes |

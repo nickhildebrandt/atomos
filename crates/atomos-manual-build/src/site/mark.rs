@@ -416,7 +416,11 @@ pub(super) fn picture(width: u32, height: u32, drawn: &[Drawn]) -> Vec<u8> {
 
 /// The preview card a shared link shows: the mark and the name on the dark
 /// ground, `width` by `height`.
-pub(super) fn card(width: u32, height: u32) -> Vec<u8> {
+///
+/// # Errors
+///
+/// What `png` refuses to write (`pictures::encoded`).
+pub(super) fn card(width: u32, height: u32) -> Result<Vec<u8>, png::EncodingError> {
     let (w, h) = (f64::from(width), f64::from(height));
     let size = h * 0.4;
     let scale = size / SIDE;
@@ -443,7 +447,11 @@ pub(super) fn card(width: u32, height: u32) -> Vec<u8> {
 
 /// The icon a phone keeps of the site: the mark on the dark ground, `side`
 /// pixels square.
-pub(super) fn icon(side: u32) -> Vec<u8> {
+///
+/// # Errors
+///
+/// What `png` refuses to write (`pictures::encoded`).
+pub(super) fn icon(side: u32) -> Result<Vec<u8>, png::EncodingError> {
     let extent = f64::from(side) * 0.8;
     let scale = extent / SIDE;
     let inset = f64::from(side) * 0.1;
@@ -465,8 +473,12 @@ pub(super) fn icon(side: u32) -> Vec<u8> {
 /// `/favicon.ico`, which a browser asks for unbidden: the icon at `side`
 /// pixels, its PNG held whole in an ICO file's one entry, as every browser
 /// since Windows Vista's reads it.
-pub(super) fn favicon(side: u8) -> Vec<u8> {
-    let png = icon(u32::from(side));
+///
+/// # Errors
+///
+/// What `png` refuses to write (`pictures::encoded`).
+pub(super) fn favicon(side: u8) -> Result<Vec<u8>, png::EncodingError> {
+    let png = icon(u32::from(side))?;
     // An entry's header: its width and height (a byte each), no palette,
     // one plane, 32 bits a pixel, the PNG's length, and where it starts --
     // after the file's six bytes and the entry's sixteen.
@@ -474,7 +486,7 @@ pub(super) fn favicon(side: u8) -> Vec<u8> {
     file.extend(u32::try_from(png.len()).unwrap_or(u32::MAX).to_le_bytes());
     file.extend(22_u32.to_le_bytes());
     file.extend(png);
-    file
+    Ok(file)
 }
 
 #[cfg(test)]
@@ -585,14 +597,14 @@ mod tests {
             "an arch of half a circle: {written}"
         );
         for (file, side) in [(card(120, 63), (120_u32, 63_u32)), (icon(18), (18, 18))] {
-            let header = &chunks(&file)[0].1;
+            let header = &chunks(&file.expect("written"))[0].1;
             assert_eq!(header[..4], side.0.to_be_bytes());
             assert_eq!(header[4..8], side.1.to_be_bytes());
         }
-        let ico = favicon(32);
+        let ico = favicon(32).expect("written");
         assert_eq!(ico[..8], [0, 0, 1, 0, 1, 0, 32, 32]);
         assert_eq!(ico[18..22], 22_u32.to_le_bytes());
-        assert_eq!(ico[22..], icon(32));
+        assert_eq!(ico[22..], icon(32).expect("written"));
         assert_eq!(
             usize::try_from(u32::from_le_bytes([ico[14], ico[15], ico[16], ico[17]])),
             Ok(ico.len() - 22)
