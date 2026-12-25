@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The confinement of the atomos Desktop's helpers: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list -- and the trace its allow-list is made from"
+description = "The confinement of the atomos Desktop's helpers and of the build's program actions: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list -- and the trace its allow-list is made from; a program action's limits, Landlock domain over the tree and seccomp deny filter"
 
 # The breakers, the trace and the start budget, on the test binary as the
 # helper it starts: its `main` confines itself before anything else when it
@@ -15,6 +15,13 @@ description = "The confinement of the atomos Desktop's helpers: a helper started
 [[test]]
 harness = false
 name = "confinement"
+
+# A program action confined as the build sandbox confines one, each
+# breaker beside its control: the probe is this test binary, which lays
+# the layers it is told before it runs what it is told (roadmap M15.93).
+[[test]]
+harness = false
+name = "program"
 
 [dependencies]
 atomos-error = { workspace = true }

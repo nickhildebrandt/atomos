@@ -39,6 +39,7 @@
 use std::io::{self, Write as _};
 
 use atomos_journal::Priority;
+use atomos_syscall::fs::{Mode, OFlags};
 use atomos_syscall::landlock::{self, AccessFs, AccessNet, Handled, Scope};
 use atomos_syscall::process::{self, Resource, Rlimit};
 use atomos_syscall::seccomp;
@@ -68,7 +69,7 @@ pub enum Error {
     #[error("the helper's threads could not be counted")]
     Counted(#[source] io::Error),
     /// A limit could not be set.
-    #[error("the helper's limit of {resource} could not be set")]
+    #[error("the limit of {resource} could not be set")]
     Limit {
         /// The limit, as getrlimit(2) names it.
         resource: &'static str,
@@ -80,24 +81,38 @@ pub enum Error {
     #[error("no_new_privs could not be set")]
     NoNewPrivileges(#[source] Errno),
     /// The process could not be made undumpable.
-    #[error("the helper could not be made undumpable")]
+    #[error("the process could not be made undumpable")]
     Dumpable(#[source] Errno),
     /// The kernel has no Landlock to confine by.
-    #[error("the kernel has no Landlock to confine the helper by")]
+    #[error("the kernel has no Landlock to confine by")]
     Landlock(#[source] Errno),
-    /// The kernel's Landlock is older than a helper needs.
+    /// The kernel's Landlock is older than the confinement needs.
     #[error(
-        "the kernel speaks Landlock ABI {abi}, and a helper needs {LANDLOCK_ABI}: Linux 6.12 or later"
+        "the kernel speaks Landlock ABI {abi}, and {needed} is needed: Linux {release} or later"
     )]
     LandlockAbi {
         /// The ABI it speaks.
         abi: u32,
+        /// The ABI needed.
+        needed: u32,
+        /// The first release of Linux that speaks it.
+        release: &'static str,
     },
     /// The Landlock domain could not be made or entered.
-    #[error("the helper's Landlock domain could not be made")]
+    #[error("the Landlock domain could not be made")]
     Domain(#[source] Errno),
+    /// A place the Landlock domain grants rights beneath could not be
+    /// opened, or its rule added.
+    #[error("the Landlock domain could not grant its rights beneath {path}")]
+    Rule {
+        /// The place.
+        path: std::path::PathBuf,
+        /// Why.
+        #[source]
+        source: Errno,
+    },
     /// The seccomp filter could not be installed.
-    #[error("the helper's seccomp filter could not be installed")]
+    #[error("the seccomp filter could not be installed")]
     Filter(#[source] Errno),
     /// The list holds a call no helper may make
     /// (`system_calls::REFUSED`).
@@ -113,8 +128,8 @@ pub enum Error {
     Orphan(#[source] Errno),
     /// A limit beyond what the kernel reads as one: it compares a limit
     /// with a file's offset as a signed number, so a file size above
-    /// 2^63 - 1 would end the helper at its first write anywhere.
-    #[error("the helper's limit of {resource}, {bytes}, is beyond the kernel's largest, 2^63 - 1")]
+    /// 2^63 - 1 would end the process at its first write anywhere.
+    #[error("the limit of {resource}, {bytes}, is beyond the kernel's largest, 2^63 - 1")]
     Beyond {
         /// The limit, as getrlimit(2) names it.
         resource: &'static str,
@@ -185,7 +200,7 @@ fn alone(threads: usize) -> Result<(), Error> {
 /// [`Error::Limit`] naming the limit the kernel refused: one raised above
 /// its hard limit; [`Error::Orphan`] where the signal could not be set.
 pub fn limit_resources(limits: &Limits) -> Result<(), Error> {
-    let all = [
+    set_limits(&[
         (Resource::AddressSpace, "RLIMIT_AS", limits.address_space),
         (Resource::FileSize, "RLIMIT_FSIZE", limits.file_size),
         (Resource::Nofile, "RLIMIT_NOFILE", limits.descriptors),
@@ -195,11 +210,24 @@ pub fn limit_resources(limits: &Limits) -> Result<(), Error> {
             "RLIMIT_CPU",
             limits.processor_seconds,
         ),
-    ];
-    for &(_, resource, bytes) in &all {
+    ])?;
+    set_parent_process_death_signal(Some(Signal::KILL)).map_err(Error::Orphan)
+}
+
+/// Each of `limits` -- a resource, its name as getrlimit(2) gives it, and
+/// its bound -- set as its soft and hard limit alike: every bound checked
+/// before any is set, then each set in its order. What a helper's limits
+/// and a program action's are laid by (`crate::program`), one way.
+///
+/// # Errors
+///
+/// [`Error::Beyond`] for a bound above 2^63 - 1, before any is set;
+/// [`Error::Limit`] naming the limit the kernel refused.
+pub(crate) fn set_limits(limits: &[(Resource, &'static str, u64)]) -> Result<(), Error> {
+    for &(_, resource, bytes) in limits {
         bounded(resource, bytes)?;
     }
-    for (resource, word, bytes) in all {
+    for &(resource, word, bytes) in limits {
         let limit = Rlimit {
             current: Some(bytes),
             maximum: Some(bytes),
@@ -209,7 +237,7 @@ pub fn limit_resources(limits: &Limits) -> Result<(), Error> {
             source,
         })?;
     }
-    set_parent_process_death_signal(Some(Signal::KILL)).map_err(Error::Orphan)
+    Ok(())
 }
 
 /// Whether `bytes` is a limit the kernel reads as the bound it is: at most
@@ -243,22 +271,75 @@ pub fn forbid_privileges() -> Result<(), Error> {
 /// one below ABI 6, [`Error::Domain`] where the domain could not be made
 /// or entered.
 pub fn restrict_access() -> Result<(), Error> {
-    supported(landlock::landlock_abi_version().map_err(Error::Landlock)?)?;
-    let ruleset = landlock::landlock_create_ruleset(Handled {
-        fs: AccessFs::all(),
-        net: AccessNet::all(),
-        scoped: Scope::all(),
-    })
-    .map_err(Error::Domain)?;
+    enter_domain(
+        &Domain {
+            handled: Handled {
+                fs: AccessFs::all(),
+                net: AccessNet::all(),
+                scoped: Scope::all(),
+            },
+            needed: (LANDLOCK_ABI, "6.12"),
+        },
+        &[],
+    )
+}
+
+/// A Landlock domain: what it handles, and the ABI that handles it with
+/// the first release of Linux that speaks it.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Domain {
+    /// The rights it handles, refused wherever no rule grants them.
+    pub(crate) handled: Handled,
+    /// The ABI it needs, and the first release of Linux that speaks it.
+    pub(crate) needed: (u32, &'static str),
+}
+
+/// The calling thread confined to `domain`, which grants each of `rules`
+/// -- rights of a file, and the place beneath which they are granted,
+/// opened as a path alone and without following a link at its end --
+/// and nothing else it handles. What a helper's domain and a program
+/// action's are laid by (`crate::program`), one way. Needs `no_new_privs`.
+///
+/// # Errors
+///
+/// [`Error::Landlock`] for a kernel without it, [`Error::LandlockAbi`] for
+/// one below the domain's ABI, [`Error::Rule`] naming a place that could
+/// not be opened or granted, [`Error::Domain`] where the domain could not
+/// be made or entered.
+pub(crate) fn enter_domain(
+    domain: &Domain,
+    rules: &[(AccessFs, &std::path::Path)],
+) -> Result<(), Error> {
+    let abi = landlock::landlock_abi_version().map_err(Error::Landlock)?;
+    supported(abi, domain.needed)?;
+    let ruleset = landlock::landlock_create_ruleset(domain.handled).map_err(Error::Domain)?;
+    for &(rights, path) in rules {
+        let refused = |source| Error::Rule {
+            path: path.to_path_buf(),
+            source,
+        };
+        let place = atomos_syscall::fs::open(
+            path,
+            OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            Mode::empty(),
+        )
+        .map_err(refused)?;
+        landlock::landlock_add_path_beneath(&ruleset, rights, &place).map_err(refused)?;
+    }
     landlock::landlock_restrict_self(&ruleset).map_err(Error::Domain)
 }
 
-/// Whether Landlock's ABI `abi` is one a helper may be confined by.
-fn supported(abi: u32) -> Result<(), Error> {
-    if abi >= LANDLOCK_ABI {
+/// Whether Landlock's ABI `abi` is at least `needed`'s, a domain's need
+/// and the first release of Linux that speaks it: never confined by less.
+fn supported(abi: u32, (needed, release): (u32, &'static str)) -> Result<(), Error> {
+    if abi >= needed {
         Ok(())
     } else {
-        Err(Error::LandlockAbi { abi })
+        Err(Error::LandlockAbi {
+            abi,
+            needed,
+            release,
+        })
     }
 }
 
@@ -334,9 +415,17 @@ mod tests {
 
     #[test]
     fn landlock_below_abi_6_is_refused_and_never_confines_by_less() {
-        assert!(supported(6).is_ok());
-        assert!(supported(7).is_ok());
-        assert!(matches!(supported(5), Err(Error::LandlockAbi { abi: 5 })));
+        let helpers = (LANDLOCK_ABI, "6.12");
+        assert!(supported(6, helpers).is_ok());
+        assert!(supported(7, helpers).is_ok());
+        assert!(matches!(
+            supported(5, helpers),
+            Err(Error::LandlockAbi {
+                abi: 5,
+                needed: 6,
+                release: "6.12"
+            })
+        ));
     }
 
     #[test]
@@ -396,7 +485,7 @@ mod tests {
                     resource: "RLIMIT_AS",
                     source: Errno::PERM,
                 },
-                "the helper's limit of RLIMIT_AS could not be set",
+                "the limit of RLIMIT_AS could not be set",
             ),
             (
                 Error::NoNewPrivileges(Errno::PERM),
@@ -404,23 +493,34 @@ mod tests {
             ),
             (
                 Error::Dumpable(Errno::PERM),
-                "the helper could not be made undumpable",
+                "the process could not be made undumpable",
             ),
             (
                 Error::Landlock(Errno::NOSYS),
-                "the kernel has no Landlock to confine the helper by",
+                "the kernel has no Landlock to confine by",
             ),
             (
-                Error::LandlockAbi { abi: 5 },
-                "the kernel speaks Landlock ABI 5, and a helper needs 6: Linux 6.12 or later",
+                Error::LandlockAbi {
+                    abi: 5,
+                    needed: 6,
+                    release: "6.12",
+                },
+                "the kernel speaks Landlock ABI 5, and 6 is needed: Linux 6.12 or later",
             ),
             (
                 Error::Domain(Errno::PERM),
-                "the helper's Landlock domain could not be made",
+                "the Landlock domain could not be made",
+            ),
+            (
+                Error::Rule {
+                    path: "/tree".into(),
+                    source: Errno::NOENT,
+                },
+                "the Landlock domain could not grant its rights beneath /tree",
             ),
             (
                 Error::Filter(Errno::ACCESS),
-                "the helper's seccomp filter could not be installed",
+                "the seccomp filter could not be installed",
             ),
             (
                 Error::Orphan(Errno::INVAL),
@@ -438,7 +538,7 @@ mod tests {
                     resource: "RLIMIT_AS",
                     bytes: 1 << 63,
                 },
-                "the helper's limit of RLIMIT_AS, 9223372036854775808, is beyond the kernel's largest, 2^63 - 1",
+                "the limit of RLIMIT_AS, 9223372036854775808, is beyond the kernel's largest, 2^63 - 1",
             ),
         ] {
             assert_eq!(error.to_string(), said);

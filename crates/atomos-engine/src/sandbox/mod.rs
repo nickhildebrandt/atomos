@@ -6,9 +6,10 @@
 //! machine. The package module is the one thing that cannot obey it: installing
 //! Debian packages means running `dpkg` and the maintainer scripts the
 //! packages carry, and there is no version of that which does not run somebody
-//! else's program. §15.5 grants exactly that, under four conditions — **in the
-//! sandbox, from the image being built, no network at all, and an environment
-//! the module fixes** — and this is the first of them.
+//! else's program. §15.5 grants exactly that, under five conditions — **in the
+//! sandbox, from the image being built, no network but its own loopback, a
+//! fixed environment, and every program action confined** — and this is the
+//! first of them, and keeps the last three with the module.
 //!
 //! ## The shape, and why it is this one
 //!
@@ -68,6 +69,7 @@
 //! named pipe and on the sandbox's process at once, so a sandbox slow to
 //! start under load is waited for, and one that ends first is heard of.
 
+mod action;
 mod handoff;
 mod kept;
 mod security_modules;
@@ -142,6 +144,10 @@ impl Times {
 
 const RESULT: &str = "result";
 const STATUS: &str = "status";
+/// What the programs' process writes down of the processes a program left
+/// running as it ended, one line each: the program, a tab, and the process
+/// as its command line says it ([`action::ended_with_it`]).
+const LEFT: &str = "left";
 const READY: &str = "ready";
 /// The lock a sandbox holds for as long as it exists, in its own directory;
 /// and the one beside them all that is held while a directory is claimed or
@@ -431,6 +437,9 @@ pub struct Sandbox {
     /// takes the directory away once this sandbox is dropped or the build
     /// is killed ([`warden`]).
     warden: std::sync::Mutex<Option<Warden>>,
+    /// What the programs of every run left running as they ended, each
+    /// said once: the program, and the process (roadmap M15.93, the study's D-17).
+    left: std::sync::Mutex<Vec<String>>,
 }
 
 /// The argument the shipped binary answers to.
@@ -795,6 +804,7 @@ impl Sandbox {
             kept: std::sync::Mutex::new(None),
             running: std::sync::Arc::default(),
             warden: std::sync::Mutex::new(None),
+            left: std::sync::Mutex::default(),
         };
         let cleared = sandbox.clear_what_is_left(&beside);
         // Released before a sandbox that failed is dropped: dropping one takes
@@ -861,6 +871,28 @@ impl Sandbox {
         Ok(())
     }
 
+    /// What the programs of the run that just ended left running, as the
+    /// inside wrote it down ([`LEFT`]): said as a notice, and kept for the
+    /// build's findings ([`Sandbox::left_running`]).
+    fn note_what_was_left(&self) {
+        let written = std::fs::read_to_string(self.work.join(LEFT)).unwrap_or_default();
+        self.left
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .extend(action::said_left(&written));
+    }
+
+    /// What the programs of every run so far left running as they ended,
+    /// each said in a sentence: the program, and the process by its command
+    /// line (roadmap M15.93, the study's D-17). Ended with them: nothing of it ran on.
+    #[must_use]
+    pub fn left_running(&self) -> Vec<String> {
+        self.left
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
     /// Where the package cache is: the pool every build shares.
     fn packages(&self) -> PathBuf {
         self.packages.clone()
@@ -915,6 +947,7 @@ impl Sandbox {
         };
         let _ = std::fs::create_dir_all(&self.work);
         let _ = std::fs::remove_file(self.work.join(STATUS));
+        let _ = std::fs::remove_file(self.work.join(LEFT));
         // Where the inside says it has a namespace: open before it starts, so
         // that its saying so never waits for a reader.
         let ready = named_pipe(&self.work.join(READY)).map_err(at)?;
@@ -990,6 +1023,7 @@ impl Sandbox {
         let status = child.wait().map_err(at)?;
         drop(pipe);
         let heard = listening.heard();
+        self.note_what_was_left();
 
         match mapped {
             Ok(Mapping::Mapped) => {}
@@ -1877,6 +1911,8 @@ fn runner(work: &Path, commands: &[Vec<String>]) -> Result<(), Error> {
     // Opened before the overlay becomes the root, because afterwards there is
     // no way back out to where the build is looking for it.
     let mut status_file = std::fs::File::create(work.join(STATUS)).map_err(at)?;
+    // And where it writes down what a program left running.
+    let mut left_file = std::fs::File::create(work.join(LEFT)).map_err(at)?;
     // And where the one program's standard output goes when it is asked
     // rather than run: beside the tree, read by the build.
     let answer = if work.join(ASKING).exists() {
@@ -1918,8 +1954,11 @@ fn runner(work: &Path, commands: &[Vec<String>]) -> Result<(), Error> {
         path: "/dev".to_owned(),
         source,
     })?;
-    // After the namespaces, the mounts, the root and the name, which take
-    // what is withheld from here on.
+    // The loopback up, while this process may still change its network:
+    // a program action's network is the loopback alone (roadmap M15.93).
+    action::loopback_up()?;
+    // After the namespaces, the mounts, the root, the name and the
+    // loopback, which take what is withheld from here on.
     withhold_from_the_programs(Path::new(USER_NAMESPACES))?;
     // Under the profile atomos ships, what it runs is not atomos: the
     // programs run under the profile without `userns`, `mount` or the
@@ -1928,7 +1967,14 @@ fn runner(work: &Path, commands: &[Vec<String>]) -> Result<(), Error> {
         Path::new("/proc/thread-self/attr/apparmor/current"),
         Path::new("/proc/thread-self/attr/apparmor/exec"),
     )?;
-    run_in_order(commands, &mut status_file, answer.as_ref())
+    // Last, the confinement of a program action, which every program
+    // this process starts inherits.
+    action::confine()?;
+    run_in_order(
+        commands,
+        (&mut status_file, &mut left_file),
+        answer.as_ref(),
+    )
 }
 
 /// How many user namespaces may be made in the sandbox's, as its own `/proc`
@@ -2082,7 +2128,7 @@ fn take_the_system_away(merged: &Path) -> Result<(), Error> {
 )]
 fn run_in_order(
     commands: &[Vec<String>],
-    status_file: &mut std::fs::File,
+    (status_file, left_file): (&mut std::fs::File, &mut std::fs::File),
     answer: Option<&std::fs::File>,
 ) -> Result<(), Error> {
     // Where what went wrong on the way to a program happened.
@@ -2108,10 +2154,12 @@ fn run_in_order(
             program: Path::new(&command[0]),
             name: command[0].clone().into(),
             arguments: command[1..].iter().map(Into::into).collect(),
-            // An instrumented build's record is this process's, not theirs.
+            // An instrumented build's record is this process's, not theirs;
+            // and the environment every program action has, over whatever
+            // its grant says (roadmap M15.93, the study's D-22).
             environment: Environment::This {
                 without: vec![PROFILE],
-                with: Vec::new(),
+                with: action::fixed(),
             },
             directory: Directory::At(Path::new("/")),
             group: Group::TheStarters,
@@ -2124,8 +2172,11 @@ fn run_in_order(
                 errors: errors.into(),
             },
         })
-        .and_then(|mut started| started.wait())
-        .map_err(|error| {
+        .and_then(|mut started| started.wait());
+        // Whatever became of it: what it left running ends with it
+        // (roadmap M15.93, the study's D-17).
+        action::ended_with_it(&command[0], left_file);
+        let status = status.map_err(|error| {
             // Written down like a status, so that the build says the
             // program could not be started rather than that the sandbox
             // never got as far as trying.
@@ -2685,6 +2736,10 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
     fn running(&self, with: &mut dyn FnMut(&[u32])) {
         let running = self.running_now();
         with(&running.iter().copied().collect::<Vec<_>>());
+    }
+
+    fn left_running(&self) -> Vec<String> {
+        Self::left_running(self)
     }
 
     fn ask(
