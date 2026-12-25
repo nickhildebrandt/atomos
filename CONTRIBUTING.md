@@ -12299,8 +12299,23 @@ case of the unit module's that writes the declaration itself (the rule of
 existence (§5a), and a service account made through it has no shell, no home and
 a group of its own by construction. A test asserts each of the six, because a
 pattern nobody checks is a habit. The unit module refuses `root` or `0` as a
-named user; root with the network or netlink, or with a local socket its
-case gives no reason for; a user of the moment that
+named user; root with the network, or with netlink or a local socket its
+case gives no reason for -- netlink beside local sockets is the admission
+service's case alone, in a network namespace of its own, and a local socket
+its case gives no reason for the updater's units' alone that ask the time
+service whether the clock is set (`Root::Update`; the owner's
+D-20261225-0926-5, the update service may always ask the time service of
+its machine), with a `/run` of their own (`TemporaryFileSystem=/run`) that
+shows the time service's socket and, beside it, only the directories the
+updater's own units keep for one another -- the minimum's read, the
+hardware's record and the velocity brake's clock, each a runtime directory
+of a unit of the case, which no other unit atomos writes may write, and
+in which no unit listens on a socket, as the updates module's tests hold
+on every kind of machine (`atomos_modules::systemd::KEPT_BY_THE_UPDATER`,
+the one list) -- and a network and a PID namespace of their own, so
+that no socket of systemd's or D-Bus's is there to reach; root of the admission
+service's two cases, which hold nothing but ownership, with a capability, a
+device or the machine's `/dev`; a user of the moment that
 reaches ZFS or may write a path beside its own directories without its
 declaration; and, as a second guard whatever it declares, one whose commands
 — or a script of atomos's own the same step wrote — run `zpool create` or

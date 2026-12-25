@@ -8,40 +8,48 @@
 //!   minimum waits for the clock to be set, no process of any unit of the
 //!   updater's holds a capability -- permitted, in effect or ambient -- as
 //!   `/proc/<pid>/status` says of each process in the units' own groups.
-//!   The wait is made to happen first: the clock's keeper stopped, so that
-//!   nothing marks the clock set again, and the kernel's clock marked
-//!   unsynchronised where it stands (`atomos-testd mark-unsynchronised`:
-//!   its status word alone, never a step, so that the claim leaves the
-//!   clock where it found it); the raise started again -- a oneshot that
-//!   ran at the boot and stays active once it ran, so restarted, its
-//!   version marked good, as `updates:blessed` holds before -- and its
-//!   `atomos-time wait` found
-//!   among its processes. A claim that found no wait says so and holds
-//!   nothing. The keeper started again afterwards, whatever it found; where
-//!   the kernel said the clock was set as the claim began, the clock waited
-//!   for until it is set again, and the raise, which then does what it did
-//!   at the boot again -- the record and the counter already at the day,
-//!   nothing counted -- a minute at most. Where it was not set then --
-//!   nothing the machine reached had set it, two minutes after
-//!   `updates:units` began to wait for it -- neither is waited for: the
-//!   keeper sets it no sooner for the wait, and the raise, which waits five
-//!   minutes for it, would not end within the minute (three minutes of
-//!   every round of such a machine, measured 2026-12-24). Broken by the
-//!   wait run outside the unit's sandbox again (`+`), as the raise's ran until
+//!   The wait is made to happen first: the clock's keeper cut off from
+//!   every source it could synchronise by -- no address, and on a virtual
+//!   machine no device, the hypervisor's clock among them, set on it for
+//!   the moment (`systemctl set-property --runtime`) -- and started again,
+//!   so that its interface says the clock is not synchronised, as at a
+//!   boot before the first answer (decision 0207, D-20261224-1329-4); the
+//!   keeper is not stopped, as its socket would start it again at the
+//!   wait's first question; the raise started again -- a oneshot that ran
+//!   at the boot and stays active once it ran, so restarted, its version
+//!   marked good, as `updates:blessed` holds before -- and its condition
+//!   that waits, `atomos-update floor clocked`, the updater asking the time
+//!   service itself (D-20261224-1329-4), found among its processes by its
+//!   command line -- the condition before it, `atomos-update marked-good`,
+//!   is the same program. A claim that
+//!   found no wait says so and holds nothing. The keeper given its sources
+//!   back afterwards, whatever it found -- the two settings' files taken
+//!   away by name -- and started again; where its interface said the clock
+//!   was synchronised as the claim began, the clock waited for until it is
+//!   synchronised again, and the raise, which then does what it did at the
+//!   boot again -- the record and the counter already at the day, nothing
+//!   counted -- a minute at most. Where it was not then -- nothing the
+//!   machine reached had set it, two minutes after `updates:units` began to
+//!   wait for it -- neither is waited for: the keeper sets it no sooner for
+//!   the wait, and the raise, which waits five minutes for it, would not end
+//!   within the minute (three minutes of every round of such a machine,
+//!   measured 2026-12-24). Broken by the wait run
+//!   outside the unit's sandbox again (`+`), as the raise's ran until
 //!   2026-12-23 -- holding every capability, `CAP_BPF` and `CAP_SYS_ADMIN`
 //!   among them, for up to five minutes at each boot, which
-//!   `ingress:privilege_unheld` caught; the minimum's check waits in its own
-//!   program inside its own sandbox, and only where its verdict needs the
-//!   clock (decision 0078, as amended 2026-12-26), which the units' own
-//!   tests and the program's hold.
+//!   `ingress:privilege_unheld` caught; the minimum's check asks the same
+//!   way, by the same program inside the same sandbox, and only where its
+//!   verdict needs the clock (decision 0078, as amended 2026-12-26), which
+//!   the units' own tests and the program's hold.
 //!
-//! Where nothing the machine reaches can set its clock, the units ask once
-//! and wait for nothing, so there is no wait to look at: the units' own
-//! tests hold their confinement there, as everywhere.
+//! Where nothing the machine reaches can set its clock, the time service
+//! says so at its first answer and nothing waits, so there is no wait to
+//! look at: the units' own tests hold their confinement there, as
+//! everywhere.
 
 use super::{Check, Expectation, Level, Origin};
 use crate::schema::Config;
-use crate::schema::update::RAISE;
+use crate::schema::update::{PROGRAM, RAISE};
 
 /// What the name of every unit of the updater's begins with, its
 /// templates' instances among them: each is asked of systemd by it, and
@@ -50,7 +58,7 @@ use crate::schema::update::RAISE;
 const UPDATER: &str = "atomos-update";
 
 /// How long the claim waits for the raise to begin its wait, in seconds:
-/// its condition before it, `systemd-bless-boot status`, a moment.
+/// its condition before it, `atomos-update marked-good`, a moment.
 const PATIENCE: u32 = 30;
 
 /// How long the claim waits, at its end, for the raise to end once the
@@ -62,12 +70,20 @@ const ENDED: u32 = 60;
 /// minutes at most, the raise's end, and half a minute.
 const BOUND: u32 = PATIENCE + 120 + ENDED + 30;
 
-/// The program that waits, as the kernel names its process: the first word
-/// of the one command that waits ([`crate::schema::time::waited`]), its
-/// directory left off.
+/// The raise's condition that waits for the clock: the updater asking the
+/// time service itself (D-20261224-1329-4).
+const WAITING: [&str; 2] = ["floor", "clocked"];
+
+/// The program that waits, as the kernel names its process: the updater's
+/// ([`PROGRAM`]), its directory left off.
 fn waiting_program() -> &'static str {
-    let program = crate::schema::time::PROGRAM;
-    program.rsplit('/').next().unwrap_or(program)
+    PROGRAM.rsplit('/').next().unwrap_or(PROGRAM)
+}
+
+/// The wait's command line as `/proc/<pid>/cmdline` gives it, each NUL a
+/// space: the program and [`WAITING`], each word ended.
+fn waiting_command_line() -> String {
+    format!("{PROGRAM} {} ", WAITING.join(" "))
 }
 
 /// What `updates:clock_wait_unprivileged` asks, by `bash`: whether the
@@ -84,6 +100,7 @@ fn waiting_program() -> &'static str {
 /// `patience` seconds at most ([`PATIENCE`]).
 fn script(keeper: &str, patience: u32) -> String {
     let program = waiting_program();
+    let waiting = waiting_command_line();
     let once = crate::schema::time::waited(0);
     let again = crate::schema::time::waited(120);
     let not_yet = crate::schema::time::NOT_YET;
@@ -104,7 +121,8 @@ fn script(keeper: &str, patience: u32) -> String {
          i=0; waiting=; while [ -z \"$waiting\" ]; do \
          group=$(systemctl show -P ControlGroup {RAISE}); \
          for pid in $(cat \"/sys/fs/cgroup$group/cgroup.procs\" 2>/dev/null); do \
-         [ \"$(cat /proc/$pid/comm 2>/dev/null)\" != {program} ] || waiting=$pid; done; \
+         [ \"$(tr '\\0' ' ' </proc/$pid/cmdline 2>/dev/null)\" != '{waiting}' ] || \
+         waiting=$pid; done; \
          [ -n \"$waiting\" ] || [ $i -lt {patience} ] || \
          {{ echo \"the clock is not set, and {RAISE} does not wait for it (its group \
          ${{group:-none}})\"; exit 1; }}; \
@@ -130,7 +148,7 @@ fn script(keeper: &str, patience: u32) -> String {
 /// The claim `updates:clock_wait_unprivileged` ([`script`]), on a machine
 /// whose clock something can set, under a timeout the daemon waits out:
 /// broken by a drop-in that makes the raise's one condition its wait for
-/// the clock run outside the unit's sandbox (`+`), as it ran until
+/// the clock run outside the unit's sandbox (`+`), as the wait ran until
 /// 2026-12-23.
 pub(super) fn unprivileged(config: &Config, origin: Origin) -> Option<Expectation> {
     if !crate::schema::time::settable(config) {
@@ -141,8 +159,8 @@ pub(super) fn unprivileged(config: &Config, origin: Origin) -> Option<Expectatio
             RAISE,
             crate::expectations::Section::Service,
             &format!(
-                "ExecCondition=\nExecCondition=+{}\n",
-                crate::schema::time::waited(300)
+                "ExecCondition=\nExecCondition=+{PROGRAM} {}\n",
+                WAITING.join(" ")
             ),
         ),
         id: "updates:clock_wait_unprivileged".to_owned(),
@@ -173,18 +191,22 @@ mod tests {
     use std::fmt::Write as _;
     use std::path::Path;
 
-    use super::{script, waiting_program};
+    use super::{PROGRAM, script, waiting_command_line, waiting_program};
 
     /// A process of a unit's, as the stand-in systemd and kernel list it:
     /// its unit, the control group systemd says the unit has, its number,
-    /// its program and its capability sets.
+    /// its program, its command line's words and its capability sets.
     struct Process<'a> {
         unit: &'a str,
         group: &'a str,
         pid: u32,
         comm: &'a str,
+        cmdline: &'a str,
         sets: [&'a str; 3],
     }
+
+    /// The raise's wait for the clock, as its condition runs it.
+    const WAITS: &str = "/usr/lib/atomos/atomos-update floor clocked";
 
     /// No capability at all, in each of the three sets the claim reads.
     const NONE: [&str; 3] = ["0000000000000000"; 3];
@@ -363,6 +385,46 @@ mod tests {
         )
     }
 
+    /// What the stand-in systemd does once the raise is started: each of
+    /// `processes` laid out in its group and in `/proc` under `at`, and
+    /// what it says of the units written to `units` -- each unit and its
+    /// group, a line each.
+    fn laid_out(at: &Path, units: &Path, processes: &[Process<'_>]) -> String {
+        let mut laid = String::new();
+        let mut listed: Vec<(&str, &str)> = Vec::new();
+        for process in processes {
+            if !listed.contains(&(process.unit, process.group)) {
+                listed.push((process.unit, process.group));
+                let _ = write!(
+                    laid,
+                    "printf '%s\\t%s\\n' '{}' '{}' >>'{}'; ",
+                    process.unit,
+                    process.group,
+                    units.display()
+                );
+            }
+            let group = at.join(format!("sys/fs/cgroup{}", process.group));
+            let proc = at.join("proc").join(process.pid.to_string());
+            let _ = write!(
+                laid,
+                "mkdir -p '{group}' '{proc}'; echo {pid} >>'{group}/cgroup.procs'; \
+                 echo {comm} >'{proc}/comm'; printf '%s\\0' {cmdline} >'{proc}/cmdline'; \
+                 printf 'Name:\\t{comm}\\nCapInh:\\t0000000000000000\\n\
+                 CapPrm:\\t{}\\nCapEff:\\t{}\\nCapBnd:\\t000001ffffffffff\\nCapAmb:\\t{}\\n' \
+                 >'{proc}/status'; ",
+                process.sets[0],
+                process.sets[1],
+                process.sets[2],
+                group = group.display(),
+                proc = proc.display(),
+                pid = process.pid,
+                comm = process.comm,
+                cmdline = process.cmdline,
+            );
+        }
+        laid
+    }
+
     /// Requirement: decisions 0078 and 0098, and the finding of 2026-12-23
     /// -- the raise waits for the clock holding no capability, and
     /// no other unit of the updater's holds one meanwhile; a wait run with
@@ -378,7 +440,8 @@ mod tests {
             unit: raise,
             group: "/base.slice/base-agent.slice/atomos-update-raise.service",
             pid: 41,
-            comm: "atomos-time",
+            comm: "atomos-update",
+            cmdline: WAITS,
             sets,
         };
         let writer = |sets| Process {
@@ -387,6 +450,7 @@ mod tests {
                     atomos-update-push-a@1.service",
             pid: 52,
             comm: "atomos-update",
+            cmdline: "/usr/lib/atomos/atomos-update take a",
             sets,
         };
         assert_eq!(
@@ -397,9 +461,9 @@ mod tests {
         assert!(!held && kept);
         assert!(
             said.contains(&format!(
-                "while {raise} waits for the clock (its atomos-time, 41)"
+                "while {raise} waits for the clock (its atomos-update, 41)"
             )) && said.contains(&format!(
-                "{raise} (41, atomos-time): CapPrm: 000001ffffffffff"
+                "{raise} (41, atomos-update): CapPrm: 000001ffffffffff"
             )),
             "{said}"
         );
@@ -455,6 +519,29 @@ mod tests {
                 true
             )
         );
+        // The raise's first condition, the same program, is no wait: a
+        // raise that runs it alone does not wait, whatever it holds.
+        let group = "/system.slice/atomos-update-raise.service";
+        let (held, said, kept) = asked(
+            true,
+            true,
+            &[Process {
+                unit: "atomos-update-raise.service",
+                group,
+                pid: 40,
+                comm: "atomos-update",
+                cmdline: "/usr/lib/atomos/atomos-update marked-good",
+                sets: EVERY,
+            }],
+        );
+        assert!(!held && kept);
+        assert_eq!(
+            said,
+            format!(
+                "the clock is not set, and atomos-update-raise.service does not wait for it \
+                 (its group {group})\n"
+            )
+        );
     }
 
     /// Verifies: M5.189, decision 0078. Technique: state-transition. Oracle:
@@ -473,7 +560,8 @@ mod tests {
             unit: "atomos-update-raise.service",
             group: "/system.slice/atomos-update-raise.service",
             pid: 41,
-            comm: "atomos-time",
+            comm: "atomos-update",
+            cmdline: WAITS,
             sets: NONE,
         };
         assert_eq!(
@@ -506,10 +594,19 @@ mod tests {
         );
     }
 
+    /// Requirement: D-20261224-1329-4 -- the raise's wait is the updater's
+    /// own, found by the command line its condition runs, the program named
+    /// by its file name. Technique: the names the kernel gives a process.
+    /// Oracle: proc(5) (`comm`, the executable's name; `cmdline`, each
+    /// argument ended by a NUL).
     #[test]
-    fn the_wait_is_found_by_the_program_the_one_command_runs() {
-        assert_eq!(waiting_program(), "atomos-time");
-        assert!(crate::schema::time::waited(0).starts_with(crate::schema::time::PROGRAM));
+    fn the_wait_is_found_by_the_command_line_its_condition_runs() {
+        assert_eq!(waiting_program(), "atomos-update");
+        assert!(PROGRAM.ends_with("/atomos-update"));
+        assert_eq!(
+            waiting_command_line(),
+            "/usr/lib/atomos/atomos-update floor clocked "
+        );
     }
 
     /// Requirement: decision 0078's amendment of 2026-12-23 -- where
@@ -556,7 +653,7 @@ mod tests {
             breaks.contains("atomos-update-raise.service.d")
                 && breaks.contains("[Service]")
                 && breaks.contains(
-                    "ExecCondition=\nExecCondition=+/usr/lib/atomos/atomos-time wait 300"
+                    "ExecCondition=\nExecCondition=+/usr/lib/atomos/atomos-update floor clocked\n"
                 ),
             "{breaks}"
         );

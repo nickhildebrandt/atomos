@@ -82,7 +82,17 @@ file needs a timer of its own that the battery cannot double.
    ceiling, 1.5 (`TELEMETRY_PROVIDER_EXPOSURE`; the brake's scores 1.1 as
    root, the sets' 0.8), held for each provider by the module's test. A provider says why
    a reading failed at debug only: it is asked every minute, and the
-   reader says the failure once.
+   reader says the failure once. **Amended 2026-12-27** (block
+   `clockjudge`, as the coordinator ruled on 2026-12-26 for the brake's
+   metrics that never reached the time service): a provider that asks
+   another service of the machine is shown that service's socket in its
+   `/run` beside what it reads, and reaches it over local sockets alone
+   (`Provider::asks`) -- a provider that asks nobody keeps no socket at
+   all. The brake's asks the time service whether the clock is set, as
+   every judgement of `atomos-update` does (D-20261224-1329-4,
+   D-20261225-0926-5), in place of the floor's mark of a synchronised
+   clock, which is gone ([decision 0207](0207-the-time-service.md),
+   amended 2026-12-24).
 4. **Readings are untrusted input.** A reading is bounded in time (10 s a
    provider, the deadline asked before every reply, each provider read in
    a thread of its own that the reading waits for no longer than that and
