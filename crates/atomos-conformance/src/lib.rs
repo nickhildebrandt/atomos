@@ -629,6 +629,7 @@ pub const RULES: &[Rule] = &[
     data_places::RULE,
     desktop::CONFORMANCE_RULE,
     desktop::SHIPPED_RULE,
+    desktop::INSTALLED_RULE,
     search::RULE,
     settings::RULE,
     module_contract::RULE,
@@ -946,6 +947,7 @@ mod tests {
         "C-DATA-1",
         "R15.3",
         "R9.5",
+        "R13.4",
         "R23.4",
         "R1.8",
         "C-MODULES-1",
@@ -985,7 +987,8 @@ mod tests {
 
     /// Verifies: REQ-CI-22. Technique: exhaustive. Oracle: specification.
     /// Every rule is run by one stage of stage 1, as CONTRIBUTING's table of
-    /// the stages names them: the `deps` stage's among them.
+    /// the stages names them: here the `lint` stage's, and the other
+    /// stages' in `each_other_stage_s_set_is_the_rules_that_name_it`.
     #[test]
     fn each_stage_s_set_is_the_rules_that_name_it() {
         // The oracle: the rules each stage holds, by their ids, as
