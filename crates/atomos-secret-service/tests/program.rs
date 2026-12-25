@@ -19,6 +19,7 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use atomos_cryptography::secret_service::{Exchange, TransferKey};
 use atomos_dbus::connection::{BUS, BUS_PATH, Connection, Credentials, Error};
@@ -733,6 +734,49 @@ fn raw(connection: &PeerConnection) -> UnixStream {
     stream
 }
 
+/// What `write` writes down `stream`, read by its peer, within
+/// [`PATIENCE`]. The kernel frees what a Unix stream socket wrote as its
+/// peer reads it, and then says the writer has room again
+/// (`unix_write_space`, `net/unix/af_unix.c`): an edge that an
+/// edge-triggered epoll(7) watch of `EPOLLOUT` tells each time it comes.
+/// An edge says only that something written was read, so at each the
+/// socket is asked what is still unread (`SIOCOUTQ`, unix(7)), and the
+/// wait ends at nought; it is waited for before `write` writes too, so
+/// that what was read is what `write` wrote, not an earlier write.
+fn read_by_the_peer(stream: &UnixStream, write: impl FnOnce()) {
+    use atomos_syscall::event::epoll::{self, Event, EventFlags, Events};
+    let watch = epoll::create().expect("an epoll descriptor");
+    epoll::add(
+        &watch,
+        stream,
+        Event {
+            flags: EventFlags::OUT | EventFlags::EDGE_TRIGGERED,
+            data: 0,
+        },
+    )
+    .expect("the socket watched");
+    let mut events = Events::with_capacity(1);
+    let deadline = Instant::now() + PATIENCE;
+    let mut all_read = || loop {
+        let unsent = atomos_syscall::net::ioctl_siocoutq(stream)
+            .unwrap_or_else(|error| panic!("what is unread: {}", atomos_error::said(&error)));
+        if unsent == 0 {
+            return;
+        }
+        let told = atomos_testkit::polled::within(deadline, |left| {
+            epoll::wait(&watch, &mut events, Some(left))
+        })
+        .unwrap_or_else(|error| panic!("the peer's read: {}", atomos_error::said(&error)));
+        assert_eq!(
+            told, 1,
+            "the peer did not read what was written: {unsent} unread"
+        );
+    };
+    all_read();
+    write();
+    all_read();
+}
+
 /// `ping` written down `stream`, a peer's socket that reads no more: the
 /// provider's answer fails and it lets the peer go -- its end closed hangs
 /// the socket up -- and what the peer writes then is refused.
@@ -787,16 +831,14 @@ fn a_peer_s_messages_are_answered_however_they_arrive_and_one_that_hears_no_more
         assert_eq!(answer.kind(), Kind::MethodReturn);
     };
 
-    // A message in two parts, a pause between: answered once whole.
+    // A message in two parts, the first read alone before the second is
+    // written: answered once whole.
     let mut parted = provider.direct();
     let mut stream = raw(&parted);
     let first = ping(1);
-    stream.write_all(&first[..10]).expect("written");
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): a message's first part let be read alone, 200 ms before the rest is written; the event would be the provider's read of the part, which it says to nobody"
-    )]
-    std::thread::sleep(std::time::Duration::from_millis(200));
+    read_by_the_peer(&stream, || {
+        (&stream).write_all(&first[..10]).expect("written");
+    });
     stream.write_all(&first[10..]).expect("written");
     stream.set_nonblocking(true).expect("as it was");
     answered(&mut parted);

@@ -239,7 +239,9 @@ mod tests {
     use std::rc::Rc;
     use std::time::{Duration, Instant};
 
-    use atomos_syscall::time::Timespec;
+    use atomos_syscall::time::{
+        self, Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec,
+    };
     use atomos_syscall_process::Errno;
     use atomos_testkit::timeout::Timeout;
 
@@ -322,25 +324,27 @@ mod tests {
         poll.wait(Some(short), &mut ready).expect("waited");
         assert!(poll.armed.is_some());
         poll.delete(&reader).expect("deleted");
-        // Then asked to wait for the descriptor alone: disarmed, the old
-        // moment passes without a word -- had it ended the wait, the clock's
-        // event would have left nothing ready.
-        let (other, mut other_writer) = std::io::pipe().expect("a pipe");
+        // Then asked to wait for a descriptor alone -- a timer of the test's
+        // own, which fires past the old moment: disarmed, the old moment
+        // passes without a word -- had it ended the wait, the clock's event
+        // would have left nothing ready.
+        let other = time::timerfd_create(TimerfdClockId::Monotonic, TimerfdFlags::CLOEXEC)
+            .expect("a timer");
+        let past = Instant::now() + short * 2;
+        time::timerfd_settime(
+            &other,
+            TimerfdTimerFlags::empty(),
+            &Itimerspec {
+                it_interval: Timespec::from(Duration::ZERO),
+                it_value: Timespec::from(short * 2),
+            },
+        )
+        .expect("armed");
         poll.add(&other, Token::first(2, 0), Watch::Read)
             .expect("watched");
-        let writing = std::thread::spawn(move || {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the disarmed moment is let pass while the \
-                          wait goes on, which is the subject; the event it should wait on \
-                          instead: a timer descriptor of the test's own, armed past that moment"
-            )]
-            std::thread::sleep(short * 2);
-            other_writer.write_all(b"x").expect("written");
-        });
         poll.wait(None, &mut ready).expect("waited");
         assert_eq!(ready, [Token::first(2, 0)]);
-        writing.join().expect("written");
+        assert!(Instant::now() >= past, "ended by its own timer alone");
     }
 
     #[test]

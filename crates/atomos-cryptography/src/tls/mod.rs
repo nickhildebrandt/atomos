@@ -10,7 +10,9 @@
 //! clients to ask. And the socket a connection is
 //! made over, read within a bound that no signal ends sooner,
 //! [`Uninterrupted`] -- which OpenSSL, taking an interrupted read for a
-//! failed one, needs under it (CONTRIBUTING.md §5d rule 38). And the mutual
+//! failed one, needs under it (CONTRIBUTING.md §5d rule 38) -- its bound and
+//! deadline reckoned on a [`Clock`], the machine's [`Monotonic`] one unless a
+//! test hands in its own. And the mutual
 //! TLS a version is pushed to a machine over, without a Management Server
 //! (decision 0098): the machine's [`Receiver`], the administrator's
 //! [`Pinned`] client, the [`admission`] certificate an administrator's key
@@ -61,7 +63,7 @@ pub use device::{Device, Fingerprint, Presented, Unfingerprinted};
 pub use mutual::{Identity, Pin, Pinned, Receiver};
 pub use nts::{Dates, NTS_PROTOCOL, NtsClient, NtsServer, Validity, Window};
 pub use server::Server;
-pub use uninterrupted::{Socket, Uninterrupted};
+pub use uninterrupted::{Clock, Monotonic, Socket, Uninterrupted};
 
 /// The groups a client of atomos's agrees a key in, as OpenSSL's list says
 /// them, most wanted first: the policy's ([`policy::TLS_CLIENT`], decision

@@ -9,11 +9,11 @@ use std::collections::VecDeque;
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use atomos_login::caller::Caller;
+use atomos_login::places::Places;
 use atomos_login::protocol;
 use atomos_login::server::{self, Daemon};
 use atomos_login::session::Sessions;
@@ -163,8 +163,8 @@ impl Bed {
                     .pop_front()
                     .unwrap_or(Caller::Other)
             }),
-            served: AtomicUsize::new(0),
-            running: Arc::default(),
+            served: Places::new(),
+            running: Arc::new(Places::new()),
         });
         let listener = UnixListener::bind(&socket).expect("bound");
         let serving = Arc::clone(&daemon);

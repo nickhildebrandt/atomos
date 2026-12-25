@@ -210,8 +210,9 @@ pub fn opened(
         Ok(clock) => {
             let window = Window::new(application, settings, &clock, desktop_interface());
             window.present();
-            // Read after the window is shown, so that it shows at once.
-            window
+            // Read after the window is shown, so that it shows at once; the
+            // reading runs on by itself, its end waited for by nobody.
+            let _reading = window
                 .stopwatch()
                 .keep_in(stopwatches::file(), gio::File::for_path(files::BOOT_ID));
         }

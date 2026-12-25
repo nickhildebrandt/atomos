@@ -1253,17 +1253,16 @@ impl Gate {
     }
 }
 
-/// Work waiting until it is cancelled, a quarter of it done.
+/// Work waiting until it is cancelled, a quarter of it done: woken by the
+/// cancel, a whole case's bound at most -- the cancel comes after the
+/// case's own waits, each an answer's.
 fn waiting(control: &atomos_archive_manager_model::control::Control) -> Result<(), Error> {
     control.begin(4);
     control.advance(1);
-    while !control.is_cancelled() {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the work waits for its cancellation; the event would be the control's cancel waking its waiters, which Control does not offer"
-        )]
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+    assert!(
+        control.cancelled_within(Timeout::Scenario.duration()),
+        "the work was not cancelled within a case's bound"
+    );
     control.checked()
 }
 

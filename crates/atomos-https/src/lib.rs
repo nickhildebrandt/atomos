@@ -86,7 +86,7 @@ use std::io::{Read as _, Write as _};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
-use atomos_cryptography::tls;
+use atomos_cryptography::tls::{self, Clock, Monotonic};
 use ureq::unversioned::resolver::{DefaultResolver, Resolver};
 use ureq::unversioned::transport::{
     Buffers, ConnectionDetails, Connector, Either, LazyBuffers, NextTimeout, Transport, time,
@@ -516,6 +516,7 @@ impl<In: Transport> Connector<In> for TlsConnector {
             transport.boxed(),
             deadline(reckoned(details.now), details.timeout),
             details.timeout.reason,
+            Monotonic,
         );
         let stream = match &self.device {
             Some((device, confirmed)) => Self::device(device)?.connect(host, socket, *confirmed),
@@ -549,39 +550,43 @@ fn reckoned(now: time::Instant) -> Instant {
 /// read and write of one TLS operation -- a handshake, one read, one write
 /// -- given what is left of one deadline, set when the operation begins,
 /// and failed as `ureq`'s timeout once none is. `ureq`'s own adapter gave
-/// each of them the operation's whole timeout afresh.
-struct Deadlined {
+/// each of them the operation's whole timeout afresh. The deadline is
+/// reckoned on `C`: the machine's monotonic clock, or a test's.
+struct Deadlined<C = Monotonic> {
     transport: Box<dyn Transport>,
     deadline: Option<Instant>,
     reason: ureq::Timeout,
+    clock: C,
 }
 
-impl Deadlined {
+impl<C: Clock> Deadlined<C> {
     fn new(
         transport: Box<dyn Transport>,
         deadline: Option<Instant>,
         reason: ureq::Timeout,
+        clock: C,
     ) -> Self {
         Self {
             transport,
             deadline,
             reason,
+            clock,
         }
     }
 
     /// The next operation ending by `timeout`, from now.
     fn until(&mut self, timeout: NextTimeout) {
-        self.deadline = deadline(Instant::now(), timeout);
+        self.deadline = deadline(self.clock.now(), timeout);
         self.reason = timeout.reason;
     }
 
     /// What is left of the deadline, as `ureq` names a timeout.
     fn left(&self) -> Result<NextTimeout, std::io::Error> {
-        tcp::left(self.deadline, self.reason).map_err(ureq::Error::into_io)
+        tcp::left(self.deadline, self.clock.now(), self.reason).map_err(ureq::Error::into_io)
     }
 }
 
-impl std::io::Read for Deadlined {
+impl<C: Clock> std::io::Read for Deadlined<C> {
     fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
         let left = self.left()?;
         self.transport
@@ -595,7 +600,7 @@ impl std::io::Read for Deadlined {
     }
 }
 
-impl std::io::Write for Deadlined {
+impl<C: Clock> std::io::Write for Deadlined<C> {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
         let left = self.left()?;
         let output = self.transport.buffers().output();
@@ -1631,20 +1636,47 @@ mod tests {
         assert!(agent.config().proxy().is_none());
     }
 
-    /// A transport whose peer gives a byte, or takes what is sent, every
-    /// `pause`: noting the timeout each wait is given.
+    /// A clock that moves only as the test moves it: what a transport's
+    /// peer takes is dated on it, never waited for.
+    #[derive(Debug, Clone)]
+    struct Moved(std::sync::Arc<std::sync::Mutex<std::time::Instant>>);
+
+    impl Moved {
+        fn new() -> Self {
+            Self(std::sync::Arc::new(std::sync::Mutex::new(
+                std::time::Instant::now(),
+            )))
+        }
+
+        /// The clock moved on by `by`.
+        fn on(&self, by: Duration) {
+            *self.0.lock().expect("the clock") += by;
+        }
+    }
+
+    impl super::Clock for Moved {
+        fn now(&self) -> std::time::Instant {
+            *self.0.lock().expect("the clock")
+        }
+    }
+
+    /// A transport whose peer gives a byte, or takes what is sent, `pause`
+    /// on `clock` after it was asked: noting the timeout each wait is
+    /// given.
     #[derive(Debug)]
     struct Dripping {
         buffers: LazyBuffers,
         pause: Duration,
+        clock: Moved,
         given: std::sync::Arc<std::sync::Mutex<Vec<NextTimeout>>>,
     }
 
     impl Dripping {
-        fn new(pause: Duration) -> Self {
+        fn new(pause: Duration, clock: Moved) -> Self {
             Self {
                 buffers: LazyBuffers::new(64, 64),
                 pause,
+                clock,
                 given: std::sync::Arc::default(),
             }
         }
@@ -1657,27 +1689,13 @@ mod tests {
 
         fn transmit_output(&mut self, _: usize, timeout: NextTimeout) -> Result<(), ureq::Error> {
             self.given.lock().expect("the notes").push(timeout);
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): a dripping transport's peer gives or takes a \
-                          byte at a slow peer's pace, so that the deadline passes on the clock the \
-                          code reads; the event it should wait on instead: a clock the test moves, \
-                          handed to the code under test"
-            )]
-            std::thread::sleep(self.pause);
+            self.clock.on(self.pause);
             Ok(())
         }
 
         fn await_input(&mut self, timeout: NextTimeout) -> Result<bool, ureq::Error> {
             self.given.lock().expect("the notes").push(timeout);
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): a dripping transport's peer gives or takes a \
-                          byte at a slow peer's pace, so that the deadline passes on the clock the \
-                          code reads; the event it should wait on instead: a clock the test moves, \
-                          handed to the code under test"
-            )]
-            std::thread::sleep(self.pause);
+            self.clock.on(self.pause);
             self.buffers.input_append_buf()[0] = b'x';
             self.buffers.input_appended(1);
             Ok(true)
@@ -1688,21 +1706,39 @@ mod tests {
         }
     }
 
+    /// The timeouts `given` noted since it was last asked, in milliseconds,
+    /// each of `reason`.
+    fn noted(given: &std::sync::Mutex<Vec<NextTimeout>>, reason: ureq::Timeout) -> Vec<u128> {
+        given
+            .lock()
+            .expect("the notes")
+            .drain(..)
+            .map(|timeout| {
+                assert_eq!(timeout.reason, reason, "{timeout:?}");
+                timeout.after.as_millis()
+            })
+            .collect()
+    }
+
     #[test]
     fn every_read_and_write_of_one_tls_operation_ends_by_one_deadline() {
         use std::io::{Read as _, Write as _};
 
-        let dripping = Dripping::new(Duration::from_millis(20));
+        let clock = Moved::new();
+        let dripping = Dripping::new(Duration::from_millis(20), clock.clone());
         let given = std::sync::Arc::clone(&dripping.given);
         let bound = Duration::from_millis(50);
-        let mut socket = super::Deadlined::new(Box::new(dripping), None, ureq::Timeout::Global);
+        let mut socket =
+            super::Deadlined::new(Box::new(dripping), None, ureq::Timeout::Global, clock);
         let operation = NextTimeout {
             after: time::Duration::Exact(bound),
             reason: ureq::Timeout::RecvBody,
         };
-        // A byte every 20 ms, each well inside the operation's 50: read
-        // byte by byte, as OpenSSL reads a record that trickles in, the
-        // operation still ends by its deadline, as the timeout `ureq` named.
+        // A byte every 20 ms on the socket's clock, each well inside the
+        // operation's 50: read byte by byte, as OpenSSL reads a record that
+        // trickles in, the operation still ends by its deadline, as the
+        // timeout `ureq` named -- after the third byte, each wait given what
+        // was left of the deadline when it began.
         socket.until(operation);
         let mut read = 0;
         let ended = loop {
@@ -1715,11 +1751,8 @@ mod tests {
             matches!(ended, ureq::Error::Timeout(ureq::Timeout::RecvBody)),
             "{ended:?}"
         );
-        assert!(read <= 3, "{read} bytes read before the deadline");
-        for timeout in given.lock().expect("the notes").drain(..) {
-            assert!(*timeout.after <= bound, "{timeout:?}");
-            assert_eq!(timeout.reason, ureq::Timeout::RecvBody);
-        }
+        assert_eq!(read, 3, "bytes read before the deadline");
+        assert_eq!(noted(&given, ureq::Timeout::RecvBody), [50, 30, 10]);
         // A write the same way; nothing is held back to flush.
         socket.until(operation);
         let mut written = 0;
@@ -1733,7 +1766,8 @@ mod tests {
             matches!(ended, ureq::Error::Timeout(ureq::Timeout::RecvBody)),
             "{ended:?}"
         );
-        assert!(written <= 3, "{written} bytes written before the deadline");
+        assert_eq!(written, 3, "bytes written before the deadline");
+        assert_eq!(noted(&given, ureq::Timeout::RecvBody), [50, 30, 10]);
         socket.flush().expect("nothing to flush");
         // An operation `ureq` bounds by nothing waits as long as it takes.
         socket.until(NextTimeout {
