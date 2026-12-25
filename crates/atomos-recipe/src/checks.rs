@@ -55,6 +55,7 @@ impl Log {
             Build::Autotools(_)
             | Build::Kernel(_)
             | Build::Make(_)
+            | Build::Makefile(_)
             | Build::Cmake(_)
             | Build::Cargo(_)
             | Build::Headers(_) => None,

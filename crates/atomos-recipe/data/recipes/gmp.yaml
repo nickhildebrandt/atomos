@@ -1,0 +1,111 @@
+# GNU MP 6.3.0, the arbitrary-precision integer library under MPFR and
+# MPC (TSV needed_by: mpfr4, mpclib3 -> atomos-calculator through
+# atomos-multiprecision, decision 0131; Giac, decision 0204; GCC 16.2
+# itself as a host library, gcc/doc/install.texi:438 at gcc-16.2.0).
+# atomos-multiprecision binds the C API only (raw.rs's #[link(name =
+# "gmp")]); no consumer needs libgmpxx -- Giac's configure.ac takes it
+# when present and builds without it -- so the C++ interface stays off,
+# upstream's default, written so the record proves it.
+#
+# Built for one explicit CPU, the line's baseline x86-64-v3, never fat
+# (basebuildplan section 12, decision 0301): GMP's own config.guess reads
+# CPUID, so without --build the build machine's processor chooses the
+# assembly (configure.ac:1917-1994; on the AMD family 0x1a build VMs it
+# took the generic k8 path). GMP's manual says the system is given with
+# --build for native compilation (doc/gmp.texi:663-679).
+# haswell-pc-linux-gnu is the GMP CPU that is x86-64-v3 and no more: its
+# path (configure.ac:1957-1962: x86_64/coreihwl coreisbr coreinhm core2)
+# uses MULX/BMI2 but not ADX, which x86-64-v3 lacks and broadwell's
+# coreibwl path takes. configure defines HAVE_HOST_CPU_<cpu> for the CPU
+# taken (configure.ac:281-282), held below. With CFLAGS set GMP takes them
+# whole and adds no -march of its own (configure.ac:2249-2259).
+#
+# The release's configure is GNU Autoconf 2.69's (configure:4), whose
+# option parser knows no runstatedir (configure:1301-1304) and refuses
+# --runstatedir ("unrecognized option", exit 1): `autoconf` says so, and
+# the plan passes the four directories it takes.
+#
+# Compiler: GCC (the coordinator's ruling 4 of 2026-12-24, D-20261224-0014
+# and -0016): GMP's NEWS warns that it "triggers mis-compilation bugs in
+# clang for many platforms, such as ... x86 (32-bit and 64-bit)"
+# (NEWS:182-184).
+#
+# make install lays the Texinfo manual (doc/Makefile.am:35, info_TEXINFOS)
+# with no switch or target of the release's own that leaves it out:
+# declared development, never shipped.
+name: gmp
+version: 6.3.0
+tag: gmp-6.3.0
+released: 2023-07-30T12:18:33Z
+licence:
+  expression: LGPL-3.0-or-later OR GPL-2.0-or-later
+  verified_in: [README:5-17]
+source:
+  url: https://gmplib.org/download/gmp/gmp-6.3.0.tar.xz
+  sha256: a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898
+  size: 2094196
+  signature:
+    url: https://gmplib.org/download/gmp/gmp-6.3.0.tar.xz.sig
+    over: file
+    key:
+      file: gmp.asc
+      sha256: 7c9b3f1962233dfd26c50930efca6521db319462a66cda8fde27d31678b604dd
+watch:
+  listing: https://gmplib.org/download/gmp/
+  fixes_in: point
+compiler:
+  gcc: {upstream: [NEWS:182-184]}
+build:
+  autotools:
+    autoconf:
+      version: "2.69"
+      verified_in: [configure:4, configure:1301-1304]
+    switches:
+      # The CPU: x86-64-v3's, never the build machine's.
+      - set: build
+        value: haswell-pc-linux-gnu
+        verified_in: [doc/gmp.texi:663-679, configure.ac:1957-1962, configure.ac:281-282]
+        reason: {decision: "0301"}
+        define: HAVE_HOST_CPU_haswell
+        records: "1"
+      - disable: fat
+        verified_in: [configure.ac:238-245, configure.ac:3233]
+        reason: {decision: "0301"}
+        define: WANT_FAT_BINARY
+      - disable: cxx
+        verified_in: [configure.ac:129-135, configure.ac:2601]
+        reason: {row: M24.18}
+        conditional: WANT_CXX
+      - disable: static
+        verified_in: [configure.ac:2816, configure.ac:2830]
+        reason: {row: M24.18}
+        checked: whether to build static libraries
+        records: "no"
+check:
+  command: [make, check]
+outputs:
+  runtime:
+    - file: /usr/lib/libgmp.so.10.5.0
+      mode: "0644"
+    - link: /usr/lib/libgmp.so.10
+      target: libgmp.so.10.5.0
+  development:
+    - file: /usr/include/gmp.h
+      mode: "0644"
+    - link: /usr/lib/libgmp.so
+      target: libgmp.so.10.5.0
+    - file: /usr/lib/pkgconfig/gmp.pc
+      mode: "0644"
+    # libtool's archive: GMP has no switch to leave it out.
+    - file: /usr/lib/libgmp.la
+      mode: "0644"
+    # The Texinfo manual: no switch leaves it out (header).
+    - file: /usr/share/info/gmp.info
+      mode: "0644"
+      licence: GFDL-1.3-or-later
+    - file: /usr/share/info/gmp.info-1
+      mode: "0644"
+      licence: GFDL-1.3-or-later
+    - file: /usr/share/info/gmp.info-2
+      mode: "0644"
+      licence: GFDL-1.3-or-later

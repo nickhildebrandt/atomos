@@ -58,7 +58,7 @@ build:
     for_target:
       verified_in: [configure.ac:3040, Makefile.tpl:332, Makefile.tpl:657]
     switches:
-      - set: enable-languages
+      - enable: languages
         value: c,c++
         verified_in: [gcc/doc/install.texi:2124]
         reason: {row: M24.5}
@@ -77,7 +77,7 @@ build:
       - enable: cet
         verified_in: [config/cet.m4:5-40, gcc/doc/install.texi:2694]
         reason: {row: M24.2}
-      - set: enable-checking
+      - enable: checking
         value: release
         verified_in: [gcc/configure.ac:646]
         reason: {row: M24.5}
@@ -91,7 +91,7 @@ build:
       - enable: shared
         verified_in: [gcc/configure.ac:1048]
         reason: {row: M24.5}
-      - set: enable-threads
+      - enable: threads
         value: posix
         verified_in: [gcc/configure.ac:994]
         reason: {row: M24.5}

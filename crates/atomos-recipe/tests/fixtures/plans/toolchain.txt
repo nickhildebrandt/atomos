@@ -4,7 +4,7 @@ switch --enable-new-dtags -- ld/configure.ac:188-191@binutils-2_47 -- row M24.5 
 switch --enable-default-hash-style=gnu -- ld/configure.ac:340-341@binutils-2_47 -- row M24.2 -- the build's record is unread, as its recipe says why
 switch --enable-warn-execstack -- ld/configure.ac:283@binutils-2_47 -- row M24.2 -- the build's record is unread, as its recipe says why
 switch --enable-warn-rwx-segments -- ld/configure.ac:301@binutils-2_47 -- row M24.2 -- the build's record is unread, as its recipe says why
-switch --enable-default-execstack=no -- ld/configure.ac:319@binutils-2_47 -- row M24.2 -- the build's record is unread, as its recipe says why
+switch --disable-default-execstack -- ld/configure.ac:319@binutils-2_47 -- row M24.2 -- the build's record is unread, as its recipe says why
 switch --enable-separate-code -- ld/configure.ac:220@binutils-2_47 -- row M24.2 -- the build's record is unread, as its recipe says why
 switch --enable-relro -- ld/configure.ac:201@binutils-2_47 -- row M24.2 -- the build's record is unread, as its recipe says why
 switch --disable-gprofng -- configure.ac:412@binutils-2_47 -- decision D-20261223-0556-4 -- the build's record is unread, as its recipe says why
@@ -66,7 +66,7 @@ environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
 environment SOURCE_DATE_EPOCH=1785086752
 environment CC=clang
 environment CXX=clang++
-run in /source: ./configure --prefix=/tools --build=x86_64-build-linux-gnu --host=x86_64-build-linux-gnu --target=x86_64-pc-linux-gnu --enable-deterministic-archives --enable-new-dtags --enable-default-hash-style=gnu --enable-warn-execstack --enable-warn-rwx-segments --enable-default-execstack=no --enable-separate-code --enable-relro --disable-gprofng --disable-nls --disable-werror --without-zstd --disable-jansson --with-sysroot=/sysroot
+run in /source: ./configure --prefix=/tools --build=x86_64-build-linux-gnu --host=x86_64-build-linux-gnu --target=x86_64-pc-linux-gnu --enable-deterministic-archives --enable-new-dtags --enable-default-hash-style=gnu --enable-warn-execstack --enable-warn-rwx-segments --disable-default-execstack --enable-separate-code --enable-relro --disable-gprofng --disable-nls --disable-werror --without-zstd --disable-jansson --with-sysroot=/sysroot
 run in /source: make
 run in /source: make install
 effective switches: no record is read

@@ -1,0 +1,124 @@
+# libcap 2.78: the POSIX.1e capability library, libcap.so.2, built alone
+# (no libpsx, no Go packages, no PAM module, no programs).
+#
+# Built with libcap/Makefile and the variables of Make.Rules, given on
+# make's command line and held to make's own data base of what it read
+# (`# command line`, the value as given). Only libcap/ is made: the top
+# Makefile would add the PAM module, the Go packages, the programs and the
+# manual pages (Makefile:11-22), so PAM_CAP and GOLANG, which only the top
+# Makefile and PTHREADS=yes read (Makefile:13-19, Make.Rules:136-148),
+# decide nothing here and are not given.
+#   - CC: Make.Rules:68 assigns `CC := $(CROSS_COMPILE)gcc`, which the
+#     environment's CC does not override; the plan gives the recipe's
+#     compiler on every make line, which does, and with it LD (:69, `$(CC)
+#     -Wl,-x -shared`) and BUILD_CC (:88, `?= $(CC)`, for the generator
+#     _makenames, libcap/Makefile:82-86) follow.
+#   - prefix and lib are the line's directories (`directories`), the plan's
+#     from the layout: lib relative to the prefix, as Make.Rules:50 joins
+#     them; left alone, Make.Rules:20-22 derives lib from `ldd /usr/bin/ld`
+#     on the build host (lib64 on Debian).
+#   - CFLAGS and LDFLAGS come from the environment, never the command
+#     line: Make.Rules:83-86 takes them with `?=` and adds the project's
+#     warnings with `+=`, and libcap/Makefile:22 adds `-fPIC
+#     -D_LIBPSX_PTHREAD_LINKAGE` -- a command-line CFLAGS would drop both.
+# The targets build libcap.pc and the shared library alone (not the
+# default goal's libcap.a, libcap/Makefile:43-46); `install-shared-cap`
+# installs the library, its header and its .pc (libcap/Makefile:196-202,
+# 215-217, 227-230) -- `install` would add libcap.a (:168,193-194), which
+# no variable leaves out.
+#
+# The check is libcap/'s `test` (libcap/Makefile:144-163): cap_test, and
+# the library run as a program (`libcap.so --summary`). It is made with
+# the build's directory and variables (a check by targets): without them its make would take gcc
+# (Make.Rules:68), build libpsx for `libpsxsotest` (PTHREADS ?= yes,
+# :134; libcap/Makefile:160-162) and, where the host has gperf, rebuild
+# cap_text.o with it (Make.Rules:106, libcap/Makefile:59-62,141-142) --
+# relinking the library the install then takes.
+#
+# Consumers (TSV needed_by, checked 2026-12-24): systemd is NOT one any
+# more -- "systemd no longer links against libcap at all" (systemd NEWS,
+# CHANGES WITH 260, line 3891 of NEWS@v263; meson.build@v263 has no libcap
+# dependency). coreutils is built --disable-libcap (TSV). gst-ptp-helper is
+# "its group". So no consumer of the base line is named: open for the owner
+# (D-20261223-0556-4: only functions needed are built).
+# setcap/getcap/getpcaps/capsh: no atomos code calls them -- atomos writes
+# security.capability itself (atomos-engine src/bootstrap.rs:564,602);
+# atomos-config's wrapped.rs names capsh only to refuse it as a shell
+# wrapper. They are not built.
+# libpsx.so.2 (PTHREADS=yes, the upstream default): for Go programs and C
+# programs that want POSIX setuid semantics across threads; no consumer is
+# named.
+# libcap.so.2 carries PT_INTERP and an entry point (`-Wl,-e,__so_start`,
+# libcap/Makefile:30,125): upstream makes the library runnable
+# (`libcap.so --summary`); that is the release's design, not a defect.
+name: libcap
+version: "2.78"
+tag: libcap-2.78
+released: 2026-04-05T18:09:50Z
+licence:
+  expression: BSD-3-Clause OR GPL-2.0-only
+  verified_in: [License:1-10]
+source:
+  url: https://www.kernel.org/pub/linux/libs/security/linux-privs/libcap2/libcap-2.78.tar.xz
+  sha256: 0d621e562fd932ccf67b9660fb018e468a683d7b827541df27813228c996bb11
+  size: 201040
+  signature:
+    url: https://www.kernel.org/pub/linux/libs/security/linux-privs/libcap2/libcap-2.78.tar.sign
+    over: decompressed
+    key:
+      file: libcap.asc
+      sha256: 23c301e42e1d3de32d71d32f80cb31938b57a661bb3d65f5be34fd2552c5d8bf
+watch:
+  listing: https://www.kernel.org/pub/linux/libs/security/linux-privs/libcap2/
+  fixes_in: series
+build:
+  makefile:
+    directory: libcap
+    directories:
+      - variable: prefix
+        directory: prefix
+        verified_in: ["Make.Rules:32-51"]
+      # Joined to the prefix (Make.Rules:50, `LIBDIR=$(lib_prefix)/$(lib)`);
+      # else `ldd /usr/bin/ld` on the build host decides it (Make.Rules:20-22).
+      - variable: lib
+        directory: libdir
+        relative: true
+        verified_in: ["Make.Rules:20-22,50-51"]
+    targets:
+      targets: [libcap.pc, libcap.so]
+      verified_in: ["libcap/Makefile:43-46,54,64-71", "libcap/Makefile:113-136"]
+    install:
+      targets: [install-shared-cap]
+      verified_in: ["libcap/Makefile:196-202,215-217,227-230"]
+    switches:
+      # Guards the shared library's rules (libcap/Makefile:113-136).
+      - variable: SHARED
+        value: "yes"
+        verified_in: ["Make.Rules:115-118", "libcap/Makefile:43-52,113-136,156-163"]
+        reason: {row: M24.18}
+      # No libpsx: no consumer is named.
+      - variable: PTHREADS
+        value: "no"
+        verified_in: ["Make.Rules:125-148", "libcap/Makefile:47-57,160-162,173-181"]
+        reason: {decision: D-20261223-0556-4}
+      # Else `which gperf` on the build host decides it.
+      - variable: USE_GPERF
+        value: "no"
+        verified_in: ["Make.Rules:99-106", "libcap/Makefile:59-62,88-90,141-142"]
+        reason: {row: M24.18}
+check:
+  targets: [test]
+  verified_in: ["libcap/Makefile:144-163"]
+outputs:
+  runtime:
+    - file: /usr/lib/libcap.so.2.78
+      mode: "0644"
+    - link: /usr/lib/libcap.so.2
+      target: libcap.so.2.78
+  development:
+    - link: /usr/lib/libcap.so
+      target: libcap.so.2
+    - file: /usr/include/sys/capability.h
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/libcap.pc
+      mode: "0644"

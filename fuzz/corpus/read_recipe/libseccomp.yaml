@@ -8,12 +8,9 @@
 # Built without the Python bindings (no Python on an image:
 # D-20261213-0000-4).
 #
-# FORMAT GAP: --disable-static (libtool's LT_INIT, configure.ac:59;
-# m4/ltoptions.m4:214-247) is wanted and was passed in the evidence build,
-# but cannot be written: libtool records it in no conditional, definition
-# or summary line of config.log, and the format refuses an autotools
-# switch without one. Without it the install adds /usr/lib/libseccomp.a,
-# which the outputs below therefore declare.
+# --disable-static (libtool's LT_INIT, configure.ac:59;
+# m4/ltoptions.m4:214-245) is held to the result configure logs for
+# libtool's check, `whether to build static libraries`.
 # FORMAT GAP: scmp_sys_resolver (tools/Makefile.am:23, bin_PROGRAMS) and
 # the manual pages (doc/Makefile.am:19-) are installed with no switch to
 # leave them out; no consumer needs the program, and the documentation is
@@ -56,6 +53,14 @@ build:
         verified_in: [configure.ac:111-124]
         reason: {decision: D-20261213-0000-4}
         conditional: ENABLE_PYTHON
+      # libtool keeps whether it builds a static archive in its own script
+      # and in the result configure logs for its check, which the switch is
+      # held to: no archive is built, none installed.
+      - disable: static
+        verified_in: ["configure.ac:59", "m4/ltoptions.m4:214-245"]
+        reason: {row: M24.18}
+        checked: whether to build static libraries
+        records: "no"
 # The regression suite skips its live tests (real filters loaded into the
 # test process) unless a test type is named (tests/regression:895-902,
 # 1188); naming every type the release has runs them all.
@@ -75,9 +80,6 @@ outputs:
     - link: /usr/lib/libseccomp.so
       target: libseccomp.so.2.6.2
     - file: /usr/lib/pkgconfig/libseccomp.pc
-      mode: "0644"
-    # The FORMAT GAP above: built because --disable-static cannot be held.
-    - file: /usr/lib/libseccomp.a
       mode: "0644"
     # libtool's archive: installed, no switch leaves it out.
     - file: /usr/lib/libseccomp.la

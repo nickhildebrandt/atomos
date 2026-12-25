@@ -16,7 +16,7 @@ use atomos_recipe::plan::{Step, plan};
 use atomos_recipe::profile::{BuildProfile, Language, PROFILE};
 use atomos_recipe::reason::Reason;
 use atomos_recipe::value::{Moment, Version};
-use atomos_recipe::{Inputs, Line, Recipe, read};
+use atomos_recipe::{Inputs, Line, Recipe, Refused, read};
 use proptest::prelude::*;
 
 use common::blessed;
@@ -33,13 +33,16 @@ fn recipe(name: &str) -> Recipe {
 }
 
 /// Requirement: the base line is exactly its data files, each a recipe
-/// named by its file, whose keys and tag objects the line carries (brief:
+/// named by its file -- an image's or the toolchain's, every one read in
+/// the one form of the format (the coordinator's ruling on recipekinds2,
+/// 2026-12-25) -- whose keys and tag objects the line carries (brief:
 /// "Port three recipes"; M24.18's core libraries since). Technique:
 /// reading the repository's own data.
 /// Oracle: the directory listing.
 #[test]
 fn the_line_is_its_data_files_each_a_recipe_whose_keys_it_carries() {
     let [recipes, keys, tags] = line::files();
+    let compiled_recipes = recipes.len();
     for (place, compiled) in [("recipes", recipes), ("keys", keys), ("tags", tags)] {
         let mut listed: Vec<String> =
             std::fs::read_dir(std::path::Path::new(HERE).join("data").join(place))
@@ -55,7 +58,11 @@ fn the_line_is_its_data_files_each_a_recipe_whose_keys_it_carries() {
         listed.sort();
         assert_eq!(compiled, listed, "data/{place}");
     }
-    let recipes = line::recipes().expect("the line's recipes");
+    // Every recipe of the line, an image's and the toolchain's, read by the
+    // one reader in the one form of the recipe format.
+    let mut recipes = line::recipes().expect("the line's recipes");
+    recipes.extend(line::toolchain_recipes().expect("the toolchain's recipes"));
+    assert_eq!(recipes.len(), compiled_recipes);
     for recipe in &recipes {
         // A project that signs nothing names no key; every key named is
         // carried.
@@ -632,7 +639,8 @@ fn a_recipe_is_built_by_clang_unless_it_says_why_gcc() {
 
 /// The line's util-linux recipe as a recipe of `kind`: its `without`
 /// switches, which only autotools spells, and the symbols of `config.log`,
-/// which only an autotools switch names, taken out.
+/// which only an autotools switch names, taken out -- and for the kernel
+/// each switch's `-` written `_`, as a Kconfig symbol is.
 fn util_linux_as(kind: &str) -> String {
     let mut text = String::new();
     let mut without = false;
@@ -644,8 +652,15 @@ fn util_linux_as(kind: &str) -> String {
             .iter()
             .any(|key| line.trim_start().starts_with(key));
         if !without && !symbol {
-            text.push_str(line);
-            text.push('\n');
+            match line.split_once(": ") {
+                Some((toggle, name)) if kind == "kernel" && toggle.starts_with("      - ") => {
+                    let _ = writeln!(text, "{toggle}: {}", name.replace('-', "_"));
+                }
+                _ => {
+                    text.push_str(line);
+                    text.push('\n');
+                }
+            }
         }
     }
     text.replace("  autotools:\n", &format!("  {kind}:\n"))
@@ -658,7 +673,7 @@ fn util_linux_as(kind: &str) -> String {
 #[test]
 fn a_kernel_recipe_is_its_configuration_and_no_compile_line() {
     let text = util_linux_as("kernel").replace(
-        "      - disable: all-programs\n        verified_in: [configure.ac:896-897]\n",
+        "      - disable: all_programs\n        verified_in: [configure.ac:896-897]\n",
         "      - set: LSM\n        value: landlock,lockdown,yama,apparmor,bpf\n        \
          verified_in: [security/Kconfig:1]\n",
     );
@@ -805,6 +820,750 @@ fn meson_and_cmake_build_apart_into_the_line_s_layout() {
             "{}",
             each.steps[1]
         );
+    }
+}
+
+/// The line's util-linux recipe with `build` as its build: its release,
+/// check and outputs, another build system's section.
+fn util_linux_built_by(build: &str) -> String {
+    let text = include_str!("../data/recipes/util-linux-libraries.yaml");
+    let start = text.find("\nbuild:\n").expect("its build") + 1;
+    let end = text.find("\ncheck:\n").expect("its check") + 1;
+    format!("{}build:\n{build}{}", &text[..start], &text[end..])
+}
+
+/// The line `refused` is reported at, after it says `says`.
+fn refused_at(refused: &Refused, says: &str) -> u64 {
+    assert!(
+        atomos_error::said(refused).contains(says),
+        "{says}: {}",
+        atomos_error::said(refused)
+    );
+    match refused {
+        Refused::Read { cause, .. } => cause.location().line(),
+        Refused::Misnamed { .. } | Refused::Toolchain(_) => 0,
+    }
+}
+
+/// The line of `text` that `needle` begins in.
+fn line_of(text: &str, needle: &str) -> u64 {
+    let at = text.find(needle).expect("in the text");
+    let lines = text[..at].matches('\n').count() + 1;
+    u64::try_from(lines).expect("a line")
+}
+
+/// A Makefile configured by its variables, as lz4's: built in `lib`, its
+/// prefix and libraries read from `PREFIX` and `LIBDIR`, by a target,
+/// installed by one.
+const MAKEFILE: &str = "  makefile:\n    directory: lib\n    directories:\n      - variable: \
+                        PREFIX\n        directory: prefix\n        verified_in: [lib/Makefile:264]\n      \
+                        - variable: LIBDIR\n        directory: libdir\n        verified_in: \
+                        [lib/Makefile:274]\n    targets:\n      targets: [lib-release]\n      \
+                        verified_in: [lib/Makefile:149-151]\n    install:\n      targets: [install]\n      \
+                        verified_in: [lib/Makefile:296-330]\n    switches:\n      - variable: BUILD_STATIC\n        \
+                        value: \"no\"\n        verified_in: [lib/Makefile:47]\n        reason: {row: \
+                        M24.18}\n";
+
+/// A Makefile configured by its variables is planned as GNU make takes them:
+/// each variable on every make line, make's data base printed with them before
+/// anything is built and held to them, the targets built, the check, the
+/// install targets into the destination -- in its directory where it has one,
+/// in the C locale whose words make's data base is read in (brief recipekinds,
+/// item 1: "a Makefile driven by variables"; decision 0300). Its inputs:
+/// example, and its partition: with and without a directory and build targets;
+/// what decides: gNU make's manual (`--directory`, `--print-data-base`,
+/// `--dry-run`, `--eval`, 9.5 "Overriding Variables") and the plan's fixed
+/// places.
+///
+/// Verifies: 0300, D-20261224-0025. Technique: partition. Oracle:
+/// specification.
+#[test]
+fn a_makefile_build_is_held_to_make_s_data_base_and_installs_by_its_targets() {
+    let recipe = read("lz4", &util_linux_built_by(MAKEFILE)).expect("a makefile recipe");
+    let planned = plan(&recipe, &BASE);
+    let said: Vec<String> = planned.steps.iter().map(ToString::to_string).collect();
+    assert_eq!(
+        said[0],
+        "capture in /source: make --directory=lib --print-data-base --dry-run \
+         '--eval=atomos-record: ;' atomos-record CC=clang CXX=clang++ PREFIX=/usr \
+         LIBDIR=/usr/lib BUILD_STATIC=no into /effective/make-database"
+    );
+    assert_eq!(
+        said[1],
+        "hold /effective/make-database, GNU make's data base, to the switches asked, and keep \
+         what it took as /effective/switches:\n    PREFIX /usr\n    LIBDIR /usr/lib\n    \
+         BUILD_STATIC no"
+    );
+    assert_eq!(
+        said[2],
+        "run in /source: make --directory=lib lib-release CC=clang CXX=clang++ PREFIX=/usr \
+         LIBDIR=/usr/lib BUILD_STATIC=no"
+    );
+    assert_eq!(said[3], "run in /source: make check");
+    assert_eq!(
+        said[4],
+        "run in /source: make --directory=lib install CC=clang CXX=clang++ PREFIX=/usr \
+         LIBDIR=/usr/lib BUILD_STATIC=no DESTDIR=/destination"
+    );
+    assert_eq!(planned.steps[5], Step::SeparateDebug);
+    assert_eq!(planned.steps.len(), 6);
+    assert!(
+        planned
+            .environment
+            .contains(&("LC_ALL".to_owned(), "C".to_owned()))
+    );
+    assert!(
+        planned
+            .environment
+            .iter()
+            .any(|(name, flags)| name == "CFLAGS" && flags.starts_with("-march="))
+    );
+    assert_eq!(
+        planned.effective,
+        Some(atomos_recipe::plan::Record {
+            path: "/effective/make-database".to_owned(),
+            format: Format::MakeDatabase,
+            log: None,
+        })
+    );
+    // In the release's top, by its default goal.
+    let top = MAKEFILE.replace("    directory: lib\n", "").replace(
+        "    targets:\n      targets: [lib-release]\n      verified_in: \
+             [lib/Makefile:149-151]\n",
+        "",
+    );
+    let recipe = read("lz4", &util_linux_built_by(&top)).expect("a makefile recipe");
+    let said: Vec<String> = plan(&recipe, &BASE)
+        .steps
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(
+        said[2],
+        "run in /source: make CC=clang CXX=clang++ PREFIX=/usr LIBDIR=/usr/lib BUILD_STATIC=no"
+    );
+    assert!(said[0].starts_with("capture in /source: make --print-data-base"));
+}
+
+/// A Makefile's test targets are made with the build's own directory and
+/// variables, so the test builds what the library was built with -- libcap's
+/// `make test` rebuilds the library by its variables (brief recipekinds, item
+/// 1; decision 0300) -- or in a directory of the release the recipe names,
+/// with the compiler and the switches but not the build's directory
+/// variables, which that directory's Makefile may name otherwise (zstd's and
+/// lz4's `tests`, lz4's `LIBDIR := ../lib`; the review of recipekinds,
+/// finding 1); and a check by targets is refused where no Makefile build
+/// gives them, as is a check that is not exactly one form, each at its line.
+/// Its inputs: equivalence partitioning of the check's forms (command,
+/// targets, targets in a directory, none) by build kind, and the refusals of
+/// a field left out or doubled; what decides: the plan of the build's make
+/// line.
+///
+/// Verifies: 0300, D-20261224-0025. Technique: partition. Oracle:
+/// specification.
+#[test]
+fn a_makefile_s_test_targets_are_made_with_the_build_s_variables() {
+    let checked = |build: &str, check: &str| {
+        let text = util_linux_built_by(build).replace(
+            "check:\n  command: [make, check]\n",
+            &format!("check:\n{check}"),
+        );
+        read("lz4", &text)
+    };
+    let targets = "  targets: [test]\n  verified_in: [Makefile:120-121]\n";
+    let recipe = checked(MAKEFILE, targets).expect("a check by targets");
+    assert_eq!(
+        recipe.check.to_string(),
+        "make test, with the build's variables"
+    );
+    let said: Vec<String> = plan(&recipe, &BASE)
+        .steps
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(
+        said[3],
+        "run in /source: make --directory=lib test CC=clang CXX=clang++ PREFIX=/usr \
+         LIBDIR=/usr/lib BUILD_STATIC=no"
+    );
+    // In a directory of its own: the compiler and the switches alone.
+    let tests = "  directory: tests\n  targets: [check]\n  verified_in: [Makefile:88-91]\n";
+    let recipe = checked(MAKEFILE, tests).expect("a check in its directory");
+    assert_eq!(
+        recipe.check.to_string(),
+        "make in tests check, with the build's variables"
+    );
+    let said: Vec<String> = plan(&recipe, &BASE)
+        .steps
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(
+        said[3],
+        "run in /source: make --directory=tests check CC=clang CXX=clang++ BUILD_STATIC=no"
+    );
+    let outside = tests.replace("tests\n", "../tests\n");
+    let text = util_linux_built_by(MAKEFILE).replace(
+        "check:\n  command: [make, check]\n",
+        &format!("check:\n{outside}"),
+    );
+    let refused = read("lz4", &text).expect_err("a directory outside");
+    assert_eq!(
+        refused_at(&refused, "one within the release"),
+        line_of(&text, "  directory: ../tests")
+    );
+    // None runs nothing between the build and its install.
+    let recipe = checked(MAKEFILE, "  none: its tests need a network\n").expect("no check");
+    let said: Vec<String> = plan(&recipe, &BASE)
+        .steps
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert!(said[3].contains(" install "), "{}", said[3]);
+    // Targets of another kind's build, which has no variables to make
+    // them with.
+    let autotools = "  autotools:\n    switches: []\n";
+    let refused = checked(autotools, targets).expect_err("targets of configure's build");
+    // A contradiction of the recipe's own: at its first line.
+    assert_eq!(
+        refused_at(&refused, "only a makefile build has them"),
+        line_of(&util_linux_built_by(autotools), "name: ")
+    );
+    for check in [
+        "  targets: [test]\n",
+        "  targets: []\n  verified_in: [Makefile:1]\n",
+        "  command: [make, test]\n  verified_in: [Makefile:1]\n",
+        "  command: [make, test]\n  targets: [test]\n  verified_in: [Makefile:1]\n",
+        "  none: no reason\n  targets: [test]\n  verified_in: [Makefile:1]\n",
+        "  none: \" \"\n",
+        "  command: []\n",
+        "  directory: tests\n  command: [make, check]\n",
+        "  directory: tests\n  none: its tests need a network\n",
+        "  directory: tests\n  verified_in: [Makefile:1]\n",
+    ] {
+        let refused = checked(MAKEFILE, check).expect_err(check);
+        let text = util_linux_built_by(MAKEFILE).replace(
+            "check:\n  command: [make, check]\n",
+            &format!("check:\n{check}"),
+        );
+        assert_eq!(
+            refused_at(&refused, "exactly one"),
+            line_of(&text, "check:\n") + 1,
+            "{check}"
+        );
+    }
+}
+
+/// `configure` is given the line's directories its script takes and nothing
+/// more -- no `--runstatedir` for a script of an autoconf older than 2.70 --
+/// a release whose Makefile has install targets that leave out what no
+/// image needs is installed by them (brief recipekinds, item 1: GMP's refusal
+/// of `--runstatedir`, "install steps a Makefile does not give"), and a release
+/// that configures itself again in a directory of its own is configured in
+/// place ("libffi's builddir reconfigure"). Its inputs: example of each field
+/// and the default without them; what decides: gNU Autoconf's option parser,
+/// autoconf-archive's `AX_ENABLE_BUILDDIR` and the line's layout.
+///
+/// Verifies: 0300, D-20261224-0025. Technique: partition. Oracle:
+/// specification.
+#[test]
+fn configure_is_given_its_script_s_directories_and_installs_by_its_targets() {
+    let configured = |build: &str| {
+        let recipe = read("gmp", &util_linux_built_by(build)).expect("an autotools recipe");
+        plan(&recipe, &BASE)
+            .steps
+            .iter()
+            .filter(|step| matches!(step, Step::Run { .. }))
+            .map(ToString::to_string)
+            .collect::<Vec<String>>()
+    };
+    let switch = "    switches:\n      - enable: cxx\n        verified_in: [configure.ac:1]\n        \
+                  reason: {row: M24.18}\n        conditional: WANT_CXX\n";
+    let given = configured(&format!(
+        "  autotools:\n    autoconf:\n      version: \"2.69\"\n      verified_in: [configure:4]\n    \
+         install:\n      targets: [install-libLTLIBRARIES, install-includeHEADERS]\n      \
+         verified_in: [Makefile.am:10]\n{switch}"
+    ));
+    assert_eq!(
+        given[0],
+        "run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc \
+         --localstatedir=/var --enable-option-checking=fatal --enable-cxx"
+    );
+    assert_eq!(
+        given.last().map(String::as_str),
+        Some(
+            "run in /source: make install-libLTLIBRARIES install-includeHEADERS \
+             DESTDIR=/destination"
+        )
+    );
+    let all = configured(&format!("  autotools:\n{switch}"));
+    assert_eq!(
+        all[0],
+        "run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc \
+         --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --enable-cxx"
+    );
+    assert_eq!(
+        all.last().map(String::as_str),
+        Some("run in /source: make install DESTDIR=/destination")
+    );
+    let in_place = configured(&format!(
+        "  autotools:\n    builddir:\n      verified_in: [configure.ac:28, \
+         m4/ax_enable_builddir.m4:94-131]\n{switch}"
+    ));
+    assert_eq!(
+        in_place[0],
+        "run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc \
+         --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal \
+         --disable-builddir --enable-cxx"
+    );
+}
+
+/// A `configure` made by Thomas Dickey's autoconf, which refuses no unknown
+/// option, is held before it runs to taking every switch asked, read from the
+/// script (never by trying), is given no GNU `--enable-option-checking`, and
+/// its own log is its record; a switch held to what that log does not keep is
+/// refused at the build's line (brief recipekinds, item 1: "ncurses Dickey
+/// autoconf", "the plan passing only what each script accepts, read from the
+/// script, never by trying"; decision 0300). Its inputs: example of the form
+/// and the partition of symbols a Dickey log keeps and does not; what
+/// decides: ncurses 6.6's `configure:244-264,444-464,484-491` and its
+/// `config.log`.
+///
+/// Verifies: 0300, D-20261224-0025. Technique: partition. Oracle:
+/// specification.
+#[test]
+fn a_dickey_script_is_held_to_its_options_before_it_runs() {
+    let switches = "    switches:\n      - enable: widec\n        verified_in: [configure.in:900]\n        \
+                    reason: {row: M24.18}\n        define: USE_WIDEC_SUPPORT\n      - without: ada\n        \
+                    verified_in: [aclocal.m4:9212]\n        reason: {row: M24.18}\n        checked: if \
+                    you want to build with Ada\n        records: \"no\"\n";
+    let recipe = read(
+        "ncurses",
+        &util_linux_built_by(&format!(
+            "  autotools:\n    dickey:\n      verified_in: [configure:4]\n{switches}"
+        )),
+    )
+    .expect("a Dickey configure");
+    let planned = plan(&recipe, &BASE);
+    let said: Vec<String> = planned.steps.iter().map(ToString::to_string).collect();
+    assert_eq!(
+        said[0],
+        "hold /source/configure to taking every option asked:\n    --enable-widec\n    --with-ada"
+    );
+    assert_eq!(
+        said[1],
+        "run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc \
+         --localstatedir=/var --runstatedir=/run --enable-widec --without-ada"
+    );
+    let record = planned.effective.as_ref().expect("a record that is read");
+    assert_eq!(record.format, Format::Dickey);
+    assert_eq!(record.path, "/source/config.log");
+    assert!(
+        said[2].starts_with(
+            "hold /source/config.log, Dickey autoconf's config.log, to the switches asked, and \
+             /source/config.log, autoconf's config.log, to every run-check having run its program"
+        ),
+        "{}",
+        said[2]
+    );
+    // A Dickey log keeps no output variable, conditional or summary.
+    for symbol in [
+        "output: X\n        records: \"1\"",
+        "conditional: X",
+        "summary: X",
+    ] {
+        let text = util_linux_built_by(&format!(
+            "  autotools:\n    dickey:\n      verified_in: [configure:4]\n    switches:\n      - \
+             enable: widec\n        verified_in: [configure.in:900]\n        reason: {{row: \
+             M24.18}}\n        {symbol}\n"
+        ));
+        let refused = read("ncurses", &text).expect_err(symbol);
+        // As the build is read: at its first line.
+        assert_eq!(
+            refused_at(&refused, "logs no output variables"),
+            line_of(&text, "  autotools:\n"),
+            "{symbol}"
+        );
+    }
+}
+
+/// A release whose tag lacks its `configure` is bootstrapped by `autoreconf`
+/// after the files automake requires are written empty, a file outside the
+/// release refused at its line, and a builddir says only where its release
+/// says it (brief recipekinds, item 1: "a bootstrap step (libcap-ng)",
+/// "libffi's builddir reconfigure"). Its inputs: example of the form and the
+/// partition of files within and outside the release; what decides:
+/// libcap-ng 1.0's `autogen.sh`, autoconf-archive's `AX_ENABLE_BUILDDIR`.
+///
+/// Verifies: 0300, D-20261224-0025. Technique: partition. Oracle:
+/// specification.
+#[test]
+fn a_bare_tag_is_bootstrapped_within_the_release() {
+    let switches = "    switches:\n      - enable: widec\n        verified_in: [configure.in:900]\n        \
+                    reason: {row: M24.18}\n        define: USE_WIDEC_SUPPORT\n";
+    // A bare tag, bootstrapped in the release.
+    let recipe = read(
+        "libcap-ng",
+        &util_linux_built_by(&format!(
+            "  autotools:\n    bootstrap:\n      verified_in: [autogen.sh:4-5]\n      \
+             empty: [NEWS, doc/ChangeLog]\n{switches}"
+        )),
+    )
+    .expect("a bootstrapped configure");
+    let said: Vec<String> = plan(&recipe, &BASE)
+        .steps
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(
+        &said[..3],
+        [
+            "create /source/NEWS, empty, where the release has none",
+            "create /source/doc/ChangeLog, empty, where the release has none",
+            "run in /source: autoreconf --force --install --verbose",
+        ]
+    );
+    assert!(
+        said[3].starts_with("run in /source: ./configure --prefix=/usr"),
+        "{}",
+        said[3]
+    );
+    assert!(
+        said[3].contains(" --enable-option-checking=fatal "),
+        "{}",
+        said[3]
+    );
+    let refused = read(
+        "libcap-ng",
+        &util_linux_built_by(&format!(
+            "  autotools:\n    bootstrap:\n      verified_in: [autogen.sh:4-5]\n      \
+             empty: [../NEWS]\n{switches}"
+        )),
+    )
+    .expect_err("a file outside the release");
+    let text = util_linux_built_by(&format!(
+        "  autotools:\n    bootstrap:\n      verified_in: [autogen.sh:4-5]\n      \
+         empty: [../NEWS]\n{switches}"
+    ));
+    assert_eq!(
+        refused_at(&refused, "one within the release"),
+        line_of(&text, "      empty: [../NEWS]")
+    );
+    // Configured in place, where the release says so: no more.
+    let text = util_linux_built_by(&format!(
+        "  autotools:\n    builddir:\n      verified_in: [configure.ac:28]\n      in: build\n\
+         {switches}"
+    ));
+    let refused = read("libffi", &text).expect_err("a builddir field of none");
+    assert_eq!(
+        refused_at(&refused, "unknown field `in`"),
+        line_of(&text, "      in: build")
+    );
+}
+
+/// How a Makefile reads its libraries' directory.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Libdir {
+    /// Absolute (zstd's `LIBDIR`).
+    Absolute,
+    /// Relative to its prefix (libcap's `lib`).
+    Relative,
+}
+
+/// One of the new forms' fields, generated: what a recipe of the property
+/// below sets, each a value drawn apart.
+#[derive(Debug, Clone)]
+struct Forms {
+    /// A makefile build rather than an autotools one.
+    makefile: bool,
+    /// The directory the makefile build runs in; and whether the autotools
+    /// build's script is an older autoconf's (no `--runstatedir`), is
+    /// built apart from its source, and builds libraries for its target.
+    directory: Option<String>,
+    older: [bool; 3],
+    /// The targets that build (makefile) and that install (both).
+    targets: Option<String>,
+    install: Option<String>,
+    /// The makefile's test targets, made with its variables, where it is
+    /// checked by them, and the directory they are made in where it is
+    /// not the build's.
+    check: Option<String>,
+    checked_in: Option<String>,
+    /// How the makefile reads its libraries' directory.
+    libdir: Libdir,
+    /// The autotools build's script made by Dickey's autoconf, configured
+    /// in place, and bootstrapped with a file written empty.
+    dickey: bool,
+    builddir: bool,
+    bootstrap: Option<String>,
+    /// The switches: a name, a value, and for autotools the symbol's form
+    /// (0 a define of an enable, which sets no value; 1 a define with the
+    /// value it records; 2 an inverse define of a disable; 3 an output
+    /// variable with the value it records -- a check's result where Dickey's
+    /// autoconf made the script, which logs no output variables; 4 a
+    /// check's result) with the value it records.
+    switches: Vec<(String, String, u8, String)>,
+}
+
+impl Forms {
+    /// The recipe as written: util-linux's with this build, and the
+    /// makefile's check by targets where it has one.
+    fn recipe(&self) -> String {
+        let text = util_linux_built_by(&self.build());
+        match (&self.check, self.makefile) {
+            (Some(check), true) => {
+                let directory = self
+                    .checked_in
+                    .as_ref()
+                    .map_or_else(String::new, |directory| {
+                        format!("  directory: {directory}\n")
+                    });
+                text.replace(
+                    "check:\n  command: [make, check]\n",
+                    &format!(
+                        "check:\n{directory}  targets: [{check}]\n  verified_in: [Makefile:3]\n"
+                    ),
+                )
+            }
+            _ => text,
+        }
+    }
+
+    /// The recipe's build section as written.
+    fn build(&self) -> String {
+        let mut text = String::new();
+        let targets = |text: &mut String, key: &str, targets: &str| {
+            let _ = write!(
+                text,
+                "    {key}:\n      targets: [{targets}]\n      verified_in: [Makefile:1]\n"
+            );
+        };
+        if self.makefile {
+            text.push_str("  makefile:\n");
+            if let Some(directory) = &self.directory {
+                let _ = writeln!(text, "    directory: {directory}");
+            }
+            let _ = write!(
+                text,
+                "    directories:\n      - variable: PREFIX\n        directory: prefix\n        \
+                 verified_in: [Makefile:4]\n      - variable: LIBDIR\n        directory: libdir\n        \
+                 relative: {}\n        verified_in: [Makefile:5]\n",
+                self.libdir == Libdir::Relative
+            );
+            if let Some(built) = &self.targets {
+                targets(&mut text, "targets", built);
+            }
+            targets(
+                &mut text,
+                "install",
+                self.install.as_deref().unwrap_or("install"),
+            );
+        } else {
+            text.push_str("  autotools:\n");
+            if self.dickey {
+                text.push_str("    dickey:\n      verified_in: [configure:4]\n");
+            }
+            if self.builddir {
+                text.push_str("    builddir:\n      verified_in: [configure.ac:28]\n");
+            }
+            if let Some(empty) = &self.bootstrap {
+                let _ = write!(
+                    text,
+                    "    bootstrap:\n      verified_in: [autogen.sh:4]\n      empty: [{empty}]\n"
+                );
+            }
+            let [older, apart, for_target] = self.older;
+            if older {
+                text.push_str(
+                    "    autoconf:\n      version: \"2.69\"\n      verified_in: [configure:1]\n",
+                );
+            }
+            if apart {
+                text.push_str("    apart:\n      verified_in: [INSTALL:1]\n");
+            }
+            if for_target {
+                text.push_str("    for_target:\n      verified_in: [Makefile.tpl:1]\n");
+            }
+            if let Some(install) = &self.install {
+                targets(&mut text, "install", install);
+            }
+        }
+        text.push_str("    switches:\n");
+        for (name, value, form, recorded) in &self.switches {
+            let symbol = match (self.makefile, form) {
+                (true, _) => String::new(),
+                (false, 0) => format!("        define: D_{name}\n"),
+                (false, 1) => {
+                    format!("        define: D_{name}\n        records: \"{recorded}\"\n")
+                }
+                (false, 2) => format!("        inverse_define: D_{name}\n"),
+                (false, 3 | 4) if self.dickey || *form == 4 => format!(
+                    "        checked: whether to build {name}\n        records: \"{recorded}\"\n"
+                ),
+                (false, _) => {
+                    format!("        output: V_{name}\n        records: \"{recorded}\"\n")
+                }
+            };
+            let toggle = match (self.makefile, form) {
+                (true, _) => format!("variable: {name}\n        value: \"{value}\""),
+                (false, 0) => format!("enable: {name}"),
+                (false, 2) => format!("disable: {name}"),
+                _ => format!("set: {name}\n        value: \"{value}\""),
+            };
+            let _ = write!(
+                text,
+                "      - {toggle}\n        verified_in: [Makefile:2]\n        reason: {{row: \
+                 M24.18}}\n{symbol}"
+            );
+        }
+        text
+    }
+
+    /// The same with the field `which` changed: each change one the
+    /// build's bytes depend on.
+    fn changed(&self, which: usize) -> Self {
+        let mut other = self.clone();
+        match which % 10 {
+            // A define's switch enables and an inverse define's disables:
+            // neither has a value.
+            0 if self.makefile || !matches!(self.switches[0].2, 0 | 2) => {
+                other.switches[0].1.push('x');
+            }
+            1 if !self.makefile && !matches!(self.switches[0].2, 0 | 2) => {
+                other.switches[0].3.push('x');
+            }
+            0..=2 => other.switches[0].0.push('x'),
+            3 => {
+                other.install = Some(format!("{}x", self.install.as_deref().unwrap_or("install")));
+            }
+            4 if self.makefile => {
+                other.directory = Some(format!("{}x", self.directory.as_deref().unwrap_or("lib")));
+            }
+            4 => other.older[0] = !self.older[0],
+            5 if self.makefile => {
+                other.targets = Some(format!("{}x", self.targets.as_deref().unwrap_or("all")));
+            }
+            5 => other.older[2] = !self.older[2],
+            6 if self.makefile => {
+                other.check = Some(format!("{}x", self.check.as_deref().unwrap_or("test")));
+            }
+            6 => other.older[1] = !self.older[1],
+            7 if self.makefile => {
+                other.libdir = match self.libdir {
+                    Libdir::Absolute => Libdir::Relative,
+                    Libdir::Relative => Libdir::Absolute,
+                };
+            }
+            8 if self.makefile && self.check.is_some() => {
+                other.checked_in = Some(format!(
+                    "{}x",
+                    self.checked_in.as_deref().unwrap_or("tests")
+                ));
+            }
+            // A makefile has none of configure's: its variable's value.
+            _ if self.makefile => other.switches[0].1.push('y'),
+            7 => other.dickey = !self.dickey,
+            8 => other.builddir = !self.builddir,
+            _ => {
+                other.bootstrap = Some(format!("{}x", self.bootstrap.as_deref().unwrap_or("NEWS")));
+            }
+        }
+        other
+    }
+}
+
+fn forms() -> impl Strategy<Value = Forms> {
+    (
+        any::<bool>(),
+        proptest::option::of("[a-z]{1,6}"),
+        any::<[bool; 3]>(),
+        proptest::option::of("[a-z]{1,8}"),
+        proptest::option::of("[a-z]{1,8}"),
+        proptest::option::of("[a-z]{1,8}"),
+        (proptest::option::of("[a-z]{1,8}"), any::<bool>()),
+        any::<(bool, bool)>(),
+        proptest::option::of("[A-Z]{1,8}"),
+        proptest::collection::vec(
+            (
+                "[A-Z][A-Z0-9_]{0,7}",
+                "[a-z0-9/.,]{1,8}",
+                0..5_u8,
+                "[a-z0-9 ,]{0,8}",
+            ),
+            1..5,
+        )
+        .prop_filter("names apart, none the plan's", |switches| {
+            let names: std::collections::BTreeSet<&String> =
+                switches.iter().map(|(name, ..)| name).collect();
+            let plan_s = [
+                "CC", "CXX", "CFLAGS", "CXXFLAGS", "CPPFLAGS", "LDFLAGS", "PREFIX", "LIBDIR",
+            ];
+            names.len() == switches.len()
+                && names.iter().all(|name| !plan_s.contains(&name.as_str()))
+        }),
+    )
+        .prop_map(
+            |(
+                makefile,
+                directory,
+                older,
+                targets,
+                install,
+                check,
+                (checked_in, relative),
+                (dickey, builddir),
+                bootstrap,
+                switches,
+            )| Forms {
+                makefile,
+                directory,
+                older,
+                targets,
+                install,
+                check,
+                checked_in,
+                libdir: if relative {
+                    Libdir::Relative
+                } else {
+                    Libdir::Absolute
+                },
+                dickey,
+                builddir,
+                bootstrap,
+                switches,
+            },
+        )
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// A recipe written with the new forms -- a makefile's directory, its
+    /// directory variables absolute or relative, targets and variables;
+    /// configure's older autoconf, its build apart, its libraries for the
+    /// target and its install targets; the values a define, an inverse
+    /// define, an output variable and a check's result record; a makefile's
+    /// test targets and their directory; a script by Dickey's autoconf,
+    /// configured in place, bootstrapped -- is planned to the same key each time it is read,
+    /// and a change of any one of them changes the key, so that a changed field
+    /// rebuilds and an unchanged recipe is reused (brief recipekinds, item 3
+    /// and its tests; decision 0056). Its inputs: property over generated
+    /// recipes, each changed in one field; what decides: the invariant that a
+    /// key names everything its result is made of.
+    ///
+    /// Verifies: 0300, D-20261224-0025. Technique: property. Oracle: invariant.
+    #[test]
+    fn a_new_form_s_every_field_is_in_the_key(generated in forms(), which in 0..10_usize) {
+        let keyed = |forms: &Forms| {
+            read("formed", &forms.recipe()).map_or_else(
+                |refused| panic!("{}\n{}", forms.recipe(), atomos_error::said(&refused)),
+                |recipe| recipe.key(&BASE, inputs(&[0; 32], b"epoch")),
+            )
+        };
+        let key = keyed(&generated);
+        prop_assert_eq!(key, keyed(&generated), "the same each time");
+        let changed = generated.changed(which);
+        prop_assert_ne!(key, keyed(&changed), "{:?}", changed);
     }
 }
 
@@ -1035,19 +1794,29 @@ fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
         moments,
         [
             ("brotli".to_owned(), 1_792_610_854),
+            ("curl".to_owned(), 1_796_798_847),
             ("expat".to_owned(), 1_795_456_668),
+            ("gmp".to_owned(), 1_690_719_513),
+            ("jemalloc".to_owned(), 1_789_669_890),
             ("libbz2-rs".to_owned(), 1_797_362_862),
+            ("libcap-ng".to_owned(), 1_796_143_491),
+            ("libcap".to_owned(), 1_775_412_590),
+            ("libffi".to_owned(), 1_796_390_073),
             ("libgcrypt".to_owned(), 1_796_652_645),
             ("libpsl".to_owned(), 1_786_727_419),
             ("libseccomp".to_owned(), 1_795_206_333),
             ("libtirpc".to_owned(), 1_789_309_279),
+            ("libxcrypt".to_owned(), 1_762_795_951),
+            ("lz4".to_owned(), 1_794_289_748),
             ("mpfr".to_owned(), 1_742_462_545),
+            ("ncurses".to_owned(), 1_767_174_573),
             ("openssl".to_owned(), 1_796_135_136),
             ("pcre2".to_owned(), 1_797_328_417),
             ("systemd".to_owned(), 1_797_518_573),
             ("util-linux-libraries".to_owned(), 1_789_987_631),
             ("xz".to_owned(), 1_796_314_337),
             ("zlib-rs".to_owned(), 1_797_362_165),
+            ("zstd".to_owned(), 1_795_475_515),
         ]
     );
 }

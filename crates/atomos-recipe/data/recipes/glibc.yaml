@@ -63,13 +63,13 @@ build:
     apart:
       verified_in: [INSTALL:15-16]
     switches:
-      - set: enable-kernel
+      - enable: kernel
         value: "6.12"
         define: __LINUX_KERNEL_VERSION
         records: (6 * 65536 + 12 * 256 + 0)
         verified_in: [configure.ac:290, sysdeps/unix/sysv/linux/configure.ac:52, sysdeps/unix/sysv/linux/configure.ac:62]
         reason: {row: M24.5}
-      - set: enable-stack-protector
+      - enable: stack-protector
         value: strong
         define: STACK_PROTECTOR_LEVEL
         records: "3"

@@ -1,0 +1,124 @@
+# zstd 1.6.0's libzstd (libzstd.so.1), the Zstandard library of the base.
+# Consumers (debianexit-recipes.tsv's needed_by, checked): atomos's crates
+# through zstd 0.14.3 with its pkg-config feature (Cargo.toml:381;
+# zstd-sys 2.2.0+zstd.1.6.0, Cargo.lock:5796) -- atomos-image,
+# atomos-archive-manager-model, atomos-node; systemd 263 (-Dzstd, dlopen;
+# default-compression=zstd), kmod (-Dzstd=enabled), elfutils, mesa's shader
+# cache, curl, LLVM. No consumer needs the zstd program on an image (no
+# crate calls it; atomos's own commands provide zstd, D-20261223-0251), so
+# only lib/ is built and installed.
+#
+# Built with lib/Makefile, a plain GNU Makefile configured by variables on
+# make's command line: the project names `make` its main build system and
+# the reference ("prefer employing `make`", README.md:123-126); CMake under
+# build/cmake is an alternative upstream says may drift. Every variable is
+# given on each make line and held to make's own data base of what it read
+# (`# command line`, the value as given). The compiler is the plan's, on
+# every make line (lib/libzstd.mk reads CC, :87); the profile's flags reach
+# the build from the environment: lib/libzstd.mk takes CFLAGS with `?=` (:101) before adding its
+# own with `+=` (:105-116), so the profile's -O2 replaces the Makefile's
+# -O3. The targets build the shared library alone (`libzstd`, :180-181;
+# `-release` clears the warning flags, :205-207); the shared library is
+# multithreaded by default (:57-63). The install targets leave out
+# install-static, which `install` adds (:342-357): that is how the release
+# leaves out libzstd.a -- by target, as no variable does. The x86-64
+# Huffman decoder's assembly is built (ZSTD_NO_ASM ?= 0, lib/libzstd.mk:53).
+#
+# The check is the release's `make check` (Makefile:88-91), made in tests/
+# with the build's compiler and variables (a check by targets in a
+# directory of its own): tests/Makefile reads lib/libzstd.mk (:33), so the
+# ZSTD_LIB_* and ZSTD_LEGACY_SUPPORT the library is built with decide what
+# it compiles too. It builds the zstd program in programs/ from the
+# library's sources for playTests.sh, without its large-data tests
+# (tests/Makefile:326-330,364-366); it is never installed, and it leaves
+# lib/'s library as the build made it.
+name: zstd
+version: 1.6.0
+tag: v1.6.0
+released: 2026-11-23T23:11:55Z
+licence:
+  expression: BSD-3-Clause OR GPL-2.0-only
+  verified_in: ["README.md:236-238", "LICENSE:1-3", "COPYING:1-2"]
+source:
+  url: https://github.com/meta/zstd/releases/download/v1.6.0/zstd-1.6.0.tar.gz
+  sha256: 2ba599ae2a257976278e7e71e998433a387bfd18aa7b78678229fd5d84f5e9b8
+  size: 2564432
+  signature:
+    url: https://github.com/meta/zstd/releases/download/v1.6.0/zstd-1.6.0.tar.gz.sig
+    over: file
+    key:
+      # Zstandard Release Signing Key <signing@zstd.net>,
+      # 4EF4AC63455FC9F4545D9B7DEF8FE99528B52FFD: announced by the
+      # maintainers in the v1.5.0 release notes ("This release and all
+      # future releases will be signed by this key") and in issue #2520 as
+      # http://zstd.net/signing-key.asc, which today redirects to a 404;
+      # taken from https://meta.github.io/zstd/signing-key.asc (the
+      # project's pages), identical to keyserver.ubuntu.com's copy.
+      file: zstd.asc
+      sha256: 16eb374f369c38108506c39514893263bb69f94d23ca2b152f96a85934d707b0
+watch:
+  # The repository moved from facebook/zstd; GitHub redirects the old name.
+  github: meta/zstd
+  fixes_in: series
+build:
+  makefile:
+    directory: lib
+    directories:
+      - variable: PREFIX
+        directory: prefix
+        verified_in: ["lib/Makefile:281-288"]
+      - variable: LIBDIR
+        directory: libdir
+        verified_in: ["lib/Makefile:285-286,313"]
+    targets:
+      targets: [libzstd-release, libzstd.pc]
+      verified_in: ["lib/Makefile:180-181,205-207", "lib/Makefile:329-340"]
+    install:
+      targets: [install-shared, install-includes, install-pc]
+      verified_in: ["lib/Makefile:342-375"]
+    switches:
+      # No legacy (v0.x format) decoders: the default since 1.6.0, written
+      # so that no environment's ZSTD_LEGACY_SUPPORT decides it.
+      - variable: ZSTD_LEGACY_SUPPORT
+        value: "0"
+        verified_in: ["lib/libzstd.mk:31-32", "lib/README.md:97-103"]
+        reason: {row: M24.18}
+      # No deprecated ZBUFF_ API.
+      - variable: ZSTD_LIB_DEPRECATED
+        value: "0"
+        verified_in: ["lib/Makefile:18,43-45"]
+        reason: {row: M24.18}
+      - variable: ZSTD_LIB_COMPRESSION
+        value: "1"
+        verified_in: ["lib/Makefile:15,21-24,35-37"]
+        reason: {row: M24.18}
+      - variable: ZSTD_LIB_DECOMPRESSION
+        value: "1"
+        verified_in: ["lib/Makefile:16,26-29,39-41"]
+        reason: {row: M24.18}
+      # The dictionary builder is part of the stable zdict.h API.
+      - variable: ZSTD_LIB_DICTBUILDER
+        value: "1"
+        verified_in: ["lib/Makefile:17,47-49"]
+        reason: {row: M24.18}
+check:
+  directory: tests
+  targets: [check]
+  verified_in: ["Makefile:18,88-91", "tests/Makefile:326-330"]
+outputs:
+  runtime:
+    - file: /usr/lib/libzstd.so.1.6.0
+      mode: "0644"
+    - link: /usr/lib/libzstd.so.1
+      target: libzstd.so.1.6.0
+  development:
+    - link: /usr/lib/libzstd.so
+      target: libzstd.so.1.6.0
+    - file: /usr/include/zstd.h
+      mode: "0644"
+    - file: /usr/include/zstd_errors.h
+      mode: "0644"
+    - file: /usr/include/zdict.h
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/libzstd.pc
+      mode: "0644"
