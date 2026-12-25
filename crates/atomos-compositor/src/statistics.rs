@@ -65,9 +65,11 @@ fn edge_of(bucket: usize) -> Option<i64> {
     i64::try_from((below + 1) << shift).ok()
 }
 
-/// Times counted into the log-linear buckets, in microseconds.
+/// Times counted into the log-linear buckets, in microseconds: the one
+/// histogram of the compositor's times, the session's and each output's
+/// frame record's ([`crate::frame_record`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Histogram {
+pub(crate) struct Histogram {
     counts: Box<[u64; BUCKETS]>,
     count: u64,
     longest_us: i64,
@@ -75,7 +77,7 @@ struct Histogram {
 
 impl Histogram {
     /// No time yet.
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             counts: Box::new([0; BUCKETS]),
             count: 0,
@@ -84,7 +86,7 @@ impl Histogram {
     }
 
     /// `us` counted.
-    fn record(&mut self, us: i64) {
+    pub(crate) fn record(&mut self, us: i64) {
         self.count += 1;
         let slot = &mut self.counts[bucket_of(us)];
         *slot = slot.saturating_add(1);
@@ -96,7 +98,7 @@ impl Histogram {
     /// the times in it by at most 1/32 of them or a microsecond, whichever
     /// is more; or the longest where that bucket is the last, past 2^24 us.
     /// `None` before a time was counted.
-    fn percentile_us(&self, per_mille: u64) -> Option<i64> {
+    pub(crate) fn percentile_us(&self, per_mille: u64) -> Option<i64> {
         if self.count == 0 {
             return None;
         }
@@ -117,7 +119,7 @@ impl Histogram {
     /// The percentile of `per_mille` said in milliseconds, rounded up to
     /// ten microseconds, so that what is said is never below the time; or
     /// `none`.
-    fn said(&self, per_mille: u64) -> String {
+    pub(crate) fn said(&self, per_mille: u64) -> String {
         self.percentile_us(per_mille).map_or_else(
             || String::from("none"),
             |us| {
