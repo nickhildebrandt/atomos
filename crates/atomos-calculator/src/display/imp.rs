@@ -21,6 +21,12 @@ pub struct Display {
     /// The equation.
     #[template_child]
     pub(super) source_view: TemplateChild<sourceview5::View>,
+    /// Marks a result whose text is not its value.
+    #[template_child]
+    pub(super) approximate_marker: TemplateChild<gtk::Label>,
+    /// Switches the result between its forms.
+    #[template_child]
+    pub(super) form_button: TemplateChild<gtk::Button>,
     /// Deletes before the cursor.
     #[template_child]
     pub(super) backspace_button: TemplateChild<gtk::Button>,
