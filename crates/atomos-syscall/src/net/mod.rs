@@ -1047,18 +1047,17 @@ mod tests {
         .expect("a filter")
     }
 
-    /// What the socket hears next, waited for at most half a minute: the
-    /// wire hands a frame on within its send, or very soon.
-    fn heard(socket: &OwnedFd) -> Vec<u8> {
+    /// What the socket hears next, `what` by name, waited for within the
+    /// bound of an answer: the wire hands a frame on within its send, or
+    /// very soon. Nothing heard fails at the caller's line, saying `what`.
+    #[track_caller]
+    fn heard(socket: &OwnedFd, what: &str) -> Vec<u8> {
         let mut ready = [PollFd::new(socket, PollFlags::IN)];
-        let within = Timespec {
-            tv_sec: 30,
-            tv_nsec: 0,
-        };
+        let within = Timespec::from(atomos_testkit::timeout::Timeout::Answer.duration());
         assert_eq!(
             crate::event::poll(&mut ready, Some(&within)),
             Ok(1),
-            "nothing heard"
+            "nothing heard of {what}"
         );
         let mut frame = vec![0_u8; 2048];
         let (put, _) = super::recv(socket, &mut frame, RecvFlags::DONTWAIT).expect("received");
@@ -1081,10 +1080,8 @@ mod tests {
                     && crate::thread::unshare(crate::thread::UnshareFlags::NEWNET).is_ok(),
                 "a network of the test's own"
             );
-            assert!(
-                super::netlink::tests::wire::made("a0", "a1")
-                    && super::netlink::tests::wire::made("b0", "b1")
-            );
+            super::netlink::tests::wire::made("a0", "a1");
+            super::netlink::tests::wire::made("b0", "b1");
             let probe = super::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("made");
             let index = |name| super::netdevice::name_to_index(&probe, name).expect("a card");
             let on = |protocol, card, filter: &filter::Filter| {
@@ -1111,14 +1108,14 @@ mod tests {
             );
             let arp_probe = arp(1);
             let padi = discovery(0x09);
-            for (socket, protocol, sent) in [
-                (&client, eth::IP, &discover),
-                (&arp_socket, eth::ARP, &arp_probe),
-                (&discovery_socket, eth::PPP_DISC, &padi),
+            for (socket, protocol, sent, what) in [
+                (&client, eth::IP, &discover, "the DHCPDISCOVER"),
+                (&arp_socket, eth::ARP, &arp_probe, "the ARP probe"),
+                (&discovery_socket, eth::PPP_DISC, &padi, "the PADI"),
             ] {
                 let peer = on(protocol, "a1", &everything);
                 assert_eq!(super::send(socket, sent), Ok(sent.len()));
-                assert_eq!(&heard(&peer), sent, "the frame left whole by a0");
+                assert_eq!(&heard(&peer, what), sent, "the frame left whole by a0");
             }
             // Arriving at a0: a server's DHCPOFFER to the client's port is
             // heard; to the server's port, or a fragment, is not -- sent
@@ -1142,32 +1139,40 @@ mod tests {
             // --: heard by b0's sockets, and never by a0's, whose filters
             // would keep each; each of a0's hears first what arrives at a0
             // after.
-            for (protocol, sent) in [
-                (eth::IP, &offer),
-                (eth::ARP, &arp_probe),
-                (eth::PPP_DISC, &padi),
+            for (protocol, sent, what) in [
+                (eth::IP, &offer, "the DHCPOFFER"),
+                (eth::ARP, &arp_probe, "the ARP probe"),
+                (eth::PPP_DISC, &padi, "the PADI"),
             ] {
                 let elsewhere = on(protocol, "b1", &everything);
                 let witness = on(protocol, "b0", &everything);
                 assert_eq!(super::send(&elsewhere, sent), Ok(sent.len()));
-                assert_eq!(&heard(&witness), sent, "b0 heard it");
+                assert_eq!(&heard(&witness, what), sent, "b0 heard it");
             }
             // RFC 826's reply and RFC 2516 5.2's PADO, arriving at a0.
             let reply = arp(2);
-            let concentrator_offer = discovery(0x07);
-            for (socket, protocol, sent) in [
-                (&arp_socket, eth::ARP, &reply),
-                (&discovery_socket, eth::PPP_DISC, &concentrator_offer),
+            let pppoe_offer = discovery(0x07);
+            for (socket, protocol, sent, what) in [
+                (&arp_socket, eth::ARP, &reply, "the ARP reply"),
+                (&discovery_socket, eth::PPP_DISC, &pppoe_offer, "the PADO"),
             ] {
                 let peer = on(protocol, "a1", &everything);
                 assert_eq!(super::send(&peer, sent), Ok(sent.len()));
-                assert_eq!(&heard(socket), sent, "a0's socket heard a0's frame first");
+                assert_eq!(
+                    &heard(socket, what),
+                    sent,
+                    "a0's socket heard a0's frame first"
+                );
             }
             let server = on(eth::IP, "a1", &everything);
             for sent in [&to_the_server, &fragment, &offer] {
                 assert_eq!(super::send(&server, sent), Ok(sent.len()));
             }
-            assert_eq!(heard(&client), offer, "the client heard the offer first");
+            assert_eq!(
+                heard(&client, "the DHCPOFFER"),
+                offer,
+                "the client heard the offer first"
+            );
             let mut nothing = [0_u8; 64];
             assert_eq!(
                 super::recv(&client, &mut nothing, RecvFlags::DONTWAIT),

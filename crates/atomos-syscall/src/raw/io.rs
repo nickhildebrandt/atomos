@@ -25,7 +25,8 @@ pub(crate) fn read(file: BorrowedFd<'_>, buffer: &mut [u8]) -> Result<usize, Err
 /// is open, so the copy is owned once.
 pub(crate) fn dup(file: BorrowedFd<'_>, lowest: libc::c_int) -> Result<OwnedFd, Errno> {
     // SAFETY: SC-2, SC-5; the lowest number the copy may take is an
-    // integer, and the kernel takes a free one.
+    // integer, which the kernel refuses where it is negative or past the
+    // process's limit, and the kernel takes a free one.
     owned(unsafe { libc::fcntl(file.as_raw_fd(), libc::F_DUPFD_CLOEXEC, lowest) })
 }
 
@@ -81,16 +82,21 @@ pub(crate) fn place_inherited(file: BorrowedFd<'_>, number: libc::c_int) {
     assert_eq!(placed, number, "dup2: {}", Errno::last());
 }
 
-/// Every descriptor above the standard streams closed (`close_range(2)`):
-/// a test's child made as bare as a service systemd just started, so that
-/// the numbers it puts descriptors at are known.
+/// Every descriptor above the standard streams closed (`close_range(2)`)
+/// but the child's report, which [`super::process::forked`] keeps at
+/// [`super::process::REPORT_FROM`] or above: a test's child made as bare as
+/// a service systemd just started, so that the numbers it puts descriptors
+/// at, all below the report's, are known.
 #[cfg(test)]
 pub(crate) fn close_above_standard_streams() {
-    // SAFETY: SC-2 -- in a forked child, whose descriptors above 2 belong
-    // to values of the parent's other threads, which the child never runs
-    // or drops; closing them is the test's setup.
-    let closed = unsafe { libc::close_range(3, libc::c_uint::MAX, 0) };
-    assert_eq!(closed, 0, "close_range: {}", Errno::last());
+    let report = super::process::child_s_report();
+    for (first, last) in [(3, report - 1), (report + 1, libc::c_uint::MAX)] {
+        // SAFETY: SC-2 -- in a forked child, whose descriptors above 2 but
+        // its report belong to values of the parent's other threads, which
+        // the child never runs or drops; closing them is the test's setup.
+        let closed = unsafe { libc::close_range(first, last, 0) };
+        assert_eq!(closed, 0, "close_range: {}", Errno::last());
+    }
 }
 
 /// A value an `ioctl(2)` request is defined with a pointer to, which the

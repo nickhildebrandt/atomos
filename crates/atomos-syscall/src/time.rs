@@ -897,6 +897,8 @@ mod tests {
                 spun
             });
             let worker_id = tid.recv().expect("told");
+            let named = crate::process::pidfd_open(worker_id, crate::process::PidfdFlags::THREAD)
+                .expect("the worker's pidfd");
             let clock = ClockId::ThreadCpuTime(worker_id);
             let start = read(clock);
             while read(clock).saturating_sub(start) < Duration::from_millis(1) {
@@ -904,7 +906,7 @@ mod tests {
             }
             stop.store(true, std::sync::atomic::Ordering::Relaxed);
             assert!(worker.join().expect("worked") > 0);
-            worker_id
+            (worker_id, named)
         });
         // A thread's clock stands still while it sleeps; a thread that has
         // ended has none.
@@ -919,6 +921,20 @@ mod tests {
         let rested = resting.elapsed();
         let used = read(own).saturating_sub(before);
         assert!(used < rested, "{used:?} of {rested:?} asleep");
+        // The join ends as the thread leaves its code; the kernel lets the
+        // thread go a moment after, and only then its number names no
+        // thread: its pidfd hangs up as it does -- `__change_pid` wakes the
+        // pidfd's waiters as the thread's ID is detached (Linux 6.9,
+        // "pidfd_poll: report POLLHUP when pid_task() == NULL") -- which is
+        // waited for.
+        let (ended, named) = ended;
+        let mut gone = [crate::event::PollFd::new(
+            &named,
+            crate::event::PollFlags::empty(),
+        )];
+        let within = Timespec::from(atomos_testkit::timeout::Timeout::Answer.duration());
+        assert_eq!(crate::event::poll(&mut gone, Some(&within)), Ok(1));
+        assert!(gone[0].revents().contains(crate::event::PollFlags::HUP));
         assert_eq!(
             super::clock_gettime(ClockId::ThreadCpuTime(ended)),
             Err(Errno::INVAL)
