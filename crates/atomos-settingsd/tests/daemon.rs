@@ -250,9 +250,7 @@ fn the_person_s_inhibitors_the_lock_the_session_and_the_lid_move_the_phases() {
     // active again asks for what an unlocked, inhibited one has: nothing.
     machine.logind.send(manager_changed("Docked", true.into()));
     machine.logind.send(session_changed("Active", true.into()));
-    awaited("the second lid", || {
-        machine.journal.text().matches("the lid closed").count() == 2
-    });
+    machine.journal.heard("the lid closed", 2);
     machine.inhibit(&[]);
     awaited("everything asked again", || {
         machine.compositor.asked().len() == 5
@@ -608,9 +606,7 @@ fn logind_s_and_the_notification_server_s_refusals_are_said() {
     machine
         .journal
         .awaited("logind did not say whether the machine is docked, taken as not");
-    awaited("the lid's lock refused", || {
-        machine.journal.text().matches("Lock was refused").count() == 2
-    });
+    machine.journal.heard("Lock was refused", 2);
     machine.compositor.order(Compositor::Resume);
     // The undim refused too; nothing was shown, so nothing is withdrawn.
     awaited("the undim refused", || refusals(&machine) == 3);

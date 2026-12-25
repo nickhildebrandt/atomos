@@ -385,9 +385,20 @@ fn end(helpers: &[u32]) -> bool {
 
 /// A process's parent (`proc_pid_stat(5)`, field 4).
 fn parent_of(process: u32) -> Option<u32> {
+    stat_field(process, 4)?.parse().ok()
+}
+
+/// A field of a process's `/proc/<pid>/stat`, numbered from 1 as
+/// `proc_pid_stat(5)` numbers them, from its state (field 3) on.
+fn stat_field(process: u32, field: usize) -> Option<String> {
     let stat = std::fs::read_to_string(format!("/proc/{process}/stat")).ok()?;
+    // The command name is between parentheses and may hold anything, a space
+    // or a parenthesis among it: the fields that count start after the last.
     let (_, after) = stat.rsplit_once(')')?;
-    after.split_ascii_whitespace().nth(1)?.parse().ok()
+    after
+        .split_ascii_whitespace()
+        .nth(field.checked_sub(3)?)
+        .map(str::to_owned)
 }
 
 /// A process's children, through every one of its threads.
@@ -410,11 +421,7 @@ fn children_of(process: u32) -> Vec<u32> {
 /// When a process started, in clock ticks since boot (`proc_pid_stat(5)`,
 /// field 22).
 fn started_at(process: u32) -> Option<u64> {
-    let stat = std::fs::read_to_string(format!("/proc/{process}/stat")).ok()?;
-    // The command name is between parentheses and may hold anything, a space
-    // or a parenthesis among it: the fields that count start after the last.
-    let (_, after) = stat.rsplit_once(')')?;
-    after.split_ascii_whitespace().nth(19)?.parse().ok()
+    stat_field(process, 22)?.parse().ok()
 }
 
 /// A process's command line, one argument each.
@@ -430,6 +437,7 @@ fn arguments_of(process: u32) -> Option<Vec<String>> {
 
 #[cfg(test)]
 mod tests {
+    use std::os::fd::AsFd as _;
     use std::process::Stdio;
     use std::sync::{Mutex, mpsc};
     use std::time::{Duration, Instant};
@@ -437,10 +445,8 @@ mod tests {
     use atomos_modulekit::limit::Limit;
     use atomos_modulekit::rootfs::Rootfs;
     use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox};
-    use atomos_syscall::event::{PollFd, PollFlags, poll};
     use atomos_syscall::process::PidfdFlags;
-    use atomos_syscall::time::Timespec;
-    use atomos_syscall_process::process::Pid;
+    use atomos_syscall_process::process::{Pid, Signal};
     use atomos_testkit::timeout::Timeout;
 
     use super::{Bound, Overran, Running, end, found, held_to, script, within};
@@ -761,35 +767,74 @@ mod tests {
         assert!(status.success(), "the helper itself goes on: {status}");
     }
 
+    /// Set where this test binary runs as the helper of
+    /// `a_program_that_has_ended_and_is_not_yet_reaped_names_nothing`.
+    const ENDED_CHILD: &str = "ATOMOS_ENGINE_WATCHDOG_ENDED_CHILD";
+
+    // The helper is this test binary, not a shell: a shell reaps its ended
+    // background child whenever its SIGCHLD comes before it executes the
+    // next program (dash 0.5.12: `wait4(-1, WNOHANG)` between `true &` and
+    // `exec sleep`, measurement 0367), and the child's ID is gone. Nor is
+    // the helper the test's own process, whose children are every test's
+    // that runs beside it. The helper starts its child, learns its end
+    // without reaping it, and stops itself: a stopped process waits for
+    // nothing, so the child stays ended and unreaped until the helper is
+    // killed.
     #[test]
     fn a_program_that_has_ended_and_is_not_yet_reaped_names_nothing() {
-        use std::io::BufRead as _;
-        // The helper's child ends; the helper, `sleep` by then, never reaps
-        // it: it stays a process without a command line, its ID its own.
-        let mut helper = atomos_testkit::run::command("sh")
-            .arg("-c")
-            .arg("true & echo $!; exec sleep 600")
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap();
-        let mut said = String::new();
-        std::io::BufReader::new(helper.stdout.take().expect("its output"))
-            .read_line(&mut said)
-            .expect("the child's ID");
-        let child = said.trim().parse().expect("an ID");
-        // Its end, as its pidfd says it: ready to read once it has ended,
-        // reaped or not.
-        let pidfd = atomos_syscall::process::pidfd_open(
-            Pid::from_raw(child).expect("a process"),
+        if std::env::var_os(ENDED_CHILD).is_some() {
+            #[expect(
+                clippy::zombie_processes,
+                reason = "the subject: a child that has ended and that its parent never reaps"
+            )]
+            let child = atomos_testkit::run::command("true")
+                .spawn()
+                .expect("its child");
+            assert!(
+                atomos_testkit::run::ended(&child, Timeout::Start).expect("waited for"),
+                "its child never ended"
+            );
+            let own = Pid::from_child(std::process::id()).expect("a process");
+            atomos_syscall_process::process::kill_process(own, Signal::STOP).expect("stopped");
+            return;
+        }
+        let mut helper = atomos_testkit::run::test_started(
+            "watchdog::tests::a_program_that_has_ended_and_is_not_yet_reaped_names_nothing",
+            ENDED_CHILD,
+            "1",
+        )
+        .expect("the helper");
+        let process = atomos_syscall::process::pidfd_open(
+            Pid::from_child(helper.id()).expect("a process"),
             PidfdFlags::empty(),
         )
         .expect("its pidfd");
-        let waited = Timespec::from(Timeout::Start.duration());
-        let ready = poll(&mut [PollFd::new(&pidfd, PollFlags::IN)], Some(&waited)).expect("polled");
-        assert!(ready > 0, "never ended");
-        assert_eq!(found(&[helper.id()]), Running::Itself);
+        // It stops or ends, and either answers the wait; a helper that does
+        // neither is killed at the bound, which ends it.
+        let stopped = atomos_testkit::run::watched(process.as_fd(), Timeout::Start, || {
+            atomos_syscall::process::waitid_pidfd_stopped(&process)
+        })
+        .expect("watched");
+        // Read whole before the helper is ended, which a failed assertion
+        // would otherwise leave stopped: its children, the state of each
+        // (`proc_pid_stat(5)`, field 3), and what the watchdog names.
+        let children = super::children_of(helper.id());
+        let states: Vec<Option<String>> = children
+            .iter()
+            .map(|child| super::stat_field(*child, 3))
+            .collect();
+        let named = found(&[helper.id()]);
         helper.kill().unwrap();
-        helper.wait().unwrap();
+        let end = helper.wait().unwrap();
+        assert_eq!(
+            stopped,
+            Ok(Some(Signal::STOP)),
+            "the helper stopped itself; it ended {end}"
+        );
+        // Its one child: ended, and a zombie.
+        assert_eq!(children.len(), 1, "the helper's children: {children:?}");
+        assert_eq!(states, [Some("Z".to_owned())], "{children:?}");
+        assert_eq!(named, Running::Itself);
     }
 
     #[test]
