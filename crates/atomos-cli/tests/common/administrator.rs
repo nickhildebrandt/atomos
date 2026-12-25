@@ -143,9 +143,10 @@ pub(crate) struct Acknowledged {
 /// Each of `findings` that the machine of the file `file` in
 /// the project at `at` raises, acknowledged as `atomos validate` raises it
 /// and says it to copy ([`atomos_config::warnings::Warning::acknowledgement_item`]),
-/// in the file whose line raises it: the machine's, or the project's. One
-/// finding of each identifier: the first the machine raises, where an entry
-/// raises one for each of several subjects.
+/// in the file whose line raises it: the machine's, or the project's. Every
+/// finding of each identifier, where an entry raises one for each of
+/// several subjects: one acknowledged, its siblings held still, would be
+/// refused as none acknowledged is.
 ///
 /// # Panics
 ///
@@ -158,16 +159,19 @@ pub(crate) fn acknowledging(at: &Path, file: &str, findings: &[Acknowledged]) {
             .into_iter()
             .find(|(path, _)| path.ends_with(file))
             .unwrap_or_else(|| panic!("{file} is no machine of {}", project.display()));
-        let warning = atomos_config::warnings::of_the_configuration(&config)
+        let raised: Vec<_> = atomos_config::warnings::of_the_configuration(&config)
             .into_iter()
-            .find(|warning| warning.id() == one.warning)
-            .unwrap_or_else(|| panic!("{file} raises no {}", one.warning));
-        let into = if atomos_config::warnings::of_the_project(&config, &warning) {
-            project.clone()
-        } else {
-            path
-        };
-        acknowledged(&into, &warning, one.because);
+            .filter(|warning| warning.id() == one.warning)
+            .collect();
+        assert!(!raised.is_empty(), "{file} raises no {}", one.warning);
+        for warning in raised {
+            let into = if atomos_config::warnings::of_the_project(&config, &warning) {
+                project.clone()
+            } else {
+                path.clone()
+            };
+            acknowledged(&into, &warning, one.because);
+        }
     }
 }
 
