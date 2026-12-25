@@ -1020,10 +1020,15 @@ fn run_by_units(image: &Rootfs, going: &BTreeMap<&str, &str>) -> Result<Wanted, 
     for (unit, contents) in units {
         let contents = String::from_utf8_lossy(contents);
         let (started, _) = crate::edges::started(image, unit, &contents);
-        for program in started
-            .iter()
-            .filter_map(|started| started.found.as_deref())
-        {
+        for started in &started {
+            // A path the search finds nothing at is walked all the same:
+            // one round the image's links refuses the step with its links,
+            // where the search answers it as no file.
+            let program = match started.found.as_deref() {
+                Some(found) => found,
+                None if started.program.starts_with('/') => started.program.as_str(),
+                None => continue,
+            };
             let Some(key) = keyed(image, program, LastComponent::Follow)? else {
                 continue;
             };
