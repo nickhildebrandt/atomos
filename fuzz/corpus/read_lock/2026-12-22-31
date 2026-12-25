@@ -4,6 +4,6 @@
 # up
 # rd.
 archive 0bf084a89cd70184dbbd24ac19dadd8214ea67370c4b5d0a255a140a7adb4514
-release http://deb.debian.org/debian/dists/trixie/InRelease 1789199741
+release debian/dists/trixie/InRelease 1789199741
 index main/binary-amd64/Packages aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 56620000000000000099
 in

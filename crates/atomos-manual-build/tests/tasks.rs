@@ -164,7 +164,7 @@ const GREETING: &str = concat!(
 );
 
 #[test]
-fn the_oracles_are_laid_out_from_the_network_and_the_path_said() {
+fn the_oracles_are_laid_out_from_the_machine_s_mirror_and_the_path_said() {
     let directory = tempfile::Builder::new()
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the test's own");
@@ -173,24 +173,27 @@ fn the_oracles_are_laid_out_from_the_network_and_the_path_said() {
     let deb = std::fs::read(GREETING).expect("the test archive's package");
     std::fs::write(pool.join("greeting.deb"), &deb).expect("written");
     let server = atomos_testkit::served::Served::start(&pool);
-    let at = |name: &str| format!("http://{}/{name}", server.address());
-    let pinned = |url: String| atomos_engine::lock::Pinned {
+    // The served pool is the build machine's mirror of Debian's archive.
+    let mirror = format!("debian=http://{}", server.address());
+    let at = |name: &str| format!("debian/{name}");
+    let pinned = |path: String| atomos_engine::lock::Pinned {
         name: "greeting".to_owned(),
         version: "2.0-1".to_owned(),
         architecture: "amd64".to_owned(),
         sha256: hex::encode(atomos_cryptography::digest::sha256(&deb)),
         size: u64::try_from(deb.len()).expect("a size"),
-        url,
+        path,
         images: ["oracles".to_owned()].into(),
     };
-    let listed = |name: &str, url: String| {
+    let listed = |name: &str, path: String| {
         let lock = directory.path().join(name);
-        let text = atomos_engine::lock::Lock::of(Vec::new(), vec![pinned(url)]).text();
+        let text = atomos_engine::lock::Lock::of(Vec::new(), vec![pinned(path)]).text();
         std::fs::write(&lock, text).expect("written");
         lock
     };
     let lay = |lock: &Path| {
         Run::new(PROGRAM)
+            .env(atomos_engine::mirror::race::VARIABLE, &mirror)
             .args([
                 "oracles".as_ref(),
                 "lay".as_ref(),

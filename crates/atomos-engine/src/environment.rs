@@ -124,6 +124,9 @@ pub struct Means<'a> {
     pub sandbox: &'a dyn Sandbox,
     /// Fetching a release file or an index of at most so many bytes.
     pub download: &'a Download<'a>,
+    /// Where the build machine reaches Debian's archives
+    /// ([`crate::mirror`]).
+    pub mirrors: &'a crate::mirror::Mirrors,
     /// What has a package in the pool: the invocation's fetch scheduler
     /// ([`atomos_oci::fetch::Fetcher`]), as an image's packages are fetched.
     pub packages: &'a dyn crate::pool::Fetcher,
@@ -289,7 +292,7 @@ pub fn laid(
         crate::lock::heard(
             (None, Some(wanted.locking)),
             (means.registry, means.cache),
-            true,
+            (true, means.mirrors),
             &fetch,
             now,
             &crate::snapshot::Patience::default(),
@@ -304,7 +307,9 @@ pub fn laid(
             _ => Ok((heard, origin, behind)),
         })
     })?;
-    let fetch = |url: &str| origin.fetch(url, &fetch);
+    // An index held to the hash its path names; the places passed over for
+    // one are the build's to say, which this is not.
+    let fetch = |path: &str| origin.fetch(path, &fetch, None).map(|(bytes, _)| bytes);
     let (catalogue, _) = stage(progress, 1, || {
         crate::index::read(&heard.indexes, means.cache, &fetch).map_err(Error::Indexes)
     })?;
