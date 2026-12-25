@@ -17,6 +17,7 @@
 //! [`EVERY`] seconds: atomos's standard and the providers' etiquette, asked
 //! often and updated only on a change, which no field changes (Q-518).
 
+use atomos_cryptography::policy;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
@@ -405,6 +406,32 @@ impl Dyndns {
 }
 
 impl Dyndns {
+    /// The outside service atomos measured speaking TLS 1.2 alone
+    /// ([`policy::TLS_1_2_ALONE`]) that `dyndns2`'s update URL names, where
+    /// it names one: the one kind of service a project may acknowledge TLS
+    /// 1.2 for (D-20261222-2056-2). None for `rfc2136`, whose primary is
+    /// asked over TLS 1.3 alone.
+    #[must_use]
+    pub fn tls_1_2_alone(&self) -> Option<&'static policy::Tls12Service> {
+        if self.protocol.value != Protocol::Dyndns2 {
+            return None;
+        }
+        let (host, _, _) = url_at(&self.server.value)?;
+        policy::tls_1_2_alone(&host)
+    }
+
+    /// [`Dyndns::tls_1_2_alone`], where an acknowledgement of `config` --
+    /// whose block this is -- answers the finding it raises,
+    /// [`crate::warnings::TLS_1_2_ALONE`], as the hold reads it: the one
+    /// host the program speaks TLS 1.2 with, which the build writes in its
+    /// settings.
+    #[must_use]
+    pub fn tls_1_2_with(&self, config: &super::Config) -> Option<&'static policy::Tls12Service> {
+        let finding = crate::caveats::tls_1_2_alone(config)?;
+        self.tls_1_2_alone()
+            .filter(|_| crate::warnings::answered(config, &finding))
+    }
+
     /// A line of the block: the first of its fields written, where the
     /// block says nothing that a line could be pointed at for.
     fn anywhere(&self) -> crate::error::Location {
