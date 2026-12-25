@@ -8,8 +8,10 @@
 //! The derivation: every member of the workspace that builds a binary
 //! target -- a `[[bin]]`, or Cargo's discovery of `src/main.rs` -- declares
 //! in `[package.metadata.atomos]` either `host`, a program of the build
-//! host (`command-line`, the `atomos` a release installs, or `tool`, the
-//! workspace's own tasks and the manual's builder, never installed), or
+//! host (`command-line`, the `atomos` a release installs; `release-tool`,
+//! one the release builds with its programs and runs to make itself, the
+//! manual's builder, never installed; or `tool`, the workspace's own tasks,
+//! which the release never builds), or
 //! `role`, a program of atomos's an image may carry, with its facts. A
 //! binary that declares neither, a fact of no known key or form, a need on
 //! no program, and an installed program that does not link
@@ -101,7 +103,7 @@ fn declared(package: &str, name: &str, manifest: &Manifest) -> Result<Option<Dec
         .iter()
         .any(|linked| linked == "atomos-version");
     match (text("host")?.as_deref(), text("role")?) {
-        (Some("tool"), None) if facts.len() == 1 => return Ok(None),
+        (Some("tool" | "release-tool"), None) if facts.len() == 1 => return Ok(None),
         (Some("command-line"), None) if facts.len() == 1 && linked => return Ok(None),
         (Some("command-line"), None) if facts.len() == 1 => {
             return Err(format!(
@@ -111,7 +113,8 @@ fn declared(package: &str, name: &str, manifest: &Manifest) -> Result<Option<Dec
         }
         (Some(_), _) => {
             return Err(format!(
-                "{package} declares `host`, which is `command-line` or `tool` and alone"
+                "{package} declares `host`, which is `command-line`, `release-tool` or `tool` \
+                 and alone"
             ));
         }
         (None, None) => {
@@ -525,7 +528,7 @@ fn a_declaration_that_cannot_be_a_program_s_is_refused_naming_its_package() {
         (
             "host = \"server\"\n",
             true,
-            "`host`, which is `command-line` or `tool`",
+            "`host`, which is `command-line`, `release-tool` or `tool`",
         ),
         (
             "role = \"app\"\nneeds = \"atomos-b\"\n",
@@ -594,8 +597,10 @@ fn a_declaration_that_cannot_be_a_program_s_is_refused_naming_its_package() {
         why.contains("does not link atomos-version (decision 0068)"),
         "{why}"
     );
-    let tool = tempfile_workspace("host = \"tool\"\n", "", true);
-    assert_eq!(derived(tool.path()), Ok(BTreeMap::new()));
+    for host in ["tool", "release-tool"] {
+        let tool = tempfile_workspace(&format!("host = \"{host}\"\n"), "", true);
+        assert_eq!(derived(tool.path()), Ok(BTreeMap::new()), "{host}");
+    }
 }
 
 /// A workspace of one member, `atomos-a`, declaring `declared` in

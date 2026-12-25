@@ -2636,8 +2636,10 @@ what each binary crate declares in `[package.metadata.atomos]` -- `role`,
 `data`, `needs`, `identifier`, `desktop` (taken by the atomos Desktop
 root whatever app is chosen), `carried`, `tested_on_machines`, `profile`,
 or `host`
-for a program of the build host (the command line, `command-line`; the
-workspace's tools, `tool`) -- and never typed by hand: a binary crate that
+for a program of the build host (the command line, `command-line`; a tool
+the release builds with its programs and runs to make itself, the
+manual's builder, `release-tool`; the workspace's own tasks, `tool`) --
+and never typed by hand: a binary crate that
 declares neither is refused by the table's test, and so is an installed
 program that does not link `atomos-version` ([decision
 0068](docs/decisions/0068-every-program-names-its-commit.md)). **Where a
@@ -2996,7 +2998,7 @@ rule.
    program a `role` -- an image may carry it -- or install it as
    `host = "command-line"` depends on `atomos-version`, the one answer to
    `--version` (decision 0068); a `host = "tool"` of the workspace's own
-   need not.
+   or a `host = "release-tool"` need not.
 3. **A crate is product or harness.** `atomos-testkit` is the harness and is
    only ever a development dependency; what the product needs from it is the
    product's. `atomos-desktop-testkit` is the atomos Desktop's harness, built
@@ -7060,9 +7062,11 @@ beside it (`tests/common/administrator.rs`; a `flock`, which threads of one
 process exclude each other by as processes do, but on NFS, where Linux takes
 it as a POSIX lock: `target/` is never on NFS). **The stage builds exactly
 what its tests use, from one list**:
-the programs a release ships are the Debian package's
-(`ci/release-flags.sh`'s `release_programs`), the stage builds every one of
-them as a release does, and the tests hand every one to every command that
+the programs a release ships are the Debian package's, the release set's
+command line and the programs beside it (`ci/release-flags.sh`'s
+`release_programs`), the stage builds every
+one of them as a release does -- the whole release set in one invocation,
+`release_package_arguments` -- and the tests hand every one to every command that
 takes it, from one table of which command takes which
 (`tests/common/released.rs`); the trees a release lays beside them that a
 command reads by an option -- the atomos Manual and the atomos Desktop, of
@@ -9303,11 +9307,18 @@ the epoch, read from `crates/atomos-epoch/data/resolved-features.tsv`. A
 build script may ask cargo nothing (§3), so the driver does -- `cargo xtask
 features regenerate` writes the file from `cargo tree` of the workspace, of
 the workspace with its tests' dependencies and of each program whose build
-works out an epoch, with the hash of the lock and every member's manifest
-it read -- and the `deps` stage's `cargo xtask features check` fails a
-commit whose file is not what cargo resolves, byte for byte: whoever changes
-a manifest or the lock runs the regeneration and commits the file with the
-change. A file written from another lock or manifest, a local edit not yet
+works out an epoch, and of the release -- every package the release builds
+in its one cargo invocation, which it writes down beside the file as the
+release set (`crates/atomos-epoch/data/release-set.tsv`: the command
+line, the package the Debian package is; the programs the table of
+programs, `crates/atomos-programs/programs.tsv`, puts beside it and the
+atomos Desktop's, of the release profile; and each package declaring
+`host = "release-tool"`), the one list `ci/release-flags.sh` builds from,
+to which the Debian package's assets are held -- with the hash of the lock and every
+member's manifest it read -- and the `deps` stage's `cargo xtask features
+check` fails a commit whose two files are not what the driver derives,
+byte for byte: whoever changes a manifest, the lock or the table of
+programs runs the regeneration and commits the files with the change. A file written from another lock or manifest, a local edit not yet
 regenerated, puts the hash of the lock and the manifests themselves into
 every epoch and says so as a build warning naming the command. A change to a base module therefore invalidates every module that
 calls it, and a release never serves a cache from another release. No

@@ -974,7 +974,8 @@ and why:
   timelines each have a fuzz target; so do the dependency rules over any
   manifest, lock or record, and what the deps stage reads --
   licence expressions, `cargo metadata`'s answer, a snapshot's stamp,
-  Rust's channel manifest, the Debian package's assets.
+  Rust's channel manifest, the Debian package's assets and the table of
+  programs the release set takes its programs from.
 - **A wait is written on its event, never for a while** (C-TEST-44 and
   C-CODE-44, CONTRIBUTING §5d rule 44). clippy refuses
   `std::thread::sleep` in every crate; a pause the code keeps says why in

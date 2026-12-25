@@ -428,6 +428,7 @@ const CONFORMANT: &[(&str, &str)] = &[
             "| atomos-keyring | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-login | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-modules | no -- a fixture | yes | no -- a fixture | no -- a fixture |\n",
+            "| atomos-programs | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-secret | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-wayland-protocols | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-xtask | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
@@ -485,7 +486,8 @@ impl Fixture {
             ),
             // What the repository's rules ask of every tree besides: the
             // registry of generated files, naming the two locks the deps
-            // fixture writes, and the documentation's two entries, every
+            // fixture writes and the release set its driver writes, and the
+            // documentation's two entries, every
             // page of the brain linked from its own.
             (
                 "ci/generated.tsv",
@@ -493,7 +495,9 @@ impl Fixture {
                  # columns:\tpath\tgenerator\tinputs\t[part:]\t[unmarked:]\t[held:]\twhy\n\
                  Cargo.lock\tcargo update\tCargo.toml\theld: cargo --locked\tthe lock\n\
                  fuzz/Cargo.lock\tcargo update --manifest-path fuzz/Cargo.toml\t\
-                 fuzz/Cargo.toml\theld: cargo --locked\tthe fuzz targets' lock\n",
+                 fuzz/Cargo.toml\theld: cargo --locked\tthe fuzz targets' lock\n\
+                 crates/atomos-epoch/data/release-set.tsv\tcargo xtask features regenerate\t\
+                 every member's manifest\theld: cargo xtask features check\tthe release set\n",
             ),
             (
                 "docs/README.md",

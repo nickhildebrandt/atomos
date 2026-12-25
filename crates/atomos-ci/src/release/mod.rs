@@ -21,6 +21,11 @@
 //! - `release sign <exchange>` -- the signer, the one program the release
 //!   key is opened for ([`sign::sign`]).
 //!
+//! What a release builds in its one cargo invocation, the release set, is
+//! [`set`]'s: read from where each program is declared, recorded as the
+//! epoch generator's root `release` and written down for the release's
+//! shell steps.
+//!
 //! Exit: 0 built, agreed or signed; 1 refused or failed; 2 agreed and held
 //! (not signed, and why); 3 a usage error; 128 and the signal where a build
 //! was asked to end. No release is published here:
@@ -33,6 +38,7 @@ pub mod compare;
 pub mod evidence;
 pub mod held;
 pub mod provenance;
+pub mod set;
 pub mod sign;
 
 use std::path::{Path, PathBuf};

@@ -11,8 +11,11 @@
 //! default and `preserve_order`; `modules`, which links `json` and whose
 //! build script builds `atomos-epoch`, as the modules' crate does; `feeds`,
 //! which links `json` without its defaults; `cli`, a program that links
-//! `modules` and tests with `preserve_order`; `desk`, a program that links
-//! `feeds` and builds no epoch.
+//! `modules` and tests with `preserve_order`, in `crates/atomos-cli`, the
+//! command line of the package the Debian package is; `desk`, a program
+//! that links `feeds` and builds no epoch, the Desktop's of the release
+//! profile in the table of programs. The release set: `cli` and `desk`,
+//! built in one invocation.
 
 mod common;
 
@@ -29,18 +32,35 @@ const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-xtask");
 /// The file, from the workspace's directory.
 const FILE: &str = "crates/atomos-epoch/data/resolved-features.tsv";
 
+/// The release set the driver writes beside it.
+const SET: &str = atomos_ci::release::set::PATH;
+
+/// The script whose functions build the release from the set.
+const FLAGS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/release-flags.sh");
+
+/// The release step, which builds the release's every invocation.
+const PACKAGE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/release-package.sh");
+
+/// The effect stage's script, whose `release_arguments` builds the release
+/// profile's invocation.
+const LEGACY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/legacy.sh");
+
 /// `feeds`' manifest, which the review's scenario edits.
 const FEEDS: &str = "[package]\nname = \"feeds\"\nversion.workspace = true\n\
                      edition.workspace = true\n\n[dependencies]\n\
-                     json = { path = \"../json\", default-features = false }\n";
+                     json = { workspace = true }\n";
 
 /// The workspace, file by file.
-const FILES: [(&str, &str); 15] = [
+const FILES: [(&str, &str); 16] = [
     (
         "Cargo.toml",
-        "[workspace]\nresolver = \"3\"\nmembers = [\"crates/atomos-epoch\", \"crates/cli\", \
+        "[workspace]\nresolver = \"3\"\nmembers = [\"crates/atomos-epoch\", \"crates/atomos-cli\", \
          \"crates/desk\", \"crates/feeds\", \"crates/json\", \"crates/modules\"]\n\n\
-         [workspace.package]\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+         [workspace.package]\nversion = \"0.1.0\"\nedition = \"2024\"\n\n\
+         [workspace.dependencies]\natomos-epoch = { path = \"crates/atomos-epoch\" }\n\
+         feeds = { path = \"crates/feeds\" }\n\
+         json = { path = \"crates/json\", default-features = false }\n\
+         modules = { path = \"crates/modules\" }\n",
     ),
     (
         "Cargo.lock",
@@ -67,32 +87,38 @@ const FILES: [(&str, &str); 15] = [
     (
         "crates/modules/Cargo.toml",
         "[package]\nname = \"modules\"\nversion.workspace = true\nedition.workspace = true\n\n\
-         [dependencies]\njson = { path = \"../json\" }\n\n\
-         [build-dependencies]\natomos-epoch = { path = \"../atomos-epoch\" }\n",
+         [dependencies]\njson = { workspace = true, features = [\"default\"] }\n\n\
+         [build-dependencies]\natomos-epoch = { workspace = true }\n",
     ),
     ("crates/modules/build.rs", "fn main() {}\n"),
     ("crates/modules/src/lib.rs", ""),
     ("crates/feeds/Cargo.toml", FEEDS),
     ("crates/feeds/src/lib.rs", ""),
     (
-        "crates/cli/Cargo.toml",
+        "crates/atomos-cli/Cargo.toml",
         "[package]\nname = \"cli\"\nversion.workspace = true\nedition.workspace = true\n\n\
-         [dependencies]\nmodules = { path = \"../modules\" }\n\n\
-         [dev-dependencies]\njson = { path = \"../json\", features = [\"preserve_order\"] }\n",
+         [dependencies]\nmodules = { workspace = true }\n\n\
+         [dev-dependencies]\njson = { workspace = true, features = [\"preserve_order\"] }\n",
     ),
-    ("crates/cli/src/main.rs", "fn main() {}\n"),
+    ("crates/atomos-cli/src/main.rs", "fn main() {}\n"),
     (
         "crates/desk/Cargo.toml",
         "[package]\nname = \"desk\"\nversion.workspace = true\nedition.workspace = true\n\n\
-         [dependencies]\nfeeds = { path = \"../feeds\" }\n",
+         [dependencies]\nfeeds = { workspace = true }\n",
     ),
     ("crates/desk/src/main.rs", "fn main() {}\n"),
+    (
+        "crates/atomos-programs/programs.tsv",
+        "# <program>\t<package>\t<directory>\t<profile>\t<set>\n\
+         desk\tdesk\tusr/bin\trelease\tdesktop\n",
+    ),
 ];
 
 /// What cargo resolves in the workspace as it is laid: the workspace's
 /// `json` with its defaults, which `modules` asks; its tests' with
-/// `preserve_order` too, which `cli`'s tests ask; `cli`, a root of its
-/// own, which builds an epoch; `desk`, which builds none, no root.
+/// `preserve_order` too, which `cli`'s tests ask; the release, `cli` and
+/// `desk` together, `json` with its defaults; `cli`, a root of its own,
+/// which builds an epoch; `desk`, which builds none, no root.
 const ROWS: &str = "workspace\tatomos-epoch 0.1.0\t-\nworkspace\tcli 0.1.0\t-\n\
                     workspace\tdesk 0.1.0\t-\nworkspace\tfeeds 0.1.0\t-\n\
                     workspace\tjson 1.0.0\tdefault,std\nworkspace\tmodules 0.1.0\t-\n\
@@ -100,8 +126,16 @@ const ROWS: &str = "workspace\tatomos-epoch 0.1.0\t-\nworkspace\tcli 0.1.0\t-\n\
                     workspace-tests\tdesk 0.1.0\t-\nworkspace-tests\tfeeds 0.1.0\t-\n\
                     workspace-tests\tjson 1.0.0\tdefault,preserve_order,std\n\
                     workspace-tests\tmodules 0.1.0\t-\n\
+                    release\tatomos-epoch 0.1.0\t-\nrelease\tcli 0.1.0\t-\n\
+                    release\tdesk 0.1.0\t-\nrelease\tfeeds 0.1.0\t-\n\
+                    release\tjson 1.0.0\tdefault,std\nrelease\tmodules 0.1.0\t-\n\
                     cli\tatomos-epoch 0.1.0\t-\ncli\tcli 0.1.0\t-\ncli\tjson 1.0.0\tdefault,std\n\
                     cli\tmodules 0.1.0\t-\n";
+
+/// The release set the driver writes of the workspace as it is laid: the
+/// command line `cli`, the program of the package the Debian package is,
+/// then the Desktop's `desk`.
+const RELEASE_SET: &str = "cli\tcli\tcommand-line\ndesk\tdesk\tdesktop\n";
 
 /// A workspace of the test's own, in a directory removed when the test
 /// ends.
@@ -152,6 +186,32 @@ impl Workspace {
         let body: Vec<&str> = text.lines().filter(|line| !line.starts_with('#')).collect();
         let (inputs, rows) = body.split_first().expect("an inputs line");
         ((*inputs).to_owned(), rows.join("\n") + "\n")
+    }
+
+    /// The release set as the driver wrote it: its rows, its head left
+    /// out -- having held the head to the one the driver writes.
+    fn set(&self) -> String {
+        let text = std::fs::read_to_string(self.root().join(SET)).expect("written");
+        text.strip_prefix(atomos_ci::release::set::HEAD)
+            .unwrap_or_else(|| panic!("the set's head: {text}"))
+            .to_owned()
+    }
+
+    /// What `function` of ci/release-flags.sh prints of the workspace:
+    /// whether it succeeded, its lines, and what it said on its errors.
+    fn flags(&self, function: &str) -> (bool, String, String) {
+        let script = format!(". \"$1\" && {function} \"$2\"");
+        let root = self.root().display().to_string();
+        let said = Run::new("bash")
+            .args(["-c", script.as_str(), "release-flags", FLAGS, root.as_str()])
+            .timeout(Timeout::Start)
+            .output()
+            .expect("bash ran");
+        (
+            said.status.success(),
+            String::from_utf8_lossy(&said.stdout).into_owned(),
+            String::from_utf8_lossy(&said.stderr).into_owned(),
+        )
     }
 
     /// A stand-in for cargo in the workspace, its path: it answers
@@ -215,6 +275,7 @@ fn what_cargo_resolves_is_written_per_root_and_the_check_holds_the_file_to_it() 
     assert!(said.all().contains("written anew"), "{said:?}");
     let (inputs, rows) = workspace.written();
     assert_eq!(rows, ROWS);
+    assert_eq!(workspace.set(), RELEASE_SET);
     assert!(
         inputs.starts_with("inputs\t") && inputs.len() == 23,
         "{inputs}"
@@ -227,20 +288,22 @@ fn what_cargo_resolves_is_written_per_root_and_the_check_holds_the_file_to_it() 
     assert!(said.all().contains("byte for byte"), "{said:?}");
 
     // `feeds` turns `preserve_order` on: the workspace's `json` has it
-    // now, `cli`'s, which does not link `feeds`, does not.
+    // now, and the release's, whose `desk` links `feeds`; `cli`'s, which
+    // does not link `feeds`, does not.
     workspace.write(
         "crates/feeds/Cargo.toml",
         &FEEDS.replace(
-            "default-features = false",
-            "default-features = false, features = [\"preserve_order\"]",
+            "json = { workspace = true }",
+            "json = { workspace = true, features = [\"preserve_order\"] }",
         ),
     );
     let said = workspace.features("check", &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     for line in [
-        "is not what cargo resolves from this workspace's lock and manifests",
+        "is not what the driver derives from this workspace's lock, manifests and table of programs",
         "- workspace\tjson 1.0.0\tdefault,std",
         "+ workspace\tjson 1.0.0\tdefault,preserve_order,std",
+        "+ release\tjson 1.0.0\tdefault,preserve_order,std",
     ] {
         assert!(said.all().contains(line), "{line}: {said:?}");
     }
@@ -252,6 +315,10 @@ fn what_cargo_resolves_is_written_per_root_and_the_check_holds_the_file_to_it() 
         ROWS.replace(
             "workspace\tjson 1.0.0\tdefault,std",
             "workspace\tjson 1.0.0\tdefault,preserve_order,std"
+        )
+        .replace(
+            "release\tjson 1.0.0\tdefault,std",
+            "release\tjson 1.0.0\tdefault,preserve_order,std"
         )
     );
     assert_ne!(edited, inputs);
@@ -268,6 +335,39 @@ fn what_cargo_resolves_is_written_per_root_and_the_check_holds_the_file_to_it() 
     let (commented, rows) = workspace.written();
     assert_eq!(rows, ROWS);
     assert!(commented != inputs && commented != edited, "{commented}");
+}
+
+/// Verifies: REQ-CI-784. Technique: fault-injection. Oracle: the cause
+/// named, nothing written.
+#[test]
+fn a_release_set_that_cannot_be_read_is_said_and_nothing_is_written() {
+    // Technique: error guessing, one cause a case: the table of programs
+    // gone, a row of it whose package does not build its program; oracle:
+    // exit 1, the cause named, no file written.
+    let workspace = Workspace::new();
+    let table = workspace.root().join("crates/atomos-programs/programs.tsv");
+    std::fs::remove_file(&table).expect("removed");
+    let said = workspace.features("regenerate", &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.errors.contains(
+            "the release set could not be read: crates/atomos-programs/programs.tsv is not there"
+        ),
+        "{said:?}"
+    );
+    std::fs::write(&table, FILES[15].1.replace("desk\tdesk\t", "desk\tgone\t")).expect("written");
+    let said = workspace.features("check", &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.errors.contains(
+            "crates/atomos-programs/programs.tsv names desk of gone, which no package of the \
+             workspace builds so"
+        ),
+        "{said:?}"
+    );
+    for file in [FILE, SET] {
+        assert!(!workspace.root().join(file).exists(), "{file}");
+    }
 }
 
 #[test]
@@ -394,5 +494,169 @@ fn a_program_whose_own_build_holds_no_epoch_is_no_root() {
     );
     assert_eq!(said.code, Some(0), "{said:?}");
     let (_, rows) = workspace.written();
-    assert_eq!(rows, "workspace\ta 0.1.0\t-\nworkspace-tests\ta 0.1.0\t-\n");
+    assert_eq!(
+        rows,
+        "workspace\ta 0.1.0\t-\nworkspace-tests\ta 0.1.0\t-\nrelease\ta 0.1.0\t-\n"
+    );
+}
+
+/// Verifies: REQ-CI-784. Technique: metamorphic. Oracle: Cargo's feature
+/// unification per invocation.
+#[test]
+fn a_release_program_s_feature_moves_the_release_root_alone_where_the_workspace_has_it_already() {
+    // Requirement: the release set is a build root of its own (decision
+    // 0159, archreview-r9 R9-3 (a)): a feature a release program turns on
+    // beneath a cache epoch reaches the file the epochs read, though the
+    // workspace's root already holds it and no program root builds the
+    // program. Technique: metamorphic -- one manifest edited, every other
+    // input as it was. Oracle: Cargo's feature unification, per invocation
+    // (the Cargo Book, "Features": "the features enabled on a package are
+    // the union of the features requested by every package that depends on
+    // it" within one build): `preserve_order`, on in the workspace by a
+    // member the release does not build, is turned on by `desk`'s `feeds`
+    // too -- only the release's `json`, which `cli`'s `modules` compiles in
+    // the shipped program, changes.
+    let workspace = Workspace::new();
+    let members = FILES[0].1.replace(
+        "\"crates/modules\"]",
+        "\"crates/modules\", \"crates/other\"]",
+    );
+    workspace.write("Cargo.toml", &members);
+    workspace.write(
+        "Cargo.lock",
+        &format!(
+            "{}\n[[package]]\nname = \"other\"\nversion = \"0.1.0\"\ndependencies = [\n \"json\",\n]\n",
+            FILES[1].1
+        ),
+    );
+    workspace.write(
+        "crates/other/Cargo.toml",
+        "[package]\nname = \"other\"\nversion.workspace = true\nedition.workspace = true\n\n\
+         [dependencies]\njson = { workspace = true, features = [\"preserve_order\"] }\n",
+    );
+    workspace.write("crates/other/src/lib.rs", "");
+    let said = workspace.features("regenerate", &[]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    let (_, before) = workspace.written();
+    for row in [
+        "workspace\tjson 1.0.0\tdefault,preserve_order,std",
+        "release\tjson 1.0.0\tdefault,std",
+        "cli\tjson 1.0.0\tdefault,std",
+    ] {
+        assert!(before.lines().any(|line| line == row), "{row}: {before}");
+    }
+
+    workspace.write(
+        "crates/feeds/Cargo.toml",
+        &FEEDS.replace(
+            "json = { workspace = true }",
+            "json = { workspace = true, features = [\"preserve_order\"] }",
+        ),
+    );
+    let said = workspace.features("regenerate", &[]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    let (_, after) = workspace.written();
+    let only = |one: &str, other: &str| -> Vec<String> {
+        one.lines()
+            .filter(|line| !other.lines().any(|row| row == *line))
+            .map(str::to_owned)
+            .collect()
+    };
+    assert_eq!(only(&before, &after), ["release\tjson 1.0.0\tdefault,std"]);
+    assert_eq!(
+        only(&after, &before),
+        ["release\tjson 1.0.0\tdefault,preserve_order,std"]
+    );
+    assert_eq!(workspace.set(), RELEASE_SET, "the set itself is as it was");
+}
+
+/// Verifies: REQ-CI-784. Technique: partition. Oracle: specification --
+/// the fixture's declarations.
+#[test]
+fn the_release_s_shell_steps_build_exactly_the_set_the_driver_writes() {
+    // Requirement: one definition of the release set (archreview-r37
+    // R37-7): ci/release-flags.sh computes nothing, and builds -- in the
+    // effect stage and the release step alike -- the packages of the set
+    // the driver derived and recorded as the root `release`. Technique:
+    // the script's own functions run on the fixture's written set, then on
+    // none. Oracle: the fixture's declarations -- `cli` the program of the
+    // package the Debian package is, `desk` the Desktop's of the release
+    // profile.
+    let workspace = Workspace::new();
+    let said = workspace.features("regenerate", &[]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    // The set the driver wrote, whose packages its root `release` builds
+    // in one invocation (the metamorphic test above shows that root is
+    // no other's).
+    assert_eq!(workspace.set(), RELEASE_SET);
+    assert_eq!(
+        workspace.flags("release_packages"),
+        (true, "cli\ndesk\n".to_owned(), String::new())
+    );
+    assert_eq!(
+        workspace.flags("release_programs"),
+        (true, "cli cli\n".to_owned(), String::new())
+    );
+    let (read, tools, errors) = workspace.flags("release_tools");
+    assert!(!read && tools.is_empty(), "{errors}");
+    assert!(
+        errors.contains("names no program of the kinds release-tool"),
+        "{errors}"
+    );
+
+    std::fs::remove_file(workspace.root().join(SET)).expect("removed");
+    let (read, packages, errors) = workspace.flags("release_packages");
+    assert!(!read && packages.is_empty(), "{errors}");
+    assert!(
+        errors.contains("cannot be read; `cargo xtask features regenerate` writes it"),
+        "{errors}"
+    );
+}
+
+/// Verifies: REQ-CI-784. Technique: partition -- each invocation a release
+/// builds, each step that builds one. Oracle: specification -- the
+/// fixture's set, and the release step's and the effect stage's own
+/// sources.
+#[test]
+fn the_release_s_invocations_are_the_set_s_and_each_other_profile_s_and_no_step_adds_one() {
+    // Requirement: one definition of what a release builds (archreview-r37
+    // R37-7; the review of releaseroot): the release profile's one
+    // invocation hands cargo exactly the set's packages, from one function
+    // both the effect stage and the release step take them from, adding
+    // none; each other profile's Desktop programs are built, and their
+    // crates listed, in an invocation of their own, never unified with the
+    // set's.
+    let workspace = Workspace::new();
+    let said = workspace.features("regenerate", &[]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert_eq!(
+        workspace.flags("release_package_arguments"),
+        (true, "-p\ncli\n-p\ndesk\n".to_owned(), String::new())
+    );
+    let (read, invocations, errors) = workspace.flags("release_invocations");
+    assert!(read, "{errors}");
+    let (read, profiles, errors) = workspace.flags("release_desktop_profiles");
+    assert!(read, "{errors}");
+    assert_eq!(invocations, format!("release -p cli -p desk\n{profiles}"));
+    assert!(
+        !profiles.lines().any(|line| line.starts_with("release ")),
+        "{profiles}"
+    );
+
+    let package = std::fs::read_to_string(PACKAGE).expect("the release step");
+    assert!(package.contains("built=\"$(release_invocations \"$REPO_ROOT\")\""));
+    let assigned: Vec<&str> = package
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.starts_with("packages["))
+        .collect();
+    assert_eq!(assigned, ["packages[$profile]=\"$arguments\""]);
+    let legacy = std::fs::read_to_string(LEGACY).expect("the effect stage's script");
+    let start = legacy
+        .find("\nrelease_arguments() {\n")
+        .expect("release_arguments");
+    let body = &legacy[start..];
+    let body = &body[..body.find("\n}\n").expect("its end")];
+    assert!(body.contains("built=\"$(release_package_arguments \"$REPO_ROOT\")\""));
+    assert!(!body.contains("-p"), "{body}");
 }

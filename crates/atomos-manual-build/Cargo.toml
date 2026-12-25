@@ -9,9 +9,12 @@ rust-version.workspace = true
 description = "The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, the Wayland protocols' code generated, checked and updated, and a release's bill of materials and guide written beside its package and a published release verified: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped"
 
 # What this crate's program is to atomos's one table of programs
-# (crates/atomos-programs): a program of the build host, in no image.
+# (crates/atomos-programs): a program of the build host, in no image, that
+# the release builds with its programs in its one cargo invocation and runs
+# to lay the manual and the desktop beside them -- a member of the release
+# set (crates/atomos-epoch/data/release-set.tsv), never shipped.
 [package.metadata.atomos]
-host = "tool"
+host = "release-tool"
 
 [[bin]]
 name = "atomos-manual-build"

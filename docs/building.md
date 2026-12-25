@@ -108,12 +108,16 @@ without it is refused, saying so.
 atomos is the command line and the programs it puts into images or starts
 beside them -- `atomos-init`, `atomos-testd`, `atomos-keyring` and the
 rest. The command line finds each in the directory it is in itself, so
-they are built together. Which they are is written once, as the Debian
-package's assets, and `release_programs` reads it from there (below); so
-this page names them by that list rather than by a copy of it. Where the
-list cannot be read -- an asset that names a program no package builds --
-`release_programs` refuses, and the build stops there rather than build the
-whole workspace in its place:
+they are built together. Which they are is written once: the one table of
+atomos's programs (`crates/atomos-programs/programs.tsv`, derived from what
+each crate declares) puts each beside the command line, and the CI's
+driver reads them with it into the release set,
+`crates/atomos-epoch/data/release-set.tsv` (`cargo xtask features
+regenerate`), whose command line and programs beside it the Debian
+package's assets are held to; `release_programs` reads them from there
+(below), so this page names them by that list rather than by a copy of it.
+Where the set cannot be read, `release_programs` refuses, and the build
+stops there rather than build the whole workspace in its place:
 
 ```sh
 (
@@ -170,11 +174,21 @@ revision stated, which `release_build_config` computes as `ci/revision.py`
 does and hands cargo as `--config env.ATOMOS_COMMIT` and
 `--config env.ATOMOS_COMMIT_DATE`. Built with them,
 the same commit gives the same programs wherever it is checked out, which
-the package's check holds it to (section 6). The programs are the Debian
-package's, one list -- the assets it puts in `/usr/lib/atomos` --
-which `release_programs` prints, a package and a program a line, and which
-the effect stage builds, the acceptance tests hand every command they run
-and the release step packs:
+the package's check holds it to (section 6). What a release builds in its
+one cargo invocation is the release set: the command line and the programs
+the Debian package puts beside it in `/usr/lib/atomos`, which
+`release_programs` prints, a package and a program a line, the acceptance
+tests hand every command they run and the release step packs; the tools it
+is made with (`release_tools`); and the atomos Desktop's programs of the
+release profile. `release_package_arguments` prints the cargo arguments that
+name the set's packages, a `-p` and a package a line, which the effect stage
+and the release step both hand cargo, adding none. Cargo unifies features
+across one invocation, so the set is a build root of its own: the driver
+records what cargo resolves for exactly these packages as the root
+`release` of the cache epochs' resolved features ([decision
+0159](decisions/0159-the-dependency-model-s-engine.md), §13 of
+CONTRIBUTING), and a feature one of them turns on beneath an epoch moves
+that epoch:
 
 ```sh
 (
@@ -182,20 +196,16 @@ and the release step packs:
     . ci/release-flags.sh
     configured="$(release_build_config "$PWD")"
     mapfile -t release_config <<<"$configured"
-    shipped="$(release_programs "$PWD")"
-    packages=()
-    while read -r package _; do packages+=(-p "$package"); done <<<"$shipped"
-    while read -r package; do packages+=(-p "$package"); done < <(release_tools)
-    while read -r package _ profile; do
-        if [ "$profile" = release ]; then packages+=(-p "$package"); fi
-    done < <(release_desktop_programs)
+    built="$(release_package_arguments "$PWD")"
+    mapfile -t packages <<<"$built"
     cargo build --locked --release "${release_config[@]}" "${packages[@]}"
     release_lay "$PWD" "$PWD/target" "${release_config[@]}"
 )
 ```
 
 Each step stops the build where the one before it refused: a revision
-`ci/revision.py` will not state, or a list `release_programs` cannot read.
+`ci/revision.py` will not state, or a set `release_package_arguments` cannot
+read.
 
 `release_lay` lays beside the programs, in `target/release`, every list a
 release lays there: each line of `release_lists`, a directory and the
@@ -214,8 +224,9 @@ from `target/release`, and to the acceptance tests' table of the trees
 they hand every command by an option of each one's name, `--manual` and
 `--desktop` (`tests/common/released.rs`'s `TREES`).
 
-`release_tools` names what a release is made with and never ships,
-`atomos-manual-build`, built the same way; `release_manual` builds the atomos
+`release_tools` names what a release is made with and never ships -- each
+package that declares `host = "release-tool"` in its
+`[package.metadata.atomos]`, `atomos-manual-build` -- built the same way; `release_manual` builds the atomos
 Manual's HTML with it into `target/release/manual`, beside the programs,
 its diagrams drawn by Graphviz first. `atomos` takes the manual from there
 for every image with a desktop session, whose apps' Help opens it
@@ -250,7 +261,10 @@ image with a desktop session, and the release step packs it into
 
 `release_crates` writes, for each of those programs, the crates it is built
 from into `target/release/crates`, one file a program: `cargo tree` over the
-release's packages together, for its platform, along normal dependencies,
+packages of each cargo invocation the release builds -- the release set's in
+the one of the release profile, the Desktop's of each other profile in one of
+its own -- whose features cargo unifies as that invocation builds them, for
+its platform, along normal dependencies,
 each crate of crates.io with the SHA-256 the lock pins and its scope
 (`excluded` for what only a procedural macro brings in). `atomos` reads the
 list beside each program it lays into an image and names its crates in the
