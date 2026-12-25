@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Cargo's files as the workspace reads them -- a manifest and the lock, on a small reading of TOML, the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- FNV-1a, the hash the cache epochs are made of, and the one reader of Cargo's configuration, `.cargo/config.toml`, the keys the repository's configuration may hold read strictly and every other line refused: a leaf, which the cache epochs' crate, the CI's driver, the recipes and the image programs' build read with"
+description = "Cargo's files as the workspace reads them -- a manifest and the lock, on a small reading of TOML, the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- FNV-1a, the hash the cache epochs are made of, and the one reader of Cargo's configuration, `.cargo/config.toml`, the keys the repository's configuration may hold read strictly and every other line refused; and what of a caller's environment a build never inherits: a leaf, which the cache epochs' crate, the CI's driver, the recipes, the image programs' build and the harness read with"
 
 [package.metadata.atomos]
 # Read by the build's cache epochs and by the CI's driver alike.
