@@ -227,7 +227,10 @@ LimitNOFILE=1048576
 # KubeVirt's handler is privileged and its launcher needs file
 # capabilities (decision 0148). A container is held to it by its
 # admission: the restricted standard forbids escalation.
-Delegate=yes
+# The kubelet's controllers are delegated by name: systemd enables
+# them down to here, the kubelet's root among the groups on the way,
+# and nothing else writes a group systemd made.
+Delegate=cpu cpuset memory pids
 KillMode=process
 LimitNPROC=infinity
 

@@ -97,7 +97,8 @@ roadmap M5.157.
   with `Root::ContainerHost`: the capability bounding set, the system call
   filter, `ProtectKernel*`, `ProtectControlGroups`, `RestrictNamespaces`
   and `PrivateDevices` lifted, as a container runtime makes namespaces,
-  cgroups, mounts and network devices; `Delegate=yes`, `KillMode=process`,
+  cgroups, mounts and network devices; `Delegate=cpu cpuset memory pids`
+  (the kubelet's controllers, below), `KillMode=process`,
   `TimeoutStartSec=infinity` (a start waits for its cluster's quorum).
   `NoNewPrivileges` lifted too: every container inherits it, and
   KubeVirt's privileged handler and file-capability launcher need it gone;
@@ -116,11 +117,28 @@ roadmap M5.157.
   slice, by the same code, less what it keeps free -- and a fifth of the
   tasks (`system-reserved`), k3s's own memory (`kube-reserved`) and a twentieth
   of the memory free (`eviction-hard`) -- worked out per machine at every
-  start by `atomos-node cluster-join`, which also enables the kubelet's
-  controllers the kernel has -- `hugetlb` among them, which systemd does
-  not manage -- for the workload's slice and the pods' slice below it.
+  start by `atomos-node cluster-join`.
   The layers' slices and floor are decision 0152's, built beside this
   module; the names are `atomos_config::layers`'s.
+- **The kubelet's controllers, from systemd alone** (roadmap M5.180,
+  decision 0148): the kubelet refuses a root that lacks any controller of
+  its list (`cpu`, `cpuset`, `hugetlb`, `memory`, `pids`) that the kernel
+  has, and systemd is the one writer of the groups it made. k3s's unit is
+  delegated the four controllers systemd manages, by name, and systemd
+  enables them from the root down to the unit, the workload's slice among
+  them. `hugetlb` is one systemd cannot delegate: a member's kernel turns
+  it off (`cgroup_disable=hugetlb`, on that image's command line alone).
+  No control group can then bound a pod's huge pages, so a member has
+  none: `vm.nr_hugepages` and `vm.nr_overcommit_hugepages` are 0 in the
+  hardening module's settings, each a claim (`hardening:vm.nr_hugepages`,
+  broken by reserving a page), and no configuration can reserve one. A
+  workload backed by huge pages does not run on a member until systemd
+  delegates `hugetlb` or k3s's own cgroup namespace works (M11.22).
+  atomos writes no control group. `k3s:controllers` asks four things:
+  that the kubelet requires exactly what k3s is delegated; that systemd,
+  after a `daemon-reload`, reads the unit's delegation as those
+  controllers; that the kubelet's root has each of them after a restart
+  of k3s; and that the kubelet answers Ready.
 - **The API server** at TLS 1.3 alone, profiling off, every request audited
   at metadata to the journal, every pod held to the restricted Pod
   Security Standard, and no namespace may be labelled with less -- none
@@ -179,9 +197,10 @@ Claims of every member (`atomos_config::expectations::k3s`):
 | `k3s:pod_security_labels` | 3 | A namespace labelled `privileged` refused by the policy, one named `kubevirt` labelled so refused too, an unlabelled one admitted, a privileged pod refused in `default` as `restricted:latest`; asked with `--dry-run=server`. Broken by binding the policy to warn alone, k3s kept from applying it again (`.skip`) and started again first |
 | `k3s:pod_sources` | 3 | The firewall's set `pods_own`, which a frame from a pod's interface is held to, holds this member's subnet alone, as the cluster gave it to its node (`.spec.podCIDR`). Broken by emptying the set, mended by loading the unit's file again |
 | `k3s:below_the_base` | 3 | k3s and its pods in the workload's slice, the pods bounded, and the base serving while k3s is frozen and after it is killed (the journal's and the network's daemons, atomos's own table of the ruleset); k3s ready again, its kubelet listening |
+| `k3s:controllers` | 3 | What the kubelet requires on the member's kernel is exactly what k3s's unit is delegated (`hugetlb` off). After a `daemon-reload`, systemd reads the unit's delegation (`DelegateControllers`) as exactly those controllers. After a restart of k3s, the kubelet's root has each of them, the kubelet answers through the API server's proxy, and its node is `Ready`. Broken by a drop-in of `Delegate=no`, mended by taking it away |
 | `k3s:started` | 3 | How k3s started at this boot, read back from the journal: the authorities laid down, and how it joined |
 | `k3s:memory` | 3 | k3s's unit -- every process of it, containerd and etcd among them -- took no more memory at its peak than the image's requirements say it needs at the least, the peak said ([measurement 0136](../measurements/0136-a-k3s-server-s-memory.md)) |
-| `hardening:<key>` | 3 | Each kernel setting the kubelet requires |
+| `hardening:<key>` | 3 | Each kernel setting the kubelet requires, and both counts of huge pages 0 (`vm.nr_hugepages`, `vm.nr_overcommit_hugepages`), each value the whole of what `sysctl` answers |
 
 The breaker stops k3s and starts it again. The acceptance test boots three
 members and tests the second, which joins the founder: it holds every

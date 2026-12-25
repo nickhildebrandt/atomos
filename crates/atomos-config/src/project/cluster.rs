@@ -171,6 +171,28 @@ pub const PODS_ROOT: &str = "/workload";
 /// [`PODS_ROOT`].
 pub const PODS_SLICE: &str = "workload.slice/workload-kubepods.slice";
 
+/// The controllers of the kubelet's that systemd manages, delegated to
+/// k3s's unit by name (`Delegate=`). The kubelet refuses a root of control
+/// groups that lacks any controller of its own list (`cpu`, `cpuset`,
+/// `hugetlb`, `memory`, `pids`; `getSupportedUnifiedControllers`,
+/// `cgroup_manager_linux.go`) that the kernel has. systemd enables a unit's
+/// delegated controllers in every control group from the root down to the
+/// unit, the workload's slice ([`PODS_ROOT`]) among them, and keeps them
+/// enabled through every reload. So systemd stays the one writer of the
+/// control groups it made (its single-writer rule, `CGROUP_DELEGATION.md`;
+/// D-20261223-0720), and the kubelet's root holds every controller here.
+pub const DELEGATED_CONTROLLERS: [&str; 4] = ["cpu", "cpuset", "memory", "pids"];
+
+/// The one controller of the kubelet's list that systemd does not manage.
+/// No unit can be delegated it (`Delegate=` ignores the name), and systemd
+/// enables it in no control group. It is off on a member's kernel
+/// (`cgroup_disable=`, the k3s claims' `CLUSTER_COMMAND_LINE`), so the
+/// kernel does not list it and the kubelet does not require it. No control
+/// group could bound a pod's huge pages then, so a member has none: its
+/// kernel settings hold both counts of them at 0
+/// (`crate::schema::Config::cluster_sysctls`, each a claim).
+pub const UNMANAGED_CONTROLLER: &str = "hugetlb";
+
 /// The most voters a cluster may have, until machines beyond them can join
 /// as agents (roadmap M16.5): seven, the most etcd recommends.
 pub const MOST_VOTERS: usize = 7;

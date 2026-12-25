@@ -649,7 +649,14 @@ impl Config {
     /// killer, never a panic, for a container out of memory; an oops a
     /// panic, which the machine starts again from ten seconds after
     /// (`kernel.panic`, every machine's); and room in root's keyring for a
-    /// key each container's runtime asks. Nothing for any other machine.
+    /// key each container's runtime asks. And no huge page, reserved or
+    /// overcommitted: a member's kernel has no `hugetlb` controller
+    /// (`crate::project::UNMANAGED_CONTROLLER`, roadmap M5.180), so no
+    /// control group could bound a pod's huge pages, and none is there to
+    /// take -- the image says so in the file sysctl reads last, where no
+    /// configuration can write (a copy into a `sysctl.d` directory or onto
+    /// `/etc/sysctl.conf` is refused on every machine). Nothing for any
+    /// other machine.
     #[must_use]
     pub fn cluster_sysctls(&self) -> &'static [(&'static str, &'static str)] {
         if self.cluster.is_none() {
@@ -661,6 +668,8 @@ impl Config {
             ("kernel.panic_on_oops", "1"),
             ("kernel.keys.root_maxkeys", "1000000"),
             ("kernel.keys.root_maxbytes", "25000000"),
+            ("vm.nr_hugepages", "0"),
+            ("vm.nr_overcommit_hugepages", "0"),
         ]
     }
 

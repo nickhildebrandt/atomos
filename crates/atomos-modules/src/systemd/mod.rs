@@ -988,7 +988,8 @@ pub enum Exception {
     /// components need what it takes away -- a privileged handler, a
     /// launcher's file capabilities (decision 0148, granted under Q-550).
     /// And systemd is told that the unit's control groups are
-    /// k3s's to divide (`Delegate=yes`), that what it started outlives a
+    /// k3s's to divide, the kubelet's controllers delegated by name
+    /// (`Delegate=cpu cpuset memory pids`), that what it started outlives a
     /// restart of it (`KillMode=process`), that its start waits as long as
     /// its cluster takes to answer (`TimeoutStartSec=infinity`), and how
     /// much it may open and start. The case k3s's own unit is written for,
