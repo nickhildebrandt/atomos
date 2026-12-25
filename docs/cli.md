@@ -2561,7 +2561,8 @@ and when, wherever the command's output is kept.
 
 **What boots is the image made from it for a test** (Q-184): its stub, its
 kernel and its root filesystem as they are, its command line the test
-fitting's — the serial console, the journal on it, the rescue shell — and the
+fitting's — the serial console, the journal on it, no getty on it, the rescue
+shell — and the
 test's parts in an archive after the image's own, which `atomos-init` lays over
 the root: the [daemon](boot/testd.md) that answers from inside, the claims it
 reads, its unit. It is kept in the cache, under `tests/`, by the image's SHA-256
@@ -2622,6 +2623,16 @@ so. A wire is a Unix socket in a directory only the
 user running the command can open. The prober is started as the image is:
 from the image made from it for a test, with the daemon that asks laid over
 it.
+
+**No answer lost on the console.** A serial console is no channel that keeps
+every line: a terminal reset throws away what it had not sent yet. So each
+round of the image's answers -- its first and the breaking boot's; the
+rounds after a disturbance not yet (roadmap M3.288) -- is held to its
+summary, which counts them; where fewer reached
+the console, the command says so in a note, `lines were lost on the console`,
+and asks the daemon on its line for the round again, which it holds and says
+there whole ([the daemon](boot/testd.md#what-it-says)), taken by its number.
+A round said short there too fails the run.
 
 **Who asks what.** The daemon laid over the image answers what can be asked
 from inside: what the kernel reports, which services run, which files must not

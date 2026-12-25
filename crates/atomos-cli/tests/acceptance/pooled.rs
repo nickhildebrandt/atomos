@@ -51,7 +51,7 @@ pub(crate) fn started_on_its_pool(
 ) -> (Machine, u16, PathBuf, String) {
     let own = pooled_built(at);
     let (machine, port) = pooled_started(at, at, &own, clock);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = plain(&machine.answered(Timeout::Boot.duration()));
     let root = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &root);
     (machine, port, root, said)

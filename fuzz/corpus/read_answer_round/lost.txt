@@ -1,0 +1,4 @@
+[   11.52] atomos-testd[670]: TESTD ok desktop:manual/desktop/files.html [desktop:34:3]		took=1
+[   11.52] atomos-testd[6[   11.59] atomos-testd[670]: TESTD ok desktop:no-kiosk [desktop:34:3]		took=64
+[!p]104[?7h[   11.60] atomos-testd[670]: TESTD elsewhere ssh:reachable/lan [ssh.reachable_from:17]	a port is approached from a network	took=0
+[   22.79] atomos-testd[670]: TESTD summary 9 answered, 0 failed, 1 elsewhere, 0 unbuilt

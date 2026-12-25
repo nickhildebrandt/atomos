@@ -625,6 +625,23 @@ before it -- its verdict, its claim and what values it had said -- and the
 rest is the other writer's. The daemon writes each answer as one line; the
 console is what splits it.
 
+**A round held to its summary.** A serial console is no channel that keeps
+every line. A terminal reset -- systemd's `TTYReset=` on a unit that uses the
+console, a getty starting on it -- ends in `tcflush(TCIOFLUSH)`, which throws
+away what the line had not sent yet, and the lines in it are gone without a
+trace: on 2026-12-25 a getty starting on the serial line took six answers in
+a row out of a desktop's round, and the test said a manual's page "was not
+answered" when the machine had answered it. So the summary is the count a
+reader holds the round's lines to (`atomos_test_world::round`): the
+machine's own lines after the one that ended the round before or numbered
+this one, each claim once, a line of the claims file it could not read among
+the failed. Fewer than the summary counts, the reader says that **lines were
+lost on the console** -- never that a claim was not answered -- and asks the
+daemon on its line for the round again (`said`, [asked on its line](#asked-on-its-line)),
+which it holds and says there whole. A test image runs no getty on its
+serial line (`systemd.getty_auto=0`, the test's command line): it is the
+harness's line, which nobody logs in on.
+
 The kinds that carry values, and which:
 
 | Kind | `expected` | `found` |
@@ -730,6 +747,7 @@ air on
 full
 way 9.9.9.9
 tracked
+said
 ```
 
 **`ask`** is a round of its own: every claim answered again, with the same
@@ -874,10 +892,26 @@ the rise to a sixteenth of the table: what the SYN proxy's thresholds keep
 a flood below every one of them to (measurement 0097). The prober sees what
 answers a flood; only the machine sees what it kept.
 
+**`said`** says the last round's lines again -- the line that numbers it,
+each answer, each line of the claims file it could not read, and the
+summary, as the round said them -- on the line itself, not on the console:
+a virtio port is no terminal, and nothing a unit does to the console throws
+away what is written to it. It is what a reader asks where a round's lines
+are fewer than its summary counts ([what it says](#what-it-says)). The
+first round is numbered there too, `TESTD round 1`, though its console
+says it unnumbered; a reader takes only the round it holds, by its number
+-- the line that numbers it on the console, or 1 where none does -- and
+passes over one said before it, as a `said` asked earlier and answered
+late says one. Where the line refuses them, the console says `TESTD said
+failed` and after a tab why. The prober keeps no
+round to say again: its lines are read where it asks them, and `said` is
+ignored there.
+
 `atomos test` gives the prober its line on every run, as that is how it asks
-the operator's own tests, and the machine under test its own wherever it is
-breaking or disturbing it. Any other line is ignored, and a machine without
-the port answers once.
+the operator's own tests, and the machine under test its own on every run as
+well: a run ends by asking it what AppArmor refused, breaks and disturbs it
+there, and asks it there for a round the console lost lines of. Any other
+line is ignored, and a machine without the port answers once.
 
 ### As the prober
 

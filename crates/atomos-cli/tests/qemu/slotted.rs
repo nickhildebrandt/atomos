@@ -37,7 +37,7 @@ fn a_flipped_bit_in_the_system_is_repaired_by_its_parity_and_the_machine_starts(
             ..described(&at)
         },
     );
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = plain(&machine.answered(Timeout::Boot.duration()));
     it_handed_over(&said);
     assert!(
         said.contains("verity-fec") && said.contains("corrected"),
@@ -65,7 +65,7 @@ fn a_processor_without_sha_extensions_reads_its_system_hashed_by_the_best_it_has
         ..described(&at)
     };
     let machine = Machine::start(&enrolled_firmware(&at.join("keys"), &at), &at, &description);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = plain(&machine.answered(Timeout::Boot.duration()));
     it_handed_over(&said);
     hashed_by(&said, &description);
     every_claim_it_makes_about_itself(&said, &[], 10);
@@ -247,7 +247,7 @@ fn a_clean_stop_lets_the_esp_go_and_a_cut_power_leaves_a_mark_linux_keeps() {
     };
     for which in ["first", "second"] {
         let mut machine = start();
-        let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+        let said = plain(&machine.answered(Timeout::Boot.duration()));
         it_handed_over(&said);
         assert_eq!(
             of_the_volume(&said),
@@ -293,7 +293,7 @@ fn a_clean_stop_lets_the_esp_go_and_a_cut_power_leaves_a_mark_linux_keeps() {
     );
 
     let mut machine = start();
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = plain(&machine.answered(Timeout::Boot.duration()));
     it_handed_over(&said);
     assert_eq!(
         of_the_volume(&said),

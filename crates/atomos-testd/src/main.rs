@@ -135,7 +135,7 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     };
 
-    let (mut claims, unreadable) = claim::read(&contents);
+    let (mut claims, unread) = claim::read(&contents);
     claim::leave_out(
         &mut claims,
         &std::fs::read_to_string(LEFT_OUT).unwrap_or_default(),
@@ -149,7 +149,14 @@ fn main() -> ExitCode {
     let failing = std::fs::read_to_string(FAILING).unwrap_or_default();
     // Each operator's test asked with the files it places in place, placed
     // just before and removed after (roadmap M3.151).
-    let (held, failed) = round(&claims, (&unreadable, &failing), &Monotonic, fixtures::ask);
+    // The lines of the last round kept, which the daemon says again on its
+    // line when asked (`said`): a console that threw some of them away is no
+    // record of it.
+    let Round {
+        held,
+        failed,
+        said: mut last,
+    } = round(1, &claims, (&unread, &failing), &Monotonic, fixtures::ask);
 
     // Asked for on this boot: every claim that held, broken, asked again, and
     // mended (Q-230) -- at once, or once told to on the daemon's line, where it
@@ -171,12 +178,11 @@ fn main() -> ExitCode {
     // prober asks it.
     let mut rounds = 1;
     let mut one_by_one = breaking::OneByOne::new(&breakers, systemd::MACHINE);
-    asked::serve(|command| match command {
-        asked::Command::Round => {
-            rounds += 1;
-            println!("TESTD round {rounds}");
-            let _ = round(&claims, (&[], &failing), &Monotonic, fixtures::ask);
-        }
+    asked::serve(|command, line| match command {
+        asked::Command::Round => last = again(&mut rounds, &claims, &failing, fixtures::ask),
+        // The last round's lines again, on the line itself: what a console
+        // lost of them, whole (`said`).
+        asked::Command::Said => line.say(&last),
         asked::Command::Breaking if breaking::asked() => {
             let _ = breaking::run_over(&claims, &held, (&breakers, &unbroken), systemd::MACHINE);
         }
@@ -398,6 +404,26 @@ fn said(word: &str, id: &str, came: Result<(), String>) -> String {
     }
 }
 
+/// A round asked on the line: its number, counted on from `rounds`, said
+/// first, and every claim asked again -- not the claims file's lines it
+/// could not read, said in the first round -- with `ask`. The round's
+/// lines, its number's first, which the daemon says again from then when
+/// asked (`said`).
+#[expect(
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
+fn again(
+    rounds: &mut usize,
+    claims: &[claim::Claim],
+    failing: &str,
+    ask: impl Fn(&claim::Claim) -> answer::Answer,
+) -> Vec<String> {
+    *rounds += 1;
+    println!("{}", atomos_test_world::round::numbered(*rounds));
+    round(*rounds, claims, (&[], failing), &Monotonic, ask).said
+}
+
 /// Answer every claim, a line each and a summary -- asking again what the
 /// machine does, while it fails, until it has settled ([`settling`]) -- with
 /// a line for each line of the claims file that could not be read. Each
@@ -405,19 +431,29 @@ fn said(word: &str, id: &str, came: Result<(), String>) -> String {
 /// watches sees every claim as it is answered rather than all of them at the
 /// end. The machine is asked by `ask` and settles by `clock`: its own
 /// [`answer::about`] and [`Monotonic`], a test's in tests. Which
-/// claims held, and how many failed.
+/// claims held, how many failed, and every line it said, the line that
+/// numbers it round `number` kept first -- said again with the rest
+/// (`said`), so that a reader takes no other round for it, though the
+/// console has it from round two only, where [`again`] says it.
 #[expect(
     clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
 fn round(
+    number: usize,
     claims: &[claim::Claim],
     (unreadable, failing): (&[claim::Unreadable], &str),
     clock: &impl settling::Clock,
     ask: impl Fn(&claim::Claim) -> answer::Answer,
-) -> (Vec<bool>, usize) {
+) -> Round {
+    // Every line said, as it was said, kept for the round said again.
+    let said = std::cell::RefCell::new(vec![atomos_test_world::round::numbered(number)]);
+    let say = |line: String| {
+        println!("{line}");
+        said.borrow_mut().push(line);
+    };
     for bad in unreadable {
-        println!("TESTD failed <line {}>\t{}", bad.line, bad.why);
+        say(atomos_test_world::round::unreadable(bad.line, &bad.why));
     }
 
     // What a file says does not change while the machine settles; what the
@@ -452,7 +488,7 @@ fn round(
     };
     let told = |index: usize, claim: &claim::Claim, answer: &answer::Answer| {
         let took = took.borrow().get(&index).copied().unwrap_or_default();
-        tell(claim, answer, took);
+        say(line_of(claim, answer, took));
     };
     let mut unsettled_answers = Vec::new();
     for (index, claim) in claims.iter().enumerate() {
@@ -503,14 +539,31 @@ fn round(
             .count()
     };
     let failed = count("failed") + unreadable.len();
-    println!(
-        "TESTD summary {} answered, {failed} failed, {} elsewhere, {} unbuilt",
-        count("ok"),
-        count("elsewhere"),
-        count("unbuilt")
-    );
+    say(atomos_test_world::round::Summary {
+        answered: count("ok"),
+        failed,
+        elsewhere: count("elsewhere"),
+        unbuilt: count("unbuilt"),
+    }
+    .written());
     evidence::said("the round");
-    (held, failed)
+    Round {
+        held,
+        failed,
+        said: said.into_inner(),
+    }
+}
+
+/// What came of a round ([`round`]).
+struct Round {
+    /// Which claims held, in the claims file's order.
+    held: Vec<bool>,
+    /// How many failed, and how many lines of the claims file could not be
+    /// read.
+    failed: usize,
+    /// Every line it said, in order: what the daemon says again when asked
+    /// (`said`).
+    said: Vec<String>,
 }
 
 /// The claim `id` asked once and said, or said to be none of the machine's.
@@ -523,28 +576,21 @@ fn asked_once(claims: &[claim::Claim], id: &str) {
         Some(claim) => {
             let started = std::time::Instant::now();
             let answer = fixtures::ask(claim);
-            tell(claim, &answer, started.elapsed());
+            println!("{}", line_of(claim, &answer, started.elapsed()));
         }
         None => println!("TESTD failed {id} [-]\tnot asked: no such claim"),
     }
 }
 
-/// One claim's answer, said as the daemon says it, asking it having taken
+/// One claim's answer, as the daemon says it, asking it having taken
 /// `took`. The origin travels with the answer: a claim that failed is a line
 /// somebody wrote, and the first question is always which one (§6).
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
-fn tell(claim: &claim::Claim, answer: &answer::Answer, took: std::time::Duration) {
-    println!(
-        "{}",
-        answer.line(
-            atomos_test_world::answer::Speaker::Machine,
-            claim,
-            (None, took)
-        )
-    );
+fn line_of(claim: &claim::Claim, answer: &answer::Answer, took: std::time::Duration) -> String {
+    answer.line(
+        atomos_test_world::answer::Speaker::Machine,
+        claim,
+        (None, took),
+    )
 }
 
 /// `serve-dhcp <device> <own> <address> <prefix> <taken>`.
@@ -719,8 +765,83 @@ mod tests {
             asked.borrow_mut().push(claim.id.clone());
             answers(&claim.id, before, &clock)
         };
-        let (held, failed) = super::round(&claims, (&unreadable, failing), &clock, ask);
-        (held, failed, asked.into_inner(), clock.now() - started)
+        let round = super::round(1, &claims, (&unreadable, failing), &clock, ask);
+        (
+            round.held,
+            round.failed,
+            asked.into_inner(),
+            clock.now() - started,
+        )
+    }
+
+    #[test]
+    fn a_round_asked_on_the_line_is_numbered_on_and_keeps_its_lines_but_the_unreadable() {
+        // Technique: example-based. Oracle: the round counted on, and its
+        // lines -- its number's, which a reader of the round said again
+        // takes it by, the claim's and the summary's, none for the claims
+        // file's line it could not read, which the first round said.
+        let (claims, unreadable) = crate::claim::read(
+            "system:hostname\t2\tsystem:-\tfile-exists\t/etc/hostname\nbroken\n",
+        );
+        assert_eq!(unreadable.len(), 1);
+        let mut rounds = 1;
+        let said = super::again(&mut rounds, &claims, "", |_| Answer::Ok);
+        assert_eq!(rounds, 2);
+        assert_eq!(
+            said,
+            [
+                "TESTD round 2",
+                "TESTD ok system:hostname [system:-]\t\ttook=0",
+                "TESTD summary 1 answered, 0 failed, 0 elsewhere, 0 unbuilt"
+            ]
+        );
+        let tally = atomos_test_world::round::last(&said.join("\n")).expect("a round");
+        assert_eq!(tally.round, 2);
+    }
+
+    #[test]
+    fn a_round_keeps_every_line_it_said_and_they_add_up_to_its_summary() {
+        // What the daemon says again when asked (`said`): the round's lines
+        // as it said them, a line of the claims file it could not read
+        // among them, ending in its summary -- its number first, the first
+        // round's too, which its console says unnumbered. Technique:
+        // example-based.
+        // Oracle: the round's own summary, which counts its lines
+        // (atomos_test_world::round), and the lines written by hand.
+        let claims = "system:hostname\t2\tsystem:-\tfile-exists\t/etc/hostname\n\
+                      ssh:reachable/lan\t3\tssh:-\tfile-exists\t/etc/ssh\n\
+                      broken\n";
+        let (claims, unreadable) = crate::claim::read(claims);
+        let clock = Moved::new();
+        let round = super::round(1, &claims, (&unreadable, ""), &clock, |claim| {
+            if claim.id == "system:hostname" {
+                Answer::Ok
+            } else {
+                Answer::Elsewhere("from a network")
+            }
+        });
+        assert_eq!(round.failed, 1);
+        assert_eq!(round.said.len(), 5, "{:?}", round.said);
+        assert_eq!(round.said[0], "TESTD round 1");
+        assert!(
+            round.said[1].starts_with("TESTD failed <line 3>\t"),
+            "{:?}",
+            round.said
+        );
+        assert_eq!(
+            round.said[2..4],
+            [
+                "TESTD ok system:hostname [system:-]\t\ttook=0",
+                "TESTD elsewhere ssh:reachable/lan [ssh:-]\tfrom a network\ttook=0"
+            ]
+        );
+        assert_eq!(
+            round.said[4],
+            "TESTD summary 1 answered, 1 failed, 1 elsewhere, 0 unbuilt"
+        );
+        let tally = atomos_test_world::round::last(&round.said.join("\n")).expect("a round");
+        assert!(tally.whole(), "{tally}");
+        assert_eq!(tally.round, 1);
     }
 
     #[test]

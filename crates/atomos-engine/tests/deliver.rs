@@ -121,6 +121,12 @@ fn a_test_image_is_the_shipped_image_with_a_serial_line() {
     assert!(shipped.contains("atomos.upper_size=50%"));
     assert!(!shipped.contains("console="), "not on a machine in a rack");
     assert!(tested.contains(" console=ttyS0"));
+    // The harness's serial line, which no getty resets under the daemon's
+    // answers (docs/boot/testd.md, "What it says").
+    assert!(
+        tested.split(' ').any(|word| word == "systemd.getty_auto=0"),
+        "{tested}"
+    );
 
     // Both images refuse unsigned modules, which is what replaced locking
     // module loading after boot (§12, Q-064), and carry every other word that

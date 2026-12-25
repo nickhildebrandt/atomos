@@ -9,6 +9,7 @@
 //! what the machine broke.
 
 use std::io::BufRead as _;
+use std::path::Path;
 use std::time::Duration;
 
 /// The port the harness asks on: QEMU's `virtserialport` of this name, which
@@ -65,6 +66,9 @@ pub(crate) enum Command {
     /// many it may -- asked before and after the prober floods the machine
     /// (measurement 0097).
     Tracked,
+    /// `said`: the last round's lines said again, on the line itself -- what
+    /// a console threw away of them, whole.
+    Said,
 }
 
 /// What of the world the prober serves that a disturbance takes away.
@@ -98,6 +102,7 @@ pub(crate) fn command(line: &str) -> Option<Command> {
             "reboot" => Some(Command::Reboot),
             "full" => Some(Command::Full),
             "tracked" => Some(Command::Tracked),
+            atomos_test_world::round::SAID => Some(Command::Said),
             _ => None,
         },
         Some(("way", address)) => Some(Command::Way(address.parse().ok()?)),
@@ -141,19 +146,54 @@ pub(crate) fn present() -> bool {
     std::fs::metadata(PORT).is_ok()
 }
 
-/// Hand every command read from the port to `handle`, for as long as the
-/// machine runs; at once, where there is no port.
+/// The daemon's end of its line, where what it is asked to say again is
+/// said: a virtio port, which loses nothing written to it -- no terminal
+/// that a reset flushes -- and which the harness that asked holds open.
+pub(crate) struct Line<'a>(&'a mut dyn std::io::Write);
+
+impl Line<'_> {
+    /// `lines` said on the line, each ended, and handed on at once; where
+    /// that fails, why, on the console.
+    #[expect(
+        clippy::print_stdout,
+        reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+    )]
+    pub(crate) fn say(&mut self, lines: &[String]) {
+        if let Some(why) = self.said(lines) {
+            println!("{why}");
+        }
+    }
+
+    /// `lines` said on the line, and the console's line saying why not,
+    /// where they could not be: `TESTD said failed`, a tab and why.
+    fn said(&mut self, lines: &[String]) -> Option<String> {
+        let mut text = String::new();
+        for line in lines {
+            text.push_str(line);
+            text.push('\n');
+        }
+        self.0
+            .write_all(text.as_bytes())
+            .and_then(|()| self.0.flush())
+            .err()
+            .map(|why| format!("TESTD said failed\t{}", atomos_error::said(&why)))
+    }
+}
+
+/// Hand every command read from the port to `handle`, with the port to say
+/// what it is asked to say again on, for as long as the machine runs; at
+/// once, where there is no port.
 ///
-/// The port is opened once and kept open: closing the guest's end throws
-/// away what arrived in it meanwhile, and a harness that connects while it
-/// is closed again would lose its first line -- a breaking run waiting for
-/// an answer to a line nobody read.
-pub(crate) fn serve(mut handle: impl FnMut(Command)) {
+/// The port is opened once, for reading and writing, and kept open: closing
+/// the guest's end throws away what arrived in it meanwhile, and a harness
+/// that connects while it is closed again would lose its first line -- a
+/// breaking run waiting for an answer to a line nobody read.
+pub(crate) fn serve(mut handle: impl FnMut(Command, &mut Line<'_>)) {
     if !present() {
         return;
     }
     let port = loop {
-        if let Ok(port) = std::fs::File::open(PORT) {
+        if let Ok(port) = opened(Path::new(PORT)) {
             break port;
         }
         #[expect(
@@ -181,13 +221,22 @@ pub(crate) fn serve(mut handle: impl FnMut(Command)) {
             }
             Ok(_) if line.ends_with('\n') => {
                 if let Some(asked) = command(line.trim_end_matches('\n')) {
-                    handle(asked);
+                    handle(asked, &mut Line(port.get_mut()));
                 }
                 line.clear();
             }
             Ok(_) => {}
         }
     }
+}
+
+/// The port at `path`, opened for reading what it is asked and writing
+/// what it says again (`said`).
+fn opened(path: &Path) -> Result<std::fs::File, std::io::Error> {
+    std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(path)
 }
 
 #[cfg(test)]
@@ -230,8 +279,65 @@ mod tests {
                 Some(Command::Full),
                 Some(Command::Way(std::net::Ipv4Addr::new(9, 9, 9, 9))),
                 Some(Command::Tracked),
+                Some(Command::Said),
             ]
         );
+    }
+
+    #[test]
+    fn what_it_is_asked_to_say_again_is_said_on_the_line_a_line_each() {
+        // Technique: example-based, the port a buffer. Oracle: the lines,
+        // each ended, in order.
+        let mut port = Vec::new();
+        super::Line(&mut port).say(&[
+            "TESTD ok a:one [a:1]".to_owned(),
+            "TESTD summary 1 answered, 0 failed, 0 elsewhere, 0 unbuilt".to_owned(),
+        ]);
+        assert_eq!(
+            String::from_utf8(port).expect("text"),
+            "TESTD ok a:one [a:1]\nTESTD summary 1 answered, 0 failed, 0 elsewhere, 0 unbuilt\n"
+        );
+    }
+
+    /// A port whose harness went away while it was written to: what was
+    /// written taken, and handing it on refused.
+    struct Gone;
+
+    impl std::io::Write for Gone {
+        fn write(&mut self, written: &[u8]) -> std::io::Result<usize> {
+            Ok(written.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Err(std::io::ErrorKind::BrokenPipe.into())
+        }
+    }
+
+    #[test]
+    fn the_port_is_opened_to_be_read_and_written_and_one_not_there_is_not() {
+        // Technique: example-based over a file standing for the port.
+        // Oracle: a line written through it is in the file, and a port not
+        // there is refused.
+        use std::io::Write as _;
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let port = temporary.path().join("port");
+        std::fs::write(&port, "").expect("a port");
+        let mut opened = super::opened(&port).expect("opened");
+        opened.write_all(b"said\n").expect("written");
+        assert_eq!(std::fs::read_to_string(&port).expect("read"), "said\n");
+        assert!(super::opened(&temporary.path().join("gone")).is_err());
+    }
+
+    #[test]
+    fn a_line_that_refuses_what_is_said_again_says_why_on_the_console() {
+        // Technique: fault injection, the port refusing every write. Oracle:
+        // the console's line, as the specification words it.
+        assert_eq!(
+            super::Line(&mut Gone).said(&["TESTD ok a:one [a:1]".to_owned()]),
+            Some("TESTD said failed\tbroken pipe".to_owned())
+        );
+        // And the console told so, where the daemon is asked on its line.
+        super::Line(&mut Gone).say(&["TESTD ok a:one [a:1]".to_owned()]);
     }
 
     #[test]

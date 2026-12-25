@@ -40,6 +40,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Error, anyhow, bail};
 use atomos_error::said;
+use atomos_output::Output;
 use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::{
     self, Accelerator, BLOCK, Bus, CLOCK_PORT, Card, Credential, Disk, Display, Format, Handed,
@@ -274,6 +275,10 @@ const ASKED: &str = "Starting password query on /dev/ttyS0";
 
 /// How long after it asked the console agent reads the line: a second.
 const READ_AFTER: Duration = Duration::from_secs(1);
+
+/// How long a daemon is given to say its last round again on its line
+/// (`said`): it holds the round's lines and only writes them.
+const SAID_AGAIN: Duration = Duration::from_mins(1);
 
 /// A passphrase typed at a machine's console when it asks for one.
 struct Typing {
@@ -677,24 +682,79 @@ impl Running {
     ///
     /// It has no line to its daemon, or the line cannot be written.
     pub(crate) fn tell(&mut self, line: &str) -> Result<(), Error> {
+        let name = self.name.clone();
+        self.line()?
+            .write_all(format!("{line}\n").as_bytes())
+            .with_context(|| format!("saying {line:?} to {name}'s daemon"))
+    }
+
+    /// Round `round` its daemon says again on its line when asked (`said`),
+    /// read there within `patience` (on its clock) and held to its summary,
+    /// as [`atomos_test_world::round::again`] reads it -- never on the
+    /// console.
+    ///
+    /// # Errors
+    ///
+    /// It has no line to its daemon, or the line ended or failed --
+    /// `patience` passed among the reasons -- or the round said there is not
+    /// whole: with what it said there last.
+    fn again(
+        &mut self,
+        round: usize,
+        patience: Duration,
+    ) -> Result<atomos_test_world::round::Replay, Error> {
+        let name = self.name.clone();
+        let patience = patience * self.clock.slower();
+        let mut line = atomos_cryptography::tls::Uninterrupted::unbounded(&*self.line()?);
+        line.set_deadline(Some(Instant::now() + patience));
+        atomos_test_world::round::again(&mut line, round).map_err(|unsaid| {
+            let heard = said_last(unsaid.heard(), "it said there last");
+            Error::new(unsaid).context(format!(
+                "asking {name}'s daemon on its line, within {}{heard}",
+                atomos_output::duration(patience)
+            ))
+        })
+    }
+
+    /// What it `said` of its round, whole (docs/boot/testd.md, "What it
+    /// says"): as it is where the round's lines add up to its summary
+    /// ([`atomos_test_world::round`]); otherwise -- lines were lost on the
+    /// console -- said so, and its daemon asked on its line for the round
+    /// again (`said`), which it holds and says there whole: what it said,
+    /// and the round heard again after it, taken by its number.
+    ///
+    /// # Errors
+    ///
+    /// Lines were lost and it has no line to its daemon, did not say the
+    /// round again in time, or said it short there too.
+    pub(crate) fn whole(&mut self, output: &Output, said: String) -> Result<String, Error> {
+        use atomos_test_world::round::{LOST, last};
+        let Some(tally) = last(&said).filter(|tally| tally.lost() > 0) else {
+            return Ok(said);
+        };
+        let lost = format!("{}: {LOST}: {tally}", self.name);
+        let again = self.again(tally.round, SAID_AGAIN).context(lost.clone())?;
+        output.note(&format!(
+            "{lost}; it said the round again on its line, whole"
+        ));
+        Ok(format!("{said}\n{}", again.said))
+    }
+
+    /// The line to its daemon, connected the first time it is used.
+    fn line(&mut self) -> Result<&mut UnixStream, Error> {
         let Some((socket, stream)) = &mut self.asked else {
             bail!("{} has no line to its daemon", self.name);
         };
-        if stream.is_none() {
-            *stream = Some(
-                self.directory
-                    .address(socket)
-                    .map_err(std::io::Error::from)
-                    .and_then(UnixStream::connect)
-                    .with_context(|| format!("the line to {}'s daemon", self.name))?,
-            );
-        }
-        if let Some(stream) = stream {
-            stream
-                .write_all(format!("{line}\n").as_bytes())
-                .with_context(|| format!("saying {line:?} to {}'s daemon", self.name))?;
-        }
-        Ok(())
+        let connected = match stream.take() {
+            Some(connected) => connected,
+            None => self
+                .directory
+                .address(socket)
+                .map_err(std::io::Error::from)
+                .and_then(UnixStream::connect)
+                .with_context(|| format!("the line to {}'s daemon", self.name))?,
+        };
+        Ok(stream.insert(connected))
     }
 
     /// Everything it has said on its serial line so far.
@@ -1121,9 +1181,10 @@ fn said_last(said: &str, label: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::num::NonZeroU32;
     use std::path::{Path, PathBuf};
+    use std::time::Duration;
 
     use atomos_qemu::directory::Directory;
     use atomos_qemu::machine::{
@@ -1168,7 +1229,7 @@ mod tests {
 
     /// A machine running in `at`, saying what it says to `serial`: a
     /// process stands for QEMU, another for its TPM.
-    fn running_on_a_stand_in(at: &Path, serial: PathBuf) -> Running {
+    pub(in crate::testing) fn running_on_a_stand_in(at: &Path, serial: PathBuf) -> Running {
         Running {
             name: "gw".to_owned(),
             directory: Directory::open(at).expect("the run's directory"),
@@ -2550,5 +2611,220 @@ mod tests {
         );
         assert_eq!(daemon.join().expect("the daemon"), ["ask", "ask a:b"]);
         drop(running);
+    }
+
+    /// A machine on a stand-in, its line a socket a stand-in daemon in
+    /// `daemon` serves, once connected: its directory, which is the
+    /// machine's, and the daemon's thread.
+    fn heard_from(
+        daemon: impl FnOnce(std::os::unix::net::UnixStream) + Send + 'static,
+    ) -> (tempfile::TempDir, Running, std::thread::JoinHandle<()>) {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-heard-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
+        let socket = at.join("gw.asked.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&socket).expect("the line");
+        let serving = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().expect("connected");
+            daemon(stream);
+        });
+        let mut running = running_on_a_stand_in(at, at.join("serial.log"));
+        running.asked = Some((socket, None));
+        (temporary, running, serving)
+    }
+
+    /// The first line the stand-in daemon is told on `stream`, by a reader
+    /// of its own that drops what it read past the line: a test tells the
+    /// stand-in one line before it waits for it, never two.
+    fn first_told(stream: &std::os::unix::net::UnixStream) -> String {
+        use std::io::BufRead as _;
+        let mut line = String::new();
+        std::io::BufReader::new(stream)
+            .read_line(&mut line)
+            .expect("a line");
+        line
+    }
+
+    #[test]
+    fn what_a_daemon_says_again_is_heard_on_its_line_and_never_on_its_console() {
+        // Requirement: a round a console threw lines of away is heard whole
+        // where the daemon says it again, on its line (docs/boot/testd.md,
+        // "said"). Technique: interface test against a stand-in daemon on
+        // the line, the round in two parts; oracle: what it said there, and
+        // the console untouched.
+        use std::io::Write as _;
+        const ROUND: &str = "TESTD round 1\nTESTD ok a:b [a:1]\n\
+            TESTD summary 1 answered, 0 failed, 0 elsewhere, 0 unbuilt\n";
+        let (_at, mut running, serving) = heard_from(|mut stream| {
+            assert_eq!(first_told(&stream), "said\n");
+            stream.write_all(&ROUND.as_bytes()[..10]).expect("written");
+            stream.write_all(&ROUND.as_bytes()[10..]).expect("written");
+            first_told(&stream);
+        });
+        let replay = running
+            .again(1, Timeout::Answer.duration())
+            .expect("its round");
+        assert_eq!(replay.said, ROUND);
+        assert_eq!(running.said(), "", "nothing on its console");
+        drop(running);
+        serving.join().expect("the daemon");
+    }
+
+    /// A round of a machine's console whose second answer a reset threw
+    /// away.
+    const SHORT: &str = "[ 2.0] atomos-testd[9]: TESTD ok a:one [a:1]\r\n\
+        [ 2.1] atomos-testd[9]: TESTD summary 2 answered, 0 failed, 0 elsewhere, 0 unbuilt\r\n";
+
+    #[test]
+    fn a_round_whose_lines_add_up_is_taken_as_the_console_said_it_and_nothing_is_asked() {
+        // Technique: example-based; oracle: the text unchanged, and the
+        // machine never asked (it has no line, so asking would fail).
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-whole-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
+        let mut running = running_on_a_stand_in(at, at.join("serial.log"));
+        let whole =
+            "TESTD ok a:one [a:1]\nTESTD summary 1 answered, 0 failed, 0 elsewhere, 0 unbuilt\n";
+        let output = atomos_output::Output::new(false);
+        for said in [whole, "[ 1.0] booted\n", ""] {
+            assert_eq!(
+                running.whole(&output, said.to_owned()).expect("whole"),
+                said
+            );
+        }
+        let why = running
+            .whole(&output, SHORT.to_owned())
+            .expect_err("no line to ask on");
+        assert!(
+            format!("{why:#}").starts_with(
+                "gw: lines were lost on the console: its round's summary counts 2 answered"
+            ),
+            "{why:#}"
+        );
+        drop(running);
+    }
+
+    #[test]
+    fn a_round_the_console_lost_lines_of_is_heard_again_whole_on_the_line() {
+        // Requirement: no answer of a machine under test is lost on its
+        // console. Technique: interface test, the console's round short by
+        // one answer and a stand-in daemon saying it again on the line;
+        // oracle: the console's text and the round said again after it, its
+        // last round whole -- and a round said short there too is an error
+        // saying both.
+        use std::io::Write as _;
+        const AGAIN: &str = "TESTD round 1\nTESTD ok a:one [a:1]\nTESTD ok a:two [a:2]\n\
+            TESTD summary 2 answered, 0 failed, 0 elsewhere, 0 unbuilt\n";
+        let output = atomos_output::Output::new(false);
+        let (_at, mut running, serving) = heard_from(|mut stream| {
+            assert_eq!(first_told(&stream), "said\n");
+            stream.write_all(AGAIN.as_bytes()).expect("written");
+            first_told(&stream);
+        });
+        let said = running.whole(&output, SHORT.to_owned()).expect("whole");
+        assert_eq!(said, format!("{SHORT}\n{AGAIN}"));
+        assert!(atomos_test_world::round::last(&said).is_some_and(|tally| tally.whole()));
+        drop(running);
+        serving.join().expect("the daemon");
+
+        let (_at, mut short, serving) = heard_from(|mut stream| {
+            first_told(&stream);
+            stream
+                .write_all(b"TESTD summary 2 answered, 0 failed, 0 elsewhere, 0 unbuilt\n")
+                .expect("written");
+            first_told(&stream);
+        });
+        let why = short
+            .whole(&output, SHORT.to_owned())
+            .expect_err("short there too");
+        assert!(
+            format!("{why:#}").contains(
+                "it said round 1 again on its line, and its round's summary counts 2 answered, 0 \
+                 failed, 0 elsewhere, 0 unbuilt, and 0 of its 2 lines reached it"
+            ),
+            "{why:#}"
+        );
+        drop(short);
+        serving.join().expect("the daemon");
+    }
+
+    #[test]
+    fn a_round_said_again_late_is_not_taken_for_the_round_the_console_lost_lines_of() {
+        // Technique: fault injection, round 2 short by an answer on the
+        // console, and the stand-in saying round 1 again first -- a `said`
+        // asked earlier, answered late -- then round 2. Oracle: round 2's
+        // lines after the console's, round 1's not among them.
+        use std::io::Write as _;
+        const FIRST: &str = "TESTD round 1\nTESTD ok a:one [a:1]\n\
+            TESTD summary 1 answered, 0 failed, 0 elsewhere, 0 unbuilt\n";
+        const SECOND: &str = "TESTD round 2\nTESTD ok a:one [a:1]\nTESTD ok a:two [a:2]\n\
+            TESTD summary 2 answered, 0 failed, 0 elsewhere, 0 unbuilt\n";
+        let console = format!("[ 3.0] atomos-testd[9]: TESTD round 2\r\n{SHORT}");
+        let output = atomos_output::Output::new(false);
+        let (_at, mut running, serving) = heard_from(|mut stream| {
+            assert_eq!(first_told(&stream), "said\n");
+            stream.write_all(FIRST.as_bytes()).expect("written");
+            stream.write_all(SECOND.as_bytes()).expect("written");
+            first_told(&stream);
+        });
+        let said = running.whole(&output, console.clone()).expect("whole");
+        assert_eq!(said, format!("{console}\n{SECOND}"));
+        drop(running);
+        serving.join().expect("the daemon");
+    }
+
+    #[test]
+    fn a_line_that_ends_fails_or_stays_silent_is_said_so() {
+        // Technique: fault injection on the stand-in's end of the line: it
+        // hangs up having read what it was told, it goes away with part of
+        // what it was told unread -- which the kernel reports as a reset --
+        // and it says nothing until the patience is over. Oracle: each one's
+        // own words.
+        let (_at, mut ended, serving) = heard_from(|stream| {
+            first_told(&stream);
+        });
+        let why = ended
+            .again(1, Timeout::Answer.duration())
+            .expect_err("ended");
+        assert!(
+            format!("{why:#}").contains("its line ended before it said round 1 again"),
+            "{why:#}"
+        );
+        serving.join().expect("the daemon");
+
+        // Gone with part of what it was told unread: the kernel says so to
+        // the other end as a reset of the connection.
+        let (_at, mut reset, serving) = heard_from(|stream| {
+            let mut part = [0; 2];
+            let read = std::io::Read::read(&mut &stream, &mut part).expect("a part");
+            assert!(read > 0, "something was told");
+        });
+        let why = reset
+            .again(1, Timeout::Answer.duration())
+            .expect_err("reset");
+        assert!(
+            format!("{why:#}").starts_with("asking gw's daemon on its line, within ")
+                && format!("{why:#}").contains(": its line failed before it said round 1 again: "),
+            "{why:#}"
+        );
+        serving.join().expect("the daemon");
+
+        // Silent until the line ends: what it reads after "said" is nothing
+        // but the end, so that no later line it could miss is waited for.
+        let (_at, mut silent, serving) = heard_from(|stream| {
+            first_told(&stream);
+            assert_eq!(first_told(&stream), "", "the line ended");
+        });
+        let why = silent.again(1, Duration::ZERO).expect_err("silent");
+        assert!(
+            format!("{why:#}").contains("its line failed before it said round 1 again"),
+            "{why:#}"
+        );
+        drop(silent);
+        serving.join().expect("the daemon");
     }
 }

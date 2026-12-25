@@ -15,7 +15,7 @@ use super::booting::{refusals, starting_the_prober};
 use super::record::Listening;
 use super::report::{Answer, Broken, BrokenClaim};
 use super::telling::{
-    Asking, Counting, Telling, asked_once, broken_told, last_said, operators_step,
+    Asking, Counting, Telling, asked_once, broken_told, last_round, last_said, operators_step,
 };
 use super::{
     ANSWERING, ASKED_INSIDE, ASKED_OUTSIDE, BREAKING, BROKEN, Carried, MACHINE_STARTED,
@@ -62,8 +62,8 @@ pub(super) fn broken_by(
     };
     let mut running = route.run(starting, || image.start(run, run))?;
     let image_said = route.run(answering, || {
-        last_said(
-            &mut running,
+        last_round(
+            (&mut running, output),
             display,
             "the summary of its answers",
             ANSWERING,

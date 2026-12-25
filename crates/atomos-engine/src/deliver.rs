@@ -341,9 +341,18 @@ const NO_AUTOMATIC_MOUNTS: &str = " systemd.gpt_auto=0";
 /// useless to a test that has only a pipe — and a service that failed says why
 /// in the journal, which a harness cannot log in to read.
 ///
+/// No getty on it (`systemd.getty_auto=0`, systemd-getty-generator(8)): the
+/// serial line is the harness's, which reads it and types a vault's
+/// passphrase on it, and nobody logs in there. The generator would start one
+/// on every kernel console that is no virtual terminal, and a getty's start
+/// resets its terminal twice (`TTYReset=`), each reset ending in
+/// `tcflush(TCIOFLUSH)`: what the line had not sent yet -- the daemon's
+/// answers among it -- is thrown away (docs/boot/testd.md, "What it says").
+///
 /// And the rescue shell, which every initramfs carries (Q-094): a test boot
 /// that fails before the root is up is one somebody looks into.
-const TEST_FITTING: &str = " console=ttyS0 systemd.journald.forward_to_console=1 atomos.rescue";
+const TEST_FITTING: &str =
+    " console=ttyS0 systemd.getty_auto=0 systemd.journald.forward_to_console=1 atomos.rescue";
 
 /// What tells the daemon to break what it asked, once it has (Q-230): before
 /// the test fitting, which a test image's command line ends with.

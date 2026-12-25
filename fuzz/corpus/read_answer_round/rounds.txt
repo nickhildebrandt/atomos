@@ -1,0 +1,9 @@
+TESTD ok a:one [a:1]
+TESTD summary 1 answered, 0 failed, 0 elsewhere, 0 unbuilt
+TESTD round 2
+TESTD ok a:one [a:1]
+TESTD failed a:two [a:2]	no
+TESTD failed <line 7>	not a claim
+TESTD unbuilt a:three [a:3]	the pool
+TESTD probed ok a:four [a:4]
+TESTD summary 1 answered, 2 failed, 0 elsewhere, 1 unbuilt

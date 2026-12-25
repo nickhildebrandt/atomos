@@ -527,7 +527,20 @@ pub(crate) fn pool_disks(at: &std::path::Path, pool: &str, disks: u32) -> Vec<st
 /// journal's copy comes back with the time and the program's name in front of
 /// it. Which of the two a line arrived as is not something this test has an
 /// opinion about.
+///
+/// Its last round held to its summary (`atomos_test_world::round`): where
+/// the console threw lines of it away, that is what fails, never that a
+/// claim was not answered -- the machine's `answered` hears such a round
+/// again on the daemon's line, where it has one.
 pub(crate) fn reported(said: &str) -> Vec<&str> {
+    if let Some(tally) = atomos_test_world::round::last(said) {
+        assert!(
+            tally.lost() == 0,
+            "{}: {tally}\n{}",
+            atomos_test_world::round::LOST,
+            tail(said)
+        );
+    }
     said.lines()
         .filter_map(|line| line.find("TESTD ").map(|at| &line[at..]))
         .collect()

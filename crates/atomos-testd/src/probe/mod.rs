@@ -1279,7 +1279,7 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
     // asked again once it is mended (docs/boot/testd.md, "Asked on its
     // line").
     let mut rounds = 1;
-    crate::asked::serve(|command| {
+    crate::asked::serve(|command, _| {
         let (id, when) = match command {
             crate::asked::Command::Round => {
                 rounds += 1;

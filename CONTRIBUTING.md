@@ -2303,7 +2303,9 @@ inherited from the workspace, each by the crate it is:
   too, and links what it publishes by: `atomos-cryptography`'s TLS (decision
   0074) and `atomos-archive`'s ZIP writer, OSV's archive written by the one
   writer (decision 0135). It asks the kernel's socket diagnostics through
-  `atomos-netlink`, the one reading of netlink (decision 0312). It is never linked
+  `atomos-netlink`, the one reading of netlink (decision 0312). It holds a
+  round of the test daemon's answers to its summary by `atomos-test-world`,
+  the one definition the daemon writes it by (rule 28). It is never linked
   the other way: no crate depends on it but as a development dependency,
   except `atomos-desktop-testkit`, a harness built on it for the timeouts
   every test of atomos waits by, itself a development dependency alone

@@ -176,7 +176,7 @@ fn threads_of(seated: &Seated, unit: &str) -> (u32, Vec<Thread>, String) {
 )]
 pub(crate) fn a_seated_desktop(at: &Path) -> Seated {
     let (machine, port, key) = a_desktop_machine(at);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = plain(&machine.answered(Timeout::Boot.duration()));
     it_handed_over(&said);
     every_claim_it_makes_about_itself(&said, &[], 30);
     let seated = Seated {

@@ -26,11 +26,11 @@ crates/atomos-cli/src/testing/disturbing.rs	191
 crates/atomos-cli/src/testing/handing.rs	90
 crates/atomos-cli/src/testing/mod.rs	121
 crates/atomos-cli/src/testing/plan.rs	3
-crates/atomos-cli/src/testing/qemu.rs	49
+crates/atomos-cli/src/testing/qemu.rs	47
 crates/atomos-cli/src/testing/report.rs	2
 crates/atomos-cli/src/testing/running.rs	151
 crates/atomos-cli/src/testing/switch.rs	8
-crates/atomos-cli/src/testing/telling.rs	47
+crates/atomos-cli/src/testing/telling.rs	33
 crates/atomos-cli/src/validate.rs	7
 crates/atomos-cli/src/vault.rs	20
 crates/atomos-config/src/expectations/wire/mod.rs	4
@@ -106,7 +106,7 @@ crates/atomos-testd/src/breaking.rs	29
 crates/atomos-testd/src/dhcp.rs	5
 crates/atomos-testd/src/dns.rs	2
 crates/atomos-testd/src/full.rs	11
-crates/atomos-testd/src/main.rs	80
+crates/atomos-testd/src/main.rs	79
 crates/atomos-testd/src/probe/audits.rs	111
 crates/atomos-testd/src/probe/crossing.rs	59
 crates/atomos-testd/src/probe/dhcp.rs	133

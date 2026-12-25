@@ -79,7 +79,7 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
                 },
             )
         });
-        let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+        let said = plain(&machine.answered(Timeout::Boot.duration()));
         it_handed_over(&said);
         let answers = reported(&said);
         for claim in [

@@ -113,7 +113,7 @@ fn on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all() {
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn the_screen_s_console_claimed(machine: &Machine) {
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = plain(&machine.answered(Timeout::Boot.duration()));
     let claim = "TESTD ok desktop:screen/console";
     let console = said
         .lines()
@@ -375,7 +375,7 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
 
     let at = workspace();
     let (mut machine, port, key) = a_desktop_machine(&at);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = plain(&machine.answered(Timeout::Boot.duration()));
     it_handed_over(&said);
     for claim in [
         "memory:logins/each",
@@ -460,7 +460,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     let first_app = acceptance::desktop::first_app_frame(&machine, powered_on, after);
     println!("the compositor served {after:?} after the kernel started");
     println!("the first app's window: {first_app:?} after power-on");
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = plain(&machine.answered(Timeout::Boot.duration()));
     // linux-dmabuf served at version 5, naming the device the compositor
     // draws on: bochs-drm's card0, 226:0, which has no render node -- so
     // Mesa's Wayland platform in each app finds none to draw on, starts

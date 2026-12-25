@@ -772,11 +772,7 @@ pub(crate) fn the_screen_blanks_and_wakes(kiosk: &OneProgram, before: &Running) 
 /// machine makes about itself held -- the kiosk's among them, what the
 /// compositor is handed of its screen too.
 pub(crate) fn it_came_up(kiosk: &OneProgram) {
-    let said = plain(
-        &kiosk
-            .machine
-            .until(&["TESTD summary"], Timeout::Boot.duration()),
-    );
+    let said = plain(&kiosk.machine.answered(Timeout::Boot.duration()));
     it_handed_over(&said);
     let failures: Vec<&str> = said
         .lines()

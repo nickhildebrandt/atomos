@@ -243,7 +243,7 @@ pub(crate) fn a_desktop_with(
             },
         )
     });
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = plain(&machine.answered(Timeout::Boot.duration()));
     it_handed_over(&said);
     every_claim_it_makes_about_itself(&said, &[], 20);
     let until = std::time::Instant::now() + Timeout::Boot.duration();
