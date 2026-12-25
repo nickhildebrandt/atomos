@@ -47,7 +47,7 @@ use atomos_ruleset::reach::Question;
 use atomos_ruleset::rules::{self, Interval, protocols};
 
 use super::reach::{self, Reach};
-use super::{Carriage, ID, PODS_BRIDGE, administrators, devices, once, pairs, pods_crossings};
+use super::{Carriage, ID, PODS_BRIDGE, administrators, once, pairs, pods_crossings};
 
 /// Prove the ruleset `step` writes for `config`, and hold it to every
 /// claim of who reaches what the image makes: the claims, each answered.
@@ -175,7 +175,7 @@ fn unreached(config: &Config) -> Option<String> {
 fn intent(config: &Config) -> Intent {
     let mut interfaces = Vec::new();
     for network in &config.networks {
-        for device in devices(config, &network.name.value) {
+        for device in config.interfaces(&network.name.value) {
             once(&mut interfaces, device.name);
         }
     }
@@ -400,7 +400,7 @@ fn among_clients(config: &Config) -> Vec<Crossing> {
         {
             continue;
         }
-        let own = devices(config, &network.name.value);
+        let own = config.interfaces(&network.name.value);
         for from in &own {
             for to in &own {
                 crossings.push(Crossing {
@@ -474,7 +474,7 @@ fn clustered(config: &Config) -> Vec<Crossing> {
 fn hairpinned(config: &Config) -> Vec<Crossing> {
     let mut crossings = Vec::new();
     for hairpin in atomos_config::openings::hairpins(config) {
-        let own = devices(config, &hairpin.network);
+        let own = config.interfaces(&hairpin.network);
         let port = vec![hairpin.port];
         let carried = match hairpin.protocol {
             Protocol::Tcp => Carried::Ports {
