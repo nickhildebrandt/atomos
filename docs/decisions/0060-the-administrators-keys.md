@@ -8,7 +8,9 @@ builder · **Builds on:**
 [0057](0057-the-administrators-trust-model.md),
 [0040](0040-openssl-everywhere.md), [0019](0019-the-vault-sealed-whole.md)
 · **Paragraphs:** §11d, §12 · **Amended by:**
-[0270](0270-one-password-policy-enforced-through-the-login-daemon.md)
+[0270](0270-one-password-policy-enforced-through-the-login-daemon.md);
+[0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md)
+(the administrator list's acts signed in the register's namespaces)
 
 ## Context
 
@@ -46,6 +48,14 @@ each -- and a commit in Git's namespace, `git`. A commit is verified as
 Git does: the `gpgsig` header and its continued lines taken out of the
 object are what was signed; the signer must be an administrator the
 project admitted whose key signed on the committer's day.
+
+> **Amended 2026-12-25** ([decision 0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md),
+> the coordinator's ruling D-20261225-1325): in a project with a plane,
+> the administrator list's grants, scopes, suspensions and removals are
+> acts of the admission register, each signed as above in a namespace of
+> its kind, `atomos-register-<kind>`, and machines read the list from the
+> register, not from the image. Without a plane a project has exactly one
+> administrator (D-20261225-0852), and machines read the image's list.
 
 **The vault has one key, wrapped to each administrator's key** as age
 wraps a file key to an `ssh-ed25519` recipient: the Ed25519 public key

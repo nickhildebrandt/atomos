@@ -4,7 +4,9 @@
 builder, as the implementation of roadmap M9.19 under Q-383 and Q-343;
 built, stage 3 (the QEMU tests on the laptop) open · **Paragraphs:** §3, §7,
 §12 · **Amended by:** [0094](0094-one-state-model.md) (corrected: "In its
-place, the last version proven and marked good")
+place, the last version proven and marked good");
+[0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md)
+(a removed administrator reaches older images through the register)
 
 **Amended 2026-12-22 ([decision 0207](0207-the-time-service.md), roadmap M5.155 and M5.156), in what it says of chrony:** chrony is in no image. Where this record says the clock "chrony set", read the clock the time service set: the kernel marks it synchronised only through the time service's steerer, from sources that met the quorum (or the hypervisor's clock), and the units that judge by the clock ask the kernel (`atomos-time wait`, `atomos_config::schema::time::waited`) where they asked `chronyc waitsync`. The judgements themselves stand as written.
 
@@ -31,6 +33,15 @@ place, the last version proven and marked good")
 > read is the kernel's, not another program's file, and forging it now
 > needs `CAP_SYS_ADMIN` (renaming the device and making another), where
 > the file was any root process's to write.
+
+> **Amended 2026-12-25** ([decision 0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md),
+> the coordinator's ruling D-20261225-1325), in "Revocation reaches no
+> older image" below: with a plane, an administrator's removal reaches a
+> machine started on an older image through the admission register, which
+> the machine holds as state outside its image, so the older image's own
+> list brings no removed key back. The epoch of the administrators' list
+> (roadmap M9.69) stays for projects without a plane, whose machines read
+> the image's list.
 
 ## Context
 

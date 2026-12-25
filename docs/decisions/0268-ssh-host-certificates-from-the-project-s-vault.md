@@ -1,6 +1,6 @@
 # 0268 -- SSH host certificates from the project's vault
 
-**Date:** 2026-12-22 · **Status:** accepted (the owner, by voice, 2026-12-22
+**Date:** 2026-12-22 · **Status:** superseded in part; accepted (the owner, by voice, 2026-12-22
 ~12:10: "SSH host certificates, yes"; the CA key in the project vault, per
 administrator, never on a machine; built by block sshcerts; its review's
 findings settled by the coordinator, 2026-12-22, two departures from Q-485
@@ -10,7 +10,19 @@ named below for the owner) · **Paragraphs:**
 administrator), [0033](0033-the-runtime-vault.md) and
 [0065](0065-the-signed-pcr-policy.md) (where a machine keeps the host key
 it made) · **Amends:** Q-621 and Q-511 for the SSH host authority alone (see
-"Against the earlier decisions")
+"Against the earlier decisions") · **Superseded in part by:**
+[0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md)
+(its revocation part: `revoked_host_keys`, the key revocation list in every
+image, `@revoked` and `@cert-authority` lines for the project's own names)
+
+> **Superseded in part 2026-12-25** ([decision 0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md),
+> the coordinator's ruling D-20261225-1325): `revoked_host_keys`, the key
+> revocation list in every image, and the `@revoked` and static
+> `@cert-authority` lines `atomos ssh trust` writes for the project's own
+> names go, with the block that builds the register's answers
+> (47-registeranswer); `ssh` takes a host's key by `KnownHostsCommand`,
+> which answers from the admission register. The authority, its validity
+> and its certificates stay, for clients outside atomos.
 
 ## Context
 
