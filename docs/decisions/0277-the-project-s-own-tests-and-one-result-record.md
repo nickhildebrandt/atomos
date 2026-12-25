@@ -226,7 +226,7 @@ upgrade tests, the newest real backup restored (Q-386).
 | Where | What | State |
 | --- | --- | --- |
 | The test world of one machine or a project, in QEMU, on its segments, with the prober | every claim and test; breakers; disturbances | built (router pairs, bonds, shared PPPoE not yet) |
-| **Machines of the test world alone** (M3.153, F3) | a client that runs people's own suites -- pytest, Playwright, k6, Go tests -- against the machines under test | proposed |
+| **Machines of the test world alone** (M3.153, F3) | a client that runs people's own suites -- pytest, Playwright, k6, Go tests -- against the machines under test | built (M3.153, 2026-12-24); compiled suites alone until the owner decides whether an image nothing delivers may carry an interpreter |
 | The local module's build sandbox (M3.156) | people's unit and property tests, the replay of their fuzz corpora | proposed, after M5.34 |
 | The plane's Jobs (M9.50) | the same `atomos test`, run by the Management Plane before a publication | decided |
 | A kept test world (M3.161) | the inner loop: changed tests asked again without a boot | proposed, after M3.67 and primitives' F4 (a) |
@@ -235,6 +235,26 @@ A command a person runs as a test may name its **`report`**, a file it
 writes in JUnit's XML, CTRF or TAP -- what the file is, never what its name
 ends in -- whose cases become sub-results `tests:<name>/<case>` of the
 record (§6). The readers are atomos's own, each total and with a fuzz target.
+
+As built (M3.153, the projecttests6 block): the machine's `target` takes
+the third value, `test_world` -- a virtual machine of the test's QEMU in
+every respect of its hardware, and never delivered: `publish`, `installer
+write` and `install` refuse it, and `validate` refuses what of the field
+would rest on it (a network it provides, backups it holds, the plane, a
+link, a recorded host key, an administrator's right). A project's test it
+asks (`by`) is its own test, of every kind its own file could ask. A
+command's `report` is read by the test daemon after the command, by
+`atomos-suite-report` (JUnit's XML on `atomos-xml`, CTRF on serde_json
+until atomos-json, TAP 14 by its grammar); each case is said on the answer
+line as `tests:<name>/<case>` and recorded as an entry of its own, a case
+the suite skipped `not_asked`, and a report that holds no case leaves its
+test `not_asked`, "the report holds no case" (the coordinator's ruling,
+2026-12-25). The client's image is held to the makeshift audit as every
+image is (CONTRIBUTING §3), so for now a suite runs there compiled -- a Go
+suite built with `go test -c`, a Rust test binary, handed as the test's
+file; pytest, Playwright and bats, which are interpreters' scripts, are
+refused when it is built. Whether an image nothing delivers may carry an
+interpreter is the owner's question (asked 2026-12-25).
 
 ### 6. One result record; everything else is written from it (M3.149)
 

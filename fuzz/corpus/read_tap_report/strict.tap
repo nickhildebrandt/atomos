@@ -1,0 +1,4 @@
+pragma +strict
+1..1
+ok 1 - a
+nonsense

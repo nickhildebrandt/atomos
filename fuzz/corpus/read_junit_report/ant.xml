@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="org.example.CalculatorTest" tests="3" failures="1" errors="1" time="0.042">
+    <properties><property name="java.version" value="21"/></properties>
+    <testcase classname="org.example.CalculatorTest" name="adds" time="0.001"/>
+    <testcase classname="org.example.CalculatorTest" name="divides" time="0.020">
+      <failure message="expected:&lt;2&gt; but was:&lt;3&gt;" type="AssertionFailedError">trace</failure>
+    </testcase>
+    <testcase classname="org.example.CalculatorTest" name="overflows" time="0.021">
+      <error type="java.lang.ArithmeticException">java.lang.ArithmeticException: / by zero</error>
+    </testcase>
+    <system-out><![CDATA[started]]></system-out>
+  </testsuite>
+</testsuites>

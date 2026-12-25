@@ -82,13 +82,23 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
                 ),
                 Breaker::Unbreakable(Why::Operators, AN_OPERATORS_COMMAND),
             ),
-            _ => (
-                "tests.command",
-                argv.defined,
-                Level::Three,
-                command(&argv.value, test.timeout_seconds(), not),
-                Breaker::Unbreakable(Why::Operators, AN_OPERATORS_COMMAND),
-            ),
+            // A suite's claim is its report's: what failed is a case of it.
+            _ => match &test.report {
+                Some(report) => (
+                    "tests.report",
+                    report.defined,
+                    Level::Three,
+                    reported(&argv.value, &report.value, test.timeout_seconds()),
+                    Breaker::Unbreakable(Why::Operators, AN_OPERATORS_COMMAND),
+                ),
+                None => (
+                    "tests.command",
+                    argv.defined,
+                    Level::Three,
+                    command(&argv.value, test.timeout_seconds(), not),
+                    Breaker::Unbreakable(Why::Operators, AN_OPERATORS_COMMAND),
+                ),
+            },
         },
         Kind::File(file, contains) => {
             let contains = contains.map(|needle| needle.value.as_str());
@@ -814,6 +824,19 @@ fn command(argv: &[String], seconds: u32, not: bool) -> Check {
     ]);
     turned.extend(run);
     Check::CommandSucceeds { argv: turned }
+}
+
+/// A command that runs a person's suite and the report it writes, `report`
+/// (decision 0277 §5): run under `timeout` as every command is, and its
+/// report read by the test daemon once it has ended -- each case a result of
+/// its own, `tests:<name>/<case>`.
+fn reported(argv: &[String], report: &str, seconds: u32) -> Check {
+    let mut run = vec!["timeout".to_owned(), seconds.to_string()];
+    run.extend(argv.iter().cloned());
+    Check::CommandReports {
+        argv: run,
+        report: report.to_owned(),
+    }
 }
 
 /// A command, and a line of `unit`'s holding `contains` after it, asked by

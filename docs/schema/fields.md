@@ -190,7 +190,7 @@ row of each.
 | `ssh.users` | list | Refused: who logs in; SSH that lets nobody in is SSH off |
 | `ssh.users.keys` | fact | Refused: its public keys, or `generate`; SSH is by key alone, and atomos cannot know a person's |
 | `ssh.users.user` | fact | Refused: which account is let in |
-| `target` | choice | choice-not-written: on every machine; installation is recommended |
+| `target` | choice | choice-not-written: on every machine -- `installation`, `vm`, or `test_world` for a machine of the test world alone; installation is recommended |
 | `tests` | list | none |
 | `tests.address` | fact | none: any address it is answered with |
 | `tests.audit` | fact | none: a kind of test, one of which each test writes |
@@ -235,6 +235,7 @@ row of each.
 | `tests.postgres` | removed | none: refused wherever it is written -- the query of a machine's own PostgreSQL went with the native module (Q-362) |
 | `tests.process` | fact | none: a kind of test, one of which each test writes |
 | `tests.reachable` | fact | none: a kind of test, one of which each test writes |
+| `tests.report` | fact | none: a command's test claims its exit alone; beside `command`, the file on the machine its suite writes its report to -- JUnit's XML, CTRF or TAP, read by what it is -- each case of which is a result of its own; refused beside `holds: false` and `logged_by`, and in the verified system or the kernel's file systems |
 | `tests.resolves` | fact | none: a kind of test, one of which each test writes |
 | `tests.route` | fact | none: a kind of test, one of which each test writes |
 | `tests.severity` | fact | none: a line of any severity; beside `journal`, the least severe its line is of |
@@ -507,6 +508,7 @@ row of each.
 | `tests.postgres` | removed | none: refused wherever it is written -- the query of a machine's own PostgreSQL went with the native module (Q-362) |
 | `tests.process` | fact | none: a kind of test, one of which each test writes |
 | `tests.reachable` | fact | none: a kind of test, one of which each test writes |
+| `tests.report` | fact | none: a command's test claims its exit alone; beside `command`, the file on the machine its suite writes its report to -- JUnit's XML, CTRF or TAP, read by what it is -- each case of which is a result of its own; refused beside `holds: false` and `logged_by`, and in the verified system or the kernel's file systems |
 | `tests.resolves` | fact | none: a kind of test, one of which each test writes |
 | `tests.route` | fact | none: a kind of test, one of which each test writes |
 | `tests.severity` | fact | none: a line of any severity; beside `journal`, the least severe its line is of |
