@@ -468,22 +468,7 @@ fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &
     if !test {
         return bytes;
     }
-    let fitted = signed_as_built(
-        at,
-        &atomos_engine::deliver::tested(
-            &bytes,
-            &atomos_engine::deliver::Daemon::alone(
-                &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
-            ),
-            atomos_engine::deliver::TestParts {
-                // Where its TPM opens its vault, the test stands in for atomos
-                // Setup, as `atomos test` does (decision 0258).
-                setup: atomos_engine::deliver::stands_in_for_setup(its_vault_opens(&source)),
-                ..atomos_engine::deliver::TestParts::default()
-            },
-        )
-        .unwrap_or_else(|why| panic!("the image made from it for a test: {why}")),
-    );
+    let fitted = fitted_for_a_test(at, &source, &bytes, atomos_engine::deliver::Usb::AsShipped);
     if let Some(disk) = disk {
         around(
             &started_from(at),
@@ -493,6 +478,51 @@ fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &
         );
     }
     fitted
+}
+
+/// The UKI `bytes` of the build in `at` of the configuration at `source`
+/// fitted for a test and signed as the build signs: holding every new USB
+/// device where `usb` says (decision 0310).
+fn fitted_for_a_test(
+    at: &Path,
+    source: &Path,
+    bytes: &[u8],
+    usb: atomos_engine::deliver::Usb,
+) -> Vec<u8> {
+    signed_as_built(
+        at,
+        &atomos_engine::deliver::tested(
+            bytes,
+            &atomos_engine::deliver::Daemon::alone(
+                &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
+            ),
+            atomos_engine::deliver::TestParts {
+                // Where its TPM opens its vault, the test stands in for atomos
+                // Setup, as `atomos test` does (decision 0258).
+                setup: atomos_engine::deliver::stands_in_for_setup(its_vault_opens(source)),
+                usb,
+                ..atomos_engine::deliver::TestParts::default()
+            },
+        )
+        .unwrap_or_else(|why| panic!("the image made from it for a test: {why}")),
+    )
+}
+
+/// The virtual machine built in `at` of the configuration at
+/// `configuration` ([`built`]), its disk to start from laid anew around
+/// its UKI fitted for a test that holds every new USB device, as an image
+/// whose build carries the switch does (decision 0310, item 8): the
+/// switch on no image yet, a test makes the machine that has it.
+pub(crate) fn holding_new_usb_devices(at: &Path, configuration: &Path) {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(configuration);
+    let bytes = std::fs::read(output(at, "efi")).expect("the build's UKI");
+    let disk = its_raw_disk(at);
+    around(
+        &started_from(at),
+        &fitted_for_a_test(at, &source, &bytes, atomos_engine::deliver::Usb::Held),
+        &listed_on(&disk),
+        Starting::Disk(&disk),
+    );
 }
 
 /// The disk the installer wrote of the virtual machine built in `at`, as

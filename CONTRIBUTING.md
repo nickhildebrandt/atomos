@@ -8598,15 +8598,26 @@ evidence's period (`retention.security_evidence`) has passed, from journald's
 directories, which are root's (decision 0295), what keeps the SSH host key
 sealed to the TPM, the keyring and its early half, which hold the vault's
 keys (Q-115, Q-399), systemd's password agent on the serial line, the
-updater's units, whose slots, ESP, TPM and firmware variables are root's, and
+updater's units, whose slots, ESP, TPM and firmware variables are root's,
 what sizes one of the kernel's tables by the machine's memory at every start
 -- the ARC's most, the connection table -- whose module parameter and image
-files are root's and ask no capability, so that it holds none. Root adds
+files are root's and ask no capability, so that it holds none, and the USB
+admission service and the unit that opens its gates where it cannot run
+(decision 0310), whose switches in sysfs -- each device's and interface's
+`authorized` -- are files of root's that the kernel checks by owner and no
+capability: those two run with no capability and no device at all. Root adds
 ownership and nothing else; its powers stay the capabilities it is granted,
 under the whole baseline, and it opens no socket of any family
 (`RestrictAddressFamilies=none`) but where its case answers or asks over a
 local one and says why -- the keyring, its early half and the password agent,
-`AF_UNIX` alone, never the network. systemd and
+`AF_UNIX` alone, never the network -- and the one case of netlink beside it:
+the admission service hears the kernel announce a device on the uevent
+netlink socket, received only, which is the kernel's and no network, in a
+network namespace of its own (`AF_NETLINK AF_UNIX`, `PrivateNetwork=yes`; the
+coordinator, 2026-12-24 10:05): the kernel sends its announcements into every
+network namespace the initial user namespace owns (since Linux 4.18), a
+system unit's own among them, so the machine's routes, sockets and abstract
+sockets stay out of its netlink's and `AF_UNIX`'s reach. systemd and
 D-Bus take any process of
 root's that reaches them for an administrator, whatever its capabilities,
 and the keyring takes a process of root's in a unit for systemd setting
@@ -8616,23 +8627,30 @@ since `kill(2)` lets root signal every process of root's -- the keyring and
 PID 1 among them -- capability or none; so root runs only what runs to its
 end, as the first of a PID namespace is given no signal it has no handler
 for. A unit of root's that needs the machine's process numbers says why
-(`X-AtomosMachinePIDs=`) in place of the namespace, and is the one kind of
+(`X-AtomosMachinePIDs=`) in place of the namespace, and is one kind of
 root that keeps running: the keyring and its early half, which find who
 asks them in `/proc/<pid>`, and the serial line's password agent -- each a
 case of the unit module's that writes the declaration itself (the rule of
-2026-12-14, roadmap M19.5).
+2026-12-14, roadmap M19.5). The other is the one root unit that keeps
+running as the first of its own PID namespace: the USB admission service,
+which reads systemd's `SIGTERM` itself from a signalfd, so the stop reaches
+it as no other signal but `SIGKILL` does (the argument `Pids::Own` gives a
+service account's program; the coordinator, 2026-12-24).
 
 **Enforcement:** the `account` module is the only place an account comes into
 existence (§5a), and a service account made through it has no shell, no home and
 a group of its own by construction. A test asserts each of the six, because a
 pattern nobody checks is a habit. The unit module refuses `root` or `0` as a
-named user; root with the network or netlink, or with a local socket its
-case gives no reason for -- but for one case: the updater's units that ask
-the time service whether the clock is set (`Root::Update`), with a `/run`
-of their own (`TemporaryFileSystem=/run`) that shows the time service's
-socket and no other path, and a network and a PID namespace of their own,
-so that no socket of systemd's or D-Bus's is there to reach; a user of the
-moment that
+named user; root with the network, or with netlink or a local socket its
+case gives no reason for -- netlink beside local sockets is the admission
+service's case alone, in a network namespace of its own, and a local socket
+its case gives no reason for the updater's units' alone that ask the time
+service whether the clock is set (`Root::Update`), with a `/run` of their
+own (`TemporaryFileSystem=/run`) that shows the time service's socket and no
+other path, and a network and a PID namespace of their own, so that no
+socket of systemd's or D-Bus's is there to reach; root of the admission
+service's two cases, which hold nothing but ownership, with a capability, a
+device or the machine's `/dev`; a user of the moment that
 reaches ZFS or may write a path beside its own directories without its
 declaration; and, as a second guard whatever it declares, one whose commands
 — or a script of atomos's own the same step wrote — run `zpool create` or
@@ -8661,7 +8679,8 @@ without saying so (`X-AtomosWholeProc=`), which the unit module writes
 beside a granted exception of §15 that lifts `ProcSubset=` and nowhere else
 (decision 0099). The unit module writes `PrivatePIDs=yes` for every case of
 root that does not declare the machine's process numbers, and refuses root
-of a kind that keeps running but for those that do; the claim
+of a kind that keeps running but for those that do and the case that
+handles its own stop; the claim
 `hardening:root_in_its_own_pids` asks systemd the same on the running
 machine. A
 configuration may not declare an account under a name atomos makes for

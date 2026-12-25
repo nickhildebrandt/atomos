@@ -4,7 +4,12 @@
 //! session and its facts, asked afresh before every decision that admits
 //! something (the study's B5.3), and the signals the latch hears --
 //! `Lock` of any session, each session's `LockedHint` as it changes, and
-//! `PrepareForSleep`. Only logind is believed: a signal counts where the
+//! `PrepareForSleep` -- with the seats' properties as they change, which
+//! the latch takes nothing from but which make a round due: a session
+//! logind starts as the seat's active one is told of there alone, its
+//! `ActiveSession` (systemd's `session_start`), and a person who logged in
+//! would otherwise count as present only at the next round something else
+//! made due (the QEMU world's finding, 2026-12-24). Only logind is believed: a signal counts where the
 //! unique name that holds `org.freedesktop.login1` broadcast it. The latch
 //! is the caller's, kept across connections and restarts ([`Latch::keep`]):
 //! a connection made again asks logind whether the machine is going to
@@ -44,6 +49,9 @@ const SEAT: &str = "org.freedesktop.login1.Seat";
 /// Where logind keeps its sessions' objects.
 const SESSIONS: &str = "/org/freedesktop/login1/session";
 
+/// Where logind keeps its seats' objects.
+const SEATS: &str = "/org/freedesktop/login1/seat";
+
 /// How long logind is waited on for one answer: it answers from memory.
 const PATIENCE: Duration = Duration::from_secs(2);
 
@@ -78,6 +86,9 @@ pub struct Logind {
     ask_sleep: bool,
     /// How many of logind's signals were lost since last asked.
     lost: u64,
+    /// Whether the seat's active session was still opening when last
+    /// asked ([`Logind::opening`]).
+    opening: bool,
 }
 
 impl Logind {
@@ -103,6 +114,7 @@ impl Logind {
             owner: Some(owner),
             ask_sleep: true,
             lost: 0,
+            opening: false,
         })
     }
 
@@ -192,10 +204,24 @@ impl Logind {
             self.ask_sleep = false;
         }
         let session = self.session()?;
+        self.opening = session
+            .as_ref()
+            .is_some_and(|session| session.state == "opening");
         // A lock that came while the session was asked counts before the
         // answer does.
         self.hear(latch)?;
         Ok(latch.present(session.as_ref()))
+    }
+
+    /// Whether the seat's active session was still opening when last
+    /// asked: logind tells of a session it starts by the seat's
+    /// `ActiveSession` while the session's scope is still being started,
+    /// and of the end of that by no signal at all -- a session's `State`
+    /// changes unannounced (systemd's `session_get_state`; the QEMU world,
+    /// 2026-12-24) -- so the caller asks again ([`crate::program::AGAIN`]).
+    #[must_use]
+    pub fn opening(&self) -> bool {
+        self.opening
     }
 
     /// The seat's active session and its facts; none where it has none.
@@ -307,8 +333,8 @@ pub fn told(member: Option<&str>, path: Option<&str>, body: &[Value]) -> Vec<Hea
 }
 
 /// The rules the service asks the bus for: logind's `Lock` and its
-/// sessions' properties as they change, the manager's `PrepareForSleep`,
-/// and who holds logind's name.
+/// sessions' and seats' properties as they change, the manager's
+/// `PrepareForSleep`, and who holds logind's name.
 ///
 /// # Errors
 ///
@@ -326,6 +352,11 @@ pub fn rules() -> Result<Vec<MatchRule>, matching::Error> {
             .interface(PROPERTIES)?
             .member("PropertiesChanged")?
             .path_namespace(SESSIONS)?,
+        signal()
+            .sender(LOGIND)?
+            .interface(PROPERTIES)?
+            .member("PropertiesChanged")?
+            .path_namespace(SEATS)?,
         signal()
             .sender(LOGIND)?
             .interface(MANAGER)?
@@ -347,7 +378,7 @@ mod tests {
     use atomos_testkit::bus::{Bus, Configuration};
     use atomos_testkit::timeout::Timeout;
 
-    use super::{LOGIND, Logind, MANAGER_PATH, SESSIONS};
+    use super::{LOGIND, Logind, MANAGER_PATH, SEATS, SESSIONS};
     use crate::presence::{Latch, Session};
 
     /// The person's session, active and unlocked.
@@ -459,6 +490,59 @@ mod tests {
         assert!(came, "the sleep came");
         assert!(latch.sleeping());
         assert!(!logind.hear(&mut latch).expect("heard"), "nothing more");
+    }
+
+    /// Verifies: REQ-PERIPHERAL-16. Technique: state transition -- a session
+    /// logind starts as the seat's active one. Oracle: systemd's
+    /// `session_start`, which tells of it by the seat's `ActiveSession`
+    /// alone, read through the bus's own routing by the service's rules.
+    /// The seat's properties changed make a round due, and tell the latch
+    /// nothing.
+    #[test]
+    fn a_session_started_as_the_seat_s_active_one_makes_a_round_due() {
+        use atomos_dbus::signature::Type;
+        use atomos_dbus::value::Array;
+        let bus = Bus::configured("hotplug-seat", Configuration::system().owning(LOGIND));
+        let mut owner = bus.connect();
+        assert_eq!(
+            owner
+                .request_name(
+                    const { ReverseDomainName::standard(Standard::FreeDesktop, LOGIND) },
+                    4,
+                    Timeout::Answer.duration()
+                )
+                .expect("its name"),
+            1
+        );
+        let mut logind = Logind::connect(bus.address(), "seat0").expect("connected");
+        let mut latch = Latch::default();
+        logind.hear(&mut latch).expect("heard");
+        assert!(!logind.hear(&mut latch).expect("heard"), "nothing yet");
+        let active = Message::signal(
+            &format!("{SEATS}/seat0"),
+            "org.freedesktop.DBus.Properties",
+            "PropertiesChanged",
+        )
+        .and_then(|signal| {
+            signal.with_body(vec![
+                "org.freedesktop.login1.Seat".into(),
+                Array::variant_dictionary(Vec::<(String, atomos_dbus::value::Value)>::new()).into(),
+                Array::new(Type::String, vec!["ActiveSession".into()])
+                    .expect("an array")
+                    .into(),
+            ])
+        })
+        .expect("a signal");
+        owner
+            .send(&active, Timeout::Answer.duration())
+            .expect("sent");
+        let deadline = std::time::Instant::now() + Timeout::Answer.duration();
+        let mut came = false;
+        while !came && std::time::Instant::now() < deadline {
+            came = logind.hear(&mut latch).expect("heard");
+        }
+        assert!(came, "the seat's active session came");
+        assert_eq!(latch, Latch::default(), "the latch told nothing");
     }
 
     /// Verifies: REQ-PERIPHERAL-5, REQ-PERIPHERAL-17. Technique: boundary. Oracle: specification.

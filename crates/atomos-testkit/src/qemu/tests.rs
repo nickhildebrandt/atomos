@@ -13,6 +13,7 @@ use std::time::Duration;
 use atomos_qemu::machine::{
     BLOCK, Bus, Disk, Display, Format, Forward, Identity, Network, Serial, Written,
 };
+use atomos_qemu::monitor;
 use atomos_qemu::tpm::Tpm;
 use atomos_qemu::verdict::Verdict;
 
@@ -798,6 +799,21 @@ fn a_machine_on_a_store_its_test_switched_off_is_held_to_a_kernel_that_found_it_
             .downcast_ref::<String>()
             .is_some_and(|said| said.contains("decision 0102")),
         "{refused:?}"
+    );
+}
+
+#[test]
+fn a_usb_device_plugged_into_a_machine_whose_qemu_ended_is_said_to_fail() {
+    // Verifies: decision 0310's QEMU world. Technique: error guessing
+    // -- the machine's monitor gone. Oracle: QMP's socket refuses.
+    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let machine = ended_before_its_line(temporary.path(), "");
+    let medium = temporary.path().join("stick.img");
+    assert!(machine.plug("kbd", monitor::UsbDevice::Keyboard).is_err());
+    assert!(
+        machine
+            .plug("stick", monitor::UsbDevice::Storage { medium: &medium })
+            .is_err()
     );
 }
 

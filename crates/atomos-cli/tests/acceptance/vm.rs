@@ -262,6 +262,7 @@ pub(crate) fn broken_again(
                     shadow: None,
                     breaking: true,
                     short: false,
+                    usb: atomos_engine::deliver::Usb::AsShipped,
                     aired: &[],
                     setup: false,
                 },

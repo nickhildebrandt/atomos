@@ -206,15 +206,25 @@ impl Desktop {
 /// screen, and the claims of it (its session manager running) hold only
 /// where there is one.
 pub(crate) fn a_desktop_to_log_in_to(at: &Path) -> Desktop {
-    a_desktop_with(at, |network| its_hardware(at, network))
+    a_desktop_with(
+        at,
+        |network, disk| machine::Machine {
+            disks: vec![disk],
+            ..its_hardware(at, network)
+        },
+        |_, _| {},
+    )
 }
 
-/// [`a_desktop_to_log_in_to`], on the `hardware` the caller gives -- with
-/// no disk yet, its card plugged into the network the test reaches SSH
-/// through.
+/// [`a_desktop_to_log_in_to`], on the `hardware` the caller gives -- its
+/// card plugged into the network the test reaches SSH through, the disk it
+/// starts from on the bus the caller puts it on, beside whatever else is
+/// plugged in at power-on -- its disk to start from changed by `fitted`
+/// once it is built, given the workspace and the configuration's path.
 pub(crate) fn a_desktop_with(
     at: &Path,
-    hardware: impl Fn(machine::Network) -> machine::Machine,
+    hardware: impl Fn(machine::Network, machine::Disk) -> machine::Machine,
+    fitted: impl FnOnce(&Path, &Path),
 ) -> Desktop {
     let key = at.join("key");
     let made = atomos_testkit::run::command("ssh-keygen")
@@ -232,14 +242,14 @@ pub(crate) fn a_desktop_with(
     });
     looked_up_by_nobody(at);
     built_with_its_desktop(at, &configuration.display().to_string());
+    fitted(at, &configuration);
     let (machine, port) = with_ssh_forwarded(|network| {
         Machine::start(
             &enrolled_firmware(&at.join("keys"), at),
             at,
             &machine::Machine {
-                disks: vec![booted_from(&started_from(at))],
                 ports: vec![asked(at)],
-                ..hardware(network)
+                ..hardware(network, booted_from(&started_from(at)))
             },
         )
     });
