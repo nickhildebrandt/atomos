@@ -39,11 +39,11 @@ type Read = (&'static str, Dimension, u128, &'static [(Dimension, u128)]);
 
 /// Verifies: REQ-FIREWALL-2. Technique: equivalence classes, every field
 /// once with the dimensions it implies. Oracle: specification (nftables
-/// reads `ip6 saddr` of IPv6 alone, `tcp sport` of TCP alone, `icmp type`
-/// of ICMP over IPv4 alone).
+/// reads `ip6 saddr` of IPv6 alone, `tcp sport` and `tcp window` of TCP
+/// alone, `icmp type` of ICMP over IPv4 alone).
 #[test]
 fn each_field_is_read_on_its_dimension_with_what_it_implies() {
-    let cases: [Read; 9] = [
+    let cases: [Read; 10] = [
         (
             "meta nfproto ipv6 drop",
             Dimension::Family,
@@ -66,6 +66,12 @@ fn each_field_is_read_on_its_dimension_with_what_it_implies() {
             "tcp sport 1 drop",
             Dimension::SourcePort,
             1,
+            &[(Dimension::Protocol, protocols::TCP)],
+        ),
+        (
+            "tcp window 0 drop",
+            Dimension::Window,
+            0,
             &[(Dimension::Protocol, protocols::TCP)],
         ),
         (

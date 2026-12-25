@@ -11,7 +11,15 @@
 #   synproxy   a SYN's answer, then a flood of forged SYNs, and while it
 #              lasts another SYN's answer and a client connecting ten
 #              times, and how many entries the tracker kept; the flood's
-#              own SYN, judged as THRESHOLD says (`flood`)
+#              own SYN, judged as THRESHOLD says (`flood`); and the SYN
+#              proxy's counters, and the flood's record: what met each SYN
+#              from the world, and which reached the server on the loopback
+#   tracked    a SYN's answer, then a flood of forged SYNs calmed once its
+#              count is out and its own SYN is judged, and how many entries
+#              the tracker kept
+#   again      a client of the world connecting twice from one port, the
+#              server greeting and closing first; and the SYN proxy's
+#              counters
 #   elsewhere  a client of the world connecting to the router's address on
 #              `private` while a flood comes to its public port, the flood's
 #              own connection, judged as THRESHOLD says
@@ -185,18 +193,21 @@ serve() {
 # nothing: in `untracked` the source port of a SYN the port's threshold kept
 # from it, in `tracked` that of one it took -- as it came in on `uplink`:
 # the SYN the proxy sends the server in the client's name, once the client
-# answered its cookie, comes in again on the loopback, tracked. Made anew
-# for each flood, whose probes' ports begin again.
+# answered its cookie, comes in again on the loopback, tracked: recorded
+# apart, in `handed`, the proxy's handing on. Made anew for each flood,
+# whose probes' ports begin again.
 flood() {
     $P/nft -f - <<RULES
 destroy table ip observed
 table ip observed {
 	set tracked { type inet_service; flags dynamic; }
 	set untracked { type inet_service; flags dynamic; }
+	set handed { type inet_service; flags dynamic; }
 	chain probes {
 		type filter hook prerouting priority mangle; policy accept;
 		iifname "uplink" ip saddr ${GATEWAY:-5.1.0.1} tcp dport 8080 tcp flags & (syn | ack) == syn ct state untracked add @untracked { tcp sport }
 		iifname "uplink" ip saddr ${GATEWAY:-5.1.0.1} tcp dport 8080 tcp flags & (syn | ack) == syn ct state new add @tracked { tcp sport }
+		iifname "lo" ip saddr ${GATEWAY:-5.1.0.1} tcp dport 8080 tcp flags & (syn | ack) == syn add @handed { tcp sport }
 	}
 }
 RULES
@@ -251,6 +262,31 @@ synproxy)
     $W python3 "$H/packets.py" connect "$ROUTER" 8080 10
     calm
     echo "tracked: $(cat /proc/sys/net/netfilter/nf_conntrack_count)"
+    python3 "$H/packets.py" counters
+    python3 "$H/packets.py" observed "$P/nft"
+    ;;
+tracked)
+    # Without the SYN proxy every forged SYN is an entry of the table, in
+    # the kernel's one hash of every namespace's connections: calmed once
+    # its count is out, the flood leaves the entries its count makes, not
+    # whatever a slow machine sends meanwhile. Floods beside each other that
+    # fill their tables to the ceiling lengthen the hash's chains past the
+    # length at which the kernel refuses to confirm a connection, and the
+    # SYN the proxy sends the server, refused so, is never sent again
+    # (measurement 0354, section 5).
+    serve python3 "$H/listen.py" tcp "$ROUTER" 8080 30
+    $W python3 "$H/packets.py" synack "${GATEWAY:-5.1.0.1}" "$ROUTER" 8080
+    answered=$(mktemp)
+    flood 30000 synack "${GATEWAY:-5.1.0.1}" "$answered"
+    heard "$answered" "flooded synack"
+    echo "flooded $probed"
+    calm
+    echo "tracked: $(cat /proc/sys/net/netfilter/nf_conntrack_count)"
+    ;;
+again)
+    serve python3 "$H/listen.py" tcp "$ROUTER" 8080 30
+    $W python3 "$H/packets.py" again "$ROUTER" 8080 40404
+    python3 "$H/packets.py" counters
     ;;
 elsewhere)
     serve python3 "$H/listen.py" tcp 0.0.0.0 8080 30

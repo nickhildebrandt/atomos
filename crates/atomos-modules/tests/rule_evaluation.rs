@@ -87,6 +87,7 @@ const PROXIES: &[(&[&str], bool)] = &[
         ],
         true,
     ),
+    (&["tcp window 0 counter drop", PROXY, "counter"], true),
 ];
 
 /// Each state of the set filled at run time, `s`, the oracle loads.
@@ -106,22 +107,27 @@ struct Packet {
     flags: u8,
     /// A segment's or a datagram's port; none for an echo.
     port: u16,
+    /// A segment's window: a connect's 64,240, a bare segment's 64,240 or
+    /// none; none for a datagram or an echo, which has none.
+    window: u16,
 }
 
 /// Every packet the oracle sends: from `a`'s client and `x`'s, to the
 /// router's address on the interface it comes in on and through it to the
 /// world, by TCP and UDP to two ports and an ICMP echo request, which has no
-/// port -- and, `bare`, a bare `ack` and a bare `rst` too.
+/// port -- and, `bare`, a bare `ack`, one announcing no window, and a bare
+/// `rst` too.
 fn packets(bare: bool) -> Vec<Packet> {
-    let kinds: &[(u128, u8)] = if bare {
+    let kinds: &[(u128, u8, u16)] = if bare {
         &[
-            (protocols::TCP, 2),
-            (protocols::UDP, 0),
-            (protocols::TCP, 16),
-            (protocols::TCP, 4),
+            (protocols::TCP, 2, 64_240),
+            (protocols::UDP, 0, 0),
+            (protocols::TCP, 16, 64_240),
+            (protocols::TCP, 16, 0),
+            (protocols::TCP, 4, 64_240),
         ]
     } else {
-        &[(protocols::TCP, 2), (protocols::UDP, 0)]
+        &[(protocols::TCP, 2, 64_240), (protocols::UDP, 0, 0)]
     };
     let mut all = Vec::new();
     for (input, source, router) in [
@@ -129,7 +135,7 @@ fn packets(bare: bool) -> Vec<Packet> {
         ("x", "192.0.2.1", "192.0.2.254"),
     ] {
         for target in [router, "8.8.8.8"] {
-            for (protocol, flags) in kinds {
+            for (protocol, flags, window) in kinds {
                 for port in [22, 53] {
                     all.push(Packet {
                         input,
@@ -138,6 +144,7 @@ fn packets(bare: bool) -> Vec<Packet> {
                         protocol: *protocol,
                         flags: *flags,
                         port,
+                        window: *window,
                     });
                 }
             }
@@ -148,6 +155,7 @@ fn packets(bare: bool) -> Vec<Packet> {
                 protocol: protocols::ICMP,
                 flags: 0,
                 port: 0,
+                window: 0,
             });
         }
     }
@@ -271,9 +279,9 @@ fn script(files: &[(std::path::PathBuf, bool)]) -> String {
          (target, port))\n\
          time.sleep(0.05); s.close()'\n\
          RAW='import socket, struct, sys\n\
-         source, target, port, flags = sys.argv[1], sys.argv[2], int(sys.argv[3]), \
-         int(sys.argv[4])\n\
-         head = struct.pack(\"!HHIIBBHHH\", 40000, port, 1, 1, 80, flags, 64240, 0, 0)\n\
+         source, target, port, flags, window = sys.argv[1], sys.argv[2], int(sys.argv[3]), \
+         int(sys.argv[4]), int(sys.argv[5])\n\
+         head = struct.pack(\"!HHIIBBHHH\", 40000, port, 1, 1, 80, flags, window, 0, 0)\n\
          pseudo = socket.inet_aton(source) + socket.inet_aton(target) + \
          struct.pack(\"!BBH\", 0, 6, 20)\n\
          words = sum(struct.unpack(\"!16H\", pseudo + head))\n\
@@ -322,8 +330,8 @@ fn script(files: &[(std::path::PathBuf, bool)]) -> String {
                     )
                 } else {
                     format!(
-                        "\"$RAW\" {} {} {} {}",
-                        packet.source, packet.target, packet.port, packet.flags
+                        "\"$RAW\" {} {} {} {} {}",
+                        packet.source, packet.target, packet.port, packet.flags, packet.window
                     )
                 };
                 let _ = writeln!(
@@ -463,6 +471,10 @@ fn evaluated(
         (
             Dimension::Flags,
             point(Dimension::Flags, packet.flags.into()),
+        ),
+        (
+            Dimension::Window,
+            point(Dimension::Window, packet.window.into()),
         ),
         (
             Dimension::Destination,
@@ -720,6 +732,7 @@ fn patterned_packets() -> Vec<Packet> {
             target,
             protocol: protocols::UDP,
             flags: 0,
+            window: 0,
             port: 53,
         })
         .collect()

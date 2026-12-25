@@ -1128,10 +1128,11 @@ impl<'t> Reader<'t> {
                 }
             }
             "tcp" | "udp" | "th" => {
-                let (key, line) = self.word("`sport` or `dport`")?;
+                let (key, line) = self.word("`sport`, `dport` or `window`")?;
                 match (word.as_str(), key.as_str()) {
                     ("tcp", "sport") => Field::TcpSourcePort,
                     ("tcp", "dport") => Field::TcpDestinationPort,
+                    ("tcp", "window") => Field::TcpWindow,
                     ("udp", "sport") => Field::UdpSourcePort,
                     ("udp", "dport") => Field::UdpDestinationPort,
                     ("th", "dport") => Field::TransportDestinationPort,
@@ -1241,6 +1242,7 @@ impl<'t> Reader<'t> {
             | Field::OriginalDestinationPort => {
                 range(&written, 65_535).ok_or_else(|| refused("port"))?
             }
+            Field::TcpWindow => range(&written, 65_535).ok_or_else(|| refused("window"))?,
             Field::IcmpType => icmp_type(&written, false).ok_or_else(|| refused("ICMP type"))?,
             Field::Icmpv6Type => icmp_type(&written, true).ok_or_else(|| refused("ICMPv6 type"))?,
             Field::ConnectionState => {
