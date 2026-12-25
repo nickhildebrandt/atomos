@@ -237,7 +237,12 @@ pub trait Screen: Debug {
     /// Draws what of `desktop` changed on `view` -- the head's area of the
     /// logical space at its scale -- since the
     /// frame the buffer of the head at `head` holds, whose refresh lasts
-    /// `interval_us`, and hands it to the display; a frame that changed
+    /// `interval_us`, and hands it to the display for the vertical blank
+    /// `presentation_us` its frame clock drew it for, where it names one:
+    /// the frame is shown at that blank, or later where it was drawn too
+    /// late for it, and never before (roadmap M22.358) -- a display that
+    /// takes a frame for its next blank is given it only once that blank
+    /// is the one it aims at ([`Screen::commit_held`]). A frame that changed
     /// nothing on the head is neither drawn nor handed on (rules R22.29).
     ///
     /// # Errors
@@ -250,6 +255,7 @@ pub trait Screen: Debug {
         desktop: &mut Desktop,
         view: &View,
         interval_us: i64,
+        presentation_us: Option<i64>,
     ) -> Result<Rendered, Error>;
 
     /// What the last frame drawn on the head at `head` drew.
@@ -357,10 +363,25 @@ pub trait Screen: Debug {
         vec![false; views.len()]
     }
 
-    /// When a cursor plane is next to be committed alone, in microseconds:
-    /// a move waiting for its point before the blank that latches it.
-    fn cursor_deadline(&self) -> Option<i64> {
+    /// When the screen next commits something at a time of its own, in
+    /// microseconds: a frame held for the blank it was drawn for
+    /// ([`Screen::commit_held`]), or a cursor plane's move waiting for its
+    /// point before the blank that latches it ([`Screen::commit_cursors`]).
+    fn commit_deadline(&self) -> Option<i64> {
         None
+    }
+
+    /// Commits the frame the head at `head` holds for the blank it was
+    /// drawn for where its point has come at `now_us`, carrying the head's
+    /// pointer: committed then, it is latched at that blank, not before.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Away`] when the device is another session's now, which
+    /// drops the frame; any other when the device refuses it.
+    fn commit_held(&mut self, head: usize, now_us: i64) -> Result<(), Error> {
+        let _ = (head, now_us);
+        Ok(())
     }
 
     /// Commits the cursor planes whose moves' time has come at `now_us`,
@@ -382,6 +403,14 @@ pub trait Screen: Debug {
     /// after the blank that latched it --, in microseconds.
     fn take_cursor_measures(&mut self) -> Vec<(i64, i64)> {
         Vec::new()
+    }
+
+    /// Whether the frame drawn last on the head at `head` set the
+    /// display's mode before it was committed -- the first frame of a
+    /// configuration --, so that its time is the mode set's as much as its
+    /// own and no measure of a frame's (D-7): asked once a frame.
+    fn take_mode_set(&mut self, _head: usize) -> bool {
+        false
     }
 
     /// Whether the screen gave up heads of its own since the last call --
@@ -490,12 +519,16 @@ struct Waiting {
     predicted_us: Option<i64>,
     /// When the frame was committed, in the session's time: its dispatch,
     /// and the time drawing it on the processor and committing it took --
-    /// a mode set first, at its first frame, among it.
+    /// a mode set first, at its first frame, among it. A frame the screen
+    /// holds for its blank counts as committed as it is handed over, not
+    /// at its later commit: the hold is no drawing, and the frame clock
+    /// must not learn it as such (D-44 (2)).
     committed_us: i64,
     /// When the update was ready for the display: its commit, and, once
     /// its flip said so, the end of its drawing on the GPU instead -- the
     /// frame clock's `kms_ready_time_us`, which it takes the later of and
-    /// the commit's; nought for a frame not drawn.
+    /// the commit's; nought for a frame not drawn. A frame held is ready as
+    /// it is handed over, as with `committed_us`.
     ready_us: i64,
     /// Whether the session said the frame is overdue ([`FLIP_OVERDUE_US`]).
     overdue_said: bool,
@@ -506,6 +539,9 @@ struct Waiting {
     /// When the kiosk's program connected, where this frame is the first
     /// that shows it since.
     first_frame: Option<i64>,
+    /// Whether the frame set the display's mode before it was committed
+    /// ([`Screen::take_mode_set`]): presented, and not measured.
+    mode_set: bool,
 }
 
 /// What a frame drew.
@@ -1642,7 +1678,7 @@ impl<S: Screen> Session<S> {
                 [presentation, frame, overdue]
             })
             .flatten()
-            .chain(self.screen.cursor_deadline())
+            .chain(self.screen.commit_deadline())
             .chain(self.desktop.retired_deadline())
             .chain(self.desktop.deadline())
             .chain(restart)
@@ -1718,7 +1754,8 @@ impl<S: Screen> Session<S> {
         }
     }
 
-    /// Does what is due at `now_us`: draws again a screen let go for a
+    /// Does what is due at `now_us`: commits the frames held for their
+    /// blanks whose points have come, draws again a screen let go for a
     /// switch logind accepted but did not make ([`SWITCH_WAIT_US`]), the
     /// desktop's own -- the switcher's list shown --, then presents the
     /// frames whose time has come, dispatches the frames the clocks ask
@@ -1729,6 +1766,10 @@ impl<S: Screen> Session<S> {
     ///
     /// When the screen fails to draw.
     pub fn advance(&mut self, now_us: i64) -> Result<(), Error> {
+        // A frame held for its blank goes first: its point is half a
+        // refresh before its latch, and no other head's drawing in this
+        // turn may take that from it.
+        self.commit_held_frames(now_us)?;
         if self.switching_until_us.is_some_and(|until| until <= now_us) {
             self.switching_until_us = None;
             self.show_again(now_us);
@@ -1799,6 +1840,43 @@ impl<S: Screen> Session<S> {
         self.blank_when_due(now_us);
         self.flush();
         Ok(())
+    }
+
+    /// Commits the frames held for the blanks they were drawn for whose
+    /// points have come ([`Screen::commit_held`]); a frame the device
+    /// refuses for being another session's is dropped as one refused as
+    /// it is drawn ([`Session::dropped_away`]).
+    ///
+    /// # Errors
+    ///
+    /// When the device refuses a frame otherwise, as when it refuses one
+    /// drawn.
+    fn commit_held_frames(&mut self, now_us: i64) -> Result<(), Error> {
+        for index in 0..self.heads.len() {
+            match self.screen.commit_held(index, now_us) {
+                Ok(()) => {}
+                Err(Error::Away) => self.held_dropped(index, now_us),
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(())
+    }
+
+    /// The frame the head at `index` held for its blank was dropped at
+    /// `now_us`, the device another session's: taken out of the frames on
+    /// their way -- it is the one drawn and not yet shown, one frame on its
+    /// way to a head at a time (D-44 (1)) -- and dropped as a frame refused
+    /// as it is drawn ([`Session::dropped_away`]).
+    fn held_dropped(&mut self, index: usize, now_us: i64) {
+        let waiting = &mut self.heads[index].waiting;
+        let held = waiting
+            .iter()
+            .rposition(|waiting| waiting.drew != Drew::Nothing && waiting.at_us.is_none())
+            .and_then(|position| waiting.remove(position));
+        let (callbacks, feedback, first_frame) = held.map_or_else(Default::default, |held| {
+            (held.callbacks, held.feedback, held.first_frame)
+        });
+        self.dropped_away(index, callbacks, feedback, first_frame, now_us);
     }
 
     /// Commits the cursor planes whose moves' time has come -- after the
@@ -2024,10 +2102,15 @@ impl<S: Screen> Session<S> {
         }
         let neutral = self.desktop.leaves_the_screen();
         let started_us = self.screen.now_us()?;
-        let at_us = match self
-            .screen
-            .render(index, &mut self.desktop, &view, interval_us)
-        {
+        let rendered = self.screen.render(
+            index,
+            &mut self.desktop,
+            &view,
+            interval_us,
+            target.presentation_time_us,
+        );
+        let mode_set = self.screen.take_mode_set(index);
+        let at_us = match rendered {
             Ok(Rendered::Shown(at_us)) => Some(at_us),
             Ok(Rendered::Flipping) => None,
             Ok(Rendered::Unchanged) => {
@@ -2039,7 +2122,7 @@ impl<S: Screen> Session<S> {
                 return Ok(());
             }
             Err(Error::Away) => {
-                self.dropped_away(index, callbacks, feedback, now_us);
+                self.dropped_away(index, callbacks, feedback, None, now_us);
                 return Ok(());
             }
             Err(error) => return Err(error),
@@ -2081,6 +2164,7 @@ impl<S: Screen> Session<S> {
             },
             locking,
             first_frame,
+            mode_set,
         });
         self.follow_motion(index, now_us);
         self.said.append(&mut self.screen.take_said());
@@ -2225,21 +2309,33 @@ impl<S: Screen> Session<S> {
             drew: Drew::Nothing,
             locking,
             first_frame: None,
+            mode_set: false,
         });
     }
 
     /// logind took the device before it said the session left the front:
-    /// the frame of the head at `index` is dropped, its `callbacks`
-    /// answered when the session is in front again, and nothing is drawn
-    /// until then.
+    /// the frame of the head at `index` is dropped -- refused as it was
+    /// drawn, or held for its blank -- and nothing of it is shown: its
+    /// presentation `feedback` is told so, its `callbacks` are answered
+    /// when the session is in front again, no lock is told `locked` by it,
+    /// its clock counts it discarded, and where it was the first to show
+    /// the kiosk's program since it connected (`first_frame`), the next
+    /// frame that shows it is said in its place. Nothing is drawn until
+    /// the session is back.
     fn dropped_away(
         &mut self,
         index: usize,
         callbacks: Vec<WlCallback>,
         feedback: Vec<WpPresentationFeedback>,
+        first_frame: Option<i64>,
         now_us: i64,
     ) {
         self.screen.set_active(false);
+        if first_frame.is_some()
+            && let Some(connected) = self.kiosk_client.as_mut()
+        {
+            connected.shown = false;
+        }
         let head = &mut self.heads[index];
         head.before = Before::Unchanged;
         head.clock.notify_discarded(now_us);
@@ -2258,6 +2354,7 @@ impl<S: Screen> Session<S> {
             drew: Drew::Nothing,
             locking: false,
             first_frame: None,
+            mode_set: false,
         });
         self.said.push((
             Priority::Notice,
@@ -2362,6 +2459,7 @@ impl<S: Screen> Session<S> {
                     time_us: at_us,
                     vsync: true,
                     kms_ready_time_us: waiting.ready_us,
+                    mode_set: waiting.mode_set,
                     ..Presentation::default()
                 },
                 now_us,
