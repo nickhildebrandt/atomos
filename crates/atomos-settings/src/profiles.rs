@@ -26,7 +26,10 @@
 //!   which on a RAM overlay is a new identity at every boot (§13).
 //! - **No secret is in it.** A PPPoE password and a wireless passphrase are
 //!   an agent's -- `password-flags=1`, `psk-flags=1` -- the vault's, which
-//!   answers NetworkManager with them (decision 0032).
+//!   answers NetworkManager with them (decision 0032). A PPPoE session's
+//!   profile does not dial by itself (`autoconnect=false`): NetworkManager
+//!   asks for its password only while the provider waits for it, so the
+//!   keyring lets it dial once the password is there.
 //! - **IPv6 is disabled** in every profile, not only by the kernel's switches:
 //!   a half-disabled stack is one where something still listens.
 //! - **Only a way out routes by default**, a network the internet is behind
@@ -778,6 +781,14 @@ fn keyfile(machine: &str, network: &Declared, kind: &Kind<'_>) -> File {
     // gone for four was offline for three more once it was back
     // (measurement 0059). A WLAN is left as it is.
     let asks = matches!(network.address, Address::Dhcp) && !matches!(kind, Kind::Wireless { .. });
+    // A session not dialled until its password is there: the keyring lets
+    // it dial once it is (decision 0032). NetworkManager asks an agent for
+    // the password only once the provider waits for it, and dials again at
+    // once where none gives it -- refused by the provider, twenty times in
+    // a second and a half, before the vault was open (2026-12-25).
+    if matches!(kind, Kind::Pppoe { .. }) {
+        contents.push_str("autoconnect=false\n");
+    }
     if matches!(kind, Kind::Pppoe { .. }) || asks {
         contents.push_str("autoconnect-retries=0\n");
     }

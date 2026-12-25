@@ -315,8 +315,8 @@ fn mended_on(
 
 #[test]
 fn a_profile_put_back_comes_up_by_itself_and_is_asked_for_only_late() {
-    // A PPPoE session's profile taken away is put back and loaded, which
-    // NetworkManager brings up by itself: asked for at once besides, it raced
+    // A PPPoE session's profile taken away is put back, loaded and let dial,
+    // which NetworkManager brings up by itself: asked for at once besides, it raced
     // the activation already begun -- two of one session, both lost.
     let config = on(DIALLED, SESSION).expect("it assembles");
     let claims = derive(&config);
@@ -340,12 +340,19 @@ fn a_profile_put_back_comes_up_by_itself_and_is_asked_for_only_late() {
             .chain(then.iter().map(|call| (*call).to_owned()))
             .collect()
     };
-    // Up by itself: loaded, and nothing asked for.
-    assert_eq!(mended_on(mends, (true, true, true)), (asked(&[load]), true));
+    // Let dial as the keyring lets it once its password is there -- the
+    // profile written not to dial by itself (decision 0032, amended
+    // 2026-12-25) -- in NetworkManager's memory alone.
+    let let_dial = "connection modify --temporary external connection.autoconnect yes";
+    // Up by itself: loaded, let dial, and nothing asked for.
+    assert_eq!(
+        mended_on(mends, (true, true, true)),
+        (asked(&[load, let_dial]), true)
+    );
     // Not by itself: asked for once, twenty seconds on.
     assert_eq!(
         mended_on(mends, (false, true, true)),
-        (asked(&[load, "connection up external"]), true)
+        (asked(&[load, let_dial, "connection up external"]), true)
     );
     // Never: the mend fails, saying the machine was not given it back.
     let (said, held) = mended_on(mends, (false, false, true));

@@ -71,6 +71,39 @@ never ends the agent; a bus its socket starts again after its daemon died
 holds none of the names the machine's services held, and is a fault to warn
 of, not to follow.
 
+**Amended 2026-12-25** (the coordinator's ruling on the regression of
+32f81dc4ca): a PPPoE session is not dialled before its password is there.
+NetworkManager asks an agent for a PPPoE password only while the provider
+waits for the CHAP response -- pppd's plugin asks -- and a question no agent
+answers fails the session for `ppp-disconnect`, never for `no-secrets`: the
+session is dialled again at once, and the autoconnect a newly registered
+agent unblocks is never blocked. With the network no longer ordered after the
+keyring (decision 0152 §7), the QEMU run of the pairwise variant v5 saw twenty
+sessions refused at CHAP in a second and a half before the vault was open. So
+a PPPoE profile is written with `autoconnect=false`, and the keyring, each
+time NetworkManager took it, turns `connection.autoconnect` on for each PPPoE
+profile its table names -- `GetSettings`, then `Update2` with the profile
+whole and `NM_SETTINGS_UPDATE2_FLAG_IN_MEMORY`, the image's file untouched --
+saying `NetworkManager dials <network> now: its password is there`. From then
+on NetworkManager dials it, and dials again whenever its line is gone, as
+before. The claim `networks:pppoe_dials_with_its_password/<network>` holds it,
+a test image holding the keyring back five seconds so that the vault opens
+late.
+
+This is NetworkManager's limit, and a detour around it: NetworkManager 1.52.1
+has no way to hold a PPPoE dial until its secret is there. Its source says so
+in three places -- `src/core/ppp/nm-ppp-manager.c` asks for the password only
+when pppd's plugin asks at the CHAP challenge, `src/core/devices/nm-ppp-mgr.c`
+fails the session for `ppp-disconnect` when no agent answered, and
+`src/core/nm-policy.c` blocks autoconnect only for `no-secrets`. The network
+manager of atomos's own holds a dial for its secret: its engine asks the
+keyring for each network's secret and dials once it is answered (roadmap row
+M21.25), and the switch (M21.27) removes the agent and this turn with it. Two
+things stay open, both the coordinator's queue/02-dialrefused: a password the
+provider refuses is dialled again and again by NetworkManager's retry policy,
+and a restart of NetworkManager after the keyring took it may cost one refused
+session before the keyring's next turn.
+
 A table that is not one the profiles' maker writes, or one naming an entry the
 vault does not hold, stops the keyring and so the machine, with the reason: the
 build wrote it and checked the names, and anything else is a fault.
