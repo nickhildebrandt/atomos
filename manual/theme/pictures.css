@@ -1,0 +1,24 @@
+/* The pictures of the apps and of the desktop (decision 0087, amended
+   2026-12-22): each a reference picture a test holds a window or a screen
+   to, shown at the size the test drew it and never larger, narrowed with
+   the page where the page is narrower, its proportions kept -- the width
+   and height the build gives it reserve its place before it loads, so
+   that nothing moves -- and its caption under it, as a diagram's is.
+   Nothing here is a colour: a picture shows the app as it is drawn. */
+
+.content figure.picture {
+    margin: 1.5em 0;
+}
+
+.content figure.picture img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    margin-inline: auto;
+}
+
+.content figure.picture figcaption {
+    margin-block-start: 0.5em;
+    text-align: center;
+    font-style: italic;
+}
