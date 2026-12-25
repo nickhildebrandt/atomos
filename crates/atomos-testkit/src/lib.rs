@@ -88,6 +88,8 @@
 //! reader of [`http`]'s may until atomos-http reads chunks (decision 0336).
 //! And the [`workspace`]'s crates as a test of the repository itself finds
 //! them in its checkout, wherever they lie.
+//! And a program of the workspace a test runs as an image carries it, built
+//! by cargo from the checkout alone: [`workspace`].
 //! And the one shape of a test of a fetcher's body bound -- its length
 //! read, a byte more refused: [`bound`].
 //!

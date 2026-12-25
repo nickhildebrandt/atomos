@@ -1744,6 +1744,18 @@ mod tests {
              atomos-login alone links, whatever a row permits",
         ),
         (
+            "C-CRATES-2",
+            "the configuration reaching a program's loader through the program's crate, which its \
+             row says it never reaches",
+            "atomos-config reaches atomos-ingress through atomos-config -> atomos-lease-names -> \
+             atomos-ingress, which its row says no build of it reaches",
+        ),
+        (
+            "C-CRATES-2",
+            "a row that says its crate never reaches a crate that is no member",
+            "says atomos-config never reaches atomos-ingres, which is no member of the workspace",
+        ),
+        (
             "C-DEPS-2",
             "a member's dependency with a version of its own",
             "[dependencies] syn is written \"2\", not { workspace = true }",

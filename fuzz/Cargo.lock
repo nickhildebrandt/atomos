@@ -451,6 +451,7 @@ dependencies = [
  "atomos-jsonpath",
  "atomos-kernel-modules",
  "atomos-kiosk-options",
+ "atomos-lease-names-definition",
  "atomos-mdns",
  "atomos-namespace",
  "atomos-network-plan",
@@ -929,6 +930,8 @@ dependencies = [
  "atomos-kernel-modules",
  "atomos-keyring",
  "atomos-kiosk-options",
+ "atomos-lease-names",
+ "atomos-lease-names-definition",
  "atomos-ledger",
  "atomos-location",
  "atomos-login",
@@ -1190,6 +1193,7 @@ name = "atomos-ingress-definition"
 version = "0.1.0"
 dependencies = [
  "atomos-programs",
+ "hex",
  "thiserror",
 ]
 
@@ -1287,6 +1291,32 @@ dependencies = [
 [[package]]
 name = "atomos-label-colour"
 version = "0.1.0"
+
+[[package]]
+name = "atomos-lease-names"
+version = "0.1.0"
+dependencies = [
+ "atomos-dns",
+ "atomos-error",
+ "atomos-ingress",
+ "atomos-ingress-definition",
+ "atomos-journal",
+ "atomos-lease-names-definition",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-unbound-control",
+ "atomos-version",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-lease-names-definition"
+version = "0.1.0"
+dependencies = [
+ "atomos-dns",
+ "atomos-ingress-definition",
+ "thiserror",
+]
 
 [[package]]
 name = "atomos-ledger"
@@ -2368,6 +2398,7 @@ dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
  "atomos-bus",
+ "atomos-cargo",
  "atomos-cryptography",
  "atomos-dbus",
  "atomos-device-simulator",
