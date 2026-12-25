@@ -1,0 +1,1 @@
+{"file_format_version": "1.2.1", "layers": [{"name": "VK_LAYER_a", "type": "GLOBAL", "library_path": "libVkLayer_a.so", "api_version": "1.4.303", "implementation_version": "1", "description": "d"}, {"name": "VK_LAYER_b", "type": "INSTANCE", "library_path": "/usr/lib/libVkLayer_b.so", "api_version": "1.3.0", "implementation_version": "2", "description": "e"}]}
