@@ -101,6 +101,17 @@ pub enum Claim {
     /// The trial started once and the machine fell back to the version it
     /// ran: the second half, after the restart.
     Rollback,
+    /// The firmware measured into PCR 7 the `db` entry that verified each
+    /// image it started, never the image's signer (research ms-own-keys,
+    /// L2): the condition on which a seal survives a change of signer.
+    BootAuthority,
+    /// The TPM opens a sealed object by the signed policies atomos seals
+    /// with, and refuses every approval it must refuse (ms-own-keys, L3's
+    /// TPM half).
+    UnlockPolicy,
+    /// The key sizes the TPM takes, and whether it signs with a key of each
+    /// Secure Boot size it holds (ms-own-keys, L5).
+    TpmParameters,
     /// What the desktop spends at rest with its display lit.
     IdleLit,
     /// What the desktop spends at rest after it blanked its display.
@@ -117,7 +128,7 @@ pub enum Claim {
 
 impl Claim {
     /// Every claim, in the order `list` says them.
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 28] = [
         Self::Suspend,
         Self::Power,
         Self::Thermal,
@@ -138,6 +149,9 @@ impl Claim {
         Self::IdleMemory,
         Self::RollbackTrial,
         Self::Rollback,
+        Self::BootAuthority,
+        Self::UnlockPolicy,
+        Self::TpmParameters,
         Self::IdleLit,
         Self::IdleBlanked,
         Self::AttackSurface,
@@ -169,6 +183,9 @@ impl Claim {
             Self::IdleMemory => "idle-memory",
             Self::RollbackTrial => "rollback-trial",
             Self::Rollback => "rollback",
+            Self::BootAuthority => "boot-authority",
+            Self::UnlockPolicy => "unlock-policy",
+            Self::TpmParameters => "tpm-parameters",
             Self::IdleLit => "idle-lit",
             Self::IdleBlanked => "idle-blanked",
             Self::AttackSurface => "attack-surface",
@@ -204,6 +221,9 @@ impl Claim {
             Self::Wifi => &["associated-by-sae"],
             Self::IdleMemory => &["held"],
             Self::Rollback => &["tries-done"],
+            Self::BootAuthority => &["authorities-from-db"],
+            Self::UnlockPolicy => &["delegated-unseal"],
+            Self::TpmParameters => &["largest-rsa"],
             Self::AttackSurface => &["person-processes"],
             Self::AppMemory => &["pss-largest"],
             Self::Storm => &["start-longest"],

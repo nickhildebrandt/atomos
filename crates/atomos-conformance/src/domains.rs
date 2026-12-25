@@ -307,6 +307,16 @@ pub const NAMED_EDGES: &[NamedEdge] = &[
         to: "atomos-init",
         why: "the build carries into the initramfs what PID 1 declares it loads, never a copy: its modules and the hash's implementations (decision 0061; roadmap M15.71, M15.87)",
     },
+    NamedEdge {
+        from: "atomos-hardware-harness",
+        to: "atomos-attestation",
+        why: "the harness's boot-authority claim reads the firmware's event log and holds it to the TPM's PCR 7 by the one reader and computation of PCR 7 atomos has, never one of its own (archreview-r28 R28-3; roadmap M9.81)",
+    },
+    NamedEdge {
+        from: "atomos-hardware-harness",
+        to: "atomos-image",
+        why: "the harness's claims of the firmware and the TPM read db by the one reader of signature lists and work out decision 0065's policies by the one arithmetic a build signs by, so that the TPM is held to what a build computes (roadmap M9.81)",
+    },
 ];
 
 /// The domain of the table named `name`.
