@@ -242,7 +242,12 @@ pub(crate) const RULE: Rule = Rule {
     // the method.
     class: Class::Positive,
     set: Set::Lint,
-    reach: Reach::Tree,
+    // What a file is found for is the file alone, but for the Shell's that
+    // names no call: the Shell's file is what every file is judged by.
+    reach: Reach::File {
+        kinds: &["rs"],
+        context: &[THE_SHELL],
+    },
     places: PLACES,
     check,
     breakers: &[
