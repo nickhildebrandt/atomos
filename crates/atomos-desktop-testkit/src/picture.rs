@@ -393,11 +393,6 @@ fn drawn(widget: &gtk::Widget, bound: Duration) -> Result<gtk::WidgetPaintable, 
     }
 }
 
-/// The variable the CI driver names its run's directory in, as
-/// `atomos-ci`'s task sets it -- the two say one name -- and which a gate
-/// brings home whole as the run's evidence.
-pub const RUN: &str = "ATOMOS_CI_RUN";
-
 /// The directory, in the run's, the pictures of the comparisons that
 /// failed are kept in.
 const PICTURES: &str = "atomos-pictures";
@@ -431,9 +426,7 @@ const BEYOND: &str = "beyond-the-bound.txt";
 /// in the CI driver's run, whose directory a gate brings home with its
 /// evidence; outside a run, nowhere.
 fn evidence() -> Option<PathBuf> {
-    std::env::var_os(RUN)
-        .filter(|directory| !directory.is_empty())
-        .map(|directory| PathBuf::from(directory).join(PICTURES))
+    atomos_testkit::driver_run::directory().map(|directory| directory.join(PICTURES))
 }
 
 /// Holds a picture -- the PNG file GDK writes of it -- to its reference, a
@@ -443,7 +436,8 @@ fn evidence() -> Option<PathBuf> {
 /// reference's bytes, as [`atomos_testkit::golden::compared`] does. The
 /// pictures of a comparison that fails are kept as [`compare_keeping`]
 /// keeps them, in `atomos-pictures/` of the CI driver's run directory,
-/// which [`RUN`] names, and outside a run not at all.
+/// which [`atomos_testkit::driver_run::VARIABLE`] names, and outside a run
+/// not at all.
 ///
 /// # Errors
 ///

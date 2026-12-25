@@ -9,10 +9,11 @@
 //! Whoever hands an image over hands
 //! its record with it. And what it says the image carries is read with the
 //! records of the project's other images, each thing held to one build
-//! (decision 0318). The generation of each stateful component it carries
-//! is read from the versions of its packages (roadmap M16.2): the same
-//! whatever the order the components are named in, and only of the
-//! components named.
+//! (decision 0318) -- and entered, as a summary of it, into the directory of
+//! the run that built it, which every later build of the run reads back.
+//! The generation of each stateful component it carries is read from the
+//! versions of its packages (roadmap M16.2): the same whatever the order
+//! the components are named in, and only of the components named.
 //!
 //! Every reader answers or refuses, never panics, and the readers of one
 //! record agree: a record the strict reader takes, by an atomos of the
@@ -20,20 +21,22 @@
 //! of the build before takes as the same record; and where both the
 //! build's reader and the installer's take it, they say it is the build of
 //! one configuration, as does the reader of what the image carries; and an
-//! image beside a copy of itself is judged as the image alone is; and a
+//! image beside a copy of itself is judged as the image alone is; a
 //! variable's value a build from it would take reads back as the JSON it
-//! was written as (`variables::recalled`, `variables::recorded`). Its seeds
+//! was written as (`variables::recalled`, `variables::recorded`); and what
+//! an image carries, as a summary, reads back as it was, whether it was read
+//! from a record or from a summary. Its seeds
 //! are a record of a build that installed packages and wrote two files, one
 //! that installed nothing, one by another atomos, one by a tree that was not
 //! its commit, one whose release files do not make its state, one by
-//! another compiler, and one that laid a program in each part of its image
-//! and a tree (`laid.json`).
+//! another compiler, one that laid a program in each part of its image
+//! and a tree (`laid.json`), and a summary of an image (`summary.json`).
 //!
 //! Checksums: the SHA-256 over the release's files a record carries, which
 //! `Recorded::read` holds after the version and the commit; the readers of a
 //! finished and a carried record check none.
 
-use atomos_engine::carried::{Carried, Catalogue};
+use atomos_engine::carried::{Carried, Concordance, ProjectKey};
 use atomos_engine::manifest::{Builder, Finished, Toolchain};
 use atomos_engine::recorded::Recorded;
 use atomos_modulekit::migration::Component;
@@ -110,7 +113,20 @@ fn exercise(data: &[u8]) {
             "one record read as the builds of two configurations"
         );
     }
-    if let Ok(carried) = Carried::read(text) {
+    let key = ProjectKey::of_certificate(b"the project's db certificate");
+    if let Ok(summary) = Carried::read_summary(text) {
+        assert_eq!(
+            Carried::read_summary(&summary.summary()),
+            Ok(summary),
+            "a summary read back as another image"
+        );
+    }
+    if let Ok(carried) = Carried::read(text, &key) {
+        assert_eq!(
+            Carried::read_summary(&carried.summary()).as_ref(),
+            Ok(&carried),
+            "what a record says an image carries, as a summary, read back as another image"
+        );
         if let Some(finished) = &finished {
             assert_eq!(
                 carried.image, finished.configuration,
@@ -118,11 +134,23 @@ fn exercise(data: &[u8]) {
             );
         }
         // An image beside a copy of itself under another name: judged as
-        // the image alone is, and each thing it carries, carried by both.
+        // the image alone is, and each thing it carries, carried by both --
+        // and so when it is joined to a run of its copy.
         let mut copy = carried.clone();
         copy.image.push_str("-copy");
-        let alone = Catalogue::of(std::slice::from_ref(&carried));
-        let both = Catalogue::of(&[carried, copy]);
+        let alone = Concordance::of(std::slice::from_ref(&carried));
+        let joined = Concordance::joined(&carried, std::slice::from_ref(&copy));
+        assert_eq!(
+            alone.is_ok(),
+            joined.is_ok(),
+            "an image joined to a run of its copy judged apart"
+        );
+        let both = Concordance::of(&[carried, copy]);
+        assert_eq!(
+            joined.ok(),
+            both.clone().ok(),
+            "a run of the image's copy joined as both"
+        );
         assert_eq!(
             alone.is_ok(),
             both.is_ok(),
