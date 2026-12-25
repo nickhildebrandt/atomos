@@ -8,7 +8,8 @@
 //! and its root end (Q-201); before any of it, the early key that opens
 //! the datasets the vault itself needs first (Q-399); and the vault's
 //! passphrase as the TPM keeps it, opened before the keyring starts and left
-//! to be sealed again (decision 0258).
+//! to be sealed again (decision 0258); and its configuration, which says the
+//! periods it issues and watches by (Q-266).
 //!
 //! A library beside the program so that a test can put the keyring on a bus of
 //! its own, with a NetworkManager of its own, and ask it: the program's paths
@@ -39,6 +40,11 @@ pub const LINKED: [&str; 4] = [
     "libssl.so.3",
 ];
 
+/// What begins every line the keyring says: its name, as journald's
+/// console and a person reading a stream see it.
+pub(crate) const SAID_BY: &str = "atomos-keyring: ";
+
+pub mod configuration;
 pub mod credentials;
 pub mod early;
 pub mod give;
@@ -56,7 +62,7 @@ pub mod watch;
 /// keyring writes a line (§5d rule 27).
 #[track_caller]
 pub fn say(priority: Priority, text: impl std::fmt::Display) {
-    atomos_journal::say(priority, &format!("atomos-keyring: {text}"));
+    atomos_journal::say(priority, &format!("{SAID_BY}{text}"));
 }
 
 /// Says `record` at info as an audit record (decision 0256 §3), from the
@@ -65,9 +71,16 @@ pub fn say(priority: Priority, text: impl std::fmt::Display) {
 #[track_caller]
 pub fn audit(record: impl std::fmt::Display) {
     atomos_journal::record(
-        &atomos_journal::entry::Entry::new(Priority::Info, &format!("atomos-keyring: {record}"))
-            .audited(),
+        &atomos_journal::entry::Entry::new(Priority::Info, &format!("{SAID_BY}{record}")).audited(),
     );
+}
+
+/// Says at the keyring's start which periods it keeps (Q-266): the
+/// catalogue's `keyring-periods`, from the line that calls it
+/// ([`periods::Periods::said`]).
+#[track_caller]
+pub fn say_periods(periods: periods::Periods) {
+    periods.said(atomos_journal::record);
 }
 
 /// [`say()`], the words written as `format!` takes them:

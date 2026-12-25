@@ -90,12 +90,14 @@ impl Watch {
     /// A watch over `issued` -- what the giver gives -- that issues again
     /// from the root in `vault` for the units `table` gives it to, and asks
     /// systemd on the bus at `bus` -- the system's, where it is none -- to
-    /// restart them.
+    /// restart them, keeping `periods` (Q-266): those the keyring's
+    /// configuration says, which it issued `issued` for.
     #[must_use]
     pub fn new(
         table: Table,
         vault: Arc<Vault>,
         issued: Arc<RwLock<Issued>>,
+        periods: Periods,
         bus: Option<String>,
     ) -> Self {
         Self {
@@ -104,7 +106,7 @@ impl Watch {
             issued,
             bus,
             unrestarted: BTreeMap::new(),
-            periods: Periods::SHIPPED,
+            periods,
             kept: None,
         }
     }
@@ -117,12 +119,6 @@ impl Watch {
             kept: Some(kept),
             ..self
         }
-    }
-
-    /// This, keeping `periods` (Q-266) rather than those an image ships.
-    #[must_use]
-    pub fn keeping(self, periods: Periods) -> Self {
-        Self { periods, ..self }
     }
 
     /// Looks once, at `now`: what there is to say, each line for the journal
@@ -155,7 +151,7 @@ impl Watch {
         let because = if kept_one {
             Some("was the one kept, given as another could not be issued".to_owned())
         } else {
-            validity.and_then(|validity| due(validity, at, self.periods.renewed))
+            validity.and_then(|validity| due(validity, at, self.periods.renewed()))
         };
         if let Some(because) = because {
             said.extend(self.issued_again(now, &because, kept_one, validity));
@@ -201,7 +197,7 @@ impl Watch {
         validity: Option<Validity>,
     ) -> Vec<(Priority, String)> {
         let mut said = Vec::new();
-        match issue::issued_lasting(&self.table, &self.vault, now, self.periods.lasts) {
+        match issue::issued(&self.table, &self.vault, now, self.periods) {
             Ok(again) => {
                 if let Some(kept) = &self.kept
                     && let Err(failure) = issue::keep_members(
@@ -267,7 +263,7 @@ pub fn keep(mut watch: Watch) -> ! {
             reason = "the watch looks again after its period, as its periods say: what it looks \
                       at, the ends of certificates, comes with the clock, which no event marks"
         )]
-        std::thread::sleep(watch.periods.every);
+        std::thread::sleep(watch.periods.every());
     }
 }
 
@@ -404,7 +400,7 @@ mod tests {
             ends: 1_000 * DAY,
             root_ends: 4_000 * DAY,
         };
-        let renewed = Periods::SHIPPED.renewed;
+        let renewed = Periods::Shipped.renewed();
         assert_eq!(due(validity, 969 * DAY, renewed), None);
         assert_eq!(
             due(validity, 970 * DAY, renewed).as_deref(),
@@ -420,7 +416,7 @@ mod tests {
         };
         assert_eq!(due(with_the_root, 990 * DAY, renewed), None);
         // The long run's: five minutes before.
-        let short = Periods::SHORT.renewed;
+        let short = Periods::Short.renewed();
         assert_eq!(due(validity, 1_000 * DAY - 301, short), None);
         assert!(due(validity, 1_000 * DAY - 300, short).is_some());
     }
@@ -432,7 +428,7 @@ mod tests {
             ends: 1_000 * DAY,
             root_ends: 4_000 * DAY,
         };
-        let renewed = Periods::SHORT.renewed;
+        let renewed = Periods::Short.renewed();
         assert_eq!(
             due(validity, 635 * DAY - 1, renewed).as_deref(),
             Some(

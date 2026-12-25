@@ -181,7 +181,8 @@ impl std::fmt::Debug for Entry {
 /// Every entry of the test's layer for `fitting`, of an image that says
 /// `said` of itself in its sections, its test line `line` -- in the order the archive holds
 /// them: the daemon and its parts, the tunnels' profiles with the test's
-/// devices, the world's trust, the updater's words, the vault, the radios,
+/// devices, the world's trust, the keyring's short periods, the updater's
+/// words, the vault, the radios,
 /// the stand-in for Setup, the files a test stands in with, the fixtures,
 /// and the test's command line last.
 ///
@@ -221,6 +222,19 @@ pub fn entries(
             &path,
             0o644,
             Content::File(content.into_bytes()),
+        );
+    }
+    // The long run's periods (Q-266), in the configuration of the program
+    // that keeps them, written by its own writer: nothing else says them.
+    if fitting.short_periods {
+        let keyring = atomos_keyring::configuration::Configuration {
+            periods: atomos_keyring::periods::Periods::Short,
+        };
+        lay(
+            Fitting::ShortPeriods,
+            atomos_keyring::configuration::FILE,
+            0o644,
+            Content::File(keyring.written().into_bytes()),
         );
     }
     if fitting.updates_said {
