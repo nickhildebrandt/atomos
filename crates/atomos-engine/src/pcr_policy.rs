@@ -270,7 +270,10 @@ mod tests {
         assert!(written.status.success());
         assert_eq!(
             key.fingerprint().expect("a print"),
-            atomos_cryptography::digest::sha256(&written.stdout)
+            atomos_cryptography::digest::shared(
+                atomos_cryptography::digest::Shared::SystemdKeyFingerprint,
+                &written.stdout,
+            )
         );
     }
 

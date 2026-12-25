@@ -26,8 +26,6 @@
 //!
 //! [decision 0061]: ../../../docs/decisions/0061-the-system-on-partitions-of-its-own.md
 
-use atomos_cryptography::digest::Sha256;
-
 /// The size of a data block and of a hash block: the page size, which is what
 /// dm-verity reads in and what `veritysetup` chooses.
 pub const BLOCK: usize = 4096;
@@ -295,7 +293,9 @@ pub fn verify(image: &[u8], partition: &[u8], verity: &Verity) -> Result<(), Mis
 
 /// SHA-256 of the salt and then `block`: hash format 1, the salt first.
 fn digest(salt: &[u8], block: &[u8]) -> [u8; DIGEST] {
-    let mut hasher = Sha256::new();
+    let mut hasher = atomos_cryptography::digest::Hashing::standard(
+        atomos_cryptography::digest::Standard::DmVerity,
+    );
     hasher.update(salt);
     hasher.update(block);
     hasher.finish()

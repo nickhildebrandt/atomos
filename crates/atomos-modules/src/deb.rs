@@ -507,7 +507,7 @@ mod tests {
             conffiles: vec!["/etc/zfs/zed.d/zed.rc".to_owned()],
         };
         let deb = written(&control(), &scripts, &tree, 1_764_720_000).expect("written");
-        let digest = hex::encode(atomos_cryptography::digest::sha256(&deb));
+        let digest = hex::encode(atomos_cryptography::digest::content(&deb));
         assert_eq!(
             (deb.len(), digest.as_str()),
             (

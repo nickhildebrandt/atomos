@@ -9,13 +9,14 @@
 use std::collections::BTreeMap;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use atomos_cryptography::digest::sha512;
+use atomos_cryptography::digest::Pinned;
 use atomos_ledger::key::{Composite, Verifier};
 use atomos_release_index::Word;
 use atomos_release_index::index::Entry;
 use atomos_release_index::sign::{
     Declined, INDEX_LIFETIME, Kept, SignIndex, SignTimestamp, TIMESTAMP_LIFETIME,
 };
+use atomos_release_index::timestamp;
 use atomos_release_index::verify::{self, Seen, TIMESTAMP_LARGEST, Unverified};
 use atomos_secret::Key;
 use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
@@ -118,7 +119,7 @@ fn a_signed_index_is_taken_through_its_timestamp() {
     let timestamp = verify::timestamp(&stamp, &trusted).expect("a timestamp");
     assert_eq!(timestamp.expires, NOW + TIMESTAMP_LIFETIME);
     assert!(timestamp.index.names(&index));
-    assert!(verify::pinned(&index, &trusted, &sha512(index.as_bytes())).is_ok());
+    assert!(verify::pinned(&index, &trusted, &timestamp::pin(&index)).is_ok());
 }
 
 proptest! {
@@ -187,7 +188,7 @@ proptest! {
         after in 0..2 * INDEX_LIFETIME,
     ) {
         let (_, trusted, _, index, stamp) = signed_at_now();
-        let pin = sha512(index.as_bytes());
+        let pin = timestamp::pin(&index);
         let taken = newest(&stamp, &index, &trusted, NOW + after, Seen::default());
         if after < TIMESTAMP_LIFETIME {
             prop_assert!(taken.is_ok(), "{taken:?}");
@@ -216,7 +217,7 @@ proptest! {
 #[test]
 fn an_expired_index_or_timestamp_is_refused_and_a_pinned_index_is_not() {
     let (mut signer, trusted, mut kept, index, stamp) = signed_at_now();
-    let pin = sha512(index.as_bytes());
+    let pin = timestamp::pin(&index);
     // The second the timestamp expires, and the one before.
     assert!(
         newest(
@@ -259,7 +260,7 @@ fn an_expired_index_or_timestamp_is_refused_and_a_pinned_index_is_not() {
     // A pinned index long expired.
     assert!(verify::pinned(&index, &trusted, &pin).is_ok());
     assert_eq!(
-        verify::pinned(&index, &trusted, &[0; 64]).expect_err("another pin"),
+        verify::pinned(&index, &trusted, &Pinned::read([0; 64])).expect_err("another pin"),
         Unverified::Unpinned
     );
 }

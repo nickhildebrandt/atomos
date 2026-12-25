@@ -593,7 +593,7 @@ mod tests {
         let key = Keyring::at(state.join("atomos/journal.key"))
             .made()
             .expect("made");
-        let digest = atomos_cryptography::digest::sha256(&bytes(&key));
+        let digest = atomos_cryptography::digest::content(&bytes(&key));
         std::fs::write(
             state.join(format!("made.{}", std::process::id())),
             hex::encode(digest),
@@ -636,7 +636,7 @@ mod tests {
             .read()
             .expect("read")
             .expect("made");
-        let digest = hex::encode(atomos_cryptography::digest::sha256(&bytes(&key)));
+        let digest = hex::encode(atomos_cryptography::digest::content(&bytes(&key)));
         let made: Vec<String> = names(state.path())
             .iter()
             .filter(|name| name.starts_with("made."))

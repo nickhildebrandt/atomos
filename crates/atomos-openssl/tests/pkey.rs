@@ -78,6 +78,10 @@ proptest! {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos-openssl's own tests of the digests it binds, in the layer no crate but atomos-cryptography links (decision 0261, C-CRYPTO-1; CONTRIBUTING.md §13)"
+    )]
     fn an_ecdsa_signature_holds_and_fails_once_a_bit_flips(
         data in vec(any::<u8>(), 0..512),
         bit in any::<usize>(),

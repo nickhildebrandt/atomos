@@ -391,7 +391,10 @@ fn key_of(seed: &[u8; 32]) -> Result<PrivateKey, Error> {
 /// says one: a DS record of the key's tag, its algorithm and the SHA-256 of
 /// the key (RFC 4034, 5).
 fn anchored(dnskey: &[u8]) -> String {
-    let digest = atomos_cryptography::digest::sha256(&[Name::root().wire(), dnskey].concat());
+    let digest = atomos_cryptography::digest::standard(
+        atomos_cryptography::digest::Standard::DelegationSigner,
+        &[Name::root().wire(), dnskey].concat(),
+    );
     format!(
         "server:\n    trust-anchor: \". DS {} {ALGORITHM} 2 {}\"\n",
         key_tag(dnskey),

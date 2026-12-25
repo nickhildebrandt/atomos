@@ -182,7 +182,7 @@ pub struct DigestCheck {
     /// The digest signed.
     expected: [u8; digest::SHA256],
     /// The digest of what came so far.
-    running: digest::Sha256,
+    running: digest::Hashing,
 }
 
 /// The body is not the one signed.
@@ -196,7 +196,7 @@ impl DigestCheck {
     pub fn new(expected: [u8; digest::SHA256]) -> Self {
         Self {
             expected,
-            running: digest::Sha256::new(),
+            running: digest::Hashing::content(),
         }
     }
 
@@ -238,7 +238,7 @@ mod tests {
         // API reference's "Common Request Headers".
         assert_eq!(
             ContentSha256::read(EMPTY.as_bytes()),
-            Ok(ContentSha256::Digest(digest::sha256(b"")))
+            Ok(ContentSha256::Digest(digest::content(b"")))
         );
         assert_eq!(
             ContentSha256::read(b"UNSIGNED-PAYLOAD"),
@@ -290,11 +290,11 @@ mod tests {
     fn a_body_is_the_one_signed_only_with_every_byte() {
         // State: bytes fed in pieces, then asked. Oracle: SHA-256 of the
         // whole.
-        let mut check = DigestCheck::new(digest::sha256(b"hello world"));
+        let mut check = DigestCheck::new(digest::content(b"hello world"));
         check.update(b"hello ");
         check.update(b"world");
         assert_eq!(check.finish(), Ok(()));
-        let mut short = DigestCheck::new(digest::sha256(b"hello world"));
+        let mut short = DigestCheck::new(digest::content(b"hello world"));
         short.update(b"hello");
         assert_eq!(short.finish(), Err(Mismatch));
     }
@@ -380,7 +380,7 @@ mod tests {
         #[test]
         fn any_split_of_a_body_checks_as_the_whole(body in proptest::collection::vec(any::<u8>(), 0..256), at in 0_usize..256) {
             let at = at.min(body.len());
-            let mut check = DigestCheck::new(digest::sha256(&body));
+            let mut check = DigestCheck::new(digest::content(&body));
             check.update(&body[..at]);
             check.update(&body[at..]);
             prop_assert_eq!(check.finish(), Ok(()));

@@ -190,7 +190,9 @@ fn read_at_its_start(
 /// signed once, by the run's key, and the next start loads it again.
 fn loaded_alone(log: &Verified<'_>, image: &[u8]) {
     let (covered, _) = atomos_image::authenticode::signed(image).expect("a signed UKI");
-    let mut authenticode = atomos_cryptography::digest::Sha256::new();
+    let mut authenticode = atomos_cryptography::digest::Hashing::standard(
+        atomos_cryptography::digest::Standard::Authenticode,
+    );
     for range in covered.covered() {
         authenticode.update(range);
     }

@@ -1012,7 +1012,10 @@ impl SoftwareTpm {
             .env("TPM2TOOLS_TCTI", &self.device)
             .arg(format!(
                 "{pcr}:sha256={}",
-                hex::encode(atomos_cryptography::digest::sha256(event))
+                hex::encode(atomos_cryptography::digest::standard(
+                    atomos_cryptography::digest::Standard::TcgPcClientEvent,
+                    event
+                ))
             ))
             .output()
             .expect("tpm2_pcrextend runs");

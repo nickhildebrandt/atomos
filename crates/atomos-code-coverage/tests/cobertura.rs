@@ -79,7 +79,7 @@ fn the_vendored_dtd_is_cobertura_s_own_as_pinned() {
     // when it was vendored (2026-12-24).
     let bytes = std::fs::read(DTD).expect("vendored");
     assert_eq!(
-        hex::encode(atomos_cryptography::digest::sha256(&bytes)),
+        hex::encode(atomos_cryptography::digest::content(&bytes)),
         "61fbbc0a260337fe9ad59bd671b52e5f2677978a41e1e5bb7ae594fa01252d06"
     );
 }

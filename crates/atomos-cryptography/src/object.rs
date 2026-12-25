@@ -929,7 +929,7 @@ mod tests {
             writer.write_all(&plain).expect("written");
             let sealed = writer.finish().expect("sealed");
             assert_eq!(
-                hex::encode(crate::digest::sha256(&sealed)),
+                hex::encode(crate::digest::content(&sealed)),
                 digest,
                 "{length} bytes"
             );

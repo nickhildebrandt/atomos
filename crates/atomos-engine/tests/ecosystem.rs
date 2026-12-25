@@ -75,10 +75,28 @@ impl Registry {
     }
 }
 
-/// The file npm's cache holds a package under: its content store, by the
-/// SHA-512 of `bytes`.
-fn content_path(into: &Path, bytes: &[u8]) -> PathBuf {
-    let encoded = hex::encode(atomos_cryptography::digest::sha512(bytes));
+/// The file npm's cache holds the package at `url` under: its content
+/// store, by the SHA-512 the parity project's lock pins it by, its
+/// `integrity` -- the hash cacache looks it up by.
+fn content_path(into: &Path, url: &str) -> PathBuf {
+    let lock: serde_json::Value =
+        serde_json::from_slice(&parity_lock()).expect("the fixture's lock is JSON");
+    let integrity = lock["packages"]
+        .as_object()
+        .expect("the lock's packages")
+        .values()
+        .find(|package| package["resolved"] == url)
+        .and_then(|package| package["integrity"].as_str())
+        .expect("the lock pins the package");
+    let pin = atomos_cryptography::base64::decode(
+        integrity
+            .strip_prefix("sha512-")
+            .expect("pinned by SHA-512"),
+    )
+    .expect("base64")
+    .try_into()
+    .expect("a SHA-512");
+    let encoded = hex::encode(atomos_cryptography::digest::Pinned::read(pin).bytes());
     into.join("_cacache/content-v2/sha512")
         .join(&encoded[..2])
         .join(&encoded[2..4])
@@ -135,9 +153,9 @@ fn a_project_s_packages_are_fetched_once_kept_and_laid_where_npm_reads_them_by_t
         ]
     );
     assert_eq!(supplied.findings, [], "no package runs a script");
-    for bytes in files.values() {
+    for (url, bytes) in &files {
         assert_eq!(
-            &std::fs::read(content_path(&first, bytes)).expect("laid"),
+            &std::fs::read(content_path(&first, url)).expect("laid"),
             bytes
         );
     }
@@ -157,9 +175,9 @@ fn a_project_s_packages_are_fetched_once_kept_and_laid_where_npm_reads_them_by_t
         0,
         "nothing fetched again"
     );
-    for bytes in files.values() {
+    for (url, bytes) in &files {
         assert_eq!(
-            &std::fs::read(content_path(&second, bytes)).expect("laid"),
+            &std::fs::read(content_path(&second, url)).expect("laid"),
             bytes
         );
     }
@@ -270,7 +288,8 @@ fn a_refused_or_unread_lock_fetches_nothing() {
 fn a_file_is_fetched_once_however_often_the_lock_names_it_and_held_to_the_hash_it_is_pinned_by() {
     let workspace = TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a workspace");
     let files = registry();
-    let seven = &files["https://registry.npmjs.org/is-number/-/is-number-7.0.0.tgz"];
+    let seven_at = "https://registry.npmjs.org/is-number/-/is-number-7.0.0.tgz";
+    let seven = &files[seven_at];
 
     let mut twice: serde_json::Value =
         serde_json::from_slice(&parity_lock()).expect("the fixture's lock is JSON");
@@ -293,11 +312,11 @@ fn a_file_is_fetched_once_however_often_the_lock_names_it_and_held_to_the_hash_i
         "is-number 7.0.0 once"
     );
     assert_eq!(
-        &std::fs::read(content_path(&into, seven)).expect("laid"),
+        &std::fs::read(content_path(&into, seven_at)).expect("laid"),
         seven
     );
 
-    let sha256 = atomos_cryptography::digest::sha256(seven);
+    let sha256 = atomos_cryptography::digest::content(seven);
     let integrity = format!("sha256-{}", atomos_cryptography::base64::encode(&sha256));
     let served = Registry::of(files.clone());
     let into = workspace.path().join("sha256");
@@ -319,7 +338,7 @@ fn a_file_is_fetched_once_however_often_the_lock_names_it_and_held_to_the_hash_i
 
     let other = format!(
         "sha256-{}",
-        atomos_cryptography::base64::encode(&atomos_cryptography::digest::sha256(b"another"))
+        atomos_cryptography::base64::encode(&atomos_cryptography::digest::content(b"another"))
     );
     let error = ecosystem::npm(
         &Cache::none(),
@@ -423,9 +442,9 @@ fn a_package_not_kept_is_said_and_still_laid_and_what_an_interrupted_supply_left
             "{heard:?}"
         );
     }
-    for bytes in files.values() {
+    for (url, bytes) in &files {
         assert_eq!(
-            &std::fs::read(content_path(&into, bytes)).expect("laid"),
+            &std::fs::read(content_path(&into, url)).expect("laid"),
             bytes
         );
     }
@@ -647,7 +666,7 @@ fn npm_builds_a_real_project_without_a_network_from_what_atomos_laid() {
     // the registry -- and installs nothing.
     let is_odd = content_path(
         &cache,
-        &registry()["https://registry.npmjs.org/is-odd/-/is-odd-3.0.1.tgz"],
+        "https://registry.npmjs.org/is-odd/-/is-odd-3.0.1.tgz",
     );
     let kept = std::fs::read(&is_odd).expect("laid");
     std::fs::remove_file(&is_odd).expect("taken out");

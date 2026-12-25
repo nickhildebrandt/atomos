@@ -114,8 +114,8 @@ proptest! {
     ) {
         let root = place();
         let store = Store::open(root.path()).expect("a store");
-        let key = hex::encode(atomos_cryptography::digest::sha256(&payload));
-        let named = |bytes: &[u8]| hex::encode(atomos_cryptography::digest::sha256(bytes)) == key;
+        let key = hex::encode(atomos_cryptography::digest::content(&payload));
+        let named = |bytes: &[u8]| hex::encode(atomos_cryptography::digest::content(bytes)) == key;
         store.put(&key, &payload).expect("written");
         prop_assert_eq!(store.held(&key, named).expect("read"), Some(payload.clone()));
 
