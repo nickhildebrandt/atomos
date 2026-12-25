@@ -80,7 +80,7 @@ nothing but a warning.
 
 ## What the machine runs, which atomos configures and does not fetch with
 
-- **atomos-time** keeps the time from PTB's, Netnod's and TimeNL's servers
+- **atomos-time** keeps the time from PTB's, Netnod's, BEV's and Cloudflare's servers
   over NTS, or the configuration's `time.servers`, over NTS as well: never
   plain NTP (Q-243). On a machine that serves time to its networks, its
   server, `atomos-time serve`, answers the machines there -- over NTS, and
