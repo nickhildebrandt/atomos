@@ -860,7 +860,7 @@ fn suggested(nearest: &[&'static str]) -> String {
     if nearest.is_empty() {
         String::new()
     } else {
-        format!(" -- did you mean {}?", crate::near::either(nearest))
+        format!(" -- did you mean {}?", atomos_yaml::near::either(nearest))
     }
 }
 
@@ -897,7 +897,10 @@ impl FromStr for Spoken {
         }
         let protocol = named(word).ok_or_else(|| Unspoken::Unknown {
             word: word.to_owned(),
-            nearest: crate::near::nearest(word, CATALOGUE.iter().map(|protocol| protocol.name)),
+            nearest: atomos_yaml::near::nearest(
+                word,
+                CATALOGUE.iter().map(|protocol| protocol.name),
+            ),
         })?;
         match (protocol.assignment, number) {
             (Assignment::Unassigned(_), None) => Err(Unspoken::Unassigned {

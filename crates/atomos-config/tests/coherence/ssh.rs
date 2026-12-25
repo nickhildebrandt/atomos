@@ -33,6 +33,8 @@ fn ssh_cannot_answer_on_an_undeclared_network() {
         "it should say what does exist: {}",
         c.remedy
     );
+    // Nothing near `guest` is declared: no name is offered as meant.
+    assert!(!c.remedy.contains("did you mean"), "{}", c.remedy);
 }
 
 #[test]
