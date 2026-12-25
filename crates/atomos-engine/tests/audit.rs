@@ -10,6 +10,10 @@
 use atomos_engine::audit;
 use atomos_modulekit::rootfs::{Entry, Owner, Rootfs, Unresolvable};
 
+/// The rule of the journal, its cases beside the rest.
+#[path = "audit/journal.rs"]
+mod journal;
+
 /// A tree with one file in it.
 fn holding(path: &str, contents: &str) -> Rootfs {
     let mut entries = std::collections::BTreeMap::new();

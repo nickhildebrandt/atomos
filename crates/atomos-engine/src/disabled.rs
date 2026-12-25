@@ -176,7 +176,7 @@ fn shipped_by(image: &Rootfs) -> BTreeMap<String, String> {
 /// it depends on, transitively, by `Depends` and `Pre-Depends`, a virtual
 /// name for every package that provides it -- with the first root, in the
 /// order given, that brings it.
-fn brought_by<'a>(
+pub(crate) fn brought_by<'a>(
     image: &Rootfs,
     roots: &[&'a str],
 ) -> Result<BTreeMap<String, &'a str>, status::Error> {
