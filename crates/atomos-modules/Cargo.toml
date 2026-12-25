@@ -331,6 +331,9 @@ atomos-network-manager = { workspace = true }
 # The network test fetches what a build gives its package steps (§15.5) the
 # way a build does: through the archive client.
 atomos-oci = { workspace = true }
+# A Secure Boot signer's certificate as its profile makes it (decision
+# 0346).
+atomos-pki = { workspace = true }
 # The power service, whose socket and knobs the sleep module's units
 # of it name: held together with the program's own places without the build
 # linking it, as the dyndns module's are -- linked, its Varlink would turn

@@ -32,10 +32,8 @@ use std::sync::{Arc, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use atomos_openssl::asn1::{Asn1Time, Asn1TimeRef};
-use atomos_openssl::ec::EcGroup;
 use atomos_openssl::error::ErrorStack;
 use atomos_openssl::ex_data::Index;
-use atomos_openssl::nid::Nid;
 use atomos_openssl::pkey::PKey;
 use atomos_openssl::ssl::{
     Ssl, SslAcceptor, SslConnector, SslConnectorBuilder, SslMethod, SslVerifyMode, SslVersion,
@@ -45,7 +43,9 @@ use atomos_openssl::x509::{X509, X509StoreContextRef};
 use atomos_secret::SecretString;
 
 use super::{Asked, Error, Exceptions, Offered, Stream, server, spoken, trust, unmade};
+use crate::Refused;
 use crate::approved::PUBLIC_TIME;
+use crate::key::{Kind, PrivateKey};
 use crate::policy::{self, Allowance, Peer, TlsVersion};
 
 /// `X509_V_ERR_CERT_NOT_YET_VALID`, OpenSSL's verdict on a certificate
@@ -595,18 +595,11 @@ impl NtsServer {
     /// certificate -- a `name` with a NUL in it, which no certificate can
     /// name, among them.
     pub fn self_certified(name: &str) -> Result<(String, SecretString), Error> {
-        let made = (|| {
-            let curve = EcGroup::from_curve_name(Nid::SECP384R1)?;
-            let key = PKey::generate_ec(&curve)?;
-            let certificate = server::certified(name, &key)?.to_pem()?;
-            let key = key.private_key_to_pem_pkcs8()?;
-            // PEM is ASCII alone: read as text, nothing is lost.
-            Ok((
-                String::from_utf8_lossy(&certificate).into_owned(),
-                SecretString::from(String::from_utf8_lossy(key.expose_secret()).into_owned()),
-            ))
-        })();
-        made.map_err(unmade)
+        let made = || -> Result<_, Refused> {
+            let key = PrivateKey::generate(Kind::EcdsaP384)?;
+            Ok((server::certified(name, &key)?.pem()?, key.pem()?))
+        };
+        made().map_err(|why| Error::Unmade { why })
     }
 
     /// The handshake of a client over `stream`: the connection, once

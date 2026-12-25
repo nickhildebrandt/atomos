@@ -5,8 +5,6 @@
 //! split them, and every record or message it cannot read said.
 
 use atomos_budget::{Budget, Limits};
-use atomos_cryptography::certificate::{Issuer, Request, Role, Serial, issue};
-use atomos_cryptography::key::{Kind, PrivateKey};
 use proptest::prelude::*;
 
 use super::hello::{
@@ -175,26 +173,65 @@ fn a_server_hello(version: u16) -> ServerHello {
     }
 }
 
+/// Self-signed Ed25519 certificates of `CN=<name>`, serial `0xC0FFEE`,
+/// valid from 2026-12-21 for a day, by name: frozen, certificates alone,
+/// each key thrown away once it signed. Only atomos-pki's profiles and
+/// the cryptography's own tests call the encoder, and no profile writes a
+/// serial its caller chooses (decision 0346). OpenSSL 3.5.10 made each:
+///
+/// ```text
+/// openssl genpkey -algorithm ed25519 -out key.pem
+/// openssl req -x509 -new -key key.pem -subj "/CN=<name>" -set_serial 0xC0FFEE \
+///     -not_before 20261221000000Z -not_after 20261222000000Z \
+///     -outform DER -out certificate.der
+/// base64 -w0 certificate.der
+/// ```
+const CERTIFICATES: [(&str, &str); 9] = [
+    (
+        "a.example.test",
+        "MIIBNjCB6aADAgECAgQAwP/uMAUGAytlcDAZMRcwFQYDVQQDDA5hLmV4YW1wbGUudGVzdDAeFw0yNjEyMjEwMDAwMDBaFw0yNjEyMjIwMDAwMDBaMBkxFzAVBgNVBAMMDmEuZXhhbXBsZS50ZXN0MCowBQYDK2VwAyEAbbyl9kJjrMMXlTKCL+anaEzsG/HrQPPo8kJuYVNo03SjUzBRMB0GA1UdDgQWBBRlP6TKLy07AcwLPZ5+9yECvwcykjAfBgNVHSMEGDAWgBRlP6TKLy07AcwLPZ5+9yECvwcykjAPBgNVHRMBAf8EBTADAQH/MAUGAytlcANBAMvSQcHw8r+u9pH1wKAm8sUqqyNxwnI8YU+vn17gJh54ajSAynfCCEWxAtUB5q64emnX7i5DEJcvunw0H+qmSwk=",
+    ),
+    (
+        "an authority",
+        "MIIBMjCB5aADAgECAgQAwP/uMAUGAytlcDAXMRUwEwYDVQQDDAxhbiBhdXRob3JpdHkwHhcNMjYxMjIxMDAwMDAwWhcNMjYxMjIyMDAwMDAwWjAXMRUwEwYDVQQDDAxhbiBhdXRob3JpdHkwKjAFBgMrZXADIQA33W5GsyKwya2WUT2bh6nYa61gojpPpRpwBYVP4yhBbKNTMFEwHQYDVR0OBBYEFKdQujGR6TDP60byKPmtLW0MKJmrMB8GA1UdIwQYMBaAFKdQujGR6TDP60byKPmtLW0MKJmrMA8GA1UdEwEB/wQFMAMBAf8wBQYDK2VwA0EAsj4EYt9J8M6dDnVdBd7+/8u2e15Mev1ie9jYCqFPxnJHk/ztdtq8PsxCZ9YujPzN9gdUpSqw/bgzsvPfTLWlCQ==",
+    ),
+    (
+        "one",
+        "MIIBIDCB06ADAgECAgQAwP/uMAUGAytlcDAOMQwwCgYDVQQDDANvbmUwHhcNMjYxMjIxMDAwMDAwWhcNMjYxMjIyMDAwMDAwWjAOMQwwCgYDVQQDDANvbmUwKjAFBgMrZXADIQAIhRGqvHUtzzyZHLmbns8GkofQHtmizz4jD9yh5IhnIaNTMFEwHQYDVR0OBBYEFNkVaYmrw7whSCEw01LIprTYzuIHMB8GA1UdIwQYMBaAFNkVaYmrw7whSCEw01LIprTYzuIHMA8GA1UdEwEB/wQFMAMBAf8wBQYDK2VwA0EAOxFEwpjl1+2IR3xlWaO3k7OHSjQ6OOGyHetJ5cWNJF44W9ANqjT1TWCAktCE0iPWTVsx+CZuMv52ErKDmSL4Cw==",
+    ),
+    (
+        "two",
+        "MIIBIDCB06ADAgECAgQAwP/uMAUGAytlcDAOMQwwCgYDVQQDDAN0d28wHhcNMjYxMjIxMDAwMDAwWhcNMjYxMjIyMDAwMDAwWjAOMQwwCgYDVQQDDAN0d28wKjAFBgMrZXADIQAqbr9URQ2rCcLkkkFt7bfuB8EGDH1poJwSlwpLp/W0uaNTMFEwHQYDVR0OBBYEFJL34VHIQ780W2ALdTJrgylZ6gZzMB8GA1UdIwQYMBaAFJL34VHIQ780W2ALdTJrgylZ6gZzMA8GA1UdEwEB/wQFMAMBAf8wBQYDK2VwA0EAUFYLO+Sj53eSgGMJaM5HPrhVMs6UsQ7Gk+msUgKGv/aTjsMgFs0lTWk1ZmL2kUbnfH/X5cwo05b1rDzSpLgKBA==",
+    ),
+    (
+        "first.test",
+        "MIIBLjCB4aADAgECAgQAwP/uMAUGAytlcDAVMRMwEQYDVQQDDApmaXJzdC50ZXN0MB4XDTI2MTIyMTAwMDAwMFoXDTI2MTIyMjAwMDAwMFowFTETMBEGA1UEAwwKZmlyc3QudGVzdDAqMAUGAytlcAMhAP3tMcvIT39zj6QG3A1XE9DKmY+aMvAEN2Dsas/Ngs/Oo1MwUTAdBgNVHQ4EFgQUUbW5Foz9GKAZgdH48SHZUqqaH9EwHwYDVR0jBBgwFoAUUbW5Foz9GKAZgdH48SHZUqqaH9EwDwYDVR0TAQH/BAUwAwEB/zAFBgMrZXADQQCgTv/v6oY71k+eDsEpu8AmN7+BaaonxdxHbgPiRoSn+CVj+csnb39xcIPxdrm0EoWs5txgEAohqfCHTeSr6eME",
+    ),
+    (
+        "second.test",
+        "MIIBMDCB46ADAgECAgQAwP/uMAUGAytlcDAWMRQwEgYDVQQDDAtzZWNvbmQudGVzdDAeFw0yNjEyMjEwMDAwMDBaFw0yNjEyMjIwMDAwMDBaMBYxFDASBgNVBAMMC3NlY29uZC50ZXN0MCowBQYDK2VwAyEAL9A3iSrFsaDUJA7QsyR3pFZenrSomP+KQhqP/Q3KG0ujUzBRMB0GA1UdDgQWBBSsUw5Z+Rsv2ZtMi2wQsTXYiHD4QDAfBgNVHSMEGDAWgBSsUw5Z+Rsv2ZtMi2wQsTXYiHD4QDAPBgNVHRMBAf8EBTADAQH/MAUGAytlcANBABnp4FX8SR87AnfHI/a1iRCnotNMLP4uAVXx+RhjNa4mWfFv7tjeuLt8S1iDA21yJDzmDqLqH6bv4GxJyrKhEgQ=",
+    ),
+    (
+        "third.test",
+        "MIIBLjCB4aADAgECAgQAwP/uMAUGAytlcDAVMRMwEQYDVQQDDAp0aGlyZC50ZXN0MB4XDTI2MTIyMTAwMDAwMFoXDTI2MTIyMjAwMDAwMFowFTETMBEGA1UEAwwKdGhpcmQudGVzdDAqMAUGAytlcAMhAG7fBp+ULmDiDGomMWmKcJH0ztEnRZerL2jC4A3Y3w8Eo1MwUTAdBgNVHQ4EFgQU7tpZXRHXBm+fc1GY1CE44xv0H3QwHwYDVR0jBBgwFoAU7tpZXRHXBm+fc1GY1CE44xv0H3QwDwYDVR0TAQH/BAUwAwEB/zAFBgMrZXADQQDgSafwcdAVkGd0pIFP9tHTSIeDp6MdC4+Qpc/8tw/Dk3MTqJbnmbMd07qbV7jNtP7EC1gAkr8oehoxRAaM1wgM",
+    ),
+    (
+        "one.test",
+        "MIIBKjCB3aADAgECAgQAwP/uMAUGAytlcDATMREwDwYDVQQDDAhvbmUudGVzdDAeFw0yNjEyMjEwMDAwMDBaFw0yNjEyMjIwMDAwMDBaMBMxETAPBgNVBAMMCG9uZS50ZXN0MCowBQYDK2VwAyEAsp9QryIL+ydsrwHFOb+fkN5IDr7Ex/Ch0cXDXrBh6Z2jUzBRMB0GA1UdDgQWBBSQQLcJwejZi1fvbLgEd3If7B8tozAfBgNVHSMEGDAWgBSQQLcJwejZi1fvbLgEd3If7B8tozAPBgNVHRMBAf8EBTADAQH/MAUGAytlcANBAKcsVwUTIGHHfFbvaDJEJJN385/WU/cm5pVSDMRbYjPhxrMNNii8pHtYO22q0tCNl8ozQo7Gstmvff8Dou5+xwo=",
+    ),
+    (
+        "two.test",
+        "MIIBKjCB3aADAgECAgQAwP/uMAUGAytlcDATMREwDwYDVQQDDAh0d28udGVzdDAeFw0yNjEyMjEwMDAwMDBaFw0yNjEyMjIwMDAwMDBaMBMxETAPBgNVBAMMCHR3by50ZXN0MCowBQYDK2VwAyEA7lFhHBKStBx/JW66sqYU6wdq5Q6KfrrzQKMpDqH+062jUzBRMB0GA1UdDgQWBBS5cpS7vvXRD3nTGdT3ksDbAmtPszAfBgNVHSMEGDAWgBS5cpS7vvXRD3nTGdT3ksDbAmtPszAPBgNVHRMBAf8EBTADAQH/MAUGAytlcANBAIDIX1vSL93KiXtOoy8KrP9IA85tVp5/9dMKxU4qOANMKwojOJVL3iUBvhSnd50rbniQJJ1Tw4Qg+vJC7ED5ggA=",
+    ),
+];
+
 /// A certificate of `name`, signed by itself, as DER.
 fn certificate(name: &str) -> Vec<u8> {
-    let key = PrivateKey::generate(Kind::Ed25519).expect("a key");
-    issue(
-        &Request {
-            subject: name,
-            serial: Serial::Fixed(0x00c0_ffee),
-            from: 1_797_897_600,
-            until: 1_797_897_600 + 86_400,
-            role: Role::Leaf,
-            purpose: None,
-            names: &[],
-            permitted: None,
-        },
-        &key.public().expect("public"),
-        Issuer::Itself(&key),
-    )
-    .expect("issued")
-    .der()
-    .expect("DER")
+    let (_, base64) = CERTIFICATES
+        .iter()
+        .find(|(named, _)| *named == name)
+        .expect("a frozen certificate of the name");
+    atomos_cryptography::base64::decode(base64).expect("base64")
 }
 
 /// TLS 1.2's certificate message body of `certificates`.
