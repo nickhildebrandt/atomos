@@ -864,7 +864,10 @@ fn cleared(remote: &Remote, unit: &str, files: [&str; 2]) -> Result<(), Fault> {
 /// The unit of `remote` looked at with fresh connections until it ended,
 /// within `within` of `started`: the program's own status. A machine that
 /// does not answer -- asleep, its link coming back -- is looked at again;
-/// one that answers with another host key is not the machine.
+/// one that answers with another host key is not the machine. `within`
+/// bounds the wait and never judges the claim: a unit seen ended gives its
+/// status however late the look, and one not seen ended by then is
+/// [`Fault::Overdue`], to be run again.
 fn waited(remote: &Remote, unit: &str, started: Instant, within: Duration) -> Result<i32, Fault> {
     loop {
         let show = [
@@ -1141,11 +1144,35 @@ const fn joined(verdict: Verdict, judged: Verdict) -> Verdict {
 }
 
 /// The machine of `reboot` waited for until it answers in another boot
-/// than `before`, within its time: its identity then.
-fn returned(reboot: &Reboot, before: &Identity, started: Instant) -> Result<Identity, Fault> {
+/// than `before`, within its time of `started`: its identity then, and how
+/// long after `started` its answer came. It is back in time by the moment
+/// its answer came, never by when the look that heard it began
+/// (REQ-CI-785): an answer that came past its time, however soon its look
+/// began, is not back within it -- a close case, a machine back just
+/// before its time but heard only after it, goes against the claim, as a
+/// program's end does ([`crate::process::Started::overran`]).
+fn returned(
+    reboot: &Reboot,
+    before: &Identity,
+    started: Instant,
+) -> Result<(Identity, Duration), Fault> {
     loop {
         match identity(&reboot.remote, LOOK, LOOK_WITHIN) {
-            Ok(after) if after.boot != before.boot => return Ok(after),
+            Ok(after) if after.boot != before.boot => {
+                let back = started.elapsed();
+                if back > reboot.within {
+                    return Err(Fault::Unreachable {
+                        machine: reboot.remote.destination.clone(),
+                        said: format!(
+                            "it did not come back in another boot within {} s: it answered in \
+                             one only after {} ms",
+                            reboot.within.as_secs(),
+                            back.as_millis()
+                        ),
+                    });
+                }
+                return Ok((after, back));
+            }
             Ok(_) => {}
             Err(fault) if lost(&fault) => {}
             Err(fault) => return Err(fault),
@@ -1308,14 +1335,13 @@ fn rebooting(reboot: &Reboot) -> Result<Row, Fault> {
     // whether it went is what the next boot's identity says.
     let _ = remote.ssh(CONNECT, &["systemctl", "reboot"]).output(STEP);
     evidence.push(format!("{did}: {}", reboot.reason));
-    let after = match returned(reboot, &before, started) {
-        Ok(after) => after,
+    let (after, back) = match returned(reboot, &before, started) {
+        Ok(returned) => returned,
         Err(fault) => {
             let record = not_back(reboot, &before, &kept, &fault, evidence);
             return Ok(row(record, before.boot, before.image));
         }
     };
-    let back = started.elapsed();
     evidence.push(format!(
         "back in boot {} after {} ms, with the host key it is known by",
         after.boot,
