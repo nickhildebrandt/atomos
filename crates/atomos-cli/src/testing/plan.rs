@@ -857,21 +857,25 @@ mod tests {
     fn an_image_gets_its_uki_three_times_and_the_rest_of_the_machine_in_quarters() {
         // Decision 0061: the system is read from its disk, and the UKI is a
         // kernel, a small initramfs and a command line; beside it three
-        // times, the rest of the machine as measured (measurement 0240), in
-        // quarters of a gibibyte. Technique: boundary values at a quarter's
-        // edge.
+        // times, the rest of the machine as measured (measurement 0240) with
+        // what it holds of the memory, in quarters of a gibibyte. Technique:
+        // boundary values at a quarter's edge.
         let memory = |uki| memory(uki, 0).get();
         let rest = atomos_config::requirements::THE_REST.share(1);
+        let grows = atomos_config::requirements::THE_REST_GROWS;
+        let whole = |bytes| atomos_config::requirements::held_whole(&[grows], bytes);
         let quarters = |bytes: u64| bytes.div_ceil(256 << 20) * 256;
-        assert_eq!(memory(0), quarters(rest), "the rest alone");
-        // The most a UKI three times fits in the rest's last quarter, and a
-        // byte more, which needs another.
-        let room = (quarters(rest) << 20) - rest;
-        assert_eq!(memory(room / 3), quarters(rest));
-        assert_eq!(memory(room / 3 + 1), quarters(rest) + 256);
+        assert_eq!(memory(0), quarters(whole(rest)), "the rest alone");
+        // The most a UKI three times fits in the rest's last quarter beside
+        // what the rest holds of that quarter, and a byte more, which needs
+        // another.
+        let last = quarters(whole(rest)) << 20;
+        let room = last - grows.of(last) - rest;
+        assert_eq!(memory(room / 3), quarters(whole(rest)));
+        assert_eq!(memory(room / 3 + 1), quarters(whole(rest)) + 256);
         assert_eq!(
             memory(40_100_000),
-            quarters(rest + 3 * 40_100_000),
+            quarters(whole(rest + 3 * 40_100_000)),
             "a UKI as measured: 40.1 MB"
         );
         // What a build recorded, where it needs more than the system, and
