@@ -44,7 +44,9 @@ use super::tables::field;
 use crate::process::{self, Program};
 
 /// The clock's bound on one run of a target: a ceiling past which an input
-/// crashes the target by hanging it.
+/// crashes the target by hanging it -- a run that ended later than it, by
+/// the time of its end, however late the judge looked
+/// ([`process::Started::overran`]).
 pub const RUN_CEILING: Duration = Duration::from_secs(60);
 
 /// The clock's bound on one run of a target as AFL maps its edges: past
@@ -498,8 +500,9 @@ esac
             [Verdict::Crashes("panicked at x.rs:1:1: boom".to_owned())],
             "none to measure"
         );
-        // The ceiling's verdict: with a ceiling no run is within, any input
-        // hangs the target, the one that passes above too.
+        // The ceiling's verdict, by the time each run ended: with a ceiling
+        // no run is within, any input hangs the target, the one that passes
+        // above too, however soon it ended before the judge looked.
         let mut bounded = Programs::at(&root, cargo.as_os_str(), programs.clone(), Duration::ZERO)
             .expect("a scratch");
         assert_eq!(
