@@ -413,7 +413,7 @@ pub fn read(text: &str) -> Result<Verifier, Error> {
         .then(|| u32::from_str_radix(id, 16).ok())
         .flatten()
         .ok_or_else(form)?;
-    let key = base64::decode_exact(key).map_err(|_| form())?;
+    let key = base64::decode(key).map_err(|_| form())?;
     made(name, &key, Some(id))
 }
 
