@@ -22,9 +22,10 @@
 //! pushes out of the limit one the other names find: a German reader's
 //! "Island", Iceland, would lose Iceland's cities to those of the states
 //! named for islands. A named zone matches by its name alone, as upstream's
-//! did. Ties
-//! go by the folded name in the reader's language, then by the identifier,
-//! so the order is the same for every run.
+//! did. Ties go by the name in the reader's language in the desktop's one
+//! order of names, by its key made once
+//! ([`atomos_matching::collation_key`]), then by the identifier, so the
+//! order is the same for every run.
 //!
 //! A search within places already found ([`Table::matching`]) judges
 //! those places alone by the same rule, as GNOME Clocks' search provider
@@ -33,7 +34,7 @@
 
 use std::cmp::Reverse;
 
-use atomos_matching::{Candidate, Match, Pattern, Rank, folded};
+use atomos_matching::{Candidate, Match, Pattern, Rank, collation_key};
 
 use super::{Kind, Name, Place, QUERY_LIMIT, Table};
 
@@ -78,7 +79,7 @@ impl Table {
             .zip(english)
             .filter_map(|(place, english)| {
                 let (source, matched, name) = matched(&pattern, place, english, localised)?;
-                Some((source, Reverse(matched.rank()), folded(&name), place))
+                Some((source, Reverse(matched.rank()), collation_key(&name), place))
             })
             .collect();
         found.sort_by(|one, other| {
