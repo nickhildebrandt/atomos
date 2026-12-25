@@ -262,17 +262,20 @@ fn the_system_clock_runs() {
     let clock = WallClock::system(Format::default())
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_ne!(clock.text(), "");
-    let today = clock.date();
     until("the zone read", || {
         clock.zone() == TimeZone::try_system().unwrap_or(TimeZone::UTC)
     });
-    assert!(clock.date() >= today);
+    // The date is taken in the zone the clock runs in: until the zone is
+    // read the clock counts in UTC, whose date is a day ahead of a zone
+    // west of it for part of every day (UTC-12 before noon UTC).
+    let today = clock.date();
     clock.set_format(Format {
         seconds: true,
         ..Format::default()
     });
     let before = clock.text();
     until("a second passed", || clock.text() != before);
+    assert!(clock.date() >= today);
     // A system clock is not set by a test.
     clock.set_time(Timestamp::UNIX_EPOCH);
     assert_ne!(clock.timestamp(), Timestamp::UNIX_EPOCH);
