@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The claims a run's machine tests judged, read back from their records
+//! by the driver's program as the effect stage asks it (`cargo xtask
+//! claims counted`, `atomos_ci::claims`, roadmap M0.268), end to end over
+//! records of the test's own. Technique: scenario tests over the
+//! requirement, one cause each; the oracle is the job's rule.
+
+mod common;
+
+use std::io::Write as _;
+
+use atomos_testkit::run::Run;
+use atomos_testkit::timeout::Timeout;
+
+use common::Said;
+
+/// The driver's program, as cargo built it for these tests.
+const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-xtask");
+
+/// The driver's claims job run with `arguments`.
+fn claims(arguments: &[&str]) -> Said {
+    Said::from(
+        Run::new(PROGRAM)
+            .args(["claims"])
+            .args(arguments)
+            .timeout(Timeout::Start)
+            .output()
+            .expect("the driver ran"),
+    )
+}
+
+// Requirement: roadmap M0.268, widened 2026-12-24 (passingproof) -- the
+// effect stage ends with the claims its machine tests judged, counted by
+// kind, and fails a test whose record does not keep what its machines
+// answered.
+// Technique: four runs' records through the driver's program -- one that
+// passed, one whose record lost its claims (the breaker), one whose
+// console was cut in the middle of an answer, and one whose tests kept no
+// record at all. Oracle: the rule of `atomos_ci::claims`: the table last,
+// exit 0; the test named, exit 1; a line cut short is no answer, and the
+// whole ones before it are kept; a stage that ran targets and kept no
+// record fails.
+#[test]
+fn the_effect_stage_counts_the_claims_its_tests_judged_and_fails_a_test_that_kept_none() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let held = "TESTD ok system:hostname/live [hostname:4]\t\ttook=1\tkind=file-equals\t\
+                asked=/etc/hostname\\tgw\traw=gw\tat=1798134594123";
+    let record = |run: &str, claims: Option<&str>, console: &str| {
+        let at = directory.path().join(run).join("qemu-gw/boots");
+        std::fs::create_dir_all(at.join("consoles")).expect("made");
+        if let Some(claims) = claims {
+            std::fs::write(at.join("claims"), claims).expect("written");
+        }
+        let mut gzip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        gzip.write_all(console.as_bytes()).expect("compressed");
+        std::fs::write(
+            at.join("consoles/1-serial.log.gz"),
+            gzip.finish().expect("compressed"),
+        )
+        .expect("written");
+        directory.path().join(run).display().to_string()
+    };
+    let passed = record(
+        "passed",
+        Some(&format!("1\t{held}\n")),
+        &format!("{held}\r\n"),
+    );
+    let said = claims(&["counted", &passed, "1"]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(
+        said.all().ends_with(
+            "note: claims judged on machines: 1 answer in 1 test record, by kind\n\
+             note:   kind               ok    failed elsewhere   unbuilt\n\
+             note:   file-equals         1         0         0         0\n"
+        ),
+        "{said:?}"
+    );
+    let lost = record("lost", None, &format!("{held}\n"));
+    let said = claims(&["counted", &lost, "1"]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.all()
+            .contains("qemu-gw/boots: the record keeps no claims, and its consoles hold 1 answer"),
+        "{said:?}"
+    );
+    let cut = record(
+        "cut",
+        Some(&format!("1\t{held}\n")),
+        &format!("{held}\nTESTD ok system:timezone [timez"),
+    );
+    let said = claims(&["counted", &cut, "1"]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(
+        said.all().ends_with(
+            "note: claims judged on machines: 1 answer in 1 test record, by kind\n\
+             note:   kind               ok    failed elsewhere   unbuilt\n\
+             note:   file-equals         1         0         0         0\n"
+        ),
+        "{said:?}"
+    );
+    // A stage that ran a target whose tests kept no record at all fails;
+    // one that ran none passes.
+    let empty = directory.path().join("empty").display().to_string();
+    let said = claims(&["counted", &empty, "2"]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.all().contains(&format!(
+            "2 acceptance test targets ran, and no test kept a record in {empty}"
+        )),
+        "{said:?}"
+    );
+    let said = claims(&["counted", &empty, "0"]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+}
+
+// Requirement: the driver's misused command line ends in three, its use
+// said (decision 0200), for the claims job too.
+// Technique: equivalence partitioning of a misused command line -- no
+// verb, no records, no count, an empty directory's name, a count that is
+// no number. Oracle: the driver's rule: exit 3 and its usage.
+#[test]
+fn a_misused_claims_command_line_ends_in_three_saying_its_use() {
+    for arguments in [
+        &[][..],
+        &["counted"],
+        &["counted", "records"],
+        &["counted", "", "1"],
+        &["counted", "records", "some"],
+    ] {
+        let said = claims(arguments);
+        assert_eq!(said.code, Some(3), "{arguments:?}: {said:?}");
+        assert!(
+            said.errors.contains("usage: cargo xtask <task>"),
+            "{said:?}"
+        );
+    }
+}

@@ -39,13 +39,13 @@ pub(crate) fn about(
 }
 
 /// `interface` made again by `remaking`, and the program and its Kea back
-/// on it in that order.
+/// on it in that order -- and, where it held, what was observed.
 fn remade(
     interface: &str,
     remaking: &str,
     (kernel, units): (&mut dyn Kernel, &mut dyn Units),
     pace: &Pace,
-) -> Result<(), String> {
+) -> Result<String, String> {
     let Some(index) = units.index(interface) else {
         return Err(format!("{interface} is not there: nothing is made again"));
     };
@@ -58,13 +58,19 @@ fn remade(
     units
         .run(remaking)
         .map_err(|why| format!("{interface} was not made again: {why}"))?;
-    within(pace, || {
-        Ok(units.index(interface).filter(|now| *now != index).map(drop))
+    let again = within(pace, || {
+        Ok(units.index(interface).filter(|now| *now != index))
     })
     .map_err(|why| format!("{interface} was not made again as another interface: {why}"))?;
     back(interface, units, pace)?;
     undisturbed(units, &before, &[interface])?;
-    program_on(interface, kernel).map_err(|why| format!("once {interface} was made again, {why}"))
+    let program = program_on(interface, kernel)
+        .map_err(|why| format!("once {interface} was made again, {why}"))?;
+    Ok(format!(
+        "{interface} made again at index {again} from {index}, its Kea after the program, {} \
+         undisturbed: {program}",
+        crate::answer::counted(before.len().saturating_sub(1), "other Kea", "other Keas")
+    ))
 }
 
 #[cfg(test)]
@@ -93,7 +99,7 @@ mod tests {
 
     fn asked(machine: &mut Machine, pace: &Pace) -> String {
         match remade("guests", REMAKING, (&mut Attached(true), machine), pace) {
-            Ok(()) => "held".to_owned(),
+            Ok(observed) => observed,
             Err(why) => why,
         }
     }
@@ -113,7 +119,15 @@ mod tests {
             with(Some(kea("a", 10, &[7]))),
             with(Some(kea("b", 50, &[12]))),
         ]);
-        assert_eq!(asked(&mut units, &AT_ONCE), "held");
+        assert_eq!(
+            asked(&mut units, &AT_ONCE),
+            format!(
+                "guests made again at index 12 from 7, its Kea after the program, 1 other Kea \
+                 undisturbed: guests runs atomos_ingress tag 3b185187f1855c4c; its object's \
+                 SHA-256 {}",
+                atomos_ingress::xdp::layout::OBJECT_SHA256
+            )
+        );
         assert_eq!(units.asked, [REMAKING]);
     }
 

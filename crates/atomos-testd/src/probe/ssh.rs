@@ -8,7 +8,7 @@ use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 
 use super::{PATIENCE, Prober, RUN, run};
-use crate::answer::{Answer, output_within};
+use crate::answer::{Answer, output_within, value};
 use crate::claim::unescape;
 
 impl Prober {
@@ -82,7 +82,9 @@ fn logged_in(namespace: &str, address: Ipv4Addr, account: &str, key: &Path) -> A
         "-un",
     ];
     match output_within(&argv, PATIENCE) {
-        Ok(ran) if ran.worked && ran.printed.trim() == account => Answer::Ok,
+        Ok(ran) if ran.worked && ran.printed.trim() == account => {
+            Answer::Ok(value(ran.printed.trim()))
+        }
         Ok(ran) => Answer::Failed(format!(
             "{account} did not log in at {address} with the key the build made: {}",
             ran.said.trim()

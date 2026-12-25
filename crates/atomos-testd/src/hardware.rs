@@ -113,7 +113,8 @@ fn seen(unit: &str, record: &Path, asking: &Asking<'_>) -> Answer {
     };
     let (recorded_only, read_only) = (only(&recorded, &read), only(&read, &recorded));
     if recorded.lines().eq(read.lines()) {
-        Answer::Ok
+        // The lines both say: what was read, as the record holds it.
+        Answer::Ok(crate::answer::content(&read))
     } else if recorded_only.is_empty() && read_only.is_empty() {
         Answer::Failed(format!(
             "{unit} recorded the lines the machine shows, but not line for line: in another \
@@ -178,7 +179,7 @@ mod tests {
     fn a_record_that_is_what_the_machine_shows_holds() {
         assert_eq!(
             asked(Some(&this_machine()), &["true"], Path::new("/")),
-            Answer::Ok
+            Answer::Ok(crate::answer::content(this_machine()))
         );
     }
 

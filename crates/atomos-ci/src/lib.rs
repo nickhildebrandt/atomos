@@ -63,9 +63,11 @@
 //! slices), and a legacy stage asks it as a task of the program the driver
 //! hands it: adopted code's record and its advisories ([`adopted`]), which
 //! the `deps` stage asks, the coverage stage's evaluation of each
-//! profile alone ([`conservation`], `cargo xtask conservation`), and its
+//! profile alone ([`conservation`], `cargo xtask conservation`), its
 //! reading of the measured machines' records ([`shares`], `cargo xtask
-//! shares`).
+//! shares`), and the effect stage's count of the claims its machine tests
+//! judged, each held to what its machines said ([`claims`], `cargo xtask
+//! claims`).
 //!
 //! Beside the pipeline, the driver writes down what cargo resolves for the
 //! cache epochs, which no build script may ask cargo for ([`features`]).
@@ -96,6 +98,7 @@ pub mod allotment;
 pub mod bench;
 pub mod binding;
 pub mod bless;
+pub mod claims;
 pub mod commits;
 pub mod conservation;
 pub mod continuous;

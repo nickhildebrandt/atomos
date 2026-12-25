@@ -8,7 +8,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use super::{Address, CROSSING, Device, Joined, Network, Prober, RUN, Side, Stand, run};
-use crate::answer::Answer;
+use crate::answer::{Answer, value};
 
 /// The devices as `atomos test` hands them, a line each -- the network, the
 /// name, the address, the private half, the machine's public half, the port,
@@ -152,7 +152,9 @@ impl Prober {
             Ok(joined) if !out => handshaken(joined),
             Ok(joined) => match self.world() {
                 Some(world) => match Self::reachable(&joined.namespace, world, CROSSING) {
-                    Ok(true) => Answer::Ok,
+                    Ok(true) => Answer::Ok(value(format!(
+                        "{CROSSING} at {world}, the world's, answers through the tunnel"
+                    ))),
                     Ok(false) => Answer::Failed(format!(
                         "{CROSSING} at {world}, the world's, does not answer through the tunnel"
                     )),
@@ -273,13 +275,15 @@ fn handshaken(joined: &Joined) -> Answer {
     let started = std::time::Instant::now();
     while started.elapsed() < Duration::from_secs(10) {
         let _ = within(&["busybox", "ping", "-c", "1", "-W", "1", &target]);
-        if within(&["wg", "show", interface, "latest-handshakes"]).is_ok_and(|shown| {
-            shown
-                .split_whitespace()
-                .nth(1)
-                .is_some_and(|when| when != "0")
-        }) {
-            return Answer::Ok;
+        // A peer's public key and the time of its latest handshake, which
+        // alone is the raw answer.
+        if let Ok(shown) = within(&["wg", "show", interface, "latest-handshakes"])
+            && let Some(when) = shown.split_whitespace().nth(1)
+            && when != "0"
+        {
+            return Answer::Ok(value(format!(
+                "the latest handshake at {when} seconds since the epoch"
+            )));
         }
     }
     Answer::Failed(format!(

@@ -667,7 +667,13 @@ fn answered(journalctl: &str, asked: &Logged, logged: bool) -> Answer {
     }
     let what = asked.to_string();
     match (logged, found) {
-        (true, Some(_)) | (false, None) => Answer::Ok,
+        // The line found -- content, which may hold a secret beside what
+        // was sought -- or that none was among what was read.
+        (true, Some(line)) => Answer::Ok(crate::answer::content(line)),
+        (false, None) => Answer::Ok(crate::answer::value(format!(
+            "no line {what} of {}",
+            crate::answer::counted(entries, "line", "lines")
+        ))),
         (true, None) => Answer::Failed(format!(
             "{} logged no line {what} since the machine started, of {entries} line(s)",
             asked.unit
@@ -1122,7 +1128,7 @@ pub(crate) mod tests {
     /// a message, one of bytes that are no UTF-8 too.
     #[test]
     fn a_unit_s_line_is_found_by_its_severity_identifier_and_text() {
-        let holds = |fields: &[&str]| of_entries(fields, true) == Answer::Ok;
+        let holds = |fields: &[&str]| matches!(of_entries(fields, true), Answer::Ok(_));
         assert!(holds(&["readings.service", "err", "-"]), "the line at err");
         assert!(
             holds(&["readings.service", "warning", "-"]),
@@ -1164,7 +1170,9 @@ pub(crate) mod tests {
     fn turned_round_no_such_line_holds_and_each_failure_says_what_it_found() {
         assert_eq!(
             of_entries(&["readings.service", "crit", "-"], false),
-            Answer::Ok
+            Answer::Ok(crate::answer::value(
+                "no line at crit or more severe of 3 lines"
+            ))
         );
         assert_eq!(
             of_entries(&["readings.service", "err", "-"], false),
@@ -1245,7 +1253,9 @@ pub(crate) mod tests {
         let fields = ["readings.service", "err", "-"];
         assert_eq!(
             super::about_by(&journalctl, "journal", &fields),
-            Some(Answer::Ok)
+            Some(Answer::Ok(crate::answer::content(
+                "readings: \u{fffd} failed"
+            )))
         );
         assert!(matches!(
             super::about_by(&journalctl, "journal-not", &fields),

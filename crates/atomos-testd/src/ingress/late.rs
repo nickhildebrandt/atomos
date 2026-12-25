@@ -43,13 +43,14 @@ pub(crate) fn about(
 }
 
 /// The card of `interface` taken off and found again, and the program and
-/// the Kea of each of `networks` back on it in that order.
+/// the Kea of each of `networks` back on it in that order -- and, where it
+/// held, what was observed.
 fn late(
     interface: &str,
     networks: &[&str],
     (kernel, units): (&mut dyn Kernel, &mut dyn Units),
     pace: &Pace,
-) -> Result<(), String> {
+) -> Result<String, String> {
     if units.index(interface).is_none() {
         return Err(format!(
             "{interface} is not there: no card of it is taken off its bus"
@@ -79,7 +80,17 @@ fn late(
         back(network, units, pace)?;
     }
     undisturbed(units, &before, networks)?;
-    program_on(interface, kernel).map_err(|why| format!("once {interface} was back, {why}"))
+    let program =
+        program_on(interface, kernel).map_err(|why| format!("once {interface} was back, {why}"))?;
+    Ok(format!(
+        "{interface}'s card back, the Kea of {} after the program, {} undisturbed: {program}",
+        networks.join(", "),
+        crate::answer::counted(
+            before.len().saturating_sub(networks.len()),
+            "other Kea",
+            "other Keas"
+        )
+    ))
 }
 
 /// `network` back, and its Kea started again after its unit attached the
@@ -197,7 +208,7 @@ pub(crate) mod tests {
 
     fn asked(machine: &mut Machine, attached: bool, pace: &Pace) -> String {
         match late("lan", &["lan"], (&mut Attached(attached), machine), pace) {
-            Ok(()) => "held".to_owned(),
+            Ok(observed) => observed,
             Err(why) => why,
         }
     }
@@ -225,7 +236,14 @@ pub(crate) mod tests {
     #[test]
     fn a_card_plugged_in_is_protected_before_its_kea_answers_on_it() {
         let mut units = machine(right(), Some(40));
-        assert_eq!(asked(&mut units, true, &PATIENT), "held");
+        assert_eq!(
+            asked(&mut units, true, &PATIENT),
+            format!(
+                "lan's card back, the Kea of lan after the program, 1 other Kea undisturbed: lan \
+                 runs atomos_ingress tag 3b185187f1855c4c; its object's SHA-256 {}",
+                atomos_ingress::xdp::layout::OBJECT_SHA256
+            )
+        );
         assert_eq!(units.asked, ["unplug lan", "rescan"]);
     }
 

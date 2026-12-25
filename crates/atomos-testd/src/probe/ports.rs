@@ -9,7 +9,7 @@ use std::time::Duration;
 use super::clock::emulated;
 use super::crossing::echoed;
 use super::{ECHO, Prober, run};
-use crate::answer::{Answer, output_within};
+use crate::answer::{Answer, output_within, value};
 
 /// What a probe of one port found, from what `nmap -oG -` printed.
 ///
@@ -85,7 +85,7 @@ fn scan_verdict(
         let mut wanted: Vec<String> = listed.iter().map(|port| (*port).to_owned()).collect();
         wanted.sort();
         if open == wanted {
-            Answer::Ok
+            Answer::Ok(value(said_of(&open)))
         } else {
             Answer::Failed(format!(
                 "{} answer {asked}, where {} are to",
@@ -100,7 +100,7 @@ fn scan_verdict(
             .map(|port| (*port).to_owned())
             .collect();
         if answering.is_empty() {
-            Answer::Ok
+            Answer::Ok(value(said_of(&open)))
         } else {
             Answer::Failed(format!("{} answer {asked}", answering.join(", ")))
         }
@@ -287,7 +287,11 @@ impl Prober {
             Self::reachable(&from.namespace, address, port)
         };
         match reached {
-            Ok(reached) if reached == should => Answer::Ok,
+            Ok(reached) if reached == should => Answer::Ok(value(if reached {
+                "answers"
+            } else {
+                "does not answer"
+            })),
             Ok(reached) => Answer::Failed(format!(
                 "{port} at {address} {} from {network}",
                 if reached {
@@ -345,7 +349,7 @@ mod tests {
     use std::net::Ipv4Addr;
 
     use super::{nmap_scanning, open_in, open_ports, reaching, scan_spec, scan_verdict};
-    use crate::answer::Answer;
+    use crate::answer::{Answer, value};
 
     #[test]
     fn one_port_is_asked_on_the_clock_the_prober_keeps() {
@@ -449,7 +453,7 @@ mod tests {
         // Handed one: the ports are the listed ones, in their order.
         assert_eq!(
             scan_verdict(found(), true, (&listed, true), asked),
-            Answer::Ok
+            Answer::Ok(value("tcp/22, udp/53, udp/67"))
         );
         // Handed none: DHCP is missing, and said to be.
         assert_eq!(
@@ -471,7 +475,7 @@ mod tests {
         );
         assert_eq!(
             scan_verdict(Vec::new(), false, (&[], true), asked),
-            Answer::Ok
+            Answer::Ok(value("none"))
         );
         assert_eq!(
             scan_verdict(vec!["tcp/80".to_owned()], false, (&[], true), asked),
@@ -484,7 +488,7 @@ mod tests {
         );
         assert_eq!(
             scan_verdict(found(), false, (&["udp/67", "tcp/443"], false), asked),
-            Answer::Ok
+            Answer::Ok(value("tcp/22, udp/53"))
         );
     }
 

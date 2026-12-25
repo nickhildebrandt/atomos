@@ -29,8 +29,8 @@ pub(crate) fn about(fields: &[&str], units: &mut dyn Units) -> Option<Answer> {
 
 /// No process of the machine's units of atomos's holding a right to the
 /// `bpf` call, and none left of the units that load and attach the
-/// program.
-fn unheld(units: &mut dyn Units) -> Result<(), String> {
+/// program -- and, where it held, how many processes were looked at.
+fn unheld(units: &mut dyn Units) -> Result<String, String> {
     let processes = units.processes()?;
     let named = |process: &&super::units::Process| format!("{} ({})", process.unit, process.pid);
     let holding: Vec<String> = processes
@@ -51,7 +51,11 @@ fn unheld(units: &mut dyn Units) -> Result<(), String> {
         .map(|process| named(&process))
         .collect();
     if left.is_empty() {
-        Ok(())
+        Ok(format!(
+            "{} of atomos's units, none holding CAP_BPF or CAP_SYS_ADMIN and none of a loading \
+             unit",
+            crate::answer::counted(processes.len(), "process", "processes")
+        ))
     } else {
         Err(format!(
             "the units that load and attach the ingress program have processes left: {}",
@@ -92,7 +96,10 @@ mod tests {
                 process("atomos-ingress-clients.service", 41, false),
                 process("atomos-lease-names.service", 42, false),
             ])),
-            Some(Answer::Ok)
+            Some(Answer::Ok(crate::answer::value(
+                "2 processes of atomos's units, none holding CAP_BPF or CAP_SYS_ADMIN and none of \
+                 a loading unit"
+            )))
         );
     }
 

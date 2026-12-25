@@ -11,7 +11,7 @@ use atomos_dns::name::Name;
 
 use super::world::{certified_apart, on_the_loopback, the_world_s_zone, where_the_world_has};
 use super::{KEEPING, Prober, RUN, run};
-use crate::answer::{Answer, start};
+use crate::answer::{Answer, start, value};
 
 impl Prober {
     /// The provider the machine keeps its domain with (Q-135), on the side of
@@ -127,7 +127,7 @@ pub(super) fn kept(directory: &Path, domain: &str, target: Ipv4Addr) -> Answer {
     loop {
         let held = crate::provider::record(directory);
         if held == [target] {
-            return Answer::Ok;
+            return Answer::Ok(value(format!("the provider holds {domain} at {target}")));
         }
         if started.elapsed() >= KEEPING {
             return Answer::Failed(if held.is_empty() {

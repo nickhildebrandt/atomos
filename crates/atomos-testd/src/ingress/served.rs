@@ -10,8 +10,8 @@
 //! interface missing, critically: a fault of the hardware, which never fails
 //! a boot (the owner's decision of 2026-12-16).
 
-use super::units::{Units, answered, kea_of};
-use crate::answer::Answer;
+use super::units::{Units, kea_of};
+use crate::answer::{Answer, Said, content, value};
 
 /// The kind it answers.
 pub(crate) const KIND: &str = "xdp-served";
@@ -20,13 +20,19 @@ pub(crate) const KIND: &str = "xdp-served";
 /// interface.
 pub(crate) fn about(fields: &[&str], units: &mut dyn Units) -> Option<Answer> {
     match fields {
-        [interface] => Some(answered(served(interface, units))),
+        [interface] => Some(match served(interface, units) {
+            Ok(observed) => Answer::Ok(observed),
+            Err(why) => Answer::Failed(why),
+        }),
         _ => None,
     }
 }
 
-/// The Kea of `interface` serving it as the program protects it.
-fn served(interface: &str, units: &mut dyn Units) -> Result<(), String> {
+/// The Kea of `interface` serving it as the program protects it -- and,
+/// where it held, what was observed: the socket and the port stated, or the
+/// assessment's line that said the interface missing, by its digest, as a
+/// line of the journal is content.
+fn served(interface: &str, units: &mut dyn Units) -> Result<Said, String> {
     let kea = kea_of(units, interface)?;
     let Some(index) = units.index(interface) else {
         if kea.is_some() {
@@ -35,14 +41,17 @@ fn served(interface: &str, units: &mut dyn Units) -> Result<(), String> {
             ));
         }
         let missing = atomos_ingress::assessment::missing(interface);
-        return if units.said()?.iter().any(|said| said.contains(&missing)) {
-            Ok(())
-        } else {
-            Err(format!(
-                "{interface} is not there, and the boot's assessment did not say so as a fault \
-                 of the hardware"
-            ))
-        };
+        return units
+            .said()?
+            .into_iter()
+            .find(|said| said.contains(&missing))
+            .map(content)
+            .ok_or_else(|| {
+                format!(
+                    "{interface} is not there, and the boot's assessment did not say so as a \
+                     fault of the hardware"
+                )
+            });
     };
     let Some(kea) = kea else {
         return Err(format!("no Kea runs for {interface}, which is there"));
@@ -68,7 +77,10 @@ fn served(interface: &str, units: &mut dyn Units) -> Result<(), String> {
              program protects on the port {port}"
         ));
     }
-    Ok(())
+    Ok(value(format!(
+        "the Kea of {interface} holds a packet socket on index {index}, and its statement \
+         names the port {port}"
+    )))
 }
 
 #[cfg(test)]
@@ -94,7 +106,7 @@ mod tests {
 
     fn asked(machine: &mut Machine) -> String {
         match about(&["lan"], machine) {
-            Some(Answer::Ok) => "held".to_owned(),
+            Some(Answer::Ok(raw)) => raw.written(),
             Some(Answer::Failed(why)) => why,
             other => format!("{other:?}"),
         }
@@ -102,12 +114,18 @@ mod tests {
 
     #[test]
     fn a_network_there_is_served_on_the_port_it_is_protected_on() {
-        assert_eq!(asked(&mut machine(Some(3))), "held");
+        assert_eq!(
+            asked(&mut machine(Some(3))),
+            "the Kea of lan holds a packet socket on index 3, and its statement names the port 3"
+        );
         // A VLAN's interface, protected on its port.
         let mut vlan = machine(Some(7));
         vlan.ports.insert("lan".to_owned(), 3);
         vlan.keas = Looks::of([Ok(running(&[("lan", kea("a", 1, &[7]))]))]);
-        assert_eq!(asked(&mut vlan), "held");
+        assert_eq!(
+            asked(&mut vlan),
+            "the Kea of lan holds a packet socket on index 7, and its statement names the port 3"
+        );
     }
 
     #[test]
@@ -160,7 +178,10 @@ mod tests {
             "something else".to_owned(),
             atomos_ingress::assessment::missing("lan"),
         ]));
-        assert_eq!(asked(&mut missing), "held");
+        assert_eq!(
+            asked(&mut missing),
+            crate::answer::content(atomos_ingress::assessment::missing("lan")).written()
+        );
         let mut unsaid = machine(None);
         unsaid.keas = Looks::of([Ok(BTreeMap::new())]);
         assert_eq!(

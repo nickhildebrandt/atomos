@@ -42,7 +42,7 @@ use super::dhcp;
 use super::layout::network_of;
 use super::starvation::SharedRunner;
 use super::{Address, Prober, Side, Stand, itself};
-use crate::answer::Answer;
+use crate::answer::{Answer, counted, value};
 
 /// The service type a device of the prober's announces by multicast DNS,
 /// under its transport's label (RFC 6763 section 7): one nothing else on
@@ -561,14 +561,14 @@ pub(crate) fn mdns_verdict(
             unseen.label, unseen.address, unseen.port
         ));
     }
+    let sent = format!(
+        "the machine sent {} there, {unread} of them no multicast DNS",
+        counted(heard.multicast.len(), "datagram", "datagrams")
+    );
     if wrong.is_empty() {
-        return Answer::Ok;
+        return Answer::Ok(value(sent));
     }
-    Answer::Failed(format!(
-        "{}; the machine sent {} datagrams there, {unread} of them no multicast DNS",
-        wrong.join("; "),
-        heard.multicast.len()
-    ))
+    Answer::Failed(format!("{}; {sent}", wrong.join("; ")))
 }
 
 /// What SSDP reflected of a device: its announcement, and its answer to a
@@ -641,15 +641,15 @@ pub(crate) fn ssdp_verdict(
             ));
         }
     }
-    if wrong.is_empty() {
-        return Answer::Ok;
-    }
-    Answer::Failed(format!(
-        "{}; the machine sent {} datagrams to the group there and {} to the client",
-        wrong.join("; "),
-        heard.multicast.len(),
+    let sent = format!(
+        "the machine sent {} to the group there and {} to the client",
+        counted(heard.multicast.len(), "datagram", "datagrams"),
         heard.answered.len()
-    ))
+    );
+    if wrong.is_empty() {
+        return Answer::Ok(value(sent));
+    }
+    Answer::Failed(format!("{}; {sent}", wrong.join("; ")))
 }
 
 /// What the flood said of itself: how many it sent, and how long that
@@ -1421,7 +1421,7 @@ mod tests {
         mdns_verdict, opened, polled, ssdp_answer, ssdp_kind_and_unique_name, ssdp_notify,
         ssdp_search, ssdp_verdict,
     };
-    use crate::answer::Answer;
+    use crate::answer::{Answer, value};
 
     /// The machine's address on the announcing network, `dmz`, and on the
     /// listening one, `private`, as the gateway the prober asks has them.
@@ -1565,7 +1565,14 @@ mod tests {
             mdns_announcement(&seen).expect("written"),
             mdns_announcement(&unseen).expect("written"),
         ]);
-        assert_eq!(mdns_verdict(&heard, Some(&seen), Some(&unseen)), Answer::Ok);
+        // Its raw answer: what the machine sent, every datagram of it
+        // multicast DNS.
+        assert_eq!(
+            mdns_verdict(&heard, Some(&seen), Some(&unseen)),
+            Answer::Ok(value(
+                "the machine sent 1 datagram there, 0 of them no multicast DNS"
+            ))
+        );
         // Nothing heard: the allowed one is missing, all three of its
         // records said.
         let Answer::Failed(why) = mdns_verdict(&Heard::default(), Some(&seen), Some(&unseen))
@@ -1595,7 +1602,9 @@ mod tests {
         // One way: nothing of it heard holds.
         assert_eq!(
             mdns_verdict(&Heard::default(), None, Some(&unseen)),
-            Answer::Ok
+            Answer::Ok(value(
+                "the machine sent 0 datagrams there, 0 of them no multicast DNS"
+            ))
         );
     }
 
@@ -1696,7 +1705,9 @@ mod tests {
         assert_eq!(heard.answered.len(), 1);
         assert_eq!(
             ssdp_verdict(&heard, Some(&seen), &[&unseen, &gateway]),
-            Answer::Ok
+            Answer::Ok(value(
+                "the machine sent 1 datagram to the group there and 1 to the client"
+            ))
         );
         // A machine that passed the gateway too is caught.
         heard.multicast.push(ssdp_notify(&gateway));
@@ -2009,7 +2020,12 @@ mod tests {
             (&runner, &wait),
             "0007",
         );
-        assert_eq!(answer, Answer::Ok);
+        assert_eq!(
+            answer,
+            Answer::Ok(value(
+                "the machine sent 1 datagram there, 0 of them no multicast DNS"
+            ))
+        );
         // The two run beside each other, the client given the lead: which
         // the double was asked first is its threads' to say.
         let program = super::itself().expect("the test's own program");
@@ -2598,7 +2614,7 @@ mod tests {
             panic!("a device of no name was seen");
         };
         assert!(
-            why.ends_with("the machine sent 1 datagrams there, 1 of them no multicast DNS"),
+            why.ends_with("the machine sent 1 datagram there, 1 of them no multicast DNS"),
             "{why}"
         );
     }
@@ -2608,7 +2624,12 @@ mod tests {
         // Technique: boundary value -- no device to be seen, none unseen.
         // Oracle: the verdict's meaning: nothing was to pass, and nothing
         // did.
-        assert_eq!(ssdp_verdict(&Heard::default(), None, &[]), Answer::Ok);
+        assert_eq!(
+            ssdp_verdict(&Heard::default(), None, &[]),
+            Answer::Ok(value(
+                "the machine sent 0 datagrams to the group there and 0 to the client"
+            ))
+        );
     }
 
     // --- The claims' asking, where it cannot be done ------------------------

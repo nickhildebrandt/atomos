@@ -24,6 +24,7 @@ cargo xtask ci --list            # the stages and the tiers that run each
 cargo xtask judge --replay <history> <tier>   # the judge of times over a history
 cargo xtask job lint/rules       # a job of the driver's own, as a run starts it
 cargo xtask judge <history> <tier> <records> <phases>   # a run's times judged, the phase that grew named
+cargo xtask claims counted <records> <ran>   # the claims a run's machine tests judged, by kind
 cargo xtask fold rows docs/QUESTIONS.md        # a conflicted index merged row by row
 cargo xtask fold check --onto HEAD~1 <commit>  # the stack after a block's commit was picked
 cargo xtask bless atomos-calculator translations   # a test's goldens written, and listed
@@ -467,9 +468,12 @@ driver names in `ATOMOS_CI_RECORDS`, the run's own
 machine the run ran on with the run's other evidence; outside one under
 `target/<profile>/qemu-records/`. A test of many cases keeps the last
 case's record, and the last failed case's beside it as `<test>.failed`
-until another case fails. The gate on a build VM brings home after a green
-run every test's `timeline.json`, `programs/` and `left-out`, and the
-consoles too only after a red one. It holds
+until another case fails. The gate on a build VM -- the coordination's,
+outside this repository -- is to bring home after a green run every test's
+`timeline.json`, `programs/`, `left-out` and `claims`, and the consoles too
+only after a red one; until its change of 2026-12-24 is applied there, it
+brings home none of a green run's QEMU records, its patterns one level
+short of `<test program>/<test>/`. It holds
 
 - `timeline.json`: the test's phases in the Trace Event Format, the form
   `atomos` writes its own timeline in (`ATOMOS_TIMINGS`, roadmap M15.49) --
@@ -484,13 +488,55 @@ consoles too only after a red one. It holds
   those of the machines `atomos test` starts, which it copies where every
   program the test runs is told (`ATOMOS_TEST_CONSOLES`,
   [the command's](cli.md#its-machines-consoles)), passed or failed;
+- `claims`: every answer its machines' test daemons and probers said of a
+  claim, on any of those consoles, a line each -- the console's number, a
+  tab, and the answer line in its one form ([testd's](boot/testd.md#what-it-says)):
+  the verdict, the claim and its origin, the reason, the values, and its
+  evidence, the claim's kind, what was asked, the raw answer of one that
+  held -- whole where it is a short value, by its length and SHA-256 where
+  it is content -- and when the verdict was given. A test that passed is
+  read back by it claim by claim; an empty file says its machines answered
+  nothing;
 - `left-out`: what did not fit, and why, or that no console was found.
 
 A record keeps at most 16 MiB, a console its first mebibyte and its last
-fifteen; the driver takes a run's records away after a week, the harness
+fifteen, its `claims` 2 MiB -- kept first, by whole lines -- and a run's
+tests' `claims` together 64 MiB, counted in the run's own directory beside
+its records (`target/ci/<run>/claims-kept`, never among the records, which
+hold a directory a test program and nothing else): under its lock a test reads the room left, cuts its claims
+to it and books the bytes it kept, and gives them back as its record is
+taken away for a case run again or a retry. What a bound cut, `left-out`
+says, with how many answers of how many were kept. The
+driver takes a run's records away after a week, the harness
 its own outside a run after a week. Every file passes the one redaction of
 evidence, `atomos_secret_patterns::withheld`: what the secrets
-scan finds is `<withheld>`.
+scan finds is `<withheld>`. A console is redacted once, whole, and both
+what the record keeps of it and the answers its `claims` takes from it
+are read from that one text: a secret a console names on one line is
+withheld where an answer says it bare on another, and the two agree.
+
+The effect stage ends with the claims its tests judged, read back from
+their records (`atomos_ci::claims`):
+
+```
+cargo xtask claims counted <records> <ran>   # the answers counted by kind and verdict
+```
+
+It says last a table of every claim kind's answers, `ok`, `failed`,
+`elsewhere` and `unbuilt` -- what the stage's tests asked of their
+machines -- and fails the stage for every test whose record does not keep
+what its machines answered: a record without `claims`, a line of it that is
+no answer, or a console whose answers are not those its `claims` keeps of
+it, in their order. A console the record cut to its head and tail holds its
+first answers and its last; claims `left-out` says were cut to their bound
+hold each console's first answers, as many as were kept. A failed case's
+record set aside (`<test>.failed`) is held to the same rule, its answers
+not counted twice. A held answer -- an `ok` line -- without its kind, what
+was asked, its raw answer or its time fails its record too, naming what
+it lacks: what every speaker's held answer carries by construction is
+checked on every run. `<ran>` is the number of acceptance test targets the stage ran: a
+stage that ran any and whose tests kept no record at all fails. The
+consoles are read for it, not what the record says of them.
 
 The effect stage hands the judge each run's records and keeps each test's
 phases beside its time (`phases-<crate>-<program>.tsv`, a row a phase,

@@ -83,6 +83,10 @@ atomos-secret-patterns = { workspace = true }
 # its process group killed whole (the run module).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# The answer line every test daemon and prober says of a claim, read by its
+# one definition: what a QEMU test's record keeps of its machines' answers
+# (the evidence module's claims, roadmap M0.268).
+atomos-test-world = { workspace = true }
 # The commit a test was built from, as the build states it (decision 0068):
 # what a simulation's failing seed names beside the seed.
 atomos-version = { workspace = true }

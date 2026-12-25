@@ -1204,7 +1204,7 @@ fn said_probed(prober: &Prober, claim: &Claim, answer: &Answer, took: Duration) 
         answer.line(
             atomos_test_world::answer::Speaker::Prober,
             claim,
-            (prober.asked_from(claim), took)
+            (prober.asked_from(claim), took, crate::answer::now())
         )
     );
 }
@@ -1340,9 +1340,19 @@ fn said_again(prober: &Prober, claims: &[Claim], id: &str, when: tls::When) -> S
         Some((claim, (answer, took))) => answer.line(
             atomos_test_world::answer::Speaker::Prober,
             claim,
-            (prober.asked_from(claim), took),
+            (prober.asked_from(claim), took, crate::answer::now()),
         ),
-        None => format!("TESTD probed failed {id} [-]\tnot asked: no claim of the prober's"),
+        None => atomos_test_world::answer::Answer {
+            reason: "not asked: no claim of the prober's".to_owned(),
+            at: Some(crate::answer::now()),
+            ..atomos_test_world::answer::Answer::new(
+                atomos_test_world::answer::Speaker::Prober,
+                atomos_test_world::answer::Verdict::Failed,
+                id,
+                "-",
+            )
+        }
+        .written(),
     }
 }
 
@@ -2002,24 +2012,29 @@ mod tests {
                 &["/etc/hostname", "gw"],
             ),
         ];
-        // How long asking took is measured, and so left out of the line
-        // compared: the oracle is the line format of docs/boot/testd.md.
+        // How long asking took and when its verdict was given are
+        // measured, and so left out of the line compared: the oracle is the
+        // line format of docs/boot/testd.md, the claim's kind and what was
+        // asked among it.
         let said = |id: &str, when| {
             let line = super::said_again(&prober, &claims, id, when);
             let mut answer = atomos_test_world::answer::Answer::read(&line).expect("an answer");
+            assert!(answer.at.is_some(), "{line}");
             answer.took = None;
+            answer.at = None;
             answer.written()
         };
         for when in [When::Now, When::Beyond] {
             assert_eq!(
                 said("tests:a-day", when),
-                "TESTD probed failed tests:a-day [tests.tls:9]\tnot asked: no wire is on lan"
+                "TESTD probed failed tests:a-day [tests.tls:9]\tnot asked: no wire is on lan\t\
+                 kind=tls\tasked=lan\\tlan\\tx.example.org\\t443\\t86400"
             );
         }
         assert_eq!(
             said("tests:trusted", When::Beyond),
             "TESTD probed failed tests:trusted [tests.tls:9]\tnot asked: no horizon of a \
-             certificate to ask beyond"
+             certificate to ask beyond\tkind=tls\tasked=lan\\tlan\\tx.example.org\\t443"
         );
         for (id, when) in [
             ("system:hostname/live", When::Now),

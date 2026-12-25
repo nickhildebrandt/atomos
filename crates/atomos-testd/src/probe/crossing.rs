@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use super::dhcp::Runner;
 use super::{ECHO, Prober, port, run};
-use crate::answer::{Answer, output_within};
+use crate::answer::{Answer, output_within, value};
 
 /// Whether `address` answers an echo sent from inside `namespace`: three, a
 /// second apart, each given two seconds -- one answer is enough.
@@ -125,16 +125,19 @@ impl Prober {
         } else {
             format!("a connection from {from} to {own} on {to}, port {port},")
         };
-        match Self::reachable(&source.namespace, *own, port) {
-            Ok(crossed) if crossed == should => Answer::Ok,
-            Ok(crossed) => Answer::Failed(format!(
+        let said = |crossed: bool| {
+            format!(
                 "{sent} {}",
                 if crossed {
                     "got through"
                 } else {
                     "did not get through"
                 }
-            )),
+            )
+        };
+        match Self::reachable(&source.namespace, *own, port) {
+            Ok(crossed) if crossed == should => Answer::Ok(value(said(crossed))),
+            Ok(crossed) => Answer::Failed(said(crossed)),
             Err(why) => Answer::Failed(why),
         }
     }
@@ -156,7 +159,7 @@ pub(super) fn answering(namespace: &str, own: Ipv4Addr, address: &str, should: b
     match neighbour(namespace, address) {
         Ok(Some(answered)) if answered == machine => {
             if should {
-                Answer::Ok
+                Answer::Ok(value(format!("{address} is answered by {answered}")))
             } else {
                 Answer::Failed(format!("the machine answers for {address}, as {machine}"))
             }
@@ -167,7 +170,10 @@ pub(super) fn answering(namespace: &str, own: Ipv4Addr, address: &str, should: b
             }
             None => format!("nothing answers for {address}"),
         }),
-        Ok(_) => Answer::Ok,
+        Ok(answered) => Answer::Ok(value(match answered {
+            Some(other) => format!("{address} is answered by {other}"),
+            None => format!("nothing answers for {address}"),
+        })),
         Err(why) => Answer::Failed(why),
     }
 }
@@ -242,7 +248,9 @@ fn acknowledged(printed: &str, address: Ipv4Addr, port: &str) -> Answer {
         .filter_map(|count| count.parse::<usize>().ok())
         .max();
     match most {
-        Some(count) if count >= SENT.len() => Answer::Ok,
+        Some(count) if count >= SENT.len() => {
+            Answer::Ok(value(format!("{count} bytes acknowledged")))
+        }
         Some(count) => Answer::Failed(format!(
             "a connection to {address} on tcp/{port} was made, and of the {} bytes sent the \
              machine acknowledged {} -- what a client meets whose packets reach the machine one \
@@ -294,7 +302,7 @@ mod tests {
     use super::super::tests::standing;
     use super::super::{Address, Internet, Network, Side, Stand};
     use super::{SENT, acknowledged, listen, reaching, replied, taken};
-    use crate::answer::Answer;
+    use crate::answer::{Answer, value};
 
     #[test]
     fn a_client_reaches_a_machine_apart_where_every_byte_it_sent_is_acknowledged() {
@@ -309,7 +317,10 @@ mod tests {
             SENT.len(),
             SENT.len() + 1
         );
-        assert_eq!(acknowledged(&all, address, "22"), Answer::Ok);
+        assert_eq!(
+            acknowledged(&all, address, "22"),
+            Answer::Ok(value(format!("{} bytes acknowledged", SENT.len() + 1)))
+        );
         let Answer::Failed(why) = acknowledged(
             "ESTAB 0 16 192.168.30.100:41234 192.168.30.20:22\n\t bytes_sent:16 \
              bytes_acked:1 unacked:1",
@@ -389,7 +400,7 @@ mod tests {
         };
         assert_eq!(
             prober.reached_apart("lan", "tcp/445", &answering),
-            Answer::Ok
+            Answer::Ok(value(format!("{} bytes acknowledged", SENT.len() + 1)))
         );
         assert_eq!(*asked.borrow(), ["ip netns exec probe0 sh"]);
         let Answer::Failed(why) = prober.reached_apart("office", "tcp/445", &answering) else {

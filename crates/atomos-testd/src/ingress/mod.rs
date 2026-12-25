@@ -685,14 +685,16 @@ fn attached(interface: &str, asked: &mut dyn Kernel) -> Answer {
 
 /// That the program on every interface the network of `interface` is
 /// judged on -- its port, or each card of the bond its port is -- is the
-/// image's, and the image's object the one its sources pin.
+/// image's, and the image's object the one its sources pin: the program,
+/// its tag, the interfaces it runs on and the object's digest, where it is.
 ///
 /// # Errors
 ///
 /// What runs there instead, or why it was not asked.
-pub(crate) fn program_on(interface: &str, asked: &mut dyn Kernel) -> Result<(), String> {
+pub(crate) fn program_on(interface: &str, asked: &mut dyn Kernel) -> Result<String, String> {
     let unasked = |why: String| format!("not asked: {why}");
     let port = asked.port(interface).map_err(unasked)?;
+    let mut seen = Vec::new();
     for (card, _) in asked.cards(&port).map_err(unasked)? {
         let shown = asked.shown(&card).map_err(unasked)?;
         let on = match (card == interface, card == port) {
@@ -710,10 +712,18 @@ pub(crate) fn program_on(interface: &str, asked: &mut dyn Kernel) -> Result<(), 
                 atomos_ingress::xdp::layout::PROGRAM
             ));
         }
+        seen.push(format!("{card} runs {name} tag {tag}"));
+    }
+    // A port with no card to ask was seen to run nothing.
+    if seen.is_empty() {
+        return Err(unasked(format!("{port} has no card to ask")));
     }
     let digest = asked.digest().map_err(unasked)?;
     if digest == OBJECT_SHA256 {
-        Ok(())
+        Ok(format!(
+            "{}; its object's SHA-256 {digest}",
+            seen.join(", ")
+        ))
     } else {
         Err(format!(
             "the image's object {OBJECT} has the digest {digest}, where its sources pin \
@@ -1094,15 +1104,27 @@ mod tests {
     fn the_program_on_an_interface_is_the_image_s_by_its_name_tag_and_digest() {
         let mut kernel = stand(Vec::new());
         kernel.shown = Ok(SHOWN.to_owned());
+        // What it observed where it held: each interface it was asked on,
+        // the program and the tag that runs there, and the object's digest.
+        let held = |on: &[&str]| {
+            let runs: Vec<String> = on
+                .iter()
+                .map(|card| format!("{card} runs atomos_ingress tag 3b185187f1855c4c"))
+                .collect();
+            Some(Answer::Ok(crate::answer::value(format!(
+                "{}; its object's SHA-256 {OBJECT_SHA256}",
+                runs.join(", ")
+            ))))
+        };
         assert_eq!(
             about_with("xdp-attached", &["lan"], &mut kernel),
-            Some(Answer::Ok)
+            held(&["lan"])
         );
         // A VLAN's interface: the program asked of on its port.
         kernel.port = Ok("trunk".to_owned());
         assert_eq!(
             about_with("xdp-attached", &["voice"], &mut kernel),
-            Some(Answer::Ok)
+            held(&["trunk"])
         );
         assert_eq!(kernel.looked_at, ["lan", "trunk"]);
         kernel.port = Ok("lan".to_owned());
@@ -1159,7 +1181,7 @@ mod tests {
         kernel.looked_at.clear();
         assert_eq!(
             about_with("xdp-attached", &["voice"], &mut kernel),
-            Some(Answer::Ok)
+            held(&["eth1", "eth2"])
         );
         assert_eq!(kernel.looked_at, ["eth1", "eth2"]);
         kernel.shown = Ok(String::new());
@@ -1181,6 +1203,24 @@ mod tests {
             about_with("xdp-attached", &["lan"], &mut kernel),
             Some(Answer::Failed("not asked: no such device".to_owned()))
         );
+    }
+
+    #[test]
+    fn a_bond_with_no_card_to_ask_was_seen_to_run_nothing_and_is_no_pass() {
+        // Technique: boundary value -- no card at all. Oracle: the claim's
+        // meaning: the program on every card, which nothing was seen to
+        // show where there is none.
+        let mut kernel = stand(Vec::new());
+        kernel.shown = Ok(SHOWN.to_owned());
+        kernel.port = Ok("trunk".to_owned());
+        kernel.cards = Some(Ok(Vec::new()));
+        assert_eq!(
+            about_with("xdp-attached", &["voice"], &mut kernel),
+            Some(Answer::Failed(
+                "not asked: trunk has no card to ask".to_owned()
+            ))
+        );
+        assert!(kernel.looked_at.is_empty(), "{:?}", kernel.looked_at);
     }
 
     #[test]

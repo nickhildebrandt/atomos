@@ -11,7 +11,7 @@ use std::time::Duration;
 use super::lookup::{dug, reversed};
 use super::world::zone;
 use super::{ARRIVING, Prober, RUN, Stand, itself, run};
-use crate::answer::{Answer, Ran, output_within};
+use crate::answer::{Answer, Ran, output_within, value};
 use crate::asked::Service;
 
 /// What a client of the prober's does with the address an exchange of
@@ -670,13 +670,19 @@ fn refused_to(
         Err(why) => return unasked(why),
     };
     match first {
-        Some(first) if addresses == [first] => Answer::Ok,
+        Some(first) if addresses == [first] => Answer::Ok(value(format!(
+            "{name} is answered with {}",
+            listed(&addresses)
+        ))),
         Some(first) => Answer::Failed(format!(
             "{name} is answered with {}, and not with {first} alone: the client that asked \
              for it first keeps it while its lease lasts, and {own} asked second",
             listed(&addresses)
         )),
-        None if !addresses.contains(&own) => Answer::Ok,
+        None if !addresses.contains(&own) => Answer::Ok(value(format!(
+            "{name} is answered with {}",
+            listed(&addresses)
+        ))),
         None => Answer::Failed(format!(
             "{name} is given to a client that asked for it, at {own}: {resolver} answers {}",
             listed(&addresses)
@@ -843,7 +849,9 @@ impl Prober {
             .and_then(|ran| reversed(&ran.printed))
         };
         match (named(target), named(other)) {
-            (Some(one), Some(another)) if one != another => Answer::Ok,
+            (Some(one), Some(another)) if one != another => {
+                Answer::Ok(value(format!("{target} is named {one}, {other} {another}")))
+            }
             (Some(one), Some(_)) => Answer::Failed(format!(
                 "{router} answers both devices, {target} and {other}, as {one}"
             )),
@@ -931,9 +939,9 @@ impl Prober {
             Err(why) => return Answer::Failed(format!("not asked: {why}")),
         };
         match (handed, should) {
-            (Some(address), true) if inside(address) => Answer::Ok,
-            (Some(address), false) if !inside(address) => Answer::Ok,
-            (None, false) => Answer::Ok,
+            (Some(address), true) if inside(address) => Answer::Ok(value(address.to_string())),
+            (Some(address), false) if !inside(address) => Answer::Ok(value(address.to_string())),
+            (None, false) => Answer::Ok(value("no address handed")),
             (Some(address), _) => Answer::Failed(format!(
                 "{network} hands a client {address}, {} {within}",
                 if inside(address) {
@@ -960,7 +968,7 @@ mod tests {
         ASKED_EVERY, BOUND, Exchange, HANDED_TO, Lease, NAMED_WITHIN, defended_beside,
         defended_on_the_wire, exchanged, heard, name_refused, range_of, scripts, server_in,
     };
-    use crate::answer::{Answer, output_within};
+    use crate::answer::{Answer, output_within, value};
 
     /// What `dig` prints of an answer of `addresses` for `name` -- none,
     /// and the name is nobody's.
@@ -1071,7 +1079,10 @@ mod tests {
         // away.
         let world = World::new(vec![vec!["192.0.2.80"]]);
         let (answer, waited) = asked_of(&world, "wpad.lan.example.org", &[SECOND]);
-        assert_eq!(answer, Answer::Ok);
+        assert_eq!(
+            answer,
+            Answer::Ok(value("wpad.lan.example.org is answered with 192.0.2.80"))
+        );
         assert_eq!(waited, [NAMED_WITHIN]);
         let bound = format!("{}/bound", super::RUN);
         assert_eq!(
@@ -1118,7 +1129,12 @@ mod tests {
         // is -- then the second asking, and the first keeping it.
         let world = World::new(vec![vec![], vec!["192.0.2.150"], vec!["192.0.2.150"]]);
         let (answer, waited) = asked_of(&world, "atomos-prober.example.org", &[FIRST, SECOND]);
-        assert_eq!(answer, Answer::Ok);
+        assert_eq!(
+            answer,
+            Answer::Ok(value(
+                "atomos-prober.example.org is answered with 192.0.2.150"
+            ))
+        );
         assert_eq!(waited, [ASKED_EVERY, NAMED_WITHIN]);
         let asked = world.asked();
         let given_back: Vec<&String> = asked.iter().filter(|line| line.contains(" -R ")).collect();
@@ -1286,7 +1302,10 @@ mod tests {
             )
         );
         assert_eq!(world.asked(), Vec::<String>::new());
-        assert_eq!(ask(&prober, "private"), Answer::Ok);
+        assert_eq!(
+            ask(&prober, "private"),
+            Answer::Ok(value("wpad.example.org is answered with nothing"))
+        );
         assert!(
             world.asked().contains(
                 &"ip netns exec probe0 dig +time=2 +tries=2 @192.168.10.1 wpad.example.org A"
