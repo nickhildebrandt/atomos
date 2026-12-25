@@ -53,18 +53,6 @@ impl Cipher {
         Self::fetch(c"AES-256-GCM-SIV")
     }
 
-    /// AES-256-GCM (NIST SP 800-38D), as [`Self::aes_256_gcm_siv`] is
-    /// fetched: the AEAD for a key that seals once, whose nonces never come
-    /// up twice under it (the object seal's, decision 0261 as amended
-    /// 2026-12-24).
-    ///
-    /// # Errors
-    ///
-    /// Where no provider has the cipher.
-    pub fn aes_256_gcm() -> Result<Self, ErrorStack> {
-        Self::fetch(c"AES-256-GCM")
-    }
-
     /// AES-SIV (RFC 5297) with a key of 256 bits -- two AES-128 keys, one
     /// for S2V's CMAC and one for CTR -- `AEAD_AES_SIV_CMAC_256` (RFC
     /// 5297 section 6.1), the AEAD every NTS implementation speaks (RFC
@@ -103,7 +91,9 @@ impl Cipher {
 
     /// AES-256-GCM (NIST SP 800-38D): the AEAD of TLS 1.3's
     /// `TLS_AES_256_GCM_SHA384`, and of QUIC's packets under it (RFC 9001
-    /// section 5.3), fetched as [`Self::aes_256_gcm_siv`] is.
+    /// section 5.3), and the one for a key that seals once, whose nonces
+    /// never come up twice under it (the object seal's, decision 0261 as
+    /// amended 2026-12-24), fetched as [`Self::aes_256_gcm_siv`] is.
     ///
     /// # Errors
     ///
