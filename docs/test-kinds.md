@@ -283,3 +283,4 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-ecosystem | yes | yes | yes | yes |
 | atomos-font | yes | yes | yes | yes |
 | atomos-diagram | yes | yes | yes | no -- it reads no bytes: a drawing is made of the caller's typed model, held whole by the check's property tests, and the one parser beneath it, a font's metrics, is atomos-font's, fuzzed there (`read_font`) |
+| atomos-rollout | yes | yes | yes | yes |
