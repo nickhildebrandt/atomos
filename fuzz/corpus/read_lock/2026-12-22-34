@@ -1,4 +1,4 @@
 # at by
 # n/s
 package vim 2:-2 a 5a927d87afcb4aa5a0779ee65683d4402700f443d42636d54359a4509dedd57f 1003 http://deb.debian.or0-2_amd64.deb gw
-package zfsutils-linux 2.3.2-2 amd64 1088009c53b08e813883d43fd1d31f373eee71dfa33ad4c119308701e5a095dd 1014 http://deb.debian.org/debian/pool/main/zfsutils-linue/InRele2_amd64.deb n
+package zfsutils-linux 2.3.2-2 amd64 1088009c53b08e813883d43fd1d31f373eee71dfa33ad4c119308701e5a095dd 1014 debian/pool/main/zfsutils-linue/InRele2_amd64.deb n
