@@ -332,6 +332,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-46. Technique: partition. Oracle: specification.
     #[test]
     fn a_query_asks_with_checking_disabled_and_recursion_desired() {
         let asked = query("ptbtime1.ptb.de.", Family::Ipv4, 0xbeef).expect("a name");
@@ -344,6 +345,7 @@ mod tests {
         assert_eq!(&six.bytes()[six.bytes().len() - 4..], &[0, 28, 0, 1]);
     }
 
+    /// Verifies: REQ-TIME-252. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_name_dns_cannot_carry_is_not_asked() {
         let long = "a".repeat(64);
@@ -364,6 +366,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-253. Technique: partition. Oracle: specification.
     #[test]
     fn the_addresses_asked_for_are_read_and_others_passed_over() {
         let asked = query("nts.example", Family::Ipv4, 7).expect("a name");
@@ -400,6 +403,7 @@ mod tests {
         assert_eq!(read(&chaos, &asked), Ok(Vec::new()));
     }
 
+    /// Verifies: REQ-TIME-169. Technique: syntax, decision-table. Oracle: specification.
     #[test]
     fn an_answer_that_is_not_the_one_asked_for_is_refused() {
         let asked = query("nts.example", Family::Ipv4, 7).expect("a name");
@@ -429,6 +433,7 @@ mod tests {
         assert!(read(&shouted, &asked).is_ok());
     }
 
+    /// Verifies: REQ-TIME-171. Technique: partition. Oracle: specification.
     #[test]
     fn a_refusal_and_a_truncation_are_said_as_such() {
         let asked = query("nts.example", Family::Ipv4, 7).expect("a name");
@@ -444,6 +449,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-253. Technique: syntax. Oracle: specification.
     #[test]
     fn records_that_end_early_or_point_forward_are_refused() {
         let asked = query("nts.example", Family::Ipv4, 7).expect("a name");
@@ -479,6 +485,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-172. Technique: partition, syntax. Oracle: specification.
     #[test]
     fn the_resolvers_are_the_nameserver_lines_in_their_order() {
         let text = "# by atomos\nsearch example\nnameserver 127.0.0.53\n\
@@ -494,6 +501,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-TIME-253. Technique: property. Oracle: invariant.
         #[test]
         fn every_resolver_s_bytes_are_read_or_refused_without_a_panic(
             tail in proptest::collection::vec(proptest::num::u8::ANY, 0..120),

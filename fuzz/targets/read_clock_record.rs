@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Verifies: REQ-TIME-178. Technique: fuzz. Oracle: relation.
+//!
 //! A line of the journal as the journal's retention reads it for the
 //! steerer's record of the clock (decision 0295): any bytes read as a step
 //! or a state, or as no record; a record read written as the very line it
