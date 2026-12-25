@@ -2201,7 +2201,7 @@ machine depends on it:
 
 | Disturbance | What is done | Where |
 | --- | --- | --- |
-| `time` | The long run (Q-266, [the plan](planning/the-long-run.md)): left to itself for 45 minutes of the host's, some eight hours of its own ([measurement 0108](measurements/0108-a-clock-no-world-keeps.md)), its periods short -- the keyring's intermediate renewed every hour of it -- and every claim asked again | A machine on the virtual clock (`ATOMOS_TEST_CLOCK=virtual`) |
+| `time` | The long run (Q-266, [the plan](planning/the-long-run.md)): left to itself for 45 minutes of the host's, some eight hours of its own ([measurement 0108](measurements/0108-a-clock-no-world-keeps.md)), its periods short -- the keyring's intermediate renewed every hour of it -- its resources sampled meanwhile and each judged by its slope, one that would run out within thirty days failing it ([the long run](planning/the-long-run.md#its-resources-judged-by-their-slope)), and every claim asked again | A machine on the virtual clock (`ATOMOS_TEST_CLOCK=virtual`) |
 | `delay` | Every frame on every wired segment it is on held 75 ms and up to 50 ms more -- [ITU-T Y.1541](#a-degraded-link)'s class 0 at its bounds -- while every claim is asked, then cleared and every claim asked again | A machine on a wire; its WLANs are not degraded |
 | `loss` | Every frame on every wired segment it is on lost with a chance of one in a hundred -- [3GPP TS 23.203](#a-degraded-link)'s QCI 1 at its bound -- while every claim is asked, then cleared and every claim asked again | A machine on a wire; its WLANs are not degraded |
 | `cables` | Every cable pulled out, and plugged back after ten seconds | Every machine |

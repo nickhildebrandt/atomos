@@ -56,6 +56,7 @@ mod desktop;
 mod dhcp;
 mod disc;
 mod dns;
+mod endurance;
 mod evidence;
 mod fill;
 mod fixtures;
@@ -195,10 +196,11 @@ fn main() -> ExitCode {
     // Asked on its line, where whoever runs the machine has one to the
     // daemon: a round of its own each time -- the machine after something was
     // done to it -- the breaking run, and one claim broken and mended while a
-    // prober asks it.
+    // prober asks it -- and the long run's resources sampled and judged by
+    // their slope, which its own module answers (Q-266, roadmap M0.138).
     let mut rounds = 1;
     let mut one_by_one = breaking::OneByOne::new(&breakers, systemd::MACHINE);
-    asked::serve(|command| match command {
+    asked::serve(endurance::serving(|command| match command {
         asked::Command::Round => {
             rounds += 1;
             println!("TESTD round {rounds}");
@@ -246,8 +248,11 @@ fn main() -> ExitCode {
         | asked::Command::Beyond(_)
         | asked::Command::At(..)
         | asked::Command::Gone(_)
-        | asked::Command::Back(_) => {}
-    });
+        | asked::Command::Back(_)
+        // Answered before this, by the long run's sampling.
+        | asked::Command::Sample
+        | asked::Command::Endured => {}
+    }));
     if failed == 0 && probed && broke {
         ExitCode::SUCCESS
     } else {

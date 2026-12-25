@@ -56,6 +56,13 @@
 //! test, and `atomos test --leave-out`, expand by the same rule into the
 //! ids the daemon is handed ([`selection`]).
 //!
+//! ## The long run's resources
+//!
+//! What the daemon on a machine on the virtual clock samples of its
+//! resources through the long run, and judges by their slope, is said a
+//! line each that `atomos test` reads; the judgement and the line are held
+//! here too ([`endurance`]).
+//!
 //! ## The test's own slice
 //!
 //! What a test lays over the machine it boots runs apart from what the
@@ -70,6 +77,7 @@
 
 pub mod answer;
 pub mod clock;
+pub mod endurance;
 pub mod selection;
 
 /// A kind of line the world holds.
