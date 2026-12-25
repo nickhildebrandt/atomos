@@ -735,8 +735,15 @@ fn a_stranger_s_flood_during_the_registration_is_let_go_and_the_bus_asked_again(
         secret(&answer.expect("answered"), "pppoe", "password"),
         "the ISP's password"
     );
-    // What was let go is asked again of the bus.
+    // What was let go is asked again of the bus, and the keyring hears
+    // its answer: it answers the next request only once it has -- before
+    // the test, and the bus with it, ends.
     watching.asked(NETWORK_MANAGER);
+    let again = ask(&mut nm.connection, &agent_name, EXTERNAL, "pppoe");
+    assert_eq!(
+        secret(&again.expect("answered again"), "pppoe", "password"),
+        "the ISP's password"
+    );
 }
 
 #[test]
@@ -797,6 +804,49 @@ fn the_bus_going_while_network_manager_is_asked_ends_the_answering() {
     let ended = answering.join().expect("the keyring's thread");
     // The bus's end, whether the socket was read to its end or reset with
     // data still in flight: atomos-dbus says both as `Closed`.
+    assert!(
+        matches!(ended, Error::Closed),
+        "{}",
+        atomos_error::said(&ended)
+    );
+}
+
+/// Requirement: the bus going while the keyring lets a PPPoE session dial
+/// ends its answering with the bus's end, never said as NetworkManager's
+/// refusal. Technique: error guessing -- the bus ended at the keyring's
+/// first call to let a session dial, not after a time. Oracle:
+/// atomos-dbus's `Closed`.
+#[test]
+fn the_bus_going_while_a_session_is_let_dial_ends_the_answering() {
+    let bus = network_manager_s_bus("gone-dialling");
+    let (known, taken) = mpsc::channel();
+    let answering = agent(&bus, known);
+    let mut nm = NetworkManager::start(&bus);
+    // Taken, answered here rather than by the stand-in, which would let
+    // the sessions dial.
+    let registered = std::cell::RefCell::new(None);
+    nm.registration_answered(|call| {
+        *registered.borrow_mut() = Some(Message::method_return(call).expect("an answer"));
+        None
+    });
+    let taking = registered.into_inner().expect("the registration");
+    nm.connection.send(&taking, PATIENCE).expect("answered");
+    taken.recv_timeout(PATIENCE).expect("taken");
+    loop {
+        let call = nm
+            .connection
+            .receive(PATIENCE)
+            .expect("the bus")
+            .expect("the keyring lets a session dial");
+        if call
+            .member()
+            .is_some_and(|member| *member == "GetConnectionByUuid")
+        {
+            break;
+        }
+    }
+    drop(bus);
+    let ended = answering.join().expect("the keyring's thread");
     assert!(
         matches!(ended, Error::Closed),
         "{}",

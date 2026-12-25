@@ -700,7 +700,24 @@ mod tests {
                 "each key once: {on:?}"
             );
         }
-        // No profile's: no connection setting, or no dictionary at all.
+        // No profile's: no connection setting -- settings of others alone,
+        // or none -- or no dictionary at all.
+        let pppoe = keys(vec![("username", "office@isp.example".into())]);
+        let others = Value::from(
+            Array::dictionary(Type::String, pppoe.type_of(), vec![("pppoe".into(), pppoe)])
+                .expect("settings"),
+        );
+        assert_eq!(autoconnecting(&others), None);
+        // A connection setting that holds no keys is none either.
+        let keyless = Value::from(
+            Array::dictionary(
+                Type::String,
+                Type::String,
+                vec![("connection".into(), "wan".into())],
+            )
+            .expect("settings"),
+        );
+        assert_eq!(autoconnecting(&keyless), None);
         assert_eq!(autoconnecting(&keys(Vec::new())), None);
         assert_eq!(autoconnecting(&Value::from("wan")), None);
     }
