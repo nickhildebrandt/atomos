@@ -438,10 +438,10 @@ pub fn servers_authority(data: &Path) -> PathBuf {
 /// [`Error::NoToken`] where the authorities' unit has not laid the token
 /// down, [`Error::Untrusted`] where the servers' authority cannot be read,
 /// [`Error::NobodyAnswers`] as [`joining`] says, [`Error::Machine`] where
-/// the kernel does not say what the machine is or the kubelet's
-/// controllers cannot be enabled for it ([`crate::kubelet::delegated`]),
-/// and [`Error::File`] where a policy or the workloads' objects cannot be
-/// read, or a drop-in, a policy or the objects cannot be written.
+/// the kernel does not say what the machine is or the image's slices do
+/// not say what they keep, and [`Error::File`] where a policy or the
+/// workloads' objects cannot be read, or a drop-in, a policy or the objects
+/// cannot be written.
 pub fn join(
     told: &Told,
     places: &Places<'_>,
@@ -454,7 +454,6 @@ pub fn join(
         reserved,
         kernel,
         image,
-        cgroups,
         policy,
         workloads,
         workload_objects,
@@ -491,7 +490,6 @@ pub fn join(
         }
         written(path, &contents, 0o600)?;
     }
-    crate::kubelet::delegated(cgroups)?;
     Ok(joining)
 }
 
@@ -511,9 +509,6 @@ pub struct Places<'a> {
     /// The image's root, whose slices' drop-ins say what they keep beside
     /// the base and the workload (`atomos_init::layers::kept`): `/`.
     pub image: &'a Path,
-    /// Where the kernel's control groups are
-    /// ([`crate::kubelet::CGROUPS`]).
-    pub cgroups: &'a Path,
     /// The policy of the Pod Security labels the image ships ([`POLICY`]).
     pub policy: &'a Path,
     /// The workloads' objects the image ships ([`WORKLOADS`]).
@@ -534,7 +529,6 @@ impl Places<'static> {
             reserved: Path::new(RESERVED),
             kernel: Path::new(KERNEL),
             image: Path::new("/"),
-            cgroups: Path::new(crate::kubelet::CGROUPS),
             policy: Path::new(POLICY),
             workloads: Path::new(WORKLOADS),
             workload_objects: Path::new(WORKLOAD_OBJECTS),
@@ -632,23 +626,6 @@ mod tests {
             .expect("a directory of the test's own")
     }
 
-    /// A root of control groups in `directory`, its kernel having the
-    /// kubelet's controllers, and the workload's slice in it.
-    fn cgroups(directory: &tempfile::TempDir) -> tempfile::TempDir {
-        let root = tempfile::tempdir_in(directory.path()).expect("a directory");
-        let slice = root.path().join(crate::kubelet::SLICE);
-        std::fs::create_dir(&slice).expect("made");
-        for group in [root.path(), slice.as_path()] {
-            std::fs::write(group.join("cgroup.subtree_control"), "").expect("written");
-        }
-        std::fs::write(
-            root.path().join("cgroup.controllers"),
-            "cpuset cpu io memory hugetlb pids\n",
-        )
-        .expect("written");
-        root
-    }
-
     fn entry() -> (Cluster, Vec<u8>) {
         let cluster = Cluster::made("office", SystemTime::now()).expect("made");
         let entry = cluster.entry().expose_secret().clone();
@@ -724,7 +701,6 @@ mod tests {
         let (data, token) = (directory.path().join("k3s"), directory.path().join("token"));
         let written = directory.path().join("run/config.yaml.d/50-joined.yaml");
         let reserved = directory.path().join("run/config.yaml.d/40-reserved.yaml");
-        let cgroups = cgroups(&directory);
         let policy = directory.path().join("pod-security-labels.yaml");
         std::fs::write(&policy, "kind: ValidatingAdmissionPolicy\n").expect("written");
         let workloads = directory.path().join("workloads.yaml");
@@ -738,7 +714,6 @@ mod tests {
             reserved: &reserved,
             kernel: Path::new(KERNEL),
             image: directory.path(),
-            cgroups: cgroups.path(),
             policy: &policy,
             workloads: &workloads,
             workload_objects: &workload_objects,
@@ -1026,7 +1001,6 @@ mod tests {
         };
         let joined = directory.path().join("run/config.yaml.d/50-joined.yaml");
         let reserved = directory.path().join("run/config.yaml.d/40-reserved.yaml");
-        let cgroups = cgroups(&directory);
         let policy = directory.path().join("pod-security-labels.yaml");
         std::fs::write(&policy, "kind: ValidatingAdmissionPolicy\n").expect("written");
         let workloads = directory.path().join("workloads.yaml");
@@ -1040,7 +1014,6 @@ mod tests {
             reserved: &reserved,
             kernel: Path::new(KERNEL),
             image: directory.path(),
-            cgroups: cgroups.path(),
             policy: &policy,
             workloads: &workloads,
             workload_objects: &workload_objects,
@@ -1100,14 +1073,6 @@ mod tests {
                 },
                 unread.as_str(),
             ),
-            // No workload's slice to enable the kubelet's controllers in.
-            (
-                Places {
-                    cgroups: directory.path(),
-                    ..places
-                },
-                "the machine, for what the kubelet keeps of it: reading ",
-            ),
         ] {
             let refused = join(&told, &unjoinable, |_, _| true).expect_err("refused");
             assert!(
@@ -1129,7 +1094,6 @@ mod tests {
         };
         let joined = directory.path().join("run/config.yaml.d/50-joined.yaml");
         let reserved = directory.path().join("run/config.yaml.d/40-reserved.yaml");
-        let cgroups = cgroups(&directory);
         let policy = directory.path().join("pod-security-labels.yaml");
         std::fs::write(&policy, "kind: ValidatingAdmissionPolicy\n").expect("written");
         let workloads = directory.path().join("workloads.yaml");
@@ -1143,7 +1107,6 @@ mod tests {
             reserved: &reserved,
             kernel: Path::new(KERNEL),
             image: directory.path(),
-            cgroups: cgroups.path(),
             policy: &policy,
             workloads: &workloads,
             workload_objects: &workload_objects,
@@ -1210,17 +1173,6 @@ mod tests {
             assert_eq!(std::fs::read_to_string(&manifest).expect("laid"), shipped);
             assert_eq!(mode_of(&manifest), 0o600);
         }
-        // And the kubelet's controllers enabled down to the pods' slice.
-        assert_eq!(
-            std::fs::read_to_string(
-                cgroups
-                    .path()
-                    .join(crate::kubelet::SLICE)
-                    .join("cgroup.subtree_control")
-            )
-            .expect("written"),
-            "+cpu +cpuset +hugetlb +memory +pids"
-        );
         // Nobody answers, and it does not found: nothing written.
         std::fs::remove_file(&joined).expect("removed");
         assert!(matches!(
