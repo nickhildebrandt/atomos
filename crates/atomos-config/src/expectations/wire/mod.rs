@@ -406,6 +406,27 @@ fn check(check: &Check) -> Vec<String> {
         Check::TimeZoneIs { zone } => vec!["timezone".to_owned(), zone.clone()],
         Check::ConsoleKeymapIs { layout } => vec!["keymap".to_owned(), layout.clone()],
         Check::MachineIdKept => vec!["machine-id-kept".to_owned()],
+        Check::SocketsAttributed { tunnels } => std::iter::once("sockets-attributed".to_owned())
+            .chain(
+                tunnels
+                    .iter()
+                    .flat_map(|(tunnel, port)| [tunnel.clone(), port.to_string()]),
+            )
+            .collect(),
+        Check::ListenersDeclared { networks } => std::iter::once("listeners-declared".to_owned())
+            .chain(networks.iter().flat_map(|(network, ports)| {
+                let ports = if ports.is_empty() {
+                    "-".to_owned()
+                } else {
+                    ports
+                        .iter()
+                        .map(u16::to_string)
+                        .collect::<Vec<_>>()
+                        .join(",")
+                };
+                [network.clone(), ports]
+            }))
+            .collect(),
         Check::UdfMountedReadOnly { directory } => {
             vec!["udf-read-only".to_owned(), directory.clone()]
         }
@@ -2209,6 +2230,33 @@ mod tests {
         );
     }
 
+    // Requirement: the claims of the machine's sockets are written as the
+    // daemon reads them -- each tunnel and its port, each served network
+    // and its TCP ports apart by commas, `-` for none (docs/boot/testd.md,
+    // `sockets-attributed`, `listeners-declared`). Technique: partition (a
+    // network with ports, one with none). Oracle: the specification's
+    // field layout.
+    #[test]
+    fn the_sockets_claims_are_their_tunnels_and_networks_with_their_ports() {
+        let written = write(&[claim(Check::SocketsAttributed {
+            tunnels: vec![("wireguard/vpn".to_owned(), 51820)],
+        })]);
+        assert!(
+            written.ends_with("\tsockets-attributed\twireguard/vpn\t51820\n"),
+            "{written}"
+        );
+        let written = write(&[claim(Check::ListenersDeclared {
+            networks: vec![
+                ("lan".to_owned(), vec![22, 53]),
+                ("guests".to_owned(), Vec::new()),
+            ],
+        })]);
+        assert!(
+            written.ends_with("\tlisteners-declared\tlan\t22,53\tguests\t-\n"),
+            "{written}"
+        );
+    }
+
     #[test]
     fn the_three_characters_that_would_break_a_line_are_escaped() {
         let written = write(&[claim(Check::FileEquals {
@@ -2284,6 +2332,12 @@ mod tests {
                 excused: Vec::new(),
             },
             Check::MachineIdKept,
+            Check::SocketsAttributed {
+                tunnels: Vec::new(),
+            },
+            Check::ListenersDeclared {
+                networks: Vec::new(),
+            },
             Check::UdfMountedReadOnly {
                 directory: String::new(),
             },

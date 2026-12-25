@@ -618,6 +618,7 @@ dependencies = [
  "atomos-error",
  "atomos-graph",
  "atomos-kernel-modules",
+ "atomos-objects",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
@@ -670,7 +671,6 @@ dependencies = [
  "atomos-accounts",
  "atomos-brake",
  "atomos-catalogue",
- "atomos-composition",
  "atomos-config",
  "atomos-cryptography",
  "atomos-debian",
@@ -688,6 +688,7 @@ dependencies = [
  "atomos-namespace",
  "atomos-network-plan",
  "atomos-node-health",
+ "atomos-objects",
  "atomos-oci",
  "atomos-password-policy",
  "atomos-programs",
@@ -1068,6 +1069,7 @@ dependencies = [
  "atomos-kernel-modules",
  "atomos-keyring",
  "atomos-modulekit",
+ "atomos-objects",
  "atomos-oci",
  "atomos-pools",
  "atomos-programs",
@@ -1918,6 +1920,7 @@ dependencies = [
  "atomos-testkit",
  "netlink-packet-core",
  "netlink-packet-route",
+ "netlink-packet-sock-diag",
  "proptest",
  "thiserror",
 ]
@@ -2048,6 +2051,16 @@ dependencies = [
  "atomos-cryptography",
  "atomos-error",
  "atomos-secret",
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-objects"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
  "atomos-testkit",
  "proptest",
  "thiserror",
@@ -3120,7 +3133,9 @@ dependencies = [
  "atomos-modules",
  "atomos-mounts",
  "atomos-namespace",
+ "atomos-netlink",
  "atomos-ntp",
+ "atomos-objects",
  "atomos-peer",
  "atomos-reflect",
  "atomos-secret",

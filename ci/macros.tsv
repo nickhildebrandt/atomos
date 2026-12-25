@@ -11,7 +11,6 @@
 # kind: data
 # columns:	path	macros	why
 crates/atomos-camera/tests/common/decoder.rs	1	repetition: the tests' decoder for each way a graphics processor's fails, one type each, since GStreamer keeps one factory per type
-crates/atomos-composition/src/name.rs	1	repetition: text() and Display for each validated name type, one body for all
 crates/atomos-composition/src/record_term.rs	1	repetition: a record's term, its kind's word and its fields in order, for each parameter type of the resource kinds and effects
 crates/atomos-composition/src/resource.rs	1	repetition: the term of each fieldless enumeration, its word
 crates/atomos-composition/src/term.rs	1	repetition: the term of each type written by its own text, an atom read by its own read
@@ -40,6 +39,7 @@ crates/atomos-login/src/lib.rs	1	repetition: say! forwards format!'s arguments, 
 crates/atomos-multiprecision/src/integer.rs	1	repetition: the four forms of each binary operator of integers
 crates/atomos-multiprecision/src/rational.rs	1	repetition: the four forms of each binary operator of rationals
 crates/atomos-namespace/src/lib.rs	3	repetition: the reverse domain as one literal, which concat! joins into every name atomos coins and takes from a macro alone, the same name typed in a constant, and a Varlink service's socket at that name in its program's runtime directory
+crates/atomos-objects/src/name.rs	1	repetition: text() and Display for each validated name type, one body for all
 crates/atomos-openssl/src/raw/foreign.rs	3	repetition: an OpenSSL type's owner and borrowed form, declared alike for each type -- plain, borrowed only, and with a type parameter (adopted from rust-openssl and foreign-types, decision 0261)
 crates/atomos-openssl/src/raw/macros.rs	6	repetition: the DER and PEM readers and writers, one body for each type over its own OpenSSL function (adopted from rust-openssl, decision 0261)
 crates/atomos-output/src/lib.rs	1	repetition: say! forwards format!'s arguments, which only a macro can

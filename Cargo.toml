@@ -121,6 +121,7 @@ members = [
     "crates/atomos-migrate",
     "crates/atomos-migrate-simulator",
     "crates/atomos-composition",
+    "crates/atomos-objects",
     "crates/atomos-kernel-modules",
     "crates/atomos-programs",
     "crates/atomos-location",
@@ -316,8 +317,9 @@ libc = "0.2.180"
 # socket itself is atomos-syscall's.
 netlink-packet-core = "0.9.0"
 netlink-packet-route = { version = "0.34.0", default-features = false }
-# The sockets' diagnostics family (`NETLINK_SOCK_DIAG`), for the test
-# harness's proof of a port (decision 0312).
+# The sockets' diagnostics family (`NETLINK_SOCK_DIAG`), read by the one
+# netlink layer for the test harness's proof of a port and the test
+# daemon's inventory of a machine's sockets (decision 0312; roadmap M3.170).
 netlink-packet-sock-diag = { version = "0.5.0", default-features = false }
 # The desktop's UI tests run by a harness of their own on a headless
 # display (decision 0104).
@@ -528,6 +530,7 @@ atomos-node = { path = "crates/atomos-node", version = "0.1.0" }
 atomos-node-health = { path = "crates/atomos-node-health", version = "0.1.0" }
 atomos-places = { path = "crates/atomos-places", version = "0.1.0" }
 atomos-ntp = { path = "crates/atomos-ntp", version = "0.1.0" }
+atomos-objects = { path = "crates/atomos-objects", version = "0.1.0" }
 atomos-oci = { path = "crates/atomos-oci", version = "0.1.0" }
 atomos-output = { path = "crates/atomos-output", version = "0.1.0" }
 atomos-peer = { path = "crates/atomos-peer", version = "0.1.0" }

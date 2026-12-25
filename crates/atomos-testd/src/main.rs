@@ -75,6 +75,7 @@ mod read_cost;
 mod scanners;
 mod settling;
 mod signer;
+mod sockets;
 mod systemd;
 mod threads;
 mod tls;
@@ -629,6 +630,7 @@ fn round(
         count("unbuilt")
     );
     evidence::said("the round");
+    sockets::said("the round", claims);
     (held, failed)
 }
 

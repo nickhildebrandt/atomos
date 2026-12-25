@@ -886,6 +886,12 @@ const NO_MODULE_S: &[(&str, &str)] = &[
     ),
     ("tests:", "the operator's own tests, written under `tests:`"),
     (
+        "sockets:",
+        "every image's: the inventory of the running machine's sockets and bus names, each \
+         attributed to its unit and every TCP listener held to `openings` (roadmap M3.170), \
+         which no one module makes",
+    ),
+    (
         "system:root",
         "the root's own: Debian's root account, with no password, which no module sets",
     ),

@@ -130,6 +130,8 @@ enum Undo {
     Remove(PathBuf),
     /// A script that mends it.
     Run(String),
+    /// Commands that mend it, each its program and arguments, run in turn.
+    Commands(Vec<Vec<String>>),
 }
 
 impl Undo {
@@ -198,6 +200,7 @@ impl Undo {
                 )
             }),
             Self::Run(script) => run(&script),
+            Self::Commands(commands) => commands.iter().try_for_each(|argv| commanded(argv)),
         }
     }
 }
@@ -274,6 +277,13 @@ enum ByItsKind {
     /// another: the prober's kinds, which a firewall and the kernel's tables
     /// decide.
     Scripted { breaks: String, mends: String },
+    /// What the machine holds changed by commands, and changed back by
+    /// others, each a program and its arguments: the kinds of the machine's
+    /// sockets.
+    Commanded {
+        breaks: Vec<Vec<String>>,
+        mends: Vec<Vec<String>>,
+    },
 }
 
 /// How `kind` breaks a claim with `fields` -- the table of
@@ -315,6 +325,8 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
             )
         }
         ("keymap", [_]) => ByItsKind::Keymap,
+        ("listeners-declared", _) => undeclared_listener(fields)?,
+        ("sockets-attributed", _) => unowned_socket(fields)?,
         ("machine-id-kept", []) => ByItsKind::Replaced(
             PathBuf::from("/etc/machine-id"),
             b"0123456789abcdef0123456789abcdef\n",
@@ -411,7 +423,109 @@ fn applied(planned: ByItsKind) -> Result<Undo, String> {
         ByItsKind::Planted(root, name, content) => planted(&root, name, content),
         ByItsKind::Keymap => keymap_broken(Path::new(answer::CONSOLE_SETUP), KEYMAP_BROKEN),
         ByItsKind::Scripted { breaks, mends } => scripted(&breaks, mends),
+        ByItsKind::Commanded { breaks, mends } => {
+            match breaks.iter().try_for_each(|argv| commanded(argv)) {
+                Ok(()) => Ok(Undo::Commands(mends)),
+                // Mended all the same, as far as the breaker went.
+                Err(why) => {
+                    let mended = Undo::Commands(mends).apply().map_or_else(
+                        |why| format!("and mending what it did: {why}"),
+                        |()| "what it did is mended".to_owned(),
+                    );
+                    Err(format!("{why}; {mended}"))
+                }
+            }
+        }
     }
+}
+
+/// Run `argv` -- a program and its arguments, no shell -- as root, as the
+/// daemon is.
+fn commanded(argv: &[String]) -> Result<(), String> {
+    let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
+    match answer::output_within(&argv, PATIENCE.mending) {
+        Ok(ran) if ran.worked => Ok(()),
+        Ok(ran) => Err(format!("{} failed: {}", argv.join(" "), ran.said.trim())),
+        Err(why) => Err(format!("{} could not be run: {why}", argv.join(" "))),
+    }
+}
+
+/// The unit a breaker of the machine's sockets runs what it makes in:
+/// outside the test's slice, which is no unit of the image's either.
+const BROKEN_UNIT: &str = "atomos-broken-sockets";
+
+/// A TCP listener at the wildcard on a port no network of the claim's
+/// declares -- the first from 9 up --, the daemon's own `listen` run as a
+/// service of the system's slice, which no rule counts as the harness's:
+/// what `listeners-declared` refuses. Stopped to mend it.
+fn undeclared_listener(fields: &[&str]) -> Result<ByItsKind, String> {
+    let declared = crate::sockets::networks(fields)?;
+    let port = (9..=u16::MAX)
+        .find(|port| !declared.values().any(|ports| ports.contains(port)))
+        .ok_or("every port is declared")?;
+    let unit = format!("--unit={BROKEN_UNIT}");
+    let listened = format!("tcp/{port}");
+    Ok(ByItsKind::Commanded {
+        breaks: vec![owned(&[
+            "systemd-run",
+            "--quiet",
+            "--collect",
+            &unit,
+            "/usr/lib/atomos/atomos-testd",
+            "listen",
+            "0.0.0.0",
+            &listened,
+        ])],
+        mends: vec![owned(&[
+            "systemctl",
+            "stop",
+            &format!("{BROKEN_UNIT}.service"),
+        ])],
+    })
+}
+
+/// A socket the kernel holds for an interface and no process holds, made
+/// in a control group that is gone: a VXLAN device brought up by a service
+/// that then ended (`systemd-run --wait`), whose UDP socket the kernel
+/// keeps -- what `sockets-attributed` names no owner of. Its port is the
+/// first from 4799 up that no tunnel of the claim's is at: a tunnel's port
+/// would count the VXLAN's socket as that interface's, and the claim would
+/// hold while broken. The device taken away to mend it.
+fn unowned_socket(fields: &[&str]) -> Result<ByItsKind, String> {
+    let tunnels = crate::sockets::tunnels(fields)?;
+    let port = (4799..=u16::MAX)
+        .find(|port| !tunnels.contains_key(port))
+        .ok_or("every port from 4799 up is a tunnel's")?;
+    let unit = format!("--unit={BROKEN_UNIT}");
+    let dstport = port.to_string();
+    Ok(ByItsKind::Commanded {
+        breaks: vec![owned(&[
+            "systemd-run",
+            "--quiet",
+            "--collect",
+            "--wait",
+            &unit,
+            "ip",
+            "link",
+            "add",
+            "atomos-broken",
+            "up",
+            "type",
+            "vxlan",
+            "id",
+            "4242",
+            "dstport",
+            &dstport,
+            "local",
+            "127.0.0.1",
+        ])],
+        mends: vec![owned(&["ip", "link", "del", "atomos-broken"])],
+    })
+}
+
+/// A command's words, owned.
+fn owned(argv: &[&str]) -> Vec<String> {
+    argv.iter().map(|word| (*word).to_owned()).collect()
 }
 
 /// The key of `q` on a US keyboard, and of `a` on a French one, made `@`:
@@ -1014,6 +1128,7 @@ pub(crate) fn run_over(
          breaker"
     );
     crate::evidence::said("the breaking run");
+    crate::sockets::said("the breaking run", claims);
     wrong == 0
 }
 
@@ -1027,7 +1142,7 @@ mod tests {
 
     use super::{
         BROKEN, Broken, ByItsKind, Declared, OneByOne, Patience, Undo, broken, broken_line,
-        by_its_kind, declared, keymap_broken, run_over,
+        by_its_kind, declared, keymap_broken, owned, run_over,
     };
     use crate::answer::{self, Answer};
     use crate::claim::Claim;
@@ -2124,6 +2239,136 @@ mod tests {
             "{scripted:?}"
         );
         assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
+    }
+
+    // Requirement: the unowned socket a breaker of `sockets-attributed`
+    // makes is at a port no tunnel of the claim's is at, so that the rule
+    // of a tunnel's port never counts it as that interface's and the claim
+    // fails as it must (roadmap M3.170; the review's finding 4).
+    // Technique: boundary (no tunnel; a tunnel at 4799; tunnels at 4799 and
+    // 4800; fields that are no pairs). Oracle: the device's `dstport`.
+    #[test]
+    fn an_unowned_socket_is_made_at_a_port_no_tunnel_of_the_claim_s_is_at() {
+        let port = |fields: &[&str]| match by_its_kind("sockets-attributed", fields) {
+            Ok(ByItsKind::Commanded { breaks, .. }) => {
+                let at = breaks[0]
+                    .iter()
+                    .position(|word| word == "dstport")
+                    .expect("a port");
+                breaks[0][at + 1].clone()
+            }
+            _ => panic!("an unowned socket's plan"),
+        };
+        assert_eq!(port(&[]), "4799");
+        assert_eq!(port(&["wireguard/vpn", "4799"]), "4800");
+        assert_eq!(
+            port(&[
+                "wireguard/vpn",
+                "4799",
+                "links/vx0",
+                "4800",
+                "wireguard/site",
+                "51820"
+            ]),
+            "4801"
+        );
+        assert!(by_its_kind("sockets-attributed", &["wireguard/vpn"]).is_err());
+    }
+
+    // Requirement: the claims of the machine's sockets are broken by the
+    // daemon's own commands, each a program and its words, no shell, and
+    // mended as far as a breaker went where one fails (Q-230; roadmap
+    // M3.170). Technique: partition (each kind's plan; a breaker that
+    // works, one that fails partway, one that cannot be run). Oracle: the
+    // commands' effects on a file of the test's own, and the plans' words.
+    #[test]
+    fn the_sockets_claims_are_broken_by_commands_and_mended_as_far_as_they_went() {
+        let Ok(ByItsKind::Commanded { breaks, mends }) =
+            by_its_kind("listeners-declared", &["lan", "9,10,22", "dmz", "11"])
+        else {
+            panic!("a listener's plan");
+        };
+        assert_eq!(
+            breaks,
+            [owned(&[
+                "systemd-run",
+                "--quiet",
+                "--collect",
+                "--unit=atomos-broken-sockets",
+                "/usr/lib/atomos/atomos-testd",
+                "listen",
+                "0.0.0.0",
+                "tcp/12",
+            ])],
+            "the first port no network declares"
+        );
+        assert_eq!(
+            mends,
+            [owned(&[
+                "systemctl",
+                "stop",
+                "atomos-broken-sockets.service"
+            ])]
+        );
+        assert!(by_its_kind("listeners-declared", &["lan"]).is_err());
+        let Ok(ByItsKind::Commanded { breaks, mends }) = by_its_kind("sockets-attributed", &[])
+        else {
+            panic!("an unowned socket's plan");
+        };
+        assert_eq!(breaks.len(), 1);
+        assert_eq!(
+            breaks[0][..5],
+            owned(&[
+                "systemd-run",
+                "--quiet",
+                "--collect",
+                "--wait",
+                "--unit=atomos-broken-sockets"
+            ])
+        );
+        assert!(breaks[0].ends_with(&owned(&[
+            "type",
+            "vxlan",
+            "id",
+            "4242",
+            "dstport",
+            "4799",
+            "local",
+            "127.0.0.1"
+        ])));
+        assert_eq!(mends, [owned(&["ip", "link", "del", "atomos-broken"])]);
+
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let mark = directory.path().join("broken");
+        let path = mark.to_str().expect("a path of text");
+        let undo = super::applied(ByItsKind::Commanded {
+            breaks: vec![owned(&["touch", path])],
+            mends: vec![owned(&["rm", path])],
+        })
+        .expect("broken");
+        assert!(mark.exists());
+        undo.apply().expect("mended");
+        assert!(!mark.exists());
+        let why = super::applied(ByItsKind::Commanded {
+            breaks: vec![owned(&["touch", path]), owned(&["false"])],
+            mends: vec![owned(&["rm", path])],
+        })
+        .expect_err("it fails partway");
+        assert!(
+            why.starts_with("false failed") && why.ends_with("; what it did is mended"),
+            "{why}"
+        );
+        assert!(!mark.exists());
+        let why = super::applied(ByItsKind::Commanded {
+            breaks: vec![owned(&["/nonexistent/breaker"])],
+            mends: vec![owned(&["false"])],
+        })
+        .expect_err("it cannot be run");
+        assert!(
+            why.starts_with("/nonexistent/breaker ")
+                && why.ends_with("; and mending what it did: false failed: "),
+            "{why}"
+        );
     }
 
     #[test]

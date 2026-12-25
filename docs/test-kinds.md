@@ -109,6 +109,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-migrate | yes | no -- the contract is held module by module in `src/`, and whole by atomos-migrate-simulator's runs, which drive a reconciler through it | yes | no -- it reads no input: what it is handed is typed, and drive_migrations fuzzes the simulation it is driven through |
 | atomos-migrate-simulator | yes | yes | yes | yes |
 | atomos-composition | yes | yes | yes | yes |
+| atomos-objects | yes | no -- the composition's integration tests declare every kind of resource keyed in its objects, and the test daemon's tests say a machine's sockets and bus names in them | yes | no -- an untrusted spelling is read through `atomos-composition`, whose targets `read_catalogue` and `read_composition` fuzz it |
 | atomos-programs | yes | yes | yes | no -- it reads no outside input when a program runs: its table is generated, and the manifests it is derived from are read by `atomos-epoch`'s reader, fuzzed as `read_cargo_manifest` |
 | atomos-graphics | yes | yes | yes | yes |
 | atomos-multiprecision | yes | yes | yes | yes |

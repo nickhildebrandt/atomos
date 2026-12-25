@@ -21,11 +21,6 @@ atomos-brake = { workspace = true }
 # 0154, roadmap M3.114): the entries are raised here, as that leaf's type,
 # which `atomos-output` says them as.
 atomos-catalogue = { workspace = true }
-# The socket a port is bound as and whether two can both be bound, by the
-# kernel's own rule held to the kernel (roadmap M3.163, the draft decision
-# on conflict detection): the rules that keep a port the machine's for one
-# thing ask it, never a comparison of their own.
-atomos-composition = { workspace = true }
 # The digest an account's id is derived from (Q-125), and the one list of
 # groups every TLS client of atomos's offers, which the scripts a machine
 # asks the others with are held to (decision 0066): the policy's (decision
@@ -82,6 +77,11 @@ atomos-network-plan = { workspace = true }
 # test image read back: one text the watch writes and the claims read
 # (roadmap M7.16).
 atomos-node-health = { workspace = true }
+# The socket a port is bound as and whether two can both be bound, by the
+# kernel's own rule held to the kernel (roadmap M3.163, the draft decision
+# on conflict detection): the rules that keep a port the machine's for one
+# thing ask it, never a comparison of their own.
+atomos-objects = { workspace = true }
 # An image's reference read by its one reader, which a workload's `image` is
 # held to (roadmap M5.87): pinned by its digest, for every workload whoever
 # declares it.

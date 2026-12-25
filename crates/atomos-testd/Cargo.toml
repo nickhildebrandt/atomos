@@ -68,11 +68,20 @@ atomos-mounts = { workspace = true }
 # Its port and the firmware's files, named from atomos's namespace
 # (decision 0319).
 atomos-namespace = { workspace = true }
+# Every socket of the machine and its links and addresses, read by the
+# one netlink layer (decision 0312) for the inventory of the machine's
+# sockets and their units (roadmap M3.170).
+atomos-netlink = { workspace = true }
 # NTS's key exchange records and NTP's packets, which the daemon's own
 # client composes to ask a clock of the machine's as a device does
 # (`nts-time`), apart from the time service's synchroniser: adopted from
 # ntp-proto (decision 0153).
 atomos-ntp = { workspace = true }
+# A listener and a bus name of the inventory of the machine's sockets
+# said as the one vocabulary keys them (decision 0275; roadmap M3.165:
+# `listen:`, `dbus:`), the leaf of owned objects the composition's
+# declarations are keyed in too (roadmap M3.170).
+atomos-objects = { workspace = true }
 # A process of the machine's own placed in the unit that holds it by the one
 # reader of its control group, by its pidfd (decision 0216 amended
 # 2026-12-22): `bpf-unheld`, that no process of atomos's units holds a right

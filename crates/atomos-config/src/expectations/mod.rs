@@ -48,6 +48,7 @@ pub mod reading;
 mod reflect;
 mod services;
 mod socket_started;
+mod sockets;
 mod ssh;
 mod state;
 mod storage;
@@ -1089,6 +1090,27 @@ pub enum Check {
     /// the same whether the ID came from the ESP or was made for this boot.
     MachineIdKept,
 
+    /// Every socket and bus name of the running machine has an owner by
+    /// the inventory's rules (roadmap M3.170): the
+    /// unit whose control group made it or whose processes hold it, the
+    /// socket unit that listens there, the test harness, a closed
+    /// connection, or -- a UDP socket the kernel holds at one of these
+    /// ports -- the tunnel declared there.
+    SocketsAttributed {
+        /// Each `WireGuard` access and link the configuration declares:
+        /// `wireguard/<network>` or `links/<name>`, and its UDP port.
+        tunnels: Vec<(String, u16)>,
+    },
+
+    /// Every TCP listener of the running machine outside the test harness
+    /// that listens on an address of one of these networks -- those it
+    /// serves -- is at a port declared on one of them (roadmap M3.170).
+    ListenersDeclared {
+        /// Each network the machine serves (provides), by its name, and the
+        /// TCP ports `openings` opens on it.
+        networks: Vec<(String, Vec<u16>)>,
+    },
+
     /// The kernel mounts UDF, read-only (Q-636): a disc image laid out as
     /// Windows' installation media are -- UDF 1.02 behind an ISO 9660
     /// bridge, its partition read-only, a file past 4 GiB -- written by the
@@ -1862,6 +1884,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(state::derive(config));
     out.extend(backup::derive(config));
     out.push(machine_id(config));
+    out.extend(sockets::derive(config));
     out.extend(mounts::derive(config));
     out.extend(journal::derive(config));
     out.extend(delivery::derive(config));

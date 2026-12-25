@@ -95,6 +95,8 @@ unescaped is part of the field it is in.
 | `timezone` | the zone, as `tzdata` names it |
 | `keymap` | the layout, as the configuration writes it |
 | `machine-id-kept` | none; the claim is that the kernel's log of this boot holds `atomos-init`'s line that it kept the machine ID on the ESP — read or made now — and that it is the ID in `/etc/machine-id` |
+| `sockets-attributed` | each tunnel the configuration declares -- `wireguard/<network>` or `links/<name>` -- then its UDP port, pair after pair, or nothing; the claim is that every socket of the machine and every name owned on its system bus has an owner by the rules of [what its sockets are](#what-its-sockets-are) -- none of unknown owner (roadmap M3.170) |
+| `listeners-declared` | each network the machine serves -- one it provides, addresses and answers on --, by its name, then the TCP ports `openings` opens on it apart by commas, `-` for none, pair after pair -- a machine that serves no network has no such claim --; the claim is that every TCP listener outside the test's slice that listens on an address of one of those networks -- at a wildcard, at an address the network's link holds, or bound to the network's device -- is at a port declared on one of the networks it listens on (roadmap M3.170). A listener at a wildcard holds where one network it reaches opens its port; each other served network it reaches, where the firewall alone keeps it out, is said with it, in the answer and on its line (`kept-out=`). Asking its port of every network it reaches waits for services bound to the networks they serve (roadmap M3.284) |
 | `udf-read-only` | the directory the disc is written to and mounted under, `/run` on every machine; the claim is that the kernel mounts UDF, read-only (Q-636). The daemon writes a disc image laid out as Windows' installation media are -- UDF 1.02 behind an ISO 9660 volume that holds a note alone, its partition read-only by its access type, `autorun.inf` at its root and `sources/install.wim` of 5 GiB less 8 KiB in six extents, its last block written and the rest a hole -- to a directory of its own under the one named, and mounts it through a loop device with `mount`, in the C locale so that its words are util-linux's own: first `--read-write`, which never falls back to read-only and must be refused as write-protected (a refusal for another reason fails the claim); then `--read-only`, which must mount it as `udf` with `ro` among its options in `/proc/self/mountinfo`, the note not shown, `autorun.inf` as written, `install.wim` of its length, nought in its first block and its last block, past 4 GiB, as written. It unmounts whatever is mounted there -- a mount that ran past its time included -- and fails if something stays mounted or the kernel's table of mounts cannot be read, or if the image or its directories cannot be taken away, and takes the image and the directories away whatever happened; its answer says what `mount` said when it refused. A mount or an unmount is given 60 s |
 | `xdp-verdicts` | none; the claim is that the kernel, running the image's own XDP ingress program (decision 0086) on frames the daemon makes, gives each the verdict the program is for and keeps every record it should. The daemon loads the object at `/usr/lib/atomos/xdp/ingress.o` itself -- a fresh instance for each scenario, with maps of its own, attached nowhere -- enters a network with every protection at (the port, untagged) and a second at (the port, VLAN 30), writes the scenario's clients with a lease into its table for both, and runs it by `BPF_PROG_TEST_RUN` as arriving on the loopback, the one interface every machine has: the kernel refuses an index no interface has, so the loopback's index stands for the port the frames arrive on: a martian source, an unspecified one to a unicast address, TCP flags no stack sends and a martian behind a priority tag (VLAN 0) are dropped, as the ruleset's early chain drops them; a martian tagged for VLAN 10, which is none of the instance's, is dropped as the port's; an ordinary segment, a SYN, a segment tagged for VLAN 10, a DHCP client's first message and its unicast discovery from 0.0.0.0 pass; an IPv4 header of version 6 and one of four words are dropped, whatever they carry, as the stack refuses them; frames tagged for the instance's VLAN 30 are judged by the VLAN's budgets, a client with a lease let five at once and the newcomers sixteen, while the port's own budgets stay untouched; frames with a tag within VLAN 30's are judged as the kernel strips their tags -- a martian behind both dropped, an ordinary segment behind both passed, a third tag dropped, a second tag the frame is too short to hold dropped, and the VLAN's sixteen newcomers at once whether the tag within is a priority tag, VLAN 99, which the instance does not have, or VLAN 30's own within a priority tag, and not one more of any of them, while its client and the port's newcomers keep their budgets; a known client's source borrowed by frames asking for other hardware addresses is a newcomer, four at once and not a fifth -- and so is one naming the client's address with a length of 16 -- while the client asking for itself keeps its five; messages to a server's port 67 as Kea's packet filter takes them -- from port 1234, from a relay's port 67, and claiming in their IPv4 header no room for UDP's -- are each a newcomer's, four at once and not a fifth, and a client with a lease asking from port 1234 keeps its own five and not a sixth; a client with a lease is let five messages at once and not a sixth; a newcomer four and not a fifth; of twenty newcomers at once the first sixteen pass, and none of the twenty passes when it asks again; and after 300,000 broadcasts and 300,000 discoveries from made-up sources a client with a lease still passes, a host's record from before the flood is kept, and no more records were made than the budgets of new records let. It holds where every verdict and record is the program's; its answer says, beside, what the kernel measured a passed and a dropped frame to cost, the mean of 100,000 runs each, and how many records the flood made. A measuring run the kernel cuts short -- it ends a run of many with `EINTR` where `signal_pending()` holds between two of them: a stop and a continue, a cgroup's freezer, a debugger, a signal with a handler -- is made at most five times in all, as libbpf makes a load again that the verifier gave up on for a pending signal, and the answer says how often it was made again (`atomos_ingress::xdp::runs`); cut short at every attempt, it fails as cut short, and a run the kernel refuses fails as refused, its error said as its cause. What that retry relies on the claim asks of the machine's own kernel: the daemon starts itself again as `xdp-stopped`, which loads an instance of its own as the claim does and runs the frame measured to pass as it is told on its standard input, saying on its standard output what came of it (and on its standard error, which the daemon reads once it ended, why it could not); the daemon stops and continues that process (`SIGSTOP`, `SIGCONT`: no handler, which would take `unsafe`, and a process of its own, since a stop stops every thread of the process it is sent to), continuing only once `/proc/<pid>/stat` says it is stopped -- and, while it is, reads `/proc/<pid>/syscall` for where it stopped: in the `bpf` call (321 on x86-64) with `BPF_PROG_TEST_RUN` (10) as its command, or anywhere else. Only a stop that fell into that call is judged. A run of 1,000,000 is stopped once, 5 ms after it is said to begin, and asked again until a stop falls into it; then rounds of runs of one, each 250 ms by the process's own clock, while the daemon stops and continues them each millisecond, until at least ten stops fell into a run of one. It holds where the run of many a stop fell into was cut short and made again to the verdict pass, no run of one was cut short and each passed; and says so: in which round the stop fell into the run of many and how often it was cut short, how many runs of one were made, and how many stops fell into one of how many sent. A kernel that did not cut short a run a stop fell into -- that restarted it, or ran it to its end -- ended it with another error, or cut a run of one short, fails it, naming what it did; every wait for the process ends within 30 s, a failure to have enough stops fall into runs by then said as that |
 | `xdp-attached` | interface; the claim is that the XDP program the kernel runs on every interface the network's frames are judged on -- its port, the interface itself or for a VLAN the one `/sys/class/net/<interface>/iflink` names, and where that port is a bond each of its cards (`lower_*`) -- natively or generically, is the image's ingress program: `ip -details link show` names a program on it called `atomos_ingress`, and its tag is the tag the kernel gives the object at `/usr/lib/atomos/xdp/ingress.o`, which the daemon loads itself to ask, and that object's SHA-256 is the one `atomos-ingress` pins. Asked of every network the program protects, and asked again while the machine settles (level three): a network's unit attaches once its interface is there, and NetworkManager makes a VLAN's or a bond's after the boot began |
@@ -598,6 +600,8 @@ about something not built yet as the claim inside it:
 | `timezone` | Another zone, whose offset is no other zone's |
 | `keymap` | Another keymap |
 | `machine-id-kept` | Another machine ID |
+| `sockets-attributed` | A socket no rule owns: a VXLAN device brought up by a transient service that then ends (`systemd-run --wait`), whose UDP socket the kernel keeps, held by no process and made in a group that is gone -- at the first port from 4799 that no tunnel of the claim's is at, which would make it that interface's; the device taken away to mend it |
+| `listeners-declared` | A TCP listener at the wildcard on the first port from 9 that no network of the claim declares: the daemon's own `listen` run as a transient service of the system's slice, outside the test's; stopped to mend it |
 | `port-open` | Dropped as it arrives from the network it is asked from, before anything decides where it goes, in a table of the breaker's own -- but DHCP's, `udp/67`, on the network it serves, which the prober asks as a client does: broken as `leased` is, Kea's answers dropped as they leave, since Kea hears its client on a packet socket a drop on the way in never reaches (at 4ddb22d9 `services:dhcp/<network>` held while broken so) |
 | `port-closed` | Let in from that network ahead of atomos's own rules, with something listening on it |
 | `echo-answered` | Its echo dropped as it arrives from the network, in a table of the breaker's own, as `port-open` |
@@ -1613,6 +1617,90 @@ that what a backup was -- which generation a hub received, which snapshot
 held it, which GUID a rename carried -- is read from the run itself, of
 both machines, rather than guessed (Q-454). A machine without ZFS says
 nothing of it.
+
+### What its sockets are
+
+After each summary -- of a round, and of the breaking run -- the daemon says
+on the serial line every socket of the machine and every name owned on its
+system bus, a line each, after `SOCKET after <the round or the breaking
+run>` (roadmap M3.170): what the machine held, kept
+in every run's capture whether its claims held or not. It writes them to
+the first serial port (`/dev/ttyS0`, the console a test image's command
+line names) itself, not to its own console, so that a machine whose console
+is a screen as well -- a kiosk's -- says them where the harness reads them;
+where the line cannot be written, why is said on the daemon's console and
+journal. A serial console loses what it loses a block at a time: each line
+is one record, written by a write of its own, and at most 1024 bytes -- a
+longer one is cut and ends in `[cut]` --, so that a lost block is at most
+a few records, and another writer's line falls between two. It reads, at one
+moment: every socket of the machine's network namespace by the kernel's
+sockets' diagnostics on atomos-netlink's one netlink layer (decision 0312)
+-- TCP, UDP and raw sockets of IPv4 and IPv6, Unix and packet sockets, in
+every state --; the control groups by their directories' inodes; the
+processes that hold each socket, by their descriptors; the listen list of
+every socket unit (`systemctl show --property=Listen`); the names owned on
+the system bus and their owners' processes (`busctl list --acquired`); the
+machine's links and addresses; the ephemeral ports' range. The groups and
+the processes are read again after the rest, and a socket is held by
+whoever held it at either reading, so that what started meanwhile is not
+taken for no one's.
+
+**Who owns a socket**, by these rules alone, never by a list of names:
+
+1. An internet or raw socket is the unit's whose control group the kernel
+   says it was made in (`INET_DIAG_CGROUP_ID`), while that group is there.
+   A socket the kernel makes for an interface and no process holds is made
+   in the group of whatever asked the kernel for it -- NFS's server, a
+   VXLAN's configurer -- and is so attributed; but a UDP socket no process
+   holds at the port of a `WireGuard` access or link the configuration
+   declares (the fields of `sockets-attributed`) is that interface's,
+   whichever process brought the interface up.
+2. A Unix or packet socket, of which the kernel says no group, is the
+   units' whose processes hold it.
+3. A socket of PID 1's group, or one PID 1 holds, is the socket unit's
+   whose listen list names its address -- socket activation --; one no
+   socket unit names is the units' whose other processes hold it -- a
+   connection a socket unit accepted and handed to its service's instance
+   --, and else the service manager's own (`init.scope`).
+4. A socket of a unit in the test's slice (`atomos-test.slice`) is the
+   test harness's: the daemon's own listeners and clients and a breaker's,
+   placed apart by where they run.
+5. A connection the kernel keeps after its socket was closed (`TIME_WAIT`,
+   or orphaned as it closes) is a closed connection's; one being accepted
+   (`SYN_RECV`) is its listener's.
+
+A unit is a group named as one of systemd's units that hold processes
+(`.service`, `.scope`, `.socket`, `.mount`, `.swap`), read by the one reader
+of a group's path (decision 0216); a slice, the root, a group of no unit and
+a group that is gone name none. A bus name is the unit's whose process owns
+it. **Its kind**: a listener (TCP in `LISTEN`; UDP bound and not
+connected; a Unix stream listener, or a Unix datagram socket bound to a
+name and not connected), a client's socket on a port of the ephemeral
+range, a connection at a port outside it, a raw or a packet socket. **Its
+key**: a listener and a bus name are each said as decision 0275's
+vocabulary keys it -- `listen:` as roadmap M3.165 refines it,
+`dbus:` -- the one spelling the declarations and the judging of what
+overlaps use, from the leaf of owned objects both sides link
+(atomos-objects); an internet listener's key names the
+machine's own namespace and no shared port, which the kernel's
+diagnostics do not say.
+
+The lines, each field apart by a tab:
+
+| Line | What it holds |
+| --- | --- |
+| `SOCKET inet/<tcp, udp or raw>`, `SOCKET inet6/...` | its kind, its local and remote ends, its state as the kernel names it, `device=` the device it is bound to or `-`, `v6only=`, `uid=`, `inode=`, `group=` the path of the group it was made in, `gone:<id>` for one that is gone, `-` where the kernel said none; `holders=` the processes holding it -- the first eight, and `+<n>` for the rest --, `kept-out=` the networks the machine serves that a TCP listener outside the harness reaches and whose openings do not open its port -- the firewall alone keeps it out there --, `-` for none, `key=` its `listen:` key or `-`, `owner=` |
+| `SOCKET unix/<stream, dgram or seqpacket>` | its kind, its name -- a path, `@` and an abstract name, `-` for none --, `peer=<inode>` or `-`, its state, `uid=`, `inode=`, `holders=`, `key=`, `owner=`; a connection too, a line of its own (an accepted one carries its listener's name, and claims no key) |
+| `SOCKET packet/<raw or dgram>` | its kind, `protocol=` its `ETH_P_*`, `device=` the device it is bound to, `any` for every one, `uid=`, `inode=`, `holders=`, `owner=` |
+| `SOCKET bus` | the name, `pid=` its owner's process, `key=` its `dbus:` key or `-`, `owner=` |
+
+An owner is said as `unit <units>`, `socket <socket unit> activating
+<units>`, `manager init.scope`, `harness <units>`, `closed connection`,
+`interface <wireguard/network or links/name>` or `unknown: <why>`. Nothing
+parses these lines: they are evidence, and `sockets-attributed` and
+`listeners-declared` are the claims asked of the same reading. The
+daemon's own tests read processes and groups laid out in a test's
+directory and the sockets of their own network namespace, never the host's.
 
 ### The world's disks
 

@@ -322,8 +322,8 @@ atomos-test-world = { path = "../crates/atomos-test-world" }
 # as its claims read them (`read_key_file`, `read_manual_page`): the test
 # daemon's library, which holds those alone.
 atomos-testd = { path = "../crates/atomos-testd" }
-# The kernel's socket diagnostics, as a test's server's port is proven by
-# them (`read_socket_diagnostics`).
+# What two targets drive of the test kit (`drive_compositor`,
+# `hold_zfs_answers`).
 atomos-testkit = { path = "../crates/atomos-testkit" }
 # What the fetcher of the threat feeds reads (`read_threat_feeds`,
 # `read_networks`, `read_country_table`, `read_threat_collection`).
@@ -552,10 +552,9 @@ serde = { version = "1.0.228", features = ["derive"] }
 # (`edit`). The workspace's floor: 1.0.157 fixed the three advisories of
 # 2026-12-06.
 serde_json = "1.0.157"
-# The requests whose answers the netlink targets read: the route family's
-# and the sockets' diagnostics', at the workspace's versions.
+# The requests whose answers the route netlink target reads, at the
+# workspace's version.
 netlink-packet-route = { version = "0.34.0", default-features = false }
-netlink-packet-sock-diag = { version = "0.5.0", default-features = false }
 # A root hash written as the command line names it, to hold the verified
 # root's identifier to the root `atomos-init` reads (`read_verity_identifier`);
 # and a key's fingerprint and a policy written as systemd-measure writes them

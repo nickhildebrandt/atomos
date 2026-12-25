@@ -86,6 +86,9 @@ atomos-init = { workspace = true }
 # atomos-init reads the initramfs's by (roadmap M15.71).
 atomos-kernel-modules = { workspace = true }
 atomos-modulekit = { workspace = true }
+# The paths of a tree's files its edges are drawn on, in their one
+# spelling (decision 0275; roadmap M15.62).
+atomos-objects = { workspace = true }
 atomos-oci = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).

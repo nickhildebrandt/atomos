@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Netlink, framed and read once (decision 0312): a request with its sequence number and flags, and the kernel's answer to it -- its messages in order, its acknowledgement or refusal with the errno, the end of a dump and whether the kernel changed it meanwhile -- for every family, with no input or output; and the route family's links, addresses, routes, rules and neighbours as the kernel says them"
+description = "Netlink, framed and read once (decision 0312): a request with its sequence number and flags, and the kernel's answer to it -- its messages in order, its acknowledgement or refusal with the errno, the end of a dump and whether the kernel changed it meanwhile -- for every family, with no input or output; the route family's links, addresses, routes, rules and neighbours as the kernel says them; and every socket of a network namespace as the sockets' diagnostics say it"
 
 [dependencies]
 # The prefixes and families the route family's objects are said in: the
@@ -16,6 +16,9 @@ atomos-network-plan = { workspace = true }
 # Netlink's messages and the route family's (decisions 0121, 0312).
 netlink-packet-core = { workspace = true }
 netlink-packet-route = { workspace = true }
+# The sockets' diagnostics of the internet's and the Unix family (decision
+# 0312 §4): every socket of a network namespace, read by `diagnostics`.
+netlink-packet-sock-diag = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
