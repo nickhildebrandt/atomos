@@ -534,7 +534,7 @@ fn synchroniser(places: &Context, guest: bool) -> Service {
         clock: ClockAccess::Read,
         directories: Directories {
             runtime: vec![RUNTIME.to_owned()],
-            runtime_preserved: true,
+            runtime_preserved: atomos_program_manifest::Preserved::Yes,
             ..Directories::default()
         },
         readable: vec![
