@@ -111,6 +111,78 @@ Defined-By: atomos
 The hardware test harness measured one claim of this machine's hardware -- sleep, the lid, power, heat, the GPU, the input's latency -- and recorded it here, beside what the machine's services said at the time. ATOMOS_CLAIM names the claim, ATOMOS_VERDICT says whether it held, failed, was unmet or invalid, or was recorded for its trend, ATOMOS_REQUIREMENTS names what it verifies, each ATOMOS_MEASURE_ field is a measure with its unit, and ATOMOS_RECORD is the record whole.
 
 What to do: Nothing, where it held or was recorded. Where it failed, read the record's evidence and the entries of the machine's services around it; where it was invalid, measure it again; where it was unmet, give the claim what it needs.
+
+-- f16c96e426681fa8ce908d0d3759bcd8
+Subject: A memory controller's error counts can be read again
+Defined-By: atomos
+
+The counts of corrected and uncorrected errors the kernel's EDAC keeps for a memory controller could not be read, and now can: ATOMOS_CONTROLLER names the controller, ATOMOS_CORRECTED and ATOMOS_UNCORRECTED its counts now. A rise since they were last read is said beside this entry.
+
+What to do: Nothing.
+
+-- 82b02d40304f5204d5f3a9f6c4516fb5
+Subject: A memory controller's error counts were reset
+Defined-By: atomos
+
+The counts of corrected and uncorrected errors the kernel's EDAC keeps for a memory controller fell, which only a reset of them does: ATOMOS_CONTROLLER names the controller, ATOMOS_CORRECTED and ATOMOS_UNCORRECTED its counts now. The health watch counts from them on.
+
+What to do: Nothing, where an administrator reset them. Otherwise read the kernel's lines of the controller around this entry.
+
+-- 70f8a52feebc804c7adf7a4bf902259a
+Subject: A memory controller's error counts cannot be read
+Defined-By: atomos
+
+The kernel's EDAC lists a memory controller whose counts of corrected and uncorrected errors cannot be read, or say what the kernel never writes: ATOMOS_CONTROLLER names the controller. Until they can be read, the health watch counts no error of it as none: its verdict names the controller unread, and the claim on the memory's errors fails.
+
+What to do: Read the kernel's lines of the controller and its EDAC driver around this entry; a driver that fails to read its hardware's counters says why there.
+
+-- 12aabfc6ec7d4f5e6ae6b6a8c9e3df13
+Subject: A memory controller corrected errors
+Defined-By: atomos
+
+The kernel's EDAC counted more errors that a memory controller's error correction corrected: no data was lost, but memory that keeps needing correction is failing. ATOMOS_CONTROLLER names the controller, ATOMOS_CORRECTED its count now and ATOMOS_ADDED the rise; each ATOMOS_MODULE names a module with errors, by its label and its place, and its counts. The kernel takes a page that keeps failing out of use itself.
+
+What to do: Watch the count. Where it keeps rising, or one module holds most of it, replace that module at the next opportunity.
+
+-- 061ae4848683d2641a8ea5976d170079
+Subject: A memory controller met errors it could not correct
+Defined-By: atomos
+
+The kernel's EDAC counted more errors that a memory controller could not correct: data in memory was wrong, and what held it may have failed or stopped the machine. ATOMOS_CONTROLLER names the controller, ATOMOS_UNCORRECTED its count now and ATOMOS_ADDED the rise; each ATOMOS_MODULE names a module with errors, by its label and its place, and its counts.
+
+What to do: Replace the module the counts name as soon as possible, and read the kernel's machine-check lines around this entry for what was affected.
+
+-- ffd4634b80a03531cceee4767e1f59d1
+Subject: A sensor passed a critical limit
+Defined-By: atomos
+
+A hardware monitor's driver raised a critical alarm -- a critical, lower critical or emergency mark, a fan's, a temperature's own -- or a temperature reached its critical mark: past it the hardware is in danger, and the machine may throttle or turn itself off. ATOMOS_DEVICE names the monitor, ATOMOS_CHIP its chip and ATOMOS_ATTRIBUTE the alarm or the input; a temperature's entry has ATOMOS_READING and ATOMOS_LIMIT, in millidegrees Celsius. The limits are the driver's own.
+
+What to do: Look at the machine: its cooling, its fans, the air around it, its load. A fan that stopped or a heat sink that came loose is mended before the machine runs on.
+
+-- 558d859eeb29ec855c23db633899fc14
+Subject: A sensor passed a limit
+Defined-By: atomos
+
+A hardware monitor's driver raised an alarm that is not critical: a high or a low mark, a voltage's or a current's own alarm, a power cap, a chassis opened. ATOMOS_DEVICE names the monitor, ATOMOS_CHIP its chip and ATOMOS_ATTRIBUTE the alarm. The limits are the driver's own.
+
+What to do: Look at what the alarm names; a voltage out of its range points at the power supply, a chassis opened at the machine's case.
+
+-- 2c524adf569462f4cd016a5451122db7
+Subject: A sensor is within its limit again
+Defined-By: atomos
+
+A sensor the health watch said past a limit is within it again: its driver's alarm is down, or its temperature below the mark. ATOMOS_DEVICE, ATOMOS_CHIP and ATOMOS_ATTRIBUTE name it as its entry did.
+
+What to do: Nothing; where it keeps passing its limit and coming back, look at its cause as for the first entry.
+
+-- 372e6b2e1c06ad25f4f8c1c6ac8cb5c4
+Subject: Every sensor is within its limits again
+Defined-By: atomos
+
+No hardware monitor's driver has an alarm raised and no temperature is at a critical mark any more: every sensor the health watch said past a limit is back within it.
+
+What to do: Nothing.
 == /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
 # Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -126,8 +198,7 @@ enable fstrim.timer
 enable nftables.service
 
 # The units the health module runs:
-enable atomos-memory-errors.timer
-enable atomos-sensors.service
+enable atomos-node-health.service
 enable smartmontools.service
 
 # The units the ingress module runs:

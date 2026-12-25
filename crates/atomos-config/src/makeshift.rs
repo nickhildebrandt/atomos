@@ -339,10 +339,6 @@ pub enum Makeshift {
     UpdateRaise,
     /// The brake's anchor of the TPM's clock, read and kept in a shell (F4).
     UpdateBrakeClock,
-    /// The memory controllers' corrected errors, counted by a shell over EDAC's files (F10).
-    MemoryErrors,
-    /// The hardware monitors' alarms, read by a shell in an endless loop with a pause (F10).
-    Sensors,
     /// The SSH host key held by an agent, sealed to the TPM and set aside, in shells (F12).
     SshHostKey,
     /// The vault's seal, its mark, the check of PCR 12 before it opens and the early unlock's
@@ -452,8 +448,6 @@ impl Makeshift {
         Self::UpdateFloor,
         Self::UpdateRaise,
         Self::UpdateBrakeClock,
-        Self::MemoryErrors,
-        Self::Sensors,
         Self::SshHostKey,
         Self::Vault,
         Self::Pools,
@@ -499,8 +493,6 @@ impl Makeshift {
             Self::UpdateFloor => UPDATE_FLOOR,
             Self::UpdateRaise => UPDATE_RAISE,
             Self::UpdateBrakeClock => UPDATE_BRAKE_CLOCK,
-            Self::MemoryErrors => MEMORY_ERRORS,
-            Self::Sensors => SENSORS,
             Self::SshHostKey => SSH_HOST_KEY,
             Self::Vault => VAULT,
             Self::Pools => POOLS,
@@ -566,24 +558,6 @@ const UPDATE_BRAKE_CLOCK: Record = Record {
     what: "the brake's anchor in the TPM's clock, kept in a shell",
     until: "2027-01-15",
     carriers: &["M18.4"],
-};
-
-/// The record of [`Makeshift::MemoryErrors`].
-const MEMORY_ERRORS: Record = Record {
-    places: &["etc/systemd/system/atomos-memory-errors.service"],
-    kinds: &[Kind::Interpreted],
-    what: "the memory's corrected errors, counted in a shell",
-    until: "2027-01-15",
-    carriers: &["M7.16"],
-};
-
-/// The record of [`Makeshift::Sensors`].
-const SENSORS: Record = Record {
-    places: &["etc/systemd/system/atomos-sensors.service"],
-    kinds: &[Kind::Interpreted],
-    what: "the sensors' alarms, polled by a shell",
-    until: "2027-01-15",
-    carriers: &["M7.16"],
 };
 
 /// The record of [`Makeshift::SshHostKey`].

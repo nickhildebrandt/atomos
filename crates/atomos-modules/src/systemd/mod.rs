@@ -1384,12 +1384,9 @@ pub struct Directories {
     pub operator_service: bool,
     /// Under `/run`. Gone at reboot.
     pub runtime: Vec<String>,
-    /// Whether what is under `/run` outlasts each run of the service
-    /// (`RuntimeDirectoryPreserve=yes`), until the machine stops: for a
-    /// oneshot whose last word another program reads after it ended -- the
-    /// firewall's sets' metrics. Never for a user of the moment, whose
-    /// files would be left to whoever is given its uid next (§12b).
-    pub runtime_preserved: bool,
+    /// How long what is under `/run` outlasts a run of the service
+    /// ([`Preserved`]).
+    pub runtime_preserved: Preserved,
     /// Whether what is under `/run` is its own alone to enter
     /// (`RuntimeDirectoryMode=0700`) rather than everybody's: where it
     /// keeps what nobody else may list. Never beside a [`GroupAccess`] other
@@ -1400,6 +1397,29 @@ pub struct Directories {
     /// What the members of its group may do with what it keeps and leaves
     /// ([`GroupAccess`]): nothing beyond the baseline, by default.
     pub group_access: GroupAccess,
+}
+
+/// How long what a service keeps under `/run` outlasts a run of it
+/// (`RuntimeDirectoryPreserve=`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Preserved {
+    /// Not at all: removed as each run ends, systemd's default.
+    #[default]
+    No,
+    /// Over a restart of the unit -- the watchdog's, one after a failure,
+    /// `systemctl restart` -- and removed when it stops
+    /// (`RuntimeDirectoryPreserve=restart`): for a service whose last
+    /// moment a restart takes up, so that it says nothing again -- the
+    /// health watch's (roadmap M7.16). A user of the moment may keep it so:
+    /// systemd removes it when the unit stops, so that nothing of it is
+    /// left to whoever is given the uid next, and hands it to the uid the
+    /// restarted run is given (§12b).
+    Restart,
+    /// Until the machine stops (`RuntimeDirectoryPreserve=yes`): for a
+    /// oneshot whose last word another program reads after it ended -- the
+    /// firewall's sets' metrics. Never for a user of the moment, whose
+    /// files would be left to whoever is given its uid next (§12b).
+    Yes,
 }
 
 /// What the members of a service's group may do with its directories and
@@ -1815,8 +1835,14 @@ fn directories(out: &mut String, service: &Service) {
             let _ = writeln!(out, "{directive}={}", listed(paths));
         }
     }
-    if service.directories.runtime_preserved {
-        let _ = writeln!(out, "RuntimeDirectoryPreserve=yes");
+    match service.directories.runtime_preserved {
+        Preserved::No => {}
+        Preserved::Restart => {
+            let _ = writeln!(out, "RuntimeDirectoryPreserve=restart");
+        }
+        Preserved::Yes => {
+            let _ = writeln!(out, "RuntimeDirectoryPreserve=yes");
+        }
     }
     if service.directories.private_runtime {
         let _ = writeln!(out, "RuntimeDirectoryMode=0700");

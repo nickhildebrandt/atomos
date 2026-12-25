@@ -67,11 +67,12 @@ scrub, both run by the disk itself.
 **Built as [Q-294](../QUESTIONS.md#settled)
 recommends** ([`health`](../modules/health.md)): memory and processor errors
 (EDAC, MCE) are in the journal as the kernel reports them, decoded, and a page
-that keeps failing is taken out by the kernel; atomos checks every memory
-controller's error counters every day, `atomos-memory-errors`, and claims them
-nought. rasdaemon itself, which round 15 decided on, would add some 56 MB of
+that keeps failing is taken out by the kernel; atomos's health watch,
+`atomos-node-health`, reads every memory controller's error counters each
+minute, says each rise once, and claims them nought (roadmap M7.16).
+rasdaemon itself, which round 15 decided on, would add some 56 MB of
 Perl and SQLite to every image for a database that does not outlive a boot:
-asked. **Cost:** a read of a few files a day.
+asked. **Cost:** a few files read on the minute the sensors are read on.
 
 ### 4. A hardware watchdog
 
@@ -83,13 +84,16 @@ Intel's 6300ESB. **Cost:** nothing a running machine notices.
 
 ### 5. Temperatures and fans
 
-**Built** ([`health`](../modules/health.md)). The kernel's sensors (hwmon),
-read once a minute by `atomos-sensors` and said in the journal where they pass
-their limits -- a critical mark critical, a high one a warning -- once as they
-get there and once as they are back. Claimed: the service running, and no
-sensor past a critical mark. QEMU has no sensors: the script is tested over a
-tree laid out as the kernel's. **Cost:** a few files read and one `sleep`
-started a minute.
+**Built** ([`health`](../modules/health.md), roadmap M7.16). The kernel's
+sensors (hwmon), watched by `atomos-node-health`, a program of atomos's in
+Rust: woken by a driver's notification of an alarm and the kernel's
+announcement of a monitor, and read again once a minute for what raises no
+event; said in the journal where they pass their limits -- a critical mark
+critical, a high one a warning -- once as they get there and once as they
+are back, each a message of the catalogue. Claimed: the watch running, and
+its verdict no sensor past a critical mark. QEMU has no sensors: the watch is
+tested over a tree laid out as the kernel's. **Cost:** a few files read a
+minute, by a process that was asleep, and no program started.
 
 ### 6. A light balance now and then
 

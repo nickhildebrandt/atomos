@@ -198,7 +198,7 @@ fn a_pattern_matches_a_unit_by_each_of_its_pieces_in_order() {
             "atomos-pool-create-data.service",
             true,
         ),
-        ("atomos-*-*.service", "atomos-sensors.service", false),
+        ("atomos-*-*.service", "atomos-keyring.service", false),
         ("a*b*c", "abc", true),
         ("a*b*c", "ac", false),
         ("a*a", "a", false),

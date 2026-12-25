@@ -1757,7 +1757,7 @@ mod told {
     use std::io::{BufRead as _, Write as _};
     use std::time::Duration;
 
-    use crate::qemu::filled_in;
+    use crate::qemu::{filled_in, woken_in};
 
     #[test]
     fn what_the_daemon_said_of_the_places_it_filled_is_read_to_its_done_s_line_end() {
@@ -1774,6 +1774,21 @@ mod told {
         );
         assert_eq!(filled_in("TESTD full done\n"), Some("TESTD full done\n"));
         assert_eq!(filled_in("TESTD round 1\n"), None, "nothing filled");
+    }
+
+    #[test]
+    fn what_the_daemon_said_woke_a_unit_is_read_to_its_line_s_end() {
+        let said = "[ 9.0] boot\n[ 9.4] atomos-testd[1]: TESTD woken a.service 60005 6 2 900 3";
+        assert_eq!(woken_in(said), None, "its line has not ended");
+        assert_eq!(
+            woken_in(&format!("{said}\n[ 9.5] after\n")),
+            Some("TESTD woken a.service 60005 6 2 900 3\n")
+        );
+        assert_eq!(
+            woken_in("TESTD woken failed\tno group\n"),
+            Some("TESTD woken failed\tno group\n")
+        );
+        assert_eq!(woken_in("TESTD round 1\n"), None, "nothing woken");
     }
 
     #[test]
@@ -1806,6 +1821,41 @@ mod told {
         assert_eq!(answering.join().expect("it answered"), "full\n");
         // What was said before the line is no answer to it.
         assert_eq!(answer, "TESTD full upper 7\nTESTD full done\n");
+    }
+
+    #[test]
+    fn a_unit_s_wakes_are_asked_over_a_span_and_its_line_read() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let mut machine = super::ended_before_its_line(
+            temporary.path(),
+            "[    0.000000] Secure boot enabled\nTESTD woken old.service 1 1 1 1 1\n",
+        );
+        let (ours, daemon) = std::os::unix::net::UnixStream::pair().expect("a line");
+        machine.asked = Some(ours);
+        let serial = machine.serial.clone();
+        let answering = std::thread::spawn(move || {
+            let mut heard = String::new();
+            std::io::BufReader::new(daemon)
+                .read_line(&mut heard)
+                .expect("a line told");
+            std::fs::OpenOptions::new()
+                .append(true)
+                .open(&serial)
+                .expect("the console")
+                .write_all(b"TESTD woken a.service 100 1 0 5 0\n")
+                .expect("said");
+            heard
+        });
+        let answer = machine.woken(
+            "a.service",
+            Duration::from_secs(1),
+            crate::timeout::Timeout::Answer.duration(),
+        );
+        assert_eq!(
+            answering.join().expect("it answered"),
+            "woken a.service 1\n"
+        );
+        assert_eq!(answer, "TESTD woken a.service 100 1 0 5 0\n");
     }
 
     #[test]

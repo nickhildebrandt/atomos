@@ -57,7 +57,7 @@ entered by the block that adds it.
 | [0036](../decisions/0036-rcgen.md) | - | superseded by [0040](../decisions/0040-openssl-everywhere.md) | owed: IDENTITY, CRYPTO |
 | [0037](../decisions/0037-authenticode.md) | amended by [0040](../decisions/0040-openssl-everywhere.md) | in force in part; superseded in part by [0040](../decisions/0040-openssl-everywhere.md) | REQ-SIGN-49, REQ-SIGN-50, REQ-SIGN-54 |
 | [0038](../decisions/0038-the-dyndns-program.md) | amended by [0125](../decisions/0125-atomos-syscall.md) | in force in part; superseded in part by [0040](../decisions/0040-openssl-everywhere.md), [0125](../decisions/0125-atomos-syscall.md) | owed: NET, CRYPTO |
-| [0039](../decisions/0039-linked-against-debian.md) | amended by [0150](../decisions/0150-atomos-dbus.md) | in force | REQ-BOOT-23, REQ-CI-528, REQ-DEP-6, REQ-VAULT-259; owed: DEP, BUILD |
+| [0039](../decisions/0039-linked-against-debian.md) | amended by [0150](../decisions/0150-atomos-dbus.md) | in force | REQ-BOOT-23, REQ-CI-528, REQ-DEP-6, REQ-OBSERVE-6, REQ-VAULT-259; owed: DEP, BUILD |
 | [0040](../decisions/0040-openssl-everywhere.md) | amended 2026-12-20 | in force | REQ-SIGN-49, REQ-SIGN-50, REQ-SIGN-54, REQ-SIGN-61, REQ-SIGN-83, REQ-SIGN-138, REQ-VAULT-22, REQ-VAULT-52; owed: CRYPTO, DEP |
 | [0041](../decisions/0041-libdbus.md) | amended 2026-12-21 | in force in part; superseded in part by [0150](../decisions/0150-atomos-dbus.md) | REQ-VAULT-128, REQ-VAULT-129, REQ-VAULT-130, REQ-VAULT-131, REQ-VAULT-132, REQ-VAULT-133, REQ-VAULT-134, REQ-VAULT-136, REQ-VAULT-137; owed: BUS, DEP |
 | [0042](../decisions/0042-the-warnings-catalogue.md) | amended by [0154](../decisions/0154-one-taxonomy-of-findings.md) | in force in part; superseded in part by [0154](../decisions/0154-one-taxonomy-of-findings.md) | owed: CONFIG, CLI |
@@ -86,7 +86,7 @@ entered by the block that adds it.
 | [0065](../decisions/0065-the-signed-pcr-policy.md) | amended 2026-12-23 | in force | REQ-BOOT-72, REQ-BOOT-89, REQ-BOOT-93, REQ-BOOT-95, REQ-BOOT-96, REQ-BOOT-100, REQ-BOOT-117, REQ-BOOT-118, REQ-BOOT-119, REQ-BOOT-120, REQ-BOOT-121, REQ-BOOT-122, REQ-BOOT-123, REQ-LOGIN-102, REQ-SIGN-76, REQ-SIGN-77, REQ-SIGN-78, REQ-SIGN-79, REQ-SIGN-80, REQ-SIGN-81, REQ-SIGN-82, REQ-SIGN-83, REQ-SIGN-85, REQ-SIGN-87, REQ-SIGN-144, REQ-TPM-1, REQ-TPM-2, REQ-TPM-3, REQ-TPM-4, REQ-TPM-6, REQ-TPM-8, REQ-TPM-10, REQ-TPM-13, REQ-TPM-15, REQ-TPM-16, REQ-VAULT-92, REQ-VAULT-97, REQ-VAULT-106, REQ-VAULT-115, REQ-VAULT-116, REQ-VAULT-117, REQ-VAULT-118, REQ-VAULT-121, REQ-VAULT-122, REQ-VAULT-123, REQ-VAULT-124 |
 | [0066](../decisions/0066-post-quantum-key-exchange.md) | amended 2026-12-20 | in force in part; superseded in part by [0074](../decisions/0074-the-cryptography-crate.md), Q-362 | REQ-SIGN-60, REQ-SIGN-84, REQ-SIGN-94; owed: CRYPTO, NET |
 | [0067](../decisions/0067-atomos-writes-its-own-updates.md) | amended by [0283](../decisions/0283-atomos-setup-gives-back-its-boot-counting-try.md) | in force in part; superseded in part by [0098](../decisions/0098-versions-pushed-without-a-management-server.md) | REQ-BOOT-50, REQ-BOOT-51, REQ-BOOT-64, REQ-BOOT-66, REQ-BOOT-81, REQ-BOOT-112, REQ-BOOT-113, REQ-SIGN-89, REQ-SIGN-90, REQ-SIGN-91, REQ-SIGN-92, REQ-SIGN-96, REQ-SIGN-97, REQ-SIGN-98, REQ-SIGN-99, REQ-SIGN-100, REQ-SIGN-101, REQ-SIGN-102, REQ-SIGN-105, REQ-UPDATE-1, REQ-UPDATE-4, REQ-UPDATE-6, REQ-UPDATE-7, REQ-UPDATE-8, REQ-UPDATE-9, REQ-UPDATE-10, REQ-UPDATE-12, REQ-UPDATE-13, REQ-UPDATE-14, REQ-UPDATE-15, REQ-UPDATE-17, REQ-UPDATE-18, REQ-UPDATE-19, REQ-UPDATE-20, REQ-UPDATE-22, REQ-UPDATE-26, REQ-UPDATE-27, REQ-UPDATE-28, REQ-UPDATE-29, REQ-UPDATE-30, REQ-UPDATE-31, REQ-UPDATE-32, REQ-UPDATE-33, REQ-UPDATE-34, REQ-UPDATE-35, REQ-UPDATE-36, REQ-UPDATE-37, REQ-UPDATE-38, REQ-UPDATE-39, REQ-UPDATE-40, REQ-UPDATE-41, REQ-UPDATE-42, REQ-UPDATE-43, REQ-UPDATE-45, REQ-UPDATE-46, REQ-UPDATE-50, REQ-UPDATE-51, REQ-UPDATE-55, REQ-UPDATE-61, REQ-UPDATE-62, REQ-UPDATE-63, REQ-UPDATE-64, REQ-UPDATE-77, REQ-UPDATE-116, REQ-UPDATE-117, REQ-UPDATE-118, REQ-UPDATE-142, REQ-UPDATE-184, REQ-UPDATE-218, REQ-UPDATE-220, REQ-UPDATE-221, REQ-UPDATE-222, REQ-VAULT-85 |
-| [0068](../decisions/0068-every-program-names-its-commit.md) | amended 2026-12-20 | in force | REQ-BOOT-146, REQ-BUILD-5, REQ-CI-23, REQ-PERIPHERAL-19, REQ-SIMULATION-2; owed: RELEASE, CLI, BUILD |
+| [0068](../decisions/0068-every-program-names-its-commit.md) | amended 2026-12-20 | in force | REQ-BOOT-146, REQ-BUILD-5, REQ-CI-23, REQ-OBSERVE-7, REQ-PERIPHERAL-19, REQ-SIMULATION-2; owed: RELEASE, CLI, BUILD |
 | [0069](../decisions/0069-a-debian-package-for-debian-13.md) | - | in force | REQ-CI-591, REQ-SIGN-34, REQ-SIGN-131; owed: RELEASE, BUILD, DEP |
 | [0070](../decisions/0070-the-manual-built-by-mdbook-as-a-library.md) | amended 2026-12-21 | in force | REQ-CI-530; owed: DOCS |
 | [0071](../decisions/0071-the-command-reference-from-the-grammar.md) | - | in force | owed: DOCS, CLI |
@@ -529,7 +529,7 @@ entered by the block that adds it.
 | Q-291 | - | in force | none: left to the builder, no requirement stated |
 | Q-292 | - | in force | none: left to the builder, no requirement stated |
 | Q-293 | - | in force | none: left to the builder, no requirement stated |
-| Q-294 | - | in force | owed: OBSERVE |
+| Q-294 | - | in force | REQ-OBSERVE-3 |
 | Q-295 | amended 2026-12-20 | in force in part; superseded in part by Q-366 | owed: OBSERVE |
 | Q-296 | - | in force | owed: OBSERVE, STORAGE, SEC |
 | Q-297 | - | in force | owed: BACKUP, CONFIG |
@@ -1511,7 +1511,7 @@ entered by the block that adds it.
 | M7.13 | amended 2026-12-20 | in force | owed: OBSERVE |
 | M7.14 | amended 2026-12-16 | in force | owed: OBSERVE |
 | M7.15 | - | in force | owed: OBSERVE, STORAGE |
-| M7.16 | - | in force | owed: OBSERVE |
+| M7.16 | - | in force | REQ-OBSERVE-1, REQ-OBSERVE-2, REQ-OBSERVE-3, REQ-OBSERVE-4, REQ-OBSERVE-5, REQ-OBSERVE-6, REQ-OBSERVE-7, REQ-OBSERVE-8, REQ-OBSERVE-367, REQ-OBSERVE-368; owed: OBSERVE |
 | M7.17 | amended 2026-12-15 | in force | REQ-FIREWALL-120; owed: OBSERVE |
 | M7.18 | - | in force | owed: OBSERVE, CLI |
 | M7.19 | amended 2026-12-22 | in force | REQ-PERM-161; owed: OBSERVE, SEC |
@@ -2340,7 +2340,7 @@ entered by the block that adds it.
 | CONTRIBUTING §6b "One switch for detail" | - | in force | owed: CLI |
 | CONTRIBUTING §6b "One terminal interface" | - | in force | REQ-CI-533; owed: CLI |
 | CONTRIBUTING §6b "Every command runs without a person" | - | in force | owed: CLI |
-| CONTRIBUTING §7 | - | in force | REQ-BOOT-136, REQ-CI-334, REQ-CI-340, REQ-CI-345, REQ-CI-362, REQ-CI-395, REQ-CI-396, REQ-CI-415, REQ-CI-430, REQ-CI-432, REQ-CI-434, REQ-CI-439, REQ-CI-440, REQ-CI-445, REQ-CI-489, REQ-CI-496, REQ-FIREWALL-19; owed: TEST |
+| CONTRIBUTING §7 | - | in force | REQ-BOOT-136, REQ-CI-334, REQ-CI-340, REQ-CI-345, REQ-CI-362, REQ-CI-395, REQ-CI-396, REQ-CI-415, REQ-CI-430, REQ-CI-432, REQ-CI-434, REQ-CI-439, REQ-CI-440, REQ-CI-445, REQ-CI-489, REQ-CI-496, REQ-FIREWALL-19, REQ-OBSERVE-4; owed: TEST |
 | CONTRIBUTING §7 "The level hierarchy" | - | in force | REQ-CI-489, REQ-CI-554; owed: TEST |
 | CONTRIBUTING §7 "Generated configuration is validated by the tool that reads it" | - | in force | REQ-CI-371, REQ-CI-555; owed: TEST |
 | CONTRIBUTING §7 "What the installer binds, it proves" | - | in force | owed: INSTALL |
@@ -2377,7 +2377,7 @@ entered by the block that adds it.
 | CONTRIBUTING §11c "A VLAN id is a property of the network, not of the wiring" | - | in force | owed: CONFIG, NET, INSTALL |
 | CONTRIBUTING §11d | - | in force | REQ-FIREWALL-31, REQ-FIREWALL-32, REQ-FIREWALL-33, REQ-FIREWALL-43; owed: MODULE, CONFIG |
 | CONTRIBUTING §11d "The boundary" | - | in force | owed: CONFIG, MODULE |
-| CONTRIBUTING §12 | - | in force | REQ-BOOT-46, REQ-BOOT-55, REQ-FIREWALL-7, REQ-FIREWALL-8, REQ-FIREWALL-15, REQ-FIREWALL-16, REQ-FIREWALL-17, REQ-FIREWALL-26, REQ-FIREWALL-27, REQ-FIREWALL-45, REQ-FIREWALL-124, REQ-PERM-16, REQ-PERM-19, REQ-PERM-39, REQ-PERM-52, REQ-PERM-53; owed: SEC, CONFIG |
+| CONTRIBUTING §12 | - | in force | REQ-BOOT-46, REQ-BOOT-55, REQ-FIREWALL-7, REQ-FIREWALL-8, REQ-FIREWALL-15, REQ-FIREWALL-16, REQ-FIREWALL-17, REQ-FIREWALL-26, REQ-FIREWALL-27, REQ-FIREWALL-45, REQ-FIREWALL-124, REQ-OBSERVE-8, REQ-PERM-16, REQ-PERM-19, REQ-PERM-39, REQ-PERM-52, REQ-PERM-53; owed: SEC, CONFIG |
 | CONTRIBUTING §12 "Everything is closed, and single things are opened" | - | in force | REQ-FIREWALL-7, REQ-FIREWALL-8, REQ-FIREWALL-17, REQ-FIREWALL-45, REQ-FIREWALL-168; owed: SEC |
 | CONTRIBUTING §12 "Forbidden, or warned" | - | in force | REQ-LOGIN-90, REQ-LOGIN-129, REQ-LOGIN-133, REQ-PERM-16, REQ-PERM-19; owed: SEC, CRYPTO, NET |
 | CONTRIBUTING §12 "What is exposed is encrypted" | - | in force | REQ-FIREWALL-15, REQ-FIREWALL-166, REQ-LOGIN-90, REQ-LOGIN-129; owed: CRYPTO, IDENTITY |

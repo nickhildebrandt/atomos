@@ -60,7 +60,7 @@ source that owes them named in the inventory.
 | REPLICATION | atomos's own replication of the volumes that do not replicate themselves: one holder, takeover, fencing, the copies' order | `REQ-REPLICATION-<n>` | [replication.md](replication.md) | `atomos-replication` |
 | STORAGE | ZFS, datasets, quotas, S3 | `REQ-STORAGE-<n>` | -- | `atomos-modules` |
 | IDENTITY | Identity management, the internal CA, device identity, administrators | `REQ-IDENTITY-<n>` | -- | `atomos-vault` |
-| OBSERVE | The journal, diagnostics, monitoring, the node agent | `REQ-OBSERVE-<n>` | -- | `atomos-journal`, `atomos-node` |
+| OBSERVE | The journal, diagnostics, monitoring, the node agent | `REQ-OBSERVE-<n>` | [observe.md](observe.md) | `atomos-journal`, `atomos-node`, `atomos-node-health`; `crates/atomos-hardware/src/hwmon.rs`, `crates/atomos-hardware/src/edac.rs`, `crates/atomos-hardware/src/uevent.rs`, `crates/atomos-modules/src/health.rs` |
 | BACKUP | Backup | `REQ-BACKUP-<n>` | [backup.md](backup.md) | `atomos-modules` |
 | VM | Virtual machines | `REQ-VM-<n>` | -- | `atomos-modules` |
 | FLEET | The management plane, the fleet, publishing | `REQ-FLEET-<n>` | -- | `atomos-cli`, `atomos-update`, `atomos-brake` |
@@ -1062,6 +1062,8 @@ at the rates that measurement assumes.
 | crates/atomos-hardware/src/capability.rs | major | Q-343 | the processor's and platform's capabilities named as an image asks |
 | crates/atomos-hardware/src/cpuid.rs | major | Q-343 | the processor's capabilities read by CPUID |
 | crates/atomos-hardware/src/cpulist.rs | major | Q-318 | the kernel's list of processors read |
+| crates/atomos-hardware/src/edac.rs | major | M7.16; REQ-OBSERVE-4 | the memory controllers' error counts read from the kernel; an unread count is never nought |
+| crates/atomos-hardware/src/hwmon.rs | major | M7.16; REQ-OBSERVE-4 | the hardware monitors' alarms and temperatures read from the kernel; a misread is unread, never within a limit |
 | crates/atomos-hardware/src/inventory.rs | major | Q-318; [0099](../decisions/0099-hardware-requirements-per-image.md); REQ-UPDATE-149 | the hardware a machine has, from the kernel and processor |
 | crates/atomos-hardware/src/judged.rs | major | Q-318; [0099](../decisions/0099-hardware-requirements-per-image.md); REQ-UPDATE-147 | the one comparison of requirements with hardware; a wrong verdict refuses or admits an installation, said |
 | crates/atomos-hardware/src/level.rs | major | [0099](../decisions/0099-hardware-requirements-per-image.md); M0.77 | the x86-64 level a processor offers; a wrong verdict is said before a start |
@@ -1073,6 +1075,7 @@ at the rates that measurement assumes.
 | crates/atomos-hardware/src/smbios.rs | major | [0308](../decisions/0308-the-hardware-s-parts-read-from-the-kernel.md) | a memory module as the firmware describes it in SMBIOS, read from outside the trust boundary |
 | crates/atomos-hardware/src/sysfs.rs | major | Q-318 | one reader for each kind of the kernel's sysfs files |
 | crates/atomos-hardware/src/transport.rs | critical | Q-370 | whether a disk is fixed or removable, which the pools' check of their members and the installer read; a stick taken for a fixed disk is made a pool member and its data lost |
+| crates/atomos-hardware/src/uevent.rs | major | M7.16; REQ-OBSERVE-5 | the kernel's announcement of a device read, input from the kernel's socket; a misread misses a round until the minute's |
 | crates/atomos-hotplug/ | major | [0310](../decisions/0310-new-hardware-at-a-locked-machine-gets-no-driver.md); M4.98 | the service that decides which interface of a USB device gets its driver on the running machine |
 | crates/atomos-hotplug/src/kernel.rs | critical | [0310](../decisions/0310-new-hardware-at-a-locked-machine-gets-no-driver.md); REQ-PERIPHERAL-1; REQ-PERIPHERAL-3 | the kernel's announcements of its devices, read only for whether a round is due; a missed announcement leaves a device undecided |
 | crates/atomos-hotplug/src/lib.rs | major | [0310](../decisions/0310-new-hardware-at-a-locked-machine-gets-no-driver.md) | the crate's surface, for the integration tests |
@@ -1400,6 +1403,13 @@ at the rates that measurement assumes.
 | crates/atomos-network-pppoe/src/lcp.rs | major | [0145](../decisions/0145-the-pppoe-client.md); M4.29 | negotiates LCP's options and defers the method to the policy of authentication.rs |
 | crates/atomos-network-pppoe/src/lib.rs | major | [0145](../decisions/0145-the-pppoe-client.md) | the session automaton's driver; a failure ends the session, which is dialled again |
 | crates/atomos-network-pppoe/src/link.rs | major | [0145](../decisions/0145-the-pppoe-client.md) | carries the PPP link through its phases; a failure ends the link, visibly |
+| crates/atomos-node-health/ | major | M7.16; Q-366 | the hardware's health watched on every machine; a failure leaves a failing machine unheard of, its unit failed visibly |
+| crates/atomos-node-health/src/kernel.rs | major | M7.16; REQ-OBSERVE-5 | what wakes the watch; a missed wake delays a finding to the minute's round |
+| crates/atomos-node-health/src/lib.rs | major | M7.16 | the crate's surface, for the program, its tests and the claims |
+| crates/atomos-node-health/src/main.rs | major | M7.16; REQ-OBSERVE-7 | the program's entry and its words |
+| crates/atomos-node-health/src/observation.rs | major | M7.16; REQ-OBSERVE-1; REQ-OBSERVE-3 | what the sensors and controllers say at a moment; a misread hides a limit passed |
+| crates/atomos-node-health/src/program.rs | major | M7.16; REQ-OBSERVE-5; REQ-OBSERVE-7 | the watch's run, its rounds and what it tells systemd; a fault is a unit down, restarted |
+| crates/atomos-node-health/src/verdict.rs | major | M7.16; REQ-OBSERVE-1; REQ-OBSERVE-2; REQ-OBSERVE-3; REQ-OBSERVE-7 | what is said of a change, and the verdict; a fault says a change twice or not at all |
 | crates/atomos-node/ | major | Q-366; M7.5; [0122](../decisions/0122-the-journal-shipped-by-atomos-node.md) | ships the journal to the project's receiver; a failure stops shipping while the journal keeps every entry |
 | crates/atomos-node/src/cluster.rs | critical | [0148](../decisions/0148-k3s-the-cluster-of-a-site.md) | lays the cluster's authorities and token down from the vault, and joins only an API server the cluster's authority verifies; a fault hands the cluster's keys to another or joins a forged server |
 | crates/atomos-node/src/journal/ | major | [0122](../decisions/0122-the-journal-shipped-by-atomos-node.md); M7.5 | reads journald's own files on the machine; a misread is said and the entry is read again |

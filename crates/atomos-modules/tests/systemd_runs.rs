@@ -474,7 +474,7 @@ fn a_runtime_directory_of_its_own_alone_is_its_own_and_no_group_s() {
         user: User::Fixed("thing".to_owned()),
         directories: Directories {
             runtime: vec!["thing".to_owned()],
-            runtime_preserved: true,
+            runtime_preserved: atomos_modules::systemd::Preserved::Yes,
             private_runtime: true,
             group_access,
             ..Directories::default()

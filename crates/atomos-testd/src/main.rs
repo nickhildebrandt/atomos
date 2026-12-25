@@ -80,6 +80,7 @@ mod tls;
 mod tracked;
 mod tunnels;
 mod way;
+mod woken;
 
 use std::process::ExitCode;
 
@@ -121,9 +122,6 @@ const ATTACKING: &str = "/run/credentials/@system/atomos.attacks";
 /// How long `systemctl reboot` is given to hand the reboot to systemd, which
 /// is all it does before it returns.
 const REBOOTING: std::time::Duration = std::time::Duration::from_secs(30);
-
-/// Where the kernel says how full its connection table is, and how large.
-const TRACKED: &str = "/proc/sys/net/netfilter";
 
 #[expect(
     clippy::print_stdout,
@@ -236,9 +234,10 @@ fn main() -> ExitCode {
         asked::Command::Full => full::fill_each(),
         // Which way out the world is reached by now (Q-272).
         asked::Command::Way(address) => way::tell(address),
-        // How full the connection table is, around a flood (measurement
-        // 0097).
-        asked::Command::Tracked => println!("{}", tracked::said(tracked::read(TRACKED))),
+        // What the machine counts: how full the connection table is, around
+        // a flood (measurement 0097), and what woke a unit over a span of
+        // the machine's own time (measurement 0373).
+        asked::Command::Counted(count) => println!("{}", count.said()),
         // One claim asked once, as the round asks it: what a link carries
         // while a way out is gone (Q-274).
         asked::Command::Ask(id) => asked_once(&claims, &id),

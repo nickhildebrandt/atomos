@@ -791,6 +791,19 @@ pub(crate) fn entries(directory: &Path, may_lack: bool) -> Result<Vec<OsString>,
     Ok(names)
 }
 
+/// The names in `directory`, a device's that a listing of its class named;
+/// none where it left between the two listings, as a device taken out
+/// does.
+pub(crate) fn present(directory: &Path) -> Result<Option<Vec<OsString>>, Unread> {
+    match entries(directory, false) {
+        Ok(names) => Ok(Some(names)),
+        Err(Unread::File { source, .. }) if source.kind() == std::io::ErrorKind::NotFound => {
+            Ok(None)
+        }
+        Err(error) => Err(error),
+    }
+}
+
 /// The text of the kernel's file at `path`.
 pub(crate) fn text(path: &Path) -> Result<String, Unread> {
     use std::io::Read as _;

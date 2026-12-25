@@ -1528,7 +1528,7 @@ mod tests {
             // The marker copied into anybody's unit makes it nobody's own.
             ("etc/systemd/system/copied.service", 0o644, shell),
             (
-                "etc/systemd/system/atomos-sensors.service",
+                "etc/systemd/system/atomos-update-raise.service",
                 0o644,
                 "[Service]\nExecStart=/bin/sh -c true\n",
             ),
@@ -1541,7 +1541,7 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let audited = audited(&image, &declared_units(&config.services));
-        assert_eq!(audited.members(), [Makeshift::Sensors]);
+        assert_eq!(audited.members(), [Makeshift::UpdateRaise]);
         assert_eq!(
             audited
                 .declared

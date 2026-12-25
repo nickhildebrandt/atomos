@@ -19,79 +19,26 @@ Unlink=yes
 # Changes here are replaced on the next build; change the configuration instead.
 [Manager]
 RuntimeWatchdogSec=1min
-== /etc/systemd/system/atomos-memory-errors.service  file, 0644, 0:0
-# Written by atomos: the atomos-memory-errors service.
+== /etc/systemd/system/atomos-node-health.service  file, 0644, 0:0
+# Written by atomos: the atomos-node-health service.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
-Description=Check the memory controllers' error counters
+Description=Watch the temperatures, the fans and the memory's errors
 
 [Service]
-Type=oneshot
+Type=notify
 Slice=base-agent.slice
-ExecStart=/bin/sh -c "found=0; for count in /sys/devices/system/edac/mc/mc*/ce_count /sys/devices/system/edac/mc/mc*/ue_count; do [ -e \"$$count\" ] || continue; errors=$$(cat \"$$count\"); [ \"$$errors\" = 0 ] || { echo \"$$count: $$errors\"; found=1; }; done; exit $$found"
-Restart=no
-DynamicUser=yes
-
-# Decided by atomos, not by the service (§12).
-PrivateNetwork=yes
-IPAddressDeny=any
-RestrictAddressFamilies=none
-CapabilityBoundingSet=
-NoNewPrivileges=yes
-ProtectSystem=strict
-ProtectHome=yes
-PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
-ProtectProc=invisible
-ProcSubset=pid
-ProtectKernelTunables=yes
-ProtectKernelModules=yes
-ProtectKernelLogs=yes
-ProtectControlGroups=yes
-ProtectClock=yes
-ProtectHostname=yes
-RestrictSUIDSGID=yes
-RemoveIPC=yes
-RestrictRealtime=yes
-RestrictNamespaces=yes
-LockPersonality=yes
-SystemCallArchitectures=native
-SystemCallFilter=@system-service
-SystemCallErrorNumber=EPERM
-MemoryDenyWriteExecute=yes
-UMask=0077
-DevicePolicy=closed
-== /etc/systemd/system/atomos-memory-errors.timer  file, 0644, 0:0
-# Written by atomos: when atomos-memory-errors runs.
-# Changes here are replaced on the next build; change the configuration instead.
-[Unit]
-Description=Check the memory controllers' error counters every day
-
-[Timer]
-OnCalendar=daily
-RandomizedDelaySec=1h
-Persistent=yes
-Unit=atomos-memory-errors.service
-
-[Install]
-WantedBy=timers.target
-== /etc/systemd/system/atomos-sensors.service  file, 0644, 0:0
-# Written by atomos: the atomos-sensors service.
-# Changes here are replaced on the next build; change the configuration instead.
-[Unit]
-Description=Watch the temperatures and fans against their limits
-
-[Service]
-Type=simple
-Slice=base-agent.slice
-ExecStart=/bin/sh -c "said=\'|\'; while :; do critical=\'\'; high=\'\'; for alarm in /sys/class/hwmon/hwmon*/*_alarm; do [ -r \"$$alarm\" ] || continue; read -r raised < \"$$alarm\" || continue; [ \"$$raised\" = 1 ] || continue; read -r device < \"$${alarm%%/*}/name\" || device=\'\'; case \"$${alarm##*/}\" in *_crit_alarm|*_lcrit_alarm|*_emergency_alarm|fan*_alarm|temp[0-9]_alarm|temp[0-9][0-9]_alarm) critical=\"$$critical $$device:$${alarm##*/}\" ;; *) high=\"$$high $$device:$${alarm##*/}\" ;; esac; done; for input in /sys/class/hwmon/hwmon*/temp*_input; do limited=\"$${input%%_input}_crit\"; [ -r \"$$input\" ] && [ -r \"$$limited\" ] || continue; read -r reading < \"$$input\" && read -r limit < \"$$limited\" || continue; [ \"$$reading\" -ge \"$$limit\" ] 2>/dev/null || continue; read -r device < \"$${input%%/*}/name\" || device=\'\'; critical=\"$$critical $$device:$${input##*/}=$$reading/$$limit\"; done; now=\"$$critical|$$high\"; if [ \"$$now\" != \"$$said\" ]; then [ -z \"$$critical\" ] || echo \"<2>past its critical limit:$$critical\"; [ -z \"$$high\" ] || echo \"<4>past its limit:$$high\"; [ -n \"$$critical$$high\" ] || echo \'<5>every sensor back within its limits\'; said=$$now; fi; sleep 60; done"
+ExecStart=/usr/lib/atomos/atomos-node-health
 Restart=on-failure
+WatchdogSec=3min
 DynamicUser=yes
+RuntimeDirectory=atomos-node-health
+RuntimeDirectoryPreserve=restart
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
 IPAddressDeny=any
-RestrictAddressFamilies=none
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
 CapabilityBoundingSet=
 NoNewPrivileges=yes
 ProtectSystem=strict
@@ -120,7 +67,7 @@ DevicePolicy=closed
 
 [Install]
 WantedBy=multi-user.target
-== /etc/systemd/system/multi-user.target.wants/atomos-sensors.service  link to ../atomos-sensors.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/atomos-node-health.service  link to ../atomos-node-health.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/smartmontools.service  link to /usr/lib/systemd/system/smartmontools.service, 0777, 0:0
 == /etc/systemd/system/smartd.service  link to /usr/lib/systemd/system/smartmontools.service, 0777, 0:0
 == /etc/systemd/system/smartmontools.service.d/90-atomos-hardening.conf  file, 0644, 0:0
@@ -170,7 +117,6 @@ ReadWritePaths=
 DeviceAllow=
 DeviceAllow=block-sd r
 DeviceAllow=char-nvme r
-== /etc/systemd/system/timers.target.wants/atomos-memory-errors.timer  link to ../atomos-memory-errors.timer, 0777, 0:0
 == /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
 # Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -187,8 +133,7 @@ enable atomos-connection-table.service
 enable nftables.service
 
 # The units the health module runs:
-enable atomos-memory-errors.timer
-enable atomos-sensors.service
+enable atomos-node-health.service
 enable smartmontools.service
 
 # The units the ingress module runs:

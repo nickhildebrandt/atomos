@@ -492,7 +492,7 @@ fn synchroniser(places: &Context, guest: bool) -> Service {
         clock: ClockAccess::Read,
         directories: Directories {
             runtime: vec![RUNTIME.to_owned()],
-            runtime_preserved: true,
+            runtime_preserved: systemd::Preserved::Yes,
             ..Directories::default()
         },
         readable: vec![

@@ -29,6 +29,7 @@ atomos-location	atomos-location	usr/lib/atomos	release	none
 atomos-login	atomos-login	usr/lib/atomos	release	none
 atomos-network-manager	atomos-network-manager	usr/lib/atomos	release	none
 atomos-node	atomos-node	usr/lib/atomos	release	beside
+atomos-node-health	atomos-node-health	usr/lib/atomos	release	beside
 atomos-notifications	atomos-notifications	usr/lib/atomos	release	none
 atomos-picture-loader	atomos-picture-loader	usr/libexec/atomos	release	none
 atomos-polkit-agent	atomos-polkit-agent	usr/lib/atomos	release	none

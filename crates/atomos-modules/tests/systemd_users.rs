@@ -194,7 +194,7 @@ fn a_user_of_the_moment_says_why_it_leaves_nothing_behind() {
     let preserved = Service {
         directories: systemd::Directories {
             runtime: vec!["kept".to_owned()],
-            runtime_preserved: true,
+            runtime_preserved: atomos_modules::systemd::Preserved::Yes,
             ..systemd::Directories::default()
         },
         leaves_nothing: Some("it says so".to_owned()),
@@ -333,7 +333,7 @@ fn a_user_of_the_moment_leaves_nothing_behind_it() {
     ] {
         // In a unit the closed list of makeshifts still admits a shell in.
         let service = Service {
-            name: "atomos-memory-errors".to_owned(),
+            name: "atomos-update-raise".to_owned(),
             ..plain().running(&["/bin/sh", "-c", script])
         };
         systemd::install(&mut Rootfs::new(), atomos_modules::systemd::ID, &service)
@@ -643,7 +643,7 @@ fn a_runtime_directory_shared_with_its_group_is_an_account_s_alone() {
     let shared = Service {
         directories: systemd::Directories {
             runtime: vec!["asked".to_owned()],
-            runtime_preserved: true,
+            runtime_preserved: atomos_modules::systemd::Preserved::Yes,
             group_access: systemd::GroupAccess::RuntimeRequests,
             ..systemd::Directories::default()
         },
@@ -659,7 +659,7 @@ fn a_runtime_directory_shared_with_its_group_is_an_account_s_alone() {
     );
     let sharing = Service {
         directories: systemd::Directories {
-            runtime_preserved: false,
+            runtime_preserved: atomos_modules::systemd::Preserved::No,
             ..shared.directories.clone()
         },
         user: User::Dynamic,

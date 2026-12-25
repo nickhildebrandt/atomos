@@ -77,6 +77,10 @@ atomos-namespace = { workspace = true }
 # PAP (A-7, Q-547's answer): one definition the configuration reads, the
 # profile writer writes and atomos's own client keeps -- a leaf.
 atomos-network-plan = { workspace = true }
+# The health watch's verdict as it tells systemd, which the claims of a
+# test image read back: one text the watch writes and the claims read
+# (roadmap M7.16).
+atomos-node-health = { workspace = true }
 # An image's reference read by its one reader, which a workload's `image` is
 # held to (roadmap M5.87): pinned by its digest, for every workload whoever
 # declares it.

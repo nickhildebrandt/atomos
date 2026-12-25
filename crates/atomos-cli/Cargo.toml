@@ -32,6 +32,7 @@ assets = [
     ["target/release/atomos-init", "usr/lib/atomos/", "644"],
     ["target/release/atomos-keyring", "usr/lib/atomos/", "644"],
     ["target/release/atomos-node", "usr/lib/atomos/", "644"],
+    ["target/release/atomos-node-health", "usr/lib/atomos/", "644"],
     ["target/release/atomos-ingress", "usr/lib/atomos/", "644"],
     ["target/release/atomos-reflect", "usr/lib/atomos/", "644"],
     ["target/release/atomos-pools", "usr/lib/atomos/", "644"],

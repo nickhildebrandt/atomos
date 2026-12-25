@@ -136,8 +136,11 @@ atomos-composition = { path = "../crates/atomos-composition" }
 # says it (`read_journal_entries`, §5d rule 39).
 atomos-error = { path = "../crates/atomos-error" }
 # A machine's hardware as its kernel says it and the record of it
-# (`read_hardware`), what an image needs of it (`read_requirements`), and
-# the parts it is made of (`read_hardware_parts`).
+# (`read_hardware`), what an image needs of it (`read_requirements`), the
+# parts it is made of (`read_hardware_parts`), and what its health watch
+# reads -- its sensors (`read_hwmon_attributes`), its memory controllers
+# (`check_edac_labels`) and the kernel's announcements of its devices
+# (`read_kernel_announcements`).
 atomos-hardware = { path = "../crates/atomos-hardware" }
 # The CRC32 a GPT's header and entry array carry, taken anew over a
 # mutated table so that the fuzzer reaches what lies behind them
@@ -168,6 +171,9 @@ atomos-kernel-modules = { path = "../crates/atomos-kernel-modules" }
 # (`read_login_call`).
 atomos-login = { path = "../crates/atomos-login" }
 atomos-modulekit = { path = "../crates/atomos-modulekit" }
+# The moment the health watch keeps over a restart of its unit, read back
+# as it starts (`read_kept_observation`, roadmap M7.16).
+atomos-node-health = { path = "../crates/atomos-node-health" }
 # The list of compromised passwords, the login daemon's failed attempts and
 # a new password judged (`read_password_blocklist`, `read_password_attempts`,
 # `check_password`).
@@ -951,6 +957,22 @@ path = "targets/judge_admission.rs"
 [[bin]]
 name = "read_hardware"
 path = "targets/read_hardware.rs"
+
+[[bin]]
+name = "read_hwmon_attributes"
+path = "targets/read_hwmon_attributes.rs"
+
+[[bin]]
+name = "check_edac_labels"
+path = "targets/check_edac_labels.rs"
+
+[[bin]]
+name = "read_kernel_announcements"
+path = "targets/read_kernel_announcements.rs"
+
+[[bin]]
+name = "read_kept_observation"
+path = "targets/read_kept_observation.rs"
 
 [[bin]]
 name = "read_requirements"

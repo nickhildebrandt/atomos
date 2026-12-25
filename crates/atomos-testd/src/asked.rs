@@ -61,10 +61,41 @@ pub(crate) enum Command {
     /// `address` leaves by, and whether the world answers there -- asked
     /// while one way out fails and is back (Q-272, multi-WAN).
     Way(std::net::Ipv4Addr),
+    /// `tracked` and `woken <unit> <seconds>`: what the machine counts,
+    /// read where only it sees it.
+    Counted(Count),
+}
+
+/// What the machine counts, asked on its line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Count {
     /// `tracked`: how many connections the kernel's table holds, and how
     /// many it may -- asked before and after the prober floods the machine
     /// (measurement 0097).
     Tracked,
+    /// `woken <unit> <seconds>`: what the unit's processes were woken for
+    /// over that span of the machine's own time -- asked of the health watch
+    /// on an idle router (measurement 0373).
+    Woken(String, u64),
+}
+
+impl Count {
+    /// The count read where the machine keeps it, as the line that says it.
+    pub(crate) fn said(&self) -> String {
+        match self {
+            Self::Tracked => crate::tracked::said(crate::tracked::read(crate::tracked::NETFILTER)),
+            Self::Woken(unit, seconds) => crate::woken::said(
+                unit,
+                crate::woken::measured(
+                    std::path::Path::new(crate::woken::UNITS),
+                    std::path::Path::new(crate::woken::PROCESSES),
+                    unit,
+                    *seconds,
+                    crate::woken::paused,
+                ),
+            ),
+        }
+    }
 }
 
 /// What of the world the prober serves that a disturbance takes away.
@@ -97,10 +128,20 @@ pub(crate) fn command(line: &str) -> Option<Command> {
             "break" => Some(Command::Breaking),
             "reboot" => Some(Command::Reboot),
             "full" => Some(Command::Full),
-            "tracked" => Some(Command::Tracked),
+            "tracked" => Some(Command::Counted(Count::Tracked)),
             _ => None,
         },
         Some(("way", address)) => Some(Command::Way(address.parse().ok()?)),
+        Some(("woken", rest)) => {
+            let (unit, seconds) = rest.split_once(' ')?;
+            if !crate::woken::named(unit) {
+                return None;
+            }
+            Some(Command::Counted(Count::Woken(
+                unit.to_owned(),
+                crate::woken::span(seconds)?,
+            )))
+        }
         Some(("at", rest)) => {
             let (network, address) = rest.split_once(' ')?;
             if network.is_empty() || network.contains(char::is_whitespace) {
@@ -192,7 +233,7 @@ pub(crate) fn serve(mut handle: impl FnMut(Command)) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Command, Service, command};
+    use super::{Command, Count, Service, command};
 
     /// The lines the specification shows, read from it.
     fn documented() -> Vec<&'static str> {
@@ -229,8 +270,26 @@ mod tests {
                 Some(Command::Aired(true)),
                 Some(Command::Full),
                 Some(Command::Way(std::net::Ipv4Addr::new(9, 9, 9, 9))),
-                Some(Command::Tracked),
+                Some(Command::Counted(Count::Tracked)),
+                Some(Command::Counted(Count::Woken(
+                    "atomos-node-health.service".to_owned(),
+                    600
+                ))),
             ]
+        );
+    }
+
+    /// A count asked is read by its reader and said as its line: the
+    /// table's whatever the machine's kernel says of it, and a unit with no
+    /// control group as why it cannot be counted.
+    #[test]
+    fn a_count_asked_is_said_by_its_reader() {
+        assert!(Count::Tracked.said().starts_with("TESTD tracked "));
+        let woken = Count::Woken("atomos-no-such-unit.service".to_owned(), 1).said();
+        assert!(
+            woken.starts_with("TESTD woken failed\t")
+                && woken.contains("atomos-no-such-unit.service/cgroup.threads"),
+            "{woken}"
         );
     }
 
@@ -253,6 +312,12 @@ mod tests {
             "touch a",
             "reboot now",
             "tracked now",
+            "woken",
+            "woken atomos-node-health.service",
+            "woken atomos-node-health.service 0",
+            "woken a/b 600",
+            "woken .. 600",
+            "woken atomos-node-health.service 600 now",
             "at external",
             "at external nowhere",
             "at  203.0.113.3",

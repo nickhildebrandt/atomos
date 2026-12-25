@@ -1806,7 +1806,7 @@ reason:
 
 ### Health and long operation
 
-**Built in part, changed** (reconciliation R-52, 2026-12-20): SMART, the hardware watchdog and temperatures and fans are built ([`health`](../modules/health.md), roadmap M7.3, M7.16); memory errors are counted by `atomos-memory-errors`, not rasdaemon ([Q-294](../QUESTIONS.md#settled), [`health`](../modules/health.md)); the btrfs items went with decision 0054 (above).
+**Built in part, changed** (reconciliation R-52, 2026-12-20): SMART, the hardware watchdog and temperatures and fans are built ([`health`](../modules/health.md), roadmap M7.3, M7.16); memory errors are counted by `atomos-memory-errors`, not rasdaemon ([Q-294](../QUESTIONS.md#settled), [`health`](../modules/health.md)); the btrfs items went with decision 0054 (above). **Amended 2026-12-24** (hardwarewatch, roadmap M7.16; the owner, 2026-12-23 07:20, every makeshift goes): the temperatures, the fans and the memory's errors are watched by `atomos-node-health`, a program of atomos's in Rust, in place of the two shell units `atomos-sensors` and `atomos-memory-errors`; still not rasdaemon.
 
 **Changed 2026-12-16** (owner, voice; [Q-507](../QUESTIONS.md#settled)): the pools are ZFS (decision 0054), and atomos maintains them itself -- scrub by class and size in windows, a trim policy, health watched (roadmap M19.22); the btrfs items below went with decision 0054.
 

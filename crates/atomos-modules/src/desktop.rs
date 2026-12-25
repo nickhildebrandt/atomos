@@ -1616,7 +1616,7 @@ fn drawing_unit() -> Service {
     service.groups.push("render".to_owned());
     service.devices.push(Device::GraphicsCompute);
     service.directories.runtime.push(DRAWING.to_owned());
-    service.directories.runtime_preserved = true;
+    service.directories.runtime_preserved = crate::systemd::Preserved::Yes;
     // The renderer it makes to ask Mesa: on a render node Mesa has no
     // driver for, its software rasteriser answers, which here, as in the
     // session's units, must not compile code.

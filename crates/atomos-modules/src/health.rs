@@ -25,18 +25,20 @@
 //!   whole disk, and two at once would each take twice as long.
 //! - **Nothing is mailed**: there is no mail on the machine, and the journal
 //!   is where everything it says goes.
-//! - **The memory controllers' error counters are checked every day**, by a
-//!   oneshot of atomos's own: every corrected and uncorrected error EDAC
-//!   counted, each a reason its unit fails, naming the controller. The
-//!   kernel reports each error itself, decodes a machine check, and takes a
-//!   page that keeps failing out (Q-294); what is left is that somebody hears
-//!   of it.
-//! - **The temperatures and the fans are watched against their limits**, by a
-//!   service of atomos's that reads the kernel's sensors once a minute and
-//!   says in the journal, at its critical level, every sensor whose driver
-//!   raised its alarm and every temperature at its critical mark -- once as
-//!   it gets there, and once as every sensor is back. Quiet otherwise: a
-//!   timer every few minutes would say twice each time that it ran.
+//! - **The temperatures, the fans and the memory's errors are watched** by
+//!   a program of atomos's, `atomos-node-health` (roadmap M7.16): every
+//!   alarm a hardware monitor's driver raises and every temperature at a
+//!   critical mark its driver gives it, and every rise of a memory
+//!   controller's count of corrected and uncorrected errors, each said in
+//!   the journal once as it happens, as a message of the catalogue -- a
+//!   critical mark, a fan's alarm or an uncorrected error at the journal's
+//!   critical level, a high or a low mark or a corrected error at its
+//!   warning level -- and once as every sensor is back. Woken by the
+//!   kernel: an alarm's notification and a monitor's announcement; read
+//!   again each minute for what raises no event. The limits are the
+//!   drivers' own. The kernel reports each memory error itself, decodes a
+//!   machine check, and takes a page that keeps failing out (Q-294); what
+//!   is left is that somebody hears of it.
 //! - **A hung machine is reset** by its hardware watchdog, where it has one:
 //!   systemd asks it for a minute and pings it while systemd itself runs. A
 //!   machine with none -- most virtual ones -- goes on as it would.
@@ -61,11 +63,11 @@ use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module, ModuleId};
+use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
-use crate::systemd::{self, Capability, Daemon, First, Kind, Restart, Service, Timer};
+use crate::systemd::{self, Capability, Daemon, Kind, Network, Service};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -94,49 +96,10 @@ const STARTED_WITH: &str = "smartd_opts=\"-q never\"\n";
 /// What `smartd` reaches, to read: SCSI and SATA disks, `NVMe`'s controllers.
 const DISKS: &[&str] = &["block-sd r", "char-nvme r"];
 
-/// The check of the memory controllers' error counters, and its timer.
-pub const MEMORY_ERRORS: &str = "atomos-memory-errors";
-
-/// What the check runs: every count EDAC keeps, each controller's corrected
-/// and uncorrected errors, said where it is not nought -- and the check
-/// failed. A machine with no memory controller EDAC knows has nothing to
-/// count, and passes.
-const COUNTED: &str = "found=0; \
-     for count in /sys/devices/system/edac/mc/mc*/ce_count /sys/devices/system/edac/mc/mc*/ue_count; do \
-     [ -e \"$count\" ] || continue; errors=$(cat \"$count\"); \
-     [ \"$errors\" = 0 ] || { echo \"$count: $errors\"; found=1; }; done; exit $found";
-
-/// The service that watches the sensors.
-pub const SENSORS: &str = "atomos-sensors";
-
-/// What it runs: once a minute, every alarm a sensor's driver raised and
-/// every temperature at or past its critical mark, under the kernel's
-/// `hwmon`, each named by its device, said when what is past changes -- a
-/// critical mark, a fan's or a temperature's own alarm at the journal's
-/// critical level; a high or a low mark, a voltage's, at its warning level;
-/// and once at its notice level when nothing is any more. A driver that
-/// latches an alarm until it is read is read once a minute, and says it once.
-/// The shell's own `read`, so that a minute costs one program started, the
-/// `sleep`.
-pub const SENSORS_WATCHED: &str = "said='|'; while :; do critical=''; high=''; \
-     for alarm in /sys/class/hwmon/hwmon*/*_alarm; do \
-     [ -r \"$alarm\" ] || continue; read -r raised < \"$alarm\" || continue; \
-     [ \"$raised\" = 1 ] || continue; read -r device < \"${alarm%/*}/name\" || device=''; \
-     case \"${alarm##*/}\" in \
-     *_crit_alarm|*_lcrit_alarm|*_emergency_alarm|fan*_alarm|temp[0-9]_alarm|temp[0-9][0-9]_alarm) \
-     critical=\"$critical $device:${alarm##*/}\" ;; \
-     *) high=\"$high $device:${alarm##*/}\" ;; esac; done; \
-     for input in /sys/class/hwmon/hwmon*/temp*_input; do limited=\"${input%_input}_crit\"; \
-     [ -r \"$input\" ] && [ -r \"$limited\" ] || continue; \
-     read -r reading < \"$input\" && read -r limit < \"$limited\" || continue; \
-     [ \"$reading\" -ge \"$limit\" ] 2>/dev/null || continue; \
-     read -r device < \"${input%/*}/name\" || device=''; \
-     critical=\"$critical $device:${input##*/}=$reading/$limit\"; done; \
-     now=\"$critical|$high\"; if [ \"$now\" != \"$said\" ]; then \
-     [ -z \"$critical\" ] || echo \"<2>past its critical limit:$critical\"; \
-     [ -z \"$high\" ] || echo \"<4>past its limit:$high\"; \
-     [ -n \"$critical$high\" ] || echo '<5>every sensor back within its limits'; \
-     said=$now; fi; sleep 60; done";
+/// How long the watch may go without saying it is alive before systemd
+/// takes it for hung and starts it again: it says so each round, a minute
+/// apart at the most, and each half of this while it waits.
+const WATCH_ALIVE: &str = "3min";
 
 /// Where systemd is told to keep the hardware watchdog.
 const WATCHDOG: &str = "/etc/systemd/system.conf.d/90-atomos-watchdog.conf";
@@ -170,6 +133,20 @@ impl Module for Health {
 
     fn after(&self) -> &'static [ModuleId] {
         &[systemfile::ID, systemd::ID, apt::ID]
+    }
+
+    /// `atomos-node-health`, the watch of the temperatures, the fans and
+    /// the memory's errors.
+    fn programs(&self) -> &'static [Runs] {
+        &[Runs {
+            program: &atomos_programs::NODE_HEALTH,
+            mode: 0o755,
+        }]
+    }
+
+    /// On every machine, as the module is.
+    fn runs(&self, _: &Config, _: &atomos_programs::Program) -> bool {
+        true
     }
 
     /// smartmontools' unit, which this module enables itself.
@@ -256,43 +233,37 @@ fn watched(build: &mut Build<'_>) -> Result<(), Error> {
                 .to_owned(),
         },
     )?;
-    memory_errors_counted(build)?;
-    sensors_watched(build)
+    hardware_watched(build)
 }
 
-/// The temperatures and fans watched against their limits, by a service under
-/// the baseline that reads what anybody may and is granted nothing.
-fn sensors_watched(build: &mut Build<'_>) -> Result<(), Error> {
-    let service = Service::new(
-        SENSORS,
-        "Watch the temperatures and fans against their limits",
-    )
-    .in_layer(Layer::Agent)
-    .running(&["/bin/sh", "-c", SENSORS_WATCHED])
-    .wanted_by("multi-user.target");
-    systemd::install(build.image, ID, &service)
-}
-
-/// The memory controllers' error counters checked every day, by a oneshot
-/// under the baseline that reads what anybody may and is granted nothing.
-fn memory_errors_counted(build: &mut Build<'_>) -> Result<(), Error> {
-    let mut service = Service::new(
-        MEMORY_ERRORS,
-        "Check the memory controllers' error counters",
-    )
-    .in_layer(Layer::Agent)
-    .running(&["/bin/sh", "-c", COUNTED]);
-    service.kind = Kind::Oneshot;
-    service.restart = Restart::Never;
-    systemd::timer(
-        build.image,
-        ID,
-        &Timer {
-            service: &service,
-            description: "Check the memory controllers' error counters every day",
-            calendar: "daily",
-            spread: "1h",
-            first: First::AtItsDate,
+/// The temperatures, the fans and the memory's errors watched, by
+/// `atomos-node-health` under the baseline: a user of the moment granted
+/// nothing, which reads `/sys` as anybody may, in a network namespace of
+/// its own -- local sockets to tell the journal and systemd, and netlink,
+/// over which the kernel announces a monitor to every namespace of the
+/// first user namespace -- ready once it has read the machine, and started
+/// again where it hangs. Its last moment is kept in its runtime directory
+/// over a restart, and gone when it stops, so that a restart says nothing
+/// again and a boot starts clean.
+fn hardware_watched(build: &mut Build<'_>) -> Result<(), Error> {
+    let program = &atomos_programs::NODE_HEALTH;
+    let service = Service {
+        kind: Kind::Notify,
+        watchdog: Some(WATCH_ALIVE.to_owned()),
+        netlink: true,
+        directories: systemd::Directories {
+            runtime: vec![program.name.to_owned()],
+            runtime_preserved: systemd::Preserved::Restart,
+            ..systemd::Directories::default()
         },
-    )
+        ..Service::new(
+            program.name,
+            "Watch the temperatures, the fans and the memory's errors",
+        )
+        .in_layer(Layer::Agent)
+        .running(&[program.path])
+        .reaching(Network::Unix)
+        .wanted_by("multi-user.target")
+    };
+    systemd::install(build.image, ID, &service)
 }

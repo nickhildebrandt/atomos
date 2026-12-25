@@ -127,6 +127,12 @@ crates/atomos-node/src/pods.rs	Duration::from_millis(50)	the time a subnet never
 crates/atomos-migrate/src/contract/time.rs	Duration::from_millis(1)	a part of a second the code under test rounds up to a whole one
 crates/atomos-migrate/src/contract/time.rs	Duration::from_secs(1)	a value the code under test adds, at the clock's end
 crates/atomos-migrate/src/contract/time.rs	Duration::from_secs(2)	a value the code under test answers, the time between two moments
+crates/atomos-node-health/src/kernel.rs	Duration::from_millis(1)	the period of the timer under test, which wakes the wait it is set for
+crates/atomos-node-health/tests/program.rs	Duration::from_mins(1)	the period the watch paces its timer with, a minute, which the test reads back
+crates/atomos-node-health/tests/program.rs	Duration::from_secs(180)	the watchdog's time the test's systemd names to the watch
+crates/atomos-node-health/tests/program.rs	Duration::from_secs(90)	half the watchdog's time, which the watch hands each wait and the test reads back
+crates/atomos-testd/src/woken.rs	Duration::from_secs(600)	the span the line asks for, which the test reads back as the pause the daemon takes
+crates/atomos-cli/tests/qemu/woken.rs	Duration::from_mins(30)	the span of the machine's own time the measurement counts the watch's wakes over
 crates/atomos-oci/src/client/mod.rs	Duration::from_secs(240)	a value the code under test answers
 crates/atomos-oci/src/client/mod.rs	Duration::from_secs(30)	a value the code under test answers
 crates/atomos-oci/src/client/mod.rs	Duration::from_secs(32)	a value the code under test answers
@@ -723,4 +729,5 @@ crates/atomos-init/src/machine_id.rs	Duration::from_millis(200)	the deadline of 
 crates/atomos-init/src/machine_id.rs	Duration::from_secs(1)	the claim: a wait for a disk ends within it of its deadline, so that one waiting a fixed time of a second or more in place of what is left fails
 crates/atomos-system-monitor/tests/window/readings.rs	Duration::from_millis(1500)	how long the suspended window is left alone, past two of its graphs' intervals: its end is what the test asks, not a reading taken in it
 crates/atomos-testkit/src/qemu/tests.rs	Duration::from_millis(500)	the patience a waiting is tested to end at, the subject of the test: its end is what the test asserts, never its failure
+crates/atomos-testkit/src/qemu/tests.rs	Duration::from_secs(1)	the span the line asks for, which the test reads back on the line told
 crates/atomos-device-signer/src/serving.rs	Duration::from_millis(100)	the signer's idle time, after which it ends: its end is the test's subject, each test waiting it out once, never a bound that fails it

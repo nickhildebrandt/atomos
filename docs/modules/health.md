@@ -15,15 +15,56 @@ level.
 skips a virtual machine, whose disks are the host's to watch, and that
 stays. The image is the same either way; where it runs decides.
 
-**And the temperatures and fans are watched against their limits**:
-`atomos-sensors`, a service of atomos's, reads the kernel's sensors (`hwmon`)
-once a minute and says in the journal what is past a limit, each named by its
-device -- a critical mark, a fan's alarm or a temperature's own at the
-journal's critical level; a high or a low mark, or a voltage's alarm, at its
-warning level -- once as it gets there, and once, at its notice level, as
-every sensor is back. Quiet otherwise: a timer every few minutes would say
-twice each time that it ran. A driver that latches an alarm until it is read
--- a DDR5 module's `spd5118` does -- is read once a minute, and says it once.
+**And the temperatures, the fans and the memory's errors are watched**:
+`atomos-node-health`, the health part of the agent every machine runs, a
+program of atomos's in Rust (roadmap M7.16), says in the journal every alarm
+a hardware monitor's driver (`hwmon`) raises and every temperature at a
+critical mark its driver gives it, each named by its monitor, its chip and
+its attribute -- a critical, a lower critical or an emergency mark, a fan's
+alarm or a temperature's own at the journal's critical level; a high or a
+low mark, a voltage's alarm or a chassis opened at its warning level --
+once as it gets there, once at its notice level as it is back, and once as
+every sensor is. And every rise of a memory controller's count of errors:
+corrected ones at the warning level, uncorrected ones at the critical level,
+with the modules that hold them. Each entry is a message of the catalogue
+(`journalctl -x` explains it), with its fields (`ATOMOS_DEVICE`,
+`ATOMOS_CHIP`, `ATOMOS_ATTRIBUTE`, `ATOMOS_READING`, `ATOMOS_LIMIT`;
+`ATOMOS_CONTROLLER`, `ATOMOS_CORRECTED`, `ATOMOS_UNCORRECTED`,
+`ATOMOS_ADDED`, `ATOMOS_MODULE`). Quiet otherwise. The limits are the
+drivers' own; atomos adds none. Its verdict is what `systemctl status
+atomos-node-health` shows, and what the claims read.
+
+What it cannot read it never calls well: a memory controller whose counts
+cannot be read is said once, at the warning level, and its verdict names
+it unread, so that `health:memory_errors` fails until its counts can be
+read again, which is said too; a controller that goes takes its counts
+with it. And what it said it does not say again after a restart of its
+unit -- the watchdog's, or one after a failure: it keeps its last moment in
+its runtime directory, which systemd keeps over a restart and removes when
+the unit stops (`RuntimeDirectory=atomos-node-health`,
+`RuntimeDirectoryPreserve=restart`). A boot starts clean and says what
+stands once; a kept moment that cannot be read is said, and counts as
+none.
+
+It is woken by the kernel: a driver that notifies its alarm wakes it at
+once (`sysfs_notify`, seen as `POLLPRI` on the file it holds open), and the
+kernel's announcement of a monitor or a memory controller that comes, goes
+or changes (`NETLINK_KOBJECT_UEVENT`). What raises no event -- a
+temperature against its mark, the alarm of a driver that never notifies, a
+memory controller's counts -- it reads again once a minute, on a timer of
+the boot clock; a driver that latches an alarm until it is read -- a DDR5
+module's `spd5118` does -- is read then and says it once. A machine with no
+sensor and no memory controller -- a virtual one -- runs no timer at all.
+Measured ([measurement
+0373](../measurements/0373-what-wakes-the-health-watch.md)): on the idle
+router on QEMU, which has neither, the watch woke 40 times an hour -- the
+watchdog told every 90 seconds -- and took 7 ms of the processor; with
+memory controllers, sensors or both it wakes 60 times an hour, the
+watchdog told on the minute's round, and the memory's counters cost no
+wake of their own where there are sensors; a round that read two
+controllers of four modules took 0.37 ms of the processor. The shell loop
+it replaces woke some 240 times an hour and started 60 programs, on every
+machine.
 
 **And a hung machine is reset**: systemd keeps the hardware watchdog, where
 the machine has one -- Intel's chipsets and AMD's have it -- asking it for a
@@ -33,11 +74,9 @@ systemd itself runs. A kernel that locks up, or a systemd that stops, lets it
 run out, and the hardware resets the machine. A machine with none -- most
 virtual ones -- goes on as it would.
 
-**And the memory's errors are counted every day**: `atomos-memory-errors`, a
-oneshot of atomos's started by a daily timer, reads every memory
-controller's count of corrected and uncorrected errors, which the kernel's
-EDAC keeps under `/sys/devices/system/edac/mc/`, and fails, naming each
-count that is not nought. The kernel reports every such error itself, and
+**The memory's errors** are the counts of corrected and uncorrected errors
+the kernel's EDAC keeps for every memory controller under
+`/sys/devices/system/edac/mc/`, which the watch above reads. The kernel reports every such error itself, and
 every machine check, in its log -- the journal -- at error level, decodes
 them, and takes a page out of use that keeps failing (`CONFIG_RAS_CEC`):
 what is left is that somebody hears of it. Not rasdaemon, which round 15
@@ -81,7 +120,7 @@ its disk is failing is one nobody hears from until it has.
 
 | Target | What it writes |
 | --- | --- |
-| any | `smartmontools`, `/etc/smartd.conf`, `/etc/default/smartmontools`, a hardening drop-in for `smartmontools.service`, and the unit enabled for `multi-user.target`; `atomos-memory-errors.service` and its timer, enabled for `timers.target`; `/etc/systemd/system.conf.d/90-atomos-watchdog.conf`; `atomos-sensors.service`, enabled for `multi-user.target`; `/etc/systemd/pstore.conf.d/atomos.conf` |
+| any | `smartmontools`, `/etc/smartd.conf`, `/etc/default/smartmontools`, a hardening drop-in for `smartmontools.service`, and the unit enabled for `multi-user.target`; `/etc/systemd/system.conf.d/90-atomos-watchdog.conf`; `atomos-node-health.service`, enabled for `multi-user.target`, and its program, `/usr/lib/atomos/atomos-node-health`; `/etc/systemd/pstore.conf.d/atomos.conf` |
 
 ## Prerequisites
 
@@ -109,15 +148,16 @@ and the journal is where everything goes.
 `/etc/default/smartmontools`), rather than failing its unit: a machine of
 network-attached storage alone is not broken.
 
-**The memory's check runs under the baseline, granted nothing**: a user of
-the moment, no network, nothing writable; the counts are anybody's to read.
-Its timer is `daily` with an hour's spread, `Persistent=yes` as the scrub's
-is ([Q-293](../QUESTIONS.md#settled)): a check missed while the machine was
-off is made up once at its next start where a pool keeps the timers'
-records (roadmap M24.61); on a machine without a pool the record is in
-memory and the check waits for its next moment, as the build says.
-A machine with no memory controller EDAC knows -- a virtual one -- has
-nothing to count, and passes.
+**The watch runs under the baseline, granted nothing**: a user of the
+moment, no capability, `/sys` read-only, nothing writable; a network
+namespace of its own, with local sockets, over which it tells the journal
+and systemd, and netlink, over which the kernel announces its devices to
+every network namespace of the first user namespace (`lib/kobject_uevent.c`).
+systemd waits for it to say it is ready -- once it has read the machine --
+and starts it again where it says for three minutes that it is alive no more
+(`WatchdogSec=3min`); it says so each round and each half of that while it
+waits. A machine with no memory controller EDAC knows -- a virtual one -- has
+nothing to count, and its verdict says no error counted.
 
 **Cost (3.4).** The self-tests are run by the disks themselves: a short one,
 a minute or two, every week; a long one, which reads the whole disk at the
@@ -171,7 +211,8 @@ What was decided:
 | Stability | `ConditionVirtualization=no` kept | The owner's decision: a virtual machine's disks are the host's to watch |
 | Speed | The long self-test on the fifteenth, not at the month's turn | The pools' scrub reads every disk then; two whole reads at once would each take twice as long |
 | Speed | Debian's half hour between checks | A check is a few commands to each disk |
-| Stability | The sensors read once a minute by a service, said when what is past changes | A timer would write two lines each time it ran; the shell's own `read` starts one program a minute, the `sleep` |
+| Stability | The sensors and the memory's counters watched by one process of atomos's in Rust, said when what is past changes | One process with state says a change once; a oneshot said the same counts every day. The kernel's notifications first, a minute's timer for what raises none: no program started, no shell (roadmap M7.16; the owner, 2026-12-23) |
+| Speed | The memory controllers' counts read on the sensors' minute | Their counts raise no event; read on the wake the sensors need anyway they cost no wake of their own, and a rise is heard within a minute instead of a day |
 | Stability | A high mark passed is a warning, a critical one critical, and the claim the critical alone | A memory module that was warm under load, its alarm latched, does not fail the machine |
 | Stability | The hardware watchdog, a minute | A machine busy for a moment is not reset; a hung one is back within two. Within what every chipset's watchdog counts to |
 | Stability | A panic's record in the firmware's variable store, `efi_pstore`, on every machine; not ramoops | The store keeps a record through a power cut; memory does not survive a reset on hardware -- the firmware clears it where the TPM's Memory Overwrite Request is set, which Debian's kernel sets at every start (`CONFIG_RESET_ATTACK_MITIGATION`) -- and a virtual machine's firmware, OVMF, has room ([decision 0250](../decisions/0250-crash-evidence-in-the-firmware-s-store-read-into-the-journal.md)) |
@@ -182,12 +223,15 @@ What was decided:
 ## Tests
 
 **Mechanism (L1).** The golden case `tests/golden/health/office-gateway.txt`
-holds every file and link the module writes. `tests/health.rs` runs the
-sensors' script over a tree laid out as `hwmon`: a processor past its critical
-mark and a fan's alarm said critical, each by its device; a memory module's
-latched high-mark alarm said as a warning; nothing at all said within every
-limit or with no sensors. The claim's own script is held the same way in the
-configuration's tests. The unit name is reserved:
+holds every file and link the module writes, and `tests/health.rs` the
+watch's unit. The watch itself is `atomos-node-health`'s: its tests run it
+over trees laid out as `hwmon` and EDAC -- every change said once at its
+level, over any sequence of readings (a property), nothing within every
+limit or with no sensors, the verdict it tells systemd -- and the readers
+are `atomos-hardware`'s `hwmon`, `edac` and `uevent`, fuzzed by
+`read_hwmon_attributes`, `check_edac_labels` and `read_kernel_announcements`;
+the moment it keeps over a restart is fuzzed by `read_kept_observation`.
+The unit name is reserved:
 an app called `smartmontools` is refused, since its unit would take the
 packaged one's place.
 
@@ -202,10 +246,10 @@ and under the drop-in: over the ceiling bare, under it confined.
 | `health:disks_watched` | On a virtual machine, `smartd` skipped by its unit's condition and not running; anywhere else running, and every disk `smartctl --scan` finds said by its current run as taken into its list | a drop-in that clears the condition and makes the start fail, taken away and `smartd` started again |
 | `health:disks_healthy` | No disk `smartctl` finds says it is failing, or a figure of it past its maker's threshold | none: each disk's own verdict on itself |
 | `hardening:confined/smartmontools.service` | `systemd-analyze security` under 2.5 | the drop-in lifted |
-| `health:memory_errors_watched` | `atomos-memory-errors.timer` active | stopping it |
-| `health:memory_errors` | The check started, run under its confinement to its end: every count nought | none: the controllers' own count |
-| `health:sensors_watched` | `atomos-sensors.service` running | stopping it |
-| `health:sensors_within_limits` | No critical alarm a sensor's driver raised, and no temperature at its critical mark; a high mark passed is the journal's warning, not this | none: the machine's own sensors |
+| `health:memory_errors_watched` | `atomos-node-health.service` active: ready, once it read the machine | stopping it |
+| `health:memory_errors` | The watch's verdict (`StatusText`) says no memory error counted | none: the controllers' own count |
+| `health:sensors_watched` | `atomos-node-health.service` active: ready, once it read the machine | stopping it |
+| `health:sensors_within_limits` | The watch's verdict (`StatusText`) says no sensor past a critical limit; a high mark passed is the journal's warning, not this | none: the machine's own sensors |
 | `health:crash_store` | pstore writes to `efi_pstore` (`/sys/module/pstore/parameters/backend`), the module loaded and not told to write nothing, and pstore's file system at `/sys/fs/pstore` | `rmmod efi_pstore`, and `modprobe efi_pstore` |
 | `health:crash_room` | The firmware's store has at least 16 KiB free for a record, as efivarfs' `statfs` says it: the firmware's `QueryVariableInfo` less the 5 KiB the kernel keeps free whatever it writes. A record is the kernel's log up to 10 KiB, compressed into 1 KiB variables: some 12 KB of the store, measured under OVMF | none: the firmware's own store, which only writing it full would break |
 | `health:crash_records_read` | No record left in `/sys/fs/pstore`, and no part of one (`dump-type0-*`) in the firmware's store that reads whole -- its four bytes of attributes and data: every record read at this start, and nothing crashed since. efivarfs keeps listing the names of parts erased since it was mounted; they read as empty | a part of a record written into the store as `efi_pstore` names one, and removed |

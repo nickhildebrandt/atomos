@@ -599,7 +599,7 @@ fn opening() -> Service {
     .wanted_by("sysinit.target");
     open.directories.runtime = vec![OPENED_DIRECTORY.trim_start_matches("/run/").to_owned()];
     // The keyring reads it after this unit ended.
-    open.directories.runtime_preserved = true;
+    open.directories.runtime_preserved = systemd::Preserved::Yes;
     open.early = true;
     open.after = std::iter::once("tpm2.target")
         .chain(systemd::EARLY_TPM_UNITS.iter().copied())

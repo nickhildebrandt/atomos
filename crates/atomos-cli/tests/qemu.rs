@@ -138,6 +138,9 @@ mod answered;
 // `real-world` feature.
 #[path = "qemu/real_world.rs"]
 mod real_world;
+// What wakes an idle router's health watch, measured (measurement 0373).
+#[path = "qemu/woken.rs"]
+mod woken;
 // A server behind somebody else's router asks the resolvers it names
 // through its own (M3.188).
 #[path = "qemu/resolving.rs"]

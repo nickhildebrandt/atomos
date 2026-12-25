@@ -489,7 +489,7 @@ fn fetcher(build: &mut Build<'_>, given: &[(&str, &String)], resolving: bool) ->
         directories: systemd::Directories {
             state: vec![ACCOUNT.to_owned()],
             runtime: vec![ACCOUNT.to_owned()],
-            runtime_preserved: true,
+            runtime_preserved: systemd::Preserved::Yes,
             group_access: systemd::GroupAccess::RuntimeRequests,
             ..systemd::Directories::default()
         },
@@ -647,7 +647,7 @@ fn sets(build: &mut Build<'_>) -> Result<(), Error> {
             capabilities: vec![Capability::ManageNetwork],
             directories: systemd::Directories {
                 runtime: vec![SETS.to_owned()],
-                runtime_preserved: true,
+                runtime_preserved: systemd::Preserved::Yes,
                 ..systemd::Directories::default()
             },
             limits: systemd::Limits {

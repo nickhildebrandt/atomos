@@ -114,7 +114,7 @@ fn of_root(name: &str, description: &str) -> Service {
 /// condition where none is.
 fn deciding_a_restart(mut service: Service) -> Service {
     service.directories.runtime = vec![RESTART.trim_start_matches("/run/").to_owned()];
-    service.directories.runtime_preserved = true;
+    service.directories.runtime_preserved = crate::systemd::Preserved::Yes;
     service.then_starts = Some(name_of(REBOOT, ".service").to_owned());
     service
 }
@@ -137,7 +137,7 @@ fn reaching_the_tpm(mut service: Service, directory: &str) -> Service {
     service.devices = vec![Device::Tpm];
     service.groups = vec!["tss".to_owned()];
     service.directories.runtime = vec![directory.trim_start_matches("/run/").to_owned()];
-    service.directories.runtime_preserved = true;
+    service.directories.runtime_preserved = crate::systemd::Preserved::Yes;
     service
 }
 
@@ -515,7 +515,7 @@ fn hardware() -> Service {
     service.after = vec![FLOOR.to_owned()];
     service.starts = Starts::Unlimited;
     service.directories.runtime = vec![HARDWARE_RECORDED.trim_start_matches("/run/").to_owned()];
-    service.directories.runtime_preserved = true;
+    service.directories.runtime_preserved = crate::systemd::Preserved::Yes;
     service
 }
 

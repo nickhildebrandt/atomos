@@ -865,15 +865,9 @@ pub const UNHELD: &[Debt] = &[
         until: "2027-03-22",
     },
     Debt {
-        unit: "atomos-memory-errors.service",
-        reason: "the health module's watcher of memory errors: under the baseline, never measured",
-        decision: UNMEASURED,
-        row: "M4.116",
-        until: "2027-01-15",
-    },
-    Debt {
-        unit: "atomos-sensors.service",
-        reason: "the health module's reader of the sensors: under the baseline, never measured",
+        unit: "atomos-node-health.service",
+        reason: "the health module's watch of the sensors and the memory's errors: under the \
+             baseline, never measured",
         decision: UNMEASURED,
         row: "M4.116",
         until: "2027-01-15",
@@ -1317,8 +1311,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("atomos-backup-*.service"),
     unprofiled("atomos-restore-*.service"),
     unprofiled("atomos-ingress-assessment.service"),
-    unprofiled("atomos-memory-errors.service"),
-    unprofiled("atomos-sensors.service"),
+    unprofiled("atomos-node-health.service"),
     unprofiled("atomos-ptp-kvm.service"),
     unprofiled("atomos-early-unlock.service"),
     unprofiled("atomos-vault-*.service"),

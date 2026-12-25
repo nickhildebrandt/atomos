@@ -1037,8 +1037,7 @@ enable atomos-backup-thin.timer
 enable nftables.service
 
 # The units the health module runs:
-enable atomos-memory-errors.timer
-enable atomos-sensors.service
+enable atomos-node-health.service
 enable smartmontools.service
 
 # The units the ingress module runs:

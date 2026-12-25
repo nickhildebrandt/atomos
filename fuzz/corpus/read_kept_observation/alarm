@@ -1,0 +1,2 @@
+monitor hwmon1
+alarm hwmon1 fan1_alarm critical nct6775

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The machine watching its own hardware (V5): `smartd` over the disks that
-//! answer SMART, on real hardware, and the memory controllers' error counters
-//! checked every day.
+//! answer SMART, on real hardware, and the temperatures, the fans and the
+//! memory controllers' error counters watched by `atomos-node-health`.
 
 mod common;
 
@@ -58,38 +58,6 @@ fn smartd_watches_every_disk_tests_each_and_mails_nothing() {
 }
 
 #[test]
-fn the_memory_s_error_counters_are_checked_every_day_by_a_user_granted_nothing() {
-    let image = build("", &Nothing);
-    let check = text(&image, "/etc/systemd/system/atomos-memory-errors.service");
-    for line in [
-        "Type=oneshot\n",
-        "DynamicUser=yes\n",
-        "PrivateNetwork=yes\n",
-        "RestrictAddressFamilies=none\n",
-        "CapabilityBoundingSet=\n",
-    ] {
-        assert!(check.contains(line), "{line:?} in:\n{check}");
-    }
-    // Both counts of every controller, `$` doubled for systemd.
-    for count in [
-        "/sys/devices/system/edac/mc/mc*/ce_count",
-        "/sys/devices/system/edac/mc/mc*/ue_count",
-    ] {
-        assert!(check.contains(count), "{count} in:\n{check}");
-    }
-    assert!(check.contains("exit $$found"), "{check}");
-    assert!(!check.contains("ReadWritePaths="), "{check}");
-    let timer = text(&image, "/etc/systemd/system/atomos-memory-errors.timer");
-    assert!(timer.contains("OnCalendar=daily\n"), "{timer}");
-    assert!(
-        image
-            .entry("/etc/systemd/system/timers.target.wants/atomos-memory-errors.timer")
-            .is_some(),
-        "enabled"
-    );
-}
-
-#[test]
 fn a_panic_s_record_goes_into_the_journal_and_out_of_the_firmware_s_store() {
     // Decision 0250: systemd-pstore writes each record into the journal and
     // keeps no copy beside it, in memory; and takes it out of the store,
@@ -113,84 +81,36 @@ fn systemd_keeps_the_hardware_watchdog_a_minute() {
     assert!(kept.contains("RuntimeWatchdogSec=1min\n"), "{kept}");
 }
 
-/// What the sensors' script says over `tree`, laid out as the kernel's
-/// `hwmon`: its first minute, the script stopped before the next.
-fn said_over(tree: &[(&str, &str)]) -> String {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-hwmon-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the call's own");
-    let root = temporary.path().join("hwmon");
-    for (path, value) in tree {
-        let file = root.join(path);
-        std::fs::create_dir_all(file.parent().expect("a directory")).expect("made");
-        std::fs::write(&file, format!("{value}\n")).expect("written");
-    }
-    let script = atomos_modules::health::SENSORS_WATCHED
-        .replace("/sys/class/hwmon", &root.display().to_string());
-    let out = atomos_testkit::run::command("timeout")
-        .args(["2", "sh", "-c", &script])
-        .output()
-        .expect("sh runs");
-    String::from_utf8(out.stdout).expect("text")
-}
-
+/// Verifies: REQ-OBSERVE-8. Technique: partition. Oracle: specification.
+/// The watch's one unit, as the unit builder writes it on every image:
+/// systemd told it is ready and alive and watching it, a user of the
+/// moment granted nothing, `/sys` read-only under the kernel's tunables, a
+/// network namespace of its own with local sockets and netlink alone, a
+/// runtime directory kept over a restart and gone when it stops, started
+/// with the machine; and no shell anywhere in it.
 #[test]
-fn a_sensor_past_its_limit_is_said_at_its_level_and_one_within_it_not_at_all() {
-    // A processor at 95 degrees against a critical 90, a fan whose driver
-    // raised its alarm: each named by its device, at the journal's critical
-    // level.
-    let past = said_over(&[
-        ("hwmon0/name", "k10temp"),
-        ("hwmon0/temp1_input", "95000"),
-        ("hwmon0/temp1_crit", "90000"),
-        ("hwmon1/name", "nct6775"),
-        ("hwmon1/fan1_alarm", "1"),
-        ("hwmon1/fan2_alarm", "0"),
-    ]);
-    assert_eq!(
-        past,
-        "<2>past its critical limit: nct6775:fan1_alarm k10temp:temp1_input=95000/90000\n"
-    );
-    // A memory module's sensor past its high mark, which its driver latches
-    // until read: a warning, not a critical word.
-    let warm = said_over(&[
-        ("hwmon0/name", "spd5118"),
-        ("hwmon0/temp1_input", "34750"),
-        ("hwmon0/temp1_crit", "85000"),
-        ("hwmon0/temp1_max_alarm", "1"),
-        ("hwmon0/temp1_crit_alarm", "0"),
-    ]);
-    assert_eq!(warm, "<4>past its limit: spd5118:temp1_max_alarm\n");
-    // Within every limit, nothing is said: a minute's check is quiet.
-    let within = said_over(&[
-        ("hwmon0/name", "k10temp"),
-        ("hwmon0/temp1_input", "45000"),
-        ("hwmon0/temp1_crit", "90000"),
-        ("hwmon1/name", "nct6775"),
-        ("hwmon1/fan1_alarm", "0"),
-    ]);
-    assert_eq!(within, "");
-    // A machine with no sensors at all says nothing either.
-    assert_eq!(said_over(&[]), "");
-}
-
-#[test]
-fn the_sensors_are_watched_by_a_service_granted_nothing() {
+fn the_hardware_is_watched_by_one_program_granted_nothing() {
     let image = build("", &Nothing);
-    let unit = text(&image, "/etc/systemd/system/atomos-sensors.service");
+    let unit = text(&image, "/etc/systemd/system/atomos-node-health.service");
     for line in [
-        "Type=simple\n",
+        "ExecStart=/usr/lib/atomos/atomos-node-health\n",
+        "Type=notify\n",
+        "WatchdogSec=3min\n",
         "DynamicUser=yes\n",
         "PrivateNetwork=yes\n",
+        "RestrictAddressFamilies=AF_UNIX AF_NETLINK\n",
+        "RuntimeDirectory=atomos-node-health\n",
+        "RuntimeDirectoryPreserve=restart\n",
         "CapabilityBoundingSet=\n",
+        "ProtectKernelTunables=yes\n",
         "WantedBy=multi-user.target\n",
     ] {
         assert!(unit.contains(line), "{line:?} in:\n{unit}");
     }
+    assert!(!unit.contains("/bin/sh"), "{unit}");
     assert!(
         image
-            .entry("/etc/systemd/system/multi-user.target.wants/atomos-sensors.service")
+            .entry("/etc/systemd/system/multi-user.target.wants/atomos-node-health.service")
             .is_some()
     );
 }
