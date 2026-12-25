@@ -215,17 +215,19 @@ icons the about dialog shows:
    in one other language.
 4. **Check names, roles and the keyboard** (the rulebook's §11): a tree
    golden per window and dialog, `unnamed` empty, and the keyboard walk.
-5. **Hold the app to §23** with the test kit's one call on the main
-   window, `conformance::violations(&PROGRAM, &application, &window,
-   Path::new(env!("CARGO_MANIFEST_DIR")))`, asserted empty, and its
-   second, `conformance::every_language`, with the app's main views, which
-   holds each at 360×294 in every language the app ships, asserted empty
-   (or, for either call, the exact departures a later step removes, with
-   the step named), and `conformance::every_language_in_states` for a
-   view's states shown in one window (a bar, a page of a stack);
-   the contract stage fails an app on the kit whose tests lack either
-   call. Every other main view and mode is held by `layout::fits` at
-   360×294, and every one has a reference picture at that size.
+5. **Hold the app to §23** with the test kit's one call, given `made`,
+   what makes the main window, `conformance::violations(&PROGRAM,
+   &application, &made, Path::new(env!("CARGO_MANIFEST_DIR")))`, which
+   returns the window and what it found, asserted empty -- the window
+   drawn in the two pseudo-locales among it (R9.8) -- and its second,
+   `conformance::every_language`, with the app's main views, which holds
+   each at 360×294 in every language the app ships, asserted empty (or,
+   for either call, the exact departures a later step removes, with the
+   step named), and `conformance::every_language_in_states` for a view's
+   states shown in one window (a bar, a page of a stack); the contract
+   stage fails an app on the kit whose tests lack either call. Every other
+   main view and mode is held by `layout::fits` at 360×294, and every one
+   has a reference picture at that size.
 6. **Test the command line** through the built binary.
 7. **Bless** with `ATOMOS_BLESS=1`, look at every picture, then run three
    times without blessing.
