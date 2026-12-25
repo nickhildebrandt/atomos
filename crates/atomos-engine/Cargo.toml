@@ -85,6 +85,10 @@ atomos-init = { workspace = true }
 atomos-kernel-modules = { workspace = true }
 atomos-modulekit = { workspace = true }
 atomos-oci = { workspace = true }
+# The plugin registries of an image's libraries, each read by its one
+# reader, whose entries draw the composition's registry edges (roadmap
+# M15.63); and PAM's stacks a unit's program is read from.
+atomos-plugin-registries = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }
