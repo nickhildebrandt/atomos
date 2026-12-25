@@ -407,10 +407,13 @@ impl Subject {
     /// frames and every provider's log where the answer is about what
     /// crossed the wires -- the prober's or the run's. None where nobody
     /// answered.
-    fn evidence(&self, phase: Phase, asker: Option<Asker>) -> Vec<Evidence> {
-        let at = match phase {
-            Phase::Breaking => self.run.join("broken"),
-            Phase::First | Phase::After(_) => self.run.clone(),
+    fn evidence(&self, phase: Phase, asker: Option<Asker>, id: &str) -> Vec<Evidence> {
+        // A test of steps' -- and each step's -- in the test's own world,
+        // where it was asked, and its last check broken (decision 0277 §3).
+        let at = match (self.world_of(id), phase) {
+            (Some(world), _) => world,
+            (None, Phase::Breaking) => self.run.join("broken"),
+            (None, Phase::First | Phase::After(_)) => self.run.clone(),
         };
         // The breaking run's both: the prober breaks what it asks while it
         // asks, and the machine says how each came out.
@@ -487,6 +490,15 @@ impl Subject {
         }
     }
 
+    /// The world of its own the test of steps `id` names -- the test's, or
+    /// one of its steps' -- was taken in, where the run took one.
+    fn world_of(&self, id: &str) -> Option<PathBuf> {
+        let named = id.strip_prefix(atomos_config::expectations::OPERATORS_TEST)?;
+        let name = named.split_once('/').map_or(named, |(test, _)| test);
+        let world = self.run.join(super::steps::WORLDS).join(name);
+        world.is_dir().then_some(world)
+    }
+
     /// The evidence of `entry`, where it failed -- a run is kept only then,
     /// and a file of one taken away would be named for nothing.
     fn evidenced(&self, entry: Entry) -> Entry {
@@ -494,7 +506,7 @@ impl Subject {
             return entry;
         }
         Entry {
-            evidence: self.evidence(entry.phase, entry.asked_by),
+            evidence: self.evidence(entry.phase, entry.asked_by, &entry.id),
             ..entry
         }
     }
@@ -1482,6 +1494,43 @@ mod tests {
             ] {
                 assert_eq!(evidence(nothing), [], "{nothing}");
             }
+        }
+
+        #[test]
+        fn a_step_s_evidence_is_the_console_of_its_test_s_own_world() {
+            // Decision 0277 §3 and §6 -- requirement: each step is a result of
+            // its own, its evidence what the world it was asked in kept.
+            // Technique: example-based, a failed step answered by the
+            // machine in its test's world. Oracle: the run's layout,
+            // `steps/<name>/` (docs/cli.md, "A test's steps").
+            let run = kept_run();
+            let world = run.path().join("steps").join("seeded");
+            std::fs::create_dir_all(&world).expect("made");
+            std::fs::write(world.join("image.serial.log"), "kept").expect("written");
+            let claims = "tests:seeded\t3\ttests.steps:4\tsteps\tcheck\n\
+                          tests:seeded/1\t3\ttests.steps.file:5\tfile-exists\t/x\n";
+            let said = "TESTD failed tests:seeded/1 [tests.steps.file:5]\tgone\n";
+            let here = BTreeMap::from([(
+                "tests:seeded".to_owned(),
+                report::Answer::Failed("step 1, tests:seeded/1: gone".to_owned()),
+            )]);
+            let entries = subject(run.path()).first(&report::answers(
+                claims,
+                (said, ""),
+                (&BTreeMap::new(), &here),
+            ));
+            let step = entries
+                .iter()
+                .find(|entry| entry.id == "tests:seeded/1")
+                .expect("the step's entry");
+            assert_eq!(step.outcome, Outcome::Failed);
+            assert_eq!(
+                step.evidence
+                    .iter()
+                    .map(|kept| (kept.what, kept.path.clone()))
+                    .collect::<Vec<_>>(),
+                [(Kept::SerialLog, world.join("image.serial.log"))]
+            );
         }
 
         #[test]

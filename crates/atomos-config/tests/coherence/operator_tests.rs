@@ -124,3 +124,53 @@ fn an_authenticated_answer_is_asked_only_of_a_resolver_that_checks_signatures() 
     };
     accepts_on(LAN, &checked(""));
 }
+
+/// Requirement decision 0277 §3, with the coordinator's ruling on a
+/// disturbance with nothing to do: partition of the words a machine's
+/// networks decide -- each accepted where the machine has what it takes
+/// away, and refused at its word where it has none of it. Oracle: the
+/// refusal docs/schema/README.md lists.
+#[test]
+fn a_step_disturbs_only_what_the_machine_s_networks_give_it() {
+    let steps = |word: &str| {
+        format!(
+            "tests:\n  - name: x\n    steps:\n      - disturb: {word}\n      - unit: a.service\n"
+        )
+    };
+    let refused = |blocks: &str, machine: &str, word: &str| {
+        let refused = expect_contradiction_on(blocks, &format!("{machine}{}", steps(word)));
+        assert_eq!(refused.path, "gw.atomos.yaml", "{word}");
+        assert_eq!(refused.primary.field, "tests.steps.disturb", "{word}");
+        refused.problem
+    };
+    // Two ways out: fibre, leased by DHCP, first; dsl, dialled, next.
+    let two = "networks:\n  - name: fibre\n    internet: exposed\n  - name: dsl\n    \
+               internet: exposed\n";
+    let dialling = "networks:\n  - network: fibre\n    priority: 1\n  - network: dsl\n    \
+                    priority: 2\n    pppoe:\n      username: isp-user\n      password: \
+                    vault:pppoe-isp\nvault:\n  unlock: passphrase\n";
+    for word in ["dhcp", "dns", "provider", "uplink"] {
+        accepts_on(two, &format!("{dialling}{}", steps(word)));
+    }
+    assert!(
+        refused(two, dialling, "air").contains("\"x\" disturbs air, and the machine has no WLAN"),
+        "joins none"
+    );
+    // One way out, dialled: handed a resolver by the session, leasing
+    // nothing, and nothing to fail over to.
+    let one = "networks:\n  - name: dsl\n    internet: exposed\n";
+    let dialled = "networks:\n  - network: dsl\n    pppoe:\n      username: isp-user\n      \
+                   password: vault:pppoe-isp\nvault:\n  unlock: passphrase\n";
+    for word in ["dns", "provider"] {
+        accepts_on(one, &format!("{dialled}{}", steps(word)));
+    }
+    assert!(refused(one, dialled, "dhcp").contains("no network it leases its address on"));
+    assert!(refused(one, dialled, "uplink").contains("no second way out"));
+    // A WLAN it joins, and no provider.
+    let wireless = "networks:\n  - name: office\n    internet: none\n    wifi:\n      ssid: \
+                    OfficeNet\n      passphrase: vault:office-wifi\nsites:\n  - name: office\n    \
+                    timezone: Europe/Vienna\n";
+    let joined = "hardware: [wifi]\nnetworks:\n  - network: office\nvault:\n  unlock: passphrase\n";
+    accepts_on(wireless, &format!("{joined}{}", steps("air")));
+    assert!(refused(wireless, joined, "provider").contains("no provider it dials"));
+}

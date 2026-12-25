@@ -508,6 +508,13 @@ fn a_test_a_machine_asks_names_it_by_machine_and_from_names_a_network() {
             "tests.from",
             "a field of a test the prober asks, in one a machine asks",
         ),
+        // A test's steps are taken in a world of its own, of one machine
+        // (decision 0277 §3).
+        (
+            "    by: desk\n    on: gw\n    steps:\n      - port: tcp/22\n",
+            "tests.steps",
+            "steps asked by another machine",
+        ),
     ] {
         let Err(Error::Invalid(refused)) = asked(test) else {
             panic!("{test}: refused");

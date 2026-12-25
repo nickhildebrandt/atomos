@@ -65,6 +65,62 @@ pub(crate) enum Command {
     /// many it may -- asked before and after the prober floods the machine
     /// (measurement 0097).
     Tracked,
+    /// A test's step's: [`Stepping`] answers it.
+    Step(StepCommand),
+}
+
+/// What a line asks for among a test's steps (decision 0277 §3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum StepCommand {
+    /// `mark`: where the journal ends now, kept -- taken just before an act
+    /// among a test's steps, so that a step's `journal` asked after it
+    /// reads the lines logged since.
+    Mark,
+    /// `restart <unit>`: the unit restarted, as `systemctl restart` restarts
+    /// it -- an act among a test's steps.
+    Restart(String),
+}
+
+/// What the daemon keeps of a test's steps between the lines that ask them
+/// (decision 0277 §3): where the journal ended at the last mark.
+#[derive(Debug, Default)]
+pub(crate) struct Stepping {
+    marked: Option<String>,
+}
+
+impl Stepping {
+    /// Where the journal ended at the last mark that found its end: what a
+    /// step's `journal` asked after it reads from. None before the first.
+    pub(crate) fn marked(&self) -> Option<&str> {
+        self.marked.as_deref()
+    }
+
+    /// The line that answers `command`: the journal's end read by
+    /// `journalctl` and kept, `TESTD marked`; the unit restarted by
+    /// `restart`, `TESTD restarted <unit>` -- each with why not after a tab,
+    /// where it was not. A mark that could not be read keeps the one before.
+    pub(crate) fn answered(
+        &mut self,
+        command: StepCommand,
+        journalctl: &str,
+        restart: &dyn Fn(&str) -> Result<(), String>,
+    ) -> String {
+        let (said, came) = match command {
+            StepCommand::Mark => (
+                "TESTD marked".to_owned(),
+                crate::journal::cursor(journalctl, crate::answer::PATIENCE)
+                    .map(|cursor| self.marked = Some(cursor)),
+            ),
+            StepCommand::Restart(unit) => {
+                let came = restart(&unit);
+                (format!("TESTD restarted {unit}"), came)
+            }
+        };
+        match came {
+            Ok(()) => said,
+            Err(why) => format!("{said}\t{why}"),
+        }
+    }
 }
 
 /// What of the world the prober serves that a disturbance takes away.
@@ -98,6 +154,7 @@ pub(crate) fn command(line: &str) -> Option<Command> {
             "reboot" => Some(Command::Reboot),
             "full" => Some(Command::Full),
             "tracked" => Some(Command::Tracked),
+            "mark" => Some(Command::Step(StepCommand::Mark)),
             _ => None,
         },
         Some(("way", address)) => Some(Command::Way(address.parse().ok()?)),
@@ -129,6 +186,7 @@ pub(crate) fn command(line: &str) -> Option<Command> {
                 "mend" => Some(Command::Mend(id)),
                 "ask" => Some(Command::Ask(id)),
                 "beyond" => Some(Command::Beyond(id)),
+                "restart" => Some(Command::Step(StepCommand::Restart(id))),
                 _ => None,
             }
         }
@@ -192,7 +250,7 @@ pub(crate) fn serve(mut handle: impl FnMut(Command)) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Command, Service, command};
+    use super::{Command, Service, StepCommand, Stepping, command};
 
     /// The lines the specification shows, read from it.
     fn documented() -> Vec<&'static str> {
@@ -230,6 +288,10 @@ mod tests {
                 Some(Command::Full),
                 Some(Command::Way(std::net::Ipv4Addr::new(9, 9, 9, 9))),
                 Some(Command::Tracked),
+                Some(Command::Step(StepCommand::Mark)),
+                Some(Command::Step(StepCommand::Restart(
+                    "readings.service".to_owned()
+                ))),
             ]
         );
     }
@@ -261,8 +323,70 @@ mod tests {
             "gone ntp",
             "back dns now",
             "gone DHCP",
+            "mark now",
+            "restart",
+            "restart ",
+            "restart a b",
         ] {
             assert_eq!(command(other), None, "{other:?}");
         }
+    }
+
+    /// Requirement Q-187 (asked on its line, where whoever runs the machine
+    /// has one): without a line -- a harness that gave the daemon none --
+    /// nothing is asked, and the daemon goes on at once. Oracle:
+    /// docs/boot/testd.md, "Asked on its line".
+    #[test]
+    fn without_a_line_nothing_is_asked_and_the_daemon_goes_on() {
+        assert!(
+            !super::present(),
+            "no machine the tests run on has the daemon's line"
+        );
+        super::serve(|command| panic!("{command:?} asked on no line"));
+    }
+
+    /// Requirement decision 0277 §3: state transition of the daemon's
+    /// steps -- marked, a mark that could not be read keeping the one
+    /// before, a unit restarted and one not. Oracle: the line format of
+    /// docs/boot/testd.md.
+    #[test]
+    fn a_mark_keeps_the_journal_s_end_and_a_restart_says_whether_it_was_done() {
+        let mut stepping = Stepping::default();
+        assert_eq!(stepping.marked(), None);
+        let never = |_: &str| -> Result<(), String> { panic!("nothing is restarted") };
+        let (_directory, journalctl) = crate::journal::tests::counting(
+            "journalctl",
+            "case $n in 1) echo '-- cursor: s=1;i=2' ;; *) echo 'no cursor' ;; esac",
+        );
+        assert_eq!(
+            stepping.answered(StepCommand::Mark, &journalctl, &never),
+            "TESTD marked"
+        );
+        assert_eq!(stepping.marked(), Some("s=1;i=2"));
+        let refused = stepping.answered(StepCommand::Mark, &journalctl, &never);
+        assert!(refused.starts_with("TESTD marked\t"), "{refused}");
+        assert!(refused.contains("said no cursor"), "{refused}");
+        assert_eq!(stepping.marked(), Some("s=1;i=2"));
+        let restart = |unit: &str| -> Result<(), String> {
+            if unit == "readings.service" {
+                Ok(())
+            } else {
+                Err(format!("{unit} not loaded"))
+            }
+        };
+        let none = "/nonexistent/journalctl";
+        assert_eq!(
+            stepping.answered(
+                StepCommand::Restart("readings.service".to_owned()),
+                none,
+                &restart
+            ),
+            "TESTD restarted readings.service"
+        );
+        assert_eq!(
+            stepping.answered(StepCommand::Restart("x.service".to_owned()), none, &restart),
+            "TESTD restarted x.service\tx.service not loaded"
+        );
+        assert_eq!(stepping.marked(), Some("s=1;i=2"));
     }
 }

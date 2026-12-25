@@ -10,11 +10,12 @@ use std::time::Duration;
 use anyhow::{Error, bail};
 use atomos_output::{Outcome, Output};
 use atomos_test_world::answer::Speaker;
+use atomos_test_world::steps::{STEPS, a_step};
 
 use super::breaking::A_TEST;
 use super::connections::Windows;
 use super::record::Listening;
-use super::report::{Answer, Broken};
+use super::report::{Answer, Broken, BrokenClaim};
 use super::running::WIRES;
 use super::{Carried, OPERATOR_TESTS, Told, qemu, report};
 
@@ -165,7 +166,9 @@ impl Counting {
 
 /// How many claims the machines answer of what `carried` claims (round
 /// 15's 3.2): every one but those `left` out and those the run answers
-/// itself -- what crossed the wires, and each file the build wrote.
+/// itself -- what crossed the wires, and each file the build wrote -- and
+/// the tests of steps and their steps, each told in its own world
+/// (decision 0277 §3).
 pub(super) fn answered_by_the_machines(
     carried: &Carried,
     left: &BTreeMap<String, String>,
@@ -177,8 +180,8 @@ pub(super) fn answered_by_the_machines(
         .filter(|fields| {
             fields
                 .first()
-                .is_some_and(|id| !left.contains_key(*id) && *id != WIRES)
-                && fields.get(3) != Some(&"artefact")
+                .is_some_and(|id| !left.contains_key(*id) && *id != WIRES && !a_step(id))
+                && ![Some(&"artefact"), Some(&STEPS)].contains(&fields.get(3))
         })
         .count()
 }
@@ -269,33 +272,40 @@ pub(super) fn answer_told(line: &str, speaker: Speaker) -> Option<Told> {
 /// broken and held again once mended is as it should be, and says why it
 /// failed while broken.
 pub(super) fn broken_told(line: &str) -> Option<Told> {
-    let claim = report::broken(line)?;
+    report::broken(line).map(told_broken)
+}
+
+/// What a claim the breaking run broke tells, as [`broken_told`] tells its
+/// line.
+pub(super) fn told_broken(claim: BrokenClaim) -> Told {
     let (outcome, why) = match claim.broken {
         Broken::Failed(why) => (Outcome::Held, why),
         Broken::Held(why) | Broken::Unmended(why) => (Outcome::Failed, why),
         Broken::None(why) => (Outcome::Unbuilt, why),
     };
-    Some(Told {
+    Told {
         what: format!("{} [{}]", claim.id, claim.origin),
         id: claim.id,
         outcome,
         why,
-    })
+    }
 }
 
 /// Wait until a machine's daemon has said what `done` looks for -- or that it
 /// can ask nothing, which ends what it says as surely and is an error. `done`
 /// is asked of all it has said each time it has said more.
 pub(super) fn last_said(
-    running: &mut qemu::Running,
+    running: &mut dyn qemu::Asked,
     machine: &str,
     waiting_for: &str,
     patience: Duration,
     prefix: &str,
-    mut done: impl FnMut(&str) -> bool,
+    done: impl FnMut(&str) -> bool,
 ) -> Result<String, Error> {
-    let said = running.until(waiting_for, patience, |said| {
-        done(said) || report::could_not(said, prefix).is_some()
+    // Asked of all it said each time it says more, one ask at a time.
+    let done = std::cell::RefCell::new(done);
+    let said = running.until(waiting_for, patience, &|said| {
+        (done.borrow_mut())(said) || report::could_not(said, prefix).is_some()
     })?;
     match report::could_not(&said, prefix) {
         Some(why) => bail!("{machine} could ask nothing: {why}"),
@@ -427,13 +437,16 @@ mod tests {
     fn the_machines_answer_every_claim_but_those_left_out_and_those_the_run_answers() {
         // Technique: equivalence partitioning over a claim -- one a machine
         // answers, one left out, the wires' that the run answers from its
-        // captures, and a file the build wrote. Oracle: round 15's 3.2, the
-        // count `answered_by_the_machines` documents.
+        // captures, a file the build wrote, and a test of steps and its step,
+        // told in the test's own world. Oracle: round 15's 3.2, the count
+        // `answered_by_the_machines` documents.
         let claims = format!(
             "base:a/one\t1\tbase\tfile-contains\t/etc/a\ta\n\
              base:a/two\t2\tbase\tfile-contains\t/etc/b\tb\n\
              {}\t3\tbase\tcaptured\n\
-             base:a/three\t4\tbase\tartefact\tbill.json\n",
+             base:a/three\t4\tbase\tartefact\tbill.json\n\
+             tests:t\t3\ttests.steps:4\tsteps\tcheck\n\
+             tests:t/1\t3\ttests.steps.file:5\tfile-exists\t/x\n",
             super::WIRES
         );
         let carried = super::super::tests::wired("", &claims, Vec::new());

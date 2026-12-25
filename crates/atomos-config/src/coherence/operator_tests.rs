@@ -7,19 +7,26 @@
 //! resolver that checks none. And the files the tests place (roadmap
 //! M3.151): one test to a place, none where atomos writes -- a file another
 //! block generates or describes, or one `files` copies into the image --
-//! and each its owner's, an account the image has.
+//! and each its owner's, an account the image has. And a step's
+//! disturbance, of something the machine has (decision 0277 §3).
+
+use std::borrow::Cow;
 
 use atomos_yaml::Spanned;
 
 use super::Anchor;
 use crate::accounts::Kind;
 use crate::error::{Contradiction, Error, Location};
+use crate::schema::networks::{Addressing, Network, Role};
 use crate::schema::operator_tests::{Test, TestFile};
 use crate::schema::{Config, at as location};
 
 /// Every check about the tests.
 pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
-    for test in &config.tests {
+    // Each test of one kind, and each check among a test's steps, which
+    // reads as one.
+    let checks: Vec<Cow<'_, Test>> = config.tests.iter().flat_map(Test::checks).collect();
+    for test in &checks {
         let named = [
             ("tests.from", test.from.as_ref()),
             ("tests.network", test.network.as_ref()),
@@ -34,24 +41,99 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
         }
         authenticated_where_checked(path, config, test)?;
     }
-    files_placed_once(path, config)?;
-    files_placed_where_atomos_writes_nothing(path, config)?;
-    files_placed_for_accounts_the_image_has(path, config)
+    files_placed_once(path, &checks)?;
+    files_placed_where_atomos_writes_nothing(path, config, &checks)?;
+    files_placed_for_accounts_the_image_has(path, config, &checks)?;
+    disturbed_where_there_is_something_to_take_away(path, config)
 }
 
-/// Every file the machine's tests place, with the test that places it.
-fn placed(config: &Config) -> impl Iterator<Item = (&Test, &TestFile)> {
-    config
-        .tests
+/// A step that disturbs what the machine's configuration alone says it has
+/// none of -- DHCP of a machine that leases no address, the provider of
+/// one that dials none -- would fail on every run with nothing done: it is
+/// refused here (decision 0277 §3). What the world the test stands up
+/// decides -- whether a wire carries the network, whether another machine
+/// of the project runs it, whether the clock races -- is the run's to say:
+/// there the step fails and says why.
+fn disturbed_where_there_is_something_to_take_away(
+    path: &str,
+    config: &Config,
+) -> Result<(), Error> {
+    let consumed = |network: &&Network| network.role.value == Role::Consumer;
+    for test in &config.tests {
+        for word in test
+            .steps
+            .iter()
+            .flat_map(|steps| &steps.value)
+            .filter_map(|step| step.disturb.as_ref())
+        {
+            let mut networks = config.networks.iter();
+            let (has, lacks) = match word.value.as_str() {
+                "dhcp" => (
+                    networks
+                        .filter(consumed)
+                        .any(|network| network.address.value == Addressing::Dhcp),
+                    "no network it leases its address on, `address: dhcp`",
+                ),
+                "dns" => (
+                    networks
+                        .filter(consumed)
+                        .any(|network| network.address.value.fixed().is_none()),
+                    "no network it is handed a resolver on, `address: dhcp` or `pppoe`",
+                ),
+                "provider" => (
+                    networks.any(|network| network.pppoe.is_some()),
+                    "no provider it dials, `pppoe`",
+                ),
+                "air" => (
+                    networks.any(|network| network.wifi.is_some()),
+                    "no WLAN it joins, `wifi`",
+                ),
+                "uplink" => (
+                    networks
+                        .filter(consumed)
+                        .filter(|network| network.is_way_out() && network.priority.is_some())
+                        .nth(1)
+                        .is_some(),
+                    "no second way out to fail over to, `priority` (Q-272)",
+                ),
+                _ => continue,
+            };
+            if !has {
+                return Err(Contradiction {
+                    path: path.to_owned(),
+                    problem: format!(
+                        "the test {:?} disturbs {}, and the machine has {lacks}: there is nothing \
+                         to take away",
+                        test.name.value, word.value
+                    ),
+                    primary: Anchor {
+                        location: location(word),
+                        field: "tests.steps.disturb".to_owned(),
+                        note: "nothing to do on this machine".to_owned(),
+                    },
+                    related: Vec::new(),
+                    remedy: "take the step out, or disturb what the machine depends on".to_owned(),
+                }
+                .at());
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Every file the machine's tests place, with the test -- or the check
+/// among a test's steps -- that places it, of `checks`.
+fn placed<'a>(checks: &'a [Cow<'_, Test>]) -> impl Iterator<Item = (&'a Test, &'a TestFile)> {
+    checks
         .iter()
-        .flat_map(|test| test.files.iter().map(move |file| (test, file)))
+        .flat_map(|test| test.files.iter().map(move |file| (&**test, file)))
 }
 
 /// Two tests that place one path: the second would find the place the first
 /// left -- or, asked while the first holds it, taken.
-fn files_placed_once(path: &str, config: &Config) -> Result<(), Error> {
+fn files_placed_once(path: &str, checks: &[Cow<'_, Test>]) -> Result<(), Error> {
     let mut seen: Vec<(&Test, &TestFile)> = Vec::new();
-    for (test, file) in placed(config) {
+    for (test, file) in placed(checks) {
         // One test's files overlap none of its own: the schema refuses it.
         let Some((first, there)) = seen.iter().find(|(first, there)| {
             first.name.value != test.name.value
@@ -91,9 +173,13 @@ fn files_placed_once(path: &str, config: &Config) -> Result<(), Error> {
 /// copies into the image, or below a tree it copies. One writer for every
 /// file (decision 0010, Q-099): a test's file there would be a second, and
 /// what the test asked would be asked of a machine that does not exist.
-fn files_placed_where_atomos_writes_nothing(path: &str, config: &Config) -> Result<(), Error> {
+fn files_placed_where_atomos_writes_nothing(
+    path: &str,
+    config: &Config,
+    checks: &[Cow<'_, Test>],
+) -> Result<(), Error> {
     let mut claims = None;
-    for (test, file) in placed(config) {
+    for (test, file) in placed(checks) {
         let to = file.to.value.as_str();
         let written = if let Some((field, line)) = super::generated_by(config, to) {
             Some((field.to_owned(), line, "generates it".to_owned()))
@@ -161,8 +247,12 @@ fn files_placed_where_atomos_writes_nothing(path: &str, config: &Config) -> Resu
 
 /// A file placed for an owner the image does not have: the daemon would find
 /// no account to give it to.
-fn files_placed_for_accounts_the_image_has(path: &str, config: &Config) -> Result<(), Error> {
-    for (test, file) in placed(config) {
+fn files_placed_for_accounts_the_image_has(
+    path: &str,
+    config: &Config,
+    checks: &[Cow<'_, Test>],
+) -> Result<(), Error> {
+    for (test, file) in placed(checks) {
         let Some(owner) = &file.owner else { continue };
         if super::users::has(config, Kind::User, &owner.value) {
             continue;

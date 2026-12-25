@@ -3,7 +3,8 @@
 //! The operator's tests (Q-186, Q-254): each kind a claim, from inside
 //! and from outside.
 
-use atomos_config::expectations::{Breaker, Check, Expectation, Level, PACKAGE_LIST};
+use atomos_config::expectations::{Action, Breaker, Check, Expectation, Level, PACKAGE_LIST};
+use atomos_test_world::steps::Role;
 
 use super::common::claims::{claims, claims_on};
 use super::common::projects::{alone, on};
@@ -610,109 +611,87 @@ fn an_operators_command_runs_as_written_and_runs_out_of_time_failing_either_way(
 }
 
 #[test]
-fn a_line_an_operators_unit_logs_is_read_after_the_command_by_the_daemon_and_a_command_reading_it_refused()
- {
-    // The daemon takes the cursor, runs the command under the test's
-    // timeout and waits for the unit's line within it.
-    let check = test_claim(
-        "  - name: refused\n    command: [/usr/bin/dig, listed.example]\n    logged_by: \
-         unbound.service\n    contains: \"rpz: applied [feodo]\"\n    timeout: 2min\n",
-        "refused",
+fn a_test_of_steps_is_a_claim_of_its_steps_roles_and_a_claim_each_step() {
+    // Decision 0277 §3 and §6: the test a claim the run answers, of kind
+    // `steps` with each step's role in order; each step a claim of its own,
+    // `tests:<name>/<number>` -- a check as the test it reads as is claimed,
+    // an act as an act, upgrading not built.
+    let claims = claims(
+        "tests:\n  - name: seeded\n    steps:\n\
+         \x20     - command: [/usr/bin/curl, -fsS, -X, POST, http://localhost/seed]\n\
+         \x20     - restart: readings.service\n\
+         \x20     - journal: readings.service\n        contains: seeded\n\
+         \x20     - disturb: reboot\n\
+         \x20     - file: /srv/readings/seed\n\
+         \x20     - upgrade: readings\n\
+         \x20     - unit: readings.service\n",
     );
-    // A failure points at the unit that never logged the line.
-    assert_eq!(check.origin.field, "tests.logged_by");
-    assert!(matches!(check.breaker, Breaker::Unbreakable(..)));
-    let Check::CommandSucceeds { argv } = &check.check else {
-        panic!("{:?}", check.check);
-    };
+    let test = the_test(claims.clone(), "seeded");
     assert_eq!(
-        argv,
-        &[
-            atomos_config::expectations::reading::TESTD,
-            "journal-after",
-            "--unit",
-            "unbound.service",
-            "--contains",
-            "rpz: applied [feodo]",
-            "--within",
-            "120",
-            "--",
-            "timeout",
-            "120",
-            "/usr/bin/dig",
-            "listed.example",
-        ]
+        test.check,
+        Check::Steps(vec![
+            Role::CheckedAct,
+            Role::Act,
+            Role::Check,
+            Role::Act,
+            Role::Check,
+            Role::Act,
+            Role::Check,
+        ])
     );
-    // A command that reads the journal itself, however it names
-    // journalctl, is refused for `logged_by`; one that only writes it is not.
-    for (block, field, problem) in [
-        (
-            "  - name: t\n    command: [/usr/bin/sh, -c, \"journalctl -u unbound.service | grep -q \
-             rpz\"]\n",
-            "tests.command",
-            "a command that reads the journal itself",
-        ),
-        (
-            "  - name: t\n    command: [/usr/bin/journalctl, --boot]\n",
-            "tests.command",
-            "a command that reads the journal itself",
-        ),
-        (
-            "  - name: t\n    command: [/usr/bin/true]\n    logged_by: unbound.service\n",
-            "tests.contains",
-            "a unit with no line to find in what it logs",
-        ),
-        (
-            "  - name: t\n    command: [/usr/bin/true]\n    logged_by: unbound.service\n    \
-             contains: \" \"\n",
-            "tests.contains",
-            "a line of the journal that every line holds",
-        ),
-        (
-            "  - name: t\n    command: [/usr/bin/true]\n    logged_by: unbound\n    contains: x\n",
-            "tests.logged_by",
-            "not a name of that kind",
-        ),
-        (
-            "  - name: t\n    command: [/usr/bin/true]\n    logged_by: unbound.service\n    \
-             contains: x\n    holds: false\n",
-            "tests.holds",
-            "a line of the journal asked not to be said",
-        ),
-        (
-            "  - name: t\n    file: /etc/hostname\n    logged_by: unbound.service\n",
-            "tests.logged_by",
-            "a field of another kind",
-        ),
-        (
-            "  - name: t\n    unit: unbound.service\n    contains: x\n",
-            "tests.contains",
-            "a field of another kind",
-        ),
-    ] {
-        let parsed = alone(&format!("tests:\n{block}"));
-        let Err(atomos_config::error::Error::Invalid(refused)) = &parsed else {
-            panic!("{block}: {parsed:?}");
-        };
-        assert_eq!(
-            (refused.field.as_str(), refused.problem.as_str()),
-            (field, problem),
-            "{block}"
-        );
-    }
-    let refused = alone("tests:\n  - name: t\n    command: [/usr/bin/journalctl, --boot]\n");
-    let Err(atomos_config::error::Error::Invalid(refused)) = &refused else {
-        panic!("{refused:?}");
+    assert_eq!(test.origin.field, "tests.steps");
+    assert_eq!(test.level, Level::Three);
+    assert!(matches!(test.breaker, Breaker::Unbreakable(..)));
+    let step = |number: usize| the_test(claims.clone(), &format!("seeded/{number}"));
+    // A check, claimed as its kind claims it, at its field among the steps.
+    assert!(matches!(step(1).check, Check::CommandSucceeds { .. }));
+    assert_eq!(step(1).origin.field, "tests.steps.command");
+    assert_eq!(step(5).origin.field, "tests.steps.file");
+    assert_eq!(step(5).breaker, Breaker::OfItsKind);
+    // An act, done by the run, never broken.
+    assert_eq!(
+        step(2).check,
+        Check::Act(Action::Restart("readings.service".to_owned()))
+    );
+    assert_eq!(step(2).origin.field, "tests.steps.restart");
+    assert!(matches!(step(2).breaker, Breaker::Unbreakable(..)));
+    assert_eq!(
+        step(4).check,
+        Check::Act(Action::Disturb("reboot".to_owned()))
+    );
+    // Upgrading is not built (roadmap M3.158).
+    let Check::Unbuilt { why, claim } = step(6).check else {
+        panic!("{:?}", step(6).check);
     };
-    assert!(
-        refused
-            .remedy
-            .contains("write `logged_by:` and `contains:`"),
-        "{}",
-        refused.remedy
+    assert!(why.contains("M3.158"), "{why}");
+    assert_eq!(*claim, Check::Act(Action::Upgrade("readings".to_owned())));
+    // No step is claimed twice, and none beyond the steps.
+    assert_eq!(
+        claims
+            .iter()
+            .filter(|claim| claim.id.starts_with("tests:seeded"))
+            .count(),
+        8
     );
-    alone("tests:\n  - name: t\n    command: [/usr/bin/journalctl, --sync]\n")
-        .expect("a command that writes the journal");
+}
+
+#[test]
+fn a_journal_step_after_an_act_reads_the_unit_s_lines_since_the_act() {
+    // Logged after the command: what `logged_by` asked, as steps (decision
+    // 0277 §3) -- a journal claim of the unit's line, which the daemon
+    // reads since the mark before the act.
+    let claims = claims(
+        "tests:\n  - name: refused\n    steps:\n\
+         \x20     - command: [/usr/bin/dig, listed.example]\n        timeout: 2min\n\
+         \x20     - journal: unbound.service\n        contains: \"rpz: applied [feodo]\"\n",
+    );
+    let journal = the_test(claims, "refused/2");
+    assert_eq!(journal.origin.field, "tests.steps.journal");
+    assert!(
+        matches!(&journal.check, Check::Logged(_)),
+        "{:?}",
+        journal.check
+    );
 }
 
 #[test]

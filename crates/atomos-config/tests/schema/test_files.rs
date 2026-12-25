@@ -236,7 +236,10 @@ fn a_test_asked_from_elsewhere_places_no_file() {
         refused.problem.contains("asked from outside"),
         "{refused:?}"
     );
-    assert!(refused.remedy.contains("M3.152"), "{refused:?}");
+    assert!(
+        refused.remedy.contains("write the test as steps"),
+        "{refused:?}"
+    );
 }
 
 #[test]

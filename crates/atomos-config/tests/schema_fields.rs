@@ -397,15 +397,26 @@ fn exempt(table: &str) -> BTreeSet<String> {
     out
 }
 
-/// The fields of `paths` neither claimed nor exempt.
+/// The fields of `paths` neither claimed nor exempt. A check's field in a
+/// step, `tests.steps.<field>`, is the test's own, `tests.<field>`: a step
+/// is one check written as a test is, and the derivation makes its claim
+/// as it makes the test's, carried at the step's path
+/// (`expectations/operator_tests.rs`) -- claimed or exempt where the
+/// test's field is. An act has no test's field and is held on its own.
 fn unclaimed<'a>(
     paths: impl IntoIterator<Item = &'a String>,
     claimed: &BTreeSet<String>,
     exempt: &BTreeSet<String>,
 ) -> Vec<String> {
+    let held = |path: &str| claimed.contains(path) || exempt.contains(path);
     paths
         .into_iter()
-        .filter(|path| !claimed.contains(*path) && !exempt.contains(*path))
+        .filter(|path| {
+            !held(path)
+                && !path
+                    .strip_prefix("tests.steps.")
+                    .is_some_and(|field| held(&format!("tests.{field}")))
+        })
         .cloned()
         .collect()
 }
@@ -505,6 +516,35 @@ fn a_field_is_claimed_by_its_whole_path_in_a_literal_and_nowhere_else() {
             "dns.reason",
             "dns.upper",
             "variables.command"
+        ]
+    );
+}
+
+/// Verifies: REQ-CI-63. Technique: partition. Oracle: specification.
+/// A step's field, each class once: a check's field claimed as the test's,
+/// one exempt as the test's, one the test's field leaves unclaimed, an act
+/// claimed at its own path, one claimed nowhere, and a field below
+/// `tests.steps` only by name.
+#[test]
+fn a_step_s_field_is_claimed_where_the_test_s_field_is() {
+    let claimed = BTreeSet::from(["tests.port".to_owned(), "tests.steps.restart".to_owned()]);
+    let exempted = BTreeSet::from(["tests.timeout".to_owned()]);
+    let paths: Vec<String> = [
+        "tests.steps.port",
+        "tests.steps.timeout",
+        "tests.steps.value",
+        "tests.steps.restart",
+        "tests.steps.disturb",
+        "tests.stepsport",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    assert_eq!(
+        unclaimed(&paths, &claimed, &exempted),
+        [
+            "tests.steps.value",
+            "tests.steps.disturb",
+            "tests.stepsport"
         ]
     );
 }

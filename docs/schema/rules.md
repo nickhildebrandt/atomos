@@ -290,7 +290,9 @@ switches, when every free feed became recommended and the project's
 `threats` the one list (Q-496, Q-518);
 `dyndns.every`, when it became a bound of the standard (Q-518); a
 machine's `journal`, when its days became the security evidence's in the
-project's `retention` and its size a bound of the standard (decision 0160)
+project's `retention` and its size a bound of the standard (decision 0160);
+a test's `logged_by`, when a command and the line a unit logs after it
+became a test's steps (decision 0277)
 -- is *removed*: never written, so its absence is nothing,
 and written it is refused at its line, naming the decision that took it
 and what follows it. A key whose meaning went to another key is no such
@@ -632,7 +634,11 @@ involves.
 | `valid_for` | How long something stays valid at least, from the moment it is asked: a certificate's horizon in a test | `min_validity`, `expires_after`, `horizon` |
 | `method`, `body` | What a request asks with, and the content it carries: a page asked in a test | `verb`, `data`, `payload`, `content` |
 | `json` | A JSONPath query (RFC 9535) into an answer that is a JSON document | `path`, `jsonpath`, `query`, `select` |
-| `journal` | A unit's journal since the machine started, the lines a test asks of | `log`, `logs`, `syslog` |
+| `journal` | A unit's journal since the machine started -- a step's after an act, since the act -- the lines a test asks of | `log`, `logs`, `syslog` |
+| `steps` | A test's checks and acts, one after the other, taken in a world of the test's own (decision 0277 §3) | `scenario`, `sequence`, `actions`, `script` |
+| `restart` | A unit stopped and started again, as `systemctl restart` does it: an act among a test's steps | `reload`, `bounce`, `cycle` |
+| `disturb` | A disturbance done once, by the word `atomos test --leave-out` takes: an act among a test's steps | `fault`, `chaos`, `inject` |
+| `upgrade` | A machine or a workload moved to its next version, as atomos Migrations rehearses it: an act among a test's steps | `update`, `migrate` |
 | `message_id` | The identifier a journal line carries, `MESSAGE_ID`: 32 hexadecimal digits in small letters | `id`, `message`, `event` |
 | `severity` | How severe a journal line is, RFC 5424's term: `emerg` to `debug`, as `journalctl --priority` names them | `priority` (a way out's place, `networks.priority`), `level`, `log_level` |
 | `every` | How often something is done | `interval`, `period` |

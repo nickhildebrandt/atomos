@@ -32,33 +32,50 @@ A test's name is its claim's: `tests:nightly-check` in every report the test
 is in. A command ends with 0 within its `timeout` to hold, ten seconds
 unless written, ten minutes at most.
 
-## Test what a service logs
+## Test what a service does after something is done
 
-To test that a service logs something after you have done something --
-a refusal, a version kept, a job finished -- write the command that does
-it, and beside it the unit that is to log it, `logged_by`, and what the
-line holds, `contains`:
+To test what a service does after you have done something -- logs a
+refusal, keeps a version, comes back after a restart -- write the test as
+`steps`: a list, each item one check written as a test is but for its
+name, or one act. Here the command does it, and the `journal` step after it
+asks that the unit logged the line:
 
 ```yaml
 {{#include ../../../listings/testing/own-tests/gw.atomos.yaml}}
 ```
 
-The test daemon on the machine takes the journal's cursor before the
-command, runs the command, and then reads the unit's lines after that
-cursor until one holds `contains` -- all of it within the `timeout`. A line
-from before the command does not count, and a line that is late does: a
-program writes its line to journald, which reads it from the program's
-stream after the program has gone on, so a read right after the command can
-come before the line is in the journal.
+An act is `restart` with a unit, `disturb` with what `atomos test
+--leave-out` names -- `dhcp`, `dns`, `cables`, `disk`, `delay`, `loss`,
+`reboot` and the rest -- or `upgrade` with a machine, which is not built
+yet. A command is a check and an act at once.
 
-Do not read the journal in the command itself. A command with `journalctl`
-in it is refused, and the refusal names `logged_by` and `contains`: a read of
-its own raced journald for the line, and could miss a line in a journal
-file rotated while it read. The test daemon reads the journal whole, again
-where `journalctl` says it left a file out.
+After each act the machine settles first: every claim atomos derives from
+its configuration that held is asked again, round after round, until each
+holds again -- five minutes at most, and otherwise the step fails and names
+the claims that did not. Then the next step is asked, once, never again. A
+`journal` step after an act reads only the unit's lines since the act, and
+by the time it is asked the line is in the journal: a program writes its
+line to journald, which reads it from the program's stream after the
+program has gone on, so the step first asks journald to store every line
+written before it (`journalctl --sync`) and then reads.
 
-A `logged_by` test cannot be turned round: no wait shows that a line was
-not logged, so `holds: false` beside `logged_by` is refused.
+The first step that does not hold ends the test, and its outcome is the
+test's; each step after it is not asked. Each step is reported as a result
+of its own, `tests:<name>/<number>`.
+
+Each test with steps is taken in a world of its own: the machine is booted
+again for it, as it first came up, so no test sees what another did, and
+the order you write them in never matters.
+
+Do not read the journal in a command. A command with `journalctl` in it is
+refused, and the refusal names the steps to write instead: a read of its
+own raced journald for the line, and could miss a line in a journal file
+rotated while it read. The test daemon reads the journal whole, again where
+`journalctl` says it left a file out.
+
+A `journal` step with `holds: false` after an act is refused: a check asked
+once cannot show that nothing was logged after it. Ask it in a step before
+the act instead.
 
 ## Test from outside, and between machines
 
@@ -104,11 +121,13 @@ nothing: the claim asks it already, and the test can go.
 ## Verify
 
 `atomos validate` refuses a test it cannot ask -- a command reading the
-journal, a `logged_by` with no `contains`, a kind with no network to ask it
+journal, a step with no kind and no act, a kind with no network to ask it
 from -- and names the field to change. `atomos test` reports each test by
-its claim, `tests:` and its name, beside every derived claim. A `logged_by`
-test that fails says that the unit's journal printed no line holding
-`contains` within the `timeout`, and what the read said.
+its claim, `tests:` and its name, beside every derived claim, and each step
+of one by its number after it. A `journal` step that fails says that the
+unit's journal printed no line holding `contains` since the act, and what
+the read said; an act whose machine did not settle names each claim that
+did not hold again.
 
 ## Related
 

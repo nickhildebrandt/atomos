@@ -48,6 +48,12 @@
 //! prober, is a line `atomos test` reads its record of the run from; that
 //! line is held here too ([`answer`]).
 //!
+//! ## A test's steps
+//!
+//! A test of steps is written into the claims file as a claim of its own and
+//! a claim each step, which `atomos test` reads to ask and do them; the
+//! words of both sides are held here ([`steps`]).
+//!
 //! ## The test's own slice
 //!
 //! What a test lays over the machine it boots runs apart from what the
@@ -62,6 +68,7 @@
 
 pub mod answer;
 pub mod clock;
+pub mod steps;
 
 /// A kind of line the world holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

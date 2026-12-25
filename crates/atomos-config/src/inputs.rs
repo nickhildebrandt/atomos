@@ -117,8 +117,12 @@ pub fn check(
         }
     }
 
-    for test in &config.tests {
-        let named_in = named_in(test, config_path, project_path);
+    for test in config
+        .tests
+        .iter()
+        .flat_map(crate::schema::operator_tests::Test::checks)
+    {
+        let named_in = named_in(&test, config_path, project_path);
         for file in &test.files {
             placed(named_in, file)?;
         }
@@ -127,13 +131,15 @@ pub fn check(
     Ok(())
 }
 
-/// A test's file's source (roadmap M3.151), as `atomos test` reads it from
+/// A test's file's source (roadmap M3.151) -- or a step's, a check among a
+/// test's steps -- as `atomos test` reads it from
 /// the configuration it has just read: never from the image, whose world
 /// names the test's claim and the place alone, so that nothing of a test's
 /// sources ships (Q-146).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TestSource {
-    /// The test's claim, `tests:<name>`.
+    /// The test's claim, `tests:<name>`, or its step's,
+    /// `tests:<name>/<number>`.
     pub claim: String,
     /// The path on the machine it is placed at.
     pub to: String,
@@ -156,14 +162,18 @@ pub fn test_sources(
     config
         .tests
         .iter()
+        .flat_map(crate::schema::operator_tests::Test::checks)
         .flat_map(|test| {
-            let directory = directory_of(named_in(test, config_path, project_path));
-            test.files.iter().map(move |file| TestSource {
-                claim: format!("tests:{}", test.name.value),
-                to: file.to.value.clone(),
-                directory: directory.to_owned(),
-                from: file.from.value.clone(),
-            })
+            let directory = directory_of(named_in(&test, config_path, project_path)).to_owned();
+            test.files
+                .iter()
+                .map(|file| TestSource {
+                    claim: format!("tests:{}", test.name.value),
+                    to: file.to.value.clone(),
+                    directory: directory.clone(),
+                    from: file.from.value.clone(),
+                })
+                .collect::<Vec<_>>()
         })
         .collect()
 }

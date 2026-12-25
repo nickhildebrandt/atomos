@@ -9,3 +9,4 @@ bounded	bounded	a machine its test logs in to, built from its files alone
 installed	box	what `atomos install` writes onto a disk, keyed by its test
 served	served	a machine of two services of its operator's, tested as `atomos test` tests a configuration, its run's coverage record read
 skewed	skewed	a machine whose clock the world's time servers alone set, built from its files alone
+stepped	stepped	a machine whose own tests are steps, each taken in a world of its own, tested as `atomos test` tests a configuration

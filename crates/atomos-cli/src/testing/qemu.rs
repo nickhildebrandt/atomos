@@ -1121,7 +1121,7 @@ fn said_last(said: &str, label: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::num::NonZeroU32;
     use std::path::{Path, PathBuf};
 
@@ -1168,7 +1168,7 @@ mod tests {
 
     /// A machine running in `at`, saying what it says to `serial`: a
     /// process stands for QEMU, another for its TPM.
-    fn running_on_a_stand_in(at: &Path, serial: PathBuf) -> Running {
+    pub(in crate::testing) fn running_on_a_stand_in(at: &Path, serial: PathBuf) -> Running {
         Running {
             name: "gw".to_owned(),
             directory: Directory::open(at).expect("the run's directory"),
