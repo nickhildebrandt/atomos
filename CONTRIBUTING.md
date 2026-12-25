@@ -2057,7 +2057,7 @@ can test.
 | `atomos-plugin-registries` | The plugin registries of the libraries an image ships, each read by one pure reader for both sides of the workspace: PAM's stacks, the name service switch, glibc's converters, EGL's vendors, Vulkan's drivers and layers, GIO's modules and gdk-pixbuf's loaders as their caches list them, p11-kit's modules, and PipeWire's and WirePlumber's configuration in SPA's JSON -- each entry with the plugin it names and whether the program that reads it bears its absence |
 | `atomos-release-index` | The release index and its timestamp (decision 0300, roadmap M24.7): what a line's version holds -- each recipe's release, the moment its project signed it, its build's key and its result's digest -- until when, its date the base's SOURCE_DATE_EPOCH, TUF's snapshot and timestamp as two C2SP signed notes under the composite; the release signer's two typed requests with every check of their own, and a reader's checks of freshness, mix-and-match, rollback and a pin |
 | `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308); and what holds its GPUs and processors back for heat or power, as their drivers say it (roadmap M7.83) |
-| `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, the test daemons' answer line with its values, and the kernel's audit record with AppArmor's refusals in it: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
+| `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, the test daemons' answer line with its values, the kernel's audit record with AppArmor's refusals in it, and the long run's resources judged by their slope with the line each judgement is said in: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
 | `atomos-image-names` | The test-image paths and names one side writes into an image and the other reads -- the image's own command line and the test's layer in its initramfs, the breaking run's parameter, the serial line the harness reads, the root's writable layer shown and the test's parts listed, and where the ESP is mounted -- each written once, for the build, atomos-init, the test fitting and the test daemon alike |
 | `atomos-fat` | FAT12, FAT16 and FAT32, atomos's one implementation of them (D-20261223-0355): a volume written whole -- the ESP firmware reads, or what mkfs makes -- read, edited in place in an order a cut power leaves harmless, and checked, read-only and bounded, each finding typed with its class of damage |
 | `atomos-test-image` | The image a machine under test boots, made from the image that ships: the test fitting, every way the two differ declared once with the decision that makes it, and the test's layer, for `atomos test` and the acceptance tests -- test code, never in an image that ships |
@@ -9220,8 +9220,14 @@ What follows from it:
   and power taken away while the machine runs, and the recovery asked.
 - **Golden files for everything a build generates**, blessed on purpose.
 - **Test time is measured** — per test, per run, with its trend — and held to
-  budgets: the whole suite under an hour, the long run well under half; each
-  section runnable alone; everything as parallel as the machine allows.
+  budgets: the whole suite under an hour; the long run, in the release tier,
+  at least 36 hours of the machine's own on the virtual clock for every image
+  kind (Q-266 as the owner widened it on 2026-12-20, M0.78), its resources
+  judged by their slope ([M0.138](docs/planning/the-long-run.md#its-resources-judged-by-their-slope))
+  -- about eighty minutes of the host's at the 26.7 to one measured
+  ([measurement 0166](docs/measurements/0166-what-wakes-an-idle-router.md)),
+  outside the hour; each section runnable alone; everything as parallel as
+  the machine allows.
 - **A flaky test is fixed, never repeated until it passes**: its cause shown.
   The repetitions of §7a rule 15 classify a failure, broken or flaky, and
   never turn it green: a run in which a test failed never exits 0.
@@ -9585,7 +9591,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
    | golden and reference picture | the exact artefact, approved | for every artefact whose exact form is the requirement |
    | fault injection | what holds when the world fails | for every module (the module contract) and every I/O path |
    | performance and resources | a budget held, no regression beyond noise | for every requirement with a budget |
-   | endurance | no resource grows over the long run | for every image of the example library (M0.46), so that every module runs the long run: at least 36 hours of machine time (Q-266, M0.78), its slopes judged (M0.138) |
+   | endurance | no resource grows over the long run | for every image of the example library (M0.46), so that every module runs the long run: at least 36 hours of machine time (Q-266, M0.78), its slopes judged ([M0.138](docs/planning/the-long-run.md#its-resources-judged-by-their-slope)) |
    | mutation | the tests notice a change of the code | for all code, on the build machines' idle class (§7) |
 
 6. **The techniques** (29119-4), and the coverage items each must
@@ -9757,7 +9763,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     | `safety` | safety: operational constraint, risk identification, fail safe, hazard warning, safe integration | the state a machine falls back to rather than run unverified, and what it says | `fault-injection`, `state-transition` into the safe state | `observation` | the `effect` stage | the claims |
     | `integrity` | data integrity | every byte checked where it is read: verity, seals, checksums | `property` over every single changed bit, `fault-injection` of corrupted blocks | `invariant` | L1--L4 | the trace |
     | `concurrency` | concurrency | what holds whatever the order of threads; every atomic ordering weaker than `SeqCst` with why, where it is written | a loom model of each critical lock-free protocol with such orderings; varied threads and loads | `invariant` | stage 2; stage 3 | the `flakes` stage (M0.100); review |
-    | `endurance` | long-running stability | no growth of memory, descriptors, threads, the journal or disk over the long run | the long run on the virtual clock, at least 36 hours of machine time with faults injected; the slope of each resource judged with its interval | `invariant` | stage 3, on a build VM | Q-266, M0.78, M0.138 |
+    | `endurance` | long-running stability | no growth of memory, descriptors, threads, the journal or disk over the long run | the long run on the virtual clock, at least 36 hours of machine time with faults injected; the slope of each resource judged with its interval ([how](docs/planning/the-long-run.md#its-resources-judged-by-their-slope)) | `invariant` | stage 3, on a build VM | Q-266, M0.78, M0.138 |
     | `localisation` | localisation | every string translated and nothing cut | every window in a language other than English, and in a pseudo-locale that lengthens and mirrors; plural forms held to CLDR's samples | `invariant` | window tests | R15.3, M0.141 |
     | `reproducibility` | reproducibility | the same image from the same inputs, byte for byte | two builds of the same inputs on the same machine, the second made anew | `reference` (the other build), diffoscope on a difference | stage 3 | §13 |
 
