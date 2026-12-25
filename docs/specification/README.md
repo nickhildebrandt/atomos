@@ -789,6 +789,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/testing/ | critical | CONTRIBUTING §5d; REQ-CI-42 | the rules of how a test is written; a false pass lets the gate pass a test the rules refuse |
 | crates/atomos-conformance/src/transient.rs | critical | CONTRIBUTING §3; REQ-CI-61 | the rule that one file starts a transient unit and one names its method; a false pass lets a unit start outside the one client |
 | crates/atomos-conformance/src/unsafety.rs | critical | CONTRIBUTING §3; REQ-CI-523; REQ-CI-524 | the rule that unsafe stands only in the exceptions' raw modules; a false pass lets unsafe code anywhere |
+| crates/atomos-conformance/src/version_option.rs | critical | CONTRIBUTING §5d; decision 0068 | whether a program a member builds answers `--version`, by `atomos-version` or the desktop kit's application, for C-MANIFEST-1; a false pass lets a program without `--version` through |
 | crates/atomos-conformance/src/window_waits.rs | critical | CONTRIBUTING §5d | the rule that a window test makes no deadline on the clock; a false pass lets a wait the run queue spends through |
 | crates/atomos-conformance/src/workspace.rs | critical | CONTRIBUTING §5; REQ-CI-38 | the workspace as the index holds it, for the rules that read it; a misread member escapes them |
 | crates/atomos-conformance/src/yaml_corpus.rs | critical | REQ-CI-31 | the rule that every YAML file lies beneath the differential's places; a file missed is YAML no reader is tested on |
