@@ -6,7 +6,9 @@
 //! each service's worst loss is shown -- the owner's decision (F10,
 //! 2026-12-20). Each scope has a default of its own ([`Scope::standard`]):
 //! five minutes to a machine of the volume's own site, fifteen to one at
-//! another site, the numbers open (Q-526). A service overrides each scope
+//! another site, the numbers the owner settled on 2026-12-20 (Q-526: the
+//! traffic measured in replication-review §3.7 and, across sites, Proxmox
+//! VE's replication default of fifteen minutes). A service overrides each scope
 //! apart, by a recovery point (decision 0084) its interval is derived
 //! from, the measured time a send takes subtracted, in whole minutes, so
 //! that a copy is never older than the point the business can lose
@@ -54,7 +56,9 @@ impl Scope {
 /// A recovery point no interval can meet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[error(
-    "a recovery point of {recovery_point:?} cannot be met: a copy is at best {achievable:?} behind"
+    "a recovery point of {} cannot be met: a copy is at best {} behind",
+    spoken(*recovery_point),
+    spoken(*achievable)
 )]
 pub struct NotMet {
     /// The recovery point asked.
@@ -90,6 +94,39 @@ pub fn interval(
     Ok(minutes)
 }
 
+/// A span as a person reads it: its hours, minutes and seconds, each
+/// named, the seconds with their fraction where they have one -- `1 hour 1
+/// second`, `1 minute 30.5 seconds` -- and `no time` for nought.
+fn spoken(span: Duration) -> String {
+    let whole = span.as_secs();
+    let (hours, minutes, seconds) = (whole / 3_600, whole / 60 % 60, whole % 60);
+    let mut parts = Vec::new();
+    for (count, unit) in [(hours, "hour"), (minutes, "minute")] {
+        if count > 0 {
+            parts.push(format!(
+                "{count} {unit}{}",
+                if count == 1 { "" } else { "s" }
+            ));
+        }
+    }
+    let nanos = span.subsec_nanos();
+    if nanos > 0 {
+        let fraction = format!("{nanos:09}");
+        let fraction = fraction.trim_end_matches('0');
+        parts.push(format!("{seconds}.{fraction} seconds"));
+    } else if seconds > 0 {
+        parts.push(format!(
+            "{seconds} second{}",
+            if seconds == 1 { "" } else { "s" }
+        ));
+    }
+    if parts.is_empty() {
+        "no time".to_owned()
+    } else {
+        parts.join(" ")
+    }
+}
+
 /// The most a server's loss costs a volume copied every `interval` with a
 /// send that takes `transfer`, where the lost server does not answer and
 /// the copy kept up: its changes since the last copy that arrived.
@@ -104,7 +141,7 @@ mod tests {
 
     use proptest::prelude::{prop_assert, proptest};
 
-    use super::{FLOOR, NotMet, Scope, interval, worst_loss};
+    use super::{FLOOR, NotMet, Scope, interval, spoken, worst_loss};
 
     #[test]
     fn without_a_recovery_point_the_standard_interval_applies() {
@@ -149,9 +186,29 @@ mod tests {
         );
         assert_eq!(
             refused.to_string(),
-            "a recovery point of 80s cannot be met: a copy is at best 90s behind"
+            "a recovery point of 1 minute 20 seconds cannot be met: a copy is at best 1 minute \
+             30 seconds behind"
         );
         assert!(interval(Scope::Site, Some(Duration::ZERO), Duration::ZERO).is_err());
+    }
+
+    #[test]
+    fn a_span_is_said_in_hours_minutes_and_seconds_as_a_person_reads_it() {
+        // Technique: partition (each unit alone, together, singular and
+        // plural, a fraction, nought); oracle: the archreview-r42 addendum
+        // (a duration in an error text is said as a person reads it).
+        for (span, said) in [
+            (Duration::ZERO, "no time"),
+            (Duration::from_secs(1), "1 second"),
+            (Duration::from_secs(59), "59 seconds"),
+            (Duration::from_secs(60), "1 minute"),
+            (Duration::from_secs(3_601), "1 hour 1 second"),
+            (Duration::from_secs(7_322), "2 hours 2 minutes 2 seconds"),
+            (Duration::from_millis(90_500), "1 minute 30.5 seconds"),
+            (Duration::from_nanos(1), "0.000000001 seconds"),
+        ] {
+            assert_eq!(spoken(span), said, "{span:?}");
+        }
     }
 
     #[test]

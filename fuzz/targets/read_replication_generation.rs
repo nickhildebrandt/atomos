@@ -15,9 +15,9 @@ fn exercise(data: &[u8]) {
     };
     if let Ok(read) = generation::read(text) {
         assert_eq!(read.to_string(), text);
-        assert!(read.in_site <= MOST_IN_SITE);
+        assert!(read.in_site() <= MOST_IN_SITE);
         if let Some(next) = read.taken_over() {
-            assert!(next > read && next.site == read.site);
+            assert!(next > read && next.site() == read.site());
         }
     }
 }

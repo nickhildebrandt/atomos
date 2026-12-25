@@ -439,13 +439,13 @@ impl Agent {
                 Vec::new()
             }
             State::Holding(held) => {
-                if record.transitions < held.generation.in_site {
+                if record.transitions < held.generation.in_site() {
                     // A stale read: the admission policy only ever raises
                     // the generation.
                     return Vec::new();
                 }
                 let mine = record.holder.as_deref() == Some(self.machine.as_str())
-                    && record.transitions == held.generation.in_site;
+                    && record.transitions == held.generation.in_site();
                 if mine {
                     held.version = Some(record.version.clone());
                     return handed_or_pulled(held, &view.copies, now);
@@ -507,16 +507,20 @@ impl Agent {
     pub fn answered(&mut self, sent: Moment, answer: &Answer, now: Moment) -> Vec<Action> {
         let names_me = matches!(answer, Answer::Written(record) if self.names_me(record));
         let believed = self.timing.holds(self.timing.belief_end(sent), now);
+        // The generation a written record names; none beyond what a Lease
+        // counts, which promotes nothing.
+        let promoted = match answer {
+            Answer::Written(record) => Generation::of_lease(self.site, record.transitions),
+            Answer::Conflict | Answer::Lost => None,
+        };
         match &mut self.state {
             State::Acquiring {
                 sent: acquiring,
                 expected,
-            } if *acquiring == sent => match answer {
-                Answer::Written(record) if names_me && believed && record.version != *expected => {
-                    let generation = Generation {
-                        site: self.site,
-                        in_site: record.transitions,
-                    };
+            } if *acquiring == sent => match (answer, promoted) {
+                (Answer::Written(record), Some(generation))
+                    if names_me && believed && record.version != *expected =>
+                {
                     self.state = State::Holding(Held {
                         generation,
                         version: Some(record.version.clone()),
@@ -527,7 +531,7 @@ impl Agent {
                     });
                     vec![Action::Promote { generation }]
                 }
-                Answer::Written(_) | Answer::Conflict | Answer::Lost => {
+                _ => {
                     self.state = State::Copy { seen: None };
                     Vec::new()
                 }
@@ -545,7 +549,7 @@ impl Agent {
                         Vec::new()
                     }
                     Answer::Written(record)
-                        if names_me && record.transitions == held.generation.in_site =>
+                        if names_me && record.transitions == held.generation.in_site() =>
                     {
                         held.version = Some(record.version.clone());
                         held.belief_end = held.belief_end.max(self.timing.belief_end(sent));
@@ -623,7 +627,7 @@ impl Agent {
                 expected: version.clone(),
                 record: Record {
                     holder: Some(self.machine.clone()),
-                    transitions: held.generation.in_site,
+                    transitions: held.generation.in_site(),
                     version: version.clone(),
                 },
             });
@@ -726,7 +730,7 @@ fn handed(held: &Held, record: &Record) -> bool {
     held.drain.as_ref().is_some_and(|drain| {
         matches!(drain.phase, Phase::Handing(_))
             && record.holder.as_deref() == Some(drain.target.as_str())
-            && Some(record.transitions) == held.generation.taken_over().map(|next| next.in_site)
+            && Some(record.transitions) == held.generation.taken_over().map(Generation::in_site)
     })
 }
 
@@ -760,7 +764,7 @@ fn handed_or_pulled(held: &mut Held, copies: &[Reported], now: Moment) -> Vec<Ac
         expected: version.clone(),
         record: Record {
             holder: Some(drain.target.clone()),
-            transitions: next.in_site,
+            transitions: next.in_site(),
             version: version.clone(),
         },
     }]
@@ -796,7 +800,7 @@ mod tests {
     /// Snapshot `sequence` of generation `in_site`.
     fn snapshot(in_site: u32, sequence: u64) -> Snapshot {
         Snapshot {
-            generation: Generation { site: 0, in_site },
+            generation: Generation::of_lease(0, in_site).expect("a Lease counts so far"),
             sequence,
             guid: sequence,
         }
@@ -853,10 +857,7 @@ mod tests {
                 at(100)
             ),
             vec![Action::Promote {
-                generation: Generation {
-                    site: 0,
-                    in_site: 2
-                }
+                generation: Generation::of_lease(0, 2).expect("a Lease counts so far")
             }]
         );
         agent
@@ -1010,18 +1011,12 @@ mod tests {
                 at(134)
             ),
             vec![Action::Promote {
-                generation: Generation {
-                    site: 0,
-                    in_site: 2
-                }
+                generation: Generation::of_lease(0, 2).expect("a Lease counts so far")
             }]
         );
         assert_eq!(
             b.holds(),
-            Some(Generation {
-                site: 0,
-                in_site: 2
-            })
+            Some(Generation::of_lease(0, 2).expect("a Lease counts so far"))
         );
     }
 
@@ -1061,12 +1056,42 @@ mod tests {
         assert_eq!(
             a.answered(at(5), &Answer::Written(record(Some("a"), 1, "11")), at(5)),
             vec![Action::Promote {
-                generation: Generation {
-                    site: 0,
-                    in_site: 1
-                }
+                generation: Generation::of_lease(0, 1).expect("a Lease counts so far")
             }]
         );
+    }
+
+    #[test]
+    fn a_record_counted_past_what_a_lease_counts_promotes_nothing() {
+        // Technique: boundary (the most a Lease counts, and one past it);
+        // oracle: decision 0127 rule 2 -- the in-site generation is at most
+        // 2^31 - 1, as Kubernetes' int32 holds it, and a record that names
+        // more is no generation to hold in.
+        let view = held_by_a(false, None, None);
+        let mut a = agent("a");
+        assert_eq!(a.observed(&view, at(5)).len(), 1);
+        assert_eq!(
+            a.answered(
+                at(5),
+                &Answer::Written(record(Some("a"), MOST_IN_SITE, "11")),
+                at(5)
+            ),
+            vec![Action::Promote {
+                generation: Generation::of_lease(0, MOST_IN_SITE).expect("the most a Lease counts")
+            }]
+        );
+        let mut a = agent("a");
+        assert_eq!(a.observed(&view, at(5)).len(), 1);
+        assert_eq!(
+            a.answered(
+                at(5),
+                &Answer::Written(record(Some("a"), MOST_IN_SITE + 1, "11")),
+                at(5)
+            ),
+            Vec::new()
+        );
+        assert_eq!(a.state(), &State::Copy { seen: None });
+        assert_eq!(a.holds(), None);
     }
 
     #[test]
@@ -1152,10 +1177,7 @@ mod tests {
         assert_eq!(
             a.state(),
             &State::Holding(Held {
-                generation: Generation {
-                    site: 0,
-                    in_site: 2
-                },
+                generation: Generation::of_lease(0, 2).expect("a Lease counts so far"),
                 version: Some("v3".to_owned()),
                 belief_end: Timing::STANDARD.belief_end(at(105)),
                 last_sent: at(105),
@@ -1177,10 +1199,7 @@ mod tests {
             ]
         );
         assert_eq!(a.tick(at(116)), vec![Action::Ping]);
-        let generation = Generation {
-            site: 0,
-            in_site: 2,
-        };
+        let generation = Generation::of_lease(0, 2).expect("a Lease counts so far");
         assert_eq!(a.tick(at(117)), vec![Action::Fence { generation }]);
         assert_eq!(a.state(), &State::Fencing { generation });
         // No ping until the workload is stopped; then the seal, pinged.
@@ -1207,10 +1226,7 @@ mod tests {
             assert_eq!(a.observed(&view, at(103)), Vec::new());
             assert_eq!(
                 a.holds(),
-                Some(Generation {
-                    site: 0,
-                    in_site: 2
-                })
+                Some(Generation::of_lease(0, 2).expect("a Lease counts so far"))
             );
         }
     }
@@ -1261,10 +1277,7 @@ mod tests {
             holder_lost: false,
             copies: Vec::new(),
         };
-        let generation = Generation {
-            site: 0,
-            in_site: 2,
-        };
+        let generation = Generation::of_lease(0, 2).expect("a Lease counts so far");
         assert_eq!(
             a.observed(&taken, at(101)),
             vec![Action::Fence { generation }]
@@ -1326,10 +1339,7 @@ mod tests {
         );
         // Renewals wait while the handover is out.
         assert_eq!(a.tick(at(106)), vec![Action::Ping]);
-        let generation = Generation {
-            site: 0,
-            in_site: 2,
-        };
+        let generation = Generation::of_lease(0, 2).expect("a Lease counts so far");
         assert_eq!(
             a.answered(
                 at(103),
@@ -1386,10 +1396,7 @@ mod tests {
         assert_eq!(
             a.observed(&handed, at(103)),
             vec![Action::Demote {
-                generation: Generation {
-                    site: 0,
-                    in_site: 2
-                }
+                generation: Generation::of_lease(0, 2).expect("a Lease counts so far")
             }]
         );
         // Neither: another holds it, and it fences itself.
@@ -1401,10 +1408,7 @@ mod tests {
         assert_eq!(
             a.observed(&other, at(103)),
             vec![Action::Fence {
-                generation: Generation {
-                    site: 0,
-                    in_site: 2
-                }
+                generation: Generation::of_lease(0, 2).expect("a Lease counts so far")
             }]
         );
         // The handover is never abandoned for the bound: its outcome is open.
