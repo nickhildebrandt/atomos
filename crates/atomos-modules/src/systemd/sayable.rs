@@ -542,7 +542,7 @@ fn unsayable_user(service: &Service) -> Option<String> {
         // of one, and a case whose program handles `SIGTERM` ends at it.
         User::Root(case)
             if case.shares_processes().is_none()
-                && !case.ends_at_its_stop()
+                && case.answers_its_stop().is_none()
                 && !matches!(
                     service.program.kind,
                     Kind::Oneshot | Kind::Standing | Kind::Held
