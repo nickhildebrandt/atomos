@@ -19,11 +19,10 @@ use atomos_clocks_model::locale::Words;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::wait::ran_for;
-use atomos_desktop_testkit::window_state;
 use atomos_journal::Priority;
 
 use crate::{
-    SECOND, TENTH, bus_drained, clock as fixed, fresh_settings, registered, said, serve, test,
+    SECOND, TENTH, bus_drained, clock as fixed, fresh_settings, registered, said, test,
     until_undrained,
 };
 
@@ -42,10 +41,6 @@ pub(crate) fn unlaunched_tests() -> Vec<Test> {
 pub(crate) fn application_tests() -> Vec<Test> {
     vec![
         test("the_application_runs_with_the_system_s_clock", runs),
-        test(
-            "the_main_window_opens_at_the_size_the_last_one_closed_at",
-            reopened,
-        ),
         test("a_clock_that_cannot_start_opens_no_window", no_clock),
         test("resources_that_do_not_register_are_said", unregistered),
         test(
@@ -121,8 +116,7 @@ struct Seen {
 
 /// The program's run: the window on the system's clock, the same window
 /// for a second activation, and the alarm's actions in it; `app.quit`,
-/// Ctrl+Q's, closes the window -- which hides it, and writes its size --
-/// and ends the run.
+/// Ctrl+Q's, closes the window -- which hides it -- and ends the run.
 fn runs() {
     fresh_settings();
     let application = alone();
@@ -160,12 +154,6 @@ fn runs() {
             .iter()
             .all(|window| !window.is_visible()),
         "quitting closed the window"
-    );
-    let settings = gio::Settings::new(atomos_clocks::settings::SCHEMA);
-    assert_eq!(
-        settings.int(atomos_desktop_kit::window_state::WIDTH),
-        870,
-        "the closed window's size is written"
     );
     for window in application.windows() {
         window.destroy();
@@ -209,22 +197,6 @@ fn translations() {
         "Clocks"
     );
     PROGRAM.translate_from(Path::new(atomos_desktop_kit::program::LOCALE_DIRECTORY));
-}
-
-/// The main window opens at the size the last one closed at, which the
-/// kit keeps in the settings (R23.13).
-fn reopened() {
-    let application = alone();
-    let settings = fresh_settings();
-    let clock = fixed();
-    assert_eq!(
-        window_state::reopened(&application, &settings, || {
-            serve(&clock);
-            Window::new(&application, &settings, &clock, None).upcast()
-        }),
-        Vec::<String>::new()
-    );
-    bus_drained();
 }
 
 /// The program, run with `arguments` and the environment's settings.

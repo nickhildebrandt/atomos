@@ -2,9 +2,9 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- Ported from GNOME Calculator 51.1's settings schema (data/org.gnome.calculator.gschema.xml).
      Upstream's mode, angle units, base, word size, converter units and
-     history tape are each workspace's, kept with its worksheet, and the
-     window's size is each window's in the kept session (roadmap M12.53,
-     M12.54; the rulebook, R23.13). -->
+     history tape are each workspace's, kept with its worksheet (roadmap
+     M12.53, M12.54), and the window's size is the compositor's, which keeps
+     every window's (the rulebook, R23.13; decision 0361). -->
 <schemalist>
   <enum id="de.ts13.atomos.Calculator.NumberFormat">
     <value value="0" nick="automatic"/>

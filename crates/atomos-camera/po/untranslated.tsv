@@ -114,9 +114,3 @@ shortcut window	Open Last Capture	new in the port: the shortcuts dialog's row of
 	The quality step a video's picture is recorded at, or automatic for the recommended one.	the settings schema's key new in the port (roadmap M22.213)
 	Sound quality	the settings schema's key new in the port (roadmap M22.213)
 	The quality step a video's sound is recorded at, or automatic for the recommended one.	the settings schema's key new in the port (roadmap M22.213)
-	Window width	the settings schema's window state, the kit's keys (the rulebook, R23.13); upstream's window-width, window-height and window-maximized say other things
-	The width of the main window when it was last closed, not maximised; -1 where it was never closed.	the settings schema's window state, the kit's keys (the rulebook, R23.13); upstream's window-width, window-height and window-maximized say other things
-	Window height	the settings schema's window state, the kit's keys (the rulebook, R23.13); upstream's window-width, window-height and window-maximized say other things
-	The height of the main window when it was last closed, not maximised; -1 where it was never closed.	the settings schema's window state, the kit's keys (the rulebook, R23.13); upstream's window-width, window-height and window-maximized say other things
-	Window maximized	the settings schema's window state, the kit's keys (the rulebook, R23.13); upstream's window-width, window-height and window-maximized say other things
-	Whether the main window was maximised when it was last closed.	the settings schema's window state, the kit's keys (the rulebook, R23.13); upstream's window-width, window-height and window-maximized say other things

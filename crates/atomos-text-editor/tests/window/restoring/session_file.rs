@@ -7,9 +7,7 @@
 use std::path::Path;
 use std::str::FromStr as _;
 
-use atomos_text_editor_model::session::{
-    self as model, DraftId, Position, Selection, Size, State, Uri,
-};
+use atomos_text_editor_model::session::{self as model, DraftId, Position, Selection, State, Uri};
 use gio::prelude::FileExt as _;
 
 use crate::said;
@@ -84,14 +82,8 @@ pub(super) fn kept_page(
 }
 
 /// A window of a session file of `pages`.
-pub(super) fn kept_window(
-    size: Option<Size>,
-    active: bool,
-    pages: Vec<model::Page>,
-) -> model::Window {
+pub(super) fn kept_window(active: bool, pages: Vec<model::Page>) -> model::Window {
     model::Window {
-        size,
-        maximised: false,
         active,
         folder: None,
         pages,

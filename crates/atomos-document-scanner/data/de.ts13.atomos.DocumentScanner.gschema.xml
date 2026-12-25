@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- Ported from GNOME Document Scanner's data/org.gnome.SimpleScan.gschema.xml (main at
      8c65342): the keys the port uses, upstream's names and defaults; the window's size
-     is the kit's. Brightness, contrast and the post-processing script are not kept
+     is the compositor's (decision 0361). Brightness, contrast and the post-processing script are not kept
      (src/settings.rs says why). The delay between pages defaults to three seconds, the
      shortest delay but none the preferences offer: upstream's one second is none of its
      own choices. The document type decides the resolution and the colours alone. -->
@@ -77,21 +77,6 @@
       <default>75</default>
       <summary>Quality value to use for JPEG compression</summary>
       <description>Quality value to use for JPEG compression.</description>
-    </key>
-    <key name="window-width" type="i">
-      <default>-1</default>
-      <summary>Window width</summary>
-      <description>The width of the main window when it was last closed, not maximised; -1 where it was never closed.</description>
-    </key>
-    <key name="window-height" type="i">
-      <default>-1</default>
-      <summary>Window height</summary>
-      <description>The height of the main window when it was last closed, not maximised; -1 where it was never closed.</description>
-    </key>
-    <key name="window-maximized" type="b">
-      <default>false</default>
-      <summary>Window maximized</summary>
-      <description>Whether the main window was maximised when it was last closed.</description>
     </key>
   </schema>
 </schemalist>

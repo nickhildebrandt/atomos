@@ -16,7 +16,7 @@ use atomos_desktop_kit::location::PathBar;
 use atomos_desktop_kit::menu::FILE_ACTION;
 use atomos_desktop_kit::motion::{self as kit_motion, DURATION};
 use atomos_desktop_kit::operations::{Indicator, Placement};
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_desktop_kit::shortcuts::Shortcut;
 use atomos_desktop_kit::sidebar::{Sidebar, SidebarMode};
 use atomos_desktop_kit::utility_pane::UtilityPane;
@@ -211,7 +211,6 @@ static CONFORMING: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &KEYS,
     keyboard: Keyboard::Application,
-    window_state: WindowState::Settings,
 };
 
 /// The conforming app with a key the system reserves and a page the manual

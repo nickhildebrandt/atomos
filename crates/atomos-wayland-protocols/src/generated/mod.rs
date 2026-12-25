@@ -59,3 +59,9 @@ pub mod commit_timing;
 
 /// The protocol `tearing_control_v1`.
 pub mod tearing_control;
+
+/// The protocol `xdg_toplevel_tag_v1`.
+pub mod xdg_toplevel_tag;
+
+/// The protocol `xdg_session_management_v1`.
+pub mod xdg_session_management;

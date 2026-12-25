@@ -19,7 +19,7 @@
 
 use adw::prelude::*;
 use atomos_desktop_kit::journal;
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, Source, WindowState};
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, Source};
 use atomos_journal::Priority;
 use atomos_weather_model::search::Found;
 
@@ -57,7 +57,6 @@ pub static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,
-    window_state: WindowState::Settings,
 };
 
 /// GNOME Weather 50.0's copyright, as its about dialog states it

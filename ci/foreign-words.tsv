@@ -17,7 +17,7 @@ Center	GTK's GtkAlign and GtkJustification, whose members gtk-rs names Center
 Img	GTK's GtkAccessibleRole IMG, whose member gtk-rs names AccessibleRole::Img
 color_stop	GSK's GskColorStop, which gtk-rs names gsk::ColorStop
 Initializing	gtk-rs's subclass::InitializingObject, which a template's class_init hands every widget type
-maximized	GTK's GtkWindow property maximized (is_maximized, set_maximized), whose state upstream's settings key window-maximized keeps
+maximized	xdg-shell's xdg_toplevel request set_maximized and state maximized, which GTK's GtkWindow property maximized mirrors
 color_scheme	libadwaita's adw::ColorScheme and its StyleManager's color-scheme property
 color_dialog	GTK's GtkColorDialog and GtkColorDialogButton, the colour chooser the System Monitor's graph colours use
 path_buf	std's PathBuf and Path::to_path_buf

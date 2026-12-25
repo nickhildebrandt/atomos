@@ -167,8 +167,8 @@ says so (§19).
     location, the documents left open); `work`, what a person's own work
     asks of an app (an editor's indentation, a calculator's precision,
     the units a measure is shown in); and `state`, what an app keeps
-    rather than a person chooses -- a window's size, the page shown, the
-    column sorted by, the places a person added -- which is no setting.
+    rather than a person chooses -- the page shown, the column sorted
+    by, the places a person added -- which is no setting.
     The list in full: `language`, `keyboard`, `accessibility`,
     `hardware`, `privacy`, `work`, `state`.
   - *Amended 2026-12-26* (the owner, D-20261226-1638; decision 0393
@@ -189,9 +189,9 @@ says so (§19).
     does not have. That record is an accepted decision (its status
     `accepted` or `amended`, which says it was decided, not who decided
     it), a roadmap row or a settled question; a `state` key may rest on
-    a rule of this rulebook whose own paragraph names the key too
-    (R23.13's window keys). That a key is `state` rather than a choice
-    is the table's word, which review reads. The conformance rule R1.8
+    a rule of this rulebook whose own paragraph names the key too. That a
+    key is `state` rather than a choice is the table's word, which review
+    reads. The conformance rule R1.8
     (`atomos-conformance`'s `settings`, in the `lint` stage) holds the
     keys and the rows to one another, both ways, each GNOME key to the
     pin and each record to the tree.
@@ -777,8 +777,8 @@ by the library (`atomos-application`) without GLib; what R8.1 to R8.4 ask
 of them stands -- the app's own keys, each described, written when the
 person changes it and opened without an abort -- in the store's terms,
 which the block that brings the store to apps writes here. A window's
-size and state is no setting there at all (R23.13's part), so R8.3's
-exception has no subject.
+size and state is no setting there at all: the compositor keeps it
+(R23.13).
 
 - **R8.1** The schema id is the app id. Its path is the id with slashes:
   `/de/ts13/atomos/<App>/`. It declares `gettext-domain="atomos-<app>"`.
@@ -791,9 +791,8 @@ exception has no subject.
 - **R8.3** A setting is written when the user changes it: no `delay()` and
   no `apply()` at shutdown, which lose every change on a crash. A value that
   came from the command line is not saved as the next default.
-  - The one exception is a window's size and maximised state (R23.13),
-    written when the window closes: a window being resized is not a
-    person's setting, and a write per pixel of a drag is not one either.
+  - A window's size and maximised state are no setting of the app's: the
+    compositor keeps them (R23.13).
 - **R8.4** *(extends §5d rule 32)* Tests open settings from a compiled fixture,
   `tests/fixtures/settings/gschemas.compiled`, which the harness names
   through `GSETTINGS_SCHEMA_DIR`, in GLib's memory backend:
@@ -2730,19 +2729,25 @@ own test.
     atomos -- its version, the commit it was built from and that commit's
     day (decision 0068) -- the versions of GTK and libadwaita and the
     app's identifier.
-- **R23.13 Window state.** The kit remembers a main window's size and
-  maximised state in the app's own schema, `window-width`,
-  `window-height` and `window-maximized`, written when the window closes
-  (R8.3's exception) and given back when it opens
-  (`atomos_desktop_kit::window_state`), itself: every
-  `gtk::ApplicationWindow` of an app whose `Program::window_state` is
-  `WindowState::Settings`, as the window joins the application, so that
-  no app can forget one. Each app's window tests hold its main window to
-  it (`atomos_desktop_testkit::window_state::reopened`).
-  - An app that restores a session of several windows keeps each
-    window's size and maximised state in its session instead, with the
-    window it belongs to (`WindowState::Session`: the Text Editor, the
-    Calculator): one mechanism per app, never both.
+- **R23.13 Window state.** The compositor keeps every window's place,
+  size, maximised, tiled or full-screen state, display and workspace, and
+  gives them back when the app's window opens again, at every start and
+  after a crash (the owner, D-20261224-1439-2; decision 0361,
+  `crates/atomos-compositor/src/restoration`). Apps keep none of their
+  own: no size keys in their schema, none in a session file, and the kit
+  remembers nothing of a window's size. A window opens at its template's
+  default size, and the compositor's first configure gives it its kept
+  one. The `lint` stage refuses `window-width`, `window-height` and
+  `window-maximized` in any app's `data/*.gschema.xml` (atomos-conformance's
+  rule of R23.13), and one test of the compositor holds every app of the
+  desktop's table (`atomos_programs::applications`) to it: a window closed
+  at its size, or maximised, opens again so (`tests/restoration.rs`).
+  - An app that restores a session of several windows keeps what each
+    window showed -- its documents, tabs or folder -- and not its size
+    (the Text Editor, the Calculator).
+  - GTK apps' own session restore, through xdg-session-management, follows
+    once GTK ships it (GTK 4.26, owed): the kit then names each main
+    window in a session and tags each other window.
   - *For apps on the library (decision 0393; D-20261224-1439-2, every
     app's window back where and as it was at every start and after a
     crash):* what the app keeps of its windows is written when it

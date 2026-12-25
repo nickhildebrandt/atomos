@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 
 use adw::prelude::*;
 use atomos_desktop_kit::label;
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_shell_interface::declaration;
 use atomos_text_editor_model::arguments::Arguments;
 
@@ -57,7 +57,6 @@ pub static PROGRAM: Program = Program {
     close: "win.close-page-or-window",
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,
-    window_state: WindowState::Session,
 };
 
 /// GNOME Text Editor 51.0's developers, designers and documenters, as its

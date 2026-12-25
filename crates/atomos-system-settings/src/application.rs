@@ -22,7 +22,7 @@ use std::ops::ControlFlow;
 use std::path::Path;
 
 use adw::prelude::*;
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_desktop_kit::{journal, settings, translation};
 use atomos_journal::Priority;
 use atomos_system_settings_model::keyboard;
@@ -60,7 +60,6 @@ pub static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,
-    window_state: WindowState::Settings,
 };
 
 /// Runs the Settings with the process's arguments, and returns its exit
@@ -198,7 +197,7 @@ fn commanded(
 /// The window, made where none is open: at the panel shown last, with the
 /// Settings' `own` settings and the desktop's interface settings, whose
 /// clock format the Date & Time page chooses -- installed with the
-/// desktop. The kit gives it the size it last closed in.
+/// desktop.
 ///
 /// # Errors
 ///

@@ -2,10 +2,10 @@
 
 //! The kit on a headless display: an app made of a program, its actions and
 //! their keys, its primary menu, its help, its about and shortcuts dialogs,
-//! its windows' state, its stylesheet, its settings and its translations,
-//! each as a person and a screen reader meet them; the proof of the
-//! workspace's ban of in-process picture decoders (`kit/decoders.rs`); and
-//! GTK's own warning said in a program's journal through the kit's writer.
+//! its stylesheet, its settings and its translations, each as a person and a
+//! screen reader meet them; the proof of the workspace's ban of in-process
+//! picture decoders (`kit/decoders.rs`); and GTK's own warning said in a
+//! program's journal through the kit's writer.
 
 mod common;
 #[path = "kit/decoders.rs"]
@@ -28,15 +28,12 @@ use std::sync::{Arc, Mutex};
 
 use adw::prelude::*;
 use atomos_desktop_kit::label::{self, Label};
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, Source, WindowState};
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, Source};
 use atomos_desktop_kit::shortcuts::Shortcut;
-use atomos_desktop_kit::{
-    about, help, layout, menu, settings, shortcuts, toast, translation, window_state,
-};
+use atomos_desktop_kit::{about, help, layout, menu, settings, shortcuts, toast, translation};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::wait::{LIVENESS, until_undrained, waited};
-use atomos_desktop_testkit::window_state as reopening;
 use atomos_desktop_testkit::{accessibility, keys, picture, translations};
 use atomos_gettext::Message;
 use atomos_journal::Priority;
@@ -84,7 +81,6 @@ static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &KEYS,
     keyboard: Keyboard::Application,
-    window_state: WindowState::Settings,
 };
 
 /// The program without preferences.
@@ -110,16 +106,9 @@ static TERMINAL: Program = Program {
 };
 
 /// The app the tests launch as a person does, with options and a command
-/// line: its schema holds a window's state alone.
+/// line: its schema holds no key.
 static LAUNCHED: Program = Program {
     identifier: "de.ts13.atomos.KitTest.Launched",
-    ..PROGRAM
-};
-
-/// An app whose windows keep their size in its session.
-static SESSIONED: Program = Program {
-    identifier: "de.ts13.atomos.KitTest.Sessioned",
-    window_state: WindowState::Session,
     ..PROGRAM
 };
 
@@ -218,14 +207,6 @@ fn main() -> ExitCode {
             "quitting_closes_every_window_through_its_close_request",
             quitting,
         ),
-        Test::new(
-            "a_window_s_size_is_remembered_when_it_closes",
-            window_remembered,
-        ),
-        Test::new(
-            "a_schema_without_a_window_s_keys_is_refused",
-            window_unremembered,
-        ),
         Test::new("the_breakpoints_are_three_named_widths", widths),
         Test::new(
             "a_domain_the_c_library_cannot_take_is_refused",
@@ -248,7 +229,7 @@ fn main() -> ExitCode {
 }
 
 /// The tests of an app launched as a person launches it: its options, its
-/// settings, its windows' size, its rows and its settings' actions.
+/// settings, its rows and its settings' actions.
 fn launch_tests() -> Vec<Test> {
     vec![
         Test::new(
@@ -262,14 +243,6 @@ fn launch_tests() -> Vec<Test> {
         Test::new(
             "a_launch_hands_every_start_the_settings_it_opened",
             launch_settings,
-        ),
-        Test::new(
-            "the_kit_gives_a_main_window_the_size_its_last_one_closed_at",
-            launch_window_state,
-        ),
-        Test::new(
-            "an_app_of_sessions_keeps_its_windows_sizes_itself",
-            session_window_state,
         ),
         Test::new("every_app_s_table_begins_with_the_common_rows", common_rows),
         Test::new(
@@ -1223,65 +1196,6 @@ fn quitting() {
     refusing.destroy();
 }
 
-fn window_remembered() {
-    let settings = settings::open("de.ts13.atomos.KitTest")
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let first = gtk::Window::builder()
-        .default_width(400)
-        .default_height(300)
-        .build();
-    window_state::remember(&first, &settings)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    // Never written, the window keeps its own size.
-    assert_eq!(first.default_size(), (400, 300));
-    first.set_default_size(520, 410);
-    picture::presented(&first).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    first.close();
-    assert_eq!(
-        (
-            settings.int(window_state::WIDTH),
-            settings.int(window_state::HEIGHT),
-            settings.boolean(window_state::MAXIMIZED)
-        ),
-        (520, 410, false)
-    );
-    settings
-        .set_boolean(window_state::MAXIMIZED, true)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let second = gtk::Window::new();
-    window_state::remember(&second, &settings)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert_eq!(second.default_size(), (520, 410));
-    picture::presented(&second).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    until_undrained("a window remembered maximised maximised", || {
-        second.is_maximized()
-    });
-    second.destroy();
-    for key in [
-        window_state::WIDTH,
-        window_state::HEIGHT,
-        window_state::MAXIMIZED,
-    ] {
-        settings.reset(key);
-    }
-}
-
-fn window_unremembered() {
-    let settings = gio::Settings::with_path(
-        "de.ts13.atomos.KitTest.Relocatable",
-        "/de/ts13/atomos/KitTest/Relocatable/",
-    );
-    let window = gtk::Window::new();
-    let error = window_state::remember(&window, &settings)
-        .map(|()| "remembered")
-        .expect_err("the schema has no window keys");
-    assert_eq!(
-        atomos_error::said(&error),
-        "the settings schema de.ts13.atomos.KitTest.Relocatable has no key window-width, which a window's state is kept in"
-    );
-    window.destroy();
-}
-
 fn widths() {
     assert_eq!(
         layout::CONDITIONS,
@@ -1544,116 +1458,6 @@ fn launched_settings() -> gio::Settings {
         .lookup(LAUNCHED.identifier, true)
         .unwrap_or_else(|| panic!("no schema {}", LAUNCHED.identifier));
     gio::Settings::new_full(&schema, Some(&gio::memory_settings_backend_new()), None)
-}
-
-fn launch_window_state() {
-    let (application, _) = LAUNCHED_APPLICATION.with(Clone::clone);
-    application
-        .register(gio::Cancellable::NONE)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let settings = launched_settings();
-    let main = || {
-        // A template's size is the window's before it joins the
-        // application, as a template's is.
-        adw::ApplicationWindow::builder()
-            .default_width(400)
-            .default_height(300)
-            .application(&application)
-            .build()
-            .upcast::<gtk::Window>()
-    };
-    assert_eq!(
-        reopening::reopened(&application, &settings, main),
-        Vec::<String>::new()
-    );
-    // A window maximised when it closed opens maximised.
-    let first = main();
-    picture::presented(&first).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    first.maximize();
-    until_undrained("the window was maximised", || first.is_maximized());
-    first.close();
-    first.destroy();
-    assert!(settings.boolean(window_state::MAXIMIZED));
-    let second = main();
-    picture::presented(&second).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    until_undrained("a window closed maximised opens maximised", || {
-        second.is_maximized()
-    });
-    second.destroy();
-    // Settings without a window's keys -- the journal says so -- leave a
-    // main window the size it was made with.
-    program::set_settings(
-        &application,
-        &gio::Settings::with_path(
-            "de.ts13.atomos.KitTest.Relocatable",
-            "/de/ts13/atomos/KitTest/Relocatable/",
-        ),
-    );
-    let unkept = main();
-    assert_eq!(unkept.default_size(), (400, 300));
-    unkept.destroy();
-    program::set_settings(&application, &settings);
-    // A window that is no main window -- a plain GTK window of the app's --
-    // keeps the size it was made with.
-    let plain = gtk::Window::builder()
-        .application(&application)
-        .default_width(321)
-        .default_height(234)
-        .build();
-    assert_eq!(plain.default_size(), (321, 234));
-    plain.destroy();
-    // An app whose main window the kit does not see -- here a plain GTK
-    // window -- breaks R23.13, and the test kit says how.
-    settings.reset(window_state::WIDTH);
-    settings.reset(window_state::HEIGHT);
-    let unseen = || {
-        gtk::Window::builder()
-            .application(&application)
-            .default_width(400)
-            .default_height(300)
-            .build()
-    };
-    assert_eq!(
-        reopening::reopened(&application, &settings, unseen),
-        [
-            "the window closed at (731, 517) left (-1, -1) in the settings",
-            "the window opened after one closed at (731, 517) opens at (400, 300)",
-        ]
-    );
-}
-
-fn session_window_state() {
-    // The app of sessions' windows keep the size they are made with; and
-    // closing one writes nothing, the settings keep theirs.
-    let application = program::application(&SESSIONED, gio::ApplicationFlags::NON_UNIQUE);
-    application
-        .register(gio::Cancellable::NONE)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let settings = launched_settings();
-    settings
-        .set_int(window_state::WIDTH, 700)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    settings
-        .set_int(window_state::HEIGHT, 500)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    program::set_settings(&application, &settings);
-    let window = adw::ApplicationWindow::builder()
-        .application(&application)
-        .default_width(400)
-        .default_height(300)
-        .build();
-    assert_eq!(window.default_size(), (400, 300));
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    window.set_default_size(410, 310);
-    window.close();
-    window.destroy();
-    assert_eq!(
-        (
-            settings.int(window_state::WIDTH),
-            settings.int(window_state::HEIGHT)
-        ),
-        (700, 500)
-    );
 }
 
 /// The titles and keys of `rows`, in English.

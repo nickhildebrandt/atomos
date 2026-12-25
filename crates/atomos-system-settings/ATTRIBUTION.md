@@ -66,7 +66,8 @@ GPL-3.0-or-later with the rest.
   their own names, in `data/resources/icons/`, compiled into
   `data/resources/settings.gresource`.
 - **Data**: the settings schema's `last-panel` key (the window's size and
-  maximised state are the kit's keys, not upstream's `window-state`), the
+  maximised state are the compositor's to keep, decision 0361, not
+  upstream's `window-state`), the
   desktop entry and the AppStream metainfo, in `data/`.
 - **Translations**: upstream's `po/*.po`, whose messages this crate's
   `po/` keeps by (context, msgid).

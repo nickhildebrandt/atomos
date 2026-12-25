@@ -10,13 +10,12 @@ use std::ops::ControlFlow;
 use std::path::Path;
 
 use adw::prelude::*;
-use atomos_journal::Priority;
 
 use crate::application::{self, Application};
 use crate::label::Label;
 use crate::operations::{self, Operations};
 use crate::shortcuts::{self, Shortcut};
-use crate::{about, help, journal, menu, translation, window_state};
+use crate::{about, help, menu, translation};
 
 /// A licence a program, its upstream or a library it links is conveyed
 /// under, by its SPDX identifier, with the text Debian's `base-files`
@@ -211,23 +210,6 @@ pub struct Program {
     /// How its common keys are written: as every app's, or as a
     /// terminal's.
     pub keyboard: Keyboard,
-    /// Where its main windows keep their size and maximised state (R23.13).
-    pub window_state: WindowState,
-}
-
-/// Where an app's main windows keep their size and maximised state across
-/// sessions (the desktop's rulebook, R23.13): one mechanism per app.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WindowState {
-    /// In the app's settings, `window-width`, `window-height` and
-    /// `window-maximized`: the kit gives every main window of the app --
-    /// each `gtk::ApplicationWindow` it opens -- the state kept, and keeps
-    /// it as the window closes ([`window_state::remember`]).
-    Settings,
-    /// In the app's session of windows, each window's with the window it
-    /// belongs to (the Text Editor's, the Calculator's): the session gives
-    /// it back, and the kit keeps none.
-    Session,
 }
 
 /// How an app's common keys are written ([`shortcuts::common`]).
@@ -426,8 +408,7 @@ fn transformations_registered() {
 ///   `app.preferences` where it has preferences, and the program's close
 ///   action, with their keys, and the keys of its own table;
 /// - the standard group of its primary menu, added to every window it
-///   opens before the window is first drawn, and every main window's size
-///   remembered where its [`WindowState`] is [`WindowState::Settings`];
+///   opens before the window is first drawn;
 /// - its stylesheet, put on the display when it starts.
 ///
 /// GDK's types that register a value transformation as they are first
@@ -492,24 +473,14 @@ pub fn application(program: &'static Program, flags: gio::ApplicationFlags) -> a
     // A window's content may be set after it joins the application: its
     // menu is completed when it is realized, before its first frame. Its
     // closing asks first while work that writes runs (R23.5), before the
-    // window's own close request, its class handler, runs; its size is
-    // written only once it closes, after that question let it. As the
-    // last shown goes, the app's work for views stops.
-    application.connect_window_added(move |application, window| {
+    // window's own close request, its class handler, runs. As the last
+    // shown goes, the app's work for views stops. Where a window opens, at
+    // which size and whether maximised, is the compositor's, which keeps
+    // every window's (R23.13).
+    application.connect_window_added(move |_, window| {
         window.connect_realize(move |window| menu::complete(window, program));
         window.connect_close_request(operations::closing::requested);
         window.connect_visible_notify(operations::closing::hidden);
-        if program.window_state == WindowState::Settings
-            && window.is::<gtk::ApplicationWindow>()
-            && let Some(settings) = settings(application)
-            && let Err(error) = window_state::remember(window, &settings)
-        {
-            journal::failed(
-                Priority::Warning,
-                "the window's size cannot be remembered",
-                &error,
-            );
-        }
     });
     application.connect_window_removed(|application, _| {
         operations::closing::unshown(application.upcast_ref());
