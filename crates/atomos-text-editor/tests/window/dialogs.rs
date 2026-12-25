@@ -553,8 +553,22 @@ fn language_chosen_is_offered() {
         Vec::<String>::new()
     );
     let rows = of_type::<LanguageRow>(&dialog);
-    let (recent, other, _) = lists(&dialog);
+    let (recent, other, others) = lists(&dialog);
     assert_eq!(recent, Vec::<LanguageRow>::new());
+    // R23.4: the other languages after plain text, in the desktop's one
+    // order of names (decision 0205).
+    let names: Vec<String> = others
+        .iter()
+        .filter_map(|row| row.language().map(|language| language.name().to_string()))
+        .collect();
+    assert!(names.len() > 100, "{}", names.len());
+    assert!(
+        names
+            .windows(2)
+            .all(|pair| atomos_matching::compare_names(&pair[0], &pair[1])
+                != std::cmp::Ordering::Greater),
+        "{names:?}"
+    );
     assert_eq!(marked_languages(&rows), vec![None]);
     let search = search_of(&dialog);
     search.set_text("rust");

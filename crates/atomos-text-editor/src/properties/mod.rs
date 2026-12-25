@@ -254,14 +254,13 @@ impl Properties {
     }
 }
 
-/// The encodings a document can be saved in, by their names in the user's
-/// language, as character set and name: GtkSourceView's, as upstream lists
-/// them.
+/// The encodings a document can be saved in, as character set and name:
+/// GtkSourceView's, as upstream lists them, in the encoding dialog's order
+/// ([`crate::encoding_dialog::encodings`]).
 #[must_use]
 pub fn encodings() -> Vec<(String, String)> {
-    let mut all = sourceview5::Encoding::all();
-    all.sort_by_key(|encoding| encoding.name().to_string());
-    all.iter()
+    crate::encoding_dialog::encodings()
+        .iter()
         .map(|encoding| {
             (
                 encoding.charset().to_string(),

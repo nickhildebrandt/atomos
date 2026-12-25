@@ -13,6 +13,7 @@ use std::os::unix::ffi::OsStringExt as _;
 use std::path::{Path, PathBuf};
 
 use atomos_image_viewer_model::view::folder::{Folder, MOST_ENTRIES, Step, is_picture_name};
+use atomos_matching::compare_file_names;
 use proptest::prelude::*;
 use tempfile::TempDir;
 
@@ -261,6 +262,34 @@ proptest! {
         let second = of(&shuffled.iter().map(String::as_str).collect::<Vec<_>>(), &current);
         prop_assert_eq!(&first, &second);
         prop_assert_eq!(first.current(), at(&current));
+    }
+
+    /// Verifies: M22.27, M22.23. Technique: property. Oracle: relation
+    /// (Files' order of a list of files,
+    /// `atomos_matching::compare_file_names`).
+    ///
+    /// The viewer walks a folder's pictures, and the file opened among
+    /// them, in the order Files shows them: a hidden file opened last.
+    #[test]
+    fn the_pictures_are_walked_in_the_order_files_lists_them(
+        listing in listed(),
+        pick in any::<prop::sample::Index>(),
+    ) {
+        let current = pick.get(&listing).clone();
+        let mut folder = of(&listing.iter().map(String::as_str).collect::<Vec<_>>(), &current);
+        folder.step(Step::First);
+        let mut walked = vec![folder.current()];
+        while let Some(next) = folder.step(Step::Next) {
+            walked.push(next);
+        }
+        let mut shown: Vec<&str> = listing
+            .iter()
+            .map(String::as_str)
+            .filter(|&name| name == current || is_picture_name(OsStr::new(name)))
+            .collect();
+        shown.sort_by(|one, other| compare_file_names(one, other));
+        shown.dedup();
+        prop_assert_eq!(walked, shown.into_iter().map(at).collect::<Vec<_>>());
     }
 
     /// Verifies: M22.27. Technique: property. Oracle: invariant
