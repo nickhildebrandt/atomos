@@ -5,13 +5,15 @@
 
 #![cfg(test)]
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_hardware::asked::{Above, Asked};
 use atomos_hardware::capability::Capability;
-use atomos_hardware::judged::Dimension;
+use atomos_hardware::cpuid::Processor;
+use atomos_hardware::fitness::Running;
+use atomos_hardware::judged::Acknowledged;
 use atomos_hardware::requirements::Level;
 use atomos_settings::Naming;
 
@@ -93,9 +95,12 @@ fn a_machine(root: &Path, blocks: u32, cores: u32) {
     atomos_testkit::disks::plain_queue(root, "sys/block/vda");
 }
 
-/// What every machine's processor has here.
-fn processor() -> BTreeSet<Capability> {
-    [Capability::MicroarchitectureLevel, Capability::Aes].into()
+/// What every machine's processor answers here.
+fn processor() -> Processor {
+    Processor {
+        capabilities: [Capability::MicroarchitectureLevel, Capability::Aes].into(),
+        hypervisor: false,
+    }
 }
 
 /// What a bare image asks, as a build records it: a processor, the
@@ -168,7 +173,7 @@ fn a_machine_is_held_to_what_its_image_needs_before_anything_is_written() {
         hardware_held(
             &Image {
                 declared,
-                needs: &Needs::declared(declared, &Level::default(), &built),
+                needs: &Needs::declared(declared, &Level::default(), &built, Running::TheImage),
                 uki: (Path::new("/srv/gw.efi"), &built),
                 system: system(&held, &image),
             },
@@ -190,7 +195,7 @@ fn a_machine_is_held_to_what_its_image_needs_before_anything_is_written() {
         hardware_held(
             &Image {
                 declared: &declared,
-                needs: &Needs::declared(&declared, &Level::default(), &built),
+                needs: &Needs::declared(&declared, &Level::default(), &built, Running::TheImage),
                 uki: (Path::new("/srv/gw.efi"), &built),
                 system: system(&held, &image),
             },
@@ -226,10 +231,22 @@ fn a_machine_is_held_to_what_its_image_needs_before_anything_is_written() {
             && why.contains("warning: below-recommended-processors"),
         "{why}"
     );
-    declared.acknowledged = [Dimension::Processors].into();
+    declared.acknowledged = Acknowledged::of(["below-recommended-processors"]);
     assert_eq!(held_by(&declared), Ok(()));
+    // Four processors, and the acknowledgement still written: this machine
+    // is known not to raise it, and it answers nothing -- refused, in atomos
+    // Setup as on the command line, by the one hold (decision 0099 as
+    // amended 2026-12-24).
     a_machine(&root, 32, 4);
-    declared.acknowledged = BTreeSet::new();
+    let why = held_by(&declared).expect_err("stale");
+    assert!(
+        why.contains("the configuration acknowledges what this machine is known not to raise")
+            && why.contains(
+                "\"below-recommended-processors\" is acknowledged, and nothing raises it"
+            ),
+        "{why}"
+    );
+    declared.acknowledged = Acknowledged::default();
     assert_eq!(held_by(&declared), Ok(()));
 }
 
@@ -282,7 +299,7 @@ fn a_machine_below_the_floor_its_image_carries_is_refused_before_anything_is_wri
         nvme: 256_000_000_000,
         ..Level::default()
     };
-    let needs = Needs::declared(&declared, &floor, &built);
+    let needs = Needs::declared(&declared, &floor, &built, Running::TheImage);
     assert_eq!(needs.requirements.minimum.memory, 16 << 30);
     let held_here = || {
         hardware_held(
@@ -478,7 +495,12 @@ impl Desk {
         installed(
             &Image {
                 declared,
-                needs: &Needs::declared(declared, &Level::default(), &self.built),
+                needs: &Needs::declared(
+                    declared,
+                    &Level::default(),
+                    &self.built,
+                    Running::TheImage,
+                ),
                 uki: (Path::new("/srv/desk.efi"), &self.built),
                 system: system(&self.held, &self.image),
             },
