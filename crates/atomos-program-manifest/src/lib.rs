@@ -164,8 +164,8 @@ pub struct ProgramManifest {
     /// How long it may go without telling its manager it is alive
     /// (`WatchdogSec=`), as systemd reads a span: past it, it is taken for
     /// hung, killed and started again as [`Self::restart`] says. For a
-    /// [`Kind::Notify`] one alone, which says it is alive over the same
-    /// socket it says it is ready on.
+    /// [`Kind::Notify`] or [`Kind::NotifyReload`] one alone, which says it
+    /// is alive over the same socket it says it is ready on.
     pub watchdog: Option<String>,
     /// How many descriptors systemd keeps for it across a restart, in its
     /// file descriptor store (`FileDescriptorStoreMax=`): what the program
