@@ -133,6 +133,7 @@ mod tests {
     };
     use crate::synchronise::{HYPERVISOR_PATIENCE, timestamp};
 
+    /// Verifies: REQ-TIME-38. Technique: partition. Oracle: specification.
     #[test]
     fn a_reading_of_the_hypervisor_is_a_measurement_of_a_reference_clock() {
         let at = Timespec {
@@ -152,6 +153,7 @@ mod tests {
         assert_eq!(measured.root_delay, NtpDuration::ZERO);
     }
 
+    /// Verifies: REQ-TIME-38, REQ-TIME-73. Technique: scenario, state-transition. Oracle: specification.
     #[test]
     fn the_hypervisor_s_clock_alone_steps_the_clock_and_synchronises_it() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -250,15 +252,16 @@ mod tests {
         assert_eq!(said(&journal), "");
     }
 
+    /// Verifies: REQ-TIME-73, REQ-TIME-44. Technique: boundary. Oracle: specification.
     #[test]
     fn a_guest_under_a_second_off_is_stepped_once_and_said_synchronised_after() {
-        // Requirement: decision 0207, amended 2026-12-24 -- the clock is
+        // Decision 0207, amended 2026-12-24 -- the clock is
         // first marked synchronised after the step that sets it, with
         // nothing left to slew: its maximum error, which `atomos-time wait`
         // and a served root distance read, is the estimate's and not the
-        // offset's. Technique: boundary values about the former floor of a
+        // offset's. The inputs: boundary values about the former floor of a
         // second, either way, and the RTC's offsets of gw-hamburg (0.22 s)
-        // and gw-berlin (1.02 s). Oracle: the recording of gw-berlin under
+        // and gw-berlin (1.02 s). Judged by the recording of gw-berlin under
         // line J, a maximum error over a second, slewed away at 200 ppm,
         // the wait for it 123 s where it was 8.
         for behind in [
@@ -278,6 +281,8 @@ mod tests {
         // through it.
         #![proptest_config(atomos_testkit::properties::with_cases(64))]
 
+        /// Verifies: REQ-TIME-73, REQ-TIME-44. Technique: property. Oracle: invariant.
+        ///
         /// Property: for any offset a booted guest starts with, up to
         /// five seconds either way to the nanosecond and past a tenth of a
         /// millisecond, far past the filter's gate on a clock read to the
@@ -295,6 +300,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-196. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_hypervisor_s_clock_not_there_is_said_once_udev_had_time_to_name_it() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -365,6 +371,7 @@ mod tests {
         assert_eq!(synchroniser.status().sources.len(), 1);
     }
 
+    /// Verifies: REQ-TIME-196, REQ-TIME-42. Technique: partition. Oracle: specification.
     #[test]
     fn a_hypervisor_s_clock_missed_beside_a_server_leaves_the_clock_to_it() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -391,6 +398,7 @@ mod tests {
         assert!(!synchroniser.unsettable());
     }
 
+    /// Verifies: REQ-TIME-42, REQ-TIME-199. Technique: state-transition. Oracle: specification.
     #[test]
     fn nothing_sets_the_clock_once_the_hypervisor_s_is_missed_until_one_is_read() {
         let directory = tempfile::tempdir().expect("a directory");

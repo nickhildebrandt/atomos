@@ -562,18 +562,22 @@ pub(crate) mod tests {
     use std::net::{IpAddr, SocketAddr};
     use std::time::Duration;
 
+    use atomos_cryptography::nts::{Algorithm, Key};
     use atomos_cryptography::tls::Validity;
+    use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 
     use super::{
-        Measurement, NtpSource, NtpSourceAction, NtsSession, OneWaySourceUpdate, Reach,
-        Unselectable,
+        Measurement, NtpSource, NtpSourceAction, NtsSession, OneWaySourceUpdate, POLL_WINDOW,
+        Reach, Unselectable,
     };
     use crate::algorithm::kalman::{AlgorithmConfiguration, KalmanControllerMessage};
     use crate::configuration::{Operator, SourceConfiguration, SourceId, Synchronisation};
     use crate::identifiers::ReferenceId;
     use crate::packet::Answer;
-    use crate::packet::tests::{answer, answer_in, key, negative_acknowledgement, request, said};
-    use crate::packet::{NtpAssociationMode, NtpLeapIndicator};
+    use crate::packet::tests::{
+        answer, answer_in, key, negative_acknowledgement, request, said, with_fields,
+    };
+    use crate::packet::{ExtensionField, NtpAssociationMode, NtpLeapIndicator};
     use crate::system::System;
     use crate::time::{NtpDuration, NtpInstant, NtpTimestamp, PollInterval};
 
@@ -662,6 +666,7 @@ pub(crate) mod tests {
         send() + NtpDuration::from_seconds(0.010)
     }
 
+    /// Verifies: REQ-TIME-4, REQ-TIME-147. Technique: partition. Oracle: specification.
     #[test]
     fn a_source_asks_with_its_oldest_cookie_sealed_and_room_for_the_missing_ones() {
         let (_, mut source) = mobilised(session(8, 100));
@@ -678,6 +683,7 @@ pub(crate) mod tests {
         assert_eq!(packet.fields().authenticated.len(), 2 + 5);
     }
 
+    /// Verifies: REQ-TIME-133, REQ-TIME-144. Technique: scenario. Oracle: specification.
     #[test]
     fn an_answer_is_measured_and_its_cookies_kept() {
         let (_, mut source) = mobilised(session(8, 100));
@@ -708,6 +714,7 @@ pub(crate) mod tests {
         assert_eq!(source.handle_incoming(&again, now, send(), receive()), []);
     }
 
+    /// Verifies: REQ-TIME-64. Technique: partition. Oracle: specification.
     #[test]
     fn a_server_that_names_the_address_asked_from_as_its_reference_is_a_loop() {
         // IPv4's reference is the address itself; IPv6's the first four
@@ -769,6 +776,7 @@ pub(crate) mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-64. Technique: boundary. Oracle: specification.
     #[test]
     fn a_primary_server_whose_code_reads_as_the_address_asked_from_is_no_loop() {
         // A stratum 1 server's reference is a code of its clock, four
@@ -796,6 +804,7 @@ pub(crate) mod tests {
         assert!(!update.snapshot.looped);
     }
 
+    /// Verifies: REQ-TIME-179. Technique: partition, state-transition. Oracle: specification.
     #[test]
     fn an_answer_to_a_request_sent_before_a_step_is_not_measured() {
         for message in [
@@ -821,6 +830,7 @@ pub(crate) mod tests {
         assert_ne!(source.handle_incoming(&answer, now, send(), receive()), []);
     }
 
+    /// Verifies: REQ-TIME-5, REQ-TIME-144. Technique: partition, fault-injection. Oracle: specification.
     #[test]
     fn late_unsealed_and_foreign_answers_are_ignored() {
         let (_, mut source) = mobilised(session(8, 100));
@@ -844,6 +854,298 @@ pub(crate) mod tests {
         assert_eq!(idle.handle_incoming(&good, now, send(), receive()), []);
     }
 
+    /// A key of neither end of the tests' sessions.
+    fn another_key() -> Key {
+        Key::new(Algorithm::SivCmac256, atomos_secret::bytes(&[3; 32])).expect("a key")
+    }
+
+    /// Whether `actions` are an answer measured: an update of the system
+    /// alone.
+    fn measured(actions: &[NtpSourceAction]) -> bool {
+        matches!(actions, [NtpSourceAction::UpdateSystem(_)])
+    }
+
+    /// Verifies: REQ-TIME-5. Technique: decision-table. Oracle: specification.
+    ///
+    /// Whether a source takes an answer to its request out, by two
+    /// conditions: N, it is NTS's negative acknowledgement, the kiss NTSN;
+    /// S, its seal -- an authenticator that opens under the session's
+    /// server-to-client key, one sealed under another key, or none. The
+    /// row and RFC 8915 sections 5.6 and 5.7: an answer that is no negative
+    /// acknowledgement is taken only where its authenticator opens; a
+    /// negative acknowledgement, which a server sends unsealed, is taken
+    /// unsealed or opened, never under an authenticator that does not
+    /// open. Taken is what the source does with it: a time is measured; a
+    /// negative acknowledgement is counted, so that a genuine one after it
+    /// starts a new key exchange. Rows: 1 not N, opens -> taken; 2 not N,
+    /// another key -> refused; 3 not N, none -> refused; 4 N, none ->
+    /// taken; 5 N, another key -> refused; 6 N, opens -> taken. Pairs: N
+    /// decides alone in rows 3/4; S in rows 1/2 and 1/3, and in rows 6/5
+    /// and 4/5.
+    #[test]
+    fn a_source_takes_an_answer_only_opened_under_its_key_or_an_unsealed_refusal() {
+        enum Seal {
+            Opens,
+            Another,
+            Unsealed,
+        }
+        let now = NtpInstant::now();
+        for (row, negative, seal, taken) in [
+            ("1: not N, opens", false, Seal::Opens, true),
+            ("2: not N, another key", false, Seal::Another, false),
+            ("3: not N, none", false, Seal::Unsealed, false),
+            ("4: N, none", true, Seal::Unsealed, true),
+            ("5: N, another key", true, Seal::Another, false),
+            ("6: N, opens", true, Seal::Opens, true),
+        ] {
+            let (_, mut source) = mobilised(session(8, 100));
+            let asked = request(&polled(&mut source, now));
+            let time = Answer {
+                receive: send(),
+                transmit: send(),
+                ..said()
+            };
+            let told = if negative {
+                Answer {
+                    stratum: 0,
+                    reference_id: ReferenceId::KISS_NTSN,
+                    ..time
+                }
+            } else {
+                time
+            };
+            let bytes = match seal {
+                Seal::Opens => answer(&asked, told, &[vec![9; 100]], &key()),
+                Seal::Another => answer(&asked, told, &[vec![9; 100]], &another_key()),
+                Seal::Unsealed if negative => negative_acknowledgement(&asked),
+                Seal::Unsealed => {
+                    // The negative acknowledgement's bytes made a time's:
+                    // stratum one and a reference, its identifier as it
+                    // was, untrusted.
+                    let mut bytes = negative_acknowledgement(&asked);
+                    bytes[1] = 1;
+                    bytes[12..16].copy_from_slice(b"PTB\0");
+                    bytes
+                }
+            };
+            let actions = source.handle_incoming(&bytes, now, send(), receive());
+            let genuine = negative_acknowledgement(&asked);
+            let took = measured(&actions)
+                || (actions.is_empty()
+                    && source.handle_incoming(&genuine, now, send(), receive())
+                        == [NtpSourceAction::Reset]);
+            assert_eq!(took, taken, "{row}: {actions:?}");
+        }
+    }
+
+    /// Verifies: REQ-TIME-145. Technique: fault-injection. Oracle: specification.
+    ///
+    /// Forged cookies injected into a server's answer, one fault at a
+    /// time: two cookie fields appended after the authenticator, where
+    /// nothing vouches for them -- the answer is taken, its one sealed
+    /// cookie kept and neither forged one; the same field slipped in
+    /// before the authenticator -- the seal no longer opens and nothing is
+    /// taken; and a cookie among the fields authenticated but not
+    /// encrypted -- the answer is taken, that cookie not. A source of one
+    /// cookie shows what it kept: the request it sends next carries the
+    /// sealed cookie, and the timer after that finds none left.
+    #[test]
+    fn cookies_injected_outside_the_authenticator_s_secret_fields_are_never_kept() {
+        let forged = [[0x02_u8, 0x04, 0, 104].as_slice(), [7; 100].as_slice()].concat();
+        let now = NtpInstant::now();
+        for (fault, taken) in [
+            ("appended after the authenticator", true),
+            ("inserted before the authenticator", false),
+            ("authenticated in the clear", true),
+        ] {
+            let (_, mut source) = mobilised(session(1, 100));
+            let answer = answered(&polled(&mut source, now), send(), 0.0, said());
+            let injected = match fault {
+                "appended after the authenticator" => {
+                    [answer.as_slice(), forged.as_slice(), forged.as_slice()].concat()
+                }
+                "inserted before the authenticator" => {
+                    [&answer[..48], forged.as_slice(), &answer[48..]].concat()
+                }
+                _ => {
+                    let packet = crate::packet::read(&answer, &key()).expect("read");
+                    let mut fields = packet.fields().clone();
+                    fields
+                        .authenticated
+                        .push(ExtensionField::Cookie(vec![7; 100]));
+                    with_fields(&packet, fields)
+                        .write(Some(&key()))
+                        .expect("written")
+                }
+            };
+            let actions = source.handle_incoming(&injected, now, send(), receive());
+            assert_eq!(measured(&actions), taken, "{fault}: {actions:?}");
+            assert_eq!(source.observe().nts_cookies, usize::from(taken), "{fault}");
+            if taken {
+                let next = request(&polled(&mut source, now));
+                assert!(
+                    next.fields()
+                        .authenticated
+                        .contains(&ExtensionField::Cookie(vec![9; 100])),
+                    "{fault}"
+                );
+            }
+            assert_eq!(
+                source.handle_timer(now).expect("ran"),
+                [NtpSourceAction::Reset],
+                "{fault}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-TIME-133. Technique: state-transition. Oracle: specification.
+    ///
+    /// The states of ntp-proto's client half adopted, first those of its
+    /// requests: idle (no request out), waiting (a request out and its
+    /// window of 5 s open) and lapsed (a request out, its window past).
+    /// Each transition, its target shown by what the source does next:
+    /// idle --timer--> waiting (a request sent); waiting --its answer-->
+    /// idle (measured); idle --an answer--> idle (the same answer again is
+    /// nothing); waiting --its window passing--> lapsed (a late answer is
+    /// nothing); lapsed --timer--> waiting (its answer measured); waiting
+    /// --a step or a restart of the controller--> idle (its answer is
+    /// nothing); waiting --a change of frequency--> waiting (its answer
+    /// measured).
+    #[test]
+    fn a_source_s_requests_go_from_idle_to_waiting_and_back_as_ntp_proto_s_do() {
+        let now = NtpInstant::now();
+        let (_, mut source) = mobilised(session(8, 100));
+        let bytes = polled(&mut source, now);
+        let answer = answered(&bytes, send(), 0.0, said());
+        let actions = source.handle_incoming(&answer, now, send(), receive());
+        assert!(measured(&actions), "{actions:?}");
+        assert_eq!(source.handle_incoming(&answer, now, send(), receive()), []);
+        let bytes = polled(&mut source, now);
+        let late = now + POLL_WINDOW + POLL_WINDOW;
+        let answer = answered(&bytes, send(), 0.0, said());
+        assert_eq!(source.handle_incoming(&answer, late, send(), receive()), []);
+        let bytes = polled(&mut source, late);
+        let answer = answered(&bytes, send(), 0.0, said());
+        let actions = source.handle_incoming(&answer, late, send(), receive());
+        assert!(measured(&actions), "{actions:?}");
+        for (message, kept) in [
+            (KalmanControllerMessage::Step { steer: 3.0 }, false),
+            (KalmanControllerMessage::Restart, false),
+            (
+                KalmanControllerMessage::FrequencyChange {
+                    steer: 1e-6,
+                    time: send(),
+                },
+                true,
+            ),
+        ] {
+            let (_, mut source) = mobilised(session(8, 100));
+            let bytes = polled(&mut source, now);
+            source.handle_system_update(&message);
+            let answer = answered(&bytes, send(), 0.0, said());
+            let actions = source.handle_incoming(&answer, now, send(), receive());
+            assert_eq!(measured(&actions), kept, "{message:?}: {actions:?}");
+        }
+    }
+
+    /// Verifies: REQ-TIME-133. Technique: state-transition. Oracle: specification.
+    ///
+    /// The states of ntp-proto's client half adopted, then those of its
+    /// session: waiting (a request out), refused once (a negative
+    /// acknowledgement taken) and the ends, reset (a new key exchange) and
+    /// demobilised (the server given up). Each transition, its target
+    /// shown by what the source does next: waiting --a negative
+    /// acknowledgement--> refused once (nothing done); refused once
+    /// --timer--> refused once (a request sent; a negative acknowledgement
+    /// of it resets); refused once --a negative acknowledgement--> reset;
+    /// refused once --its answer--> idle, the refusal forgotten (measured;
+    /// a negative acknowledgement of the next request does nothing);
+    /// waiting --DENY or RSTR--> demobilised; idle --timer, with no cookie
+    /// left--> reset; idle --timer, three requests from the start
+    /// unanswered--> reset.
+    #[test]
+    fn a_source_s_session_ends_in_a_new_key_exchange_or_gives_up_as_ntp_proto_s_does() {
+        let now = NtpInstant::now();
+        let refusal = |bytes: &[u8]| negative_acknowledgement(&request(bytes));
+        let reset = [NtpSourceAction::Reset];
+        let (_, mut source) = mobilised(session(8, 100));
+        let bytes = polled(&mut source, now);
+        assert_eq!(
+            source.handle_incoming(&refusal(&bytes), now, send(), receive()),
+            []
+        );
+        let bytes = polled(&mut source, now);
+        assert_eq!(
+            source.handle_incoming(&refusal(&bytes), now, send(), receive()),
+            reset
+        );
+        let (_, mut source) = mobilised(session(8, 100));
+        let bytes = polled(&mut source, now);
+        assert_eq!(
+            source.handle_incoming(&refusal(&bytes), now, send(), receive()),
+            []
+        );
+        let answer = answered(&bytes, send(), 0.0, said());
+        let actions = source.handle_incoming(&answer, now, send(), receive());
+        assert!(measured(&actions), "{actions:?}");
+        let bytes = polled(&mut source, now);
+        assert_eq!(
+            source.handle_incoming(&refusal(&bytes), now, send(), receive()),
+            []
+        );
+        for code in [ReferenceId::KISS_DENY, ReferenceId::KISS_RSTR] {
+            let (_, mut source) = mobilised(session(8, 100));
+            let bytes = polled(&mut source, now);
+            let kiss = Answer {
+                stratum: 0,
+                reference_id: code,
+                ..said()
+            };
+            assert_eq!(
+                source.handle_incoming(
+                    &answered(&bytes, send(), 0.0, kiss),
+                    now,
+                    send(),
+                    receive()
+                ),
+                [NtpSourceAction::Demobilise]
+            );
+        }
+        let (_, mut empty) = mobilised(session(0, 100));
+        assert_eq!(empty.handle_timer(now).expect("ran"), reset);
+        let (_, mut silent) = mobilised(session(8, 100));
+        for _ in 0..3 {
+            polled(&mut silent, now);
+        }
+        assert_eq!(silent.handle_timer(now).expect("ran"), reset);
+    }
+
+    /// Verifies: REQ-TIME-144. Technique: boundary. Oracle: specification.
+    #[test]
+    fn an_answer_is_taken_to_the_end_of_its_window_of_five_seconds_and_not_after() {
+        // The window's end at three values: a nanosecond before 5 s after
+        // the request, 5 s exactly, and a nanosecond after.
+        for (after, taken) in [
+            (Duration::from_nanos(4_999_999_999), true),
+            (Duration::from_secs(5), true),
+            (Duration::from_nanos(5_000_000_001), false),
+        ] {
+            let (_, mut source) = mobilised(session(8, 100));
+            let now = NtpInstant::now();
+            let bytes = polled(&mut source, now);
+            let answer = answered(&bytes, send(), 0.0, said());
+            let actions = source.handle_incoming(&answer, now + after, send(), receive());
+            assert_eq!(
+                actions
+                    .iter()
+                    .any(|action| matches!(action, NtpSourceAction::UpdateSystem(_))),
+                taken,
+                "{after:?} after the request: {actions:?}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-TIME-146. Technique: decision-table. Oracle: specification.
     #[test]
     fn kiss_codes_slow_stop_or_are_passed_over() {
         let now = NtpInstant::now();
@@ -886,6 +1188,7 @@ pub(crate) mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-19. Technique: state-transition. Oracle: specification.
     #[test]
     fn two_negative_acknowledgements_in_a_row_start_a_new_key_exchange() {
         let (_, mut source) = mobilised(session(8, 100));
@@ -910,6 +1213,7 @@ pub(crate) mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-19. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_source_with_no_cookie_or_no_answer_or_no_room_starts_again() {
         let now = NtpInstant::now();
@@ -934,6 +1238,7 @@ pub(crate) mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-219. Technique: partition. Oracle: specification.
     #[test]
     fn a_source_is_selectable_only_reached_and_keeping_time() {
         let (_, source) = mobilised(session(8, 100));
@@ -964,6 +1269,7 @@ pub(crate) mod tests {
         assert!(format!("{:?}", session(2, 4)).contains("valid: 2"));
     }
 
+    /// Verifies: REQ-TIME-132. Technique: partition. Oracle: specification.
     #[test]
     fn the_hypervisor_s_clock_is_filtered_from_its_readings() {
         let mut system = System::new(
@@ -993,5 +1299,51 @@ pub(crate) mod tests {
         assert!(message.is_some());
         hypervisor.handle_system_update(&KalmanControllerMessage::Step { steer: 0.5 });
         assert!(hypervisor.observe().offset.to_seconds().abs() < 1e-6);
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-TIME-4. Technique: property. Oracle: invariant.
+        ///
+        /// Any session -- one to eight cookies of any whole number of words
+        /// from 12 to 700 bytes, its two keys apart -- and the request its
+        /// source sends: it opens under the session's client-to-server key
+        /// with every NTS field sealed and none untrusted, carries the
+        /// session's oldest cookie and placeholders as long as it (RFC 8915
+        /// section 5.7), does not open under the server-to-client key, and
+        /// read with no key holds nothing authenticated.
+        #[test]
+        fn any_request_a_source_sends_is_sealed_under_its_session_s_key(
+            count in 1..=8u8,
+            words in 3..=175usize,
+        ) {
+            let length = words * 4;
+            let cookies = (0..count).map(|cookie| vec![cookie; length]).collect();
+            let (_, mut source) = mobilised(NtsSession::new(key(), another_key(), cookies));
+            let bytes = polled(&mut source, NtpInstant::now());
+            let sent = crate::packet::read(&bytes, &key()).expect("opened");
+            prop_assert!(sent.fields().untrusted.is_empty());
+            prop_assert!(sent.fields().encrypted.is_empty());
+            let [
+                ExtensionField::UniqueIdentifier(identifier),
+                ExtensionField::Cookie(cookie),
+                placeholders @ ..,
+            ] = sent.fields().authenticated.as_slice()
+            else {
+                panic!("an identifier and a cookie first");
+            };
+            prop_assert_eq!(identifier.len(), 32);
+            prop_assert_eq!(cookie, &vec![0; length]);
+            let room = u16::try_from(length).expect("short");
+            let placeholder = ExtensionField::CookiePlaceholder { length: room };
+            let all_placeholders = placeholders.iter().all(|field| *field == placeholder);
+            prop_assert!(all_placeholders);
+            prop_assert!(matches!(
+                crate::packet::read(&bytes, &another_key()),
+                Err(crate::packet::Error::Unauthenticated)
+            ));
+            let unopened = crate::packet::read_unopened(&bytes).expect("read");
+            prop_assert!(unopened.fields().authenticated.is_empty());
+        }
     }
 }
