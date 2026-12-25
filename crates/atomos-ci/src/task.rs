@@ -1427,7 +1427,9 @@ fn judge(arguments: &[String]) -> ExitCode {
 /// Where a run in the directory `directory` keeps what it makes, as its
 /// stages are told: the run's directory, which a gate brings home -- a
 /// window test keeps the pictures of a failed comparison in it, by this
-/// name (`atomos_desktop_testkit::picture::RUN`, CONTRIBUTING §5d rule 32)
+/// name (`atomos_desktop_testkit::picture::RUN`, CONTRIBUTING §5d rule 32),
+/// and the acceptance tests what their images entered (decision 0318),
+/// by the name the tests read it by, `atomos_testkit::driver_run::VARIABLE`
 /// -- and that of its QEMU tests' records, which the test harness writes
 /// into (`run::RECORDS_VARIABLE`).
 fn placing(directory: &Path) -> [(String, String); 2] {
@@ -1564,7 +1566,7 @@ impl Within {
                 .parse()
                 .map_err(|_| Error::Unrun("ATOMOS_CI_TIER"))?,
             strict: set("ATOMOS_CI_STRICT")? == "1",
-            run: PathBuf::from(set("ATOMOS_CI_RUN")?),
+            run: PathBuf::from(set(inputs::RUN)?),
             base: variable(crate::repository::BASE).map(|base| base.to_string_lossy().into_owned()),
         })
     }
@@ -2167,6 +2169,13 @@ mod tests {
         // One address, named twice: atomos-ci depends on the testkit only
         // for its tests.
         assert_eq!(NO_BUS, atomos_testkit::bus::CLOSED);
+    }
+
+    #[test]
+    fn the_driver_tells_its_jobs_their_run_s_directory_by_the_name_the_tests_read() {
+        // One name, said twice: the tests read it by the testkit's, which
+        // atomos-ci depends on for its tests alone.
+        assert_eq!(crate::inputs::RUN, atomos_testkit::driver_run::VARIABLE);
     }
 
     /// The plan of `asked` on a machine of 4 cores and 8 GiB.

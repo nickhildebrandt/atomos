@@ -2654,13 +2654,24 @@ Builds instrumented for coverage, fuzzing, mutation or sanitizers are
 tools of the tests and are never laid into an image that ships. What ships
 or is shown -- a release, a stage-3 run, the test laptop's preview -- is
 built from a named commit, never from a tree with uncommitted changes.
-**Enforcement:** `atomos_engine::carried::Catalogue`, made only from the
-records of a project's images in which one thing at one version is the same
-bytes from the same origin -- a program or an object wherever it is laid,
-in the system or the initramfs -- and the acceptance test that builds two
-machines of one project, each with a cache and a store of recipe results of
-its own, and holds them to it. The refusal of a build from uncommitted
-changes where it ships or is shown is planned (REQ-BUILD-5).
+**Enforcement:** `atomos_engine::carried::Concordance`, made only from
+images' records in which one thing at one version is the same bytes from
+the same origin -- a program or an object wherever it is laid, in the
+system or the initramfs; a package atomos built and signed, among the
+images of its project's db key (across projects by its origin alone, until
+the record names its unsigned build: roadmap M15.131); everything else
+among the images of every project -- and the acceptance test that builds
+two machines of one project, each with a cache and a store of recipe
+results of its own, and holds them to it. Every image the acceptance tests
+build themselves joins its run's concordance (`concordance/` of
+`ATOMOS_CI_RUN`, of a measured run's own directory, or the test process's
+own outside a run): each build enters what its image carries before it
+reads what the others entered, so of two builds of one thing the later
+fails, naming the image that carries the other. The images `atomos test`
+builds of a configuration itself -- the pairwise variants, the project
+test's machines -- leave no record and join none yet (roadmap M15.130). The
+refusal of a build from uncommitted changes where it ships or is shown is
+planned (REQ-BUILD-5).
 
 **A release is a Debian package** for Debian 13 (trixie), amd64
 ([decision 0069](docs/decisions/0069-a-debian-package-for-debian-13.md)):
