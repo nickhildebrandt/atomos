@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! QEMU started on a machine ([`Machine::started`]) and held while it runs
-//! ([`Hypervisor`]): what a start of a machine's hypervisor is, `atomos
-//! test`'s and the harness's alike, so that neither writes it -- each hands
-//! it the call that starts a program ([`Starter`]), as this crate starts
-//! nothing of its own (CONTRIBUTING.md §15.9).
+//! ([`Hypervisor`]): the one start of a machine's hypervisor, `atomos
+//! test`'s and the harness's alike, so that neither writes it and neither
+//! names QEMU (roadmap M0.265). What QEMU is, and what it is told, are this
+//! module's alone: each side reads the command line it is told but starts
+//! nothing with it, and the start of `atomos test`'s machine
+//! (CONTRIBUTING.md §15.9) is made here, where `atomos test` asks for it.
 //!
 //! ## Every socket it serves made before it starts
 //!
@@ -25,9 +27,8 @@
 //!
 //! ## Exactly what it is given
 //!
-//! QEMU is started by `pidfd_spawn(3)` (decision 0139), the call its
-//! starter hands in: its standard input
-//! and output `/dev/null`, its standard error the file it is given, each
+//! QEMU is started by `pidfd_spawn(3)` (decision 0139), here: its standard
+//! input and output `/dev/null`, its standard error the file it is given, each
 //! socket it serves at its number, and no other descriptor of this
 //! process's; in the machine's directory, which every other socket of the
 //! machine is named in; with the environment it is given; never along
@@ -55,7 +56,7 @@ use atomos_syscall::spawn::Descriptor;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{Pid, Signal, WaitIdOptions};
 
-use super::{Error, Machine, QEMU, Serial};
+use super::{Error, Machine, QEMU, QEMU_PACKAGE, Serial};
 use crate::directory::Directory;
 
 /// Why QEMU was not started on a machine.
@@ -126,14 +127,35 @@ impl Drop for Sockets {
     }
 }
 
+/// Why no machine can be started here for want of QEMU: its program is
+/// not where Debian's `qemu-system-x86` installs it, said as every program
+/// a machine needs is said by the side that starts it; nothing where it is.
+/// That side is handed no name of QEMU's to start it by otherwise:
+///
+/// ```compile_fail,E0603
+/// let _ = atomos_qemu::machine::QEMU;
+/// ```
+#[must_use]
+pub fn uninstalled() -> Option<String> {
+    absent(Path::new(QEMU))
+}
+
+/// Why `program`, QEMU, is not there: it is no file.
+fn absent(program: &Path) -> Option<String> {
+    (!program.is_file()).then(|| {
+        format!(
+            "{} is not there: Debian's {QEMU_PACKAGE} installs it",
+            program.display()
+        )
+    })
+}
+
 /// The call that starts a program with exactly the descriptors it is
-/// handed, in a directory, and answers a pidfd of it -- `pidfd_spawn(3)`,
-/// as `atomos_syscall::spawn::pidfd_spawn` makes it -- handed to
-/// [`Machine::started`] by the side that starts QEMU: this crate starts
-/// nothing of its own, and the start of `atomos test`'s hypervisor is the
-/// call in `atomos-cli`'s one file (CONTRIBUTING.md §15.9), the harness's
-/// in the harness's driver.
-pub type Starter =
+/// handed, in a directory, and answers a pidfd of it: `pidfd_spawn(3)`, as
+/// `atomos_syscall::spawn::pidfd_spawn` makes it, which [`Machine::started`]
+/// hands [`Machine::spawned`] -- or the tests' stand-in for it. No other
+/// module hands one in: the start is this one's.
+type Starter =
     fn(&CStr, &[&CStr], &[&CStr], &[Descriptor<'_>], Option<&CStr>) -> Result<OwnedFd, Errno>;
 
 impl Machine {
@@ -151,7 +173,21 @@ impl Machine {
     /// started on cannot be made or opened -- a socket's name is taken by
     /// what is no socket, say -- a word holds a zero byte, or QEMU did not
     /// start. Nothing is left running, and no socket made for it.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the one start of a machine's QEMU, atomos test's (§15.9) and the harness's, with exactly the sockets it serves handed to it (ci/owners.tsv, roadmap M0.265)"
+    )]
     pub fn started(
+        &self,
+        environment: impl IntoIterator<Item = (OsString, OsString)>,
+        errors: impl AsFd,
+    ) -> Result<Hypervisor, Unstarted> {
+        self.spawned(atomos_syscall::spawn::pidfd_spawn, environment, errors)
+    }
+
+    /// [`Self::started`] by `start`: `pidfd_spawn(3)` itself, or the tests'
+    /// stand-in for it.
+    fn spawned(
         &self,
         start: Starter,
         environment: impl IntoIterator<Item = (OsString, OsString)>,
@@ -412,7 +448,10 @@ pub(crate) mod tests {
     use atomos_syscall::spawn::{Descriptor, pidfd_spawn};
     use atomos_syscall_process::process::Signal;
 
-    use super::{Hypervisor, Sockets, Unstarted, c_string, listened, pid_in, process_of};
+    use super::{
+        Hypervisor, QEMU, Sockets, Unstarted, absent, c_string, listened, pid_in, process_of,
+        uninstalled,
+    };
     use crate::directory::Directory;
     use crate::machine::{Machine, Network, Port, Serial, Served, TESTD_PORT};
 
@@ -642,8 +681,8 @@ pub(crate) mod tests {
         }
     }
 
-    /// A stand-in for QEMU's start, as the side that starts it hands one:
-    /// the very call, starting `sh` in QEMU's place, which says on its
+    /// A stand-in for QEMU's start, handed to [`Machine::spawned`] in
+    /// `pidfd_spawn`'s place: the very call, starting `sh` in QEMU's place, which says on its
     /// standard error where it runs and what its descriptors 3 and 4 are.
     #[expect(
         clippy::disallowed_methods,
@@ -679,7 +718,7 @@ pub(crate) mod tests {
         let at = temporary.path();
         let errors = std::fs::File::create(at.join("qemu.log")).expect("its log");
         let mut hypervisor = machine_in(at)
-            .started(stand_in, std::iter::empty(), &errors)
+            .spawned(stand_in, std::iter::empty(), &errors)
             .expect("started");
         assert!(hypervisor.pid() > 0);
         assert!(
@@ -726,6 +765,31 @@ pub(crate) mod tests {
         );
     }
 
+    /// Equivalence partitioning, oracle the package's file list: QEMU is
+    /// said absent where its program is no file -- not there, or a
+    /// directory -- with the package that installs it, and this machine's
+    /// QEMU as its file says.
+    #[test]
+    fn qemu_absent_is_said_with_the_package_that_installs_it() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let there = temporary.path().join("qemu");
+        std::fs::write(&there, b"").expect("written");
+        assert_eq!(absent(&there), None);
+        let gone = temporary.path().join("gone");
+        assert_eq!(
+            absent(&gone),
+            Some(format!(
+                "{} is not there: Debian's qemu-system-x86 installs it",
+                gone.display()
+            ))
+        );
+        assert!(
+            absent(temporary.path()).is_some(),
+            "a directory is no program"
+        );
+        assert_eq!(uninstalled(), absent(Path::new(QEMU)));
+    }
+
     /// Equivalence partitioning of the sockets let go: one in the directory
     /// is taken away, a name with no address there is passed over.
     #[test]
@@ -746,17 +810,13 @@ pub(crate) mod tests {
     /// zero byte -- each refused, saying which, before QEMU starts, and no
     /// socket made for it left behind.
     #[test]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the tests start the children whose ends they hold as QEMU's (ci/owners.tsv)"
-    )]
     fn a_machine_that_cannot_be_started_is_said_and_leaves_nothing() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let at = temporary.path();
         let errors = std::fs::File::create(at.join("qemu.log")).expect("its log");
         let refused = |machine: Machine| {
             machine
-                .started(pidfd_spawn, std::env::vars_os(), &errors)
+                .started(std::env::vars_os(), &errors)
                 .expect_err("not started")
         };
         let elsewhere = Machine {
@@ -780,11 +840,7 @@ pub(crate) mod tests {
         assert!(!at.join("qmp.sock").exists(), "no socket left behind");
         std::fs::remove_dir(at.join("asked.sock")).expect("removed");
         let Unstarted::Zero { word } = machine_in(at)
-            .started(
-                pidfd_spawn,
-                [(OsString::from("A"), OsString::from("\0"))],
-                &errors,
-            )
+            .started([(OsString::from("A"), OsString::from("\0"))], &errors)
             .expect_err("a zero")
         else {
             panic!("the word with a zero");
@@ -793,7 +849,7 @@ pub(crate) mod tests {
         // A start the kernel refuses is said with its answer, and the
         // sockets made for it are taken away again.
         let Unstarted::Unspawned { why } = machine_in(at)
-            .started(
+            .spawned(
                 |_, _, _, _, _| Err(atomos_syscall_process::Errno::NOENT),
                 std::iter::empty(),
                 &errors,

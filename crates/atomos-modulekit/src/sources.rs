@@ -210,6 +210,17 @@ pub enum Error {
         most: u64,
     },
 
+    /// A source the step did not declare it reads (roadmap M0.263).
+    #[error(
+        "{path:?} is no source this step declared it reads: what a step reads goes into its \
+         key, so that a changed file changes the step (§13), and a step reads only what it \
+         names as a Need"
+    )]
+    Undeclared {
+        /// The path as the step asked for it.
+        path: String,
+    },
+
     /// Something a copy cannot carry.
     #[error("{path:?} is {what}, which a copy into an image cannot carry")]
     Unsupported {
@@ -221,24 +232,75 @@ pub enum Error {
 }
 
 /// The directory a configuration lives in, and the only way into it.
+///
+/// Whole, as the engine holds it to gather what every step reads; and as a
+/// step is handed it, [`declared`](Self::declared): what that step named as
+/// its [`Need`]s, and nothing else.
 #[derive(Debug, Clone)]
 pub struct Sources {
     root: PathBuf,
+    /// What may be read: every source, or only these.
+    declared: Option<Vec<Need>>,
 }
 
 impl Sources {
-    /// A handle on the directory the configuration is in.
+    /// A handle on the directory the configuration is in, every source in
+    /// it readable.
     #[must_use]
     pub fn new(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into() }
+        Self {
+            root: root.into(),
+            declared: None,
+        }
+    }
+
+    /// These sources as a step is handed them: only what `needs` names --
+    /// each file by its name, each tree by its name and its dot-file answer
+    /// -- and of those only what these sources already admit, so that a
+    /// view is never widened. Every other read is refused
+    /// ([`Error::Undeclared`]): what a step reads is what its key was
+    /// derived over, and nothing it did not name can change what it makes
+    /// without changing its key.
+    #[must_use]
+    pub fn declared(&self, needs: &[Need]) -> Self {
+        Self {
+            root: self.root.clone(),
+            declared: Some(
+                needs
+                    .iter()
+                    .filter(|need| self.admits(need))
+                    .cloned()
+                    .collect(),
+            ),
+        }
+    }
+
+    /// Whether `need` may be read through these sources.
+    fn admits(&self, need: &Need) -> bool {
+        self.declared
+            .as_ref()
+            .is_none_or(|declared| declared.contains(need))
+    }
+
+    /// `need`, if these sources admit it, or the refusal of `path`.
+    fn admitted(&self, need: &Need) -> Result<(), Error> {
+        if self.admits(need) {
+            Ok(())
+        } else {
+            Err(Error::Undeclared {
+                path: need.name.clone(),
+            })
+        }
     }
 
     /// Read one thing, without following it if it is a link.
     ///
     /// # Errors
     ///
-    /// [`Error`], naming the path as the configuration wrote it.
+    /// [`Error`], naming the path as the configuration wrote it;
+    /// [`Error::Undeclared`] for a file the step did not declare.
     pub fn read(&self, path: &str) -> Result<Source, Error> {
+        self.admitted(&Need::file(path))?;
         let resolved = self.resolve(path)?;
         source_at(path, &resolved, None)
     }
@@ -254,6 +316,7 @@ impl Sources {
     /// [`Error::Larger`] for a file of more than `most` bytes; otherwise as
     /// [`read`](Self::read).
     pub fn read_at_most(&self, path: &str, most: u64) -> Result<Source, Error> {
+        self.admitted(&Need::file(path))?;
         let resolved = self.resolve(path)?;
         source_at(path, &resolved, Some(most))
     }
@@ -266,8 +329,18 @@ impl Sources {
     /// # Errors
     ///
     /// [`Error`], naming the path as the configuration wrote it, for a
-    /// root that cannot be read or is not a directory.
+    /// root that cannot be read or is not a directory;
+    /// [`Error::Undeclared`] for a tree the step did not declare, with or
+    /// without its dot files.
     pub fn tree_root(&self, path: &str) -> Result<Source, Error> {
+        let declared = [true, false]
+            .into_iter()
+            .any(|dot_files| self.admits(&Need::tree(path, dot_files)));
+        if !declared {
+            return Err(Error::Undeclared {
+                path: path.to_owned(),
+            });
+        }
         let resolved = self.resolve(path)?;
         let metadata = std::fs::metadata(&resolved).map_err(|source| Error::Io {
             path: path.to_owned(),
@@ -291,8 +364,11 @@ impl Sources {
     ///
     /// # Errors
     ///
-    /// [`Error`], naming the path as the configuration wrote it.
+    /// [`Error`], naming the path as the configuration wrote it;
+    /// [`Error::Undeclared`] for a tree the step did not declare with this
+    /// dot-file answer.
     pub fn walk(&self, path: &str, dot_files: bool) -> Result<Vec<(String, Source)>, Error> {
+        self.admitted(&Need::tree(path, dot_files))?;
         let root = self.resolve(path)?;
         let mut out = Vec::new();
         let mut pending = vec![(String::new(), root)];

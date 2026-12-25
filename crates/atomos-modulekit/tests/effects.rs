@@ -147,12 +147,17 @@ fn a_step_that_declares_nothing_touches_everything_and_one_that_declares_says_ex
 #[test]
 fn a_tree_remembers_what_was_read_through_it_until_it_is_asked() {
     let mut tree = Rootfs::new();
+    let record = tree.recorded();
     tree.write("/etc/hostname", b"gw\n", 0o644)
         .expect("written");
     tree.link("/etc/through", "/etc").expect("linked");
     // What a step is given.
-    tree.take_changes();
-    tree.take_looked_at();
+    record
+        .take_changes(&mut tree)
+        .expect("in its record's custody");
+    record
+        .take_looked_at(&mut tree)
+        .expect("in its record's custody");
 
     assert_eq!(tree.read("/etc/hostname"), Some(&b"gw\n"[..]));
     assert!(!tree.exists("/etc/missing"));
@@ -162,7 +167,9 @@ fn a_tree_remembers_what_was_read_through_it_until_it_is_asked() {
     );
     tree.write("/etc/motd", b"hi\n", 0o644).expect("written");
     assert!(tree.exists("/etc/motd"));
-    let looked = tree.take_looked_at();
+    let looked = record
+        .take_looked_at(&mut tree)
+        .expect("in its record's custody");
     assert!(!looked.everything);
     assert_eq!(
         looked.paths.into_iter().collect::<Vec<_>>(),
@@ -172,9 +179,16 @@ fn a_tree_remembers_what_was_read_through_it_until_it_is_asked() {
     );
 
     let _ = tree.entries().len();
-    assert!(tree.take_looked_at().everything);
+    assert!(
+        record
+            .take_looked_at(&mut tree)
+            .expect("in its record's custody")
+            .everything
+    );
     assert_eq!(
-        tree.take_looked_at(),
+        record
+            .take_looked_at(&mut tree)
+            .expect("in its record's custody"),
         Looked::default(),
         "and forgotten once asked"
     );
