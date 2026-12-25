@@ -108,6 +108,13 @@ method	std::fs::File::lock_shared	crates/atomos-syscall-process/src/locked.rs	ev
 method	std::fs::File::try_lock	crates/atomos-syscall-process/src/locked.rs	everywhere	a lock is taken through atomos_syscall_process::locked::Locked, let go by name on drop (§5d rule 42)
 method	std::fs::File::try_lock_shared	crates/atomos-syscall-process/src/locked.rs	everywhere	a lock is taken through atomos_syscall_process::locked::Locked, let go by name on drop (§5d rule 42)
 method	std::fs::File::unlock	crates/atomos-syscall-process/src/locked.rs	everywhere	a lock is let go by atomos_syscall_process::locked::Locked's drop (§5d rule 42)
+# A project's vault is sealed only under its lock (REQ-VAULT-287): by
+# atomos-cli's vault::Guard, which every command that writes the vault takes
+# before it reads it, so that two commands at once -- two machines' builds
+# -- each keep what the other wrote. The format's own tests seal a vault to
+# read it back, and the CLI's tests lay down a vault by hand that a command
+# is then held to.
+method	atomos_vault::project::Vault::written	crates/atomos-cli/src/vault.rs,crates/atomos-cli/tests/admin.rs,crates/atomos-vault/src/project.rs	where-depended	a project's vault is sealed for writing only through atomos-cli's vault::Guard, under the vault's lock (REQ-VAULT-287)
 # §6b, the command line speaks one way: a handle to standard output or
 # standard error is taken only where a reason is written -- the output
 # crates, a daemon inside an image answering its unit, a channel handed

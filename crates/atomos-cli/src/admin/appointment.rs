@@ -207,14 +207,14 @@ pub(crate) fn rights(
         }
         _ => None,
     };
-    let path = vault::beside(project);
+    let guard = vault::Guard::taken(project)?;
+    let path = guard.path();
     let mut summary = Summary::new("Administrator appointed anew");
     summary.row(["Name", name]);
     summary.row(["Was", &said(&was)]);
     summary.row(["Is", &said(&appointment)]);
     summary.row(["Signed by", &owner.name]);
-    let _lock = vault::locked(&path, vault::LOCK_WAIT)?;
-    let opened = vault::opened(project, asking)?;
+    let opened = guard.opened_with(&own)?;
     let listed = recipients(project)?;
     same_recipients(project, &opened, &listed)?;
     let anchor = vault::anchor_for(project, &changed)?;
@@ -235,12 +235,17 @@ pub(crate) fn rights(
         Some(Vault::Lost) => {
             let staying = without(&listed, &record.key);
             let rekeyed = opened.rekeyed(&staying)?;
-            super::rotations(&mut summary, (name, &path, &rekeyed), None);
+            super::rotations(&mut summary, (name, path, &rekeyed), None);
             rekeyed
         }
     };
     written.anchored(&anchor)?;
-    together(project, (&original, changed), (&path, &written), APPOINTING)?;
+    together(
+        project,
+        (&original, changed),
+        (&guard, &written),
+        APPOINTING,
+    )?;
     output.summary(&summary);
     Ok(())
 }
