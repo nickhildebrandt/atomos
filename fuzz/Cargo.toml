@@ -2801,3 +2801,7 @@ path = "targets/read_oscal_catalogue.rs"
 [[bin]]
 name = "pin_grundschutz_catalogue"
 path = "targets/pin_grundschutz_catalogue.rs"
+
+[[bin]]
+name = "read_audit_record"
+path = "targets/read_audit_record.rs"
