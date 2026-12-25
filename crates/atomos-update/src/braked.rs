@@ -838,11 +838,10 @@ mod tests {
 
     const DAY: u64 = 86_400_000;
 
-    /// Requirement: decisions 0078 and 0098 -- the clock counts as set
+    /// Decisions 0078 and 0098 -- the clock counts as set
     /// where the kernel says so by the time service's rule, and as not set
-    /// where it says otherwise or would not say. Technique: equivalence
-    /// partitioning over the kernel's answers, boundaries of the error.
-    /// Oracle: the time service's own rule.
+    /// where it says otherwise or would not say. The cases: the kernel's
+    /// answers, and its error; decided by the time service's own rule.
     #[test]
     fn the_clock_is_set_by_the_kernel_s_word_alone() {
         assert!(super::set(Ok(true)));
@@ -929,6 +928,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-103, REQ-UPDATE-101. Technique: boundary, scenario.
+    /// Oracle: specification.
     #[test]
     fn a_full_ledger_is_kept_compacted_and_anchored() {
         let directory = tempfile::tempdir().expect("a directory");

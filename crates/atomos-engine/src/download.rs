@@ -425,6 +425,7 @@ mod tests {
 
     use super::held;
 
+    /// Verifies: REQ-SIGN-30. Technique: partition, fault-injection. Oracle: specification.
     #[test]
     fn what_a_test_s_sandbox_gives_is_held_to_the_pin() {
         let pin = Pin {

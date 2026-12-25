@@ -432,6 +432,8 @@ impl Source for Scripted {
                 source: Errno::ACCESS,
             });
         }
+        // Ordering: Relaxed -- a count whose own value is all that is read, here and by
+        // the process files; no other data is published through it.
         let step = self.readings.fetch_add(1, Ordering::Relaxed) + 1;
         assert_ne!(
             self.panics_at,
@@ -541,6 +543,8 @@ impl Files {
     /// counts the read, and panics where the machine's listings do.
     fn listed(&self, target: &Target, own: bool) -> Result<u64, reader::Error> {
         assert!(!self.panics, "the scripted listing panics");
+        // Ordering: Relaxed -- counts whose own values are all that is read; no other
+        // data is published through them.
         let reads = self.listings.fetch_add(1, Ordering::Relaxed) + 1;
         if target.pid == CARGO && self.readings.load(Ordering::Relaxed) > 4 {
             return Err(reader::Error::Gone { pid: target.pid });

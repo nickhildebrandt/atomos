@@ -232,6 +232,8 @@ fn an_answer_ends_though_the_group_never_runs_dry() {
     let writing = Arc::new(AtomicBool::new(true));
     let still = Arc::clone(&writing);
     let writer = std::thread::spawn(move || {
+        // Ordering: Relaxed -- a stop flag that is only polled; on seeing it the writer
+        // ends and reads nothing the test wrote before clearing it.
         while still.load(Ordering::Relaxed) && writer.write_all(&event).is_ok() {}
     });
     let (ours, mut theirs) = UnixStream::pair().expect("a pair");
@@ -252,6 +254,7 @@ fn an_answer_ends_though_the_group_never_runs_dry() {
         }
     }
     assert!(frames <= 256, "{frames} frames before the answer's end");
+    // Ordering: Relaxed -- the stop flag publishes no data; the join below synchronises.
     writing.store(false, Ordering::Relaxed);
     // The session gone: the relay sees it ended, or fails to pass on what
     // it was passing on then.

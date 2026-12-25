@@ -667,9 +667,11 @@ mod tests {
         assert_eq!(stick.interfaces().len(), 0);
     }
 
-    /// Verifies: REQ-PERIPHERAL-14. Technique: state-transition, fault-injection. Oracle: specification.
-    /// State transition of every gate from held to open, and fault injection of a switch the kernel
-    /// refuses; decision 0310, "the service dies": every device allowed.
+    /// Verifies: REQ-PERIPHERAL-14. Technique: state-transition, fault-injection.
+    /// Oracle: specification.
+    ///
+    /// Every gate from held to open, and a switch the kernel refuses; decision 0310, "the
+    /// service dies": every device allowed.
     #[test]
     fn opening_every_gate_admits_every_device_and_every_controller_to_come() {
         let sys = tempfile::tempdir().expect("a directory");

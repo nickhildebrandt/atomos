@@ -217,6 +217,7 @@ impl Reading {
 mod tests {
     use super::{Reading, alias, checksum, entries, pieces, short, usable};
 
+    /// Verifies: REQ-BOOT-88. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn an_eight_and_three_name_is_short_as_it_is_written() {
         assert_eq!(short("BOOTX64.EFI"), Some(*b"BOOTX64 EFI"));
@@ -235,6 +236,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-BOOT-88. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_long_name_is_of_the_narrow_set_and_no_longer_than_fat_holds() {
         assert!(usable("atomos_20261209T0130Z+3-0.efi"));
@@ -245,6 +247,7 @@ mod tests {
         assert!(!usable(&"a".repeat(256)));
     }
 
+    /// Verifies: REQ-BOOT-88. Technique: boundary. Oracle: specification.
     #[test]
     fn a_name_takes_an_entry_and_a_piece_per_thirteen_characters() {
         assert_eq!(entries("BOOTX64.EFI"), 1);
@@ -253,6 +256,7 @@ mod tests {
         assert_eq!(entries(&"a".repeat(14)), 3);
     }
 
+    /// Verifies: REQ-BOOT-88. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn an_alias_is_the_lowest_number_nobody_has() {
         let none = |_: &[u8; 11]| false;
@@ -266,6 +270,8 @@ mod tests {
         assert_eq!(&alias("atomos.efi", up_to_nine), b"ATOMO~11EFI");
     }
 
+    /// Verifies: REQ-BOOT-88. Technique: partition.
+    /// Oracle: specification (the checksum routine of Microsoft's FAT specification, by hand).
     #[test]
     fn the_checksum_is_the_specification_s() {
         // Worked by hand as the specification's routine does it: the sum
@@ -275,6 +281,7 @@ mod tests {
         assert_eq!(checksum(b"           "), 247);
     }
 
+    /// Verifies: REQ-BOOT-88. Technique: partition, boundary. Oracle: relation (written, read).
     #[test]
     fn pieces_read_back_as_the_name_they_carry() {
         for name in ["Linux", "atomos_20261209T0130Z+3-0.efi", &"b".repeat(26)] {
@@ -294,6 +301,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-BOOT-88. Technique: partition. Oracle: specification.
     #[test]
     fn pieces_that_are_not_one_name_s_read_as_none() {
         let name = "atomos_20261209T0130Z.efi";

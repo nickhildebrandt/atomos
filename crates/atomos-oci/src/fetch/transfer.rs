@@ -88,6 +88,8 @@ impl Inner {
         (task, lock): (&Task, &Arc<Lock>),
     ) -> Outcome {
         let wanted = &task.wanted;
+        // Ordering: Relaxed -- a stop flag that is only polled; on seeing it the transfer
+        // returns and reads nothing the setter wrote before the state mutex is taken.
         if task.superseded.load(Ordering::Relaxed) {
             return Outcome::Stopped;
         }
@@ -252,6 +254,9 @@ impl Inner {
         let mut buffer = vec![0u8; CHUNK];
         let mut arrived = 0u64;
         loop {
+            // Ordering: Relaxed -- a stop flag that is only polled; on seeing it the
+            // transfer returns and reads nothing the setter wrote before the state
+            // mutex is taken.
             if task.superseded.load(Ordering::Relaxed) {
                 return Err(Outcome::Stopped);
             }

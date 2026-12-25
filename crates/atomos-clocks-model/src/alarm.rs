@@ -404,6 +404,8 @@ static IDENTIFIERS: AtomicU64 = AtomicU64::new(0);
 /// reason no cryptographic generator is asked.
 #[must_use]
 pub fn new_id() -> String {
+    // Ordering: Relaxed -- a count that makes identifiers unique; the read-modify-write
+    // alone yields distinct values, and no other data is published through it.
     let count = IDENTIFIERS.fetch_add(1, Ordering::Relaxed);
     let half = |part: u64| {
         let mut hasher = RandomState::new().build_hasher();

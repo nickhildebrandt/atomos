@@ -411,6 +411,8 @@ mod tests {
         assert_eq!(read(&line), Err(Error::TooLong));
     }
 
+    /// Verifies: REQ-LOGIN-87. Technique: syntax, boundary. Oracle: specification
+    /// (polkit's helper reads two lines, each at most `POLKIT_AGENT_MAX_COOKIE` bytes).
     #[test]
     fn the_opening_is_the_account_and_the_cookie_each_a_line() {
         assert_eq!(
@@ -429,6 +431,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-LOGIN-84. Technique: boundary, partition. Oracle: specification
+    /// (510 bytes; a line break or a NUL).
     #[test]
     fn an_answer_the_helper_would_cut_or_split_is_refused() {
         let written = |text: &str| answer(text).map(|line| line.expose_secret().to_vec());
@@ -525,6 +529,7 @@ mod tests {
             prop_assert_eq!(at_once, in_pieces);
         }
 
+        /// Verifies: REQ-LOGIN-84. Technique: property. Oracle: invariant.
         #[test]
         fn an_answer_written_is_one_line_the_helper_reads_whole(text in "\\PC{0,200}") {
             match answer(&text) {

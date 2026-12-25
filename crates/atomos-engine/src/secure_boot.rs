@@ -589,6 +589,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SIGN-51. Technique: partition. Oracle: specification.
     #[test]
     fn a_key_of_another_kind_or_another_certificate_s_is_refused_before_anything_is_signed() {
         let (key, certificate) = made_for_a_test_run().expect("a key of the run's own");

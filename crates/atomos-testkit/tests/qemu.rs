@@ -784,6 +784,9 @@ $B mount -t overlay overlay -o lowerdir=/mnt/lower,upperdir=/mnt/upper/upper,wor
 echo written > /mnt/merged/etc/newfile && echo "PROBE overlay $($B cat /mnt/lower/etc/hostname)"
 $B cmp /mnt/merged/usr/share/big /reference/big && echo "PROBE merged identical"
 echo PROBE done
+# Stopped on the host's word, once it has read every line said before
+# (`Machine::finished_after`).
+read -r _ < /dev/console
 $B poweroff -f
 "#;
 
@@ -951,9 +954,9 @@ fn boot(at: &Path, disk: &Path) -> String {
             ..described(at)
         },
     );
-    // This guest powers itself off when its script is done, so what is waited
-    // for is the machine stopping rather than a line in the log.
-    let said = plain(&machine.finished(Timeout::Boot.duration()));
+    // This guest says `PROBE done` when its script is done and powers itself
+    // off on the host's word, given once that line has come whole.
+    let said = plain(&machine.finished_after("PROBE done", Timeout::Boot.duration()));
     assert!(
         said.contains("PROBE done"),
         "the guest did not reach the end of its script:\n{said}"
@@ -1039,11 +1042,9 @@ $B grep -q ' /efi vfat ' /proc/mounts && echo "PROBE efi mounted" || echo "PROBE
 echo "PROBE upper $($B df -k / | $B tail -n 1 | $B awk '{print $2}') $($B awk '/^MemTotal:/ {print $2}' /proc/meminfo)"
 echo "PROBE cmdline $($B cat /proc/cmdline)"
 echo PROBE done
-# A second for the serial port to send what is still queued: the kernel's
-# own last lines, written straight to the port as it powers off, broke the
-# command line's long line in two -- a measured run's, longer by its
-# parameter (2026-12-21).
-$B sleep 1
+# Stopped on the host's word, once it has read every line said before
+# (`Machine::finished_after`).
+read -r _ < /dev/console
 $B poweroff -f
 "#;
 
@@ -1467,7 +1468,7 @@ fn a_firmware_s_load_options_end_at_systemd_boot_and_the_image_s_line_holds() {
             ..described(&at)
         },
     );
-    let said = plain(&machine.finished(Timeout::Boot.duration()));
+    let said = plain(&machine.finished_after("PROBE done", Timeout::Boot.duration()));
     handed_over_with(&said, &line);
 }
 
@@ -1538,7 +1539,7 @@ fn under_secure_boot_the_image_s_line_holds_whatever_an_entry_hands_the_uki() {
             ..described(&at)
         },
     );
-    let said = plain(&machine.finished(Timeout::Boot.duration()));
+    let said = plain(&machine.finished_after("PROBE done", Timeout::Boot.duration()));
     handed_over_with(&said, &line);
 }
 
@@ -1627,6 +1628,9 @@ echo "PROBE started from the disk"
 echo "PROBE partitions $($B ls /sys/block/vda | $B grep -c '^vda[0-9]')"
 echo "PROBE esp $($B cat /sys/block/vda/vda1/size)"
 echo PROBE done
+# Stopped on the host's word, once it has read every line said before
+# (`Machine::finished_after`).
+read -r _ < /dev/console
 $B poweroff -f
 "#;
 
@@ -1662,7 +1666,7 @@ fn a_vm_disk_boots_through_its_own_partition_table() {
             ..described(&at)
         },
     );
-    let said = plain(&machine.finished(Timeout::Boot.duration()));
+    let said = plain(&machine.finished_after("PROBE done", Timeout::Boot.duration()));
     let probe = reported(&said);
 
     assert!(

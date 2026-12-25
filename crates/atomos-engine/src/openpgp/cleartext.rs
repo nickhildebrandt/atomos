@@ -212,9 +212,11 @@ mod tests {
         text + "-----BEGIN PGP SIGNATURE-----\n\nZm9v\n-----END PGP SIGNATURE-----\n"
     }
 
+    /// Verifies: REQ-SIGN-18. Technique: boundary -- the shortest escape.
+    /// Oracle: specification (RFC 9580, 7.2).
+    ///
     /// An escaped empty line is the empty line, its prefix taken off
-    /// before the line's end is (RFC 9580, 7.2). Technique: boundary -- the
-    /// shortest escape. Oracle: the RFC.
+    /// before the line's end is.
     #[test]
     fn an_escaped_empty_line_is_the_empty_line() {
         let text = message(&["- ".to_owned(), "- \t ".to_owned(), "- - ".to_owned()]);
@@ -225,9 +227,11 @@ mod tests {
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
 
+        /// Verifies: REQ-SIGN-18. Technique: property. Oracle: the RFC's
+        /// reversal, the identity (RFC 9580, 7.2).
+        ///
         /// Any line may be dash-escaped: escaping any of a message's lines,
-        /// then reading it, gives the lines as they were (RFC 9580, 7.2).
-        /// Technique: property. Oracle: the RFC's reversal, the identity.
+        /// then reading it, gives the lines as they were.
         #[test]
         fn escaping_then_reading_is_the_identity(
             lines in prop::collection::vec("[ -~]{0,12}", 0..6),
@@ -261,6 +265,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-SIGN-18. Technique: syntax. Oracle: specification.
     #[test]
     fn the_signed_text_is_unescaped_and_ends_where_the_signature_starts() {
         let message = "-----BEGIN PGP SIGNED MESSAGE-----\r\nHash: SHA256\n\nOrigin: Debian \n- -- dash\nlast\t\n-----BEGIN PGP SIGNATURE-----\n\nZm9v\n-----END PGP SIGNATURE-----\n\n";
@@ -269,6 +274,7 @@ mod tests {
         assert_eq!(read.block, b"foo");
     }
 
+    /// Verifies: REQ-SIGN-18. Technique: syntax. Oracle: specification.
     #[test]
     fn nothing_unsigned_may_come_before_or_after() {
         let signed = "-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA256\n\ntext\n-----BEGIN PGP SIGNATURE-----\n\nZm9v\n-----END PGP SIGNATURE-----\n";

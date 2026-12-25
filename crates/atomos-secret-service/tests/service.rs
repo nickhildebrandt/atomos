@@ -520,6 +520,8 @@ impl EntryPath for atomos_dbus::value::Array {
     }
 }
 
+/// Verifies: REQ-SECRETS-1. Technique: differential. Oracle: reference (gnome-keyring 48's
+/// recorded answers, among them an IV of 8 bytes and a ciphertext short of a block refused).
 #[test]
 fn the_provider_answers_as_gnome_keyring_did_but_where_decision_0242_departs() {
     let recorded = recorded();

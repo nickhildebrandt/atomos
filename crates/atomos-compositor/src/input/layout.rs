@@ -505,23 +505,229 @@ mod tests {
     }
 
     mod properties {
-        //! Whatever the file holds, reading it ends in a layout of XKB's
-        //! characters alone, or a refusal -- never a panic.
+        //! A keyboard file written from a layout reads back as that layout,
+        //! whatever else it holds that a shell passes over; one line planted
+        //! that the reader must refuse is refused, by its kind and its line.
 
         use proptest::prelude::*;
 
-        use super::super::{is_xkb, read};
+        use super::super::{Error, Layout, read};
+
+        /// A value of one of the four fields, as XKB names it: its rules'
+        /// characters, `empty` or not; `plain` keeps to those a shell reads
+        /// unquoted, without its parentheses.
+        fn an_xkb_value(empty: bool, plain: bool) -> impl Strategy<Value = String> {
+            let least = usize::from(!empty);
+            let characters = if plain {
+                "[a-z0-9_+:.,-]"
+            } else {
+                "[a-z0-9_+:().,-]"
+            };
+            proptest::string::string_regex(&format!("{characters}{{{least},12}}"))
+                .expect("a pattern")
+        }
+
+        /// The line `name=value`, its value bare where `quoting` is 0, else in
+        /// double quotes (1) or single quotes, and the line indented or not.
+        fn written(name: &str, value: &str, quoting: u8, indented: bool) -> String {
+            let indent = if indented { "  " } else { "" };
+            match quoting {
+                0 => format!("{indent}{name}={value}"),
+                1 => format!("{indent}{name}=\"{value}\""),
+                _ => format!("{indent}{name}='{value}'"),
+            }
+        }
+
+        /// An assignment of `name` to an XKB value, which it gives with it:
+        /// bare where the value is plain, else quoted.
+        fn an_assignment(
+            name: &'static str,
+            empty: bool,
+        ) -> impl Strategy<Value = (String, String)> {
+            (0..3_u8, any::<bool>()).prop_flat_map(move |(quoting, indented)| {
+                an_xkb_value(empty, quoting == 0)
+                    .prop_map(move |value| (written(name, &value, quoting, indented), value))
+            })
+        }
+
+        /// A line a shell that sources the file passes over, as the reader
+        /// does: a comment, a blank line, or an assignment of another name
+        /// to a word a shell reads as it is.
+        fn a_line_passed_over() -> impl Strategy<Value = String> {
+            prop_oneof![
+                "#[^\n]{0,30}",
+                Just(String::new()),
+                "[ \t]{1,3}",
+                (
+                    "(KEYMAP|BACKSPACE|XKB_EXTRA)",
+                    "[a-zA-Z0-9_%/.@-]{0,12}",
+                    0..3_u8
+                )
+                    .prop_map(|(name, value, quoting)| written(&name, &value, quoting, false)),
+            ]
+        }
+
+        /// A keyboard file written from a layout, and the layout: each of the
+        /// four fields assigned last its value, or -- but the layout -- left
+        /// out, the field's own default then; a field given an earlier value
+        /// first, which the last replaces; lines a shell passes over
+        /// anywhere.
+        fn a_file_and_its_layout() -> impl Strategy<Value = (Vec<String>, Layout)> {
+            let field = |name: &'static str| {
+                (
+                    proptest::option::of(an_assignment(name, true)),
+                    proptest::option::of(an_assignment(name, true)),
+                )
+            };
+            (
+                (field("XKBMODEL"), field("XKBVARIANT"), field("XKBOPTIONS")),
+                proptest::option::of(an_assignment("XKBLAYOUT", true)),
+                an_assignment("XKBLAYOUT", false),
+                proptest::collection::vec(a_line_passed_over(), 0..6),
+            )
+                .prop_flat_map(|((model, variant, options), first, layout, passed)| {
+                    let mut earlier = Vec::new();
+                    let mut last = vec![layout.0.clone()];
+                    let mut read = Layout {
+                        layout: layout.1,
+                        ..Layout::default()
+                    };
+                    earlier.extend(first.map(|(line, _)| line));
+                    for ((before, final_value), field) in [
+                        (model, &mut read.model),
+                        (variant, &mut read.variant),
+                        (options, &mut read.options),
+                    ] {
+                        if let Some((line, value)) = final_value {
+                            earlier.extend(before.map(|(line, _)| line));
+                            last.push(line);
+                            *field = value;
+                        }
+                    }
+                    last.extend(passed);
+                    (Just(earlier), Just(last).prop_shuffle(), Just(read))
+                })
+                .prop_map(|(mut earlier, last, read)| {
+                    earlier.extend(last);
+                    (earlier, read)
+                })
+        }
+
+        /// How the reader refuses a line.
+        #[derive(Debug, Clone, Copy)]
+        enum Refusal {
+            /// As no assignment.
+            NoAssignment,
+            /// As a value a shell would not read as it stands.
+            Unquotable,
+            /// As a value holding this character, which no XKB name has.
+            Character(char),
+        }
+
+        impl Refusal {
+            /// The error the reader says of the refused line `line`.
+            fn at(self, line: usize) -> Error {
+                match self {
+                    Self::NoAssignment => Error::NoAssignment { line },
+                    Self::Unquotable => Error::Unquotable { line },
+                    Self::Character(character) => Error::Character { line, character },
+                }
+            }
+        }
+
+        /// A line the reader refuses, and how: no `=`, or no shell
+        /// variable's name before it; a value a shell would expand, unquote
+        /// unevenly or split; a value of one of the four fields holding a
+        /// character no XKB name has, the first such.
+        fn a_refused_line() -> impl Strategy<Value = (String, Refusal)> {
+            prop_oneof![
+                "[a-z]{1,8}( [a-z]{1,8})?".prop_map(|line| (line, Refusal::NoAssignment)),
+                "[0-9-][A-Z]{0,6}=[a-z]{0,4}".prop_map(|line| (line, Refusal::NoAssignment)),
+                (
+                    "(XKBLAYOUT|XKBMODEL|KEYMAP)",
+                    "[a-z]{0,3}",
+                    "(\\$|`|\\\\|\"|')",
+                    "[a-z]{0,3}",
+                    0..3_u8,
+                )
+                    .prop_map(|(name, before, bad, after, quoting)| {
+                        let value = format!("{before}{bad}{after}");
+                        (written(&name, &value, quoting, false), Refusal::Unquotable)
+                    }),
+                ("(XKBLAYOUT|KEYMAP)", "[a-z]{1,3}", "[a-z]{1,3}").prop_map(
+                    |(name, before, after)| (
+                        format!("{name}={before} {after}"),
+                        Refusal::Unquotable
+                    )
+                ),
+                (
+                    "(XKBMODEL|XKBLAYOUT|XKBVARIANT|XKBOPTIONS)",
+                    "[a-z0-9_+:.,-]{0,4}",
+                    proptest::sample::select(vec![
+                        '%', ';', '/', '@', '~', '*', '!', ' ', '\u{e9}'
+                    ]),
+                    "[a-z0-9_+:.,%-]{0,4}",
+                    1..3_u8,
+                )
+                    .prop_map(|(name, before, bad, after, quoting)| {
+                        let value = format!("{before}{bad}{after}");
+                        (
+                            written(&name, &value, quoting, false),
+                            Refusal::Character(bad),
+                        )
+                    }),
+            ]
+        }
 
         proptest! {
             #![proptest_config(atomos_testkit::properties::configuration())]
+            /// Verifies: R21.8. Technique: property, partition. Oracle:
+            /// specification (the layout the file was written from).
+            ///
+            /// A keyboard file written from a layout as keyboard(5) has it --
+            /// each field's last assignment, bare or quoted, an earlier one
+            /// replaced, a field left out at its default, lines a shell
+            /// passes over anywhere -- reads back as that layout.
             #[test]
-            fn a_read_layout_holds_xkb_characters_alone(text in "\\PC{0,200}") {
-                if let Ok(layout) = read(&text) {
-                    for value in [&layout.model, &layout.layout, &layout.variant, &layout.options] {
-                        prop_assert!(value.chars().all(is_xkb));
-                    }
-                    prop_assert!(!layout.layout.is_empty());
+            fn a_keyboard_file_reads_back_as_the_layout_it_was_written_from(
+                (lines, layout) in a_file_and_its_layout()
+            ) {
+                let text = lines.join("\n");
+                prop_assert_eq!(read(&text), Ok(layout), "{:?}", text);
+            }
+
+            /// Verifies: R21.8, R18.2. Technique: property, partition. Oracle:
+            /// specification (the refusal planted, at its line).
+            ///
+            /// One line the reader must refuse, planted anywhere in a file
+            /// that would read, is refused by its kind and its line: no
+            /// assignment; a value a shell would not read as it stands; a
+            /// field's value with a character no XKB name has, named. A file
+            /// that names no layout, or an empty one, is refused as naming
+            /// none.
+            #[test]
+            fn a_keyboard_file_with_a_line_it_must_refuse_is_refused_at_that_line(
+                (lines, _) in a_file_and_its_layout(),
+                (refused, refusal) in a_refused_line(),
+                at in any::<proptest::sample::Index>(),
+                emptied in any::<bool>(),
+            ) {
+                let mut planted = lines.clone();
+                let place = at.index(planted.len() + 1);
+                planted.insert(place, refused);
+                let text = planted.join("\n");
+                prop_assert_eq!(read(&text), Err(refusal.at(place + 1)), "{:?}", text);
+                // No layout named: every assignment of it taken out, or the
+                // last made empty.
+                let mut unnamed: Vec<String> = lines
+                    .into_iter()
+                    .filter(|line| !line.trim_start().starts_with("XKBLAYOUT="))
+                    .collect();
+                if emptied {
+                    unnamed.push("XKBLAYOUT=\"\"".to_owned());
                 }
+                let text = unnamed.join("\n");
+                prop_assert_eq!(read(&text), Err(Error::NoLayout), "{:?}", text);
             }
 
             #[test]

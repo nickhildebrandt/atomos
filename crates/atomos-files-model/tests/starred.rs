@@ -82,40 +82,100 @@ fn a_list_past_its_bounds_is_refused() {
     assert!(matches!(Starred::read(&huge), Err(Error::TooLong)));
 }
 
-/// A zero byte in a line, escaped or not, is refused with the line's
-/// number: no path holds one. Each row is a crash the fuzz target
-/// `read_starred` found (2026-12-21), made small, one for each way the
-/// reader reached the byte -- `file:/` or `file://`, with no host or
-/// `localhost`, on the first line or a later one, past `.` and `..`,
-/// beside escapes, in a query -- where a list read once held a path whose
-/// text then read back as no list.
+/// Whether `read` refused its text at `line` for the zero byte that line
+/// holds: as itself, `Zero`, whatever it stands beside; escaped as `%00`,
+/// `Malformed` -- an escape that stands for a zero byte, or one the `%00`
+/// cuts in two, is refused as an escape.
+fn refused_at(read: &Result<Starred, Error>, line: usize, escaped: bool) -> bool {
+    match read {
+        Err(Error::Line {
+            line: found,
+            source: location::Error::Zero,
+        }) => *found == line && !escaped,
+        Err(Error::Line {
+            line: found,
+            source: location::Error::Malformed { .. },
+        }) => *found == line && escaped,
+        _ => false,
+    }
+}
+
+/// The property's regression seeds: the crashes the fuzz target
+/// `read_starred` found, made small, one for each way the reader reached the
+/// byte -- `file:/` or `file://`, with no host or `localhost`, on the first
+/// line or a later one, past `.` and `..`, beside escapes, in a query --
+/// where a list read once held a path whose text then read back as no list.
+const FOUND_BY_THE_FUZZER: [(&str, usize); 11] = [
+    ("file:/-/a\u{7f}\0\n", 1),
+    ("file:///\u{0}2Fb\n", 1),
+    ("file:///a\nfile:/st/\0b%20c\n", 2),
+    ("file:///a\nfile://localhost/s\0v/b%20c\n", 2),
+    ("file:/./a\t\0@", 1),
+    ("file:///home/ann/\0%20c", 1),
+    ("file:///a/..//b/./\0c", 1),
+    ("file:///a\nfile:/2\u{15}\u{10}\0/e\n", 2),
+    ("file:/me/\nfile:///\u{15}\0\n", 2),
+    ("file:///a?\0", 1),
+    ("file:///a%00", 1),
+];
+
+/// Verifies: R18.2. Technique: property, partition. Oracle: specification
+/// (the line's number, and the byte refused as itself or as the escape that
+/// stands for it).
+///
+/// A zero byte, as itself or escaped as `%00`, put anywhere in the path of
+/// any line of a list, is refused with that line's number: no path holds
+/// one, and the list read from the person's file is input the app bounds.
+/// The list is any the writer writes; the byte goes at any character
+/// boundary after the line's `file:///`. The inputs the fuzzer found
+/// ([`FOUND_BY_THE_FUZZER`]) run first, as the property's regression seeds
+/// (CONTRIBUTING §7a rule 8).
 #[test]
-fn a_line_with_a_zero_byte_is_refused_as_the_fuzzer_found_it() {
-    for (text, line) in [
-        ("file:/-/a\u{7f}\0\n", 1),
-        ("file:///\u{0}2Fb\n", 1),
-        ("file:///a\nfile:/st/\0b%20c\n", 2),
-        ("file:///a\nfile://localhost/s\0v/b%20c\n", 2),
-        ("file:/./a\t\0@", 1),
-        ("file:///home/ann/\0%20c", 1),
-        ("file:///a/..//b/./\0c", 1),
-        ("file:///a\nfile:/2\u{15}\u{10}\0/e\n", 2),
-        ("file:/me/\nfile:///\u{15}\0\n", 2),
-        ("file:///a?\0", 1),
-        ("file:///a%00", 1),
-    ] {
+fn a_line_with_a_zero_byte_is_refused_with_its_number() {
+    for (text, line) in FOUND_BY_THE_FUZZER {
         let read = Starred::read(text);
         assert!(
-            matches!(
-                read,
-                Err(Error::Line {
-                    line: found,
-                    source: location::Error::Zero | location::Error::Malformed { .. },
-                }) if found == line
-            ),
+            refused_at(&read, line, !text.contains('\0')),
             "{text:?}: {read:?}"
         );
     }
+    let lines = (
+        a_starred_list(),
+        any::<proptest::sample::Index>(),
+        any::<proptest::sample::Index>(),
+        any::<bool>(),
+    );
+    let mut runner = proptest::test_runner::TestRunner::new(ProptestConfig::default());
+    let held = runner.run(&lines, |(paths, which, at, escaped)| {
+        let mut list = Starred::default();
+        for path in &paths {
+            list.star(path);
+        }
+        let text = list.text();
+        let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
+        if lines.is_empty() {
+            return Err(proptest::test_runner::TestCaseError::reject(
+                "an empty list has no line to put the byte in",
+            ));
+        }
+        let index = which.index(lines.len());
+        let chosen = &mut lines[index];
+        let boundaries: Vec<usize> = (b"file:///".len()..=chosen.len())
+            .filter(|boundary| chosen.is_char_boundary(*boundary))
+            .collect();
+        let boundary = boundaries[at.index(boundaries.len())];
+        chosen.insert_str(boundary, if escaped { "%00" } else { "\0" });
+        let zeroed = lines.join("\n");
+        let read = Starred::read(&zeroed);
+        prop_assert!(
+            refused_at(&read, index + 1, escaped),
+            "{:?}: {:?}",
+            zeroed,
+            read
+        );
+        Ok(())
+    });
+    assert!(held.is_ok(), "{held:?}");
 }
 
 /// The list never holds what it cannot read back: a path with a zero byte

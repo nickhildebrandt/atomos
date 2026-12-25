@@ -921,6 +921,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SIGN-129. Technique: partition. Oracle: specification (the builds kept,
+    /// a refused one with its evidence until its report is made).
     #[test]
     fn a_build_starts_with_the_unfinished_cleared_and_the_newest_builds_kept() {
         // State before a build: ten finished builds of other commits; the

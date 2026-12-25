@@ -1008,6 +1008,8 @@ impl<D: Discovery> Service<D> {
                         "lossy": lossy,
                     }))));
                 }
+                // Ordering: Acquire -- pairs with the AcqRel swap in `Service::stop`; only the
+                // flag's own value is read, it publishes no other data.
                 Err(_) if job.stopped.load(Ordering::Acquire) => Refusal::Cancelled,
                 Err(_) if stalled => Refusal::ReaderStalled,
                 Err(error) => self.refusal(job.scanner, &error),
@@ -1027,6 +1029,8 @@ impl<D: Discovery> Service<D> {
     /// which then waits, so that the service's threads stay within
     /// `serving::MOST_THREADS`.
     fn stop(&self, job: &Job<'_>) {
+        // Ordering: AcqRel -- the swap is atomic, so the scanner is told once; it pairs
+        // with the Acquire load in `streamed`, and the flag publishes no other data.
         if job.stopped.swap(true, Ordering::AcqRel) {
             return;
         }

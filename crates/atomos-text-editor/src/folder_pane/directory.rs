@@ -283,6 +283,8 @@ impl Directory {
         if entries.is_empty() {
             return;
         }
+        // Ordering: Relaxed -- a generation count whose own value is all that is read;
+        // what a weighing reads is moved to it, nothing is published through the count.
         let weighing = self.weighings.load(Ordering::Relaxed);
         let ignores = self.ignores.borrow().clone();
         let directory = Rc::downgrade(self);
@@ -290,6 +292,8 @@ impl Directory {
         glib::spawn_future_local(async move {
             let weighed =
                 gio::spawn_blocking(move || decided(&ignores, entries, &latest, weighing)).await;
+            // Ordering: Relaxed -- the generation count's own value is all that is read;
+            // the decisions come back by the awaited task, not through the count.
             if let Some(decisions) = answered(weighed)
                 && let Some(directory) = directory
                     .upgrade()
@@ -361,6 +365,8 @@ impl Directory {
     /// weighed, so that an open subdirectory a change leaves shown is not
     /// closed meanwhile.
     fn recompute(self: &Rc<Self>) {
+        // Ordering: Relaxed -- a generation count whose own value is all that is read;
+        // what a weighing reads is moved to it, nothing is published through the count.
         let weighing = self
             .weighings
             .fetch_add(1, Ordering::Relaxed)
@@ -387,6 +393,8 @@ impl Directory {
                 decided(&ignores, entries, &latest, weighing).map(|decisions| (ignores, decisions))
             })
             .await;
+            // Ordering: Relaxed -- the generation count's own value is all that is read;
+            // the rules and decisions come back by the awaited task, not through the count.
             if let Some((ignores, decisions)) = answered(weighed)
                 && let Some(directory) = directory
                     .upgrade()
@@ -455,6 +463,8 @@ impl Directory {
 impl Drop for Directory {
     /// A weighing of a directory gone stops at its next entry.
     fn drop(&mut self) {
+        // Ordering: Relaxed -- a generation count whose own value is all that a weighing
+        // reads; nothing is published through it.
         self.weighings.fetch_add(1, Ordering::Relaxed);
     }
 }
@@ -472,6 +482,8 @@ fn decided(
     entries
         .into_iter()
         .map(|(name, is_directory)| {
+            // Ordering: Relaxed -- a generation count polled as a cancel: only its own
+            // value is read, and a stale one only weighs an entry more.
             (latest.load(Ordering::Relaxed) == weighing).then(|| {
                 let verdict = ignores.is_ignored(name.as_bytes(), is_directory);
                 (name, verdict)

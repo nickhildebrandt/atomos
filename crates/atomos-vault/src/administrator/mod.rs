@@ -478,6 +478,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-VAULT-45, REQ-VAULT-249. Technique: fault-injection. Oracle: specification.
     #[test]
     fn what_the_cryptography_could_not_do_is_said_with_what_it_was_asked() {
         let refused =
@@ -489,6 +490,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-198. Technique: partition. Oracle: specification.
     #[test]
     fn a_statement_names_every_field_of_the_entry() {
         let key = PrivateKey::generate().expect("a key");
@@ -504,6 +506,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-198, REQ-PERM-131. Technique: partition. Oracle: specification.
     #[test]
     fn an_admission_names_the_entry_and_then_the_appointment() {
         let key = PrivateKey::generate().expect("a key");
@@ -534,6 +537,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-197, REQ-VAULT-198, REQ-VAULT-200, REQ-PERM-131. Technique: partition.
+    /// Oracle: specification.
     #[test]
     fn an_administrator_admitted_by_another_is_said_to_be_and_no_one_else() {
         let first = PrivateKey::generate().expect("a key");
@@ -592,6 +597,7 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-SIGN-124. Technique: boundary. Oracle: specification.
     #[test]
     fn a_key_signs_from_the_day_it_was_made_to_the_day_before_it_expires() {
         let key = PrivateKey::generate().expect("a key");
@@ -619,6 +625,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-201, REQ-VAULT-202. Technique: boundary. Oracle: specification.
     #[test]
     fn a_key_renews_itself_until_a_month_after_it_expired_and_no_longer() {
         assert_eq!(GRACE, 30);
@@ -659,6 +666,8 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-VAULT-202, REQ-VAULT-200, REQ-VAULT-201. Technique: partition, boundary.
+    /// Oracle: specification.
     #[test]
     fn a_renewal_is_the_key_before_s_over_the_same_administrator_s_next_entry() {
         let before = PrivateKey::generate().expect("a key");
@@ -744,6 +753,7 @@ mod tests {
         assert!(said.contains("renews itself"), "{said}");
     }
 
+    /// Verifies: REQ-VAULT-200. Technique: boundary. Oracle: specification.
     #[test]
     fn a_key_is_made_on_a_day_that_has_come_and_good_for_a_year_at_most() {
         let key = PrivateKey::generate().expect("a key");

@@ -32,6 +32,7 @@ mod tests {
     use super::issued;
     use crate::administrator::PrivateKey;
 
+    /// Verifies: REQ-SIGN-119, REQ-SIGN-120. Technique: partition. Oracle: specification.
     #[test]
     fn a_machine_admitting_the_administrator_takes_what_their_key_issued_and_no_other() {
         let authority = PrivateKey::generate().expect("a key");

@@ -91,6 +91,8 @@ impl std::fmt::Display for Size {
 mod tests {
     use super::{Size, Unsupported};
 
+    /// Verifies: REQ-UPDATE-16. Technique: partition, boundary. Oracle: specification (512 and
+    /// 4096 bytes alone).
     #[test]
     fn a_size_is_one_of_the_two_a_disk_answers_in_and_no_other() {
         assert_eq!(Size::try_from(512), Ok(Size::Bytes512));
@@ -105,6 +107,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-16. Technique: exhaustive. Oracle: relation (a round trip).
     #[test]
     fn a_size_says_its_bytes_and_reads_back_from_them() {
         for size in Size::ALL {
