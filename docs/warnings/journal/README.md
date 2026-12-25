@@ -524,6 +524,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`keyring-dial-unfollowed`](#keyring-dial-unfollowed) | `atomos-keyring` | A PPPoE session's activation was not found |
 | [`keyring-dial-let-again`](#keyring-dial-let-again) | `atomos-keyring` | A PPPoE session is let dial again, its wait over |
 | [`keyring-dial-not-held`](#keyring-dial-not-held) | `atomos-keyring` | A PPPoE session could not be held back |
+| [`keyring-watch-timers-failed`](#keyring-watch-timers-failed) | `atomos-keyring` | The expiry watch's timers failed, and are made anew |
+| [`keyring-watch-ended`](#keyring-watch-ended) | `atomos-keyring` | The expiry watch ended, and looks again only when the keyring starts |
 | [`lease-name-refused`](#lease-name-refused) | `atomos-lease-names` | A lease refused the name its client asked for |
 | [`lease-names-told-forgotten`](#lease-names-told-forgotten) | `atomos-lease-names` | What the lease names told before is taken for nothing |
 | [`lease-names-not-followed`](#lease-names-not-followed) | `atomos-lease-names` | The leases can no longer be followed |
@@ -7374,6 +7376,30 @@ The keyring holds a PPPoE session back from dialling by itself while its activat
 ### What to do
 
 Read NetworkManager's entries. Where the provider refuses the password, set the vault's entry, so that it is not dialled without end.
+
+## keyring-watch-timers-failed
+
+**The expiry watch's timers failed, and are made anew.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=576145a9751744eeaec7daf2e9c6b21b`
+
+### What it says
+
+The expiry watch waits for what comes due on two timers of the wall clock, woken as the clock is set. One of them could not be set, waited on or read, as the entry says: both are made anew, once, and the watch goes on with them.
+
+### What to do
+
+Nothing, where no `keyring-watch-ended` follows; where this is said again and again, the entry says what the kernel answered.
+
+## keyring-watch-ended
+
+**The expiry watch ended, and looks again only when the keyring starts.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=73473b26d8e246d0bef60c74ec5aa012`
+
+### What it says
+
+The expiry watch over the authorities the keyring issues from and the certificates it issued ended: its timers failed, and those made anew failed too before they kept a wait, or the kernel made none anew, as the entry says. An authority about to end is not said, and a certificate is not issued again, until the keyring starts again.
+
+### What to do
+
+Restart atomos-keyring.service, or the machine; where the watch ends again, the entry says what the kernel answered.
 
 ## lease-name-refused
 
