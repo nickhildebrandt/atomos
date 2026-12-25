@@ -956,6 +956,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-CI-784. Technique: property. Oracle: a row
         /// written is read back as it was.
         #[test]
