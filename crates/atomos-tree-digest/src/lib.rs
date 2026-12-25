@@ -71,7 +71,7 @@
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry as Slot;
 
-use atomos_cryptography::digest::{Framed, SHA256, sha256};
+use atomos_cryptography::digest::{Framed, SHA256, content};
 
 /// A moment, as a file's modification time is kept: seconds since the
 /// Unix epoch and the nanoseconds within the second.
@@ -153,7 +153,7 @@ impl Body {
     #[must_use]
     pub fn bytes(bytes: &[u8]) -> Self {
         Self::File {
-            content: sha256(bytes),
+            content: content(bytes),
             node: None,
         }
     }

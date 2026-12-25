@@ -133,7 +133,10 @@ fn signed(body: &[u8]) -> (Vec<u8>, Reach) {
         else {
             return (written, Reach::Partway);
         };
-        let hash = hex::encode(digest::sha256(&body[data..data_end]));
+        let hash = hex::encode(digest::standard(
+            digest::Standard::AwsSignatureV4,
+            &body[data..data_end],
+        ));
         let Some(signature) = sign(
             &seed,
             &previous,
@@ -199,7 +202,10 @@ fn trailer_signed(
         .iter()
         .map(|(name, value)| format!("{name}:{value}\n"))
         .collect();
-    let hash = hex::encode(digest::sha256(canonical.as_bytes()));
+    let hash = hex::encode(digest::standard(
+        digest::Standard::AwsSignatureV4,
+        canonical.as_bytes(),
+    ));
     let Some(signature) = sign(seed, previous, "AWS4-HMAC-SHA256-TRAILER", &hash) else {
         return (written, Reach::Completion);
     };

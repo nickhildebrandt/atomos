@@ -193,7 +193,7 @@ impl WavePlan {
     /// version's manifest, name it by.
     #[must_use]
     pub fn digest(&self) -> [u8; atomos_cryptography::digest::SHA256] {
-        atomos_cryptography::digest::sha256(self.text().as_bytes())
+        atomos_cryptography::digest::content(self.text().as_bytes())
     }
 }
 

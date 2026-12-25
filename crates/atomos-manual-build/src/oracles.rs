@@ -366,7 +366,7 @@ fn named(text: &str) -> String {
         atomos_config::accounts::GROUP,
         atomos_config::accounts::PACKAGED,
     ];
-    hex::encode(&atomos_cryptography::digest::sha256(tables.concat().as_bytes())[..8])
+    hex::encode(&atomos_cryptography::digest::content(tables.concat().as_bytes())[..8])
 }
 
 /// The accounts and the groups the packages named `pinned` make, by
@@ -873,7 +873,7 @@ pub(crate) mod tests {
         assert_eq!(
             laid,
             into.path().join(hex::encode(
-                &atomos_cryptography::digest::sha256(&tables)[..8]
+                &atomos_cryptography::digest::content(&tables)[..8]
             ))
         );
         // The test archive's packages make no account: the files are there,
