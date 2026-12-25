@@ -8,8 +8,8 @@
 //!
 //! The face shown is written when it changes (F12: upstream delayed it to
 //! the window's closing, and lost it on a crash). The window's size and
-//! whether it is maximized are the kit's to remember, written as the window
-//! closes, as every app of the desktop keeps them (the rulebook, R23.13).
+//! whether it is maximized are the compositor's to keep, as every window's
+//! (the rulebook, R23.13).
 //! The alarms and timers are the alarm service's (decision 0138), which
 //! rings them whether the window is open or not (D31): the window shows
 //! them and the page of an alarm the service says rings, and says in a
@@ -207,9 +207,7 @@ impl Window {
         self.add_controller(keys);
     }
 
-    /// Shows the panel `settings` keep. The kit gives the window the size
-    /// and the maximized state the settings keep, and writes them back as
-    /// it closes.
+    /// Shows the panel `settings` keep.
     fn restore(&self, settings: &gio::Settings) {
         let panel = Panel::of_word(&settings.string(keys::PANEL)).unwrap_or_default();
         self.imp().stack.set_visible_child_name(panel.word());

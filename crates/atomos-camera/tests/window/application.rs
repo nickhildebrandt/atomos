@@ -14,9 +14,8 @@ use atomos_camera::keys;
 use atomos_camera::messages::{self, translated};
 use atomos_camera::settings::{self, keys as setting};
 use atomos_desktop_kit::layout::{MINIMUM_HEIGHT, MINIMUM_WIDTH};
-use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::{accessibility, conformance, layout, picture, window_state};
+use atomos_desktop_testkit::{accessibility, conformance, layout, picture};
 
 use super::{
     Answers, FRONT, TESTED, closed, drained, fixture, fresh_settings, golden, opened, opened_with,
@@ -32,10 +31,6 @@ pub(crate) fn application_tests() -> Vec<Test> {
             unlaunched,
         ),
         Test::new("the_application_opens_one_window_and_quits", runs),
-        Test::new(
-            "the_main_window_opens_at_the_size_the_last_one_closed_at",
-            reopened,
-        ),
         Test::new(
             "a_setting_s_action_follows_its_key_in_the_next_window_after_one_closed",
             setting_followed,
@@ -70,28 +65,6 @@ fn unlaunched() {
     application.activate();
     drained();
     assert_eq!(application.windows().len(), before);
-}
-
-/// The main window opens at the size the last one closed at, as the kit
-/// keeps it in the settings a launch opened (R23.13).
-fn reopened() {
-    let application = registered();
-    let root = scratch("reopened-");
-    let settings = fresh_settings();
-    assert_eq!(
-        window_state::reopened(&application, &settings, || {
-            opened_with(
-                places(root.path()),
-                &[],
-                Answers::Granted,
-                TESTED,
-                &settings,
-            )
-            .upcast()
-        }),
-        Vec::<String>::new()
-    );
-    program::set_settings(&application, &fresh_settings());
 }
 
 /// A setting's action follows its key in the window opened after one

@@ -23,8 +23,8 @@ pub const SCHEMA: atomos_namespace::ReverseDomainName = atomos_namespace::name!(
 /// The keys of the schema: the person's preferences, which every
 /// workspace shares. What belongs to a workspace -- its view, angle unit,
 /// base, word size, converter units and history -- is kept with its
-/// worksheet ([`atomos_calculator_model::workspace`]), and each window's
-/// size with the windows the session keeps (the rulebook, R23.13).
+/// worksheet ([`atomos_calculator_model::workspace`]); each window's size
+/// is the compositor's to keep (the rulebook, R23.13).
 pub mod keys {
     /// Whether the history pane is shown beside the keys where the window
     /// is wide enough for both, `b`.

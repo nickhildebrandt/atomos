@@ -28,7 +28,7 @@ use std::ops::ControlFlow;
 use adw::prelude::*;
 use atomos_calculator_model::text::Text;
 use atomos_calculator_model::workspace::worksheet::Worksheet;
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 
 use crate::command_line;
 use crate::keys;
@@ -70,7 +70,6 @@ pub static PROGRAM: Program = Program {
     close: "win.close-tab",
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,
-    window_state: WindowState::Session,
 };
 
 /// Shows the preferences over `window`, where it is a Calculator's.

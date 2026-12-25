@@ -11,11 +11,10 @@ use std::rc::Rc;
 use adw::prelude::*;
 use atomos_desktop_kit::shortcuts;
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::{accessibility, picture, window_state};
+use atomos_desktop_testkit::{accessibility, picture};
 use atomos_document_scanner::application;
 use atomos_document_scanner::messages;
 use atomos_document_scanner::page_item::PageItem;
-use atomos_document_scanner::scanning::Scanning;
 use atomos_document_scanner::settings::{SCHEMA, keys as setting};
 use atomos_document_scanner::window::Window;
 
@@ -47,10 +46,6 @@ pub(crate) fn application_tests() -> Vec<Test> {
         ),
         Test::new("the_command_line_without_settings_fails", without_settings),
         Test::new("the_application_opens_one_window_and_quits", runs),
-        Test::new(
-            "the_main_window_opens_at_the_size_the_last_one_closed_at",
-            reopened,
-        ),
         Test::new(
             "a_setting_s_action_follows_its_key_in_the_next_window_after_one_closed",
             setting_followed,
@@ -266,22 +261,6 @@ fn program(arguments: &[&str], schemas: Option<&Path>) -> std::process::Output {
     }
     .output()
     .unwrap_or_else(|error| panic!("{}", said(&error)))
-}
-
-/// A window closed at a size leaves it in the settings, and the window
-/// opened next opens at it (the rulebook, R23.13): the kit's, through the
-/// Document Scanner's own window.
-fn reopened() {
-    let application = registered();
-    let service = ScanService::serving(Script::no_scanner());
-    let settings = super::fresh_settings();
-    assert_eq!(
-        window_state::reopened(&application, &settings, || {
-            Window::new(&application, &settings, Scanning::at(service.socket())).upcast()
-        }),
-        Vec::<String>::new()
-    );
-    super::fresh_settings();
 }
 
 /// A setting's action follows its key in the window opened after one

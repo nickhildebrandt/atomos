@@ -9,8 +9,8 @@
 //! graphs' colours, bound to their legends' colour buttons; and the two
 //! tables' columns, each table's in a child schema of its own
 //! ([`PROCESSES`], [`FILE_SYSTEMS`]) under the same keys ([`table`]). The
-//! window's size and whether it is maximised are the kit's keys
-//! (`atomos_desktop_kit::window_state`). The schema's comment names where
+//! window's size and whether it is maximised are the compositor's to keep,
+//! not the app's (decision 0361). The schema's comment names where
 //! a key departs from upstream's, and why. A setting the backend refuses
 //! to write -- a key the system's administrator locked -- keeps its value
 //! and is said in the journal ([`kept`]).

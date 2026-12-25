@@ -694,7 +694,10 @@ fn found(config: &Config) -> Option<Step> {
 /// to its person at every start ([`HOMES_OWNED`]): one rule for each, from
 /// the one list ([`Config::held_homes`]), whoever made the filesystem and
 /// whenever -- at the machine's first start, from a backup, or declared
-/// since. No program runs.
+/// since. The desktop's person's home holds too what the image's home of
+/// that person holds: the directory of the compositor's state, and those it
+/// is in, the person's and closed (`desktop::STATE_IN_HOME`, decision
+/// 0361). No program runs.
 fn homes(config: &Config) -> Option<Step> {
     let held = config.held_homes();
     let first = held.first()?;
@@ -706,13 +709,22 @@ fn homes(config: &Config) -> Option<Step> {
     .reads_nothing()
     .declared("users.name", at(&first.name))
     .writes(Place::path(HOMES_OWNED));
+    let desktop_person = config
+        .desktop
+        .as_ref()
+        .and_then(|desktop| desktop.value.users.first())
+        .map(|person| person.value.as_str());
     for person in held {
         let name = &person.name.value;
         let owner = Owner::person(name);
-        step = step.with(
-            format!("{HELD}{}", home_of(name)),
-            format!("{} {} {:o}", owner.user, owner.group, owner.mode),
-        );
+        let owned = format!("{} {} {:o}", owner.user, owner.group, owner.mode);
+        let home = home_of(name);
+        step = step.with(format!("{HELD}{home}"), owned.clone());
+        if desktop_person == Some(name.as_str()) {
+            for directory in crate::desktop::STATE_IN_HOME {
+                step = step.with(format!("{HELD}{home}/{directory}"), owned.clone());
+            }
+        }
     }
     Some(step)
 }

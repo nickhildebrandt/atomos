@@ -70,7 +70,8 @@ GPL-3.0-or-later with the rest.
   `app.drey.Vocalis.svg` and `app.drey.Vocalis-symbolic.svg`, renamed for
   the port's application ID, under `data/icons/`.
 - **Data**: the settings schema (its two keys that something reads; the
-  window's size and maximised state are the kit's keys, not upstream's), the
+  window's size and maximised state are the compositor's to keep, decision
+  0361, not upstream's), the
   desktop entry and the AppStream metainfo, in `data/`.
 - **Translations**: upstream's `po/*.po` of `main` and of 43.beta, whose
   messages this crate's `po/` keeps by (context, msgid).

@@ -16,7 +16,7 @@
 //! style, as a viewfinder is shown best on black; so does the port.
 
 use adw::prelude::*;
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 
 use crate::devices;
 use crate::keys;
@@ -50,7 +50,6 @@ pub static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,
-    window_state: WindowState::Settings,
 };
 
 /// Runs the Camera with the process's arguments, and returns its exit code;
@@ -73,8 +72,7 @@ pub fn application() -> adw::Application {
 }
 
 /// The window, shown again where it is open; made, shown, and the camera
-/// asked for after its first frame where it is not. The kit gives it the
-/// size it last closed in.
+/// asked for after its first frame where it is not.
 fn activated(application: &adw::Application, settings: &gio::Settings) {
     if let Some(window) = application.active_window() {
         window.present();

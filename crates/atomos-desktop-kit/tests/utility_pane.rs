@@ -22,7 +22,7 @@ use atomos_desktop_kit::label::{self, Label};
 use atomos_desktop_kit::layout::{
     COMPACT, CONDITIONS, MINIMUM_HEIGHT, MINIMUM_WIDTH, NARROW, TWO_COLUMN,
 };
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_desktop_kit::utility_pane::{Presentation, UtilityPane};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::wait::{LIVENESS, drained, until, waited};
@@ -56,7 +56,6 @@ static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &[],
     keyboard: Keyboard::Application,
-    window_state: WindowState::Settings,
 };
 
 /// A width beside the content, above the two-column width.
