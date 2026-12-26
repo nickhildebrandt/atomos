@@ -353,6 +353,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-ccitt"
+version = "0.1.0"
+dependencies = [
+ "atomos-budget",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-ci"
 version = "0.1.0"
 dependencies = [
@@ -944,6 +952,7 @@ dependencies = [
  "atomos-camera-model",
  "atomos-cargo",
  "atomos-cbor",
+ "atomos-ccitt",
  "atomos-ci",
  "atomos-clocks-model",
  "atomos-code-coverage",
@@ -998,8 +1007,11 @@ dependencies = [
  "atomos-init",
  "atomos-intake",
  "atomos-ipp",
+ "atomos-jbig2",
  "atomos-jinja",
  "atomos-journal",
+ "atomos-jpeg",
+ "atomos-jpeg2000",
  "atomos-jsonpath",
  "atomos-kernel-modules",
  "atomos-keyring",
@@ -1028,6 +1040,7 @@ dependencies = [
  "atomos-paint",
  "atomos-password-policy",
  "atomos-pdf-font",
+ "atomos-pdf-image",
  "atomos-pdf-lab",
  "atomos-pdf-syntax",
  "atomos-peer",
@@ -1304,6 +1317,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-jbig2"
+version = "0.1.0"
+dependencies = [
+ "atomos-budget",
+ "atomos-ccitt",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-jinja"
 version = "0.1.0"
 
@@ -1313,6 +1335,23 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-syscall",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-jpeg"
+version = "0.1.0"
+dependencies = [
+ "atomos-budget",
+ "thiserror",
+ "zune-jpeg",
+]
+
+[[package]]
+name = "atomos-jpeg2000"
+version = "0.1.0"
+dependencies = [
+ "atomos-budget",
  "thiserror",
 ]
 
@@ -1729,6 +1768,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-pdf-image"
+version = "0.1.0"
+dependencies = [
+ "atomos-budget",
+ "atomos-ccitt",
+ "atomos-jbig2",
+ "atomos-jpeg",
+ "atomos-jpeg2000",
+ "atomos-pdf-syntax",
+]
+
+[[package]]
 name = "atomos-pdf-lab"
 version = "0.1.0"
 dependencies = [
@@ -1801,15 +1852,16 @@ dependencies = [
 name = "atomos-picture-loader"
 version = "0.1.0"
 dependencies = [
+ "atomos-budget",
  "atomos-colour",
  "atomos-confinement",
+ "atomos-jpeg",
  "atomos-metadata",
  "atomos-picture",
  "atomos-resample",
  "atomos-syscall",
  "atomos-version",
  "png",
- "zune-jpeg",
 ]
 
 [[package]]

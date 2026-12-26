@@ -553,6 +553,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-ccitt"
+version = "0.1.0"
+dependencies = [
+ "atomos-budget",
+ "atomos-error",
+ "atomos-testkit",
+ "hex",
+ "png",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-ci"
 version = "0.1.0"
 dependencies = [
@@ -1956,6 +1969,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-jbig2"
+version = "0.1.0"
+dependencies = [
+ "atomos-budget",
+ "atomos-ccitt",
+ "atomos-error",
+ "atomos-testkit",
+ "png",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-jinja"
 version = "0.1.0"
 dependencies = [
@@ -1975,6 +2001,32 @@ dependencies = [
  "hex",
  "proptest",
  "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-jpeg"
+version = "0.1.0"
+dependencies = [
+ "atomos-budget",
+ "atomos-error",
+ "atomos-syscall",
+ "atomos-testkit",
+ "libtest-mimic",
+ "proptest",
+ "thiserror",
+ "zune-jpeg",
+]
+
+[[package]]
+name = "atomos-jpeg2000"
+version = "0.1.0"
+dependencies = [
+ "atomos-budget",
+ "atomos-error",
+ "atomos-testkit",
+ "png",
+ "proptest",
  "thiserror",
 ]
 
@@ -2676,6 +2728,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-pdf-image"
+version = "0.1.0"
+dependencies = [
+ "atomos-budget",
+ "atomos-ccitt",
+ "atomos-error",
+ "atomos-jbig2",
+ "atomos-jpeg",
+ "atomos-jpeg2000",
+ "atomos-pdf-syntax",
+ "atomos-syscall",
+ "atomos-testkit",
+ "libtest-mimic",
+ "proptest",
+]
+
+[[package]]
 name = "atomos-pdf-lab"
 version = "0.1.0"
 dependencies = [
@@ -2771,9 +2840,11 @@ dependencies = [
 name = "atomos-picture-loader"
 version = "0.1.0"
 dependencies = [
+ "atomos-budget",
  "atomos-colour",
  "atomos-confinement",
  "atomos-error",
+ "atomos-jpeg",
  "atomos-metadata",
  "atomos-picture",
  "atomos-resample",
@@ -2787,7 +2858,6 @@ dependencies = [
  "proptest",
  "tempfile",
  "thiserror",
- "zune-jpeg",
 ]
 
 [[package]]
