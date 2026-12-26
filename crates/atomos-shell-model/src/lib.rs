@@ -20,8 +20,13 @@
 //!   format, [`workspaces`] the Activities button's dots and whether the
 //!   overview shows its strip;
 //! - [`provided`] what apps provide the shell -- the kinds a desktop
-//!   entry declares, live items and date-menu entries, the search's results
-//!   (decision 0262);
+//!   entry declares, each provider by its name and path, live items and
+//!   date-menu entries, the search's results (decision 0262);
+//! - [`search`] the overview's search over the providers: what each is
+//!   asked as the person types, the answers taken and the sections' order;
+//! - [`commands`] what an app answers the shell's search with over the
+//!   commands of its active window (decision 0262 as amended on
+//!   2026-12-26);
 //! - [`file_action`] the actions apps offer on files, which Files and the
 //!   viewers show (decision 0329): their declarations read, and what a
 //!   menu shows of them for a selection;
@@ -40,12 +45,14 @@
 
 pub mod calendar;
 pub mod clock;
+pub mod commands;
 pub mod desktop;
 pub mod dock;
 pub mod file_action;
 pub mod launcher;
 pub mod provided;
 pub mod quick_settings;
+pub mod search;
 pub mod text;
 pub mod workspaces;
 

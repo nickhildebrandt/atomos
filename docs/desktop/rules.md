@@ -1315,8 +1315,15 @@ the shell's or Settings' block before it lands, in the kind named.)*
     (`org.gnome.Shell.SearchProvider2`), live items
     (`de.ts13.atomos.Shell.LiveItems1`), the date menu's entries
     (`de.ts13.atomos.Shell.DateMenu1`), media (MPRIS 2.2), quick actions
-    (the entry's `Actions=`). The shell trusts the image's entries alone,
-    never one in the person's home.
+    (the entry's `Actions=`), and the commands of the app in front
+    (`de.ts13.atomos.Shell.Commands1`: a `SearchProvider2` at the app's
+    path's `commands`, asked of the focused app alone, never started by
+    the call; decision 0262 as amended on 2026-12-26). The shell trusts
+    the image's entries alone, never one in the person's home.
+  - A provider is kept by its name and its path
+    (`atomos_shell_model::provided::Provider`): one app's search results
+    and its commands are two sections, each asked within its own last
+    results (`atomos_shell_model::search`).
   - Nothing is polled: the whole list is pushed with `ItemsChanged`; a
     count is an instant on the boot clock, drawn by the shell, which wakes
     once a second only while one runs (R22.4).
