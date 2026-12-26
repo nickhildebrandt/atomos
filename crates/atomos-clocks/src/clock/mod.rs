@@ -24,9 +24,12 @@ use std::time::Duration;
 
 use atomos_clocks_model::clock_face::Format;
 use atomos_clocks_model::locale::Words;
-use atomos_desktop_kit::journal;
-use atomos_journal::Priority;
-use atomos_system_clock::{Deadline, Error, Event, Period, SystemClock, Wall};
+use atomos_journal::message::clocks::{
+    CLOCKS_KERNEL_CLOCK_REFUSED, CLOCKS_ZONE_CHANGED, CLOCKS_ZONE_NOT_FOLLOWED,
+};
+use atomos_journal::message::desktop::APP_WORK_PANICKED;
+use atomos_journal::{Journal, Priority};
+use atomos_system_clock::{Deadline, Error, Event, Fault, Period, SystemClock, Wall};
 use glib::prelude::*;
 use glib::subclass::prelude::*;
 use jiff::tz::TimeZone;
@@ -85,16 +88,15 @@ impl Clock {
             match event {
                 Event::Wall | Event::WallSet => clock.tick(),
                 Event::Zone => {
-                    journal::say(
+                    atomos_journal::say(
                         Priority::Info,
-                        &atomos_system_clock::zone_change_said(&clock.zone()),
+                        &CLOCKS_ZONE_CHANGED,
+                        atomos_system_clock::zone_change_said(&clock.zone()),
                     );
                     clock.emit_by_name::<()>("zone-changed", &[]);
                     clock.tick();
                 }
-                Event::Fault(fault) => {
-                    journal::say(Priority::Warning, &atomos_error::said(&fault));
-                }
+                Event::Fault(fault) => fault_said(&mut atomos_journal::Process, &fault),
             }
         }
     }
@@ -123,7 +125,13 @@ impl Clock {
     pub fn boot(&self) -> Option<Duration> {
         self.system_clock()
             .since_boot()
-            .inspect_err(|error| journal::say(Priority::Warning, &atomos_error::said(error)))
+            .inspect_err(|error| {
+                atomos_journal::say(
+                    Priority::Warning,
+                    &CLOCKS_KERNEL_CLOCK_REFUSED,
+                    atomos_error::said(error),
+                );
+            })
             .ok()
     }
 
@@ -227,6 +235,18 @@ pub struct Schedule {
     _deadline: Deadline,
 }
 
+/// Says the system clock's `fault` to `journal`, as the message of what
+/// failed: a timer the kernel refused, the zone not followed, or the zone's
+/// reader's panic, as every app's work's.
+fn fault_said(journal: &mut dyn Journal, fault: &Fault) {
+    let (priority, message) = match fault {
+        Fault::Arm(_) | Fault::Read(_) => (Priority::Warning, &CLOCKS_KERNEL_CLOCK_REFUSED),
+        Fault::Unwatched(_) | Fault::Zone(_) => (Priority::Warning, &CLOCKS_ZONE_NOT_FOLLOWED),
+        Fault::Panicked => (Priority::Error, &APP_WORK_PANICKED),
+    };
+    journal.say(priority, message, atomos_error::said(fault));
+}
+
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;
@@ -234,11 +254,52 @@ mod tests {
     use std::time::Duration;
 
     use atomos_clocks_model::locale::Words;
+    use atomos_journal::message::clocks::{CLOCKS_KERNEL_CLOCK_REFUSED, CLOCKS_ZONE_NOT_FOLLOWED};
+    use atomos_journal::message::desktop::APP_WORK_PANICKED;
+    use atomos_journal::{Priority, Recording};
     use atomos_system_clock::{Event, Fault};
     use jiff::Timestamp;
     use jiff::tz::TimeZone;
 
-    use super::Clock;
+    use super::{Clock, fault_said};
+
+    /// Requirement: each fault of the system clock is said as the message
+    /// of what failed, with its cause: a timer refused and the zone not
+    /// followed at a warning, the zone's reader's panic as every app's
+    /// work's, at an error. Technique: one fault of each kind said to a
+    /// recording. Oracle: the Clocks' catalogue.
+    #[test]
+    fn each_fault_of_the_clock_is_said_as_the_message_of_what_failed() {
+        let refused = || std::io::Error::from_raw_os_error(22);
+        let unread = || "no zone".parse::<Timestamp>().expect_err("no instant");
+        let mut journal = Recording::default();
+        for fault in [
+            Fault::Arm(refused()),
+            Fault::Read(refused()),
+            Fault::Zone(unread()),
+            Fault::Panicked,
+        ] {
+            fault_said(&mut journal, &fault);
+        }
+        assert_eq!(
+            journal.said(),
+            [
+                CLOCKS_KERNEL_CLOCK_REFUSED.name,
+                CLOCKS_KERNEL_CLOCK_REFUSED.name,
+                CLOCKS_ZONE_NOT_FOLLOWED.name,
+                APP_WORK_PANICKED.name
+            ]
+        );
+        let cause = refused().to_string();
+        for entry in journal.of(&CLOCKS_KERNEL_CLOCK_REFUSED) {
+            assert_eq!(entry.priority, Priority::Warning);
+            assert!(entry.text.contains(&cause), "{}", entry.text);
+        }
+        let zone = &journal.of(&CLOCKS_ZONE_NOT_FOLLOWED)[0];
+        assert_eq!(zone.priority, Priority::Warning);
+        assert!(zone.text.contains(&unread().to_string()), "{}", zone.text);
+        assert_eq!(journal.of(&APP_WORK_PANICKED)[0].priority, Priority::Error);
+    }
 
     #[test]
     fn the_system_clock_s_events_tick_its_faults_are_said_and_a_gone_clock_hears_none() {
