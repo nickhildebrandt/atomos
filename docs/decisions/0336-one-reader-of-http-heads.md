@@ -1,10 +1,13 @@
 # 0336 -- One reader and writer of HTTP/1.1's heads
 
-**Date:** 2026-12-24 · **Status:** accepted 2026-12-24, the
+**Date:** 2026-12-24 · **Status:** amended; accepted 2026-12-24, the
 implementation details of roadmap M3.238, decided by the developer
 session within §4, §5a and §5d rule 28 and the brief `httpheads`
 (archreview-r6 R6-10), which left the crate's place and the adoption of
-`httparse` to it · **Amends:**
+`httparse` to it · **Amended by:**
+[0395](0395-http-1-1-s-messages-adopted-from-ureq-proto.md) (2026-12-26):
+the crate holds HTTP/1.1's messages, their contents and the state machines
+adopted from ureq-proto, and reads no version but 1.1 · **Amends:**
 [0074](0074-the-cryptography-crate.md) (the test daemon's library holds
 no HTTP reader) · **Paragraphs:** §4, §5, §5a, §5d rules 28, 30, 38 ·
 roadmap M3.238
@@ -133,3 +136,20 @@ place to measure again, and the scan for a line's end is where to begin.
     `provider.rs`, `write!`): a field taken from a file of terms could
     write a head the reader refuses, which a `Response` would refuse to
     build.
+
+## Amended 2026-12-26: messages, not heads alone (decision 0395)
+
+The crate holds HTTP/1.1's messages now: a content's framing, the chunked
+coding and its trailers, and a client's, a server's and an
+intermediary's state machines adopted from ureq-proto 0.7.2 (decision
+0395, roadmap M4.225). It is still pure -- no input or output but
+`receive`, nothing asynchronous, `thiserror` its one dependency -- and
+this record's reader is still the one reader of a head, under the machines
+and of a trailer section. The version 1.0 left it: a head of any version
+but HTTP/1.1 is refused as `Error::Version`, which a server answers `505`,
+and `Version` is gone from the interface. `Request::body` and its `Body`
+are `Request::framing` and `Framing`, the length bounded by the caller. A
+request's target holds the characters a URI holds (RFC 3986 section 2):
+the visible ones no URI holds -- `"`, `<`, `>`, `\`, `^`, `` ` ``, `{`, `|`,
+`}` -- and a fragment's `#` are refused as `Error::Target`, stricter
+than hyper, which refuses `<`, `>` and `` ` `` alone.

@@ -3,21 +3,22 @@
 //! A response's head: its status line, `HTTP-version SP status-code SP
 //! reason-phrase` (RFC 9112 section 4), and its fields.
 
+use std::borrow::Cow;
 use std::fmt;
 
 use crate::grammar::{self, Lines};
-use crate::{Error, Field, Fields, Head, Invalid, Limits, Version, Whole};
+use crate::{Error, Field, Fields, Head, Invalid, Limits, Whole};
 
-/// A status line: the version, the status and its reason phrase.
+/// A status line of HTTP/1.1: the status and its reason phrase.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StatusLine {
-    version: Version,
     status: u16,
-    reason: Vec<u8>,
+    /// The phrase, borrowed where it is the status's own.
+    reason: Cow<'static, [u8]>,
 }
 
 impl StatusLine {
-    /// The line that answers with `status` in HTTP/1.1, the reason phrase
+    /// The line that answers with `status`, the reason phrase
     /// RFC 9110 section 15 gives it -- none for a status it names not.
     ///
     /// # Errors
@@ -28,16 +29,9 @@ impl StatusLine {
             return Err(Invalid::Status);
         }
         Ok(Self {
-            version: Version::Http11,
             status,
-            reason: phrase(status).as_bytes().to_vec(),
+            reason: Cow::Borrowed(phrase(status).as_bytes()),
         })
-    }
-
-    /// The same line in `version`.
-    #[must_use]
-    pub fn in_version(self, version: Version) -> Self {
-        Self { version, ..self }
     }
 
     /// The same line with `reason` for its reason phrase.
@@ -51,7 +45,7 @@ impl StatusLine {
             return Err(Invalid::Reason);
         }
         Ok(Self {
-            reason: reason.to_vec(),
+            reason: Cow::Owned(reason.to_vec()),
             ..self
         })
     }
@@ -61,9 +55,9 @@ impl StatusLine {
     ///
     /// # Errors
     ///
-    /// [`Error`]: the line is no status line, its version neither 1.0 nor
-    /// 1.1, its status not from 100 to 599, its reason phrase not text, or
-    /// it breaks a limit or how a line ends.
+    /// [`Error`]: the line is no status line, its version not 1.1, its
+    /// status not from 100 to 599, its reason phrase not text, or it
+    /// breaks a limit or how a line ends.
     pub fn read(input: &[u8], limits: &Limits) -> Result<Option<Whole<Self>>, Error> {
         let mut lines = Lines::new(input, limits);
         let Some(content) = lines.next()? else {
@@ -80,7 +74,9 @@ impl StatusLine {
     /// every client reads it.
     fn of(content: &[u8]) -> Result<Self, Error> {
         let (version, rest) = content.split_at_checked(8).ok_or(Error::StatusLine)?;
-        let version = Version::read(version)?.ok_or(Error::StatusLine)?;
+        if !grammar::version(version)? {
+            return Err(Error::StatusLine);
+        }
         let Some((b' ', rest)) = rest.split_first() else {
             return Err(Error::StatusLine);
         };
@@ -102,17 +98,15 @@ impl StatusLine {
         if !grammar::reason(reason) {
             return Err(Error::Reason);
         }
+        let own = phrase(status).as_bytes();
         Ok(Self {
-            version,
             status,
-            reason: reason.to_vec(),
+            reason: if reason == own {
+                Cow::Borrowed(own)
+            } else {
+                Cow::Owned(reason.to_vec())
+            },
         })
-    }
-
-    /// The version.
-    #[must_use]
-    pub fn version(&self) -> Version {
-        self.version
     }
 
     /// The status.
@@ -136,10 +130,11 @@ impl StatusLine {
     }
 
     /// The line written after `out`.
-    fn write(&self, out: &mut Vec<u8>) {
-        out.extend_from_slice(self.version.word().as_bytes());
+    pub(crate) fn write(&self, out: &mut Vec<u8>) {
+        out.reserve(self.reason.len() + 15);
+        out.extend_from_slice(grammar::VERSION);
         out.push(b' ');
-        out.extend_from_slice(self.status.to_string().as_bytes());
+        out.extend_from_slice(&digits(self.status));
         out.push(b' ');
         out.extend_from_slice(&self.reason);
         out.extend_from_slice(b"\r\n");
@@ -153,12 +148,11 @@ impl fmt::Display for StatusLine {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let reason = String::from_utf8_lossy(&self.reason);
         if reason.is_empty() {
-            write!(formatter, "{} {}", self.version, self.status)
+            write!(formatter, "HTTP/1.1 {}", self.status)
         } else {
             write!(
                 formatter,
-                "{} {} {}",
-                self.version,
+                "HTTP/1.1 {} {}",
                 self.status,
                 reason.escape_default()
             )
@@ -166,9 +160,16 @@ impl fmt::Display for StatusLine {
     }
 }
 
-/// The reason phrase RFC 9110 section 15 gives `status`; none for one it
-/// names not.
-fn phrase(status: u16) -> &'static str {
+/// The three digits of `status`, one from 100 to 999.
+fn digits(status: u16) -> [u8; 3] {
+    // Each digit is below ten, and so fits a byte.
+    let digit = |value: u16| b'0' + u8::try_from(value % 10).unwrap_or(0);
+    [digit(status / 100), digit(status / 10), digit(status)]
+}
+
+/// The reason phrase RFC 9110 section 15 or RFC 6585 gives `status`;
+/// none for one they name not.
+pub(crate) fn phrase(status: u16) -> &'static str {
     match status {
         100 => "Continue",
         101 => "Switching Protocols",
@@ -208,13 +209,16 @@ fn phrase(status: u16) -> &'static str {
         421 => "Misdirected Request",
         422 => "Unprocessable Content",
         426 => "Upgrade Required",
+        428 => "Precondition Required",
         429 => "Too Many Requests",
+        431 => "Request Header Fields Too Large",
         500 => "Internal Server Error",
         501 => "Not Implemented",
         502 => "Bad Gateway",
         503 => "Service Unavailable",
         504 => "Gateway Timeout",
         505 => "HTTP Version Not Supported",
+        511 => "Network Authentication Required",
         _ => "",
     }
 }
@@ -258,12 +262,6 @@ impl Response {
         self.line.status()
     }
 
-    /// Its version.
-    #[must_use]
-    pub fn version(&self) -> Version {
-        self.line.version()
-    }
-
     /// Its fields.
     #[must_use]
     pub fn fields(&self) -> &Fields {
@@ -293,17 +291,37 @@ impl Head for Response {
 
     fn written(&self) -> Vec<u8> {
         let mut out = Vec::new();
-        self.line.write(&mut out);
-        self.fields.write(&mut out);
+        self.write_open(&mut out);
         out.extend_from_slice(b"\r\n");
         out
     }
 }
 
+impl Response {
+    /// It as it is sent, without the empty line that ends its head: what
+    /// the machine that sends it writes its own fields after.
+    pub(crate) fn write_open(&self, out: &mut Vec<u8>) {
+        self.line.write(out);
+        self.fields.write(out);
+    }
+
+    /// Its line and fields, to be made into another response: a
+    /// forwarded one.
+    pub(crate) fn into_parts(self) -> (StatusLine, Fields) {
+        (self.line, self.fields)
+    }
+
+    /// A response of `line` and `fields`, each held to the grammar
+    /// already.
+    pub(crate) fn of(line: StatusLine, fields: Fields) -> Self {
+        Self { line, fields }
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Response, StatusLine, phrase};
-    use crate::{Error, Head, Invalid, Limits, Version, Whole};
+    use super::{Response, StatusLine, digits, phrase};
+    use crate::{Error, Head, Invalid, Limits, Whole};
 
     fn read(input: &[u8]) -> Result<Option<Whole<Response>>, Error> {
         Response::read(input, &Limits::STANDARD)
@@ -311,11 +329,10 @@ mod tests {
 
     #[test]
     fn a_response_is_read_with_its_status_line_and_fields() {
-        let input = b"HTTP/1.0 404 Not Found\r\nServer: x\r\n\r\nbody";
+        let input = b"HTTP/1.1 404 Not Found\r\nServer: x\r\n\r\nbody";
         let Whole { head, length } = read(input).expect("it reads").expect("it is whole");
         assert_eq!(length, input.len() - 4);
         assert_eq!(head.status(), 404);
-        assert_eq!(head.version(), Version::Http10);
         assert_eq!(head.line().reason(), b"Not Found");
         assert_eq!(head.fields().text("server"), Some("x"));
     }
@@ -352,7 +369,7 @@ mod tests {
                 &b"HTTP/1.1 403 Forbidden\r\n\r\n"[..],
                 "HTTP/1.1 403 Forbidden",
             ),
-            (b"HTTP/1.0 204\r\n\r\n", "HTTP/1.0 204"),
+            (b"HTTP/1.1 204\r\n\r\n", "HTTP/1.1 204"),
             (
                 b"HTTP/1.1 200 OK \xe4\t\r\n\r\n",
                 "HTTP/1.1 200 OK \\u{fffd}\\t",
@@ -367,7 +384,7 @@ mod tests {
     fn every_malformed_status_line_is_refused() {
         // Partition of the status line's faults; the fields are the
         // request's, read by the same lines.
-        let cases: [(&[u8], Error); 11] = [
+        let cases: [(&[u8], Error); 12] = [
             (b"HTTP/1.1\r\n\r\n", Error::StatusLine),
             (b"HTTP/1.1  200 OK\r\n\r\n", Error::Status),
             (b"HTTP/1.1 20\r\n\r\n", Error::Status),
@@ -377,6 +394,7 @@ mod tests {
             (b"HTTP/1.1 2x0 OK\r\n\r\n", Error::Status),
             (b"HTTP/1.1 200 O\x01K\r\n\r\n", Error::Reason),
             (b"HTTP/2.0 200 OK\r\n\r\n", Error::Version),
+            (b"HTTP/1.0 200 OK\r\n\r\n", Error::Version),
             (b"SSH-2.0-OpenSSH_9.9\r\n", Error::StatusLine),
             (
                 b"HTTP/1.1 200 OK\nServer: x\n\n",
@@ -419,11 +437,8 @@ mod tests {
         let line = StatusLine::new(299).expect("a status no phrase names");
         assert_eq!(line.written(), b"HTTP/1.1 299 \r\n");
         assert_eq!(line.clone().with_reason("A\r\n"), Err(Invalid::Reason));
-        let line = line
-            .in_version(Version::Http10)
-            .with_reason("Fine")
-            .expect("a phrase");
-        assert_eq!(line.written(), b"HTTP/1.0 299 Fine\r\n");
+        let line = line.with_reason("Fine").expect("a phrase");
+        assert_eq!(line.written(), b"HTTP/1.1 299 Fine\r\n");
         let response = Response::new(StatusLine::new(503).expect("a status"))
             .with("Retry-After", "3")
             .expect("a field");
@@ -443,7 +458,15 @@ mod tests {
     }
 
     #[test]
-    fn every_status_rfc_9110_names_has_its_phrase_and_others_none() {
+    fn a_status_is_written_as_its_three_digits() {
+        // Boundary: the first and last status, a zero inside.
+        assert_eq!(digits(100), *b"100");
+        assert_eq!(digits(599), *b"599");
+        assert_eq!(digits(404), *b"404");
+    }
+
+    #[test]
+    fn every_status_rfc_9110_and_rfc_6585_name_has_its_phrase_and_others_none() {
         for status in 100..=599 {
             let phrase = phrase(status);
             assert!(
@@ -458,6 +481,6 @@ mod tests {
         let named = (100..=599)
             .filter(|&status| !phrase(status).is_empty())
             .count();
-        assert_eq!(named, 45);
+        assert_eq!(named, 48);
     }
 }

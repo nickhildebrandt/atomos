@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use atomos_dyndns::dyndns2::{self, LATER, Outcome};
 use atomos_dyndns::{address, service};
-use atomos_http::{Request, Version};
+use atomos_http::Request;
 use atomos_testkit::http::{Answer, Asked, Origin, Server, Settings};
 use atomos_testkit::timeout::Timeout;
 
@@ -66,11 +66,10 @@ fn the_update_carries_the_domain_the_address_and_the_account() {
         Ok(Outcome::Kept)
     );
     assert_eq!(
-        (request.method(), request.target(), request.version()),
+        (request.method(), request.target()),
         (
             "GET",
-            "/nic/update?hostname=office.example.com&myip=203.0.113.7",
-            Version::Http11
+            "/nic/update?hostname=office.example.com&myip=203.0.113.7"
         )
     );
     let header = |name: &str| {

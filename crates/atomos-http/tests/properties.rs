@@ -10,41 +10,22 @@
 //! same (an oracle of the specification's: RFC 9112's grammar, which the
 //! strategies below write).
 
-use atomos_http::{Error, Head, Limits, Request, RequestLine, Response, StatusLine, Version};
+mod common;
+
+use atomos_http::{Error, Head, Limits, Request, RequestLine, Response, StatusLine};
 use proptest::prelude::*;
 
-/// A token (RFC 9110 section 5.6.2).
-fn token() -> impl Strategy<Value = String> {
-    "[!#$%&'*+.^_`|~0-9A-Za-z-]{1,12}"
-}
-
-/// A field's value: text, no white space around it.
-fn value() -> impl Strategy<Value = Vec<u8>> {
-    proptest::collection::vec(
-        prop_oneof![
-            8 => 0x21_u8..=0x7e,
-            1 => Just(b' '),
-            1 => Just(b'\t'),
-            1 => 0x80_u8..=0xff,
-        ],
-        0..24,
-    )
-    .prop_map(|value| value.trim_ascii().to_vec())
-}
+use common::{token, value};
 
 /// Fields: names and values.
 fn fields() -> impl Strategy<Value = Vec<(String, Vec<u8>)>> {
     proptest::collection::vec((token(), value()), 0..8)
 }
 
-fn version() -> impl Strategy<Value = Version> {
-    prop_oneof![Just(Version::Http10), Just(Version::Http11)]
-}
-
 /// Any request head that reads.
-fn request() -> impl Strategy<Value = Request> {
-    (token(), "[!-~]{1,40}", version(), fields()).prop_map(|(method, target, version, fields)| {
-        let line = RequestLine::new(&method, &target, version).expect("a line of the grammar");
+fn requests() -> impl Strategy<Value = Request> {
+    (token(), "[!$-;=?-\\[\\]_a-z~]{1,40}", fields()).prop_map(|(method, target, fields)| {
+        let line = RequestLine::new(&method, &target).expect("a line of the grammar");
         fields
             .iter()
             .try_fold(Request::new(line), |request, (name, value)| {
@@ -55,28 +36,20 @@ fn request() -> impl Strategy<Value = Request> {
 }
 
 /// Any response head that reads.
-fn response() -> impl Strategy<Value = Response> {
-    (
-        100_u16..=599,
-        version(),
-        proptest::option::of(value()),
-        fields(),
-    )
-        .prop_map(|(status, version, reason, fields)| {
-            let line = StatusLine::new(status)
-                .expect("a status")
-                .in_version(version);
-            let line = match reason {
-                Some(reason) => line.with_reason(reason).expect("a phrase of the grammar"),
-                None => line,
-            };
-            fields
-                .iter()
-                .try_fold(Response::new(line), |response, (name, value)| {
-                    response.with(name, value)
-                })
-                .expect("fields of the grammar")
-        })
+fn responses() -> impl Strategy<Value = Response> {
+    (100_u16..=599, proptest::option::of(value()), fields()).prop_map(|(status, reason, fields)| {
+        let line = StatusLine::new(status).expect("a status");
+        let line = match reason {
+            Some(reason) => line.with_reason(reason).expect("a phrase of the grammar"),
+            None => line,
+        };
+        fields
+            .iter()
+            .try_fold(Response::new(line), |response, (name, value)| {
+                response.with(name, value)
+            })
+            .expect("fields of the grammar")
+    })
 }
 
 /// The laws every head of a kind keeps: written, it reads back as itself,
@@ -123,7 +96,7 @@ proptest! {
 
     #[test]
     fn a_written_request_reads_back_whole_and_each_beginning_is_waited_for(
-        request in request(),
+        request in requests(),
         after in proptest::collection::vec(any::<u8>(), 0..32),
     ) {
         lawful(&request, &after)?;
@@ -131,7 +104,7 @@ proptest! {
 
     #[test]
     fn a_written_response_reads_back_whole_and_each_beginning_is_waited_for(
-        response in response(),
+        response in responses(),
         after in proptest::collection::vec(any::<u8>(), 0..32),
     ) {
         lawful(&response, &after)?;
@@ -139,7 +112,7 @@ proptest! {
 
     #[test]
     fn a_line_feed_alone_is_refused_wherever_it_ends_a_line(
-        request in request(),
+        request in requests(),
         which in any::<usize>(),
     ) {
         let bare = ended_otherwise(&request.written(), which, b"\n");
@@ -154,7 +127,7 @@ proptest! {
 
     #[test]
     fn a_field_folded_over_lines_is_refused_wherever_it_stands(
-        response in response(),
+        response in responses(),
         which in any::<usize>(),
         white in prop_oneof![Just(&b" "[..]), Just(&b"\t"[..])],
     ) {
@@ -176,7 +149,7 @@ proptest! {
 
     #[test]
     fn a_head_is_refused_once_it_outgrows_its_limit_and_read_within_it(
-        request in request(),
+        request in requests(),
     ) {
         // Boundary: the head's own length, and one byte under it.
         let written = request.written();

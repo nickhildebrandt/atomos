@@ -8,14 +8,24 @@
 //! reader would read otherwise. Where httparse takes a head this reader
 //! refuses, the refusal is one this reader makes on purpose: a line feed
 //! alone, a carriage return alone, white space before a field, a request's
-//! target beyond ASCII, a status outside 100 to 599. Its values are
+//! target beyond ASCII or of a character no URI holds or a fragment, a
+//! status outside 100 to 599, HTTP/1.0 (the owner, D-20261226-1648). Its
+//! values are
 //! compared without the white space around them, which RFC 9110 section
-//! 5.5 leaves out of a value and httparse leaves in. And the speed of
-//! both on the same heads, measured.
+//! 5.5 leaves out of a value and httparse leaves in. A chunk's line is
+//! held to httparse's `parse_chunk_size` alike: where this reader takes
+//! one, httparse takes the same line to the same size, and where it
+//! refuses one httparse takes, the refusal is RFC 9112 section 7.1's
+//! stricter reading -- no size at all, an extension or white space not of
+//! its grammar, a line feed or carriage return alone, a bound. And the
+//! speed of both on the same heads, measured.
 
 use std::time::Instant;
 
-use atomos_http::{Error, Head, Limits, Request, Response};
+use atomos_http::{
+    Decoder, Delimitation, Error, Framing, Head, Limits, Malformed, MessageLimits, Request,
+    Response,
+};
 use proptest::prelude::*;
 
 /// How many fields httparse is given room for: more than [`Limits`] lets
@@ -71,13 +81,9 @@ fn reference_response(input: &[u8]) -> Result<Option<ResponseParts>, httparse::E
     })
 }
 
-/// The minor version httparse names a version by.
-fn minor(version: atomos_http::Version) -> u8 {
-    match version {
-        atomos_http::Version::Http10 => 0,
-        atomos_http::Version::Http11 => 1,
-    }
-}
+/// The minor version httparse names HTTP/1.1 by, the one this reader
+/// reads.
+const MINOR: u8 = 1;
 
 /// The fields of a head as httparse lists them.
 fn listed(fields: &atomos_http::Fields) -> Listed {
@@ -100,6 +106,7 @@ fn stricter(error: Error) -> bool {
             | Error::FieldValue { .. }
             | Error::Reason
             | Error::Status
+            | Error::Version
     )
 }
 
@@ -120,8 +127,124 @@ fn bytes(start: &'static [u8]) -> impl Strategy<Value = Vec<u8>> {
     .prop_map(move |rest| [start, &rest].concat())
 }
 
+/// The bounds a chunk's line is read under: a content of 64 KiB at most,
+/// extensions well past any line made below.
+const CHUNKS: MessageLimits = MessageLimits {
+    head: Limits::STANDARD,
+    length: 1 << 16,
+    extension: 256,
+    trailers: 1 << 10,
+    interim: 4,
+};
+
+/// A chunk's line as httparse reads it at the start of `input`: how many
+/// bytes the line takes and the size it says, none where it waits, or its
+/// refusal.
+fn reference_chunk(input: &[u8]) -> Result<Option<(usize, u64)>, httparse::InvalidChunkSize> {
+    Ok(match httparse::parse_chunk_size(input)? {
+        httparse::Status::Partial => None,
+        httparse::Status::Complete(read) => Some(read),
+    })
+}
+
+/// A chunk's line as this reader reads it at the start of `input`, which
+/// holds more than the size it may say after the line: how many bytes the
+/// line takes and the size it says, none where it waits, or its refusal.
+fn this_chunk(input: &[u8]) -> Result<Option<(usize, u64)>, Malformed> {
+    let mut decoder = Decoder::new(Delimitation::Framed(Framing::Chunked), CHUNKS);
+    let piece = decoder.read(input)?;
+    if piece.taken == 0 {
+        return Ok(None);
+    }
+    // A line taken ended at the first line feed; a size of none reads on
+    // into the trailer section, which tells nothing of the line.
+    let line = input
+        .iter()
+        .position(|&byte| byte == b'\n')
+        .map_or(input.len(), |end| end + 1);
+    assert!(
+        piece.content.is_empty() || piece.content.start == line,
+        "a content at {:?} after a line of {line} bytes",
+        piece.content
+    );
+    Ok(Some((line, piece.content.len() as u64)))
+}
+
+/// Whether `why`, this reader's refusal of `input`'s chunk line, is one it
+/// makes where httparse reads the line to `size`: RFC 9112 section 7.1's
+/// stricter readings, and the bounds.
+fn stricter_chunk(why: Malformed, input: &[u8], size: u64) -> bool {
+    let line = input
+        .iter()
+        .position(|&byte| byte == b'\r' || byte == b'\n')
+        .map_or(input, |end| &input[..end]);
+    match why {
+        // No digits at all, or bytes after them that are no extension of
+        // the grammar (httparse passes over white space and any byte of an
+        // extension).
+        Malformed::ChunkLine => line.is_empty() || !line.iter().all(u8::is_ascii_hexdigit),
+        Malformed::BareLineFeed | Malformed::BareCarriageReturn | Malformed::Extensions { .. } => {
+            true
+        }
+        Malformed::Long { most } => size > most,
+        _ => false,
+    }
+}
+
+/// A chunk's line, a size of hexadecimal digits often, then anything of
+/// what an extension and its faults are made of.
+fn chunk_line() -> impl Strategy<Value = Vec<u8>> {
+    let digit = prop_oneof![b'0'..=b'9', b'a'..=b'f', b'A'..=b'F'];
+    let after = prop_oneof![
+        3 => digit.clone(),
+        3 => Just(b';'),
+        2 => Just(b'='),
+        1 => Just(b'"'),
+        1 => Just(b'\\'),
+        2 => Just(b' '),
+        1 => Just(b'\t'),
+        3 => b'g'..=b'z',
+        1 => Just(b'\r'),
+        1 => Just(b'\n'),
+        1 => any::<u8>(),
+    ];
+    (
+        proptest::collection::vec(digit, 0..6),
+        proptest::collection::vec(after, 0..24),
+    )
+        .prop_map(|(size, rest)| [size, rest].concat())
+}
+
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
+
+    #[test]
+    fn a_chunk_s_line_this_reader_takes_httparse_takes_alike(line in chunk_line()) {
+        // The line, its end, an empty trailer section for a size of none,
+        // and more bytes than any size the bounds let a line say.
+        let input = [&line[..], b"\r\n\r\n", &vec![b'x'; 1 << 16]].concat();
+        let reference = reference_chunk(&input).ok().flatten();
+        match this_chunk(&input) {
+            Ok(Some(read)) => prop_assert_eq!(reference, Some(read), "{:?}", String::from_utf8_lossy(&line)),
+            Ok(None) => prop_assert!(false, "{:?} was waited on", String::from_utf8_lossy(&line)),
+            // A size of none read, and the trailer section after it
+            // refused: the line was taken, as httparse takes it.
+            Err(Malformed::Trailers(_) | Malformed::Untrailed { .. }) => {
+                let end = input.iter().position(|&byte| byte == b'\n').map_or(0, |end| end + 1);
+                prop_assert_eq!(reference, Some((end, 0)), "{:?}", String::from_utf8_lossy(&line));
+            }
+            Err(why) => {
+                if let Some((_, size)) = reference {
+                    prop_assert!(
+                        stricter_chunk(why, &input, size),
+                        "{}: {:?}",
+                        atomos_error::said(&why),
+                        String::from_utf8_lossy(&line)
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn a_request_this_reader_takes_httparse_takes_alike(
@@ -137,7 +260,7 @@ proptest! {
                     Some((
                         head.method().to_owned(),
                         head.target().to_owned(),
-                        minor(head.version()),
+                        MINOR,
                         listed(head.fields()),
                         whole.length,
                     ))
@@ -166,7 +289,7 @@ proptest! {
                     .map_err(|error| TestCaseError::fail(atomos_error::said(&error)))?;
                 prop_assert_eq!(
                     reference,
-                    Some((head.status(), minor(head.version()), listed(head.fields()), whole.length))
+                    Some((head.status(), MINOR, listed(head.fields()), whole.length))
                 );
             }
             Ok(None) => prop_assert!(!matches!(reference_response(&input), Ok(Some(_)))),

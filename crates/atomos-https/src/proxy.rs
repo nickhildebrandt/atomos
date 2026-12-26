@@ -686,8 +686,8 @@ pub enum Unforwarded {
         /// The method.
         method: String,
     },
-    /// Its start is no request line, `METHOD /target HTTP/1.x`.
-    #[error("the request to forward does not begin with a request line, `METHOD /target HTTP/1.x`")]
+    /// Its start is no request line, `METHOD /target HTTP/1.1`.
+    #[error("the request to forward does not begin with a request line, `METHOD /target HTTP/1.1`")]
     Lineless,
     /// The proxy answered `407`: it asks for credentials, or refused those
     /// it was given.
@@ -1130,10 +1130,10 @@ mod tests {
         assert_eq!(
             forwarded(
                 &plain,
-                b"HEAD /dists/trixie/InRelease?by-hash=1 HTTP/1.0\r\n",
+                b"HEAD /dists/trixie/InRelease?by-hash=1 HTTP/1.1\r\n",
                 "http://archive.test:8080"
             ),
-            "HEAD http://archive.test:8080/dists/trixie/InRelease?by-hash=1 HTTP/1.0\r\n"
+            "HEAD http://archive.test:8080/dists/trixie/InRelease?by-hash=1 HTTP/1.1\r\n"
         );
         let with = Proxy::read("http://user:p%40ss@proxy:3128").expect("reads");
         assert_eq!(
@@ -1204,7 +1204,7 @@ mod tests {
         }
         assert_eq!(
             Unforwarded::Lineless.to_string(),
-            "the request to forward does not begin with a request line, `METHOD /target HTTP/1.x`"
+            "the request to forward does not begin with a request line, `METHOD /target HTTP/1.1`"
         );
     }
 
@@ -1213,7 +1213,6 @@ mod tests {
         let proxy = Proxy::read("http://user:secret@proxy:3128").expect("reads");
         for head in [
             &b"HTTP/1.1 200 Connection established\r\n\r\n"[..],
-            b"HTTP/1.0 200 OK\r\n\r\n",
             b"HTTP/1.1 204\r\n\r\n",
             b"HTTP/1.1 299 \r\n\r\n",
         ] {
@@ -1403,16 +1402,14 @@ mod tests {
             prop_assert!(!proxy.sparing("*").expect("reads").takes(&host, port));
         }
 
-        /// A status line of `HTTP/1.0` or `HTTP/1.1` and three digits
-        /// opens a tunnel for a `2xx` alone, and is refused with its
-        /// status otherwise.
+        /// A status line of `HTTP/1.1` and three digits opens a tunnel
+        /// for a `2xx` alone, and is refused with its status otherwise.
         #[test]
         fn a_status_line_opens_a_tunnel_for_a_success_alone(
-            minor in 0_u8..=1,
             code in 100_u16..=599,
             reason in "[ -~]{0,20}",
         ) {
-            let head = format!("HTTP/1.{minor} {code} {reason}\r\n\r\n");
+            let head = format!("HTTP/1.1 {code} {reason}\r\n\r\n");
             let answer = answer(head.as_bytes());
             prop_assert_eq!(answer.status(), code);
             let proxy = Proxy::read("proxy:3128").expect("reads");
@@ -1440,17 +1437,18 @@ mod tests {
             if let Ok(Some(whole)) = Response::read(&head, &Proxy::ANSWER)
                 && proxy.opened(&whole.head).is_ok()
             {
-                prop_assert!(head.starts_with(b"HTTP/1.1 2") || head.starts_with(b"HTTP/1.0 2"));
+                prop_assert!(head.starts_with(b"HTTP/1.1 2"));
             }
             let _ = proxy.admitted(&head);
         }
 
-        /// A GET or HEAD whose target is a path is forwarded in absolute
-        /// form, the rest of it as it was; anything else is refused.
+        /// A GET or HEAD whose target is a path of a URI's characters is
+        /// forwarded in absolute form, the rest of it as it was; anything
+        /// else is refused.
         #[test]
         fn a_request_line_is_forwarded_or_refused(
             method in "GET|HEAD|POST|get",
-            target in "/[!-~]{0,20}",
+            target in "/[!$-;=?-\\[\\]_a-z~]{0,20}",
             rest in "[ -~\r\n]{0,30}",
         ) {
             let proxy = Proxy::read("proxy:3128").expect("reads");
