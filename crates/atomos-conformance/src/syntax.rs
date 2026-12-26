@@ -410,7 +410,7 @@ fn names_a_test(path: &syn::Path) -> bool {
 
 /// Whether the attribute `meta` makes what it is on a test function: a
 /// path that names a test, alone or with its arguments in parentheses.
-fn is_test_function_meta(meta: &syn::Meta) -> bool {
+pub(crate) fn is_test_function_meta(meta: &syn::Meta) -> bool {
     match meta {
         syn::Meta::Path(path) => names_a_test(path),
         syn::Meta::List(list) => {

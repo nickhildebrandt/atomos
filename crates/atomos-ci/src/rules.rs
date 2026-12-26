@@ -797,12 +797,14 @@ mod tests {
         let root = directory.path();
         git(root, &["init", "-q"]);
         // The records at their least, which the records' rule (\u{a7}8 records)
-        // reads and finds level, the lock the catalogue's rule reads, and
-        // what the rules of errors and tests read.
+        // reads and finds level, the lock the catalogue's rule reads and the
+        // list it is pinned from (C-ORACLES-1), and what the rules of errors
+        // and tests read.
         for (path, text) in RECORDS {
             staged(root, path, text);
         }
         staged(root, "ci/oracles/packages.lock", "# The lock.\n");
+        staged(root, "ci/oracles/packages", "# The packages.\n");
         // The accuracy statement's list, which its rule reads: it holds no crate.
         staged(
             root,
@@ -864,10 +866,10 @@ mod tests {
                 "{} rule(s) over {} file(s) of the index, and stage 1's bound against the \
                  change's base's: 0 finding(s)",
                 atomos_conformance::of(Set::Lint).len(),
-                // The records, the lock, the accuracy statement's list, the
-                // lists, the registry of generated files, what the rules lint,
-                // and stage 1's bound.
-                RECORDS.len() + 5 + linted().len() + 1
+                // The records, the lock and the list it is pinned from, the
+                // accuracy statement's list, the lists, the registry of
+                // generated files, what the rules lint, and stage 1's bound.
+                RECORDS.len() + 6 + linted().len() + 1
             )),
             "{said}"
         );
@@ -1467,6 +1469,7 @@ mod tests {
             staged(root, path, text);
         }
         staged(root, "ci/oracles/packages.lock", "# The lock.\n");
+        staged(root, "ci/oracles/packages", "# The packages.\n");
         staged(
             root,
             "ci/bench-accepted.tsv",
@@ -1959,14 +1962,15 @@ mod tests {
         staged(root, "ci/a.tsv", LIST);
         // The records at their least, which the records' rule (\u{a7}8
         // records) reads, the roadmap holding the row the list names; the
-        // lock the catalogue's rule (\u{a7}13) reads; and what the rules of
-        // errors and tests read -- as the clean index of the test above
-        // holds them.
+        // lock the catalogue's rule (\u{a7}13) reads and the list it is pinned
+        // from (C-ORACLES-1); and what the rules of errors and tests read --
+        // as the clean index of the test above holds them.
         for (path, text) in RECORDS {
             staged(root, path, text);
         }
         staged(root, "docs/planning/roadmap.md", ROADMAP);
         staged(root, "ci/oracles/packages.lock", "# The lock.\n");
+        staged(root, "ci/oracles/packages", "# The packages.\n");
         for (path, text) in linted() {
             staged(root, &path, &text);
         }

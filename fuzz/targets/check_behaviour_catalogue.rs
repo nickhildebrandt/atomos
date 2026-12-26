@@ -3,8 +3,10 @@
 //! The program behaviour catalogue as the repository's rule §13 reads it
 //! (`atomos-conformance`, roadmap M3.165 point 5): the input cut at its
 //! first three NUL bytes into the table, the control table, the lock list
-//! and the generator, each a file of a tree, and every rule that names one
-//! of them among its places asked: §13. Whoever generates the table or writes the controls
+//! and the generator, each a file of a tree, and every rule that reads
+//! them alone asked: §13. A rule that reads the lock list beside files of
+//! its own -- C-ORACLES-1, the oracles' list held to it -- is
+//! `check_conformance`'s. Whoever generates the table or writes the controls
 //! writes it. Whatever the four are, the rules answer with findings, each
 //! in one of them, and never stop. The other rules read files of their own
 //! the four are not -- a Rust file, a docs page -- which they say absent
@@ -23,7 +25,7 @@ const PATHS: [&str; 4] = [
 ];
 
 /// One run: the input as the four files of a tree, and the rules that read
-/// them asked.
+/// them alone asked.
 fn exercise(data: &[u8]) {
     let mut tree = Tree::new();
     for (path, part) in PATHS
@@ -34,7 +36,7 @@ fn exercise(data: &[u8]) {
     }
     let reading: Vec<Rule> = RULES
         .iter()
-        .filter(|rule| rule.places.iter().any(|place| PATHS.contains(place)))
+        .filter(|rule| rule.places.iter().all(|place| PATHS.contains(place)))
         .copied()
         .collect();
     assert!(!reading.is_empty(), "no rule reads the catalogue");
