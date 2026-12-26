@@ -1,27 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Whether a person is present, as the service hears logind on a test's own
-//! system bus (decision 0310, the study's B5.1 and B5.2): logind played by
-//! the test, and a stranger on the bus who sends the same signals, never
-//! believed.
+//! Whether a person is present, as the relay hears logind on a test's own
+//! system bus and the latch takes what it tells (decision 0310, the study's
+//! B5.1 and B5.2): logind played by the test, and a stranger on the bus who
+//! sends the same signals, never believed.
 
 mod common;
 
 use std::sync::atomic::Ordering;
 
-use atomos_hotplug::presence::logind::{LOGIND, Logind, told};
+use atomos_hotplug::presence::logind::{self, LOGIND, Logind, told};
 use atomos_hotplug::presence::{Heard, Latch};
 use atomos_testkit::bus::{Bus, Configuration};
 use atomos_testkit::timeout::Timeout;
 
 use common::logind::{self as played, SESSION, Seat, hint, lock, sleep};
 
+/// Whether a person is present now, as the relay asks `logind` and tells
+/// `latch` what it heard -- as the service hears the relay's call.
+fn present(logind: &mut Logind, latch: &mut Latch) -> Result<bool, logind::Error> {
+    let mut heard = Vec::new();
+    let (session, sleeping) = logind.state(&mut heard)?;
+    latch.told(&heard, sleeping);
+    Ok(latch.present(session.as_ref()))
+}
+
 /// Asks `logind` with `latch` until it says `present`, within the answer's
 /// bound.
-fn settles(logind: &mut Logind, latch: &mut Latch, present: bool) -> bool {
+fn settles(logind: &mut Logind, latch: &mut Latch, present_now: bool) -> bool {
     let deadline = std::time::Instant::now() + Timeout::Answer.duration();
     while std::time::Instant::now() < deadline {
-        if logind.present(latch).expect("asked") == present {
+        if present(logind, latch).expect("asked") == present_now {
             return true;
         }
         std::thread::yield_now();
@@ -40,7 +49,7 @@ fn logind_s_lock_latches_and_only_its_own_signals_count() {
     let logind = played::Logind::start(&bus, seat.clone());
     let mut heard = Logind::connect(bus.address(), "seat0").expect("connected");
     let mut latch = Latch::default();
-    assert!(heard.present(&mut latch).expect("asked"), "unlocked");
+    assert!(present(&mut heard, &mut latch).expect("asked"), "unlocked");
 
     // A stranger's Lock is not logind's. Its call to the bus after the
     // signal returns once the bus has passed the signal on, so a present
@@ -53,7 +62,7 @@ fn logind_s_lock_latches_and_only_its_own_signals_count() {
         .name_owner(LOGIND, Timeout::Answer.duration())
         .expect("a round trip");
     assert!(
-        heard.present(&mut latch).expect("asked"),
+        present(&mut heard, &mut latch).expect("asked"),
         "a stranger's Lock"
     );
     logind.send(sleep(true));
@@ -93,7 +102,7 @@ fn logind_s_lock_latches_and_only_its_own_signals_count() {
 
     *seat.active.lock().expect("the seat") = "/";
     assert!(
-        !heard.present(&mut latch).expect("asked"),
+        !present(&mut heard, &mut latch).expect("asked"),
         "no session on the seat"
     );
     logind.stop();
@@ -110,7 +119,7 @@ fn a_connection_made_while_the_machine_goes_to_sleep_is_absent() {
     let logind = played::Logind::start(&bus, seat.clone());
     let mut heard = Logind::connect(bus.address(), "seat0").expect("connected");
     let mut latch = Latch::default();
-    assert!(!heard.present(&mut latch).expect("asked"), "asleep");
+    assert!(!present(&mut heard, &mut latch).expect("asked"), "asleep");
     seat.sleeping.store(false, Ordering::SeqCst);
     logind.send(sleep(false));
     assert!(settles(&mut heard, &mut latch, true), "woke");
@@ -139,19 +148,19 @@ fn logind_started_again_is_believed_under_its_new_name() {
 
 /// Verifies: REQ-PERIPHERAL-16. Technique: fault-injection. Oracle: specification.
 /// Fault injection -- a bus with nobody holding logind's name, and each of the facts read answered
-/// in a shape logind never gives; an error, never a presence.
+/// in a shape logind never gives; no session and an error, never a presence.
 #[test]
 fn a_bus_without_logind_or_a_logind_of_another_shape_is_no_presence() {
     let bus = Bus::configured("hotplug-nobody", Configuration::system().owning(LOGIND));
-    let refused = Logind::connect(bus.address(), "seat0").expect_err("nobody holds logind's name");
-    assert_eq!(
-        refused.to_string(),
-        "nobody holds org.freedesktop.login1 on the system bus"
+    let mut nobody = Logind::connect(bus.address(), "seat0").expect("connected");
+    let mut latch = Latch::default();
+    assert!(
+        !present(&mut nobody, &mut latch).expect("asked"),
+        "nobody holds logind's name"
     );
     let seat = Seat::unlocked();
     let logind = played::Logind::start(&bus, seat.clone());
     let mut heard = Logind::connect(bus.address(), "seat0").expect("connected");
-    let mut latch = Latch::default();
     for (garbled, said) in [
         (
             "ActiveSession",
@@ -167,20 +176,22 @@ fn a_bus_without_logind_or_a_logind_of_another_shape_is_no_presence() {
         ),
     ] {
         *seat.garbled.lock().expect("the seat") = Some(garbled);
-        let error = heard.present(&mut latch).expect_err("another shape");
+        let error = present(&mut heard, &mut latch).expect_err("another shape");
         assert_eq!(error.to_string(), said);
     }
     *seat.garbled.lock().expect("the seat") = Some("PreparingForSleep");
     let mut fresh = Logind::connect(bus.address(), "seat0").expect("connected");
     assert_eq!(
-        fresh
-            .present(&mut latch)
+        present(&mut fresh, &mut latch)
             .expect_err("another shape")
             .to_string(),
         "logind's PreparingForSleep is not what systemd's logind answers"
     );
     logind.stop();
-    assert!(heard.present(&mut latch).is_err(), "logind gone");
+    assert!(
+        !matches!(present(&mut heard, &mut latch), Ok(true)),
+        "logind gone: no session, or an error"
+    );
 }
 
 /// Verifies: REQ-PERIPHERAL-5, REQ-PERIPHERAL-17. Technique: partition. Oracle: specification.

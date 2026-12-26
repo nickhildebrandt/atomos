@@ -61,6 +61,7 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
     if let Some(problem) = unsayable_run(service)
         .or_else(|| unsayable_persons_own(service))
         .or_else(|| unsayable_starts(service))
+        .or_else(|| unsayable_sleep(service))
         .or_else(|| a_nul_in_its_commands(service))
     {
         return Some(problem);
@@ -170,6 +171,30 @@ fn unsayable_starts(service: &Service) -> Option<String> {
         return Some(format!(
             "it may be started {starts} times in {seconds} seconds, and its restart sets a \
              start limit of its own"
+        ));
+    }
+    None
+}
+
+/// What of a service run before every sleep a unit cannot say, if anything:
+/// one that is no plain oneshot -- one that remained after its exit
+/// (`RemainAfterExit=`) would be active still at the next sleep, whose
+/// `WantedBy=` would start nothing -- and `Before=sleep.target` said by
+/// hand, apart from the `WantedBy=` and the reason [`super::BeforeSleep`]
+/// says it with.
+fn unsayable_sleep(service: &Service) -> Option<String> {
+    if service.activation.before_sleep.is_some() && service.program.kind != Kind::Oneshot {
+        return Some(format!(
+            "it is run before every sleep as {:?}, and only a oneshot is: one that remains \
+             after its exit would be active still at the next sleep, which would start nothing",
+            service.program.kind
+        ));
+    }
+    if service.before.iter().any(|unit| unit == super::SLEEP) {
+        return Some(format!(
+            "it names {} in `Before=` by hand: a unit run before every sleep says so with its \
+             reason (`Service::before_sleep`), which writes `WantedBy=` and `Before=` together",
+            super::SLEEP
         ));
     }
     None
