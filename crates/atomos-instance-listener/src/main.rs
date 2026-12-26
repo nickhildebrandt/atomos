@@ -15,6 +15,7 @@ use std::process::ExitCode;
 
 use atomos_instance_listener::program::{Journal, handed, run};
 use atomos_journal::Priority;
+use atomos_journal::message::instance_listener::INSTANCE_LISTENER_MISUSED;
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -25,6 +26,7 @@ fn main() -> ExitCode {
     if !arguments.is_empty() {
         journal.say(
             Priority::Error,
+            &INSTANCE_LISTENER_MISUSED,
             format!(
                 "it takes no argument but --version, and was given {}",
                 arguments.join(" ")
