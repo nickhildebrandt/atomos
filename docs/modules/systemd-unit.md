@@ -219,8 +219,8 @@ a share of memory of none or more than all of it.
 
 ### How each service starts
 
-A service of atomos's own starts in one of three ways, or the last two at
-once, and says which by its `activation` (`systemd::Activation`;
+A service of atomos's own starts in one of four ways, or with units and at
+every boot at once, and says which by its `activation` (`systemd::Activation`;
 STD-PERF-13, nothing resident without need):
 
 - **on demand** (the default, what `Service::declared` gives): when
@@ -250,6 +250,11 @@ STD-PERF-13, nothing resident without need):
   besides names the boot's target first; the boot starts it, and the
   unit's start starts it again only if it is not running then
   (`WantedBy=` of a running unit starts nothing).
+- **before every sleep** (`before_sleep: Some(BeforeSleep { because })`,
+  `Service::before_sleep`): a oneshot alone, wanted by `sleep.target` and
+  ordered before it at once (`WantedBy=` and `Before=`, never one without
+  the other), for its reason; a plain oneshot ends inactive, so every sleep
+  starts it again, and one that remains after its exit is refused.
 
 A timed service is on demand, or started with the timers for its reason as
 well (`First::WithTheTimers(because)`). A deadline (`Deadline`) runs its
@@ -709,6 +714,23 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
     are root's, and none asks a capability of root, so the unit holds none
     and may write those paths alone (`ReadWritePaths=`, beneath
     `ProtectKernelTunables=yes`).
+  - `Root::Peripherals` -- the USB admission service, `atomos-hotplug
+    serve` ([hardening](hardening.md#the-usb-admission-service), decision
+    0310): the kernel's switches of which USB device and interface gets a
+    driver are files of root's, which the kernel checks by owner and no
+    capability, so it holds no capability and no device and sees a `/dev`
+    of its own (`Root::holds_nothing`); it hears the kernel's announcements
+    on netlink and the relay's word of logind on a socket of its own, never
+    the system bus (roadmap M4.176), in a network namespace of its own; it
+    reads the kernel's module tables (`ProtectKernelModules=` is
+    lifted for it alone); it makes Landlock's three calls and no other
+    beyond the baseline's; and it is the one case of root's that keeps
+    running as the first of a PID namespace of its own, reading systemd's
+    `SIGTERM` itself from a signalfd (`Root::answers_its_stop`).
+  - `Root::PeripheralsOpening` -- `atomos-hotplug open`, which opens every
+    USB gate where the admission service failed for good (`OnFailure=`):
+    the same switches, no capability, no device, no socket, Landlock's
+    calls; it runs to its end.
   - `Root::ConsoleHolder` -- the holder of a compositor's session's console
     (decision 0293, rule 2): the leader of a session of its own whose
     controlling terminal the console is, in root's name, which no process of
