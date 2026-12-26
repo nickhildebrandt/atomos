@@ -37,7 +37,7 @@ pub enum Error {
     NoCatalogue,
     /// The document is encrypted; its handler is not built yet.
     #[error(
-        "the document is encrypted with {0}, and atomos reads no encrypted document yet (M22.189)"
+        "the document is encrypted with {0}, and atomos reads no encrypted document yet: its security handlers are not built"
     )]
     Encrypted(SecurityHandler),
     /// The budget or the request stopped the work before the document's

@@ -14,31 +14,23 @@ use crate::object::ObjectIdentifier;
 ///
 /// Each is a bound on a walk or a size a document chooses, so that no
 /// document makes the syntax recurse, loop or allocate past it.
+/// [`Limits::DEFAULT`] is the one source of them, and its bounds are
+/// ceilings: a reader may tighten each (`with_*`), and none can lift one
+/// past the default, which is measured to hold on the smallest stack the
+/// engine runs on (a helper thread's 256 KiB, where a nesting lifted to
+/// `usize::MAX` aborted on a 10,000-deep array).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Limits {
-    /// The most bytes one stream decodes to, whatever its filters.
-    pub stream_bytes: u64,
-    /// The most bytes one stream decodes to per byte of its encoded data
-    /// (Flate's own bound is 1032; a stream may always reach
-    /// [`Self::stream_floor`]).
-    pub stream_ratio: u64,
-    /// What any stream may decode to, whatever its ratio.
-    pub stream_floor: u64,
-    /// How deep arrays and dictionaries nest (the bound
-    /// `kParserMaxRecursionDepth` of `PDFium`).
-    pub nesting: usize,
-    /// The most cross-reference sections a `/Prev` chain is followed
-    /// for, and the most revisions a file's end markers make. The objects
-    /// a document reads are counted by its budget's work units, one an
-    /// object and one for each kilobyte begun of each array or dictionary
-    /// it walks, and
-    /// the bytes of its tables, of its decodes and of what its tokens
-    /// decode to by its budget's bytes.
-    pub sections: usize,
+    stream_bytes: u64,
+    stream_ratio: u64,
+    stream_floor: u64,
+    nesting: usize,
+    sections: usize,
 }
 
 impl Limits {
-    /// The limits a document is read with unless its reader says others.
+    /// The limits a document is read with unless its reader tightens them:
+    /// the ceiling of each.
     pub const DEFAULT: Self = Self {
         stream_bytes: 1 << 30,
         stream_ratio: 1100,
@@ -46,6 +38,94 @@ impl Limits {
         nesting: 64,
         sections: 4096,
     };
+
+    /// The most bytes one stream decodes to, whatever its filters.
+    #[must_use]
+    pub const fn stream_bytes(&self) -> u64 {
+        self.stream_bytes
+    }
+
+    /// The most bytes one stream decodes to per byte of its encoded data
+    /// (Flate's own bound is 1032; a stream may always reach
+    /// [`Self::stream_floor`]).
+    #[must_use]
+    pub const fn stream_ratio(&self) -> u64 {
+        self.stream_ratio
+    }
+
+    /// What any stream may decode to, whatever its ratio.
+    #[must_use]
+    pub const fn stream_floor(&self) -> u64 {
+        self.stream_floor
+    }
+
+    /// How deep arrays and dictionaries nest, and PostScript's procedures
+    /// (the bound `kParserMaxRecursionDepth` of `PDFium`).
+    #[must_use]
+    pub const fn nesting(&self) -> usize {
+        self.nesting
+    }
+
+    /// The most cross-reference sections a `/Prev` chain is followed for,
+    /// and the most revisions a file's end markers make. The objects a
+    /// document reads are counted by its budget's work units, one an
+    /// object and one for each kilobyte begun of each array or dictionary
+    /// it walks, and the bytes of its tables, of its decodes and of what
+    /// its tokens decode to by its budget's bytes.
+    #[must_use]
+    pub const fn sections(&self) -> usize {
+        self.sections
+    }
+
+    /// The same limits, a stream decoding to at most `bytes`, where that
+    /// is fewer than these allow.
+    #[must_use]
+    pub const fn with_stream_bytes(self, bytes: u64) -> Self {
+        Self {
+            stream_bytes: smaller(self.stream_bytes, bytes),
+            ..self
+        }
+    }
+
+    /// The same limits, a stream decoding to at most `ratio` bytes per
+    /// encoded byte, where that is fewer than these allow.
+    #[must_use]
+    pub const fn with_stream_ratio(self, ratio: u64) -> Self {
+        Self {
+            stream_ratio: smaller(self.stream_ratio, ratio),
+            ..self
+        }
+    }
+
+    /// The same limits, any stream reaching at most `floor` bytes whatever
+    /// its ratio, where that is fewer than these allow.
+    #[must_use]
+    pub const fn with_stream_floor(self, floor: u64) -> Self {
+        Self {
+            stream_floor: smaller(self.stream_floor, floor),
+            ..self
+        }
+    }
+
+    /// The same limits, nesting at most `levels` deep, where that is
+    /// fewer than these allow.
+    #[must_use]
+    pub const fn with_nesting(self, levels: usize) -> Self {
+        Self {
+            nesting: fewer(self.nesting, levels),
+            ..self
+        }
+    }
+
+    /// The same limits, at most `sections` sections and revisions, where
+    /// that is fewer than these allow.
+    #[must_use]
+    pub const fn with_sections(self, sections: usize) -> Self {
+        Self {
+            sections: fewer(self.sections, sections),
+            ..self
+        }
+    }
 
     /// The most bytes a stream of `encoded` bytes decodes to.
     #[must_use]
@@ -56,6 +136,16 @@ impl Limits {
             .max(self.stream_floor);
         by_ratio.min(self.stream_bytes)
     }
+}
+
+/// The smaller of `held` and `asked`: a limit only ever tightens.
+const fn smaller(held: u64, asked: u64) -> u64 {
+    if asked < held { asked } else { held }
+}
+
+/// The smaller of `held` and `asked`, for the limits that count.
+const fn fewer(held: usize, asked: usize) -> usize {
+    if asked < held { asked } else { held }
 }
 
 impl Default for Limits {
@@ -126,6 +216,16 @@ impl Context {
     pub(crate) fn refused(&self, exhausted: Exhausted) {
         self.keep_refusal(exhausted);
         self.record(Diagnostic::new(Code::BudgetExhausted));
+    }
+
+    /// Records the refusal `held` carries, if any, as [`Self::refused`]
+    /// does; whether there was one.
+    pub(crate) fn refused_if(&self, held: Result<(), Exhausted>) -> bool {
+        let Err(exhausted) = held else {
+            return false;
+        };
+        self.refused(exhausted);
+        true
     }
 
     /// Says why the budget stopped a walk or a read, of `object` if one:

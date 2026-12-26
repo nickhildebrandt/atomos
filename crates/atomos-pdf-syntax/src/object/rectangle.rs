@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// From hayro-syntax's `object::rect` at upstream commit abc33a272 by
+// From hayro-syntax's `object::rectangle` at upstream commit abc33a272 by
 // Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
 // (ATTRIBUTION.md).
 
@@ -16,7 +16,7 @@ use crate::object::{Array, FromObject, Object};
 
 /// A rectangle, its minimum coordinates first.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Rect {
+pub struct Rectangle {
     /// The minimum x coordinate.
     pub x0: f64,
     /// The minimum y coordinate.
@@ -27,7 +27,7 @@ pub struct Rect {
     pub y1: f64,
 }
 
-impl Rect {
+impl Rectangle {
     /// The empty rectangle at the origin.
     pub const ZERO: Self = Self::new(0.0, 0.0, 0.0, 0.0);
 
@@ -61,7 +61,7 @@ impl Rect {
     }
 }
 
-impl<'a> FromObject<'a> for Rect {
+impl<'a> FromObject<'a> for Rectangle {
     fn from_object(object: Object<'a>) -> Option<Self> {
         let mut numbers = Array::from_object(object)?.iter::<f64>();
         let (x0, y0, x1, y1) = (

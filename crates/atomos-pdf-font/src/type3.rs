@@ -18,7 +18,7 @@
 use std::sync::Arc;
 
 use atomos_pdf_syntax::object::keys::{CHAR_PROCS, FONT_MATRIX, RESOURCES};
-use atomos_pdf_syntax::object::{Dict, Stream};
+use atomos_pdf_syntax::object::{Dictionary, Stream};
 use kurbo::Affine;
 
 use crate::cmap::{BfString, CMap};
@@ -93,7 +93,7 @@ impl<'a> Type3Glyph<'a> {
 pub struct Type3Font<'a> {
     widths: Widths,
     encoding: SimpleEncoding,
-    resources: Option<Dict<'a>>,
+    resources: Option<Dictionary<'a>>,
     procedures: Vec<(String, Stream<'a>)>,
     matrix: Affine,
     to_unicode: Option<Shared<CMap>>,
@@ -110,36 +110,38 @@ impl<'a> Type3Font<'a> {
 
     /// The font's resources, which its procedures are run within.
     #[must_use]
-    pub fn resources(&self) -> Option<&Dict<'a>> {
+    pub fn resources(&self) -> Option<&Dictionary<'a>> {
         self.resources.as_ref()
     }
 
-    /// The Type 3 font `dict` describes: its procedures by glyph name,
+    /// The Type 3 font `dictionary` describes: its procedures by glyph name,
     /// matrix, widths, encoding and text, for [`crate::Fonts::read`].
-    pub(crate) fn new(dict: &Dict<'a>, fonts: &Fonts) -> Self {
+    pub(crate) fn new(dictionary: &Dictionary<'a>, fonts: &Fonts) -> Self {
         let mut procedures = Vec::new();
-        let procedure_dict = dict.get::<Dict<'_>>(CHAR_PROCS).unwrap_or_default();
-        for name in procedure_dict.keys() {
-            if let Some(procedure) = procedure_dict.get::<Stream<'_>>(&*name) {
+        let procedures_dictionary = dictionary
+            .get::<Dictionary<'_>>(CHAR_PROCS)
+            .unwrap_or_default();
+        for name in procedures_dictionary.keys() {
+            if let Some(procedure) = procedures_dictionary.get::<Stream<'_>>(&*name) {
                 procedures.push((name.as_str().to_owned(), procedure));
             }
         }
         // A glyph's number is its procedure's place by name, plus one.
         procedures.sort_by(|(a, _), (b, _)| a.cmp(b));
         procedures.dedup_by(|(a, _), (b, _)| a == b);
-        let matrix = dict
+        let matrix = dictionary
             .get::<[f64; 6]>(FONT_MATRIX)
             .filter(|coefficients| coefficients.iter().all(|value| value.is_finite()))
             .map_or(Affine::scale(0.001), Affine::new);
         Self {
-            widths: Widths::new(dict, dict),
-            encoding: SimpleEncoding::new(dict),
-            resources: dict.get::<Dict<'_>>(RESOURCES),
+            widths: Widths::new(dictionary, dictionary),
+            encoding: SimpleEncoding::new(dictionary),
+            resources: dictionary.get::<Dictionary<'_>>(RESOURCES),
             procedures,
             matrix,
-            to_unicode: fonts.to_unicode(dict),
-            identity: dict
-                .obj_id()
+            to_unicode: fonts.to_unicode(dictionary),
+            identity: dictionary
+                .object_identifier()
                 .map(|id| (u64::from(id.number) << 32) | u64::from(id.generation.cast_unsigned())),
         }
     }

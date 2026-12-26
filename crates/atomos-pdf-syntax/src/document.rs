@@ -7,9 +7,8 @@
 
 //! A document: its cross-reference data, its pages and its version.
 
-use std::sync::OnceLock;
-
 use crate::context::Context;
+use crate::cross_reference::{CrossReference, Revision};
 use crate::data::Bytes;
 use crate::diagnostic::{Code, Diagnostic};
 use crate::error::Error;
@@ -17,7 +16,6 @@ use crate::object::Name;
 use crate::object::keys::VERSION;
 use crate::page::{Page, PageIndex};
 use crate::reader::Reader;
-use crate::xref::{Revision, XRef};
 
 /// A version of PDF a file declares (section 7.5.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -44,9 +42,12 @@ pub enum Version {
 
 impl Version {
     /// The version `bytes` start with, as `1.7` or `2.0`.
-    #[must_use]
-    pub fn read(bytes: &[u8]) -> Option<Self> {
-        Some(match bytes.get(..3)? {
+    ///
+    /// # Errors
+    ///
+    /// [`UnknownVersion`] where they start with no version PDF defines.
+    pub fn read(bytes: &[u8]) -> Result<Self, UnknownVersion> {
+        Ok(match bytes.get(..VERSION_LENGTH).ok_or(UnknownVersion)? {
             b"1.0" => Self::Pdf10,
             b"1.1" => Self::Pdf11,
             b"1.2" => Self::Pdf12,
@@ -56,10 +57,18 @@ impl Version {
             b"1.6" => Self::Pdf16,
             b"1.7" => Self::Pdf17,
             b"2.0" => Self::Pdf20,
-            _ => return None,
+            _ => return Err(UnknownVersion),
         })
     }
 }
+
+/// Why bytes name no version: they start with none of 1.0 to 1.7 and 2.0.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("the bytes start with no version of PDF: 1.0 to 1.7, or 2.0")]
+pub struct UnknownVersion;
+
+/// The bytes of a version, as `1.7`.
+const VERSION_LENGTH: usize = 3;
 
 /// How far into a file its `%PDF-` header is looked for (Annex I's
 /// tolerance of bytes before the header, as other readers have it).
@@ -68,12 +77,9 @@ const HEADER_WINDOW: usize = 1024;
 /// A document, opened.
 #[derive(Debug)]
 pub struct Document {
-    xref: XRef,
+    cross_reference: CrossReference,
     pages: PageIndex,
-    /// The index walked again once a repair replaced the table `pages`
-    /// was walked in.
-    repaired_pages: OnceLock<PageIndex>,
-    header: Option<Version>,
+    version: Version,
 }
 
 impl Document {
@@ -86,89 +92,121 @@ impl Document {
     /// [`Error::Stopped`] when the budget or the request stopped the work.
     pub fn read(data: impl Into<Bytes>, context: Context) -> Result<Self, Error> {
         let data = data.into();
-        let header = read_header(data.as_ref());
-        if header.is_none() {
-            context.record(Diagnostic::new(Code::HeaderMissing));
-        }
-        let mut xref = XRef::new(data, context)?;
-        let pages = PageIndex::new(&xref);
+        let header = match read_header(data.as_ref()) {
+            Header::Declared(version) => version,
+            Header::Unknown(offset) => {
+                context.record(Diagnostic::new(Code::VersionUnknown).at(offset));
+                Version::Pdf10
+            }
+            Header::Missing => {
+                context.record(Diagnostic::new(Code::HeaderMissing));
+                Version::Pdf10
+            }
+        };
+        let mut cross_reference = CrossReference::new(data, context)?;
+        let version =
+            catalogue_version(&cross_reference).map_or(header, |catalogue| catalogue.max(header));
+        let pages = PageIndex::new(&cross_reference);
         // What opening read is let go of: the reader's first request
         // starts with the store to evict from, not with streams pinned.
-        xref.release();
+        cross_reference.release();
         Ok(Self {
-            xref,
+            cross_reference,
             pages,
-            repaired_pages: OnceLock::new(),
-            header,
+            version,
         })
     }
 
     /// The version: the catalogue's `/Version` where it names a later one
-    /// than the header (section 7.2.2), else the header's, else 1.0.
+    /// than the header (section 7.2.2), else the header's, else 1.0; each
+    /// that names no version said ([`Code::VersionUnknown`]) when the
+    /// document was opened.
     #[must_use]
     pub fn version(&self) -> Version {
-        let catalogue = self
-            .xref
-            .root_dict()
-            .and_then(|root| root.get::<Name<'_>>(VERSION))
-            .and_then(|name| Version::read(&name));
-        let header = self.header.unwrap_or(Version::Pdf10);
-        catalogue.map_or(header, |catalogue| catalogue.max(header))
+        self.version
     }
 
     /// The cross-reference data, through which every object is read.
     #[must_use]
-    pub fn xref(&self) -> &XRef {
-        &self.xref
+    pub fn cross_reference(&self) -> &CrossReference {
+        &self.cross_reference
     }
 
     /// The context the document is read with: its budget, its limits and
     /// its diagnostics.
     #[must_use]
     pub fn context(&self) -> &Context {
-        self.xref.context()
+        self.cross_reference.context()
     }
 
     /// The revisions of the file, oldest first.
     #[must_use]
     pub fn revisions(&self) -> &[Revision] {
-        self.xref.revisions()
+        self.cross_reference.revisions()
     }
 
     /// How many pages.
     #[must_use]
     pub fn page_count(&self) -> usize {
-        self.index().len()
+        self.pages.len()
     }
 
     /// The page at `number`, from 0.
     #[must_use]
     pub fn page(&self, number: usize) -> Option<Page<'_>> {
-        self.index().page(&self.xref, number)
+        self.pages.page(&self.cross_reference, number)
     }
 
     /// Lets go of what the objects read so far borrow, between requests:
-    /// see [`XRef::release`].
+    /// see [`CrossReference::release`].
     pub fn release(&mut self) {
-        self.xref.release();
-    }
-
-    /// The page index walked in the table in force.
-    fn index(&self) -> &PageIndex {
-        if self.pages.is_current(&self.xref) {
-            return &self.pages;
-        }
-        self.repaired_pages
-            .get_or_init(|| PageIndex::new(&self.xref))
+        self.cross_reference.release();
     }
 }
 
-/// The version of the `%PDF-` header in the file's first kilobyte.
-fn read_header(data: &[u8]) -> Option<Version> {
-    let window = data.get(..data.len().min(HEADER_WINDOW))?;
-    let mut reader = Reader::new(window);
+/// What the file's first kilobyte says of its version.
+enum Header {
+    /// No `%PDF-` header.
+    Missing,
+    /// A header whose version, at this offset, is none PDF defines.
+    Unknown(u64),
+    /// A header naming this version.
+    Declared(Version),
+}
+
+/// The `%PDF-` header that starts in the file's first kilobyte, its
+/// version read from the file, even where it runs past the kilobyte.
+fn read_header(data: &[u8]) -> Header {
+    let mut reader = Reader::new(data.get(..HEADER_WINDOW).unwrap_or(data));
     while reader.forward_tag(b"%PDF-").is_none() {
-        reader.read_byte()?;
+        if reader.read_byte().is_none() {
+            return Header::Missing;
+        }
     }
-    Version::read(reader.tail()?)
+    let at = reader.offset();
+    match Version::read(data.get(at..).unwrap_or_default()) {
+        Ok(version) => Header::Declared(version),
+        Err(UnknownVersion) => Header::Unknown(at as u64),
+    }
+}
+
+/// The version the catalogue's `/Version` names, where it has one: a name
+/// that is a version whole, as `/1.7` (a header's version is followed by
+/// its line's end, a name by nothing); one that names no version is said,
+/// of the catalogue, and left out.
+fn catalogue_version(cross_reference: &CrossReference) -> Option<Version> {
+    let root = cross_reference.catalogue_dictionary()?;
+    if !root.contains_key(VERSION) {
+        return None;
+    }
+    let version = root
+        .get::<Name<'_>>(VERSION)
+        .filter(|name| name.len() == VERSION_LENGTH)
+        .and_then(|name| Version::read(&name).ok());
+    if version.is_none() {
+        cross_reference
+            .context()
+            .record(Diagnostic::new(Code::VersionUnknown).of(cross_reference.catalogue()));
+    }
+    version
 }

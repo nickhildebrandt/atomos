@@ -40,7 +40,7 @@ use atomos_pdf_syntax::object::keys::{
     FONT_FILE, FONT_FILE2, FONT_FILE3, FONT_NAME, IDENTITY, MISSING_WIDTH, ORDERING, REGISTRY,
     SUPPLEMENT, USE_CMAP, W, W2,
 };
-use atomos_pdf_syntax::object::{self, Array, Dict, Name, Object, Stream};
+use atomos_pdf_syntax::object::{self, Array, Dictionary, Name, Object, Stream};
 use kurbo::Vec2;
 
 use crate::cmap::{BfString, CMap, CMapName, CharacterCollection, Cid, CidFamily, WritingMode};
@@ -83,22 +83,24 @@ pub(crate) struct CompositeFont {
 }
 
 impl CompositeFont {
-    /// The Type 0 font `dict` describes, or none where its encoding or
+    /// The Type 0 font `dictionary` describes, or none where its encoding or
     /// its CIDFont cannot be read, each said.
-    pub(crate) fn new(dict: &Dict<'_>, fonts: &Fonts) -> Option<Self> {
-        let Some(encoding) = dict.get::<Object<'_>>(ENCODING) else {
-            fonts.said(Code::CMapUnknown, dict);
+    pub(crate) fn new(dictionary: &Dictionary<'_>, fonts: &Fonts) -> Option<Self> {
+        let Some(encoding) = dictionary.get::<Object<'_>>(ENCODING) else {
+            fonts.said(Code::CMapUnknown, dictionary);
             return None;
         };
-        let encoding = read_encoding(dict, &encoding, fonts, 0)?;
-        let Some(cid_font) = dict
+        let encoding = read_encoding(dictionary, &encoding, fonts, 0)?;
+        let Some(cid_font) = dictionary
             .get::<Array<'_>>(DESCENDANT_FONTS)
-            .and_then(|fonts| fonts.iter::<Dict<'_>>().next())
+            .and_then(|fonts| fonts.iter::<Dictionary<'_>>().next())
         else {
-            fonts.said(Code::FontTypeUnknown, dict);
+            fonts.said(Code::FontTypeUnknown, dictionary);
             return None;
         };
-        let descriptor = cid_font.get::<Dict<'_>>(FONT_DESC).unwrap_or_default();
+        let descriptor = cid_font
+            .get::<Dictionary<'_>>(FONT_DESC)
+            .unwrap_or_default();
         let collection = encoding
             .metadata()
             .character_collection
@@ -108,13 +110,13 @@ impl CompositeFont {
         let widths = cid_font
             .get::<Array<'_>>(W)
             .map_or_else(Widths::default, |array| read_widths(&array));
-        let to_unicode = UnicodeMap::new(dict, collection.as_ref(), fonts);
+        let to_unicode = UnicodeMap::new(dictionary, collection.as_ref(), fonts);
         let (program, substituted, synthesis) =
-            if let Ok(program) = load_program(dict, &descriptor, fonts) {
+            if let Ok(program) = load_program(dictionary, &descriptor, fonts) {
                 (program, false, Synthesis::default())
             } else {
                 let (program, synthesis) = substitute(
-                    dict,
+                    dictionary,
                     &descriptor,
                     collection.as_ref(),
                     &to_unicode,
@@ -145,33 +147,37 @@ impl CompositeFont {
         })
     }
 
-    /// Whether `dict` is a simple TrueType font S22PDF wrote Chinese text
+    /// Whether `dictionary` is a simple TrueType font S22PDF wrote Chinese text
     /// with: not embedded, its `/BaseFont` one of the GBK names, its
     /// descriptor's `/FontName` a string.
-    pub(crate) fn is_code_page_936(dict: &Dict<'_>) -> bool {
-        let descriptor = dict.get::<Dict<'_>>(FONT_DESC).unwrap_or_default();
+    pub(crate) fn is_code_page_936(dictionary: &Dictionary<'_>) -> bool {
+        let descriptor = dictionary
+            .get::<Dictionary<'_>>(FONT_DESC)
+            .unwrap_or_default();
         let embedded = [FONT_FILE, FONT_FILE2, FONT_FILE3]
             .into_iter()
             .any(|key| descriptor.contains_key(key));
         !embedded
             && descriptor.get::<object::String<'_>>(FONT_NAME).is_some()
-            && dict
+            && dictionary
                 .get::<Name<'_>>(BASE_FONT)
                 .is_some_and(|name| CODE_PAGE_936_FONTS.contains(&&*name))
     }
 
-    /// The simple TrueType font `dict` that S22PDF wrote, read as the
+    /// The simple TrueType font `dictionary` that S22PDF wrote, read as the
     /// composite font it is.
-    pub(crate) fn code_page_936(dict: &Dict<'_>, fonts: &Fonts) -> Option<Self> {
+    pub(crate) fn code_page_936(dictionary: &Dictionary<'_>, fonts: &Fonts) -> Option<Self> {
         let encoding = Shared::Process(CMap::predefined(CMapName::from_bytes(b"GBK-EUC-H"))?);
         let collection = CharacterCollection {
             family: CidFamily::AdobeGB1,
             supplement: 2,
         };
-        let descriptor = dict.get::<Dict<'_>>(FONT_DESC).unwrap_or_default();
-        let to_unicode = UnicodeMap::new(&Dict::empty(), Some(&collection), fonts);
+        let descriptor = dictionary
+            .get::<Dictionary<'_>>(FONT_DESC)
+            .unwrap_or_default();
+        let to_unicode = UnicodeMap::new(&Dictionary::empty(), Some(&collection), fonts);
         let (program, synthesis) = substitute(
-            dict,
+            dictionary,
             &descriptor,
             Some(&collection),
             &to_unicode,
@@ -382,8 +388,12 @@ enum UnicodeMap {
 }
 
 impl UnicodeMap {
-    fn new(dict: &Dict<'_>, collection: Option<&CharacterCollection>, fonts: &Fonts) -> Self {
-        if let Some(map) = fonts.to_unicode(dict) {
+    fn new(
+        dictionary: &Dictionary<'_>,
+        collection: Option<&CharacterCollection>,
+        fonts: &Fonts,
+    ) -> Self {
+        if let Some(map) = fonts.to_unicode(dictionary) {
             return Self::ByCode(map);
         }
         collection
@@ -432,7 +442,7 @@ impl CidToGidMap {
     /// cannot be read whole within the budget -- the font then maps CIDs
     /// as [`Self::Identity`] does. A stream's map is read once and kept
     /// in the document's store, its decode and its size reserved.
-    fn new(cid_font: &Dict<'_>, with_inverse: bool, fonts: &Fonts) -> Option<Shared<Self>> {
+    fn new(cid_font: &Dictionary<'_>, with_inverse: bool, fonts: &Fonts) -> Option<Shared<Self>> {
         if let Some(name) = cid_font.get::<Name<'_>>(CID_TO_GID_MAP) {
             return (&*name == IDENTITY).then(|| Shared::Process(Arc::new(Self::Identity)));
         }
@@ -497,7 +507,11 @@ fn inverse_cid(inverse: &[(u32, u32)], value: u32) -> Option<u32> {
 
 /// The CIDFont's embedded program; `Err` where there is none it can read,
 /// said where one was there.
-fn load_program(dict: &Dict<'_>, descriptor: &Dict<'_>, fonts: &Fonts) -> Result<FontProgram, ()> {
+fn load_program(
+    dictionary: &Dictionary<'_>,
+    descriptor: &Dictionary<'_>,
+    fonts: &Fonts,
+) -> Result<FontProgram, ()> {
     // The CIDFont's subtype is not asked: files pair it with the wrong
     // font file. `FontFile` is not allowed for a CIDFont, but Acrobat
     // reads it (PDFBOX-2599).
@@ -507,7 +521,7 @@ fn load_program(dict: &Dict<'_>, descriptor: &Dict<'_>, fonts: &Fonts) -> Result
         .or_else(|| descriptor.get::<Stream<'_>>(FONT_FILE))
         .ok_or(())?;
     fonts.load(&stream).ok_or_else(|| {
-        fonts.said(Code::FontProgramBroken, dict);
+        fonts.said(Code::FontProgramBroken, dictionary);
     })
 }
 
@@ -519,8 +533,8 @@ fn load_program(dict: &Dict<'_>, descriptor: &Dict<'_>, fonts: &Fonts) -> Result
 /// face lacks, or of its text; else the standard face its name or its
 /// descriptor comes nearest to.
 fn substitute(
-    dict: &Dict<'_>,
-    descriptor: &Dict<'_>,
+    dictionary: &Dictionary<'_>,
+    descriptor: &Dictionary<'_>,
     collection: Option<&CharacterCollection>,
     to_unicode: &UnicodeMap,
     widths: impl IntoIterator<Item = f32>,
@@ -528,7 +542,7 @@ fn substitute(
 ) -> Option<(FontProgram, Synthesis)> {
     let collected = collection.and_then(|collection| collection_script(&collection.family));
     // CJK fonts' names often hold "Sans" or "Serif" as well.
-    let standard = select_standard_font(dict, descriptor)
+    let standard = select_standard_font(dictionary, descriptor)
         .filter(|(_, kind)| collected.is_none() || *kind != StandardMatch::Generic);
     // The text's letters, where its collection does not decide its script.
     let characters: Vec<char> = if collected.is_some() {
@@ -556,14 +570,14 @@ fn substitute(
         }
         (None, _) => Script::most_common(characters.iter().copied()).unwrap_or(Script::Latin),
     };
-    fonts.said(Code::FontSubstituted, dict);
-    let mut described = Described::new(dict, descriptor, widths);
+    fonts.said(Code::FontSubstituted, dictionary);
+    let mut described = Described::new(dictionary, descriptor, widths);
     if let Some((font, _)) = standard {
         described.style_as(font);
     }
     let request = described.request(script);
     if let Some(face) = fonts.system().find_covering(&request, &characters)
-        && let Some(program) = fonts.system_face(&face, dict)
+        && let Some(program) = fonts.system_face(&face, dictionary)
     {
         return Some((program, Synthesis::for_face(&request, &face)));
     }
@@ -630,7 +644,7 @@ impl<T: Copy> Widths<T> {
 /// `c_first c_last w` a range one width.
 fn read_widths(array: &Array<'_>) -> Widths<f32> {
     let mut ranges = Vec::new();
-    let mut items = array.raw_iter();
+    let mut items = array.items();
     while let Some(mut first) = items.next_as::<u32>() {
         match items.next_as::<Object<'_>>() {
             Some(Object::Array(widths)) => {
@@ -660,7 +674,7 @@ fn read_widths(array: &Array<'_>) -> Widths<f32> {
 /// the position vector's two coordinates.
 fn read_vertical_widths(array: &Array<'_>) -> Widths<[f32; 3]> {
     let mut ranges = Vec::new();
-    let mut items = array.raw_iter();
+    let mut items = array.items();
     while let Some(mut first) = items.next_as::<u32>() {
         match items.next_as::<Object<'_>>() {
             Some(Object::Array(widths)) => {
@@ -695,8 +709,8 @@ fn read_vertical_widths(array: &Array<'_>) -> Widths<[f32; 3]> {
 }
 
 /// The CIDFont's `/CIDSystemInfo`.
-fn read_cid_system_info(cid_font: &Dict<'_>) -> Option<CharacterCollection> {
-    let info = cid_font.get::<Dict<'_>>(CIDSYSTEMINFO)?;
+fn read_cid_system_info(cid_font: &Dictionary<'_>) -> Option<CharacterCollection> {
+    let info = cid_font.get::<Dictionary<'_>>(CIDSYSTEMINFO)?;
     let registry = info.get::<object::String<'_>>(REGISTRY)?;
     let ordering = info.get::<object::String<'_>>(ORDERING)?;
     Some(CharacterCollection {
@@ -708,27 +722,27 @@ fn read_cid_system_info(cid_font: &Dict<'_>) -> Option<CharacterCollection> {
 /// The `CMap` `/Encoding` names: a predefined one by name, or an
 /// embedded stream over its `/UseCMap`.
 fn read_encoding(
-    dict: &Dict<'_>,
+    dictionary: &Dictionary<'_>,
     object: &Object<'_>,
     fonts: &Fonts,
     depth: u32,
 ) -> Option<Shared<CMap>> {
     if depth >= MOST_USED_CMAPS {
-        fonts.said(Code::CMapBroken, dict);
+        fonts.said(Code::CMapBroken, dictionary);
         return None;
     }
     match object {
         Object::Name(name) => {
             let map = CMap::predefined(CMapName::from_bytes(name));
             if map.is_none() {
-                fonts.said(Code::CMapUnknown, dict);
+                fonts.said(Code::CMapUnknown, dictionary);
             }
             map.map(Shared::Process)
         }
         Object::Stream(stream) => {
-            let base = match stream.dict().get::<Object<'_>>(USE_CMAP) {
+            let base = match stream.dictionary().get::<Object<'_>>(USE_CMAP) {
                 Some(base @ (Object::Name(_) | Object::Stream(_))) => {
-                    Some(read_encoding(dict, &base, fonts, depth + 1)?)
+                    Some(read_encoding(dictionary, &base, fonts, depth + 1)?)
                 }
                 _ => None,
             };
@@ -736,10 +750,10 @@ fn read_encoding(
                 Some(base) => CMap::read_with_base(data, budget, base),
                 None => CMap::read(data, budget),
             });
-            fonts.said_unless_read(map, dict)
+            fonts.said_unless_read(map, dictionary)
         }
         _ => {
-            fonts.said(Code::CMapUnknown, dict);
+            fonts.said(Code::CMapUnknown, dictionary);
             None
         }
     }

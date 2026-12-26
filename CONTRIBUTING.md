@@ -6977,6 +6977,17 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     -- the keyboard, and the names and roles tests find a control by --
     and the dark reference picture is the desktop rulebook's R15.3.
 
+    **A type a thread pool shares carries a compile-time `Send + Sync`
+    assertion and one concurrent-use test against a single-thread
+    oracle.** The assertion (`const _: () = { const fn
+    assert_send_sync<T: Send + Sync>() {} ... };` beside the crate's
+    root) makes a change that stops the sharing fail the crate's own
+    build, not a reader's elsewhere; the test starts its threads together
+    behind a barrier, each in an order of its own drawn by a property,
+    and holds every answer and every side effect -- diagnostics, counts
+    -- to what one thread reading alone gave (`relation`), as
+    `atomos-pdf-syntax`'s `tests/concurrency.rs` does.
+
 ### Escapes, flaky tests and reviews
 
 14. **Every defect that escaped its stage is an entry of [the escape

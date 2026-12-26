@@ -50,29 +50,31 @@ use crate::context::Context;
 use crate::diagnostic::Code;
 use crate::filter::{self, Decoded, Filter, ImageCodec, Place};
 use crate::held::HeldVec;
-use crate::object::keys::{DECODE_PARMS, DP, F, FILTER, LENGTH};
-use crate::object::{Array, Dict, Name, Object, ObjectIdentifier, Watch};
+use crate::object::keys::{DECODE_PARMS, F, FILTER, LENGTH};
+use crate::object::{Array, Dictionary, Name, Object, ObjectIdentifier, Watch};
 use crate::reader::Reader;
-use crate::scan::find_needle;
+use crate::scan::first_occurrence;
 use crate::trivia::is_white_space_character;
 
 /// A stream: its dictionary and its encoded data.
 #[derive(Clone)]
 pub struct Stream<'a> {
-    dict: Dict<'a>,
+    dictionary: Dictionary<'a>,
     data: &'a [u8],
     offset: Option<usize>,
 }
 
 impl<'a> Stream<'a> {
-    /// The stream of `data` that `dict` describes, given apart, as an
-    /// inline image's are (section 8.9.7): its filters may be named by
-    /// their abbreviations, `/F` for `/Filter` and `/DP` for
-    /// `/DecodeParms`.
+    /// The stream of `data` that `dictionary` describes, given apart, as
+    /// an inline image's are (section 8.9.7): its abbreviated keys, `/F`
+    /// for `/Filter` and `/DP` for `/DecodeParms` among them, were given
+    /// their names when its dictionary was read
+    /// ([`Dictionary::read_inline`]), so its filters are read by their
+    /// names as any stream's.
     #[must_use]
-    pub fn new(data: &'a [u8], dict: Dict<'a>) -> Self {
+    pub fn new(data: &'a [u8], dictionary: Dictionary<'a>) -> Self {
         Self {
-            dict,
+            dictionary,
             data,
             offset: None,
         }
@@ -86,14 +88,14 @@ impl<'a> Stream<'a> {
 
     /// The stream's dictionary.
     #[must_use]
-    pub fn dict(&self) -> &Dict<'a> {
-        &self.dict
+    pub fn dictionary(&self) -> &Dictionary<'a> {
+        &self.dictionary
     }
 
     /// The identifier of the object the stream is, if it is an indirect one.
     #[must_use]
-    pub fn obj_id(&self) -> Option<ObjectIdentifier> {
-        self.dict.obj_id()
+    pub fn object_identifier(&self) -> Option<ObjectIdentifier> {
+        self.dictionary.object_identifier()
     }
 
     /// The filters the stream names, in their order, read as they are
@@ -131,20 +133,21 @@ impl<'a> Stream<'a> {
         watch: &Watch,
     ) -> Decoded {
         let place = Place {
-            object: self.obj_id(),
+            object: self.object_identifier(),
             offset: self.offset.and_then(|offset| u64::try_from(offset).ok()),
         };
-        if matches!(
-            self.dict.get_watched::<Object<'_>>(F, Some(watch)),
-            Some(Object::String(_) | Object::Dict(_))
-        ) {
-            context.record(place.diagnostic(Code::ExternalStream));
-            return Decoded::undecoded(self.data, context, place);
+        match self.dictionary.get_watched::<Object<'_>>(F, Some(watch)) {
+            Some(Object::String(_) | Object::Dictionary(_)) => {
+                context.record(place.diagnostic(Code::ExternalStream));
+                return Decoded::undecoded(self.data, context, place);
+            }
+            None | Some(Object::Null(_)) => {}
+            Some(_) => context.record(place.diagnostic(Code::StreamFileIgnored)),
         }
         // The list of filters holds its bytes of the budget as it grows: a
         // document names as many as it likes (REQ-PDF-5).
         let mut filters = HeldVec::new(context.budget());
-        if let Err(refusal) = filters.extend(self.filters_and_params(context, place, watch)) {
+        if let Err(refusal) = filters.extend(self.filters_and_parameters(context, place, watch)) {
             return Decoded::refused(refusal, context, place);
         }
         // Reading the filters and their parameters walks them, which
@@ -159,100 +162,93 @@ impl<'a> Stream<'a> {
         filter::decode_chain(self.data, &filters, codec, context, place)
     }
 
-    /// The stream whose dictionary `dict` was read, `r` after the
+    /// The stream whose dictionary `dictionary` was read, `reader` after the
     /// end-of-line marker that follows `stream`.
-    pub(super) fn read(r: &mut Reader<'a>, dict: Dict<'a>) -> Option<Self> {
-        let offset = r.offset();
+    pub(super) fn read(reader: &mut Reader<'a>, dictionary: Dictionary<'a>) -> Option<Self> {
+        let offset = reader.offset();
         // Resolved as a direct object only: a `/Length` that referred to
         // a stream would read this very length again, without end.
-        let length = dict
-            .get_raw(LENGTH)
-            .and_then(|length| dict.origin().resolve_direct(length)?.cast::<usize>());
-        let data = if let Some(data) = length.and_then(|length| r.attempt(|r| read_data(r, length)))
+        let length = dictionary.value(LENGTH).and_then(|length| {
+            let origin = dictionary.origin();
+            origin.cast::<usize>(origin.resolve_direct(length)?)
+        });
+        let data = if let Some(data) =
+            length.and_then(|length| reader.attempt(|reader| read_data(reader, length)))
         {
             data
         } else {
-            let data = find_data(r)?;
-            dict.origin()
-                .record_at(Code::StreamLengthWrong, r.data(), offset);
+            let data = find_data(reader)?;
+            dictionary
+                .origin()
+                .record_at(Code::StreamLengthWrong, reader.data(), offset);
             data
         };
         Some(Self {
-            dict,
+            dictionary,
             data,
             offset: Some(offset),
         })
     }
 
-    /// The filter the stream names alone, or else the list it names,
-    /// their reading's stops noted in `watch`, if one is given: each entry
-    /// read once, its abbreviation (`/F`) first.
+    /// The filter the stream's `/Filter` names alone, or else the list it
+    /// names, its reading's stops noted in `watch`, if one is given. An
+    /// `/F` names an external file (Table 5), never a filter: only an
+    /// inline image abbreviates `/Filter`, and its dictionary's reading
+    /// expands it.
     fn filter_names<'w>(&self, watch: Option<&'w Watch>) -> (Option<Name<'w>>, Option<Array<'w>>)
     where
         'a: 'w,
     {
-        let (mut single, mut listed) = (None, None);
-        for key in [F, FILTER] {
-            match self.dict.get_watched::<Object<'w>>(key, watch) {
-                Some(Object::Name(name)) => single = single.or(Some(name)),
-                Some(Object::Array(names)) => listed = listed.or(Some(names)),
-                _ => {}
-            }
+        match self.dictionary.get_watched::<Object<'w>>(FILTER, watch) {
+            Some(Object::Name(name)) => (Some(name), None),
+            Some(Object::Array(names)) => (None, Some(names)),
+            _ => (None, None),
         }
-        if single.is_some() {
-            listed = None;
-        }
-        (single, listed)
     }
 
     /// Each filter with its parameters, read as they are listed, their
     /// reading's stops noted in `watch`; an unknown name is said and left
     /// out.
-    fn filters_and_params<'w>(
+    fn filters_and_parameters<'w>(
         &self,
         context: &'w Context,
         place: Place,
         watch: &'w Watch,
-    ) -> impl Iterator<Item = (Filter, Dict<'w>)> + use<'a, 'w>
+    ) -> impl Iterator<Item = (Filter, Dictionary<'w>)> + use<'a, 'w>
     where
         'a: 'w,
     {
         let (single, names) = self.filter_names(Some(watch));
         let single = single.map(|name| {
-            let params = self
-                .dict
-                .get_watched::<Dict<'w>>(DP, Some(watch))
-                .or_else(|| self.dict.get_watched::<Dict<'w>>(DECODE_PARMS, Some(watch)))
+            let parameters = self
+                .dictionary
+                .get_watched::<Dictionary<'w>>(DECODE_PARMS, Some(watch))
                 .unwrap_or_default();
-            (name, params)
+            (name, parameters)
         });
         let listed = names.map(|names| {
-            let mut params = self
-                .dict
-                .get_watched::<Array<'w>>(DP, Some(watch))
-                .or_else(|| {
-                    self.dict
-                        .get_watched::<Array<'w>>(DECODE_PARMS, Some(watch))
-                })
+            let mut parameters = self
+                .dictionary
+                .get_watched::<Array<'w>>(DECODE_PARMS, Some(watch))
                 .map(|array| array.iter::<Object<'w>>());
             names.iter::<Name<'w>>().map(move |name| {
-                let params = params
+                let parameters = parameters
                     .as_mut()
                     .and_then(Iterator::next)
-                    .and_then(Object::cast::<Dict<'w>>)
+                    .and_then(Object::cast::<Dictionary<'w>>)
                     .unwrap_or_default();
-                (name, params)
+                (name, parameters)
             })
         });
         single
             .into_iter()
             .chain(listed.into_iter().flatten())
-            .filter_map(move |(name, params)| {
+            .filter_map(move |(name, parameters)| {
                 let filter = Filter::from_name(&name);
                 if filter.is_none() {
                     context.record(place.diagnostic(Code::FilterUnknown));
                 }
-                Some((filter?, params))
+                Some((filter?, parameters))
             })
     }
 }
@@ -261,7 +257,7 @@ impl<'a> Stream<'a> {
 /// are.
 impl PartialEq for Stream<'_> {
     fn eq(&self, other: &Self) -> bool {
-        self.dict == other.dict && self.data == other.data
+        self.dictionary == other.dictionary && self.data == other.data
     }
 }
 
@@ -282,19 +278,19 @@ impl Display for Stream<'_> {
 /// Moves over the keyword `stream` and the end-of-line marker after it,
 /// white space and comments before it. Spaces and tabs before the marker,
 /// and a lone CR as the marker, are read too.
-pub(crate) fn skip_stream_start(r: &mut Reader<'_>) -> Option<()> {
-    r.skip_white_spaces_and_comments();
-    r.read_keyword(b"stream")?;
-    r.forward_while(|byte| matches!(byte, b' ' | b'\t'));
-    r.read_eol()
+pub(crate) fn skip_stream_start(reader: &mut Reader<'_>) -> Option<()> {
+    reader.skip_white_spaces_and_comments();
+    reader.read_keyword(b"stream")?;
+    reader.forward_while(|byte| matches!(byte, b' ' | b'\t'));
+    reader.read_end_of_line()
 }
 
-/// The `length` bytes at `r`, where `endstream` follows them after white
+/// The `length` bytes at `reader`, where `endstream` follows them after white
 /// space or none.
-fn read_data<'a>(r: &mut Reader<'a>, length: usize) -> Option<&'a [u8]> {
-    let data = r.read_bytes(length)?;
-    r.skip_white_spaces();
-    r.forward_tag(b"endstream")?;
+fn read_data<'a>(reader: &mut Reader<'a>, length: usize) -> Option<&'a [u8]> {
+    let data = reader.read_bytes(length)?;
+    reader.skip_white_spaces();
+    reader.forward_tag(b"endstream")?;
     Some(data)
 }
 
@@ -307,26 +303,26 @@ enum Stop {
     NextObject,
 }
 
-/// The data at `r`, ended by the first `endstream` or `endobj` before the
-/// next object's header; `r` is moved past `endstream`, or to `endobj`.
-fn find_data<'a>(r: &mut Reader<'a>) -> Option<&'a [u8]> {
-    let tail = r.tail()?;
+/// The data at `reader`, ended by the first `endstream` or `endobj` before the
+/// next object's header; `reader` is moved past `endstream`, or to `endobj`.
+fn find_data<'a>(reader: &mut Reader<'a>) -> Option<&'a [u8]> {
+    let tail = reader.tail()?;
     let stop = next_stop(tail);
     let window = tail.get(..stop.map_or(tail.len(), |(at, _)| at))?;
-    if let Some(end) = find_needle(window, b"endstream") {
-        r.skip_bytes(end.checked_add(b"endstream".len())?)?;
-        return Some(without_eol(window.get(..end)?));
+    if let Some(end) = first_occurrence(window, b"endstream") {
+        reader.skip_bytes(end.checked_add(b"endstream".len())?)?;
+        return Some(without_end_of_line(window.get(..end)?));
     }
     let (at, _) = stop.filter(|(_, stop)| *stop == Stop::EndObject)?;
-    r.skip_bytes(at)?;
-    Some(without_eol(window))
+    reader.skip_bytes(at)?;
+    Some(without_end_of_line(window))
 }
 
 /// The first `endobj`, or the first `obj` after white space, in `data`.
 fn next_stop(data: &[u8]) -> Option<(usize, Stop)> {
     let mut from = 0_usize;
     loop {
-        let found = from.checked_add(find_needle(data.get(from..)?, b"obj")?)?;
+        let found = from.checked_add(first_occurrence(data.get(from..)?, b"obj")?)?;
         if let Some(start) = found.checked_sub(b"end".len())
             && data.get(start..found) == Some(b"end")
         {
@@ -345,7 +341,7 @@ fn next_stop(data: &[u8]) -> Option<(usize, Stop)> {
 }
 
 /// `data` without one end-of-line marker at its end.
-fn without_eol(data: &[u8]) -> &[u8] {
+fn without_end_of_line(data: &[u8]) -> &[u8] {
     data.strip_suffix(b"\r\n")
         .or_else(|| data.strip_suffix(b"\n"))
         .or_else(|| data.strip_suffix(b"\r"))

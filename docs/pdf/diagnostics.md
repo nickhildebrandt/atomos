@@ -41,7 +41,9 @@ and never acknowledged:
 A document collects its diagnostics once each, in a stable order (by
 code in the catalogue's order, then offset, then object), so that the
 same file gives the same list; past `diagnostic::MOST_DIAGNOSTICS`
-distinct ones they are counted, never dropped unsaid.
+distinct ones the first in that order are kept, whatever the order they
+were met in -- threads reading one document keep what one thread keeps --
+and the recordings of the others are counted, never dropped unsaid.
 
 ## The classes
 
@@ -64,15 +66,18 @@ table again from the code.
 | Identifier | Class | What it says |
 | --- | --- | --- |
 | `pdf-header-missing` | repaired | the file has no %PDF- header in its first kilobyte |
-| `pdf-start-missing` | repaired | startxref is missing or points at no cross-reference section |
+| `pdf-version-unknown` | repaired | the header or the catalogue names no version of PDF; the header's or 1.0 was taken |
+| `pdf-section-missing` | repaired | startxref is missing, or it, a /Prev or an /XRefStm points at no cross-reference section |
 | `pdf-cross-reference-rebuilt` | repaired | the cross-reference data could not be read and was rebuilt by scanning the file |
 | `pdf-entry-offset-wrong` | repaired | a cross-reference entry's offset does not hold its object; the scan's was taken |
 | `pdf-entry-length-nonstandard` | repaired | a cross-reference entry is not 20 bytes long |
-| `pdf-duplicate-object-chosen` | repaired | an object occurs more than once; the occurrence latest in the file was taken |
+| `pdf-duplicate-object-chosen` | repaired | an object occurs more than once; the latest occurrence, or the catalogue chosen, was taken |
 | `pdf-trailer-chosen` | repaired | the repair chose the latest trailer whose catalogue is there, a page tree's first |
 | `pdf-catalogue-chosen` | repaired | no trailer names a catalogue; the latest catalogue object in the file was taken |
 | `pdf-section-cycle` | ignored | the cross-reference chain revisits a section; the walk stopped |
 | `pdf-section-chain-too-long` | exhausted | the cross-reference chain is longer than is read |
+| `pdf-section-short` | ignored | a cross-reference section's rows end before its size; the section was not read |
+| `pdf-section-broken` | ignored | a cross-reference section breaks its form; the section was not read |
 | `pdf-stream-length-wrong` | repaired | a stream's /Length does not end at endstream; the keyword was searched for |
 | `pdf-reference-unresolved` | ignored | a reference names an object the file does not have |
 | `pdf-object-stream-cycle` | ignored | an object stream names itself; the member was left out |
@@ -80,12 +85,20 @@ table again from the code.
 | `pdf-page-tree-cycle` | ignored | the page tree revisits a node; the walk stopped there |
 | `pdf-page-tree-rebuilt` | repaired | the page tree could not be read; pages were found by a scan |
 | `pdf-nesting-too-deep` | exhausted | objects are nested deeper than is read |
+| `pdf-value-unreadable` | ignored | a token in a dictionary or an array is no object; it was skipped or read as null |
+| `pdf-integer-from-real` | repaired | a real stands where an integer is required; it was read toward zero |
+| `pdf-text-string-undecodable` | repaired | a text string holds bytes its encoding does not define; each run was read as U+FFFD |
+| `pdf-text-string-little-endian` | repaired | a text string opens with FF FE, which the standard does not define; it was read as UTF-16LE |
 | `pdf-filter-unknown` | unsupported | a stream names a filter the specification does not define |
 | `pdf-filter-broken` | ignored | a filter's data broke its format; what came before stands |
 | `pdf-predictor-broken` | ignored | a predictor's parameters are out of range; it was not applied |
-| `pdf-image-codec-not-built` | unsupported | an image stream's codec is not built yet (M22.188) |
+| `pdf-predictor-row-short` | repaired | the data end inside a predictor's row; the row was undone as far as it goes |
+| `pdf-predictor-row-type-unknown` | ignored | a PNG predictor's row names no filter type; the row was left as stored |
+| `pdf-image-codec-not-built` | unsupported | an image stream's codec is not built yet; the stream was handed on undecoded |
 | `pdf-external-stream` | unsupported | a stream's data lives in an external file, which is not read |
+| `pdf-stream-file-ignored` | ignored | a stream's /F names no file; it was left out and the stream's own data read |
 | `pdf-budget-exhausted` | exhausted | the document's budget stopped a decode, a table, a walk or a read |
+| `pdf-decoder-memory-refused` | exhausted | the document's budget refused a decoder's own memory; what came before stands |
 | `pdf-end-marker-missing` | repaired | the file ends without %%EOF after its last revision |
 | `pdf-font-program-broken` | repaired | a font's embedded program could not be read; a substitute draws its glyphs |
 | `pdf-font-substituted` | repaired | a font is not embedded; a face of the machine's fonts draws its glyphs |

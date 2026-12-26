@@ -13,10 +13,10 @@ mod common;
 
 use std::collections::BTreeMap;
 
+use atomos_pdf_syntax::cross_reference::Entry;
 use atomos_pdf_syntax::diagnostic::Code;
 use atomos_pdf_syntax::document::Document;
 use atomos_pdf_syntax::object::ObjectIdentifier;
-use atomos_pdf_syntax::xref::Entry;
 use atomos_pdf_syntax::{Error, SecurityHandler};
 
 use common::{codes, open};
@@ -41,8 +41,8 @@ fn qpdf_said(name: &str) -> String {
 fn qpdf_entries(text: &str) -> BTreeMap<ObjectIdentifier, Entry> {
     text.lines()
         .map(|line| {
-            let (id, place) = line.split_once(": ").expect("an entry");
-            let (number, generation) = id.split_once('/').expect("n/g");
+            let (identifier, place) = line.split_once(": ").expect("an entry");
+            let (number, generation) = identifier.split_once('/').expect("n/g");
             let entry = if let Some(offset) = place.strip_prefix("uncompressed; offset = ") {
                 Entry::Uncompressed(offset.parse().expect("an offset"))
             } else {
@@ -69,10 +69,18 @@ fn qpdf_entries(text: &str) -> BTreeMap<ObjectIdentifier, Entry> {
 /// Every entry of the table in force of `document`.
 fn atomos_entries(document: &Document) -> BTreeMap<ObjectIdentifier, Entry> {
     document
-        .xref()
+        .cross_reference()
         .identifiers()
         .into_iter()
-        .map(|id| (id, document.xref().entry(id).expect("an entry")))
+        .map(|identifier| {
+            (
+                identifier,
+                document
+                    .cross_reference()
+                    .entry(identifier)
+                    .expect("an entry"),
+            )
+        })
         .collect()
 }
 
@@ -109,7 +117,7 @@ fn object_streams_and_updates_read_as_qpdf_reads_them() {
             qpdf_said(&format!("{file}.npages.txt")).trim(),
             "{file}"
         );
-        assert!(!document.xref().is_repaired(), "{file}");
+        assert!(!document.cross_reference().is_repaired(), "{file}");
     }
 }
 

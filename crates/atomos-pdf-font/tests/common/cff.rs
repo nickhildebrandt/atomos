@@ -180,45 +180,45 @@ impl Program {
     /// then the charset, the encoding, the `CharStrings` and the Private
     /// DICT, or the `FDArray` and the `FDSelect`.
     fn top_dict(&self, offsets: &Offsets) -> Vec<u8> {
-        let mut dict = Vec::new();
+        let mut dictionary = Vec::new();
         if let Keying::Cids(cids) = &self.keying {
             for sid in [FIRST_CUSTOM_STRING, FIRST_CUSTOM_STRING + 1] {
-                dict.extend_from_slice(&number(i32::try_from(sid).unwrap()));
+                dictionary.extend_from_slice(&number(i32::try_from(sid).unwrap()));
             }
-            dict.extend_from_slice(&number(0));
-            dict.extend_from_slice(&[12, 30]);
+            dictionary.extend_from_slice(&number(0));
+            dictionary.extend_from_slice(&[12, 30]);
             let count = cids
                 .iter()
                 .copied()
                 .max()
                 .map_or(1, |cid| i32::from(cid) + 1);
-            dict.extend_from_slice(&number(count));
-            dict.extend_from_slice(&[12, 34]);
+            dictionary.extend_from_slice(&number(count));
+            dictionary.extend_from_slice(&[12, 34]);
         }
-        dict.extend_from_slice(&offset(offsets.charset));
-        dict.push(15);
+        dictionary.extend_from_slice(&offset(offsets.charset));
+        dictionary.push(15);
         if let Keying::Names { codes, .. } = &self.keying
             && !codes.is_empty()
         {
-            dict.extend_from_slice(&offset(offsets.encoding.unwrap_or_default()));
-            dict.push(16);
+            dictionary.extend_from_slice(&offset(offsets.encoding.unwrap_or_default()));
+            dictionary.push(16);
         }
-        dict.extend_from_slice(&offset(offsets.charstrings));
-        dict.push(17);
+        dictionary.extend_from_slice(&offset(offsets.charstrings));
+        dictionary.push(17);
         match &self.keying {
             Keying::Names { .. } => {
-                dict.extend_from_slice(&number(i32::try_from(private_dict().len()).unwrap()));
-                dict.extend_from_slice(&offset(offsets.private));
-                dict.push(18);
+                dictionary.extend_from_slice(&number(i32::try_from(private_dict().len()).unwrap()));
+                dictionary.extend_from_slice(&offset(offsets.private));
+                dictionary.push(18);
             }
             Keying::Cids(_) => {
-                dict.extend_from_slice(&offset(offsets.fd_array.unwrap_or_default()));
-                dict.extend_from_slice(&[12, 36]);
-                dict.extend_from_slice(&offset(offsets.fd_select.unwrap_or_default()));
-                dict.extend_from_slice(&[12, 37]);
+                dictionary.extend_from_slice(&offset(offsets.fd_array.unwrap_or_default()));
+                dictionary.extend_from_slice(&[12, 36]);
+                dictionary.extend_from_slice(&offset(offsets.fd_select.unwrap_or_default()));
+                dictionary.extend_from_slice(&[12, 37]);
             }
         }
-        dict
+        dictionary
     }
 }
 
@@ -236,19 +236,19 @@ struct Offsets {
 /// A Private DICT of `defaultWidthX` and `nominalWidthX` 0: a
 /// charstring's width is its first operand itself.
 fn private_dict() -> Vec<u8> {
-    let mut dict = number(0);
-    dict.push(20);
-    dict.extend_from_slice(&number(0));
-    dict.push(21);
-    dict
+    let mut dictionary = number(0);
+    dictionary.push(20);
+    dictionary.extend_from_slice(&number(0));
+    dictionary.push(21);
+    dictionary
 }
 
 /// A font dictionary of the `FDArray`: its Private DICT at `place`.
 fn font_dict(place: usize) -> Vec<u8> {
-    let mut dict = number(i32::try_from(private_dict().len()).unwrap());
-    dict.extend_from_slice(&offset(place));
-    dict.push(18);
-    dict
+    let mut dictionary = number(i32::try_from(private_dict().len()).unwrap());
+    dictionary.extend_from_slice(&offset(place));
+    dictionary.push(18);
+    dictionary
 }
 
 /// The Type 2 charstring of glyph `glyph`: its width, a move to the

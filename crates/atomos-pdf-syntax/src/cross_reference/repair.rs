@@ -17,10 +17,19 @@
 //! | Choice | Candidates | Rule |
 //! |---|---|---|
 //! | the object numbered `N` | its occurrences whose object parses, of any generation, direct or as an object stream's member | the one latest in the file, of its generation: a number names one object at a time (section 7.3.10), so an older generation reads as null; a member counts at its stream's place, after the members before it |
-//! | the trailer | the dictionaries holding `/Root` | the latest whose `/Root` is a catalogue with a page tree; else the latest whose `/Root` is a dictionary; else none, and the latest `/Type /Catalog` object is the root |
+//! | the trailer | the dictionaries holding `/Root` | the latest whose `/Root` is a catalogue with a page tree; else the latest whose `/Root` is a dictionary; else none |
+//! | the catalogue, where no trailer is chosen | the occurrences of `/Type /Catalog`, each by its offset | the latest still a dictionary at its offset; where a later occurrence took its number, the catalogue's occurrence takes the number back |
 //!
 //! A document any of whose trailers names `/Encrypt` is refused, whichever
 //! trailer the rule chooses: its objects were written encrypted.
+//!
+//! The choices among the occurrences of a number are said once the table
+//! is final (`DuplicateObjectChosen`, at the occurrence chosen), so that
+//! the catalogue's taking its number back is what is said. A repair made
+//! when the file's own table holds a wrong entry, while it is read,
+//! answers only for the entries a read proves wrong: a choice of its is
+//! said when it answers for that number, never for a number the file's
+//! table answers for.
 //!
 //! "Latest in the file" is the rule because incremental updates append
 //! (section 7.5.6): what comes later was written later. Nothing depends on a
@@ -35,9 +44,9 @@ use crate::diagnostic::{Code, Diagnostic};
 use crate::held::HeldVec;
 use crate::object::keys::{CATALOG, LENGTH, OBJ_STM, ROOT, TYPE};
 use crate::object::stream::skip_stream_start;
-use crate::object::{Dict, Name, Object, ObjectIdentifier, Origin};
+use crate::object::{Dictionary, Name, Object, ObjectIdentifier, Origin};
 use crate::reader::Reader;
-use crate::scan::find_needle;
+use crate::scan::first_occurrence;
 use crate::trivia::{is_regular_character, is_white_space_character};
 
 /// A candidate's place in the file: its offset, and for an object stream's
@@ -54,8 +63,10 @@ pub(crate) struct Scan {
     pub(crate) object_streams: HeldVec<ObjectIdentifier>,
     /// Every dictionary holding `/Root`, in file order.
     pub(crate) trailers: HeldVec<usize>,
-    /// Every object whose dictionary says `/Type /Catalog`, in file order.
-    pub(crate) catalogues: HeldVec<ObjectIdentifier>,
+    /// Every object whose dictionary says `/Type /Catalog`, with where
+    /// its header starts, in file order: a candidate is the occurrence,
+    /// never only its number, which a later occurrence may take.
+    pub(crate) catalogues: HeldVec<(ObjectIdentifier, usize)>,
 }
 
 impl Scan {
@@ -86,7 +97,7 @@ impl Scan {
         while let Some(first) = reader.peek_byte().filter(|_| held.is_ok()) {
             let offset = reader.offset();
             if first.is_ascii_digit()
-                && let Some(id) = ObjectIdentifier::read_header(&mut reader)
+                && let Some(identifier) = ObjectIdentifier::read_header(&mut reader)
             {
                 if context.budget().check().is_err() {
                     break;
@@ -96,19 +107,19 @@ impl Scan {
                 let start = body.offset();
                 let before = data.get(..keywords.bound(start)).unwrap_or(data);
                 if Object::skip(&mut Reader::new_with(before, start)).is_some() {
-                    held = scan.objects.push((id, offset));
-                    last = Some(id);
+                    held = scan.objects.push((identifier, offset));
+                    last = Some((identifier, offset));
                 }
             } else if first == b'<'
                 && offset >= hidden_until
-                && let Some((dict, end)) =
-                    dict_before(data, offset, keywords.bound(offset), &mut hidden_until)
+                && let Some((dictionary, end)) =
+                    dictionary_before(data, offset, keywords.bound(offset), &mut hidden_until)
             {
                 reader.jump(end);
-                if dict.contains_key(ROOT) {
+                if dictionary.contains_key(ROOT) {
                     held = scan.trailers.push(offset);
                 }
-                let kind = dict.get::<Name<'_>>(TYPE);
+                let kind = dictionary.get::<Name<'_>>(TYPE);
                 if kind.as_deref() == Some(CATALOG) {
                     held = held.and(scan.catalogues.extend(last));
                 }
@@ -117,11 +128,14 @@ impl Scan {
                     continue;
                 }
                 if kind.as_deref() == Some(OBJ_STM) {
-                    held = held.and(scan.object_streams.extend(last));
+                    held = held.and(
+                        scan.object_streams
+                            .extend(last.map(|(identifier, _)| identifier)),
+                    );
                 }
                 // Stream data can hold `<<` by chance, which would read as
                 // a dictionary: the data is skipped.
-                let end = end_by_length(&stream, &dict).or_else(|| {
+                let end = end_by_length(&stream, &dictionary).or_else(|| {
                     let end = more_stream_ends.then(|| end_by_search(&stream))?;
                     more_stream_ends = end.is_some();
                     end
@@ -136,37 +150,70 @@ impl Scan {
                 }
             }
         }
-        if let Err(exhausted) = held {
-            context.refused(exhausted);
-        }
+        context.refused_if(held);
         scan.object_streams.sort_and_dedup();
         scan
     }
 
     /// The direct objects' table: for each identifier the latest
-    /// occurrence that parses, each duplicate said once, at the occurrence
-    /// chosen.
+    /// occurrence that parses. The choices among duplicates are said from
+    /// [`Self::choices`], once the table is final.
     pub(crate) fn direct_table(&self, context: &Context) -> Table {
         let mut table = Table::new(context);
-        for (id, offset) in self.objects.iter() {
-            if let Err(exhausted) = table.insert_at(*id, Entry::Uncompressed(*offset), (*offset, 0))
-            {
-                context.refused(exhausted);
+        for (identifier, offset) in self.objects.iter() {
+            if context.refused_if(table.insert_at(
+                *identifier,
+                Entry::Uncompressed(*offset),
+                (*offset, 0),
+            )) {
                 break;
             }
         }
-        for (id, offset) in self.objects.iter() {
-            if let Some((chosen, _)) = table.position(id.number)
-                && chosen != *offset
-            {
-                context.record(
-                    Diagnostic::new(Code::DuplicateObjectChosen)
-                        .of(*id)
-                        .at(chosen as u64),
-                );
-            }
-        }
         table
+    }
+
+    /// Each choice `table` made among the occurrences of a number, as the
+    /// occurrence passed over and where the one chosen stands: each direct
+    /// occurrence it passed over, and each identifier of `contested` --
+    /// the members that met an occurrence -- at the occurrence the table
+    /// holds, an object's offset or its object stream's. Held of the
+    /// budget; where it refuses, the choices listed so far.
+    pub(crate) fn choices(
+        &self,
+        table: &Table,
+        contested: &[ObjectIdentifier],
+        context: &Context,
+    ) -> HeldVec<(ObjectIdentifier, usize)> {
+        let passed_over = self.objects.iter().filter_map(|(identifier, offset)| {
+            let (chosen, _) = table.position(identifier.number)?;
+            (chosen != *offset).then_some((*identifier, chosen))
+        });
+        let met = contested.iter().filter_map(|identifier| {
+            let (chosen, _) = table.position(identifier.number)?;
+            Some((*identifier, chosen))
+        });
+        let mut choices = HeldVec::new(context.budget());
+        context.refused_if(choices.extend(passed_over.chain(met)));
+        choices
+    }
+}
+
+/// Says each of `choices` -- the identifier passed over, at the occurrence
+/// chosen -- whose number `which` takes.
+pub(crate) fn say_choices(
+    choices: &[(ObjectIdentifier, usize)],
+    which: impl Fn(u32) -> bool,
+    context: &Context,
+) {
+    for (identifier, chosen) in choices
+        .iter()
+        .filter(|(identifier, _)| which(identifier.number))
+    {
+        context.record(
+            Diagnostic::new(Code::DuplicateObjectChosen)
+                .of(*identifier)
+                .at(u64::try_from(*chosen).unwrap_or(u64::MAX)),
+        );
     }
 }
 
@@ -193,7 +240,7 @@ impl<'a> Keywords<'a> {
             let Some(start) = self
                 .data
                 .get(at..)
-                .and_then(|tail| find_needle(tail, b"obj"))
+                .and_then(|tail| first_occurrence(tail, b"obj"))
                 .map(|relative| at + relative)
             else {
                 break self.data.len();
@@ -219,76 +266,68 @@ impl<'a> Keywords<'a> {
 /// The dictionary at `offset`, read no further than `bound`, and where it
 /// ends; where a `<<` there does not close before `bound`, the
 /// dictionaries up to `bound` are hidden.
-fn dict_before<'a>(
+fn dictionary_before<'a>(
     data: &'a [u8],
     offset: usize,
     bound: usize,
     hidden_until: &mut usize,
-) -> Option<(Dict<'a>, usize)> {
+) -> Option<(Dictionary<'a>, usize)> {
     let mut bounded = Reader::new_with(data.get(..bound)?, offset);
-    let dict = Dict::read(&mut bounded, Origin::Detached);
-    if dict.is_none()
+    let dictionary = Dictionary::read(&mut bounded, Origin::Detached);
+    if dictionary.is_none()
         && data
             .get(offset..)
             .is_some_and(|tail| tail.starts_with(b"<<"))
     {
         *hidden_until = bound;
     }
-    Some((dict?, bounded.offset()))
+    Some((dictionary?, bounded.offset()))
 }
 
 /// Adds the readable members of an object stream at `stream_offset` to
 /// `table` -- each `(index, number)` -- where each is later in the file
-/// than what the table holds.
+/// than what the table holds; each member that met an occurrence of its
+/// number is noted in `contested`, for the choice to be said once the
+/// table is final.
 pub(crate) fn merge_members(
     table: &mut Table,
     stream: u32,
     stream_offset: usize,
     members: impl Iterator<Item = (u32, u32)>,
     object_streams: &[ObjectIdentifier],
+    contested: &mut HeldVec<ObjectIdentifier>,
     context: &Context,
 ) {
     for (member, number) in members {
-        let id = ObjectIdentifier::new(number, 0);
+        let identifier = ObjectIdentifier::new(number, 0);
+        let held = table.position(number);
+        // A refusal here leaves a choice unsaid; the merge goes on, and
+        // the refusal is said.
+        if held.is_some() {
+            context.refused_if(contested.push(identifier));
+        }
         // An object stream that supplies members is never replaced by a
         // member: its members would be lost with it.
-        let held = table.position(number);
-        if object_streams.binary_search(&id).is_ok() {
-            context.record(chosen(id, held.map(|(at, _)| at)));
+        if object_streams.binary_search(&identifier).is_ok() {
             continue;
         }
         let position = (stream_offset, member.saturating_add(1));
-        let member_wins = held.is_none_or(|held| held < position);
-        if let Some((held_at, _)) = held {
-            context.record(chosen(
-                id,
-                Some(if member_wins { stream_offset } else { held_at }),
-            ));
-        }
-        if member_wins
-            && let Err(exhausted) =
-                table.insert_at(id, Entry::Compressed { stream, member }, position)
+        if held.is_none_or(|held| held < position)
+            && context.refused_if(table.insert_at(
+                identifier,
+                Entry::Compressed { stream, member },
+                position,
+            ))
         {
-            context.refused(exhausted);
             return;
         }
     }
 }
 
-/// The repair's choice among the occurrences of `id`: the one at `at`,
-/// an object's offset or its object stream's.
-fn chosen(id: ObjectIdentifier, at: Option<usize>) -> Diagnostic {
-    Diagnostic {
-        code: Code::DuplicateObjectChosen,
-        offset: at.and_then(|at| u64::try_from(at).ok()),
-        object: Some(id),
-    }
-}
-
-fn end_by_length(data: &Reader<'_>, dict: &Dict<'_>) -> Option<usize> {
+fn end_by_length(data: &Reader<'_>, dictionary: &Dictionary<'_>) -> Option<usize> {
     let mut reader = data.clone();
-    reader.read_bytes(usize::try_from(dict.get::<u32>(LENGTH)?).ok()?)?;
-    let _ = reader.read_eol();
+    reader.read_bytes(usize::try_from(dictionary.get::<u32>(LENGTH)?).ok()?)?;
+    let _ = reader.read_end_of_line();
     reader.peek_tag(b"endstream")?;
     Some(reader.offset())
 }
@@ -298,7 +337,7 @@ fn end_by_length(data: &Reader<'_>, dict: &Dict<'_>) -> Option<usize> {
 pub(crate) fn end_by_search(data: &Reader<'_>) -> Option<usize> {
     let mut reader = data.clone();
     loop {
-        let skip = find_needle(reader.tail()?, b"end")?;
+        let skip = first_occurrence(reader.tail()?, b"end")?;
         reader.read_bytes(skip)?;
         if reader.peek_tag(b"endstream").is_some() || reader.peek_tag(b"endobj").is_some() {
             return Some(reader.offset());

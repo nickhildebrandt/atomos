@@ -25,20 +25,24 @@ use std::collections::HashSet;
 
 use atomos_budget::Stop;
 
+use crate::context::Context;
+use crate::cross_reference::{CrossReference, Entry};
 use crate::diagnostic::{Code, Diagnostic};
 use crate::held::{HeldVec, Tally};
-use crate::object::array::ArrayIter;
+use crate::object::array::Items;
 use crate::object::keys::{
     CONTENTS, CROP_BOX, KIDS, MEDIA_BOX, PAGE, PAGES, RESOURCES, ROTATE, TYPE,
 };
-use crate::object::{Array, Dict, MaybeRef, Name, ObjectIdentifier, Rect, Stream};
-use crate::xref::{Entry, XRef};
+use crate::object::{Array, Dictionary, MaybeReference, Name, ObjectIdentifier, Rectangle, Stream};
 
 /// How a page is reached.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 enum Locator {
     /// As an object, under a node whose inheritance it takes.
-    Kid { under: Under, id: ObjectIdentifier },
+    Kid {
+        under: Under,
+        identifier: ObjectIdentifier,
+    },
     /// By the indices into each node's `/Kids`, from the root: a page or
     /// an ancestor written inline, which only its place names.
     Path(Vec<u32>),
@@ -70,8 +74,8 @@ enum ResourcesAt {
 /// an ancestor, whatever its size.
 #[derive(Debug, Clone, Copy, Default)]
 struct Inheritance {
-    media_box: Option<Rect>,
-    crop_box: Option<Rect>,
+    media_box: Option<Rectangle>,
+    crop_box: Option<Rectangle>,
     rotate: Option<i32>,
     resources: Option<ResourcesAt>,
 }
@@ -80,10 +84,10 @@ impl Inheritance {
     /// `node`'s own attributes over these; `node` starts at `place`. A
     /// `/Resources` that is no dictionary -- null, another object, a
     /// reference to nothing -- counts as absent (section 7.3.9).
-    fn from(self, node: &Dict<'_>, place: Place) -> Self {
-        let own = node.get::<Dict<'_>>(RESOURCES).is_some();
-        let resources = match (own, node.get_ref(RESOURCES), node.offset(RESOURCES)) {
-            (true, Some(reference), _) => Some(ResourcesAt::Object(reference.into())),
+    fn from(self, node: &Dictionary<'_>, place: Place) -> Self {
+        let own = node.get::<Dictionary<'_>>(RESOURCES).is_some();
+        let resources = match (own, node.reference(RESOURCES), node.offset(RESOURCES)) {
+            (true, Some(reference), _) => Some(ResourcesAt::Object(reference)),
             (true, None, Some(offset)) => Some(ResourcesAt::Inline(Place {
                 holder: place.holder,
                 at: place.at.saturating_add(offset),
@@ -91,8 +95,8 @@ impl Inheritance {
             _ => self.resources,
         };
         Self {
-            media_box: node.get::<Rect>(MEDIA_BOX).or(self.media_box),
-            crop_box: node.get::<Rect>(CROP_BOX).or(self.crop_box),
+            media_box: node.get::<Rectangle>(MEDIA_BOX).or(self.media_box),
+            crop_box: node.get::<Rectangle>(CROP_BOX).or(self.crop_box),
             rotate: node.get::<i32>(ROTATE).or(self.rotate),
             resources,
         }
@@ -100,11 +104,15 @@ impl Inheritance {
 
     /// These attributes for `page`, read now: the resources only where the
     /// page has none of its own.
-    fn read<'a>(self, xref: &'a XRef, page: &Dict<'a>) -> Inherited<'a> {
+    fn read<'a>(self, cross_reference: &'a CrossReference, page: &Dictionary<'a>) -> Inherited<'a> {
         let resources = match self.resources {
-            _ if page.get::<Dict<'a>>(RESOURCES).is_some() => None,
-            Some(ResourcesAt::Object(id)) => xref.get::<Dict<'a>>(id),
-            Some(ResourcesAt::Inline(place)) => xref.get_within::<Dict<'a>>(place.holder, place.at),
+            _ if page.get::<Dictionary<'a>>(RESOURCES).is_some() => None,
+            Some(ResourcesAt::Object(identifier)) => {
+                cross_reference.get::<Dictionary<'a>>(identifier)
+            }
+            Some(ResourcesAt::Inline(place)) => {
+                cross_reference.get_within::<Dictionary<'a>>(place.holder, place.at)
+            }
             None => None,
         };
         Inherited {
@@ -138,8 +146,8 @@ fn passed_on(nodes: &[Inheritance], root: Inheritance, under: Under) -> Inherita
 
 /// Where the catalogue whose page tree is rebuilt starts in the file, if
 /// it is an object of the file's own bytes rather than of an object stream.
-fn catalogue_at(xref: &XRef) -> Option<u64> {
-    match xref.entry(xref.root_id())? {
+fn catalogue_at(cross_reference: &CrossReference) -> Option<u64> {
+    match cross_reference.entry(cross_reference.catalogue())? {
         Entry::Uncompressed(offset) => u64::try_from(offset).ok(),
         Entry::Compressed { .. } => None,
     }
@@ -147,14 +155,14 @@ fn catalogue_at(xref: &XRef) -> Option<u64> {
 
 /// Where the tree's root starts: as an object of its own, or written
 /// inline in the catalogue.
-fn root_place(xref: &XRef, catalogue: &Dict<'_>) -> Option<Place> {
-    Some(match catalogue.get_ref(PAGES) {
+fn root_place(cross_reference: &CrossReference, catalogue: &Dictionary<'_>) -> Option<Place> {
+    Some(match catalogue.reference(PAGES) {
         Some(reference) => Place {
-            holder: reference.into(),
+            holder: reference,
             at: 0,
         },
         None => Place {
-            holder: xref.root_id(),
+            holder: cross_reference.catalogue(),
             at: catalogue.offset(PAGES)?,
         },
     })
@@ -166,57 +174,59 @@ fn root_place(xref: &XRef, catalogue: &Dict<'_>) -> Option<Place> {
 /// inheritance, never by walking a `/Kids` array or reading an ancestor,
 /// so that going through the pages is linear.
 ///
-/// The places it holds are those of the table it was walked in: once a
-/// repair replaces the table, an object may be another occurrence, and the
-/// index is walked again.
+/// It is walked once, when the document is opened: each object it names
+/// is the one the cross-reference data answers for it, the same at every
+/// later reading (REQ-PDF-2).
 #[derive(Debug)]
 pub(crate) struct PageIndex {
     pages: HeldVec<Locator>,
     nodes: HeldVec<Inheritance>,
     root: Inheritance,
-    repaired: bool,
 }
 
 /// The attributes a page inherits from its ancestors (section 7.7.3.4).
 #[derive(Debug, Clone, Default)]
 struct Inherited<'a> {
-    media_box: Option<Rect>,
-    crop_box: Option<Rect>,
+    media_box: Option<Rectangle>,
+    crop_box: Option<Rectangle>,
     rotate: Option<i32>,
-    resources: Option<Dict<'a>>,
+    resources: Option<Dictionary<'a>>,
 }
 
 impl<'a> Inherited<'a> {
-    fn from(&self, node: &Dict<'a>) -> Self {
+    fn from(&self, node: &Dictionary<'a>) -> Self {
         Self {
-            media_box: node.get::<Rect>(MEDIA_BOX).or(self.media_box),
-            crop_box: node.get::<Rect>(CROP_BOX).or(self.crop_box),
+            media_box: node.get::<Rectangle>(MEDIA_BOX).or(self.media_box),
+            crop_box: node.get::<Rectangle>(CROP_BOX).or(self.crop_box),
             rotate: node.get::<i32>(ROTATE).or(self.rotate),
             resources: node
-                .get::<Dict<'a>>(RESOURCES)
+                .get::<Dictionary<'a>>(RESOURCES)
                 .or_else(|| self.resources.clone()),
         }
     }
 }
 
 /// A node of the tree a `/Kids` entry names, resolved.
-fn kid<'a>(xref: &'a XRef, item: MaybeRef<'a>) -> Option<(Option<ObjectIdentifier>, Dict<'a>)> {
+fn kid<'a>(
+    cross_reference: &'a CrossReference,
+    item: MaybeReference<'a>,
+) -> Option<(Option<ObjectIdentifier>, Dictionary<'a>)> {
     match item {
-        MaybeRef::Ref(reference) => {
-            let id = ObjectIdentifier::from(reference);
-            Some((Some(id), xref.get::<Dict<'a>>(id)?))
-        }
-        MaybeRef::NotRef(object) => Some((None, object.cast::<Dict<'a>>()?)),
+        MaybeReference::Indirect(identifier) => Some((
+            Some(identifier),
+            cross_reference.get::<Dictionary<'a>>(identifier)?,
+        )),
+        MaybeReference::Direct(object) => Some((None, object.cast::<Dictionary<'a>>()?)),
     }
 }
 
 /// Whether a node is an intermediate node: `/Type /Pages`, or no type and
 /// `/Kids`.
-fn is_node(dict: &Dict<'_>) -> bool {
-    match dict.get::<Name<'_>>(TYPE).as_deref() {
+fn is_node(dictionary: &Dictionary<'_>) -> bool {
+    match dictionary.get::<Name<'_>>(TYPE).as_deref() {
         Some(PAGES) => true,
         Some(PAGE) => false,
-        _ => dict.contains_key(KIDS),
+        _ => dictionary.contains_key(KIDS),
     }
 }
 
@@ -233,31 +243,31 @@ struct Frame<'a> {
 /// reference to a single node or page where the array's brackets were
 /// lost.
 enum Kids<'a> {
-    Array(ArrayIter<'a>),
-    One(Option<MaybeRef<'a>>),
+    Array(Items<'a>),
+    One(Option<MaybeReference<'a>>),
 }
 
 impl<'a> Kids<'a> {
     /// The identifier of the array `node`'s `/Kids` refers to, where they
     /// are an array of its own: a single kid's is the kid's.
-    fn array_id(&self, node: &Dict<'_>) -> Option<ObjectIdentifier> {
+    fn array_identifier(&self, node: &Dictionary<'_>) -> Option<ObjectIdentifier> {
         match self {
-            Self::Array(_) => node.get_ref(KIDS).map(ObjectIdentifier::from),
+            Self::Array(_) => node.reference(KIDS),
             Self::One(_) => None,
         }
     }
 
-    fn of(node: &Dict<'a>) -> Option<Self> {
+    fn of(node: &Dictionary<'a>) -> Option<Self> {
         if let Some(array) = node.get::<Array<'a>>(KIDS) {
-            return Some(Self::Array(array.raw_iter()));
+            return Some(Self::Array(array.items()));
         }
-        let item = node.get_raw(KIDS)?;
-        matches!(item, MaybeRef::Ref(_)).then_some(Self::One(Some(item)))
+        let item = node.value(KIDS)?;
+        matches!(item, MaybeReference::Indirect(_)).then_some(Self::One(Some(item)))
     }
 }
 
 impl<'a> Iterator for Kids<'a> {
-    type Item = MaybeRef<'a>;
+    type Item = MaybeReference<'a>;
 
     fn next(&mut self) -> Option<Self::Item> {
         match self {
@@ -268,39 +278,25 @@ impl<'a> Iterator for Kids<'a> {
 }
 
 impl PageIndex {
-    /// Walks the tree of `xref`'s catalogue; again where a repair began
-    /// while it walked, in the repaired table, which stays.
-    pub(crate) fn new(xref: &XRef) -> Self {
-        let index = Self::of_table(xref);
-        if index.is_current(xref) {
-            return index;
-        }
-        Self::of_table(xref)
+    /// Walks the tree of the cross-reference data's catalogue; where it
+    /// yields no page, the pages are found by a scan of the objects.
+    pub(crate) fn new(cross_reference: &CrossReference) -> Self {
+        Self::walk(cross_reference)
+            .filter(|index| !index.pages.is_empty())
+            .unwrap_or_else(|| {
+                cross_reference.context().record(Diagnostic {
+                    code: Code::PageTreeRebuilt,
+                    offset: catalogue_at(cross_reference),
+                    object: Some(cross_reference.catalogue()),
+                });
+                Self::scan(cross_reference)
+            })
     }
 
-    /// Whether the index was walked in the table in force.
-    pub(crate) fn is_current(&self, xref: &XRef) -> bool {
-        self.repaired == xref.is_repaired()
-    }
-
-    fn of_table(xref: &XRef) -> Self {
-        let repaired = xref.is_repaired();
-        let walked = Self::walk(xref).filter(|index| !index.pages.is_empty());
-        let index = walked.unwrap_or_else(|| {
-            xref.context().record(Diagnostic {
-                code: Code::PageTreeRebuilt,
-                offset: catalogue_at(xref),
-                object: Some(xref.root_id()),
-            });
-            Self::scan(xref)
-        });
-        Self { repaired, ..index }
-    }
-
-    fn walk(xref: &XRef) -> Option<Self> {
-        let catalogue = xref.root_dict()?;
-        let root = catalogue.get::<Dict<'_>>(PAGES)?;
-        let context = xref.context();
+    fn walk(cross_reference: &CrossReference) -> Option<Self> {
+        let catalogue = cross_reference.catalogue_dictionary()?;
+        let root = catalogue.get::<Dictionary<'_>>(PAGES)?;
+        let context = cross_reference.context();
         // The nodes visited, and the arrays of `/Kids` (inline nodes have
         // no identifier: a cycle through them shows only in the arrays
         // they share). An object is either, never both, so one set holds
@@ -312,9 +308,10 @@ impl PageIndex {
         // The root's two, a fixed small amount, before the first step
         // reserves the room.
         let kids = Kids::of(&root)?;
-        visited.extend(root.obj_id());
-        visited.extend(kids.array_id(&root));
-        let root_inheritance = Inheritance::default().from(&root, root_place(xref, &catalogue)?);
+        visited.extend(root.object_identifier());
+        visited.extend(kids.array_identifier(&root));
+        let root_inheritance =
+            Inheritance::default().from(&root, root_place(cross_reference, &catalogue)?);
         let mut stack = vec![Frame {
             kids,
             next: 0,
@@ -342,38 +339,38 @@ impl PageIndex {
                 context.stopped(stop, None);
                 break;
             }
-            let Some((id, dict)) = kid(xref, item) else {
+            let Some((identifier, dictionary)) = kid(cross_reference, item) else {
                 continue;
             };
-            if let Some(id) = id
-                && !visited.insert(id)
-            {
-                context.record(Diagnostic::new(Code::PageTreeCycle).of(id));
+            if revisits(&mut visited, identifier, context) {
                 continue;
             }
-            if is_node(&dict) {
-                let Some(kids) = Kids::of(&dict) else {
+            if is_node(&dictionary) {
+                let Some(kids) = Kids::of(&dictionary) else {
                     continue;
                 };
-                if let Some(kids_id) = kids.array_id(&dict)
-                    && !visited.insert(kids_id)
-                {
-                    context.record(Diagnostic::new(Code::PageTreeCycle).of(kids_id));
+                if revisits(&mut visited, kids.array_identifier(&dictionary), context) {
                     continue;
                 }
-                if stack.len() >= context.limits().nesting {
+                if stack.len() >= context.limits().nesting() {
                     context.record(Diagnostic {
                         code: Code::NestingTooDeep,
                         offset: None,
-                        object: id,
+                        object: identifier,
                     });
                     continue;
                 }
-                let under = match (under, id) {
-                    (Some(under), Some(id)) => {
+                let under = match (under, identifier) {
+                    (Some(under), Some(identifier)) => {
                         let index = u32::try_from(nodes.len()).unwrap_or(u32::MAX);
                         let above = passed_on(&nodes, root_inheritance, under);
-                        held = nodes.push(above.from(&dict, Place { holder: id, at: 0 }));
+                        held = nodes.push(above.from(
+                            &dictionary,
+                            Place {
+                                holder: identifier,
+                                at: 0,
+                            },
+                        ));
                         Some(Under::Node(index))
                     }
                     _ => None,
@@ -383,8 +380,8 @@ impl PageIndex {
                     next: 0,
                     under,
                 });
-            } else if let (Some(under), Some(id)) = (under, id) {
-                held = pages.push(Locator::Kid { under, id });
+            } else if let (Some(under), Some(identifier)) = (under, identifier) {
+                held = pages.push(Locator::Kid { under, identifier });
             } else {
                 let mut path: Vec<u32> = stack_path(&stack);
                 path.push(index);
@@ -401,7 +398,6 @@ impl PageIndex {
             pages,
             nodes,
             root: root_inheritance,
-            repaired: false,
         })
     }
 
@@ -409,20 +405,25 @@ impl PageIndex {
     /// replacement when it yields none. The objects are looked at in that
     /// order too, so that where the budget ends the scan, the pages found
     /// are the same on every reading, never an order of the table's hash.
-    fn scan(xref: &XRef) -> Self {
-        let context = xref.context();
+    fn scan(cross_reference: &CrossReference) -> Self {
+        let context = cross_reference.context();
         let mut pages = HeldVec::new(context.budget());
         let mut identifiers = HeldVec::new(context.budget());
-        let held = identifiers.extend(xref.each_identifier()).and_then(|()| {
-            identifiers.sort_and_dedup();
-            let found = identifiers.iter().copied().filter(|id| {
-                xref.get::<Dict<'_>>(*id).is_some_and(|dict| {
-                    dict.get::<Name<'_>>(TYPE).as_deref() == Some(PAGE)
-                        || (dict.contains_key(CONTENTS) && !dict.contains_key(KIDS))
-                })
+        let held = identifiers
+            .extend(cross_reference.each_identifier())
+            .and_then(|()| {
+                identifiers.sort_and_dedup();
+                let found = identifiers.iter().copied().filter(|identifier| {
+                    cross_reference
+                        .get::<Dictionary<'_>>(*identifier)
+                        .is_some_and(|dictionary| {
+                            dictionary.get::<Name<'_>>(TYPE).as_deref() == Some(PAGE)
+                                || (dictionary.contains_key(CONTENTS)
+                                    && !dictionary.contains_key(KIDS))
+                        })
+                });
+                pages.extend(found.map(Locator::Object))
             });
-            pages.extend(found.map(Locator::Object))
-        });
         // A list of objects the budget cut would be cut in the table's
         // hash order: then no object is looked at.
         if let Err(exhausted) = held {
@@ -432,7 +433,6 @@ impl PageIndex {
             pages,
             nodes: HeldVec::new(context.budget()),
             root: Inheritance::default(),
-            repaired: false,
         }
     }
 
@@ -442,28 +442,37 @@ impl PageIndex {
     }
 
     /// The page at `number` (from 0), resolved now.
-    pub(crate) fn page<'a>(&self, xref: &'a XRef, number: usize) -> Option<Page<'a>> {
+    pub(crate) fn page<'a>(
+        &self,
+        cross_reference: &'a CrossReference,
+        number: usize,
+    ) -> Option<Page<'a>> {
         match self.pages.get(number)? {
-            Locator::Kid { under, id } => {
+            Locator::Kid { under, identifier } => {
                 let inheritance = passed_on(&self.nodes, self.root, *under);
-                let dict = xref.get::<Dict<'a>>(*id)?;
-                let inherited = inheritance.read(xref, &dict);
-                Some(Page::new(dict, &inherited))
+                let dictionary = cross_reference.get::<Dictionary<'a>>(*identifier)?;
+                let inherited = inheritance.read(cross_reference, &dictionary);
+                Some(Page::new(dictionary, &inherited))
             }
-            Locator::Object(id) => {
-                let dict = xref.get::<Dict<'a>>(*id)?;
-                Some(Page::new(dict, &Inherited::default()))
+            Locator::Object(identifier) => {
+                let dictionary = cross_reference.get::<Dictionary<'a>>(*identifier)?;
+                Some(Page::new(dictionary, &Inherited::default()))
             }
             Locator::Path(path) => {
-                let root = xref.root_dict()?.get::<Dict<'a>>(PAGES)?;
+                let root = cross_reference
+                    .catalogue_dictionary()?
+                    .get::<Dictionary<'a>>(PAGES)?;
                 let mut inherited = Inherited::default().from(&root);
                 let mut node = root;
                 let (last, ancestors) = path.split_last()?;
                 for index in ancestors {
-                    node = kid_at(xref, &node, *index)?;
+                    node = kid_at(cross_reference, &node, *index)?;
                     inherited = inherited.from(&node);
                 }
-                Some(Page::new(kid_at(xref, &node, *last)?, &inherited))
+                Some(Page::new(
+                    kid_at(cross_reference, &node, *last)?,
+                    &inherited,
+                ))
             }
         }
     }
@@ -471,13 +480,17 @@ impl PageIndex {
 
 /// The `index`th kid of `node`, resolved; a work unit spent for each kid
 /// stepped over.
-fn kid_at<'a>(xref: &'a XRef, node: &Dict<'a>, index: u32) -> Option<Dict<'a>> {
-    if let Err(stop) = xref.context().budget().spend(u64::from(index)) {
-        xref.context().stopped(stop, None);
+fn kid_at<'a>(
+    cross_reference: &'a CrossReference,
+    node: &Dictionary<'a>,
+    index: u32,
+) -> Option<Dictionary<'a>> {
+    if let Err(stop) = cross_reference.context().budget().spend(u64::from(index)) {
+        cross_reference.context().stopped(stop, None);
         return None;
     }
     let item = Kids::of(node)?.nth(usize::try_from(index).ok()?)?;
-    Some(kid(xref, item)?.1)
+    Some(kid(cross_reference, item)?.1)
 }
 
 fn stack_path(stack: &[Frame<'_>]) -> Vec<u32> {
@@ -506,16 +519,16 @@ pub enum Rotation {
 /// A page: its dictionary and what it inherits.
 #[derive(Debug, Clone)]
 pub struct Page<'a> {
-    dict: Dict<'a>,
-    media_box: Option<Rect>,
-    crop_box: Option<Rect>,
+    dictionary: Dictionary<'a>,
+    media_box: Option<Rectangle>,
+    crop_box: Option<Rectangle>,
     rotation: Rotation,
-    resources: Dict<'a>,
+    resources: Dictionary<'a>,
 }
 
 impl<'a> Page<'a> {
-    fn new(dict: Dict<'a>, inherited: &Inherited<'a>) -> Self {
-        let own = inherited.from(&dict);
+    fn new(dictionary: Dictionary<'a>, inherited: &Inherited<'a>) -> Self {
+        let own = inherited.from(&dictionary);
         // section 7.7.3.3: a multiple of 90; another value is read as none.
         let rotation = match own.rotate.unwrap_or(0).rem_euclid(360) {
             90 => Rotation::Quarter,
@@ -528,27 +541,27 @@ impl<'a> Page<'a> {
             crop_box: own.crop_box,
             rotation,
             resources: own.resources.unwrap_or_default(),
-            dict,
+            dictionary,
         }
     }
 
     /// The page's own dictionary.
     #[must_use]
-    pub fn dict(&self) -> &Dict<'a> {
-        &self.dict
+    pub fn dictionary(&self) -> &Dictionary<'a> {
+        &self.dictionary
     }
 
     /// The media box, its own or inherited; `None` where the file has
     /// none, which the specification requires.
     #[must_use]
-    pub fn media_box(&self) -> Option<Rect> {
+    pub fn media_box(&self) -> Option<Rectangle> {
         self.media_box
     }
 
     /// The crop box, its own or inherited; `None` where the file has none
     /// (the media box is then the crop box, section 7.7.3.3).
     #[must_use]
-    pub fn crop_box(&self) -> Option<Rect> {
+    pub fn crop_box(&self) -> Option<Rectangle> {
         self.crop_box
     }
 
@@ -561,7 +574,7 @@ impl<'a> Page<'a> {
     /// The resource dictionary, its own or inherited; empty where there is
     /// none.
     #[must_use]
-    pub fn resources(&self) -> &Dict<'a> {
+    pub fn resources(&self) -> &Dictionary<'a> {
         &self.resources
     }
 
@@ -569,9 +582,9 @@ impl<'a> Page<'a> {
     /// content is the concatenation of their decoded data. They are read as
     /// they are listed, so that listing them allocates nothing (REQ-PDF-5).
     pub fn contents(&self) -> impl Iterator<Item = Stream<'a>> + use<'a> {
-        let single = self.dict.get::<Stream<'a>>(CONTENTS);
+        let single = self.dictionary.get::<Stream<'a>>(CONTENTS);
         let listed = if single.is_none() {
-            self.dict.get::<Array<'a>>(CONTENTS)
+            self.dictionary.get::<Array<'a>>(CONTENTS)
         } else {
             None
         };
@@ -581,4 +594,22 @@ impl<'a> Page<'a> {
                 .flat_map(|array| array.filter_iter::<Stream<'a>>()),
         )
     }
+}
+
+/// Whether the walk visited `identifier` before -- a node, or an array of
+/// `/Kids` -- said as a cycle of the page tree; noted as visited where it
+/// is new.
+fn revisits(
+    visited: &mut HashSet<ObjectIdentifier>,
+    identifier: Option<ObjectIdentifier>,
+    context: &Context,
+) -> bool {
+    let Some(identifier) = identifier else {
+        return false;
+    };
+    if visited.insert(identifier) {
+        return false;
+    }
+    context.record(Diagnostic::new(Code::PageTreeCycle).of(identifier));
+    true
 }

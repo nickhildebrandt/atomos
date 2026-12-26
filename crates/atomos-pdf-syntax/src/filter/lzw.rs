@@ -29,7 +29,7 @@ use atomos_budget::Budget;
 
 use super::{Fault, Output};
 use crate::bit_reader::BitReader;
-use crate::object::Dict;
+use crate::object::Dictionary;
 use crate::object::keys::EARLY_CHANGE;
 
 /// The code that clears the table.
@@ -48,20 +48,20 @@ struct Place {
     length: usize,
 }
 
-/// Decodes `data` into `output`, with the parameters `params` give and
+/// Decodes `data` into `output`, with the parameters `parameters` give and
 /// the table drawn from `budget`.
 pub(super) fn decode(
     data: &[u8],
-    params: &Dict<'_>,
+    parameters: &Dictionary<'_>,
     budget: &Budget,
     output: &mut Output,
 ) -> Result<(), Fault> {
-    let early = params
+    let early = parameters
         .get::<i64>(EARLY_CHANGE)
         .is_none_or(|value| value != 0);
     let entries = CODES - FIRST_ENTRY;
     let table_bytes = u64::try_from(entries * size_of::<Place>()).unwrap_or(u64::MAX);
-    let _table_reservation = budget.reserve(table_bytes)?;
+    let _table_reservation = budget.reserve(table_bytes).map_err(Fault::MemoryRefused)?;
     let mut table: Vec<Place> = Vec::with_capacity(entries);
     let mut reader = BitReader::new(data);
     let mut previous: Option<Place> = None;

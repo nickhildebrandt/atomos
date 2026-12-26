@@ -11,6 +11,9 @@
 //! when the chain reaches it, ends where the original file ended; and the
 //! reading ends in a document or an error, never in a panic or a loop.
 //!
+//! Dictionary: `fuzz/dict/pdf.dict`, PDF's keywords, keys and filter names,
+//! given to AFL with `-x`.
+//!
 //! Checksums: none: a Flate stream is inflated raw, its zlib Adler-32 not
 //! read, as PDF readers do.
 

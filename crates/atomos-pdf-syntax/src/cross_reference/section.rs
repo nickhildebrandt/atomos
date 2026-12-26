@@ -23,7 +23,7 @@ use crate::context::Context;
 use crate::diagnostic::{Code, Diagnostic};
 use crate::held::HeldVec;
 use crate::object::keys::{INDEX, PREV, SIZE, W, XREF_STM};
-use crate::object::{Array, Dict, Object, ObjectIdentifier, Origin, Stream};
+use crate::object::{Array, Dictionary, Object, ObjectIdentifier, Origin, Stream};
 use crate::reader::Reader;
 
 /// The length of a cross-reference table's entry the specification
@@ -44,9 +44,37 @@ pub(crate) struct Section {
     pub(crate) supplement: Option<Box<Section>>,
 }
 
+/// Why a section was not read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Unread {
+    /// Neither `xref` nor an object's header starts where it was looked
+    /// for.
+    Absent,
+    /// Its rows end before its `/Size`, its `/Index` or a table's
+    /// subsection header says.
+    Short,
+    /// It breaks its form otherwise.
+    Broken,
+    /// The budget refused its bytes, which is said already.
+    Refused,
+}
+
+impl Unread {
+    /// Says why the section at `offset` was not read.
+    fn say(self, offset: usize, context: &Context) {
+        let code = match self {
+            Self::Absent => Code::SectionMissing,
+            Self::Short => Code::SectionShort,
+            Self::Broken => Code::SectionBroken,
+            Self::Refused => return,
+        };
+        context.record(Diagnostic::new(code).at(u64::try_from(offset).unwrap_or(u64::MAX)));
+    }
+}
+
 /// The sections of the chain that starts at `start`, oldest first, and
 /// whether the chain is whole (its oldest section names no `/Prev`);
-/// `None` when not even the newest can be read.
+/// `None` when not even the newest can be read, which is said.
 pub(crate) fn read_chain(
     data: &[u8],
     start: usize,
@@ -60,21 +88,25 @@ pub(crate) fn read_chain(
             context.record(Diagnostic::new(Code::SectionCycle).at(offset as u64));
             break;
         }
-        if sections.len() >= context.limits().sections {
+        if sections.len() >= context.limits().sections() {
             context.record(Diagnostic::new(Code::SectionChainTooLong).at(offset as u64));
             break;
         }
-        let Some((section, prev)) = read_section(data, offset, context) else {
-            if sections.is_empty() {
+        let (section, previous) = match read_section(data, offset, context) {
+            Ok(read) => read,
+            Err(unread) if sections.is_empty() => {
+                unread.say(offset, context);
                 return None;
             }
-            // An older section that cannot be read ends the chain; the
-            // newer ones stand.
-            context.record(Diagnostic::new(Code::StartMissing).at(offset as u64));
-            break;
+            Err(unread) => {
+                // An older section that cannot be read ends the chain; the
+                // newer ones stand.
+                unread.say(offset, context);
+                break;
+            }
         };
         sections.push(section);
-        next = prev;
+        next = previous;
     }
     sections.reverse();
     Some((sections, next.is_none()))
@@ -99,12 +131,12 @@ pub(crate) fn apply(sections: &[Section], table: &mut Table, context: &Context) 
         let used = section.entries.iter().filter(|(_, entry)| entry.is_some());
         freed.chain(supplement).chain(used)
     });
-    for (id, entry) in entries {
+    for (identifier, entry) in entries {
         let Some(entry) = entry else {
-            table.free(id.number);
+            table.free(identifier.number);
             continue;
         };
-        if let Err(exhausted) = table.insert(*id, *entry) {
+        if let Err(exhausted) = table.insert(*identifier, *entry) {
             context.refused(exhausted);
             return;
         }
@@ -112,23 +144,29 @@ pub(crate) fn apply(sections: &[Section], table: &mut Table, context: &Context) 
 }
 
 /// The section at `offset` and its `/Prev`.
-fn read_section(data: &[u8], offset: usize, context: &Context) -> Option<(Section, Option<usize>)> {
+fn read_section(
+    data: &[u8],
+    offset: usize,
+    context: &Context,
+) -> Result<(Section, Option<usize>), Unread> {
     let mut reader = Reader::new(data);
     reader.jump(offset);
     // Some writers point at the white space before the section.
     reader.skip_white_spaces_and_comments();
     let at = reader.offset();
     if ObjectIdentifier::read_header(&mut reader.clone()).is_some() {
-        let (section, dict_prev) = read_stream_section(data, at, context)?;
-        Some((section, dict_prev))
-    } else {
+        read_stream_section(data, at, context)
+    } else if reader.peek_tag(b"xref").is_some() {
         read_table_section(data, at, context)
+    } else {
+        Err(Unread::Absent)
     }
 }
 
-fn prev_of(dict: &Dict<'_>) -> Option<usize> {
-    dict.get::<i64>(PREV)
-        .and_then(|prev| usize::try_from(prev).ok())
+fn previous_of(dictionary: &Dictionary<'_>) -> Option<usize> {
+    dictionary
+        .get::<i64>(PREV)
+        .and_then(|previous| usize::try_from(previous).ok())
 }
 
 /// A cross-reference stream at `offset` and its `/Prev`.
@@ -136,19 +174,27 @@ fn read_stream_section(
     data: &[u8],
     offset: usize,
     context: &Context,
-) -> Option<(Section, Option<usize>)> {
+) -> Result<(Section, Option<usize>), Unread> {
     let mut reader = Reader::new_with(data, offset);
-    ObjectIdentifier::read_header(&mut reader)?;
+    ObjectIdentifier::read_header(&mut reader).ok_or(Unread::Absent)?;
     reader.skip_white_spaces_and_comments();
     let trailer_offset = reader.offset();
-    let stream = Object::read_indirect(&mut reader, Origin::Detached)?.cast::<Stream<'_>>()?;
-    let dict = stream.dict();
-    let size = dict.get::<u32>(SIZE)?;
-    let [type_width, field_width, generation_width] = dict.get::<[u8; 3]>(W)?;
+    let stream = Object::read_indirect(&mut reader, Origin::Detached)
+        .and_then(Object::cast::<Stream<'_>>)
+        .ok_or(Unread::Broken)?;
+    let dictionary = stream.dictionary();
+    let size = dictionary.get::<u32>(SIZE).ok_or(Unread::Broken)?;
+    let [type_width, field_width, generation_width] =
+        dictionary.get::<[u8; 3]>(W).ok_or(Unread::Broken)?;
     if field_width == 0 || usize::from(field_width) > size_of::<u64>() {
-        return None;
+        return Err(Unread::Broken);
     }
     let decoded = stream.decode(context, None);
+    // Rows the budget kept from being decoded are no rows the section
+    // lacks: the decode said its refusal.
+    if decoded.is_exhausted() {
+        return Err(Unread::Refused);
+    }
     let mut fields = Reader::new(decoded.bytes());
     let widths = Widths {
         kind: type_width,
@@ -156,22 +202,22 @@ fn read_stream_section(
         generation: generation_width,
     };
     let mut entries = HeldVec::new(context.budget());
-    if let Some(index) = dict.get::<Array<'_>>(INDEX) {
+    if let Some(index) = dictionary.get::<Array<'_>>(INDEX) {
         for (first, count) in index.pairs::<u32>() {
             read_stream_subsection(&mut fields, first, count, widths, &mut entries, context)?;
         }
     } else {
         read_stream_subsection(&mut fields, 0, size, widths, &mut entries, context)?;
     }
-    let prev = prev_of(dict);
-    Some((
+    let previous = previous_of(dictionary);
+    Ok((
         Section {
             offset,
             trailer_offset,
             entries,
             supplement: None,
         },
-        prev,
+        previous,
     ))
 }
 
@@ -189,31 +235,33 @@ fn read_stream_subsection(
     widths: Widths,
     entries: &mut HeldVec<(ObjectIdentifier, Option<Entry>)>,
     context: &Context,
-) -> Option<()> {
+) -> Result<(), Unread> {
     for index in 0..count {
         // section 7.5.8.3: a type field of width zero means type 1.
         let kind = if widths.kind == 0 {
             1
         } else {
-            read_field(fields, widths.kind)?
+            read_field(fields, widths.kind).ok_or(Unread::Short)?
         };
-        let number = first.checked_add(index)?;
-        let second = read_field(fields, widths.field)?;
+        let number = first.checked_add(index).ok_or(Unread::Broken)?;
+        let second = read_field(fields, widths.field).ok_or(Unread::Short)?;
         let third = if widths.generation == 0 {
             0
         } else {
-            read_field(fields, widths.generation)?
+            read_field(fields, widths.generation).ok_or(Unread::Short)?
         };
         let entry = match kind {
             1 => (
-                ObjectIdentifier::new(number, i32::try_from(third).ok()?),
-                Some(Entry::Uncompressed(usize::try_from(second).ok()?)),
+                ObjectIdentifier::new(number, i32::try_from(third).map_err(|_| Unread::Broken)?),
+                Some(Entry::Uncompressed(
+                    usize::try_from(second).map_err(|_| Unread::Broken)?,
+                )),
             ),
             2 => (
                 ObjectIdentifier::new(number, 0),
                 Some(Entry::Compressed {
-                    stream: u32::try_from(second).ok()?,
-                    member: u32::try_from(third).ok()?,
+                    stream: u32::try_from(second).map_err(|_| Unread::Broken)?,
+                    member: u32::try_from(third).map_err(|_| Unread::Broken)?,
                 }),
             ),
             // Type 0 is a free object; types above 2 are to be read as
@@ -223,7 +271,7 @@ fn read_stream_subsection(
         };
         keep(entries, entry, context)?;
     }
-    Some(())
+    Ok(())
 }
 
 /// Appends `entry` to a section's `entries`; where the budget refuses its
@@ -232,11 +280,11 @@ fn keep(
     entries: &mut HeldVec<(ObjectIdentifier, Option<Entry>)>,
     entry: (ObjectIdentifier, Option<Entry>),
     context: &Context,
-) -> Option<()> {
-    entries
-        .push(entry)
-        .map_err(|exhausted| context.refused(exhausted))
-        .ok()
+) -> Result<(), Unread> {
+    entries.push(entry).map_err(|exhausted| {
+        context.refused(exhausted);
+        Unread::Refused
+    })
 }
 
 /// A big-endian field of `width` bytes, at most eight.
@@ -257,9 +305,9 @@ fn read_table_section(
     data: &[u8],
     offset: usize,
     context: &Context,
-) -> Option<(Section, Option<usize>)> {
+) -> Result<(Section, Option<usize>), Unread> {
     let mut reader = Reader::new_with(data, offset);
-    reader.forward_tag(b"xref")?;
+    reader.forward_tag(b"xref").ok_or(Unread::Absent)?;
     let mut entries = HeldVec::new(context.budget());
     loop {
         reader.skip_white_spaces();
@@ -273,10 +321,17 @@ fn read_table_section(
         };
         // One end of line after the subsection's header (section 7.5.4).
         reader.forward_while(|byte| byte == b' ' || byte == b'\t');
-        reader.read_eol()?;
+        reader.read_end_of_line().ok_or(Unread::Broken)?;
         for index in 0..count {
-            let number = first.checked_add(index)?;
-            let entry = read_table_entry(&mut reader, context)?;
+            let number = first.checked_add(index).ok_or(Unread::Broken)?;
+            // A subsection that ends early meets its trailer, or the
+            // file's end, where an entry should stand.
+            let ended = reader.at_end() || reader.peek_tag(b"trailer").is_some();
+            let entry = read_table_entry(&mut reader, context).ok_or(if ended {
+                Unread::Short
+            } else {
+                Unread::Broken
+            })?;
             let place = entry.used.then_some(Entry::Uncompressed(entry.offset));
             keep(
                 &mut entries,
@@ -286,28 +341,33 @@ fn read_table_section(
         }
     }
     reader.skip_white_spaces_and_comments();
-    reader.forward_tag(b"trailer")?;
+    reader.forward_tag(b"trailer").ok_or(Unread::Broken)?;
     reader.skip_white_spaces_and_comments();
     let trailer_offset = reader.offset();
-    let trailer = Dict::read(&mut reader, Origin::Detached)?;
+    let trailer = Dictionary::read(&mut reader, Origin::Detached).ok_or(Unread::Broken)?;
+    // A hybrid's supplement that cannot be read is said, and the table
+    // stands without it, as a reader of tables alone reads it.
     let supplement = trailer
         .get::<i64>(XREF_STM)
         .and_then(|at| usize::try_from(at).ok())
         .and_then(|at| {
             let mut supplement = Reader::new_with(data, at);
             supplement.skip_white_spaces_and_comments();
-            read_stream_section(data, supplement.offset(), context)
+            let at = supplement.offset();
+            read_stream_section(data, at, context)
+                .map_err(|unread| unread.say(at, context))
+                .ok()
         })
         .map(|(section, _)| Box::new(section));
-    let prev = prev_of(&trailer);
-    Some((
+    let previous = previous_of(&trailer);
+    Ok((
         Section {
             offset,
             trailer_offset,
             entries,
             supplement,
         },
-        prev,
+        previous,
     ))
 }
 
@@ -329,7 +389,7 @@ fn read_table_entry(reader: &mut Reader<'_>, context: &Context) -> Option<TableE
     };
     let start = reader.offset();
     reader.forward_while(|byte| byte == b' ' || byte == b'\t');
-    reader.read_eol()?;
+    reader.read_end_of_line()?;
     let length = 18 + (reader.offset() - start);
     if length != ENTRY_LENGTH {
         context.record(Diagnostic::new(Code::EntryLengthNonstandard).at(at as u64));

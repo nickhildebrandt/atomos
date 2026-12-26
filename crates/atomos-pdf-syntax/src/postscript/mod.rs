@@ -57,7 +57,8 @@ pub use string::String;
 pub use token::Token;
 
 /// The deepest that procedures nest, the outermost counted as the first:
-/// the bound of the syntax's objects
-/// ([`Limits::DEFAULT`](crate::context::Limits::DEFAULT)), here a constant
+/// the ceiling of the syntax's objects
+/// ([`Limits::nesting`](crate::context::Limits::nesting) of
+/// [`Limits::DEFAULT`](crate::context::Limits::DEFAULT)), here a constant
 /// because a lexer is given bytes alone.
-pub const NESTING: usize = 64;
+pub const NESTING: usize = crate::context::Limits::DEFAULT.nesting();

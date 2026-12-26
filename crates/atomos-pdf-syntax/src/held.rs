@@ -120,6 +120,11 @@ impl<T> HeldVec<T> {
         self.items.remove(index)
     }
 
+    /// Keeps the items `keep` takes, in their order.
+    pub(crate) fn retain(&mut self, keep: impl FnMut(&T) -> bool) {
+        self.items.retain(keep);
+    }
+
     /// Keeps the first of each run of items `same` takes for one.
     pub(crate) fn dedup_by(&mut self, same: impl FnMut(&mut T, &mut T) -> bool) {
         self.items.dedup_by(same);

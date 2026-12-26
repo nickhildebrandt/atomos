@@ -11,15 +11,24 @@
 //!
 //! The decoder writes straight into the budgeted [`Output`]: each step
 //! makes room first and lends the decoder the room as a slice, so a stream
-//! that would decode past its budget stops at the budget with what it
-//! decoded. The decoder's own memory -- its ring buffer, the sliding
-//! window of RFC 7932 section 9.2 of up to 16 MiB less 16 bytes, and its
-//! Huffman tables and context maps -- is allocated through [`Budgeted`],
-//! which reserves every cell of the stream's budget before it allocates
-//! it; a refusal hands the decoder an empty cell, which it reports as a
-//! failed allocation. The decoder grows its ring buffer with what it has
-//! decoded, so for an ordinary stream it holds about as much again as the
-//! output, at most its window.
+//! whose output would pass its budget stops at the budget with what it
+//! decoded, said as [`Code::BudgetExhausted`]. The decoder's own memory --
+//! its ring buffer, the sliding window of RFC 7932 section 9.2 of up to
+//! 16 MiB less 16 bytes, and its Huffman tables and context maps -- is
+//! allocated through [`Budgeted`], which reserves every cell of the
+//! stream's budget before it allocates it; a refusal hands the decoder an
+//! empty cell, which it reports as a failed allocation, said as
+//! [`Code::DecoderMemoryRefused`]. The decoder sizes its ring buffer to
+//! hold what it has decoded and what the next meta-block declares, up to
+//! the window (brotli-decompressor 6.4.2's
+//! `BrotliCalculateRingBufferSize`): a meta-block declares up to 16 MiB,
+//! so a stream whose first meta-block declares more than its budget holds
+//! -- 16 MiB of zeros in one block, where the stream may decode to 1 MiB
+//! -- is refused that buffer before it writes its first byte, and decodes
+//! to nothing: what it decoded before the refusal, none, stands.
+//!
+//! [`Code::BudgetExhausted`]: crate::diagnostic::Code::BudgetExhausted
+//! [`Code::DecoderMemoryRefused`]: crate::diagnostic::Code::DecoderMemoryRefused
 //!
 //! The decoder is the strict one of RFC 7932: the "large window" variant,
 //! whose window reaches 1 GiB, is not Brotli as RFC 7932 defines it and
@@ -67,7 +76,7 @@ pub(super) fn decode(data: &[u8], budget: &Budget, output: &mut Output) -> Resul
             BrotliResult::NeedsMoreOutput => room?,
             BrotliResult::NeedsMoreInput => return Err(Fault::Broken),
             BrotliResult::ResultFailure => {
-                return Err(refusal(&state).map_or(Fault::Broken, Fault::from));
+                return Err(refusal(&state).map_or(Fault::Broken, Fault::MemoryRefused));
             }
         }
     }

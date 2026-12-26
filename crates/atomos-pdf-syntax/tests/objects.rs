@@ -19,12 +19,12 @@ use atomos_pdf_syntax::document::Document;
 use atomos_pdf_syntax::filter::Filter;
 use atomos_pdf_syntax::object::keys::{FILTER, LENGTH, TYPE};
 use atomos_pdf_syntax::object::{
-    self, Array, DateTime, Dict, FromBytes, MaybeRef, Name, Null, Number, ObjRef, Object,
-    ObjectIdentifier, Rect, Stream, dict_or_stream,
+    self, Array, DateTime, Dictionary, FromBytes, MaybeReference, Name, Null, Number, Object,
+    ObjectIdentifier, Rectangle, Stream, dictionary_or_stream,
 };
 use proptest::prelude::{Just, Strategy, any, prop, prop_oneof, proptest};
 
-use common::{Place, Writer, codes, id};
+use common::{Place, Writer, codes, identifier};
 
 /// The object `bytes` hold; the test fails where they hold none.
 fn read(bytes: &[u8]) -> Object<'_> {
@@ -32,10 +32,10 @@ fn read(bytes: &[u8]) -> Object<'_> {
 }
 
 /// The items of the array `bytes` hold, references unresolved.
-fn items(bytes: &[u8]) -> Vec<MaybeRef<'_>> {
+fn items(bytes: &[u8]) -> Vec<MaybeReference<'_>> {
     Array::from_bytes(bytes)
         .expect("an array")
-        .raw_iter()
+        .items()
         .collect()
 }
 
@@ -92,7 +92,7 @@ fn document(objects: &[(u32, &[u8])], limits: Limits) -> Document {
 /// The offset of `needle`'s `occurrence`th occurrence (from 0) in
 /// `document`'s bytes.
 fn offset_in(document: &Document, needle: &[u8], occurrence: usize) -> u64 {
-    let data = document.xref().data();
+    let data = document.cross_reference().data();
     let found = (0..data.len())
         .filter(|at| data[*at..].starts_with(needle))
         .nth(occurrence)
@@ -125,7 +125,10 @@ fn the_six_white_space_characters_separate_tokens() {
     }
     // A vertical tab is no white space: `1<VT>2` is one regular token,
     // which is no object and reads as null.
-    assert_eq!(items(b"[1\x0b2]"), [MaybeRef::NotRef(Object::Null(Null))]);
+    assert_eq!(
+        items(b"[1\x0b2]"),
+        [MaybeReference::Direct(Object::Null(Null))]
+    );
 }
 
 /// Verifies: REQ-PDF-1. Technique: equivalence partitioning. Oracle:
@@ -172,11 +175,11 @@ fn delimiters_end_a_regular_token_without_white_space() {
     let kinds: Vec<&str> = read
         .iter()
         .map(|item| match item {
-            MaybeRef::NotRef(Object::Name(_)) => "name",
-            MaybeRef::NotRef(Object::String(_)) => "string",
-            MaybeRef::NotRef(Object::Array(_)) => "array",
-            MaybeRef::NotRef(Object::Dict(_)) => "dict",
-            MaybeRef::NotRef(Object::Number(_)) => "number",
+            MaybeReference::Direct(Object::Name(_)) => "name",
+            MaybeReference::Direct(Object::String(_)) => "string",
+            MaybeReference::Direct(Object::Array(_)) => "array",
+            MaybeReference::Direct(Object::Dictionary(_)) => "dict",
+            MaybeReference::Direct(Object::Number(_)) => "number",
             _ => "other",
         })
         .collect();
@@ -225,11 +228,21 @@ fn a_token_that_is_no_object_reads_as_null() {
         b"--5",
         b"+abc",
     ] {
-        assert_eq!(object::read(stray), Some(Object::Null(Null)), "{stray:?}");
+        assert_eq!(object::read(stray), Ok(Object::Null(Null)), "{stray:?}");
     }
-    assert_eq!(object::read(b">>"), None, "`>>` closes a dictionary");
-    assert_eq!(object::read(b""), None);
-    assert_eq!(object::read(b" % only a comment"), None);
+    assert_eq!(
+        object::read(b">>"),
+        Err(object::Error::NoObject { offset: 0 }),
+        "`>>` closes a dictionary"
+    );
+    assert_eq!(
+        object::read(b""),
+        Err(object::Error::NoObject { offset: 0 })
+    );
+    assert_eq!(
+        object::read(b" % only a comment"),
+        Err(object::Error::NoObject { offset: 17 })
+    );
     let read: Vec<i32> = Array::from_bytes(b"[1 ) 2 } { > 3 foo 4]")
         .expect("an array")
         .filter_iter()
@@ -606,8 +619,8 @@ fn an_array_holds_objects_of_every_kind() {
     assert_eq!(
         read[6]
             .clone()
-            .cast::<Dict<'_>>()
-            .and_then(|dict| dict.get::<i32>("K")),
+            .cast::<Dictionary<'_>>()
+            .and_then(|dictionary| dictionary.get::<i32>("K")),
         Some(2)
     );
     assert_eq!(read[7], Object::Null(Null));
@@ -635,7 +648,7 @@ fn an_array_is_closed_by_its_bracket_alone() {
         "`>>` closes no array"
     );
     assert_eq!(Array::from_bytes(b"[(open]"), None);
-    assert_eq!(Array::default().raw_iter().count(), 0);
+    assert_eq!(Array::default().items().count(), 0);
 }
 
 /// Verifies: REQ-PDF-1. Technique: decision table. Oracle: specification
@@ -647,7 +660,7 @@ fn the_iterators_end_or_skip_at_another_kind() {
     assert_eq!(array.iter::<i32>().collect::<Vec<_>>(), [1, 2]);
     assert_eq!(array.pairs::<i32>().collect::<Vec<_>>(), [(1, 2)]);
     assert_eq!(array.filter_iter::<i32>().collect::<Vec<_>>(), [1, 2, 3, 4]);
-    let mut raw = array.raw_iter();
+    let mut raw = array.items();
     assert_eq!(raw.next_as::<i32>(), Some(1));
     assert_eq!(raw.next_as::<Name<'_>>(), None, "2 is no name");
     assert_eq!(raw.next_as::<Name<'_>>().as_deref(), Some(&b"x"[..]));
@@ -662,7 +675,7 @@ fn an_array_shows_its_items_in_pdf_syntax() {
     assert_eq!(array.to_string(), "[34 /Test [1 2] 5 0 R]");
     assert_eq!(
         format!("{array:?}"),
-        "[Number(Number(Integer(34))), Name(\"Test\"), Array([Number(Number(Integer(1))), Number(Number(Integer(2)))]), ObjRef { number: 5, generation: 0 }]"
+        "[Number(Number(Integer(34))), Name(\"Test\"), Array([Number(Number(Integer(1))), Number(Number(Integer(2)))]), ObjectIdentifier { number: 5, generation: 0 }]"
     );
     let same = Array::from_bytes(b"[  34 % comment\n /Test  [1   2] 5 0 R]").expect("an array");
     assert_eq!(array, same);
@@ -676,29 +689,36 @@ fn an_array_shows_its_items_in_pdf_syntax() {
 /// (ISO 32000-2 section 7.3.7, its example).
 #[test]
 fn a_dictionary_maps_names_to_objects() {
-    let dict = Dict::from_bytes(
+    let dictionary = Dictionary::from_bytes(
         b"<< /Type /Example\n/Subtype /DictionaryExample\n/Version 0.01\n/IntegerItem 12\n\
           /StringItem (a string)\n/Subdictionary << /Item1 0.4\n/Item2 true\n/LastItem (not !)\n\
           /VeryLastItem (OK)\n>>\n>>",
     )
     .expect("a dictionary");
-    assert_eq!(dict.len(), 6);
-    assert!(!dict.is_empty());
-    assert_eq!(dict.get::<Name<'_>>(TYPE).as_deref(), Some(&b"Example"[..]));
-    assert_eq!(dict.get::<f64>("Version"), Some(0.01));
-    assert_eq!(dict.get::<i32>("IntegerItem"), Some(12));
+    assert_eq!(dictionary.len(), 6);
+    assert!(!dictionary.is_empty());
     assert_eq!(
-        dict.get::<object::String<'_>>("StringItem").as_deref(),
+        dictionary.get::<Name<'_>>(TYPE).as_deref(),
+        Some(&b"Example"[..])
+    );
+    assert_eq!(dictionary.get::<f64>("Version"), Some(0.01));
+    assert_eq!(dictionary.get::<i32>("IntegerItem"), Some(12));
+    assert_eq!(
+        dictionary
+            .get::<object::String<'_>>("StringItem")
+            .as_deref(),
         Some(&b"a string"[..])
     );
-    let inner = dict.get::<Dict<'_>>("Subdictionary").expect("a dictionary");
+    let inner = dictionary
+        .get::<Dictionary<'_>>("Subdictionary")
+        .expect("a dictionary");
     assert_eq!(inner.get::<bool>("Item2"), Some(true));
     assert_eq!(inner.get::<i32>("Item2"), None);
-    assert!(dict.contains_key("Subtype"));
-    assert!(!dict.contains_key("Missing"));
-    assert_eq!(dict.get::<Object<'_>>("Missing"), None);
-    assert_eq!(dict.obj_id(), None);
-    assert!(dict.data().starts_with(b"<< /Type") && dict.data().ends_with(b">>"));
+    assert!(dictionary.contains_key("Subtype"));
+    assert!(!dictionary.contains_key("Missing"));
+    assert_eq!(dictionary.get::<Object<'_>>("Missing"), None);
+    assert_eq!(dictionary.object_identifier(), None);
+    assert!(dictionary.data().starts_with(b"<< /Type") && dictionary.data().ends_with(b">>"));
 }
 
 /// Verifies: REQ-PDF-1. Technique: boundary value analysis. Oracle:
@@ -707,7 +727,7 @@ fn a_dictionary_maps_names_to_objects() {
 /// 16 keys at which the search turns to sorted keys).
 #[test]
 fn the_first_of_duplicate_keys_is_read_at_any_size() {
-    let small = Dict::from_bytes(b"<< /A 1 /B 2 /A 3 >>").expect("a dictionary");
+    let small = Dictionary::from_bytes(b"<< /A 1 /B 2 /A 3 >>").expect("a dictionary");
     assert_eq!(small.get::<i32>("A"), Some(1));
     assert_eq!(small.len(), 2);
     for keys in [15_usize, 16, 17, 40] {
@@ -716,17 +736,17 @@ fn the_first_of_duplicate_keys_is_read_at_any_size() {
             write!(text, "/K{key} {key} ").expect("a string takes text");
         }
         text.push_str("/A 2 /K0 99 >>");
-        let dict = Dict::from_bytes(text.as_bytes()).expect("a dictionary");
-        assert_eq!(dict.get::<i32>("A"), Some(1), "{keys} keys");
-        assert_eq!(dict.get::<i32>("K0"), Some(0), "{keys} keys");
+        let dictionary = Dictionary::from_bytes(text.as_bytes()).expect("a dictionary");
+        assert_eq!(dictionary.get::<i32>("A"), Some(1), "{keys} keys");
+        assert_eq!(dictionary.get::<i32>("K0"), Some(0), "{keys} keys");
         assert_eq!(
-            dict.get::<i32>(format!("K{}", keys - 1)),
+            dictionary.get::<i32>(format!("K{}", keys - 1)),
             Some(i32::try_from(keys - 1).expect("small"))
         );
-        assert_eq!(dict.len(), keys + 1);
-        assert_eq!(dict.keys().count(), keys + 1);
-        assert_eq!(dict.entries().count(), keys + 1);
-        assert!(!dict.contains_key("K99"));
+        assert_eq!(dictionary.len(), keys + 1);
+        assert_eq!(dictionary.keys().count(), keys + 1);
+        assert_eq!(dictionary.entries().count(), keys + 1);
+        assert!(!dictionary.contains_key("K99"));
     }
 }
 
@@ -735,108 +755,131 @@ fn the_first_of_duplicate_keys_is_read_at_any_size() {
 /// entry; an entry whose value is null is as no entry to a caller).
 #[test]
 fn a_key_without_a_value_is_left_out() {
-    let dict = Dict::from_bytes(b"<< /A 1 /B >>").expect("a dictionary");
-    assert_eq!(dict.len(), 1);
-    assert!(!dict.contains_key("B"));
-    let null = Dict::from_bytes(b"<< /A null >>").expect("a dictionary");
+    let dictionary = Dictionary::from_bytes(b"<< /A 1 /B >>").expect("a dictionary");
+    assert_eq!(dictionary.len(), 1);
+    assert!(!dictionary.contains_key("B"));
+    let null = Dictionary::from_bytes(b"<< /A null >>").expect("a dictionary");
     assert_eq!(null.get::<i32>("A"), None);
     assert_eq!(null.get::<Null>("A"), Some(Null));
 }
 
 /// Verifies: REQ-PDF-1. Technique: equivalence partitioning. Oracle:
-/// specification (the garbage leniency of `Dict`'s documentation).
+/// specification (the garbage leniency of `Dictionary`'s documentation).
 #[test]
 fn an_object_where_a_key_belongs_is_skipped() {
-    let dict = Dict::from_bytes(
+    let dictionary = Dictionary::from_bytes(
         b"<< /ProcSet [/PDF /Text] /ExtGState << /GS2 14 0 R\n2000\n /GS3 15 0 R >> (x) /Last 1 ) ] >>",
     )
     .expect("a dictionary");
-    let states = dict.get::<Dict<'_>>("ExtGState").expect("a dictionary");
-    assert_eq!(states.get_ref("GS2"), Some(ObjRef::new(14, 0)));
-    assert_eq!(states.get_ref("GS3"), Some(ObjRef::new(15, 0)));
-    assert_eq!(states.get_ref("GS4"), None);
-    assert_eq!(dict.get::<i32>("Last"), Some(1));
-    assert_eq!(dict.len(), 3);
+    let states = dictionary
+        .get::<Dictionary<'_>>("ExtGState")
+        .expect("a dictionary");
+    assert_eq!(states.reference("GS2"), Some(ObjectIdentifier::new(14, 0)));
+    assert_eq!(states.reference("GS3"), Some(ObjectIdentifier::new(15, 0)));
+    assert_eq!(states.reference("GS4"), None);
+    assert_eq!(dictionary.get::<i32>("Last"), Some(1));
+    assert_eq!(dictionary.len(), 3);
 }
 
 /// Verifies: REQ-PDF-1. Technique: boundary value analysis. Oracle:
 /// specification (ISO 32000-2 section 7.3.7: a dictionary ends at `>>`).
 #[test]
 fn a_dictionary_without_its_end_is_no_dictionary() {
-    assert_eq!(Dict::from_bytes(b"<< /A 1"), None);
-    assert_eq!(Dict::from_bytes(b"<< /A (x >>"), None);
-    assert_eq!(Dict::from_bytes(b"<< /A [1 >>"), None);
-    assert!(Dict::from_bytes(b"<<>>").expect("a dictionary").is_empty());
+    assert_eq!(Dictionary::from_bytes(b"<< /A 1"), None);
+    assert_eq!(Dictionary::from_bytes(b"<< /A (x >>"), None);
+    assert_eq!(Dictionary::from_bytes(b"<< /A [1 >>"), None);
     assert!(
-        Dict::from_bytes(b"<< %c\n >>")
+        Dictionary::from_bytes(b"<<>>")
+            .expect("a dictionary")
+            .is_empty()
+    );
+    assert!(
+        Dictionary::from_bytes(b"<< %c\n >>")
             .expect("a dictionary")
             .is_empty()
     );
 }
 
 /// Verifies: REQ-PDF-1. Technique: equivalence partitioning. Oracle:
-/// specification (`Dict`'s `Display` and `entries`: sorted by key, single
+/// specification (`Dictionary`'s `Display` and `entries`: sorted by key, single
 /// spaces; its equality: by its bytes).
 #[test]
 fn a_dictionary_shows_its_entries_sorted_by_key() {
-    let dict = Dict::from_bytes(b"<< /B [1   2] % comment\n /A << /X   true >> /C 4 0 R >>")
-        .expect("a dictionary");
-    assert_eq!(dict.to_string(), "<< /A << /X true >> /B [1 2] /C 4 0 R >>");
+    let dictionary =
+        Dictionary::from_bytes(b"<< /B [1   2] % comment\n /A << /X   true >> /C 4 0 R >>")
+            .expect("a dictionary");
     assert_eq!(
-        format!("{dict:?}"),
-        "{\"A\": Dict({\"X\": Boolean(true)}), \"B\": Array([Number(Number(Integer(1))), Number(Number(Integer(2)))]), \"C\": ObjRef { number: 4, generation: 0 }}"
+        dictionary.to_string(),
+        "<< /A << /X true >> /B [1 2] /C 4 0 R >>"
     );
-    let keys: Vec<Vec<u8>> = dict.entries().map(|(key, _)| key.to_vec()).collect();
+    assert_eq!(
+        format!("{dictionary:?}"),
+        "{\"A\": Dictionary({\"X\": Boolean(true)}), \"B\": Array([Number(Number(Integer(1))), Number(Number(Integer(2)))]), \"C\": ObjectIdentifier { number: 4, generation: 0 }}"
+    );
+    let keys: Vec<Vec<u8>> = dictionary.entries().map(|(key, _)| key.to_vec()).collect();
     assert_eq!(keys, [b"A".to_vec(), b"B".to_vec(), b"C".to_vec()]);
-    assert_eq!(Dict::empty().to_string(), "<<>>");
-    assert_eq!(Dict::empty().data(), b"");
-    assert_eq!(Dict::empty(), Dict::default());
-    assert_ne!(dict, Dict::empty());
+    assert_eq!(Dictionary::empty().to_string(), "<<>>");
+    assert_eq!(Dictionary::empty().data(), b"");
+    assert_eq!(Dictionary::empty(), Dictionary::default());
+    assert_ne!(dictionary, Dictionary::empty());
     assert_eq!(
-        dict.get_raw("C").as_ref().and_then(MaybeRef::as_obj_ref),
-        Some(ObjRef::new(4, 0))
+        dictionary
+            .value("C")
+            .as_ref()
+            .and_then(MaybeReference::reference),
+        Some(ObjectIdentifier::new(4, 0))
     );
     assert_eq!(
-        dict.get_raw("B").as_ref().and_then(MaybeRef::as_obj_ref),
+        dictionary
+            .value("B")
+            .as_ref()
+            .and_then(MaybeReference::reference),
         None
     );
 }
 
 /// Verifies: REQ-PDF-1. Technique: equivalence partitioning. Oracle:
 /// specification (ISO 32000-2 section 8.9.7: an inline image's dictionary
-/// ends at `ID`; section 7.8.2: a content stream holds no references).
+/// ends at `ID`, its abbreviated keys read as the full ones, Table 91;
+/// section 7.8.2: a content stream holds no references).
 #[test]
 fn an_inline_image_dictionary_ends_at_its_id_operator() {
     let bytes = b"/W 17 /H 17 /CS /RGB /BPC 8 /F [/A85 /LZW] /D [1 0 R] ID \x00\x01";
     let context = context(Limits::DEFAULT);
-    let (dict, read) = Dict::read_inline(bytes, &context).expect("a dictionary");
-    assert_eq!(dict.len(), 6);
+    let (dictionary, read) = Dictionary::read_inline(bytes, &context).expect("a dictionary");
+    assert_eq!(dictionary.len(), 6);
     assert_eq!(read, bytes.len() - 3, "up to and including `ID`");
-    assert_eq!(dict.get::<i32>("W"), Some(17));
-    let decode = dict.get::<Array<'_>>("D").expect("an array");
+    assert_eq!(dictionary.get::<i32>("Width"), Some(17));
+    assert_eq!(dictionary.get::<i32>("W"), None, "read as `/Width`");
+    let decode = dictionary.get::<Array<'_>>("Decode").expect("an array");
     assert_eq!(
-        decode.raw_iter().collect::<Vec<_>>(),
+        decode.items().collect::<Vec<_>>(),
         [
-            MaybeRef::NotRef(Object::Number(Number::from_i32(1))),
-            MaybeRef::NotRef(Object::Number(Number::ZERO)),
-            MaybeRef::NotRef(Object::Null(Null)),
+            MaybeReference::Direct(Object::Number(Number::from_i32(1))),
+            MaybeReference::Direct(Object::Number(Number::ZERO)),
+            MaybeReference::Direct(Object::Null(Null)),
         ],
         "two operands and the operator `R`"
     );
-    assert_eq!(dict.get_ref("D"), None);
+    assert_eq!(dictionary.reference("Decode"), None);
     assert_eq!(
-        Dict::read_inline(b"/W 17 1 /H 2 ID ", &context).map(|(dict, _)| dict.len()),
+        Dictionary::read_inline(b"/W 17 1 /H 2 ID ", &context)
+            .map(|(dictionary, _)| dictionary.len()),
         None,
         "only keys"
     );
-    assert_eq!(Dict::read_inline(b"/W 17 /H 2", &context), None, "no `ID`");
     assert_eq!(
-        Dict::read_inline(b"/W IDx ID ", &context).map(|(dict, _)| dict.len()),
+        Dictionary::read_inline(b"/W 17 /H 2", &context),
+        None,
+        "no `ID`"
+    );
+    assert_eq!(
+        Dictionary::read_inline(b"/W IDx ID ", &context).map(|(dictionary, _)| dictionary.len()),
         Some(1),
         "`IDx` is a value"
     );
     assert_eq!(
-        Dict::read_inline(b"/W ID ", &context).map(|(dict, _)| dict.len()),
+        Dictionary::read_inline(b"/W ID ", &context).map(|(dictionary, _)| dictionary.len()),
         Some(0)
     );
 }
@@ -899,23 +942,36 @@ fn a_wrong_stream_length_in_a_document_is_said_with_its_offset() {
         ],
         Limits::DEFAULT,
     );
-    let short = document.xref().get::<Stream<'_>>(id(4)).expect("a stream");
+    let short = document
+        .cross_reference()
+        .get::<Stream<'_>>(identifier(4))
+        .expect("a stream");
     assert_eq!(short.raw_data(), b"abcdefghij");
-    assert_eq!(short.obj_id(), Some(id(4)));
+    assert_eq!(short.object_identifier(), Some(identifier(4)));
     let at = offset_in(&document, b"stream\nabcdefghij", 0) + 7;
     let kept = document.context().diagnostics().kept();
     assert!(
-        kept.contains(&Diagnostic::new(Code::StreamLengthWrong).at(at).of(id(4))),
+        kept.contains(
+            &Diagnostic::new(Code::StreamLengthWrong)
+                .at(at)
+                .of(identifier(4))
+        ),
         "{kept:?}"
     );
-    let indirect = document.xref().get::<Stream<'_>>(id(5)).expect("a stream");
+    let indirect = document
+        .cross_reference()
+        .get::<Stream<'_>>(identifier(5))
+        .expect("a stream");
     assert_eq!(indirect.raw_data(), b"abc");
     assert!(
         !kept
             .iter()
-            .any(|diagnostic| diagnostic.object == Some(id(5)))
+            .any(|diagnostic| diagnostic.object == Some(identifier(5)))
     );
-    let unresolved = document.xref().get::<Stream<'_>>(id(7)).expect("a stream");
+    let unresolved = document
+        .cross_reference()
+        .get::<Stream<'_>>(identifier(7))
+        .expect("a stream");
     assert_eq!(unresolved.raw_data(), b"xyz");
     assert!(codes(&document).contains(&Code::StreamLengthWrong));
     let detached =
@@ -957,24 +1013,24 @@ fn the_search_for_a_stream_end_stops_before_the_next_object() {
 fn a_dictionary_is_a_stream_only_with_its_keyword_and_marker() {
     assert!(matches!(
         read(b"<< /Length 1 >> stream x endstream"),
-        Object::Dict(_)
+        Object::Dictionary(_)
     ));
     assert!(matches!(
         read(b"<< /Length 1 >> streamx\nx endstream"),
-        Object::Dict(_)
+        Object::Dictionary(_)
     ));
     assert!(matches!(
         read(b"<< /Length 1 >> %c\nstream\nx endstream"),
         Object::Stream(_)
     ));
-    let outer = Dict::from_bytes(b"<< /A << /Length 3 >> stream\nabc\nendstream /B 1 >>")
+    let outer = Dictionary::from_bytes(b"<< /A << /Length 3 >> stream\nabc\nendstream /B 1 >>")
         .expect("a dictionary");
     assert_eq!(
         outer.get::<Stream<'_>>("A"),
         None,
         "a direct dictionary is never a stream"
     );
-    assert!(outer.get::<Dict<'_>>("A").is_some());
+    assert!(outer.get::<Dictionary<'_>>("A").is_some());
     assert_eq!(
         outer.get::<i32>("B"),
         Some(1),
@@ -989,13 +1045,12 @@ fn a_dictionary_is_a_stream_only_with_its_keyword_and_marker() {
 #[test]
 fn a_stream_names_its_filters_and_their_parameters() {
     let context = common::context();
-    let inline = Stream::new(
-        b"41>",
-        Dict::from_bytes(b"<< /F /AHx /DP << >> >>").expect("a dictionary"),
-    );
+    let (abbreviated, _) =
+        Dictionary::read_inline(b"/F /AHx /DP << >> ID ", &context).expect("a dictionary");
+    let inline = Stream::new(b"41>", abbreviated);
     assert_eq!(inline.filters().collect::<Vec<_>>(), [Filter::AsciiHex]);
     assert_eq!(inline.decode(&context, None).bytes(), b"A");
-    assert_eq!(inline.obj_id(), None);
+    assert_eq!(inline.object_identifier(), None);
     let chain = Stream::from_bytes(
         b"<< /Filter [/ASCIIHexDecode /AHx] /DecodeParms [null << >>] /Length 6 >> stream\n34313E\nendstream",
     )
@@ -1007,7 +1062,7 @@ fn a_stream_names_its_filters_and_their_parameters() {
     assert_eq!(chain.decode(&context, None).bytes(), b"A");
     let unknown = Stream::new(
         b"x",
-        Dict::from_bytes(b"<< /Filter [/NoSuchDecode] >>").expect("a dictionary"),
+        Dictionary::from_bytes(b"<< /Filter [/NoSuchDecode] >>").expect("a dictionary"),
     );
     assert_eq!(unknown.filters().collect::<Vec<_>>(), []);
     assert!(
@@ -1018,41 +1073,41 @@ fn a_stream_names_its_filters_and_their_parameters() {
     assert!(context.diagnostics().contains(Code::FilterUnknown));
     let single_unknown = Stream::new(
         b"y",
-        Dict::from_bytes(b"<< /Filter /NoSuchDecode >>").expect("a dictionary"),
+        Dictionary::from_bytes(b"<< /Filter /NoSuchDecode >>").expect("a dictionary"),
     );
     assert_eq!(single_unknown.filters().collect::<Vec<_>>(), []);
     let external = Stream::new(
         b"z",
-        Dict::from_bytes(b"<< /F (data.bin) /Filter /AHx >>").expect("a dictionary"),
+        Dictionary::from_bytes(b"<< /F (data.bin) /Filter /AHx >>").expect("a dictionary"),
     );
     assert_eq!(external.decode(&context, None).bytes(), b"z");
     assert!(context.diagnostics().contains(Code::ExternalStream));
-    let plain = Stream::new(b"raw", Dict::empty());
+    let plain = Stream::new(b"raw", Dictionary::empty());
     assert_eq!(plain.filters().collect::<Vec<_>>(), []);
     assert_eq!(plain.decode(&context, None).bytes(), b"raw");
-    assert_eq!(plain.dict().get::<Object<'_>>(FILTER), None);
+    assert_eq!(plain.dictionary().get::<Object<'_>>(FILTER), None);
 }
 
 /// Verifies: REQ-PDF-1. Technique: equivalence partitioning. Oracle:
 /// specification (`Stream`'s `Display`: the data's length; its equality:
-/// by dictionary and data, as `dict_or_stream` gives them).
+/// by dictionary and data, as `dictionary_or_stream` gives them).
 #[test]
 fn a_stream_shows_and_compares_by_dictionary_and_data() {
     let stream = Stream::from_bytes(b"<< /Length 3 >> stream\nabc\nendstream").expect("a stream");
     assert_eq!(stream.to_string(), "Stream (len: 3)");
     assert_eq!(format!("{stream:?}"), "Stream (len: 3)");
-    assert_eq!(stream.dict().get::<i32>(LENGTH), Some(3));
+    assert_eq!(stream.dictionary().get::<i32>(LENGTH), Some(3));
     let same = Stream::from_bytes(b"<< /Length 3 >> stream\r\nabc endstream").expect("a stream");
     assert_eq!(stream, same);
     let other = Stream::from_bytes(b"<< /Length 3 >> stream\nabd\nendstream").expect("a stream");
     assert_ne!(stream, other);
     let object = Object::Stream(stream.clone());
-    let (dict, found) = dict_or_stream(&object).expect("a stream");
-    assert_eq!(dict.get::<i32>(LENGTH), Some(3));
+    let (dictionary, found) = dictionary_or_stream(&object).expect("a stream");
+    assert_eq!(dictionary.get::<i32>(LENGTH), Some(3));
     assert_eq!(found, Some(&stream));
-    let plain = Object::Dict(Dict::empty());
-    assert!(matches!(dict_or_stream(&plain), Some((_, None))));
-    assert!(dict_or_stream(&Object::Null(Null)).is_none());
+    let plain = Object::Dictionary(Dictionary::empty());
+    assert!(matches!(dictionary_or_stream(&plain), Some((_, None))));
+    assert!(dictionary_or_stream(&Object::Null(Null)).is_none());
 }
 
 /// Verifies: REQ-PDF-1. Technique: boundary value analysis. Oracle:
@@ -1063,30 +1118,40 @@ fn a_reference_reads_as_its_two_numbers() {
     let read = items(
         b"[1 0 R 0 0 R 4294967295 65535 R 2147483648 2147483647\n%c\nR 4294967296 0 R 1 0 Rx]",
     );
-    assert_eq!(read[0], MaybeRef::Ref(ObjRef::new(1, 0)));
-    assert_eq!(read[1], MaybeRef::Ref(ObjRef::new(0, 0)));
-    assert_eq!(read[2], MaybeRef::Ref(ObjRef::new(u32::MAX, 65535)));
-    assert_eq!(read[3], MaybeRef::Ref(ObjRef::new(2_147_483_648, i32::MAX)));
+    assert_eq!(
+        read[0],
+        MaybeReference::Indirect(ObjectIdentifier::new(1, 0))
+    );
+    assert_eq!(
+        read[1],
+        MaybeReference::Indirect(ObjectIdentifier::new(0, 0))
+    );
+    assert_eq!(
+        read[2],
+        MaybeReference::Indirect(ObjectIdentifier::new(u32::MAX, 65535))
+    );
+    assert_eq!(
+        read[3],
+        MaybeReference::Indirect(ObjectIdentifier::new(2_147_483_648, i32::MAX))
+    );
     assert_eq!(
         read[4],
-        MaybeRef::NotRef(Object::Number(number(b"4294967296"))),
+        MaybeReference::Direct(Object::Number(number(b"4294967296"))),
         "past u32"
     );
-    assert_eq!(read[5], MaybeRef::NotRef(Object::Number(Number::ZERO)));
-    assert_eq!(read[6], MaybeRef::NotRef(Object::Null(Null)));
+    assert_eq!(
+        read[5],
+        MaybeReference::Direct(Object::Number(Number::ZERO))
+    );
+    assert_eq!(read[6], MaybeReference::Direct(Object::Null(Null)));
     assert_eq!(
         read[7],
-        MaybeRef::NotRef(Object::Number(Number::ONE)),
+        MaybeReference::Direct(Object::Number(Number::ONE)),
         "`Rx` is no `R`"
     );
     assert_eq!(read.len(), 10);
-    assert_eq!(ObjRef::new(34, 1).to_string(), "34 1 R");
+    assert_eq!(ObjectIdentifier::new(34, 1).to_string(), "34 1 R");
     assert_eq!(read[0].to_string(), "1 0 R");
-    assert_eq!(
-        ObjectIdentifier::from(ObjRef::new(7, 2)),
-        ObjectIdentifier::new(7, 2)
-    );
-    assert_eq!(ObjRef::from(ObjectIdentifier::new(7, 2)), ObjRef::new(7, 2));
 }
 
 /// Verifies: REQ-PDF-1. Technique: equivalence partitioning. Oracle:
@@ -1105,15 +1170,18 @@ fn a_reference_without_its_object_resolves_to_nothing() {
         ],
         Limits::DEFAULT,
     );
-    let dict = document
-        .xref()
-        .get::<Dict<'_>>(id(4))
+    let dictionary = document
+        .cross_reference()
+        .get::<Dictionary<'_>>(identifier(4))
         .expect("a dictionary");
-    assert_eq!(dict.obj_id(), Some(id(4)));
-    assert_eq!(dict.get::<Object<'_>>("A"), None);
-    assert_eq!(dict.get_ref("A"), Some(ObjRef::new(99, 0)));
-    assert_eq!(dict.get::<i32>("B"), Some(42));
-    let resolved = dict.get::<Array<'_>>("C").expect("an array");
+    assert_eq!(dictionary.object_identifier(), Some(identifier(4)));
+    assert_eq!(dictionary.get::<Object<'_>>("A"), None);
+    assert_eq!(
+        dictionary.reference("A"),
+        Some(ObjectIdentifier::new(99, 0))
+    );
+    assert_eq!(dictionary.get::<i32>("B"), Some(42));
+    let resolved = dictionary.get::<Array<'_>>("C").expect("an array");
     assert_eq!(resolved.iter::<i32>().collect::<Vec<_>>(), [42]);
     assert_eq!(resolved.filter_iter::<i32>().collect::<Vec<_>>(), [42]);
 }
@@ -1125,12 +1193,12 @@ fn a_reference_without_its_object_resolves_to_nothing() {
 fn arrays_and_dictionaries_nest_up_to_sixty_four_levels() {
     for (levels, read) in [(63, true), (64, true), (65, false)] {
         assert_eq!(
-            object::read(&nested_arrays(levels)).is_some(),
+            object::read(&nested_arrays(levels)).is_ok(),
             read,
             "{levels} arrays"
         );
         assert_eq!(
-            object::read(&nested_dicts(levels)).is_some(),
+            object::read(&nested_dicts(levels)).is_ok(),
             read,
             "{levels} dictionaries"
         );
@@ -1140,7 +1208,7 @@ fn arrays_and_dictionaries_nest_up_to_sixty_four_levels() {
             "]".repeat(levels - 1)
         );
         assert_eq!(
-            object::read(mixed.as_bytes()).is_some(),
+            object::read(mixed.as_bytes()).is_ok(),
             read,
             "{levels} mixed"
         );
@@ -1160,11 +1228,12 @@ fn arrays_and_dictionaries_nest_up_to_sixty_four_levels() {
 /// invariant (a nesting far past the bound returns, the walk bounded).
 #[test]
 fn nesting_far_past_the_bound_reads_as_no_object() {
-    assert_eq!(object::read(&nested_arrays(100_000)), None);
-    assert_eq!(object::read(&nested_dicts(100_000)), None);
+    let none = Err(object::Error::NoObject { offset: 0 });
+    assert_eq!(object::read(&nested_arrays(100_000)), none);
+    assert_eq!(object::read(&nested_dicts(100_000)), none);
     assert_eq!(
         object::read(format!("[{}", "<<".repeat(100_000)).as_bytes()),
-        None
+        none
     );
 }
 
@@ -1173,10 +1242,7 @@ fn nesting_far_past_the_bound_reads_as_no_object() {
 /// and `Code::NestingTooDeep` with the innermost container's offset).
 #[test]
 fn nesting_past_the_documents_limit_is_said_with_its_offset() {
-    let three = Limits {
-        nesting: 3,
-        ..Limits::DEFAULT
-    };
+    let three = Limits::DEFAULT.with_nesting(3);
     let document = document(
         &[
             (4, b"[[[1]]]"),
@@ -1186,30 +1252,68 @@ fn nesting_past_the_documents_limit_is_said_with_its_offset() {
         ],
         three,
     );
-    assert!(document.xref().get::<Array<'_>>(id(4)).is_some());
-    assert!(document.xref().get::<Dict<'_>>(id(6)).is_some());
+    assert!(
+        document
+            .cross_reference()
+            .get::<Array<'_>>(identifier(4))
+            .is_some()
+    );
+    assert!(
+        document
+            .cross_reference()
+            .get::<Dictionary<'_>>(identifier(6))
+            .is_some()
+    );
     assert!(
         !document
             .context()
             .diagnostics()
             .contains(Code::NestingTooDeep)
     );
-    assert!(document.xref().get::<Array<'_>>(id(5)).is_none());
-    assert!(document.xref().get::<Dict<'_>>(id(7)).is_none());
+    assert!(
+        document
+            .cross_reference()
+            .get::<Array<'_>>(identifier(5))
+            .is_none()
+    );
+    assert!(
+        document
+            .cross_reference()
+            .get::<Dictionary<'_>>(identifier(7))
+            .is_none()
+    );
     let kept = document.context().diagnostics().kept();
     let fourth = offset_in(&document, b"[[[[1]]]]", 0) + 3;
     assert!(
-        kept.contains(&Diagnostic::new(Code::NestingTooDeep).at(fourth).of(id(5))),
+        kept.contains(
+            &Diagnostic::new(Code::NestingTooDeep)
+                .at(fourth)
+                .of(identifier(5))
+        ),
         "{kept:?}"
     );
     let in_dict = offset_in(&document, b"[[[0]]]", 0) + 2;
     assert!(
-        kept.contains(&Diagnostic::new(Code::NestingTooDeep).at(in_dict).of(id(7))),
+        kept.contains(
+            &Diagnostic::new(Code::NestingTooDeep)
+                .at(in_dict)
+                .of(identifier(7))
+        ),
         "{kept:?}"
     );
     let default = document_with_default_nesting();
-    assert!(default.xref().get::<Array<'_>>(id(4)).is_some());
-    assert!(default.xref().get::<Array<'_>>(id(5)).is_none());
+    assert!(
+        default
+            .cross_reference()
+            .get::<Array<'_>>(identifier(4))
+            .is_some()
+    );
+    assert!(
+        default
+            .cross_reference()
+            .get::<Array<'_>>(identifier(5))
+            .is_none()
+    );
     assert!(
         default
             .context()
@@ -1259,22 +1363,24 @@ fn nesting_past_the_limit_in_an_object_stream_is_said_without_offset() {
         "/Size 11 /Root 1 0 R",
         20,
     );
-    let limits = Limits {
-        nesting: 3,
-        ..Limits::DEFAULT
-    };
+    let limits = Limits::DEFAULT.with_nesting(3);
     let document = Document::read(writer.finish(), context(limits)).expect("a document");
     assert_eq!(
         document
-            .xref()
-            .get::<Array<'_>>(id(5))
+            .cross_reference()
+            .get::<Array<'_>>(identifier(5))
             .map(|array| array.to_string()),
         Some("[[1]]".to_owned())
     );
-    assert!(document.xref().get::<Array<'_>>(id(4)).is_none());
+    assert!(
+        document
+            .cross_reference()
+            .get::<Array<'_>>(identifier(4))
+            .is_none()
+    );
     let kept = document.context().diagnostics().kept();
     assert!(
-        kept.contains(&Diagnostic::new(Code::NestingTooDeep).of(id(4))),
+        kept.contains(&Diagnostic::new(Code::NestingTooDeep).of(identifier(4))),
         "{kept:?}"
     );
 }
@@ -1327,32 +1433,46 @@ fn a_date_reads_each_field_of_section_7_9_4() {
         ),
         (b"D:00000101000000+00'00", date(0, 1, 1, 0, 0, 0, 0, 0)),
     ] {
-        assert_eq!(DateTime::read(text), Some(expected), "{text:?}");
+        assert_eq!(DateTime::read(text), Ok(expected), "{text:?}");
     }
 }
 
 /// Verifies: REQ-PDF-1. Technique: boundary value analysis. Oracle:
 /// specification (ISO 32000-2 section 7.9.4: each field's range; the
-/// prefix and the year required).
+/// prefix and the year required; the refusal names the byte and what
+/// should stand there).
 #[test]
-fn a_date_field_out_of_its_range_is_no_date() {
-    for text in [
-        &b"D:20231301"[..],
-        b"D:20230001",
-        b"D:20231232",
-        b"D:20231200",
-        b"D:2023122524",
-        b"D:202312252360",
-        b"D:20231225235960",
-        b"D:20231225235959+24'00",
-        b"D:20231225235959+23'60",
-        b"D:20231225235959+2",
-        b"D:202",
-        b"D:abcd",
-        b"2023",
-        b"",
+fn a_date_field_out_of_its_range_is_refused_where_it_stands() {
+    const MONTH: &str = "a month from 01 to 12";
+    const DAY: &str = "a day from 01 to 31";
+    const HOURS: &str = "the offset's hours from 00 to 23";
+    const YEAR: &str = "the year's four digits";
+    const PREFIX: &str = "the prefix D:";
+    for (text, offset, expected) in [
+        (&b"D:20231301"[..], 6, MONTH),
+        (b"D:20230001", 6, MONTH),
+        (b"D:20231232", 8, DAY),
+        (b"D:20231200", 8, DAY),
+        (b"D:2023122524", 10, "an hour from 00 to 23"),
+        (b"D:202312252360", 12, "a minute from 00 to 59"),
+        (b"D:20231225235960", 14, "a second from 00 to 59"),
+        (b"D:20231225235959+24'00", 17, HOURS),
+        (
+            b"D:20231225235959+23'60",
+            20,
+            "the offset's minutes from 00 to 59",
+        ),
+        (b"D:20231225235959+2", 17, HOURS),
+        (b"D:202", 4, YEAR),
+        (b"D:abcd", 2, YEAR),
+        (b"2023", 0, PREFIX),
+        (b"", 0, PREFIX),
     ] {
-        assert_eq!(DateTime::read(text), None, "{text:?}");
+        assert_eq!(
+            DateTime::read(text),
+            Err(object::Error::Date { offset, expected }),
+            "{text:?}"
+        );
     }
 }
 
@@ -1361,21 +1481,22 @@ fn a_date_field_out_of_its_range_is_no_date() {
 /// diagonally opposite corners).
 #[test]
 fn a_rectangle_is_normalised_from_any_two_corners() {
-    let rect = Rect::from_bytes(b"[612 792 0 0]").expect("a rectangle");
-    assert_eq!(rect, Rect::new(0.0, 0.0, 612.0, 792.0));
-    assert_eq!(rect.width(), 612.0);
-    assert_eq!(rect.height(), 792.0);
+    let rectangle = Rectangle::from_bytes(b"[612 792 0 0]").expect("a rectangle");
+    assert_eq!(rectangle, Rectangle::new(0.0, 0.0, 612.0, 792.0));
+    assert_eq!(rectangle.width(), 612.0);
+    assert_eq!(rectangle.height(), 792.0);
     assert_eq!(
-        Rect::from_bytes(b"[0 0 1 1 5]"),
-        Some(Rect::new(0.0, 0.0, 1.0, 1.0))
+        Rectangle::from_bytes(b"[0 0 1 1 5]"),
+        Some(Rectangle::new(0.0, 0.0, 1.0, 1.0))
     );
-    assert_eq!(Rect::from_bytes(b"[0 0 1]"), None);
-    assert_eq!(Rect::from_bytes(b"(0 0 1 1)"), None);
-    let overlap = Rect::new(0.0, 0.0, 10.0, 10.0).intersect(Rect::new(5.0, 5.0, 20.0, 20.0));
-    assert_eq!(overlap, Rect::new(5.0, 5.0, 10.0, 10.0));
-    let apart = Rect::new(0.0, 0.0, 1.0, 1.0).intersect(Rect::new(5.0, 5.0, 6.0, 6.0));
-    assert_eq!(apart, Rect::new(5.0, 5.0, 5.0, 5.0));
-    assert_eq!(Rect::ZERO.width(), 0.0);
+    assert_eq!(Rectangle::from_bytes(b"[0 0 1]"), None);
+    assert_eq!(Rectangle::from_bytes(b"(0 0 1 1)"), None);
+    let overlap =
+        Rectangle::new(0.0, 0.0, 10.0, 10.0).intersect(Rectangle::new(5.0, 5.0, 20.0, 20.0));
+    assert_eq!(overlap, Rectangle::new(5.0, 5.0, 10.0, 10.0));
+    let apart = Rectangle::new(0.0, 0.0, 1.0, 1.0).intersect(Rectangle::new(5.0, 5.0, 6.0, 6.0));
+    assert_eq!(apart, Rectangle::new(5.0, 5.0, 5.0, 5.0));
+    assert_eq!(Rectangle::ZERO.width(), 0.0);
 }
 
 /// Verifies: REQ-PDF-1. Technique: decision table. Oracle: specification
@@ -1399,7 +1520,7 @@ fn each_kind_converts_only_into_its_own_type() {
             object.clone().cast::<Number>().is_some(),
             object.clone().cast::<object::String<'_>>().is_some(),
             object.clone().cast::<Name<'_>>().is_some(),
-            object.clone().cast::<Dict<'_>>().is_some(),
+            object.clone().cast::<Dictionary<'_>>().is_some(),
             object.clone().cast::<Array<'_>>().is_some(),
             object.clone().cast::<Stream<'_>>().is_some(),
         ]
@@ -1453,12 +1574,15 @@ fn every_kind_of_object_shows_in_its_syntax() {
     ] {
         assert_eq!(read(bytes).to_string(), shown);
     }
-    assert_eq!(MaybeRef::NotRef(Object::Null(Null)).to_string(), "null");
     assert_eq!(
-        format!("{:?}", MaybeRef::NotRef(Object::Null(Null))),
+        MaybeReference::Direct(Object::Null(Null)).to_string(),
+        "null"
+    );
+    assert_eq!(
+        format!("{:?}", MaybeReference::Direct(Object::Null(Null))),
         "Null(Null)"
     );
-    assert_eq!(MaybeRef::NotRef(Object::Null(Null)).as_obj_ref(), None);
+    assert_eq!(MaybeReference::Direct(Object::Null(Null)).reference(), None);
 }
 
 /// A recursive tree of the objects a writer below writes as PDF text.
@@ -1471,7 +1595,7 @@ enum Tree {
     Name(Vec<u8>),
     String(Vec<u8>),
     Array(Vec<Tree>),
-    Dict(BTreeMap<Vec<u8>, Tree>),
+    Dictionary(BTreeMap<Vec<u8>, Tree>),
 }
 
 /// Trees nested at most five deep.
@@ -1490,7 +1614,7 @@ fn trees() -> impl Strategy<Value = Tree> {
         prop_oneof![
             prop::collection::vec(inner.clone(), 0..6).prop_map(Tree::Array),
             prop::collection::btree_map(prop::collection::vec(any::<u8>(), 0..6), inner, 0..6)
-                .prop_map(Tree::Dict),
+                .prop_map(Tree::Dictionary),
         ]
     })
 }
@@ -1556,7 +1680,7 @@ fn write(tree: &Tree, separator: &[u8], out: &mut Vec<u8>) {
             out.extend_from_slice(separator);
             out.push(b']');
         }
-        Tree::Dict(entries) => {
+        Tree::Dictionary(entries) => {
             out.extend_from_slice(b"<<");
             for (key, value) in entries {
                 out.extend_from_slice(separator);
@@ -1573,9 +1697,9 @@ fn write(tree: &Tree, separator: &[u8], out: &mut Vec<u8>) {
 /// `object` as a tree; a reference or a stream, which the writer never
 /// writes, as a string saying so, so that the comparison fails.
 fn tree(object: Object<'_>) -> Tree {
-    let direct = |item: MaybeRef<'_>| match item {
-        MaybeRef::NotRef(object) => tree(object),
-        MaybeRef::Ref(reference) => Tree::String(reference.to_string().into_bytes()),
+    let direct = |item: MaybeReference<'_>| match item {
+        MaybeReference::Direct(object) => tree(object),
+        MaybeReference::Indirect(reference) => Tree::String(reference.to_string().into_bytes()),
     };
     match object {
         Object::Null(_) => Tree::Null,
@@ -1584,9 +1708,10 @@ fn tree(object: Object<'_>) -> Tree {
         Object::Number(value) => Tree::Real(value.as_f64()),
         Object::String(value) => Tree::String(value.as_bytes().to_vec()),
         Object::Name(value) => Tree::Name(value.to_vec()),
-        Object::Array(array) => Tree::Array(array.raw_iter().map(direct).collect()),
-        Object::Dict(dict) => Tree::Dict(
-            dict.entries()
+        Object::Array(array) => Tree::Array(array.items().map(direct).collect()),
+        Object::Dictionary(dictionary) => Tree::Dictionary(
+            dictionary
+                .entries()
                 .map(|(key, value)| (key.to_vec(), direct(value)))
                 .collect(),
         ),
@@ -1598,20 +1723,20 @@ fn tree(object: Object<'_>) -> Tree {
 /// dictionary, each shown -- and gives the deepest nesting met.
 fn walk(object: &Object<'_>) -> usize {
     let _ = format!("{object} {object:?}");
-    let direct = |item: MaybeRef<'_>| match item {
-        MaybeRef::NotRef(object) => walk(&object),
-        MaybeRef::Ref(_) => 0,
+    let direct = |item: MaybeReference<'_>| match item {
+        MaybeReference::Direct(object) => walk(&object),
+        MaybeReference::Indirect(_) => 0,
     };
     match object {
-        Object::Array(array) => 1 + array.raw_iter().map(direct).max().unwrap_or(0),
-        Object::Dict(dict) => {
-            1 + dict
+        Object::Array(array) => 1 + array.items().map(direct).max().unwrap_or(0),
+        Object::Dictionary(dictionary) => {
+            1 + dictionary
                 .entries()
                 .map(|(_, value)| direct(value))
                 .max()
                 .unwrap_or(0)
         }
-        Object::Stream(stream) => walk(&Object::Dict(stream.dict().clone())),
+        Object::Stream(stream) => walk(&Object::Dictionary(stream.dictionary().clone())),
         _ => 0,
     }
 }
@@ -1631,13 +1756,13 @@ proptest! {
         syntax in prop::collection::vec(prop::sample::select(ALPHABET), 0..256),
     ) {
         for bytes in [&random, &syntax] {
-            if let Some(object) = object::read(bytes) {
-                assert!(walk(&object) <= Limits::DEFAULT.nesting);
+            if let Ok(object) = object::read(bytes) {
+                assert!(walk(&object) <= Limits::DEFAULT.nesting());
             }
             let context = context(Limits::DEFAULT);
-            if let Some((dict, read)) = Dict::read_inline(bytes, &context) {
+            if let Some((dictionary, read)) = Dictionary::read_inline(bytes, &context) {
                 assert!(read <= bytes.len());
-                assert!(walk(&Object::Dict(dict)) <= Limits::DEFAULT.nesting);
+                assert!(walk(&Object::Dictionary(dictionary)) <= Limits::DEFAULT.nesting());
             }
             let _ = DateTime::read(bytes);
         }
@@ -1655,6 +1780,227 @@ proptest! {
         let mut bytes = Vec::new();
         write(&written, separator, &mut bytes);
         let read = object::read(&bytes).map(tree);
-        assert_eq!(read, Some(written), "{}", String::from_utf8_lossy(&bytes));
+        assert_eq!(read, Ok(written), "{}", String::from_utf8_lossy(&bytes));
     }
+}
+
+/// Verifies: REQ-PDF-1, REQ-PDF-9. Technique: partition (an array whose
+/// one item refers to the array itself, written as an object and as an
+/// object stream's member). Oracle: specification (ISO 32000-2 section
+/// 7.3.10: a reference resolves to the object it names when it is
+/// resolved, and no sooner): the item resolved is the array again, whose
+/// item is the same reference, and nothing reads on by itself.
+#[test]
+fn an_array_that_refers_to_itself_resolves_one_level_at_a_time() {
+    let mut writer = Writer::new("1.5");
+    common::one_page(&mut writer);
+    writer.object(4, "[4 0 R]");
+    writer.object_stream(6, &[(5, "[5 0 R]")]);
+    let at = writer.cross_reference_stream(
+        7,
+        &[
+            (0, Place::Free),
+            (1, Place::Written),
+            (2, Place::Written),
+            (3, Place::Written),
+            (4, Place::Written),
+            (
+                5,
+                Place::Member {
+                    stream: 6,
+                    member: 0,
+                },
+            ),
+            (6, Place::Written),
+        ],
+        "/Size 8 /Root 1 0 R",
+    );
+    writer.end(at);
+    let document = Document::read(writer.finish(), context(Limits::DEFAULT)).expect("a document");
+    for number in [4, 5] {
+        let array = document
+            .cross_reference()
+            .get::<Array<'_>>(identifier(number))
+            .expect("the array");
+        assert_eq!(
+            array.items().collect::<Vec<_>>(),
+            [MaybeReference::Indirect(identifier(number))],
+            "object {number}"
+        );
+        let resolved: Vec<Array<'_>> = array.iter::<Array<'_>>().collect();
+        assert_eq!(resolved, std::slice::from_ref(&array), "object {number}");
+    }
+    assert!(!document.cross_reference().is_repaired());
+}
+
+/// Where `body` starts in `document`'s file, the first time.
+fn body_offset(document: &Document, body: &[u8]) -> usize {
+    let data = document.cross_reference().data();
+    data.windows(body.len())
+        .position(|window| window == body)
+        .expect("the body is in the file")
+}
+
+/// Where and of which object `document` said `code`.
+fn said_at(document: &Document, code: Code) -> Vec<Option<u64>> {
+    document
+        .context()
+        .diagnostics()
+        .kept()
+        .into_iter()
+        .filter(|diagnostic| diagnostic.code == code)
+        .map(|diagnostic| diagnostic.offset)
+        .collect()
+}
+
+/// Verifies: REQ-PDF-2. Technique: partition (a value where a key should
+/// stand, a key with no value, a value a dictionary skips because no
+/// object starts there, an array item no object starts at; each in a
+/// container nested in another, read again from it). Oracle:
+/// specification (CONTRIBUTING section 6a: every leniency said where it
+/// was taken; the entry skipped or read as null, at its own offset in the
+/// file, once).
+#[test]
+fn an_entry_skipped_or_read_as_null_is_said_at_its_offset() {
+    const NOT_A_KEY: &[u8] = b"<< 5 /A 1 >>";
+    const NO_VALUE: &[u8] = b"<< /B 2 /A >>";
+    const STRAY: &[u8] = b"<< /A 1 ) /B 2 >>";
+    const ARRAY: &[u8] = b"[1 } 2]";
+    const NESTED: &[u8] = b"<< /A << /B >> /C [3 ) 4] >>";
+    const STRAY_VALUE: &[u8] = b"<< /A ) /B 2 >>";
+    let document = document(
+        &[
+            (4, NOT_A_KEY),
+            (5, NO_VALUE),
+            (6, STRAY),
+            (7, ARRAY),
+            (8, NESTED),
+            (9, STRAY_VALUE),
+        ],
+        Limits::DEFAULT,
+    );
+    let read = |number| {
+        document
+            .cross_reference()
+            .get::<Dictionary<'_>>(identifier(number))
+            .expect("a dictionary")
+    };
+    assert_eq!(read(4).get::<i32>(b"A"), Some(1));
+    assert_eq!(read(5).get::<i32>(b"B"), Some(2));
+    assert_eq!(read(5).get::<Object<'_>>(b"A"), None);
+    assert_eq!(read(6).get::<i32>(b"B"), Some(2));
+    let array = document
+        .cross_reference()
+        .get::<Array<'_>>(identifier(7))
+        .expect("an array");
+    assert_eq!(array.filter_iter::<i32>().collect::<Vec<_>>(), [1, 2]);
+    let nested = read(8);
+    let inner = nested.get::<Dictionary<'_>>(b"A").expect("a dictionary");
+    assert_eq!(inner.get::<Object<'_>>(b"B"), None);
+    let items = nested.get::<Array<'_>>(b"C").expect("an array");
+    assert_eq!(items.filter_iter::<i32>().collect::<Vec<_>>(), [3, 4]);
+    assert_eq!(read(9).get::<i32>(b"B"), Some(2));
+    let at = |body: &[u8], within: usize| u64::try_from(body_offset(&document, body) + within).ok();
+    let mut expected = vec![
+        at(NOT_A_KEY, 3),
+        at(NO_VALUE, 8),
+        at(STRAY, 8),
+        at(ARRAY, 3),
+        at(NESTED, 9),
+        at(NESTED, 21),
+        at(STRAY_VALUE, 6),
+    ];
+    expected.sort_unstable();
+    assert_eq!(said_at(&document, Code::ValueUnreadable), expected);
+}
+
+/// Verifies: REQ-PDF-2. Technique: partition (an integer written as an
+/// integer, as a real with no fraction, as a real with one). Oracle:
+/// specification (ISO 32000-2 section 7.3.3: an integer is written
+/// without a point; a reader that takes a real for it says so, of the
+/// object that held it).
+#[test]
+fn a_real_read_where_an_integer_is_required_is_said() {
+    let document = document(
+        &[
+            (4, b"<< /N 2 >>"),
+            (5, b"<< /N 2.0 >>"),
+            (6, b"<< /N 2.5 /M 3 >>"),
+        ],
+        Limits::DEFAULT,
+    );
+    let number = |object| {
+        document
+            .cross_reference()
+            .get::<Dictionary<'_>>(identifier(object))
+            .and_then(|dictionary| dictionary.get::<i64>(b"N"))
+    };
+    assert_eq!(number(4), Some(2));
+    assert_eq!(number(5), Some(2));
+    assert_eq!(number(6), Some(2));
+    let real: Vec<_> = document
+        .context()
+        .diagnostics()
+        .kept()
+        .into_iter()
+        .filter(|diagnostic| diagnostic.code == Code::IntegerFromReal)
+        .map(|diagnostic| (diagnostic.object, diagnostic.offset))
+        .collect();
+    assert_eq!(
+        real,
+        [(Some(identifier(5)), None), (Some(identifier(6)), None)]
+    );
+    let as_real = document
+        .cross_reference()
+        .get::<Dictionary<'_>>(identifier(6))
+        .and_then(|dictionary| dictionary.get::<f64>(b"N"));
+    assert_eq!(as_real, Some(2.5));
+}
+
+/// Verifies: REQ-PDF-1. Technique: decision table (`/F` and `/Filter` in
+/// a stream's dictionary and in an inline image's, each alone and both).
+/// Oracle: specification (ISO 32000-2 section 7.3.8.2: a stream's `/F`
+/// names an external file; section 8.9.7, Table 91: the abbreviations
+/// stand for the full names in an inline image's dictionary alone, and
+/// where both stand there, the abbreviation is read, as upstream's #2180
+/// reads it).
+#[test]
+fn f_is_a_filter_in_an_inline_image_alone() {
+    let document = document(
+        &[
+            (4, b"<< /F /AHx /Length 3 >>\nstream\n0A>\nendstream"),
+            (
+                5,
+                b"<< /F (data.bin) /Filter /AHx /Length 3 >>\nstream\n0A>\nendstream",
+            ),
+        ],
+        Limits::DEFAULT,
+    );
+    let filters = |number| {
+        document
+            .cross_reference()
+            .get::<Stream<'_>>(identifier(number))
+            .expect("a stream")
+            .filters()
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(filters(4), []);
+    assert_eq!(filters(5), [Filter::AsciiHex]);
+    let stream = document
+        .cross_reference()
+        .get::<Stream<'_>>(identifier(4))
+        .expect("a stream");
+    assert_eq!(stream.decode(document.context(), None).bytes(), b"0A>");
+    assert!(codes(&document).contains(&Code::StreamFileIgnored));
+    let context = context(Limits::DEFAULT);
+    let inline = |bytes: &[u8]| {
+        let (dictionary, _) = Dictionary::read_inline(bytes, &context).expect("a dictionary");
+        dictionary
+            .get::<Name<'_>>(FILTER)
+            .map(|name| name.as_ref().to_vec())
+    };
+    assert_eq!(inline(b"/F /AHx ID"), Some(b"AHx".to_vec()));
+    assert_eq!(inline(b"/Filter /A85 ID"), Some(b"A85".to_vec()));
+    assert_eq!(inline(b"/Filter /A85 /F /AHx ID"), Some(b"AHx".to_vec()));
+    assert_eq!(inline(b"/F /AHx /Filter /A85 ID"), Some(b"AHx".to_vec()));
 }

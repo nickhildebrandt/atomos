@@ -19,7 +19,7 @@ use atomos_pdf_font::substitute::SystemFonts;
 use atomos_pdf_font::{CharacterCode, FontGlyph, Fonts};
 use atomos_pdf_syntax::context::{Context, Limits};
 use atomos_pdf_syntax::document::Document;
-use atomos_pdf_syntax::object::Dict;
+use atomos_pdf_syntax::object::Dictionary;
 
 /// A one-page document of a Type 1 font whose program is `program`.
 fn document(program: &[u8]) -> Vec<u8> {
@@ -65,15 +65,15 @@ fn exercise(data: &[u8]) {
     let Some(page) = document.page(0) else {
         return;
     };
-    let Some(dict) = page
+    let Some(dictionary) = page
         .resources()
-        .get::<Dict<'_>>(b"Font")
-        .and_then(|fonts| fonts.get::<Dict<'_>>(b"F1"))
+        .get::<Dictionary<'_>>(b"Font")
+        .and_then(|fonts| fonts.get::<Dictionary<'_>>(b"F1"))
     else {
         return;
     };
     let fonts = Fonts::new(document.context().clone(), Arc::new(SystemFonts::empty()));
-    let Some(font) = fonts.read(&dict) else {
+    let Some(font) = fonts.read(&dictionary) else {
         return;
     };
     for byte in 0..=u8::MAX {

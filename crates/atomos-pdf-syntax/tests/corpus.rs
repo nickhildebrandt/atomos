@@ -112,8 +112,8 @@ fn read_whole(bytes: Vec<u8>) -> Read {
         Err(error) => return Read::Refused(error.to_string()),
     };
     let (mut objects, mut streams) = (0, 0);
-    for id in document.xref().identifiers() {
-        if let Some(object) = document.xref().get::<Object<'_>>(id) {
+    for identifier in document.cross_reference().identifiers() {
+        if let Some(object) = document.cross_reference().get::<Object<'_>>(identifier) {
             objects += 1;
             if let Object::Stream(stream) = object {
                 let decoded = stream.decode(document.context(), None);

@@ -22,17 +22,17 @@ use atomos_pdf_syntax::context::{Context, Limits};
 use atomos_pdf_syntax::diagnostic::Code;
 use atomos_pdf_syntax::document::Document;
 use atomos_pdf_syntax::filter::{Decoded, Filter, ImageCodec, ImageFilter};
-use atomos_pdf_syntax::object::{Dict, ObjectIdentifier, Stream};
+use atomos_pdf_syntax::object::{Dictionary, ObjectIdentifier, Stream};
 use proptest::prelude::*;
 
 use common::{Place, Writer, codes, context, deflated, one_page};
 
-/// A one-page file whose object 4 is a stream of `data` with `dict`'s
+/// A one-page file whose object 4 is a stream of `data` with `dictionary`'s
 /// entries beside its `/Length`.
-fn file_with_stream(dict: &str, data: &[u8]) -> Vec<u8> {
+fn file_with_stream(dictionary: &str, data: &[u8]) -> Vec<u8> {
     let mut writer = Writer::new("1.7");
     one_page(&mut writer);
-    writer.stream(4, dict, data);
+    writer.stream(4, dictionary, data);
     writer.table(
         &[
             (0, Place::Free),
@@ -50,23 +50,23 @@ fn file_with_stream(dict: &str, data: &[u8]) -> Vec<u8> {
 /// Object `number` of `document`, a stream.
 fn stream(document: &Document, number: u32) -> Stream<'_> {
     document
-        .xref()
+        .cross_reference()
         .get::<Stream<'_>>(ObjectIdentifier::new(number, 0))
         .expect("the object is a stream")
 }
 
-/// The stream `dict` and `data` make, decoded with `context` and
+/// The stream `dictionary` and `data` make, decoded with `context` and
 /// `codec`, and the codes the document and the decode recorded. The
 /// document is opened with a budget of its own, which its tables draw
 /// on, so that `context`'s budget is the decode's alone.
 fn decode_with(
     context: &Context,
-    dict: &str,
+    dictionary: &str,
     data: &[u8],
     codec: Option<&dyn ImageCodec>,
 ) -> (Decoded, Vec<Code>) {
-    let document =
-        Document::read(file_with_stream(dict, data), common::context()).expect("the file opens");
+    let document = Document::read(file_with_stream(dictionary, data), common::context())
+        .expect("the file opens");
     let decoded = stream(&document, 4).decode(context, codec);
     let mut recorded = codes(&document);
     recorded.extend(
@@ -79,9 +79,9 @@ fn decode_with(
     (decoded, recorded)
 }
 
-/// The stream `dict` and `data` make, decoded with no budget of its own.
-fn decode(dict: &str, data: &[u8]) -> (Decoded, Vec<Code>) {
-    decode_with(&context(), dict, data, None)
+/// The stream `dictionary` and `data` make, decoded with no budget of its own.
+fn decode(dictionary: &str, data: &[u8]) -> (Decoded, Vec<Code>) {
+    decode_with(&context(), dictionary, data, None)
 }
 
 /// A context whose streams may each decode to `stream_floor` bytes (the
@@ -92,11 +92,9 @@ fn bounded(document: u64, stream_floor: u64) -> (Context, Budget) {
         bytes: document,
         work: u64::MAX,
     });
-    let limits = Limits {
-        stream_ratio: 1,
-        stream_floor,
-        ..Limits::DEFAULT
-    };
+    let limits = Limits::DEFAULT
+        .with_stream_ratio(1)
+        .with_stream_floor(stream_floor);
     (Context::new(budget.clone(), limits), budget)
 }
 
@@ -261,7 +259,7 @@ fn generated(count: usize) -> Vec<u8> {
 /// read as if `0` followed it).
 #[test]
 fn hexadecimal_digits_decode_to_their_bytes_up_to_the_end_marker() {
-    let dict = "/Filter /ASCIIHexDecode";
+    let dictionary = "/Filter /ASCIIHexDecode";
     for (data, expected) in [
         (&b"901fA3>"[..], &[0x90, 0x1f, 0xa3][..]),
         (b"90 1F\r\nA\t3\x0c>", &[0x90, 0x1f, 0xa3]),
@@ -270,7 +268,7 @@ fn hexadecimal_digits_decode_to_their_bytes_up_to_the_end_marker() {
         (b"61>62", &[0x61]),
         (b">", &[]),
     ] {
-        let (decoded, codes) = decode(dict, data);
+        let (decoded, codes) = decode(dictionary, data);
         assert_eq!(decoded.bytes(), expected);
         assert!(decoded.is_complete());
         assert_eq!(codes, []);
@@ -365,12 +363,12 @@ fn what_section_7_4_3_calls_an_error_breaks_the_data_after_the_groups_before() {
 fn the_specification_example_decodes_under_both_early_change_values() {
     let encoded = [0x80, 0x0b, 0x60, 0x50, 0x22, 0x0c, 0x0c, 0x85, 0x01];
     assert_eq!(lzw(b"-----A---B", true, true), encoded);
-    for dict in [
+    for dictionary in [
         "/Filter /LZWDecode",
         "/Filter /LZW /DecodeParms << /EarlyChange 1 >>",
         "/Filter /LZWDecode /DecodeParms << /EarlyChange 0 >>",
     ] {
-        let (decoded, codes) = decode(dict, &encoded);
+        let (decoded, codes) = decode(dictionary, &encoded);
         assert_eq!(decoded.bytes(), b"-----A---B");
         assert!(decoded.is_complete());
         assert_eq!(codes, []);
@@ -400,14 +398,14 @@ fn libtiff_lzw_decodes_with_the_default_early_change() {
 #[test]
 fn a_full_table_is_used_on_without_growing() {
     let data = generated(12_000);
-    for (early, dict) in [
+    for (early, dictionary) in [
         (true, "/Filter /LZWDecode"),
         (
             false,
             "/Filter /LZWDecode /DecodeParms << /EarlyChange 0 >>",
         ),
     ] {
-        let (decoded, codes) = decode(dict, &lzw(&data, early, false));
+        let (decoded, codes) = decode(dictionary, &lzw(&data, early, false));
         assert_eq!(decoded.bytes(), data);
         assert_eq!(codes, []);
     }
@@ -634,10 +632,10 @@ fn brotli_images_with_predictors_decode_to_the_colours_of_their_flate_twins() {
 // Predictors (section 7.4.4.4)
 // ---------------------------------------------------------------------
 
-/// The stream `rows` deflated, with a predictor's `params`.
-fn predicted(params: &str, rows: &[u8]) -> (Decoded, Vec<Code>) {
+/// The stream `rows` deflated, with a predictor's `parameters`.
+fn predicted(parameters: &str, rows: &[u8]) -> (Decoded, Vec<Code>) {
     decode(
-        &format!("/Filter /FlateDecode /DecodeParms << {params} >>"),
+        &format!("/Filter /FlateDecode /DecodeParms << {parameters} >>"),
         &deflated(rows),
     )
 }
@@ -661,8 +659,8 @@ fn each_png_filter_type_is_undone_row_by_row() {
         10, 20, 30, 40, 5, 6, 12, 14, 6, 8, 6, 9, 7, 8, 10, 12, 8, 9, 11, 13,
     ];
     for predictor in 10..=15 {
-        let params = format!("/Predictor {predictor} /Colors 2 /Columns 2");
-        let (decoded, codes) = predicted(&params, &rows);
+        let parameters = format!("/Predictor {predictor} /Colors 2 /Columns 2");
+        let (decoded, codes) = predicted(&parameters, &rows);
         assert_eq!(decoded.bytes(), expected);
         assert_eq!(codes, []);
     }
@@ -702,16 +700,19 @@ fn the_paeth_predictor_chooses_its_neighbour_as_the_png_specification_orders() {
     assert_eq!(codes, []);
 }
 
-/// Verifies: REQ-PDF-7. Technique: equivalence partitioning (a filter
-/// type outside 0 to 4; a last row cut short). Oracle: specification
-/// (PNG section 9.2 defines types 0 to 4 only; the png crate and hayro
-/// leave another row as stored), the cut row undone as far as it goes.
+/// Verifies: REQ-PDF-7. Technique: partition (a filter type outside 0 to
+/// 4; a last row cut short). Oracle: specification (PNG section 9.2
+/// defines types 0 to 4 only; the png crate and hayro leave another row
+/// as stored), the cut row undone as far as it goes, and both said.
 #[test]
 fn an_unknown_png_filter_type_leaves_its_row_and_a_cut_row_is_undone_in_part() {
     let rows = [5, 1, 2, 3, 1, 1, 1];
     let (decoded, codes) = predicted("/Predictor 15 /Columns 3", &rows);
     assert_eq!(decoded.bytes(), [1, 2, 3, 1, 2]);
-    assert_eq!(codes, []);
+    assert_eq!(
+        codes,
+        [Code::PredictorRowShort, Code::PredictorRowTypeUnknown]
+    );
 }
 
 /// Verifies: REQ-PDF-7. Technique: equivalence partitioning (8 bits, three
@@ -738,7 +739,7 @@ fn tiff_differencing_at_eight_bits_is_undone_per_component_and_row() {
 /// 1 bit 1001100011 | 101010 -> 1110111101 | 101010.
 #[test]
 fn tiff_differencing_below_and_above_a_byte_keeps_the_padding() {
-    for (params, rows, expected) in [
+    for (parameters, rows, expected) in [
         (
             "/Predictor 2 /BitsPerComponent 16 /Columns 3",
             vec![0x00, 0x01, 0xff, 0xff, 0x00, 0x02],
@@ -760,8 +761,8 @@ fn tiff_differencing_below_and_above_a_byte_keeps_the_padding() {
             vec![0xef, 0x6a],
         ),
     ] {
-        let (decoded, codes) = predicted(params, &rows);
-        assert_eq!(decoded.bytes(), expected, "{params}");
+        let (decoded, codes) = predicted(parameters, &rows);
+        assert_eq!(decoded.bytes(), expected, "{parameters}");
         assert_eq!(codes, []);
     }
 }
@@ -774,7 +775,7 @@ fn tiff_differencing_below_and_above_a_byte_keeps_the_padding() {
 #[test]
 fn parameters_out_of_range_leave_the_data_as_decoded() {
     let rows = [1, 2, 3, 4];
-    for params in [
+    for parameters in [
         "/Predictor 2 /Colors 0",
         "/Predictor 12 /Colors -1",
         "/Predictor 2 /Columns 0",
@@ -783,9 +784,9 @@ fn parameters_out_of_range_leave_the_data_as_decoded() {
         "/Predictor 12 /Colors 4 /Columns 4611686018427387904",
         "/Predictor /Up",
     ] {
-        let (decoded, codes) = predicted(params, &rows);
-        assert_eq!(decoded.bytes(), rows, "{params}");
-        assert_eq!(codes, [Code::PredictorBroken], "{params}");
+        let (decoded, codes) = predicted(parameters, &rows);
+        assert_eq!(decoded.bytes(), rows, "{parameters}");
+        assert_eq!(codes, [Code::PredictorBroken], "{parameters}");
     }
 }
 
@@ -937,7 +938,7 @@ fn a_document_budget_below_the_stream_limit_stops_the_stream_at_it() {
         &deflated(&vec![1; 200_000]),
         None,
     );
-    let room = 80_000 - 16 * size_of::<(Filter, Dict<'_>)>();
+    let room = 80_000 - 16 * size_of::<(Filter, Dictionary<'_>)>();
     assert_eq!(decoded.bytes(), vec![1; room]);
     assert_eq!(decoded.reserved(), u64::try_from(room).expect("small"));
     assert!(!decoded.is_complete());
@@ -951,7 +952,7 @@ fn a_document_budget_below_the_stream_limit_stops_the_stream_at_it() {
 /// 100,000; LZW's table and Brotli's tables under a document budget of
 /// 1,000 bytes; a stream with no filter under a budget smaller than
 /// itself). Oracle: invariant (no output and no table past the budget;
-/// the refusal said).
+/// the refusal said, a decoder's own memory as what it is).
 #[test]
 fn budgets_refuse_brotli_bombs_decoder_tables_and_copies() {
     let (context, _) = bounded(u64::MAX, 100_000);
@@ -959,19 +960,31 @@ fn budgets_refuse_brotli_bombs_decoder_tables_and_copies() {
     assert!(decoded.bytes().len() <= 100_000);
     assert!(decoded.bytes().iter().all(|&byte| byte == 0));
     assert!(!decoded.is_complete());
-    assert_eq!(codes, [Code::BudgetExhausted]);
+    assert_eq!(
+        codes,
+        [Code::DecoderMemoryRefused],
+        "the meta-block's ring buffer is past the stream's limit"
+    );
     let compressed =
         std::fs::read("tests/fixtures/filters/brotli-ukkonooa.compressed").expect("the fixture");
-    for (dict, data) in [
-        ("/Filter /BrotliDecode", &compressed[..]),
-        ("/Filter /LZWDecode", &lzw(b"text", true, true)[..]),
-        ("", &[0; 2_000][..]),
+    for (dictionary, data, refused) in [
+        (
+            "/Filter /BrotliDecode",
+            &compressed[..],
+            Code::DecoderMemoryRefused,
+        ),
+        (
+            "/Filter /LZWDecode",
+            &lzw(b"text", true, true)[..],
+            Code::DecoderMemoryRefused,
+        ),
+        ("", &[0; 2_000][..], Code::BudgetExhausted),
     ] {
         let (context, _) = bounded(1_000, 1 << 20);
-        let (decoded, codes) = decode_with(&context, dict, data, None);
-        assert_eq!(decoded.bytes(), b"", "{dict}");
+        let (decoded, codes) = decode_with(&context, dictionary, data, None);
+        assert_eq!(decoded.bytes(), b"", "{dictionary}");
         assert!(!decoded.is_complete());
-        assert_eq!(codes, [Code::BudgetExhausted], "{dict}");
+        assert_eq!(codes, [refused], "{dictionary}");
     }
 }
 
@@ -1017,7 +1030,7 @@ impl ImageCodec for Reversing {
         &self,
         filter: ImageFilter,
         data: &[u8],
-        _params: &Dict<'_>,
+        _params: &Dictionary<'_>,
         budget: &Budget,
     ) -> Result<(Vec<u8>, Reservation), Stop> {
         self.calls.borrow_mut().push(filter);
@@ -1167,7 +1180,7 @@ proptest! {
         data in prop::collection::vec(any::<u8>(), 0..2048),
     ) {
         let hexadecimal = format!("{}>", hex::encode(&data));
-        for (dict, encoded) in [
+        for (dictionary, encoded) in [
             ("/Filter /AHx", hexadecimal.into_bytes()),
             ("/Filter /A85", ascii85(&data)),
             ("/Filter /RL", run_length(&data)),
@@ -1175,8 +1188,8 @@ proptest! {
             ("/Filter /LZW", lzw(&data, true, true)),
             ("/Filter /LZW /DecodeParms << /EarlyChange 0 >>", lzw(&data, false, true)),
         ] {
-            let (decoded, codes) = decode(dict, &encoded);
-            prop_assert_eq!(decoded.bytes(), &data[..], "{}", dict);
+            let (decoded, codes) = decode(dictionary, &encoded);
+            prop_assert_eq!(decoded.bytes(), &data[..], "{}", dictionary);
             prop_assert_eq!(codes, []);
         }
     }
@@ -1194,7 +1207,9 @@ proptest! {
         floor in 0_u64..100_000,
     ) {
         let (context, budget) = bounded(document, floor);
-        let limit = Limits { stream_ratio: 1, stream_floor: floor, ..Limits::DEFAULT }
+        let limit = Limits::DEFAULT
+            .with_stream_ratio(1)
+            .with_stream_floor(floor)
             .stream_limit(data.len());
         let (decoded, _) = decode_with(&context, FILTERS[filter], &data, None);
         let length = u64::try_from(decoded.bytes().len()).expect("small");
@@ -1203,4 +1218,29 @@ proptest! {
         drop(decoded);
         prop_assert_eq!(budget.drawn(Resource::Bytes), 0);
     }
+}
+
+/// Verifies: REQ-PDF-7. Technique: partition (TIFF's and PNG's rows, the
+/// last one cut short by the data; a PNG row naming a filter type of none
+/// of 0 to 4). Oracle: specification (section 7.4.4.4 and the PNG
+/// specification, section 9.2, the rows worked out by hand: a short row
+/// is undone as far as it goes, an unknown type's row left as it is
+/// stored, and each fallback said once).
+#[test]
+fn a_short_row_and_an_unknown_row_type_are_undone_as_far_as_they_go_and_said() {
+    let (decoded, codes) = predicted(
+        "/Predictor 2 /Colors 1 /BitsPerComponent 8 /Columns 3",
+        &[1, 1, 1, 2, 2],
+    );
+    assert_eq!(decoded.bytes(), [1, 2, 3, 2, 4]);
+    assert_eq!(codes, [Code::PredictorRowShort]);
+    let (decoded, codes) = predicted("/Predictor 12 /Columns 3", &[2, 1, 1, 1, 2, 1, 1]);
+    assert_eq!(decoded.bytes(), [1, 1, 1, 2, 2]);
+    assert_eq!(codes, [Code::PredictorRowShort]);
+    let (decoded, codes) = predicted("/Predictor 12 /Columns 3", &[7, 5, 6, 7, 1, 1, 1, 1]);
+    assert_eq!(decoded.bytes(), [5, 6, 7, 1, 2, 3]);
+    assert_eq!(codes, [Code::PredictorRowTypeUnknown]);
+    let (decoded, codes) = predicted("/Predictor 12 /Columns 3", &[2, 1, 1, 1, 2, 1, 1, 1]);
+    assert_eq!(decoded.bytes(), [1, 1, 1, 2, 2, 2]);
+    assert_eq!(codes, []);
 }
