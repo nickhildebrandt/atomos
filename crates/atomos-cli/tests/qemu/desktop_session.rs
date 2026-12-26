@@ -913,7 +913,7 @@ fn a_desktop_machine_carries_the_applications_its_configuration_chooses() {
             .unwrap_or_else(|why| panic!("{why}"));
         broken_again(
             &its_raw_disk(&each),
-            its_hardware(&each, Network::User { forwards: vec![] }),
+            its_hardware(&each, user_network()),
             &each,
             (&[], &[]),
         );
