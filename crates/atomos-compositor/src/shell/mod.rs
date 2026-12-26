@@ -23,20 +23,20 @@
 //! that no window's content ever leaves it; a component draws only its own
 //! widgets, placed by its role.
 //!
-//! In greeter mode the compositor serves no component but the greeter, its
-//! one client, which it starts itself, and ends with it ([`greeter`]).
+//! In greeter mode the compositor serves no component but the greeter, the
+//! login screen, a unit of its own granted the greeter's role by that unit
+//! as a component is by its own ([`grant`]); it starts no program in any
+//! mode.
 
 pub mod grant;
-pub mod greeter;
 
 use atomos_wayland_protocols::role::ShellRole;
 
-/// A role the compositor grants a program -- by the unit that runs it
-/// ([`grant`]), or by starting it itself on a socket whose other end only
-/// that program holds ([`greeter`]; rules R22.34): every [`ShellRole`] but
+/// A role the compositor grants a program by the unit that runs it
+/// ([`grant`]; rules R22.34): every [`ShellRole`] but
 /// the protected dialog's, whose role comes only with a live question's
 /// cookie from the login daemon (roadmap M22.227). So no path that serves
-/// a granted or started program can be written to serve it as the dialog.
+/// a granted program can be written to serve it as the dialog.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HandedRole {
     /// [`ShellRole::Panel`].
