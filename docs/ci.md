@@ -1279,7 +1279,7 @@ layout is defined (`crates/atomos-ci/src/continuous/results.rs`):
 | --- | --- |
 | `corpus/<target>/<input>` | each target's corpus as its last campaign left it, minimised |
 | `crashes/<target>/<input>` | every input a campaign saved as a crash, once, its name a file's name (lower-case letters, digits, `_`, `-`, `.`) |
-| `fuzzing.tsv` | a line a campaign that ended: `<YYYY-MM-DDTHH:MM:SSZ>`, the revision, the target, `completed` or `failed`, a tab between -- written by `cargo xtask continuous record <results> <target> <revision> completed\|failed` |
+| `fuzzing.tsv` | a line a campaign that ended: `<YYYY-MM-DDTHH:MM:SSZ>`, the second of UTC it ended in, the revision, the target, `completed` or `failed`, a tab between -- written by `cargo xtask continuous record <results> <target> <revision> completed\|failed` |
 | `mutants/<shard>-<revision>-<YYYYMMDDTHHMM>/` | a part of every mutant, two digits: cargo-mutants' `outcomes.json` and its `caught.txt`, `missed.txt`, `timeout.txt`, `unviable.txt` |
 | `mutants/diff-<from>-<to>-<YYYYMMDDTHHMM>/` | the mutants of the code a move of `develop` changed, the same files |
 
@@ -1407,6 +1407,16 @@ neither reads them yet: the dashboard (the coordinator's `gen.py`) and a
 release's `outstanding` (01-cirust7). The rule that holds every list of
 `ci/` to such a header (01-standardsdebt's C-LISTS-2) has not landed
 either; until it does, the tables' own readers refuse a row out of form.
+A time of the tables, as of the campaigns' record, is a second of UTC,
+`YYYY-MM-DDTHH:MM:SSZ`, and a day `YYYY-MM-DD`; each is read only in that
+spelling -- a fraction of a second, an offset, ISO 8601's basic form or
+any other is refused at its line, never rounded -- so that a row read is
+written as it was read. A time that comes finer, cargo-mutants' end of a
+run to the nanosecond or the clock's when a campaign is recorded, becomes
+the second it falls in where it enters (`atomos_ci::continuous::tables::Second`).
+The one exception to the spelling is a year before 0000, which no table
+holds and RFC 3339 has no form for: it is written and read with its sign,
+as jiff writes it -- a time `-001-06-01T00:00:00Z`, a day `-000001-06-01`.
 
 | Table | Columns |
 | --- | --- |
