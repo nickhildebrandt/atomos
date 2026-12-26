@@ -9,10 +9,13 @@
 //! it is **flaky**, a program that failed without naming a test that failed
 //! in it is **unnamed** (a class of its own, never foreign), and a flaky
 //! test that `ci/quarantine.tsv` holds in force, for the cause it failed
-//! of, is **quarantined**. A repetition never turns a red green: a job
-//! whose every failure is a quarantined test's ends
-//! [`crate::run::Outcome::Quarantined`], and the run exits 2, never 0; any
-//! other failure leaves it failed. The judging is a program of the driver's
+//! of, is **quarantined**. A test broken or flaky so is run again on the
+//! base's own build ([`base`]): where the base fails it of the same cause,
+//! and that failure accounts for the change's, it is **foreign** -- the
+//! base's red, said and counted with the evidence, the job failed all the
+//! same. A repetition never turns a red green: a job whose every failure
+//! is a quarantined test's ends [`crate::run::Outcome::Quarantined`], and
+//! the run exits 2, never 0; any other failure leaves it failed. The judging is a program of the driver's
 //! own, as every job is ([`program`]). It keeps no record of each test: the
 //! record of a test run, with the conditions each ran under, is
 //! 02-testrecord's one record (archreview-r48 R48-6).
@@ -22,6 +25,7 @@
 //! rules C-QUARANTINE-1 and C-QUARANTINE-2 hold: proven, owned, seven days
 //! at most, never a test of security.
 
+pub mod base;
 pub mod log;
 pub mod program;
 pub mod rerun;
@@ -193,6 +197,10 @@ pub enum Class {
     Unrepeated,
     /// A program failed and named no test that failed in it.
     Unnamed,
+    /// It is broken or flaky, and the base's own build fails it of the same
+    /// cause, as [`base::of_the_base`] says: the base's red, said and
+    /// counted, the job failed all the same.
+    Foreign,
 }
 
 /// One test of a job, judged: what the judging reads and decides of it.
@@ -217,6 +225,8 @@ pub struct Judged {
     /// Its failure's cause in its normal form
     /// ([`atomos_conformance::quarantine::signature`]).
     pub signature: Option<String>,
+    /// The cause of each of its runs that failed, the stage's first.
+    pub causes: Vec<String>,
     /// What its failure was judged.
     pub class: Option<Class>,
     /// How many times it ran in all, and how many of them it failed.
@@ -228,6 +238,12 @@ pub struct Judged {
     pub quarantine: Option<String>,
     /// How long its repetitions took, in seconds: the judging's cost.
     pub repeated_for: f64,
+    /// What its red was judged by, where it was asked of the base: what
+    /// the change reaches of its crate, and how it came out there.
+    pub evidence: Option<String>,
+    /// How long the base's evidence took, in seconds: the base laid out and
+    /// built where it was first asked, and its runs there.
+    pub based_for: f64,
 }
 
 impl Judged {
@@ -248,12 +264,24 @@ impl Judged {
             }
             .to_owned(),
             signature: None,
+            causes: Vec::new(),
             class: None,
             runs: 1,
             failures: u32::from(failed),
             quarantine: None,
             repeated_for: 0.0,
+            evidence: None,
+            based_for: 0.0,
         }
+    }
+
+    /// Its program, by its target's name as the runner recorded it; by its
+    /// file where the run kept no start of it.
+    #[must_use]
+    pub fn program(&self) -> String {
+        self.target
+            .as_ref()
+            .map_or_else(|| self.file.clone(), |target| target.name.clone())
     }
 }
 
@@ -268,6 +296,9 @@ pub struct Verdict {
     /// Whether the stage's log found something: a failed job is
     /// quarantined only where it did, a passed one only where it did not.
     pub found: bool,
+    /// The failed tests that are the base's red ([`Class::Foreign`]), each
+    /// said with its evidence and its two captures.
+    pub foreign: Vec<String>,
 }
 
 impl Verdict {
@@ -284,10 +315,7 @@ impl Verdict {
             .filter(|test| test.outcome == "failed" && test.class != Some(Class::Quarantined))
             .map(|test| program::Failed {
                 krate: test.krate.clone(),
-                program: test
-                    .target
-                    .as_ref()
-                    .map_or_else(|| test.file.clone(), |target| target.name.clone()),
+                program: test.program(),
                 test: test.test.clone(),
             })
             .collect()
@@ -346,6 +374,11 @@ pub struct Judging<'a> {
     /// without the change -- and that the security rule admits
     /// ([`quarantine::admit`]; decision 0358).
     pub entries: Vec<Admitted>,
+    /// The job, by its id: the base's place is its own.
+    pub job: &'a str,
+    /// The base's commit, which a failed test is run again on; none where
+    /// the run's base names no commit.
+    pub base: Option<String>,
 }
 
 /// The quarantine's rows of `tree`, the change's list, that `base`, the
@@ -417,6 +450,19 @@ pub fn judged(judging: &Judging<'_>) -> Verdict {
         }
         again
     };
+    let base = judging.base.clone().map(|commit| {
+        base::Base::of(base::Request {
+            root: judging.root,
+            commit,
+            job: judging.job,
+            run: judging.run,
+            stop: Arc::clone(&judging.stop),
+            until: judging.until,
+        })
+    });
+    let evidence = |start: &Recorded, name: &str, causes: &[String]| {
+        base.as_ref().map(|base| base.evidence(start, name, causes))
+    };
     let listed = |start: &Recorded| -> Option<BTreeSet<String>> {
         let _ = std::fs::create_dir_all(&profiles);
         listing(start, &profiles)
@@ -434,6 +480,7 @@ pub fn judged(judging: &Judging<'_>) -> Verdict {
         &Asking {
             repeated: &repeated,
             listed: &listed,
+            evidence: &evidence,
         },
     )
 }
@@ -499,6 +546,10 @@ impl<'a> Said<'a> {
     }
 }
 
+/// What asks the base of a failed test, by its start, its name and the
+/// causes it failed of: none where the run has no base.
+type Evidencing<'a> = dyn Fn(&Recorded, &str, &[String]) -> Option<base::Evidence> + 'a;
+
 /// What a judging asks a program it has the start of.
 struct Asking<'a> {
     /// How each of a test's repetitions beyond its first run came out:
@@ -506,6 +557,9 @@ struct Asking<'a> {
     repeated: &'a dyn Fn(&Recorded, &str) -> Vec<Option<String>>,
     /// The tests the program lists, where it could say them.
     listed: &'a dyn Fn(&Recorded) -> Option<BTreeSet<String>>,
+    /// What a test that failed of a cause is judged by on the base, where
+    /// the run has one ([`base::Base::evidence`]).
+    evidence: &'a Evidencing<'a>,
 }
 
 /// Whether the quarantine's row `entry` holds the test `identity` on
@@ -628,9 +682,11 @@ fn judge(
             other = true;
         }
         judged.signature = signature;
+        judged.causes = causes;
         judged.class = class;
         tests.push(judged);
     }
+    let foreign = based(&mut tests, judging, starts, asking);
     for (program, _) in read.unnamed() {
         let program = &read.programs[program];
         let mut judged = Judged::first(program, starts.get(&program.path), None);
@@ -641,7 +697,50 @@ fn judge(
         tests,
         quarantined: (!quarantined.is_empty() && !other).then_some(quarantined),
         found: said.found,
+        foreign,
     }
+}
+
+/// Each broken or flaky test of `tests` judged on the base, as `asking`
+/// asks it, by its start of `starts`: classed foreign where the evidence
+/// makes its red the base's ([`base::Evidence::of_the_base`]), the
+/// evidence said beside every one asked. What is said of each foreign red,
+/// with the job's log and the base's capture.
+fn based(
+    tests: &mut [Judged],
+    judging: &Judging<'_>,
+    starts: &BTreeMap<String, Recorded>,
+    asking: &Asking<'_>,
+) -> Vec<String> {
+    let mut foreign = Vec::new();
+    for judged in tests
+        .iter_mut()
+        .filter(|judged| matches!(judged.class, Some(Class::Broken | Class::Flaky)))
+    {
+        let (Some(start), Some(name)) = (starts.get(&judged.file), judged.test.clone()) else {
+            continue;
+        };
+        let began = Instant::now();
+        let Some(evidence) = (asking.evidence)(start, &name, &judged.causes) else {
+            continue;
+        };
+        judged.based_for = began.elapsed().as_secs_f64();
+        if evidence.of_the_base(judged.runs, judged.failures) {
+            judged.class = Some(Class::Foreign);
+            foreign.push(format!(
+                "{} {} {}: failed {} of {} runs here ({}); {}",
+                judged.krate.as_deref().unwrap_or("-"),
+                judged.program(),
+                name,
+                judged.failures,
+                judged.runs,
+                judging.log.display(),
+                evidence.said()
+            ));
+        }
+        judged.evidence = Some(evidence.said());
+    }
+    foreign
 }
 
 #[cfg(test)]
@@ -736,6 +835,8 @@ mod tests {
             // The share a test's programs start and run through within.
             until: Instant::now() + atomos_testkit::timeout::Timeout::Start.duration(),
             entries: Vec::new(),
+            job: "affected/legacy",
+            base: None,
         }
     }
 
@@ -824,6 +925,7 @@ mod tests {
             &Asking {
                 repeated: &|_, _| failing(again, &signature(SITE, MESSAGE)),
                 listed: &|_| None,
+                evidence: &|_, _, _| None,
             },
         )
     }
@@ -846,10 +948,11 @@ mod tests {
     /// Verifies: REQ-CI-653. Technique: equivalence partitioning of a
     /// judged test -- passed, ignored, failed and broken, failed and flaky
     /// but held by no quarantine, failed and quarantined, failed
-    /// unrepeated, a program failed naming no test.
+    /// unrepeated, failed and the base's red, a program failed naming no
+    /// test.
     /// Oracle: the specification -- the tests whose failure fails the job
-    /// are every failure but a quarantined one, in the order judged, each
-    /// by its crate, program and name.
+    /// are every failure but a quarantined one, a red of the base among
+    /// them, in the order judged, each by its crate, program and name.
     #[test]
     fn the_tests_that_fail_a_job_are_its_failures_but_the_quarantined() {
         let judged = |test: Option<&str>, outcome: &str, class: Option<Class>| Judged {
@@ -859,11 +962,14 @@ mod tests {
             test: test.map(str::to_owned),
             outcome: outcome.to_owned(),
             signature: None,
+            causes: Vec::new(),
             class,
             runs: 1,
             failures: u32::from(outcome == "failed"),
             quarantine: None,
             repeated_for: 0.0,
+            evidence: None,
+            based_for: 0.0,
         };
         let verdict = Verdict {
             tests: vec![
@@ -873,10 +979,12 @@ mod tests {
                 judged(Some("flickers"), "failed", Some(Class::Flaky)),
                 judged(Some("shifts"), "failed", Some(Class::Quarantined)),
                 judged(Some("resizes"), "failed", Some(Class::Unrepeated)),
+                judged(Some("reddens"), "failed", Some(Class::Foreign)),
                 judged(None, "failed", Some(Class::Unnamed)),
             ],
             quarantined: None,
             found: true,
+            foreign: Vec::new(),
         };
         let named: Vec<(Option<String>, String, Option<String>)> = verdict
             .failed()
@@ -896,6 +1004,7 @@ mod tests {
                 named_as(Some("closes")),
                 named_as(Some("flickers")),
                 named_as(Some("resizes")),
+                named_as(Some("reddens")),
                 named_as(None)
             ]
         );
@@ -1022,6 +1131,7 @@ mod tests {
             &Asking {
                 repeated: &|_, _| failing(1, "src/else.rs:1: another"),
                 listed: &|_| None,
+                evidence: &|_, _, _| None,
             },
         );
         assert_eq!(other.tests[0].class, Some(Class::Flaky));
@@ -1137,6 +1247,7 @@ mod tests {
                 &Asking {
                     repeated: &|_, _| failing(1, &signature(SITE, MESSAGE)),
                     listed,
+                    evidence: &|_, _, _| None,
                 },
             )
         };
