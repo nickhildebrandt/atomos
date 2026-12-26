@@ -14,10 +14,13 @@
 
 mod common;
 
+use std::cell::RefCell;
 use std::path::Path;
 use std::process::Stdio;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use atomos_compositor::input::reader::Keeper as _;
 use atomos_compositor::logind::{Change, Error, Logind, Pausing};
 use atomos_dbus::connection::{BUS, BUS_PATH, Connection};
 use atomos_dbus::message::Message;
@@ -222,6 +225,22 @@ fn a_device_is_taken_by_its_numbers_and_given_back() {
             "ReleaseDevice 1 3",
             "TakeDevice 1 5"
         ]
+    );
+}
+
+#[test]
+fn the_input_thread_s_device_is_taken_and_given_back_over_the_loop_s_connection() {
+    // The keeper the reader's thread asks through (input::reader): the
+    // loop's connection to logind, which took control of the session.
+    let bus = system_bus();
+    let stand_in = LogindStandIn::start(&bus, Keeping::default());
+    let mut keeper = Rc::new(RefCell::new(session(&bus)));
+    let (_fd, device) = keeper.take(Path::new("/dev/null")).expect("the device");
+    assert_eq!(device, NULL);
+    keeper.give_back(device).expect("given back");
+    assert_eq!(
+        stand_in.calls()[4..],
+        ["TakeControl 0", "TakeDevice 1 3", "ReleaseDevice 1 3"]
     );
 }
 
