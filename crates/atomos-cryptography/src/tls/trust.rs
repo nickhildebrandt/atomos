@@ -8,14 +8,26 @@
 //! The same rule for every [`super::Client::machine`], Debian's libssl or
 //! not:
 //!
-//! - **The file**: `SSL_CERT_FILE` where it is set, and otherwise the first
-//!   bundle there of Debian's and Ubuntu's, Fedora's and RHEL's,
-//!   openSUSE's, Alpine's (`BUNDLES`) -- read whole when the client is
-//!   made.
 //! - **The directories**: `SSL_CERT_DIR` where it is set, colons apart, and
-//!   otherwise `/etc/ssl/certs` where it holds hashed certificates --
-//!   looked a certificate up in when one is needed, so a root added and
-//!   rehashed later is found by a client made before.
+//!   otherwise `/etc/ssl/certs` where it holds hashed roots -- looked a
+//!   root up in by the hash of its subject when one is needed, so a root
+//!   added and rehashed later is found by a client made before, and a
+//!   client holds only the roots its servers' chains have asked for.
+//! - **The file**: `SSL_CERT_FILE` where it is set, read whole when the
+//!   client is made; otherwise the first bundle there of Debian's and
+//!   Ubuntu's, Fedora's and RHEL's, openSUSE's, Alpine's (`BUNDLES`) -- but
+//!   not Debian's, `/etc/ssl/certs/ca-certificates.crt`, where its own
+//!   directory, `/etc/ssl/certs`, is among the directories:
+//!   `update-ca-certificates` (Debian's and Alpine's, and atomos's `trust`
+//!   module, which writes as it) writes that bundle and that directory's
+//!   hashed names from one list in one run, so the directory finds every
+//!   root the bundle holds, and parsing the bundle as well (148 roots,
+//!   222 KB on trixie) cost every client milliseconds and three quarters of
+//!   a megabyte for nothing (decision 0261, amended 2026-12-26). Every
+//!   atomos image has both, and a test image's `SSL_CERT_DIR` names the
+//!   directory beside the world's authority. Any other bundle is read, its
+//!   directory hashed or not: Fedora's and openSUSE's are written by
+//!   another program than the names a person may have made beside them.
 //!
 //! Each variable replaces its half alone, as OpenSSL's own defaults do:
 //! `SSL_CERT_FILE` alone is that file and the directory. A variable set
@@ -25,6 +37,11 @@
 //! roots. A store that yields no root is refused, naming what it is and
 //! which variable named it, rather than made into a client that trusts
 //! nothing and fails every handshake; so is a machine with none of these.
+//! A directory yields one where OpenSSL would find one there: a regular
+//! file named `<eight hexadecimal digits>.0` that holds one certificate
+//! (PEM's `CERTIFICATE`, as `update-ca-certificates` and `openssl rehash`
+//! link it) whose subject hashes to its name, read when the store is
+//! found.
 //!
 //! This is the roots alone. The rest of OpenSSL's policy -- its
 //! configuration file's `MinProtocol`, `CipherString`, security level -- is
@@ -49,11 +66,15 @@ pub(crate) const DIRECTORY_VARIABLE: &str = "SSL_CERT_DIR";
 /// The bundles distributions keep, in the order they are looked for: Debian
 /// and Ubuntu; Fedora and RHEL; openSUSE; Alpine.
 pub(crate) const BUNDLES: [&str; 4] = [
-    "/etc/ssl/certs/ca-certificates.crt",
+    DEBIAN_BUNDLE,
     "/etc/pki/tls/certs/ca-bundle.crt",
     "/etc/ssl/ca-bundle.pem",
     "/etc/ssl/cert.pem",
 ];
+
+/// Debian's bundle, which `update-ca-certificates` writes into
+/// [`DIRECTORY`] with the directory's hashed names, from one list.
+const DEBIAN_BUNDLE: &str = "/etc/ssl/certs/ca-certificates.crt";
 
 /// The directory of hashed roots, where no variable names one.
 pub(crate) const DIRECTORY: &str = "/etc/ssl/certs";
@@ -103,7 +124,8 @@ impl fmt::Display for Place {
 /// Where the roots are read from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Store {
-    /// The file of roots, read whole when a client is made.
+    /// The file of roots, read whole when a client is made; none where the
+    /// directories find the distribution's roots by themselves.
     pub file: Option<Place>,
     /// The directories of hashed roots, looked in when a root is needed.
     pub directories: Vec<Place>,
@@ -161,10 +183,11 @@ pub enum Error {
         /// The file.
         place: Place,
     },
-    /// A directory holds no certificate OpenSSL can look up.
+    /// A directory holds no root under the first name of its subject's
+    /// hash, the name OpenSSL looks a root up by first.
     #[error(
-        "the trust store's directory {place} holds no hashed certificate (`<hash>.<n>`); run \
-         `openssl rehash` on it, or name another"
+        "the trust store's directory {place} holds no root under the first name of its \
+         subject's hash (`<hash>.0`); run `openssl rehash` on it, or name another"
     )]
     Unhashed {
         /// The directory.
@@ -216,15 +239,41 @@ pub(crate) fn raised(auxv: &[u8]) -> Option<bool> {
     })
 }
 
-/// Whether `directory` holds a certificate OpenSSL can look up there: a
-/// name `<eight hexadecimal digits>.<number>`, as `openssl rehash` and
-/// `update-ca-certificates` make them.
+/// Whether `directory` holds a root OpenSSL finds there: under the first
+/// name of its subject's hash, `<eight hexadecimal digits>.0`, as
+/// `openssl rehash` and `update-ca-certificates` make it, a regular file of
+/// at most [`LARGEST_ROOT`] bytes holding one `CERTIFICATE` whose subject
+/// hashes to that name (`holds_its_root`). The first such root ends the
+/// search.
 pub(crate) fn hashed(directory: &Path) -> bool {
     std::fs::read_dir(directory).is_ok_and(|entries| {
-        entries
-            .filter_map(Result::ok)
-            .any(|entry| entry.file_name().to_str().is_some_and(looked_up_by))
+        entries.filter_map(Result::ok).any(|entry| {
+            entry
+                .file_name()
+                .to_str()
+                .is_some_and(|name| looked_up_by(name) && holds_its_root(&entry.path(), name))
+        })
     })
+}
+
+/// The most a file of one root may hold: a root of the largest key in
+/// Mozilla's list is under 3 KB of PEM.
+const LARGEST_ROOT: u64 = 64 * 1024;
+
+/// Whether the file at `path` is the root OpenSSL finds by its `name`: a
+/// regular file of [`LARGEST_ROOT`] at the most -- never a pipe or a device
+/// a read would wait on -- holding one certificate, whose name as the first
+/// of its subject's hash ([`Hashed::name`]) is `name`. OpenSSL looks for
+/// `<hash>.0` first and stops at the first number missing, so a root it
+/// finds has the first name.
+fn holds_its_root(path: &Path, name: &str) -> bool {
+    use std::io::Read as _;
+    let mut pem = Vec::new();
+    std::fs::metadata(path).is_ok_and(|kind| kind.is_file() && kind.len() <= LARGEST_ROOT)
+        && std::fs::File::open(path)
+            .and_then(|file| file.take(LARGEST_ROOT).read_to_end(&mut pem))
+            .is_ok()
+        && Hashed::read(&pem).is_ok_and(|root| root.name(0) == name)
 }
 
 /// One certificate as a directory of hashed roots holds it: what OpenSSL
@@ -310,10 +359,10 @@ pub fn looked_up_by(name: &str) -> bool {
 }
 
 /// The store `variable`, `exists` and `hashed` say -- the variables unread
-/// where `secure`, the program running with raised privileges: the file a
-/// variable names or else the first
-/// bundle there, and the directories a variable names or else the one
-/// where it holds hashed roots.
+/// where `secure`, the program running with raised privileges: the
+/// directories a variable names or else the one where it holds hashed
+/// roots, and the file a variable names or else the first bundle there,
+/// but Debian's where its own directory is among them.
 ///
 /// # Errors
 ///
@@ -332,7 +381,7 @@ pub(crate) fn found(
             .flatten()
             .filter(|value: &OsString| !value.is_empty())
     };
-    let file = match set(FILE_VARIABLE) {
+    let named_file = match set(FILE_VARIABLE) {
         Some(named) => {
             let place = Place::named(named, FILE_VARIABLE);
             if !exists(&place.path) {
@@ -340,10 +389,7 @@ pub(crate) fn found(
             }
             Some(place)
         }
-        None => BUNDLES
-            .iter()
-            .find(|bundle| exists(Path::new(bundle)))
-            .map(|bundle| Place::found(bundle)),
+        None => None,
     };
     let directories = match set(DIRECTORY_VARIABLE) {
         Some(named) => {
@@ -363,6 +409,18 @@ pub(crate) fn found(
             .map(Place::found)
             .collect(),
     };
+    // Debian's bundle is written with the names of its own directory, which
+    // finds every root it holds.
+    let beside = directories
+        .iter()
+        .any(|directory| directory.path == Path::new(DIRECTORY));
+    let file = named_file.or_else(|| {
+        BUNDLES
+            .iter()
+            .find(|bundle| exists(Path::new(bundle)))
+            .filter(|bundle| !(beside && **bundle == DEBIAN_BUNDLE))
+            .map(|bundle| Place::found(bundle))
+    });
     if file.is_none() && directories.is_empty() {
         return Err(Error::Nowhere {
             read: if secure {
@@ -381,8 +439,8 @@ mod tests {
     use std::path::Path;
 
     use super::{
-        AT_SECURE, BUNDLES, DIRECTORY, DIRECTORY_VARIABLE, FILE_VARIABLE, Hashed, Place, Store,
-        Unhashable, found, hashed, raised,
+        AT_SECURE, BUNDLES, DIRECTORY, DIRECTORY_VARIABLE, FILE_VARIABLE, Hashed, LARGEST_ROOT,
+        Place, Store, Unhashable, found, hashed, raised,
     };
 
     /// The store found where `set` are the variables, `there` the files
@@ -416,24 +474,55 @@ mod tests {
         Place::named(path, DIRECTORY_VARIABLE)
     }
 
+    /// Verifies: without a directory of hashed roots, the first bundle
+    /// there is the store, in the distributions' order. Technique: each
+    /// bundle the first of those there. Oracle: `BUNDLES`' order.
     #[test]
-    fn the_first_bundle_there_is_taken_in_the_distributions_order_with_the_directory() {
+    fn the_first_bundle_there_is_taken_in_the_distributions_order_where_no_directory_is_hashed() {
+        for first in 0..BUNDLES.len() {
+            assert_eq!(
+                store(&[], &BUNDLES[first..], &[]),
+                Ok(of(Some(Place::found(BUNDLES[first])), &[])),
+                "{first}"
+            );
+        }
+    }
+
+    /// Verifies: Debian's bundle is left unread where its own directory of
+    /// hashed roots is looked in, looked for or named; any other bundle is
+    /// read beside the directory -- Fedora's, openSUSE's, Alpine's -- since
+    /// another program writes it than the names beside it. Technique:
+    /// decision table over the bundles there. Oracle: the rule of the
+    /// module's documentation (decision 0261, amended 2026-12-26).
+    #[test]
+    fn debian_s_bundle_is_left_unread_where_its_own_hashed_directory_is_looked_in() {
         let directory = [Place::found(DIRECTORY)];
+        assert_eq!(store(&[], &BUNDLES, &[DIRECTORY]), Ok(of(None, &directory)));
+        for other in &BUNDLES[1..] {
+            assert_eq!(
+                store(&[], &[*other], &[DIRECTORY]),
+                Ok(of(Some(Place::found(other)), &directory)),
+                "{other}"
+            );
+        }
+        assert_eq!(store(&[], &[], &[DIRECTORY]), Ok(of(None, &directory)));
+        // A test image's units name it beside the world's authority.
         assert_eq!(
-            store(&[], &BUNDLES, &[DIRECTORY]),
-            Ok(of(Some(Place::found(BUNDLES[0])), &directory))
-        );
-        assert_eq!(
-            store(&[], &BUNDLES[1..], &[]),
-            Ok(of(Some(Place::found(BUNDLES[1])), &[]))
-        );
-        assert_eq!(
-            store(&[], &BUNDLES[2..], &[]),
-            Ok(of(Some(Place::found(BUNDLES[2])), &[]))
-        );
-        assert_eq!(
-            store(&[], &[BUNDLES[3]], &[DIRECTORY]),
-            Ok(of(Some(Place::found(BUNDLES[3])), &directory))
+            store(
+                &[(
+                    DIRECTORY_VARIABLE,
+                    "/etc/ssl/certs:/usr/lib/atomos/test-world"
+                )],
+                &BUNDLES,
+                &[DIRECTORY, "/usr/lib/atomos/test-world"]
+            ),
+            Ok(of(
+                None,
+                &[
+                    named_directory("/etc/ssl/certs"),
+                    named_directory("/usr/lib/atomos/test-world")
+                ]
+            ))
         );
     }
 
@@ -463,23 +552,18 @@ mod tests {
                 &[Place::found(DIRECTORY)]
             ))
         );
-        // The directories alone, an empty file variable unset: the bundle
-        // still read.
+        // Directories of their own alone, an empty file variable unset:
+        // the bundle still read, as the distribution's directory is not
+        // among them.
         assert_eq!(
             store(
-                &[
-                    (DIRECTORY_VARIABLE, "/etc/ssl/certs:/run/ca"),
-                    (FILE_VARIABLE, "")
-                ],
+                &[(DIRECTORY_VARIABLE, "/run/ca"), (FILE_VARIABLE, "")],
                 &BUNDLES,
-                &["/etc/ssl/certs", "/run/ca"]
+                &[DIRECTORY, "/run/ca"]
             ),
             Ok(of(
                 Some(Place::found(BUNDLES[0])),
-                &[
-                    named_directory("/etc/ssl/certs"),
-                    named_directory("/run/ca")
-                ]
+                &[named_directory("/run/ca")]
             ))
         );
         // Both: nothing looked for.
@@ -516,8 +600,9 @@ mod tests {
                 &[DIRECTORY]
             ),
             Err(
-                "the trust store's directory /nonexistent (named by SSL_CERT_DIR) holds no hashed \
-                 certificate (`<hash>.<n>`); run `openssl rehash` on it, or name another"
+                "the trust store's directory /nonexistent (named by SSL_CERT_DIR) holds no root \
+                 under the first name of its subject's hash (`<hash>.0`); run `openssl rehash` \
+                 on it, or name another"
                     .to_owned()
             )
         );
@@ -590,24 +675,60 @@ mod tests {
         assert_eq!(raised(&own), Some(false));
     }
 
+    /// Verifies: a directory yields a root only where OpenSSL would find
+    /// one: one certificate, in a regular file under the first name of its
+    /// subject's hash. Technique: equivalence classes of the name (hashed
+    /// or not, its own hash or another, the first number or a later one)
+    /// and of what it names (a certificate, empty, other text, a
+    /// directory). Oracle: OpenSSL's lookup of a hashed directory, which
+    /// opens `<hash>.0`, `<hash>.1` and on up to the first missing, and
+    /// reads each as PEM; and `openssl rehash`'s name for ISRG Root X1,
+    /// `4042bcee.0`.
     #[test]
-    fn a_directory_counts_only_with_a_name_openssl_looks_a_root_up_by() {
+    fn a_directory_counts_only_with_a_root_under_the_first_name_of_its_subject_s_hash() {
         let temporary = crate::tls::tests::directory("hashed");
         let at = temporary.path();
         assert!(!hashed(at));
         assert!(!hashed(&at.join("nonexistent")));
+        // A root under names OpenSSL never opens, under another subject's
+        // hash, and under a later number with no first.
         for name in [
             "README",
-            "5ad8a5d6",
-            "5ad8a5d6.",
-            "5ad8a5dX.0",
-            "5ad8a5d.0",
+            "4042bcee",
+            "4042bcee.",
+            "4042bceX.0",
+            "4042bce.0",
             "ca.pem",
+            "5ad8a5d6.0",
+            "4042bcee.1",
         ] {
-            std::fs::write(at.join(name), "").expect("a file");
+            std::fs::write(at.join(name), ISRG_ROOT_X1).expect("a file");
         }
         assert!(!hashed(at));
-        std::fs::write(at.join("5ad8a5d6.0"), "").expect("a file");
+        // Its name naming no certificate, or a directory.
+        std::fs::write(at.join("4042bcee.0"), "").expect("a file");
+        assert!(!hashed(at));
+        std::fs::write(at.join("4042bcee.0"), "no certificate\n").expect("a file");
+        assert!(!hashed(at));
+        std::fs::remove_file(at.join("4042bcee.0")).expect("removed");
+        std::fs::create_dir(at.join("4042bcee.0")).expect("a directory");
+        assert!(!hashed(at));
+        std::fs::remove_dir(at.join("4042bcee.0")).expect("removed");
+        // The root, padded to the most a root's file may hold and past it.
+        let largest = usize::try_from(LARGEST_ROOT).expect("a size");
+        let padded = |length: usize| {
+            let mut bytes = ISRG_ROOT_X1.as_bytes().to_vec();
+            bytes.resize(length, b'\n');
+            bytes
+        };
+        std::fs::write(at.join("4042bcee.0"), padded(largest + 1)).expect("a file");
+        assert!(!hashed(at));
+        std::fs::write(at.join("4042bcee.0"), padded(largest)).expect("a file");
+        assert!(hashed(at));
+        std::fs::remove_file(at.join("4042bcee.0")).expect("removed");
+        // The root under its own first name: found, a link to it as well.
+        std::fs::write(at.join("isrg-root-x1.pem"), ISRG_ROOT_X1).expect("a file");
+        std::os::unix::fs::symlink("isrg-root-x1.pem", at.join("4042bcee.0")).expect("linked");
         assert!(hashed(at));
     }
 
