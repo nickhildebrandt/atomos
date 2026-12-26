@@ -55,6 +55,7 @@ mod claim;
 mod confinement;
 mod coverage;
 mod desktop;
+mod devices;
 mod dhcp;
 mod disc;
 mod dns;
@@ -314,6 +315,9 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
             "service-manager",
             service_manager::asked(atomos_dbus::address::SYSTEM_BUS, rest),
         ),
+        // A device granted to a container as KubeVirt's virt-handler grants
+        // a hotplugged volume (roadmap M11.22).
+        Some("grant-device") => exited("grant-device", devices::grant(rest)),
         // The world's time servers' requests, handed on to them once the
         // world's clock was set (decision 0132).
         Some("serve-time") => probe::clock::serve_time(rest),
@@ -986,6 +990,7 @@ mod tests {
             "serve-scanners",
             "ask-scanner",
             "weighed",
+            "grant-device",
         ] {
             assert_eq!(
                 super::subcommand(&arguments(&["atomos-testd", command])).map(exit),

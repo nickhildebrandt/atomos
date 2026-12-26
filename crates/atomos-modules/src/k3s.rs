@@ -23,8 +23,9 @@
 //!   and the services' addresses, flannel's `WireGuard` backend between the
 //!   members, the secrets encrypted in etcd, the API server, the kubelet and
 //!   etcd at TLS 1.3 and nothing older, its requests audited to the journal
-//!   ([`AUDIT`]), every pod below the base in the workload's slice
-//!   (`cgroup-root`, decision 0152), every
+//!   ([`AUDIT`]), every pod below the base in the workload's slice, in
+//!   k3s's own control group, which k3s alone writes (`cgroup-root`,
+//!   decision 0152, roadmap M11.22), every
 //!   pod held to Kubernetes's restricted standard ([`ADMISSION`]) and no
 //!   namespace labelled with less ([`POLICY`], which `atomos-node cluster-join` lays among the manifests
 //!   k3s applies at its start, beside the objects of the workloads the
@@ -69,8 +70,8 @@
 use std::fmt::Write as _;
 
 use atomos_config::project::{
-    CLUSTER_DATA, CLUSTER_RESOLVER, K3S_PROGRAM, K3S_SETTINGS, K3S_SHA256, K3S_SIZE, K3S_VERSION,
-    POD_RANGE, PODS_RESOLVER, PODS_ROOT, SERVICE_RANGE,
+    CLUSTER_DATA, CLUSTER_RESOLVER, K3S_PROGRAM, K3S_SETTINGS, K3S_SETTINGS_DROP_INS, K3S_SHA256,
+    K3S_SIZE, K3S_VERSION, POD_RANGE, PODS_RESOLVER, PODS_ROOT, SERVICE_RANGE,
 };
 use atomos_config::requirements::K3S;
 use atomos_config::schema::networks::Role;
@@ -137,7 +138,7 @@ pub const SETTINGS: &str = K3S_SETTINGS;
 /// The directory of its configuration's drop-ins, as k3s finds it beside
 /// its configuration: a link to [`DROP_INS`], in memory, which the start
 /// writes how it joins into.
-const LINKED_DROP_INS: &str = "/etc/rancher/k3s/config.yaml.d";
+const LINKED_DROP_INS: &str = K3S_SETTINGS_DROP_INS;
 
 /// Where k3s keeps its node's password: a link to the directory of it on
 /// the member's dataset ([`atomos_node::cluster::NODE`]), so that a member
@@ -963,10 +964,10 @@ mod tests {
             // etcd, as the API server and the kubelet, at TLS 1.3 alone.
             "etcd-arg:\n  - tls-min-version=TLS1.3\n",
             "  - tls-min-version=VersionTLS13\n",
-            // Every pod below the base, in the workload's slice, and k3s's
-            // own measured need kept from them (decision 0152, measurement
-            // 0136).
-            "  - cgroup-root=/workload\n",
+            // Every pod below the base, in k3s's own control group in the
+            // workload's slice, and k3s's own measured need kept from them
+            // (decision 0152, measurement 0136, roadmap M11.22).
+            "  - cgroup-root=/workload.slice/k3s.service\n",
             "  - kube-reserved=memory=876609536\n",
         ] {
             assert!(written.contains(line), "{line:?} in {SETTINGS}:\n{written}");

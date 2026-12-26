@@ -2487,6 +2487,27 @@ fn a_link_follows_the_dialling_end_to_its_next_way_out_and_back() {
     }
 }
 
+/// The device claim, in `said`'s round of claims broken, failed under
+/// systemd's driver because the grant was lost when systemd applied the
+/// container's scope again -- not at the driver's change, the container's
+/// start or k3s's readiness: the claim prints why it failed, alone, after
+/// its one-line command (roadmap M11.22).
+fn the_grant_was_lost_where_systemd_applied_the_scope(said: &str) {
+    let broken = said
+        .split_once("each said as it is broken")
+        .map_or("", |(_, broken)| broken);
+    let granted = broken
+        .lines()
+        .find(|line| line.contains("\u{2713} k3s:granted_devices ["))
+        .unwrap_or_default();
+    assert!(
+        granted.contains(
+            "exited with exit status: 1: the grant was lost after a property of its own unit set"
+        ),
+        "{granted}"
+    );
+}
+
 #[test]
 fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone() {
     // M5.1 (decision 0148): three servers of one site, each a member of the
@@ -2503,8 +2524,10 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
     // by hand into a workload's namespace (M5.88), its pods held to its
     // own subnet, its kubelet telling them of atomos's resolver file --
     // naming nobody, as the member asks nobody -- never one k3s's agent
-    // writes (roadmap M5.245), and how it started, read back from its
-    // journal. Then the
+    // writes (roadmap M5.245), a device granted to a container as KubeVirt
+    // grants a hotplugged volume kept through what makes systemd apply its
+    // units' groups again and a restart of k3s (roadmap M11.22), and how it
+    // started, read back from its journal. Then the
     // founder is stopped where it is a minute, and every claim is asked
     // again while it is gone: two of three keep the quorum. Each claim is
     // broken and mended, k3s stopped and started again from its data each
@@ -2589,6 +2612,7 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
         "k3s:workload_objects",
         "k3s:pod_sources",
         "k3s:pods_resolver",
+        "k3s:granted_devices",
         "storage:owned/var/lib/rancher/k3s",
     ];
     for claim in claims {
@@ -2599,10 +2623,11 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
     }
     // Each claim of the running cluster broken -- k3s stopped, the labels'
     // or the workload objects' policy bound to warn alone, the pods' set
-    // emptied, or the kubelet started without atomos's resolver file --
-    // asked failing, and mended: k3s started again, from etcd's data, the
-    // policy bound to refuse, the set loaded again, or the configuration
-    // put back.
+    // emptied, the kubelet started without atomos's resolver file, or k3s
+    // put back on systemd's driver -- asked failing, and mended: k3s
+    // started again, from etcd's data, the policy bound to refuse, the set
+    // loaded again, the configuration put back, or k3s on its own driver
+    // again.
     broken_and_mended(
         &said,
         &[
@@ -2618,8 +2643,10 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
             "k3s:workload_objects",
             "k3s:pod_sources",
             "k3s:pods_resolver",
+            "k3s:granted_devices",
         ],
     );
+    the_grant_was_lost_where_systemd_applied_the_scope(&said);
     // And rebooted: the member that joined starts again from etcd's data,
     // and every claim holds after.
     assert!(said.contains("rebooted"), "{said}");
