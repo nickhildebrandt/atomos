@@ -2557,8 +2557,6 @@ unsafe extern "C" {
     pub fn SSL_get_current_cipher(s: *const SSL) -> *const SSL_CIPHER;
     /// OpenSSL's `SSL_CIPHER_get_name`, declared in `<openssl/ssl.h>`.
     pub fn SSL_CIPHER_get_name(c: *const SSL_CIPHER) -> *const ::std::os::raw::c_char;
-    /// OpenSSL's `SSL_has_pending`, declared in `<openssl/ssl.h>`.
-    pub fn SSL_has_pending(s: *const SSL) -> ::std::os::raw::c_int;
     /// OpenSSL's `SSL_set_bio`, declared in `<openssl/ssl.h>`.
     pub fn SSL_set_bio(s: *mut SSL, rbio: *mut BIO, wbio: *mut BIO);
     /// OpenSSL's `SSL_get_rbio`, declared in `<openssl/ssl.h>`.
