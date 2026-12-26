@@ -1,0 +1,12 @@
+TESTD booted b
+TESTD round 1
+TESTD ok a:one [a:1]		took=1
+TESTD unsent 3
+TESTD ok a:five [a:5]		took=1
+TESTD summary 5 answered, 0 failed, 0 elsewhere, 0 unbuilt
+TESTD unsent 1
+TESTD round 2
+TESTD ok a:one [a:1]		took=1
+TESTD round 1
+TESTD booted c
+TESTD round 1

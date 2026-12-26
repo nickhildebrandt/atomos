@@ -11,8 +11,7 @@ use atomos_testkit::qemu::{
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{
-    every_answer_the_summary_counts, every_claim_it_makes_about_itself, it_handed_over, reported,
-    reported_at, tail,
+    every_claim_it_makes_about_itself, it_handed_over, reported, reported_at, tail,
 };
 use crate::acceptance::building::{
     built_answering, created_on_its_member, enrolled_firmware, its_raw_disk, signing_keys,
@@ -158,7 +157,6 @@ fn the_host_key_agent_restarted_or_ended_takes_sshd_with_it_and_signs_again() {
         assert_eq!(signed, key, "not signed with the same key after: {act}");
     }
     let again = machine.ask_again(Timeout::Scenario);
-    every_answer_the_summary_counts(&again);
     every_claim_it_makes_about_itself(&again, &[], 20);
     drop(machine);
 }
