@@ -93,8 +93,8 @@ seconds of one core, 177 s.
    history in each tree's `target/` had them run one at a time. Its deadline
    (point 4) is drawn from the same lines kept in the tree's own
    `programs.tsv`: a program of the same name that another branch split, or
-   hung, ends no run here sooner; the machine's runs only lengthen the half
-   hour of a program the tree never ran (amended 2026-12-26). A history
+   hung, ends no run here sooner; its runs kept elsewhere only lengthen the
+   half hour of a program the tree never ran (amended 2026-12-26). A history
    that cannot be written is said on standard error and fails no step; the
    steps' files are written first. The
    next that fits starts where the next in order does not, while the cores
@@ -151,13 +151,18 @@ seconds of one core, 177 s.
    three times the most a run that did not hang took -- the rule a step's
    deadline has always had (`deadlines_of`), over the program's own runs. A
    program never measured in the tree in the tier has half an hour, or
-   three times the most its passing runs on the machine took, in any tree
-   and tier, where that is more, and never more than its step's deadline
-   (amended 2026-12-26); the steps run together are bounded by the sum of
-   theirs. A step's time is its programs'
-   together -- what they took one after another -- so the times kept before
-   still measure it. A program's deadline is its own because its step's
-   would let one program of a hundred hang for the whole step's three times.
+   three times the most its passing runs took where that is more -- in the
+   machine's history, every tree's and tier's, and in the tree's own of
+   other tiers and of other machines -- and never more than its step's
+   deadline; a program that needs more than half an hour and that none of
+   those has measured is cut at its first run and held there after, and so
+   is split, each part below half an hour (amended 2026-12-26). A history
+   the runner cannot read it says and counts as none. The steps run
+   together are bounded by the sum of theirs. A step's time is its
+   programs' together -- what they took one after another -- so the times
+   kept before still measure it. A program's deadline is its own because
+   its step's would let one program of a hundred hang for the whole step's
+   three times.
 5. **The contract stage's checks run side by side** (`checks_side_by_side`):
    each check a subshell of its own, as many at once as the cores the CI's
    driver granted the stage (`ATOMOS_CI_JOB_CORES`, decision 0200) -- one
@@ -391,18 +396,38 @@ tree had run that program in the `feature` tier alone, while the machine's
 history held seven runs of it of 38.8 to 90.3 s. A program the tree never
 ran in the tier is now ended at half an hour -- the runner's `--ceiling`,
 `STEP_UNMEASURED`, the ceiling a hang raises a measured program's to -- or
-at three times the most its passing runs on the machine took where that is
-more, never past its step's deadline, five minutes at the least. The
-machine's runs are those of every tree and every tier, the most of them
-all: a program is known to the history by its package, its build
-directory, its file and its arguments (point 3), which a tier changes none
-of, and a bound that only lengthens ends fewer healthy runs the more runs
-it reads. They only ever lengthen it, so another tree's runs make no hang
-of a healthy one, and point 3's rule stands that only the tree's own runs
-shorten a deadline. The hung program would so have been ended at 30
-minutes, a long program the machine has measured is given what its runs
-ask, and one never run anywhere half an hour -- as long as a step never
-measured. A program cut says, on its step's `DEADLINE` line, its bound and
+at three times the most its passing runs kept elsewhere took where that
+is more, never past its step's deadline, five minutes at the least. Its
+runs kept elsewhere are those of every tree and every tier in the
+machine's history, and the tree's own in other tiers and of other
+machines, the most of them all: a program is known to a history by its
+package, its build directory, its file and its arguments (point 3), which
+a tier changes none of, and a bound that only lengthens ends fewer
+healthy runs the more runs it reads. They only ever lengthen it, so
+another tree's runs make no hang of a healthy one, and point 3's rule
+stands that only the tree's own runs shorten a deadline. The hung program
+would so have been ended at 30 minutes, a long program measured anywhere
+the runner reaches is given what its runs ask, and one never run
+anywhere half an hour -- as long as a step never measured.
+
+The review of the block found the price, and the coordinator accepted it
+(option (a) of its finding 1): a program that needs more than half an
+hour and that no history has measured is cut at its first run, kept as
+hung, and held to the half hour from then on, since its own runs decide
+once it has one. Such a program is split, each part below half an hour.
+The condition the coordinator set: a machine that is new or lost its
+history must not cut a program the project has measured longer. The
+runner reads every history it reaches for that: the machine's, the
+tree's own in other tiers, and the tree's histories of other machines
+beside its own (`target/test-times/<machine>/`). A run kept in two of
+them counts once, two runs alike in one twice. What it cannot reach is a
+history that outlives a build VM: a new VM, or one whose `/srv/work` an
+eviction emptied, starts with neither the tree's `target/` nor the
+machine's state, and nothing in the repository or brought to the VM
+holds programs' times -- such a VM's first run holds a long program to
+the half hour.
+
+A program cut says, on its step's `DEADLINE` line, its bound and
 what it was drawn from, as `atomos_ci::deadline`'s `Basis` says it, before
 the test still running the line named already; and before its first
 signal the runner keeps, after its output in the step's log, what each
@@ -420,7 +445,12 @@ what a late program's was drawn from on its step's `.done`; its tests hold
 it: a program never run anywhere, one the machine ran fast, one it ran
 slowly and one past whose step that would be, each given its bound and said
 with what it was drawn from; one the tree ran fast held to its tree's runs;
-and the machine's runs of every tier read, a failed or hung one none.
+the machine's runs of every tier read, a failed or hung one none; on a
+machine without a history, two programs the tree measured longer, in
+another tier and on another machine, each left to its end; and a cut
+program's record kept before its first signal, after its output, with
+its last lines, a record's reader past its bound cut and said, and the
+grace counted after the record however long it took.
 
 ## Consequences
 
