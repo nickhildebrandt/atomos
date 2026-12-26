@@ -2,7 +2,7 @@
 
 | Upstream | Source | Version | Follows | Licence |
 | --- | --- | --- | --- | --- |
-| gmp-mpfr-sys | crates.io | 1.6.8 | 1.7.1 | LGPL-3.0+ |
+| gmp-mpfr-sys | crates.io | 1.6.8 | 1.7.2 | LGPL-3.0+ |
 | rug | crates.io | 1.28.1 | 1.30.0 | LGPL-3.0+ |
 
 This crate, GNU GMP, MPFR and MPC behind a safe interface for the
@@ -15,13 +15,37 @@ trimmed to what the Calculator counts with and restructured, as decision
 0131 records. It is atomos code: held to every rule of atomos's own, not
 offered back, and not kept compatible with either crate. Their upstream is
 watched all the same, as decision 0125 watches adopted code (`cargo xtask
-adopted`): the code follows rug 1.30.0 and gmp-mpfr-sys 1.7.1, read on
-2026-12-20; an advisory against either fails the `deps` stage, and a later
+adopted`): the code follows rug 1.30.0, read on 2026-12-20, and
+gmp-mpfr-sys 1.7.2, read on 2026-12-26 (see
+[Releases read](#releases-read)); an advisory against either fails the `deps` stage, and a later
 release is a dated work item, to be read for what changed in the files
 named below. The crate's origin is declared in its manifest's
 `[package.metadata.atomos.origin]`, the upstream files it follows are
 hashed in `ci/adopted/gmp-mpfr-sys.sha256` and `ci/adopted/rug.sha256`, and
 stage 1's conformance rule C-ORIGIN-1 holds the three equal.
+
+## Releases read
+
+rug 1.29.0 and 1.30.0 and gmp-mpfr-sys 1.7.0 and 1.7.1 were read on
+2026-12-20, with nothing to take over (decision 0131, point 7).
+
+**gmp-mpfr-sys 1.7.2** (read 2026-12-26) changes all three files named
+below; none changes what this crate took, so nothing was taken over:
+
+- `src/mpfr.rs` adds the constants `FLAGS_UNDERFLOW` to `FLAGS_DIVBY0`
+  and `FLAGS_ALL` (MPFR's `MPFR_FLAGS_*`: 1, 2, 4, 8, 16 and 32, and
+  their union) and a test of the flag functions: this crate declares no
+  flag function and neither reads nor sets MPFR's flags (precondition
+  MP-8), so a constant of them would be unused here.
+- `src/gmp.rs`, `src/mpc.rs` and `src/mpfr.rs` mend links of their
+  documentation to the libraries' manuals (`mpf_set_d`, `mpf_cmp`,
+  `mpf_cmp_z`, `mpn_sub_n`, `mpn_mod_1`, `mpc_sub`, the `mpcr_` and
+  `mpcb_` functions' section, `mpfr_fpif_export` and `mpfr_fpif_import`,
+  `mpfr_flags_test`, `mpfr_exp_t`), and `src/mpc.rs` drops an unused
+  import from its example: these change no declaration, layout or
+  constant. Of those functions and types this crate declares `mpc_sub`,
+  without such a link, and takes `mpfr_exp_t` as `c_long`, whose
+  definition the release does not change; the rest it does not use.
 
 ## Licence
 
@@ -89,7 +113,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 
 ## Files
 
-- `gmp-mpfr-sys:src/gmp.rs` -> `src/raw.rs` -- the layouts of `mpz_t` and `mpq_t` and the declarations of the GMP functions called (130 functions across the three files), for Debian's amd64; no build script: the header values the crate's build script found are constants, held by the tests of precondition MP-1
+- `gmp-mpfr-sys:src/gmp.rs` -> `src/raw.rs` -- the layouts of `mpz_t` and `mpq_t` and the declarations of the GMP functions called (131 functions across the three files), for Debian's amd64; no build script: the header values the crate's build script found are constants, held by the tests of precondition MP-1
 - `gmp-mpfr-sys:src/mpc.rs` -> `src/raw.rs` -- the layout of `mpc_t` and the declarations of the MPC functions called
 - `gmp-mpfr-sys:src/mpfr.rs` -> `src/raw.rs` -- the layout of `mpfr_t` and the declarations of the MPFR functions called
 - `rug:src/complex/arith.rs` -> `src/complex.rs` -- MPC's functions of an integer or a real operand (`mpc_mul_si` and its kin) kept, as they treat the special values part by part
