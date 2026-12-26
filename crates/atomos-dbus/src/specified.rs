@@ -62,6 +62,12 @@ pub const ADT_AUDIT_DATA_UNKNOWN: ReverseDomainName = ReverseDomainName::standar
     "org.freedesktop.DBus.Error.AdtAuditDataUnknown",
 );
 
+/// A connection gone, as libdbus answers the calls it left unanswered.
+pub const DISCONNECTED: ReverseDomainName = ReverseDomainName::standard(
+    Standard::FreeDesktop,
+    "org.freedesktop.DBus.Error.Disconnected",
+);
+
 /// A request that could not be carried out.
 pub const FAILED: ReverseDomainName =
     ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.DBus.Error.Failed");
@@ -136,6 +142,10 @@ pub const SPAWN_FAILED: ReverseDomainName = ReverseDomainName::standard(
 pub const TIMED_OUT: ReverseDomainName =
     ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.DBus.Error.TimedOut");
 
+/// A call's time spent, as libdbus answers it.
+pub const TIMEOUT: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.DBus.Error.Timeout");
+
 /// No process is known of a connection.
 pub const UNIX_PROCESS_ID_UNKNOWN: ReverseDomainName = ReverseDomainName::standard(
     Standard::FreeDesktop,
@@ -169,11 +179,11 @@ pub const UNKNOWN_PROPERTY: ReverseDomainName = ReverseDomainName::standard(
 #[cfg(test)]
 mod tests {
     use super::{
-        ACCESS_DENIED, ADT_AUDIT_DATA_UNKNOWN, BUS, BUS_PATH, FAILED, INTROSPECTABLE, INVALID_ARGS,
+        ACCESS_DENIED, ADT_AUDIT_DATA_UNKNOWN, BUS, BUS_PATH, DISCONNECTED, FAILED, INTROSPECTABLE, INVALID_ARGS,
         LIMITS_EXCEEDED, LOCAL, LOCAL_PATH, MATCH_RULE_INVALID, MATCH_RULE_NOT_FOUND, MONITORING,
         NAME_HAS_NO_OWNER, NO_REPLY, NOT_SUPPORTED, OBJECT_MANAGER, PEER, PROPERTIES,
         PROPERTY_READ_ONLY, SELINUX_SECURITY_CONTEXT_UNKNOWN, SERVICE_UNKNOWN, SPAWN_FAILED,
-        TIMED_OUT, UNIX_PROCESS_ID_UNKNOWN, UNKNOWN_INTERFACE, UNKNOWN_METHOD, UNKNOWN_OBJECT,
+        TIMED_OUT, TIMEOUT, UNIX_PROCESS_ID_UNKNOWN, UNKNOWN_INTERFACE, UNKNOWN_METHOD, UNKNOWN_OBJECT,
         UNKNOWN_PROPERTY,
     };
 
@@ -195,6 +205,7 @@ mod tests {
                 ADT_AUDIT_DATA_UNKNOWN,
                 "org.freedesktop.DBus.Error.AdtAuditDataUnknown",
             ),
+            (DISCONNECTED, "org.freedesktop.DBus.Error.Disconnected"),
             (FAILED, "org.freedesktop.DBus.Error.Failed"),
             (INVALID_ARGS, "org.freedesktop.DBus.Error.InvalidArgs"),
             (LIMITS_EXCEEDED, "org.freedesktop.DBus.Error.LimitsExceeded"),
@@ -223,6 +234,7 @@ mod tests {
             (SERVICE_UNKNOWN, "org.freedesktop.DBus.Error.ServiceUnknown"),
             (SPAWN_FAILED, "org.freedesktop.DBus.Error.Spawn.Failed"),
             (TIMED_OUT, "org.freedesktop.DBus.Error.TimedOut"),
+            (TIMEOUT, "org.freedesktop.DBus.Error.Timeout"),
             (
                 UNIX_PROCESS_ID_UNKNOWN,
                 "org.freedesktop.DBus.Error.UnixProcessIdUnknown",
