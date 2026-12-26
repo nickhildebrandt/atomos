@@ -39,7 +39,14 @@
 //!   workspace;
 //! - two neighbouring elements of an array, of a call's or a macro's
 //!   arguments, or two calls of `arg` in a chain, the first `--unit` or
-//!   `-u`, the second the unit, a literal or such a constant.
+//!   `-u`, the second the unit, a literal or such a constant;
+//! - and any unit at all where a list of `journalctl`'s words ends in
+//!   `--unit` or `-u`: the unit is given after the list, at run time
+//!   (`argv.push(unit)`), so the rule cannot say it is no program that ends
+//!   -- the reader of the hardware's unit read so, and missed its reader's
+//!   last line (pin 2 of train V, 2026-12-26). Such a read takes a cursor
+//!   before the program is started and reads its writer's lines of no unit
+//!   beside the unit's, as the test daemon's `journal::said_since` does.
 //!
 //! Each finding is at the literal, or the element, and says what the read
 //! cannot see and what to read instead: the identifier the program says its
@@ -239,6 +246,15 @@ fn or_by_its_identifier(text: &str, program: &ShortLived) -> bool {
                 })
         })
 }
+
+/// What a finding of a list of `journalctl`'s words that ends in the option
+/// says: its unit comes at run time.
+const LATER: &str = "ends a list of journalctl's words in the option that selects a unit, its \
+                     unit given after the list at run time: the rule cannot say it is no program \
+                     that ends, whose line said just before it ended has no _SYSTEMD_UNIT, and \
+                     this read misses it (decision 0256 \u{a7}1); read after a cursor taken \
+                     before the program started, and the lines of no unit by their writer beside \
+                     the unit's, as atomos-testd's journal::said_since reads them";
 
 /// What a finding of `program` says.
 fn message(program: &ShortLived) -> String {
@@ -502,6 +518,20 @@ impl Reader<'_, '_> {
                 let (line, column) = syntax::place(unit.span());
                 self.found.insert((line, column, message(program)));
             }
+        }
+        // A list of journalctl's words that ends in the option: the unit
+        // comes after it, at run time ([`LATER`]).
+        if let Some((last, before)) = elements.split_last()
+            && self
+                .value(last)
+                .is_some_and(|option| OPTIONS.contains(&option.as_str()))
+            && before
+                .iter()
+                .filter_map(|element| self.value(element))
+                .any(|word| word.rsplit('/').next() == Some("journalctl"))
+        {
+            let (line, column) = syntax::place(last.span());
+            self.found.insert((line, column, LATER.to_owned()));
         }
     }
 
@@ -800,6 +830,17 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
+            name: "a list of journalctl's words that ends in the option, its unit pushed after",
+            files: &[(
+                "crates/atomos-alpha/src/later.rs",
+                "fn f(unit: &str) {\n    \
+                 let mut argv = vec![\"journalctl\", \"--boot\", \"--output=cat\", \"--unit\"];\n    \
+                 argv.push(unit);\n    \
+                 let asked = [\"/usr/bin/journalctl\", \"-u\"];\n}\n",
+            )],
+            links: &[],
+        },
+        Case {
             name: "a file of the crates that does not parse",
             files: &[("crates/atomos-alpha/src/broken.rs", "fn f( { \"-u x\" }")],
             links: &[],
@@ -833,7 +874,9 @@ pub(crate) const RULE: Rule = Rule {
                  let four = format!(\"--unit={UNIT}\");\n    \
                  let five = [\"sort\", \"-u\", \"ssh.services\"];\n    \
                  let six = \"--unit=ssh-agent.service -u ssh.socket\";\n    \
-                 let seven = format!(\"-u {}\", other());\n}\n",
+                 let seven = format!(\"-u {}\", other());\n    \
+                 let eight = [\"sort\", \"-u\"];\n    \
+                 let nine = [\"journalctl\", \"--unit\", unit, \"--boot\"];\n}\n",
             ),
             (
                 "crates/atomos-alpha/src/user.rs",
@@ -949,8 +992,18 @@ mod tests {
                 (read, 6, 31, program("ssh.service")),
             ]
         );
+        // A list of journalctl's words that ends in the option, at the
+        // option.
+        let later = "crates/atomos-alpha/src/later.rs".to_owned();
+        assert_eq!(
+            at(3),
+            [
+                (later.clone(), 2, 65, super::LATER.to_owned()),
+                (later, 4, 41, super::LATER.to_owned()),
+            ]
+        );
         // A file it cannot read is found as a whole.
-        let unread = at(3);
+        let unread = at(4);
         assert_eq!(
             unread
                 .iter()
@@ -960,7 +1013,7 @@ mod tests {
         );
         let quoted = "crates/atomos-alpha/src/quoted.rs".to_owned();
         assert_eq!(
-            at(4),
+            at(5),
             [
                 (quoted.clone(), 1, 22, program("systemd-pstore.service")),
                 (quoted.clone(), 3, 15, program("ssh.service")),

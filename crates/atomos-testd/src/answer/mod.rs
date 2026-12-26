@@ -1296,9 +1296,15 @@ fn heard(said: &str) -> String {
     }
 }
 
+/// The longest complaint a failure says, in characters: as long as an
+/// answer the breaking run carries (`atomos_test_world::broken::ANSWER`),
+/// so that a claim's own sentence and the whole cause it names after it
+/// are said, never one of them cut away.
+pub(crate) const COMPLAINT: usize = atomos_test_world::broken::ANSWER;
+
 /// What a command a claim runs complained of, as its failure says it: the
-/// claim's own words -- a script's, written to say why -- kept to a few
-/// lines of a report, beside the command, which is said whole; each of its
+/// claim's own words -- a script's, written to say why -- kept to
+/// [`COMPLAINT`], beside the command, which is said whole; each of its
 /// lines after the one before, `; ` between them, as the line the daemon
 /// says it on is one.
 fn complaint(said: &str) -> String {
@@ -1307,7 +1313,7 @@ fn complaint(said: &str) -> String {
         .map(str::trim)
         .filter(|line| !line.is_empty())
         .collect();
-    cut(&lines.join("; "), 240)
+    cut(&lines.join("; "), COMPLAINT)
 }
 
 /// A value short enough to put in a line of a report.

@@ -527,7 +527,7 @@ mod tests {
         // id's specification (`atomos_test_world::answer::case`).
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path().join("r.json");
-        let long = "x".repeat(300);
+        let long = "x".repeat(crate::answer::COMPLAINT + 60);
         let ctrf = Box::leak(
             format!(
                 "{{\"reportFormat\":\"CTRF\",\"specVersion\":\"0.4.0\",\"results\":{{\"tool\":\
@@ -546,8 +546,15 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["tests:suite/a", "tests:suite/a#2"]
         );
-        assert_eq!(came.cases[1].message.chars().count(), 241);
-        assert!(came.cases[1].message.starts_with(&"x".repeat(240)));
+        assert_eq!(
+            came.cases[1].message.chars().count(),
+            crate::answer::COMPLAINT + 1
+        );
+        assert!(
+            came.cases[1]
+                .message
+                .starts_with(&"x".repeat(crate::answer::COMPLAINT))
+        );
         // A name past the longest is cut to it, and two that differ only
         // past it are two cases of one name.
         let tap = Box::leak(

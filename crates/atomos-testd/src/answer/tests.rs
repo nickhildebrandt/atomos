@@ -573,7 +573,7 @@ fn a_yes_or_no_is_asked_by_how_the_command_ends() {
     let script = format!(
         "{}; echo {} >&2; [ \"$(echo 1)\" -ge 2 ]",
         ": ".repeat(40),
-        "why ".repeat(70)
+        "why ".repeat(super::COMPLAINT / 4 + 10)
     );
     let Answer::Failed(why) = about(&claim("command-succeeds", &["sh", "-c", &script])) else {
         panic!("it did not succeed");
@@ -583,8 +583,11 @@ fn a_yes_or_no_is_asked_by_how_the_command_ends() {
         .expect("both");
     assert_eq!(command, format!("sh -c {script}"), "the command whole");
     assert!(command.ends_with("-ge 2 ]"), "{why}");
-    assert!(said.starts_with(&"why ".repeat(60)), "{why}");
-    assert_eq!(said.chars().count(), 241, "{why}");
+    assert!(
+        said.starts_with(&"why ".repeat(super::COMPLAINT / 4 - 10)),
+        "{why}"
+    );
+    assert_eq!(said.chars().count(), super::COMPLAINT + 1, "{why}");
     // What it said over several lines, said on the one line of the
     // daemon's answer.
     let Answer::Failed(why) = about(&claim(
