@@ -238,8 +238,9 @@ pub(crate) trait MeasurementNoiseEstimator {
 
     /// A measurement's round trip taken in.
     fn update(&mut self, delay: Self::MeasurementDelay);
-    /// The variance of a measurement's offset.
-    fn noise_estimate(&self) -> f64;
+    /// The variance of the offset of a measurement whose round trip took
+    /// `delay`.
+    fn noise_estimate(&self, delay: Self::MeasurementDelay) -> f64;
     /// Whether the round trip is so long that the measurement is passed
     /// over.
     fn is_outlier(&self, delay: Self::MeasurementDelay, threshold: f64) -> bool;
@@ -260,8 +261,27 @@ impl MeasurementNoiseEstimator for AveragingBuffer {
         self.update(delay.to_seconds());
     }
 
-    fn noise_estimate(&self) -> f64 {
-        self.variance() / 4.
+    /// The scatter of the four shortest round trips held, a quarter of
+    /// their variance -- the noise of a path at its best, as upstream took
+    /// all eight's -- and the square of half the round trip's excess over
+    /// the shortest held: an NTP measurement's offset lies within half its
+    /// round trip of the true one, however unevenly the delay falls on the
+    /// two ways (RFC 5905 section 8), so what a round trip took beyond the
+    /// path's shortest may move its offset by half as much, all of it on
+    /// one way. A queue or a pause on one way only -- a busy link's, or the
+    /// virtual clock's, which read 0.3 of the round trip's excess as the
+    /// offset's error over QEMU's virtual clock (measurement 0414) -- is so
+    /// weighed out, where upstream's variance of all eight weighed a
+    /// measurement of a 100 ms round trip as one of 2 ms, and the clock
+    /// followed the queue (roadmap M5.239).
+    fn noise_estimate(&self, delay: SignedDuration) -> f64 {
+        let mut sorted = self.data;
+        sorted.sort_by(f64::total_cmp);
+        let [shortest, ..] = sorted;
+        let best = &sorted[..4];
+        let mean = best.iter().sum::<f64>() / 4.0;
+        let scatter = best.iter().map(|value| sqr(value - mean)).sum::<f64>() / 3.0;
+        scatter / 4.0 + sqr((delay.to_seconds() - shortest).max(0.0) / 2.0)
     }
 
     fn is_outlier(&self, delay: SignedDuration, threshold: f64) -> bool {
@@ -303,7 +323,7 @@ impl MeasurementNoiseEstimator for FixedMeasurementNoise {
 
     fn update(&mut self, (): ()) {}
 
-    fn noise_estimate(&self) -> f64 {
+    fn noise_estimate(&self, (): ()) -> f64 {
         self.precision
     }
 
@@ -441,7 +461,7 @@ impl<D: Debug + Copy, N: MeasurementNoiseEstimator<MeasurementDelay = D>> Source
         let (state, statistics) = self.state.absorb_measurement(
             Matrix::new([[1., 0.]]),
             Vector::new_vector([measurement.offset.to_seconds()]),
-            Matrix::new([[self.noise_estimator.noise_estimate()]]),
+            Matrix::new([[self.noise_estimator.noise_estimate(measurement.delay)]]),
         );
         self.state = state;
         self.last_measurement = measurement;
@@ -1093,7 +1113,16 @@ mod tests {
             MeasurementNoiseEstimator::update(&mut buffer, SignedDuration::from_seconds(value));
         }
         assert!((buffer.delay_mean() - 4.5).abs() < 1e-6);
-        assert!((buffer.noise_estimate() - 6.0 / 4.0).abs() < 1e-6);
+        // The four shortest's scatter, a quarter of their variance, 5/3;
+        // and half of a round trip's excess over the shortest, squared.
+        let one = SignedDuration::from_seconds(1.0);
+        assert!((buffer.noise_estimate(one) - 5.0 / 12.0).abs() < 1e-6);
+        let nine = SignedDuration::from_seconds(9.0);
+        assert!((buffer.noise_estimate(nine) - (16.0 + 5.0 / 12.0)).abs() < 1e-6);
+        // Shorter than the shortest held adds nothing: never so in the
+        // filter, which takes a round trip in before it weighs it.
+        let half = SignedDuration::from_seconds(0.5);
+        assert!((buffer.noise_estimate(half) - 5.0 / 12.0).abs() < 1e-6);
         assert!((buffer.max_roundtrip(3) - 3.0).abs() < 1e-6);
         assert!((buffer.max_roundtrip(20) - 8.0).abs() < 1e-6);
         assert!(buffer.is_outlier(SignedDuration::from_seconds(30.0), 5.0));
@@ -1110,7 +1139,7 @@ mod tests {
         };
         fixed.update(());
         fixed.preprocess(());
-        assert!((fixed.noise_estimate() - 1e-12).abs() < f64::EPSILON);
+        assert!((fixed.noise_estimate(()) - 1e-12).abs() < f64::EPSILON);
         assert!(!fixed.is_outlier((), 0.0));
         assert!((fixed.max_roundtrip(1) - 8.0).abs() < f64::EPSILON);
         assert!((fixed.max_roundtrip(8) - 8.0).abs() < f64::EPSILON);
