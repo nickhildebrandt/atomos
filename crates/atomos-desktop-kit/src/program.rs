@@ -16,7 +16,7 @@ use crate::application::{self, Application};
 use crate::label::Label;
 use crate::operations::{self, Operations};
 use crate::shortcuts::{self, Shortcut};
-use crate::{about, help, journal, menu, translation, window_state};
+use crate::{about, help, journal, menu, pointer, translation, window_state};
 
 /// A licence a program, its upstream or a library it links is conveyed
 /// under, by its SPDX identifier, with the text Debian's `base-files`
@@ -422,6 +422,8 @@ fn transformations_registered() {
 /// - the standard group of its primary menu, added to every window it
 ///   opens before the window is first drawn, and every main window's size
 ///   remembered where its [`WindowState`] is [`WindowState::Settings`];
+/// - every motion GTK makes up itself stopped at each window
+///   ([`pointer`](mod@crate::pointer));
 /// - its stylesheet, put on the display when it starts.
 ///
 /// GDK's types that register a value transformation as they are first
@@ -488,8 +490,10 @@ pub fn application(program: &'static Program, flags: gio::ApplicationFlags) -> a
     // closing asks first while work that writes runs (R23.5), before the
     // window's own close request, its class handler, runs; its size is
     // written only once it closes, after that question let it. As the
-    // last shown goes, the app's work for views stops.
+    // last shown goes, the app's work for views stops. No widget of it
+    // sees a motion GTK made up after a layout (R22.11).
     application.connect_window_added(move |application, window| {
+        pointer::synthetic_motion_stopped(window);
         window.connect_realize(move |window| menu::complete(window, program));
         window.connect_close_request(operations::closing::requested);
         window.connect_visible_notify(operations::closing::hidden);
