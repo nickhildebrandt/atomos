@@ -72,6 +72,7 @@ mod probe;
 mod provider;
 mod radios;
 mod read_cost;
+mod reloaded;
 mod scanners;
 mod settling;
 mod signer;
@@ -241,6 +242,9 @@ fn main() -> ExitCode {
         // How full the connection table is, around a flood (measurement
         // 0097).
         asked::Command::Tracked => println!("{}", tracked::said(tracked::read(TRACKED))),
+        // A lease's name answered still once the resolver was reloaded,
+        // asked once the prober holds it (decision 0076).
+        asked::Command::Reloaded(name) => println!("{}", reloaded::said(&name, &reloaded::run)),
         // One claim asked once, as the round asks it: what a link carries
         // while a way out is gone (Q-274).
         asked::Command::Ask(id) => asked_once(&claims, &id),

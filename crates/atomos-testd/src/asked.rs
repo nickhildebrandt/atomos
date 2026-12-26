@@ -71,6 +71,11 @@ pub(crate) enum Command {
     /// `endured`: the sampling stopped, and each resource judged by its
     /// slope.
     Endured,
+    /// `reloaded <name>`: the resolver reloaded, and whether it answers
+    /// the name of a lease the prober keeps as it did before, once
+    /// systemd's reload of the service that names the leases is done
+    /// (`networks:lease_names_reloaded`).
+    Reloaded(String),
 }
 
 /// What of the world the prober serves that a disturbance takes away.
@@ -137,6 +142,7 @@ pub(crate) fn command(line: &str) -> Option<Command> {
                 "mend" => Some(Command::Mend(id)),
                 "ask" => Some(Command::Ask(id)),
                 "beyond" => Some(Command::Beyond(id)),
+                "reloaded" => Some(Command::Reloaded(id)),
                 _ => None,
             }
         }
@@ -240,6 +246,9 @@ mod tests {
                 Some(Command::Tracked),
                 Some(Command::Sample),
                 Some(Command::Endured),
+                Some(Command::Reloaded(
+                    "atomos-reloaded.lan.example.org".to_owned()
+                )),
             ]
         );
     }
@@ -273,6 +282,8 @@ mod tests {
             "gone ntp",
             "back dns now",
             "gone DHCP",
+            "reloaded",
+            "reloaded a b",
         ] {
             assert_eq!(command(other), None, "{other:?}");
         }

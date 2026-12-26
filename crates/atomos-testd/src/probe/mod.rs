@@ -797,18 +797,26 @@ impl Prober {
                           router let name a lease, and its resolver asked again a second later, \
                           neither of which the router says to the prober"
             )]
-            ("name-refused", [network, name, asking]) => {
-                self.refused_name((network, name), &[asking], (&run, &std::thread::sleep))
-            }
+            ("name-refused", [network, name, asking]) => self.as_a_client(network, |at| {
+                dhcp::name_refused(at, name, &[asking], (&run, &std::thread::sleep))
+            }),
             #[expect(
                 clippy::disallowed_methods,
                 reason = "the probe's pause, handed in so that its tests run without one: the \
                           router let name a lease, and its resolver asked again a second later, \
                           neither of which the router says to the prober"
             )]
-            ("name-held", [network, name, first, then]) => {
-                self.refused_name((network, name), &[first, then], (&run, &std::thread::sleep))
-            }
+            ("name-held", [network, name, first, then]) => self.as_a_client(network, |at| {
+                dhcp::name_refused(at, name, &[first, then], (&run, &std::thread::sleep))
+            }),
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the probe's pause, handed in so that its tests run without one: the \
+                          router let name a lease, which the router does not say to the prober"
+            )]
+            ("names-reloaded", [network, name, asking]) => self.as_a_client(network, |at| {
+                dhcp::name_kept(at, name, asking, (&run, &std::thread::sleep))
+            }),
             ("exposed", [network, on, ports]) => self.scanned((network, on), ports, should, afresh),
             ("encrypted", [network, on, port]) => self.spoken((network, on), port, should),
             ("latency", [network, on, port, within]) => {
@@ -1114,7 +1122,7 @@ fn asked_in_lanes(
 fn named(claim: &Claim) -> bool {
     matches!(
         (claim.kind.as_str(), claim.fields.as_slice()),
-        ("name-refused", [_, _, _]) | ("name-held", [_, _, _, _])
+        ("name-refused" | "names-reloaded", [_, _, _]) | ("name-held", [_, _, _, _])
     )
 }
 
@@ -1642,6 +1650,39 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_name_kept_while_the_machine_reloads_is_asked_beside_the_other_names() {
+        // Requirement: networks:lease_names_reloaded -- its client asks
+        // from an address of its own, so its name is asked in a lane of its
+        // own beside the other names, as they are. Technique: a round of a
+        // name refused and a name kept. Oracle: docs/boot/testd.md, "Asked
+        // on its line" (the names asked all beside each other).
+        let claim = |kind: &str, fields: &[&str]| crate::claim::Claim {
+            id: kind.to_owned(),
+            live: true,
+            origin: "-".to_owned(),
+            kind: kind.to_owned(),
+            fields: fields.iter().map(|field| (*field).to_owned()).collect(),
+        };
+        let refused = claim(
+            "name-refused",
+            &["office", "wpad.example.org", "02:00:00:00:4e:04"],
+        );
+        let kept = claim(
+            "names-reloaded",
+            &["office", "atomos-reloaded.example.org", "02:00:00:00:4e:06"],
+        );
+        assert_eq!(
+            super::Lanes::of(&[&refused, &kept]),
+            super::Lanes {
+                askers: Vec::new(),
+                names: vec![vec![0], vec![1]],
+                flooded: std::collections::BTreeSet::new(),
+                rest: Vec::new(),
+            }
+        );
+    }
+
     /// A prober on `sides` that has started nothing.
     pub(super) fn standing(sides: Vec<super::Side>) -> super::Prober {
         super::Prober {
@@ -1681,6 +1722,10 @@ mod tests {
                     "02:00:00:00:4e:01",
                     "02:00:00:00:4e:02",
                 ][..],
+            ),
+            (
+                "names-reloaded",
+                &["lan", "atomos-reloaded.example.org", "02:00:00:00:4e:06"][..],
             ),
         ] {
             let claim = crate::claim::Claim {
