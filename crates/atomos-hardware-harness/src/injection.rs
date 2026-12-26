@@ -3,10 +3,19 @@
 //! The injector driven against the session (decision 0263): a virtual
 //! device attached until the compositor reads it, its steps -- a pointer's
 //! motion, a finger's move on the touchpad ([`Pointing`]), a key pressed
-//! and let go ([`Typing`]) -- and the kernel's frame recorder around them
-//! ([`Recording`]): the seams the claims that inject
-//! ([`crate::claims::latency`], [`crate::claims::gpu`],
-//! [`crate::claims::animation`]) are tested through.
+//! and let go ([`Typing`]), the placing pointer put on a pixel and its
+//! button held ([`Placing`]) -- and the kernel's frame recorder around
+//! them ([`Recording`]), the steps timed by the display's own blanks
+//! ([`Timing`]), and a folder's listing heard ([`Watching`]): the seams
+//! the claims that inject ([`crate::claims::latency`],
+//! [`crate::claims::gpu`], [`crate::claims::animation`],
+//! [`crate::claims::resize`]) are tested through.
+//!
+//! **Every key and button held is let go on every way out.** The machine
+//! keeps what its keyboard and placing pointer hold, and
+//! [`Drive::detach`] lets each go before it takes the devices away, so
+//! that a claim that fails half-way leaves nothing held in the person's
+//! session -- whatever its own script let go before.
 //!
 //! A device is attached when a compositor of the session holds its event
 //! node open: logind opens it for the compositor (`TakeDevice`) once udev
@@ -15,12 +24,20 @@
 //! of every process that runs the compositor (`/proc/<pid>/fd`), every
 //! [`POLL`], for at most [`ATTACHING`].
 
-use std::path::PathBuf;
+use std::io::Read as _;
+use std::os::fd::OwnedFd;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_frametrace::marker::Marker;
 use atomos_frametrace::tracefs::{self, Tracefs};
-use atomos_syscall::uinput::Description;
+use atomos_syscall::event::epoll::{self, EventFlags, Events};
+use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
+use atomos_syscall::time::{
+    self, ClockId, Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec,
+};
+use atomos_syscall::uinput::{BUTTON_LEFT, Description};
+use atomos_syscall_process::Errno;
 
 use crate::input::{self, Emitter, Maker, TOUCHPAD_HEIGHT, TOUCHPAD_WIDTH};
 use crate::machine::Machine;
@@ -88,6 +105,27 @@ pub enum Error {
     /// A step or a key was asked of no device.
     #[error("no device is attached")]
     Detached,
+    /// The monotonic clock was not read, or its wait not made.
+    #[error("the monotonic clock's {what} failed")]
+    Clock {
+        /// What of it.
+        what: &'static str,
+        /// What the kernel answered.
+        #[source]
+        source: Errno,
+    },
+    /// A folder's listing could not be heard.
+    #[error("{} could not be watched", path.display())]
+    Watched {
+        /// The folder.
+        path: PathBuf,
+        /// What the kernel answered.
+        #[source]
+        source: Errno,
+    },
+    /// A listing was waited for with nothing watched.
+    #[error("no folder is watched")]
+    Unwatched,
 }
 
 impl Error {
@@ -198,6 +236,81 @@ pub trait Typing: Drive {
     fn press(&mut self, code: u16, pressed: bool) -> Result<(), Error>;
 }
 
+/// What a claim that places the pointer on a pixel and holds its button
+/// does to the machine.
+pub trait Placing: Drive {
+    /// The placing pointer made over a logical space `width` by `height`
+    /// and read by the compositor: its event node.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Injector`], [`Error::NoNode`] or [`Error::Unread`].
+    fn attach_placing(&mut self, width: u32, height: u32) -> Result<String, Error>;
+
+    /// The placing pointer put at the logical pixel `x`, `y`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Injector`] or [`Error::Detached`].
+    fn place(&mut self, x: i32, y: i32) -> Result<(), Error>;
+
+    /// Its left button pressed, or let go.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Injector`] or [`Error::Detached`].
+    fn hold(&mut self, pressed: bool) -> Result<(), Error>;
+}
+
+/// What a claim that times its steps by the display's blanks does: reads
+/// the trace recorded so far, in which the blanks are, and the monotonic
+/// clock they are stamped by (DRM's, the trace's `mono`), and waits for a
+/// moment of that clock.
+pub trait Timing: Recording {
+    /// The trace as far as it is recorded, its stop not in it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Recorder`].
+    fn so_far(&mut self) -> Result<String, Error>;
+
+    /// The monotonic clock now, in nanoseconds.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Clock`].
+    fn monotonic_ns(&mut self) -> Result<i64, Error>;
+
+    /// A wait until the monotonic clock reads `at_ns`: at once where it
+    /// has.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Clock`].
+    fn wait_until(&mut self, at_ns: i64) -> Result<(), Error>;
+}
+
+/// What a claim that waits for a program to list a folder does.
+pub trait Watching {
+    /// `folder` watched from now on: the listings it is opened and closed
+    /// for, by any program, are heard.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Watched`].
+    fn watch(&mut self, folder: &Path) -> Result<(), Error>;
+
+    /// Whether a listing of the watched folder -- the folder opened, then
+    /// closed -- was heard since it was watched or since the last listing
+    /// this answered for, waiting at most `within` for one.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unwatched`], or [`Error::Watched`] where the watch could
+    /// not be read.
+    fn listed(&mut self, within: Duration) -> Result<bool, Error>;
+}
+
 /// What a claim that injects and records the frames does to the machine.
 pub trait Recording: Drive {
     /// The frame recorder started.
@@ -263,7 +376,8 @@ pub fn compositor_reads(machine: &Machine, node: &str) -> bool {
 }
 
 /// The machine driven: its tracefs, its devices made by `maker`, its
-/// waits by `pace`.
+/// waits by `pace`; the keys and the button it holds, and the folder it
+/// watches.
 #[derive(Debug)]
 pub struct Hardware<'a, M: Maker, P: Pace> {
     machine: &'a Machine,
@@ -272,6 +386,82 @@ pub struct Hardware<'a, M: Maker, P: Pace> {
     pace: P,
     attached: Option<(Device, M::Made)>,
     keyboard: Option<M::Made>,
+    placing: Option<M::Made>,
+    /// The keyboard's keys held, in the order they were pressed.
+    keys_held: Vec<u16>,
+    /// Whether the placing pointer's button is held.
+    button_held: bool,
+    /// The inotify descriptor of the watched folder, and the epoll
+    /// instance it is waited on through.
+    watched: Option<Watch>,
+}
+
+/// A folder watched: its inotify descriptor, the epoll instance its
+/// events are waited for through, what was heard of it and not yet
+/// answered for, and where it is.
+#[derive(Debug)]
+struct Watch {
+    inotify: OwnedFd,
+    epoll: OwnedFd,
+    heard: Heard,
+    folder: PathBuf,
+}
+
+/// What a watched folder's events said of its listings: whether it is
+/// open now, and how many listings ended unanswered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Heard {
+    /// The folder's openings not yet closed.
+    pub open: u32,
+    /// Its listings ended -- an opening closed -- not yet answered for.
+    pub listings: u32,
+}
+
+/// `IN_ISDIR`: an inotify event of the watched directory itself, or of one
+/// within it, that is a directory.
+const IS_DIRECTORY: u32 = 0x4000_0000;
+
+/// The length of an inotify event's fixed part (`struct inotify_event`):
+/// the watch, the mask, the cookie and the name's length, four bytes each.
+const EVENT_HEAD: usize = 16;
+
+impl Heard {
+    /// What `bytes`, events an inotify descriptor read of a watched
+    /// folder, add: an opening of the folder itself -- an event without a
+    /// name -- counted open, its closing a listing ended. Events of the
+    /// files within it, which name them, are passed over, and so is a
+    /// tail too short for its event, which the kernel never writes.
+    #[must_use]
+    pub fn after(mut self, bytes: &[u8]) -> Self {
+        let mut rest = bytes;
+        while rest.len() >= EVENT_HEAD {
+            let word = |at: usize| {
+                u32::from_ne_bytes([rest[at], rest[at + 1], rest[at + 2], rest[at + 3]])
+            };
+            let (mask, length) = (word(4), word(12));
+            let named = length > 0;
+            let mask = mask & !IS_DIRECTORY;
+            if !named && mask & WatchFlags::OPEN.bits() != 0 {
+                self.open = self.open.saturating_add(1);
+            }
+            if !named && mask & WatchFlags::CLOSE_NOWRITE.bits() != 0 && self.open > 0 {
+                self.open -= 1;
+                self.listings = self.listings.saturating_add(1);
+            }
+            let next = EVENT_HEAD.saturating_add(usize::try_from(length).unwrap_or(usize::MAX));
+            rest = rest.get(next..).unwrap_or_default();
+        }
+        self
+    }
+}
+
+/// `nanoseconds` of the monotonic clock as the kernel takes a moment.
+const fn moment(nanoseconds: i64) -> Timespec {
+    let nanoseconds = if nanoseconds < 1 { 1 } else { nanoseconds };
+    Timespec {
+        tv_sec: nanoseconds / 1_000_000_000,
+        tv_nsec: nanoseconds % 1_000_000_000,
+    }
 }
 
 impl<'a, M: Maker, P: Pace> Hardware<'a, M, P> {
@@ -284,6 +474,10 @@ impl<'a, M: Maker, P: Pace> Hardware<'a, M, P> {
             pace,
             attached: None,
             keyboard: None,
+            placing: None,
+            keys_held: Vec::new(),
+            button_held: false,
+            watched: None,
         }
     }
 
@@ -318,11 +512,29 @@ impl<'a, M: Maker, P: Pace> Hardware<'a, M, P> {
 
 impl<M: Maker, P: Pace> Drive for Hardware<'_, M, P> {
     fn detach(&mut self) -> Result<(), Error> {
-        self.keyboard = None;
-        match self.attached.take() {
-            Some((Device::Touchpad, made)) => Ok(made.emit(&input::touch_ended())?),
-            _ => Ok(()),
+        // Every key and the button let go first, each whatever the one
+        // before it answered; the first refusal is said.
+        let mut let_go: Result<(), Error> = Ok(());
+        if let Some(keyboard) = self.keyboard.take() {
+            for code in std::mem::take(&mut self.keys_held).into_iter().rev() {
+                let_go = let_go.and(keyboard.emit(&input::key(code, false)).map_err(Error::from));
+            }
         }
+        if let Some(placing) = self.placing.take()
+            && std::mem::take(&mut self.button_held)
+        {
+            let_go = let_go.and(
+                placing
+                    .emit(&input::key(BUTTON_LEFT, false))
+                    .map_err(Error::from),
+            );
+        }
+        self.watched = None;
+        let lifted = match self.attached.take() {
+            Some((Device::Touchpad, made)) => made.emit(&input::touch_ended()).map_err(Error::from),
+            _ => Ok(()),
+        };
+        let_go.and(lifted)
     }
 
     fn pause(&mut self, duration: Duration) {
@@ -370,7 +582,150 @@ impl<M: Maker, P: Pace> Typing for Hardware<'_, M, P> {
 
     fn press(&mut self, code: u16, pressed: bool) -> Result<(), Error> {
         let keyboard = self.keyboard.as_ref().ok_or(Error::Detached)?;
-        Ok(keyboard.emit(&input::key(code, pressed))?)
+        keyboard.emit(&input::key(code, pressed))?;
+        self.keys_held.retain(|held| *held != code);
+        if pressed {
+            self.keys_held.push(code);
+        }
+        Ok(())
+    }
+}
+
+impl<M: Maker, P: Pace> Placing for Hardware<'_, M, P> {
+    fn attach_placing(&mut self, width: u32, height: u32) -> Result<String, Error> {
+        let (made, node) = self.made(&input::placing_description(width, height))?;
+        self.placing = Some(made);
+        Ok(node)
+    }
+
+    fn place(&mut self, x: i32, y: i32) -> Result<(), Error> {
+        let placing = self.placing.as_ref().ok_or(Error::Detached)?;
+        Ok(placing.emit(&input::placed(x, y))?)
+    }
+
+    fn hold(&mut self, pressed: bool) -> Result<(), Error> {
+        let placing = self.placing.as_ref().ok_or(Error::Detached)?;
+        placing.emit(&input::key(BUTTON_LEFT, pressed))?;
+        self.button_held = pressed;
+        Ok(())
+    }
+}
+
+impl<M: Maker, P: Pace> Timing for Hardware<'_, M, P> {
+    fn so_far(&mut self) -> Result<String, Error> {
+        Ok(self.tracefs.so_far()?)
+    }
+
+    fn monotonic_ns(&mut self) -> Result<i64, Error> {
+        let now = time::clock_gettime(ClockId::Monotonic).map_err(|source| Error::Clock {
+            what: "reading",
+            source,
+        })?;
+        Ok(now
+            .tv_sec
+            .saturating_mul(1_000_000_000)
+            .saturating_add(now.tv_nsec))
+    }
+
+    fn wait_until(&mut self, at_ns: i64) -> Result<(), Error> {
+        // A timer of the clock's own, read once it expired: a sleep's
+        // length would end by the timer slack of the thread, an absolute
+        // expiry ends at the moment (measurement 0137).
+        let failed = |what| move |source| Error::Clock { what, source };
+        let timer = time::timerfd_create(TimerfdClockId::Monotonic, TimerfdFlags::CLOEXEC)
+            .map_err(failed("timer"))?;
+        time::timerfd_settime(
+            &timer,
+            TimerfdTimerFlags::ABSTIME,
+            &Itimerspec {
+                it_interval: Timespec {
+                    tv_sec: 0,
+                    tv_nsec: 0,
+                },
+                it_value: moment(at_ns),
+            },
+        )
+        .map_err(failed("timer's setting"))?;
+        let mut expiries = [0_u8; 8];
+        std::fs::File::from(timer)
+            .read_exact(&mut expiries)
+            .map_err(|error| Error::Clock {
+                what: "wait",
+                source: Errno::from_io_error(&error).unwrap_or(Errno::IO),
+            })
+    }
+}
+
+impl<M: Maker, P: Pace> Watching for Hardware<'_, M, P> {
+    fn watch(&mut self, folder: &Path) -> Result<(), Error> {
+        let path = self.machine.path(&folder.to_string_lossy());
+        let failed = |source| Error::Watched {
+            path: path.clone(),
+            source,
+        };
+        let inotify =
+            inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK).map_err(failed)?;
+        inotify::add_watch(
+            &inotify,
+            path.as_path(),
+            WatchFlags::OPEN | WatchFlags::CLOSE_NOWRITE,
+        )
+        .map_err(failed)?;
+        let epoll = epoll::create().map_err(failed)?;
+        epoll::add(
+            &epoll,
+            &inotify,
+            epoll::Event {
+                flags: EventFlags::IN,
+                data: 0,
+            },
+        )
+        .map_err(failed)?;
+        self.watched = Some(Watch {
+            inotify,
+            epoll,
+            heard: Heard::default(),
+            folder: path,
+        });
+        Ok(())
+    }
+
+    fn listed(&mut self, within: Duration) -> Result<bool, Error> {
+        let watch = self.watched.as_mut().ok_or(Error::Unwatched)?;
+        let folder = watch.folder.clone();
+        let failed = |source| Error::Watched {
+            path: folder.clone(),
+            source,
+        };
+        let mut events = Events::with_capacity(1);
+        let mut left = within;
+        loop {
+            if watch.heard.listings > 0 {
+                watch.heard.listings -= 1;
+                return Ok(true);
+            }
+            let began = std::time::Instant::now();
+            let ready = match epoll::wait(&watch.epoll, &mut events, Some(&Timespec::from(left))) {
+                Ok(ready) => ready,
+                Err(Errno::INTR) => 0,
+                Err(source) => return Err(failed(source)),
+            };
+            if ready > 0 {
+                let mut bytes = vec![0_u8; 4_096];
+                let read =
+                    std::fs::File::from(watch.inotify.try_clone().map_err(|error| {
+                        failed(Errno::from_io_error(&error).unwrap_or(Errno::IO))
+                    })?)
+                    .read(&mut bytes)
+                    .map_err(|error| failed(Errno::from_io_error(&error).unwrap_or(Errno::IO)))?;
+                watch.heard = watch.heard.after(&bytes[..read]);
+            }
+            let spent = began.elapsed();
+            if spent >= left && watch.heard.listings == 0 {
+                return Ok(false);
+            }
+            left = left.saturating_sub(spent);
+        }
     }
 }
 
@@ -399,13 +754,14 @@ mod tests {
 
     use atomos_frametrace::marker::{Input, Marker};
     use atomos_syscall::uinput::{
-        Description, Event, KEY_TAB, Kind, MULTITOUCH_TRACKING_ID, RELATIVE_X,
+        BUTTON_LEFT, Description, Event, KEY_LEFT_META, KEY_LEFT_SHIFT, KEY_TAB, Kind,
+        MULTITOUCH_TRACKING_ID, RELATIVE_X,
     };
     use atomos_syscall_process::Errno;
 
     use super::{
-        ATTACHING, Device, Drive, Error, Hardware, POINTER_STEP, Pointing, Recording, Typing,
-        compositor_reads, event_node, motion, offset,
+        ATTACHING, Device, Drive, Error, Hardware, Heard, POINTER_STEP, Placing, Pointing,
+        Recording, Timing, Typing, Watching, compositor_reads, event_node, motion, offset,
     };
     use crate::input::{self, Emitter, Maker};
     use crate::machine::Machine;
@@ -724,5 +1080,185 @@ mod tests {
             "the kernel's frame recorder failed"
         );
         assert_eq!(Error::Detached.to_string(), "no device is attached");
+        // The trace so far is read without stopping the recording.
+        std::fs::write(root.join("trace"), "so far").expect("written");
+        assert_eq!(hardware.so_far().expect("read"), "so far");
+        std::fs::remove_file(root.join("trace")).expect("removed");
+        assert!(matches!(hardware.so_far(), Err(Error::Recorder(_))));
+    }
+
+    /// A hardware of the laid-out machine whose devices keep what they
+    /// sent in `sent`.
+    fn kept<'a>(machine: &'a Machine, sent: &Sent) -> Hardware<'a, Keeping, Counting> {
+        Hardware::new(
+            machine,
+            Keeping(Rc::clone(sent), false),
+            Counting {
+                pauses: 0,
+                open: 1,
+                machine: machine.clone(),
+            },
+        )
+    }
+
+    /// The placing pointer is put on its pixels and its button held; what
+    /// the keyboard and the pointer still hold is let go as they are taken
+    /// away -- the keys in the other order -- and nothing else.
+    #[test]
+    fn the_placing_pointer_places_and_every_key_and_button_held_is_let_go_at_the_end() {
+        let (_directory, machine) = machine();
+        let sent = Sent::default();
+        let mut hardware = kept(&machine, &sent);
+        assert!(matches!(hardware.place(1, 2), Err(Error::Detached)));
+        assert!(matches!(hardware.hold(true), Err(Error::Detached)));
+        assert_eq!(
+            hardware.attach_placing(1_536, 864).expect("attached"),
+            "/dev/input/event21"
+        );
+        hardware.attach_keyboard().expect("attached");
+        hardware.place(764, 216).expect("placed");
+        hardware.hold(true).expect("held");
+        hardware.press(KEY_LEFT_META, true).expect("pressed");
+        hardware.press(KEY_LEFT_SHIFT, true).expect("pressed");
+        hardware.press(KEY_TAB, true).expect("pressed");
+        hardware.press(KEY_TAB, false).expect("let go");
+        hardware.detach().expect("detached");
+        assert_eq!(
+            *sent.borrow(),
+            [
+                input::placed(764, 216),
+                input::key(BUTTON_LEFT, true),
+                input::key(KEY_LEFT_META, true),
+                input::key(KEY_LEFT_SHIFT, true),
+                input::key(KEY_TAB, true),
+                input::key(KEY_TAB, false),
+                input::key(KEY_LEFT_SHIFT, false),
+                input::key(KEY_LEFT_META, false),
+                input::key(BUTTON_LEFT, false),
+            ]
+        );
+        // Let go by the claim, nothing is let go again.
+        sent.borrow_mut().clear();
+        hardware.attach_placing(1_536, 864).expect("attached");
+        hardware.attach_keyboard().expect("attached");
+        hardware.hold(true).expect("held");
+        hardware.hold(false).expect("let go");
+        hardware.press(KEY_LEFT_META, true).expect("pressed");
+        hardware.press(KEY_LEFT_META, false).expect("let go");
+        hardware.detach().expect("detached");
+        assert_eq!(sent.borrow().len(), 4);
+    }
+
+    /// The monotonic clock is read, and a wait ends once it reads the
+    /// moment asked, at once for a moment past.
+    #[test]
+    fn a_wait_until_a_moment_ends_once_the_monotonic_clock_reads_it() {
+        let (_directory, machine) = machine();
+        let mut hardware = kept(&machine, &Sent::default());
+        let now = hardware.monotonic_ns().expect("read");
+        hardware.wait_until(now + 2_000_000).expect("waited");
+        assert!(hardware.monotonic_ns().expect("read") >= now + 2_000_000);
+        hardware.wait_until(now).expect("at once");
+        hardware.wait_until(0).expect("at once");
+        assert_eq!(
+            Error::Clock {
+                what: "wait",
+                source: Errno::INTR
+            }
+            .to_string(),
+            "the monotonic clock's wait failed"
+        );
+    }
+
+    /// A listing of the watched folder -- opened and closed by any
+    /// program -- is heard once; none is waited out; a folder not there is
+    /// not watched. The kernel queues an inotify event in the call that
+    /// causes it, so what was not heard at once was never sent.
+    #[test]
+    fn a_folder_s_listing_is_heard_once_and_none_is_waited_out() {
+        let (_directory, machine) = machine();
+        std::fs::create_dir_all(machine.path("/home/ada/filesgrid")).expect("laid out");
+        std::fs::write(machine.path("/home/ada/filesgrid/file 00000.txt"), "").expect("made");
+        let mut hardware = kept(&machine, &Sent::default());
+        assert!(matches!(
+            hardware.listed(Duration::ZERO),
+            Err(Error::Unwatched)
+        ));
+        hardware
+            .watch(std::path::Path::new("/home/ada/filesgrid"))
+            .expect("watched");
+        assert!(!hardware.listed(Duration::ZERO).expect("nothing heard"));
+        // A file of it opened is no listing of it.
+        drop(
+            std::fs::File::open(machine.path("/home/ada/filesgrid/file 00000.txt"))
+                .expect("opened"),
+        );
+        assert!(!hardware.listed(Duration::ZERO).expect("nothing heard"));
+        let listed = std::fs::read_dir(machine.path("/home/ada/filesgrid"))
+            .expect("listed")
+            .count();
+        assert_eq!(listed, 1);
+        assert!(
+            hardware
+                .listed(atomos_testkit::timeout::Timeout::Answer.duration())
+                .expect("heard")
+        );
+        assert!(!hardware.listed(Duration::ZERO).expect("once"));
+        let refused = hardware
+            .watch(std::path::Path::new("/home/ada/none"))
+            .expect_err("not there");
+        assert!(
+            refused
+                .to_string()
+                .ends_with("/home/ada/none could not be watched")
+        );
+        hardware.detach().expect("detached");
+        assert!(matches!(
+            hardware.listed(Duration::ZERO),
+            Err(Error::Unwatched)
+        ));
+    }
+
+    /// An inotify event as the kernel writes it: `mask`, and `name` padded
+    /// to four bytes where it has one.
+    fn event(mask: u32, name: &str) -> Vec<u8> {
+        let padded = if name.is_empty() {
+            0
+        } else {
+            (name.len() + 1).div_ceil(4) * 4
+        };
+        let mut bytes = Vec::new();
+        bytes.extend(1_i32.to_ne_bytes());
+        bytes.extend(mask.to_ne_bytes());
+        bytes.extend(0_u32.to_ne_bytes());
+        bytes.extend(u32::try_from(padded).expect("short").to_ne_bytes());
+        let mut named = name.as_bytes().to_vec();
+        named.resize(padded, 0);
+        bytes.extend(named);
+        bytes
+    }
+
+    /// The folder's own openings and closings are its listings; its files'
+    /// are not, and a torn tail is passed over.
+    #[test]
+    fn a_listing_is_the_folder_itself_opened_and_closed() {
+        let (open, closed) = (0x20 | 0x4000_0000, 0x10 | 0x4000_0000);
+        let mut bytes = event(0x20, "file 00000.txt");
+        bytes.extend(event(open, ""));
+        bytes.extend(event(open, ""));
+        bytes.extend(event(0x10, "file 00000.txt"));
+        bytes.extend(event(closed, ""));
+        assert_eq!(
+            Heard::default().after(&bytes),
+            Heard {
+                open: 1,
+                listings: 1
+            }
+        );
+        // A closing heard without its opening -- the folder opened before
+        // it was watched -- is no listing.
+        assert_eq!(Heard::default().after(&event(closed, "")), Heard::default());
+        let torn = &event(open, "")[..10];
+        assert_eq!(Heard::default().after(torn), Heard::default());
     }
 }
