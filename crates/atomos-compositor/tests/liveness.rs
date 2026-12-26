@@ -165,6 +165,30 @@ fn a_client_that_answers_within_the_bound_however_late_is_never_marked() {
 }
 
 #[test]
+fn a_client_that_set_a_title_alone_is_named_by_it_when_it_does_not_answer() {
+    // Equivalence classes of the name a journal line gives a client that
+    // does not answer (R22.5): with no application identifier, the title
+    // its window set, quoted as written, with the window's number -- the
+    // nameless one is the next test's.
+    let mut world = World::new(60_000);
+    let _seat = world.seat();
+    let window = world.window();
+    window.toplevel.set_title(common::wire("Notes"));
+    world.show(&window.surface, 100, 80, WHITE);
+    world.told.silent = true;
+    let (_serial, due) = pressed(&mut world);
+    reached(&mut world, due);
+    assert_eq!(
+        liveness_said(&mut world),
+        [(
+            Priority::Warning,
+            "\"Notes\" (window 1) did not answer a ping within 5000 ms: shown as not responding"
+                .to_owned()
+        )]
+    );
+}
+
+#[test]
 fn an_application_that_does_not_answer_is_darkened_and_named_to_the_close_dialog_until_it_answers()
 {
     // State transitions of a client's ping (xdg-shell ping and pong;
