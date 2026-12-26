@@ -108,7 +108,9 @@ use atomos_wayland::output::Output;
 use atomos_wayland::presentation::PresentationState;
 use atomos_wayland::primary_selection::PrimarySelectionState;
 use atomos_wayland::retained::{Retained, RetainedHandler};
-use atomos_wayland::seat::{CursorImage, KeymapFile, Modifiers, Repeat, SeatHandler, SeatState};
+use atomos_wayland::seat::{
+    CursorImage, KeymapFile, Modifiers, PointerGesturesState, Repeat, SeatHandler, SeatState,
+};
 use atomos_wayland::security_context::{SecurityContext, SecurityContextState};
 use atomos_wayland::serial::{Serial, SerialCounter};
 use atomos_wayland::session_lock::SessionLockState;
@@ -123,9 +125,9 @@ use atomos_wayland::xdg::{
 use atomos_wayland::{
     delegate_activation, delegate_clipboard_history, delegate_compositor, delegate_data_control,
     delegate_data_device, delegate_fractional_scale, delegate_input_method, delegate_linux_dmabuf,
-    delegate_output, delegate_presentation, delegate_primary_selection, delegate_seat,
-    delegate_security_context, delegate_session_lock, delegate_shm, delegate_text_input,
-    delegate_viewporter, delegate_virtual_keyboard, delegate_xdg_shell,
+    delegate_output, delegate_pointer_gestures, delegate_presentation, delegate_primary_selection,
+    delegate_seat, delegate_security_context, delegate_session_lock, delegate_shm,
+    delegate_text_input, delegate_viewporter, delegate_virtual_keyboard, delegate_xdg_shell,
 };
 use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::presentation_time::server::wp_presentation_feedback::WpPresentationFeedback;
@@ -756,8 +758,7 @@ impl Desktop {
             unanswered: liveness::Unanswered::default(),
         };
         // The primary selection: public, offered as the clipboard is
-        // (`transfer`, D-10). Made last, so that every global before it is
-        // announced at the place it had.
+        // (`transfer`, D-10).
         let _primary_selection = PrimarySelectionState::new::<Self>(display).global();
         // Data-control, seen by the clipboard history's role alone
         // (`Privilege::DataControl`, decision 0303, items 6 and 7); made
@@ -765,8 +766,13 @@ impl Desktop {
         let _data_control = DataControlState::new::<Self>(display).global();
         // The clipboard history's own, seen by its role alone
         // (`Privilege::ClipboardHistory`): its copy kept after its program
-        // closed (D-20261224-1413-13); made last for the same reason.
+        // closed (D-20261224-1413-13); made after data-control for the same
+        // reason.
         let _clipboard_history = ClipboardHistoryState::new::<Self>(display).global();
+        // A touchpad's swipe, pinch and hold: public, as the pointer is,
+        // told to the client under it alone. Made last, so that every
+        // global before it is announced at the place it had.
+        let _pointer_gestures = PointerGesturesState::new::<Self>(display, &desktop.seat).global();
         desktop
     }
 
@@ -2737,6 +2743,7 @@ delegate_primary_selection!(Desktop);
 delegate_data_control!(Desktop);
 delegate_clipboard_history!(Desktop);
 delegate_seat!(Desktop);
+delegate_pointer_gestures!(Desktop);
 delegate_text_input!(Desktop);
 delegate_input_method!(Desktop);
 delegate_virtual_keyboard!(Desktop);
