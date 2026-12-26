@@ -688,12 +688,18 @@ pub enum Check {
     },
     /// The memory the service `unit` has taken at its most since it
     /// started -- its control group's `memory.peak`, every process of it
-    /// counted -- is no more than `most` bytes: what the image's hardware
-    /// requirements say it needs at the least (Q-505), answered with the
-    /// peak, measured (decision 0148).
+    /// counted, or its `subgroup`'s where it delegates its group and its own
+    /// processes run there -- is no more than `most` bytes: what the image's
+    /// hardware requirements say it needs at the least (Q-505), answered
+    /// with the peak, measured (decision 0148).
     MemoryPeak {
         /// The service, as systemd names its unit.
         unit: String,
+        /// The subgroup of its group its own processes run in
+        /// (`DelegateSubgroup=`), whose peak is asked: the groups it makes
+        /// beside it for others -- a container host's pods -- not counted;
+        /// none for the whole group.
+        subgroup: Option<String>,
         /// The most bytes it may have taken.
         most: u64,
     },

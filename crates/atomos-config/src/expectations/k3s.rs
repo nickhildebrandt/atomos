@@ -17,11 +17,14 @@
 
 use atomos_feeds::sets::TABLE;
 
-use super::{Breaker, Check, Expectation, Level, Origin, Takes, Why};
+use super::{
+    Breaker, Check, Expectation, Level, Origin, Section, Takes, Why, dropped_in_sections, quoted,
+};
+use crate::layers::WORKLOAD;
 use crate::project::{
     API_PORT, AUTHORITIES_UNIT, CLUSTER_DATA, Cluster, ETCD_CLIENT_PORT, ETCD_PEER_PORT,
-    K3S_PROGRAM, K3S_SHA256, K3S_TLS, K3S_UNIT, KUBELET_PORT, PODS_FILE, PODS_SET, PODS_SLICE,
-    POLICY_MANIFEST, WORKLOAD_OBJECTS_MANIFEST,
+    K3S_PROGRAM, K3S_SETTINGS_DROP_INS, K3S_SHA256, K3S_SUBGROUP, K3S_TLS, K3S_UNIT, KUBELET_PORT,
+    PODS_FILE, PODS_GROUP, PODS_SET, POLICY_MANIFEST, WORKLOAD_OBJECTS_MANIFEST,
 };
 use crate::requirements::K3S;
 use crate::schema::Config;
@@ -145,9 +148,13 @@ if echo | timeout 20 openssl s_client -connect \"$0:$1\" -tls1_2 $shown -no-CApa
 -brief >/dev/null 2>&1; then echo 'TLS 1.2 answered'; exit 1; fi";
 
 /// k3s and its pods in the workload's slice, below the base (decision
-/// 0152) -- `$0` the slice, `$1` the pods', bounded by what the kubelet
-/// keeps for the base and for k3s -- and the base serving while
-/// k3s is frozen and after it is killed: the journal takes a line with k3s
+/// 0152) -- `$0` the slice, k3s's own processes in the subgroup `$3` of its
+/// unit's group, `$1` the pods' group beside them, bounded by what the
+/// kubelet keeps for the base and for k3s -- and the base serving while
+/// k3s is frozen, its pods with it, and after its own processes are killed
+/// -- its subgroup's `cgroup.kill`: k3s, containerd and the containers'
+/// shims, as `systemctl kill` killed them while the pods were outside its
+/// unit, and not the pods' groups: the journal takes a line with k3s
 /// frozen, and the journal's and the network's daemons, and the ruleset,
 /// are the same before and after -- atomos's own table of the ruleset,
 /// without its counters and its sets' elements, which traffic moves. k3s,
@@ -172,7 +179,7 @@ ready() {{ for i in $(seq \"$1\"); do /usr/bin/k3s kubectl --request-timeout=30s
 ready 60 || {{ echo 'k3s was not ready before the claim'; exit 1; }}
 pid=$(systemctl show -p MainPID --value k3s.service)
 group=$(cat /proc/$pid/cgroup 2>/dev/null)
-case $group in *\"/$0/k3s.service\") ;; *) echo \"k3s is not in $0: $group\"; exit 1 ;; esac
+case $group in *\"/$0/k3s.service/$3\") ;; *) echo \"k3s is not in $0, in its subgroup $3: $group\"; exit 1 ;; esac
 [ -d \"/sys/fs/cgroup/$1\" ] || {{ echo \"the pods are not in $1\"; exit 1; }}
 bound=$(cat \"/sys/fs/cgroup/$1/memory.max\")
 [ \"$bound\" != max ] || {{ echo \"the pods are not bounded: $1 may take all the memory\"; exit 1; }}
@@ -192,7 +199,7 @@ taken=
 {} && taken=1
 systemctl thaw k3s.service
 [ -n \"$taken\" ] || {{ echo 'the journal took no line with k3s frozen'; exit 1; }}
-systemctl kill --signal=SIGKILL k3s.service || exit 1
+echo 1 > \"/sys/fs/cgroup/$0/k3s.service/$3/cgroup.kill\" || exit 1
 sleep 2
 after=$(base)
 [ \"$before\" = \"$after\" ] || {{ printf 'the base changed:\\n%s\\n%s\\n' \"$before\" \"$after\"; exit 1; }}
@@ -286,7 +293,11 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         // Its memory within what the image's requirements carry for it at
         // the least, k3s itself before anyone's applications: what a member
         // is sized by, measured on every run, so that a figure too low shows
-        // here and not at a person's (measurement 0136).
+        // here and not at a person's (measurement 0136) -- k3s's own
+        // processes', in its subgroup, whose controllers `atomos-node
+        // cluster-join` enables before k3s starts (roadmap M11.22,
+        // measurement 0408 run 7); the pods beside them are bounded by the
+        // workload's slice instead.
         Expectation {
             breaker: Breaker::Unbreakable(
                 Why::Elsewhere,
@@ -298,6 +309,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             origin: origin("sites.cluster"),
             check: Check::MemoryPeak {
                 unit: K3S_UNIT.to_owned(),
+                subgroup: Some(K3S_SUBGROUP.to_owned()),
                 most: K3S.share(1),
             },
         },
@@ -313,9 +325,199 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         pod_security(origin("sites.cluster")),
         workload_objects(name, origin("sites.cluster")),
         pod_sources(name, origin("sites.cluster")),
+        granted_devices(name, origin("sites.cluster")),
     ])
     .collect()
 }
+
+/// The claim of a device granted to a running container as `KubeVirt`'s
+/// `virt-handler` grants a virtual machine's launcher a volume hotplugged
+/// into it (roadmap M11.22, measurement 0408): the grant holds through
+/// what makes systemd apply its units' control groups again -- a reload, a
+/// property set on the container's own unit where it is one (the way runc
+/// updates a container's resources under systemd's driver), a property set
+/// on the workload's slice, a unit run in it -- and a restart of k3s.
+/// Broken by putting k3s back on systemd's driver -- `INVOCATION_ID`
+/// handed to it again, and the kubelet's root a slice again, as that
+/// driver names one -- under which the container is a scope of systemd's
+/// and the property set on it loses the grant; mended by taking both away
+/// again.
+fn granted_devices(name: &str, origin: Origin) -> Expectation {
+    let settings = format!("{K3S_SETTINGS_DROP_INS}/{BREAKER_SETTINGS}");
+    let root = WORKLOAD.trim_end_matches(".slice");
+    let restarted = format!("systemctl restart {K3S_UNIT}");
+    Expectation {
+        breaker: dropped_in_sections(
+            K3S_UNIT,
+            &[(Section::Service, "UnsetEnvironment=\n")],
+            Some((
+                &format!(
+                    "mkdir -p {} && printf %s {} > {} && {restarted}",
+                    quoted(K3S_SETTINGS_DROP_INS),
+                    quoted(&format!("kubelet-arg+:\n  - cgroup-root=/{root}\n")),
+                    quoted(&settings)
+                ),
+                &format!("rm {} && {restarted}", quoted(&settings)),
+            )),
+        ),
+        id: "k3s:granted_devices".to_owned(),
+        level: Level::Three,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: ["timeout".to_owned(), GRANTED_WITHIN.to_owned()]
+                .into_iter()
+                .chain(shell(
+                    GRANTED_DEVICES,
+                    &[
+                        name,
+                        K3S_PROGRAM,
+                        K3S_UNIT,
+                        WORKLOAD,
+                        super::reading::TESTD,
+                        &runc(),
+                    ],
+                ))
+                .collect(),
+        },
+    }
+}
+
+/// The runc k3s runs its containers with, in its data's directory, where
+/// k3s unpacks the binaries it carries (`data/current`).
+fn runc() -> String {
+    format!("{CLUSTER_DATA}/data/current/bin/runc")
+}
+
+/// The breaker's drop-in of k3s's settings, which k3s reads after its own
+/// file: the kubelet's root a slice again, as systemd's driver names one.
+const BREAKER_SETTINGS: &str = "atomos-broken.yaml";
+
+/// How long the claim of a granted device is given: the node ready, up to
+/// two minutes, the volume made and the container run, a few seconds, and
+/// k3s started again and ready, up to two minutes more.
+const GRANTED_WITHIN: &str = "300";
+
+/// The claim of a granted device on the member `$0`, k3s `$1`, its unit
+/// `$2`, in the slice `$3`, granted by the test daemon `$4`, updated by
+/// k3s's runc `$5`: a volume of 16 MiB made on the member's pool
+/// (a zvol, as a virtual machine's disk is), a container run by k3s's
+/// containerd where the kubelet puts a best-effort pod's, by the driver and
+/// below the root the kubelet says it uses, its root the machine's `/usr`
+/// read only, the volume's node made in its `/dev`: refused before it is
+/// granted, opened once `atomos-testd grant-device` granted it, and opened
+/// still after each event, each of which must have happened -- one that
+/// fails ends the claim, saying so. The events: a reload of systemd, a
+/// property set on the container's own unit where it is one (a scope of
+/// systemd's driver), its resources updated by runc as the container
+/// runtime updates them (`runc update`, what containerd's shim runs for
+/// the kubelet's resize: measurement 0408, run 9), a property of the
+/// workload's slice set again, a unit run there, and a restart of k3s.
+/// What it found and each event it held through go to the journal
+/// (`atomos-claim`); what it prints is why it failed, alone, and the
+/// script is one line, so that the daemon's one line of a failed claim
+/// carries it -- its command, then what it printed. Everything it made is taken away
+/// however it ends, by a timeout's `SIGTERM` too, which the shell turns
+/// into an exit, and whatever an ask cut short left -- k3s's containerd
+/// down at that moment, say -- is taken away before the next one makes
+/// anything; the bound `/usr` is never walked into.
+const GRANTED_DEVICES: &str = "exec 2>&1; \
+    node=$0 K=$1 k3s=$2 slice=$3 T=$4 R=$5; \
+    at=/run/atomos-granted; \
+    id=atomos-granted; \
+    weighed=/run/systemd/system.control/$slice.d/50-CPUWeight.conf; \
+    pool= weight=; \
+    note() { echo \"$*\" | systemd-cat -t atomos-claim; }; \
+    c() { $K ctr -n atomos-claims \"$@\"; }; \
+    gone() { \
+    c task kill -s KILL \"$id\" >/dev/null 2>&1; \
+    sleep 1; \
+    c task rm -f \"$id\" >/dev/null 2>&1; \
+    c container rm \"$id\" >/dev/null 2>&1; \
+    umount \"$at/root/usr\" 2>/dev/null; \
+    [ -z \"$pool\" ] || zfs destroy \"$pool/$id\" 2>/dev/null; \
+    [ -z \"$weight\" ] || { rm -f \"$weighed\"; systemctl daemon-reload; }; \
+    rm -rf --one-file-system \"$at\" 2>/dev/null; \
+    }; \
+    trap gone EXIT; \
+    trap 'exit 1' HUP INT TERM; \
+    run() { said=$(\"$@\" 2>&1) || { echo \"failed: $*: $said\"; exit 1; }; }; \
+    ready() { \
+    for i in $(seq 60); do \
+    s=$($K kubectl --request-timeout=30s get node \"$node\" -o \
+    'jsonpath={.status.conditions[?(@.type==\"Ready\")].status}' 2>/dev/null) && [ \"$s\" = \
+    True ] && return 0; \
+    sleep 2; \
+    done; \
+    echo \"the node $node is not Ready\"; \
+    return 1; \
+    }; \
+    ready || exit 1; \
+    pool=$(zpool list -H -o name | head -n 1) && [ -n \"$pool\" ] || { echo 'no pool'; exit 1; \
+    }; \
+    gone; \
+    configz=$($K kubectl --request-timeout=30s get --raw \"/api/v1/nodes/$node/proxy/configz\") \
+    || exit 1; \
+    root=${configz#*\\\"cgroupRoot\\\":\\\"}; \
+    root=${root%%\\\"*}; \
+    case $configz in \
+    *'\"cgroupDriver\":\"cgroupfs\"'*) driver=; group=\"$root/kubepods/besteffort/$id\" ;; \
+    *'\"cgroupDriver\":\"systemd\"'*) driver=--runc-systemd-cgroup; group=\"$(printf '%s' \
+    \"${root#/}\" | tr / -)-kubepods-besteffort.slice:atomos-claims:$id\" ;; \
+    *) echo \"the kubelet says no driver: $configz\"; exit 1 ;; \
+    esac; \
+    note \"the kubelet's driver: ${driver:-cgroupfs}, its root $root\"; \
+    run mkdir -p \"$at/root/usr\" \"$at/root/dev\" \"$at/root/proc\" \"$at/root/sys\"; \
+    for l in bin lib lib64 sbin; do run ln -sfn \"usr/$l\" \"$at/root/$l\"; done; \
+    run mount --bind /usr \"$at/root/usr\"; \
+    run mount -o remount,bind,ro \"$at/root/usr\"; \
+    printf '{\"cpu\":{\"shares\":512}}' > \"$at/resources.json\" || exit 1; \
+    run zfs create -V 16M \"$pool/$id\"; \
+    run udevadm settle; \
+    volume=$(readlink -f \"/dev/zvol/$pool/$id\") && [ -b \"$volume\" ] || { echo \"no volume \
+    at $volume\"; exit 1; }; \
+    run c run -d $driver --cgroup \"$group\" --rootfs \"$at/root\" \"$id\" /usr/bin/sleep \
+    infinity; \
+    for i in $(seq 20); do \
+    pid=$(c task ls 2>/dev/null | awk -v id=\"$id\" '$1 == id && $3 == \"RUNNING\" { print $2 \
+    }'); \
+    [ -n \"$pid\" ] && break; \
+    sleep 1; \
+    done; \
+    [ -n \"$pid\" ] || { echo 'the container is not running'; exit 1; }; \
+    note \"the container: $(cat \"/proc/$pid/cgroup\")\"; \
+    set -- $(stat -L -c '0x%t 0x%T' \"$volume\"); \
+    run mknod \"/proc/$pid/root/dev/volume\" b \"$1\" \"$2\"; \
+    n=0; \
+    opened() { \
+    n=$((n + 1)); \
+    c task exec --exec-id \"open$n\" \"$id\" /usr/bin/dd if=/dev/volume of=/dev/null bs=512 \
+    count=1 >/dev/null 2>&1; \
+    }; \
+    opened && { echo 'the volume was opened before it was granted'; exit 1; }; \
+    run $T grant-device \"$pid\" \"$volume\"; \
+    note \"$said\"; \
+    opened || { echo 'the volume was refused once granted'; exit 1; }; \
+    held() { opened || { note \"the grant was lost after $1\"; echo \"the grant was lost after \
+    $1\"; exit 1; }; note \"held after $1\"; }; \
+    run systemctl daemon-reload; \
+    held 'a reload of systemd'; \
+    unit=$(sed -n 's|^0::.*/||p' \"/proc/$pid/cgroup\"); \
+    case $unit in \
+    *.scope) run systemctl set-property --runtime \"$unit\" CPUWeight=100; held 'a property of \
+    its own unit set' ;; \
+    esac; \
+    run $R --root /run/containerd/runc/atomos-claims update --resources \"$at/resources.json\" \
+    \"$id\"; \
+    held 'its resources updated by runc'; \
+    [ -e \"$weighed\" ] || weight=1; \
+    run systemctl set-property --runtime \"$slice\" \"CPUWeight=$(systemctl show -P CPUWeight \
+    \"$slice\")\"; \
+    held \"a property of $slice set again\"; \
+    run systemd-run --wait --quiet --slice=\"$slice\" /usr/bin/true; \
+    held \"a unit run in $slice\"; \
+    run systemctl restart \"$k3s\"; \
+    ready || exit 1; \
+    held 'a restart of k3s'";
 
 /// The policy's name, of its binding's too, as the module ships it.
 const POLICY: &str = "atomos-pod-security-labels";
@@ -614,8 +816,9 @@ fn started_below_the_base(origin: Origin) -> [Expectation; 2] {
                         &below_the_base(),
                         &[
                             crate::layers::WORKLOAD,
-                            PODS_SLICE,
+                            PODS_GROUP,
                             &KUBELET_PORT.to_string(),
+                            K3S_SUBGROUP,
                         ],
                     ))
                     .collect(),
@@ -715,6 +918,7 @@ mod tests {
                 "k3s:pod_security_labels",
                 "k3s:workload_objects",
                 "k3s:pod_sources",
+                "k3s:granted_devices",
             ]
         );
         let argv = |id: &str| argv(&claims, id);
@@ -748,16 +952,17 @@ mod tests {
             ]
         );
         assert!(argv("k3s:tls/api")[4].contains("-tls1_2 $shown"));
-        // The layer: the slice and the pods' slice, under a timeout of its
-        // own that the daemon gives it.
+        // The layer: the slice, the pods' group and k3s's subgroup, under a
+        // timeout of its own that the daemon gives it.
         let layer = argv("k3s:below_the_base");
         assert_eq!(layer[..2], ["timeout".to_owned(), "420".to_owned()]);
         assert_eq!(
             layer[5..],
             [
                 "workload.slice".to_owned(),
-                "workload.slice/workload-kubepods.slice".to_owned(),
-                "10250".to_owned()
+                "workload.slice/k3s.service/kubepods".to_owned(),
+                "10250".to_owned(),
+                "supervisor".to_owned()
             ]
         );
         for step in [
@@ -765,7 +970,7 @@ mod tests {
             "[ \"$(systemctl show -p FreezerState --value k3s.service)\" = frozen ] && { frozen=1; break; }",
             "[ -n \"$frozen\" ] || { systemctl thaw k3s.service; echo 'k3s was not frozen in ten tries'; exit 1; }",
             "systemctl thaw k3s.service",
-            "systemctl kill --signal=SIGKILL k3s.service",
+            "echo 1 > \"/sys/fs/cgroup/$0/k3s.service/$3/cgroup.kill\" || exit 1",
             // atomos's own rules, not their counters, which traffic moves,
             // nor k3s's, which it writes itself.
             "nft -s -t list table inet atomos",
@@ -1043,6 +1248,99 @@ mod tests {
         ));
     }
 
+    /// A device granted as `KubeVirt` grants a hotplugged volume: placed as
+    /// the kubelet places a best-effort pod's container, by the driver and
+    /// root it says; refused before the grant, opened after it and after
+    /// each event that makes systemd apply its units' groups again; broken
+    /// by putting k3s back on systemd's driver and its kubelet's root on a
+    /// slice, and mended by taking both away (roadmap M11.22, measurement
+    /// 0408).
+    #[test]
+    fn a_granted_device_is_asked_through_what_makes_systemd_apply_its_groups_again() {
+        let claims = one_member();
+        let granted = argv(&claims, "k3s:granted_devices");
+        assert_eq!(
+            [&granted[..4], &granted[5..]].concat(),
+            [
+                "timeout",
+                "300",
+                "sh",
+                "-c",
+                "node1",
+                "/usr/bin/k3s",
+                "k3s.service",
+                "workload.slice",
+                "/usr/lib/atomos/atomos-testd",
+                "/var/lib/rancher/k3s/data/current/bin/runc"
+            ]
+        );
+        // One line: the daemon's line of a failed claim carries its
+        // command and, after it, what it printed -- why it failed.
+        assert!(!granted[4].contains('\n'), "{}", granted[4]);
+        for step in [
+            "node=$0 K=$1 k3s=$2 slice=$3 T=$4 R=$5; ",
+            // What an ask cut short left taken away before anything is
+            // made.
+            "pool=$(zpool list -H -o name | head -n 1) && [ -n \"$pool\" ] || { echo 'no pool'; exit 1; }; gone; configz=",
+            // What it found and held through, to the journal; why it
+            // failed, alone, printed.
+            "note() { echo \"$*\" | systemd-cat -t atomos-claim; }; ",
+            "held() { opened || { note \"the grant was lost after $1\"; echo \"the grant was lost after $1\"; exit 1; }; note \"held after $1\"; }; ",
+            "run() { said=$(\"$@\" 2>&1) || { echo \"failed: $*: $said\"; exit 1; }; }; ",
+            // runc's own update of the container's resources.
+            "run $R --root /run/containerd/runc/atomos-claims update --resources \"$at/resources.json\" \"$id\"; held 'its resources updated by runc'; ",
+            "*'\"cgroupDriver\":\"cgroupfs\"'*) driver=; group=\"$root/kubepods/besteffort/$id\" ;;",
+            "*'\"cgroupDriver\":\"systemd\"'*) driver=--runc-systemd-cgroup;",
+            "-kubepods-besteffort.slice:atomos-claims:$id\"",
+            "run zfs create -V 16M \"$pool/$id\"",
+            "run c run -d $driver --cgroup \"$group\" --rootfs \"$at/root\" \"$id\" /usr/bin/sleep infinity",
+            "run mknod \"/proc/$pid/root/dev/volume\" b \"$1\" \"$2\"",
+            "opened && { echo 'the volume was opened before it was granted'; exit 1; }",
+            "run $T grant-device \"$pid\" \"$volume\"",
+            "run systemctl daemon-reload; held 'a reload of systemd'",
+            "*.scope) run systemctl set-property --runtime \"$unit\" CPUWeight=100; held",
+            "held \"a property of $slice set again\"",
+            "run systemd-run --wait --quiet --slice=\"$slice\" /usr/bin/true; held",
+            "run systemctl restart \"$k3s\"; ready || exit 1; held 'a restart of k3s'",
+            // Whatever ends it, a timeout too, everything it made taken
+            // away, the bound `/usr` never walked into.
+            "trap gone EXIT",
+            "trap 'exit 1' HUP INT TERM",
+            "rm -rf --one-file-system \"$at\"",
+            "[ -z \"$weight\" ] || { rm -f \"$weighed\"; systemctl daemon-reload; }",
+        ] {
+            assert!(granted[4].contains(step), "{step}");
+        }
+        let Some(Breaker::Commands { breaks, mends }) = claims
+            .iter()
+            .find(|claim| claim.id == "k3s:granted_devices")
+            .map(|claim| &claim.breaker)
+        else {
+            panic!("a breaker of commands");
+        };
+        // The shared drop-in of a breaker's over k3s's unit, and k3s's
+        // settings' own beside it.
+        let unit = "'/run/systemd/system/k3s.service.d/atomos-broken.conf'";
+        let settings = "'/etc/rancher/k3s/config.yaml.d/atomos-broken.yaml'";
+        assert_eq!(
+            breaks,
+            &format!(
+                "mkdir -p '/run/systemd/system/k3s.service.d' && printf %s \
+                 '[Service]\nUnsetEnvironment=\n' > {unit} && systemctl daemon-reload && \
+                 mkdir -p '/etc/rancher/k3s/config.yaml.d' && printf %s \
+                 'kubelet-arg+:\n  - cgroup-root=/workload\n' > {settings} && \
+                 systemctl restart k3s.service"
+            )
+        );
+        assert_eq!(
+            mends,
+            &format!(
+                "rm {unit} && systemctl daemon-reload && rm {settings} && \
+                 systemctl restart k3s.service"
+            )
+        );
+    }
+
     #[test]
     fn every_request_to_the_api_server_is_given_up_in_time() {
         // A frozen API server answers nothing: no claim waits for it for
@@ -1068,8 +1366,9 @@ mod tests {
         }
         // The client of the readiness, the node, the voters, the layer,
         // the labels' policy's two, the workload objects' policy's one
-        // function and the pods' sources.
-        assert_eq!(asked, 8);
+        // function, the pods' sources, and the granted device's node and
+        // kubelet.
+        assert_eq!(asked, 10);
     }
 
     #[test]
