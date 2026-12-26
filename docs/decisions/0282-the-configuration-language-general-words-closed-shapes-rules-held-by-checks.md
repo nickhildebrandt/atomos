@@ -460,6 +460,7 @@ M3.54's to make required, as the image file's is; M3.177 renames
 | `description` | project | Of the file it is in: the project, for a human reader | of its file |
 | `variables` | project | Of the file it is in: known in the project file and every image file of it (T4) | of its file |
 | `domain` | project | The one name the instance answers to | |
+| `authorities` | project | The organisation's own authorities, which every machine of the project trusts for its domain alone (decision 0391) | |
 | `sites` | project | The places, each declared once | |
 | `networks` | project | Each network declared once (S-WORD-6: attached in an image file) | declared, attached, wired |
 | `machines` | project | Which images stand where, and how many | |

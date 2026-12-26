@@ -15,7 +15,10 @@ of a workload's namespace ([below](#a-workloads-objects-amended-2026-12-25)) · 
 (Traefik not run until the cluster's images are built) · **Measurement:**
 [0136](../measurements/0136-a-k3s-server-s-memory.md),
 [0400](../measurements/0400-workloads-confined-in-k3s.md) · **Paragraphs:**
-§3, §5a, §11, §12, §12c, §12e, §13
+§3, §5a, §11, §12, §12c, §12e, §13 · **Amended by:**
+[0320](0320-the-schema-registry-described-beside-the-reader-s-types.md),
+proposed: the coordinator's ruling of 2026-12-26 on block schemaregistry3
+([below](#the-configuration): `advertised_on`, a choice)
 
 > **Amended 2026-12-25** (workloadcore, roadmap M5.87 part 2): **the
 > workloads' objects are laid beside the policy.** The image of every
@@ -107,8 +110,21 @@ sites:
     timezone: Europe/Berlin
     cluster:
       machines: [node1, node2, node3]
-      # network: lab   -- only where the members share several networks
+      # advertised_on: lab   -- only where the members share several networks
 ```
+
+> **Amended 2026-12-26** (the coordinator's ruling on block
+> schemaregistry3, its review's finding 2 (b)): the network the members
+> speak on, where they share several at fixed addresses, is **a choice**
+> -- two operators may rightly name different ones, by what each network
+> carries -- refused as `choice-not-written` with nothing recommended,
+> under a key of its own, **`advertised_on`**, Kubernetes's advertise
+> address. `network` stays one word of one kind, the fact a machine's
+> attachment names (rules.md, S-CLASS-13). Which networks the members
+> share at fixed addresses is known only once every machine is assembled,
+> so this choice is asked after the project's others, never with them; a
+> written one is refused where they share one, as any choice written
+> where it does not apply is.
 
 - **A choice, written once, where it applies** (decision 0100): which
   machines run k3s is the project's, so the block names them; nothing in a
@@ -117,7 +133,8 @@ sites:
 - **The network is a consequence** where the members share one network at
   fixed addresses, and written only where they share several (`network:`
   written where it follows is refused, as decision 0100 refuses any
-  consequence written).
+  consequence written). *Amended 2026-12-26:* `advertised_on`, a choice
+  where they share several (above).
 - **Refused at check, each with its remedy** (`atomos_config::project`):
   a member named twice or not a machine of the project; a member of
   `instances: pair` or `class` (a voter is known by one name and one
@@ -129,7 +146,8 @@ sites:
   every machine is that reads from a vault it does not have (the keyring
   gives the authorities from it, and every vault opens at boot since
   decision 0258); members that share no
-  network at fixed addresses, or several with none named.
+  network at fixed addresses; several with none named is a choice not
+  written (amended 2026-12-26, above).
 - **Said, not refused:** an even number of servers. Four keep the quorum
   through the loss of one, as three do; six through two, as five do -- the
   last adds no fault tolerance and one more voter every write waits for.

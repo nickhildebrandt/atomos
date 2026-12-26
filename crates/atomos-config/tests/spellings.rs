@@ -374,9 +374,10 @@ fn every_removal_is_refused_at_paths_ending_in_its_key_and_listed_once() {
     // ends in the key a file writes there: a path elsewhere would refuse
     // another word.
     use atomos_config::schema::removed::{
-        DyndnsEvery, FeedsKey, Journal, Postgres, ProjectFirewall, REMOVALS, Refusal, UseOfFeeds,
+        DyndnsEvery, FeedsKey, Journal, OwnAccess, Postgres, ProjectFirewall, REMOVALS, Refusal, UseOfFeeds,
     };
     for one in [
+        Refusal::of::<OwnAccess>(),
         Refusal::of::<Postgres>(),
         Refusal::of::<Journal>(),
         Refusal::of::<DyndnsEvery>(),
