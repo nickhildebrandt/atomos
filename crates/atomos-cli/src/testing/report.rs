@@ -989,7 +989,8 @@ mod tests {
             }),
             "TESTD broken failed a:b [a:1]"
         );
-        // An answer past its bound is carried cut, saying how much.
+        // An answer past its bound is carried cut, its beginning and its end
+        // kept and how much is left out said between them.
         let long = BrokenClaim {
             mended: Some("x".repeat(atomos_test_world::broken::ANSWER + 3)),
             ..unasked(Broken::Failed(String::new()))
@@ -997,9 +998,12 @@ mod tests {
         assert!(
             broken(&broken_line(&long))
                 .and_then(|claim| claim.mended)
-                .is_some_and(
-                    |mended| mended.contains("x [") && mended.ends_with("octets left out] xxx")
-                ),
+                .is_some_and(|mended| {
+                    mended.len() <= atomos_test_world::broken::ANSWER
+                        && mended.starts_with('x')
+                        && mended.ends_with('x')
+                        && mended.contains("x [27 octets left out] x")
+                }),
             "{}",
             broken_line(&long)
         );

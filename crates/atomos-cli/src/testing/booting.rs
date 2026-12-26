@@ -1929,12 +1929,34 @@ mod tests {
     }
 
     /// The image a test boots made of `image`, a carried image at `path`
-    /// in `run`, with nothing broken and no shadow.
+    /// in `run`, with nothing broken and no shadow: its build's record keeps
+    /// every package `testd` is linked against, as every image's does
+    /// ([`atomos_test_image::LINKS`]).
     fn made_of(
         image: &super::super::Carried,
         path: &Path,
         run: &Path,
     ) -> Result<Vec<u8>, anyhow::Error> {
+        let at = path.with_extension("manifest.json");
+        let mut record: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&at).expect("the record beside it"))
+                .expect("a record");
+        let packages: Vec<atomos_engine::manifest::Package> = atomos_test_image::LINKS
+            .iter()
+            .map(|(_, name)| atomos_engine::manifest::Package {
+                name: (*name).to_owned(),
+                version: "1".to_owned(),
+                architecture: "amd64".to_owned(),
+                sha256: None,
+                url: None,
+                built_from: None,
+                source: None,
+                built_using: Vec::new(),
+                static_built_using: Vec::new(),
+            })
+            .collect();
+        record["packages"] = serde_json::to_value(packages).expect("packages written");
+        std::fs::write(&at, record.to_string()).expect("the record kept");
         let unbroken = std::collections::BTreeMap::new();
         let keys = tempfile::tempdir().expect("a keys directory");
         crate::testing::enrolling::tests::a_db_key(keys.path());

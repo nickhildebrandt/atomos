@@ -30,6 +30,7 @@ const AWAITING_KINDS: &[(&str, &[&str])] = &[
     // A question to a resolver, judged by what it answers: a kind that asks
     // DNS itself.
     ("dns:answers_for_the_world", &["dig"]),
+    ("dns:nothing_in_the_clear", &["dig"]),
     ("dns:reaches/149.112.112.112", &["dig"]),
     ("dns:reaches/9.9.9.9", &["dig"]),
     ("dns:refuses_forgeries", &["dig"]),
