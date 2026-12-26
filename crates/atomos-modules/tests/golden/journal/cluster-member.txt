@@ -146,6 +146,14 @@ The hardware test harness began or ended one step of a run on this machine -- a 
 
 What to do: Nothing: the entry marks a step. Where a step began and no end follows, the harness stopped within it; read its controller's output.
 
+-- 1918cb869546f1472cfb23c0b4d873c7
+Subject: An input device taken by the session
+Defined-By: atomos
+
+The session's compositor took an input device -- a keyboard, a mouse, a touchpad -- from the seat, through logind and libinput, and reads it from now on. ATOMOS_INPUT_NAME is the device's name and ATOMOS_INPUT_NODE its event node, as the kernel names them. A device is taken each time it is added: plugged in, and again whenever the session comes back to the front of its seat.
+
+What to do: Nothing: it says what the session reads. Where a device does nothing in the session, this entry says whether the session was given it: with one, look at the device's settings; without, read logind's and the compositor's entries around the time it was plugged in.
+
 -- 7140dfc322fe44f7922280d7458c1fb8
 Subject: The periods the keyring keeps the internal CA's certificates by
 Defined-By: atomos
