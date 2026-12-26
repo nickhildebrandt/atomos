@@ -35,8 +35,8 @@ use std::path::{Path, PathBuf};
 
 use atomos_checksum::fnv;
 use atomos_error::said;
+use atomos_hardware::drivers::Families;
 use atomos_init::peripherals::bus::{Bus, Device};
-use atomos_init::peripherals::drivers::Families;
 use atomos_init::peripherals::{Facts, Origin, State, Verdict, decide};
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::Message;
