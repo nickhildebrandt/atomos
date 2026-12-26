@@ -35,13 +35,15 @@
 //! session (upstream's Ctrl+W closed the window); the last tab closed in
 //! the overview leaves it open, to open a tab anew. Shift+Ctrl+T opens the
 //! window's last closed tab again, of the [`MOST_CLOSED_TABS`] newest it
-//! keeps. Each window and its tabs are kept in the [`Session`], which
+//! keeps by the kit's one policy for every tabbed app. Each window and its tabs are kept in the [`Session`], which
 //! holds at most [`MOST_TABS`] of them: a tab past them is not opened, the
 //! window says why, and the overview offers no new tab.
 //!
 //! Copy, Paste, Undo and Redo, the window's actions, are a text entry's
 //! own while one has the focus -- the history's search, a popover's name:
 //! the application's keys are taken before the entry sees them.
+//!
+//! [`MOST_CLOSED_TABS`]: atomos_desktop_kit::tabs::MOST_CLOSED_TABS
 
 mod actions;
 mod imp;
@@ -63,11 +65,6 @@ use crate::sheet::Sheet;
 
 /// A narrow view's default width, in scale-independent pixels, as upstream.
 const NARROW: f64 = 360.0;
-
-/// The most closed tabs a window keeps to open again, each with its whole
-/// worksheet: Firefox's default for its own
-/// (`browser.sessionstore.max_tabs_undo`).
-pub const MOST_CLOSED_TABS: usize = 25;
 
 /// The history pane's width, in scale-independent pixels: the template's
 /// `min-sidebar-width` and `max-sidebar-width`.
@@ -271,7 +268,7 @@ impl Window {
             glib::Propagation::Proceed,
             move |_, page| {
                 if let Ok(sheet) = page.child().downcast::<Sheet>() {
-                    window.keep_closed(sheet.worksheet());
+                    window.imp().closed.borrow_mut().closed(sheet.worksheet());
                 }
                 glib::Propagation::Proceed
             }
@@ -369,23 +366,17 @@ impl Window {
         )
     }
 
-    /// Keeps a closed tab's worksheet to open again, the oldest let go past
-    /// [`MOST_CLOSED_TABS`].
-    fn keep_closed(&self, worksheet: Worksheet) {
-        let mut closed = self.imp().closed.borrow_mut();
-        if closed.len() == MOST_CLOSED_TABS {
-            closed.remove(0);
-        }
-        closed.push(worksheet);
-    }
-
     /// Opens the window's last closed tab again, as Shift+Ctrl+T does.
     /// Where the session holds as many tabs as it keeps, the closed tab
     /// stays kept, and the window says so.
     fn reopen_tab(&self) {
         let imp = self.imp();
         let room = imp.session.borrow().has_room();
-        let closed = imp.closed.borrow_mut().pop_if(|_| room);
+        let closed = if room {
+            imp.closed.borrow_mut().reopened()
+        } else {
+            None
+        };
         match closed {
             Some(worksheet) => {
                 self.opened(&worksheet);
