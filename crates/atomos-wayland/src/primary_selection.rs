@@ -32,6 +32,7 @@ use wayland_server::backend::{ClientId, GlobalId};
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
 
 use crate::locking::locked;
+use crate::retained::RetainedHandler;
 use crate::seat::{Inner, SeatData};
 use crate::selection::{self, Offered, Protocol, Selection, SelectionHandler, Selections};
 use crate::serial::Serial;
@@ -250,10 +251,10 @@ where
 
 impl<D> Dispatch<ZwpPrimarySelectionSourceV1, PrimarySourceData, D> for PrimarySelectionState
 where
-    D: Dispatch<ZwpPrimarySelectionSourceV1, PrimarySourceData> + 'static,
+    D: Dispatch<ZwpPrimarySelectionSourceV1, PrimarySourceData> + RetainedHandler + 'static,
 {
     fn request(
-        _state: &mut D,
+        state: &mut D,
         client: &Client,
         _source: &ZwpPrimarySelectionSourceV1,
         request: zwp_primary_selection_source_v1::Request,
@@ -263,7 +264,7 @@ where
     ) {
         match request {
             zwp_primary_selection_source_v1::Request::Offer { mime_type } => {
-                let _kept = locked(&data.inner).offer(client, handle, mime_type);
+                let _kept = locked(&data.inner).offer(state.retained(), client, handle, mime_type);
             }
             // What the source said goes with it.
             zwp_primary_selection_source_v1::Request::Destroy => {}

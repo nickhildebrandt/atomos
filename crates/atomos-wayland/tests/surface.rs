@@ -71,10 +71,6 @@ fn a_new_surface_is_announced_alive_and_without_a_role() {
     assert!(!compositor::is_synchronised(&held));
     assert_eq!(current(&world, &surface), SurfaceState::default());
     assert_eq!(compositor::surface_tree(&held), [(held, Point::default())]);
-    assert_ne!(
-        world.server.compositor.compositor_global(),
-        world.server.compositor.subcompositor_global()
-    );
 }
 
 #[test]

@@ -375,15 +375,16 @@ impl Outbox {
                 },
             ),
         ];
-        for (index, (waits, event)) in values.into_iter().enumerate().skip(from) {
-            if !self.stale.values[index] || waits {
+        let told = values.into_iter().zip(self.stale.values.iter_mut());
+        for (index, ((waits, event), stale)) in told.enumerate().skip(from) {
+            if !*stale || waits {
                 continue;
             }
             if !piece.fits(&event) {
                 self.cursor = Cursor::Values(index);
                 return false;
             }
-            self.stale.values[index] = false;
+            *stale = false;
             piece.push(event);
         }
         true

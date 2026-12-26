@@ -551,7 +551,11 @@ const fn slot_event(window: u32, area: Area) -> atomos_shell_v1::Event {
 
 /// The `switcher` event of `switching`.
 fn switcher_event(switching: &Switching) -> atomos_shell_v1::Event {
-    let told = &switching.windows[..switching.windows.len().min(SWITCHER_ENTRIES)];
+    // The first that fit an event, or all where fewer.
+    let told = switching
+        .windows
+        .get(..SWITCHER_ENTRIES)
+        .unwrap_or(&switching.windows);
     let last = u32::try_from(told.len().saturating_sub(1)).unwrap_or(u32::MAX);
     atomos_shell_v1::Event::Switcher {
         windows: entries(told),

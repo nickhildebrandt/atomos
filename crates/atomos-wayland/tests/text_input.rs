@@ -816,6 +816,49 @@ fn a_virtual_keyboard_types_with_the_seat_s_keymap_alone_and_releases_only_what_
     assert_eq!(world.server.released, [vec![31]]);
 }
 
+/// Verifies: decision 0222 (a field is never left a key held). Technique:
+/// state transition -- seat's keymap, a key held, another keymap, the
+/// seat's again. Oracle: every press a field saw is followed by its
+/// release.
+#[test]
+fn a_virtual_keyboard_that_names_another_keymap_lets_go_of_what_it_held() {
+    let mut world = World::<Typist>::served();
+    let method = world.as_input_method();
+    let keyboard =
+        method
+            .keyboards
+            .create_virtual_keyboard(&world.seat.clone(), &world.queue(), ());
+    let seat = keymap_file(&seat_keymap());
+    let size = u32::try_from(seat_keymap().len()).expect("a size");
+    keyboard.keymap(KeymapFormat::XkbV1.into(), seat.as_fd(), size);
+    keyboard.key(10, 30, KeyState::Pressed.into());
+    keyboard.key(11, 31, KeyState::Pressed.into());
+    // The seat's keymap named again holds what it held.
+    keyboard.keymap(KeymapFormat::XkbV1.into(), seat.as_fd(), size);
+    world.assert_served();
+    assert_eq!(world.server.released, Vec::<Vec<u32>>::new());
+    // Another keymap: no release of 30 or 31 could be typed by it, so both
+    // are let go as it is named.
+    let other = keymap_file(b"xkb_keymap { another };\0");
+    keyboard.keymap(KeymapFormat::XkbV1.into(), other.as_fd(), 24);
+    keyboard.key(12, 30, KeyState::Released.into());
+    world.assert_served();
+    assert_eq!(world.server.released, [vec![30, 31]]);
+    assert_eq!(world.server.refused, 1);
+    // Back on the seat's keymap it holds nothing: a release of 30 reaches
+    // no field, a new press does, and it goes holding that alone.
+    keyboard.keymap(KeymapFormat::XkbV1.into(), seat.as_fd(), size);
+    keyboard.key(13, 30, KeyState::Released.into());
+    keyboard.key(14, 32, KeyState::Pressed.into());
+    keyboard.destroy();
+    world.pump();
+    assert_eq!(
+        world.server.keys,
+        [(10, 30, true), (11, 31, true), (14, 32, true)]
+    );
+    assert_eq!(world.server.released, [vec![30, 31], vec![32]]);
+}
+
 #[test]
 fn a_key_before_a_keymap_is_the_protocol_s_error() {
     let mut world = World::<Typist>::served();

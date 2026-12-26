@@ -59,6 +59,7 @@ use wayland_server::{
 
 use crate::compositor::{Role, give_role, role};
 use crate::locking::locked;
+use crate::retained::RetainedHandler;
 use crate::seat::{Inner, SeatData, SeatState};
 use crate::selection::{self, Offered, Protocol, SelectionHandler, may_be_offered};
 use crate::serial::Serial;
@@ -644,10 +645,10 @@ where
 
 impl<D> Dispatch<WlDataSource, DataSourceData, D> for DataDeviceState
 where
-    D: Dispatch<WlDataSource, DataSourceData> + DataDeviceHandler + 'static,
+    D: Dispatch<WlDataSource, DataSourceData> + DataDeviceHandler + RetainedHandler + 'static,
 {
     fn request(
-        _state: &mut D,
+        state: &mut D,
         client: &Client,
         source: &WlDataSource,
         request: wl_data_source::Request,
@@ -657,7 +658,10 @@ where
     ) {
         match request {
             wl_data_source::Request::Offer { mime_type } => {
-                let _kept = locked(&data.inner).offered.offer(client, handle, mime_type);
+                let _kept =
+                    locked(&data.inner)
+                        .offered
+                        .offer(state.retained(), client, handle, mime_type);
             }
             wl_data_source::Request::SetActions { dnd_actions } => {
                 let mut held = locked(&data.inner);

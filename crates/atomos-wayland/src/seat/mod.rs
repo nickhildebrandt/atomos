@@ -202,23 +202,6 @@ impl SeatState {
         locked(&self.inner).repeat
     }
 
-    /// The surface the pointer's focus is on.
-    #[must_use]
-    pub fn pointer_focus(&self) -> Option<WlSurface> {
-        locked(&self.inner).pointer.surface.clone()
-    }
-
-    /// Whether `surface` is one of a client that bound a keyboard of this
-    /// seat: one that can be told of keys.
-    #[must_use]
-    pub fn has_keyboard(&self, surface: &WlSurface) -> bool {
-        let inner = locked(&self.inner);
-        inner
-            .keyboards
-            .iter()
-            .any(|keyboard| keyboard.id().same_client_as(&surface.id()))
-    }
-
     fn next_serial(&self) -> Serial {
         self.serials.next_serial()
     }

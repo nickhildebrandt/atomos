@@ -495,12 +495,12 @@ fn a_positioner_keeps_a_constraint_adjustment_of_the_protocol_s() {
 }
 
 /// A request that refuses a positioner, made by the client of a world.
-type Refusal =
+type Refused =
     fn(&mut World, &atomos_wayland_protocols::xdg_shell::client::xdg_positioner::XdgPositioner);
 
 #[test]
 fn a_positioner_refuses_each_input_the_protocol_calls_invalid() {
-    let refusals: [(&str, Refusal); 6] = [
+    let refusals: [(&str, Refused); 6] = [
         ("a popup's size must be positive", |_, positioner| {
             positioner.set_size(0, 1);
         }),

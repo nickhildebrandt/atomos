@@ -218,7 +218,7 @@ impl Sample {
         seen.iter()
             .enumerate()
             // Each processor once, however often it is named.
-            .filter(|(at, processor)| !seen[..*at].contains(processor))
+            .filter(|(at, processor)| !seen.iter().take(*at).any(|earlier| earlier == *processor))
             .filter_map(|(_, processor)| {
                 let now = self.stolen.get(*processor)?;
                 let then = earlier.stolen.get(*processor)?;
