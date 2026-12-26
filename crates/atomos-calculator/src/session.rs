@@ -41,8 +41,10 @@ use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_calculator_model::workspace::worksheet::{self, KeptWindow, MOST_TABS};
-use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use atomos_journal::message::calculator::{
+    CALCULATOR_SESSION_NOT_READ, CALCULATOR_SESSION_NOT_SET_ASIDE, CALCULATOR_SESSION_NOT_WRITTEN,
+};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 use crate::messages::{self, translated};
@@ -180,10 +182,14 @@ impl Session {
         match worksheet::read_windows(file) {
             Ok(windows) => Restored::Windows(windows),
             Err(error) => {
-                journal::failed(
+                atomos_journal::say(
                     Priority::Warning,
-                    "the windows of the last session could not be read",
-                    &error,
+                    &CALCULATOR_SESSION_NOT_READ,
+                    format_args!(
+                        "the windows of the last session, {}, could not be read: {}",
+                        file.display(),
+                        atomos_error::said(&error)
+                    ),
                 );
                 self.set_aside(file)
             }
@@ -217,10 +223,14 @@ impl Session {
         match moved {
             Ok(name) => Restored::SetAside(name),
             Err(error) => {
-                journal::failed(
+                atomos_journal::say(
                     Priority::Warning,
-                    "the unreadable windows could not be set aside",
-                    &error,
+                    &CALCULATOR_SESSION_NOT_SET_ASIDE,
+                    format_args!(
+                        "the unreadable windows, {}, could not be set aside: {}",
+                        file.display(),
+                        atomos_error::said(&error)
+                    ),
                 );
                 self.0.refused.set(true);
                 Restored::Refused
@@ -356,9 +366,10 @@ impl Session {
     /// Says a write's failure, where it failed.
     fn said(&self, failure: Option<String>) {
         if let Some(failure) = failure {
-            journal::say(
+            atomos_journal::say(
                 Priority::Warning,
-                &format!("the windows could not be kept: {failure}"),
+                &CALCULATOR_SESSION_NOT_WRITTEN,
+                format_args!("the windows could not be kept: {failure}"),
             );
             if let Some(window) = self.windows().first() {
                 window.toast(&translated(messages::SESSION_UNSAVED));

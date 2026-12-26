@@ -22,13 +22,14 @@ use std::process::ExitCode;
 use std::rc::Rc;
 use std::task::Poll;
 
-use atomos_desktop_kit::{journal, program, translation};
+use atomos_desktop_kit::{program, translation};
 use atomos_journal::Priority;
+use atomos_journal::message::desktop::APP_TOOLKIT_NOT_STARTED;
+use atomos_journal::message::polkit_agent::{POLKIT_AGENT_ENDED, POLKIT_AGENT_NOT_UNREGISTERED};
 use atomos_syscall_process::process::Signal;
 use gio::prelude::*;
 
 use crate::agent::{self, Agent, Settings};
-use crate::authentication;
 use crate::fault;
 use crate::messages::DOMAIN;
 use crate::session::{Places, Session};
@@ -113,17 +114,21 @@ pub fn serve(
     until: impl Future<Output = ()> + 'static,
 ) -> ExitCode {
     if let Err(error) = adw::init() {
-        journal::failed(Priority::Critical, "GTK could not start", &error);
+        atomos_journal::say(
+            Priority::Critical,
+            &APP_TOOLKIT_NOT_STARTED,
+            atomos_error::said(&error),
+        );
         return ExitCode::from(SOFTWARE);
     }
     translation::bind_or_warn(DOMAIN, Path::new(program::LOCALE_DIRECTORY));
     let session = match Session::of(&settings.places, uid, pid) {
         Ok(session) => session,
         Err(error) => {
-            authentication::say(
-                &settings.journal,
+            settings.journal.borrow_mut().say(
                 Priority::Error,
-                &format!(
+                &POLKIT_AGENT_ENDED,
+                format_args!(
                     "the polkit agent has no session to serve: {}",
                     atomos_error::said(&error)
                 ),
@@ -138,10 +143,10 @@ pub fn serve(
         let main_loop = main_loop.clone();
         async move {
             if let Err(error) = served(settings.clone(), session, bus, until).await {
-                authentication::say(
-                    &settings.journal,
+                settings.journal.borrow_mut().say(
                     Priority::Error,
-                    &atomos_error::said(&error),
+                    &POLKIT_AGENT_ENDED,
+                    atomos_error::said(&error),
                 );
                 code.set(ExitCode::from(UNAVAILABLE));
             }
@@ -201,10 +206,10 @@ async fn served(
     .await;
     let ended = lost.take();
     if let Err(error) = agent.unregister().await {
-        authentication::say(
-            &journal,
+        journal.borrow_mut().say(
             Priority::Notice,
-            &format!(
+            &POLKIT_AGENT_NOT_UNREGISTERED,
+            format_args!(
                 "the agent ends unregistered by polkitd: {}",
                 atomos_error::said(&error)
             ),

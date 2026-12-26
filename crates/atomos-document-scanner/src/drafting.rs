@@ -23,11 +23,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::thread;
 
-use atomos_desktop_kit::journal;
 use atomos_document_scanner_model::draft::{self, Entry};
 use atomos_document_scanner_model::page::{self, Page};
 use atomos_document_scanner_model::pixels::Undecodable;
 use atomos_journal::Priority;
+use atomos_journal::message::document_scanner::DOCUMENT_SCANNER_DRAFT_NOT_KEPT;
 use atomos_scanner_interface::service::MAXIMUM_PAGE_BYTES;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
@@ -168,7 +168,15 @@ fn work(directory: &Path, asked: &mpsc::Receiver<Job>) {
             Job::Finish => break,
         };
         if let Err(error) = done {
-            journal::failed(Priority::Warning, "the draft could not be kept", &error);
+            atomos_journal::say(
+                Priority::Warning,
+                &DOCUMENT_SCANNER_DRAFT_NOT_KEPT,
+                format_args!(
+                    "the draft in {} could not be kept: {}",
+                    directory.display(),
+                    atomos_error::said(&error)
+                ),
+            );
         }
     }
 }

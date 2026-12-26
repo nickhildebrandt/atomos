@@ -57,6 +57,10 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 
 use atomos_journal::Priority;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_CLIENT_UNIT_UNKNOWN, COMPOSITOR_CONNECTION_CLOSED_UNREAD,
+    COMPOSITOR_SHELL_PART_SERVED,
+};
 use atomos_peer::unit::{Placement, session_part, session_program};
 use atomos_peer::{Caller, Refusal};
 use atomos_wayland::access::Access;
@@ -135,11 +139,12 @@ pub fn access(
     uid: u32,
     served: Served,
     processes: &Path,
-) -> (Option<Access>, Option<(Priority, String)>) {
+) -> (Option<Access>, Option<atomos_journal::Said>) {
     let judged = granted(stream, uid, served, processes);
     let said = match (&judged, served) {
         (Ok(Some((role, pid))), _) => Some((
             Priority::Info,
+            &COMPOSITOR_SHELL_PART_SERVED,
             format!(
                 "{} is served, process {pid} of its unit {}",
                 said_of(*role),
@@ -149,14 +154,20 @@ pub fn access(
         (Ok(None) | Err(Refusal::Gone), Served::Desktop) => None,
         (Err(refusal), Served::Desktop) => Some((
             Priority::Warning,
+            &COMPOSITOR_CLIENT_UNIT_UNKNOWN,
             format!(
                 "a client is served as a public one, as its unit could not be told: {}",
                 atomos_error::said(refusal)
             ),
         )),
-        (Ok(None), Served::Greeter) => Some((Priority::Notice, GREETER_ALONE.to_owned())),
+        (Ok(None), Served::Greeter) => Some((
+            Priority::Notice,
+            &COMPOSITOR_CONNECTION_CLOSED_UNREAD,
+            GREETER_ALONE.to_owned(),
+        )),
         (Err(refusal), Served::Greeter) => Some((
             Priority::Notice,
+            &COMPOSITOR_CONNECTION_CLOSED_UNREAD,
             format!(
                 "{GREETER_ALONE}, and the unit of this one could not be told: {}",
                 atomos_error::said(refusal)
@@ -230,6 +241,10 @@ mod tests {
     use std::path::Path;
 
     use atomos_journal::Priority;
+    use atomos_journal::message::compositor::{
+        COMPOSITOR_CLIENT_UNIT_UNKNOWN, COMPOSITOR_CONNECTION_CLOSED_UNREAD,
+        COMPOSITOR_SHELL_PART_SERVED,
+    };
     use atomos_peer::unit::Placement;
     use atomos_wayland::access::Access;
     use atomos_wayland_protocols::role::ShellRole;
@@ -417,7 +432,7 @@ mod tests {
         group: Option<&str>,
         uid: u32,
         served: Served,
-    ) -> (Option<Access>, Option<(Priority, String)>) {
+    ) -> (Option<Access>, Option<atomos_journal::Said>) {
         let processes =
             tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let pid = std::process::id().to_string();
@@ -441,8 +456,12 @@ mod tests {
         );
         let (access, said) = judged(Some(&group), uid, Served::Desktop);
         assert_eq!(access, Some(Access::Shell(ShellRole::Panel)));
-        let (priority, line) = said.unwrap_or_else(|| panic!("no line"));
-        assert_eq!(priority, Priority::Info);
+        let (priority, message, line) = said.unwrap_or_else(|| panic!("no line"));
+        assert_eq!(
+            (priority, message.name),
+            (Priority::Info, COMPOSITOR_SHELL_PART_SERVED.name)
+        );
+        // The part, its process and its unit.
         assert_eq!(
             line,
             format!(
@@ -465,6 +484,7 @@ mod tests {
             said,
             Some((
                 Priority::Info,
+                &COMPOSITOR_SHELL_PART_SERVED,
                 format!(
                     "the clipboard history is served, process {} of its unit \
                      atomos-clipboard-history.service",
@@ -486,6 +506,7 @@ mod tests {
             said,
             Some((
                 Priority::Info,
+                &COMPOSITOR_SHELL_PART_SERVED,
                 format!(
                     "the greeter is served, process {} of its unit atomos-greeter.service",
                     std::process::id()
@@ -498,7 +519,14 @@ mod tests {
         );
         assert_eq!(
             judged(Some(&panel), uid, Served::Greeter),
-            (None, Some((Priority::Notice, GREETER_ALONE.to_owned())))
+            (
+                None,
+                Some((
+                    Priority::Notice,
+                    &COMPOSITOR_CONNECTION_CLOSED_UNREAD,
+                    GREETER_ALONE.to_owned()
+                ))
+            )
         );
         assert_eq!(
             GREETER_ALONE,
@@ -521,7 +549,14 @@ mod tests {
         // To a greeter's compositor, refused, and said.
         assert_eq!(
             judged(Some(&app), uid, Served::Greeter),
-            (None, Some((Priority::Notice, GREETER_ALONE.to_owned())))
+            (
+                None,
+                Some((
+                    Priority::Notice,
+                    &COMPOSITOR_CONNECTION_CLOSED_UNREAD,
+                    GREETER_ALONE.to_owned()
+                ))
+            )
         );
         // Of the panel's unit, but another user's than the compositor's:
         // the kernel's word for the connection is no person of this
@@ -542,8 +577,11 @@ mod tests {
         let uid = atomos_syscall::process::getuid().as_raw();
         let (access, said) = judged(None, uid, Served::Desktop);
         assert_eq!(access, Some(Access::Public));
-        let (priority, line) = said.unwrap_or_else(|| panic!("no line"));
-        assert_eq!(priority, Priority::Warning);
+        let (priority, message, line) = said.unwrap_or_else(|| panic!("no line"));
+        assert_eq!(
+            (priority, message.name),
+            (Priority::Warning, COMPOSITOR_CLIENT_UNIT_UNKNOWN.name)
+        );
         assert!(
             line.starts_with("a client is served as a public one, as its unit could not be told: "),
             "{line}"
@@ -551,8 +589,11 @@ mod tests {
         // To a greeter's compositor, refused, and why said.
         let (access, said) = judged(None, uid, Served::Greeter);
         assert_eq!(access, None);
-        let (priority, line) = said.unwrap_or_else(|| panic!("no line"));
-        assert_eq!(priority, Priority::Notice);
+        let (priority, message, line) = said.unwrap_or_else(|| panic!("no line"));
+        assert_eq!(
+            (priority, message.name),
+            (Priority::Notice, COMPOSITOR_CONNECTION_CLOSED_UNREAD.name)
+        );
         assert!(
             line.starts_with(&format!(
                 "{GREETER_ALONE}, and the unit of this one could not be told: "

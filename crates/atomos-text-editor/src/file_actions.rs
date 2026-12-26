@@ -13,8 +13,8 @@
 //! Upstream's Text Editor offered no app's action on its file.
 
 use adw::prelude::*;
-use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use atomos_journal::message::desktop::{APP_FILE_ACTION_NOT_OFFERED, APP_FILE_ACTION_NOT_RUN};
 use atomos_shell_interface::file_actions;
 
 use crate::messages::{self, filled, translated};
@@ -53,7 +53,11 @@ pub fn offer(window: &Window) {
     let declared = catalogue.declared();
     let (offer, withheld) = catalogue.offered(&declared, &[content_type], &own);
     for declared in withheld {
-        journal::say(Priority::Warning, &file_actions::withholding(declared));
+        atomos_journal::say(
+            Priority::Warning,
+            &APP_FILE_ACTION_NOT_OFFERED,
+            file_actions::withholding(declared),
+        );
     }
     let actions = file_actions::section(&offer, ACTION, &translated(messages::MORE_ACTIONS));
     let section = window.file_actions_section();
@@ -88,7 +92,16 @@ pub fn run(window: &Window, app: &str) {
                 file_actions::launched(&chosen, &files, context.upcast_ref(), token.as_deref())
                     .await
             {
-                journal::failed(Priority::Warning, "a file action did not run", &error);
+                atomos_journal::say(
+                    Priority::Warning,
+                    &APP_FILE_ACTION_NOT_RUN,
+                    format_args!(
+                        "the file action {:?} of {} did not run: {}",
+                        chosen.action.name(),
+                        chosen.app,
+                        atomos_error::said(&error)
+                    ),
+                );
                 window.toast(&filled(messages::COULD_NOT_RUN, &[chosen.action.name()]));
             }
         }

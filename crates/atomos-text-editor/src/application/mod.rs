@@ -217,7 +217,7 @@ fn local_options(
 /// actions.
 fn started(application: &adw::Application, windows: &Windows) {
     sourceview5::init();
-    resources::loaded(resources::register());
+    resources::loaded(resources::register(), &mut atomos_journal::Process);
     resources::prepend_search_paths();
     windows.session().set_application(application);
     actions(application, windows);

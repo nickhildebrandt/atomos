@@ -18,6 +18,13 @@ use std::time::Duration;
 
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::value::{Array, Value};
+use atomos_journal::Priority;
+use atomos_journal::message::session_manager::{
+    SESSION_ACTION_CALLER_REFUSED, SESSION_ACTION_WORD_UNKNOWN, SESSION_END_ALLOWANCE_UNKNOWN,
+    SESSION_END_ASKED, SESSION_END_CONFIRMED, SESSION_END_DIALOG_NOT_CLOSED, SESSION_END_MADE,
+    SESSION_END_NOT_CONFIRMED, SESSION_END_NOT_MADE, SESSION_SUSPEND_MADE,
+    SESSION_SUSPEND_NOT_MADE,
+};
 use atomos_session_manager::interface::GENERAL_ERROR;
 use atomos_testkit::timeout::Timeout;
 
@@ -111,6 +118,7 @@ fn a_held_end_with_no_shell_to_ask_is_refused_and_the_session_kept() {
     assert_eq!(session.logind.paths("Terminate"), Vec::<String>::new());
     assert_eq!(session.logind.calls("PowerOff"), Vec::<Vec<Value>>::new());
     session.journal.awaited(
+        &SESSION_END_NOT_MADE,
         "busy apps hold the logout off (de.ts13.atomos.Files), and no desktop shell is there to \
          ask the person",
     );
@@ -164,9 +172,9 @@ fn a_question_unanswered_in_its_time_is_closed_and_the_session_kept() {
     session.awaited("the dialog closed", || {
         dialog.calls("Close") == [Vec::<Value>::new()]
     });
-    session.journal.awaited(
-        "the person did not answer about the logout in time: the dialog closed, the session goes on",
-    );
+    session
+        .journal
+        .awaited(&SESSION_END_NOT_CONFIRMED, "logout");
     assert_eq!(session.logind.paths("Terminate"), Vec::<String>::new());
     // The person may ask again.
     session
@@ -204,7 +212,7 @@ fn a_held_logout_opens_the_shell_s_dialog_with_the_busy_apps_and_a_cancel_keeps_
     dialog.emit(dialog_signal("Canceled"));
     session
         .journal
-        .awaited("the logout was not confirmed: the session goes on");
+        .awaited(&SESSION_END_NOT_CONFIRMED, "logout");
     assert_eq!(session.logind.paths("Terminate"), Vec::<String>::new());
     // Asked again, as the person may.
     session
@@ -220,10 +228,15 @@ fn a_confirmed_logout_ends_the_graphical_session() {
     let dialog = shell(&session, false);
     session.inhibit("de.ts13.atomos.Files", "Copying 3 files", LOGOUT);
     session.call("Logout", vec![0_u32.into()]).expect("asked");
+    session
+        .journal
+        .awaited(&SESSION_END_ASKED, "de.ts13.atomos.Files");
     dialog.emit(dialog_signal("ConfirmedLogout"));
     session.awaited("the session terminated", || {
         session.logind.paths("Terminate") == [SESSION]
     });
+    session.journal.awaited(&SESSION_END_CONFIRMED, "logout");
+    session.journal.awaited(&SESSION_END_MADE, "logout");
 }
 
 /// Verifies: R23.15. Technique: state-transition. Oracle: specification.
@@ -277,7 +290,7 @@ fn only_the_shell_that_was_asked_answers_for_the_person() {
     dialog.emit(dialog_signal("Closed"));
     session
         .journal
-        .awaited("the logout was not confirmed: the session goes on");
+        .awaited(&SESSION_END_NOT_CONFIRMED, "logout");
     assert_eq!(session.logind.paths("Terminate"), Vec::<String>::new());
 }
 
@@ -291,7 +304,7 @@ fn the_shell_gone_while_it_asks_keeps_the_session() {
     dialog.stop();
     session
         .journal
-        .awaited("the logout was not confirmed: the session goes on");
+        .awaited(&SESSION_END_NOT_CONFIRMED, "logout");
     assert_eq!(session.logind.paths("Terminate"), Vec::<String>::new());
 }
 
@@ -305,14 +318,13 @@ fn a_shell_that_refuses_to_ask_refuses_the_end() {
         refused(session.call("Reboot", Vec::new())),
         GENERAL_ERROR.word()
     );
-    session
-        .journal
-        .awaited("the desktop shell did not ask the person");
+    session.journal.awaited(
+        &SESSION_END_NOT_MADE,
+        "the desktop shell did not ask the person",
+    );
     assert_eq!(session.logind.calls("Reboot"), Vec::<Vec<Value>>::new());
     // A dialog that opened after all is told to close.
-    session
-        .journal
-        .awaited("the desktop shell's dialog could not be closed");
+    session.journal.awaited(&SESSION_END_DIALOG_NOT_CLOSED, "");
     assert_eq!(dialog.calls("Close"), [Vec::<Value>::new()]);
 }
 
@@ -331,7 +343,9 @@ fn logind_s_refusal_of_an_end_is_the_call_s_answer() {
         refused(session.call("Shutdown", Vec::new())),
         GENERAL_ERROR.word()
     );
-    session.journal.awaited("logind refused the power-off");
+    session
+        .journal
+        .awaited(&SESSION_END_NOT_MADE, "logind refused the power-off");
 }
 
 /// Verifies: R23.15. Technique: state-transition. Oracle: specification.
@@ -394,6 +408,7 @@ fn whether_the_machine_may_take_an_action_is_logind_s_word_as_gnome_session_read
         }
         if word == "maybe" {
             session.journal.awaited(
+                &SESSION_ACTION_WORD_UNKNOWN,
                 "logind said \"maybe\" to CanSuspend, a word not known: the machine may not suspend",
             );
         }
@@ -424,14 +439,18 @@ fn logind_s_refusal_to_say_is_forwarded_with_its_own_name_and_words() {
             ),
             "{member}"
         );
-        session.journal.awaited(&format!(
-            "logind did not say whether the machine may {verb}: "
-        ));
-        session.journal.awaited(&format!(
-            "(polkit's actions org.freedesktop.login1.{polkit}, \
+        session.journal.awaited(
+            &SESSION_END_ALLOWANCE_UNKNOWN,
+            &format!("logind did not say whether the machine may {verb}: "),
+        );
+        session.journal.awaited(
+            &SESSION_END_ALLOWANCE_UNKNOWN,
+            &format!(
+                "(polkit's actions org.freedesktop.login1.{polkit}, \
              org.freedesktop.login1.{polkit}-multiple-sessions, \
              org.freedesktop.login1.{polkit}-ignore-inhibit)"
-        ));
+            ),
+        );
         // Asked again, as each opening of the power menu asks, the same
         // refusal is answered again and not said again: the journal holds
         // the known state once.
@@ -443,10 +462,13 @@ fn logind_s_refusal_to_say_is_forwarded_with_its_own_name_and_words() {
         assert_eq!(
             session
                 .journal
-                .text()
-                .matches(&format!(
-                    "logind did not say whether the machine may {verb}: "
-                ))
+                .of(&SESSION_END_ALLOWANCE_UNKNOWN)
+                .iter()
+                .filter(|text| {
+                    text.contains(&format!(
+                        "logind did not say whether the machine may {verb}: "
+                    ))
+                })
                 .count(),
             1,
             "{member}"
@@ -469,9 +491,10 @@ fn the_bus_s_word_for_logind_is_refused_as_not_answered_not_passed_on() {
         text.starts_with("logind did not answer: ") && text.contains("NoReply"),
         "{text}"
     );
-    session
-        .journal
-        .awaited("logind did not say whether the machine may suspend: ");
+    session.journal.awaited(
+        &SESSION_END_ALLOWANCE_UNKNOWN,
+        "logind did not say whether the machine may suspend: ",
+    );
 }
 
 /// Verifies: R23.15. Technique: fault-injection. Oracle: specification.
@@ -489,9 +512,10 @@ fn an_answer_of_logind_s_of_another_shape_is_refused_as_not_answered() {
         ),
         "{text}"
     );
-    session
-        .journal
-        .awaited("logind did not say whether the machine may power off: ");
+    session.journal.awaited(
+        &SESSION_END_ALLOWANCE_UNKNOWN,
+        "logind did not say whether the machine may power off: ",
+    );
 }
 
 /// Verifies: R23.15. Technique: state-transition. Oracle: specification.
@@ -509,7 +533,7 @@ fn a_suspend_is_asked_of_logind_interactively_at_once_whatever_the_session_holds
         [vec![Value::Boolean(true)]]
     );
     assert_eq!(opened(&dialog), Vec::<Vec<Value>>::new());
-    session.journal.awaited("the suspend asked of logind");
+    session.journal.awaited(&SESSION_SUSPEND_MADE, "");
 }
 
 /// Verifies: R23.15. Technique: fault-injection. Oracle: specification.
@@ -526,10 +550,13 @@ fn a_suspend_logind_refuses_is_refused_with_logind_s_own_error() {
             "refused by the test".to_owned()
         )
     );
-    session.journal.awaited("logind refused the suspend: ");
     session
         .journal
-        .awaited("(polkit's actions org.freedesktop.login1.suspend, ");
+        .awaited(&SESSION_SUSPEND_NOT_MADE, "logind refused the suspend: ");
+    session.journal.awaited(
+        &SESSION_SUSPEND_NOT_MADE,
+        "(polkit's actions org.freedesktop.login1.suspend, ",
+    );
 }
 
 /// The text a call of the machine's `action` is refused with, asked by a
@@ -564,7 +591,9 @@ fn the_machine_s_actions_are_taken_from_the_shell_s_top_bar_alone() {
         assert_eq!(name, "org.freedesktop.DBus.Error.AccessDenied");
         let (start, end) = denied_in(action, "no unit of the system's");
         assert!(text.starts_with(&start) && text.ends_with(&end), "{text}");
-        session.journal.awaited(&format!("refused: {start}"));
+        session
+            .journal
+            .awaited(&SESSION_ACTION_CALLER_REFUSED, &format!("refused: {start}"));
     }
     for asked in ["Suspend", "PowerOff", "Reboot"] {
         assert_eq!(session.logind.calls(asked), Vec::<Vec<Value>>::new());
@@ -630,7 +659,14 @@ fn a_logout_logind_cannot_name_the_person_for_is_refused() {
         refused(session.call("Logout", vec![2_u32.into()])),
         GENERAL_ERROR.word()
     );
-    session.journal.awaited("logind refused the logout");
+    session
+        .journal
+        .awaited(&SESSION_END_NOT_MADE, "logind refused the logout");
+    // Refused with the call that asked: a warning.
+    assert_eq!(
+        session.journal.priorities_of(&SESSION_END_NOT_MADE),
+        [Priority::Warning]
+    );
 }
 
 /// Verifies: R23.15. Technique: state-transition. Oracle: specification.
@@ -644,9 +680,15 @@ fn a_confirmed_end_logind_refuses_is_said_and_the_session_goes_on() {
     session.inhibit("de.ts13.atomos.Files", "Copying 3 files", LOGOUT);
     session.call("Shutdown", Vec::new()).expect("asked");
     dialog.emit(dialog_signal("ConfirmedShutdown"));
+    session.journal.awaited(&SESSION_END_CONFIRMED, "power-off");
     session
         .journal
-        .awaited("the power-off confirmed could not be made: logind refused the power-off");
+        .awaited(&SESSION_END_NOT_MADE, "logind refused the power-off");
+    // Confirmed by the person, and no call to answer them: an error.
+    assert_eq!(
+        session.journal.priorities_of(&SESSION_END_NOT_MADE),
+        [Priority::Error]
+    );
     // The session goes on, the machine's sleep held off still.
     assert!(!let_go(
         &session.inhibitors.lock().expect("the inhibitors")[0]

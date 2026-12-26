@@ -18,7 +18,8 @@
 //! is drawn, so that it is sharp and needs no image file read.
 
 use atomos_graphics::{Format, Renderer, Size, Texture};
-use atomos_journal::Priority;
+use atomos_journal::message::compositor::COMPOSITOR_IMAGE_NOT_DRAWN;
+use atomos_journal::{Priority, Said};
 
 /// The side of the button's picture, in pixels: the disc, and room for
 /// its shadow below it.
@@ -173,7 +174,7 @@ pub(super) enum CloseButton {
 impl CloseButton {
     /// Uploads the pictures where they are not yet, once; a refusal is said
     /// in `said`, once, and the button is not drawn.
-    pub(super) fn upload(&mut self, renderer: &mut Renderer, said: &mut Vec<(Priority, String)>) {
+    pub(super) fn upload(&mut self, renderer: &mut Renderer, said: &mut Vec<Said>) {
         self.upload_pictures(renderer, CLOSE_SIDE, close_button, said);
     }
 
@@ -184,7 +185,7 @@ impl CloseButton {
         renderer: &mut Renderer,
         width: u32,
         picture: impl Fn(bool) -> Vec<u8>,
-        said: &mut Vec<(Priority, String)>,
+        said: &mut Vec<Said>,
     ) {
         if !matches!(self, Self::Waiting) {
             return;
@@ -204,6 +205,7 @@ impl CloseButton {
                 *self = Self::Refused;
                 said.push((
                     Priority::Warning,
+                    &COMPOSITOR_IMAGE_NOT_DRAWN,
                     format!(
                         "the overview's close button could not be uploaded, and is not drawn: {}",
                         atomos_error::said(&error)
@@ -226,6 +228,7 @@ impl CloseButton {
 mod tests {
     use atomos_graphics::{Display, Renderer};
     use atomos_journal::Priority;
+    use atomos_journal::message::compositor::COMPOSITOR_IMAGE_NOT_DRAWN;
 
     use super::{
         CLOSE_DIAMETER, CLOSE_SIDE, CloseButton, close_button, coverage, from_segment, smoothstep,
@@ -310,13 +313,12 @@ mod tests {
         let mut refused = CloseButton::default();
         refused.upload_pictures(&mut renderer, 2, |_| vec![0; 3], &mut said);
         assert_eq!(said.len(), 1, "{said:?}");
-        assert_eq!(said[0].0, Priority::Warning);
-        assert!(
-            said[0].1.starts_with(
-                "the overview's close button could not be uploaded, and is not drawn: "
-            ),
-            "{said:?}"
+        assert_eq!(
+            (said[0].0, said[0].1.name),
+            (Priority::Warning, COMPOSITOR_IMAGE_NOT_DRAWN.name)
         );
+        // The picture it names.
+        assert!(said[0].2.contains("close button"), "{said:?}");
         refused.upload(&mut renderer, &mut said);
         assert_eq!(said.len(), 1, "tried once");
         assert!(refused.textures().is_none());

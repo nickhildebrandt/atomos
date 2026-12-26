@@ -31,6 +31,8 @@ use atomos_calculator_model::number::Number;
 use atomos_calculator_model::session::{Outcome, PROGRESS_DELAY};
 use atomos_calculator_model::text::Text;
 use atomos_calculator_model::units::value::Notation;
+use atomos_journal::Journal;
+use atomos_journal::message::calculator::CALCULATOR_CLIPBOARD_NOT_READ;
 use gtk::subclass::prelude::*;
 use sourceview5::prelude::*;
 
@@ -571,7 +573,7 @@ impl Equation {
             glib::clone!(
                 #[weak(rename_to = equation)]
                 self,
-                move |text| match pasted(text) {
+                move |text| match pasted(text, &mut atomos_journal::Process) {
                     Ok(text) => equation.edit(|editor| editor.paste(&text)),
                     Err(failure) => equation.set_failure(failure),
                 }
@@ -688,17 +690,23 @@ impl Equation {
 /// The text a clipboard read gave, or the failure to say. GTK gives no text
 /// for a clipboard that holds none, and an error for one whose content is
 /// no text or could not be transferred; the person is told alike that the
-/// clipboard holds no text to paste, and the error's reason goes to the
-/// journal.
-pub(crate) fn pasted(read: Result<Option<glib::GString>, glib::Error>) -> Result<String, Text> {
+/// clipboard holds no text to paste, and the error's reason goes to
+/// `journal`.
+pub(crate) fn pasted(
+    read: Result<Option<glib::GString>, glib::Error>,
+    journal: &mut dyn Journal,
+) -> Result<String, Text> {
     match read {
         Ok(Some(text)) => Ok(text.into()),
         Ok(None) => Err(Text::of(messages::CLIPBOARD_WITHOUT_TEXT)),
         Err(error) => {
-            atomos_desktop_kit::journal::failed(
+            journal.say(
                 atomos_journal::Priority::Info,
-                "the clipboard could not be read",
-                &error,
+                &CALCULATOR_CLIPBOARD_NOT_READ,
+                format_args!(
+                    "the clipboard could not be read: {}",
+                    atomos_error::said(&error)
+                ),
             );
             Err(Text::of(messages::CLIPBOARD_WITHOUT_TEXT))
         }
@@ -718,6 +726,8 @@ fn iter_at(buffer: &sourceview5::Buffer, offset: usize) -> gtk::TextIter {
 #[cfg(test)]
 mod tests {
     use atomos_calculator_model::text::Text;
+    use atomos_journal::message::calculator::CALCULATOR_CLIPBOARD_NOT_READ;
+    use atomos_journal::{Priority, Recording};
 
     use super::pasted;
     use crate::messages;
@@ -728,10 +738,23 @@ mod tests {
         // (archreview-r31 R31-10). Technique: partition of what GDK's read
         // gives: a text, none, an error. Oracle: the text, else the
         // program's one message for a clipboard without text.
-        assert_eq!(pasted(Ok(Some("12".into()))), Ok("12".to_owned()));
+        // The error's reason, and it alone, goes to the journal.
+        let mut journal = Recording::default();
+        assert_eq!(
+            pasted(Ok(Some("12".into())), &mut journal),
+            Ok("12".to_owned())
+        );
         let without = Err(Text::of(messages::CLIPBOARD_WITHOUT_TEXT));
-        assert_eq!(pasted(Ok(None)), without);
+        assert_eq!(pasted(Ok(None), &mut journal), without);
+        assert_eq!(journal.said(), Vec::<&str>::new());
         let failed = glib::Error::new(gio::IOErrorEnum::NotSupported, "no text offered");
-        assert_eq!(pasted(Err(failed)), without);
+        assert_eq!(pasted(Err(failed), &mut journal), without);
+        assert_eq!(journal.said(), [CALCULATOR_CLIPBOARD_NOT_READ.name]);
+        assert_eq!(journal.entries[0].priority, Priority::Info);
+        assert!(
+            journal.entries[0].text.ends_with("no text offered"),
+            "{}",
+            journal.entries[0].text
+        );
     }
 }

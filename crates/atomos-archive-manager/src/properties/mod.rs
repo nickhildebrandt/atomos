@@ -13,6 +13,7 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_archive_manager_model::format;
 use atomos_archive_manager_model::reading::Archive;
+use atomos_journal::message::archive_manager::ARCHIVE_MANAGER_NOT_OPENED;
 
 use crate::clock;
 
@@ -84,10 +85,13 @@ impl Properties {
             gio::Cancellable::NONE,
             |result| {
                 let _ = result.inspect_err(|error| {
-                    atomos_desktop_kit::journal::failed(
+                    atomos_journal::say(
                         atomos_journal::Priority::Warning,
-                        "the archive's folder could not be opened",
-                        error,
+                        &ARCHIVE_MANAGER_NOT_OPENED,
+                        format_args!(
+                            "the archive's folder could not be opened: {}",
+                            atomos_error::said(error)
+                        ),
                     );
                 });
             },

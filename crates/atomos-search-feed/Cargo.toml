@@ -31,7 +31,8 @@ name = "namespaced"
 # A refusal and a failure said whole, each cause under it once (§5d rule
 # 39).
 atomos-error = { workspace = true }
-# The priority of the program's lines (§5d rule 27).
+# The journal's one say and the program's messages of its catalogue (§5d rule 27,
+# decision 0256).
 atomos-journal = { workspace = true }
 # A reply's parameters, as atomos-varlink carries them.
 atomos-json = { workspace = true }

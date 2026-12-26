@@ -13,6 +13,9 @@ use std::sync::Arc;
 
 use atomos_event_loop::{Generic, LoopHandle, PostAction};
 use atomos_journal::Priority;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_QUESTION_REFUSED, COMPOSITOR_QUESTIONS_GIVEN_UP,
+};
 use atomos_wayland::access::ClientAccess;
 use wayland_server::backend::ClientId;
 
@@ -63,6 +66,7 @@ impl<S: Screen> Session<S> {
                 self.questions = Some(questions);
                 self.said.push((
                     Priority::Warning,
+                    &COMPOSITOR_QUESTIONS_GIVEN_UP,
                     format!(
                         "the protected dialog's questions are given up: {}",
                         atomos_error::said(&error)
@@ -98,6 +102,7 @@ impl<S: Screen> Session<S> {
                         questions.tell_refused(&cookie);
                         self.said.push((
                             Priority::Warning,
+                            &COMPOSITOR_QUESTION_REFUSED,
                             format!(
                                 "refused a connection of the question {cookie}: {}",
                                 atomos_error::said(&refusal)
@@ -129,6 +134,7 @@ impl<S: Screen> Session<S> {
                 questions.tell_refused(&cookie);
                 self.said.push((
                     Priority::Warning,
+                    &COMPOSITOR_QUESTION_REFUSED,
                     format!(
                         "refused a connection of the question {cookie}: its end could not be \
                          received, the compositor can open no more descriptors"
@@ -191,6 +197,7 @@ impl<S: Screen> Session<S> {
         if let Err(error) = questions.flush() {
             self.said.push((
                 Priority::Warning,
+                &COMPOSITOR_QUESTIONS_GIVEN_UP,
                 format!(
                     "the protected dialog's questions are given up: {}",
                     atomos_error::said(&error)
