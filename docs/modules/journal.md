@@ -135,7 +135,9 @@ directories to write:
   said in the journal (`atomos-time: the clock stepped by N nanoseconds`,
   `... the clock is now synchronised ...`, taken only from a line of
   `atomos-time-steer.service`'s stream by the account
-  `atomos-time-steer`'s number -- `_SYSTEMD_UNIT`, `_TRANSPORT=stdout` and
+  `atomos-time-steer`'s number, 469 -- part of the image, which the build
+  gives no other account, asked of nobody (decision 0295) --
+  `_SYSTEMD_UNIT`, `_TRANSPORT=stdout` and
   `_UID` together, the last of which journald takes from the socket's
   credentials and no process can set but one with the right to change its
   user; root with every right can delete the journal itself, so this is no
