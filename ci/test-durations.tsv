@@ -862,3 +862,10 @@ crates/atomos-xtask/tests/flakes.rs	Duration::from_secs(2)	the bound of a progra
 crates/atomos-xtask/tests/flakes.rs	Duration::from_secs(1)	the floor of a bound a first pass teaches, below the three times its first pass that the hanging fixtures run past forever: a setting
 crates/atomos-xtask/tests/flakes.rs	Duration::from_hours(1)	the bound of a program and the budget of the rounds that no fixture meets however loaded the machine is, a setting
 crates/atomos-xtask/tests/flakes.rs	Duration::from_secs(3)	the budget of the rounds that a fixture of five seconds spends: the subject of the test
+crates/atomos-cli/src/doctor.rs	Duration::from_nanos(1)	the change times' unit a machine's probe found, which the doctor says
+crates/atomos-engine/src/host.rs	Duration::from_nanos(1)	the change times' unit a probe found, which the sandbox's row says
+crates/atomos-engine/src/sandbox/probe.rs	Duration::from_millis(10)	the change times' unit at the guard's bound, fine enough
+crates/atomos-engine/src/sandbox/probe.rs	Duration::from_millis(100)	the change times' unit past the guard's bound, too coarse
+crates/atomos-engine/src/sandbox/probe.rs	Duration::from_nanos(1)	the change times' unit of a file system that keeps the kernel's clock
+crates/atomos-engine/src/sandbox/probe.rs	Duration::from_secs(1)	the change times' unit of a file system that keeps whole seconds
+crates/atomos-engine/src/sandbox/steps.rs	Duration::from_nanos(1)	the least past the guard's bound a unit of change times can be

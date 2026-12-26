@@ -59,6 +59,9 @@ use crate::build::Afterwards;
 use crate::command_line::arguments::{Borrowed, LeftOut, Report, Unbroken};
 use crate::program::{Inputs, Wanted, Where, cache_root};
 
+/// What this machine is as a test machine, which `atomos doctor`'s test
+/// role judges as `atomos test` does.
+pub(crate) use self::qemu::host;
 /// The kept runs of failed tests that expired, taken away at the end of a
 /// build ([`building::expired`]).
 pub(crate) use building::expired;
