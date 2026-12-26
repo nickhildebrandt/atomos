@@ -354,6 +354,18 @@ path-exclude /usr/lib/systemd/system/zfs-trim@.service
 path-exclude /usr/lib/systemd/system/zfs-trim-weekly@.timer
 path-exclude /usr/lib/systemd/system/zfs-trim-monthly@.timer
 
+# alsa-utils' udev rule, which writes a note through a shell as an HD-audio
+# card appears and restores each card's stored state, and its two units of
+# that state, with their links: an atomos machine keeps no mixer state
+# across a boot -- its writable layer is memory -- and the drivers module's
+# own rule sets each card to its initial state as it appears (M4.165,
+# measurement 0405). The person's levels are WirePlumber's.
+path-exclude /usr/lib/udev/rules.d/90-alsa-restore.rules
+path-exclude /usr/lib/systemd/system/alsa-restore.service
+path-exclude /usr/lib/systemd/system/alsa-state.service
+path-exclude /usr/lib/systemd/system/sound.target.wants/alsa-restore.service
+path-exclude /usr/lib/systemd/system/sound.target.wants/alsa-state.service
+
 # And what is deliberately **kept**, against the answer of Docker's slim
 # images: /usr/share/doc, /usr/share/man and /usr/share/info. An atomos machine is one
 # where `man nft` works for somebody sitting at the console at three in the
@@ -1498,6 +1510,23 @@ mod tests {
             ("/usr/lib/systemd/system/zfs-trim-monthly@.timer", true),
             ("/usr/lib/systemd/system/zfs-zed.service", false),
             ("/usr/lib/systemd/system/fstrim.timer", false),
+            // alsa-utils' rule and its two units of a stored mixer state,
+            // with their links; alsactl itself, its database of initial
+            // states and the rule of the drivers module kept.
+            ("/usr/lib/udev/rules.d/90-alsa-restore.rules", true),
+            ("/usr/lib/systemd/system/alsa-restore.service", true),
+            ("/usr/lib/systemd/system/alsa-state.service", true),
+            (
+                "/usr/lib/systemd/system/sound.target.wants/alsa-restore.service",
+                true,
+            ),
+            (
+                "/usr/lib/systemd/system/sound.target.wants/alsa-state.service",
+                true,
+            ),
+            ("/usr/sbin/alsactl", false),
+            ("/usr/share/alsa/init/00main", false),
+            ("/etc/udev/rules.d/90-atomos-alsa-init.rules", false),
         ] {
             assert_eq!(super::left_out(path), out, "{path}");
         }

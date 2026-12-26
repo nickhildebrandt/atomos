@@ -11,14 +11,17 @@ AMD card in this machine*; what that means in packages is this module's to know
 
 It is [§12c](../../CONTRIBUTING.md#12c-the-minimal-standard-and-only-additions)
 in one module: **take the minimal standard and only add.** Nothing is on by
-default, nothing is removed, and a configuration that names no category gets a
-machine with exactly what Debian ships — a server image has no Mesa stack in it
-because nobody asked for one.
+default, and a configuration that names no category gets a machine with
+exactly what Debian ships — a server image has no Mesa stack in it because
+nobody asked for one. What a category's packages bring stays, but for the one
+rule and two units of alsa-utils whose work `audio`'s own rule does, which
+dpkg leaves out ([below](#sound-cards-set-to-their-initial-state-as-they-appear)).
 
-"Configured" means installed and nothing written beside it, with four
+"Configured" means installed and nothing written beside it, with five
 exceptions: `wifi`'s two, the country the radio may transmit in and the
-confinement of the supplicant it brings, and `bluetooth`'s two, BlueZ's
-pairing policy and the confinement of its daemon. The kernel's own device
+confinement of the supplicant it brings; `bluetooth`'s two, BlueZ's
+pairing policy and the confinement of its daemon; and `audio`'s one, the
+udev rule that sets each sound card to its initial state as it appears. The kernel's own device
 matching loads the right driver when the hardware is there, and module loading
 is open ([§12](../../CONTRIBUTING.md#module-loading-stays-open--a-guarantee-given-up-on-purpose)),
 so there is no list of modules to load early.
@@ -180,6 +183,33 @@ configuration holds (Q-466). A desktop session does not derive it: it is
 named as `audio` is, one rule for every hardware category (the coordinator,
 2026-12-21, and roadmap M3.51 as amended).
 
+### Sound cards: set to their initial state as they appear
+
+`audio` writes one udev rule, `/etc/udev/rules.d/90-atomos-alsa-init.rules`
+(roadmap M4.165), in place of alsa-utils' `90-alsa-restore.rules`, which
+dpkg leaves out with the package's two units of stored state
+([apt](apt.md#what-dpkg-leaves-out)):
+
+| As udev adds | The rule runs | Why |
+| --- | --- | --- |
+| a card's control device, `controlC<n>` | `alsactl init <n>` | The card's UCM profile's boot sequences where it has one -- its levels and switches, and on a SOF card the DSP's equaliser, dynamic range and beam-forming data -- and otherwise ALSA's own initialisation database. Nothing else sets them: PipeWire runs no boot sequence (1.4.2's ALSA plugin never asks for `_boot`), and sets the elements of a route's path as it opens the card |
+| the control device of an AMD ACP digital microphone's card | `alsactl init`, every card | The HD-audio card's UCM profile takes the microphone into its own once the microphone's card exists (alsa-ucm-conf's `HDA-Intel.conf`), so the HD-audio card is initialised again. alsa-utils' rule found it by a note a shell wrote as the HD-audio card appeared, and initialised that card alone; a rule names no other device. So every card present as the microphone's control device is added is initialised again -- an HDMI or a USB card among them, and possibly while the person's sound server holds them, where the microphone's driver probes late or is loaded again. The brief of M4.165 dropped this branch; it stays, a departure, because without it the HD-audio card's profile never runs its boot sequence with the microphone in it. Untested on hardware: no ACP machine is open to the project |
+
+`alsactl` runs as alsa-utils' rule ran it, with `HOME=/run/alsa` and
+`XDG_RUNTIME_DIR=/run/alsa/runtime`, so that alsa-lib reads no person's
+configuration. alsa-utils' rule ran `alsactl restore`, and its
+`alsa-restore.service` ran it again for every card at boot and `alsactl
+store` at shutdown: an atomos machine keeps no mixer state across a boot --
+its writable layer is memory ([decision 0094](../decisions/0094-one-state-model.md)) --
+so every restore found none, said so, and initialised the card as `init`
+does. The person's levels are WirePlumber's, kept in its state per person
+and set on the card by PipeWire ([media](media.md), decision 0220). On a
+card ALSA's database does not name, `alsactl init` initialises it "using a
+generic method" and exits 99, which udev says; alsa-utils' rule exited 99
+there too (measured on QEMU's HD-audio card). What the card's controls hold with and without the rule, after the
+sound server has the card, is [measurement
+0405](../measurements/0405-a-sound-card-s-first-sight.md).
+
 ## Declared ports
 
 None. A driver opens nothing.
@@ -331,6 +361,27 @@ unit's `LimitNPROC=1`, which never bound root, binds now and is met: the
 daemon runs as one task. Its exposure falls from 2.2 to 2.0
 ([measurement 0161](../measurements/0161-bluetoothd-confined.md)).
 
+Taken since (2026-12-25, roadmap M4.165): a sound card's initial state.
+Read: Debian's `alsa-utils` 1.2.14-1 in trixie, its udev rule and its two
+units, against alsa-utils' own template of the release (Debian's rule
+holds `LABEL="alsa_restore_go"` twice and no `alsa_restore_std`, so udev
+drops two `GOTO`s and every card falls into the branch of an AMD ACP
+microphone); `alsactl`'s `restore` and `init` (`state.c`, `init_ucm.c`),
+alsa-lib's UCM (`src/ucm/main.c`, which runs a boot sequence only when
+asked for `_boot` or `_fboot`), PipeWire 1.4.2's ALSA plugin (which never
+asks), and alsa-ucm-conf 1.2.14's `HDA-Intel.conf` and `sof-hda-dsp.conf`.
+Built: the rule above in place of the package's, `init` in place of
+`restore` -- there is no state to restore -- and the package's rule and
+units left out by dpkg ([measurement
+0405](../measurements/0405-a-sound-card-s-first-sight.md)); it lands only
+on the owner's word under Q-598, since Debian's rule and units stop
+acting. Two departures from the brief of M4.165, named in its row: a rule
+of atomos's own name with dpkg leaving the package's out, where the brief
+laid a rule over the package's by its name and left the units; and the
+branch of an AMD ACP microphone kept, every card, where the brief dropped
+it. **Checked:**
+2026-12-25
+
 ## Tests
 
 `crates/atomos-modules/tests/drivers.rs`, planned and run against a sandbox that
@@ -343,6 +394,7 @@ records what it is asked:
 | `a_graphics_category_names_its_vendor_s_part_and_the_wayland_stack_and_nothing_else` | L1 | Each graphics category's whole list, exactly: its vendor's part, the EGL, Vulkan and VA-API stack and the two console tools -- so nothing an X client alone uses |
 | `no_graphics_category_brings_a_display_server` | L1 | All three graphics categories together name no X server package, and the video path is whole |
 | `audio_names_what_recommends_would_have_brought`, `wifi_names_the_two_pieces_the_backend_only_recommends` | L1 | The packages that are only *recommends* elsewhere are named |
+| `a_sound_card_is_set_to_its_initial_state_by_alsactl_as_it_appears` | L1 | REQ-IMAGE-341 by its decision table: under the header every file atomos writes has, the rule's lines exactly -- `alsactl init <n>` for a card's control device, `alsactl init` for every card where the device is an AMD ACP digital microphone's -- and no rule on a machine without `audio` |
 | `a_project_that_takes_nothing_proprietary_gets_each_category_s_free_parts_alone` | L1 | Under `proprietary: false`, no firmware and no video decoding, every free part, and another key for the step |
 | `the_same_categories_in_a_different_order_are_the_same_step` | L1 | Order does not change the key; a different set does |
 | `a_wireless_card_is_told_the_country_the_configuration_implies`, `nothing_is_written_about_a_country_for_a_machine_without_a_wireless_card`, `the_country_reaches_the_key_only_where_it_decides_something`, `a_step_that_lost_its_country_falls_back_to_the_world_domain` | L1 | `Europe/Berlin` becomes `DE`; no file without `wifi`; `00` when nothing said |
@@ -352,6 +404,8 @@ records what it is asked:
 | `bluetooth_brings_bluez_and_with_a_sound_server_pipewire_s_plugin`, `bluetooth_s_firmware_is_every_controller_s_debian_can_distribute_under_the_consent` | L1 | BlueZ alone, PipeWire's plugin only beside `audio`, and the six firmware packages only under the consent |
 | `bluetooth_pairs_only_securely_and_is_visible_only_for_a_while`, `bluetooth_s_daemon_starts_with_a_controller_by_its_name_on_the_bus_and_confined`, `a_tree_that_will_not_take_bluez_s_policy_says_which_file`, `a_bluetooth_step_is_run_from_its_category_s_word` | L1 | Every setting of the policy as bluetoothd reads it; the two links and the drop-in; the refusal naming the file, with nothing after it |
 | `bluetooth_s_daemon_runs_as_a_user_of_its_own_with_two_capabilities_and_its_devices` | L1 | Its account with no way in and its group; the user's drop-in with the two ambient capabilities; the bus policy granting what Debian's grants root and nothing else; the udev rule for its three devices; none of it without `bluetooth` |
+| `desktop_session::a_desktop_session_plays_and_records_sound_through_its_card` (QEMU, `crates/atomos-cli/tests/qemu/desktop_session.rs`) | L3 | REQ-IMAGE-341 as udev reads it, on a desktop whose configuration names `audio`, through `acceptance::sound_cards::the_card_is_initialised_by_the_drivers_rule`: the rule as the booted image holds it is the module's byte for byte, `udevadm verify` passes it, `udevadm test` queues exactly one program as the card's control device is added, `alsactl init 0`, and no `alsactl` as it changes or as a PCM device of the card is added, and the boot's journal says udev ran it. The row of an AMD ACP microphone's card needs that hardware ([media](media.md) has the rest of the test) |
+| `desktop_session::a_sound_card_s_first_sight_measured` (QEMU, ignored) | L3, measurement | REQ-IMAGE-341, through `acceptance::sound_cards::the_card_s_first_sight_measured`: [Measurement 0405](../measurements/0405-a-sound-card-s-first-sight.md): the card's controls, WirePlumber's volume and a tone's level at the boot, and after the card is taken from its driver and given back without and with the rules that initialise it |
 | `every_package_a_category_names_is_a_package_debian_has` | oracle | Every name has a `Version:` record in a real package index (`apt-cache show`), and none of them depends, recursively, on `xserver-xorg-core` — Debian's own dependency graph asked, so a Mesa package that started depending on the X server is found rather than shipped. Run by the `mechanism` stage |
 | `what_a_project_without_consent_takes_is_free_by_debian_s_own_sections` | oracle | Nothing a category takes under `proprietary: false` is of a `non-free` section, what the firmware adds is all `non-free-firmware`, and what the codecs add is each refused without consent by its source or its own name (but `vainfo`): Debian's own records asked |
 | `every_x11_member_of_an_image_is_needed_by_a_library_of_it` | oracle | For each graphics kind, the laptop's desktop and a machine with the card alone carry exactly the X11 members their tables name -- X.Org's libraries by their sources, GLX, libva's X11 backend, VDPAU and xkbcommon's X11 keymaps by their names -- each with a package of the image that depends on it directly, every chain of needs ending at a library that is no X11 member. Prints each image's count and size |

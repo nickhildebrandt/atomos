@@ -216,9 +216,12 @@ RTKit nor polkit; they say its size, which is never gated (the owner,
 
 QEMU (`crates/atomos-cli/tests/qemu/desktop_session.rs`,
 `a_desktop_session_plays_and_records_sound_through_its_card`): a desktop
-session on the desktop machine's own hardware with an Intel HD Audio card;
+session on the desktop machine's own hardware with an Intel HD Audio card,
+its configuration naming `hardware: [audio]`;
 the person, in no group that reaches a sound card, has the card by her
-session on the seat; from an idle graph she plays a tone through PipeWire
+session on the seat; the card was set to its initial state as it appeared
+by the [drivers](drivers.md#sound-cards-set-to-their-initial-state-as-they-appear)
+module's rule alone, as udev reads it; from an idle graph she plays a tone through PipeWire
 to the card's sink -- the kernel's playback stream opens, runs and
 advances, and the sink's monitor carries the tone at its frequency -- and
 records from the card's source -- the kernel's capture stream runs,

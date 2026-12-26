@@ -34,7 +34,8 @@ use atomos_config::media::{SOUND_EXPOSURE, SOUND_UNITS};
 use atomos_modules::media::NEVER_PLAYED_BY;
 use atomos_testkit::timeout::Timeout;
 
-use super::alarms::{Desktop, a_desktop_to_log_in_to};
+use super::alarms::{Desktop, a_desktop_with};
+use super::desktop::its_hardware;
 
 /// What starts every line of a measurement.
 pub(crate) const MEASURED: &str = "MEASURED 0157";
@@ -113,10 +114,14 @@ const STALL_EXCUSES: u64 = QUANTUM as u64 * 1_000_000 / RATE as u64;
 /// What `pw-record` is told to write: one channel of 16-bit samples.
 const RECORDED: &str = "--format s16 --rate 48000 --channels 1";
 
-/// A desktop session for `ada` on the desktop machine's own hardware -- a
-/// screen, so that her session runs on the seat, and its sound card.
+/// A desktop session for `ada` on the desktop machine's own hardware: a
+/// screen, so that her session runs on the seat, and its sound card, named
+/// in its configuration as every machine with one names it (`hardware:
+/// [audio]`).
 pub(crate) fn a_desktop_with_a_sound_card(at: &std::path::Path) -> Desktop {
-    a_desktop_to_log_in_to(at)
+    a_desktop_with(at, "hardware: [audio]\n", |network| {
+        its_hardware(at, network)
+    })
 }
 
 /// The card is `ada`'s by her session on the seat, not by a group: she may
@@ -197,8 +202,8 @@ pub(crate) fn the_card_is_the_default(desktop: &Desktop) -> String {
 /// what an answer of the machine takes -- and, over that window, it ran
 /// ([`a_stream_ran`]). Then, while the tone still plays, the sink's monitor,
 /// what the sink writes to the card, is recorded: it carries the tone at its
-/// frequency.
-pub(crate) fn a_tone_plays_through_the_card(desktop: &Desktop) {
+/// frequency. Its level there, the recording's RMS, is returned.
+pub(crate) fn a_tone_plays_through_the_card(desktop: &Desktop) -> f64 {
     desktop.write_as_ada(TONE_FILE, &tone());
     the_idle_graph_suspends(desktop);
     let tenths = Timeout::Answer.duration().as_millis() / 100;
@@ -233,6 +238,7 @@ pub(crate) fn a_tone_plays_through_the_card(desktop: &Desktop) {
         "the monitor did not carry the tone: {frequency} Hz at {level}\n{}",
         the_sound_stack_s_account(desktop, "monitor.log")
     );
+    level
 }
 
 /// The idle graph suspended: some seconds after the last stream ended,

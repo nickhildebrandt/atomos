@@ -1083,12 +1083,25 @@ fn what_owners_debian_gives(
     ]
 }
 
-/// The packages of the reference images that ship a script no atomos
-/// machine runs, each with that script: every package with a System V
-/// init script on the gateway, the pooled, the vaulted or the desktop image,
+/// The packages of the reference images that ship a file dpkg's filters
+/// leave out, each with that file: every package with a System V init
+/// script on the gateway, the pooled, the vaulted or the desktop image,
 /// x11-common's scripts of an X session, and base-files' of the message of
-/// the day, which the root holds.
-const WITH_SCRIPTS: &[(&str, &str)] = &[
+/// the day, which the root holds; and alsa-utils', which every image with a
+/// sound card holds, its udev rule and its units of a card's stored state
+/// with their links (M4.165).
+const LEFT_OUT: &[(&str, &str)] = &[
+    ("alsa-utils", "/usr/lib/udev/rules.d/90-alsa-restore.rules"),
+    ("alsa-utils", "/usr/lib/systemd/system/alsa-restore.service"),
+    ("alsa-utils", "/usr/lib/systemd/system/alsa-state.service"),
+    (
+        "alsa-utils",
+        "/usr/lib/systemd/system/sound.target.wants/alsa-restore.service",
+    ),
+    (
+        "alsa-utils",
+        "/usr/lib/systemd/system/sound.target.wants/alsa-state.service",
+    ),
     ("base-files", "/etc/update-motd.d/10-uname"),
     ("chrony", "/etc/init.d/chrony"),
     ("console-setup-linux", "/etc/init.d/console-setup.sh"),
@@ -1103,13 +1116,16 @@ const WITH_SCRIPTS: &[(&str, &str)] = &[
     ("x11-common", "/etc/X11/Xsession"),
 ];
 
+/// Verifies: REQ-IMAGE-342. Technique: partition. Oracle: reference.
+///
 /// What dpkg's filters keep out of packages that stay -- the scripts no
-/// atomos machine runs (the owner, D-20261223-0745) -- each script a
-/// conffile of its package ([`WITH_SCRIPTS`]), installed by real dpkg into
-/// the root: each package dpkg finished, its list names the script, the
-/// filters dpkg read leave the script out, and the package's files in the
-/// image are exactly those its list names less those the filters leave out
-/// (dpkg lists a file it filtered).
+/// atomos machine runs (the owner, D-20261223-0745), each a conffile of its
+/// package, and alsa-utils' rule and units, which the drivers module's own
+/// rule replaces (M4.165) -- each file of [`LEFT_OUT`], its package
+/// installed by real dpkg into the root: each package dpkg finished, its
+/// list names the file, the filters dpkg read leave the file out, and the
+/// package's files in the image are exactly those its list names less those
+/// the filters leave out (dpkg lists a file it filtered).
 ///
 /// The oracle is dpkg(1), the last matching filter deciding by fnmatch(3)
 /// with no flags, for the packages dpkg unpacks. base-files is essential:
@@ -1118,11 +1134,11 @@ const WITH_SCRIPTS: &[(&str, &str)] = &[
 /// took away wrongly, dpkg brings back; one it kept wrongly, dpkg leaves as
 /// it is, and [`fnmatch`], a copy of that matcher, predicts it kept too --
 /// for that half of base-files the oracle is the copy, not dpkg.
-fn the_scripts_left_out(
+fn what_dpkg_leaves_out_of_packages_that_stay(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
     sandbox: &dyn atomos_modulekit::sandbox::Sandbox,
 ) -> Vec<(String, bool)> {
-    let mut asked: Vec<&str> = WITH_SCRIPTS
+    let mut asked: Vec<&str> = LEFT_OUT
         .iter()
         .map(|(package, _)| *package)
         .filter(|package| *package != "base-files")
@@ -1156,9 +1172,9 @@ fn the_scripts_left_out(
             .is_some_and(|(_, excluded)| *excluded)
     };
     let status = text("/var/lib/dpkg/status");
-    WITH_SCRIPTS
+    LEFT_OUT
         .iter()
-        .map(|&(package, script)| {
+        .map(|&(package, file)| {
             let finished = status.split("\n\n").any(|stanza| {
                 stanza
                     .lines()
@@ -1194,12 +1210,12 @@ fn the_scripts_left_out(
             (
                 format!(
                     "dpkg finished {package} ({finished}), and the image holds of its {} listed \
-                 paths exactly the {} its filters keep, {script} not among them (held though \
+                 paths exactly the {} its filters keep, {file} not among them (held though \
                  left out: {unkept:?}; kept though not held: {absent:?})",
                     listed.len(),
                     kept.len()
                 ),
-                finished && listed.contains(&script) && left_out(script) && present == kept,
+                finished && listed.contains(&file) && left_out(file) && present == kept,
             )
         })
         .collect()
@@ -1592,7 +1608,7 @@ fn run() -> ExitCode {
     let for_answers = base_entries.clone();
     let for_filters = base_entries.clone();
     let for_policies = base_entries.clone();
-    let for_scripts = base_entries.clone();
+    let for_left_out = base_entries.clone();
     let again = match install_again(base_entries, &given) {
         Ok(tree) => tree,
         Err(error) => {
@@ -1625,7 +1641,10 @@ fn run() -> ExitCode {
         .chain(who_the_answers_say(for_answers, &given))
         .chain(what_dpkg_unpacks(&base, for_filters, &given))
         .chain(whose_policy_names_the_supplicant(for_policies, &given))
-        .chain(the_scripts_left_out(for_scripts, &given))
+        .chain(what_dpkg_leaves_out_of_packages_that_stay(
+            for_left_out,
+            &given,
+        ))
     {
         check(&claim, ok);
     }

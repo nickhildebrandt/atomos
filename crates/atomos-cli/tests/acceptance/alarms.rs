@@ -206,14 +206,15 @@ impl Desktop {
 /// screen, and the claims of it (its session manager running) hold only
 /// where there is one.
 pub(crate) fn a_desktop_to_log_in_to(at: &Path) -> Desktop {
-    a_desktop_with(at, |network| its_hardware(at, network))
+    a_desktop_with(at, "", |network| its_hardware(at, network))
 }
 
-/// [`a_desktop_to_log_in_to`], on the `hardware` the caller gives -- with
-/// no disk yet, its card plugged into the network the test reaches SSH
-/// through.
+/// [`a_desktop_to_log_in_to`], its configuration saying `also` besides,
+/// on the `hardware` the caller gives -- with no disk yet, its card
+/// plugged into the network the test reaches SSH through.
 pub(crate) fn a_desktop_with(
     at: &Path,
+    also: &str,
     hardware: impl Fn(machine::Network) -> machine::Machine,
 ) -> Desktop {
     let key = at.join("key");
@@ -226,7 +227,7 @@ pub(crate) fn a_desktop_with(
     let public = std::fs::read_to_string(at.join("key.pub")).expect("its public half");
     let configuration = changed_in_its_project(at, BOUNDED_CONFIGURATION, |fixture| {
         format!(
-            "{}\ndesktop:\n  users: [ada]\n",
+            "{}\ndesktop:\n  users: [ada]\n{also}",
             edited(&fixture, EXAMPLE_KEY, public.trim())
         )
     });

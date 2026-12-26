@@ -159,7 +159,9 @@ fn a_desktop_session_s_timer_wakes_the_suspended_machine_at_its_end() {
 fn a_desktop_session_plays_and_records_sound_through_its_card() {
     // Decision 0220, measurement 0157: `ada`, whose session the desktop
     // logs in on the first console, has the card by her seat -- in no group
-    // that could give it to her. From an idle graph, the card's stream
+    // that could give it to her. The card was set to its initial state as
+    // it appeared by the drivers module's rule alone, as udev reads it
+    // (M4.165, measurement 0405). From an idle graph, the card's stream
     // closed, she plays a tone through PipeWire to the card's sink: the
     // kernel's playback stream, read over the tone's window, ran -- its
     // frames counted across each time PipeWire set it up again -- and met
@@ -185,12 +187,26 @@ fn a_desktop_session_plays_and_records_sound_through_its_card() {
     let desktop = a_desktop_with_a_sound_card(&at);
     the_card_is_hers_by_her_seat(&desktop);
     the_card_is_the_default(&desktop);
+    acceptance::sound_cards::the_card_is_initialised_by_the_drivers_rule(&desktop);
     a_tone_plays_through_the_card(&desktop);
     the_idle_graph_suspends(&desktop);
     the_card_records(&desktop);
     the_sound_services_run_confined(&desktop);
     no_player_autoplugs_the_refused_decoders(&desktop);
     a_killed_sound_server_comes_back(&desktop);
+}
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when measurement 0405 is taken again"]
+fn a_sound_card_s_first_sight_measured() {
+    // Measurement 0405: the desktop session's sound card as the boot leaves
+    // it, then taken from its driver and given back without and with the
+    // udev rules that initialise it, its controls, WirePlumber's volume of
+    // it and a tone's level read at each, on lines that start with
+    // MEASURED 0405.
+    let at = workspace();
+    let desktop = crate::acceptance::media::a_desktop_with_a_sound_card(&at);
+    acceptance::sound_cards::the_card_s_first_sight_measured(&desktop);
 }
 
 #[test]
