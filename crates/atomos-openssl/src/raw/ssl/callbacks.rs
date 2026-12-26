@@ -6,8 +6,7 @@
 
 //! The functions OpenSSL calls into: to verify a certificate of a
 //! session's peer, which calls the Rust closure the session keeps for it,
-//! to choose a protocol by ALPN, which calls the one its context keeps, and
-//! to seal and open a session ticket, which asks the keys its context
+//! and to choose a protocol by ALPN, which calls the one its context
 //! keeps.
 //!
 //! OpenSSL's verification callback carries no pointer of the caller's; the
@@ -24,14 +23,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use libc::{c_int, c_uchar, c_uint, c_void};
 
-use crate::rand::rand_bytes;
-use crate::raw::foreign::{ForeignType, ForeignTypeRef};
-use crate::raw::ossl_param::OsslParamBuilder;
+use crate::raw::foreign::ForeignTypeRef;
 use crate::raw::sys as ffi;
-use crate::ssl::{
-    SslRef, TICKET_IV_LENGTH, TICKET_NAME_LENGTH, TicketAsk, TicketKey, Unagreed, alpn_panic_index,
-    ticket_keys_index, verify_callback_index,
-};
+use crate::ssl::{SslRef, Unagreed, alpn_panic_index, verify_callback_index};
 use crate::util;
 use crate::x509::{X509StoreContext, X509StoreContextRef};
 
@@ -215,137 +209,4 @@ pub(super) extern "C" fn select_alpn(
         *out_length = length;
     }
     ffi::SSL_TLSEXT_ERR_OK
-}
-
-/// The closure a context's keys of session tickets are asked through.
-type Keys = dyn Fn(TicketAsk<'_>) -> Option<TicketKey> + Send + Sync;
-
-/// A context's keys of session tickets: the closure that is asked for
-/// them.
-pub(super) struct TicketKeys {
-    /// The closure.
-    keys: Box<Keys>,
-}
-
-impl TicketKeys {
-    /// The keys `keys` answers.
-    pub(super) fn new(
-        keys: impl Fn(TicketAsk<'_>) -> Option<TicketKey> + Send + Sync + 'static,
-    ) -> TicketKeys {
-        TicketKeys {
-            keys: Box::new(keys),
-        }
-    }
-}
-
-/// The ticket key callback of a context
-/// (`SSL_CTX_set_tlsext_ticket_key_evp_cb`), called with `enc` 1 as a
-/// ticket is sealed and 0 as one is opened: the key the kept closure
-/// answers, set into `cipher` (AES-256-CBC) and `mac` (HMAC-SHA-256) --
-/// sealing, its name written to `name` and a fresh IV to `iv` -- and 1,
-/// or 2 as a ticket is opened, which has a new one issued in its place;
-/// 0 where the closure answers none, which issues no ticket, or passes
-/// the ticket over; -1, which ends the handshake, where the context keeps
-/// no closure, where OpenSSL refused a step, and where the closure
-/// panicked, its panic kept in the session.
-pub(super) extern "C" fn ticket_key(
-    ssl: *mut ffi::SSL,
-    name: *mut c_uchar,
-    iv: *mut c_uchar,
-    cipher: *mut ffi::EVP_CIPHER_CTX,
-    mac: *mut ffi::EVP_MAC_CTX,
-    enc: c_int,
-) -> c_int {
-    // SAFETY: OS-3, OS-8: OpenSSL calls the callback with the live session
-    // whose handshake is under way, which nothing else uses while it runs;
-    // its context lives at least as long.
-    let ssl = unsafe { SslRef::from_ptr_mut(ssl) };
-    // SAFETY: OS-3: the session's context, live with it; the slot is null
-    // or the `Box<TicketKeys>` `set_ticket_keys` put there, borrowed for
-    // the call.
-    let kept = ticket_keys_index().ok().and_then(|index| unsafe {
-        ffi::SSL_CTX_get_ex_data(ffi::SSL_get_SSL_CTX(ssl.as_ptr()), index.as_raw())
-            .cast::<TicketKeys>()
-            .as_ref()
-    });
-    let Some(keys) = kept else { return -1 };
-    // SAFETY: OS-6: OpenSSL hands the ticket's name and IV as arrays of
-    // `TLSEXT_KEYNAME_LENGTH` and `EVP_MAX_IV_LENGTH` bytes, valid for
-    // reads and writes through the call, and its two contexts live.
-    let (name, iv) = unsafe {
-        (
-            &mut *name.cast::<[u8; TICKET_NAME_LENGTH]>(),
-            &mut *iv.cast::<[u8; TICKET_IV_LENGTH]>(),
-        )
-    };
-    let sealing = enc == 1;
-    let asked = catch_unwind(AssertUnwindSafe(|| {
-        if sealing {
-            (keys.keys)(TicketAsk::Seal)
-        } else {
-            (keys.keys)(TicketAsk::Open {
-                name: &*name,
-                iv: &*iv,
-            })
-        }
-    }));
-    let key = match asked {
-        Ok(Some(key)) => key,
-        Ok(None) => return 0,
-        Err(panic) => {
-            let selection: Selection = Mutex::new(Some(panic));
-            // Not kept (out of memory), the panic is dropped: the handshake
-            // still ends refused.
-            let _kept = alpn_panic_index().and_then(|index| ssl.set_ex_data(index, selection));
-            return -1;
-        }
-    };
-    if sealing {
-        *name = *key.name();
-    }
-    // A sealed ticket's IV is drawn anew; an opened one's is the ticket's.
-    let drawn = !sealing || rand_bytes(iv).is_ok();
-    let ready = drawn && keyed(&key, iv, cipher, mac, sealing).is_some();
-    // -1, the handshake ended; 1, the key set; 2, the key set and a new
-    // ticket to be issued in place of the one opened, so that a client
-    // need never offer one twice.
-    if ready { 2 - c_int::from(sealing) } else { -1 }
-}
-
-/// `cipher` and `mac` set up under `key` and `iv`, to seal where `sealing`
-/// says, else to open: `None` where OpenSSL refused.
-fn keyed(
-    key: &TicketKey,
-    iv: &[u8; TICKET_IV_LENGTH],
-    cipher: *mut ffi::EVP_CIPHER_CTX,
-    mac: *mut ffi::EVP_MAC_CTX,
-    sealing: bool,
-) -> Option<()> {
-    let (cipher_key, mac_key) = key.secrets();
-    let init = if sealing {
-        ffi::EVP_EncryptInit_ex
-    } else {
-        ffi::EVP_DecryptInit_ex
-    };
-    // SAFETY: OS-3, OS-6: the cipher's context is OpenSSL's, live for the
-    // callback; AES-256-CBC's key and IV are the 32 and 16 bytes it
-    // reads, borrowed for the call. OS-4: the cipher is OpenSSL's static.
-    let initialised = unsafe {
-        init(
-            cipher,
-            ffi::EVP_aes_256_cbc(),
-            std::ptr::null_mut(),
-            cipher_key.as_ptr(),
-            iv.as_ptr(),
-        )
-    };
-    (initialised == 1).then_some(())?;
-    let mut builder = OsslParamBuilder::new().ok()?;
-    builder.add_utf8_string(c"digest", b"SHA256").ok()?;
-    builder.add_octet_string(c"key", mac_key).ok()?;
-    let params = builder.finish().ok()?;
-    // SAFETY: OS-3: the MAC's context is OpenSSL's, live for the callback;
-    // the array is ours, live for the call, which copies what it reads.
-    let set = unsafe { ffi::EVP_MAC_CTX_set_params(mac, params.as_ptr()) };
-    (set == 1).then_some(())
 }
