@@ -785,7 +785,7 @@ fn ran_git(root: &Path, arguments: &[&str]) {
 /// neither `main` nor `develop`, detached at its last -- the crates'
 /// manifests, then a change of `crates/atomos-alpha`, then one of
 /// `crates/atomos-beta` and `ci/`.
-fn checkout() -> tempfile::TempDir {
+fn detached_checkout() -> tempfile::TempDir {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let root = directory.path();
     for krate in ["atomos-alpha", "atomos-beta"] {
@@ -818,7 +818,7 @@ fn checkout() -> tempfile::TempDir {
 /// naming it.
 #[test]
 fn a_checkout_without_main_has_its_scope_and_a_missing_base_is_named() {
-    let directory = checkout();
+    let directory = detached_checkout();
     let root = directory.path();
     assert_eq!(
         scope(root, Tier::Release, None)
