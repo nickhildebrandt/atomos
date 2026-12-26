@@ -1483,6 +1483,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cyclonedx-form",
  "atomos-error",
+ "atomos-kernel-modules",
  "atomos-syscall-process",
  "hex",
  "serde",
@@ -1624,6 +1625,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-error",
  "atomos-fat",
+ "atomos-hardware",
  "atomos-image-names",
  "atomos-journal",
  "atomos-kernel-modules",
