@@ -225,6 +225,7 @@ fn pushed_to() -> atomos_config::schema::Config {
             },
         }),
         brake: atomos_brake::limits::Limits::default(),
+        entries: atomos_brake::kept::Kept::default(),
     });
     // The network versions are pushed from, as the machine's file writes it.
     config.updates =
@@ -316,6 +317,10 @@ fn what_the_image_carries_in_etc_atomos_digests_to_what_its_build_stamps() {
                 atomos_brake::limits::IN_IMAGE.trim_start_matches('/'),
                 built.text(atomos_brake::limits::IN_IMAGE),
             ),
+            (
+                atomos_brake::kept::IN_IMAGE.trim_start_matches('/'),
+                built.text(atomos_brake::kept::IN_IMAGE),
+            ),
         ] {
             let at = root.path().join(path);
             std::fs::create_dir_all(at.parent().expect("a directory")).expect("made");
@@ -354,6 +359,29 @@ fn what_the_image_carries_in_etc_atomos_digests_to_what_its_build_stamps() {
         .flat_map(|line| [line, "\n"])
         .collect();
     assert_ne!(carried(&filtered), stamped);
+}
+
+/// Requirement: decision 0097 as amended 2026-12-25 and roadmap M5.87 --
+/// the image of a member of the cluster carries the entries its version
+/// keeps, so that the updater counts each one a newer version no longer
+/// keeps. Technique: golden comparison, and the file read back by the
+/// updater's own reader. Oracle: the entries the configuration publishes.
+#[test]
+fn updates_writes_the_entries_a_member_keeps() {
+    let mut config = pushed_to();
+    let kept = atomos_brake::kept::Kept::read(
+        "database_cluster shop-db\ndatabase shop-db/shop\nbucket shop-media\nvolume search-index\n",
+    )
+    .expect("entries");
+    if let Some(published) = &mut config.published {
+        published.entries = kept.clone();
+    }
+    let built = built_assembled(config);
+    built.golden("updates", "updates/keeps-entries");
+    assert_eq!(
+        atomos_brake::kept::Kept::read(&built.text(atomos_brake::kept::IN_IMAGE)),
+        Ok(kept)
+    );
 }
 
 #[test]

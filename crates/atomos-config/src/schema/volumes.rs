@@ -19,10 +19,11 @@
 //! Its size, `size` in the study (§4.3), is not read yet, as a bucket's is
 //! not ([`super::buckets`]).
 
+use atomos_brake::kept::NAME;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
-use super::units::{NAME, named};
+use super::units::named;
 use crate::error::Error;
 
 /// One volume.

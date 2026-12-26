@@ -1220,7 +1220,7 @@ fn validate_dataset_name(path: &str, name: &Spanned<String>) -> Result<(), Error
         path,
         "pools.datasets.name",
         name,
-        super::units::NAME,
+        atomos_brake::kept::NAME,
         "names the dataset <pool>/<name>, which is mounted",
     )?;
     if !name.value.starts_with("atomos-") {

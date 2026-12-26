@@ -9,7 +9,8 @@ ledger onto the one log engine, its anchor's protocol
 `atomos_ledger::anchor`);
 [0324](0324-io-systemd-metrics-the-one-way-metrics-are-read.md), 2026-12-23
 (`brake metrics` a provider of `io.systemd.Metrics`; no administrator in a
-metric)
+metric); workloadcore, 2026-12-25 (the machine counts an entry taken out
+as a deletion)
 
 > **Amended 2026-12-20** (reconciliation R-05, R-38; Q-564, Q-585):
 > - **"The containment engine (F25)"** named below as an executor is
@@ -113,6 +114,30 @@ metric)
 >   own, so that a key renewed since never strands a machine behind a
 >   barrier (decision 0078, amended 2026-12-24). Where the text below says
 >   "check 6 of decision 0078", the writer's comparison is meant.
+
+> **Amended 2026-12-25** (workloadcore, roadmap M5.87 part 2; research
+> `platform-services.md` §4.1 item 2): **the machine counts deletions
+> too.** An entry that keeps a workload's data -- a database cluster, a
+> database, a key-value store that does not evict, a bucket, a volume -- is
+> written on lines of its own, and taking it out of the project is a
+> destructive act: the version without it withdraws the object that holds
+> its data. Where it takes effect is the machine of the site's cluster that
+> runs that version, so the machine's updater is an executor of
+> `deletions` beside the backup hubs (`Class::counted_by`), and the class
+> is enforced from this amendment on. Every image carries the entries it
+> keeps (`/etc/atomos/entries`, `atomos_brake::kept`) and every manifest
+> declares them (`entry <kind> <name>` lines after the limits), lines of
+> the declaration whose digest the build stamps into the signed `.osrel`
+> (`atomos_brake::declaration`); before the updater writes a byte it counts each entry the running image keeps and
+> the update does not as a deletion, weighed by how many go, consent
+> `counted`, under the existing approval path -- nothing in the actor's
+> own command line, which only forecasts it. A workload taken out or
+> renamed keeps every entry and counts nothing -- but for a workload that
+> mounts a volume: until the CSI driver retains each volume apart from the
+> namespace of the workload that claims it (roadmap M19.29; decision 0148
+> as amended 2026-12-25), each mount is kept as `mount <workload>/<volume>`,
+> and taking that workload out or renaming it is counted. The class's
+> limits are unchanged, 10/20.
 
 ## Context
 

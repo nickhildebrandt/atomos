@@ -27,7 +27,8 @@
 //!   (`cgroup-root`, decision 0152), every
 //!   pod held to Kubernetes's restricted standard ([`ADMISSION`]) and no
 //!   namespace labelled with less ([`POLICY`], which `atomos-node cluster-join` lays among the manifests
-//!   k3s applies at its start), the
+//!   k3s applies at its start, beside the objects of the workloads the
+//!   cluster runs, [`WORKLOADS`], derived from their lines), the
 //!   kubelet held to the kernel's settings the hardening module writes, and
 //!   none of k3s's bundled components -- Traefik, its load balancer, its
 //!   local storage, its metrics, `CoreDNS`, the Helm controller and the
@@ -134,6 +135,11 @@ pub const ADMISSION: &str = "/etc/rancher/k3s/admission.yaml";
 /// ([`atomos_node::cluster::POLICY`]).
 pub const POLICY: &str = atomos_node::cluster::POLICY;
 
+/// The objects of the workloads the cluster runs, derived from their lines
+/// (roadmap M5.87), as the image ships them for `atomos-node cluster-join`
+/// to lay among k3s's manifests ([`atomos_node::cluster::WORKLOADS`]).
+pub const WORKLOADS: &str = atomos_node::cluster::WORKLOADS;
+
 /// The unit that lays the cluster's authorities down.
 pub const AUTHORITIES_UNIT: &str = "atomos-k3s-authorities";
 
@@ -161,6 +167,7 @@ const NETWORK: &str = "network";
 const ADDRESS: &str = "address";
 const FOUNDER: &str = "founder";
 const OTHERS: &str = "others";
+const OBJECTS: &str = "objects";
 
 /// The module.
 #[derive(Debug)]
@@ -200,6 +207,7 @@ impl Module for K3s {
         .with(ADDRESS, cluster.address.as_str())
         .with(FOUNDER, (cluster.founder() == name).to_string())
         .with(OTHERS, others.join(" "))
+        .with(OBJECTS, cluster.objects.as_str())
         .downloading(BINARY);
         for path in [
             PATH,
@@ -210,6 +218,7 @@ impl Module for K3s {
             AUDIT,
             ADMISSION,
             POLICY,
+            WORKLOADS,
         ] {
             step = step.writes(Place::path(path));
         }
@@ -235,6 +244,7 @@ impl Module for K3s {
             (input(NAME)?, input(SITE)?, input(NETWORK)?, input(ADDRESS)?);
         let founder = input(FOUNDER)? == "true";
         let others: Vec<&str> = input(OTHERS)?.split_whitespace().collect();
+        let objects = input(OBJECTS)?;
 
         let binary = build
             .downloaded(BINARY.name)
@@ -269,6 +279,12 @@ impl Module for K3s {
                 POLICY,
                 POLICY_FILE.to_owned(),
                 "no namespace labelled with less than the restricted standard (decision 0148)",
+            ),
+            (
+                WORKLOADS,
+                objects.clone(),
+                "the objects of the workloads the cluster runs, derived from their lines \
+                 (roadmap M5.87)",
             ),
         ] {
             systemfile::install(

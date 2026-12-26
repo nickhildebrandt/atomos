@@ -469,11 +469,12 @@ entries! {
     /// 0270, roadmap M6.29).
     UNBUILT_PASSWORD_POLICY = "unbuilt-password-policy", Unbuilt, Held(Medium), Configuration, None,
         "The project's password policy is not held on the machine yet";
-    /// A project's workloads and the entries that keep their data, which
-    /// nothing runs yet: the cluster that runs them, and what it is given,
-    /// are roadmap M5.87's part 2 (workloadcore) and the rows after it.
+    /// A project's workloads and the entries that keep their data, given to
+    /// its cluster as objects while what runs them is not all built: the
+    /// images' delivery (roadmap M5.35), each kind of entry's provider, a
+    /// cluster where no site writes one.
     UNBUILT_WORKLOADS = "unbuilt-workloads", Unbuilt, Held(Medium), Configuration, None,
-        "The project's workloads and their entries are not run yet";
+        "What runs the project's workloads and their entries is not all there yet";
     /// The Debian this atomos builds on nears the end of its support, or
     /// passed it (round 15's 3.5, decision 0044).
     DEBIAN_SUPPORT_ENDING = "debian-support-ending", Build, Operational, Operation, None,

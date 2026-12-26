@@ -1,0 +1,857 @@
+== /etc/atomos/administrators  file, 0644, 0:0
+# Written by atomos: updates: whose signature the machine takes an update under.
+# Changes here are replaced on the next build; change the configuration instead.
+nick 2026-12-12 2027-12-12 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBERERERERERERERERERERERERERERERERERERERERER
+== /etc/atomos/brake  file, 0644, 0:0
+# Written by atomos: updates: how many acts of each class one administrator and the project may make before the velocity brake blocks the next.
+# Changes here are replaced on the next build; change the configuration instead.
+administrator_grants 3 5 6 10
+administrator_removals 5 10 10 20
+publications 5 20 10 40
+device_admissions 50 100 100 200
+device_locks 50 100 100 200
+certificate_revocations 20 50 40 100
+shell_access 20 50 40 100
+secret_reads 50 200 100 400
+secret_changes 20 50 40 100
+deletions 10 20 20 40
+backup_reductions 2 3 4 6
+weakenings 5 10 10 20
+identity_changes 50 100 100 200
+containment 5 10 10 20
+== /etc/atomos/credentials.d/updates  file, 0600, 0:0
+# Written by atomos: the receiver is given the key the project made for
+# this machine, which its vault holds (decision 0098).
+give	atomos-update-receive@.service	receiver.key	receiver_gw
+== /etc/atomos/entries  file, 0644, 0:0
+# Written by atomos: updates: the entries that keep the workloads' data, each one a newer version no longer keeps a deletion the velocity brake counts.
+# Changes here are replaced on the next build; change the configuration instead.
+database_cluster shop-db
+database shop-db/shop
+bucket shop-media
+volume search-index
+== /etc/atomos/recovery  file, 0644, 0:0
+# Written by atomos: updates: the project's recovery key, the one signature that admits a second administrator and releases what the velocity brake blocks on its own.
+# Changes here are replaced on the next build; change the configuration instead.
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIi
+== /etc/atomos/update  file, 0644, 0:0
+# Written by atomos: updates: the project and the machine it is.
+# Changes here are replaced on the next build; change the configuration instead.
+project office
+machine gw
+== /etc/group  file, 0644, 0:0
+root:x:0:
+adm:x:4:
+sudo:x:27:
+audio:x:29:
+shadow:x:42:
+video:x:44:
+kvm:x:993:
+nogroup:x:65534:
+atomos-time:x:823:
+atomos-time-serve:x:382:
+atomos-receive:x:345:
+atomos-ingress:x:487:
+== /etc/gshadow  file, 0640, 0:42
+root:*::
+adm:*::
+sudo:*::
+audio:*::
+shadow:*::
+video:*::
+kvm:*::
+nogroup:*::
+atomos-time:!::
+atomos-time-serve:!::
+atomos-receive:!::
+atomos-ingress:!::
+== /etc/passwd  file, 0644, 0:0
+root:x:0:0:root:/root:/bin/bash
+daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
+_apt:x:42:65534::/nonexistent:/usr/sbin/nologin
+nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
+atomos-time:x:823:823:atomos-time:/nonexistent:/usr/sbin/nologin
+atomos-time-serve:x:382:382:atomos-time-serve:/nonexistent:/usr/sbin/nologin
+atomos-receive:x:345:345:atomos-receive:/nonexistent:/usr/sbin/nologin
+atomos-ingress:x:487:487:atomos-ingress:/nonexistent:/usr/sbin/nologin
+== /etc/shadow  file, 0640, 0:42
+root:*:20714:0:99999:7:::
+daemon:*:20714:0:99999:7:::
+_apt:*:20714:0:99999:7:::
+nobody:*:20714:0:99999:7:::
+atomos-time:!:::::::
+atomos-time-serve:!:::::::
+atomos-receive:!:::::::
+atomos-ingress:!:::::::
+== /etc/systemd/system-generators/atomos-trial-generator  link to /usr/lib/atomos/atomos-trial-generator, 0777, 0:0
+== /etc/systemd/system/atomos-update-brake-clock.service  file, 0644, 0:0
+# Written by atomos: the atomos-update-brake-clock service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Read the boot and the TPM's clock, and keep the ledger's anchor, for the velocity brake
+After=tpm2.target
+
+[Service]
+Type=oneshot
+Slice=base-agent.slice
+ExecStart=/bin/sh -c "mkdir -p /run/atomos-brake; { echo \"$$ATOMOS_BOOT\"; tpm2_readclock 2>/dev/null; } > /run/atomos-brake/sensed.new; mv -f /run/atomos-brake/sensed.new /run/atomos-brake/sensed; exit 0"
+ExecStart=-/bin/sh -c "mkdir -p /run/atomos-brake/anchor; if [ ! -e /dev/tpmrm0 ]; then rm -f /run/atomos-brake/anchor/public /run/atomos-brake/anchor/count /run/atomos-brake/anchor/undefined; printf \"reached\\n/dev/tpmrm0 is not there\\n\" >/run/atomos-brake/anchor/failed; exit 0; fi; set -u; d=/run/atomos-brake/anchor; i=0x1a70003; p=0x1a70002; waited=0; pause=1; rest() { [ \"$$waited\" -lt 10 ] || return 1; sleep \"$$pause\"; waited=$$((waited + pause)); [ \"$$pause\" -ge 8 ] || pause=$$((pause * 2)); }; r=0x1a70004; first_read() { rm -f \"$$d/first-public\" \"$$d/first\" \"$$d/first-unwritten\" \"$$d/first-absent\"; /usr/bin/tpm2_nvreadpublic >\"$$d/listed\" 2>\"$$d/said\" || return 1; grep -qx \"$$r:\" \"$$d/listed\" || { : >\"$$d/first-absent\"; return 0; }; /usr/bin/tpm2_nvreadpublic \"$$r\" >\"$$d/first-public\" 2>\"$$d/said\" || return 1; if grep -q \"[|]written\" \"$$d/first-public\"; then /usr/bin/tpm2_nvread -C \"$$r\" -s 8 -o \"$$d/first\" \"$$r\" 2>\"$$d/said\"; else : >\"$$d/first-unwritten\"; fi; }; reset=; first_reset() { [ -z \"$$reset\" ] || return 0; /usr/bin/tpm2_nvreadpublic >\"$$d/listed\" 2>\"$$d/said\" || return 1; if grep -qx \"$$r:\" \"$$d/listed\"; then /usr/bin/tpm2_nvundefine \"$$r\" -C o 2>\"$$d/said\" || return 1; fi; /usr/bin/tpm2_nvdefine \"$$r\" -C o -s 8 -a 0x2040004 >/dev/null 2>\"$$d/said\" && reset=done; }; first_known() { waited=0; pause=1; until first_read; do rest && continue; { echo first; cat \"$$d/said\"; } >\"$$d/first-failed\"; return 1; done; }; first_written() { [ -e \"$$d/first-unwritten\" ] || return 0; waited=0; pause=1; until /usr/bin/tpm2_nvwrite -C \"$$r\" -i \"$$d/count\" \"$$r\" 2>\"$$d/said\"; do rest && continue; { echo first; cat \"$$d/said\"; } >\"$$d/first-failed\"; return 1; done; first_known; }; rm -f \"$$d/public\" \"$$d/count\" \"$$d/failed\" \"$$d/undefined\" \"$$d/first-public\" \"$$d/first\" \"$$d/first-unwritten\" \"$$d/first-absent\" \"$$d/first-failed\" \"$$d/said\" \"$$d/listed\"; while :; do step=reached; if /usr/bin/tpm2_nvreadpublic >\"$$d/listed\" 2>\"$$d/said\"; then if ! grep -qx \"$$i:\" \"$$d/listed\"; then : >\"$$d/undefined\"; break; elif /usr/bin/tpm2_nvreadpublic \"$$i\" >\"$$d/public\" 2>\"$$d/said\"; then if ! grep -q \"[|]written\" \"$$d/public\"; then rm -f \"$$d/public\"; : >\"$$d/undefined\"; break; fi; step=read; /usr/bin/tpm2_nvread -C \"$$i\" -s 8 -o \"$$d/count\" \"$$i\" 2>\"$$d/said\" && break; fi; fi; rest && continue; { echo \"$$step\"; cat \"$$d/said\"; } >\"$$d/failed\"; break; done; [ ! -s \"$$d/count\" ] || first_known; rm -f \"$$d/said\" \"$$d/listed\"; what=$$(/usr/lib/atomos/atomos-update brake anchor) || what=none; case \"$$what\" in none) ;; begin) set -u; d=/run/atomos-brake/anchor; i=0x1a70003; p=0x1a70002; waited=0; pause=1; rest() { [ \"$$waited\" -lt 10 ] || return 1; sleep \"$$pause\"; waited=$$((waited + pause)); [ \"$$pause\" -ge 8 ] || pause=$$((pause * 2)); }; r=0x1a70004; first_read() { rm -f \"$$d/first-public\" \"$$d/first\" \"$$d/first-unwritten\" \"$$d/first-absent\"; /usr/bin/tpm2_nvreadpublic >\"$$d/listed\" 2>\"$$d/said\" || return 1; grep -qx \"$$r:\" \"$$d/listed\" || { : >\"$$d/first-absent\"; return 0; }; /usr/bin/tpm2_nvreadpublic \"$$r\" >\"$$d/first-public\" 2>\"$$d/said\" || return 1; if grep -q \"[|]written\" \"$$d/first-public\"; then /usr/bin/tpm2_nvread -C \"$$r\" -s 8 -o \"$$d/first\" \"$$r\" 2>\"$$d/said\"; else : >\"$$d/first-unwritten\"; fi; }; reset=; first_reset() { [ -z \"$$reset\" ] || return 0; /usr/bin/tpm2_nvreadpublic >\"$$d/listed\" 2>\"$$d/said\" || return 1; if grep -qx \"$$r:\" \"$$d/listed\"; then /usr/bin/tpm2_nvundefine \"$$r\" -C o 2>\"$$d/said\" || return 1; fi; /usr/bin/tpm2_nvdefine \"$$r\" -C o -s 8 -a 0x2040004 >/dev/null 2>\"$$d/said\" && reset=done; }; first_known() { waited=0; pause=1; until first_read; do rest && continue; { echo first; cat \"$$d/said\"; } >\"$$d/first-failed\"; return 1; done; }; first_written() { [ -e \"$$d/first-unwritten\" ] || return 0; waited=0; pause=1; until /usr/bin/tpm2_nvwrite -C \"$$r\" -i \"$$d/count\" \"$$r\" 2>\"$$d/said\"; do rest && continue; { echo first; cat \"$$d/said\"; } >\"$$d/first-failed\"; return 1; done; first_known; }; rm -f \"$$d/public\" \"$$d/count\" \"$$d/failed\" \"$$d/said\" \"$$d/listed\" \"$$d/undefined\" \"$$d/first-public\" \"$$d/first\" \"$$d/first-unwritten\" \"$$d/first-absent\" \"$$d/first-failed\"; while :; do step=reached; if /usr/bin/tpm2_nvreadpublic >\"$$d/listed\" 2>\"$$d/said\"; then if ! grep -qx \"$$i:\" \"$$d/listed\"; then step=defined; /usr/bin/tpm2_nvdefine \"$$i\" -C o -s 8 -a 0x2040014 >/dev/null 2>\"$$d/said\" && continue; elif /usr/bin/tpm2_nvreadpublic \"$$i\" >\"$$d/public\" 2>\"$$d/said\"; then if grep -q \"[|]written\" \"$$d/public\"; then step=read; if /usr/bin/tpm2_nvread -C \"$$i\" -s 8 -o \"$$d/count\" \"$$i\" 2>\"$$d/said\"; then break; fi; else step=counted; step=first; first_reset && step=counted && /usr/bin/tpm2_nvincrement -C \"$$i\" \"$$i\" 2>\"$$d/said\" && continue; fi; fi; fi; rest && continue; f=\"$$d/failed\"; { echo \"$$step\"; cat \"$$d/said\"; } >\"$$f\"; break; done; [ ! -s \"$$d/count\" ] || { first_known && first_written; }; rm -f \"$$d/said\" \"$$d/listed\" ;; *) set -u; d=/run/atomos-brake/anchor; i=0x1a70003; p=0x1a70002; waited=0; pause=1; rest() { [ \"$$waited\" -lt 10 ] || return 1; sleep \"$$pause\"; waited=$$((waited + pause)); [ \"$$pause\" -ge 8 ] || pause=$$((pause * 2)); }; r=0x1a70004; first_read() { rm -f \"$$d/first-public\" \"$$d/first\" \"$$d/first-unwritten\" \"$$d/first-absent\"; /usr/bin/tpm2_nvreadpublic >\"$$d/listed\" 2>\"$$d/said\" || return 1; grep -qx \"$$r:\" \"$$d/listed\" || { : >\"$$d/first-absent\"; return 0; }; /usr/bin/tpm2_nvreadpublic \"$$r\" >\"$$d/first-public\" 2>\"$$d/said\" || return 1; if grep -q \"[|]written\" \"$$d/first-public\"; then /usr/bin/tpm2_nvread -C \"$$r\" -s 8 -o \"$$d/first\" \"$$r\" 2>\"$$d/said\"; else : >\"$$d/first-unwritten\"; fi; }; reset=; first_reset() { [ -z \"$$reset\" ] || return 0; /usr/bin/tpm2_nvreadpublic >\"$$d/listed\" 2>\"$$d/said\" || return 1; if grep -qx \"$$r:\" \"$$d/listed\"; then /usr/bin/tpm2_nvundefine \"$$r\" -C o 2>\"$$d/said\" || return 1; fi; /usr/bin/tpm2_nvdefine \"$$r\" -C o -s 8 -a 0x2040004 >/dev/null 2>\"$$d/said\" && reset=done; }; first_known() { waited=0; pause=1; until first_read; do rest && continue; { echo first; cat \"$$d/said\"; } >\"$$d/first-failed\"; return 1; done; }; first_written() { [ -e \"$$d/first-unwritten\" ] || return 0; waited=0; pause=1; until /usr/bin/tpm2_nvwrite -C \"$$r\" -i \"$$d/count\" \"$$r\" 2>\"$$d/said\"; do rest && continue; { echo first; cat \"$$d/said\"; } >\"$$d/first-failed\"; return 1; done; first_known; }; rm -f \"$$d/public\" \"$$d/count\" \"$$d/failed\" \"$$d/said\" \"$$d/listed\" \"$$d/undefined\" \"$$d/first-public\" \"$$d/first\" \"$$d/first-unwritten\" \"$$d/first-absent\" \"$$d/first-failed\"; while :; do step=reached; if /usr/bin/tpm2_nvreadpublic >\"$$d/listed\" 2>\"$$d/said\"; then if ! grep -qx \"$$i:\" \"$$d/listed\"; then step=defined; /usr/bin/tpm2_nvdefine \"$$i\" -C o -s 8 -a 0x2040014 >/dev/null 2>\"$$d/said\" && continue; elif /usr/bin/tpm2_nvreadpublic \"$$i\" >\"$$d/public\" 2>\"$$d/said\"; then if grep -q \"[|]written\" \"$$d/public\"; then step=read; if /usr/bin/tpm2_nvread -C \"$$i\" -s 8 -o \"$$d/count\" \"$$i\" 2>\"$$d/said\"; then break; fi; else step=counted; step=first; first_reset && step=counted && /usr/bin/tpm2_nvincrement -C \"$$i\" \"$$i\" 2>\"$$d/said\" && continue; fi; fi; fi; rest && continue; f=\"$$d/failed\"; { echo \"$$step\"; cat \"$$d/said\"; } >\"$$f\"; break; done; [ ! -s \"$$d/count\" ] || { first_known && first_written; }; rm -f \"$$d/said\" \"$$d/listed\"; if [ -e /run/atomos-brake/anchor/failed ]; then echo \"<4>atomos-update: the velocity brake\'s ledger anchor is not raised: the TPM did not read it\" >&2; exit 1; fi; if [ -e /run/atomos-brake/anchor/first-failed ] || { [ ! -s /run/atomos-brake/anchor/first ] && [ ! -e /run/atomos-brake/anchor/first-absent ]; }; then echo \"<4>atomos-update: the velocity brake\'s ledger anchor is not raised: the record of the count it was begun at is not read written\" >&2; exit 1; fi; set -u; d=/run/atomos-brake/anchor; i=0x1a70003; p=0x1a70002; waited=0; pause=1; rest() { [ \"$$waited\" -lt 10 ] || return 1; sleep \"$$pause\"; waited=$$((waited + pause)); [ \"$$pause\" -ge 8 ] || pause=$$((pause * 2)); }; target=$$(echo \"$$what\") || exit 1; first=; count=; while :; do step=read; if /usr/bin/tpm2_nvread -C \"$$i\" -s 8 -o \"$$d/count\" \"$$i\" 2>\"$$d/said\"; then count=$$(od -An -tu8 --endian=big \"$$d/count\" | tr -d \" \"); first=$${first:-$$count}; [ \"$$count\" -lt \"$$target\" ] || break; step=count; /usr/bin/tpm2_nvincrement -C \"$$i\" \"$$i\" 2>\"$$d/said\" && { pause=1; continue; }; fi; rest && continue; if [ \"$${count:-0}\" -gt \"$${first:-0}\" ]; then echo \"<4>atomos-update: the velocity brake\'s ledger anchor was raised by $$((count - first)) of $$((target - first)) count(s) before the TPM stopped answering, and the next start raises it on: $$(cat \"$$d/said\")\" >&2; break; fi; echo \"<3>atomos-update: the TPM refused to $$step the velocity brake\'s ledger anchor for 10 seconds of tries, and it is not raised: $$(cat \"$$d/said\")\" >&2; exit 1; done; rm -f \"$$d/said\"; /usr/bin/tpm2_nvreadpublic \"$$i\" >\"$$d/public\" ;; esac"
+Restart=no
+# As root (§12b): this unit keeps the machine's versions: the slots' partitions, the ESP, the TPM and the firmware's variables are root's.
+User=root
+Group=root
+PrivatePIDs=yes
+SupplementaryGroups=tss
+Environment=TPM2TOOLS_TCTI=device:/dev/tpmrm0
+Environment=ATOMOS_BOOT=%b
+RuntimeDirectory=atomos-brake
+RuntimeDirectoryPreserve=yes
+TimeoutStartSec=3min
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+DeviceAllow=/dev/tpmrm0 rw
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+# ProtectClock= left out: it reads the kernel's discipline of the clock, which ProtectClock= refuses; without CAP_SYS_TIME the kernel refuses every change.
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=@clock
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+== /etc/systemd/system/atomos-update-fallback.service  file, 0644, 0:0
+# Written by atomos: the atomos-update-fallback service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Start a version on trial again whose boot did not complete
+OnSuccess=atomos-update-reboot.service
+
+[Service]
+Type=oneshot
+Slice=base-agent.slice
+ExecStart=/usr/lib/atomos/atomos-update trial
+Restart=no
+# As root (§12b): this unit keeps the machine's versions: the slots' partitions, the ESP, the TPM and the firmware's variables are root's.
+User=root
+Group=root
+PrivatePIDs=yes
+RuntimeDirectory=atomos-update-restart
+RuntimeDirectoryPreserve=yes
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+== /etc/systemd/system/atomos-update-fallback.timer  file, 0644, 0:0
+# Written by atomos: by when atomos-update-fallback runs.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Start a version on trial again whose boot did not complete
+DefaultDependencies=no
+Requires=sysinit.target
+After=sysinit.target atomos-keyring.service
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Timer]
+OnActiveSec=15min
+AccuracySec=1min
+Unit=atomos-update-fallback.service
+
+[Install]
+WantedBy=multi-user.target
+== /etc/systemd/system/atomos-update-floor.service  file, 0644, 0:0
+# Written by atomos: the atomos-update-floor service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Read this machine's minimum version from its TPM
+Wants=tpm2.target dev-tpmrm0.device
+After=tpm2.target dev-tpmrm0.device
+Before=boot-complete.target
+
+[Service]
+Type=oneshot
+Slice=base-agent.slice
+RemainAfterExit=yes
+ExecStart=/bin/sh -c "set -u; d=/run/atomos-update-floor; i=0x1a70001; p=0x1a70002; waited=0; pause=1; rest() { [ \"$$waited\" -lt 60 ] || return 1; sleep \"$$pause\"; waited=$$((waited + pause)); [ \"$$pause\" -ge 8 ] || pause=$$((pause * 2)); }; pol() { /usr/bin/tpm2_createpolicy --policy-pcr -l sha256:7 -L \"$$d/proven-policy\" >/dev/null 2>\"$$d/said\" || return 1; /usr/bin/tpm2_flushcontext -l >/dev/null 2>&1; return 0; }; prove() { rm -f \"$$d/proven-absent\" \"$$d/proven-public\" \"$$d/proven\"; pol || return 1; if ! grep -qx \"$$p:\" \"$$d/listed\"; then : >\"$$d/proven-absent\"; return 0; fi; /usr/bin/tpm2_nvreadpublic \"$$p\" >\"$$d/proven-public\" 2>\"$$d/said\" || return 1; grep -qx \"    value: 0x22040008\" \"$$d/proven-public\" || return 0; /usr/bin/tpm2_nvread -C \"$$p\" -s 8 -o \"$$d/proven\" \"$$p\" 2>\"$$d/said\"; }; rm -f \"$$d/public\" \"$$d/count\" \"$$d/failed\" \"$$d/said\" \"$$d/listed\" \"$$d/proven-public\" \"$$d/proven\" \"$$d/proven-absent\" \"$$d/proven-failed\"; while :; do step=reached; if /usr/bin/tpm2_nvreadpublic >\"$$d/listed\" 2>\"$$d/said\"; then if ! grep -qx \"$$i:\" \"$$d/listed\"; then step=defined; /usr/bin/tpm2_nvdefine \"$$i\" -C o -s 8 -a 0x2040014 >/dev/null 2>\"$$d/said\" && continue; elif /usr/bin/tpm2_nvreadpublic \"$$i\" >\"$$d/public\" 2>\"$$d/said\"; then if grep -q \"[|]written\" \"$$d/public\"; then step=read; if /usr/bin/tpm2_nvread -C \"$$i\" -s 8 -o \"$$d/count\" \"$$i\" 2>\"$$d/said\"; then step=proven; prove && break; fi; else step=counted; /usr/bin/tpm2_nvincrement -C \"$$i\" \"$$i\" 2>\"$$d/said\" && continue; fi; fi; fi; rest && continue; if [ \"$$step\" = proven ]; then f=\"$$d/proven-failed\"; else f=\"$$d/failed\"; fi; { echo \"$$step\"; cat \"$$d/said\"; } >\"$$f\"; break; done; rm -f \"$$d/said\" \"$$d/listed\""
+ExecStart=-/usr/lib/atomos/atomos-time wait 0
+ExecStart=/usr/lib/atomos/atomos-update floor held
+Restart=no
+# As root (§12b): this unit keeps the machine's versions: the slots' partitions, the ESP, the TPM and the firmware's variables are root's.
+User=root
+Group=root
+PrivatePIDs=yes
+SupplementaryGroups=tss
+Environment=TPM2TOOLS_TCTI=device:/dev/tpmrm0
+RuntimeDirectory=atomos-update-floor
+RuntimeDirectoryPreserve=yes
+TimeoutStartSec=5min
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+DeviceAllow=/dev/tpmrm0 rw
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+# ProtectClock= left out: it reads the kernel's discipline of the clock, which ProtectClock= refuses; without CAP_SYS_TIME the kernel refuses every change.
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=@clock
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=multi-user.target
+== /etc/systemd/system/atomos-update-floor.service.d/10-atomos-boot-check.conf  file, 0644, 0:0
+# Written by atomos: atomos-update-floor.service, a check boot-complete.target is ordered after.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Before=boot-complete.target
+OnFailure=atomos-update-fallback.service
+
+[Service]
+RestartMode=direct
+== /etc/systemd/system/atomos-update-hardware.service  file, 0644, 0:0
+# Written by atomos: the atomos-update-hardware service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Record the hardware this machine has, and hold it to the version that runs
+StartLimitIntervalSec=0
+After=atomos-update-floor.service
+
+[Service]
+Type=oneshot
+Slice=base-agent.slice
+ExecStart=/usr/lib/atomos/atomos-update hardware
+Restart=no
+# As root (§12b): this unit keeps the machine's versions: the slots' partitions, the ESP, the TPM and the firmware's variables are root's.
+User=root
+Group=root
+PrivatePIDs=yes
+RuntimeDirectory=atomos-update-hardware
+RuntimeDirectoryPreserve=yes
+
+# Decided by atomos, not by the service (§12).
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=multi-user.target
+== /etc/systemd/system/atomos-update-push-a.socket  file, 0644, 0:0
+# Written by atomos: the socket of the atomos-update-push-a service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The socket of: Write a version an administrator pushes into slot a
+
+[Socket]
+ListenStream=/run/atomos-update/push-a
+Accept=yes
+SocketUser=atomos-receive
+SocketGroup=atomos-receive
+SocketMode=0600
+DirectoryMode=0755
+MaxConnections=1
+
+[Install]
+WantedBy=sockets.target
+== /etc/systemd/system/atomos-update-push-a@.service  file, 0644, 0:0
+# Written by atomos: the atomos-update-push-a service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Write a version an administrator pushes into slot a
+OnSuccess=atomos-update-reboot.service
+Wants=atomos-update-hardware.service atomos-update-brake-clock.service
+After=boot-complete.target systemd-bless-boot.service atomos-update-floor.service atomos-update-raise.service atomos-update-hardware.service atomos-update-brake-clock.service
+
+[Service]
+Type=oneshot
+Slice=base-agent.slice
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+ExecStart=/usr/lib/atomos/atomos-update take a
+Restart=no
+KillSignal=SIGKILL
+SuccessExitStatus=3
+# As root (§12b): this unit keeps the machine's versions: the slots' partitions, the ESP, the TPM and the firmware's variables are root's.
+User=root
+Group=root
+PrivatePIDs=yes
+RuntimeDirectory=atomos-update-restart
+RuntimeDirectoryPreserve=yes
+TemporaryFileSystem=/run
+BindReadOnlyPaths=-/run/atomos-update-floor
+BindReadOnlyPaths=-/run/atomos-update-hardware
+BindReadOnlyPaths=-/run/atomos-brake
+BindReadOnlyPaths=/dev
+ReadWritePaths=/efi
+TimeoutStartSec=1d
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+DeviceAllow=/dev/disk/atomos/a rw
+DeviceAllow=/dev/disk/atomos/a-verity rw
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+# ProtectClock= left out: it reads the kernel's discipline of the clock, which ProtectClock= refuses; without CAP_SYS_TIME the kernel refuses every change.
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=@clock
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+== /etc/systemd/system/atomos-update-push-b.socket  file, 0644, 0:0
+# Written by atomos: the socket of the atomos-update-push-b service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The socket of: Write a version an administrator pushes into slot b
+
+[Socket]
+ListenStream=/run/atomos-update/push-b
+Accept=yes
+SocketUser=atomos-receive
+SocketGroup=atomos-receive
+SocketMode=0600
+DirectoryMode=0755
+MaxConnections=1
+
+[Install]
+WantedBy=sockets.target
+== /etc/systemd/system/atomos-update-push-b@.service  file, 0644, 0:0
+# Written by atomos: the atomos-update-push-b service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Write a version an administrator pushes into slot b
+OnSuccess=atomos-update-reboot.service
+Wants=atomos-update-hardware.service atomos-update-brake-clock.service
+After=boot-complete.target systemd-bless-boot.service atomos-update-floor.service atomos-update-raise.service atomos-update-hardware.service atomos-update-brake-clock.service
+
+[Service]
+Type=oneshot
+Slice=base-agent.slice
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+ExecStart=/usr/lib/atomos/atomos-update take b
+Restart=no
+KillSignal=SIGKILL
+SuccessExitStatus=3
+# As root (§12b): this unit keeps the machine's versions: the slots' partitions, the ESP, the TPM and the firmware's variables are root's.
+User=root
+Group=root
+PrivatePIDs=yes
+RuntimeDirectory=atomos-update-restart
+RuntimeDirectoryPreserve=yes
+TemporaryFileSystem=/run
+BindReadOnlyPaths=-/run/atomos-update-floor
+BindReadOnlyPaths=-/run/atomos-update-hardware
+BindReadOnlyPaths=-/run/atomos-brake
+BindReadOnlyPaths=/dev
+ReadWritePaths=/efi
+TimeoutStartSec=1d
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+DeviceAllow=/dev/disk/atomos/b rw
+DeviceAllow=/dev/disk/atomos/b-verity rw
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+# ProtectClock= left out: it reads the kernel's discipline of the clock, which ProtectClock= refuses; without CAP_SYS_TIME the kernel refuses every change.
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=@clock
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+== /etc/systemd/system/atomos-update-raise.service  file, 0644, 0:0
+# Written by atomos: the atomos-update-raise service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Raise this machine's minimum version to the version marked good
+DefaultDependencies=no
+Requires=atomos-update-floor.service
+Conflicts=shutdown.target
+After=atomos-update-floor.service boot-complete.target systemd-bless-boot.service
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+Slice=base-agent.slice
+ExecCondition=/usr/lib/atomos/atomos-update marked-good
+ExecCondition=/usr/lib/atomos/atomos-time wait 0
+ExecStart=/usr/lib/atomos/atomos-update floor record
+ExecStart=/bin/sh -c "set -u; d=/run/atomos-update-floor; i=0x1a70001; p=0x1a70002; waited=0; pause=1; rest() { [ \"$$waited\" -lt 300 ] || return 1; sleep \"$$pause\"; waited=$$((waited + pause)); [ \"$$pause\" -ge 8 ] || pause=$$((pause * 2)); }; pol() { /usr/bin/tpm2_createpolicy --policy-pcr -l sha256:7 -L \"$$d/proven-policy\" >/dev/null 2>\"$$d/said\" || return 1; /usr/bin/tpm2_flushcontext -l >/dev/null 2>&1; return 0; }; prove() { rm -f \"$$d/proven-absent\" \"$$d/proven-public\" \"$$d/proven\"; pol || return 1; if ! grep -qx \"$$p:\" \"$$d/listed\"; then : >\"$$d/proven-absent\"; return 0; fi; /usr/bin/tpm2_nvreadpublic \"$$p\" >\"$$d/proven-public\" 2>\"$$d/said\" || return 1; grep -qx \"    value: 0x22040008\" \"$$d/proven-public\" || return 0; /usr/bin/tpm2_nvread -C \"$$p\" -s 8 -o \"$$d/proven\" \"$$p\" 2>\"$$d/said\"; }; [ -f \"$$d/proven-next\" ] || exit 0; while :; do step=list; if /usr/bin/tpm2_nvreadpublic >\"$$d/listed\" 2>\"$$d/said\"; then if ! grep -qx \"$$p:\" \"$$d/listed\"; then step=define; pol && /usr/bin/tpm2_nvdefine \"$$p\" -C o -s 8 -a 0x2040008 -L \"$$d/proven-policy\" >/dev/null 2>\"$$d/said\" && continue; elif [ -f \"$$d/proven-replace\" ]; then step=replace; /usr/bin/tpm2_nvundefine \"$$p\" -C o 2>\"$$d/said\" && rm -f \"$$d/proven-replace\" && continue; else step=write; /usr/bin/tpm2_nvwrite -C \"$$p\" -P pcr:sha256:7 -i \"$$d/proven-next\" \"$$p\" 2>\"$$d/said\" && break; fi; fi; rest && continue; echo \"<4>atomos-update: the TPM refused to $$step the record of the last version proven for 300 seconds of tries, and a version is held to the record before it: $$(cat \"$$d/said\")\" >&2; break; done; rm -f \"$$d/proven-next\" \"$$d/proven-replace\" \"$$d/proven-failed\"; while :; do /usr/bin/tpm2_nvreadpublic >\"$$d/listed\" 2>\"$$d/said\" && prove && break; rest && continue; { echo proven; cat \"$$d/said\"; } >\"$$d/proven-failed\"; break; done; rm -f \"$$d/said\" \"$$d/listed\"; exit 0"
+ExecStart=/bin/sh -c "set -u; d=/run/atomos-update-floor; i=0x1a70001; p=0x1a70002; waited=0; pause=1; rest() { [ \"$$waited\" -lt 300 ] || return 1; sleep \"$$pause\"; waited=$$((waited + pause)); [ \"$$pause\" -ge 8 ] || pause=$$((pause * 2)); }; target=$$(/usr/lib/atomos/atomos-update floor raise) || exit 1; first=; count=; while :; do step=read; if /usr/bin/tpm2_nvread -C \"$$i\" -s 8 -o \"$$d/count\" \"$$i\" 2>\"$$d/said\"; then count=$$(od -An -tu8 --endian=big \"$$d/count\" | tr -d \" \"); first=$${first:-$$count}; [ \"$$count\" -lt \"$$target\" ] || break; step=count; /usr/bin/tpm2_nvincrement -C \"$$i\" \"$$i\" 2>\"$$d/said\" && { pause=1; continue; }; fi; rest && continue; if [ \"$${count:-0}\" -gt \"$${first:-0}\" ]; then echo \"<4>atomos-update: the minimum version was raised by $$((count - first)) of $$((target - first)) day(s) before the TPM stopped answering, and the next start raises it on: $$(cat \"$$d/said\")\" >&2; break; fi; echo \"<3>atomos-update: the TPM refused to $$step the minimum version for 300 seconds of tries, and it is not raised: $$(cat \"$$d/said\")\" >&2; exit 1; done; rm -f \"$$d/said\"; /usr/bin/tpm2_nvreadpublic \"$$i\" >\"$$d/public\""
+ExecStart=/usr/lib/atomos/atomos-update floor held
+Restart=no
+# As root (§12b): this unit keeps the machine's versions: the slots' partitions, the ESP, the TPM and the firmware's variables are root's.
+User=root
+Group=root
+PrivatePIDs=yes
+SupplementaryGroups=tss
+Environment=TPM2TOOLS_TCTI=device:/dev/tpmrm0
+RuntimeDirectory=atomos-update-floor
+RuntimeDirectoryPreserve=yes
+TimeoutStartSec=1200s
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+DeviceAllow=/dev/tpmrm0 rw
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+# ProtectClock= left out: it reads the kernel's discipline of the clock, which ProtectClock= refuses; without CAP_SYS_TIME the kernel refuses every change.
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=@clock
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=multi-user.target
+== /etc/systemd/system/atomos-update-reboot.service  file, 0644, 0:0
+# Written by atomos: the atomos-update-reboot service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Start this machine again where the updater left a reason to
+SuccessAction=reboot
+ConditionDirectoryNotEmpty=/run/atomos-update-restart
+
+[Service]
+Type=oneshot
+Slice=base-agent.slice
+Restart=no
+# As root (§12b): this unit keeps the machine's versions: the slots' partitions, the ESP, the TPM and the firmware's variables are root's.
+User=root
+Group=root
+PrivatePIDs=yes
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+== /etc/systemd/system/atomos-update-receive.socket  file, 0644, 0:0
+# Written by atomos: the socket of the atomos-update-receive service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The socket of: Receive what an administrator's atomos publish sends, over mutual TLS
+
+[Socket]
+ListenStream=7443
+Accept=yes
+MaxConnections=16
+MaxConnectionsPerSource=4
+NoDelay=yes
+KeepAlive=yes
+
+[Install]
+WantedBy=sockets.target
+== /etc/systemd/system/atomos-update-receive@.service  file, 0644, 0:0
+# Written by atomos: the atomos-update-receive service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Receive what an administrator's atomos publish sends, over mutual TLS
+After=atomos-keyring.service
+
+[Service]
+Type=simple
+Slice=base-agent.slice
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+ExecStart=/usr/lib/atomos/atomos-update receive
+Restart=no
+User=atomos-receive
+Group=atomos-receive
+PrivatePIDs=yes
+LoadCredential=receiver.key:/run/atomos-keyring/give
+TemporaryFileSystem=/run
+BindReadOnlyPaths=/run/atomos-update
+MemoryMax=64M
+TasksMax=4
+RuntimeMaxSec=1d
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+== /etc/systemd/system/atomos-update-report.socket  file, 0644, 0:0
+# Written by atomos: the socket of the atomos-update-report service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The socket of: Say this machine's report: its version, proven or not, and its boot
+
+[Socket]
+ListenStream=/run/atomos-update/report
+Accept=yes
+SocketUser=atomos-receive
+SocketGroup=atomos-receive
+SocketMode=0600
+DirectoryMode=0755
+MaxConnections=4
+
+[Install]
+WantedBy=sockets.target
+== /etc/systemd/system/atomos-update-report@.service  file, 0644, 0:0
+# Written by atomos: the atomos-update-report service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Say this machine's report: its version, proven or not, and its boot
+After=atomos-update-floor.service
+
+[Service]
+Type=oneshot
+Slice=base-agent.slice
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+ExecStart=/usr/lib/atomos/atomos-update report
+Restart=no
+# As root (§12b): this unit keeps the machine's versions: the slots' partitions, the ESP, the TPM and the firmware's variables are root's.
+User=root
+Group=root
+PrivatePIDs=yes
+TemporaryFileSystem=/run
+BindReadOnlyPaths=-/run/atomos-update-floor
+TimeoutStartSec=1min
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+== /etc/systemd/system/boot-complete.target.requires/atomos-update-floor.service  link to ../atomos-update-floor.service, 0777, 0:0
+== /etc/systemd/system/boot-complete.target.requires/systemd-boot-check-no-failures.service  link to /usr/lib/systemd/system/systemd-boot-check-no-failures.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/atomos-update-fallback.timer  link to ../atomos-update-fallback.timer, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/atomos-update-floor.service  link to ../atomos-update-floor.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/atomos-update-hardware.service  link to ../atomos-update-hardware.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/atomos-update-raise.service  link to ../atomos-update-raise.service, 0777, 0:0
+== /etc/systemd/system/sockets.target.wants/atomos-update-push-a.socket  link to ../atomos-update-push-a.socket, 0777, 0:0
+== /etc/systemd/system/sockets.target.wants/atomos-update-push-b.socket  link to ../atomos-update-push-b.socket, 0777, 0:0
+== /etc/systemd/system/sockets.target.wants/atomos-update-receive.socket  link to ../atomos-update-receive.socket, 0777, 0:0
+== /etc/systemd/system/sockets.target.wants/atomos-update-report.socket  link to ../atomos-update-report.socket, 0777, 0:0
+== /etc/systemd/system/systemd-boot-check-no-failures.service.d/10-atomos-boot-check.conf  file, 0644, 0:0
+# Written by atomos: systemd-boot-check-no-failures.service, a check boot-complete.target is ordered after.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Before=boot-complete.target
+OnFailure=atomos-update-fallback.service
+StartLimitIntervalSec=1min
+StartLimitBurst=3
+
+[Service]
+Restart=on-failure
+RestartSec=5s
+RestartMode=direct
+== /etc/udev/rules.d/70-atomos-slots.rules  file, 0644, 0:0
+# Written by atomos: updates: the slots linked by where they lie (decision 0067).
+# Changes here are replaced on the next build; change the configuration instead.
+ACTION=="remove", GOTO="atomos_slots_end"
+SUBSYSTEM!="block", GOTO="atomos_slots_end"
+ENV{DEVTYPE}=="partition", ENV{ID_PART_ENTRY_TYPE}=="4f68bce3-e8cd-4db1-96e7-fbcaf984b709|2c7357ed-ebd2-46d9-aec1-23d437ec2bf5", IMPORT{program}="/usr/lib/atomos/atomos-update slot-of %k"
+ENV{ATOMOS_SLOT}=="?*", SYMLINK+="disk/atomos/$env{ATOMOS_SLOT}"
+LABEL="atomos_slots_end"
+== /usr/lib/atomos/on-trial.conf  file, 0644, 0:0
+# Written by atomos: a drop-in atomos-trial-generator lays over units, /usr/lib/atomos/on-trial.conf.
+# Changes here are replaced on the next build; change the configuration instead.
+# A version on trial (decision 0067): a unit that stops the machine when it
+# fails starts it again instead, a try counted off, until systemd-boot starts
+# the version before -- the machine stops where that one fails.
+[Unit]
+FailureAction=reboot
+== /usr/lib/atomos/rescued-on-trial.conf  file, 0644, 0:0
+# Written by atomos: a drop-in atomos-trial-generator lays over units, /usr/lib/atomos/rescued-on-trial.conf.
+# Changes here are replaced on the next build; change the configuration instead.
+# A version on trial (decision 0067) in emergency or rescue mode starts the
+# machine again, a try counted off, rather than wait for a person.
+[Unit]
+SuccessAction=reboot
+FailureAction=reboot
+
+[Service]
+RuntimeMaxSec=15min
+== /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
+# Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
+# Changes here are replaced on the next build; change the configuration instead.
+# A plain package brings programs, and a service runs only through a module.
+# This file sorts before every other preset, so the last line decides every
+# unit no line above names: `systemctl preset` changes nothing a package
+# ships.
+
+# The units the apt module runs:
+enable fstrim.timer
+
+# The units the firewall module runs:
+enable atomos-connection-table.service
+enable nftables.service
+
+# The units the health module runs:
+enable atomos-memory-errors.timer
+enable atomos-sensors.service
+enable smartmontools.service
+
+# The units the ingress module runs:
+enable atomos-ingress-assessment.service
+enable atomos-ingress.service
+enable run-atomos\x2dingress-bpf.mount
+
+# The units the journal module runs:
+enable atomos-time-retain-journal.timer
+
+# The units the keyboard module runs:
+enable console-setup.service
+enable keyboard-setup.service
+
+# The units the keyring module runs:
+enable atomos-ask-password-serial.service
+enable atomos-keyring.service
+
+# The units the networks module runs:
+enable NetworkManager-dispatcher.service
+enable NetworkManager-wait-online.service
+enable NetworkManager.service
+enable unbound.service
+
+# The units the systemd-unit module runs:
+enable getty@.service tty1
+enable remote-fs.target
+enable systemd-pstore.service
+
+# The units the time module runs:
+enable atomos-time-serve.service
+enable atomos-time-serve.socket
+enable atomos-time-steer.socket
+enable atomos-time.service
+
+# The units the updates module runs:
+enable atomos-update-fallback.timer
+enable atomos-update-floor.service
+enable atomos-update-hardware.service
+enable atomos-update-push-a.socket
+enable atomos-update-push-b.socket
+enable atomos-update-raise.service
+enable atomos-update-receive.socket
+enable atomos-update-report.socket
+enable systemd-boot-check-no-failures.service
+
+disable *

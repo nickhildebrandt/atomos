@@ -25,6 +25,8 @@
 //! brake administrator_grants 3 5 6 10
 //! brake administrator_removals 5 10 10 20
 //! ...
+//! entry database_cluster shop-db
+//! entry volume search-index
 //! signature ed25519
 //! -----BEGIN SSH SIGNATURE-----
 //! ...
@@ -60,13 +62,16 @@
 //! ([`crate::administrators::line`]), whose signature the machine takes once
 //! it runs the version; the recovery key's public half, where the project
 //! has one, which may give any approval alone; and the velocity brake's
-//! limits, a line for each class ([`atomos_brake::limits::Limits::line`]).
-//! The brake counts a publish by what it declares against what the running
-//! image carries, before anything is written, and judges it by the lower of
-//! both limits (decision 0097) -- and the writer holds what it declares to
-//! the digest the UKI it brings carries in its signed `.osrel`
-//! ([`crate::release`]), so that a manifest that declares one thing over an
-//! image of another is refused before the version starts. Each signature is over the lines, as
+//! limits, a line for each class ([`atomos_brake::limits::Limits::line`]);
+//! and the entries the version keeps its workloads' data in, a line each,
+//! none where it keeps none ([`atomos_brake::kept`]), each one the running
+//! image keeps and this one does not a deletion. The brake counts a publish
+//! by what it declares against what the running image carries, before
+//! anything is written, and judges it by the lower of both limits (decision
+//! 0097) -- and the writer holds what it declares to the digest the UKI it
+//! brings carries in its signed `.osrel` ([`crate::release`]), so that a
+//! manifest that declares one thing over an image of another is refused
+//! before the version starts. Each signature is over the lines, as
 //! they are read: the reader takes only the one way of writing each, so
 //! what is checked is what is believed.
 //!
@@ -78,6 +83,7 @@
 use std::fmt::Write as _;
 
 use atomos_brake::class::Class;
+use atomos_brake::kept::{Entry, Kept};
 use atomos_brake::limits::Limits;
 use atomos_image::disk;
 use atomos_vault::administrator::{
@@ -183,6 +189,8 @@ pub struct Declared {
     pub recovery: Option<PublicKey>,
     /// The velocity brake's limits.
     pub limits: Limits,
+    /// The entries the version keeps its workloads' data in.
+    pub entries: Kept,
 }
 
 impl Declared {
@@ -194,6 +202,7 @@ impl Declared {
             administrators: &self.administrators,
             recovery: self.recovery.as_ref(),
             limits: &self.limits,
+            entries: &self.entries,
         }
     }
 
@@ -205,6 +214,7 @@ impl Declared {
             administrators,
             recovery: None,
             limits: Limits::default(),
+            entries: Kept::default(),
         }
     }
 }
@@ -443,11 +453,22 @@ fn declared(lines: &[&str], first: usize) -> Result<(Declared, usize), Error> {
         limits = limits.read_line(class, written).ok_or(refused)?;
         number += 1;
     }
+    let mut entries: Vec<Entry> = Vec::new();
+    let expected = "an entry the version keeps, `entry <kind> <name>`, after the one before it";
+    while let Ok((written, refused)) = keyed(lines, number, "entry", expected) {
+        let entry = Kept::read_line(number, written)
+            .ok()
+            .filter(|entry| entries.last().is_none_or(|last| last < entry))
+            .ok_or(refused)?;
+        entries.push(entry);
+        number += 1;
+    }
     Ok((
         Declared {
             administrators,
             recovery,
             limits,
+            entries: Kept::of(entries),
         },
         number,
     ))
@@ -1036,6 +1057,16 @@ mod tests {
                     atomos_brake::limits::Scope::Actor,
                     atomos_brake::limits::Limit { hour: 1, day: 2 },
                 ),
+                entries: atomos_brake::kept::Kept::of([
+                    atomos_brake::kept::Entry {
+                        kind: atomos_brake::kept::Kind::Volume,
+                        name: "search-index".to_owned(),
+                    },
+                    atomos_brake::kept::Entry {
+                        kind: atomos_brake::kept::Kind::DatabaseCluster,
+                        name: "shop-db".to_owned(),
+                    },
+                ]),
             },
             ..manifest()
         };
@@ -1053,7 +1084,10 @@ mod tests {
             "{written}"
         );
         assert!(
-            written.contains("\nbrake containment 5 10 10 20\nsignature ed25519\n"),
+            written.contains(
+                "\nbrake containment 5 10 10 20\nentry database_cluster shop-db\n\
+                 entry volume search-index\nsignature ed25519\n"
+            ),
             "{written}"
         );
         let signed = read(written.as_bytes()).expect("read");
@@ -1080,6 +1114,13 @@ mod tests {
                 17,
             ),
             ("brake containment 5 10 10 20\n", "", 29),
+            // An entry out of its order, or of no kind, at its line.
+            (
+                "entry database_cluster shop-db\nentry volume search-index\n",
+                "entry volume search-index\nentry database_cluster shop-db\n",
+                31,
+            ),
+            ("entry volume search-index", "entry disk search-index", 31),
         ] {
             let changed = written.replacen(from, to, 1);
             assert_ne!(changed, written, "{from}");

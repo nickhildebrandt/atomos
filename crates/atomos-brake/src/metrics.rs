@@ -386,7 +386,8 @@ mod tests {
         }
         for line in [
             "Enforced{class=\"publications\"} 1\n",
-            "Enforced{class=\"deletions\"} 0\n",
+            "Enforced{class=\"deletions\"} 1\n",
+            "Enforced{class=\"backup_reductions\"} 0\n",
             "Limit{class=\"backup_reductions\",scope=\"actor\",window=\"day\"} 3\n",
             "Limit{class=\"backup_reductions\",scope=\"project\",window=\"day\"} 6\n",
             "LedgerEntries 0\n",

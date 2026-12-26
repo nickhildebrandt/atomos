@@ -1031,6 +1031,7 @@ fn declared_by_the_project(at: &Path) -> atomos_update::manifest::Declared {
         administrators: published.administrators,
         recovery: published.recovery.map(|recovery| recovery.key),
         limits: published.brake,
+        entries: published.entries,
     }
 }
 

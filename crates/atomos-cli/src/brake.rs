@@ -545,6 +545,47 @@ pub(crate) mod tests {
         file
     }
 
+    /// Requirement: decision 0097 as amended 2026-12-25 and the brief's
+    /// "`publish` prints the destructive change until M9.16" -- an entry the
+    /// running version keeps and the publication does not is counted as a
+    /// deletion, named by its kind and its name, as the machine will count
+    /// it; an entry kept is not. Technique: state transition, two entries
+    /// kept, one taken out. Oracle: the decision's amendment.
+    #[test]
+    fn an_entry_taken_out_is_counted_as_a_deletion_naming_it() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-brake-")
+            .tempdir()
+            .expect("a directory");
+        let file = project(temporary.path());
+        let ada = administrator("ada");
+        let keeping = |version: &str, entries: &str| {
+            let mut manifest = manifest(version, std::slice::from_ref(&ada));
+            manifest.declared.entries = atomos_brake::kept::Kept::read(entries).expect("entries");
+            manifest
+        };
+        let before = keeping("20261201T0000Z", "bucket shop-media\nvolume search-index\n");
+        let after = keeping("20261202T0000Z", "bucket shop-media\n");
+        let said = counted(
+            (&file, "gw"),
+            (Some(&before.declared), &after, b"after"),
+            ("ada", false),
+        )
+        .expect("said");
+        assert!(
+            said.said.iter().any(|said| matches!(said, Said::Note(note)
+                if note.starts_with("gw counts 1 deletions by ada (volume:search-index)"))),
+            "{said:?}"
+        );
+        assert!(
+            !said
+                .said
+                .iter()
+                .any(|said| matches!(said, Said::Note(note) | Said::Alert(note) if note.contains("shop-media"))),
+            "{said:?}"
+        );
+    }
+
     #[test]
     fn a_publication_wanting_more_than_its_count_is_held_back_and_nothing_recorded() {
         let temporary = tempfile::Builder::new()

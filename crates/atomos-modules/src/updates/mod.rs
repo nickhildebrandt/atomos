@@ -55,7 +55,7 @@
 
 use atomos_config::schema::Config;
 use atomos_config::schema::update::{
-    ADMINISTRATORS, BRAKE, FLOOR, ON_TRIAL, PROGRAM, Published, RECEIVER, RECEIVER_KEY,
+    ADMINISTRATORS, BRAKE, ENTRIES, FLOOR, ON_TRIAL, PROGRAM, Published, RECEIVER, RECEIVER_KEY,
     RECEIVER_TABLE, RECOVERY, RESCUED_ON_TRIAL, SETTINGS, SLOT_RULES, TRIAL_GENERATOR,
     TRIAL_WINDOW,
 };
@@ -177,10 +177,12 @@ impl Module for Updates {
                 .with("administrators", administrators(published))
                 .with("brake", published.brake.text())
                 .with("floor", hardware_floor(config))
+                .with("entries", published.entries.text())
                 .writes(Place::path(SETTINGS))
                 .writes(Place::path(FLOOR_IN_IMAGE))
                 .writes(Place::path(ADMINISTRATORS))
-                .writes(Place::path(BRAKE));
+                .writes(Place::path(BRAKE))
+                .writes(Place::path(ENTRIES));
             if let Some(recovery) = &published.recovery {
                 step = step
                     .with("recovery", format!("{}\n", recovery.key))
@@ -211,11 +213,12 @@ impl Module for Updates {
         // Decided here, as its unit asks: required by `boot-complete.target`.
         systemd::presets::enable(build.image, ID, CHECK)?;
         systemd::boot_critical(build.image, ID, CHECK, Failed::declared(step)?)?;
-        let (Some(settings), Some(administrators), Some(brake), Some(floor)) = (
+        let (Some(settings), Some(administrators), Some(brake), Some(floor), Some(entries)) = (
             step.inputs.get("settings"),
             step.inputs.get("administrators"),
             step.inputs.get("brake"),
             step.inputs.get("floor"),
+            step.inputs.get("entries"),
         ) else {
             return Ok(());
         };
@@ -245,6 +248,12 @@ impl Module for Updates {
                 floor,
                 "the least the configuration alone holds this machine to, which the \
                  hardware's reader holds it to at every start (Q-513, decision 0099)",
+            ),
+            (
+                ENTRIES,
+                entries,
+                "the entries that keep the workloads' data, each one a newer version no \
+                 longer keeps a deletion the velocity brake counts",
             ),
         ];
         if let Some(entry) = step.inputs.get("receiver") {

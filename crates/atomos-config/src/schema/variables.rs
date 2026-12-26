@@ -370,7 +370,7 @@ pub(crate) fn validate(path: &str, variables: &[Spanned<Variable>]) -> Result<()
             path,
             "variables.name",
             name,
-            super::units::NAME,
+            atomos_brake::kept::NAME,
             "is what `${name}` writes",
         )?;
         if let Some(first) = variables[..index]

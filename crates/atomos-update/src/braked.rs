@@ -20,6 +20,7 @@
 //! | one's own key removed, or its days cut | administrator removals | a response: at once, never blocked |
 //! | the recovery key replaced, added or removed | administrator grants or removals | the recovery key where one administrator is trusted, four eyes where several are |
 //! | a limit of the brake raised | weakenings | four eyes; a limit lowered takes effect at once |
+//! | an entry that keeps a workload's data -- a database cluster, a database, a key-value store, a bucket, a volume -- the running image keeps and the publish does not | deletions | counted: the version without it withdraws the object that holds its data (roadmap M5.87) |
 //!
 //! Each act is weighed by how many objects it touches, and counted from the
 //! ledger on the ESP ([`crate::esp::LEDGER`]) -- the signer's and every
@@ -327,8 +328,9 @@ impl Making {
 /// version published; what it does to the administrators and the recovery
 /// key, each wanting the consent the table above says -- a removal of an
 /// administrator in `blocked`, whom this machine blocked by their own count
-/// a day ago or less ([`Ledger::blocked`]), a response; and the limits it
-/// raises.
+/// a day ago or less ([`Ledger::blocked`]), a response; the limits it
+/// raises; and the entries that keep its workloads' data it no longer
+/// keeps, each a deletion, `<kind>:<name>`.
 #[must_use]
 pub fn acts(running: &Declared, publish: &Publish<'_>, blocked: &[String]) -> Vec<Act> {
     let signer = publish.signer;
@@ -372,6 +374,13 @@ pub fn acts(running: &Declared, publish: &Publish<'_>, blocked: &[String]) -> Ve
             Consent::FourEyes,
         );
     }
+    let mut deletions = Making::new();
+    for entry in running.entries.removed_by(&publish.declared.entries) {
+        deletions.add(
+            &format!("{}:{}", entry.kind.word(), entry.name),
+            Consent::Counted,
+        );
+    }
     let mut publications = Making::new();
     publications.add(
         publish.version,
@@ -386,6 +395,7 @@ pub fn acts(running: &Declared, publish: &Publish<'_>, blocked: &[String]) -> Ve
         (Class::AdministratorGrants, grants),
         (Class::AdministratorRemovals, removals),
         (Class::Weakenings, weakenings),
+        (Class::Deletions, deletions),
     ]
     .into_iter()
     .filter_map(|(class, making)| making.act(class, signer))

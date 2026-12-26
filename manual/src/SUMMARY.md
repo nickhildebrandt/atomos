@@ -154,6 +154,7 @@
   - [Image-based and stateless](concepts/image-based-and-stateless.md)
   - [Projects, machines and settings](concepts/projects-machines-and-settings.md)
   - [Image projects and the atomos Management Plane](concepts/the-management-plane.md)
+  - [Workloads and the entries that keep their data](concepts/workloads.md)
   - [The configuration language](concepts/the-configuration-language.md)
   - [Expectations and claims](concepts/expectations-and-claims.md)
   - [The test record and its reports](concepts/the-test-record.md)

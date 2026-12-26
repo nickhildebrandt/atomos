@@ -33,10 +33,11 @@
 //! same checks ([`crate::workload::Platform::of`]), the trust class a
 //! parameter and never a field (§3.3).
 
+use atomos_brake::kept::NAME;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
-use super::units::{NAME, Program, Size, named};
+use super::units::{Program, Size, named};
 use super::{at, once, validate_absolute_path};
 use crate::error::Error;
 

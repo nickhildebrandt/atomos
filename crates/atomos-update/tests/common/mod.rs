@@ -830,6 +830,12 @@ impl Machine {
             atomos_brake::limits::IN_IMAGE.trim_start_matches('/'),
             atomos_brake::limits::Limits::default().text(),
         );
+        // The entries that keep its workloads' data, as the build wrote
+        // them: none.
+        self.write(
+            atomos_brake::kept::IN_IMAGE.trim_start_matches('/'),
+            "# Written by atomos.\n",
+        );
         // The brake's ledger, holding the publish of the version that runs,
         // which an update wrote (decision 0097).
         self.ledger_holding(RUNNING);
@@ -910,6 +916,10 @@ impl Machine {
         self.write(
             atomos_brake::limits::IN_IMAGE.trim_start_matches('/'),
             declared.limits.text(),
+        );
+        self.write(
+            atomos_brake::kept::IN_IMAGE.trim_start_matches('/'),
+            declared.entries.text(),
         );
         self.says(&os_release(RUNNING, declared));
     }
