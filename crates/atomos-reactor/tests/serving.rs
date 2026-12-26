@@ -372,7 +372,7 @@ fn a_reactor_is_refused_a_congestion_control_the_kernel_does_not_allow() {
 #[test]
 fn lines_are_echoed_over_tls_by_the_policy_s_handshake() {
     let acceptor =
-        Acceptor::self_certified("reactor.test", &[b"h2", b"http/1.1"], None).expect("an acceptor");
+        Acceptor::self_certified("reactor.test", &[b"h2", b"http/1.1"]).expect("an acceptor");
     let root = acceptor.certificate().to_owned();
     let mut config = config(2);
     config.tls = Some(acceptor);
@@ -419,7 +419,7 @@ fn lines_are_echoed_over_tls_by_the_policy_s_handshake() {
 #[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
 fn openssl_s_client_agrees_the_protocol_and_the_policy_s_tls_with_the_reactor() {
     let acceptor =
-        Acceptor::self_certified("reactor.test", &[b"h2", b"http/1.1"], None).expect("an acceptor");
+        Acceptor::self_certified("reactor.test", &[b"h2", b"http/1.1"]).expect("an acceptor");
     let directory = tempfile::Builder::new()
         .prefix("atomos-reactor-oracle-")
         .tempdir()
@@ -550,7 +550,7 @@ fn a_thread_holds_at_most_its_bound_of_connections() {
 #[test]
 fn a_peer_that_speaks_no_tls_to_a_tls_reactor_is_closed() {
     let mut config = config(1);
-    config.tls = Some(Acceptor::self_certified("reactor.test", &[], None).expect("an acceptor"));
+    config.tls = Some(Acceptor::self_certified("reactor.test", &[]).expect("an acceptor"));
     let reactor = Reactor::start(config, Lines::default()).expect("started");
     let mut stream = connected(&reactor);
     stream
@@ -763,7 +763,7 @@ fn a_lingering_connection_is_closed_at_its_bound_of_time_or_of_bytes() {
 
 #[test]
 fn a_tls_read_that_stopped_short_at_the_output_s_bound_is_read_on_from_the_session() {
-    let acceptor = Acceptor::self_certified("reactor.test", &[], None).expect("an acceptor");
+    let acceptor = Acceptor::self_certified("reactor.test", &[]).expect("an acceptor");
     let root = acceptor.certificate().to_owned();
     let mut config = config(1);
     // A block holds half of the record the lines come in, and its answers
@@ -942,7 +942,7 @@ impl Peer {
 /// A TLS reactor of one thread, serving [`Lines`] -- a turn's budget
 /// `turn` where one is given -- and a client that trusts it.
 fn tls_reactor(turn: Option<usize>) -> (Reactor, Client) {
-    let acceptor = Acceptor::self_certified("reactor.test", &[], None).expect("an acceptor");
+    let acceptor = Acceptor::self_certified("reactor.test", &[]).expect("an acceptor");
     let root = acceptor.certificate().to_owned();
     let mut config = config(1);
     config.tls = Some(acceptor);
