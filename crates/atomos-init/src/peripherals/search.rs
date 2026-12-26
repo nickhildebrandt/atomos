@@ -18,10 +18,10 @@
 use std::path::Path;
 
 use atomos_error::said;
+use atomos_hardware::drivers::{Families, Family};
 use atomos_journal::Priority;
 
 use super::bus::{Bus, Interface};
-use super::drivers::{Families, Family};
 use super::{Facts, HUB, MASS_STORAGE, Origin, State, Verdict, decide};
 
 /// The search for the system, and what it admitted that could carry a
@@ -186,10 +186,10 @@ fn carries(interface: &Interface, place: &str) -> bool {
 mod tests {
     use std::path::Path;
 
+    use atomos_hardware::drivers::Families;
     use atomos_journal::Priority;
 
     use super::Search;
-    use crate::peripherals::drivers::Families;
 
     /// A keyboard driver, the hub driver built into `usbcore`, and a
     /// storage driver that takes storage by its class and also a "keyboard"
