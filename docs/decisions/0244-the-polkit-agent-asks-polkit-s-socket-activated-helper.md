@@ -1,12 +1,23 @@
 # 0244 -- The polkit agent asks polkit's socket-activated helper, and runs as the compositor's prompt role
 
-**Date:** 2026-12-21 · **Status:** accepted (block polkitagent; polkit 128
+**Date:** 2026-12-21 · **Status:** amended; accepted (block polkitagent; polkit 128
 built from Debian's source by block polkit128, the coordinator 2026-12-22)
 · **Paragraphs:** §3, §12c
 · rulebook R14.1, R18.6, R22.34, R22.35, R22.37, R22.38 · roadmap M22.13,
 M12.1, M22.16 · **Builds on:** [0150](0150-atomos-dbus.md) (GDBus in a
 GLib process), [0216](0216-a-peer-s-identity-by-its-pidfd.md) (a process
-of a session found one way)
+of a session found one way) · **Amended by:**
+[0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md),
+2026-12-26: the dialog drawn by atomos's own library
+
+> **Amended 2026-12-26** by
+> [0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md)
+> (the owner's order of 2026-12-26 12:11, D-20261226-1736): point 4's dialog keeps GNOME
+> Shell's look and conversation, and is drawn by atomos's own user interface
+> library on the graphics card (D-20261226-1714), no longer on GTK 4 and
+> libadwaita; the agent then speaks the system bus through `atomos-dbus`, as
+> every atomos program does (0150 as amended the same day). The block
+> uipromptview carries it; until it lands, point 4 holds as written.
 
 ## Context
 

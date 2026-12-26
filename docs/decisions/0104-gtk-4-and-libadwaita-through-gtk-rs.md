@@ -1,11 +1,29 @@
 # 0104 -- The atomos Desktop is built on GTK 4 and libadwaita through gtk-rs, and tested on a headless display of its own
 
-**Date:** 2026-12-18 · **Status:** amended; accepted (the coordinator's,
-within the owner's decision of 2026-12-18: the GNOME desktop rewritten in
-Rust, GTK 4 and libadwaita only, nothing deprecated) · **Paragraphs:** §3,
-§4, §5, §7, §14 · [the desktop's rulebook](../desktop/rules.md) · **Amended
-by:**
-[0120](0120-the-c-library-s-text-domains-bound-by-atomos-s-own-binding.md)
+**Date:** 2026-12-18 · **Status:** superseded in part; amended; accepted
+(the coordinator's, within the owner's decision of 2026-12-18: the GNOME
+desktop rewritten in Rust, GTK 4 and libadwaita only, nothing deprecated) ·
+**Paragraphs:** §3, §4, §5, §7, §14 · [the desktop's
+rulebook](../desktop/rules.md) · **Amended by:**
+[0120](0120-the-c-library-s-text-domains-bound-by-atomos-s-own-binding.md) ·
+**Superseded in part by:**
+[0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md),
+2026-12-26: its toolkit
+
+> **Superseded in part 2026-12-26** by
+> [0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md)
+> (the owner's order of 2026-12-26 12:11, D-20261226-1736): atomos's own user interface
+> library, in Rust, replaces GTK 4, libadwaita and GLib in atomos's
+> programs. Superseded are this record's toolkit: gtk-rs's bindings,
+> GtkBuilder's templates, GLib's main context, the C library's text domains
+> for GTK, and the headless Weston as the test display (the library's test
+> world replaces it). No new GTK view, widget, dialog or page is built (the
+> coordinator, 2026-12-26 12:25); each application keeps this record's
+> toolkit until its port lands, with its GTK code deleted in the same
+> train. Its obligations stand for the library: every control named, golden
+> trees, reference pictures, a language other than English in the tests.
+> The record the block uirulebook2 writes supersedes the rest when the last GTK program is
+> gone.
 
 ## Context
 

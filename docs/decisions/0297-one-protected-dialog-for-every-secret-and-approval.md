@@ -11,6 +11,9 @@ prompt-free elevation over SSH (7). Each implementing block appends here,
 dated, what it settles, and amends the records it changes. References to
 the study (its sections, its lab runs, its reviews' findings F2 to F8) are
 to trusteddialog's report, kept with the project's coordination records.
+· **Amended by:**
+[0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md),
+2026-12-26: the dialog drawn by atomos's own library on the graphics card
 
 **Paragraphs:** CONTRIBUTING sections 3, 5, 12 and 14; rulebook R1.5,
 R18.6, R22.34, R22.36, R22.38; roadmap, claimed for the blocks that build
@@ -25,6 +28,23 @@ it amends are named under Consequences.
 (one verifier, one count),
 [0274](0274-one-permission-model-one-store-two-ways-to-grant.md) (one
 permission model)
+
+> **Amended 2026-12-26** by
+> [0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md)
+> (the owner's order of 2026-12-26 12:11, D-20261226-1736, and his answer of 17:14,
+> D-20261226-1714: applications draw on the graphics card alone, the views
+> of security among them, with no processor renderer, not as a fallback
+> either, D-20261226-1715-2): the dialog keeps its look, its sandbox's
+> other walls and its one way of asking, and is drawn by atomos's own user
+> interface library on the graphics card, no longer with cairo. Its
+> sandbox's "no devices" gives way to the render node alone, with the
+> graphics calls it needs allowed one by one (decision 0293's ioctls by
+> request number), and `MemoryDenyWriteExecute` is measured with Mesa on
+> the test laptop's card (block uipromptview); if the driver needs memory
+> both writable and executable, it is put to the owner then. Its memory
+> started ahead (about 25 MB) is measured again on that path. The
+> protected surface stays out of screenshots and casts. No screen reader
+> reads the dialog: accessibility is not wanted (D-20261226-1638).
 
 ## Context
 

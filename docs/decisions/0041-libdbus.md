@@ -10,7 +10,19 @@ speaks D-Bus through `atomos-dbus` and links libdbus no more ·
 **Paragraphs:** §3, §4, §11, §14, §15 · Q-152, Q-192, Q-552 · **Supersedes
 in part:** [0032](0032-networkmanager-asks-the-keyring.md) (`zbus` and its
 exception) · **Amended by:** 2026-12-21, the compositor on `atomos-dbus`:
-libdbus left atomos; [0150](0150-atomos-dbus.md)
+libdbus left atomos; [0150](0150-atomos-dbus.md);
+[0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md),
+2026-12-26: no atomos application links GLib
+
+> **Amended 2026-12-26** by
+> [0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md)
+> (the owner's order of 2026-12-26 12:11, D-20261226-1736): atomos's own user interface
+> library replaces GTK, libadwaita and GLib in atomos's programs, so every
+> atomos program speaks D-Bus through `atomos-dbus`, on a non-blocking
+> dispatch; GDBus remains only inside the foreign GLib programs of an
+> image, and GLib in atomos's one confined media helper, which speaks no
+> D-Bus through it (the owner's confirmation F8 (c) open). Until a program is ported, the amendment of 2026-12-20 below
+> holds for it.
 
 > **Amended 2026-12-20** (Q-590): the owner decided by voice, 2026-12-20
 > about 19:50, for a D-Bus broker of atomos's own in Rust, which replaces

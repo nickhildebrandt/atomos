@@ -1,8 +1,24 @@
 # 0257 -- The desktop's one motion
 
-**Date:** 2026-12-22 · **Status:** accepted (the owner's wish of
+**Date:** 2026-12-22 · **Status:** amended; accepted (the owner's wish of
 2026-12-22 on the test laptop; built by the motionstandard block, roadmap
-M12.78) · **Rules:** R20.6 to R20.12 · **Paragraphs:** §6b
+M12.78) · **Rules:** R20.6 to R20.12 · **Paragraphs:** §6b · **Amended
+by:**
+[0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md),
+2026-12-26: each kind's motion made by atomos's own library
+
+> **Amended 2026-12-26** by
+> [0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md)
+> (the owner's order of 2026-12-26 12:11, D-20261226-1736): the one motion stands whole --
+> every kind, its duration and its two curves, with `atomos-motion` the one
+> source. What makes each kind's motion changes: the table's widgets of
+> libadwaita and GTK (push and pop, the tab view, the popover-menu slide,
+> the revealer, dialogs, the stylesheet's control states) give way to the
+> transitions of atomos's own user interface library, by the same kinds,
+> and a control's state takes atomos-style's values. The rulebook's R20.6
+> is rewritten so (block uirulebook1). The caret's blink, the overlay
+> scroll bars' and popovers' fades run in the compositor on the same
+> curves. Until an application's port lands, the table below holds for it.
 
 ## Context
 

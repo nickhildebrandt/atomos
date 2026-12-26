@@ -1,10 +1,26 @@
 # 0120 -- The C library's text domains bound by atomos's own binding
 
-**Date:** 2026-12-20 · **Status:** accepted (the owner, 2026-12-20: our own
-mini binding of glibc's two calls, the unsafe FFI in one named exception
-with a safe wrapper and tests; the unsafe layout confirmed the same
-morning) · **Amends:** [0104](0104-gtk-4-and-libadwaita-through-gtk-rs.md)'s
-translations · **Paragraphs:** §3, §4, §5, §15
+**Date:** 2026-12-20 · **Status:** amended; accepted (the owner,
+2026-12-20: our own mini binding of glibc's two calls, the unsafe FFI in one
+named exception with a safe wrapper and tests; the unsafe layout confirmed
+the same morning) · **Amends:**
+[0104](0104-gtk-4-and-libadwaita-through-gtk-rs.md)'s translations ·
+**Paragraphs:** §3, §4, §5, §15 · **Amended by:**
+[0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md),
+2026-12-26: exception TD retires with the last GTK program
+
+> **Amended 2026-12-26** by
+> [0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md)
+> (the owner's order of 2026-12-26 12:11, D-20261226-1736): an application on atomos's own
+> user interface library looks its messages up in Rust, in `atomos-gettext`,
+> and asks the C library nothing, so no program needs its text domains
+> bound once the last GTK program is ported. `atomos-textdomain` and
+> CONTRIBUTING §3's exception TD are then removed (block
+> uiremovetextdomain), and the record the block uirulebook2
+> writes supersedes this record.
+> Which message format the lookup reads is the owner's open question F4;
+> either answer ends this binding. Until then this record holds for every
+> GTK program.
 
 ## Context
 
