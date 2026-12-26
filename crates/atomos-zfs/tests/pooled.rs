@@ -832,3 +832,85 @@ fn a_pool_with_a_dataset_mounted_is_not_let_go() {
         "{gone}"
     );
 }
+
+/// The feature set every pool of atomos is created with
+/// (`atomos_config::schema::storage::COMPATIBILITY`), a file OpenZFS ships.
+const SERIES: &str = "openzfs-2.4";
+
+/// Verifies: REQ-ZFS-6. Technique: equivalence partitioning of the
+/// property `compatibility`: a set OpenZFS ships, none, `off`, and a set
+/// that is nowhere. Oracle: OpenZFS 2.4.5 itself -- `zpool create -o
+/// compatibility=` on a disk of the test's, whose enabled features the
+/// binding's list is held to, and the set's own file, whose names it
+/// takes and no other -- and the module's own list of what it supports
+/// (`/sys/module/zfs/features.pool`) where no set is given.
+#[test]
+fn a_pool_s_features_are_its_sets_as_zpool_create_reads_them() {
+    let Some(mut scratch) = Scratch::handed() else {
+        return;
+    };
+    let zfs = Zfs::open().expect("ZFS opens where it is");
+    let listed = zfs.features(SERIES).expect("the series' set is read");
+    let pool = scratch.named("atomos-scratch-series");
+    let disk = scratch.disk(0).to_owned();
+    zpool_did(&[
+        "create",
+        "-o",
+        &format!("compatibility={SERIES}"),
+        "-o",
+        "cachefile=none",
+        &pool,
+        &disk,
+    ]);
+    let (asked, said) = zpool(&["get", "-H", "-o", "property,value", "all", &pool]);
+    assert!(asked, "{said}");
+    let mut by_zpool: Vec<String> = said
+        .lines()
+        .filter_map(|line| line.split_once('\t'))
+        .filter(|(property, value)| property.starts_with("feature@") && *value != "disabled")
+        .map(|(property, _)| property.trim_start_matches("feature@").to_owned())
+        .collect();
+    by_zpool.sort();
+    let mut by_us = listed.clone();
+    by_us.sort();
+    assert_eq!(by_us, by_zpool, "the series' features");
+    let file = std::fs::read_to_string(format!("/usr/share/zfs/compatibility.d/{SERIES}"))
+        .expect("the series' file");
+    for feature in &listed {
+        assert!(
+            file.lines()
+                .any(|line| line.split_whitespace().any(|word| word == feature)),
+            "{feature} is not in {SERIES}'s file"
+        );
+    }
+    // No set, and `off`: every feature the module supports, each an entry
+    // of its directory by its GUID or its name, as libzfs looks.
+    let supported: Vec<String> = std::fs::read_dir("/sys/module/zfs/features.pool")
+        .expect("the module's features")
+        .map(|entry| {
+            entry
+                .expect("an entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    for sets in ["", "off"] {
+        let every = zfs.features(sets).expect("every feature");
+        assert!(every.len() >= listed.len(), "{sets:?}: {every:?}");
+        for feature in &every {
+            assert!(
+                supported
+                    .iter()
+                    .any(|entry| entry == feature || entry.ends_with(&format!(":{feature}"))),
+                "{feature} is not the module's: {supported:?}"
+            );
+        }
+    }
+    // A set that is nowhere: refused by libzfs's report, as `zpool create`.
+    let refused = told(zfs.features("atomos-no-such-set"));
+    assert!(
+        refused.starts_with("the feature sets \"atomos-no-such-set\" are not read: "),
+        "{refused}"
+    );
+}
