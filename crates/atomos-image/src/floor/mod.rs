@@ -148,14 +148,17 @@ pub const COUNT: &str = "count";
 /// `tpm2-tools` said ([`refused`]).
 pub const FAILED: &str = "failed";
 
-/// How long the unit that reads the minimum waits for the clock to be set,
-/// in seconds: two minutes. Asked only so that a version below the
-/// minimum is told from a minimum ahead of the clock by a clock that is
-/// today's -- never by the firmware's, which whoever reaches its setup may
-/// set back (decision 0078). The first samples of the clock's keeper set
-/// the clock within seconds of a network; a machine whose clock is not set
-/// within two minutes is offline, or refused by its servers, and waiting
-/// longer delays the trial's verdict without changing it.
+/// How long the check of the minimum waits for the clock to be set, in
+/// seconds: two minutes -- and only for a version of an earlier day than
+/// the minimum, the one verdict the clock decides: it is told from a
+/// minimum ahead of the clock by a clock that is today's, never by the
+/// firmware's, which whoever reaches its setup may set back (decision
+/// 0078). A version of the minimum's day or later is held without it, and
+/// its boot's assessment waits for no clock (decision 0078, as amended
+/// 2026-12-26). The first samples of the clock's keeper set the clock
+/// within seconds of a network; a machine whose clock is not set within two
+/// minutes is offline, or refused by its servers, and waiting longer delays
+/// the trial's verdict without changing it.
 pub const CLOCK_PATIENCE: u32 = 120;
 
 /// How long the unit that raises the minimum waits for the clock to be set
@@ -164,14 +167,17 @@ pub const CLOCK_PATIENCE: u32 = 120;
 /// push's writer, which starts after it.
 pub const RAISE_CLOCK_PATIENCE: u32 = 300;
 
-/// The word that tells `atomos-update floor outstanding` something can set
-/// the machine's clock (`atomos_config::schema::time::settable`): a raise
-/// held back is the clock's to make, as it comes.
+/// The word that tells `atomos-update floor held` and `floor outstanding`
+/// something can set the machine's clock
+/// (`atomos_config::schema::time::settable`): a verdict that needs the
+/// clock waits for it [`CLOCK_PATIENCE`] at most, and a raise held back is
+/// the clock's to make, as it comes.
 pub const SETTABLE: &str = "settable";
 
-/// And the word that tells it nothing the machine reaches can, as the
-/// configuration has it: a raise held back is a time source's to make, one
-/// the configuration gives it.
+/// And the word that tells them nothing the machine reaches can, as the
+/// configuration has it: a verdict that needs the clock asks the kernel
+/// once, and a raise held back is a time source's to make, one the
+/// configuration gives it.
 pub const UNSETTABLE: &str = "unsettable";
 
 /// How long the unit that reads the minimum tries, in seconds slept between

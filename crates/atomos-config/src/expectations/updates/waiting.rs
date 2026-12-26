@@ -28,8 +28,10 @@
 //!   wait run outside the unit's sandbox again (`+`), as the raise's ran until
 //!   2026-12-23 -- holding every capability, `CAP_BPF` and `CAP_SYS_ADMIN`
 //!   among them, for up to five minutes at each boot, which
-//!   `ingress:privilege_unheld` caught; the minimum's read waits the same
-//!   way, a typed step of the same sandbox, which the units' own tests hold.
+//!   `ingress:privilege_unheld` caught; the minimum's check waits in its own
+//!   program inside its own sandbox, and only where its verdict needs the
+//!   clock (decision 0078, as amended 2026-12-26), which the units' own
+//!   tests and the program's hold.
 //!
 //! Where nothing the machine reaches can set its clock, the units ask once
 //! and wait for nothing, so there is no wait to look at: the units' own

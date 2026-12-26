@@ -102,6 +102,7 @@ fn pushed_context(machine: &Machine) -> Context {
         credentials: None,
         clocks: common::clocks(true),
         peak: common::held,
+        wait_for_the_clock: common::never_waited,
     }
 }
 

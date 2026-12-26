@@ -11,7 +11,6 @@
 //! - [`saved`]: the time the clock was last saved at, systemd's clock file,
 //!   which the clock is raised to as the service starts.
 //! - [`lookup`]: a time server's addresses, asked with checking disabled.
-//! - [`waiting`]: whether the kernel says the clock is synchronised.
 //! - [`hypervisor`]: the hypervisor's clock, read on a virtual machine.
 //! - [`steered`]: the synchronising process's side of the steerer's socket.
 //! - [`synchronise`]: the clock kept, the process with the network.
@@ -38,4 +37,3 @@ pub mod serve;
 pub mod steered;
 pub mod steering;
 pub mod synchronise;
-pub mod waiting;

@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use atomos_time::hypervisor::{self, Device};
-use atomos_time::kernel::{self, Clock};
+use atomos_time::kernel::Clock;
 use atomos_time::program::{self, Context, Directory, Keeper, Retained};
 use atomos_time::serve::Journal;
 
@@ -46,12 +46,7 @@ fn main() -> ExitCode {
         ["check", file] => program::check(Path::new(file), &context.suffixes, journal),
         ["status"] => program::status(&context, &mut std::io::stdout(), journal),
         ["wait", seconds] => match seconds.parse() {
-            Ok(seconds) => program::wait_on(
-                context.status.parent().unwrap_or(&context.status),
-                Duration::from_secs(seconds),
-                &mut kernel::synchronisation,
-                journal,
-            ),
+            Ok(seconds) => program::wait_on_the_machine(Duration::from_secs(seconds), journal),
             Err(_) => usage(),
         },
         // systemd's socket, handed as the standard input.

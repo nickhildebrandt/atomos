@@ -1075,7 +1075,12 @@ mod tests {
                 &mut || Ok((false, 1_000)),
                 &mut journal,
             );
-            assert!(!directory.path().join(crate::waiting::MARKER).exists());
+            assert!(
+                !directory
+                    .path()
+                    .join(atomos_time_record::waiting::MARKER)
+                    .exists()
+            );
             ((), journal)
         });
         assert_eq!(said(&journal), "");
