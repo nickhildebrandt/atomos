@@ -32,6 +32,12 @@
 //! call --; the caps count by the user alone, which every judgement
 //! begins with.
 //!
+//! A service over the network, which knows its peer by its address and
+//! runs a thread for each connection, holds them to its [`Caps`] by
+//! address ([`Caps::by_address`]) in a [`Census`] of its own, shared
+//! between its threads: a connection over a cap -- [`Full`] says which --
+//! is closed as it came.
+//!
 //! The one [`Backoff`] is the doubling backoff for every other failure
 //! tried again, where its pauses are not a protocol's own.
 //!
@@ -96,7 +102,7 @@ mod service;
 mod serving;
 
 pub use backoff::Backoff;
-pub use caps::{Caps, Place};
+pub use caps::{Caps, Census, Full, Place};
 pub use conversation::{Conversation, HighWater, Queued, Turn};
 pub use service::{Ended, Error, Service};
 pub use serving::{Connection, Served, Serving};
