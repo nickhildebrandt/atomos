@@ -108,6 +108,7 @@ mod properties;
 mod protection_claims;
 mod provision;
 pub mod quarantine;
+mod reached;
 mod records;
 mod registry;
 mod roadmap;
@@ -412,8 +413,9 @@ pub enum Set {
     /// The `lint` stage's: the order rules, the one place that starts a
     /// program, every YAML file beneath a place of the YAML differential, no
     /// secret printed, the desktop's one motion, the specification of
-    /// requirements, no conflict's marker, an index's id naming one row, a text
-    /// format's refusal naming its place, the bench's accepted slowdowns, no
+    /// requirements, no conflict's marker, every type the configuration's
+    /// reader reads reached from a file a person writes, an index's id naming
+    /// one row, a text format's refusal naming its place, the bench's accepted slowdowns, no
     /// `unwrap` or `expect` outside the tests, an error's form, how a test is
     /// written, the inventory of the tests held to the tables and lists that
     /// name it, one public path an item, no file longer than the limit and no
@@ -549,6 +551,7 @@ pub const RULES: &[Rule] = &[
     written_ports::RULE,
     markers::RULE,
     character_database::RULE,
+    reached::RULE,
     records::RULE,
     places::RULE,
     accuracy::RULE,
@@ -891,6 +894,7 @@ mod tests {
         "C-PORTS-1",
         "C-COMMIT-1",
         "C-UNICODE-1",
+        "C-SCHEMA-1",
         "C-RECORDS-1",
         "C-REFUSALS-1",
         "C-ACCURACY-1",
