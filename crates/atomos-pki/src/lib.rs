@@ -22,6 +22,8 @@
 //! - [`domain`]: the project domain (Q-365) and its matcher;
 //! - [`spiffe`]: SPIFFE IDs, of the project's trust domain;
 //! - [`profile`]: the profiles and [`profile::issue`];
+//! - [`organisation`]: an organisation's own authority, judged, and held to
+//!   the project domain by an anchor of atomos's;
 //! - [`verification`]: a chain held to its anchors, its handshake and its
 //!   names.
 //!
@@ -47,6 +49,7 @@
 
 pub mod authority;
 pub mod domain;
+pub mod organisation;
 pub mod profile;
 pub mod spiffe;
 pub mod verification;

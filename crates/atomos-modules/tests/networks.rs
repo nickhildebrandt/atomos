@@ -912,7 +912,10 @@ fn a_tree_that_will_not_take_what_the_resolver_reads_says_which_file() {
             &atomos_modules::unbound::Upstream {
                 resolvers: atomos_modules::unbound::Resolvers {
                     addresses: vec!["9.9.9.9".to_owned()],
-                    tls: Some("dns.quad9.net".to_owned()),
+                    tls: Some(atomos_modules::unbound::Tls {
+                        name: "dns.quad9.net".to_owned(),
+                        store: "/etc/ssl/certs/ca-certificates.crt".to_owned(),
+                    }),
                 },
                 refuse_rebinding: true,
                 validate: true,
@@ -2226,7 +2229,7 @@ fn unbound_asks_over_tls_as_the_build_says_or_not_at_all() {
          authority trusted && authority stranger && certified dns.test.example right trusted && \
          certified other.test.example other trusted && certified dns.test.example forged \
          stranger\n\
-         mount --bind /run/up/trusted.pem /etc/ssl/certs/ca-certificates.crt\n\
+         mount --bind /run/up/trusted.pem /etc/atomos/roots.pem\n\
          serve() {{ printf 'server:\\n  interface: 10.0.0.53@853\\n  interface: \
          10.0.0.54@853\\n  tls-port: %s\\n  \
          tls-service-key: /run/up/%s.key\\n  tls-service-pem: /run/up/%s.pem\\n  \

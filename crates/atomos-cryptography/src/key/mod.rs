@@ -426,6 +426,37 @@ impl PublicKey {
         self.key.bits()
     }
 
+    /// The strength of the key that signs with it, in bits of security, as
+    /// NIST SP 800-57 Part 1 Rev. 5, Table 2 counts it: an RSA modulus --
+    /// a key bound to RSASSA-PSS's alike -- of 2048 bits 112, of 3072 128, of 7680 192, of 15360 256; a curve's
+    /// order of 224 bits 112, of 256 128, of 384 192, of 512 or more 256;
+    /// Ed25519 128 and Ed448 224 (RFC 8032, 1). A key of any other kind
+    /// -- DSA, or one that signs nothing -- none: 0.
+    #[must_use]
+    pub fn security_bits(&self) -> u32 {
+        let bits = self.key.bits();
+        match self.key.id() {
+            // A key bound to RSASSA-PSS is the same modulus (RFC 4055, 3.1).
+            Id::RSA | Id::RSA_PSS => [
+                (15_360, 256),
+                (7680, 192),
+                (3072, 128),
+                (2048, 112),
+                (1024, 80),
+            ]
+            .into_iter()
+            .find_map(|(modulus, strength)| (bits >= modulus).then_some(strength))
+            .unwrap_or(0),
+            Id::EC => [(512, 256), (384, 192), (256, 128), (224, 112), (160, 80)]
+                .into_iter()
+                .find_map(|(order, strength)| (bits >= order).then_some(strength))
+                .unwrap_or(0),
+            Id::ED25519 => 128,
+            Id::ED448 => 224,
+            _ => 0,
+        }
+    }
+
     /// Whether `signature` is this key's, in its kind's scheme, over
     /// `message`. False for a key of no [`Kind`], and for what OpenSSL
     /// cannot even read as a signature.
@@ -784,6 +815,58 @@ pub(crate) mod tests {
                 "only a P-384 key is written in SEC 1's form"
             );
         }
+    }
+
+    /// Verifies: a key's strength is NIST SP 800-57's for its kind and
+    /// size, a key of no signing kind none. Technique: boundary values of
+    /// each kind's table -- the sizes on either side of a step -- made by
+    /// the `openssl` command where this API makes none. Oracle: NIST SP
+    /// 800-57 Part 1 Rev. 5, Table 2.
+    #[test]
+    fn a_key_s_strength_is_nist_s_for_its_kind_and_size() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let strength = |options: &[&str]| {
+            foreign(directory.path(), options)
+                .public()
+                .expect("public")
+                .security_bits()
+        };
+        for (curve, bits) in [
+            ("P-256", 128),
+            ("P-384", 192),
+            ("P-521", 256),
+            ("P-224", 112),
+        ] {
+            let option = format!("ec_paramgen_curve:{curve}");
+            assert_eq!(
+                strength(&["-algorithm", "EC", "-pkeyopt", &option]),
+                bits,
+                "{curve}"
+            );
+        }
+        for (modulus, bits) in [("1024", 80), ("2048", 112), ("3072", 128), ("3071", 112)] {
+            let option = format!("rsa_keygen_bits:{modulus}");
+            assert_eq!(
+                strength(&["-algorithm", "RSA", "-pkeyopt", &option]),
+                bits,
+                "{modulus}"
+            );
+        }
+        for (modulus, bits) in [("3072", 128), ("4096", 128), ("2048", 112)] {
+            let option = format!("rsa_keygen_bits:{modulus}");
+            assert_eq!(
+                strength(&["-algorithm", "RSA-PSS", "-pkeyopt", &option]),
+                bits,
+                "RSA-PSS {modulus}"
+            );
+        }
+        assert_eq!(strength(&["-algorithm", "ED25519"]), 128);
+        assert_eq!(strength(&["-algorithm", "ED448"]), 224);
+        assert_eq!(strength(&["-algorithm", "X25519"]), 0);
+        assert_eq!(
+            strength(&["-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:512"]),
+            0
+        );
     }
 
     #[test]

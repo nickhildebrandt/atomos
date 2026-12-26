@@ -1203,6 +1203,16 @@
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none: the instance has no name of its own, and a router pair, which needs one, is refused"
         },
+        "authorities": {
+          "description": "The organisation's own certificate authorities, each its certificate in PEM, which every machine of the project trusts for the project's `domain` and every name below it alone, narrower where its own name constraints are -- refused with no `domain`, or with own constraints that leave no name of it (D-20261223-0652-4, D-20261224-1413-11).",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "text"
+          },
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: the machines trust the distribution's roots and the instance's own alone"
+        },
         "sites": {
           "description": "The places the machines are, each with its timezone: a choice, one site at least (Q-518) -- a cloud project's says `UTC`.",
           "type": "array",

@@ -272,6 +272,21 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         "a backend step that does not say which addresses are written should be refused",
         "addresses written",
     );
+
+    // Nor which store a resolver asked over TLS proves its name against:
+    // left to a default, an organisation's authority the machine's people
+    // trust could answer for it (Q-568).
+    refused(
+        Step::new(
+            atomos_modules::networks::ID,
+            "ask upstream",
+            atomos_modulekit::limit::Limit::minutes(1),
+        )
+        .with("upstream", "9.9.9.9")
+        .with("tls", "dns.quad9.net"),
+        "a step that asks over TLS and names no store should be refused",
+        "no trust_store",
+    );
 }
 
 #[test]

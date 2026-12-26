@@ -482,6 +482,36 @@ impl Certificate {
     pub fn alternative_names(&self) -> usize {
         self.x509.subject_alt_names().map_or(0, |names| names.len())
     }
+
+    /// Whether its `basicConstraints` say it is a certificate authority
+    /// (RFC 5280, 4.2.1.9): what may sign certificates others trust.
+    #[must_use]
+    pub fn is_authority(&self) -> bool {
+        self.x509.is_authority()
+    }
+
+    /// Whether its key may sign certificates: its `keyUsage` says
+    /// `keyCertSign`, or it has none (RFC 5280, 4.2.1.3). An authority
+    /// whose key usage leaves that out signs no certificate a verifier
+    /// takes.
+    #[must_use]
+    pub fn signs_certificates(&self) -> bool {
+        self.x509.signs_certificates()
+    }
+
+    /// How many authorities its `basicConstraints` let stand below it;
+    /// `None` where they set no bound, or it has none.
+    #[must_use]
+    pub fn path_length(&self) -> Option<u32> {
+        self.x509.path_length()
+    }
+
+    /// The DER of its `nameConstraints` (RFC 5280, 4.2.1.10) as written,
+    /// or `None` where it carries none.
+    #[must_use]
+    pub fn name_constraints(&self) -> Option<&[u8]> {
+        self.x509.name_constraints()
+    }
 }
 
 /// A signature scheme someone else signed in, as a format names it: what
@@ -598,10 +628,11 @@ pub fn written(at: i64) -> Result<String, Refused> {
 pub enum Role {
     /// Signs certificates (`keyCertSign`, `cRLSign`; `basicConstraints` an
     /// authority, critical) with at most `path_length` authorities below
-    /// it.
+    /// it, or any number where it is `None`.
     Authority {
-        /// How many authorities may stand between it and a leaf.
-        path_length: u32,
+        /// How many authorities may stand between it and a leaf; any
+        /// number where it is `None`.
+        path_length: Option<u32>,
     },
     /// Signs certificates and handshakes of its own as well
     /// (`digitalSignature` beside `keyCertSign` and `cRLSign`;
@@ -690,6 +721,24 @@ pub struct Request<'a> {
     /// 4.2.1.10), so a DNS subtree alone would leave addresses and URIs
     /// free, and a server below it is asked by its name.
     pub permitted: Option<&'a str>,
+    /// The certificate this one certifies the key of anew, under another
+    /// issuer: a cross-certificate (RFC 5280, 3.2; RFC 4158, 1.5.1),
+    /// whose subject, `subjectKeyIdentifier` and subject key are that
+    /// certificate's, so that what it signed chains to this one as to it.
+    /// Its `subject` is then unwritten, and its key that certificate's.
+    pub cross: Option<Crossed<'a>>,
+}
+
+/// What a cross-certificate certifies anew, and the `nameConstraints` it
+/// holds it to.
+#[derive(Debug, Clone, Copy)]
+pub struct Crossed<'a> {
+    /// The certificate whose subject, key and key identifier it carries.
+    pub authority: &'a Certificate,
+    /// The DER of the `NameConstraints` (RFC 5280, 4.2.1.10) it carries,
+    /// critical: what is permitted below it, which a reader that takes it
+    /// as its trust anchor holds the chain to alone.
+    pub constraints: &'a [u8],
 }
 
 /// Who signs a certificate.
@@ -753,21 +802,31 @@ pub fn issue(
     let kind = signing.kind().ok_or_else(|| {
         Refused::policy("a key of a kind the policy does not name signs no certificate")
     })?;
-    if request.subject.is_none() && request.names.is_empty() {
+    if let Some(crossed) = request.cross.map(|crossed| crossed.authority) {
+        if request.subject.is_some() || !crossed.public_key()?.key.public_eq(&subject_key.key) {
+            return Err(Refused::policy(
+                "a cross-certificate carries the subject and the key of the certificate it \
+                 certifies anew, and this one is given another",
+            ));
+        }
+    } else if request.subject.is_none() && request.names.is_empty() {
         return Err(Refused::policy(
             "a certificate whose subject is unnamed is for its alternative names, and it has none",
         ));
     }
 
-    let subject = common_named(request.subject)?;
+    let named = common_named(request.subject)?;
+    let subject: &X509NameRef = request
+        .cross
+        .map_or(&named, |crossed| crossed.authority.x509.subject_name());
     let mut builder = X509Builder::new()?;
     builder.set_version(2)?;
     builder.set_serial_number(&*Asn1Integer::from_bn(&*serial(request.serial)?)?)?;
-    builder.set_subject_name(&subject)?;
+    builder.set_subject_name(subject)?;
     match (authority, issuer_common_name) {
         (Some(certificate), _) => builder.set_issuer_name(certificate.subject_name())?,
         (None, Some(common_name)) => builder.set_issuer_name(&*common_named(Some(common_name))?)?,
-        (None, None) => builder.set_issuer_name(&subject)?,
+        (None, None) => builder.set_issuer_name(subject)?,
     }
     builder.set_pubkey(&subject_key.key)?;
     builder.set_not_before(&*Asn1Time::from_unix(request.from)?)?;
@@ -775,8 +834,29 @@ pub fn issue(
     let (usage, constraints) = marked(request.role)?;
     builder.append_extension(usage)?;
     builder.append_extension(constraints)?;
-    let identifier = SubjectKeyIdentifier::new().build(&builder.x509v3_context(authority))?;
-    builder.append_extension(identifier)?;
+    match request
+        .cross
+        .map(|crossed| crossed.authority.x509.subject_key_id())
+    {
+        // The identifier of the key as its own certificate names it, which
+        // what it signed names its issuer's key by (RFC 5280, 4.2.1.1):
+        // whatever way of the standard's it was made by.
+        Some(Some(identifier)) => {
+            builder.append_extension(extension(
+                "2.5.29.14",
+                false,
+                &crate::der::octets(identifier),
+            )?)?;
+        }
+        // A key its own certificate names by no identifier is named by
+        // none here either: what it signed names its issuer by its name.
+        Some(None) => {}
+        None => {
+            let identifier =
+                SubjectKeyIdentifier::new().build(&builder.x509v3_context(authority))?;
+            builder.append_extension(identifier)?;
+        }
+    }
     if let Some(certificate) = authority {
         let identifier = AuthorityKeyIdentifier::new()
             .keyid(true)
@@ -796,8 +876,8 @@ pub fn issue(
     if !request.names.is_empty() {
         builder.append_extension(alternative_names(request)?)?;
     }
-    if let Some(domain) = request.permitted {
-        builder.append_extension(within(domain)?)?;
+    if let Some(constraints) = constrained(request)? {
+        builder.append_extension(constraints)?;
     }
     builder.sign(&signing.key, certificate_digest(kind))?;
     Ok(Certificate {
@@ -815,11 +895,14 @@ fn marked(role: Role) -> Result<(X509Extension, X509Extension), Refused> {
                 .key_cert_sign()
                 .crl_sign()
                 .build()?,
-            BasicConstraints::new()
-                .critical()
-                .ca()
-                .pathlen(path_length)
-                .build()?,
+            {
+                let mut constraints = BasicConstraints::new();
+                constraints.critical().ca();
+                if let Some(path_length) = path_length {
+                    constraints.pathlen(path_length);
+                }
+                constraints.build()?
+            },
         ),
         Role::AuthorityAndSigner { path_length } => (
             KeyUsage::new()
@@ -885,6 +968,16 @@ fn alternative_names(request: &Request<'_>) -> Result<X509Extension, Refused> {
     Ok(extension.build()?)
 }
 
+/// The `nameConstraints` `request` gives a certificate: those a
+/// cross-certificate is given ([`Crossed::constraints`]), else the subtree
+/// it permits ([`within`]); none where it permits none.
+fn constrained(request: &Request<'_>) -> Result<Option<X509Extension>, Refused> {
+    match request.cross {
+        Some(crossed) => extension("2.5.29.30", true, crossed.constraints).map(Some),
+        None => request.permitted.map(within).transpose(),
+    }
+}
+
 /// Names under `domain`, and no others, URIs of its host alone, and no
 /// address at all: the name constraints extension (RFC 5280, 4.2.1.10),
 /// critical, permitting the one DNS subtree and the URIs whose host is
@@ -893,9 +986,15 @@ fn alternative_names(request: &Request<'_>) -> Result<X509Extension, Refused> {
 /// the crate's [`der`](crate::der) -- a structure, not cryptography --
 /// since OpenSSL's builders have none for it.
 fn within(domain: &str) -> Result<X509Extension, Refused> {
-    let name = Asn1Object::from_str("2.5.29.30")?;
-    let value = Asn1OctetString::new_from_bytes(&constraints(domain))?;
-    Ok(X509Extension::new_from_der(&name, true, &value)?)
+    extension("2.5.29.30", true, &constraints(domain))
+}
+
+/// The extension of object identifier `oid`, `critical` or not, whose
+/// value is `der`, the extension's own encoding (RFC 5280, 4.1).
+fn extension(oid: &str, critical: bool, der: &[u8]) -> Result<X509Extension, Refused> {
+    let name = Asn1Object::from_str(oid)?;
+    let value = Asn1OctetString::new_from_bytes(der)?;
+    Ok(X509Extension::new_from_der(&name, critical, &value)?)
 }
 
 /// The `NameConstraints` (RFC 5280, 4.2.1.10, its tags implicit) of
@@ -1043,7 +1142,7 @@ pub(crate) mod tests {
     use std::path::Path;
 
     use super::{
-        AlternativeName, Certificate, ExtendedKeyUsage, Issuer, Request, Role, Serial,
+        AlternativeName, Certificate, Crossed, ExtendedKeyUsage, Issuer, Request, Role, Serial,
         Verification, constraints, issue, verify, written,
     };
     use crate::key::tests::{foreign, openssl};
@@ -1077,6 +1176,7 @@ pub(crate) mod tests {
             usage: None,
             names: &[],
             permitted: None,
+            cross: None,
         }
     }
 
@@ -1108,7 +1208,12 @@ pub(crate) mod tests {
             &Request {
                 serial: Serial::Fixed(1),
                 permitted: Some("example.test"),
-                ..request("a root", Role::Authority { path_length: 1 })
+                ..request(
+                    "a root",
+                    Role::Authority {
+                        path_length: Some(1),
+                    },
+                )
             },
             &key.public().expect("public"),
             Issuer::Itself(&key),
@@ -1145,7 +1250,12 @@ pub(crate) mod tests {
         let middle = issue(
             &Request {
                 usage: Some(ExtendedKeyUsage::ServerAndClient),
-                ..request("an intermediate", Role::Authority { path_length: 0 })
+                ..request(
+                    "an intermediate",
+                    Role::Authority {
+                        path_length: Some(0),
+                    },
+                )
             },
             &middle_key.public().expect("public"),
             Issuer::Authority(&root, &root_key),
@@ -1680,7 +1790,12 @@ pub(crate) mod tests {
         let key = PrivateKey::generated(Kind::EcdsaP384).expect("a key");
         let namesake = |subject: &str, by: &Certificate, by_key: &PrivateKey| {
             issue(
-                &request(subject, Role::Authority { path_length: 0 }),
+                &request(
+                    subject,
+                    Role::Authority {
+                        path_length: Some(0),
+                    },
+                ),
                 &key.public().expect("public"),
                 Issuer::Authority(by, by_key),
             )
@@ -1764,6 +1879,190 @@ pub(crate) mod tests {
             refused.to_string(),
             "a certificate whose subject is unnamed is for its alternative names, and it has none"
         );
+    }
+
+    /// Verifies: a cross-certificate carries the name constraints it is
+    /// given, as given, rather than the subtree its request permits, so
+    /// that what the authority signs counts within them alone: a name
+    /// within them chains, one within the issuer's subtree alone does not.
+    /// Technique: specification-based. Oracle: RFC 5280, 6.1.3 and 6.1.4,
+    /// and OpenSSL's verifier.
+    #[test]
+    fn a_cross_certificate_carries_the_constraints_it_is_given() {
+        let key = PrivateKey::generated(Kind::EcdsaP384).expect("a key");
+        let narrow = issue(
+            &Request {
+                permitted: Some("dev.example.test"),
+                ..request(
+                    "narrow",
+                    Role::Authority {
+                        path_length: Some(0),
+                    },
+                )
+            },
+            &key.public().expect("public"),
+            Issuer::Itself(&key),
+        )
+        .expect("issued");
+        let anchor_key = PrivateKey::generated(Kind::EcdsaP384).expect("a key");
+        let anchor = issue(
+            &Request {
+                permitted: Some("example.test"),
+                ..request("anchor", Role::Authority { path_length: None })
+            },
+            &anchor_key.public().expect("public"),
+            Issuer::Itself(&anchor_key),
+        )
+        .expect("issued");
+        let cross = issue(
+            &Request {
+                subject: None,
+                permitted: Some("example.test"),
+                cross: Some(Crossed {
+                    authority: &narrow,
+                    constraints: narrow.name_constraints().expect("its constraints"),
+                }),
+                ..request(
+                    "unused",
+                    Role::Authority {
+                        path_length: Some(0),
+                    },
+                )
+            },
+            &key.public().expect("public"),
+            Issuer::Authority(&anchor, &anchor_key),
+        )
+        .expect("issued");
+        assert_eq!(
+            cross.x509.name_constraints(),
+            narrow.x509.name_constraints()
+        );
+        assert!(cross.x509.name_constraints().is_some());
+        let chained = |name: &str| {
+            verify(
+                &served(&[name], &narrow, &key),
+                std::slice::from_ref(&cross),
+                std::slice::from_ref(&anchor),
+                &when(Some(FROM)),
+            )
+        };
+        chained("a.dev.example.test").expect("within both");
+        assert!(chained("a.example.test").is_err());
+    }
+
+    /// Verifies: a cross-certificate carries the subject, the key, the key
+    /// identifier and the path length of the certificate it certifies
+    /// anew, under its issuer, and what that one signed chains through it
+    /// to the issuer; one given a subject, or another key, is refused; a
+    /// certificate with no key identifier is certified anew with none.
+    /// Technique: specification-based, and equivalence classes of the
+    /// request. Oracle: RFC 4158, 1.5.1, and OpenSSL's verifier.
+    #[test]
+    fn a_cross_certificate_carries_its_subject_s_name_key_and_identifier_under_its_issuer() {
+        let (theirs, their_key) = rooted(Kind::EcdsaP384);
+        let (anchor, anchor_key) = rooted(Kind::Ed25519);
+        let crossed = Request {
+            subject: None,
+            cross: Some(Crossed {
+                authority: &theirs,
+                constraints: theirs.name_constraints().expect("its constraints"),
+            }),
+            ..request(
+                "unused",
+                Role::Authority {
+                    path_length: theirs.path_length(),
+                },
+            )
+        };
+        let cross = issue(
+            &crossed,
+            &their_key.public().expect("public"),
+            Issuer::Authority(&anchor, &anchor_key),
+        )
+        .expect("issued");
+        assert_eq!(cross.subject_common_name(), theirs.subject_common_name());
+        assert_eq!(cross.x509.subject_key_id(), theirs.x509.subject_key_id());
+        assert_eq!(cross.path_length(), Some(1));
+        assert!(cross.is_authority());
+        assert!(cross.signed_by(&anchor).expect("read"));
+        assert!(!cross.signed_by(&theirs).expect("read"));
+        let leaf = served(&["a.example.test"], &theirs, &their_key);
+        verify(
+            &leaf,
+            std::slice::from_ref(&cross),
+            std::slice::from_ref(&anchor),
+            &when(Some(FROM)),
+        )
+        .expect("chained");
+
+        let named = Request {
+            subject: Some("another"),
+            ..crossed
+        };
+        let refused = issue(
+            &named,
+            &their_key.public().expect("public"),
+            Issuer::Authority(&anchor, &anchor_key),
+        )
+        .map(|_| ())
+        .expect_err("named");
+        assert!(
+            atomos_error::said(&refused).contains("cross-certificate"),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        let another = PrivateKey::generated(Kind::EcdsaP384).expect("a key");
+        let refused = issue(
+            &crossed,
+            &another.public().expect("public"),
+            Issuer::Authority(&anchor, &anchor_key),
+        )
+        .map(|_| ())
+        .expect_err("another key");
+        assert!(
+            atomos_error::said(&refused).contains("cross-certificate"),
+            "{}",
+            atomos_error::said(&refused)
+        );
+
+        // A certificate of no key identifier: an authority with no bound,
+        // as OpenSSL's builder makes one without the extension.
+        let bare_key = PrivateKey::generated(Kind::EcdsaP384).expect("a key");
+        let mut builder = atomos_openssl::x509::X509Builder::new().expect("a builder");
+        builder.set_version(2).expect("version 3");
+        builder
+            .set_pubkey(&bare_key.public().expect("public").key)
+            .expect("the key");
+        builder
+            .append_extension(
+                atomos_openssl::x509::extension::BasicConstraints::new()
+                    .critical()
+                    .ca()
+                    .build()
+                    .expect("built"),
+            )
+            .expect("added");
+        builder
+            .sign(&bare_key.key, atomos_openssl::hash::MessageDigest::sha384())
+            .expect("signed");
+        let bare = Certificate {
+            x509: builder.build(),
+        };
+        assert!(bare.is_authority());
+        assert_eq!(bare.path_length(), None);
+        let cross = issue(
+            &Request {
+                cross: Some(Crossed {
+                    authority: &bare,
+                    constraints: theirs.name_constraints().expect("its constraints"),
+                }),
+                ..crossed
+            },
+            &bare_key.public().expect("public"),
+            Issuer::Authority(&anchor, &anchor_key),
+        )
+        .expect("issued");
+        assert_eq!(cross.x509.subject_key_id(), None);
     }
 
     #[test]
@@ -1875,10 +2174,13 @@ pub(crate) mod tests {
                     serial: Serial::Fixed(1),
                     from: 1_797_897_600,
                     until: 1_797_897_600 + 86_400,
-                    role: Role::Authority { path_length: 0 },
+                    role: Role::Authority {
+                        path_length: Some(0),
+                    },
                     usage: None,
                     names: &[],
                     permitted: None,
+                    cross: None,
                 },
                 &key.public().expect("its public half"),
                 Issuer::Itself(&key),

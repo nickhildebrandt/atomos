@@ -106,9 +106,9 @@ fn met_of(
 
 /// [`needs_met`] over `machines`, each read and assembled: each asked of
 /// every module once, as its project assembles it. Never of a machine as a
-/// command binds it -- the trust module has work only where a root is bound
-/// (REQ-BUILD-770) -- and never served for a plan, which is of a machine as
-/// bound: the two configurations are asked apart.
+/// command binds it -- its steps carry the root, the SSH authority and the
+/// sockets bound (REQ-BUILD-770) -- and never served for a plan, which is of
+/// a machine as bound: the two configurations are asked apart.
 fn met(
     registry: &Registry,
     machines: &[crate::reading::Machine],

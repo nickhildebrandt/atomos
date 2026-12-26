@@ -3219,6 +3219,10 @@ name = "read_host_name"
 path = "targets/read_host_name.rs"
 
 [[bin]]
+name = "read_organisation_authority"
+path = "targets/read_organisation_authority.rs"
+
+[[bin]]
 name = "read_spiffe_id"
 path = "targets/read_spiffe_id.rs"
 

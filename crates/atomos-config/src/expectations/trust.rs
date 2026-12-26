@@ -6,14 +6,33 @@
 //! Made only where the root was there to give it: a root not made yet is a
 //! warning, `instance-root-not-made`, and an image that trusts nothing of the
 //! instance's -- not a claim that fails.
+//!
+//! And each organisation's authority its project names (D-20261223-0652-4),
+//! held to the project's domain (D-20261224-1413-11): its anchor among the
+//! roots the machine's people trust, and not among atomos's own (Q-568); its
+//! days held as the root's are; and the browser told it, with the domain.
+
+use atomos_cryptography::tls::trust::ATOMOS;
 
 use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::project::Trust;
+use crate::project::authorities::Authority;
+use crate::project::authorities::{BROWSER_POLICY, browser_policy};
 use crate::schema::Config;
 
 /// That the project's CA root is among the authorities the machine trusts,
 /// where the project made one to give it; nothing where it did not.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
+    let mut derived = rooted(config);
+    for authority in &config.authorities {
+        derived.extend(authorised(authority));
+    }
+    derived.extend(browsed(config));
+    derived
+}
+
+/// The instance's root's claims, where the project made one to give.
+fn rooted(config: &Config) -> Vec<Expectation> {
     let Some((trust, root)) = config
         .trust
         .as_ref()
@@ -130,4 +149,104 @@ fn set_aside() -> Breaker {
             held = Trust::BUNDLE,
         ),
     }
+}
+
+/// What OpenSSL says where a certificate's issuer is in no store it was
+/// given: the refusal of atomos's own store.
+const UNANCHORED: &str = "unable to get local issuer certificate";
+
+/// `authority`'s claims: its cross-certificate verified by the bundle the
+/// people's programs read, which holds its anchor -- that file alone, and
+/// not the directory OpenSSL's command looks in besides by default, which
+/// links the anchor too; refused by atomos's own
+/// store, which does not (Q-568); and its days held as the root's are, by
+/// the cross-certificate, which ends with it.
+fn authorised(authority: &Authority) -> Vec<Expectation> {
+    let stem = authority.file_stem();
+    let [_, cross] = authority.laid_in();
+    let origin = || Origin::in_the_project("authorities", Some(authority.entered.line));
+    let verify = |bundle: &str| {
+        vec![
+            "/usr/bin/openssl".to_owned(),
+            "verify".to_owned(),
+            "-no-CApath".to_owned(),
+            "-no-CAstore".to_owned(),
+            "-CAfile".to_owned(),
+            bundle.to_owned(),
+            cross.clone(),
+        ]
+    };
+    let bound = |over: &str, under: &str| Breaker::Commands {
+        breaks: format!("mount --bind {over} {under}"),
+        mends: format!("umount {under}"),
+    };
+    let ending = "/run/atomos-authority-ending.crt";
+    vec![
+        Expectation {
+            id: format!("trust:authority_trusted/{stem}"),
+            level: Level::Three,
+            origin: origin(),
+            check: Check::CommandSucceeds {
+                argv: verify(Trust::BUNDLE),
+            },
+            breaker: bound(ATOMOS, Trust::BUNDLE),
+        },
+        Expectation {
+            id: format!("trust:authority_not_atomos_s/{stem}"),
+            level: Level::Three,
+            origin: origin(),
+            check: Check::CommandRefused {
+                argv: verify(ATOMOS),
+                needle: UNANCHORED.to_owned(),
+            },
+            breaker: bound(Trust::BUNDLE, ATOMOS),
+        },
+        Expectation {
+            id: format!("trust:authority_lasts/{stem}"),
+            level: Level::Three,
+            origin: origin(),
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "/usr/bin/openssl".to_owned(),
+                    "x509".to_owned(),
+                    "-noout".to_owned(),
+                    "-checkend".to_owned(),
+                    (Trust::WARNED_DAYS * 24 * 60 * 60).to_string(),
+                    "-in".to_owned(),
+                    cross.clone(),
+                ],
+            },
+            breaker: Breaker::Commands {
+                breaks: format!(
+                    "/usr/bin/openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-384 \
+                     -nodes -keyout /dev/null -subj /CN=ending -days 30 -out {ending} \
+                     2>/dev/null && mount --bind {ending} {cross}"
+                ),
+                mends: format!("umount {cross} && rm -f {ending}"),
+            },
+        },
+    ]
+}
+
+/// That the browser is told the instance's root and every organisation's
+/// authority, for the project's domain alone, where the image carries it:
+/// its managed policy as the trust module writes it.
+fn browsed(config: &Config) -> Option<Expectation> {
+    // A certificate that does not read refuses the build in the trust
+    // module, saying it, before any claim is asked: no claim to make.
+    let policy = browser_policy(config).ok()??;
+    let line = config
+        .authorities
+        .first()
+        .map(|authority| authority.entered.line);
+    Some(Expectation {
+        id: "trust:browser_told".to_owned(),
+        level: Level::One,
+        origin: Origin::in_the_project("authorities", line),
+        check: Check::FileEquals {
+            path: BROWSER_POLICY.to_owned(),
+            content: policy.trim().to_owned(),
+        },
+        breaker: Breaker::OfItsKind,
+    })
 }

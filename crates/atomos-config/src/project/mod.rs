@@ -20,6 +20,7 @@
 
 pub mod administration;
 mod assemble;
+pub mod authorities;
 mod backups;
 mod check;
 mod cluster;

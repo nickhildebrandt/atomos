@@ -729,11 +729,12 @@ server:
     private-address: fe80::/10
     private-address: ::ffff:0.0.0.0/96
     private-address: fec0::/10
-    # The resolvers are asked over TLS, each proving its name against the
-    # machine's trust store; its version, suites and groups are the machine's
+    # The resolvers are asked over TLS, each proving its name against
+    # atomos's own store, never an organisation's authority; its version,
+    # suites and groups are the machine's
     # (/etc/ssl/openssl.cnf): tls-protocols and tls-ciphersuites hold only
     # the TLS Unbound serves.
-    tls-cert-bundle: "/etc/ssl/certs/ca-certificates.crt"
+    tls-cert-bundle: "/etc/atomos/roots.pem"
 
 remote-control:
     # Driven over a socket of its own, which its account and its group alone open.

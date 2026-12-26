@@ -1299,7 +1299,7 @@ impl Legacy for Networks {
         }
 
         // The step that says where to ask, which names no network.
-        if let Some(resolvers) = Resolvers::of_step(step) {
+        if let Some(resolvers) = Resolvers::of_step(step)? {
             return unbound::resolve(
                 build,
                 &upstream(step, resolvers),

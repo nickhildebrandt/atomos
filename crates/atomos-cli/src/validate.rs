@@ -735,20 +735,19 @@ mod tests {
         /// authority beside it or not, every machine of each. Oracle:
         /// specification -- what binding puts into a configuration
         /// (`claiming::bound`): the root the machine trusts, which the trust
-        /// module alone plans by; the authority and the certificate, which
+        /// module's step alone carries; the authority and the certificate, which
         /// only the SSH module's steps carry; the sockets' profiles, which
         /// only the steps of the modules of the networks carry.
         ///
-        /// The one difference between a machine as its project assembles
-        /// it, which what the machines need of each other is judged of, and
-        /// as bound, which is planned: its modules are the same but for the
-        /// trust module, which has work where a root is bound and none
-        /// before, unless the project declares cryptographic exceptions,
-        /// which it writes in both (decision 0066 as amended) -- so the two
-        /// are asked apart, each once, and neither's answer is taken for the
-        /// other's.
+        /// A machine as its project assembles it, which what the machines
+        /// need of each other is judged of, and as bound, which is planned,
+        /// have the same modules: the trust module has work on every
+        /// machine, root bound or not, as it writes atomos's own store
+        /// everywhere (decision 0391, Q-568). Their steps differ -- the
+        /// root, the authority, the sockets -- so the two are asked apart,
+        /// each once, and neither's answer is taken for the other's.
         #[test]
-        fn binding_adds_the_trust_module_where_a_root_is_bound_and_no_other() {
+        fn binding_adds_no_module_as_the_trust_module_plans_on_every_machine() {
             let registry = atomos_modules::registry().expect("the registry");
             let nothing = Generated::unknown();
             let modules = |config: &atomos_config::schema::Config| {
@@ -830,17 +829,14 @@ mod tests {
                         });
                         let (of_assembled, of_bound) = (modules(assembled), modules(&read.config));
                         assert!(
-                            !of_assembled.contains(atomos_modules::trust::ID)
-                                || !assembled.cryptographic_exceptions.is_empty(),
-                            "{name} of {case}: the trust module plans by a root bound alone, \
-                             or by the project's declared exceptions"
+                            of_assembled.contains(atomos_modules::trust::ID),
+                            "{name} of {case}: the trust module writes atomos's own store on \
+                             every machine, root bound or not"
                         );
-                        let trusting = rooted && assembled.trust.is_some();
                         let expected = registry.instances(|id| {
                             of_assembled
                                 .iter()
                                 .any(|(of, presence)| of == id && presence == &Presence::Selected)
-                                || (trusting && id == atomos_modules::trust::ID)
                         });
                         assert_eq!(of_bound, expected, "{name} of {case}");
                     }

@@ -9,6 +9,7 @@ memory	Swap to compressed memory (zRAM, zstd), and bound every login
 nss	Find the accounts systemd makes up by name (libnss-systemd)
 setup	Install the libraries atomos Setup's install program links
 time	Configure time synchronisation over NTS (atomos-time)
+trust	Trust the instance's root and the organisation's authorities
 updates	Count a new version's boots
 zfs	Build OpenZFS 2.4.5 for the kernel, sign and install it
 backup	Snapshot the pools for intranet to pull: projects

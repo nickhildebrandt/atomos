@@ -192,6 +192,13 @@ keys:
     reference: RFC 1661
     not: [auth, method]
 
+  - word: authorities
+    sense: The certificates of the organisation's own authorities, each in PEM, which every machine of the project trusts for the project's domain and every name below it alone -- its people's programs and browser, never atomos's own fetches.
+    form: plural
+    shape: values
+    source: english
+    not: [cas, roots, trusted_roots, certificates, trust, anchors]
+
   - word: authority
     sense: The certificate of the authority that certifies the telemetry receiver outside the project's domain, in PEM, the one authority its certificate is checked against.
     form: singular

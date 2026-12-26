@@ -327,7 +327,12 @@ const ROWS: &[Row] = &[
             "update_ca_certificates_puts_the_package_s_roots_and_the_module_s_as_the_module_writes_them",
         ]),
         scenario: Tests(EVERY_IMAGE),
-        faults: Not("it runs nothing a running machine could lose: a bundle of files"),
+        // The organisation's authority with its constraint taken away, in
+        // the store and in the browser's policy: the name outside its
+        // domain opens; put back, it is refused again.
+        faults: Tests(&[
+            "an_organisation_s_authority_opens_its_domain_s_sites_and_no_other_in_browser_and_curl",
+        ]),
     },
     Row {
         id: "setup",

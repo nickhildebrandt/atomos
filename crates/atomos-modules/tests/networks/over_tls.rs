@@ -21,7 +21,8 @@ fn over_tls() -> Rootfs {
 #[test]
 fn resolvers_named_over_tls_are_asked_over_tls_1_3_proving_that_name() {
     // `dns.tls_name` (M5.4): port 853, each resolver proving the one name against
-    // the machine's trust store -- TLS 1.3 with its 256-bit suites alone, as
+    // atomos's own store, which never holds an organisation's authority
+    // (Q-568) -- TLS 1.3 with its 256-bit suites alone, as
     // the crypto policy has every client of atomos's, is the machine's
     // OpenSSL configuration's
     // (`unbound_asks_over_tls_as_the_build_says_or_not_at_all`): Unbound's
@@ -32,7 +33,7 @@ fn resolvers_named_over_tls_are_asked_over_tls_1_3_proving_that_name() {
         "\n    forward-tls-upstream: yes\n",
         "\n    forward-addr: 9.9.9.9@853#dns.quad9.net\n",
         "\n    forward-addr: 149.112.112.112@853#dns.quad9.net\n",
-        "\n    tls-cert-bundle: \"/etc/ssl/certs/ca-certificates.crt\"\n",
+        "\n    tls-cert-bundle: \"/etc/atomos/roots.pem\"\n",
     ] {
         assert!(upstream.contains(line), "{line:?} in:\n{upstream}");
     }

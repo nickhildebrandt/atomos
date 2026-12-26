@@ -12,7 +12,11 @@ among the machine's own authorities,
 `/usr/local/share/ca-certificates/atomos-instance.crt`, and writes the bundle
 every client reads, `/etc/ssl/certs/ca-certificates.crt`, and the directory
 OpenSSL looks a root up in by the hash of its subject, `/etc/ssl/certs`: curl,
-OpenSSL, GnuTLS and the Rust programs alike. atomos's own clients
+OpenSSL, GnuTLS and the Rust programs alike. On every image, with a root or
+none, it writes the bundle and atomos's own store, `/etc/atomos/roots.pem`,
+the one store atomos's own programs read there: the same roots, but never an
+organisation's authority (Q-568). Where that store is not -- a build
+machine, a distribution atomos did not make -- atomos's own clients
 (`atomos_cryptography::tls::trust`) look the root up in the directory, and
 leave the bundle beside it unread: both are written from one list, and a
 client looks up the roots its servers' chains ask for rather than parsing all
@@ -53,7 +57,9 @@ as, and the build refused, naming it, where it is not:
   it when it is installed;
 - no other package laid a hook of the program's in
   `/etc/ca-certificates/update.d` (Java's keystore, say), which no program
-  runs to tell of the root;
+  runs to tell of the root -- and so no organisation's authority reaches
+  Java's keystore, whose verifier would trust it for every name (measured,
+  [decision 0391](../decisions/0391-an-organisation-s-authority-held-to-the-project-s-domain-by-a-cross-certified-anchor.md));
 - no link among the roots' files ends at a directory, which the program
   would look for roots in;
 - no file of `/etc/ssl/certs` but the bundle and the roots' links holds a
@@ -85,6 +91,7 @@ a machine of a project does not choose to trust the project. What decides it:
 | A clock served over NTS | any single machine of the project that serves a network, where the instance has a domain and the machine's vault opens at boot: its certificate is the internal CA's (Q-263), and every machine on a network it runs asks it first (Q-243, [time](time.md)) | Every machine of the project trusts the root, a class's devices among them |
 | A telemetry receiver | the project's `telemetry.to`, under the project's domain: every machine that ships its journal checks the receiver against the root alone; one outside the domain is checked against the authority the project names for it instead ([telemetry](telemetry.md), decision 0122) | Under the domain, every machine of the project trusts the root, a class's devices among them; outside it, the receiver derives no trust of the root |
 | The root's certificate | `atomos.project.keys/ca-root.crt` beside the project file, or the directory `--keys` names — where the build that makes the root writes it ([the CLI](../../manual/src/concepts/what-a-build-delivers.md)) | Read by `validate` and `build`; not there, the image trusts nothing of the instance's and [`instance-root-not-made`](../warnings/instance-root-not-made.md) says so |
+| The organisation's own authorities | the project's `authorities`, each a certificate in PEM, under its `domain` ([the schema](../schema/README.md#the-organisations-own-authorities-for-its-domain-alone)) | Every machine of the project trusts each for the domain alone -- narrower where its own name constraints are -- by the anchor the build made for it: its people's programs and its browser by its policy; never atomos's own fetches, nor Java's keystore; containers not yet (roadmap M18.53) |
 
 `validate` and `build` say it under `trust`: the instance's root, or nothing
 of the instance's yet, with the clocks it is for.
@@ -120,7 +127,9 @@ project whose router serves its clock over NTS, built with the root bound,
 writes the root, the bundle and its two links (golden `trust/root`), installs
 `ca-certificates`, and the sandbox runs nothing but the package module's
 dpkg; a root without a last line break is written with one, and is the
-bundle's member whole; built without a root, it writes nothing. The writer's
+bundle's member whole; built without a root, it lays nothing of the
+instance's, and atomos's own store is written all the same, the bundle's
+roots byte for byte. The writer's
 own tests (`trust/bundle.rs`): each link named by the hash of its target's
 subject, two subjects of one hash counted `.0` and `.1`, the bundle's order
 and line breaks, a certificate given twice linked once, what the program
@@ -155,6 +164,18 @@ only where the root was there to give:
 | `trust:root_trusted` | L3 | `openssl verify -CAfile /etc/ssl/certs/ca-certificates.crt` of the root: a self-signed root verifies against a bundle only where the bundle holds it, or the directory OpenSSL looks in by default links it by its hash | Every client reading the bundle or the directory trusts the instance's servers. Broken by setting aside every member of the bundle that is the root's file, byte for byte, and the link by its hash that names the root's own link, the root's file left where it is; a bundle with no such member, or no such link, fails the breaker |
 | `trust:root_lasts` | L3 | `openssl x509 -checkend` of the root, sixty days in seconds: it does not end before then | It fails from the day `atomos validate` and `atomos build` begin to say the root ends ([`ca-root-ending`](../warnings/ca-root-ending.md)), on every machine that trusts it, while there is time to renew it (Q-162). Broken by laying a root that ends in thirty days over it |
 
+And of each organisation's authority the project names, from its line of
+`authorities` (`atomos.project.yaml: authorities:<line>`), by its file stem
+-- its SHA-256 fingerprint in lower-case hexadecimal -- and of the browser,
+where the image carries it:
+
+| Claim | Level | What is asked | What it proves |
+| --- | --- | --- | --- |
+| `trust:authority_trusted/<stem>` | L3 | `openssl verify -no-CApath -no-CAstore -CAfile /etc/ssl/certs/ca-certificates.crt` of its cross-certificate -- that file alone, `/usr/local/share/ca-certificates/atomos-authority-<stem>.crt` | The people's bundle holds the anchor that holds the authority to the domain. Broken by laying atomos's own store over the bundle |
+| `trust:authority_not_atomos_s/<stem>` | L3 | the same, against `/etc/atomos/roots.pem`: refused, `unable to get local issuer certificate` | atomos's own store holds nothing of the organisation's (Q-568). Broken by laying the people's bundle over it |
+| `trust:authority_lasts/<stem>` | L3 | `openssl x509 -checkend` of the cross-certificate, sixty days in seconds | It fails sixty days before the authority ends, as the root's does. Broken by laying a certificate that ends in thirty days over it |
+| `trust:browser_told` | L1 | `/etc/chromium/policies/managed/atomos-authorities.json` is the policy, whole | The browser is told the instance's root and every authority with the names each counts for |
+
 **Scenario.** `a_desk_keeps_its_clock_through_the_router_it_goes_out_by`
 (`crates/atomos-cli/tests/qemu.rs`): the desk of the `behind` fixture, with
 the router booted beside it -- its vault opened by its hypervisor, its clock
@@ -165,6 +186,19 @@ project's test that the certificate the router shows on 4460 is trusted.
 (the same file) tests the same desk with every claim broken: `trust:root_trusted`
 and `trust:root_lasts` hold, fail while their breakers have set the root
 aside or laid one that ends sooner, and hold again once mended.
+`an_organisation_s_authority_opens_its_domain_s_sites_and_no_other_in_browser_and_curl`
+(`crates/atomos-cli/tests/qemu/certified_organised.rs`): a desktop machine of a
+project under `office.example.com` that names, by a variable's file, an
+organisation's authority whose own name constraints permit the wider
+`example.com`; a person serves a site of the domain and `shop.example.com`,
+each with a certificate of the authority, and opens them: the domain's site
+opens in Chromium, by curl and by GnuTLS's client, the name outside is
+refused by all three -- GnuTLS takes the cross-certificate for the anchor,
+so it shows the cross-certificate itself holds the domain -- and OpenSSL's
+client held to atomos's own store refuses the domain's site too. Broken --
+the authority itself laid over the bundle, the anchor and the
+cross-certificate, and Chromium told it by `CACertificates`, with no
+domain -- the name outside opens in all three; mended, it is refused again.
 
 ## Pitfalls
 
@@ -175,9 +209,29 @@ and so does that of any machine whose vault opens at boot. A machine with no
 vault of its own built before then trusts nothing of the instance's -- the
 warning says so -- until it is built again.
 
-**Chromium does not read the bundle.** A kiosk's browser keeps its own
-authorities; it is given the root with the browser's own settings, round 15's
-Chromium work (V10).
+**Chromium does not read the bundle.** Debian's Chromium verifies by
+Chrome's own root store and the person's NSS database, and reads no file of
+`/etc/ssl` (Chromium 156, read on 2026-12-25). It is told the instance's
+root and every authority of the organisation's by its managed policy,
+`CACertificatesWithConstraints`, each with the project's domain the one
+name it permits -- where the image carries the browser and the project has
+a domain.
+
+**An organisation's authority counts for the project's domain alone**
+(D-20261224-1413-11), and where its own name constraints are narrower, for
+what the two hold in common: the build makes an anchor of its own that
+permits the domain, certifies the authority's name and key again under it
+(RFC 4158's cross-certificate) with the domain's constraints, narrowed by
+the authority's own, and drops the anchor's key; the pair is kept beside
+the project's keys, `authorities/<stem>.<domain>.pem`, and every build
+ships the same two. The cross-certificate carries the constraints as well
+as the anchor because GnuTLS and NSS take the first certificate they trust
+for the anchor, and stop there. An authority whose own constraints leave
+no name of the domain is refused by `validate`. A pair whose constraints
+are not those is refused when it is read back. The authority itself is
+never laid among the roots. atomos's own programs read
+`/etc/atomos/roots.pem`, the same roots without the pair, written on every
+image (Q-568).
 
 ## Example
 

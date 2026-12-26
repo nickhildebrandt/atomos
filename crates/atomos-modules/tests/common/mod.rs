@@ -933,6 +933,41 @@ pub(crate) fn built_config(config: atomos_config::schema::Config, sources: &Sour
     }
 }
 
+/// What the build of `config`, already read, is refused with, said whole:
+/// planned as [`built_config`] plans it, and its run refused.
+pub(crate) fn refused_to_build(config: &atomos_config::schema::Config) -> String {
+    let registry = atomos_modules::registry().expect("it registers");
+    let sources = nothing_to_read();
+    let asked = atomos_engine::plan::Answers::of(
+        config,
+        &registry,
+        &atomos_modulekit::material::Generated::default(),
+    )
+    .expect("its steps");
+    let mut auxiliary = asked.gather(&sources).expect("what the steps read");
+    auxiliary.pin(atomos_modules::k3s::BINARY_NAME, sandboxes::k3s_pinned());
+    faces_pinned_in(&mut auxiliary);
+    let plan = asked.derive(&registry, &auxiliary).expect("a plan");
+    let mut image = image();
+    let sandbox = Recording::default();
+    let refused = atomos_engine::run::watched(
+        &plan,
+        &registry,
+        &mut image,
+        &sources,
+        (&sandbox, None),
+        (
+            &atomos_engine::store::Cache::none(),
+            &atomos_engine::accounting::Accounting::of_the_clock_alone(
+                "a test that reads no step's cost",
+            ),
+        ),
+        &atomos_engine::progress::Silent,
+    )
+    .expect_err("the build is refused");
+    atomos_error::said(&refused)
+}
+
 impl Built {
     /// The file the build wrote at `path`, as text.
     pub(crate) fn text(&self, path: &str) -> String {
