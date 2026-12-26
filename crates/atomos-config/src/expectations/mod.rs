@@ -93,10 +93,10 @@ pub use hardening::{
     GREETER_EXPOSURE, GREETER_SESSION_CLASS, GREETER_SESSION_EXPOSURE, GREETER_SESSION_RUNS,
     GREETER_SESSION_UNIT, GREETER_UNIT, HARDENING_DROP_IN, INGRESS_ATTACH_EXPOSURE,
     INGRESS_CLIENTS_EXPOSURE, INGRESS_EXPOSURE, ISOLATION_EXPOSURE, K3S_AUTHORITIES_EXPOSURE,
-    KERNEL_COMMAND_LINE, KEYRING_EXPOSURE, MASKED_GENERATORS, MASKED_UNITS, NAMING,
-    NAMING_EXPOSURE, NOTHING_DENIED, PERSON_UNITS, POLKIT_PACKAGE, POWER_EXPOSURE, POWER_UNIT,
-    REALTIME_EXPOSURE, REALTIME_UNIT, REFLECT_MDNS_EXPOSURE, REFLECT_SSDP_EXPOSURE, RESEARCHED,
-    RESOLVER_EXPOSURE, RESOLVER_NOT_UNPACKED, Researched, SCAN_EXPOSURE, SERIAL_PASSWORD_AGENT,
+    KERNEL_COMMAND_LINE, KEYRING_EXPOSURE, MASKED_GENERATORS, MASKED_UNITS, NAMING, NAMING_EXPOSURE,
+    NOTHING_DENIED, PERSON_UNITS, POLKIT_PACKAGE, POWER_EXPOSURE, POWER_UNIT, REALTIME_EXPOSURE, REALTIME_UNIT,
+    REFLECT_MDNS_EXPOSURE, REFLECT_SSDP_EXPOSURE, RESEARCHED, RESOLVER_CONTROL_NOT_UNPACKED, RESOLVER_EXPOSURE,
+    RESOLVER_NOT_UNPACKED, Researched, SCAN_EXPOSURE, SERIAL_PASSWORD_AGENT,
     SERIAL_PASSWORD_AGENT_RUNS, SESSION_MANAGER_EXPOSURE, SESSION_MANAGER_UNIT, SIZING_EXPOSURE,
     SMART_EXPOSURE, SUPPLICANT_EXPOSURE, SYSTEMD_READ_AT, SessionKind, TELEMETRY_EXPOSURE,
     TELEMETRY_METRICS_EXPOSURE, TELEMETRY_PROVIDER_EXPOSURE, THREATS_EXPOSURE,
@@ -2049,8 +2049,9 @@ const BROKEN_RESOLVER: &str = "/etc/unbound/atomos.d/zz-atomos-broken.conf";
 /// remembered and what it was told of the leases' names, told it again
 /// within seconds by the service that reads Kea's leases. Readable by
 /// all, whatever the breaker's mask: Unbound reads its configuration again as
-/// its own user, and one it cannot read is a reload refused, which leaves
-/// the claim unbroken.
+/// its own user, and one it cannot read ends it at the reload (decision
+/// 0313, its amendment of 2026-12-26) -- every name unanswered until it is
+/// mended, not the one claim the breaker asks of it.
 fn told_the_resolver(lines: &[&str]) -> Breaker {
     let words: Vec<String> = lines.iter().map(|line| quoted(line)).collect();
     Breaker::Commands {
