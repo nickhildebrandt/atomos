@@ -10,14 +10,47 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "Hustu _zakarrontzia…"
+
+msgid "_Show Current Folder"
+msgstr ""
+
+msgid "Content View"
+msgstr "Eduki-ikuspegia"
+
+msgid "Name"
+msgstr "Izena"
+
+msgid "Size"
+msgstr "Tamaina"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Aldatze-data"
+
 msgid "New _Window"
 msgstr "Leiho _berria"
+
+msgid "New _Tab"
+msgstr "_Fitxa berria"
+
+msgid "Show All Ta_bs"
+msgstr "Erakutsi fit_xa guztiak"
 
 msgid "_Undo"
 msgstr "_Desegin"
 
 msgid "_Redo"
 msgstr "_Berregin"
+
+msgid "_View Options"
+msgstr ""
 
 msgid "_List View"
 msgstr ""
@@ -57,6 +90,12 @@ msgstr "Erakutsi fitxategi _ezkutuak"
 
 msgid "_Open"
 msgstr "_Ireki"
+
+msgid "Open in New _Tab"
+msgstr "Ireki _fitxa berrian"
+
+msgid "Open in New _Window"
+msgstr "Ireki _leiho berrian"
 
 msgid "Cu_t"
 msgstr "_Ebaki"
@@ -100,6 +139,15 @@ msgstr "Hautatu _dena"
 msgid "Empty _Trash…"
 msgstr "Hustu _zakarrontzia…"
 
+msgid "_Move to New Window"
+msgstr "_Eraman leiho berrira"
+
+msgid "Close _Other Tabs"
+msgstr "Itxi _beste fitxak"
+
+msgid "_Close"
+msgstr "It_xi"
+
 msgid "Files"
 msgstr "Fitxategiak"
 
@@ -120,30 +168,6 @@ msgstr "Karpeta berria"
 
 msgid "List View"
 msgstr "Zerrenda-ikuspegia"
-
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
-
-msgid "_Empty Trash…"
-msgstr "Hustu _zakarrontzia…"
-
-msgid "_Show Current Folder"
-msgstr ""
-
-msgid "Content View"
-msgstr "Eduki-ikuspegia"
-
-msgid "Name"
-msgstr "Izena"
-
-msgid "Size"
-msgstr "Tamaina"
-
-msgid "Location"
-msgstr ""
-
-msgid "Modified"
-msgstr "Aldatze-data"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -496,6 +520,30 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+msgid "Are you sure you want to open all files?"
+msgstr "Ziur zaude fitxategi denak irekitzea nahi duzula?"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab."
+msgid_plural "This will open %d separate tabs."
+msgstr[0] "Honek bereiztutako fitxa %d irekiko du."
+msgstr[1] "Honek bereiztutako %d fitxa irekiko ditu."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate window."
+msgid_plural "This will open %d separate windows."
+msgstr[0] "Honek leiho %d irekiko du."
+msgstr[1] "Honek %d leiho irekiko ditu."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab and window."
+msgid_plural "This will open %d separate tabs and windows."
+msgstr[0] "Horrek bereiztutako fitxa eta leiho %d irekiko du."
+msgstr[1] "Horrek bereiztutako %d fitxa eta leiho irekiko ditu."
+
+msgid "_Open All"
+msgstr "_Ireki dena"
+
 msgid "Earlier Versions"
 msgstr ""
 
@@ -678,6 +726,46 @@ msgstr "Bilatu uneko karpetan"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Leiho berria"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Tab"
+msgstr "Ireki fitxa berrian"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Window"
+msgstr "Ireki leiho berrian"
+
+msgctxt "shortcuts dialog"
+msgid "New Tab"
+msgstr "Fitxa berria"
+
+msgctxt "shortcuts dialog"
+msgid "Show All Tabs"
+msgstr "Erakutsi fitxa guztiak"
+
+msgctxt "shortcuts dialog"
+msgid "Restore Closed Tab"
+msgstr "Leheneratu itxitako fitxa"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Previous Tab"
+msgstr "Joan aurreko fitxara"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Next Tab"
+msgstr "Joan hurrengo fitxara"
+
+msgctxt "shortcuts dialog"
+msgid "Open Tab"
+msgstr "Ireki fitxa"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Left"
+msgstr "Eraman fitxa ezkerrera"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Right"
+msgstr "Eraman fitxa eskuinera"
 
 msgid "File names cannot contain “/”"
 msgstr "Fitxategi-izenak ezin du '/' karaktererik eduki"

@@ -10,14 +10,47 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "_Svuota cestino…"
+
+msgid "_Show Current Folder"
+msgstr ""
+
+msgid "Content View"
+msgstr "Vista contenuto"
+
+msgid "Name"
+msgstr "Nome"
+
+msgid "Size"
+msgstr "Dimensione"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Modificato"
+
 msgid "New _Window"
 msgstr "Nuova _finestra"
+
+msgid "New _Tab"
+msgstr "Nuova _scheda"
+
+msgid "Show All Ta_bs"
+msgstr ""
 
 msgid "_Undo"
 msgstr "_Annulla"
 
 msgid "_Redo"
 msgstr "_Ripeti"
+
+msgid "_View Options"
+msgstr ""
 
 msgid "_List View"
 msgstr ""
@@ -57,6 +90,12 @@ msgstr "Mostra file _nascosti"
 
 msgid "_Open"
 msgstr "_Apri"
+
+msgid "Open in New _Tab"
+msgstr "Apri in nuova sc_heda"
+
+msgid "Open in New _Window"
+msgstr "Apri in nuova _finestra"
 
 msgid "Cu_t"
 msgstr "_Taglia"
@@ -100,6 +139,15 @@ msgstr "_Seleziona tutto"
 msgid "Empty _Trash…"
 msgstr "Sv_uota cestino…"
 
+msgid "_Move to New Window"
+msgstr "Sposta in una nuova _finestra"
+
+msgid "Close _Other Tabs"
+msgstr "Chiudi le _altre schede"
+
+msgid "_Close"
+msgstr "_Chiudi"
+
 msgid "Files"
 msgstr "File"
 
@@ -120,30 +168,6 @@ msgstr "Nuova cartella"
 
 msgid "List View"
 msgstr "Vista ad elenco"
-
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
-
-msgid "_Empty Trash…"
-msgstr "_Svuota cestino…"
-
-msgid "_Show Current Folder"
-msgstr ""
-
-msgid "Content View"
-msgstr "Vista contenuto"
-
-msgid "Name"
-msgstr "Nome"
-
-msgid "Size"
-msgstr "Dimensione"
-
-msgid "Location"
-msgstr ""
-
-msgid "Modified"
-msgstr "Modificato"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -502,6 +526,30 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+msgid "Are you sure you want to open all files?"
+msgstr "Aprire veramente tutti i file?"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab."
+msgid_plural "This will open %d separate tabs."
+msgstr[0] "Verrà aperta %d scheda separata."
+msgstr[1] "Verranno aperte %d schede separate."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate window."
+msgid_plural "This will open %d separate windows."
+msgstr[0] "Verrà aperta %d finestra separata."
+msgstr[1] "Verranno aperte %d finestre separate."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab and window."
+msgid_plural "This will open %d separate tabs and windows."
+msgstr[0] "Questo aprirà %d scheda e finestra separate."
+msgstr[1] "Questo aprirà %d schede e finestre separate."
+
+msgid "_Open All"
+msgstr "_Apri tutte"
+
 msgid "Earlier Versions"
 msgstr ""
 
@@ -684,6 +732,46 @@ msgstr "Cerca nella cartella attuale"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Nuova finestra"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Tab"
+msgstr "Apre in una nuova scheda"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Window"
+msgstr "Apre in una nuova finestra"
+
+msgctxt "shortcuts dialog"
+msgid "New Tab"
+msgstr "Nuova scheda"
+
+msgctxt "shortcuts dialog"
+msgid "Show All Tabs"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Restore Closed Tab"
+msgstr "Ripristina la scheda chiusa"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Previous Tab"
+msgstr "Va alla scheda precedente"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Next Tab"
+msgstr "Va alla scheda successiva"
+
+msgctxt "shortcuts dialog"
+msgid "Open Tab"
+msgstr "Apre la scheda"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Left"
+msgstr "Sposta a sinistra la scheda"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Right"
+msgstr "Sposta a destra la scheda"
 
 msgid "File names cannot contain “/”"
 msgstr "I nomi dei file non possono contenere «/»"

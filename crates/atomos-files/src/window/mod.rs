@@ -1,33 +1,52 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Files's window: the places sidebar, the path bar that becomes the
-//! search, the grid and the list of the place's items, and what the
-//! person does to them (GNOME Files 52.alpha's `NautilusWindow`,
-//! `NautilusWindowSlot` and `NautilusFilesView`, `src/nautilus-window.c`,
-//! `src/nautilus-window-slot.c` and `src/nautilus-files-view.c`).
+//! search, and the tabs, each a place with its grid or list of items
+//! ([`Slot`]), and what the person does to them (GNOME Files 52.alpha's
+//! `NautilusWindow`, `NautilusWindowSlot` and `NautilusFilesView`,
+//! `src/nautilus-window.c`, `src/nautilus-window-slot.c` and
+//! `src/nautilus-files-view.c`).
+//!
+//! The header, the sidebar and the window's actions follow the selected
+//! tab: the path bar and the title are bound to its place, what is enabled
+//! to its place and its selection, and the window's actions act on it. The
+//! tabs follow the rulebook's R23.3 as upstream's do: a new tab opens the
+//! selected tab's place beside it; folders opened together each open in a
+//! tab of their own; a tab closed keeps its history in the window, the
+//! newest [`MOST_CLOSED_TABS`] of them by the kit's one policy for every
+//! tabbed app, for Restore Closed Tab; a tab moves into a window of its
+//! own from its menu or by dragging it out; and the window closes with its
+//! last tab. The tabs are this window's, and kept no longer than it lives,
+//! as upstream keeps them.
+//!
+//! [`MOST_CLOSED_TABS`]: atomos_desktop_kit::tabs::MOST_CLOSED_TABS
 
 mod actions;
 mod imp;
 mod work;
 
-use std::cell::Cell;
 use std::path::PathBuf;
-use std::rc::Rc;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_desktop_kit::location::Mode;
-use atomos_desktop_kit::motion::{self, Reload};
-use atomos_desktop_kit::operations::DELAY;
 use atomos_files_model::location::{self, Location};
+use atomos_files_model::navigation::Navigation;
 
 use crate::application::Machine;
 use crate::browser::{Browser, State};
 use crate::history::History;
 use crate::item::Item;
-use crate::messages::{self, filled, translated};
+use crate::messages::{self, counted};
 use crate::places;
-use crate::settings::{SortColumn, View, keys};
+use crate::settings::{View, keys};
+use crate::slot::Slot;
+
+pub(crate) use actions::Seen;
+
+/// How many tabs and windows a person opens at once without being asked
+/// first: upstream's `SILENT_OPEN_LIMIT`.
+pub const SILENT_OPEN_LIMIT: usize = 5;
 
 glib::wrapper! {
     /// Files's window.
@@ -37,9 +56,22 @@ glib::wrapper! {
             gtk::ConstraintTarget, gtk::Native, gtk::Root, gtk::ShortcutManager;
 }
 
+/// Whether a tab opened is shown. Either way it opens as libadwaita
+/// places a page opened from the tab shown -- after the tabs opened from
+/// it before, so that folders opened together keep their order -- as
+/// upstream opens it (`adw_tab_view_add_page`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Opened {
+    /// Shown.
+    Shown,
+    /// Behind the tab shown, which stays shown.
+    Behind,
+}
+
 impl Window {
-    /// A window of `application` showing `place`, with its `settings`, the
-    /// application's undo `history`, reading the files of `machine`.
+    /// A window of `application` with one tab, showing `place`, with its
+    /// `settings`, the application's undo `history`, reading the files of
+    /// `machine`.
     #[must_use]
     pub fn new(
         application: &adw::Application,
@@ -48,105 +80,84 @@ impl Window {
         machine: &Machine,
         place: Location,
     ) -> Self {
-        let home = glib::home_dir();
+        let window = Self::without_tabs(application, settings, history, machine);
+        window.add_slot(Navigation::new(place), Opened::Shown);
+        window
+    }
+
+    /// A window of `application` without a tab yet, for a tab moved into
+    /// it.
+    fn without_tabs(
+        application: &adw::Application,
+        settings: &gio::Settings,
+        history: &History,
+        machine: &Machine,
+    ) -> Self {
         let window: Self = glib::Object::builder()
             .property("application", application)
             .property("settings", settings)
             .property("history", history)
-            .property("browser", Browser::new(&home))
             .build();
         window.imp().thumbnails.set_helper(&machine.thumbnailer);
-        window
-            .imp()
-            .mount_table
-            .replace(machine.mount_table.clone());
-        window.imp().installed.replace(machine.installed.clone());
+        let _ = window.imp().machine.set(machine.clone());
         crate::file_actions::follow(&machine.installed);
         places::drives(&window);
-        window.browser().go(place);
+        window.view_options_folded();
         window
     }
 
-    /// Builds what the template cannot: the pages' motion, the views over
-    /// the browser's items, the bindings, the sidebar and the keys.
+    /// A window like this one -- its application, settings, history and
+    /// machine -- without a tab yet; none where the window has left its
+    /// application.
+    fn sibling(&self) -> Option<Self> {
+        let application = self.application().and_downcast::<adw::Application>()?;
+        let machine = self.imp().machine.get()?.clone();
+        Some(Self::without_tabs(
+            &application,
+            &self.settings(),
+            &self.history(),
+            &machine,
+        ))
+    }
+
+    /// Builds what the template cannot: the header's bindings to the
+    /// selected tab, the sidebar, the tabs' signals and the keys.
     fn made(&self) {
-        let imp = self.imp();
-        let browser = self.browser();
-        let settings = self.settings();
-        // The grid, the list and the pages that say why there are no items
-        // are states of one view: they crossfade.
-        motion::content(&imp.pages);
-        imp.selection.0.set_model(Some(&browser.items()));
-        imp.grid.set_model(Some(&imp.selection.0));
-        imp.list.set_model(Some(&imp.selection.0));
-        browser.set_show_hidden(settings.boolean(keys::SHOW_HIDDEN));
-        browser.set_sort(SortColumn::of(&settings), settings.boolean(keys::REVERSED));
         self.bound();
-        places::filled(self, &imp.sidebar);
-        self.activations();
-        self.view_keys();
-        self.menus();
-        self.typed();
-        self.viewed(View::of(&settings));
+        places::filled(self, &self.imp().sidebar);
+        self.viewed(View::of(&self.settings()));
         self.split();
+        self.tabs_followed();
         actions::follow(self);
     }
 
-    /// Binds the window's parts to the browser's properties.
+    /// Binds the header to the selected tab's place, and follows the path
+    /// bar's navigation.
     fn bound(&self) {
         let imp = self.imp();
-        let browser = self.browser();
         let bar = &*imp.path_bar;
+        let followed = &imp.followed;
         for (source, target) in [
             ("location", "location"),
             ("root-label", "root-label"),
             ("root-icon-name", "root-icon-name"),
         ] {
-            browser
-                .bind_property(source, bar, target)
-                .sync_create()
-                .build();
+            followed.bind(source, bar, target).sync_create().build();
         }
-        browser
-            .bind_property("query", bar, "query")
+        followed
+            .bind("query", bar, "query")
             .sync_create()
             .bidirectional()
             .build();
-        browser
-            .bind_property("title", self, "title")
-            .sync_create()
-            .build();
-        browser
-            .bind_property("incomplete", &*imp.incomplete_banner, "revealed")
-            .sync_create()
-            .build();
-        browser.connect_state_notify(glib::clone!(
-            #[weak(rename_to = window)]
-            self,
-            move |_| window.paged()
-        ));
-        browser.connect_title_notify(glib::clone!(
-            #[weak(rename_to = window)]
-            self,
-            move |_| window.placed()
-        ));
-        // Another place's items are the same view with new data: they fade
-        // in as they arrive, the place left staying whole while the new one
-        // is read. Every change of place names the place anew -- going to
-        // it, back, forward or up -- and a read of the same place again or
-        // a search does not.
-        let moved = Rc::new(Cell::new(false));
-        browser.connect_title_notify({
-            let moved = Rc::clone(&moved);
-            move |_| moved.set(true)
-        });
-        let reload = Reload::new(&*imp.pages);
-        browser.connect_state_notify(move |browser| {
-            if moved.get() && browser.state() != State::Loading {
-                moved.set(false);
-                reload.play();
-            }
-        });
+        followed.bind("title", self, "title").sync_create().build();
+        imp.browser_signals.connect_notify_local(
+            Some("title"),
+            glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |_, _| window.placed()
+            ),
+        );
         bar.connect_navigate(glib::clone!(
             #[weak(rename_to = window)]
             self,
@@ -154,20 +165,14 @@ impl Window {
             false,
             move |bar, location| window.navigated(bar.mode() == Mode::Location, location)
         ));
-        bar.set_key_capture_widget(Some(&*imp.pages));
-        browser.items().connect_items_changed(glib::clone!(
-            #[weak(rename_to = window)]
-            self,
-            move |items, position, _, added| window.thumbnailed(items, position, added)
-        ));
-        self.placed();
-        self.paged();
     }
 
     /// Goes where the path bar asks: a crumb's location, or a location
     /// `typed` in its entry; answers whether it went.
     fn navigated(&self, typed: bool, location: &str) -> bool {
-        let browser = self.browser();
+        let Some(browser) = self.browser() else {
+            return false;
+        };
         let place = if typed {
             let current = browser.folder().unwrap_or_else(|| browser.home());
             // A folder that is not there is said by the view's page, as
@@ -184,111 +189,372 @@ impl Window {
         true
     }
 
-    /// Says the place in the path bar's entry and the sidebar, and which
-    /// columns the list shows for it.
+    /// Says the selected tab's place in the path bar's entry and the
+    /// sidebar.
     fn placed(&self) {
+        let Some(browser) = self.browser() else {
+            return;
+        };
         let imp = self.imp();
-        let browser = self.browser();
-        let place = browser.place();
-        imp.path_bar.set_typed_location(match &place {
-            Location::Folder(folder) => folder.to_string_lossy().into_owned(),
-            other => location::uri(other),
-        });
-        imp.location_column
-            .set_visible(!matches!(place, Location::Folder(_)) || !browser.query().is_empty());
-        places::marked(self, &imp.sidebar, &place);
-        self.columned();
+        imp.path_bar.set_typed_location(browser.address());
+        places::marked(self, &imp.sidebar, &browser.place());
     }
 
-    /// Shows the items in the view chosen, or the page that says why there
-    /// are none; a read is shown as loading only past a second (R22.11).
-    fn paged(&self) {
+    /// The tab view's and the overview's signals: the selected tab
+    /// followed, a tab attached given to the window, a tab closed kept, a tab
+    /// dragged out given a window, and the window closed with its last
+    /// tab.
+    fn tabs_followed(&self) {
         let imp = self.imp();
-        if let Some(source) = imp.loading.take() {
-            source.remove();
+        let view = &*imp.tab_view;
+        // Ctrl+Home and Ctrl+End, with Shift or without, are the grid's,
+        // the list's and the location entry's: to the first item and the
+        // last, the selection with them (`crate::keys`), as the
+        // Calculator's display and the Console's terminal keep theirs
+        // (R23.3).
+        view.remove_shortcuts(
+            adw::TabViewShortcuts::CONTROL_HOME
+                | adw::TabViewShortcuts::CONTROL_END
+                | adw::TabViewShortcuts::CONTROL_SHIFT_HOME
+                | adw::TabViewShortcuts::CONTROL_SHIFT_END,
+        );
+        view.connect_selected_page_notify(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_| window.tab_selected()
+        ));
+        view.connect_page_attached(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_, page, _| window.attached(page)
+        ));
+        view.connect_close_page(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, page| {
+                // The history is kept, and libadwaita's own handler closes
+                // the page.
+                if let Ok(slot) = page.child().downcast::<Slot>() {
+                    window
+                        .imp()
+                        .closed
+                        .borrow_mut()
+                        .closed(slot.browser().navigation());
+                }
+                glib::Propagation::Proceed
+            }
+        ));
+        view.connect_create_window(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            #[upgrade_or]
+            None,
+            move |_| window.torn_off()
+        ));
+        view.connect_setup_menu(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_, page| {
+                window.imp().menu_page.replace(page.cloned());
+                actions::tabs_enabled(&window);
+            }
+        ));
+        view.connect_n_pages_notify(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_| window.counted()
+        ));
+    }
+
+    /// Closes the window once its last tab has gone, unless the overview
+    /// is open, which shows that no tab is left and opens one anew, as the
+    /// Calculator's and libadwaita's own demonstration do; shows or hides
+    /// the tab button; and enables what acts on several tabs.
+    fn counted(&self) {
+        let imp = self.imp();
+        self.tab_button_shown();
+        actions::tabs_enabled(self);
+        if imp.tab_view.n_pages() == 0 && self.is_visible() && !imp.tab_overview.is_open() {
+            self.close();
         }
-        let browser = self.browser();
-        let view = View::of(&self.settings());
-        match browser.state() {
-            State::Loading => {
-                let source = glib::timeout_add_local_once(
-                    DELAY,
-                    glib::clone!(
-                        #[weak(rename_to = window)]
-                        self,
-                        move || {
-                            window.imp().loading.replace(None);
-                            window.loaded();
-                        }
-                    ),
-                );
-                imp.loading.replace(Some(source));
-            }
-            State::Items => {
-                imp.pages.set_visible_child_name(view_page(view));
-                self.view_focused();
-            }
-            State::Empty | State::NoResults | State::Failed => {
-                let (icon, title, description) = self.emptiness(browser.state());
-                imp.empty_page.set_icon_name(Some(icon));
-                imp.empty_page.set_title(&title);
-                imp.empty_page.set_description(description.as_deref());
-                imp.pages.set_visible_child_name("empty");
-            }
-        }
+    }
+
+    /// Shows the tab button where the tab bar gives way to it, at every
+    /// width below the narrow one (R23.3), and only with two tabs or more,
+    /// as the bar shows itself (the Calculator's rule): with one, New Tab
+    /// is in the menu and Ctrl+T. Hidden, not merely empty, so that it
+    /// takes none of the header's spacing.
+    pub(crate) fn tab_button_shown(&self) {
+        let imp = self.imp();
+        imp.tab_button
+            .set_visible(self.compact() && imp.tab_view.n_pages() > 1);
+    }
+
+    /// Gives a tab attached to the window -- opened in it, or moved into
+    /// it -- to the window: its thumbnails are the window's to make, and its
+    /// list folds as the window is narrow.
+    fn attached(&self, page: &adw::TabPage) {
+        let Ok(slot) = page.child().downcast::<Slot>() else {
+            return;
+        };
+        slot.set_thumbnails(&self.imp().thumbnails);
+        slot.columned(self.narrow());
+    }
+
+    /// Follows the tab selected: the header, the sidebar and what is
+    /// enabled show its place; the path bar's typing goes to its views,
+    /// and its view takes the keyboard. Where none is left, nothing is
+    /// followed, and nothing that acts on a tab is enabled.
+    fn tab_selected(&self) {
+        let imp = self.imp();
+        let slot = self.slot();
+        let browser = slot.as_ref().map(Slot::browser);
+        imp.followed.set_source(browser.as_ref());
+        imp.browser_signals.set_target(browser.as_ref());
+        imp.selection_signals
+            .set_target(slot.as_ref().map(Slot::selection).as_ref());
+        imp.path_bar
+            .set_key_capture_widget(slot.as_ref().map(Slot::pages).as_ref());
         self.placed();
+        actions::followed(self);
+        if let Some(slot) = slot {
+            slot.focus_view();
+        }
     }
 
-    /// Shows the loading page, where the read still runs a second after it
-    /// began; what it found so far stays shown where it found anything.
-    fn loaded(&self) {
+    /// The tab shown; none while the window has none.
+    #[must_use]
+    pub fn slot(&self) -> Option<Slot> {
+        self.imp()
+            .tab_view
+            .selected_page()
+            .and_then(|page| page.child().downcast::<Slot>().ok())
+    }
+
+    /// Every tab, in their order.
+    #[must_use]
+    pub fn slots(&self) -> Vec<Slot> {
+        let view = &self.imp().tab_view;
+        (0..view.n_pages())
+            .filter_map(|index| view.nth_page(index).child().downcast::<Slot>().ok())
+            .collect()
+    }
+
+    /// The tabs.
+    #[must_use]
+    pub fn tab_view(&self) -> adw::TabView {
+        self.imp().tab_view.get()
+    }
+
+    /// The place the tab shown shows, its items and its history; none
+    /// while the window has no tab.
+    #[must_use]
+    pub fn browser(&self) -> Option<Browser> {
+        self.slot().map(|slot| slot.browser())
+    }
+
+    /// Opens a tab at the place of `navigation`, its history with it,
+    /// where `opened` says.
+    fn add_slot(&self, navigation: Navigation, opened: Opened) -> Slot {
         let imp = self.imp();
-        let browser = self.browser();
-        // The timeout is removed at every change of state: it fires only
-        // while the read still runs.
-        if browser.items().n_items() > 0 {
-            imp.pages
-                .set_visible_child_name(view_page(View::of(&self.settings())));
+        let slot = Slot::new(&self.settings(), &imp.thumbnails);
+        let view = &*imp.tab_view;
+        let page = view.add_page(&slot, view.selected_page().as_ref());
+        // The page's title, loading and tooltip follow the tab's place,
+        // bound once: a tab moved to another window keeps its page.
+        let browser = slot.browser();
+        browser
+            .bind_property("title", &page, "title")
+            .sync_create()
+            .build();
+        browser
+            .bind_property("state", &page, "loading")
+            .transform_to(|_, state: State| Some(state == State::Loading))
+            .sync_create()
+            .build();
+        // Upstream's tooltip: where the tab is, written out.
+        browser
+            .bind_property("address", &page, "tooltip")
+            .sync_create()
+            .build();
+        if opened == Opened::Shown {
+            view.set_selected_page(&page);
+        }
+        browser.resume(navigation);
+        slot
+    }
+
+    /// Opens a tab at the selected tab's place beside it, as upstream's
+    /// New Tab does; at the home folder where the window has no tab.
+    pub(crate) fn new_tab(&self) -> Slot {
+        let place = self.browser().map_or_else(
+            || Location::Folder(glib::home_dir()),
+            |browser| browser.place(),
+        );
+        self.add_slot(Navigation::new(place), Opened::Shown)
+    }
+
+    /// Opens the tab closed last again, with its history, beside the
+    /// selected one.
+    pub(crate) fn reopen_tab(&self) {
+        let reopened = self.imp().closed.borrow_mut().reopened();
+        if let Some(navigation) = reopened {
+            self.add_slot(navigation, Opened::Shown);
+        }
+        actions::tabs_enabled(self);
+    }
+
+    /// Whether a closed tab can be opened again.
+    pub(crate) fn can_reopen(&self) -> bool {
+        !self.imp().closed.borrow().is_empty()
+    }
+
+    /// The tabs of a window of their own, where a tab dragged out of this
+    /// one goes: shown, without a tab of its own.
+    fn torn_off(&self) -> Option<adw::TabView> {
+        let opened = self.sibling()?;
+        opened.present();
+        Some(opened.tab_view())
+    }
+
+    /// Moves the tab of `page` into a window of its own.
+    pub(crate) fn move_to_new_window(&self, page: &adw::TabPage) {
+        if let Some(view) = self.torn_off() {
+            self.imp().tab_view.transfer_page(page, &view, 0);
+        }
+    }
+
+    /// The tab whose menu is open, else the tab shown: what the tab
+    /// menu's actions act on.
+    pub(crate) fn menu_page(&self) -> Option<adw::TabPage> {
+        let imp = self.imp();
+        imp.menu_page
+            .borrow()
+            .clone()
+            .or_else(|| imp.tab_view.selected_page())
+    }
+
+    /// Opens `items`: a folder in the tab shown, several in a tab each
+    /// beside it, the first of them shown, and the files with their apps
+    /// -- asked first where that opens more than [`SILENT_OPEN_LIMIT`]
+    /// tabs and windows, as upstream asks.
+    pub(crate) fn open(&self, items: &[Item]) {
+        let (folders, files): (Vec<Item>, Vec<Item>) =
+            items.iter().cloned().partition(Item::folder);
+        let folders: Vec<PathBuf> = folders.iter().map(Item::path).collect();
+        let tabs = if folders.len() > 1 { folders.len() } else { 0 };
+        self.confirmed_open(tabs, files.len(), move |window| {
+            match folders.as_slice() {
+                [] => {}
+                [folder] => {
+                    if let Some(browser) = window.browser() {
+                        browser.go(Location::Folder(folder.clone()));
+                    }
+                }
+                several => {
+                    // Upstream opens each tab shown in turn, the first
+                    // last: the first is shown.
+                    if let Some(first) = window.opened_behind(several).first() {
+                        let view = &window.imp().tab_view;
+                        view.set_selected_page(&view.page(first));
+                    }
+                }
+            }
+            for file in &files {
+                crate::launcher::open(window, file);
+            }
+        });
+    }
+
+    /// Opens the folders of `items` each in a tab of its own beside the
+    /// tab shown, which stays shown, as upstream's Open in New Tab does.
+    pub(crate) fn open_in_new_tabs(&self, items: &[Item]) {
+        let folders = folders_of(items);
+        self.confirmed_open(folders.len(), 0, move |window| {
+            let _ = window.opened_behind(&folders);
+        });
+    }
+
+    /// Opens the folders of `items` each in a window of its own, as
+    /// upstream's Open in New Window does.
+    pub(crate) fn open_in_new_windows(&self, items: &[Item]) {
+        let folders = folders_of(items);
+        self.confirmed_open(0, folders.len(), move |window| {
+            for folder in &folders {
+                if let Some(opened) = window.sibling() {
+                    opened.add_slot(
+                        Navigation::new(Location::Folder(folder.clone())),
+                        Opened::Shown,
+                    );
+                    opened.present();
+                }
+            }
+        });
+    }
+
+    /// Opens `folders` in tabs behind the tab shown, in their order; the
+    /// tabs opened.
+    fn opened_behind(&self, folders: &[PathBuf]) -> Vec<Slot> {
+        folders
+            .iter()
+            .map(|folder| {
+                self.add_slot(
+                    Navigation::new(Location::Folder(folder.clone())),
+                    Opened::Behind,
+                )
+            })
+            .collect()
+    }
+
+    /// Runs `open`, which opens `tabs` tabs and `windows` windows, at
+    /// once where they are no more than [`SILENT_OPEN_LIMIT`], else once
+    /// the person agreed to open them all (upstream's
+    /// `show_confirm_multiple`).
+    fn confirmed_open<F>(&self, tabs: usize, windows: usize, open: F)
+    where
+        F: FnOnce(&Self) + 'static,
+    {
+        if tabs + windows <= SILENT_OPEN_LIMIT {
+            open(self);
             return;
         }
-        let searching = !browser.query().is_empty();
-        imp.loading_page.set_title(&translated(if searching {
-            messages::SEARCHING
-        } else {
-            messages::LOADING
-        }));
-        imp.pages.set_visible_child_name("loading");
+        let count = u64::try_from(tabs + windows).unwrap_or(u64::MAX);
+        let detail = match (tabs, windows) {
+            (0, _) => counted(messages::OPEN_WINDOWS, count, &[]),
+            (_, 0) => counted(messages::OPEN_TABS, count, &[]),
+            _ => counted(messages::OPEN_TABS_AND_WINDOWS, count, &[]),
+        };
+        let dialog = adw::AlertDialog::new(
+            Some(&messages::translated(messages::OPEN_ALL_QUESTION)),
+            Some(&detail),
+        );
+        dialog.add_responses(&[
+            ("cancel", &messages::translated(messages::CANCEL)),
+            ("open-all", &messages::translated(messages::OPEN_ALL)),
+        ]);
+        dialog.set_default_response(Some("open-all"));
+        dialog.set_close_response("cancel");
+        let open = std::cell::Cell::new(Some(open));
+        dialog.connect_response(
+            None,
+            glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |_, response| {
+                    if response == "open-all"
+                        && let Some(open) = open.take()
+                    {
+                        open(&window);
+                    }
+                }
+            ),
+        );
+        dialog.present(Some(self));
     }
 
-    /// What the page of a place without items shows: its icon, its
-    /// title and what to do.
-    fn emptiness(&self, state: State) -> (&'static str, String, Option<String>) {
-        let browser = self.browser();
-        match (state, browser.place()) {
-            (State::NoResults, _) => ("edit-find-symbolic", translated(messages::NO_RESULTS), None),
-            (State::Failed, _) => (
-                "dialog-error-symbolic",
-                filled(messages::UNABLE_TO_ACCESS, &[&browser.title()]),
-                Some(browser.failure()),
-            ),
-            (_, Location::Trash) => (
-                "user-trash-symbolic",
-                translated(messages::TRASH_EMPTY),
-                None,
-            ),
-            (_, Location::Starred) => ("starred-symbolic", translated(messages::NO_STARRED), None),
-            (_, Location::Recent) => (
-                "document-open-recent-symbolic",
-                translated(messages::NO_RECENT),
-                None,
-            ),
-            (_, Location::Folder(_)) => {
-                ("folder-symbolic", translated(messages::FOLDER_EMPTY), None)
-            }
-        }
-    }
-
-    /// Shows the items in `view`, and offers the other one.
+    /// Shows the items in `view` in every tab, and offers the other one.
     pub(crate) fn viewed(&self, view: View) {
         let imp = self.imp();
         let (icon, tooltip) = match view {
@@ -300,20 +566,8 @@ impl Window {
         imp.view_button.set_tooltip_text(Some(&tooltip));
         imp.view_button
             .update_property(&[gtk::accessible::Property::Label(&tooltip)]);
-        if self.browser().state() == State::Items {
-            imp.pages.set_visible_child_name(view_page(view));
-        }
-    }
-
-    /// Shows the list's columns, or folds them into the line under each
-    /// name in a narrow window.
-    pub(crate) fn columned(&self) {
-        let imp = self.imp();
-        let narrow = self.narrow();
-        imp.size_column.set_visible(!narrow);
-        imp.modified_column.set_visible(!narrow);
-        if narrow {
-            imp.location_column.set_visible(false);
+        for slot in self.slots() {
+            slot.viewed(view);
         }
     }
 
@@ -374,12 +628,18 @@ impl Window {
 
     /// The mount table the drives come from.
     pub(crate) fn mount_table(&self) -> PathBuf {
-        self.imp().mount_table.borrow().clone()
+        self.imp()
+            .machine
+            .get()
+            .map_or_default(|machine| machine.mount_table.clone())
     }
 
     /// Where the apps that offer actions on files are installed.
     pub(crate) fn installed(&self) -> PathBuf {
-        self.imp().installed.borrow().clone()
+        self.imp()
+            .machine
+            .get()
+            .map_or_default(|machine| machine.installed.clone())
     }
 
     /// The sidebar's places, in its order.
@@ -402,76 +662,6 @@ impl Window {
         let split = &self.imp().split_view;
         if split.is_collapsed() {
             split.set_show_sidebar(false);
-        }
-    }
-
-    /// Opens what a view's item activated is: a folder in the window, a
-    /// file with its app.
-    fn activations(&self) {
-        let imp = self.imp();
-        imp.grid.connect_activate(glib::clone!(
-            #[weak(rename_to = window)]
-            self,
-            move |_, position| window.activated(position)
-        ));
-        imp.list.connect_activate(glib::clone!(
-            #[weak(rename_to = window)]
-            self,
-            move |_, position| window.activated(position)
-        ));
-    }
-
-    /// The views' own keys (`keys::VIEW_KEYS`): where the focus is in the
-    /// grid or the list, as upstream binds them to its view.
-    fn view_keys(&self) {
-        let controller = gtk::ShortcutController::new();
-        for (key, action) in crate::keys::VIEW_KEYS {
-            controller.add_shortcut(gtk::Shortcut::new(
-                gtk::ShortcutTrigger::parse_string(key),
-                Some(gtk::NamedAction::new(action)),
-            ));
-        }
-        self.imp().pages.add_controller(controller);
-    }
-
-    /// Opens the item at `position` of the views.
-    fn activated(&self, position: u32) {
-        if let Some(item) = self.browser().items().item(position).and_downcast::<Item>() {
-            self.open(&[item]);
-        }
-    }
-
-    /// Opens `items`: the first folder in the window; the files with their
-    /// apps.
-    pub(crate) fn open(&self, items: &[Item]) {
-        if let Some(folder) = items.iter().find(|item| item.folder()) {
-            self.browser().go(Location::Folder(folder.path()));
-            return;
-        }
-        for item in items {
-            crate::launcher::open(self, item);
-        }
-    }
-
-    /// The context menus: the selection's on an item, the place's on the
-    /// background, on a secondary click and on `Shift+F10` or the Menu key.
-    fn menus(&self) {
-        let imp = self.imp();
-        for view in [imp.grid.upcast_ref::<gtk::Widget>(), imp.list.upcast_ref()] {
-            let click = gtk::GestureClick::builder()
-                .button(gtk::gdk::BUTTON_SECONDARY)
-                .build();
-            click.connect_pressed(glib::clone!(
-                #[weak(rename_to = window)]
-                self,
-                #[weak]
-                view,
-                move |click, _, x, y| {
-                    click.set_state(gtk::EventSequenceState::Claimed);
-                    window.context_menu(&view, Some((x, y)));
-                }
-            ));
-            view.add_controller(click);
         }
     }
 
@@ -512,107 +702,40 @@ impl Window {
         (imp.selection_menu.get(), imp.background_menu.get())
     }
 
-    /// `/` and `~` open the location entry at the root and at home, as
-    /// upstream's location bar does.
-    fn typed(&self) {
-        let imp = self.imp();
-        let keys = gtk::EventControllerKey::new();
-        keys.connect_key_pressed(glib::clone!(
-            #[weak(rename_to = window)]
-            self,
-            #[upgrade_or]
-            glib::Propagation::Proceed,
-            move |_, key, _, modifiers| window.key(key, modifiers)
-        ));
-        imp.pages.add_controller(keys);
-    }
-
-    /// What a key pressed in the views does, beyond the actions' keys.
-    fn key(&self, key: gtk::gdk::Key, modifiers: gtk::gdk::ModifierType) -> glib::Propagation {
-        let imp = self.imp();
-        if !(modifiers - gtk::gdk::ModifierType::SHIFT_MASK).is_empty() {
-            return glib::Propagation::Proceed;
-        }
-        let start = match key {
-            gtk::gdk::Key::slash | gtk::gdk::Key::KP_Divide => "/".to_owned(),
-            gtk::gdk::Key::asciitilde | gtk::gdk::Key::dead_tilde => "~/".to_owned(),
-            _ => return glib::Propagation::Proceed,
-        };
-        imp.path_bar.set_typed_location(start.as_str());
-        imp.path_bar.edit_location();
-        self.placed_entry_end();
-        glib::Propagation::Stop
-    }
-
-    /// Puts the location entry's cursor at its end, after a start typed:
-    /// the entry has just taken the focus, which selects its text.
-    fn placed_entry_end(&self) {
+    /// Opens the location entry with `start` typed, its cursor at its end:
+    /// `/` or `~/` typed in a view.
+    pub(crate) fn edit_location_from(&self, start: &str) {
+        let bar = &self.imp().path_bar;
+        bar.set_typed_location(start);
+        bar.edit_location();
+        // The entry has just taken the focus, which selects its text.
         let _ = GtkWindowExt::focus(self)
             .and_then(|focus| focus.dynamic_cast::<gtk::Editable>().ok())
             .inspect(|editable| editable.set_position(-1));
     }
 
-    /// Gives the view shown the keyboard once its items are there, as
-    /// upstream's slot gives its view the focus when a place loads, so that
-    /// the view's keys -- `Ctrl+A`, `Ctrl+O`, the arrows -- work at once;
-    /// unless a text entry, the location's or the search's, has it, where
-    /// the person is typing. Once for each place shown: a place read again
-    /// -- a file changed in it, a reload -- leaves the keyboard where the
-    /// person moved it.
-    fn view_focused(&self) {
-        let place = self.browser().place();
-        if self.imp().focused_for.replace(Some(place.clone())).as_ref() == Some(&place) {
-            return;
-        }
-        let typing = GtkWindowExt::focus(self)
-            .is_some_and(|focus| focus.dynamic_cast::<gtk::Editable>().is_ok());
-        if !typing {
-            self.view_widget().grab_focus();
-        }
-    }
-
-    /// The view shown: the grid or the list.
+    /// The view the tab shown shows: the grid or the list.
     #[must_use]
-    pub(crate) fn view_widget(&self) -> gtk::Widget {
-        let imp = self.imp();
-        match View::of(&self.settings()) {
-            View::Grid => imp.grid.clone().upcast(),
-            View::List => imp.list.clone().upcast(),
-        }
+    pub(crate) fn view_widget(&self) -> Option<gtk::Widget> {
+        self.slot().map(|slot| slot.view_widget())
     }
 
-    /// The items selected, in the views' order.
+    /// The items selected in the tab shown, in the views' order.
     #[must_use]
     pub fn selected(&self) -> Vec<Item> {
-        let selection = &self.imp().selection.0;
-        let chosen = selection.selection();
-        (0..chosen.size())
-            .filter_map(|index| Some(chosen.nth(u32::try_from(index).ok()?)))
-            .filter_map(|position| selection.item(position).and_downcast::<Item>())
-            .collect()
+        self.slot().map_or_default(|slot| slot.selected())
     }
 
-    /// The paths of the items selected.
+    /// The paths of the items selected in the tab shown.
     #[must_use]
     pub fn selected_paths(&self) -> Vec<PathBuf> {
         self.selected().iter().map(Item::path).collect()
     }
 
-    /// Selects the items whose paths are `paths`, the first scrolled to.
+    /// Selects the items of the tab shown whose paths are `paths`.
     pub fn select_paths(&self, paths: &[PathBuf]) {
-        let imp = self.imp();
-        let items = self.browser().items();
-        let positions: Vec<u32> = (0..items.n_items())
-            .filter(|&position| {
-                items
-                    .item(position)
-                    .and_downcast::<Item>()
-                    .is_some_and(|item| paths.contains(&item.path()))
-            })
-            .collect();
-        imp.selection.0.unselect_all();
-        for position in &positions {
-            imp.selection.0.select_item(*position, false);
+        if let Some(slot) = self.slot() {
+            slot.select_paths(paths);
         }
     }
 
@@ -631,31 +754,6 @@ impl Window {
         imp.toasts.add_toast(toast);
     }
 
-    /// Makes the thumbnails of the items `added` at `position` of `items`.
-    fn thumbnailed(&self, items: &gio::ListModel, position: u32, added: u32) {
-        let settings = self.settings();
-        if !settings.boolean(keys::THUMBNAILS) {
-            return;
-        }
-        let limit = settings
-            .uint64(keys::THUMBNAIL_LIMIT)
-            .saturating_mul(1_000_000);
-        // Made for the sharpest monitor, as upstream makes them.
-        let monitors = WidgetExt::display(self).monitors();
-        let scale = (0..monitors.n_items())
-            .filter_map(|index| monitors.item(index).and_downcast::<gtk::gdk::Monitor>())
-            .map(|monitor| monitor.scale_factor())
-            .max()
-            .unwrap_or(1);
-        let size = atomos_files_model::thumbnail::size_for_scale(u32::try_from(scale).unwrap_or(1));
-        let queue = &self.imp().thumbnails;
-        let added = (position..position.saturating_add(added))
-            .filter_map(|position| items.item(position).and_downcast::<Item>());
-        for item in added {
-            queue.ask(&item, limit, size);
-        }
-    }
-
     /// Writes the setting `key` of the window's settings.
     pub(crate) fn kept(&self, key: &str, value: &glib::Variant) {
         // A key the schema has, with a value of its type: never refused.
@@ -663,10 +761,46 @@ impl Window {
     }
 }
 
-/// The page of `view`.
-const fn view_page(view: View) -> &'static str {
-    match view {
-        View::Grid => "grid",
-        View::List => "list",
+#[gtk::template_callbacks]
+impl Window {
+    /// Shows the View Options' button, or folds it into the primary menu
+    /// at the narrowest width: the menu's View Options is offered there
+    /// alone.
+    pub(crate) fn view_options_folded(&self) {
+        let folded = self.folded();
+        self.imp().view_options.set_visible(!folded);
+        self.action_set_enabled("win.view-options", folded);
     }
+
+    /// Shows the View Options' menu from the primary menu's button, as
+    /// their own button shows it: the same menu, its sort and Show Hidden
+    /// Files, beside the content still.
+    pub(crate) fn view_options_shown(&self) {
+        let imp = self.imp();
+        let menu = gtk::PopoverMenu::from_model(Some(&*imp.view_menu));
+        menu.set_parent(&*imp.unsided);
+        menu.connect_closed(|menu| {
+            let menu = menu.clone();
+            glib::idle_add_local_once(move || menu.unparent());
+        });
+        menu.popup();
+    }
+
+    /// The tab the overview's New Tab asks for (its `create-tab`, bound in
+    /// the window's template with the window as its object, so that no
+    /// closure holds the window: R6.4), as New Tab opens it.
+    #[template_callback]
+    fn overview_tab_created(&self, _overview: &adw::TabOverview) -> adw::TabPage {
+        let slot = self.new_tab();
+        self.imp().tab_view.page(&slot)
+    }
+}
+
+/// The paths of the folders among `items`, in their order.
+fn folders_of(items: &[Item]) -> Vec<PathBuf> {
+    items
+        .iter()
+        .filter(|item| item.folder())
+        .map(Item::path)
+        .collect()
 }

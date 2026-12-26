@@ -10,14 +10,47 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "_ნაგვის ყუთის დაცარიელება…"
+
+msgid "_Show Current Folder"
+msgstr ""
+
+msgid "Content View"
+msgstr "სარჩევი ხედი"
+
+msgid "Name"
+msgstr "სახელი"
+
+msgid "Size"
+msgstr "ზომა"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "შეცვლილია"
+
 msgid "New _Window"
 msgstr "ახალი _ფანჯარა"
+
+msgid "New _Tab"
+msgstr "ახალი _ჩანართი"
+
+msgid "Show All Ta_bs"
+msgstr "ყველა ჩანართის ჩვენე_ბა"
 
 msgid "_Undo"
 msgstr "_დაბრუნება"
 
 msgid "_Redo"
 msgstr "_გამეორება"
+
+msgid "_View Options"
+msgstr ""
 
 msgid "_List View"
 msgstr ""
@@ -57,6 +90,12 @@ msgstr "_ფარული ფაილების ჩვენება"
 
 msgid "_Open"
 msgstr "_გახსნა"
+
+msgid "Open in New _Tab"
+msgstr "ახ_ალ ჩანართში გახსნა"
+
+msgid "Open in New _Window"
+msgstr "ახალ ფან_ჯარაში გახსნა"
 
 msgid "Cu_t"
 msgstr "ამო_ჭრა"
@@ -100,6 +139,15 @@ msgstr "ყველაფრის _მონიშვნა"
 msgid "Empty _Trash…"
 msgstr "სა_ნაგვე ყუთის დაცარიელება…"
 
+msgid "_Move to New Window"
+msgstr "_ახალ ფანჯარაში გადატანა"
+
+msgid "Close _Other Tabs"
+msgstr "_სხვა ჩანართების დახურვა"
+
+msgid "_Close"
+msgstr "_დახურვა"
+
 msgid "Files"
 msgstr "ფაილები"
 
@@ -120,30 +168,6 @@ msgstr "ახალი საქაღალდე"
 
 msgid "List View"
 msgstr "სიისებრი ხედი"
-
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
-
-msgid "_Empty Trash…"
-msgstr "_ნაგვის ყუთის დაცარიელება…"
-
-msgid "_Show Current Folder"
-msgstr ""
-
-msgid "Content View"
-msgstr "სარჩევი ხედი"
-
-msgid "Name"
-msgstr "სახელი"
-
-msgid "Size"
-msgstr "ზომა"
-
-msgid "Location"
-msgstr ""
-
-msgid "Modified"
-msgstr "შეცვლილია"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -496,6 +520,30 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+msgid "Are you sure you want to open all files?"
+msgstr "ნამდვილად გნებავთ ყველა ფაილის გახსნა ?"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab."
+msgid_plural "This will open %d separate tabs."
+msgstr[0] "ეს %d-ს ცალკე ჩანართში გახსნის."
+msgstr[1] "ეს %d-ს ცალკე ჩანართში გახსნის."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate window."
+msgid_plural "This will open %d separate windows."
+msgstr[0] "ეს %d-ს ცალკე ფანჯარაში გახსნის."
+msgstr[1] "ეს %d-ს ცალკე ფანჯარაში გახსნის."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab and window."
+msgid_plural "This will open %d separate tabs and windows."
+msgstr[0] "ეს %d-ს ცალკე ფანჯარაში გახსნის."
+msgstr[1] "ეს %d-ს ცალკე ფანჯარაში გახსნის."
+
+msgid "_Open All"
+msgstr "_ყველას გახსნა"
+
 msgid "Earlier Versions"
 msgstr ""
 
@@ -678,6 +726,46 @@ msgstr "ძებნა მიმდინარე საქაღალდე�
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "ახალი ფანჯარა"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Tab"
+msgstr "ახალ ჩანართში გახსნა"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Window"
+msgstr "ახალ ფანჯარაში გახსნა"
+
+msgctxt "shortcuts dialog"
+msgid "New Tab"
+msgstr "ახალი ჩანართი"
+
+msgctxt "shortcuts dialog"
+msgid "Show All Tabs"
+msgstr "ყველა ჩანართის ჩვენება"
+
+msgctxt "shortcuts dialog"
+msgid "Restore Closed Tab"
+msgstr "დახურული ჩანართის აღდგენა"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Previous Tab"
+msgstr "წინა ჩანართზე გადასვლა"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Next Tab"
+msgstr "გადასვლა შემდეგ ჩანართზე"
+
+msgctxt "shortcuts dialog"
+msgid "Open Tab"
+msgstr "ჩანართის გახსნა"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Left"
+msgstr "ჩანართის გადატანა მარცხნივ"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Right"
+msgstr "ჩანართის გადატანა მარჯვნივ"
 
 msgid "File names cannot contain “/”"
 msgstr "ფაილის სახელი არ შეიძლება, \"/\"-ს შეიცავდეს"

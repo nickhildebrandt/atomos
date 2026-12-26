@@ -10,14 +10,47 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "Papierkorb _leeren …"
+
+msgid "_Show Current Folder"
+msgstr "Aktuellen Ordner _anzeigen"
+
+msgid "Content View"
+msgstr "Inhaltsansicht"
+
+msgid "Name"
+msgstr "Name"
+
+msgid "Size"
+msgstr "Größe"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Geändert"
+
 msgid "New _Window"
 msgstr "Neues _Fenster"
+
+msgid "New _Tab"
+msgstr "Neuer _Reiter"
+
+msgid "Show All Ta_bs"
+msgstr "_Alle Reiter anzeigen"
 
 msgid "_Undo"
 msgstr "_Rückgängig"
 
 msgid "_Redo"
 msgstr "_Wiederholen"
+
+msgid "_View Options"
+msgstr ""
 
 msgid "_List View"
 msgstr ""
@@ -57,6 +90,12 @@ msgstr "_Verborgene Dateien anzeigen"
 
 msgid "_Open"
 msgstr "Ö_ffnen"
+
+msgid "Open in New _Tab"
+msgstr "In neuem _Reiter öffnen"
+
+msgid "Open in New _Window"
+msgstr "In neuem _Fenster öffnen"
 
 msgid "Cu_t"
 msgstr "_Ausschneiden"
@@ -100,6 +139,15 @@ msgstr "Alles au_swählen"
 msgid "Empty _Trash…"
 msgstr "_Papierkorb leeren …"
 
+msgid "_Move to New Window"
+msgstr "In neues Fenster _verschieben"
+
+msgid "Close _Other Tabs"
+msgstr "Andere Reiter sc_hließen"
+
+msgid "_Close"
+msgstr "S_chließen"
+
 msgid "Files"
 msgstr "Dateien"
 
@@ -120,30 +168,6 @@ msgstr "Neuer Ordner"
 
 msgid "List View"
 msgstr "Listenansicht"
-
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
-
-msgid "_Empty Trash…"
-msgstr "Papierkorb _leeren …"
-
-msgid "_Show Current Folder"
-msgstr "Aktuellen Ordner _anzeigen"
-
-msgid "Content View"
-msgstr "Inhaltsansicht"
-
-msgid "Name"
-msgstr "Name"
-
-msgid "Size"
-msgstr "Größe"
-
-msgid "Location"
-msgstr ""
-
-msgid "Modified"
-msgstr "Geändert"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -510,6 +534,30 @@ msgstr "Weitere Aktio_nen"
 msgid "Could not run “%s”"
 msgstr "„%s“ konnte nicht ausgeführt werden"
 
+msgid "Are you sure you want to open all files?"
+msgstr "Sind Sie sicher, dass Sie alle Fenster öffnen wollen?"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab."
+msgid_plural "This will open %d separate tabs."
+msgstr[0] "Dies würde %d Reiter öffnen."
+msgstr[1] "Dies würde %d Reiter öffnen."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate window."
+msgid_plural "This will open %d separate windows."
+msgstr[0] "Dies würde %d Einzelfenster öffnen."
+msgstr[1] "Dies würde %d Einzelfenster öffnen."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab and window."
+msgid_plural "This will open %d separate tabs and windows."
+msgstr[0] "Dies wird %d separaten Reiter und Fenster öffnen."
+msgstr[1] "Dies wird %d separate Reiter und Fenster öffnen."
+
+msgid "_Open All"
+msgstr "Alle ö_ffnen"
+
 msgid "Earlier Versions"
 msgstr "Frühere Versionen"
 
@@ -692,6 +740,46 @@ msgstr "Suche im derzeitigen Ordner und in Unterordnern"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Neues Fenster"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Tab"
+msgstr "In neuem Reiter öffnen"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Window"
+msgstr "In neuem Fenster öffnen"
+
+msgctxt "shortcuts dialog"
+msgid "New Tab"
+msgstr "Neuer Reiter"
+
+msgctxt "shortcuts dialog"
+msgid "Show All Tabs"
+msgstr "Alle Reiter anzeigen"
+
+msgctxt "shortcuts dialog"
+msgid "Restore Closed Tab"
+msgstr "Geschlossenen Reiter wiederherstellen"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Previous Tab"
+msgstr "Zum vorherigen Reiter wechseln"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Next Tab"
+msgstr "Zum nächsten Reiter wechseln"
+
+msgctxt "shortcuts dialog"
+msgid "Open Tab"
+msgstr "Reiter öffnen"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Left"
+msgstr "Reiter nach links verschieben"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Right"
+msgstr "Reiter nach rechts verschieben"
 
 msgid "File names cannot contain “/”"
 msgstr "Dateinamen dürfen kein »/« enthalten"

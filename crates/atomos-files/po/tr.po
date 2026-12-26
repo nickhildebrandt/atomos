@@ -10,14 +10,47 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "Çöpü _Boşalt…"
+
+msgid "_Show Current Folder"
+msgstr ""
+
+msgid "Content View"
+msgstr "İçerik Görünümü"
+
+msgid "Name"
+msgstr "Ad"
+
+msgid "Size"
+msgstr "Boyut"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Değiştirilme"
+
 msgid "New _Window"
 msgstr "Yeni _Pencere"
+
+msgid "New _Tab"
+msgstr "Yeni _Sekme"
+
+msgid "Show All Ta_bs"
+msgstr "Tüm Sek_meleri Göster"
 
 msgid "_Undo"
 msgstr "_Geri Al"
 
 msgid "_Redo"
 msgstr "_Yinele"
+
+msgid "_View Options"
+msgstr ""
 
 msgid "_List View"
 msgstr ""
@@ -57,6 +90,12 @@ msgstr "_Gizli Dosyaları Göster"
 
 msgid "_Open"
 msgstr "_Aç"
+
+msgid "Open in New _Tab"
+msgstr "Yeni _Sekmede Aç"
+
+msgid "Open in New _Window"
+msgstr "Yeni _Pencerede Aç"
 
 msgid "Cu_t"
 msgstr "_Kes"
@@ -100,6 +139,15 @@ msgstr "_Tümünü Seç"
 msgid "Empty _Trash…"
 msgstr "Çöpü _Boşalt…"
 
+msgid "_Move to New Window"
+msgstr "Yeni Pencereye _Taşı"
+
+msgid "Close _Other Tabs"
+msgstr "D_iğer Sekmeleri Kapat"
+
+msgid "_Close"
+msgstr "_Kapat"
+
 msgid "Files"
 msgstr "Dosyalar"
 
@@ -120,30 +168,6 @@ msgstr "Yeni Klasör"
 
 msgid "List View"
 msgstr "Liste Görünümü"
-
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
-
-msgid "_Empty Trash…"
-msgstr "Çöpü _Boşalt…"
-
-msgid "_Show Current Folder"
-msgstr ""
-
-msgid "Content View"
-msgstr "İçerik Görünümü"
-
-msgid "Name"
-msgstr "Ad"
-
-msgid "Size"
-msgstr "Boyut"
-
-msgid "Location"
-msgstr ""
-
-msgid "Modified"
-msgstr "Değiştirilme"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -486,6 +510,27 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+msgid "Are you sure you want to open all files?"
+msgstr "Tüm dosyaları açmak istediğinize emin misiniz?"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab."
+msgid_plural "This will open %d separate tabs."
+msgstr[0] "Bu %d ayrı sekme açar."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate window."
+msgid_plural "This will open %d separate windows."
+msgstr[0] "Bu %d ayrı pencere açar."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab and window."
+msgid_plural "This will open %d separate tabs and windows."
+msgstr[0] "Bu %d ayrı sekme ve pencere açar."
+
+msgid "_Open All"
+msgstr "Tümünü _Aç"
+
 msgid "Earlier Versions"
 msgstr ""
 
@@ -666,6 +711,46 @@ msgstr "Geçerli Klasörde Ara"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Yeni Pencere"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Tab"
+msgstr "Yeni Sekmede Aç"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Window"
+msgstr "Yeni Pencerede Aç"
+
+msgctxt "shortcuts dialog"
+msgid "New Tab"
+msgstr "Yeni Sekme"
+
+msgctxt "shortcuts dialog"
+msgid "Show All Tabs"
+msgstr "Tüm Sekmeleri Göster"
+
+msgctxt "shortcuts dialog"
+msgid "Restore Closed Tab"
+msgstr "Kapatılan Sekmeyi Geri Yükle"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Previous Tab"
+msgstr "Önceki Sekmeye Git"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Next Tab"
+msgstr "Sonraki Sekmeye Git"
+
+msgctxt "shortcuts dialog"
+msgid "Open Tab"
+msgstr "Sekme Aç"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Left"
+msgstr "Sekmeyi Sola Taşı"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Right"
+msgstr "Sekmeyi Sağa Taşı"
 
 msgid "File names cannot contain “/”"
 msgstr "Dosya adları “/” içeremez"

@@ -18,7 +18,9 @@ use atomos_files::messages;
 use atomos_files::window::Window;
 use atomos_files_model::location::Location;
 
-use super::{AtHome, drained, fresh_settings, history, machine, names, registered, until};
+use super::{
+    AtHome, browser_of, drained, fresh_settings, history, machine, names, registered, until,
+};
 
 /// The test of the application before any command line is read, which
 /// runs before every other test of the process.
@@ -82,7 +84,7 @@ fn windows(application: &adw::Application) -> Vec<Window> {
 fn places(application: &adw::Application) -> Vec<Location> {
     let mut shown: Vec<Location> = windows(application)
         .iter()
-        .map(|window| window.browser().place())
+        .map(|window| browser_of(window).place())
         .collect();
     shown.sort_by_key(|place| format!("{place:?}"));
     shown
@@ -125,7 +127,7 @@ fn folders_given() {
             let active = application
                 .active_window()
                 .and_downcast::<Window>()
-                .map(|window| window.browser().place());
+                .map(|window| browser_of(&window).place());
             application.activate_action("new-window", None);
             until("a new window", || windows(application).len() == 4);
             let again = places(application);
@@ -140,15 +142,14 @@ fn folders_given() {
             // The folder `guide`, activated in the grid, opens.
             let window = windows(application)
                 .into_iter()
-                .find(|window| window.browser().place() == Location::Folder(shown.clone()))
+                .find(|window| browser_of(window).place() == Location::Folder(shown.clone()))
                 .unwrap_or_else(|| panic!("no window at docs"));
             until("docs is listed", || {
                 names(&window).iter().any(|name| name == "guide")
             });
-            let position = (0..window.browser().items().n_items())
+            let position = (0..browser_of(&window).items().n_items())
                 .find(|position| {
-                    window
-                        .browser()
+                    browser_of(&window)
                         .items()
                         .item(*position)
                         .and_downcast::<atomos_files::item::Item>()
@@ -158,7 +159,7 @@ fn folders_given() {
             let grid: gtk::GridView = super::part(&window, "grid");
             grid.emit_by_name::<()>("activate", &[&position]);
             until("guide opens", || {
-                window.browser().place() == Location::Folder(shown.join("guide"))
+                browser_of(&window).place() == Location::Folder(shown.join("guide"))
             });
             // A folder a launcher hands over the bus (`Open`, decision 0239)
             // opens in a window of its own.

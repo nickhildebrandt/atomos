@@ -25,6 +25,8 @@
 //! - [`layout`]: the smallest size and the three widths every window
 //!   rearranges at;
 //! - [`window_state`]: a window's size and maximised state, remembered;
+//! - [`tabs`]: the tabs a window closed, kept to open again, by one
+//!   policy and bound for every tabbed app;
 //! - [`numbers`]: a number written with the locale's radix, as
 //!   `printf(3)`'s `%.1f` writes it;
 //! - [`translation`]: the app's messages, looked up in its own domain by the
@@ -91,6 +93,7 @@ pub mod search;
 pub mod settings;
 pub mod shortcuts;
 pub mod sidebar;
+pub mod tabs;
 pub mod toast;
 pub mod translation;
 pub mod utility_pane;

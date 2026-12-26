@@ -10,14 +10,47 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n != 0 ? 1 : 2);\n"
 
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "_Iztukšot miskasti…"
+
+msgid "_Show Current Folder"
+msgstr ""
+
+msgid "Content View"
+msgstr "Satura skats"
+
+msgid "Name"
+msgstr "Nosaukums"
+
+msgid "Size"
+msgstr "Izmērs"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Mainīts"
+
 msgid "New _Window"
 msgstr "Jauns _logs"
+
+msgid "New _Tab"
+msgstr "Jauna _cilne"
+
+msgid "Show All Ta_bs"
+msgstr ""
 
 msgid "_Undo"
 msgstr "_Atsaukt"
 
 msgid "_Redo"
 msgstr "_Atatsaukt"
+
+msgid "_View Options"
+msgstr ""
 
 msgid "_List View"
 msgstr ""
@@ -57,6 +90,12 @@ msgstr "Rādīt _slēptās datnes"
 
 msgid "_Open"
 msgstr "_Atvērt"
+
+msgid "Open in New _Tab"
+msgstr "Atvēr_t jaunā cilnē"
+
+msgid "Open in New _Window"
+msgstr "Atvērt jaunā _logā"
 
 msgid "Cu_t"
 msgstr "Izgriez_t"
@@ -100,6 +139,15 @@ msgstr "Atlasīt _visu"
 msgid "Empty _Trash…"
 msgstr "Iztukšot _miskasti…"
 
+msgid "_Move to New Window"
+msgstr "_Pārvietot uz jaunu logu"
+
+msgid "Close _Other Tabs"
+msgstr "Aizvērt _citas cilnes"
+
+msgid "_Close"
+msgstr "_Aizvērt"
+
 msgid "Files"
 msgstr "Datnes"
 
@@ -120,30 +168,6 @@ msgstr "Jauna mape"
 
 msgid "List View"
 msgstr "Saraksta skats"
-
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
-
-msgid "_Empty Trash…"
-msgstr "_Iztukšot miskasti…"
-
-msgid "_Show Current Folder"
-msgstr ""
-
-msgid "Content View"
-msgstr "Satura skats"
-
-msgid "Name"
-msgstr "Nosaukums"
-
-msgid "Size"
-msgstr "Izmērs"
-
-msgid "Location"
-msgstr ""
-
-msgid "Modified"
-msgstr "Mainīts"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -514,6 +538,33 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+msgid "Are you sure you want to open all files?"
+msgstr "Vai esat pārliecināti, ka vēlaties atvērt visas datnes?"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab."
+msgid_plural "This will open %d separate tabs."
+msgstr[0] "Šis atvērs %d atsevišķu cilni."
+msgstr[1] "Šis atvērs %d atsevišķas cilnes."
+msgstr[2] "Šis atvērs %d atsevišķas cilnes."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate window."
+msgid_plural "This will open %d separate windows."
+msgstr[0] "Šis atvērs %d atsevišķu logu."
+msgstr[1] "Šis atvērs %d atsevišķus logus."
+msgstr[2] "Šis atvērs %d atsevišķu logu."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab and window."
+msgid_plural "This will open %d separate tabs and windows."
+msgstr[0] "Šis atvērs %d atsevišķu cilni un logu."
+msgstr[1] "Šis atvērs %d atsevišķas cilnes un logus."
+msgstr[2] "Šis atvērs %d atsevišķu ciļņu un logu."
+
+msgid "_Open All"
+msgstr "_Atvērt visus"
+
 msgid "Earlier Versions"
 msgstr ""
 
@@ -697,6 +748,46 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "New Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show All Tabs"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Restore Closed Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go to Previous Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go to Next Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Left"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Right"
 msgstr ""
 
 msgid "File names cannot contain “/”"

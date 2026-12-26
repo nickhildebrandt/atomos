@@ -10,14 +10,47 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "_Изчистване на кошчето…"
+
+msgid "_Show Current Folder"
+msgstr ""
+
+msgid "Content View"
+msgstr "Преглед на съдържанието"
+
+msgid "Name"
+msgstr "Име"
+
+msgid "Size"
+msgstr "Размер"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Променян"
+
 msgid "New _Window"
 msgstr "_Нов прозорец"
+
+msgid "New _Tab"
+msgstr "Нов по_дпрозорец"
+
+msgid "Show All Ta_bs"
+msgstr "Показване на _всички подпрозорци"
 
 msgid "_Undo"
 msgstr "_Отмяна"
 
 msgid "_Redo"
 msgstr "_Повтаряне"
+
+msgid "_View Options"
+msgstr ""
 
 msgid "_List View"
 msgstr ""
@@ -57,6 +90,12 @@ msgstr "По_казване на скритите файлове"
 
 msgid "_Open"
 msgstr "_Отваряне"
+
+msgid "Open in New _Tab"
+msgstr "Отваряне в нов подпро_зорец"
+
+msgid "Open in New _Window"
+msgstr "Отваряне в _нов прозорец"
 
 msgid "Cu_t"
 msgstr "_Отрязване"
@@ -100,6 +139,15 @@ msgstr "Избиране на _всички"
 msgid "Empty _Trash…"
 msgstr "Изчистване на _кошчето…"
 
+msgid "_Move to New Window"
+msgstr "Преместване в нов _прозорец"
+
+msgid "Close _Other Tabs"
+msgstr "Затваряне на _другите подпрозорци"
+
+msgid "_Close"
+msgstr "_Затваряне"
+
 msgid "Files"
 msgstr "Файлове"
 
@@ -120,30 +168,6 @@ msgstr "Нова папка"
 
 msgid "List View"
 msgstr "Изглед като списък"
-
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
-
-msgid "_Empty Trash…"
-msgstr "_Изчистване на кошчето…"
-
-msgid "_Show Current Folder"
-msgstr ""
-
-msgid "Content View"
-msgstr "Преглед на съдържанието"
-
-msgid "Name"
-msgstr "Име"
-
-msgid "Size"
-msgstr "Размер"
-
-msgid "Location"
-msgstr ""
-
-msgid "Modified"
-msgstr "Променян"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -508,6 +532,30 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+msgid "Are you sure you want to open all files?"
+msgstr "Сигурни ли сте, че искате да отворите всички файлове?"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab."
+msgid_plural "This will open %d separate tabs."
+msgstr[0] "Това ще отвори %d отделѐн подпрозорец."
+msgstr[1] "Това ще отвори %d отделни подпрозорци."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate window."
+msgid_plural "This will open %d separate windows."
+msgstr[0] "Това ще отвори %d отделѐн прозорец."
+msgstr[1] "Това ще отвори %d отделни прозорци."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab and window."
+msgid_plural "This will open %d separate tabs and windows."
+msgstr[0] "Това ще отвори %d отделѐн прозорец и подпрозорец."
+msgstr[1] "Това ще отвори %d отделни прозорци и подпрозорци."
+
+msgid "_Open All"
+msgstr "_Отваряне на всички"
+
 msgid "Earlier Versions"
 msgstr ""
 
@@ -690,6 +738,46 @@ msgstr "Търсене в текущата папка"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Нов прозорец"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Tab"
+msgstr "Отваряне в нов подпрозорец"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Window"
+msgstr "Отваряне в нов прозорец"
+
+msgctxt "shortcuts dialog"
+msgid "New Tab"
+msgstr "Нов подпрозорец"
+
+msgctxt "shortcuts dialog"
+msgid "Show All Tabs"
+msgstr "Показване на всички подпрозорци"
+
+msgctxt "shortcuts dialog"
+msgid "Restore Closed Tab"
+msgstr "Възстановяване на затворен подпрозорец"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Previous Tab"
+msgstr "Към предишния подпрозорец"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Next Tab"
+msgstr "Към следващия подпрозорец"
+
+msgctxt "shortcuts dialog"
+msgid "Open Tab"
+msgstr "Отваряне на подпрозорец"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Left"
+msgstr "Преместване на подпрозореца наляво"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Right"
+msgstr "Преместване на подпрозореца надясно"
 
 msgid "File names cannot contain “/”"
 msgstr "Името на файл не може да съдържа „/“"

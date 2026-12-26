@@ -78,10 +78,11 @@ planned.
 | nautilus-thumbnails.c (840), nautilus-image.c (879), nautilus-file.c (`nautilus_file_should_show_thumbnail`) | which files get a thumbnail, at what size; the thumbnail made | model `thumbnail` (policy, protocol, `make`); program `thumbnails.rs` (queue), `icon/`; helper `lib.rs`, `main.rs` | a confined helper of atomos's own (F5) |
 | (none) | every message the model returns | model `messages` | upstream's msgids |
 | nautilus-application.c (1367), nautilus-main.c | the application, its options, its windows | program `application.rs` | D-Bus services dropped (§8) |
-| nautilus-window.c (1740), nautilus-window-slot.c (2998), nautilus-toolbar.c (644), nautilus-files-view.c (9262), nautilus-window.blp, nautilus-toolbar.blp, nautilus-view-controls.blp, nautilus-files-view.blp, nautilus-toolbar-view-menu.ui, nautilus-files-view-context-menus.ui | the window, its header, views, menus and actions | program `window/` (`mod.rs`, `imp.rs`, `actions.rs`, `work.rs`), template `data/ui/window.ui`; every widget and GObject type a folder of its own, `mod.rs` and `imp.rs` (R3.5) | no tabs (§8) |
-| nautilus-window-slot.c, nautilus-directory.c, nautilus-search-engine.c | the place shown, its items, history and search | program `browser/` (ViewModel, R4.2) | |
+| nautilus-window.c (1740), nautilus-window-slot.c (2998), nautilus-toolbar.c (644), nautilus-files-view.c (9262), nautilus-window.blp, nautilus-toolbar.blp, nautilus-view-controls.blp, nautilus-files-view.blp, nautilus-toolbar-view-menu.ui, nautilus-files-view-context-menus.ui | the window, its header, its tabs, menus and actions | program `window/` (`mod.rs`, `imp.rs`, `actions.rs`, `work.rs`), template `data/ui/window.ui`; every widget and GObject type a folder of its own, `mod.rs` and `imp.rs` (R3.5) | tabs §3.11 |
+| nautilus-window-slot.c, nautilus-files-view.c, nautilus-files-view.blp | one tab: its banners, its grid or list, its pages of no items | program `slot/`, template `data/ui/slot.ui` | |
+| nautilus-window-slot.c, nautilus-directory.c, nautilus-search-engine.c | the place a tab shows, its items, history and search | program `browser/` (ViewModel, R4.2); the history is model `navigation` | |
 | nautilus-view-item.c (273), nautilus-file.c | one item of a view | program `item/` | |
-| nautilus-grid-cell.c (549), nautilus-grid-view.c (`setup_cell`, `bind_cell`), nautilus-grid-cell.blp | the grid's cell: its width from its icon, its layout, its place in its column | program `grid_cell/`, template `data/ui/grid_cell.ui`, made by the grid's factory in `data/ui/window.ui` | no emblems, captions or tooltip of a name cut short yet |
+| nautilus-grid-cell.c (549), nautilus-grid-view.c (`setup_cell`, `bind_cell`), nautilus-grid-cell.blp | the grid's cell: its width from its icon, its layout, its place in its column | program `grid_cell/`, template `data/ui/grid_cell.ui`, made by the grid's factory in `data/ui/slot.ui` | no emblems, captions or tooltip of a name cut short yet |
 | nautilus-grid-cell.c, nautilus-name-cell.c (537) | an item's picture | program `icon/` | |
 | nautilus-date-utilities.c (718) | dates | program `format.rs` | no ICU (D9) |
 | nautilus-sidebar.c (3818), nautilus-sidebar-row.c, nautilus-trash-monitor.c | the places sidebar | program `places.rs` on the kit's sidebar (K9, R2.3) | Home, Recent, Starred, the person's folders, Trash, drives |
@@ -199,8 +200,12 @@ locations are (R23.1, R23.4, R23.5):
   name column alone, with Location, Size and Modified in a dimmed line
   under each name, as Files's narrow list has them; at `600sp` the sidebar
   collapses and hides; at `400sp` Back, Forward, New Folder and the view
-  button go, their keys staying. Upstream collapses at 682sp, moves Back, Forward and the
-  view controls into a bottom bar there, and hides its tab bar;
+  button go, their keys staying, and the View Options' button gives the
+  tab button its room, folded into the primary menu (§3.11); below
+  `600sp` the tab bar gives way to the tab button (R23.3). Upstream
+  collapses at 682sp, moves Back,
+  Forward, the view controls and the tab button into a bottom bar there,
+  and hides its tab bar;
 - **the View Options** (the kit's `location::ViewOptions`): the section
   "Sort" (context "menu item") of upstream's `sort_section` -- "_A-Z",
   "_Z-A" (context "Sort Criterion"), "Last _Modified", "_First Modified",
@@ -232,15 +237,16 @@ locations are (R23.1, R23.4, R23.5):
   every failure as "%s: %s" -- what failed and why.
 
 Context menus, on a secondary click, Shift+F10 or the Menu key: on a
-selection -- "_Open", "Cu_t", "_Copy", "Rena_me…", "Mo_ve to Trash",
+selection -- "_Open", "Open in New _Tab" and "Open in New _Window" (where
+every item selected is a folder), "Cu_t", "_Copy", "Rena_me…", "Mo_ve to Trash",
 "_Restore From Trash" (in the trash), "_Star", "Un_star", each hidden where
 it does not apply; on the background -- "New _Folder…", "_Paste",
 "Select _All". Upstream's other items wait for their rows (§8).
 
-Main menu: "New _Window" · "_Undo", "_Redo" · then the kit's standard
-group, added when the window is realized: Keyboard Shortcuts, Help, About
-Files (R23.2). Upstream's New Tab and Show All Tabs go with tabs (§8), and
-Preferences with its dialog: no setting of this slice is one a person
+Main menu: "New _Window", "New _Tab", "Show All Ta_bs" · "_Undo", "_Redo"
+· then the kit's standard group, added when the window is realized:
+Keyboard Shortcuts, Help, About Files (R23.2). Upstream's Preferences go
+with its dialog: no setting of this slice is one a person
 changes across sessions beyond the View Options (R23.10). Upstream's Undo
 and Redo items name what they undo ("_Undo Move"); the port's say "_Undo"
 and "_Redo" and the operation they start carries the name (D14). Help
@@ -256,7 +262,13 @@ opens this app's page of the manual installed on the machine (R23.11).
 | app.shortcuts | Ctrl+? | the kit's; shortcuts-dialog.blp |
 | app.about | -- | the kit's about dialog (R23.12) |
 | (the primary menu) | F10 | GTK's, on the menu button marked `primary`; upstream's F10 opens the path bar's "Current Folder Menu" (window.c:1121) |
-| window.close | Ctrl+W | `win.close-current-view` (window.c:1114) |
+| win.close-tab | Ctrl+W | `win.close-current-view` (window.c:1114): the tab shown, and the window with its last (R23.3) |
+| win.new-tab | Ctrl+T | `win.new-tab` (window.c:1112) |
+| win.reopen-tab | Shift+Ctrl+T | `win.restore-tab` (window.c:1122) |
+| overview.open | Shift+Ctrl+O | `win.open-tab-overview` (window.c:1113): libadwaita's overview's own action |
+| (the tab view's) | Ctrl+Page Up and Down, Shift+Ctrl+Page Up and Down, Ctrl+Tab, Shift+Ctrl+Tab, Alt+1 to Alt+9, Alt+0 | `win.go-to-tab`, `win.tab-move-left`, `win.tab-move-right` (window.c:1119-1131): libadwaita's tab view's own keys (`AdwTabViewShortcuts`), without its Ctrl+Home and Ctrl+End (§3.11) |
+| tab.move-to-new-window, tab.close-others, tab.close | -- | the tab menu's `win.tab-move-new-window`, `win.close-other-tabs`, `win.close-current-view` |
+| win.open-in-new-tab, win.open-in-new-window | Ctrl+Return, Shift+Return (in a view) | `view.open-item-new-tab`, `view.open-item-new-window` (files-view.c:8914-8915) |
 | win.undo, win.redo | Ctrl+Z, Shift+Ctrl+Z | window.c:1116-1117 |
 | win.show-sidebar | F9 | `win.toggle-sidebar` (window.c:1123), which upstream enables only while the sidebar is collapsed |
 | win.view::list-view, win.view::icon-view | Ctrl+1, Ctrl+2 | `slot.files-view-mode` (window-slot.c:1300-1305) |
@@ -282,14 +294,12 @@ opens this app's page of the manual installed on the machine (R23.11).
 The keys "in a view" are bound to the grid and the list alone
 (`keys::VIEW_KEYS`), as upstream binds them to its view, so that a text
 entry keeps its own meaning of them. Escape is the path bar's, ending its
-search or its location entry. Not ported with this slice: tabs and their
-keys (Ctrl+T, Shift+Ctrl+T, Shift+Ctrl+O, Alt+1 to Alt+9,
-Shift+Ctrl+Page Up and Down), zoom (Ctrl+plus, Ctrl+minus, Ctrl+0), Search
+search or its location entry. Not ported with these slices: zoom
+(Ctrl+plus, Ctrl+minus, Ctrl+0), Search
 Everywhere (Shift+Ctrl+F), bookmarks (Ctrl+D), Preferences (Ctrl+comma),
 properties (Ctrl+I, Alt+Return), links (Ctrl+M, Shift+Ctrl+M), delete
 permanently (Shift+Delete), select by pattern (Ctrl+S), invert selection
-(Shift+Ctrl+I), open in a new tab or window (Ctrl+Return, Shift+Return),
-open the item's location (Ctrl+Alt+O), quick preview (space), and the
+(Shift+Ctrl+I), open the item's location (Ctrl+Alt+O), quick preview (space), and the
 mouse's back and forward buttons. Upstream's Open in Console (Ctrl+period)
 is the Console's action on files now (section 3.9, decision 0329), and an
 app's action has no key of Files's: Files binds only its own.
@@ -518,6 +528,93 @@ while unlocked, which the booted case does not yet build; the apps'
 confinement (M22.3) must leave the snapshot directory's automount
 reachable.
 
+### 3.11 Tabs
+
+A window holds its places in tabs, as the Text Editor, the Console and
+the Calculator hold theirs (R23.3), on libadwaita's tab view as
+upstream's `nautilus-window.c` does. Each tab is a `Slot`
+(`src/slot/`, template `data/ui/slot.ui`, upstream's window slot and
+files view): its banners, its grid and its list, its pages of no items,
+and its `Browser` -- the place, its items, its search and its history
+(model `navigation`). The header, the path bar, the sidebar, the menus
+and the actions follow the tab shown (`glib::BindingGroup`,
+`glib::SignalGroup`); the View Options, Show Hidden Files and the view
+are the window's settings and apply to every tab.
+
+- **Opened**: New Tab (Ctrl+T, the main menu, the overview's button) at
+  the place shown, beside the tab shown; "Open in New _Tab"
+  (Ctrl+Return in a view, the selection's menu) a tab for each folder
+  selected, behind the tab shown, which keeps the keyboard and its
+  selection; "Open in New _Window" (Shift+Return) a window for each.
+  Both are offered only where every item selected is a folder, as
+  upstream's are. Open on several folders opens them in tabs, the first
+  shown. A tab opened from the tab shown is placed after the tabs opened
+  from it before (libadwaita's `add_page` with a parent), so folders
+  opened together keep their order. More than five tabs and windows at
+  once (`SILENT_OPEN_LIMIT`) are asked first, in upstream's words ("Are
+  you sure you want to open all files?", "This will open %d separate
+  tabs.").
+- **Closed**: Ctrl+W and the tab's close button close the tab, and the
+  window with its last (R23.3; the kit's `Program::close` is
+  `win.close-tab`, R7.1); the overview open, an emptied window stays for
+  a new tab. A tab closed keeps its history; Restore Closed Tab
+  (Shift+Ctrl+T) opens the last closed again,
+  beside the tab shown, and shows it. The window keeps the 25 closed
+  last, by the kit's one store and bound for every tabbed app
+  (`atomos_desktop_kit::tabs`, the Calculator's too). A tab's history
+  keeps at most 50 places before and after the place shown
+  (`MOST_PLACES_WALKED`), the oldest let go.
+- **Moved**: a tab dragged out of the window, or moved by the tab menu's
+  "_Move to New Window", goes to a window of its own with its history;
+  dragged onto another window's tabs, it joins them. Ctrl+Page Up and
+  Down, Shift+Ctrl+Page Up and Down, Ctrl+Tab and Shift+Ctrl+Tab and
+  Alt+1 to Alt+0 are the tab view's own keys; its Ctrl+Home and Ctrl+End,
+  with Shift or without, are taken from it, as the Calculator and the
+  Console take them (R23.3): they are the grid's, the list's and the
+  location entry's, to the first item and the last.
+- **Shown**: the tab bar above the content, its tabs titled by their
+  place, a spinner while loading, the folder's path as tooltip; the
+  tab bar shows only with two tabs or more, as libadwaita's does. Below
+  `600sp` the tab button in the header takes its place, with two tabs or
+  more as the bar, as the Calculator's, and opens the overview
+  (Shift+Ctrl+O, "Show All Ta_bs" in the main menu), at every width
+  below `600sp` (R23.3). Beside it the header asked 382 pixels at 360
+  (measured in the window tests' headless display), so at `400sp` the
+  View Options' button goes: the primary menu offers "_View Options"
+  there, hidden at every other width, a command that opens the View
+  Options' own menu beside the content -- their sort and Show Hidden Files
+  stay settings of that menu, as R23.2 keeps settings out of the primary
+  menu (the coordinator's ruling of the review, 2026-12-26: the button at
+  every width, the View Options folded at the narrowest). The overview has no search and no
+  menu of its own, as the Text Editor's and the Calculator's have none:
+  the path bar is the window's one search (the kit's location rule), and
+  an overview shows the window's primary menu or none (the kit's menu
+  rule).
+- **Menus**: the tab menu as R23.3 has it for every tabbed app --
+  "_Move to New Window" · "Close _Other Tabs", "_Close", no word of left
+  or right.
+
+Not kept across runs: a window and its tabs are gone when Files ends,
+as upstream's are; the window's size is the kit's window state
+(R23.13), the one store. Reopening windows and tabs at the next start
+is the kit's session module's (M22.388), with one policy for every
+tabbed app.
+
+Departures from upstream (R19.2):
+
+| Upstream | Port | Why |
+|---|---|---|
+| the closed tabs kept without bound (`tab_data_queue`) | the 25 closed last | a model's memory bounded (R4.6); the kit's one bound, the Calculator's too |
+| a tab's back and forward lists without bound | 50 places before and after the place shown, the oldest let go | a model's memory bounded (R4.6); Firefox's `browser.sessionhistory.max_entries` |
+| "Restore Closed Tab" opens the tab without showing it | shows it | the person asked for it; as the Calculator does |
+| the tab menu: "Move Tab _Left", "Move Tab _Right", "Move Tab to New _Window", "Close _Other Tabs", "_Close Tab", with New Tab and Restore | R23.3's menu | one tab menu for every app (R23.3); left and right are the keys' and dragging's |
+| the tab bar at the top, the tab button in a bottom bar when narrow | the tab button in the header below 600sp, with two tabs or more; at 400sp the View Options' button folded into the primary menu to give it room | the desktop's three widths (R23.7) have no bottom bar |
+| the overview's search of the tabs and its menu (New Window, Restore Closed Tab) | neither | the kit's location and menu rules, as above |
+| the last tab closed closes the window, the overview open or not (`window_slot_close`) | the overview open, the window stays | the overview shows that no tab is left and opens one anew, as the Calculator's and libadwaita's demonstration do |
+| a tab whose first place cannot be read is closed where others are (`on_slot_initial_load_failed`) | it stays, its page saying why | every place says why it shows nothing (R23.6), in every tab alike |
+| Ctrl+Home and Ctrl+End are libadwaita's tab view's as well: upstream takes none of its keys from it | the views' and entries' alone | R23.3, as the Calculator and the Console |
+| a middle click on a folder, the sidebar's and the path bar's "Open in New Tab" | not built | the views' cells take no click of their own yet; the kit's sidebar and path bar offer no item menu (M22.23, later slices) |
+
 ## 4. Settings
 
 Schema `de.ts13.atomos.Files` at `/de/ts13/atomos/Files/`, `gettext-domain`
@@ -626,7 +723,7 @@ The port adds:
   messages, the kit's messages, the desktop entry, the metainfo and the
   schema; each catalogue takes upstream's translations by context and
   identifier (R9.4).
-- Messages that go with what is not ported -- tabs, bookmarks, the
+- Messages that go with what is not ported -- bookmarks, the
   network view, properties, batch rename, compression and extraction,
   the conflict dialog, Preferences, search filters, the D-Bus services,
   the portal, the extensions -- are not in the template.
@@ -647,7 +744,6 @@ Deferred to later parts of roadmap row M22.23, or to the rows named:
 | The read-only parts of Disks: drives, partitions, SMART | not Files': the Disks app, M22.323 to M22.327 (decision 0296) |
 | Archives opened as folders, Extract, Compress | the desktop-unification rows (M12.32) |
 | Writing an image to a drive; burning CD, DVD and Blu-ray; a bootable stick from a Windows ISO | M12.38, M12.42, M12.43 |
-| Tabs, the tab overview and their menus | M22.23, later slices (R23.3) |
 | Zoom (the Icon Size row, Ctrl+plus and Ctrl+minus) | M22.23, later slices |
 | Bookmarks, Other Locations and the network view, cloud accounts | M22.23, later slices |
 | Unmount, eject, drives not yet mounted | M22.23, through the media service's interface, the same methods Disks calls (M22.323); they stay Files' (decision 0296); whether the service's back end is udisks or atomos's own mounter is open with the owner (Q-637 against D-20261223-1107) |
@@ -879,9 +975,9 @@ are the window tests' to hold.
 |---|---|---|
 | Header bar | the content's header: start, the sidebar's toggle, Back, Forward and New Folder; centre, the kit's path bar; end, from the outside in, the primary menu and the operations indicator (both only while the sidebar is hidden), the View Options and the view button. The sidebar's header holds "Files" and the primary menu, its bottom the indicator | kept (R23.1). **Departure** from upstream: New Folder is shown, at the start (D1); upstream's "Search Current Folder" toggle is the path bar's search |
 | Sidebar | the kit's K9 sidebar: Home, Recent, Starred, the person's folders, Trash; then the drives mounted; the place shown selected; collapsed and in its page mode below 600sp | kept (R2.3, R23.1, R23.7). **Departure**: the person's folders as fixed items (D16), and no bookmarks yet |
-| Primary menu | New Window · Undo, Redo · the kit's Keyboard Shortcuts, Help, About Files: three groups, six items, every item with an access key, no Quit, no setting | kept (R23.2). **Departure**: no New Tab or Show All Tabs (no tabs), no Preferences (nothing to set yet, R23.10) |
+| Primary menu | New Window, New Tab, Show All Tabs · Undo, Redo · at the narrowest width alone View Options, a command opening their menu · the kit's Keyboard Shortcuts, Help, About Files: three groups, eight items, four groups and nine at the narrowest, every item with an access key, no Quit, no setting | kept (R23.2). **Departure**: no Preferences (nothing to set yet, R23.10) |
 | Keys | one table (`src/keys.rs`) of the kit's type, the kit's common keys in it, F10 GTK's; the view's keys bound to the views alone | kept (R7.3, R23.9). **Departure**: F10 opens the primary menu, where upstream's opens the Current Folder Menu |
-| Breakpoints | `720sp` the list's columns fold into a line under the name; `600sp` the sidebar collapses; `400sp` Back, Forward, New Folder and the view button go, their keys staying; 360 x 294 the smallest size | kept (R23.7) at 360 x 294 and at the breakpoints. **Departure** (measured 2026-12-24, block filesgrid, in the window tests' headless display): the window takes no width from 401 to 501 pixels, where the content's header asks 502 (the path bar's 96, the header's seven 34-pixel buttons, four of which -- Back, Forward, New Folder and the view button -- the compact breakpoint hides only at 400sp and below, the window's controls, 108 there, and the room between and around them; on the desktop, where a close button alone shows, about 401 to 429 by the same sum, not measured), nor from 601 to 641, where the sidebar beside the content asks 642; libadwaita draws it wider than it is given and warns. And two warnings of the same kind at widths it takes: the kit's sidebar, hidden, is measured at width 0 ("Trying to measure AtomosKitSidebar / GtkRevealer for width of 0") as the window narrows from 890 to 360, and a toast's label narrower than it needs (width 324, beside the Copy and Move operations). M22.397 mends the two spans and both warnings and widens the grid's width sweep (`tests/window/grid.rs`) to every width. Upstream's single breakpoint at 682sp and its bottom action bar are the desktop's three widths |
+| Breakpoints | `720sp` the list's columns fold into a line under the name; `600sp` the sidebar collapses; `400sp` Back, Forward, New Folder and the view button go, their keys staying, and the View Options' button into the primary menu; 360 x 294 the smallest size | kept (R23.7) at 360 x 294 and at the breakpoints. **Departure** (measured 2026-12-24, block filesgrid, in the window tests' headless display): the window takes no width from 401 to 501 pixels, where the content's header asks 502 (the path bar's 96, the header's seven 34-pixel buttons, four of which -- Back, Forward, New Folder and the view button -- the compact breakpoint hides only at 400sp and below, the window's controls, 108 there, and the room between and around them; on the desktop, where a close button alone shows, about 401 to 429 by the same sum, not measured), nor from 601 to 641, where the sidebar beside the content asks 642; libadwaita draws it wider than it is given and warns. And two warnings of the same kind at widths it takes: the kit's sidebar, hidden, is measured at width 0 ("Trying to measure AtomosKitSidebar / GtkRevealer for width of 0") as the window narrows from 890 to 360, and a toast's label narrower than it needs (width 324, beside the Copy and Move operations). M22.397 mends the two spans and both warnings and widens the grid's width sweep (`tests/window/grid.rs`) to every width. Upstream's single breakpoint at 682sp and its bottom action bar are the desktop's three widths |
 | Search | the path bar's: Ctrl+F or typing in a view; Escape returns the crumbs; a banner where the search was cut short; "No Results Found" where it found nothing | kept (R23.4, R23.6) |
 | View options | the kit's View Options: upstream's six sorts and Show Hidden Files; the view button beside them, upstream's split button's own half | kept (R23.4). Zoom, Visible Columns and Captions wait for their slice |
 | Long work | every operation a kit `Operation`, in the indicator with its progress and Cancel, running on when its window closes; trash said in a toast with Undo | kept (R23.5, decision 0140). Not built: upstream's "Open Folder" toast after a copy or move |
@@ -890,4 +986,4 @@ are the window tests' to hold.
 | About | the kit's dialog: GNOME Files 52.alpha, "© 1999–2026 The Files Authors", The GNOME Project as its developers, as its about dialog lists them (`src/nautilus-window.c:1680-1720`), GPL-3.0-or-later; no library of its own beside the desktop's, its thumbnailer's decoders compiled in (decision 0235) | kept (R23.12) |
 | Preferences | none in this slice | kept (R23.10) |
 | Window state | the kit's `window_state`; whether the sidebar shows written as it is changed by hand on a wide window | kept (R23.13, R8.3) |
-| Tabs | none; a window a place | R23.3: tabs are a later slice of M22.23 |
+| Tabs | a window's places in tabs (§3.11): Ctrl+T, Shift+Ctrl+T, Ctrl+W the tab and the window with its last, Ctrl+Page Up and Down, Alt+1 to Alt+9; below 600sp the tab button, with two tabs or more, and the overview; the tab menu Move to New Window · Close Other Tabs, Close | kept (R23.3, R7.1). Not kept across runs, as upstream's are not (M22.388) |

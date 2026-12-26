@@ -10,14 +10,47 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n!=1);\n"
 
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr ""
+
+msgid "_Show Current Folder"
+msgstr ""
+
+msgid "Content View"
+msgstr "Sisuvaade"
+
+msgid "Name"
+msgstr "Nimi"
+
+msgid "Size"
+msgstr "Suurus"
+
+msgid "Location"
+msgstr "Asukoht"
+
+msgid "Modified"
+msgstr "Muudetud"
+
 msgid "New _Window"
 msgstr "_Uus aken"
+
+msgid "New _Tab"
+msgstr "_Uus kaart"
+
+msgid "Show All Ta_bs"
+msgstr ""
 
 msgid "_Undo"
 msgstr "_Tühista"
 
 msgid "_Redo"
 msgstr "_Tee uuesti"
+
+msgid "_View Options"
+msgstr ""
 
 msgid "_List View"
 msgstr ""
@@ -57,6 +90,12 @@ msgstr "Kuva _peidetud failid"
 
 msgid "_Open"
 msgstr "_Ava"
+
+msgid "Open in New _Tab"
+msgstr "Ava uuel _kaardil"
+
+msgid "Open in New _Window"
+msgstr "Ava uues _aknas"
 
 msgid "Cu_t"
 msgstr "_Lõika"
@@ -100,6 +139,15 @@ msgstr "Vali _kõik"
 msgid "Empty _Trash…"
 msgstr ""
 
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "Close _Other Tabs"
+msgstr ""
+
+msgid "_Close"
+msgstr "Sul_ge"
+
 msgid "Files"
 msgstr "Failid"
 
@@ -120,30 +168,6 @@ msgstr ""
 
 msgid "List View"
 msgstr "Nimekirjavaade"
-
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
-
-msgid "_Empty Trash…"
-msgstr ""
-
-msgid "_Show Current Folder"
-msgstr ""
-
-msgid "Content View"
-msgstr "Sisuvaade"
-
-msgid "Name"
-msgstr "Nimi"
-
-msgid "Size"
-msgstr "Suurus"
-
-msgid "Location"
-msgstr "Asukoht"
-
-msgid "Modified"
-msgstr "Muudetud"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -504,6 +528,30 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+msgid "Are you sure you want to open all files?"
+msgstr "Kas oled kindel, et soovid avada kõik failid?"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab."
+msgid_plural "This will open %d separate tabs."
+msgstr[0] "See avab %d eraldi kaardi."
+msgstr[1] "See avab %d eraldi kaarti."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate window."
+msgid_plural "This will open %d separate windows."
+msgstr[0] "See avab %d eraldi akna."
+msgstr[1] "See avab %d eraldi akent."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab and window."
+msgid_plural "This will open %d separate tabs and windows."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Open All"
+msgstr ""
+
 msgid "Earlier Versions"
 msgstr ""
 
@@ -685,6 +733,46 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "New Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show All Tabs"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Restore Closed Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go to Previous Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go to Next Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Left"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Right"
 msgstr ""
 
 msgid "File names cannot contain “/”"

@@ -1,0 +1,490 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! A tab of Files's window: the place it shows with its own history and
+//! search, the banners over it, and its items in the grid or the list, or
+//! the page that says why there are none (GNOME Files 52.alpha's
+//! `NautilusWindowSlot` with its `NautilusFilesView`,
+//! `src/nautilus-window-slot.c` and `src/nautilus-files-view.c`).
+//!
+//! What the person does to the items -- open them, their context menu, an
+//! operation -- is the window's ([`crate::window`]), which acts on its
+//! selected tab; a tab finds its window as the window it lies in, so that a
+//! tab moved into another window works there. A tab that is not selected
+//! keeps its place, its items and its selection, and is read again as its
+//! folder changes, as upstream's slots are; it never takes the keyboard.
+
+mod imp;
+
+use std::cell::Cell;
+use std::path::PathBuf;
+use std::rc::Rc;
+
+use adw::prelude::*;
+use adw::subclass::prelude::*;
+use atomos_desktop_kit::motion::{self, Reload};
+use atomos_desktop_kit::operations::DELAY;
+use atomos_files_model::location::Location;
+
+use crate::browser::{Browser, State};
+use crate::item::Item;
+use crate::messages::{self, filled, translated};
+use crate::settings::{SortColumn, View, keys};
+use crate::thumbnails::Queue;
+use crate::window::Window;
+
+/// The name of the key controller that opens the location entry on `/`
+/// and `~` typed in a view.
+pub const TYPED_KEYS: &str = "typed-keys";
+
+glib::wrapper! {
+    /// A tab of Files's window.
+    pub struct Slot(ObjectSubclass<imp::Slot>)
+        @extends adw::Bin, gtk::Widget,
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+impl Slot {
+    /// A tab of the person's home folder's files, its views following
+    /// `settings`, its thumbnails asked of `thumbnails`; it shows nothing
+    /// until it is sent somewhere ([`Browser::go`], [`Browser::resume`]).
+    #[must_use]
+    pub fn new(settings: &gio::Settings, thumbnails: &Queue) -> Self {
+        let slot: Self = glib::Object::builder()
+            .property("settings", settings)
+            .property("browser", Browser::new(&glib::home_dir()))
+            .build();
+        slot.set_thumbnails(thumbnails);
+        slot
+    }
+
+    /// Asks the thumbnails of its items of `thumbnails` from now on: the
+    /// queue of the window it lies in.
+    pub(crate) fn set_thumbnails(&self, thumbnails: &Queue) {
+        self.imp().thumbnails.replace(thumbnails.clone());
+    }
+
+    /// Builds what the template cannot: the pages' motion, the views over
+    /// the browser's items, the bindings and the keys.
+    fn made(&self) {
+        let imp = self.imp();
+        let browser = self.browser();
+        let settings = self.settings();
+        // The grid, the list and the pages that say why there are no items
+        // are states of one view: they crossfade.
+        motion::content(&imp.pages);
+        imp.selection.0.set_model(Some(&browser.items()));
+        imp.grid.set_model(Some(&imp.selection.0));
+        imp.list.set_model(Some(&imp.selection.0));
+        browser.set_show_hidden(settings.boolean(keys::SHOW_HIDDEN));
+        browser.set_sort(SortColumn::of(&settings), settings.boolean(keys::REVERSED));
+        self.bound();
+        self.activations();
+        self.view_keys();
+        self.menus();
+        self.typed();
+        self.viewed(View::of(&settings));
+    }
+
+    /// The window it lies in; none while it lies in none.
+    #[must_use]
+    pub fn window(&self) -> Option<Window> {
+        self.root().and_downcast::<Window>()
+    }
+
+    /// Whether it is the tab its window shows.
+    fn shown(&self) -> bool {
+        self.window()
+            .and_then(|window| window.slot())
+            .is_some_and(|slot| slot == *self)
+    }
+
+    /// Binds its parts to the browser's properties.
+    fn bound(&self) {
+        let imp = self.imp();
+        let browser = self.browser();
+        browser
+            .bind_property("incomplete", &*imp.incomplete_banner, "revealed")
+            .sync_create()
+            .build();
+        browser.connect_state_notify(glib::clone!(
+            #[weak(rename_to = slot)]
+            self,
+            move |_| slot.paged()
+        ));
+        browser.connect_title_notify(glib::clone!(
+            #[weak(rename_to = slot)]
+            self,
+            move |_| slot.placed()
+        ));
+        // Another place's items are the same view with new data: they fade
+        // in as they arrive, the place left staying whole while the new one
+        // is read. Every change of place names the place anew -- going to
+        // it, back, forward or up -- and a read of the same place again or
+        // a search does not.
+        let moved = Rc::new(Cell::new(false));
+        browser.connect_title_notify({
+            let moved = Rc::clone(&moved);
+            move |_| moved.set(true)
+        });
+        let reload = Reload::new(&*imp.pages);
+        browser.connect_state_notify(move |browser| {
+            if moved.get() && browser.state() != State::Loading {
+                moved.set(false);
+                reload.play();
+            }
+        });
+        browser.items().connect_items_changed(glib::clone!(
+            #[weak(rename_to = slot)]
+            self,
+            move |items, position, _, added| slot.thumbnailed(items, position, added)
+        ));
+        self.placed();
+        self.paged();
+    }
+
+    /// Shows the list's location column where it lists files of many
+    /// folders, unless the window is narrow.
+    fn placed(&self) {
+        let imp = self.imp();
+        let browser = self.browser();
+        imp.location_column.set_visible(
+            (!matches!(browser.place(), Location::Folder(_)) || !browser.query().is_empty())
+                && !self.narrow(),
+        );
+    }
+
+    /// Whether the window it lies in is narrow.
+    fn narrow(&self) -> bool {
+        self.window().is_some_and(|window| window.narrow())
+    }
+
+    /// Shows the items in the view chosen, or the page that says why there
+    /// are none; a read is shown as loading only past a second (R22.11).
+    fn paged(&self) {
+        let imp = self.imp();
+        if let Some(source) = imp.loading.take() {
+            source.remove();
+        }
+        let browser = self.browser();
+        let view = View::of(&self.settings());
+        match browser.state() {
+            State::Loading => {
+                let source = glib::timeout_add_local_once(
+                    DELAY,
+                    glib::clone!(
+                        #[weak(rename_to = slot)]
+                        self,
+                        move || {
+                            slot.imp().loading.replace(None);
+                            slot.loaded();
+                        }
+                    ),
+                );
+                imp.loading.replace(Some(source));
+            }
+            State::Items => {
+                imp.pages.set_visible_child_name(view_page(view));
+                self.view_focused();
+            }
+            State::Empty | State::NoResults | State::Failed => {
+                let (icon, title, description) = self.emptiness(browser.state());
+                imp.empty_page.set_icon_name(Some(icon));
+                imp.empty_page.set_title(&title);
+                imp.empty_page.set_description(description.as_deref());
+                imp.pages.set_visible_child_name("empty");
+            }
+        }
+        self.placed();
+    }
+
+    /// Shows the loading page, where the read still runs a second after it
+    /// began; what it found so far stays shown where it found anything.
+    fn loaded(&self) {
+        let imp = self.imp();
+        let browser = self.browser();
+        // The timeout is removed at every change of state: it fires only
+        // while the read still runs.
+        if browser.items().n_items() > 0 {
+            imp.pages
+                .set_visible_child_name(view_page(View::of(&self.settings())));
+            return;
+        }
+        let searching = !browser.query().is_empty();
+        imp.loading_page.set_title(&translated(if searching {
+            messages::SEARCHING
+        } else {
+            messages::LOADING
+        }));
+        imp.pages.set_visible_child_name("loading");
+    }
+
+    /// What the page of a place without items shows: its icon, its
+    /// title and what to do.
+    fn emptiness(&self, state: State) -> (&'static str, String, Option<String>) {
+        let browser = self.browser();
+        match (state, browser.place()) {
+            (State::NoResults, _) => ("edit-find-symbolic", translated(messages::NO_RESULTS), None),
+            (State::Failed, _) => (
+                "dialog-error-symbolic",
+                filled(messages::UNABLE_TO_ACCESS, &[&browser.title()]),
+                Some(browser.failure()),
+            ),
+            (_, Location::Trash) => (
+                "user-trash-symbolic",
+                translated(messages::TRASH_EMPTY),
+                None,
+            ),
+            (_, Location::Starred) => ("starred-symbolic", translated(messages::NO_STARRED), None),
+            (_, Location::Recent) => (
+                "document-open-recent-symbolic",
+                translated(messages::NO_RECENT),
+                None,
+            ),
+            (_, Location::Folder(_)) => {
+                ("folder-symbolic", translated(messages::FOLDER_EMPTY), None)
+            }
+        }
+    }
+
+    /// Shows the items in `view`.
+    pub(crate) fn viewed(&self, view: View) {
+        if self.browser().state() == State::Items {
+            self.imp().pages.set_visible_child_name(view_page(view));
+        }
+    }
+
+    /// Shows the list's columns, or folds them into the line under each
+    /// name where the window is `narrow`.
+    pub(crate) fn columned(&self, narrow: bool) {
+        let imp = self.imp();
+        imp.size_column.set_visible(!narrow);
+        imp.modified_column.set_visible(!narrow);
+        self.placed();
+    }
+
+    /// Opens what a view's item activated is: a folder in the tab, a file
+    /// with its app.
+    fn activations(&self) {
+        let imp = self.imp();
+        imp.grid.connect_activate(glib::clone!(
+            #[weak(rename_to = slot)]
+            self,
+            move |_, position| slot.activated(position)
+        ));
+        imp.list.connect_activate(glib::clone!(
+            #[weak(rename_to = slot)]
+            self,
+            move |_, position| slot.activated(position)
+        ));
+    }
+
+    /// The views' own keys (`keys::VIEW_KEYS`): where the focus is in the
+    /// grid or the list, as upstream binds them to its view.
+    fn view_keys(&self) {
+        let controller = gtk::ShortcutController::new();
+        for (key, action) in crate::keys::VIEW_KEYS {
+            controller.add_shortcut(gtk::Shortcut::new(
+                gtk::ShortcutTrigger::parse_string(key),
+                Some(gtk::NamedAction::new(action)),
+            ));
+        }
+        self.imp().pages.add_controller(controller);
+    }
+
+    /// Opens the item at `position` of the views.
+    fn activated(&self, position: u32) {
+        if let (Some(item), Some(window)) = (
+            self.browser().items().item(position).and_downcast::<Item>(),
+            self.window(),
+        ) {
+            window.open(&[item]);
+        }
+    }
+
+    /// The context menus, on a secondary click: the selection's on an
+    /// item, the place's on the background.
+    fn menus(&self) {
+        let imp = self.imp();
+        for view in [imp.grid.upcast_ref::<gtk::Widget>(), imp.list.upcast_ref()] {
+            let click = gtk::GestureClick::builder()
+                .button(gtk::gdk::BUTTON_SECONDARY)
+                .build();
+            click.connect_pressed(glib::clone!(
+                #[weak(rename_to = slot)]
+                self,
+                #[weak]
+                view,
+                move |click, _, x, y| {
+                    click.set_state(gtk::EventSequenceState::Claimed);
+                    if let Some(window) = slot.window() {
+                        window.context_menu(&view, Some((x, y)));
+                    }
+                }
+            ));
+            view.add_controller(click);
+        }
+    }
+
+    /// `/` and `~` open the window's location entry at the root and at
+    /// home, as upstream's location bar does.
+    fn typed(&self) {
+        let keys = gtk::EventControllerKey::new();
+        // Named, beside the path bar's own controller on the same pages,
+        // which takes what is typed to search.
+        keys.set_name(Some(TYPED_KEYS));
+        keys.connect_key_pressed(glib::clone!(
+            #[weak(rename_to = slot)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, key, _, modifiers| slot.key(key, modifiers)
+        ));
+        self.imp().pages.add_controller(keys);
+    }
+
+    /// What a key pressed in the views does, beyond the actions' keys.
+    fn key(&self, key: gtk::gdk::Key, modifiers: gtk::gdk::ModifierType) -> glib::Propagation {
+        if !(modifiers - gtk::gdk::ModifierType::SHIFT_MASK).is_empty() {
+            return glib::Propagation::Proceed;
+        }
+        let start = match key {
+            gtk::gdk::Key::slash | gtk::gdk::Key::KP_Divide => "/",
+            gtk::gdk::Key::asciitilde | gtk::gdk::Key::dead_tilde => "~/",
+            _ => return glib::Propagation::Proceed,
+        };
+        match self.window() {
+            Some(window) => {
+                window.edit_location_from(start);
+                glib::Propagation::Stop
+            }
+            None => glib::Propagation::Proceed,
+        }
+    }
+
+    /// Gives the view shown the keyboard once its items are there, as
+    /// upstream's slot gives its view the focus when a place loads, so that
+    /// the view's keys -- `Ctrl+A`, `Ctrl+O`, the arrows -- work at once;
+    /// unless a text entry, the location's or the search's, has it, where
+    /// the person is typing, or the tab is not the one shown. Once for each
+    /// place shown: a place read again -- a file changed in it, a reload --
+    /// leaves the keyboard where the person moved it.
+    fn view_focused(&self) {
+        if !self.shown() {
+            return;
+        }
+        let place = self.browser().place();
+        if self.imp().focused_for.replace(Some(place.clone())).as_ref() == Some(&place) {
+            return;
+        }
+        let typing = self
+            .window()
+            .and_then(|window| GtkWindowExt::focus(&window))
+            .is_some_and(|focus| focus.dynamic_cast::<gtk::Editable>().is_ok());
+        if !typing {
+            self.view_widget().grab_focus();
+        }
+    }
+
+    /// Gives the keyboard to the view shown, as a tab selected takes it.
+    pub(crate) fn focus_view(&self) {
+        if self.browser().state() == State::Items {
+            self.view_widget().grab_focus();
+        }
+    }
+
+    /// The view shown: the grid or the list.
+    #[must_use]
+    pub fn view_widget(&self) -> gtk::Widget {
+        let imp = self.imp();
+        match View::of(&self.settings()) {
+            View::Grid => imp.grid.clone().upcast(),
+            View::List => imp.list.clone().upcast(),
+        }
+    }
+
+    /// The page the views and the pages of no items lie on: the widget the
+    /// path bar's typing is caught from.
+    pub(crate) fn pages(&self) -> adw::ViewStack {
+        self.imp().pages.get()
+    }
+
+    /// The views' selection.
+    pub(crate) fn selection(&self) -> gtk::MultiSelection {
+        self.imp().selection.0.clone()
+    }
+
+    /// The items selected, in the views' order.
+    #[must_use]
+    pub fn selected(&self) -> Vec<Item> {
+        let selection = &self.imp().selection.0;
+        let chosen = selection.selection();
+        (0..chosen.size())
+            .filter_map(|index| Some(chosen.nth(u32::try_from(index).ok()?)))
+            .filter_map(|position| selection.item(position).and_downcast::<Item>())
+            .collect()
+    }
+
+    /// Selects the items whose paths are `paths`.
+    pub fn select_paths(&self, paths: &[PathBuf]) {
+        let selection = &self.imp().selection.0;
+        let items = self.browser().items();
+        selection.unselect_all();
+        for position in 0..items.n_items() {
+            if items
+                .item(position)
+                .and_downcast::<Item>()
+                .is_some_and(|item| paths.contains(&item.path()))
+            {
+                selection.select_item(position, false);
+            }
+        }
+    }
+
+    /// The trash's banner, revealed where the trash shown holds items.
+    pub(crate) fn trash_banner(&self) -> adw::Banner {
+        self.imp().trash_banner.get()
+    }
+
+    /// The banner of an earlier version of a folder.
+    pub(crate) fn version_banner(&self) -> adw::Banner {
+        self.imp().version_banner.get()
+    }
+
+    /// What the folder shown is to earlier versions, as last read.
+    pub(crate) fn versions_seen(&self) -> &std::cell::RefCell<Option<crate::window::Seen>> {
+        &self.imp().versions_seen
+    }
+
+    /// Makes the thumbnails of the items `added` at `position` of `items`.
+    fn thumbnailed(&self, items: &gio::ListModel, position: u32, added: u32) {
+        let settings = self.settings();
+        if !settings.boolean(keys::THUMBNAILS) {
+            return;
+        }
+        let limit = settings
+            .uint64(keys::THUMBNAIL_LIMIT)
+            .saturating_mul(1_000_000);
+        // Made for the sharpest monitor, as upstream makes them.
+        let monitors = WidgetExt::display(self).monitors();
+        let scale = (0..monitors.n_items())
+            .filter_map(|index| monitors.item(index).and_downcast::<gtk::gdk::Monitor>())
+            .map(|monitor| monitor.scale_factor())
+            .max()
+            .unwrap_or(1);
+        let size = atomos_files_model::thumbnail::size_for_scale(u32::try_from(scale).unwrap_or(1));
+        let queue = self.imp().thumbnails.borrow().clone();
+        let added = (position..position.saturating_add(added))
+            .filter_map(|position| items.item(position).and_downcast::<Item>());
+        for item in added {
+            queue.ask(&item, limit, size);
+        }
+    }
+}
+
+/// The page of `view`.
+const fn view_page(view: View) -> &'static str {
+    match view {
+        View::Grid => "grid",
+        View::List => "list",
+    }
+}

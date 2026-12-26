@@ -10,14 +10,47 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "_Disvuede scovacere…"
+
+msgid "_Show Current Folder"
+msgstr ""
+
+msgid "Content View"
+msgstr "Viodude Contignût"
+
+msgid "Name"
+msgstr "Non"
+
+msgid "Size"
+msgstr "Dimension"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Modificât"
+
 msgid "New _Window"
 msgstr "Gnûf _barcon"
+
+msgid "New _Tab"
+msgstr "Gnove _Schede"
+
+msgid "Show All Ta_bs"
+msgstr ""
 
 msgid "_Undo"
 msgstr "An_ule"
 
 msgid "_Redo"
 msgstr "_Torne fâs"
+
+msgid "_View Options"
+msgstr ""
 
 msgid "_List View"
 msgstr ""
@@ -57,6 +90,12 @@ msgstr "Mostre files _platâts"
 
 msgid "_Open"
 msgstr "_Vierç"
+
+msgid "Open in New _Tab"
+msgstr "Vierç intune gnove _schede"
+
+msgid "Open in New _Window"
+msgstr "Vierç intun gnûf _barcon"
 
 msgid "Cu_t"
 msgstr "_Taie"
@@ -100,6 +139,15 @@ msgstr "Selezione d_ut"
 msgid "Empty _Trash…"
 msgstr "Dis_vuede scovacere…"
 
+msgid "_Move to New Window"
+msgstr "_Sposte suntun gnûf barcon"
+
+msgid "Close _Other Tabs"
+msgstr "Siere chês _altris schedis"
+
+msgid "_Close"
+msgstr "_Siere"
+
 msgid "Files"
 msgstr "Files"
 
@@ -120,30 +168,6 @@ msgstr "Gnove cartele"
 
 msgid "List View"
 msgstr "Viodude a liste"
-
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
-
-msgid "_Empty Trash…"
-msgstr "_Disvuede scovacere…"
-
-msgid "_Show Current Folder"
-msgstr ""
-
-msgid "Content View"
-msgstr "Viodude Contignût"
-
-msgid "Name"
-msgstr "Non"
-
-msgid "Size"
-msgstr "Dimension"
-
-msgid "Location"
-msgstr ""
-
-msgid "Modified"
-msgstr "Modificât"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -498,6 +522,30 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+msgid "Are you sure you want to open all files?"
+msgstr "Sigûrs di volê vierzi ducj i files?"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab."
+msgid_plural "This will open %d separate tabs."
+msgstr[0] "Chest al vierzarà %d schede separade."
+msgstr[1] "Chest al vierzarà %d schedis separadis."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate window."
+msgid_plural "This will open %d separate windows."
+msgstr[0] "Chest al vierzarà %d barcon separât."
+msgstr[1] "Chest al vierzarà %d barcons separâts."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab and window."
+msgid_plural "This will open %d separate tabs and windows."
+msgstr[0] "Chest al vierzarà %d schede e un barcon separâts."
+msgstr[1] "Chest al vierzarà %d schedis e barcons separâts."
+
+msgid "_Open All"
+msgstr "_Vierç dut"
+
 msgid "Earlier Versions"
 msgstr ""
 
@@ -679,6 +727,46 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "New Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show All Tabs"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Restore Closed Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go to Previous Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go to Next Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Left"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Right"
 msgstr ""
 
 msgid "File names cannot contain “/”"

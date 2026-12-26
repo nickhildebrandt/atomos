@@ -10,14 +10,47 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "_Tøm papirkurv …"
+
+msgid "_Show Current Folder"
+msgstr ""
+
+msgid "Content View"
+msgstr "Indholdsvisning"
+
+msgid "Name"
+msgstr "Navn"
+
+msgid "Size"
+msgstr "Størrelse"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Ændret"
+
 msgid "New _Window"
 msgstr "Nyt _vindue"
+
+msgid "New _Tab"
+msgstr "Ny_t faneblad"
+
+msgid "Show All Ta_bs"
+msgstr "Vis alle _faneblade"
 
 msgid "_Undo"
 msgstr "_Fortryd"
 
 msgid "_Redo"
 msgstr "_Omgør"
+
+msgid "_View Options"
+msgstr ""
 
 msgid "_List View"
 msgstr ""
@@ -57,6 +90,12 @@ msgstr "Vis _skjulte filer"
 
 msgid "_Open"
 msgstr "_Åbn"
+
+msgid "Open in New _Tab"
+msgstr "Åbn i nyt _faneblad"
+
+msgid "Open in New _Window"
+msgstr "Åbn i nyt _vindue"
 
 msgid "Cu_t"
 msgstr "Kl_ip"
@@ -100,6 +139,15 @@ msgstr "Vælg _alt"
 msgid "Empty _Trash…"
 msgstr "_Tøm papirkurv …"
 
+msgid "_Move to New Window"
+msgstr "Fl_yt til nyt vindue"
+
+msgid "Close _Other Tabs"
+msgstr "Lu_k andre faneblade"
+
+msgid "_Close"
+msgstr "_Luk"
+
 msgid "Files"
 msgstr "Filer"
 
@@ -120,30 +168,6 @@ msgstr "Ny mappe"
 
 msgid "List View"
 msgstr "Listevisning"
-
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
-
-msgid "_Empty Trash…"
-msgstr "_Tøm papirkurv …"
-
-msgid "_Show Current Folder"
-msgstr ""
-
-msgid "Content View"
-msgstr "Indholdsvisning"
-
-msgid "Name"
-msgstr "Navn"
-
-msgid "Size"
-msgstr "Størrelse"
-
-msgid "Location"
-msgstr ""
-
-msgid "Modified"
-msgstr "Ændret"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -510,6 +534,30 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+msgid "Are you sure you want to open all files?"
+msgstr "Er du sikker på, at du vil åbne alle filer?"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab."
+msgid_plural "This will open %d separate tabs."
+msgstr[0] "Dette vil åbne %d separat faneblad."
+msgstr[1] "Dette vil åbne %d separate faneblade."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate window."
+msgid_plural "This will open %d separate windows."
+msgstr[0] "Dette vil åbne %d separat vindue."
+msgstr[1] "Dette vil åbne %d separate vinduer."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab and window."
+msgid_plural "This will open %d separate tabs and windows."
+msgstr[0] "Dette vil åbne %d separat faneblad og vindue."
+msgstr[1] "Dette vil åbne %d separate faneblade og vinduer."
+
+msgid "_Open All"
+msgstr "_Åbn alle"
+
 msgid "Earlier Versions"
 msgstr ""
 
@@ -692,6 +740,46 @@ msgstr "Søg i den aktuelle mappe"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Nyt vindue"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Tab"
+msgstr "Åbn i nyt faneblad"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Window"
+msgstr "Åbn i nyt vindue"
+
+msgctxt "shortcuts dialog"
+msgid "New Tab"
+msgstr "Nyt faneblad"
+
+msgctxt "shortcuts dialog"
+msgid "Show All Tabs"
+msgstr "Vis alle faneblade"
+
+msgctxt "shortcuts dialog"
+msgid "Restore Closed Tab"
+msgstr "Gendan lukket faneblad"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Previous Tab"
+msgstr "Gå til forrige faneblad"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Next Tab"
+msgstr "Gå til næste faneblad"
+
+msgctxt "shortcuts dialog"
+msgid "Open Tab"
+msgstr "Åbn faneblad"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Left"
+msgstr "Flyt faneblad til venstre"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Right"
+msgstr "Flyt faneblad til højre"
 
 msgid "File names cannot contain “/”"
 msgstr "Filnavne må ikke indeholde “/”"

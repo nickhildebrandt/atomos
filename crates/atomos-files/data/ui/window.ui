@@ -6,7 +6,11 @@
 <!-- app of locations (the rulebook, R23.1, R23.4 and R23.5): the places sidebar with the -->
 <!-- primary menu in its header and the operations indicator at its bottom, the kit's path -->
 <!-- bar as the content header's title, which becomes the search, and the View Options -->
-<!-- beside the content. Tabs are a later row (R23.3). -->
+<!-- beside the content. Each tab a place (R23.3, src/slot/): the tab bar under the -->
+<!-- content's header while there are two or more, the tab button and the tab overview -->
+<!-- in its place below the narrow width; the tab menu in the HIG's words, as every tabbed -->
+<!-- app of the desktop has it, without upstream's New Tab, Restore Closed Tab and Move Tab -->
+<!-- Left and Right, whose keys stay. -->
 <interface domain="atomos-files">
   <requires lib="gtk" version="4.18"/>
   <menu id="main_menu">
@@ -14,6 +18,14 @@
       <item>
         <attribute name="label" translatable="yes">New _Window</attribute>
         <attribute name="action">app.new-window</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">New _Tab</attribute>
+        <attribute name="action">win.new-tab</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">Show All Ta_bs</attribute>
+        <attribute name="action">overview.open</attribute>
       </item>
     </section>
     <section>
@@ -24,6 +36,17 @@
       <item>
         <attribute name="label" translatable="yes">_Redo</attribute>
         <attribute name="action">win.redo</attribute>
+      </item>
+    </section>
+    <section>
+      <!-- At the narrowest width, where the header has no room for the View -->
+      <!-- Options' button beside the tab button (R23.3), a command that opens -->
+      <!-- the View Options' own menu; their settings stay in it, as R23.2 -->
+      <!-- keeps settings out of this menu. Hidden at every other width. -->
+      <item>
+        <attribute name="label" translatable="yes">_View Options</attribute>
+        <attribute name="action">win.view-options</attribute>
+        <attribute name="hidden-when">action-disabled</attribute>
       </item>
     </section>
     <!-- The standard group, Keyboard Shortcuts, Help and About, is the kit's, -->
@@ -89,6 +112,16 @@
       <item>
         <attribute name="label" translatable="yes">_Open</attribute>
         <attribute name="action">win.open</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">Open in New _Tab</attribute>
+        <attribute name="action">win.open-in-new-tab</attribute>
+        <attribute name="hidden-when">action-disabled</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">Open in New _Window</attribute>
+        <attribute name="action">win.open-in-new-window</attribute>
+        <attribute name="hidden-when">action-disabled</attribute>
       </item>
     </section>
     <section>
@@ -182,6 +215,24 @@
       </item>
     </section>
   </menu>
+  <menu id="tab_menu">
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">_Move to New Window</attribute>
+        <attribute name="action">tab.move-to-new-window</attribute>
+      </item>
+    </section>
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">Close _Other Tabs</attribute>
+        <attribute name="action">tab.close-others</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">_Close</attribute>
+        <attribute name="action">tab.close</attribute>
+      </item>
+    </section>
+  </menu>
   <template class="AtomosFilesWindow" parent="AdwApplicationWindow">
     <property name="default-width">890</property>
     <property name="default-height">550</property>
@@ -189,8 +240,9 @@
     <property name="height-request">294</property>
     <!-- The desktop's breakpoints (the rulebook, R23.7): the list folds its -->
     <!-- columns into a line under the name at 720sp; the sidebar collapses at -->
-    <!-- 600sp, a page of boxed lists then; at 400sp the header keeps its start -->
-    <!-- action, title and menu: back, forward and New Folder go (their keys stay). -->
+    <!-- 600sp, a page of boxed lists then, and the tab bar gives way to the tab button; -->
+    <!-- at 400sp the header keeps its start action, title and menu: back, forward and -->
+    <!-- New Folder go (their keys stay), and the View Options fold into the primary menu. -->
     <!-- The last breakpoint that holds is the one applied, so each repeats the -->
     <!-- wider ones' setters. -->
     <child>
@@ -206,6 +258,8 @@
         <setter object="split_view" property="collapsed">True</setter>
         <setter object="split_view" property="show-sidebar">False</setter>
         <setter object="sidebar" property="mode">page</setter>
+        <setter object="tab_bar" property="visible">False</setter>
+        <setter object="AtomosFilesWindow" property="compact">True</setter>
       </object>
     </child>
     <child>
@@ -219,111 +273,41 @@
         <setter object="forward_button" property="visible">False</setter>
         <setter object="new_folder_button" property="visible">False</setter>
         <setter object="view_button" property="visible">False</setter>
+        <setter object="AtomosFilesWindow" property="folded">True</setter>
+        <setter object="tab_bar" property="visible">False</setter>
+        <setter object="AtomosFilesWindow" property="compact">True</setter>
       </object>
     </child>
     <property name="content">
-      <object class="AdwToastOverlay" id="toasts">
+      <!-- The overview of every tab is the window's content, as libadwaita asks. -->
+      <object class="AdwTabOverview" id="tab_overview">
+        <property name="view">tab_view</property>
+        <property name="enable-new-tab">true</property>
+        <!-- No search of its own: the path bar is the window's one search
+             (the kit's location rule), and a window's tabs are few. -->
+        <property name="enable-search">false</property>
+        <!-- No menu of its own, as the Text Editor's and the Calculator's
+             overviews have none: an overview shows the window's primary
+             menu or none (the kit's menu rule). -->
+        <signal name="create-tab" handler="overview_tab_created" swapped="true"/>
         <property name="child">
-          <object class="AdwOverlaySplitView" id="split_view">
-            <property name="min-sidebar-width">180</property>
-            <property name="sidebar-width-fraction">0.2</property>
-            <property name="sidebar">
-              <object class="AdwToolbarView">
-                <child type="top">
-                  <!-- The primary menu sits above the sidebar, as in GNOME Files. -->
-                  <object class="AdwHeaderBar">
-                    <property name="title-widget">
-                      <object class="AdwWindowTitle">
-                        <property name="title" translatable="yes">Files</property>
-                      </object>
-                    </property>
-                    <child type="end">
-                      <object class="GtkMenuButton" id="menu_button">
-                        <property name="icon-name">open-menu-symbolic</property>
-                        <property name="menu-model">main_menu</property>
-                        <property name="primary">true</property>
-                        <property name="tooltip-text" translatable="yes">Main Menu</property>
-                        <accessibility>
-                          <property name="label" translatable="yes">Main Menu</property>
-                        </accessibility>
-                      </object>
-                    </child>
-                  </object>
-                </child>
-                <property name="content">
-                  <!-- The kit's sidebar (R2.3): the places, then the drives; the -->
-                  <!-- window fills its sections. -->
-                  <object class="AtomosKitSidebar" id="sidebar"/>
-                </property>
-                <child type="bottom">
-                  <object class="AtomosKitIndicator" id="sidebar_indicator">
-                    <property name="placement">sidebar</property>
-                  </object>
-                </child>
-              </object>
-            </property>
-            <property name="content">
-              <object class="AdwToolbarView">
-                <child type="top">
-                  <object class="AdwHeaderBar">
-                    <child type="start">
-                      <object class="GtkToggleButton" id="sidebar_button">
-                        <property name="icon-name">sidebar-show-symbolic</property>
-                        <property name="action-name">win.show-sidebar</property>
-                        <property name="tooltip-text" translatable="yes">Show Sidebar</property>
-                        <accessibility>
-                          <property name="label" translatable="yes">Show Sidebar</property>
-                        </accessibility>
-                      </object>
-                    </child>
-                    <child type="start">
-                      <object class="GtkButton" id="back_button">
-                        <property name="icon-name">go-previous-symbolic</property>
-                        <property name="action-name">win.back</property>
-                        <property name="tooltip-text" translatable="yes">Back</property>
-                        <accessibility>
-                          <property name="label" translatable="yes">Back</property>
-                        </accessibility>
-                      </object>
-                    </child>
-                    <child type="start">
-                      <object class="GtkButton" id="forward_button">
-                        <property name="icon-name">go-next-symbolic</property>
-                        <property name="action-name">win.forward</property>
-                        <property name="tooltip-text" translatable="yes">Forward</property>
-                        <accessibility>
-                          <property name="label" translatable="yes">Forward</property>
-                        </accessibility>
-                      </object>
-                    </child>
-                    <child type="start">
-                      <!-- Upstream puts New Folder at the header's end; the desktop's -->
-                      <!-- creation actions sit at its start (R23.1). -->
-                      <object class="GtkButton" id="new_folder_button">
-                        <property name="icon-name">folder-new-symbolic</property>
-                        <property name="action-name">win.new-folder</property>
-                        <property name="tooltip-text" translatable="yes">New Folder</property>
-                        <accessibility>
-                          <property name="label" translatable="yes">New Folder</property>
-                        </accessibility>
-                      </object>
-                    </child>
-                    <property name="title-widget">
-                      <object class="AtomosKitPathBar" id="path_bar">
-                        <property name="hexpand">true</property>
-                      </object>
-                    </property>
-                    <child type="end">
-                      <!-- What sits above the sidebar while it shows: the primary -->
-                      <!-- menu, and the operations indicator just inside it -->
-                      <!-- (the rulebook, R23.5). -->
-                      <object class="GtkBox" id="unsided">
-                        <property name="spacing">6</property>
-                        <child>
-                          <object class="AtomosKitIndicator" id="content_indicator"/>
-                        </child>
-                        <child>
-                          <object class="GtkMenuButton" id="content_menu_button">
+          <object class="AdwToastOverlay" id="toasts">
+            <property name="child">
+              <object class="AdwOverlaySplitView" id="split_view">
+                <property name="min-sidebar-width">180</property>
+                <property name="sidebar-width-fraction">0.2</property>
+                <property name="sidebar">
+                  <object class="AdwToolbarView">
+                    <child type="top">
+                      <!-- The primary menu sits above the sidebar, as in GNOME Files. -->
+                      <object class="AdwHeaderBar">
+                        <property name="title-widget">
+                          <object class="AdwWindowTitle">
+                            <property name="title" translatable="yes">Files</property>
+                          </object>
+                        </property>
+                        <child type="end">
+                          <object class="GtkMenuButton" id="menu_button">
                             <property name="icon-name">open-menu-symbolic</property>
                             <property name="menu-model">main_menu</property>
                             <property name="primary">true</property>
@@ -335,294 +319,134 @@
                         </child>
                       </object>
                     </child>
-                    <child type="end">
-                      <object class="AtomosKitViewOptions" id="view_options">
-                        <property name="menu-model">view_menu</property>
-                      </object>
-                    </child>
-                    <child type="end">
-                      <!-- Upstream's split button's own half: the other view. -->
-                      <object class="GtkButton" id="view_button">
-                        <property name="action-name">win.toggle-view</property>
-                        <property name="icon-name">view-list-symbolic</property>
-                        <property name="tooltip-text" translatable="yes">List View</property>
-                        <accessibility>
-                          <property name="label" translatable="yes">List View</property>
-                        </accessibility>
+                    <property name="content">
+                      <!-- The kit's sidebar (R2.3): the places, then the drives; the -->
+                      <!-- window fills its sections. -->
+                      <object class="AtomosKitSidebar" id="sidebar"/>
+                    </property>
+                    <child type="bottom">
+                      <object class="AtomosKitIndicator" id="sidebar_indicator">
+                        <property name="placement">sidebar</property>
                       </object>
                     </child>
                   </object>
-                </child>
-                <child type="top">
-                  <object class="AdwBanner" id="incomplete_banner">
-                    <property name="title" translatable="yes">Only the first results are shown. Search a smaller folder to see every match.</property>
-                  </object>
-                </child>
-                <child type="top">
-                  <!-- Upstream's trash banner: its button empties the trash. -->
-                  <object class="AdwBanner" id="trash_banner">
-                    <property name="button-label" translatable="yes">_Empty Trash…</property>
-                    <property name="action-name">win.empty-trash</property>
-                  </object>
-                </child>
-                <child type="top">
-                  <!-- Shown in an earlier version of a folder: when it was kept, that it is -->
-                  <!-- read-only, and a way to the folder as it is now. -->
-                  <object class="AdwBanner" id="version_banner">
-                    <property name="button-label" translatable="yes">_Show Current Folder</property>
-                    <property name="action-name">win.current-folder</property>
-                  </object>
-                </child>
+                </property>
                 <property name="content">
-                  <!-- The items, in the grid or the list, or the page that says why -->
-                  <!-- there are none (the rulebook, R23.6). -->
-                  <object class="AdwViewStack" id="pages">
-                    <child>
-                      <object class="AdwViewStackPage">
-                        <property name="name">grid</property>
-                        <property name="child">
-                          <object class="GtkScrolledWindow">
-                            <property name="vexpand">true</property>
-                            <property name="hscrollbar-policy">never</property>
-                            <property name="child">
-                              <!-- Upstream's grid: at most 20 columns of its cells -->
-                              <!-- (src/grid_cell/), sharing each row's room. -->
-                              <object class="GtkGridView" id="grid">
-                                <property name="max-columns">20</property>
-                                <style>
-                                  <class name="files-grid"/>
-                                </style>
-                                <property name="enable-rubberband">true</property>
+                  <object class="AdwToolbarView">
+                    <child type="top">
+                      <object class="AdwHeaderBar">
+                        <child type="start">
+                          <object class="GtkToggleButton" id="sidebar_button">
+                            <property name="icon-name">sidebar-show-symbolic</property>
+                            <property name="action-name">win.show-sidebar</property>
+                            <property name="tooltip-text" translatable="yes">Show Sidebar</property>
+                            <accessibility>
+                              <property name="label" translatable="yes">Show Sidebar</property>
+                            </accessibility>
+                          </object>
+                        </child>
+                        <child type="start">
+                          <object class="GtkButton" id="back_button">
+                            <property name="icon-name">go-previous-symbolic</property>
+                            <property name="action-name">win.back</property>
+                            <property name="tooltip-text" translatable="yes">Back</property>
+                            <accessibility>
+                              <property name="label" translatable="yes">Back</property>
+                            </accessibility>
+                          </object>
+                        </child>
+                        <child type="start">
+                          <object class="GtkButton" id="forward_button">
+                            <property name="icon-name">go-next-symbolic</property>
+                            <property name="action-name">win.forward</property>
+                            <property name="tooltip-text" translatable="yes">Forward</property>
+                            <accessibility>
+                              <property name="label" translatable="yes">Forward</property>
+                            </accessibility>
+                          </object>
+                        </child>
+                        <child type="start">
+                          <!-- Upstream puts New Folder at the header's end; the desktop's -->
+                          <!-- creation actions sit at its start (R23.1). -->
+                          <object class="GtkButton" id="new_folder_button">
+                            <property name="icon-name">folder-new-symbolic</property>
+                            <property name="action-name">win.new-folder</property>
+                            <property name="tooltip-text" translatable="yes">New Folder</property>
+                            <accessibility>
+                              <property name="label" translatable="yes">New Folder</property>
+                            </accessibility>
+                          </object>
+                        </child>
+                        <property name="title-widget">
+                          <object class="AtomosKitPathBar" id="path_bar">
+                            <property name="hexpand">true</property>
+                          </object>
+                        </property>
+                        <child type="end">
+                          <!-- What sits above the sidebar while it shows: the primary -->
+                          <!-- menu, and the operations indicator just inside it -->
+                          <!-- (the rulebook, R23.5). -->
+                          <object class="GtkBox" id="unsided">
+                            <property name="spacing">6</property>
+                            <child>
+                              <object class="AtomosKitIndicator" id="content_indicator"/>
+                            </child>
+                            <child>
+                              <object class="GtkMenuButton" id="content_menu_button">
+                                <property name="icon-name">open-menu-symbolic</property>
+                                <property name="menu-model">main_menu</property>
+                                <property name="primary">true</property>
+                                <property name="tooltip-text" translatable="yes">Main Menu</property>
                                 <accessibility>
-                                  <property name="label" translatable="yes">Content View</property>
+                                  <property name="label" translatable="yes">Main Menu</property>
                                 </accessibility>
-                                <property name="factory">
-                                  <object class="GtkBuilderListItemFactory">
-                                    <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
-<interface>
-  <template class="GtkListItem">
-    <property name="child">
-      <object class="AtomosFilesGridCell">
-        <binding name="item">
-          <lookup name="item">GtkListItem</lookup>
-        </binding>
-      </object>
-    </property>
-  </template>
-</interface>]]></property>
-                                  </object>
-                                </property>
                               </object>
-                            </property>
+                            </child>
                           </object>
-                        </property>
+                        </child>
+                        <child type="end">
+                          <!-- The tabs' button below the narrow width, where the tab bar -->
+                          <!-- gives way: the overview of every tab (R23.3). The window -->
+                          <!-- shows it (tab_button_shown): with two tabs or more, as -->
+                          <!-- the bar shows itself. -->
+                          <object class="AdwTabButton" id="tab_button">
+                            <property name="view">tab_view</property>
+                            <property name="action-name">overview.open</property>
+                            <property name="visible">false</property>
+                          </object>
+                        </child>
+                        <child type="end">
+                          <object class="AtomosKitViewOptions" id="view_options">
+                            <property name="menu-model">view_menu</property>
+                          </object>
+                        </child>
+                        <child type="end">
+                          <!-- Upstream's split button's own half: the other view. -->
+                          <object class="GtkButton" id="view_button">
+                            <property name="action-name">win.toggle-view</property>
+                            <property name="icon-name">view-list-symbolic</property>
+                            <property name="tooltip-text" translatable="yes">List View</property>
+                            <accessibility>
+                              <property name="label" translatable="yes">List View</property>
+                            </accessibility>
+                          </object>
+                        </child>
                       </object>
                     </child>
-                    <child>
-                      <object class="AdwViewStackPage">
-                        <property name="name">list</property>
-                        <property name="child">
-                          <object class="GtkScrolledWindow">
-                            <property name="vexpand">true</property>
-                            <property name="child">
-                              <object class="GtkColumnView" id="list">
-                                <property name="reorderable">false</property>
-                                <property name="enable-rubberband">true</property>
-                                <accessibility>
-                                  <property name="label" translatable="yes">Content View</property>
-                                </accessibility>
-                                <child>
-                                  <object class="GtkColumnViewColumn" id="name_column">
-                                    <property name="title" translatable="yes">Name</property>
-                                    <property name="id">name</property>
-                                    <property name="resizable">true</property>
-                                    <property name="expand">true</property>
-                                    <property name="factory">
-                                      <object class="GtkBuilderListItemFactory">
-                                        <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
-<interface>
-  <template class="GtkColumnViewCell">
-    <property name="child">
-      <object class="GtkBox">
-        <property name="spacing">6</property>
-        <child>
-          <object class="AtomosFilesIcon">
-            <property name="pixel-size">32</property>
-            <binding name="item">
-              <lookup name="item">GtkColumnViewCell</lookup>
-            </binding>
-          </object>
-        </child>
-        <child>
-          <object class="GtkBox">
-            <property name="orientation">vertical</property>
-            <property name="valign">center</property>
-            <child>
-              <object class="GtkLabel">
-                <property name="xalign">0</property>
-                <property name="ellipsize">middle</property>
-                <binding name="label">
-                  <lookup name="name" type="AtomosFilesItem">
-                    <lookup name="item">GtkColumnViewCell</lookup>
-                  </lookup>
-                </binding>
-              </object>
-            </child>
-            <child>
-              <!-- The narrow list's line of what the hidden columns show, -->
-              <!-- as GNOME Files's narrow list has it. -->
-              <object class="GtkLabel" id="details">
-                <property name="xalign">0</property>
-                <property name="ellipsize">end</property>
-                <binding name="visible">
-                  <lookup name="narrow" type="AtomosFilesWindow">
-                    <lookup name="root">details</lookup>
-                  </lookup>
-                </binding>
-                <binding name="label">
-                  <lookup name="details" type="AtomosFilesItem">
-                    <lookup name="item">GtkColumnViewCell</lookup>
-                  </lookup>
-                </binding>
-                <style>
-                  <class name="caption"/>
-                  <class name="dim-label"/>
-                  <class name="numeric"/>
-                </style>
-              </object>
-            </child>
-          </object>
-        </child>
-      </object>
-    </property>
-  </template>
-</interface>]]></property>
-                                      </object>
-                                    </property>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkColumnViewColumn" id="size_column">
-                                    <property name="title" translatable="yes">Size</property>
-                                    <property name="id">size</property>
-                                    <property name="resizable">true</property>
-                                    <property name="factory">
-                                      <object class="GtkBuilderListItemFactory">
-                                        <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
-<interface>
-  <template class="GtkColumnViewCell">
-    <property name="child">
-      <object class="GtkLabel">
-        <property name="xalign">1</property>
-        <binding name="label">
-          <lookup name="size-text" type="AtomosFilesItem">
-            <lookup name="item">GtkColumnViewCell</lookup>
-          </lookup>
-        </binding>
-        <style>
-          <class name="numeric"/>
-          <class name="dim-label"/>
-        </style>
-      </object>
-    </property>
-  </template>
-</interface>]]></property>
-                                      </object>
-                                    </property>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkColumnViewColumn" id="location_column">
-                                    <property name="title" translatable="yes">Location</property>
-                                    <property name="id">location</property>
-                                    <property name="resizable">true</property>
-                                    <property name="visible">false</property>
-                                    <property name="factory">
-                                      <object class="GtkBuilderListItemFactory">
-                                        <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
-<interface>
-  <template class="GtkColumnViewCell">
-    <property name="child">
-      <object class="GtkLabel">
-        <property name="xalign">0</property>
-        <property name="ellipsize">start</property>
-        <binding name="label">
-          <lookup name="location" type="AtomosFilesItem">
-            <lookup name="item">GtkColumnViewCell</lookup>
-          </lookup>
-        </binding>
-        <style>
-          <class name="dim-label"/>
-        </style>
-      </object>
-    </property>
-  </template>
-</interface>]]></property>
-                                      </object>
-                                    </property>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkColumnViewColumn" id="modified_column">
-                                    <property name="title" translatable="yes">Modified</property>
-                                    <property name="id">modified</property>
-                                    <property name="resizable">true</property>
-                                    <property name="factory">
-                                      <object class="GtkBuilderListItemFactory">
-                                        <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
-<interface>
-  <template class="GtkColumnViewCell">
-    <property name="child">
-      <object class="GtkLabel">
-        <property name="xalign">0</property>
-        <binding name="label">
-          <lookup name="modified-text" type="AtomosFilesItem">
-            <lookup name="item">GtkColumnViewCell</lookup>
-          </lookup>
-        </binding>
-        <style>
-          <class name="numeric"/>
-          <class name="dim-label"/>
-        </style>
-      </object>
-    </property>
-  </template>
-</interface>]]></property>
-                                      </object>
-                                    </property>
-                                  </object>
-                                </child>
-                              </object>
-                            </property>
-                          </object>
-                        </property>
+                    <child type="top">
+                      <!-- The tabs, shown while there are two or more (R23.3); below the -->
+                      <!-- narrow width the tab button and the overview take their place. -->
+                      <object class="AdwTabBar" id="tab_bar">
+                        <property name="view">tab_view</property>
                       </object>
                     </child>
-                    <child>
-                      <object class="AdwViewStackPage">
-                        <property name="name">empty</property>
-                        <property name="child">
-                          <object class="AdwStatusPage" id="empty_page">
-                            <property name="icon-name">folder-symbolic</property>
-                          </object>
-                        </property>
+                    <property name="content">
+                      <!-- Each tab a place, its banners and its items (src/slot/). -->
+                      <object class="AdwTabView" id="tab_view">
+                        <property name="vexpand">true</property>
+                        <property name="menu-model">tab_menu</property>
                       </object>
-                    </child>
-                    <child>
-                      <object class="AdwViewStackPage">
-                        <property name="name">loading</property>
-                        <property name="child">
-                          <object class="AdwStatusPage" id="loading_page">
-                            <property name="child">
-                              <object class="AdwSpinner">
-                                <property name="width-request">32</property>
-                                <property name="height-request">32</property>
-                              </object>
-                            </property>
-                          </object>
-                        </property>
-                      </object>
-                    </child>
+                    </property>
                   </object>
                 </property>
               </object>

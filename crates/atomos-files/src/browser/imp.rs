@@ -10,6 +10,7 @@ use std::sync::atomic::AtomicBool;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_files_model::location::Location;
+use atomos_files_model::navigation::Navigation;
 
 use super::State;
 use crate::item::Item;
@@ -31,6 +32,11 @@ pub struct Browser {
     /// The window's title: the place's name.
     #[property(get, set)]
     pub(super) title: RefCell<String>,
+    /// The place written out as a person types it: a folder's path, else
+    /// the view's location (`trash:///`); the path bar's entry starts
+    /// from it, and a tab's tooltip says it.
+    #[property(get, set)]
+    pub(super) address: RefCell<String>,
     /// What is searched; empty while nothing is.
     #[property(get, set = Self::set_query, explicit_notify)]
     pub(super) query: RefCell<String>,
@@ -61,12 +67,8 @@ pub struct Browser {
     /// Whether the place is a folder files can be put in.
     #[property(get, set)]
     pub(super) folder_shown: Cell<bool>,
-    /// The place shown.
-    pub(super) place: RefCell<Location>,
-    /// The places before it, the last the nearest.
-    pub(super) back: RefCell<Vec<Location>>,
-    /// The places after it, the last the nearest.
-    pub(super) forward: RefCell<Vec<Location>>,
+    /// The place shown, and the places before and after it.
+    pub(super) navigation: RefCell<Navigation>,
     /// The person's home folder.
     pub(super) home: RefCell<PathBuf>,
     /// The items of the place.
@@ -106,6 +108,7 @@ impl Default for Browser {
             root_label: RefCell::default(),
             root_icon_name: RefCell::default(),
             title: RefCell::default(),
+            address: RefCell::default(),
             query: RefCell::default(),
             show_hidden: Cell::default(),
             state: Cell::new(State::Loading),
@@ -115,9 +118,7 @@ impl Default for Browser {
             can_go_forward: Cell::default(),
             can_go_up: Cell::default(),
             folder_shown: Cell::default(),
-            place: RefCell::new(Location::Recent),
-            back: RefCell::default(),
-            forward: RefCell::default(),
+            navigation: RefCell::new(Navigation::new(Location::Recent)),
             home: RefCell::default(),
             store,
             filter,

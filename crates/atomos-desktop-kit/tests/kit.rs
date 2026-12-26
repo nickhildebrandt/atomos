@@ -31,7 +31,7 @@ use atomos_desktop_kit::{
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::wait::{LIVENESS, until_undrained, waited};
 use atomos_desktop_testkit::window_state as reopening;
-use atomos_desktop_testkit::{accessibility, keys, picture, translations};
+use atomos_desktop_testkit::{accessibility, keys, picture, translations, warnings};
 use atomos_gettext::Message;
 
 use common::fixture;
@@ -163,6 +163,10 @@ fn main() -> ExitCode {
         Test::new(
             "the_shortcuts_dialog_shows_the_keys_the_application_has",
             shortcuts_dialog,
+        ),
+        Test::new(
+            "the_shortcuts_dialog_shows_headings_and_rows_as_written",
+            shortcuts_written,
         ),
         Test::new("the_stylesheets_are_on_the_display", stylesheets),
         Test::new(
@@ -592,6 +596,47 @@ fn shortcuts_dialog() {
         picture::rendered(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     picture::compare(&drawn, &golden("shortcuts", "dialog.png"))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(dialog.close());
+    window.destroy();
+}
+
+/// A heading and a row are plain text, shown as written, whatever
+/// characters markup would read otherwise -- `&` and `<` -- and nothing is
+/// warned of (an `AdwPreferencesGroup`'s title and an `AdwActionRow`'s are
+/// markup unless the kit says otherwise).
+fn shortcuts_written() {
+    let application = registered();
+    // What was logged before is another step's.
+    let _ = warnings::taken();
+    let heading = "Windows & <Tabs>";
+    let row = "Open & <Close>";
+    let sections = [shortcuts::Section {
+        title: heading.to_owned(),
+        items: vec![shortcuts::Item {
+            title: row.to_owned(),
+            keys: shortcuts::Keys::Written(vec!["<Control>t".to_owned()]),
+        }],
+    }];
+    let window = window(&application);
+    let dialog = shortcuts::dialog("Keys", &sections, &application);
+    // A dialog builds what it shows as it is presented.
+    dialog.present(Some(&window));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let mut texts = Vec::new();
+    let mut unseen: Vec<gtk::Widget> = vec![dialog.clone().upcast()];
+    while let Some(widget) = unseen.pop() {
+        if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+            texts.push(label.text().to_string());
+        }
+        let mut child = widget.first_child();
+        while let Some(next) = child {
+            child = next.next_sibling();
+            unseen.push(next);
+        }
+    }
+    assert!(texts.iter().any(|text| text == heading), "{texts:?}");
+    assert!(texts.iter().any(|text| text == row), "{texts:?}");
+    assert_eq!(warnings::taken(), Vec::<String>::new());
     assert!(dialog.close());
     window.destroy();
 }

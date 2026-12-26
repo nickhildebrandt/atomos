@@ -10,14 +10,47 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=n==1 ? 0 : n==2 ? 1 : 2;\n"
 
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "_ᱠᱷᱟᱹᱞᱤ ᱡᱚᱵᱽᱨᱟ..."
+
+msgid "_Show Current Folder"
+msgstr ""
+
+msgid "Content View"
+msgstr "ᱡᱤᱱᱤᱥ ᱧᱮᱞ"
+
+msgid "Name"
+msgstr "ᱧᱩᱛᱩᱢ"
+
+msgid "Size"
+msgstr "ᱢᱟᱯ"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "ᱥᱚᱫᱚᱨ ᱟᱠᱟᱱ"
+
 msgid "New _Window"
 msgstr "ᱱᱟᱶᱟ _ᱡᱟᱨᱞᱟ"
+
+msgid "New _Tab"
+msgstr "ᱱᱟᱶᱟ _ᱴᱮᱵᱽ"
+
+msgid "Show All Ta_bs"
+msgstr "ᱥᱟᱱᱟᱢ ᱴᱮᱵᱽ ᱩᱫᱩᱜ ᱢᱮ"
 
 msgid "_Undo"
 msgstr "_ᱟᱹᱪᱩᱨ ᱢᱮ"
 
 msgid "_Redo"
 msgstr "_ᱫᱚᱦᱲᱟ ᱠᱚᱨᱟᱣ"
+
+msgid "_View Options"
+msgstr ""
 
 msgid "_List View"
 msgstr ""
@@ -57,6 +90,12 @@ msgstr "ᱩᱫᱩᱜ ᱢᱮ _ᱩᱠᱩ ᱟᱠᱟᱱ ᱨᱮᱫᱽ ᱠᱚ"
 
 msgid "_Open"
 msgstr "ᱠᱷᱩᱞᱟᱹ"
+
+msgid "Open in New _Tab"
+msgstr "ᱱᱟᱶᱟ _ᱴᱮᱵᱽ ᱨᱮ ᱡᱷᱤᱡᱽ ᱢᱮ"
+
+msgid "Open in New _Window"
+msgstr "ᱱᱟᱶᱟ _ᱡᱟᱨᱞᱟ ᱨᱮ ᱡᱷᱤᱡᱽ ᱢᱮ"
 
 msgid "Cu_t"
 msgstr "_ᱜᱮᱫᱽ"
@@ -100,6 +139,15 @@ msgstr "_ᱡᱷᱚᱛᱚ ᱵᱟᱪᱷᱟᱣ ᱢᱮ"
 msgid "Empty _Trash…"
 msgstr "ᱠᱷᱟᱹᱞᱤ _ᱡᱚᱵᱽᱨᱟ..."
 
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "Close _Other Tabs"
+msgstr "ᱵᱚᱱᱫᱚ ᱢᱮ _ᱮᱴᱟᱜ ᱴᱮᱵᱽ"
+
+msgid "_Close"
+msgstr "_ᱵᱚᱸᱫ ᱢᱮ"
+
 msgid "Files"
 msgstr "ᱨᱮᱫᱽ ᱠᱚ"
 
@@ -120,30 +168,6 @@ msgstr "ᱱᱟᱶᱟ ᱯᱚᱴᱚᱢ"
 
 msgid "List View"
 msgstr "ᱛᱟᱞᱠᱟ ᱧᱮᱞ"
-
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
-
-msgid "_Empty Trash…"
-msgstr "_ᱠᱷᱟᱹᱞᱤ ᱡᱚᱵᱽᱨᱟ..."
-
-msgid "_Show Current Folder"
-msgstr ""
-
-msgid "Content View"
-msgstr "ᱡᱤᱱᱤᱥ ᱧᱮᱞ"
-
-msgid "Name"
-msgstr "ᱧᱩᱛᱩᱢ"
-
-msgid "Size"
-msgstr "ᱢᱟᱯ"
-
-msgid "Location"
-msgstr ""
-
-msgid "Modified"
-msgstr "ᱥᱚᱫᱚᱨ ᱟᱠᱟᱱ"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -508,6 +532,33 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+msgid "Are you sure you want to open all files?"
+msgstr "ᱪᱮᱫ ᱟᱢ ᱴᱷᱟᱹᱣᱠᱟᱹ ᱜᱮᱭᱟᱢ ᱟᱢ ᱥᱟᱱᱟᱢ ᱨᱮᱫᱽ ᱠᱚ ᱡᱷᱤᱡᱽ ᱥᱟᱱᱟᱭᱮᱫ ᱢᱮᱭᱟ?"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab."
+msgid_plural "This will open %d separate tabs."
+msgstr[0] "ᱱᱚᱣᱟ ᱫᱚ %d ᱡᱩᱫᱟᱹ ᱡᱩᱫᱟᱹ ᱴᱮᱵᱽ ᱡᱷᱤᱡᱽ ᱟᱭ ᱾"
+msgstr[1] "ᱱᱚᱣᱟ ᱫᱚ %d ᱡᱩᱫᱟᱹ ᱡᱩᱫᱟᱹ ᱴᱮᱵᱽ ᱠᱤᱱ ᱡᱷᱤᱡᱽ ᱟᱭ ᱾"
+msgstr[2] "ᱱᱚᱣᱟ ᱫᱚ %d ᱡᱩᱫᱟᱹ ᱡᱩᱫᱟᱹ ᱴᱮᱵᱽ ᱠᱚ ᱡᱷᱤᱡᱽ ᱟᱭ ᱾"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate window."
+msgid_plural "This will open %d separate windows."
+msgstr[0] "ᱱᱚᱣᱟ ᱫᱚ %d ᱡᱩᱫᱟᱹ ᱡᱩᱫᱟᱹ ᱡᱟᱨᱞᱟ ᱡᱷᱤᱡᱽ ᱟᱭ ᱾"
+msgstr[1] "ᱱᱚᱣᱟ ᱫᱚ %d ᱡᱩᱫᱟᱹ ᱡᱩᱫᱟᱹ ᱡᱟᱨᱞᱟ ᱠᱤᱱ ᱡᱷᱤᱡᱽ ᱟᱭ ᱾"
+msgstr[2] "ᱱᱚᱣᱟ ᱫᱚ %d ᱡᱩᱫᱟᱹ ᱡᱩᱫᱟᱹ ᱡᱟᱨᱞᱟ ᱠᱚ ᱡᱷᱤᱡᱽ ᱟᱭ ᱾"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab and window."
+msgid_plural "This will open %d separate tabs and windows."
+msgstr[0] "ᱱᱚᱣᱟ ᱫᱚ %d ᱡᱩᱫᱟᱹ ᱡᱩᱫᱟᱹ ᱴᱮᱵᱽ ᱟᱨ ᱣᱤᱱᱰᱚ ᱡᱷᱤᱡᱽ ᱟᱭ ᱾"
+msgstr[1] "ᱱᱚᱣᱟ ᱫᱚ %d ᱡᱩᱫᱟᱹ ᱡᱩᱫᱟᱹ ᱴᱮᱵᱽ ᱟᱨ ᱣᱤᱱᱰᱚ ᱠᱤᱱ ᱡᱷᱤᱡᱽ ᱟᱭ ᱾"
+msgstr[2] "ᱱᱚᱣᱟ ᱫᱚ %d ᱡᱩᱫᱟᱹ ᱡᱩᱫᱟᱹ ᱴᱮᱵᱽ ᱟᱨ ᱣᱤᱱᱰᱚ ᱠᱚ ᱡᱷᱤᱡᱽ ᱟᱭ ᱾"
+
+msgid "_Open All"
+msgstr "_ᱡᱷᱚᱛᱚ ᱡᱷᱤᱡᱽ ᱢᱮ"
+
 msgid "Earlier Versions"
 msgstr ""
 
@@ -692,6 +743,46 @@ msgstr "ᱱᱤᱛᱚᱜ ᱯᱚᱴᱚᱢ ᱥᱮᱸᱫᱽᱨᱟᱭ ᱢᱮ"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "ᱱᱟᱶᱟ ᱡᱟᱨᱞᱟ"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Tab"
+msgstr "ᱱᱟᱶᱟ ᱴᱮᱵᱽ ᱨᱮ ᱡᱷᱤᱡᱽ ᱢᱮ"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Window"
+msgstr "ᱱᱟᱶᱟ ᱡᱟᱨᱞᱟ ᱨᱮ ᱡᱷᱤᱡᱽ ᱢᱮ"
+
+msgctxt "shortcuts dialog"
+msgid "New Tab"
+msgstr "ᱱᱟᱶᱟ ᱴᱮᱵᱽ"
+
+msgctxt "shortcuts dialog"
+msgid "Show All Tabs"
+msgstr "ᱥᱟᱱᱟᱢ ᱴᱮᱵᱽ ᱩᱫᱩᱜ ᱢᱮ"
+
+msgctxt "shortcuts dialog"
+msgid "Restore Closed Tab"
+msgstr "ᱵᱚᱱᱫᱚ ᱴᱮᱵᱽ ᱫᱚᱦᱚᱭ ᱢᱮ"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Previous Tab"
+msgstr "ᱞᱟᱦᱟ ᱨᱮᱱᱟᱜ ᱴᱮᱵᱽ ᱨᱮ ᱪᱟᱞᱟᱜ ᱢᱮ"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Next Tab"
+msgstr "ᱫᱚᱥᱟᱨ ᱴᱮᱵᱽ ᱨᱮ ᱪᱟᱞᱟᱜ ᱢᱮ"
+
+msgctxt "shortcuts dialog"
+msgid "Open Tab"
+msgstr "ᱴᱮᱵᱽ ᱡᱷᱤᱡᱽ ᱢᱮ"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Left"
+msgstr "ᱴᱮᱵᱽ ᱞᱮᱸᱜᱟᱛᱤ ᱥᱮᱫ ᱩᱪᱟᱹᱲ ᱢᱮ"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Right"
+msgstr "ᱴᱮᱵᱽ ᱡᱚᱡᱚᱢᱛᱤ ᱥᱮᱫ ᱩᱪᱟᱹᱲ ᱢᱮ"
 
 msgid "File names cannot contain “/”"
 msgstr "ᱨᱮᱫᱽ ᱠᱚ ᱧᱩᱛᱩᱢ ᱨᱮ “/” ᱵᱟᱝ ᱛᱟᱦᱮᱸ ᱫᱟᱲᱮᱭᱟᱜᱼᱟ"

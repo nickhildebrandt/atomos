@@ -10,14 +10,47 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr ""
+
+msgid "_Show Current Folder"
+msgstr ""
+
+msgid "Content View"
+msgstr ""
+
+msgid "Name"
+msgstr "Amen"
+
+msgid "Size"
+msgstr "Size"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Modified"
+
 msgid "New _Window"
 msgstr "Window Kimi"
+
+msgid "New _Tab"
+msgstr "Tab Kimi"
+
+msgid "Show All Ta_bs"
+msgstr "Show All Ta_bs"
 
 msgid "_Undo"
 msgstr "_Undo"
 
 msgid "_Redo"
 msgstr "_Redo"
+
+msgid "_View Options"
+msgstr ""
 
 msgid "_List View"
 msgstr ""
@@ -57,6 +90,12 @@ msgstr "Show _Hidden Files"
 
 msgid "_Open"
 msgstr "_Kangpu"
+
+msgid "Open in New _Tab"
+msgstr "_Tab kimi long ingpu noi"
+
+msgid "Open in New _Window"
+msgstr "_Windows kimi long ingpu noi"
 
 msgid "Cu_t"
 msgstr "Cu_t"
@@ -100,6 +139,15 @@ msgstr "Select _All"
 msgid "Empty _Trash…"
 msgstr "Empty _Trash…"
 
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "Close _Other Tabs"
+msgstr "Close _Other Tabs"
+
+msgid "_Close"
+msgstr ""
+
 msgid "Files"
 msgstr "Files"
 
@@ -120,30 +168,6 @@ msgstr "Folder Kimi"
 
 msgid "List View"
 msgstr "List View"
-
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
-
-msgid "_Empty Trash…"
-msgstr ""
-
-msgid "_Show Current Folder"
-msgstr ""
-
-msgid "Content View"
-msgstr ""
-
-msgid "Name"
-msgstr "Amen"
-
-msgid "Size"
-msgstr "Size"
-
-msgid "Location"
-msgstr ""
-
-msgid "Modified"
-msgstr "Modified"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -496,6 +520,30 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+msgid "Are you sure you want to open all files?"
+msgstr ""
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab."
+msgid_plural "This will open %d separate tabs."
+msgstr[0] "This will open %d separate tab."
+msgstr[1] "This will open %d separate tabs."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate window."
+msgid_plural "This will open %d separate windows."
+msgstr[0] "This will open %d separate window."
+msgstr[1] "This will open %d separate windows."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab and window."
+msgid_plural "This will open %d separate tabs and windows."
+msgstr[0] "This will open %d separate tab and window."
+msgstr[1] "This will open %d separate tabs and windows."
+
+msgid "_Open All"
+msgstr "Kadokawe Kangpu"
+
 msgid "Earlier Versions"
 msgstr ""
 
@@ -678,6 +726,46 @@ msgstr "Search Current Folder"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Window Kimi"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Tab"
+msgstr "Tab kimi long kangpu"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Window"
+msgstr "Windows kimi long kangpu"
+
+msgctxt "shortcuts dialog"
+msgid "New Tab"
+msgstr "Tab Kimi"
+
+msgctxt "shortcuts dialog"
+msgid "Show All Tabs"
+msgstr "Show All Tabs"
+
+msgctxt "shortcuts dialog"
+msgid "Restore Closed Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go to Previous Tab"
+msgstr "Go to Previous Tab"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Next Tab"
+msgstr "Go to Next Tab"
+
+msgctxt "shortcuts dialog"
+msgid "Open Tab"
+msgstr "Tab Kangpu"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Left"
+msgstr "Move Tab Left"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Right"
+msgstr "Move Tab Right"
 
 msgid "File names cannot contain “/”"
 msgstr ""

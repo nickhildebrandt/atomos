@@ -10,14 +10,47 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "_Töm papperskorgen…"
+
+msgid "_Show Current Folder"
+msgstr ""
+
+msgid "Content View"
+msgstr "Innehållsvy"
+
+msgid "Name"
+msgstr "Namn"
+
+msgid "Size"
+msgstr "Storlek"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Ändrad"
+
 msgid "New _Window"
 msgstr "Nytt _fönster"
+
+msgid "New _Tab"
+msgstr "Ny _flik"
+
+msgid "Show All Ta_bs"
+msgstr "Visa alla f_likar"
 
 msgid "_Undo"
 msgstr "Å_ngra"
 
 msgid "_Redo"
 msgstr "_Gör om"
+
+msgid "_View Options"
+msgstr ""
 
 msgid "_List View"
 msgstr ""
@@ -57,6 +90,12 @@ msgstr "Visa _dolda filer"
 
 msgid "_Open"
 msgstr "_Öppna"
+
+msgid "Open in New _Tab"
+msgstr "Öppna i ny f_lik"
+
+msgid "Open in New _Window"
+msgstr "Öppna i nytt _fönster"
 
 msgid "Cu_t"
 msgstr "Kli_pp ut"
@@ -100,6 +139,15 @@ msgstr "Markera _allt"
 msgid "Empty _Trash…"
 msgstr "Töm _papperskorgen…"
 
+msgid "_Move to New Window"
+msgstr "_Flytta till nytt fönster"
+
+msgid "Close _Other Tabs"
+msgstr "Stäng _andra flikar"
+
+msgid "_Close"
+msgstr "S_täng"
+
 msgid "Files"
 msgstr "Filer"
 
@@ -120,30 +168,6 @@ msgstr "Ny mapp"
 
 msgid "List View"
 msgstr "Listvy"
-
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
-
-msgid "_Empty Trash…"
-msgstr "_Töm papperskorgen…"
-
-msgid "_Show Current Folder"
-msgstr ""
-
-msgid "Content View"
-msgstr "Innehållsvy"
-
-msgid "Name"
-msgstr "Namn"
-
-msgid "Size"
-msgstr "Storlek"
-
-msgid "Location"
-msgstr ""
-
-msgid "Modified"
-msgstr "Ändrad"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -506,6 +530,30 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+msgid "Are you sure you want to open all files?"
+msgstr "Är du säker att du vill öppna alla filer?"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab."
+msgid_plural "This will open %d separate tabs."
+msgstr[0] "Detta kommer att öppna %d separat flik."
+msgstr[1] "Detta kommer att öppna %d separata flikar."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate window."
+msgid_plural "This will open %d separate windows."
+msgstr[0] "Detta kommer att öppna %d separat fönster."
+msgstr[1] "Detta kommer att öppna %d separata fönster."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab and window."
+msgid_plural "This will open %d separate tabs and windows."
+msgstr[0] "Detta kommer att öppna %d separat flik och fönster."
+msgstr[1] "Detta kommer att öppna %d separata flikar och fönster."
+
+msgid "_Open All"
+msgstr "Ö_ppna alla"
+
 msgid "Earlier Versions"
 msgstr ""
 
@@ -688,6 +736,46 @@ msgstr "Sök i aktuell mapp"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Nytt fönster"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Tab"
+msgstr "Öppna i ny flik"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Window"
+msgstr "Öppna i nytt fönster"
+
+msgctxt "shortcuts dialog"
+msgid "New Tab"
+msgstr "Ny flik"
+
+msgctxt "shortcuts dialog"
+msgid "Show All Tabs"
+msgstr "Visa alla flikar"
+
+msgctxt "shortcuts dialog"
+msgid "Restore Closed Tab"
+msgstr "Återställ stängd flik"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Previous Tab"
+msgstr "Gå till föregående flik"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Next Tab"
+msgstr "Gå till nästa flik"
+
+msgctxt "shortcuts dialog"
+msgid "Open Tab"
+msgstr "Öppna flik"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Left"
+msgstr "Flytta flik åt vänster"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Right"
+msgstr "Flytta flik åt höger"
 
 msgid "File names cannot contain “/”"
 msgstr "Filnamn kan inte innehålla ”/”"

@@ -10,14 +10,47 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n!=1);\\n\n"
 
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr ""
+
+msgid "_Show Current Folder"
+msgstr ""
+
+msgid "Content View"
+msgstr "உள்ளடக்க காட்சி"
+
+msgid "Name"
+msgstr "பெயர்"
+
+msgid "Size"
+msgstr "அளவு"
+
+msgid "Location"
+msgstr "இடம்"
+
+msgid "Modified"
+msgstr "திருத்தப்பட்ட"
+
 msgid "New _Window"
 msgstr "(_W) புதிய சாளரம்"
+
+msgid "New _Tab"
+msgstr "(_T) புதுக் கீற்று"
+
+msgid "Show All Ta_bs"
+msgstr ""
 
 msgid "_Undo"
 msgstr "(_U)செயல் நீக்கு"
 
 msgid "_Redo"
 msgstr "(_R) மீட்டமை"
+
+msgid "_View Options"
+msgstr ""
 
 msgid "_List View"
 msgstr ""
@@ -57,6 +90,12 @@ msgstr "(_H)மறைந்த கோப்புகளை காட்டு"
 
 msgid "_Open"
 msgstr "(_O)திற"
+
+msgid "Open in New _Tab"
+msgstr "புது _சாளரத்தில் திறக்கவும்"
+
+msgid "Open in New _Window"
+msgstr "புது _சாளரத்தில் திறக்கவும்"
 
 msgid "Cu_t"
 msgstr "வெட்டு (_t)"
@@ -100,6 +139,15 @@ msgstr "(_A)அனைத்தையும் தேர்வு செய்"
 msgid "Empty _Trash…"
 msgstr ""
 
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "Close _Other Tabs"
+msgstr ""
+
+msgid "_Close"
+msgstr "(_C)மூடு"
+
 msgid "Files"
 msgstr "கோப்புகள்"
 
@@ -120,30 +168,6 @@ msgstr ""
 
 msgid "List View"
 msgstr "பட்டியல் காட்சி"
-
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
-
-msgid "_Empty Trash…"
-msgstr ""
-
-msgid "_Show Current Folder"
-msgstr ""
-
-msgid "Content View"
-msgstr "உள்ளடக்க காட்சி"
-
-msgid "Name"
-msgstr "பெயர்"
-
-msgid "Size"
-msgstr "அளவு"
-
-msgid "Location"
-msgstr "இடம்"
-
-msgid "Modified"
-msgstr "திருத்தப்பட்ட"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -496,6 +520,30 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+msgid "Are you sure you want to open all files?"
+msgstr "நிச்சயம் எல்லா கோப்புகளையும் திறக்க வேண்டுமா?"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab."
+msgid_plural "This will open %d separate tabs."
+msgstr[0] "இது %d ஐ தனி சாளரத்தில் திறக்கும்"
+msgstr[1] "இது %d ஐ தனி சாளரங்களில் திறக்கும்"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate window."
+msgid_plural "This will open %d separate windows."
+msgstr[0] "இது %d ஐ தனி சாளரத்தில் திறக்கும்"
+msgstr[1] "இது %d ஐ தனி சாளரங்களில் திறக்கும்"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab and window."
+msgid_plural "This will open %d separate tabs and windows."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Open All"
+msgstr ""
+
 msgid "Earlier Versions"
 msgstr ""
 
@@ -677,6 +725,46 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "New Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show All Tabs"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Restore Closed Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go to Previous Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go to Next Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Left"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Right"
 msgstr ""
 
 msgid "File names cannot contain “/”"

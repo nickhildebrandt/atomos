@@ -10,14 +10,47 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr ""
+
+msgid "_Show Current Folder"
+msgstr ""
+
+msgid "Content View"
+msgstr "內容顯示模式"
+
+msgid "Name"
+msgstr "名稱"
+
+msgid "Size"
+msgstr "大小"
+
+msgid "Location"
+msgstr "位置"
+
+msgid "Modified"
+msgstr "修改時間"
+
 msgid "New _Window"
 msgstr "開新視窗(_W)"
+
+msgid "New _Tab"
+msgstr "新增分頁(_T)"
+
+msgid "Show All Ta_bs"
+msgstr ""
 
 msgid "_Undo"
 msgstr "復原(_U)"
 
 msgid "_Redo"
 msgstr "取消復原(_R)"
+
+msgid "_View Options"
+msgstr ""
 
 msgid "_List View"
 msgstr ""
@@ -57,6 +90,12 @@ msgstr "顯示隱藏檔(_H)"
 
 msgid "_Open"
 msgstr "開啟(_O)"
+
+msgid "Open in New _Tab"
+msgstr "在新的分頁中開啟(_T)"
+
+msgid "Open in New _Window"
+msgstr "在新的視窗中開啟(_W)"
 
 msgid "Cu_t"
 msgstr "剪下(_T)"
@@ -100,6 +139,15 @@ msgstr "全部選取(_A)"
 msgid "Empty _Trash…"
 msgstr ""
 
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "Close _Other Tabs"
+msgstr ""
+
+msgid "_Close"
+msgstr "關閉(_C)"
+
 msgid "Files"
 msgstr "檔案"
 
@@ -120,30 +168,6 @@ msgstr ""
 
 msgid "List View"
 msgstr "清單檢視"
-
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
-
-msgid "_Empty Trash…"
-msgstr ""
-
-msgid "_Show Current Folder"
-msgstr ""
-
-msgid "Content View"
-msgstr "內容顯示模式"
-
-msgid "Name"
-msgstr "名稱"
-
-msgid "Size"
-msgstr "大小"
-
-msgid "Location"
-msgstr "位置"
-
-msgid "Modified"
-msgstr "修改時間"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -491,6 +515,27 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+msgid "Are you sure you want to open all files?"
+msgstr "確定要開啟所有檔案嗎？"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab."
+msgid_plural "This will open %d separate tabs."
+msgstr[0] "這樣會開啟 %d 個分頁。"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate window."
+msgid_plural "This will open %d separate windows."
+msgstr[0] "這樣會另外開啟 %d 個視窗。"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab and window."
+msgid_plural "This will open %d separate tabs and windows."
+msgstr[0] ""
+
+msgid "_Open All"
+msgstr ""
+
 msgid "Earlier Versions"
 msgstr ""
 
@@ -670,6 +715,46 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "New Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show All Tabs"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Restore Closed Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go to Previous Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go to Next Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Left"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Right"
 msgstr ""
 
 msgid "File names cannot contain “/”"

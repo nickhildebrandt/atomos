@@ -223,7 +223,9 @@ impl VersionsDialog {
             move |_| {
                 dialog.close();
                 if folder {
-                    window.browser().go(Location::Folder(kept.clone()));
+                    if let Some(browser) = window.browser() {
+                        browser.go(Location::Folder(kept.clone()));
+                    }
                 } else {
                     crate::launcher::open_path(&window, &kept);
                 }
@@ -243,7 +245,7 @@ impl VersionsDialog {
             window,
             move |_| {
                 dialog.close();
-                window.transfer(vec![kept.clone()], into.clone(), false);
+                window.transfer(vec![kept.clone()], into.clone(), false, window.asking());
             }
         ));
         row.add_suffix(&restore);

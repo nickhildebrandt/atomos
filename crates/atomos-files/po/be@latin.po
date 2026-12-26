@@ -9,13 +9,46 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr ""
+
+msgid "_Show Current Folder"
+msgstr ""
+
+msgid "Content View"
+msgstr "Vyhlad źmieściva"
+
+msgid "Name"
+msgstr "Nazva"
+
+msgid "Size"
+msgstr "Pamier"
+
+msgid "Location"
+msgstr "Pałažeńnie"
+
+msgid "Modified"
+msgstr ""
+
 msgid "New _Window"
 msgstr "Novaje _vakno"
+
+msgid "New _Tab"
+msgstr "Novaja _kartka"
+
+msgid "Show All Ta_bs"
+msgstr ""
 
 msgid "_Undo"
 msgstr "_Viarni"
 
 msgid "_Redo"
+msgstr ""
+
+msgid "_View Options"
 msgstr ""
 
 msgid "_List View"
@@ -56,6 +89,12 @@ msgstr "Pakazvaj _schavanyja fajły"
 
 msgid "_Open"
 msgstr "_Adčyni"
+
+msgid "Open in New _Tab"
+msgstr "Adčyni ŭ novaj _kartcy"
+
+msgid "Open in New _Window"
+msgstr "Adčyni ŭ novym _vaknie"
 
 msgid "Cu_t"
 msgstr ""
@@ -99,6 +138,15 @@ msgstr "Zaznač _usio"
 msgid "Empty _Trash…"
 msgstr ""
 
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "Close _Other Tabs"
+msgstr ""
+
+msgid "_Close"
+msgstr "Z_ačyni"
+
 msgid "Files"
 msgstr ""
 
@@ -119,30 +167,6 @@ msgstr ""
 
 msgid "List View"
 msgstr "Vyhlad śpisu"
-
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
-
-msgid "_Empty Trash…"
-msgstr ""
-
-msgid "_Show Current Folder"
-msgstr ""
-
-msgid "Content View"
-msgstr "Vyhlad źmieściva"
-
-msgid "Name"
-msgstr "Nazva"
-
-msgid "Size"
-msgstr "Pamier"
-
-msgid "Location"
-msgstr "Pałažeńnie"
-
-msgid "Modified"
-msgstr ""
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -507,6 +531,33 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+msgid "Are you sure you want to open all files?"
+msgstr "Ty sapraŭdy chočaš adčynić usie fajły?"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab."
+msgid_plural "This will open %d separate tabs."
+msgstr[0] "Hetaja aperacyja adčynić %d asobnuju kartku."
+msgstr[1] "Hetaja aperacyja adčynić %d asobnyja kartki."
+msgstr[2] "Hetaja aperacyja adčynić %d asobnych kartak."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate window."
+msgid_plural "This will open %d separate windows."
+msgstr[0] "Heta adčynić %d niezaležnaje vakno."
+msgstr[1] "Heta adčynić %d niezaležnyja vokny."
+msgstr[2] "Heta adčynić %d niezaležnych voknaŭ."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab and window."
+msgid_plural "This will open %d separate tabs and windows."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "_Open All"
+msgstr ""
+
 msgid "Earlier Versions"
 msgstr ""
 
@@ -690,6 +741,46 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "New Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show All Tabs"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Restore Closed Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go to Previous Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go to Next Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Left"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Right"
 msgstr ""
 
 msgid "File names cannot contain “/”"

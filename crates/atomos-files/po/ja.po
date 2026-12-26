@@ -10,14 +10,47 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "ゴミ箱を空にする(_E)…"
+
+msgid "_Show Current Folder"
+msgstr ""
+
+msgid "Content View"
+msgstr "内容表示"
+
+msgid "Name"
+msgstr "名前"
+
+msgid "Size"
+msgstr "サイズ"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "更新日時"
+
 msgid "New _Window"
 msgstr "新しいウィンドウ(_W)"
+
+msgid "New _Tab"
+msgstr "新しいタブ(_T)"
+
+msgid "Show All Ta_bs"
+msgstr "全てのタブを表示(_B)"
 
 msgid "_Undo"
 msgstr "元に戻す(_U)"
 
 msgid "_Redo"
 msgstr "やり直す(_R)"
+
+msgid "_View Options"
+msgstr ""
 
 msgid "_List View"
 msgstr ""
@@ -57,6 +90,12 @@ msgstr "隠しファイルを表示(_H)"
 
 msgid "_Open"
 msgstr "開く(_O)"
+
+msgid "Open in New _Tab"
+msgstr "新しいタブで開く(_T)"
+
+msgid "Open in New _Window"
+msgstr "新しいウィンドウで開く(_W)"
 
 msgid "Cu_t"
 msgstr "切り取り(_T)"
@@ -100,6 +139,15 @@ msgstr "すべて選択(_A)"
 msgid "Empty _Trash…"
 msgstr "ゴミ箱を空にする(_T)…"
 
+msgid "_Move to New Window"
+msgstr "新しいウィンドウへ移動(_M)"
+
+msgid "Close _Other Tabs"
+msgstr "他のタブを閉じる(_O)"
+
+msgid "_Close"
+msgstr "閉じる(_C)"
+
 msgid "Files"
 msgstr "ファイル"
 
@@ -120,30 +168,6 @@ msgstr "新しいフォルダー"
 
 msgid "List View"
 msgstr "一覧表示"
-
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
-
-msgid "_Empty Trash…"
-msgstr "ゴミ箱を空にする(_E)…"
-
-msgid "_Show Current Folder"
-msgstr ""
-
-msgid "Content View"
-msgstr "内容表示"
-
-msgid "Name"
-msgstr "名前"
-
-msgid "Size"
-msgstr "サイズ"
-
-msgid "Location"
-msgstr ""
-
-msgid "Modified"
-msgstr "更新日時"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -508,6 +532,27 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+msgid "Are you sure you want to open all files?"
+msgstr "本当にすべてのファイルを開きますか?"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab."
+msgid_plural "This will open %d separate tabs."
+msgstr[0] "%d 個のタブを別々に開きます。"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate window."
+msgid_plural "This will open %d separate windows."
+msgstr[0] "%d 個のウィンドウを別々に開きます。"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab and window."
+msgid_plural "This will open %d separate tabs and windows."
+msgstr[0] "%d 個のタブとウィンドウを別々に開きます。"
+
+msgid "_Open All"
+msgstr "すべて開く(_O)"
+
 msgid "Earlier Versions"
 msgstr ""
 
@@ -688,6 +733,46 @@ msgstr "現在のフォルダーを検索"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "新しいウィンドウ"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Tab"
+msgstr "新しいタブで開く"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Window"
+msgstr "新しいウィンドウで開く"
+
+msgctxt "shortcuts dialog"
+msgid "New Tab"
+msgstr "新しいタブ"
+
+msgctxt "shortcuts dialog"
+msgid "Show All Tabs"
+msgstr "全てのタブを表示"
+
+msgctxt "shortcuts dialog"
+msgid "Restore Closed Tab"
+msgstr "タブを元に戻す"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Previous Tab"
+msgstr "前のタブに切り替える"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Next Tab"
+msgstr "次のタブに切り替える"
+
+msgctxt "shortcuts dialog"
+msgid "Open Tab"
+msgstr "タブを開く"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Left"
+msgstr "タブを左へ移動する"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Right"
+msgstr "タブを右へ移動する"
 
 msgid "File names cannot contain “/”"
 msgstr "“/” はファイル名に含められません"

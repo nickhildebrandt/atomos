@@ -10,14 +10,47 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "_Ачысціць сметніцу…"
+
+msgid "_Show Current Folder"
+msgstr ""
+
+msgid "Content View"
+msgstr "Прагляд змесціва"
+
+msgid "Name"
+msgstr "Назва"
+
+msgid "Size"
+msgstr "Памер"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Зменена"
+
 msgid "New _Window"
 msgstr "Новае _акно"
+
+msgid "New _Tab"
+msgstr "Новая ў_кладка"
+
+msgid "Show All Ta_bs"
+msgstr "Паказаць _усе ўкладкі"
 
 msgid "_Undo"
 msgstr "_Адрабіць"
 
 msgid "_Redo"
 msgstr "_Паўтарыць адробленае"
+
+msgid "_View Options"
+msgstr ""
 
 msgid "_List View"
 msgstr ""
@@ -57,6 +90,12 @@ msgstr "Паказваць с_хаваныя файлы"
 
 msgid "_Open"
 msgstr "_Адкрыць"
+
+msgid "Open in New _Tab"
+msgstr "Адкрыць у _новай укладцы"
+
+msgid "Open in New _Window"
+msgstr "Адкрыць у н_овым акне"
 
 msgid "Cu_t"
 msgstr "_Выразаць"
@@ -100,6 +139,15 @@ msgstr "Вы_лучыць усё"
 msgid "Empty _Trash…"
 msgstr "_Ачысціць сметніцу…"
 
+msgid "_Move to New Window"
+msgstr "Перамясціць у новае _акно"
+
+msgid "Close _Other Tabs"
+msgstr "Закрыць _усе іншыя ўкладкі"
+
+msgid "_Close"
+msgstr "_Закрыць"
+
 msgid "Files"
 msgstr "Файлы"
 
@@ -120,30 +168,6 @@ msgstr "Новая папка"
 
 msgid "List View"
 msgstr "Рэжым спіса"
-
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
-
-msgid "_Empty Trash…"
-msgstr "_Ачысціць сметніцу…"
-
-msgid "_Show Current Folder"
-msgstr ""
-
-msgid "Content View"
-msgstr "Прагляд змесціва"
-
-msgid "Name"
-msgstr "Назва"
-
-msgid "Size"
-msgstr "Памер"
-
-msgid "Location"
-msgstr ""
-
-msgid "Modified"
-msgstr "Зменена"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -513,6 +537,33 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+msgid "Are you sure you want to open all files?"
+msgstr "Сапраўды хочаце адкрыць усе файлы?"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab."
+msgid_plural "This will open %d separate tabs."
+msgstr[0] "Гэта дзеянне адкрые %d асобную ўкладку."
+msgstr[1] "Гэта дзеянне адкрые %d асобныя ўкладкі."
+msgstr[2] "Гэта дзеянне адкрые %d асобных укладак."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate window."
+msgid_plural "This will open %d separate windows."
+msgstr[0] "Гэтае дзеянне адкрые %d асобнае акно."
+msgstr[1] "Гэтае дзеянне адкрые %d асобныя акны."
+msgstr[2] "Гэтае дзеянне адкрые %d асобных вокнаў."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab and window."
+msgid_plural "This will open %d separate tabs and windows."
+msgstr[0] "Гэта дзеянне адкрые %d асобную ўкладку і акно."
+msgstr[1] "Гэта дзеянне адкрые %d асобныя ўкладкі і акны."
+msgstr[2] "Гэта дзеянне адкрые %d асобных укладак і вокнаў."
+
+msgid "_Open All"
+msgstr "_Адкрыць усе"
+
 msgid "Earlier Versions"
 msgstr ""
 
@@ -697,6 +748,46 @@ msgstr "Пошук у бягучай папцы"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Новае акно"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Tab"
+msgstr "Адкрыць у новай укладцы"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Window"
+msgstr "Адкрыць у новым акне"
+
+msgctxt "shortcuts dialog"
+msgid "New Tab"
+msgstr "Новая ўкладка"
+
+msgctxt "shortcuts dialog"
+msgid "Show All Tabs"
+msgstr "Паказаць усе ўкладкі"
+
+msgctxt "shortcuts dialog"
+msgid "Restore Closed Tab"
+msgstr "Аднавіць закрытую ўкладку"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Previous Tab"
+msgstr "Да папярэдняй укладкі"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Next Tab"
+msgstr "Да наступнай укладкі"
+
+msgctxt "shortcuts dialog"
+msgid "Open Tab"
+msgstr "Адкрыць укладку"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Left"
+msgstr "Перамясціць укладку ўлева"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Right"
+msgstr "Перамясціць укладку ўправа"
 
 msgid "File names cannot contain “/”"
 msgstr "Назва файла не можа змяшчаць «/»"

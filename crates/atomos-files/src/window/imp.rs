@@ -6,24 +6,23 @@
 //! `src/nautilus-files-view.c`).
 
 use std::cell::{Cell, OnceCell, RefCell};
-use std::path::PathBuf;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_desktop_kit::location::{PathBar, ViewOptions};
 use atomos_desktop_kit::operations::Indicator;
 use atomos_desktop_kit::sidebar::Sidebar;
+use atomos_desktop_kit::tabs::ClosedTabs;
+use atomos_files_model::navigation::Navigation;
 
+use crate::application::Machine;
 use crate::browser::Browser;
-use crate::grid_cell::GridCell;
 use crate::history::History;
-use crate::icon::Icon;
-use crate::item::Item;
 use crate::places::Place;
 use crate::thumbnails::Queue;
 
 /// The window's subclass.
-#[derive(Debug, Default, gtk::CompositeTemplate, glib::Properties)]
+#[derive(Debug, gtk::CompositeTemplate, glib::Properties)]
 #[properties(wrapper_type = super::Window)]
 #[template(file = "../../data/ui/window.ui")]
 pub struct Window {
@@ -34,6 +33,13 @@ pub struct Window {
     /// primary menu and the operations indicator.
     #[template_child]
     pub(super) unsided: TemplateChild<gtk::Box>,
+    /// The View Options' button, which the narrowest width folds into the
+    /// primary menu.
+    #[template_child]
+    pub(super) view_options: TemplateChild<ViewOptions>,
+    /// The View Options' menu.
+    #[template_child]
+    pub(super) view_menu: TemplateChild<gio::MenuModel>,
     /// The sidebar and the content.
     #[template_child]
     pub(super) split_view: TemplateChild<adw::OverlaySplitView>,
@@ -46,41 +52,15 @@ pub struct Window {
     /// The button of the other view.
     #[template_child]
     pub(super) view_button: TemplateChild<gtk::Button>,
-    /// What says a search stopped at its bounds.
+    /// The overview of every tab.
     #[template_child]
-    pub(super) incomplete_banner: TemplateChild<adw::Banner>,
-    /// The trash's banner, whose button empties it.
+    pub(super) tab_overview: TemplateChild<adw::TabOverview>,
+    /// The tabs, each a [`crate::slot::Slot`].
     #[template_child]
-    pub(super) trash_banner: TemplateChild<adw::Banner>,
-    /// The banner of an earlier version of a folder, whose button shows
-    /// the folder as it is now.
+    pub(super) tab_view: TemplateChild<adw::TabView>,
+    /// The tab button, which opens the overview below the narrow width.
     #[template_child]
-    pub(super) version_banner: TemplateChild<adw::Banner>,
-    /// The grid, the list, or the page that says why there are no items.
-    #[template_child]
-    pub(super) pages: TemplateChild<adw::ViewStack>,
-    /// The grid.
-    #[template_child]
-    pub(super) grid: TemplateChild<gtk::GridView>,
-    /// The list.
-    #[template_child]
-    pub(super) list: TemplateChild<gtk::ColumnView>,
-    /// The list's location column, shown where files of many folders are
-    /// listed.
-    #[template_child]
-    pub(super) location_column: TemplateChild<gtk::ColumnViewColumn>,
-    /// The list's size column.
-    #[template_child]
-    pub(super) size_column: TemplateChild<gtk::ColumnViewColumn>,
-    /// The list's modification column.
-    #[template_child]
-    pub(super) modified_column: TemplateChild<gtk::ColumnViewColumn>,
-    /// The page of a place without items.
-    #[template_child]
-    pub(super) empty_page: TemplateChild<adw::StatusPage>,
-    /// The page of a place being read past a second.
-    #[template_child]
-    pub(super) loading_page: TemplateChild<adw::StatusPage>,
+    pub(super) tab_button: TemplateChild<adw::TabButton>,
     /// The context menu of the selection.
     #[template_child]
     pub(super) selection_menu: TemplateChild<gio::MenuModel>,
@@ -91,15 +71,21 @@ pub struct Window {
     /// with what the others show in a line under each name.
     #[property(get, set = Self::set_narrow, explicit_notify)]
     pub(super) narrow: Cell<bool>,
+    /// Whether the window is below the narrow width (R23.7's 600sp), where
+    /// the tab bar gives way to the tab button; the breakpoints set it.
+    #[property(get, set = Self::set_compact, explicit_notify)]
+    pub(super) compact: Cell<bool>,
+    /// Whether the window is at its narrowest (400sp), where the View
+    /// Options' button gives the tab button room, folded into the primary
+    /// menu; the narrowest breakpoint sets it.
+    #[property(get, set = Self::set_folded, explicit_notify)]
+    pub(super) folded: Cell<bool>,
     /// The window's settings.
     #[property(get, set, construct_only)]
     pub(super) settings: OnceCell<gio::Settings>,
     /// The undo and redo of every window of the application.
     #[property(get, set, construct_only)]
     pub(super) history: OnceCell<History>,
-    /// The place shown and its items.
-    #[property(get, set, construct_only)]
-    pub(super) browser: OnceCell<Browser>,
     /// Whether the sidebar shows: the split view's, which `win.show-sidebar`
     /// toggles.
     #[property(get, set)]
@@ -111,36 +97,63 @@ pub struct Window {
     /// its object, which it keeps while the window lives; disconnected as
     /// the window goes.
     pub(super) connected: RefCell<Vec<(glib::Object, glib::SignalHandlerId)>>,
-    /// The mount table the drives come from.
-    pub(super) mount_table: RefCell<PathBuf>,
-    /// Where the apps that offer actions on files are installed.
-    pub(super) installed: RefCell<PathBuf>,
+    /// The files of the machine Files reads beyond a person's: the
+    /// thumbnailer, the mount table and where the apps are installed.
+    pub(super) machine: OnceCell<Machine>,
     /// The sidebar's section of drives, and how many places come before
     /// them.
     pub(super) drives: RefCell<Option<(atomos_desktop_kit::sidebar::SidebarSection, usize)>>,
-    /// The thumbnails asked for, made a few at a time.
+    /// The thumbnails its tabs ask for, made a few at a time.
     pub(super) thumbnails: Queue,
-    /// The views' selection.
-    pub(super) selection: Rows,
     /// The toast shown last.
     pub(super) toast: RefCell<Option<adw::Toast>>,
-    /// The loading page's showing, a second after a read began.
-    pub(super) loading: RefCell<Option<glib::SourceId>>,
-    /// The place the view was last given the keyboard for: a place read
-    /// again -- a change on disk, a reload -- does not take it back.
-    pub(super) focused_for: RefCell<Option<atomos_files_model::location::Location>>,
-    /// What the folder shown is to earlier versions, read once a folder:
-    /// the selection changes far more often than the folder.
-    pub(super) versions_seen: RefCell<Option<super::actions::Seen>>,
+    /// The tabs closed, which Restore Closed Tab opens again.
+    pub(super) closed: RefCell<ClosedTabs<Navigation>>,
+    /// The tab whose menu is open, which the tab menu's actions act on.
+    pub(super) menu_page: RefCell<Option<adw::TabPage>>,
+    /// The bindings of the header to the selected tab's place: the path
+    /// bar and the title.
+    pub(super) followed: glib::BindingGroup,
+    /// The selected tab's place: what is enabled follows it.
+    pub(super) browser_signals: glib::SignalGroup,
+    /// The selected tab's selection: what is enabled follows it.
+    pub(super) selection_signals: glib::SignalGroup,
 }
 
-/// The views' selection, its items given once the window is made.
-#[derive(Debug)]
-pub(super) struct Rows(pub(super) gtk::MultiSelection);
-
-impl Default for Rows {
+impl Default for Window {
     fn default() -> Self {
-        Self(gtk::MultiSelection::new(None::<gio::ListModel>))
+        Self {
+            toasts: TemplateChild::default(),
+            unsided: TemplateChild::default(),
+            view_options: TemplateChild::default(),
+            view_menu: TemplateChild::default(),
+            split_view: TemplateChild::default(),
+            sidebar: TemplateChild::default(),
+            path_bar: TemplateChild::default(),
+            view_button: TemplateChild::default(),
+            tab_overview: TemplateChild::default(),
+            tab_view: TemplateChild::default(),
+            tab_button: TemplateChild::default(),
+            selection_menu: TemplateChild::default(),
+            background_menu: TemplateChild::default(),
+            narrow: Cell::default(),
+            compact: Cell::default(),
+            folded: Cell::default(),
+            settings: OnceCell::default(),
+            history: OnceCell::default(),
+            sidebar_shown: Cell::default(),
+            places: RefCell::default(),
+            connected: RefCell::default(),
+            machine: OnceCell::default(),
+            drives: RefCell::default(),
+            thumbnails: Queue::default(),
+            toast: RefCell::default(),
+            closed: RefCell::default(),
+            menu_page: RefCell::default(),
+            followed: glib::BindingGroup::new(),
+            browser_signals: glib::SignalGroup::new::<Browser>(),
+            selection_signals: glib::SignalGroup::new::<gtk::MultiSelection>(),
+        }
     }
 }
 
@@ -151,14 +164,12 @@ impl ObjectSubclass for Window {
     type ParentType = adw::ApplicationWindow;
 
     fn class_init(class: &mut Self::Class) {
-        Item::ensure_type();
-        Icon::ensure_type();
-        GridCell::ensure_type();
         Indicator::ensure_type();
         PathBar::ensure_type();
         Sidebar::ensure_type();
         ViewOptions::ensure_type();
         class.bind_template();
+        class.bind_template_instance_callbacks();
         super::actions::install(class);
     }
 
@@ -175,12 +186,12 @@ impl ObjectImpl for Window {
     }
 
     fn dispose(&self) {
-        if let Some(source) = self.loading.take() {
-            source.remove();
-        }
         for (object, handler) in self.connected.take() {
             object.disconnect(handler);
         }
+        self.followed.set_source(None::<&glib::Object>);
+        self.browser_signals.set_target(None::<&glib::Object>);
+        self.selection_signals.set_target(None::<&glib::Object>);
         // GTK's window forwards its actions' changes from a group that can
         // outlive it: the window lets its actions go as it goes.
         let window = self.obj();
@@ -196,7 +207,26 @@ impl Window {
     fn set_narrow(&self, narrow: bool) {
         if self.narrow.replace(narrow) != narrow {
             self.obj().notify_narrow();
-            self.obj().columned();
+            for slot in self.obj().slots() {
+                slot.columned(narrow);
+            }
+        }
+    }
+
+    /// Shows the tab button, or hides it, as the width asks.
+    fn set_compact(&self, compact: bool) {
+        if self.compact.replace(compact) != compact {
+            self.obj().notify_compact();
+            self.obj().tab_button_shown();
+        }
+    }
+
+    /// Folds the View Options into the primary menu, or unfolds them, as
+    /// the width asks.
+    fn set_folded(&self, folded: bool) {
+        if self.folded.replace(folded) != folded {
+            self.obj().notify_folded();
+            self.obj().view_options_folded();
         }
     }
 }

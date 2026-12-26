@@ -10,14 +10,47 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "Tyhjennä _roskakori…"
+
+msgid "_Show Current Folder"
+msgstr ""
+
+msgid "Content View"
+msgstr "Sisältönäkymä"
+
+msgid "Name"
+msgstr "Nimi"
+
+msgid "Size"
+msgstr "Koko"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Muokattu"
+
 msgid "New _Window"
 msgstr "_Uusi ikkuna"
+
+msgid "New _Tab"
+msgstr "Uusi _välilehti"
+
+msgid "Show All Ta_bs"
+msgstr "Näytä kaikki _välilehdet"
 
 msgid "_Undo"
 msgstr "_Kumoa"
 
 msgid "_Redo"
 msgstr "_Tee uudelleen"
+
+msgid "_View Options"
+msgstr ""
 
 msgid "_List View"
 msgstr ""
@@ -57,6 +90,12 @@ msgstr "Näytä _piilotiedostot"
 
 msgid "_Open"
 msgstr "_Avaa"
+
+msgid "Open in New _Tab"
+msgstr "Avaa uudessa _välilehdessä"
+
+msgid "Open in New _Window"
+msgstr "Avaa uudessa _ikkunassa"
 
 msgid "Cu_t"
 msgstr "_Leikkaa"
@@ -100,6 +139,15 @@ msgstr "Valitse _kaikki"
 msgid "Empty _Trash…"
 msgstr "Tyhjennä _roskakori…"
 
+msgid "_Move to New Window"
+msgstr "_Siirrä uuteen ikkunaan"
+
+msgid "Close _Other Tabs"
+msgstr "Sulje _muut välilehdet"
+
+msgid "_Close"
+msgstr "_Sulje"
+
 msgid "Files"
 msgstr "Tiedostot"
 
@@ -120,30 +168,6 @@ msgstr "Uusi kansio"
 
 msgid "List View"
 msgstr "Luettelonäkymä"
-
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
-
-msgid "_Empty Trash…"
-msgstr "Tyhjennä _roskakori…"
-
-msgid "_Show Current Folder"
-msgstr ""
-
-msgid "Content View"
-msgstr "Sisältönäkymä"
-
-msgid "Name"
-msgstr "Nimi"
-
-msgid "Size"
-msgstr "Koko"
-
-msgid "Location"
-msgstr ""
-
-msgid "Modified"
-msgstr "Muokattu"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -513,6 +537,30 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+msgid "Are you sure you want to open all files?"
+msgstr "Haluatko varmasti avata kaikki tiedostot?"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab."
+msgid_plural "This will open %d separate tabs."
+msgstr[0] "Tämä avaa %d erillisen välilehden."
+msgstr[1] "Tämä avaa %d erillistä välilehteä."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate window."
+msgid_plural "This will open %d separate windows."
+msgstr[0] "Tämä avaa %d erillisen ikkunan."
+msgstr[1] "Tämä avaisi %d erillistä ikkunaa."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab and window."
+msgid_plural "This will open %d separate tabs and windows."
+msgstr[0] "Tämä avaa %d erillisen välilehden ja ikkunan."
+msgstr[1] "Tämä avaa %d erillistä välilehteä ja ikkunaa."
+
+msgid "_Open All"
+msgstr "_Avaa kaikki"
+
 msgid "Earlier Versions"
 msgstr ""
 
@@ -695,6 +743,46 @@ msgstr "Etsi nykyisestä kansiosta"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Uusi ikkuna"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Tab"
+msgstr "Avaa uudessa välilehdessä"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Window"
+msgstr "Avaa uudessa ikkunassa"
+
+msgctxt "shortcuts dialog"
+msgid "New Tab"
+msgstr "Uusi välilehti"
+
+msgctxt "shortcuts dialog"
+msgid "Show All Tabs"
+msgstr "Näytä kaikki välilehdet"
+
+msgctxt "shortcuts dialog"
+msgid "Restore Closed Tab"
+msgstr "Palauta suljettu välilehti"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Previous Tab"
+msgstr "Siirry edelliseen välilehteen"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Next Tab"
+msgstr "Siirry seuraavaan välilehteen"
+
+msgctxt "shortcuts dialog"
+msgid "Open Tab"
+msgstr "Avaa välilehti"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Left"
+msgstr "Siirrä välilehti vasemmalle"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Right"
+msgstr "Siirrä välilehti oikealle"
 
 msgid "File names cannot contain “/”"
 msgstr "Tiedoston nimi ei voi sisältää merkkiä “/”"

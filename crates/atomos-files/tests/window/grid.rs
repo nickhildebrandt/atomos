@@ -30,7 +30,7 @@ use atomos_files_model::listing::{Entry, Kind};
 use atomos_files_model::location::Location;
 use glib::translate::IntoGlib;
 
-use super::{drained, part, said, scratch, window_at};
+use super::{browser_of, drained, part, said, scratch, window_at};
 
 /// The tests of this module.
 pub(crate) fn grid_tests() -> Vec<Test> {
@@ -440,7 +440,7 @@ fn resized_pixel_by_pixel() {
         let _ = settings.set_boolean(setting::SIDEBAR, true);
     });
     assert_eq!(
-        window.browser().items().n_items(),
+        browser_of(&window).items().n_items(),
         u32::try_from(COUNT).unwrap_or(0)
     );
     let grid: gtk::GridView = part(&window, "grid");

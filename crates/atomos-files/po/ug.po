@@ -10,14 +10,47 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "ئەخلەتخانا بوشات(_E)"
+
+msgid "_Show Current Folder"
+msgstr ""
+
+msgid "Content View"
+msgstr "مەزمۇن كۆرۈنۈشى"
+
+msgid "Name"
+msgstr "ئاتى"
+
+msgid "Size"
+msgstr "چوڭلۇقى"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "ئۆزگەرتىلگەن ۋاقتى"
+
 msgid "New _Window"
 msgstr "يېڭى كۆزنەك(_W)"
+
+msgid "New _Tab"
+msgstr "يېڭى بەتكۈچ(_T)"
+
+msgid "Show All Ta_bs"
+msgstr "ھەممە بەتكۈچنى كۆرسەت(_B)"
 
 msgid "_Undo"
 msgstr "يېنىۋال(_U)"
 
 msgid "_Redo"
 msgstr "قايتىلا(_R)"
+
+msgid "_View Options"
+msgstr ""
 
 msgid "_List View"
 msgstr ""
@@ -57,6 +90,12 @@ msgstr "يوشۇرۇن ھۆججەتنى كۆرسەت(_H)"
 
 msgid "_Open"
 msgstr "ئاچ(_O)"
+
+msgid "Open in New _Tab"
+msgstr "يېڭى بەتكۈچتە ئاچ(_T)"
+
+msgid "Open in New _Window"
+msgstr "يېڭى كۆزنەكتە ئاچ(_W)"
 
 msgid "Cu_t"
 msgstr "كەس(_T)"
@@ -100,6 +139,15 @@ msgstr "ھەممىنى تاللا(_A)"
 msgid "Empty _Trash…"
 msgstr "ئەخلەتخانىنى تازىلا(_T)…"
 
+msgid "_Move to New Window"
+msgstr "يېڭى كۆزنەككە يۆتكەل(_M)"
+
+msgid "Close _Other Tabs"
+msgstr "باشقا بەتكۈچنى ياپ(_O)"
+
+msgid "_Close"
+msgstr "ياپ(_C)"
+
 msgid "Files"
 msgstr "ھۆججەت"
 
@@ -120,30 +168,6 @@ msgstr "يېڭى قىسقۇچ"
 
 msgid "List View"
 msgstr "تىزىم كۆرۈنۈش"
-
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
-
-msgid "_Empty Trash…"
-msgstr "ئەخلەتخانا بوشات(_E)"
-
-msgid "_Show Current Folder"
-msgstr ""
-
-msgid "Content View"
-msgstr "مەزمۇن كۆرۈنۈشى"
-
-msgid "Name"
-msgstr "ئاتى"
-
-msgid "Size"
-msgstr "چوڭلۇقى"
-
-msgid "Location"
-msgstr ""
-
-msgid "Modified"
-msgstr "ئۆزگەرتىلگەن ۋاقتى"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -486,6 +510,27 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+msgid "Are you sure you want to open all files?"
+msgstr "راستىنىلا ھەممە ھۆججەتنى ئاچامسىز؟"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab."
+msgid_plural "This will open %d separate tabs."
+msgstr[0] "%d مۇستەقىل بەتكۈچ ئاچىدۇ."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate window."
+msgid_plural "This will open %d separate windows."
+msgstr[0] "%d مۇستەقىل كۆزنەك ئاچىدۇ."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab and window."
+msgid_plural "This will open %d separate tabs and windows."
+msgstr[0] "%d مۇستەقىل بەتكۈچ ۋە كۆزنەك ئاچىدۇ."
+
+msgid "_Open All"
+msgstr "ھەممىنى ئاچ(_O)"
+
 msgid "Earlier Versions"
 msgstr ""
 
@@ -666,6 +711,46 @@ msgstr "نۆۋەتتىكى قىسقۇچنى ئىزدە"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "يېڭى كۆزنەك"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Tab"
+msgstr "يېڭى بەتكۈچتە ئاچ"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Window"
+msgstr "يېڭى كۆزنەكتە ئاچ"
+
+msgctxt "shortcuts dialog"
+msgid "New Tab"
+msgstr "يېڭى بەتكۈچ"
+
+msgctxt "shortcuts dialog"
+msgid "Show All Tabs"
+msgstr "ھەممە بەتكۈچنى كۆرسەت"
+
+msgctxt "shortcuts dialog"
+msgid "Restore Closed Tab"
+msgstr "ياپقان بەتكۈچنى ئەسلىگە كەلتۈر"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Previous Tab"
+msgstr "ئالدىنقى بەتكە يۆتكەل"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Next Tab"
+msgstr "كېيىنكى بەتكۈچكە يۆتكەل"
+
+msgctxt "shortcuts dialog"
+msgid "Open Tab"
+msgstr "بەتكۈچ ئاچ"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Left"
+msgstr "بەتكۈچنى سولغا يۆتكە"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Right"
+msgstr "بەتكۈچنى ئوڭغا يۆتكە"
 
 msgid "File names cannot contain “/”"
 msgstr "ھۆججەت ئاتىدا «/» بولسا بولمايدۇ"

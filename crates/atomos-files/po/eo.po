@@ -10,14 +10,47 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "_Malplenigi rubujon…"
+
+msgid "_Show Current Folder"
+msgstr ""
+
+msgid "Content View"
+msgstr "Enhava vido"
+
+msgid "Name"
+msgstr "Nomo"
+
+msgid "Size"
+msgstr "Grando"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Modifita"
+
 msgid "New _Window"
 msgstr "Nova _fenestro"
+
+msgid "New _Tab"
+msgstr "Nova _langeto"
+
+msgid "Show All Ta_bs"
+msgstr "Montri ĉiujn langetojn"
 
 msgid "_Undo"
 msgstr "_Malfari"
 
 msgid "_Redo"
 msgstr "_Refari"
+
+msgid "_View Options"
+msgstr ""
 
 msgid "_List View"
 msgstr ""
@@ -57,6 +90,12 @@ msgstr "Montri _kaŝitajn dosierojn"
 
 msgid "_Open"
 msgstr "_Malfermi"
+
+msgid "Open in New _Tab"
+msgstr "Malfermi en nova _langeto"
+
+msgid "Open in New _Window"
+msgstr "Malfermi en nova _fenestro"
 
 msgid "Cu_t"
 msgstr "El_tondi"
@@ -100,6 +139,15 @@ msgstr "Elekti ĉ_ion"
 msgid "Empty _Trash…"
 msgstr "Malplenigi _rubujon…"
 
+msgid "_Move to New Window"
+msgstr "Movi al _nova fenestro"
+
+msgid "Close _Other Tabs"
+msgstr "Fermi _aliajn langetojn"
+
+msgid "_Close"
+msgstr "_Fermi"
+
 msgid "Files"
 msgstr "Dosieroj"
 
@@ -120,30 +168,6 @@ msgstr "Nova dosierujo"
 
 msgid "List View"
 msgstr "Lista vido"
-
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
-
-msgid "_Empty Trash…"
-msgstr "_Malplenigi rubujon…"
-
-msgid "_Show Current Folder"
-msgstr ""
-
-msgid "Content View"
-msgstr "Enhava vido"
-
-msgid "Name"
-msgstr "Nomo"
-
-msgid "Size"
-msgstr "Grando"
-
-msgid "Location"
-msgstr ""
-
-msgid "Modified"
-msgstr "Modifita"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -509,6 +533,30 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+msgid "Are you sure you want to open all files?"
+msgstr "Ĉu vi certe deziras malfermi ĉiujn dosierojn?"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab."
+msgid_plural "This will open %d separate tabs."
+msgstr[0] "Tio malfermos %d en aparta langeto."
+msgstr[1] "Tio malfermos %d en apartaj langetoj."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate window."
+msgid_plural "This will open %d separate windows."
+msgstr[0] "Tio malfermos %d apartan fenestron."
+msgstr[1] "Tio malfermos %d apartajn fenestrojn."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab and window."
+msgid_plural "This will open %d separate tabs and windows."
+msgstr[0] "Ĉi tio malfermos %d apartan langeton kaj fenestron."
+msgstr[1] "Ĉi tio malfermos %d apartajn langetojn kaj fenestrojn."
+
+msgid "_Open All"
+msgstr "_Malfermi ĉiujn"
+
 msgid "Earlier Versions"
 msgstr ""
 
@@ -691,6 +739,46 @@ msgstr "Serĉi en aktuala dosierujo"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Nova fenestro"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Tab"
+msgstr "Malfermi en nova langeto"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Window"
+msgstr "Malfermi en nova fenestro"
+
+msgctxt "shortcuts dialog"
+msgid "New Tab"
+msgstr "Nova langeto"
+
+msgctxt "shortcuts dialog"
+msgid "Show All Tabs"
+msgstr "Montri ĉiujn langetojn"
+
+msgctxt "shortcuts dialog"
+msgid "Restore Closed Tab"
+msgstr "Restarigi fermitan langeton"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Previous Tab"
+msgstr "Iri al antaŭa langeto"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Next Tab"
+msgstr "Iri al sekva langeto"
+
+msgctxt "shortcuts dialog"
+msgid "Open Tab"
+msgstr "Malfermi langeton"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Left"
+msgstr "Movi langeton maldekstren"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Right"
+msgstr "Movi langeton dekstren"
 
 msgid "File names cannot contain “/”"
 msgstr "Dosiernomoj ne povas enhavi “/”"

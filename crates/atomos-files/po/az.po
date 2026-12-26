@@ -10,14 +10,47 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=n != 1;\n"
 
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "_Zibili boşalt…"
+
+msgid "_Show Current Folder"
+msgstr ""
+
+msgid "Content View"
+msgstr "Məzmun Görünüşü"
+
+msgid "Name"
+msgstr "Ad"
+
+msgid "Size"
+msgstr "Ölçü"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Dəyişdirilib"
+
 msgid "New _Window"
 msgstr "Yeni _pəncərə"
+
+msgid "New _Tab"
+msgstr "Yeni _vərəqə"
+
+msgid "Show All Ta_bs"
+msgstr "Bütün _vərəqələri göstər"
 
 msgid "_Undo"
 msgstr "_Geri qaytar"
 
 msgid "_Redo"
 msgstr "_Təkrarla"
+
+msgid "_View Options"
+msgstr ""
 
 msgid "_List View"
 msgstr ""
@@ -57,6 +90,12 @@ msgstr "_Gizli faylları göstər"
 
 msgid "_Open"
 msgstr "_Aç"
+
+msgid "Open in New _Tab"
+msgstr "Yeni _Vərəqdə Aç"
+
+msgid "Open in New _Window"
+msgstr "Yeni _Pəncərədə Aç"
 
 msgid "Cu_t"
 msgstr "Kəs"
@@ -100,6 +139,15 @@ msgstr "_Hamısını Seç"
 msgid "Empty _Trash…"
 msgstr "Zibili Boşalt…"
 
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "Close _Other Tabs"
+msgstr "_Digər vərəqələri bağla"
+
+msgid "_Close"
+msgstr "_Bağla"
+
 msgid "Files"
 msgstr "Fayllar"
 
@@ -120,30 +168,6 @@ msgstr "Yeni qovluq"
 
 msgid "List View"
 msgstr "Siyahı görünüşü"
-
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
-
-msgid "_Empty Trash…"
-msgstr "_Zibili boşalt…"
-
-msgid "_Show Current Folder"
-msgstr ""
-
-msgid "Content View"
-msgstr "Məzmun Görünüşü"
-
-msgid "Name"
-msgstr "Ad"
-
-msgid "Size"
-msgstr "Ölçü"
-
-msgid "Location"
-msgstr ""
-
-msgid "Modified"
-msgstr "Dəyişdirilib"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -505,6 +529,30 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+msgid "Are you sure you want to open all files?"
+msgstr "Həqiqətən də bütün faylları açmaq istəyirsiniz?"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab."
+msgid_plural "This will open %d separate tabs."
+msgstr[0] "Bu, %d ayrı tab açacaq."
+msgstr[1] "Bu, %d ayrı tablar açacaq."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate window."
+msgid_plural "This will open %d separate windows."
+msgstr[0] "Bu, %d ayrı pəncərə açacaqdır."
+msgstr[1] "Bu, %d ayrı pəncərələr açacaqdır."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab and window."
+msgid_plural "This will open %d separate tabs and windows."
+msgstr[0] "Bu, %d ayrı tab və pəncərə açacaq."
+msgstr[1] "Bu, %d ayrı tab və pəncərələr açacaq."
+
+msgid "_Open All"
+msgstr "_Hamısını Aç"
+
 msgid "Earlier Versions"
 msgstr ""
 
@@ -687,6 +735,46 @@ msgstr "Cari qovluqda axtar"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Yeni pəncərə"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Tab"
+msgstr "Yeni vərəqədə aç"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Window"
+msgstr "Yeni pəncərədə aç"
+
+msgctxt "shortcuts dialog"
+msgid "New Tab"
+msgstr "Yeni vərəqə"
+
+msgctxt "shortcuts dialog"
+msgid "Show All Tabs"
+msgstr "Bütün vərəqələri göstər"
+
+msgctxt "shortcuts dialog"
+msgid "Restore Closed Tab"
+msgstr "Bağlanmış vərəqəni bərpa et"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Previous Tab"
+msgstr "Öncəki vərəqəyə get"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Next Tab"
+msgstr "Sonrakı vərəqəyə get"
+
+msgctxt "shortcuts dialog"
+msgid "Open Tab"
+msgstr "Vərəqə aç"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Left"
+msgstr "Vərəqəni sola daşı"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Right"
+msgstr "Vərəqəni sağa daşı"
 
 msgid "File names cannot contain “/”"
 msgstr "Fayl adlarında \"/\" ola bilməz"

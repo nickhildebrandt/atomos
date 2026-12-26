@@ -98,7 +98,8 @@ pub static PROGRAM: Program = Program {
     sources: &[],
     manual: "desktop/files",
     preferences: None,
-    close: program::CLOSE_WINDOW,
+    // Ctrl+W closes the tab shown, and the window with its last (R23.3).
+    close: "win.close-tab",
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,
     window_state: WindowState::Settings,
@@ -147,9 +148,10 @@ pub fn application(machine: &Machine) -> adw::Application {
                 let place = application
                     .active_window()
                     .and_downcast::<Window>()
+                    .and_then(|window| window.browser())
                     .map_or_else(
                         || Location::Folder(glib::home_dir()),
-                        |window| window.browser().place(),
+                        |browser| browser.place(),
                     );
                 Window::new(application, &settings, &history, &machine, place).present();
             }
@@ -176,7 +178,9 @@ pub fn application(machine: &Machine) -> adw::Application {
                     &machine,
                     Location::Folder(glib::home_dir()),
                 );
-                window.browser().set_query(text);
+                if let Some(browser) = window.browser() {
+                    browser.set_query(text);
+                }
                 window.present();
             }
         ))
@@ -233,10 +237,12 @@ fn starts(
             .take()
             .filter(|(_, at)| at.elapsed() < LAUNCHER_WAIT)
             .and_then(|(window, _)| window.upgrade());
-        if let Some(window) = fresh.filter(|window| window.browser().untouched())
+        if let Some((window, browser)) = fresh
+            .and_then(|window| window.browser().map(|browser| (window, browser)))
+            .filter(|(window, browser)| window.slots().len() == 1 && browser.untouched())
             && !places.is_empty()
         {
-            window.browser().go(places.remove(0));
+            browser.go(places.remove(0));
             window.present();
         }
         let _ = opened(application, settings, places);

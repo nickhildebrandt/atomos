@@ -9,7 +9,8 @@
 //!
 //! - what a folder holds and how it is shown: its [`listing`], sorted by
 //!   [`order`], and what a [`search`] of it and below it finds;
-//! - where a person is: a [`location`] typed or given on the command line;
+//! - where a person is: a [`location`] typed or given on the command line,
+//!   and where a tab has been, its [`navigation`];
 //! - what a person names: a new name judged by [`naming`];
 //! - what Files does to files: an [`operation`] that copies, moves,
 //!   renames or makes a folder, a name kept free beside what a copy would
@@ -34,6 +35,7 @@ pub mod listing;
 pub mod location;
 pub mod messages;
 pub mod naming;
+pub mod navigation;
 pub mod operation;
 pub mod order;
 pub mod search;

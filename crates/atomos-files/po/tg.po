@@ -9,14 +9,47 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr ""
+
+msgid "_Show Current Folder"
+msgstr ""
+
+msgid "Content View"
+msgstr "Намоиши мӯҳтаво"
+
+msgid "Name"
+msgstr "Ном"
+
+msgid "Size"
+msgstr "Андоза"
+
+msgid "Location"
+msgstr "Ҷойгиршавӣ"
+
+msgid "Modified"
+msgstr "Санаи тағйир"
+
 msgid "New _Window"
 msgstr "Равзанаи _нав"
+
+msgid "New _Tab"
+msgstr "Варақаи _нав"
+
+msgid "Show All Ta_bs"
+msgstr ""
 
 msgid "_Undo"
 msgstr "_Ботил сохтан"
 
 msgid "_Redo"
 msgstr "_Дубора анҷом додан"
+
+msgid "_View Options"
+msgstr ""
 
 msgid "_List View"
 msgstr ""
@@ -56,6 +89,12 @@ msgstr "_Намоиш додани файлҳои ноаён"
 
 msgid "_Open"
 msgstr "_Кушодан"
+
+msgid "Open in New _Tab"
+msgstr "Кушодан дар _варақаи нав"
+
+msgid "Open in New _Window"
+msgstr "Кушодан дар _равзанаи нав"
 
 msgid "Cu_t"
 msgstr "_Буридан"
@@ -99,6 +138,15 @@ msgstr "Ҳ_амаро интихоб кардан"
 msgid "Empty _Trash…"
 msgstr ""
 
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "Close _Other Tabs"
+msgstr ""
+
+msgid "_Close"
+msgstr "_Пӯшидан"
+
 msgid "Files"
 msgstr "Файлҳо"
 
@@ -119,30 +167,6 @@ msgstr ""
 
 msgid "List View"
 msgstr "Намуди рӯйхат"
-
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
-
-msgid "_Empty Trash…"
-msgstr ""
-
-msgid "_Show Current Folder"
-msgstr ""
-
-msgid "Content View"
-msgstr "Намоиши мӯҳтаво"
-
-msgid "Name"
-msgstr "Ном"
-
-msgid "Size"
-msgstr "Андоза"
-
-msgid "Location"
-msgstr "Ҷойгиршавӣ"
-
-msgid "Modified"
-msgstr "Санаи тағйир"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -495,6 +519,30 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+msgid "Are you sure you want to open all files?"
+msgstr "Шумо мутмаин ҳастед, ки мехоҳед ҳамаи файлҳоро кушоед?"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab."
+msgid_plural "This will open %d separate tabs."
+msgstr[0] "Ин амал %'d варақаи алоҳидаро мекушояд."
+msgstr[1] "Ин амал %'d варақаи алоҳидаро мекушояд."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate window."
+msgid_plural "This will open %d separate windows."
+msgstr[0] "Ин амал %'d равзанаи алоҳидаро мекушояд."
+msgstr[1] "Ин амал %'d равзанаи алоҳидаро мекушояд."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab and window."
+msgid_plural "This will open %d separate tabs and windows."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Open All"
+msgstr ""
+
 msgid "Earlier Versions"
 msgstr ""
 
@@ -676,6 +724,46 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "New Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show All Tabs"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Restore Closed Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go to Previous Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go to Next Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Left"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Right"
 msgstr ""
 
 msgid "File names cannot contain “/”"

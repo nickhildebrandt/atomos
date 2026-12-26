@@ -10,14 +10,47 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=4; plural=(n==1 || n==11) ? 0 : (n==2 || n==12) ? 1 : (n > 2 && n < 20) ? 2 : 3;\n"
 
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr ""
+
+msgid "_Show Current Folder"
+msgstr ""
+
+msgid "Content View"
+msgstr "Sealladh susbaint"
+
+msgid "Name"
+msgstr "Ainm"
+
+msgid "Size"
+msgstr "Meud"
+
+msgid "Location"
+msgstr "Ionad"
+
+msgid "Modified"
+msgstr "Air atharrachadh"
+
 msgid "New _Window"
 msgstr "_Uinneag ùr"
+
+msgid "New _Tab"
+msgstr ""
+
+msgid "Show All Ta_bs"
+msgstr ""
 
 msgid "_Undo"
 msgstr "_Neo-dhèan"
 
 msgid "_Redo"
 msgstr "_Ath-dhèan"
+
+msgid "_View Options"
+msgstr ""
 
 msgid "_List View"
 msgstr ""
@@ -57,6 +90,12 @@ msgstr "Seall faidhlichean _falaichte"
 
 msgid "_Open"
 msgstr "_Fosgail"
+
+msgid "Open in New _Tab"
+msgstr "Fosgail ann an _taba ùr"
+
+msgid "Open in New _Window"
+msgstr "Fosgail ann an uinneag ùr"
 
 msgid "Cu_t"
 msgstr "_Gearr"
@@ -100,6 +139,15 @@ msgstr "Tagh n_a h-uile"
 msgid "Empty _Trash…"
 msgstr ""
 
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "Close _Other Tabs"
+msgstr ""
+
+msgid "_Close"
+msgstr ""
+
 msgid "Files"
 msgstr "Faidhlichean"
 
@@ -120,30 +168,6 @@ msgstr "Pasgan ùr"
 
 msgid "List View"
 msgstr "Sealladh liosta"
-
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
-
-msgid "_Empty Trash…"
-msgstr ""
-
-msgid "_Show Current Folder"
-msgstr ""
-
-msgid "Content View"
-msgstr "Sealladh susbaint"
-
-msgid "Name"
-msgstr "Ainm"
-
-msgid "Size"
-msgstr "Meud"
-
-msgid "Location"
-msgstr "Ionad"
-
-msgid "Modified"
-msgstr "Air atharrachadh"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -524,6 +548,36 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+msgid "Are you sure you want to open all files?"
+msgstr "A bheil thu cinnteach gu bheil thu airson a h-uile faidhle fhosgladh?"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab."
+msgid_plural "This will open %d separate tabs."
+msgstr[0] "Fosglaidh seo %d taba fa leth."
+msgstr[1] "Fosglaidh seo %d thaba fa leth."
+msgstr[2] "Fosglaidh seo %d tabaichean fa leth."
+msgstr[3] "Fosglaidh seo %d taba fa leth."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate window."
+msgid_plural "This will open %d separate windows."
+msgstr[0] "Fosglaidh seo %d uinneag fa leth."
+msgstr[1] "Fosglaidh seo %d uinneag fa leth."
+msgstr[2] "Fosglaidh seo %d uinneagan fa leth."
+msgstr[3] "Fosglaidh seo %d uinneag fa leth."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab and window."
+msgid_plural "This will open %d separate tabs and windows."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+
+msgid "_Open All"
+msgstr ""
+
 msgid "Earlier Versions"
 msgstr ""
 
@@ -709,6 +763,46 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "New Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show All Tabs"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Restore Closed Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go to Previous Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go to Next Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Left"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Right"
 msgstr ""
 
 msgid "File names cannot contain “/”"

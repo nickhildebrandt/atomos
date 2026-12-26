@@ -6,7 +6,8 @@
 //!
 //! - the path bar is a header bar's, in its centre, as GNOME Files has it;
 //! - search is the path bar's: the window has no search bar and no search
-//!   entry of its own beside it;
+//!   entry of its own beside it -- a tab overview's own, which libadwaita
+//!   builds whether or not it searches, only where its search is on;
 //! - `Ctrl+F` searches and `Ctrl+L` edits the location: the application
 //!   gives both keys to an action.
 
@@ -36,13 +37,16 @@ pub fn violations(
     if bars.iter().any(|bar| !centred(bar)) {
         found.push("the path bar is not in a header bar's centre".to_owned());
     }
-    if !all::<gtk::SearchBar>(window).is_empty() {
+    if all::<gtk::SearchBar>(window)
+        .iter()
+        .any(|bar| !in_overview_not_searching(bar))
+    {
         found
             .push("the window has a search bar beside its path bar, whose search it is".to_owned());
     }
     if all::<gtk::SearchEntry>(window)
         .iter()
-        .any(|entry| !within::<PathBar>(entry))
+        .any(|entry| !within::<PathBar>(entry) && !in_overview_not_searching(entry))
     {
         found.push(
             "the window has a search entry beside its path bar, whose search it is".to_owned(),
@@ -54,6 +58,21 @@ pub fn violations(
         }
     }
     found
+}
+
+/// Whether `widget` is a tab overview's own -- in its bars, not in the
+/// content it shows when closed -- and the overview's search is off, so
+/// that it is never shown.
+fn in_overview_not_searching(widget: &impl IsA<gtk::Widget>) -> bool {
+    widget
+        .ancestor(adw::TabOverview::static_type())
+        .and_downcast::<adw::TabOverview>()
+        .is_some_and(|overview| {
+            !overview.enables_search()
+                && overview
+                    .child()
+                    .is_none_or(|content| !widget.is_ancestor(&content))
+        })
 }
 
 /// Whether `bar` is a header bar's title widget, or lies inside it.

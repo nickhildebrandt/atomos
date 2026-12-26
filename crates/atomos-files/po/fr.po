@@ -10,14 +10,47 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "_Vider la corbeille…"
+
+msgid "_Show Current Folder"
+msgstr ""
+
+msgid "Content View"
+msgstr "Vue du contenu"
+
+msgid "Name"
+msgstr "Nom"
+
+msgid "Size"
+msgstr "Taille"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Dernière modification"
+
 msgid "New _Window"
 msgstr "_Nouvelle fenêtre"
+
+msgid "New _Tab"
+msgstr "Nouvel on_glet"
+
+msgid "Show All Ta_bs"
+msgstr "Afficher tous les _onglets"
 
 msgid "_Undo"
 msgstr "Ann_uler"
 
 msgid "_Redo"
 msgstr "Ré_tablir"
+
+msgid "_View Options"
+msgstr ""
 
 msgid "_List View"
 msgstr ""
@@ -57,6 +90,12 @@ msgstr "Afficher les fichiers _cachés"
 
 msgid "_Open"
 msgstr "_Ouvrir"
+
+msgid "Open in New _Tab"
+msgstr "Ouvrir dans un nouvel on_glet"
+
+msgid "Open in New _Window"
+msgstr "Ouvrir dans une nouvelle _fenêtre"
 
 msgid "Cu_t"
 msgstr "_Couper"
@@ -100,6 +139,15 @@ msgstr "_Tout sélectionner"
 msgid "Empty _Trash…"
 msgstr "_Vider la corbeille…"
 
+msgid "_Move to New Window"
+msgstr "_Déplacer vers une nouvelle fenêtre"
+
+msgid "Close _Other Tabs"
+msgstr "Fermer les _autres onglets"
+
+msgid "_Close"
+msgstr "_Fermer"
+
 msgid "Files"
 msgstr "Fichiers"
 
@@ -120,30 +168,6 @@ msgstr "Nouveau dossier"
 
 msgid "List View"
 msgstr "Vue en liste"
-
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
-
-msgid "_Empty Trash…"
-msgstr "_Vider la corbeille…"
-
-msgid "_Show Current Folder"
-msgstr ""
-
-msgid "Content View"
-msgstr "Vue du contenu"
-
-msgid "Name"
-msgstr "Nom"
-
-msgid "Size"
-msgstr "Taille"
-
-msgid "Location"
-msgstr ""
-
-msgid "Modified"
-msgstr "Dernière modification"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -518,6 +542,30 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+msgid "Are you sure you want to open all files?"
+msgstr "Souhaitez-vous vraiment ouvrir tous les fichiers ?"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab."
+msgid_plural "This will open %d separate tabs."
+msgstr[0] "Cette opération ouvrira %d onglet indépendant."
+msgstr[1] "Cette opération ouvrira %d onglets indépendants."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate window."
+msgid_plural "This will open %d separate windows."
+msgstr[0] "Cette opération ouvrira %d fenêtre indépendante."
+msgstr[1] "Cette opération ouvrira %d fenêtres indépendantes."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab and window."
+msgid_plural "This will open %d separate tabs and windows."
+msgstr[0] "Cette opération ouvrira %d onglet et fenêtre de manière indépendante."
+msgstr[1] "Cette opération ouvrira %d onglets et fenêtres de manière indépendante."
+
+msgid "_Open All"
+msgstr "Tout _ouvrir"
+
 msgid "Earlier Versions"
 msgstr ""
 
@@ -700,6 +748,46 @@ msgstr "Rechercher dans le dossier actuel"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Nouvelle fenêtre"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Tab"
+msgstr "Ouvrir dans un nouvel onglet"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Window"
+msgstr "Ouvrir dans une nouvelle fenêtre"
+
+msgctxt "shortcuts dialog"
+msgid "New Tab"
+msgstr "Nouvel onglet"
+
+msgctxt "shortcuts dialog"
+msgid "Show All Tabs"
+msgstr "Afficher tous les onglets"
+
+msgctxt "shortcuts dialog"
+msgid "Restore Closed Tab"
+msgstr "Restaurer l’onglet fermé"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Previous Tab"
+msgstr "Aller à l’onglet précédent"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Next Tab"
+msgstr "Aller à l’onglet suivant"
+
+msgctxt "shortcuts dialog"
+msgid "Open Tab"
+msgstr "Ouvrir l’onglet"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Left"
+msgstr "Déplacer l’onglet vers la gauche"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Right"
+msgstr "Déplacer l’onglet vers la droite"
 
 msgid "File names cannot contain “/”"
 msgstr "Les noms de fichiers ne peuvent pas contenir « / »"

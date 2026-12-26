@@ -10,14 +10,47 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "Prullenbak l_egen…"
+
+msgid "_Show Current Folder"
+msgstr ""
+
+msgid "Content View"
+msgstr "Inhoudsweergave"
+
+msgid "Name"
+msgstr "Naam"
+
+msgid "Size"
+msgstr "Grootte"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Gewijzigd"
+
 msgid "New _Window"
 msgstr "Nieu_w venster"
+
+msgid "New _Tab"
+msgstr "Nieuw _tabblad"
+
+msgid "Show All Ta_bs"
+msgstr "Alle ta_bbladen tonen"
 
 msgid "_Undo"
 msgstr "_Ongedaan maken"
 
 msgid "_Redo"
 msgstr "O_pnieuw"
+
+msgid "_View Options"
+msgstr ""
 
 msgid "_List View"
 msgstr ""
@@ -57,6 +90,12 @@ msgstr "Verbor_gen bestanden tonen"
 
 msgid "_Open"
 msgstr "_Openen"
+
+msgid "Open in New _Tab"
+msgstr "Openen in nieuw _tabblad"
+
+msgid "Open in New _Window"
+msgstr "Openen in nieuw _venster"
 
 msgid "Cu_t"
 msgstr "K_nippen"
@@ -100,6 +139,15 @@ msgstr "_Alles selecteren"
 msgid "Empty _Trash…"
 msgstr "_Prullenbak legen…"
 
+msgid "_Move to New Window"
+msgstr "Naar een nieuw venster _verplaatsen"
+
+msgid "Close _Other Tabs"
+msgstr "_Andere tabbladen sluiten"
+
+msgid "_Close"
+msgstr "Sl_uiten"
+
 msgid "Files"
 msgstr "Bestanden"
 
@@ -120,30 +168,6 @@ msgstr "Nieuwe map"
 
 msgid "List View"
 msgstr "Lijstweergave"
-
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
-
-msgid "_Empty Trash…"
-msgstr "Prullenbak l_egen…"
-
-msgid "_Show Current Folder"
-msgstr ""
-
-msgid "Content View"
-msgstr "Inhoudsweergave"
-
-msgid "Name"
-msgstr "Naam"
-
-msgid "Size"
-msgstr "Grootte"
-
-msgid "Location"
-msgstr ""
-
-msgid "Modified"
-msgstr "Gewijzigd"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -512,6 +536,33 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+msgid "Are you sure you want to open all files?"
+msgstr "Weet u zeker dat u alle bestanden wilt openen?"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab."
+msgid_plural "This will open %d separate tabs."
+msgstr[0] "Dit zal %d afzonderlijk tabblad openen."
+msgstr[1] "Dit zal %d afzonderlijke tabbladen openen."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate window."
+msgid_plural "This will open %d separate windows."
+msgstr[0] "Dit zal %d afzonderlijk venster openen."
+msgstr[1] "Dit zal %d afzonderlijke vensters openen."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab and window."
+msgid_plural "This will open %d separate tabs and windows."
+msgstr[0] ""
+"Dit zal %d afzonderlijk tabblad en ven\n"
+"\n"
+"openen."
+msgstr[1] "Dit zal %d afzonderlijke tabbladen en vensters openen."
+
+msgid "_Open All"
+msgstr "_Alles openen"
+
 msgid "Earlier Versions"
 msgstr ""
 
@@ -694,6 +745,46 @@ msgstr "Zoeken in huidige map"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Nieuw venster"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Tab"
+msgstr "Openen in nieuw tabblad"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Window"
+msgstr "Openen in nieuw venster"
+
+msgctxt "shortcuts dialog"
+msgid "New Tab"
+msgstr "Nieuw tabblad"
+
+msgctxt "shortcuts dialog"
+msgid "Show All Tabs"
+msgstr "Alle tabbladen tonen"
+
+msgctxt "shortcuts dialog"
+msgid "Restore Closed Tab"
+msgstr "Gesloten tabblad herstellen"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Previous Tab"
+msgstr "Naar het vorige tabblad gaan"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Next Tab"
+msgstr "Naar het volgende tabblad gaan"
+
+msgctxt "shortcuts dialog"
+msgid "Open Tab"
+msgstr "Tabblad openen"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Left"
+msgstr "Tabblad naar links verplaatsen"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Right"
+msgstr "Tabblad naar rechts verplaatsen"
 
 msgid "File names cannot contain “/”"
 msgstr "Bestandsnamen kunnen geen ‘/’ bevatten"

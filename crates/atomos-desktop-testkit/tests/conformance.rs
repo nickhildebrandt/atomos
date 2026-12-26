@@ -1136,6 +1136,30 @@ fn path_bars() {
         location::violations(&application, &window),
         Vec::<String>::new()
     );
+    // Within a tab overview, whose own search bar and entry libadwaita
+    // builds whether or not it searches: nothing said while its search
+    // is off, both said once it is on.
+    let header = adw::HeaderBar::new();
+    header.set_title_widget(Some(&PathBar::new()));
+    let overview = adw::TabOverview::builder()
+        .view(&adw::TabView::new())
+        .enable_search(false)
+        .child(&header)
+        .build();
+    let tabbed = showing(&overview, 600);
+    assert_eq!(
+        location::violations(&application, &tabbed),
+        Vec::<String>::new()
+    );
+    overview.set_enable_search(true);
+    assert_eq!(
+        location::violations(&application, &tabbed),
+        [
+            "the window has a search bar beside its path bar, whose search it is",
+            "the window has a search entry beside its path bar, whose search it is",
+        ]
+    );
+    tabbed.destroy();
     // A search of its own beside it, a path bar outside a header, and one
     // in a header's end rather than its centre.
     content.append(&gtk::SearchBar::new());

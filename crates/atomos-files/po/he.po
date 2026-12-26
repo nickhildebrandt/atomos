@@ -10,14 +10,47 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=4; plural=(n==1 ? 0 : n==2 ? 1 : n>10 && n%10==0 ? 2 : 3);\n"
 
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "_פינוי האשפה…"
+
+msgid "_Show Current Folder"
+msgstr ""
+
+msgid "Content View"
+msgstr "תצוגה נוכחית"
+
+msgid "Name"
+msgstr "שם"
+
+msgid "Size"
+msgstr "גודל"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "מועד שינוי"
+
 msgid "New _Window"
 msgstr "_חלון חדש"
+
+msgid "New _Tab"
+msgstr "_לשונית חדשה"
+
+msgid "Show All Ta_bs"
+msgstr "הצגת _כל הלשוניות"
 
 msgid "_Undo"
 msgstr "_ביטול"
 
 msgid "_Redo"
 msgstr "ביצוע מ_חדש"
+
+msgid "_View Options"
+msgstr ""
 
 msgid "_List View"
 msgstr ""
@@ -57,6 +90,12 @@ msgstr "הצגת קבצים _נסתרים"
 
 msgid "_Open"
 msgstr "_פתיחה"
+
+msgid "Open in New _Tab"
+msgstr "פתיחה ב_לשונית חדשה"
+
+msgid "Open in New _Window"
+msgstr "פתיחה ב_חלון חדש"
 
 msgid "Cu_t"
 msgstr "_גזירה"
@@ -100,6 +139,15 @@ msgstr "בחירת _הכול"
 msgid "Empty _Trash…"
 msgstr "פינוי ה_אשפה…"
 
+msgid "_Move to New Window"
+msgstr "ה_עברה לחלון חדש"
+
+msgid "Close _Other Tabs"
+msgstr "סגירת _שאר הלשוניות"
+
+msgid "_Close"
+msgstr "_סגירה"
+
 msgid "Files"
 msgstr "קבצים"
 
@@ -120,30 +168,6 @@ msgstr "תיקייה חדשה"
 
 msgid "List View"
 msgstr "תצוגת רשימה"
-
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
-
-msgid "_Empty Trash…"
-msgstr "_פינוי האשפה…"
-
-msgid "_Show Current Folder"
-msgstr ""
-
-msgid "Content View"
-msgstr "תצוגה נוכחית"
-
-msgid "Name"
-msgstr "שם"
-
-msgid "Size"
-msgstr "גודל"
-
-msgid "Location"
-msgstr ""
-
-msgid "Modified"
-msgstr "מועד שינוי"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -526,6 +550,36 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+msgid "Are you sure you want to open all files?"
+msgstr "האם ברצונך לפתוח את כל הקבצים?"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab."
+msgid_plural "This will open %d separate tabs."
+msgstr[0] "פעולה זו תפתח לשונית נפרדת."
+msgstr[1] "פעולה זו תפתח %d לשוניות נפרדות."
+msgstr[2] "פעולה זו תפתח %d לשוניות נפרדות."
+msgstr[3] "פעולה זו תפתח %d לשוניות נפרדות."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate window."
+msgid_plural "This will open %d separate windows."
+msgstr[0] "פעולה זו תפתח חלון נפרד."
+msgstr[1] "פעולה זו תפתח %d חלונות נפרדים."
+msgstr[2] "פעולה זו תפתח %d חלונות נפרדים."
+msgstr[3] "פעולה זו תפתח %d חלונות נפרדים."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab and window."
+msgid_plural "This will open %d separate tabs and windows."
+msgstr[0] "פעולה זו תפתח חלון נפרד."
+msgstr[1] "פעולה זו תפתח %d חלונות נפרדים."
+msgstr[2] "פעולה זו תפתח %d חלונות נפרדים."
+msgstr[3] "פעולה זו תפתח %d חלונות נפרדים."
+
+msgid "_Open All"
+msgstr "_פתיחת הכל"
+
 msgid "Earlier Versions"
 msgstr ""
 
@@ -712,6 +766,46 @@ msgstr "חיפוש בתיקייה הנוכחית"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "חלון חדש"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Tab"
+msgstr "פתיחה בלשונית חדשה"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Window"
+msgstr "פתיחה בחלון חדש"
+
+msgctxt "shortcuts dialog"
+msgid "New Tab"
+msgstr "לשונית חדשה"
+
+msgctxt "shortcuts dialog"
+msgid "Show All Tabs"
+msgstr "הצגת כל הלשוניות"
+
+msgctxt "shortcuts dialog"
+msgid "Restore Closed Tab"
+msgstr "שחזור לשונית סגורה"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Previous Tab"
+msgstr "מעבר ללשונית הקודמת"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Next Tab"
+msgstr "מעבר ללשונית הבאה"
+
+msgctxt "shortcuts dialog"
+msgid "Open Tab"
+msgstr "פתיחת לשונית"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Left"
+msgstr "הזזת לשונית שמאלה"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Right"
+msgstr "הזזת לשונית ימינה"
 
 msgid "File names cannot contain “/”"
 msgstr "שם קובץ לא יכול להכיל „/”"

@@ -10,14 +10,47 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "О_чистить корзину…"
+
+msgid "_Show Current Folder"
+msgstr ""
+
+msgid "Content View"
+msgstr "Просмотр содержимого"
+
+msgid "Name"
+msgstr "Имя"
+
+msgid "Size"
+msgstr "Размер"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Изменено"
+
 msgid "New _Window"
 msgstr "Создать _окно"
+
+msgid "New _Tab"
+msgstr "Создать _вкладку"
+
+msgid "Show All Ta_bs"
+msgstr "Показать все вкл_адки"
 
 msgid "_Undo"
 msgstr "_Отменить"
 
 msgid "_Redo"
 msgstr "_Повторить"
+
+msgid "_View Options"
+msgstr ""
 
 msgid "_List View"
 msgstr ""
@@ -57,6 +90,12 @@ msgstr "Показывать _скрытые файлы"
 
 msgid "_Open"
 msgstr "_Открыть"
+
+msgid "Open in New _Tab"
+msgstr "Открыть в новой _вкладке"
+
+msgid "Open in New _Window"
+msgstr "Открыть в _новом окне"
 
 msgid "Cu_t"
 msgstr "В_ырезать"
@@ -100,6 +139,15 @@ msgstr "Выделить _всё"
 msgid "Empty _Trash…"
 msgstr "О_чистить корзину…"
 
+msgid "_Move to New Window"
+msgstr "Переместить в _новое окно"
+
+msgid "Close _Other Tabs"
+msgstr "Закрыть _остальные вкладки"
+
+msgid "_Close"
+msgstr "_Закрыть"
+
 msgid "Files"
 msgstr "Файлы"
 
@@ -120,30 +168,6 @@ msgstr "Создать папку"
 
 msgid "List View"
 msgstr "Вид списком"
-
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
-
-msgid "_Empty Trash…"
-msgstr "О_чистить корзину…"
-
-msgid "_Show Current Folder"
-msgstr ""
-
-msgid "Content View"
-msgstr "Просмотр содержимого"
-
-msgid "Name"
-msgstr "Имя"
-
-msgid "Size"
-msgstr "Размер"
-
-msgid "Location"
-msgstr ""
-
-msgid "Modified"
-msgstr "Изменено"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -512,6 +536,33 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+msgid "Are you sure you want to open all files?"
+msgstr "Действительно открыть все файлы?"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab."
+msgid_plural "This will open %d separate tabs."
+msgstr[0] "Откроется %d отдельная вкладка."
+msgstr[1] "Откроется %d отдельные вкладки."
+msgstr[2] "Откроется %d отдельных вкладок."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate window."
+msgid_plural "This will open %d separate windows."
+msgstr[0] "Откроется %d отдельное окно."
+msgstr[1] "Откроется %d отдельных окна."
+msgstr[2] "Откроется %d отдельных окон."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab and window."
+msgid_plural "This will open %d separate tabs and windows."
+msgstr[0] "Откроется %d отдельная вкладка и окно."
+msgstr[1] "Откроется %d отдельные вкладки и окна."
+msgstr[2] "Откроется %d отдельных вкладок и окон."
+
+msgid "_Open All"
+msgstr "_Открыть все"
+
 msgid "Earlier Versions"
 msgstr ""
 
@@ -696,6 +747,46 @@ msgstr "Поиск в текущей папке"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Создать окно"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Tab"
+msgstr "Открыть в новой вкладке"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Window"
+msgstr "Открыть в новом окне"
+
+msgctxt "shortcuts dialog"
+msgid "New Tab"
+msgstr "Создать вкладку"
+
+msgctxt "shortcuts dialog"
+msgid "Show All Tabs"
+msgstr "Показать все вкладки"
+
+msgctxt "shortcuts dialog"
+msgid "Restore Closed Tab"
+msgstr "Восстановить закрытую вкладку"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Previous Tab"
+msgstr "Перейти к предыдущей вкладке"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Next Tab"
+msgstr "Перейти к следующей вкладке"
+
+msgctxt "shortcuts dialog"
+msgid "Open Tab"
+msgstr "Открыть вкладку"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Left"
+msgstr "Переместить вкладку влево"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Right"
+msgstr "Переместить вкладку вправо"
 
 msgid "File names cannot contain “/”"
 msgstr "Имена файлов не могут содержать символ «/»"

@@ -971,6 +971,7 @@ at the rates that measurement assumes.
 | crates/atomos-files-model/src/location.rs | major | M22.23 | the location the path bar or command line names; a fault opens the wrong folder, visibly |
 | crates/atomos-files-model/src/messages.rs | major | M22.23 | the model's untranslated messages |
 | crates/atomos-files-model/src/naming.rs | major | M22.23 | whether a typed name is taken and what is said of it; the operation keeps names free |
+| crates/atomos-files-model/src/navigation.rs | major | M22.23 | a tab's history and the tabs a window closed, kept for a run; a fault shows a wrong place or reopens a wrong tab, visibly, and touches no file |
 | crates/atomos-files-model/src/operation.rs | critical | [0140](../decisions/0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md); CONTRIBUTING §7a rule 10 | copies, moves, renames, makes folders and deletes, never replacing; a fault loses or silently corrupts a person's files |
 | crates/atomos-files-model/src/order.rs | major | M22.23 | how a view sorts its entries |
 | crates/atomos-files-model/src/search.rs | major | [0205](../decisions/0205-the-central-search-s-names-index.md) | a folder searched by name, bounded |

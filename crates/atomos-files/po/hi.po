@@ -10,14 +10,47 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "रद्दी खाली करें (_E)…"
+
+msgid "_Show Current Folder"
+msgstr ""
+
+msgid "Content View"
+msgstr "विषयवस्तु दृश्य"
+
+msgid "Name"
+msgstr "नाम"
+
+msgid "Size"
+msgstr "आकार"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "संशोधित"
+
 msgid "New _Window"
 msgstr "नई विंडो (_W)"
+
+msgid "New _Tab"
+msgstr "नई टैब (_T)"
+
+msgid "Show All Ta_bs"
+msgstr ""
 
 msgid "_Undo"
 msgstr "पूर्ववत करें (_U)"
 
 msgid "_Redo"
 msgstr "पुनः करें (_R)"
+
+msgid "_View Options"
+msgstr ""
 
 msgid "_List View"
 msgstr ""
@@ -57,6 +90,12 @@ msgstr "छुपी फाइलें दिखाएं (_H)"
 
 msgid "_Open"
 msgstr "खोलें (_O)"
+
+msgid "Open in New _Tab"
+msgstr "नए टैब में खोलें (_T)"
+
+msgid "Open in New _Window"
+msgstr "नए विंडो में खोलें (_W)"
 
 msgid "Cu_t"
 msgstr "काटें (_t)"
@@ -100,6 +139,15 @@ msgstr "सभी चुनें (_A)"
 msgid "Empty _Trash…"
 msgstr "रद्दी खाली करें (_T)…"
 
+msgid "_Move to New Window"
+msgstr "नई विंडो पर जाएं (_M)"
+
+msgid "Close _Other Tabs"
+msgstr "अन्य टैब बंद करें (_O)"
+
+msgid "_Close"
+msgstr "बंद करें (_C)"
+
 msgid "Files"
 msgstr "फाइल्स"
 
@@ -120,30 +168,6 @@ msgstr "नया फोल्डर"
 
 msgid "List View"
 msgstr "सूची दृश्य"
-
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
-
-msgid "_Empty Trash…"
-msgstr "रद्दी खाली करें (_E)…"
-
-msgid "_Show Current Folder"
-msgstr ""
-
-msgid "Content View"
-msgstr "विषयवस्तु दृश्य"
-
-msgid "Name"
-msgstr "नाम"
-
-msgid "Size"
-msgstr "आकार"
-
-msgid "Location"
-msgstr ""
-
-msgid "Modified"
-msgstr "संशोधित"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -499,6 +523,30 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+msgid "Are you sure you want to open all files?"
+msgstr "क्या आप सुनिश्चित हैं कि आप सभी फाइलें खोलना चाहते हैं?"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab."
+msgid_plural "This will open %d separate tabs."
+msgstr[0] "इससे %d अलग टैब खुल जायेगा।"
+msgstr[1] "इससे %d अलग टैब खुल जायेंगे."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate window."
+msgid_plural "This will open %d separate windows."
+msgstr[0] "इससे %d अलग विंडो खुल जाएगी।"
+msgstr[1] "इससे %d अलग विंडो खुल जाएंगी."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab and window."
+msgid_plural "This will open %d separate tabs and windows."
+msgstr[0] "इससे %d अलग टैब और विंडो खुल जाएगी।"
+msgstr[1] "इससे %d अलग टैब और विंडो खुल जाएंगी।"
+
+msgid "_Open All"
+msgstr "सभी खोलें (_O)"
+
 msgid "Earlier Versions"
 msgstr ""
 
@@ -680,6 +728,46 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "New Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show All Tabs"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Restore Closed Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go to Previous Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go to Next Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Left"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Right"
 msgstr ""
 
 msgid "File names cannot contain “/”"

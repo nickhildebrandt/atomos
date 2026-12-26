@@ -10,14 +10,47 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "_Kosongkan Tong Sampah…"
+
+msgid "_Show Current Folder"
+msgstr ""
+
+msgid "Content View"
+msgstr "Tampilan Isi"
+
+msgid "Name"
+msgstr "Nama"
+
+msgid "Size"
+msgstr "Ukuran"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Diubah"
+
 msgid "New _Window"
 msgstr "_Jendela Baru"
+
+msgid "New _Tab"
+msgstr "_Tab Baru"
+
+msgid "Show All Ta_bs"
+msgstr "Tampilkan Semua Ta_b"
 
 msgid "_Undo"
 msgstr "Tak _Jadi"
 
 msgid "_Redo"
 msgstr "Jadi _Lagi"
+
+msgid "_View Options"
+msgstr ""
 
 msgid "_List View"
 msgstr ""
@@ -57,6 +90,12 @@ msgstr "Tampilkan Berkas _Tersembunyi"
 
 msgid "_Open"
 msgstr "_Buka"
+
+msgid "Open in New _Tab"
+msgstr "Buka di _Tab baru"
+
+msgid "Open in New _Window"
+msgstr "Buka di _Jendela Baru"
 
 msgid "Cu_t"
 msgstr "Po_tong"
@@ -100,6 +139,15 @@ msgstr "Pilih Semu_a"
 msgid "Empty _Trash…"
 msgstr "Kosongkan _Tempat Sampah…"
 
+msgid "_Move to New Window"
+msgstr "Pi_ndah ke Jendela Baru"
+
+msgid "Close _Other Tabs"
+msgstr "T_utup Tab Lainnya"
+
+msgid "_Close"
+msgstr "_Tutup"
+
 msgid "Files"
 msgstr "Berkas"
 
@@ -120,30 +168,6 @@ msgstr "Folder Baru"
 
 msgid "List View"
 msgstr "Tampilan Tabel"
-
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
-
-msgid "_Empty Trash…"
-msgstr "_Kosongkan Tong Sampah…"
-
-msgid "_Show Current Folder"
-msgstr ""
-
-msgid "Content View"
-msgstr "Tampilan Isi"
-
-msgid "Name"
-msgstr "Nama"
-
-msgid "Size"
-msgstr "Ukuran"
-
-msgid "Location"
-msgstr ""
-
-msgid "Modified"
-msgstr "Diubah"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -501,6 +525,27 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+msgid "Are you sure you want to open all files?"
+msgstr "Anda yakin untuk membuka semua berkas?"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab."
+msgid_plural "This will open %d separate tabs."
+msgstr[0] "Ini akan membuka %d tab yang terpisah."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate window."
+msgid_plural "This will open %d separate windows."
+msgstr[0] "Ini akan membuka %d jendela yang terpisah."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab and window."
+msgid_plural "This will open %d separate tabs and windows."
+msgstr[0] "Ini akan membuka %d tab dan jendela terpisah."
+
+msgid "_Open All"
+msgstr "Buka Sem_ua"
+
 msgid "Earlier Versions"
 msgstr ""
 
@@ -681,6 +726,46 @@ msgstr "Cari di Folder Saat Ini"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Jendela Baru"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Tab"
+msgstr "Buka di Tab Baru"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Window"
+msgstr "Buka di Jendela Baru"
+
+msgctxt "shortcuts dialog"
+msgid "New Tab"
+msgstr "Tab Baru"
+
+msgctxt "shortcuts dialog"
+msgid "Show All Tabs"
+msgstr "Tampilkan Semua Tab"
+
+msgctxt "shortcuts dialog"
+msgid "Restore Closed Tab"
+msgstr "Pulihkan Tab Tertutup"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Previous Tab"
+msgstr "Ke Tab Sebelumnya"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Next Tab"
+msgstr "Ke Tab Selanjutnya"
+
+msgctxt "shortcuts dialog"
+msgid "Open Tab"
+msgstr "Buka Tab"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Left"
+msgstr "Pindahkan Tab ke Kiri"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Right"
+msgstr "Pindahkan Tab ke Kanan"
 
 msgid "File names cannot contain “/”"
 msgstr "Nama berkas tidak boleh mengandung \"/\""

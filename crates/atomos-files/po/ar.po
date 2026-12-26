@@ -10,14 +10,47 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=6; plural= n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 && n%100<=99 ? 4 : 5;\n"
 
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "أ_فرغ المهملات…"
+
+msgid "_Show Current Folder"
+msgstr ""
+
+msgid "Content View"
+msgstr "عرض المحتوى"
+
+msgid "Name"
+msgstr "الاسم"
+
+msgid "Size"
+msgstr "الحجم"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "آخر تعديل"
+
 msgid "New _Window"
 msgstr "نافذة _جديدة"
+
+msgid "New _Tab"
+msgstr "_لسان جديد"
+
+msgid "Show All Ta_bs"
+msgstr ""
 
 msgid "_Undo"
 msgstr "_تراجع"
 
 msgid "_Redo"
 msgstr "أ_عد"
+
+msgid "_View Options"
+msgstr ""
 
 msgid "_List View"
 msgstr ""
@@ -57,6 +90,12 @@ msgstr "أظهر الملفات ال_مخفيّة"
 
 msgid "_Open"
 msgstr "ا_فتح"
+
+msgid "Open in New _Tab"
+msgstr "افتح في _لسان جديد"
+
+msgid "Open in New _Window"
+msgstr "افتح في _نافذة جديدة"
 
 msgid "Cu_t"
 msgstr "ق_ص"
@@ -100,6 +139,15 @@ msgstr "حدِّد ال_كل"
 msgid "Empty _Trash…"
 msgstr "أفرغ ال_مهملات"
 
+msgid "_Move to New Window"
+msgstr "انقل إلى ناف_ذة جديدة"
+
+msgid "Close _Other Tabs"
+msgstr "أغلق الألسنة ال_أخرى"
+
+msgid "_Close"
+msgstr "أ_غلق"
+
 msgid "Files"
 msgstr "الملفات"
 
@@ -120,30 +168,6 @@ msgstr "مجلّد جديد"
 
 msgid "List View"
 msgstr "منظور القائمة"
-
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
-
-msgid "_Empty Trash…"
-msgstr "أ_فرغ المهملات…"
-
-msgid "_Show Current Folder"
-msgstr ""
-
-msgid "Content View"
-msgstr "عرض المحتوى"
-
-msgid "Name"
-msgstr "الاسم"
-
-msgid "Size"
-msgstr "الحجم"
-
-msgid "Location"
-msgstr ""
-
-msgid "Modified"
-msgstr "آخر تعديل"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -555,6 +579,42 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+msgid "Are you sure you want to open all files?"
+msgstr "أمتأكد من أنك تريد فتح كل الملفات؟"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab."
+msgid_plural "This will open %d separate tabs."
+msgstr[0] "لن يفتح هذا أي ألسنة."
+msgstr[1] "سيفتح هذا لسانا واحدا منفصلا."
+msgstr[2] "سيفتح هذا لسانين منفصلين."
+msgstr[3] "سيفتح هذا %Id ألسنة منفصلة."
+msgstr[4] "سيفتح هذا %Id لسانا منفصلا."
+msgstr[5] "سيفتح هذا %Id لسان منفصل."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate window."
+msgid_plural "This will open %d separate windows."
+msgstr[0] "لن يفتح هذا أي نوافذ."
+msgstr[1] "سيفتح هذا نافذةً واحدة منفصلة."
+msgstr[2] "سيفتح هذا نافذتين منفصلتين."
+msgstr[3] "سيفتح هذا %I'd نوافذ منفصلة."
+msgstr[4] "سيفتح هذا %I'd نافذةً منفصلة."
+msgstr[5] "سيفتح هذا %I'd نافذة منفصلة."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab and window."
+msgid_plural "This will open %d separate tabs and windows."
+msgstr[0] "لن يفتح هذا أي نوافذ أو ألسنة."
+msgstr[1] "سيفتح هذا نافذةً واحدة منفصلة أو لسانًا واحداً."
+msgstr[2] "سيفتح هذا %Id من النوافذ المنفصلة أو الألسنة."
+msgstr[3] "سيفتح هذا %Id من النوافذ المنفصلة أو الألسنة."
+msgstr[4] "سيفتح هذا %Id من النوافذ المنفصلة أو الألسنة."
+msgstr[5] "سيفتح هذا %Id من النوافذ المنفصلة أو الألسنة."
+
+msgid "_Open All"
+msgstr "ا_فتح الكل"
+
 msgid "Earlier Versions"
 msgstr ""
 
@@ -744,6 +804,46 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "New Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show All Tabs"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Restore Closed Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go to Previous Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go to Next Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Left"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Right"
 msgstr ""
 
 msgid "File names cannot contain “/”"

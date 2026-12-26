@@ -36,7 +36,7 @@ glib::wrapper! {
 /// Asks the name of a new folder in the folder `window` shows, and makes
 /// it.
 pub fn new_folder(window: &Window) {
-    let shown = window.browser().folder();
+    let shown = window.browser().and_then(|browser| browser.folder());
     let dialog = NameDialog::asking(window, true, None, shown.as_deref());
     dialog.set_title(&translated(messages::NEW_FOLDER));
     let imp = dialog.imp();
@@ -119,9 +119,13 @@ impl NameDialog {
         let dialog: Self = glib::Object::new();
         let imp = dialog.imp();
         imp.folder.set(folder);
-        let items = window.browser().items();
-        let taken: BTreeMap<String, Subject> = (0..items.n_items())
-            .filter_map(|position| items.item(position).and_downcast::<Item>())
+        let items = window.browser().map(|browser| browser.items());
+        let taken: BTreeMap<String, Subject> = items
+            .iter()
+            .flat_map(|items| {
+                (0..items.n_items())
+                    .filter_map(|position| items.item(position).and_downcast::<Item>())
+            })
             .filter(|item| item.path().parent() == within)
             .filter(|item| Some(item.name().as_str()) != own)
             .map(|item| {

@@ -293,8 +293,10 @@ pub fn dialog(
         if rows.is_empty() {
             continue;
         }
+        // A group's title is markup: written as it is, a heading's `&`
+        // ("Windows & Tabs") would be read as an entity and lost.
         let group = adw::PreferencesGroup::builder()
-            .title(&section.title)
+            .title(gtk::glib::markup_escape_text(&section.title))
             .build();
         for row in &rows {
             group.add(row);
@@ -319,7 +321,10 @@ fn row(item: &Item, application: &gtk::Application) -> Option<adw::ActionRow> {
     if labels.is_empty() {
         return None;
     }
-    let row = adw::ActionRow::builder().title(&item.title).build();
+    let row = adw::ActionRow::builder()
+        .title(&item.title)
+        .use_markup(false)
+        .build();
     let keys = gtk::Box::builder()
         .spacing(6)
         .valign(gtk::Align::Center)

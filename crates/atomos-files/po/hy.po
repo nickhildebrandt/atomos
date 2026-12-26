@@ -9,13 +9,46 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=n > 1;\n"
 
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr ""
+
+msgid "_Show Current Folder"
+msgstr ""
+
+msgid "Content View"
+msgstr "Տեսապատկերի բովանդակությունը"
+
+msgid "Name"
+msgstr "Անուն"
+
+msgid "Size"
+msgstr "Չափսը"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr ""
+
 msgid "New _Window"
+msgstr ""
+
+msgid "New _Tab"
+msgstr ""
+
+msgid "Show All Ta_bs"
 msgstr ""
 
 msgid "_Undo"
 msgstr "_Հետադարձել"
 
 msgid "_Redo"
+msgstr ""
+
+msgid "_View Options"
 msgstr ""
 
 msgid "_List View"
@@ -56,6 +89,12 @@ msgstr "Ցույց տալ _թաքնված ֆայլերը"
 
 msgid "_Open"
 msgstr "_Բացել"
+
+msgid "Open in New _Tab"
+msgstr ""
+
+msgid "Open in New _Window"
+msgstr ""
 
 msgid "Cu_t"
 msgstr ""
@@ -99,6 +138,15 @@ msgstr ""
 msgid "Empty _Trash…"
 msgstr ""
 
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "Close _Other Tabs"
+msgstr ""
+
+msgid "_Close"
+msgstr "_Փակել"
+
 msgid "Files"
 msgstr ""
 
@@ -119,30 +167,6 @@ msgstr ""
 
 msgid "List View"
 msgstr "Ցանկի տեսաբերում"
-
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
-
-msgid "_Empty Trash…"
-msgstr ""
-
-msgid "_Show Current Folder"
-msgstr ""
-
-msgid "Content View"
-msgstr "Տեսապատկերի բովանդակությունը"
-
-msgid "Name"
-msgstr "Անուն"
-
-msgid "Size"
-msgstr "Չափսը"
-
-msgid "Location"
-msgstr ""
-
-msgid "Modified"
-msgstr ""
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -495,6 +519,30 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+msgid "Are you sure you want to open all files?"
+msgstr "Դուք համոզվա՞ծ եք, որ ցանկանում եք բացել բոլոր ֆայլերը"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab."
+msgid_plural "This will open %d separate tabs."
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate window."
+msgid_plural "This will open %d separate windows."
+msgstr[0] "Սա կբացի %d առանձին պատուհանը"
+msgstr[1] "Սա կբացի %d առանձին պատուհանները"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab and window."
+msgid_plural "This will open %d separate tabs and windows."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Open All"
+msgstr ""
+
 msgid "Earlier Versions"
 msgstr ""
 
@@ -676,6 +724,46 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "New Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show All Tabs"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Restore Closed Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go to Previous Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go to Next Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Left"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Right"
 msgstr ""
 
 msgid "File names cannot contain “/”"

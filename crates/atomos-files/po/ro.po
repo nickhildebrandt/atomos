@@ -10,14 +10,47 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n==1 ? 0 : (n==0 || (n%100 > 0 && n%100 < 20)) ? 1 : 2);\n"
 
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "Goleșt_e coșul…"
+
+msgid "_Show Current Folder"
+msgstr ""
+
+msgid "Content View"
+msgstr "Afișare conținut"
+
+msgid "Name"
+msgstr "Nume"
+
+msgid "Size"
+msgstr "Mărime"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Modificat"
+
 msgid "New _Window"
 msgstr "_Fereastră nouă"
+
+msgid "New _Tab"
+msgstr "Filă no_uă"
+
+msgid "Show All Ta_bs"
+msgstr "Arată _toate filele"
 
 msgid "_Undo"
 msgstr "An_ulează"
 
 msgid "_Redo"
 msgstr "_Refă"
+
+msgid "_View Options"
+msgstr ""
 
 msgid "_List View"
 msgstr ""
@@ -57,6 +90,12 @@ msgstr "_Arată fișierele ascunse"
 
 msgid "_Open"
 msgstr "_Deschide"
+
+msgid "Open in New _Tab"
+msgstr "Deschide în_tr-o filă nouă"
+
+msgid "Open in New _Window"
+msgstr "Deschide într-o _fereastră nouă"
 
 msgid "Cu_t"
 msgstr "_Taie"
@@ -100,6 +139,15 @@ msgstr "Selecțione_ază tot"
 msgid "Empty _Trash…"
 msgstr "Goleș_te coșul de gunoi…"
 
+msgid "_Move to New Window"
+msgstr "_Mută într-o fereastră nouă"
+
+msgid "Close _Other Tabs"
+msgstr "Închide c_elelalte file"
+
+msgid "_Close"
+msgstr "În_chide"
+
 msgid "Files"
 msgstr "Fișiere"
 
@@ -120,30 +168,6 @@ msgstr "Dosar nou"
 
 msgid "List View"
 msgstr "Afișare tip listă"
-
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
-
-msgid "_Empty Trash…"
-msgstr "Goleșt_e coșul…"
-
-msgid "_Show Current Folder"
-msgstr ""
-
-msgid "Content View"
-msgstr "Afișare conținut"
-
-msgid "Name"
-msgstr "Nume"
-
-msgid "Size"
-msgstr "Mărime"
-
-msgid "Location"
-msgstr ""
-
-msgid "Modified"
-msgstr "Modificat"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -515,6 +539,33 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+msgid "Are you sure you want to open all files?"
+msgstr "Se dorește deschiderea tuturor fișierelor?"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab."
+msgid_plural "This will open %d separate tabs."
+msgstr[0] "Aceasta va deschide separat o filă."
+msgstr[1] "Aceasta va deschide separat %d file."
+msgstr[2] "Aceasta va deschide separat %d de file."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate window."
+msgid_plural "This will open %d separate windows."
+msgstr[0] "Aceasta va deschide separat o fereastră."
+msgstr[1] "Aceasta va deschide separat %d ferestre."
+msgstr[2] "Aceasta va deschide separat %d de ferestre."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab and window."
+msgid_plural "This will open %d separate tabs and windows."
+msgstr[0] "Aceasta va deschide separat o filă și o fereastră."
+msgstr[1] "Aceasta va deschide separat %d file și ferestre."
+msgstr[2] "Aceasta va deschide separat %d de file și de ferestre."
+
+msgid "_Open All"
+msgstr "_Deschide toate"
+
 msgid "Earlier Versions"
 msgstr ""
 
@@ -699,6 +750,46 @@ msgstr "Caută în dosarul actual"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Fereastră nouă"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Tab"
+msgstr "Deschide în altă filă"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Window"
+msgstr "Deschide în altă fereastră"
+
+msgctxt "shortcuts dialog"
+msgid "New Tab"
+msgstr "Filă nouă"
+
+msgctxt "shortcuts dialog"
+msgid "Show All Tabs"
+msgstr "Arată toate filele"
+
+msgctxt "shortcuts dialog"
+msgid "Restore Closed Tab"
+msgstr "Recuperează fila închisă"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Previous Tab"
+msgstr "La fila precedentă"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Next Tab"
+msgstr "La fila următoare"
+
+msgctxt "shortcuts dialog"
+msgid "Open Tab"
+msgstr "Deschide fila"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Left"
+msgstr "Mută fila în stânga"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Right"
+msgstr "Mută fila în dreapta"
 
 msgid "File names cannot contain “/”"
 msgstr "Numele fișierelor nu pot conține „/”"

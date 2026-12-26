@@ -1,0 +1,287 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- GNOME Files 52.alpha's window slot, one tab of a window (src/nautilus-window-slot.c -->
+<!-- and nautilus-files-view.blp): the banners over the place shown, and the items in the -->
+<!-- grid or the list, or the page that says why there are none (the rulebook, R23.6). -->
+<interface domain="atomos-files">
+  <requires lib="gtk" version="4.18"/>
+  <template class="AtomosFilesSlot" parent="AdwBin">
+    <property name="child">
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <child>
+          <object class="AdwBanner" id="incomplete_banner">
+            <property name="title" translatable="yes">Only the first results are shown. Search a smaller folder to see every match.</property>
+          </object>
+        </child>
+        <child>
+          <!-- Upstream's trash banner: its button empties the trash. -->
+          <object class="AdwBanner" id="trash_banner">
+            <property name="button-label" translatable="yes">_Empty Trash…</property>
+            <property name="action-name">win.empty-trash</property>
+          </object>
+        </child>
+        <child>
+          <!-- Shown in an earlier version of a folder: when it was kept, that it is -->
+          <!-- read-only, and a way to the folder as it is now. -->
+          <object class="AdwBanner" id="version_banner">
+            <property name="button-label" translatable="yes">_Show Current Folder</property>
+            <property name="action-name">win.current-folder</property>
+          </object>
+        </child>
+        <child>
+          <!-- The items, in the grid or the list, or the page that says why -->
+          <!-- there are none (the rulebook, R23.6). -->
+          <object class="AdwViewStack" id="pages">
+            <child>
+              <object class="AdwViewStackPage">
+                <property name="name">grid</property>
+                <property name="child">
+                  <object class="GtkScrolledWindow">
+                    <property name="vexpand">true</property>
+                    <property name="hscrollbar-policy">never</property>
+                    <property name="child">
+                      <!-- Upstream's grid: at most 20 columns of its cells -->
+                      <!-- (src/grid_cell/), sharing each row's room. -->
+                      <object class="GtkGridView" id="grid">
+                        <property name="max-columns">20</property>
+                        <style>
+                          <class name="files-grid"/>
+                        </style>
+                        <property name="enable-rubberband">true</property>
+                        <accessibility>
+                          <property name="label" translatable="yes">Content View</property>
+                        </accessibility>
+                        <property name="factory">
+                          <object class="GtkBuilderListItemFactory">
+                            <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <template class="GtkListItem">
+    <property name="child">
+      <object class="AtomosFilesGridCell">
+        <binding name="item">
+          <lookup name="item">GtkListItem</lookup>
+        </binding>
+      </object>
+    </property>
+  </template>
+</interface>]]></property>
+                          </object>
+                        </property>
+                      </object>
+                    </property>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwViewStackPage">
+                <property name="name">list</property>
+                <property name="child">
+                  <object class="GtkScrolledWindow">
+                    <property name="vexpand">true</property>
+                    <property name="child">
+                      <object class="GtkColumnView" id="list">
+                        <property name="reorderable">false</property>
+                        <property name="enable-rubberband">true</property>
+                        <accessibility>
+                          <property name="label" translatable="yes">Content View</property>
+                        </accessibility>
+                        <child>
+                          <object class="GtkColumnViewColumn" id="name_column">
+                            <property name="title" translatable="yes">Name</property>
+                            <property name="id">name</property>
+                            <property name="resizable">true</property>
+                            <property name="expand">true</property>
+                            <property name="factory">
+                              <object class="GtkBuilderListItemFactory">
+                                <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <template class="GtkColumnViewCell">
+    <property name="child">
+      <object class="GtkBox">
+        <property name="spacing">6</property>
+        <child>
+          <object class="AtomosFilesIcon">
+            <property name="pixel-size">32</property>
+            <binding name="item">
+              <lookup name="item">GtkColumnViewCell</lookup>
+            </binding>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">vertical</property>
+            <property name="valign">center</property>
+            <child>
+              <object class="GtkLabel">
+                <property name="xalign">0</property>
+                <property name="ellipsize">middle</property>
+                <binding name="label">
+                  <lookup name="name" type="AtomosFilesItem">
+                    <lookup name="item">GtkColumnViewCell</lookup>
+                  </lookup>
+                </binding>
+              </object>
+            </child>
+            <child>
+              <!-- The narrow list's line of what the hidden columns show, -->
+              <!-- as GNOME Files's narrow list has it. -->
+              <object class="GtkLabel" id="details">
+                <property name="xalign">0</property>
+                <property name="ellipsize">end</property>
+                <binding name="visible">
+                  <lookup name="narrow" type="AtomosFilesWindow">
+                    <lookup name="root">details</lookup>
+                  </lookup>
+                </binding>
+                <binding name="label">
+                  <lookup name="details" type="AtomosFilesItem">
+                    <lookup name="item">GtkColumnViewCell</lookup>
+                  </lookup>
+                </binding>
+                <style>
+                  <class name="caption"/>
+                  <class name="dim-label"/>
+                  <class name="numeric"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </property>
+  </template>
+</interface>]]></property>
+                              </object>
+                            </property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkColumnViewColumn" id="size_column">
+                            <property name="title" translatable="yes">Size</property>
+                            <property name="id">size</property>
+                            <property name="resizable">true</property>
+                            <property name="factory">
+                              <object class="GtkBuilderListItemFactory">
+                                <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <template class="GtkColumnViewCell">
+    <property name="child">
+      <object class="GtkLabel">
+        <property name="xalign">1</property>
+        <binding name="label">
+          <lookup name="size-text" type="AtomosFilesItem">
+            <lookup name="item">GtkColumnViewCell</lookup>
+          </lookup>
+        </binding>
+        <style>
+          <class name="numeric"/>
+          <class name="dim-label"/>
+        </style>
+      </object>
+    </property>
+  </template>
+</interface>]]></property>
+                              </object>
+                            </property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkColumnViewColumn" id="location_column">
+                            <property name="title" translatable="yes">Location</property>
+                            <property name="id">location</property>
+                            <property name="resizable">true</property>
+                            <property name="visible">false</property>
+                            <property name="factory">
+                              <object class="GtkBuilderListItemFactory">
+                                <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <template class="GtkColumnViewCell">
+    <property name="child">
+      <object class="GtkLabel">
+        <property name="xalign">0</property>
+        <property name="ellipsize">start</property>
+        <binding name="label">
+          <lookup name="location" type="AtomosFilesItem">
+            <lookup name="item">GtkColumnViewCell</lookup>
+          </lookup>
+        </binding>
+        <style>
+          <class name="dim-label"/>
+        </style>
+      </object>
+    </property>
+  </template>
+</interface>]]></property>
+                              </object>
+                            </property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkColumnViewColumn" id="modified_column">
+                            <property name="title" translatable="yes">Modified</property>
+                            <property name="id">modified</property>
+                            <property name="resizable">true</property>
+                            <property name="factory">
+                              <object class="GtkBuilderListItemFactory">
+                                <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <template class="GtkColumnViewCell">
+    <property name="child">
+      <object class="GtkLabel">
+        <property name="xalign">0</property>
+        <binding name="label">
+          <lookup name="modified-text" type="AtomosFilesItem">
+            <lookup name="item">GtkColumnViewCell</lookup>
+          </lookup>
+        </binding>
+        <style>
+          <class name="numeric"/>
+          <class name="dim-label"/>
+        </style>
+      </object>
+    </property>
+  </template>
+</interface>]]></property>
+                              </object>
+                            </property>
+                          </object>
+                        </child>
+                      </object>
+                    </property>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwViewStackPage">
+                <property name="name">empty</property>
+                <property name="child">
+                  <object class="AdwStatusPage" id="empty_page">
+                    <property name="icon-name">folder-symbolic</property>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwViewStackPage">
+                <property name="name">loading</property>
+                <property name="child">
+                  <object class="AdwStatusPage" id="loading_page">
+                    <property name="child">
+                      <object class="AdwSpinner">
+                        <property name="width-request">32</property>
+                        <property name="height-request">32</property>
+                      </object>
+                    </property>
+                  </object>
+                </property>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </property>
+  </template>
+</interface>

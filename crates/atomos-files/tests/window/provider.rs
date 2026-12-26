@@ -26,7 +26,7 @@ use atomos_files_model::location::Location;
 use gio::prelude::DBusMethodCall;
 
 use super::operations::{VIEWER, apps};
-use super::{AtHome, drained, registered, said, until};
+use super::{AtHome, browser_of, drained, registered, said, until};
 
 /// The tests of the search provider.
 pub(crate) fn provider_tests() -> Vec<Test> {
@@ -299,7 +299,7 @@ fn results_opened() {
     until("a window at docs", || {
         windows(&application)
             .iter()
-            .any(|window| window.browser().place() == Location::Folder(docs.clone()))
+            .any(|window| browser_of(window).place() == Location::Folder(docs.clone()))
     });
     let _ = asked_of_files(
         &shell,
@@ -308,8 +308,8 @@ fn results_opened() {
     );
     until("a window searching", || {
         windows(&application).iter().any(|window| {
-            window.browser().place() == Location::Folder(glib::home_dir())
-                && window.browser().query() == "zebra txt"
+            browser_of(window).place() == Location::Folder(glib::home_dir())
+                && browser_of(window).query() == "zebra txt"
         })
     });
     for window in windows(&application) {

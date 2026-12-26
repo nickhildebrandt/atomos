@@ -10,14 +10,47 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "Iš_valyti šiukšlinę…"
+
+msgid "_Show Current Folder"
+msgstr ""
+
+msgid "Content View"
+msgstr "Turinio vaizdas"
+
+msgid "Name"
+msgstr "Pavadinimas"
+
+msgid "Size"
+msgstr "Dydis"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Pakeistas"
+
 msgid "New _Window"
 msgstr "Naujas _langas"
+
+msgid "New _Tab"
+msgstr "Nauja _kortelė"
+
+msgid "Show All Ta_bs"
+msgstr "Rodyti visas _korteles"
 
 msgid "_Undo"
 msgstr "_Atšaukti"
 
 msgid "_Redo"
 msgstr "Paka_rtoti"
+
+msgid "_View Options"
+msgstr ""
 
 msgid "_List View"
 msgstr ""
@@ -57,6 +90,12 @@ msgstr "Rodyti pa_slėptus failus"
 
 msgid "_Open"
 msgstr "_Atverti"
+
+msgid "Open in New _Tab"
+msgstr "Atverti naujoje _kortelėje"
+
+msgid "Open in New _Window"
+msgstr "Atverti naujame _lange"
 
 msgid "Cu_t"
 msgstr "Iški_rpti"
@@ -100,6 +139,15 @@ msgstr "Pažymėti _viską"
 msgid "Empty _Trash…"
 msgstr "Iš_valyti šiukšlinę…"
 
+msgid "_Move to New Window"
+msgstr "_Perkelti į naują langą"
+
+msgid "Close _Other Tabs"
+msgstr "Užverti _kitas korteles"
+
+msgid "_Close"
+msgstr "_Užverti"
+
 msgid "Files"
 msgstr "Failai"
 
@@ -120,30 +168,6 @@ msgstr "Naujas aplankas"
 
 msgid "List View"
 msgstr "Sąrašo vaizdas"
-
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
-
-msgid "_Empty Trash…"
-msgstr "Iš_valyti šiukšlinę…"
-
-msgid "_Show Current Folder"
-msgstr ""
-
-msgid "Content View"
-msgstr "Turinio vaizdas"
-
-msgid "Name"
-msgstr "Pavadinimas"
-
-msgid "Size"
-msgstr "Dydis"
-
-msgid "Location"
-msgstr ""
-
-msgid "Modified"
-msgstr "Pakeistas"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -514,6 +538,33 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+msgid "Are you sure you want to open all files?"
+msgstr "Ar tikrai norite atverti visus failus?"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab."
+msgid_plural "This will open %d separate tabs."
+msgstr[0] "Bus atverta %d atskira kortelė."
+msgstr[1] "Bus atvertos %d atskiros kortelės."
+msgstr[2] "Bus atverta %d atskirų kortelių."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate window."
+msgid_plural "This will open %d separate windows."
+msgstr[0] "Bus atvertas %d atskiras langas."
+msgstr[1] "Bus atverti %d atskiri langai."
+msgstr[2] "Bus atverta %d atskirų langų."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab and window."
+msgid_plural "This will open %d separate tabs and windows."
+msgstr[0] "Bus atvertas %d atskira kortelė ir langas."
+msgstr[1] "Bus atverti %d atskiros kortelės ir langai."
+msgstr[2] "Bus atverta %d atskirų kortelių ir langų."
+
+msgid "_Open All"
+msgstr "_Atverti viską"
+
 msgid "Earlier Versions"
 msgstr ""
 
@@ -698,6 +749,46 @@ msgstr "Ieškoti dabartiniame aplanke"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Naujas langas"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Tab"
+msgstr "Atverti naujoje kortelėje"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Window"
+msgstr "Atverti naujame lange"
+
+msgctxt "shortcuts dialog"
+msgid "New Tab"
+msgstr "Nauja kortelė"
+
+msgctxt "shortcuts dialog"
+msgid "Show All Tabs"
+msgstr "Rodyti visas korteles"
+
+msgctxt "shortcuts dialog"
+msgid "Restore Closed Tab"
+msgstr "Gražinti užvertą kortelę"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Previous Tab"
+msgstr "Eiti į ankstesnę kortelę"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Next Tab"
+msgstr "Eiti į kitą kortelę"
+
+msgctxt "shortcuts dialog"
+msgid "Open Tab"
+msgstr "Atverti kortelę"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Left"
+msgstr "Perkelti kortelę kairėn"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Right"
+msgstr "Perkelti kortelę dešinėn"
 
 msgid "File names cannot contain “/”"
 msgstr "Failų pavadinimuose negali būti „/“"

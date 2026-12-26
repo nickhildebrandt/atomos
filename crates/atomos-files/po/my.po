@@ -10,14 +10,47 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "အမှိုက်ပုံး_ရှင်းမည်…"
+
+msgid "_Show Current Folder"
+msgstr ""
+
+msgid "Content View"
+msgstr "အကြောင်းအရာမြင်ကွင်း"
+
+msgid "Name"
+msgstr "အမည်"
+
+msgid "Size"
+msgstr "အရွယ်အစား"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "ပြင်ထားသောရက်စွဲ"
+
 msgid "New _Window"
 msgstr "_ဝင်းဒိုးအသစ်"
+
+msgid "New _Tab"
+msgstr "_တပ်ဘ်အသစ်"
+
+msgid "Show All Ta_bs"
+msgstr ""
 
 msgid "_Undo"
 msgstr "_ချေ"
 
 msgid "_Redo"
 msgstr "_ပြန်လုပ်"
+
+msgid "_View Options"
+msgstr ""
 
 msgid "_List View"
 msgstr ""
@@ -57,6 +90,12 @@ msgstr "_ဖွက်ထားသောဖိုင်များပြမည�
 
 msgid "_Open"
 msgstr "_ဖွင့်"
+
+msgid "Open in New _Tab"
+msgstr "_T မျက်နှာစာအသစ်တွင်ဖွင့်ပါ"
+
+msgid "Open in New _Window"
+msgstr "_ဝင်းဒိုးအသစ်တွင်ဖွင့်"
 
 msgid "Cu_t"
 msgstr "ဖြ_တ်ယူ"
@@ -100,6 +139,15 @@ msgstr "_A အားလုံး ရွေးချယ်"
 msgid "Empty _Trash…"
 msgstr "အ_မှိုက်ပုံးရှင်းမည်"
 
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "Close _Other Tabs"
+msgstr "အ_ခြားတပ်ဘ်များကို ပိတ်ပါ"
+
+msgid "_Close"
+msgstr "_ပိတ်မည်"
+
 msgid "Files"
 msgstr "ဖိုင်"
 
@@ -120,30 +168,6 @@ msgstr "ဖိုင်တွဲအသစ်"
 
 msgid "List View"
 msgstr "စာစဉ်မြင်ကွင်း"
-
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
-
-msgid "_Empty Trash…"
-msgstr "အမှိုက်ပုံး_ရှင်းမည်…"
-
-msgid "_Show Current Folder"
-msgstr ""
-
-msgid "Content View"
-msgstr "အကြောင်းအရာမြင်ကွင်း"
-
-msgid "Name"
-msgstr "အမည်"
-
-msgid "Size"
-msgstr "အရွယ်အစား"
-
-msgid "Location"
-msgstr ""
-
-msgid "Modified"
-msgstr "ပြင်ထားသောရက်စွဲ"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -484,6 +508,27 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+msgid "Are you sure you want to open all files?"
+msgstr "ဖိုင်အားလုံးကို ဖွင့်ဖို့သေချာပြီလား။"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab."
+msgid_plural "This will open %d separate tabs."
+msgstr[0] "သီးခြားတပ်ဘ်%dခု ဖွင့်လိမ့်မည်"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate window."
+msgid_plural "This will open %d separate windows."
+msgstr[0] "သီးခြားဝင်းဒိုး%dခု ဖွင့်လိမ့်မည်"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab and window."
+msgid_plural "This will open %d separate tabs and windows."
+msgstr[0] "သီးခြားတပ်ဘ်နှင့်ဝင်းဒိုး%dခု ဖွင့်လိမ့်မည်"
+
+msgid "_Open All"
+msgstr "အားလုံး_ဖွင့်"
+
 msgid "Earlier Versions"
 msgstr ""
 
@@ -664,6 +709,46 @@ msgstr "လက်ရှိဖိုင်တွဲကိုရှာမည်"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "ဝင်းဒိုးအသစ်"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show All Tabs"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Restore Closed Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go to Previous Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go to Next Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Left"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Right"
+msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "ဖိုင်အမည်များတွင် \"/\" ပါဝင်ခွင့်မပြုပါ"

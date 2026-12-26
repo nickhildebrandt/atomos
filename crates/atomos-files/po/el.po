@@ -10,14 +10,47 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "Άδειασμα _απορριμμάτων…"
+
+msgid "_Show Current Folder"
+msgstr ""
+
+msgid "Content View"
+msgstr "Προβολή περιεχομένου"
+
+msgid "Name"
+msgstr "Όνομα"
+
+msgid "Size"
+msgstr "Μέγεθος"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Τροποποιήθηκε"
+
 msgid "New _Window"
 msgstr "Νέο παρά_θυρο"
+
+msgid "New _Tab"
+msgstr "Νέα _καρτέλα"
+
+msgid "Show All Ta_bs"
+msgstr "Εμφάνιση όλων των _καρτελών"
 
 msgid "_Undo"
 msgstr "_Αναίρεση"
 
 msgid "_Redo"
 msgstr "Α_κύρωση αναίρεσης"
+
+msgid "_View Options"
+msgstr ""
 
 msgid "_List View"
 msgstr ""
@@ -57,6 +90,12 @@ msgstr "Εμφάνιση _κρυφών αρχείων"
 
 msgid "_Open"
 msgstr "Άν_οιγμα"
+
+msgid "Open in New _Tab"
+msgstr "Άνοιγμα σε νέα _καρτέλα"
+
+msgid "Open in New _Window"
+msgstr "Άνοιγμα σε νέο παρά_θυρο"
 
 msgid "Cu_t"
 msgstr "Απο_κοπή"
@@ -100,6 +139,15 @@ msgstr "Επιλογή ό_λων"
 msgid "Empty _Trash…"
 msgstr "Άδειασμα α_πορριμμάτων…"
 
+msgid "_Move to New Window"
+msgstr "_Μετακίνηση σε νέο παράθυρο"
+
+msgid "Close _Other Tabs"
+msgstr "Κλείσιμο ά_λλων καρτελών"
+
+msgid "_Close"
+msgstr "_Κλείσιμο"
+
 msgid "Files"
 msgstr "Αρχεία"
 
@@ -120,30 +168,6 @@ msgstr "Νέος φάκελος"
 
 msgid "List View"
 msgstr "Προβολή λίστας"
-
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
-
-msgid "_Empty Trash…"
-msgstr "Άδειασμα _απορριμμάτων…"
-
-msgid "_Show Current Folder"
-msgstr ""
-
-msgid "Content View"
-msgstr "Προβολή περιεχομένου"
-
-msgid "Name"
-msgstr "Όνομα"
-
-msgid "Size"
-msgstr "Μέγεθος"
-
-msgid "Location"
-msgstr ""
-
-msgid "Modified"
-msgstr "Τροποποιήθηκε"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -511,6 +535,30 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+msgid "Are you sure you want to open all files?"
+msgstr "Σίγουρα θέλετε να ανοίξετε όλα τα αρχεία;"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab."
+msgid_plural "This will open %d separate tabs."
+msgstr[0] "Θα ανοίξει %d ξεχωριστή καρτέλα."
+msgstr[1] "Θα ανοίξουν %d ξεχωριστές καρτέλες."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate window."
+msgid_plural "This will open %d separate windows."
+msgstr[0] "Θα ανοίξει %d ξεχωριστό παράθυρο."
+msgstr[1] "Θα ανοίξουν %d ξεχωριστά παράθυρα."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab and window."
+msgid_plural "This will open %d separate tabs and windows."
+msgstr[0] "Αυτό θα ανοίξει %d ξεχωριστή καρτέλα και παράθυρο."
+msgstr[1] "Αυτό θα ανοίξει %d ξεχωριστές καρτέλες και παράθυρα."
+
+msgid "_Open All"
+msgstr "Άν_οιγμα όλων"
+
 msgid "Earlier Versions"
 msgstr ""
 
@@ -693,6 +741,46 @@ msgstr "Αναζήτηση στον τρέχοντα φάκελο"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Νέο παράθυρο"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Tab"
+msgstr "Άνοιγμα σε νέα καρτέλα"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Window"
+msgstr "Άνοιγμα σε νέο παράθυρο"
+
+msgctxt "shortcuts dialog"
+msgid "New Tab"
+msgstr "Νέα καρτέλα"
+
+msgctxt "shortcuts dialog"
+msgid "Show All Tabs"
+msgstr "Εμφάνιση όλων των καρτελών"
+
+msgctxt "shortcuts dialog"
+msgid "Restore Closed Tab"
+msgstr "Επαναφορά κλειστής καρτέλας"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Previous Tab"
+msgstr "Μετάβαση στην προηγούμενη καρτέλα"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Next Tab"
+msgstr "Μετάβαση στην επόμενη καρτέλα"
+
+msgctxt "shortcuts dialog"
+msgid "Open Tab"
+msgstr "Άνοιγμα καρτέλας"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Left"
+msgstr "Μετακίνηση καρτέλας αριστερά"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Right"
+msgstr "Μετακίνηση καρτέλας δεξιά"
 
 msgid "File names cannot contain “/”"
 msgstr "Τα ονόματα αρχείων δεν μπορούν να περιέχουν «/»"

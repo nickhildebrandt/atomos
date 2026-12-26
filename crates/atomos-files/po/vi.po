@@ -10,14 +10,47 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "Dọn Thùng rác…"
+
+msgid "_Show Current Folder"
+msgstr ""
+
+msgid "Content View"
+msgstr "Xem nội dung"
+
+msgid "Name"
+msgstr "Tên"
+
+msgid "Size"
+msgstr "Kích cỡ"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Đã sửa đổi"
+
 msgid "New _Window"
 msgstr "Cửa _sổ mới"
+
+msgid "New _Tab"
+msgstr "Thẻ _mới"
+
+msgid "Show All Ta_bs"
+msgstr "Hiện tất cả thẻ"
 
 msgid "_Undo"
 msgstr "_Hoàn lại"
 
 msgid "_Redo"
 msgstr "_Làm lại"
+
+msgid "_View Options"
+msgstr ""
 
 msgid "_List View"
 msgstr ""
@@ -57,6 +90,12 @@ msgstr "Hiện tập tin ẩ_n"
 
 msgid "_Open"
 msgstr "_Mở"
+
+msgid "Open in New _Tab"
+msgstr "Mở _trong thẻ mới"
+
+msgid "Open in New _Window"
+msgstr "Mở trong cửa _sổ mới"
 
 msgid "Cu_t"
 msgstr "Cắ_t"
@@ -100,6 +139,15 @@ msgstr "Chọn _tất cả"
 msgid "Empty _Trash…"
 msgstr "Đổ rác đi…"
 
+msgid "_Move to New Window"
+msgstr "Chu_yển vào cửa sổ mới"
+
+msgid "Close _Other Tabs"
+msgstr "Đóng những thẻ _khác"
+
+msgid "_Close"
+msgstr "Đón_g"
+
 msgid "Files"
 msgstr "Tập tin"
 
@@ -120,30 +168,6 @@ msgstr "Thư mục mới"
 
 msgid "List View"
 msgstr "Xem kiểu liệt kê"
-
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
-
-msgid "_Empty Trash…"
-msgstr "Dọn Thùng rác…"
-
-msgid "_Show Current Folder"
-msgstr ""
-
-msgid "Content View"
-msgstr "Xem nội dung"
-
-msgid "Name"
-msgstr "Tên"
-
-msgid "Size"
-msgstr "Kích cỡ"
-
-msgid "Location"
-msgstr ""
-
-msgid "Modified"
-msgstr "Đã sửa đổi"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -484,6 +508,27 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+msgid "Are you sure you want to open all files?"
+msgstr "Bạn có chắc là muốn mở mọi tập tin không?"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab."
+msgid_plural "This will open %d separate tabs."
+msgstr[0] "Hành động này sẽ mở %d thẻ mới."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate window."
+msgid_plural "This will open %d separate windows."
+msgstr[0] "Hành động này sẽ mở %d cửa sổ mới."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab and window."
+msgid_plural "This will open %d separate tabs and windows."
+msgstr[0] "Hành động này sẽ mở %d thẻ và cửa sổ mới."
+
+msgid "_Open All"
+msgstr "_Mở tất cả"
+
 msgid "Earlier Versions"
 msgstr ""
 
@@ -664,6 +709,46 @@ msgstr "Tìm kiếm trong thư mục hiện tại"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Cửa sổ mới"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Tab"
+msgstr "Mở _trong thẻ mới"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Window"
+msgstr "Mở trong cửa _sổ mới"
+
+msgctxt "shortcuts dialog"
+msgid "New Tab"
+msgstr "Thẻ mới"
+
+msgctxt "shortcuts dialog"
+msgid "Show All Tabs"
+msgstr "Hiện mọi thẻ"
+
+msgctxt "shortcuts dialog"
+msgid "Restore Closed Tab"
+msgstr "Mở lại t_hẻ đã đóng"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Previous Tab"
+msgstr "Chuyển sang thẻ trước"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Next Tab"
+msgstr "Chuyển sang thẻ sau"
+
+msgctxt "shortcuts dialog"
+msgid "Open Tab"
+msgstr "Mở thẻ"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Left"
+msgstr "Chuyển thẻ sang _trái"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Right"
+msgstr "Chuyển thẻ sang _phải"
 
 msgid "File names cannot contain “/”"
 msgstr "Tên tập tin không được phép chứa ký tự “/”"

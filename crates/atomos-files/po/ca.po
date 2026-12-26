@@ -10,14 +10,47 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=n != 1;\n"
 
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "_Buida la paperera…"
+
+msgid "_Show Current Folder"
+msgstr ""
+
+msgid "Content View"
+msgstr "Visualització de contingut"
+
+msgid "Name"
+msgstr "Nom"
+
+msgid "Size"
+msgstr "Mida"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Modificat"
+
 msgid "New _Window"
 msgstr "_Finestra nova"
+
+msgid "New _Tab"
+msgstr "P_estanya nova"
+
+msgid "Show All Ta_bs"
+msgstr "Mostra totes les pestanyes"
 
 msgid "_Undo"
 msgstr "_Desfés"
 
 msgid "_Redo"
 msgstr "_Refés"
+
+msgid "_View Options"
+msgstr ""
 
 msgid "_List View"
 msgstr ""
@@ -57,6 +90,12 @@ msgstr "_Mostra els fitxers ocults"
 
 msgid "_Open"
 msgstr "_Obre"
+
+msgid "Open in New _Tab"
+msgstr "Obre en una _pestanya nova"
+
+msgid "Open in New _Window"
+msgstr "Obre en una _finestra nova"
 
 msgid "Cu_t"
 msgstr "_Retalla"
@@ -100,6 +139,15 @@ msgstr "Selecciona-ho _tot"
 msgid "Empty _Trash…"
 msgstr "Buida la _paperera…"
 
+msgid "_Move to New Window"
+msgstr "_Mou a una finestra nova"
+
+msgid "Close _Other Tabs"
+msgstr "T_anca les altres pestanyes"
+
+msgid "_Close"
+msgstr "Tan_ca"
+
 msgid "Files"
 msgstr "Fitxers"
 
@@ -120,30 +168,6 @@ msgstr "Carpeta nova"
 
 msgid "List View"
 msgstr "Visualització de llista"
-
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
-
-msgid "_Empty Trash…"
-msgstr "_Buida la paperera…"
-
-msgid "_Show Current Folder"
-msgstr ""
-
-msgid "Content View"
-msgstr "Visualització de contingut"
-
-msgid "Name"
-msgstr "Nom"
-
-msgid "Size"
-msgstr "Mida"
-
-msgid "Location"
-msgstr ""
-
-msgid "Modified"
-msgstr "Modificat"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -502,6 +526,30 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+msgid "Are you sure you want to open all files?"
+msgstr "Segur de voler obrir tots els fitxers?"
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab."
+msgid_plural "This will open %d separate tabs."
+msgstr[0] "Això obrirà %d pestanya separada."
+msgstr[1] "Això obrirà %d pestanyes separades."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate window."
+msgid_plural "This will open %d separate windows."
+msgstr[0] "Això obrirà %d finestra separada."
+msgstr[1] "Això obrirà %d finestres separades."
+
+#. Translators: %d is the number of tabs and windows that would open.
+msgid "This will open %d separate tab and window."
+msgid_plural "This will open %d separate tabs and windows."
+msgstr[0] "Això obrirà %d pestanya i finestra separades."
+msgstr[1] "Això obrirà %d pestanyes i finestres separades."
+
+msgid "_Open All"
+msgstr "_Obre-ho tot"
+
 msgid "Earlier Versions"
 msgstr ""
 
@@ -684,6 +732,46 @@ msgstr "Cerca a la carpeta actual"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Finestra nova"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Tab"
+msgstr "Obre en una pestanya nova"
+
+msgctxt "shortcuts dialog"
+msgid "Open in New Window"
+msgstr "Obre en una finestra nova"
+
+msgctxt "shortcuts dialog"
+msgid "New Tab"
+msgstr "Pestanya nova"
+
+msgctxt "shortcuts dialog"
+msgid "Show All Tabs"
+msgstr "Mostra totes les pestanyes"
+
+msgctxt "shortcuts dialog"
+msgid "Restore Closed Tab"
+msgstr "Restaura la pestanya tancada"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Previous Tab"
+msgstr "Ves a la pestanya anterior"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Next Tab"
+msgstr "Ves a la pestanya següent"
+
+msgctxt "shortcuts dialog"
+msgid "Open Tab"
+msgstr "Obre la pestanya"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Left"
+msgstr "Mou la pestanya a l'esquerra"
+
+msgctxt "shortcuts dialog"
+msgid "Move Tab Right"
+msgstr "Mou la pestanya a la dreta"
 
 msgid "File names cannot contain “/”"
 msgstr "Els noms de fitxers no poden contenir «/»"

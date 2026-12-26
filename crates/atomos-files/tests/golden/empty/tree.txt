@@ -2,134 +2,143 @@ Window AtomosFilesWindow [named]
   Generic AdwDialogHost
     Generic AdwBin
       Generic AdwBreakpointBin
-        Group AdwToastOverlay
-          Group AdwOverlaySplitView
-            Generic AdwBin
-              Group AdwToolbarView
-                Group AdwViewStack
-                  TabPanel AdwViewStackPage
-                  TabPanel AdwViewStackPage
-                  TabPanel AdwViewStackPage
-                    Group AdwStatusPage [named] [described]
+        Generic AdwTabOverview
+          Generic AdwBin
+            Group AdwToastOverlay
+              Group AdwOverlaySplitView
+                Generic AdwBin
+                  Group AdwToolbarView
+                    Group AdwTabView
+                      TabPanel AdwTabPage [named]
+                        Generic AdwBin
+                          Generic AtomosFilesSlot
+                            Generic GtkBox
+                              Group AdwBanner [named]
+                                Group GtkRevealer
+                              Group AdwBanner [named]
+                                Group GtkRevealer
+                              Group AdwBanner [named]
+                                Group GtkRevealer
+                              Group AdwViewStack
+                                TabPanel AdwViewStackPage
+                                TabPanel AdwViewStackPage
+                                TabPanel AdwViewStackPage
+                                  Group AdwStatusPage [named] [described]
+                                    Generic GtkScrolledWindow
+                                      Generic GtkViewport
+                                        Generic GtkBox
+                                          Group AdwClamp
+                                            Generic GtkBox
+                                              Presentation GtkImage
+                                              Label GtkLabel "Folder is Empty" [named]
+                                TabPanel AdwViewStackPage
+                    Group GtkRevealer
+                      Generic GtkWindowHandle
+                        Generic GtkBox
+                          Group AdwHeaderBar
+                            Generic GtkWindowHandle
+                              Generic GtkCenterBox
+                                Generic AdwGizmo
+                                  Generic GtkBox
+                                    ToggleButton GtkToggleButton [named]
+                                      Presentation GtkImage
+                                    Button GtkButton [named]
+                                      Presentation GtkImage
+                                    Button GtkButton [named]
+                                      Presentation GtkImage
+                                    Button GtkButton [named]
+                                      Presentation GtkImage
+                                Generic AdwBin
+                                  Generic AtomosKitPathBar
+                                    Generic GtkBox
+                                      Group GtkStack
+                                        TabPanel GtkStackPage
+                                          Generic GtkScrolledWindow
+                                            Generic GtkViewport
+                                              Group GtkBox [named]
+                                                Button GtkButton [named]
+                                                  Generic GtkBox
+                                                    Presentation GtkImage
+                                                    Label GtkLabel "Home" [named]
+                                                Presentation GtkLabel "/" [named]
+                                                Button GtkButton [named]
+                                                  Generic GtkBox
+                                                    Label GtkLabel "Empty" [named]
+                                        TabPanel GtkStackPage
+                                        TabPanel GtkStackPage
+                                      ToggleButton GtkToggleButton [named]
+                                        Presentation GtkImage
+                                Generic AdwGizmo
+                                  Generic GtkBox
+                                    Button GtkButton [named]
+                                      Presentation GtkImage
+                                    Generic AtomosKitViewOptions
+                                      Button GtkMenuButton [named]
+                                        ToggleButton GtkToggleButton [named]
+                                          Generic GtkBox
+                                            Presentation GtkImage
+                                    Group GtkWindowControls
+                                      Button GtkButton [named] [described]
+                                        Presentation GtkImage
+                                      Button GtkButton [named] [described]
+                                        Presentation GtkImage
+                                      Button GtkButton [named] [described]
+                                        Presentation GtkImage
+                          Generic AdwTabBar
+                            Group GtkRevealer
+                    Group GtkRevealer
+                      Generic GtkWindowHandle
+                        Generic GtkBox
+                Generic AdwBin
+                  Group AdwToolbarView
+                    Generic AtomosKitSidebar
                       Generic GtkScrolledWindow
                         Generic GtkViewport
-                          Generic GtkBox
-                            Group AdwClamp
+                          List GtkListBox
+                            ListItem AtomosKitSidebarRow [named] [described]
                               Generic GtkBox
                                 Presentation GtkImage
-                                Label GtkLabel "Folder is Empty" [named]
-                  TabPanel AdwViewStackPage
-                Group GtkRevealer
-                  Generic GtkWindowHandle
-                    Generic GtkBox
-                      Group AdwHeaderBar
-                        Generic GtkWindowHandle
-                          Generic GtkCenterBox
-                            Generic AdwGizmo
-                              Generic GtkBox
-                                ToggleButton GtkToggleButton [named]
-                                  Presentation GtkImage
-                                Button GtkButton [named]
-                                  Presentation GtkImage
-                                Button GtkButton [named]
-                                  Presentation GtkImage
-                                Button GtkButton [named]
-                                  Presentation GtkImage
-                            Generic AdwBin
-                              Generic AtomosKitPathBar
                                 Generic GtkBox
-                                  Group GtkStack
-                                    TabPanel GtkStackPage
-                                      Generic GtkScrolledWindow
-                                        Generic GtkViewport
-                                          Group GtkBox [named]
-                                            Button GtkButton [named]
-                                              Generic GtkBox
-                                                Presentation GtkImage
-                                                Label GtkLabel "Home" [named]
-                                            Presentation GtkLabel "/" [named]
-                                            Button GtkButton [named]
-                                              Generic GtkBox
-                                                Label GtkLabel "Empty" [named]
-                                    TabPanel GtkStackPage
-                                    TabPanel GtkStackPage
-                                  ToggleButton GtkToggleButton [named]
-                                    Presentation GtkImage
-                            Generic AdwGizmo
+                                  Label GtkLabel "Home" [named]
+                            ListItem AtomosKitSidebarRow [named] [described]
                               Generic GtkBox
-                                Button GtkButton [named]
-                                  Presentation GtkImage
-                                Generic AtomosKitViewOptions
-                                  Button GtkMenuButton [named]
-                                    ToggleButton GtkToggleButton [named]
-                                      Generic GtkBox
-                                        Presentation GtkImage
-                                Group GtkWindowControls
-                                  Button GtkButton [named] [described]
-                                    Presentation GtkImage
-                                  Button GtkButton [named] [described]
-                                    Presentation GtkImage
-                                  Button GtkButton [named] [described]
-                                    Presentation GtkImage
-                      Group AdwBanner [named]
-                        Group GtkRevealer
-                      Group AdwBanner [named]
-                        Group GtkRevealer
-                      Group AdwBanner [named]
-                        Group GtkRevealer
-                Group GtkRevealer
-                  Generic GtkWindowHandle
-                    Generic GtkBox
-            Generic AdwBin
-              Group AdwToolbarView
-                Generic AtomosKitSidebar
-                  Generic GtkScrolledWindow
-                    Generic GtkViewport
-                      List GtkListBox
-                        ListItem AtomosKitSidebarRow [named] [described]
-                          Generic GtkBox
-                            Presentation GtkImage
+                                Presentation GtkImage
+                                Generic GtkBox
+                                  Label GtkLabel "Recent" [named]
+                            ListItem AtomosKitSidebarRow [named] [described]
+                              Generic GtkBox
+                                Presentation GtkImage
+                                Generic GtkBox
+                                  Label GtkLabel "Starred" [named]
+                            ListItem AtomosKitSidebarRow [named] [described]
+                              Generic GtkBox
+                                Presentation GtkImage
+                                Generic GtkBox
+                                  Label GtkLabel "Trash" [named]
+                            ListItem AtomosKitSidebarRow [named] [described]
+                              Generic GtkBox
+                                Presentation GtkImage
+                                Generic GtkBox
+                                  Label GtkLabel "stick" [named]
                             Generic GtkBox
-                              Label GtkLabel "Home" [named]
-                        ListItem AtomosKitSidebarRow [named] [described]
-                          Generic GtkBox
-                            Presentation GtkImage
-                            Generic GtkBox
-                              Label GtkLabel "Recent" [named]
-                        ListItem AtomosKitSidebarRow [named] [described]
-                          Generic GtkBox
-                            Presentation GtkImage
-                            Generic GtkBox
-                              Label GtkLabel "Starred" [named]
-                        ListItem AtomosKitSidebarRow [named] [described]
-                          Generic GtkBox
-                            Presentation GtkImage
-                            Generic GtkBox
-                              Label GtkLabel "Trash" [named]
-                        ListItem AtomosKitSidebarRow [named] [described]
-                          Generic GtkBox
-                            Presentation GtkImage
-                            Generic GtkBox
-                              Label GtkLabel "stick" [named]
+                              Separator GtkSeparator
+                    Group GtkRevealer
+                      Generic GtkWindowHandle
                         Generic GtkBox
-                          Separator GtkSeparator
-                Group GtkRevealer
-                  Generic GtkWindowHandle
-                    Generic GtkBox
-                      Group AdwHeaderBar
-                        Generic GtkWindowHandle
-                          Generic GtkCenterBox
-                            Generic AdwGizmo
-                            Generic AdwBin
-                              Generic AdwWindowTitle
-                                Generic GtkBox
-                                  Label GtkLabel "Files" [named]
-                            Generic AdwGizmo
-                              Generic GtkBox
-                                Button GtkMenuButton [named]
-                                  ToggleButton GtkToggleButton [named]
+                          Group AdwHeaderBar
+                            Generic GtkWindowHandle
+                              Generic GtkCenterBox
+                                Generic AdwGizmo
+                                Generic AdwBin
+                                  Generic AdwWindowTitle
                                     Generic GtkBox
-                                      Presentation GtkImage
-                Group GtkRevealer
-                  Generic GtkWindowHandle
-                    Generic GtkBox
+                                      Label GtkLabel "Files" [named]
+                                Generic AdwGizmo
+                                  Generic GtkBox
+                                    Button GtkMenuButton [named]
+                                      ToggleButton GtkToggleButton [named]
+                                        Generic GtkBox
+                                          Presentation GtkImage
+                    Group GtkRevealer
+                      Generic GtkWindowHandle
+                        Generic GtkBox
