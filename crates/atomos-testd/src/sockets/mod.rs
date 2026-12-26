@@ -622,22 +622,41 @@ fn reached<'a>(
         .collect()
 }
 
-/// The networks and their TCP ports a claim's fields say: a network's name
-/// then its ports, apart by commas, `-` for none, pair after pair.
+/// The networks of a machine a claim of its listeners says, each with the
+/// TCP ports `openings` opens on it.
+#[derive(Debug, PartialEq, Eq, Default)]
+pub(crate) struct Networks {
+    /// Those it serves (`provider`): the ones a listener on whose address
+    /// the claim asks of.
+    pub(crate) served: BTreeMap<String, BTreeSet<u16>>,
+    /// Those it is on that somebody else runs (`consumer`): a listener at a
+    /// wildcard is reached there too, and declared where one opens its
+    /// port.
+    pub(crate) joined: BTreeMap<String, BTreeSet<u16>>,
+}
+
+/// The networks and their TCP ports a claim's fields say: a network's
+/// name, what the machine is on it -- `provider` or `consumer` --, then its
+/// ports apart by commas, `-` for none, triple after triple.
 ///
 /// # Errors
 ///
-/// Fields that are no such pairs.
-pub(crate) fn networks(fields: &[&str]) -> Result<BTreeMap<String, BTreeSet<u16>>, String> {
-    if fields.len() % 2 != 0 {
+/// Fields that are no such triples.
+pub(crate) fn networks(fields: &[&str]) -> Result<Networks, String> {
+    if fields.len() % 3 != 0 {
         return Err(format!(
-            "{} field(s): a network's name and its ports, pair after pair",
+            "{} field(s): a network's name, its role and its ports, triple after triple",
             fields.len()
         ));
     }
-    let mut declared = BTreeMap::new();
-    for pair in fields.chunks(2) {
-        let ports = match pair[1] {
+    let mut declared = Networks::default();
+    for triple in fields.chunks(3) {
+        let held = match triple[1] {
+            "provider" => &mut declared.served,
+            "consumer" => &mut declared.joined,
+            role => return Err(format!("{role:?} is no role on a network")),
+        };
+        let ports = match triple[2] {
             "-" => BTreeSet::new(),
             ports => ports
                 .split(',')
@@ -647,18 +666,20 @@ pub(crate) fn networks(fields: &[&str]) -> Result<BTreeMap<String, BTreeSet<u16>
                 })
                 .collect::<Result<_, _>>()?,
         };
-        declared.insert(pair[0].to_owned(), ports);
+        held.insert(triple[0].to_owned(), ports);
     }
     Ok(declared)
 }
 
 /// The networks of `declared` a TCP listener outside the harness reaches,
-/// apart: those that open its port, and those where the firewall alone keeps
-/// it out -- it listens on their address, and no opening lets a packet to
-/// its port in. None for every other socket.
+/// apart: those that open its port -- a served one, or, where it reaches a
+/// served one at all, one it is on that somebody else runs --, and the
+/// served ones where the firewall alone keeps it out: it listens on their
+/// address, and no opening lets a packet to its port in. None for every
+/// other socket.
 fn opened_and_kept_out<'a, 'r>(
     recorded: &'r Recorded,
-    declared: &'a BTreeMap<String, BTreeSet<u16>>,
+    declared: &'a Networks,
     facts: &Facts,
 ) -> Option<(&'r InetSocket, Vec<&'a str>, Vec<&'a str>)> {
     let KernelSocket::Inet(Transport::Tcp, listener) = &recorded.socket else {
@@ -668,27 +689,39 @@ fn opened_and_kept_out<'a, 'r>(
         return None;
     }
     let port = listener.local.port();
-    let (on, out) = reached(listener, declared, facts)
+    let opens = |networks: &BTreeMap<String, BTreeSet<u16>>, network: &str| {
+        networks
+            .get(network)
+            .is_some_and(|ports| ports.contains(&port))
+    };
+    let served = reached(listener, &declared.served, facts);
+    let reaches_served = !served.is_empty();
+    let (mut on, out): (Vec<&str>, Vec<&str>) = served
         .into_iter()
-        .partition(|network| {
-            declared
-                .get(*network)
-                .is_some_and(|ports| ports.contains(&port))
-        });
+        .partition(|network| opens(&declared.served, network));
+    if reaches_served {
+        on.extend(
+            reached(listener, &declared.joined, facts)
+                .into_iter()
+                .filter(|network| opens(&declared.joined, network)),
+        );
+    }
     Some((listener, on, out))
 }
 
 /// The claim that every TCP listener outside the harness that listens on
-/// an address of one of `declared`'s networks is at a port declared on one
-/// of them. A listener at a wildcard reaches every network the machine has
-/// an address on, and holds where one of them opens its port; each other
-/// network it reaches, where the firewall alone keeps it out, is said with
-/// it (the coordinator's ruling on the review of roadmap M3.170: a service
-/// bound to the networks it serves, which would make the claim ask the
-/// port of every network reached, is roadmap M3.284's).
+/// an address of one of `declared`'s served networks is at a port declared
+/// on a network it listens on. A listener at a wildcard reaches every
+/// network the machine is on, served or not, and holds where one of them
+/// opens its port -- SSH reached from the uplink alone, a page from the
+/// internet --; each served network it reaches, where the firewall alone
+/// keeps it out, is said with it (the coordinator's ruling on the review of
+/// roadmap M3.170: a service bound to the networks it serves, which would
+/// make the claim ask the port of every network reached, is roadmap
+/// M3.284's).
 pub(crate) fn declared(
     inventory: &Inventory,
-    declared: &BTreeMap<String, BTreeSet<u16>>,
+    declared: &Networks,
     facts: &Facts,
 ) -> crate::answer::Answer {
     let mut held = Vec::new();
@@ -864,13 +897,13 @@ fn unix_name(unix: &UnixSocket) -> String {
 /// family and type, its kind, its local and remote ends, its state, the
 /// device it is bound to, whether it takes IPv6 alone, its user, inode,
 /// control group, holders, the served networks the firewall alone keeps a
-/// TCP listener out of (of `served`, the networks the machine serves and
+/// TCP listener out of (of `networks`, the networks the machine is on and
 /// the TCP ports opened on each), its key and owner --; then a bus name a
 /// line.
 pub(crate) fn lines(
     inventory: &Inventory,
     facts: &Facts,
-    served: &BTreeMap<String, BTreeSet<u16>>,
+    networks: &Networks,
     after: &str,
 ) -> Vec<String> {
     let mut lines = vec![format!("{SAID}after {after}")];
@@ -879,7 +912,7 @@ pub(crate) fn lines(
         let owner = recorded.owner.said();
         let line = match &recorded.socket {
             KernelSocket::Inet(transport, inet) => {
-                let kept_out = opened_and_kept_out(recorded, served, facts)
+                let kept_out = opened_and_kept_out(recorded, networks, facts)
                     .map_or_else(Vec::new, |(_, _, out)| out);
                 inet_line(*transport, inet, recorded, facts, &kept_out)
             }
@@ -1162,8 +1195,8 @@ fn said_of(
         networks(&fields_of(claims, "listeners-declared")),
     );
     match (declared, read()) {
-        ((Ok(tunnels), Ok(served)), Ok(facts)) => {
-            lines(&inventory(&facts, &tunnels), &facts, &served, after)
+        ((Ok(tunnels), Ok(networks)), Ok(facts)) => {
+            lines(&inventory(&facts, &tunnels), &facts, &networks, after)
         }
         ((Err(why), _) | (_, Err(why)), _) | (_, Err(why)) => vec![
             format!("{SAID}after {after}"),
@@ -1182,9 +1215,9 @@ mod tests {
     };
 
     use super::{
-        BusName, Facts, Holder, Inventory, Kind, Listening, Owner, Recorded, about, about_read,
-        attributed, declared, inventory, key, key_said, kind, lines, networks, owner, said,
-        said_of, tunnels,
+        BusName, Facts, Holder, Inventory, Kind, Listening, Networks, Owner, Recorded, about,
+        about_read, attributed, declared, inventory, key, key_said, kind, lines, networks, owner,
+        said, said_of, tunnels,
     };
     use crate::answer::Answer;
     use crate::claim::Claim;
@@ -1820,7 +1853,8 @@ mod tests {
             ("10.0.0.2".parse().expect("an address"), 3),
             ("fe80::1".parse().expect("an address"), 3),
         ];
-        let declared_on = networks(&["lan", "22,53", "uplink", "-"]).expect("networks");
+        let declared_on =
+            networks(&["lan", "provider", "22,53", "uplink", "provider", "-"]).expect("networks");
         let sshd = Owner::Units(units(&["sshd.service"]));
         let judged = |sockets: Vec<KernelSocket>| {
             declared(
@@ -1902,24 +1936,100 @@ mod tests {
         );
     }
 
-    // Requirement: the claims' fields are read as the build writes them:
-    // a network and its ports, an interface and its port, pair after pair
-    // (docs/boot/testd.md). Technique: partition and boundary. Oracle: the
-    // specification's fields.
+    // Requirement: a service reached from a network the machine is on that
+    // somebody else runs -- SSH from the uplink alone, a page from the
+    // internet -- listens at a wildcard, and so on the served networks'
+    // addresses too, where the firewall alone keeps it out: it is declared
+    // where it is reached from, and the served networks are said with it;
+    // one at a port no network opens is undeclared still, and one on the
+    // uplink's address alone is none of the claim's (roadmap M3.170, the
+    // coordinator's ruling: a wildcard holds where a network it reaches
+    // opens its port; the effect run of 2026-12-26 on a gateway whose page
+    // is reachable from its uplink alone). Technique: decision table of the
+    // network that opens the port (a served one, one somebody else runs,
+    // none) against where the listener is bound (a wildcard, the uplink's
+    // address). Oracle: openings as the build wrote them, and ip(7): a
+    // socket at the wildcard takes every address of the machine.
     #[test]
-    fn the_claims_fields_are_read_as_pairs_or_refused() {
+    fn a_wildcard_listener_is_declared_where_a_network_it_is_on_opens_its_port() {
+        let mut machine = facts(&[], &[]);
+        machine.links = BTreeMap::from([(2, "lan".to_owned()), (3, "uplink".to_owned())]);
+        machine.addresses = vec![
+            ("192.168.1.1".parse().expect("an address"), 2),
+            ("10.0.0.2".parse().expect("an address"), 3),
+        ];
+        let declared_on = networks(&["lan", "provider", "53", "uplink", "consumer", "22,8443"])
+            .expect("networks");
+        let judged = |sockets: &[&str]| {
+            declared(
+                &recorded(
+                    sockets
+                        .iter()
+                        .map(|local| {
+                            (
+                                inet(Transport::Tcp, local, 10, None, 1),
+                                Owner::Units(units(&["page.service"])),
+                            )
+                        })
+                        .collect(),
+                    Vec::new(),
+                ),
+                &declared_on,
+                &machine,
+            )
+        };
         assert_eq!(
-            networks(&["lan", "22,53", "uplink", "-"]),
-            Ok(BTreeMap::from([
-                ("lan".to_owned(), BTreeSet::from([22, 53])),
-                ("uplink".to_owned(), BTreeSet::new()),
-            ]))
+            judged(&["0.0.0.0:22", "0.0.0.0:8443", "0.0.0.0:53"]),
+            Answer::Measured(
+                "each declared: tcp/22 on uplink (the firewall alone keeps it out of lan), \
+                 tcp/53 on lan, tcp/8443 on uplink (the firewall alone keeps it out of lan)"
+                    .to_owned()
+            )
         );
-        assert_eq!(networks(&[]), Ok(BTreeMap::new()));
-        assert!(networks(&["lan"]).is_err());
         assert_eq!(
-            networks(&["lan", "65536"]),
+            judged(&["0.0.0.0:9"]),
+            Answer::Failed(
+                "1 TCP listener(s) on a network's address that openings do not declare: \
+                 0.0.0.0:9 of unit page.service, on lan, declared on none"
+                    .to_owned()
+            ),
+            "a port no network opens, served or not"
+        );
+        assert_eq!(
+            judged(&["10.0.0.2:8443", "10.0.0.2:9"]),
+            Answer::Measured("no TCP listener on a network's address".to_owned()),
+            "on the uplink's address alone: on no network the machine serves"
+        );
+    }
+
+    // Requirement: the claims' fields are read as the build writes them:
+    // a network, its role and its ports, triple after triple; an interface
+    // and its port, pair after pair (docs/boot/testd.md). Technique:
+    // partition (each role) and boundary. Oracle: the specification's
+    // fields.
+    #[test]
+    fn the_claims_fields_are_read_as_written_or_refused() {
+        assert_eq!(
+            networks(&[
+                "lan", "provider", "22,53", "dmz", "provider", "-", "uplink", "consumer", "22"
+            ]),
+            Ok(Networks {
+                served: BTreeMap::from([
+                    ("lan".to_owned(), BTreeSet::from([22, 53])),
+                    ("dmz".to_owned(), BTreeSet::new()),
+                ]),
+                joined: BTreeMap::from([("uplink".to_owned(), BTreeSet::from([22]))]),
+            })
+        );
+        assert_eq!(networks(&[]), Ok(Networks::default()));
+        assert!(networks(&["lan", "-"]).is_err());
+        assert_eq!(
+            networks(&["lan", "provider", "65536"]),
             Err("\"65536\" is no port".to_owned())
+        );
+        assert_eq!(
+            networks(&["lan", "router", "22"]),
+            Err("\"router\" is no role on a network".to_owned())
         );
         assert_eq!(
             tunnels(&["wireguard/vpn", "51820", "links/b", "51821"]),
@@ -2017,7 +2127,7 @@ mod tests {
             },
         ];
         let found = inventory(&machine, &BTreeMap::new());
-        let served = networks(&["lan", "-"]).expect("networks");
+        let served = networks(&["lan", "provider", "-"]).expect("networks");
         assert_eq!(
             lines(&found, &machine, &served, "the round"),
             [
@@ -2172,13 +2282,13 @@ mod tests {
             ))
         );
         assert_eq!(
-            about_read("listeners-declared", &["lan", "-"], read),
+            about_read("listeners-declared", &["lan", "provider", "-"], read),
             Some(Answer::Measured(
                 "no TCP listener on a network's address".to_owned()
             ))
         );
         assert_eq!(
-            about_read("listeners-declared", &["lan", "-"], || Err(
+            about_read("listeners-declared", &["lan", "provider", "-"], || Err(
                 "refused".to_owned()
             )),
             Some(Answer::Failed("refused".to_owned()))
@@ -2206,7 +2316,8 @@ mod tests {
         );
         assert_eq!(
             said_of("the round", &[claim("listeners-declared", &["lan"])], read)[1],
-            "SOCKET could not be read: 1 field(s): a network's name and its ports, pair after pair"
+            "SOCKET could not be read: 1 field(s): a network's name, its role and its ports, \
+             triple after triple"
         );
         // The daemon's own tests have no serial line: why is said instead.
         said("the round", &claims);

@@ -432,7 +432,7 @@ fn check(check: &Check) -> Vec<String> {
             )
             .collect(),
         Check::ListenersDeclared { networks } => std::iter::once("listeners-declared".to_owned())
-            .chain(networks.iter().flat_map(|(network, ports)| {
+            .chain(networks.iter().flat_map(|(network, role, ports)| {
                 let ports = if ports.is_empty() {
                     "-".to_owned()
                 } else {
@@ -442,7 +442,11 @@ fn check(check: &Check) -> Vec<String> {
                         .collect::<Vec<_>>()
                         .join(",")
                 };
-                [network.clone(), ports]
+                let role = match role {
+                    Role::Provider => "provider",
+                    Role::Consumer => "consumer",
+                };
+                [network.clone(), role.to_owned(), ports]
             }))
             .collect(),
         Check::UdfMountedReadOnly { directory } => {
