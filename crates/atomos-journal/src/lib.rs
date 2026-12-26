@@ -62,7 +62,7 @@ pub mod reader;
 mod recording;
 mod system;
 
-pub use recording::{Recorded, Recording, Sending};
+pub use recording::{Recorded, Recording, Sending, SharedRecording};
 pub use system::{Journal, Process, SOCKET, Stream, System, keep_the_stream, record, say, say_to};
 
 /// An entry to say, held until it is said: its priority, the message of the

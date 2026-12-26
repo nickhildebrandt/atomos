@@ -32,6 +32,7 @@ pub mod archive_manager;
 pub mod bus;
 pub mod calculator;
 pub mod camera;
+pub mod clipboard_history;
 pub mod clocks;
 pub mod clocks_alarms;
 pub mod compositor;
@@ -54,8 +55,10 @@ pub mod ingress;
 pub mod journal;
 pub mod keyring;
 pub mod location;
+pub mod login;
 pub mod microphones;
 pub mod node;
+pub mod node_health;
 pub mod notifications;
 pub mod polkit_agent;
 pub mod pools;
@@ -65,6 +68,7 @@ pub mod realtime;
 pub mod reflect;
 pub mod search;
 pub mod search_feed;
+pub mod secret_service;
 pub mod session_manager;
 pub mod settingsd;
 pub mod shell;
@@ -133,6 +137,10 @@ pub static PROGRAMS: &[Program] = &[
     Program {
         name: "atomos-camera",
         messages: camera::MESSAGES,
+    },
+    Program {
+        name: "atomos-clipboard-history",
+        messages: clipboard_history::MESSAGES,
     },
     Program {
         name: "atomos-clocks",
@@ -207,8 +215,16 @@ pub static PROGRAMS: &[Program] = &[
         messages: location::MESSAGES,
     },
     Program {
+        name: "atomos-login",
+        messages: login::MESSAGES,
+    },
+    Program {
         name: "atomos-node",
         messages: node::MESSAGES,
+    },
+    Program {
+        name: "atomos-node-health",
+        messages: node_health::MESSAGES,
     },
     Program {
         name: "atomos-notifications",
@@ -245,6 +261,10 @@ pub static PROGRAMS: &[Program] = &[
     Program {
         name: "atomos-search-feed",
         messages: search_feed::MESSAGES,
+    },
+    Program {
+        name: "atomos-secret-service",
+        messages: secret_service::MESSAGES,
     },
     Program {
         name: "atomos-session-manager",
