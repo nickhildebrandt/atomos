@@ -33,10 +33,9 @@
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 
-use std::path::Path;
 use std::time::{Duration, Instant};
 
-use atomos_testkit::qemu::plain;
+use atomos_testkit::qemu::{Workspace, plain};
 use atomos_testkit::served::Served;
 use atomos_testkit::timeout::Timeout;
 
@@ -44,8 +43,10 @@ use super::booted::tail;
 use super::desktop_memory::{
     READ, cgroup_number, event, events_between, kills_since, lines_said, readout,
 };
+use super::kept::SSHD;
 use super::kiosk::on_the_screen;
 use super::kiosk_session::{OneProgram, a_kiosk_of, reachable};
+use super::kiosk_world::{self, OfTheTest};
 use crate::common::fixtures::ROOT_OVER_SSH;
 
 /// The page, with `HOLD_MIB` for what `h` holds.
@@ -159,11 +160,11 @@ impl Since {
     }
 }
 
-/// The kiosk showing the page, in `at`: built, started from its disk with a
-/// screen, reached over SSH, and the page on its screen.
-pub(crate) fn a_kiosk_of_a_heavy_page(at: &Path) -> PageKiosk {
-    let directory = at.join("served");
-    std::fs::create_dir_all(&directory).expect("a directory to serve");
+/// The kiosk showing the page, in `workspace` ([`a_kiosk_of`]), the page
+/// served from a directory of its own there: built, started from its disk
+/// with a screen, reached over SSH, and the page on its screen.
+pub(crate) fn a_kiosk_of_a_heavy_page(workspace: &Workspace) -> PageKiosk {
+    let directory = workspace.directory("served");
     std::fs::write(
         directory.join("kiosk-memory.html"),
         PAGE.replace("HOLD_MIB", &HOLD_MIB.to_string()),
@@ -180,7 +181,7 @@ pub(crate) fn a_kiosk_of_a_heavy_page(at: &Path) -> PageKiosk {
     let served = Served::start(&directory);
     let since = Since::now(&served);
     let kiosk = a_kiosk_of(
-        at,
+        workspace,
         &a_heavy_page_s_configuration(&served.url("kiosk-memory.html")),
     );
     reachable(&kiosk);
@@ -464,5 +465,18 @@ fn refused_nothing(page: &PageKiosk) {
         page.served.fetched(REFUSED.name),
         0,
         "the browser refused the page a piece of memory before any bound of the machine's"
+    );
+}
+
+/// That the kiosk sent on its intranet the test's own alone -- to the page's
+/// server and from root's SSH ([`kiosk_world::sent_to_the_host_alone`]) --
+/// whatever was asked of it before.
+pub(crate) fn it_sent_to_the_host_alone(page: &PageKiosk) {
+    kiosk_world::sent_to_the_host_alone(
+        &page.kiosk.at,
+        OfTheTest {
+            served: &[page.served.port()],
+            forwarded: &[SSHD],
+        },
     );
 }
