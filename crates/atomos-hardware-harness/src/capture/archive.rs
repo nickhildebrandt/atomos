@@ -60,6 +60,11 @@ impl Archive {
             .count()
     }
 
+    /// The member `name` taken out: its bytes, where it was one.
+    pub fn remove(&mut self, name: &str) -> Option<Vec<u8>> {
+        self.members.remove(name)
+    }
+
     /// The members, by name, in the order of their names.
     pub fn members(&self) -> impl Iterator<Item = (&str, &[u8])> {
         self.members
@@ -138,6 +143,9 @@ mod tests {
         assert!(Archive::default().is_empty());
         let names: Vec<&str> = one.members().map(|(name, _)| name).collect();
         assert_eq!(names.len(), 3);
+        assert_eq!(one.remove("sys/b"), Some(b"second".to_vec()));
+        assert_eq!(one.remove("sys/b"), None);
+        assert_eq!(one.len(), 2);
         one.put("bad\0name", Vec::new());
         assert!(one.written().is_err());
     }

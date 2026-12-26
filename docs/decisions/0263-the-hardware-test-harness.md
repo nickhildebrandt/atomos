@@ -326,11 +326,13 @@ or more are also whole hexadecimal bytes -- a WWN
 both, since its digits do not say which it is. The archive is refused --
 nothing written, the record `failed` naming the kind, the member, the
 offset and the form, never the value -- where any occurs in a member's
-name or bytes or in the archive's own bytes; and every record the
-capture says, whatever its verdict, is held to the same check before it
-leaves: one that would name an identifier -- a refused member named for
-a Bluetooth mouse's address, an unread userdb record named for its
-person -- says only that its evidence was withheld. **It fails closed**:
+name or bytes or in the archive's own bytes (amended 2026-12-26, below: a
+member that holds one is withheld alone where the rest passes whole); and
+every record the capture says, whatever its verdict, is held to the same
+check before it leaves: one that would name an identifier -- a refused
+member named for a Bluetooth mouse's address (since 2026-12-26 withheld
+without its name), an unread userdb record named for its person -- says
+only that its evidence was withheld. **It fails closed**:
 a source -- a file or a directory -- that is there and cannot be read
 makes the capture `invalid` (the check would not know what to look for),
 and an identifier shorter than four bytes -- a host named `pc` -- cannot
@@ -443,3 +445,66 @@ owner's word.
   made, or a trace that lost events, leaves the resume unsplit and says
   why. The trace's lines are read by `atomos-frametrace`'s one reader of
   tracefs's format (`line`), which the frame trace reads by too.
+
+## Amended 2026-12-26: a host name of the harness's own words ends a capture before it measures; a member that holds an identifier costs itself alone
+
+The test laptop's round 9 (block capturewords, roadmap
+[M22.457](../planning/roadmap.md)): `capture frames --cycles 100 --samples
+100` ran whole, a quarter of an hour, and then refused its archive for a
+host name in `capture/frames/touchpad-latency/record.json` -- the
+touchpad claim's own sentence about "the laptop's own touchpad's
+sampling", on a machine still named `laptop`. The check stays as it is:
+a name of the machine never leaves it, in any member, in any case, and
+neither a sentence nor a key of the harness's is exempted. What changes
+is what a refusal costs, and when it is known.
+
+- **A host name the harness writes itself is found before the first
+  measurement.** The words the harness writes from its source -- its
+  records' keys and verdicts' words, its members' names, the marks it
+  writes into the kernel's trace, its claims' sentences -- have one
+  definition: the program that runs, built from them. Before a topic reads
+  anything, each host name of the machine is searched, as the check
+  searches an archive, in the capture's record as it stands then -- its
+  claim, its keys, what was gathered: the words it composes as it runs,
+  `capture-power`, which its program holds only in pieces -- and in the
+  program's own executable (`/proc/self/exe`); found in either, it ends
+  the capture `failed`, nothing measured, saying that the name occurs in
+  the harness's own program or in the capture's record -- a name the
+  harness may write, not one it surely does -- and to name the machine by
+  a name that is no word (as above); where the record itself holds the
+  name, it says only that its evidence is withheld, and that. It is no
+  second list and needs none kept: a word the harness gains is in it by
+  being built. It may stop a capture whose archive would not have held the
+  word -- the program holds more than one topic writes: its libraries'
+  texts, its paths, its code -- and it misses a word composed later
+  from pieces (a member's `trace-<n>`), which costs that member alone
+  (below); it never passes one: what is written is held to the check
+  whatever it found, and a program that cannot be read, or is not there,
+  leaves the check to the end alone, said so. Host names alone: the person
+  names the machine; the people's names and the networks' -- a
+  neighbour's among them -- are no one's to rename for a capture, and the
+  program holds the words of the paths it was built under.
+- **A member that holds an identifier is withheld alone.** Each member is
+  held to the check by its name and by its bytes; one in which an
+  identifier occurs is left out, and the rest is written only where the
+  archive they make passes the check in its every byte -- what straddles
+  two members, or the tar's own fields. Otherwise nothing is written, as
+  before, and so where every member held one. The record says each member
+  withheld, by kind, place and form -- by name only where its name holds
+  nothing of the machine -- counts them (`withheld-members`), and stays
+  `recorded`, so that the controller pulls what was written. What the
+  check does not catch (above) is unchanged, with one consequence: a
+  member that holds an identifier only in a form the table does not list
+  was kept out before whenever another member held one in a listed form,
+  and is written now -- a coincidence the check never relied on. And the
+  capture's own record is held whole as before: one that holds an
+  identifier still leaves no archive.
+- **Not done: the harness's own words told apart by where they stand.** A
+  key or a verdict's word of a record the harness serialised could be
+  exempted by its place in the typed record. It would not have saved the
+  case above, a sentence, which this decision exempts never (a sentence
+  carries members' names and paths); a host named as a key is found before
+  the measurement anyway; and the exemption's places carried from the
+  record's text into the tar's bytes, where the whole archive is searched,
+  would be one more thing to get exactly right in the one check that must
+  not be wrong.

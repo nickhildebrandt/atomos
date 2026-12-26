@@ -9,13 +9,26 @@
 //! ([`identifiers::gathered`]), then what its topic reads into an
 //! [`archive::Archive`], then holds the archive's every byte -- and the
 //! record that will say it -- to the privacy check ([`privacy::Check`]):
-//! where any identifier of the machine occurs in it, in any form, the
-//! archive is refused and nothing is written. Only an archive the check
-//! passed is written, to [`DIRECTORY`]`/capture-<topic>.tar`, mode 0600,
-//! for `cargo xtask hardware capture` to pull into the developer's private
-//! archive and take away. A source of an identifier that is there and
-//! cannot be read makes the capture `invalid`: the check would not know
-//! what to look for.
+//! a member in whose name or bytes any identifier of the machine occurs, in
+//! any form, is withheld, and the rest is written only where the archive
+//! they make passes the check in its every byte -- else nothing is. Only an
+//! archive the check passed is written, to
+//! [`DIRECTORY`]`/capture-<topic>.tar`, mode 0600, for `cargo xtask
+//! hardware capture` to pull into the developer's private archive and take
+//! away. A source of an identifier that is there and cannot be read makes
+//! the capture `invalid`: the check would not know what to look for.
+//!
+//! The check cannot tell the harness's own words from the machine's, and
+//! exempts none (decision 0263): a host name that is one of them -- a key
+//! of its records, a verdict's word, a program's name, a sentence of a
+//! claim -- would refuse what holds it after the whole measurement. So it
+//! is looked for first, before anything is measured, where the harness's
+//! words are: the capture's record as it stands then -- its claim and
+//! keys, the words it composes as it runs -- and the harness's own program
+//! ([`PROGRAM`]), the one definition every word it writes from its source
+//! is built into, beside its libraries' texts and its code. Found in
+//! either, it is a name the harness may write, and it ends the capture
+//! there, saying what to do.
 //!
 //! The topics, each a module: [`firmware`], [`display`], [`frames`],
 //! [`input`] and [`power`].
@@ -49,8 +62,13 @@ pub const DIRECTORY: &str = "/run/atomos-hardware-harness";
 /// What a capture traces to.
 pub const REQUIREMENTS: [&str; 3] = ["M22.186", "M22.33", "0263"];
 
-/// The most findings a refused archive's record says.
+/// The most findings a capture's record says, of members withheld.
 pub const MOST_FINDINGS: usize = 16;
+
+/// The harness's own executable, as the machine shows it to the running
+/// program: the one definition of every word it writes by itself -- its
+/// records' keys and words, its programs' names, its claims' sentences.
+pub const PROGRAM: &str = "/proc/self/exe";
 
 /// What a capture records.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -133,11 +151,12 @@ pub struct Captured {
 /// written where the privacy check passed it.
 ///
 /// The record is said too, to the journal and to the developer, whatever
-/// its verdict: a refusal names a member, an unread source its path, and
-/// either can hold an identifier (a Bluetooth mouse's battery is named for
-/// its address, a userdb record for its person). So every record is held
-/// to the check of every identifier that can be searched for, and one that
-/// would say an identifier says only that it was withheld.
+/// its verdict: it names members withheld, and an unread source by its
+/// path, which can hold an identifier (a userdb record is named for its
+/// person; a member is named only where its name holds none). So every
+/// record is held to the check of every identifier that can be searched
+/// for, and one that would say an identifier says only that it was
+/// withheld.
 #[must_use]
 pub fn run(topic: Topic, machine: &Machine, settings: &Settings) -> Record {
     let path = machine.path(&topic.archive());
@@ -156,13 +175,22 @@ pub fn run(topic: Topic, machine: &Machine, settings: &Settings) -> Record {
         },
         measures: Vec::new(),
         evidence: vec![format!(
-            "the capture's own record held a {} of the machine, as {}: its evidence is withheld, and no archive is left",
+            "the capture's own record held a {} of the machine, as {}: its evidence is withheld, and no archive is left{}",
             finding.kind.word(),
-            finding.form.word()
+            finding.form.word(),
+            if finding.kind == Kind::HostName {
+                NAMED_BY_NO_WORD
+            } else {
+                ""
+            }
         )],
         ..record
     }
 }
+
+/// What a person does about a host name the harness's own words hold.
+const NAMED_BY_NO_WORD: &str =
+    "; name the machine by a name that is no word (decision 0263), then capture again";
 
 /// `topic` captured on `machine` with `settings` and what was `gathered`
 /// of it: its record before it is held to the check.
@@ -191,6 +219,22 @@ fn recorded(
         }
     };
     record.evidence.push(gathered_said(&gathered.identifiers));
+    match foreseen(machine, &gathered.identifiers, &record) {
+        Foreseen::Clear => {}
+        Foreseen::Unread(error) => record.evidence.push(format!(
+            "the harness's own program was not read from {PROGRAM} ({}): a host name of the machine that is one of its words is found at the end alone",
+            atomos_error::said(&error)
+        )),
+        Foreseen::Named(finding) => {
+            record.verdict = Verdict::Failed;
+            record.evidence.push(format!(
+                "a {} of the machine occurs in the harness's own program or in this capture's record, as {}, so what it captures may be refused{NAMED_BY_NO_WORD}; nothing was measured",
+                finding.kind.word(),
+                finding.form.word()
+            ));
+            return record;
+        }
+    }
     let captured = match topic {
         Topic::Firmware => firmware::captured(machine),
         Topic::Display => display::captured(machine),
@@ -204,29 +248,37 @@ fn recorded(
         record.evidence.push(unmet);
         return record;
     }
-    let bytes = match passed(&check, &captured.archive) {
-        Ok(bytes) => bytes,
+    let passed = match passed(&check, &captured.archive) {
+        Ok(passed) => passed,
         Err(evidence) => {
             record.verdict = Verdict::Failed;
             record.evidence.extend(evidence);
             return record;
         }
     };
+    record.evidence.extend(
+        passed
+            .withheld
+            .iter()
+            .take(MOST_FINDINGS)
+            .map(Withheld::said),
+    );
     record.measures = [
-        ("archive-bytes", bytes.len(), Unit::Bytes),
-        ("members", captured.archive.len(), Unit::Count),
+        ("archive-bytes", passed.bytes.len(), Unit::Bytes),
+        ("members", passed.members, Unit::Count),
         ("identifiers", gathered.identifiers.len(), Unit::Count),
         ("patterns", check.patterns(), Unit::Count),
+        ("withheld-members", passed.withheld.len(), Unit::Count),
     ]
     .into_iter()
     .map(|(name, value, unit)| Measure::new(name, i64::try_from(value).unwrap_or(i64::MAX), unit))
     .collect();
-    match written(&path, &bytes) {
+    match written(&path, &passed.bytes) {
         Ok(()) => {
             record.verdict = Verdict::Recorded;
             record.evidence.push(format!(
                 "{} members, no identifier of the machine in any of them, written to {}",
-                captured.archive.len(),
+                passed.members,
                 topic.archive()
             ));
         }
@@ -274,58 +326,172 @@ fn checked(gathered: &identifiers::Gathered) -> Result<Check, (Verdict, Vec<Stri
     })
 }
 
-/// `archive` written and held to `check`, each member and then its every
-/// byte: the archive's bytes where no identifier occurs in them, else why
-/// it is refused.
-fn passed(check: &Check, archive: &Archive) -> Result<Vec<u8>, Vec<String>> {
-    let bytes = archive.written().map_err(|error| {
-        vec![format!(
-            "the archive was not written: {}",
-            atomos_error::said(&error)
-        )]
-    })?;
-    let findings = found(check, archive);
-    if !findings.is_empty() {
-        return Err(findings
-            .iter()
-            .take(MOST_FINDINGS)
-            .map(|(member, finding)| refused(Some(member), finding))
-            .collect());
+/// What is known, before anything is measured, of the machine's host names
+/// in the capture's record and in the harness's own program.
+#[derive(Debug)]
+enum Foreseen {
+    /// No host name occurs in either.
+    Clear,
+    /// A host name occurs in one: where, and as what.
+    Named(Finding),
+    /// No host name occurs in the record so far, and the program was not
+    /// read.
+    Unread(std::io::Error),
+}
+
+/// Each host name among `identifiers` looked for, as the check looks for
+/// it in an archive: in the capture's `record` as it stands before
+/// anything is measured -- its claim, its requirements, its keys, what was
+/// gathered -- which holds the words the harness composes as it runs, and
+/// in the harness's own program ([`PROGRAM`]) on `machine`, which holds
+/// every word it writes from its source, and more besides: its libraries'
+/// texts, its paths, its code. So a name found there is one the harness
+/// may write, not one it surely does. It can only end a capture early:
+/// what is written is held to the check whatever it finds.
+fn foreseen(machine: &Machine, identifiers: &[privacy::Identifier], record: &Record) -> Foreseen {
+    let names: Vec<privacy::Identifier> = identifiers
+        .iter()
+        .filter(|identifier| identifier.kind() == Kind::HostName)
+        .cloned()
+        .collect();
+    if names.is_empty() {
+        return Foreseen::Clear;
     }
-    match check.found(&bytes) {
-        Some(finding) => Err(vec![refused(None, &finding)]),
-        None => Ok(bytes),
+    let check = Check::searchable(&names);
+    if let Some(finding) = check.found(record.line().as_bytes()) {
+        return Foreseen::Named(finding);
     }
+    match std::fs::read(machine.path(PROGRAM)) {
+        Ok(program) => check
+            .found(&program)
+            .map_or(Foreseen::Clear, Foreseen::Named),
+        Err(error) => Foreseen::Unread(error),
+    }
+}
+
+/// What the check passed of an archive.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Passed {
+    /// The archive of every member that held nothing of the machine,
+    /// written, and passed in its every byte.
+    pub bytes: Vec<u8>,
+    /// How many members it holds.
+    pub members: usize,
+    /// The members left out of it, each for what it held, in the order of
+    /// their names.
+    pub withheld: Vec<Withheld>,
+}
+
+/// Where in a member an identifier occurs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    /// In its name: the name is not said.
+    Name,
+    /// In its bytes.
+    Bytes,
+}
+
+/// A member left out of an archive, for an identifier of the machine that
+/// occurs in it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Withheld {
+    /// Its name.
+    pub member: String,
+    /// Where the identifier occurs: in its name, or else in its bytes.
+    pub place: Place,
+    /// Its first place there, its kind and its form.
+    pub finding: Finding,
+}
+
+impl Withheld {
+    /// The sentence that says it: the member named where its name holds
+    /// nothing of the machine, never the identifier.
+    #[must_use]
+    pub fn said(&self) -> String {
+        let (member, place) = match self.place {
+            Place::Name => ("a member".to_owned(), "its name"),
+            Place::Bytes => (format!("member {}", self.member), "it"),
+        };
+        format!(
+            "{member} is withheld: a {} of the machine occurs in {place} at byte {}, as {}",
+            self.finding.kind.word(),
+            self.finding.offset,
+            self.finding.form.word()
+        )
+    }
+}
+
+/// `archive` held to `check`: each member by its name and its bytes, those
+/// an identifier occurs in left out, and the rest written and held to it
+/// in its every byte -- what straddles two members, or the tar's own
+/// fields. What it passed, or why nothing is written: every member
+/// withheld, the writer's refusal, or an identifier in the written bytes.
+///
+/// # Errors
+///
+/// The sentences that say why nothing is written.
+pub fn passed(check: &Check, archive: &Archive) -> Result<Passed, Vec<String>> {
+    let withheld = found(check, archive);
+    let mut kept = archive.clone();
+    for member in &withheld {
+        kept.remove(&member.member);
+    }
+    let mut said: Vec<String> = withheld
+        .iter()
+        .take(MOST_FINDINGS)
+        .map(Withheld::said)
+        .collect();
+    if kept.is_empty() && !withheld.is_empty() {
+        said.push(
+            "every member held an identifier of the machine: the archive is refused and nothing was written"
+                .to_owned(),
+        );
+        return Err(said);
+    }
+    let bytes = match kept.written() {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            said.push(format!(
+                "the archive was not written: {}",
+                atomos_error::said(&error)
+            ));
+            return Err(said);
+        }
+    };
+    if let Some(finding) = check.found(&bytes) {
+        said.push(format!(
+            "a {} of the machine occurs in the archive at byte {}, as {}: the archive is refused and nothing was written",
+            finding.kind.word(),
+            finding.offset,
+            finding.form.word()
+        ));
+        return Err(said);
+    }
+    Ok(Passed {
+        bytes,
+        members: kept.len(),
+        withheld,
+    })
 }
 
 /// Each member of `archive` held to `check`: the members an identifier
-/// occurs in, by name or by data, and where.
+/// occurs in, by name or else by bytes, and where.
 #[must_use]
-pub fn found(check: &Check, archive: &Archive) -> Vec<(String, Finding)> {
+pub fn found(check: &Check, archive: &Archive) -> Vec<Withheld> {
     archive
         .members()
         .filter_map(|(name, bytes)| {
-            check
+            let (place, finding) = check
                 .found(name.as_bytes())
-                .or_else(|| check.found(bytes))
-                .map(|finding| (name.to_owned(), finding))
+                .map(|finding| (Place::Name, finding))
+                .or_else(|| check.found(bytes).map(|finding| (Place::Bytes, finding)))?;
+            Some(Withheld {
+                member: name.to_owned(),
+                place,
+                finding,
+            })
         })
         .collect()
-}
-
-/// The sentence that says where `finding` is: in `member`, or in the
-/// archive's own bytes.
-fn refused(member: Option<&str>, finding: &Finding) -> String {
-    let place = member.map_or_else(
-        || "the archive".to_owned(),
-        |member| format!("member {member}"),
-    );
-    format!(
-        "a {} of the machine occurs in {place} at byte {}, as {}: the archive is refused and nothing was written",
-        finding.kind.word(),
-        finding.offset,
-        finding.form.word()
-    )
 }
 
 /// The sentence that says what was gathered: how many identifiers of each
@@ -369,10 +535,11 @@ mod tests {
     use std::os::unix::fs::PermissionsExt as _;
 
     use atomos_syscall_process::replacement::STAGING_PREFIX;
+    use proptest::prelude::*;
 
     use super::archive::Archive;
-    use super::privacy::{Check, Kind};
-    use super::{DIRECTORY, Topic, found, identifiers, run, tpm};
+    use super::privacy::{Check, Form, Identifier, Kind, Value};
+    use super::{DIRECTORY, PROGRAM, Place, Topic, found, identifiers, passed, run, tpm};
     use crate::command::Settings;
     use crate::machine::Machine;
     use crate::record::{Unit, Verdict};
@@ -409,10 +576,11 @@ mod tests {
         archive.put("sys/planted", bytes);
         let findings = found(&check, &archive);
         assert_eq!(findings.len(), 1, "{findings:?}");
-        assert_eq!(findings[0].0, "sys/planted");
-        assert_eq!(findings[0].1.kind, kind, "{findings:?}");
+        assert_eq!(findings[0].member, "sys/planted");
+        assert_eq!(findings[0].place, Place::Bytes);
+        assert_eq!(findings[0].finding.kind, kind, "{findings:?}");
         assert!(
-            (7..7 + planted.len()).contains(&findings[0].1.offset),
+            (7..7 + planted.len()).contains(&findings[0].finding.offset),
             "{findings:?}"
         );
     }
@@ -671,6 +839,7 @@ mod tests {
             &[
                 ("/proc/sys/kernel/hostname", b"elitebook-7\n"),
                 ("/sys/class/thermal/thermal_zone0/type", b"x86_pkg_temp\n"),
+                (PROGRAM, b"\x7fELF none of the machine"),
             ],
         );
         let record = run(Topic::Power, &machine, &Settings::default());
@@ -724,14 +893,79 @@ mod tests {
         );
     }
 
+    /// The members of the archive `machine`'s capture of `topic` wrote, by
+    /// name and bytes.
+    fn unpacked(machine: &Machine, topic: Topic) -> Vec<(String, Vec<u8>)> {
+        members_of(&std::fs::read(machine.path(&topic.archive())).expect("the archive"))
+    }
+
+    /// The members of the archive `written`, by name and bytes.
+    fn members_of(written: &[u8]) -> Vec<(String, Vec<u8>)> {
+        let mut reader = atomos_archive::tar::Reader::new(written);
+        let mut members = Vec::new();
+        while let Some(member) = reader.next_member().expect("a member") {
+            let mut data = Vec::new();
+            std::io::Read::read_to_end(&mut reader.data(), &mut data).expect("its data");
+            members.push((String::from_utf8_lossy(&member.name).into_owned(), data));
+        }
+        members
+    }
+
+    /// A record's measure `name`.
+    fn measure(record: &crate::record::Record, name: &str) -> i64 {
+        record
+            .measures
+            .iter()
+            .find(|measure| measure.name == name)
+            .map(|measure| measure.value)
+            .expect("measured")
+    }
+
     #[test]
-    fn a_capture_that_holds_an_identifier_is_refused_and_leaves_no_archive() {
+    fn a_member_that_holds_an_identifier_is_withheld_and_the_rest_written() {
         let directory = tempfile::tempdir().expect("a directory");
         let machine = laid_out(
             directory.path(),
             &[
                 ("/sys/class/dmi/id/product_serial", b"5CD3401ABC\n"),
                 // A vendor that put the serial into the version, too.
+                ("/sys/class/dmi/id/product_version", b"SN 5CD3401ABC\n"),
+                ("/sys/class/dmi/id/bios_version", b"V82 Ver. 01.04.00\n"),
+                (
+                    "/run/atomos-hardware-harness/capture-firmware.tar",
+                    b"an earlier run's",
+                ),
+            ],
+        );
+        let record = run(Topic::Firmware, &machine, &Settings::default());
+        assert_eq!(record.verdict, Verdict::Recorded, "{record:?}");
+        let said = &record.evidence[record.evidence.len() - 2..];
+        assert_eq!(
+            said,
+            [
+                "member sys/class/dmi/id/product_version is withheld: a DMI serial of the machine occurs in it at byte 3, as text",
+                "1 members, no identifier of the machine in any of them, written to /run/atomos-hardware-harness/capture-firmware.tar",
+            ]
+        );
+        assert_eq!(measure(&record, "members"), 1);
+        assert_eq!(measure(&record, "withheld-members"), 1);
+        assert_eq!(
+            unpacked(&machine, Topic::Firmware),
+            [(
+                "sys/class/dmi/id/bios_version".to_owned(),
+                b"V82 Ver. 01.04.00\n".to_vec()
+            )]
+        );
+        assert!(!record.line().to_ascii_lowercase().contains("5cd3401abc"));
+    }
+
+    #[test]
+    fn a_capture_whose_every_member_holds_an_identifier_is_refused_and_leaves_no_archive() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = laid_out(
+            directory.path(),
+            &[
+                ("/sys/class/dmi/id/product_serial", b"5CD3401ABC\n"),
                 ("/sys/class/dmi/id/product_version", b"SN 5CD3401ABC\n"),
                 (
                     "/run/atomos-hardware-harness/capture-firmware.tar",
@@ -743,13 +977,235 @@ mod tests {
         assert_eq!(record.verdict, Verdict::Failed, "{record:?}");
         assert_eq!(record.measures, Vec::new());
         assert_eq!(
-            record.evidence.last().map(String::as_str),
-            Some(
-                "a DMI serial of the machine occurs in member sys/class/dmi/id/product_version at byte 3, as text: the archive is refused and nothing was written"
-            )
+            record.evidence[record.evidence.len() - 2..],
+            [
+                "member sys/class/dmi/id/product_version is withheld: a DMI serial of the machine occurs in it at byte 3, as text",
+                "every member held an identifier of the machine: the archive is refused and nothing was written",
+            ]
         );
         assert!(!machine.path(&Topic::Firmware.archive()).exists());
-        assert!(!record.line().to_ascii_lowercase().contains("5cd3401abc"));
+    }
+
+    #[test]
+    fn a_machine_named_as_a_word_of_the_kernel_s_loses_the_member_that_says_it_alone() {
+        // The kernel names a thermal zone `acpitz`; a host named so is
+        // found in that zone's file, which came from the machine and is
+        // searched whole, and nowhere else.
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = laid_out(
+            directory.path(),
+            &[
+                ("/proc/sys/kernel/hostname", b"acpitz\n"),
+                ("/sys/class/thermal/thermal_zone0/type", b"x86_pkg_temp\n"),
+                ("/sys/class/thermal/thermal_zone1/type", b"acpitz\n"),
+            ],
+        );
+        let record = run(Topic::Power, &machine, &Settings::default());
+        assert_eq!(record.verdict, Verdict::Recorded, "{record:?}");
+        assert!(
+            record.evidence.contains(
+                &"member sys/class/thermal/thermal_zone1/type is withheld: a host name of the machine occurs in it at byte 0, as text"
+                    .to_owned()
+            ),
+            "{record:?}"
+        );
+        assert_eq!(
+            unpacked(&machine, Topic::Power),
+            [(
+                "sys/class/thermal/thermal_zone0/type".to_owned(),
+                b"x86_pkg_temp\n".to_vec()
+            )]
+        );
+        assert_eq!(measure(&record, "withheld-members"), 1);
+    }
+
+    #[test]
+    fn a_member_whose_name_holds_an_identifier_is_withheld_without_its_name() {
+        // A Bluetooth mouse's battery is named for its address: the member
+        // is withheld, its name not said, and the rest written.
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = laid_out(
+            directory.path(),
+            &[
+                ("/sys/class/input/input9/uniq", b"e4:17:d8:01:02:03\n"),
+                (
+                    "/sys/class/power_supply/hid-e4:17:d8:01:02:03-battery/uevent",
+                    b"POWER_SUPPLY_CAPACITY=80\n",
+                ),
+                ("/sys/class/thermal/thermal_zone0/type", b"x86_pkg_temp\n"),
+            ],
+        );
+        let record = run(Topic::Power, &machine, &Settings::default());
+        assert_eq!(record.verdict, Verdict::Recorded, "{record:?}");
+        assert!(
+            record.evidence.contains(
+                &"a member is withheld: a unique id of an input device of the machine occurs in its name at byte 27, as hexadecimal apart by colons"
+                    .to_owned()
+            ),
+            "{record:?}"
+        );
+        assert!(!record.line().contains("e4:17:d8"));
+        let members = unpacked(&machine, Topic::Power);
+        assert_eq!(members.len(), 1, "{members:?}");
+        assert_eq!(members[0].0, "sys/class/thermal/thermal_zone0/type");
+    }
+
+    /// A machine named `name`, its program's executable `program` where one
+    /// is given, and a thermal zone to capture.
+    fn named(directory: &std::path::Path, name: &[u8], program: Option<&[u8]>) -> Machine {
+        let mut hostname = name.to_vec();
+        hostname.push(b'\n');
+        let mut files: Vec<(&str, &[u8])> = vec![
+            ("/proc/sys/kernel/hostname", hostname.as_slice()),
+            (
+                "/sys/class/thermal/thermal_zone0/type",
+                &b"x86_pkg_temp\n"[..],
+            ),
+        ];
+        if let Some(program) = program {
+            files.push((PROGRAM, program));
+        }
+        laid_out(directory, &files)
+    }
+
+    /// The record of a capture ended before its first measurement because
+    /// the host name occurs in the harness's program or record, as `form`.
+    fn ended_before_measuring(machine: &Machine, form: Form) {
+        let record = run(Topic::Power, machine, &Settings::default());
+        assert_eq!(record.verdict, Verdict::Failed, "{record:?}");
+        assert_eq!(
+            record.evidence,
+            [
+                "1 identifiers of the machine gathered and searched for: 1 host name".to_owned(),
+                format!(
+                    "a host name of the machine occurs in the harness's own program or in this capture's record, as {}, so what it captures may be refused; name the machine by a name that is no word (decision 0263), then capture again; nothing was measured",
+                    form.word()
+                ),
+            ]
+        );
+        assert_eq!(record.measures, Vec::new());
+        assert!(!machine.path(&Topic::Power.archive()).exists());
+    }
+
+    #[test]
+    fn a_machine_named_as_a_word_of_the_harness_s_ends_before_anything_is_measured() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let program = b"\x7fELF..\0the laptop's own touchscreen\0..";
+        ended_before_measuring(
+            &named(directory.path(), b"Laptop", Some(program)),
+            Form::Text,
+        );
+        // Inside a longer word of it, too: the check finds a name within a
+        // word, and so the program's word would be found at the end.
+        let directory = tempfile::tempdir().expect("a directory");
+        ended_before_measuring(
+            &named(directory.path(), b"touch", Some(program)),
+            Form::Text,
+        );
+        // And as a Windows program's text would hold it.
+        let directory = tempfile::tempdir().expect("a directory");
+        ended_before_measuring(
+            &named(directory.path(), b"frames", Some(b"\0f\0r\0a\0m\0e\0s\0\0")),
+            Form::Utf16,
+        );
+    }
+
+    #[test]
+    fn a_machine_named_as_a_word_its_capture_composes_ends_before_anything_is_measured() {
+        // A word the harness composes as it runs, which its program holds
+        // only in pieces, is a word of the capture's record before anything
+        // is measured: its claim. So is a key of its records. Found there,
+        // the capture ends before it measures; and since the record holds
+        // the name, all it can say is that its evidence is withheld, with
+        // what to do -- `failed`, where the frames measured on a machine
+        // without a display would be `unmet`.
+        for name in ["capture-frames", "requirements"] {
+            let host = Identifier::new(Kind::HostName, Value::Text(name.to_owned()))
+                .expect("an identifier");
+            let record = crate::record::Record {
+                claim: Topic::Frames.claim(),
+                requirements: super::REQUIREMENTS.map(str::to_owned).to_vec(),
+                verdict: Verdict::Invalid,
+                measures: Vec::new(),
+                evidence: Vec::new(),
+            };
+            let directory = tempfile::tempdir().expect("a directory");
+            let machine = named(directory.path(), name.as_bytes(), Some(b"\x7fELF"));
+            let foreseen = super::foreseen(&machine, &[host], &record);
+            assert!(
+                matches!(foreseen, super::Foreseen::Named(finding) if finding.form == Form::Text),
+                "{name}: {foreseen:?}"
+            );
+            let record = run(Topic::Frames, &machine, &Settings::default());
+            assert_eq!(record.verdict, Verdict::Failed, "{record:?}");
+            assert_eq!(
+                record.evidence,
+                [
+                    "the capture's own record held a host name of the machine, as text: its evidence is withheld, and no archive is left; name the machine by a name that is no word (decision 0263), then capture again"
+                ]
+            );
+            assert!(!machine.path(&Topic::Frames.archive()).exists());
+        }
+    }
+
+    #[test]
+    fn the_running_program_s_own_file_is_read_and_a_sentence_it_links_is_found_there() {
+        // What this proves: the program read is the file of the process
+        // that runs (here the test program, linked where `/proc/self/exe`
+        // is), whole, and a sentence the harness writes -- the touchpad
+        // claim's, by its longest word -- is found in it with no list
+        // naming it. The test program holds that sentence because this
+        // test refers to it; what a release build keeps is not shown here.
+        let name = crate::claims::latency::TOUCHPAD_SCOPE
+            .split([' ', ';'])
+            .max_by_key(|word| word.len())
+            .expect("a word");
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = named(directory.path(), name.as_bytes(), None);
+        let link = machine.path(PROGRAM);
+        std::fs::create_dir_all(link.parent().expect("a parent")).expect("laid out");
+        std::os::unix::fs::symlink(std::env::current_exe().expect("the program"), &link)
+            .expect("linked");
+        ended_before_measuring(&machine, Form::Text);
+    }
+
+    #[test]
+    fn a_host_name_holding_a_word_of_the_program_is_measured() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = named(
+            directory.path(),
+            b"laptop-7",
+            Some(b"the laptop's own touchpad"),
+        );
+        let record = run(Topic::Power, &machine, &Settings::default());
+        assert_eq!(record.verdict, Verdict::Recorded, "{record:?}");
+        assert_eq!(measure(&record, "withheld-members"), 0);
+    }
+
+    #[test]
+    fn a_program_that_cannot_be_read_leaves_the_check_to_the_end() {
+        // Whether it cannot be opened or is not there at all -- a machine
+        // without `/proc` -- it is said.
+        for directory_there in [true, false] {
+            let directory = tempfile::tempdir().expect("a directory");
+            let machine = named(directory.path(), b"kq7zvx", None);
+            if directory_there {
+                std::fs::create_dir_all(machine.path(PROGRAM)).expect("laid out");
+            }
+            let record = run(Topic::Power, &machine, &Settings::default());
+            assert_eq!(record.verdict, Verdict::Recorded, "{record:?}");
+            assert!(
+                record.evidence[1]
+                    .starts_with("the harness's own program was not read from /proc/self/exe ("),
+                "{record:?}"
+            );
+            assert!(
+                record.evidence[1].ends_with(
+                    "): a host name of the machine that is one of its words is found at the end alone"
+                ),
+                "{record:?}"
+            );
+        }
     }
 
     #[test]
@@ -834,37 +1290,11 @@ mod tests {
         assert_eq!(
             record.evidence,
             [
-                "the capture's own record held a host name of the machine, as text: its evidence is withheld, and no archive is left"
+                "the capture's own record held a host name of the machine, as text: its evidence is withheld, and no archive is left; name the machine by a name that is no word (decision 0263), then capture again"
             ]
         );
         assert_eq!(record.measures, Vec::new());
         assert!(!machine.path(&Topic::Display.archive()).exists());
-    }
-
-    #[test]
-    fn a_refusal_that_would_name_an_identifier_is_withheld() {
-        // A Bluetooth mouse's battery is named for its address: the member
-        // that holds it is refused, and its name is not said.
-        let directory = tempfile::tempdir().expect("a directory");
-        let machine = laid_out(
-            directory.path(),
-            &[
-                ("/sys/class/input/input9/uniq", b"e4:17:d8:01:02:03\n"),
-                (
-                    "/sys/class/power_supply/hid-e4:17:d8:01:02:03-battery/uevent",
-                    b"POWER_SUPPLY_CAPACITY=80\n",
-                ),
-            ],
-        );
-        let record = run(Topic::Power, &machine, &Settings::default());
-        assert_eq!(record.verdict, Verdict::Failed, "{record:?}");
-        assert_eq!(
-            record.evidence,
-            [
-                "the capture's own record held a unique id of an input device of the machine, as hexadecimal apart by colons: its evidence is withheld, and no archive is left"
-            ]
-        );
-        assert!(!record.line().contains("e4:17:d8"));
     }
 
     #[test]
@@ -896,43 +1326,181 @@ mod tests {
         let mut archive = Archive::default();
         archive.put("bad\0name", Vec::new());
         let check = Check::of(&[]).expect("searchable");
-        let refused = super::passed(&check, &archive).expect_err("refused");
+        let refused = passed(&check, &archive).expect_err("refused");
         assert_eq!(refused.len(), 1);
         assert!(
             refused[0].starts_with("the archive was not written: "),
             "{refused:?}"
         );
-        // What straddles two members is found in the archive's own bytes.
-        let said = super::refused(
-            None,
-            &super::privacy::Finding {
-                kind: Kind::Ssid,
-                form: super::privacy::Form::Text,
-                offset: 9,
-            },
-        );
+        // The members withheld before the writer refused the rest are said
+        // with its refusal.
+        let mac = Identifier::new(
+            Kind::Mac,
+            Value::Bytes(vec![0x3c, 0x52, 0x82, 0x0a, 0xbc, 0xde]),
+        )
+        .expect("an identifier");
+        let check = Check::of(std::slice::from_ref(&mac)).expect("searchable");
+        archive.put("sys/address", b"3c:52:82:0a:bc:de\n".to_vec());
+        let refused = passed(&check, &archive).expect_err("refused");
+        assert_eq!(refused.len(), 2, "{refused:?}");
         assert_eq!(
-            said,
-            "a Wi-Fi network name of the machine occurs in the archive at byte 9, as text: the archive is refused and nothing was written"
+            refused[0],
+            "member sys/address is withheld: a MAC address of the machine occurs in it at byte 0, as hexadecimal apart by colons"
+        );
+        assert!(
+            refused[1].starts_with("the archive was not written: "),
+            "{refused:?}"
         );
         // A display's serial stored big-endian, its last byte the last of a
         // member and its noughts the tar's padding after it: in no member,
-        // and in the archive.
-        let serial = super::privacy::Identifier::new(
-            Kind::DisplaySerial,
-            super::privacy::Value::Number(0x0100_0000),
-        )
-        .expect("an identifier");
-        let check = Check::of(&[serial]).expect("searchable");
+        // and in the archive, which is refused whole -- the members withheld
+        // before said with it.
+        let serial = Identifier::new(Kind::DisplaySerial, Value::Number(0x0100_0000))
+            .expect("an identifier");
+        let check = Check::of(&[serial, mac]).expect("searchable");
         let mut archive = Archive::default();
         archive.put("edid", b"x\x01".to_vec());
-        assert_eq!(found(&check, &archive), Vec::new());
-        let refused = super::passed(&check, &archive).expect_err("refused");
-        assert_eq!(refused.len(), 1, "{refused:?}");
+        archive.put("sys/address", b"3c:52:82:0a:bc:de\n".to_vec());
+        let refused = passed(&check, &archive).expect_err("refused");
+        assert_eq!(refused.len(), 2, "{refused:?}");
+        assert_eq!(
+            refused[0],
+            "member sys/address is withheld: a MAC address of the machine occurs in it at byte 0, as hexadecimal apart by colons"
+        );
         assert!(
-            refused[0]
+            refused[1]
                 .starts_with("a display serial of the machine occurs in the archive at byte "),
             "{refused:?}"
         );
+        assert!(
+            refused[1].ends_with(
+                ", as raw bytes, reversed: the archive is refused and nothing was written"
+            ),
+            "{refused:?}"
+        );
+    }
+
+    #[test]
+    fn a_machine_s_bytes_that_look_like_the_harness_s_own_are_searched_all_the_same() {
+        // The attacker's view: a host named as a key of the harness's
+        // records, and a file of the machine written as such a record. The
+        // check exempts no word for where or how it stands, so the file is
+        // withheld; the rest is written, and holds nothing of the name.
+        let host = Identifier::new(Kind::HostName, Value::Text("verdict".to_owned()))
+            .expect("an identifier");
+        let check = Check::of(&[host]).expect("searchable");
+        let mut archive = Archive::default();
+        archive.put(
+            "capture/frames/overview/record.json",
+            br#"{"claim":"overview","verdict":"held"}"#.to_vec(),
+        );
+        archive.put("sys/class/thermal/thermal_zone0/type", b"acpitz\n".to_vec());
+        let passed = passed(&check, &archive).expect("the rest passed");
+        assert_eq!(passed.members, 1);
+        assert_eq!(passed.withheld.len(), 1);
+        assert_eq!(
+            passed.withheld[0].member,
+            "capture/frames/overview/record.json"
+        );
+        assert_eq!(passed.withheld[0].place, Place::Bytes);
+        assert_eq!(passed.withheld[0].finding.offset, 21);
+        assert!(check.found(&passed.bytes).is_none());
+    }
+
+    /// A member drawn from `pieces`, each a plain word or one of the MAC's
+    /// and the host name's ways of being written.
+    fn member_of(pieces: &[(bool, u8)], written: &[Vec<u8>]) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        for (planted, which) in pieces {
+            if *planted {
+                bytes.extend_from_slice(&written[usize::from(*which) % written.len()]);
+            } else {
+                bytes.extend_from_slice(b"-word-");
+                bytes.push(*which);
+            }
+        }
+        bytes
+    }
+
+    /// Whether a pattern of `identifiers` occurs in `bytes`, by a naive
+    /// search that shares nothing with the check's.
+    fn holds(identifiers: &[Identifier], bytes: &[u8]) -> bool {
+        let lowered = bytes.to_ascii_lowercase();
+        identifiers
+            .iter()
+            .flat_map(Identifier::patterns)
+            .any(|pattern| {
+                let haystack = if pattern.is_folded() { &lowered } else { bytes };
+                haystack
+                    .windows(pattern.bytes().len())
+                    .any(|window| window == pattern.bytes())
+            })
+    }
+
+    proptest! {
+        /// Whatever the members' names and bytes hold, the archive written
+        /// holds no pattern of any identifier and is every member that
+        /// holds none, as it was; every member withheld holds one.
+        #[test]
+        fn what_is_written_holds_nothing_of_the_machine_and_what_holds_nothing_is_written(
+            members in proptest::collection::vec(
+                (any::<bool>(), proptest::collection::vec((any::<bool>(), any::<u8>()), 0..6)),
+                0..6,
+            ),
+        ) {
+            let identifiers = [
+                Identifier::new(Kind::HostName, Value::Text("Laptop".to_owned())).expect("one"),
+                Identifier::new(Kind::Mac, Value::Bytes(vec![0x3c, 0x52, 0x82, 0x0a, 0xbc, 0xde]))
+                    .expect("one"),
+            ];
+            let written: Vec<Vec<u8>> = identifiers
+                .iter()
+                .flat_map(Identifier::patterns)
+                .map(|pattern| pattern.bytes().to_vec())
+                .collect();
+            let check = Check::of(&identifiers).expect("searchable");
+            let mut archive = Archive::default();
+            for (index, (named, pieces)) in members.iter().enumerate() {
+                // A name holds the host name, as a Bluetooth battery's holds
+                // its address, where it is drawn so.
+                let name = if *named { format!("m{index}-LAPTOP") } else { format!("m{index}") };
+                archive.put(name, member_of(pieces, &written));
+            }
+            let holding: Vec<String> = archive
+                .members()
+                .filter(|(name, bytes)| holds(&identifiers, name.as_bytes()) || holds(&identifiers, bytes))
+                .map(|(name, _)| name.to_owned())
+                .collect();
+            let kept: Vec<(String, Vec<u8>)> = archive
+                .members()
+                .filter(|(name, _)| !holding.iter().any(|held| held == name))
+                .map(|(name, bytes)| (name.to_owned(), bytes.to_vec()))
+                .collect();
+            match passed(&check, &archive) {
+                Ok(passed) => {
+                    prop_assert!(!holds(&identifiers, &passed.bytes));
+                    let withheld: Vec<String> =
+                        passed.withheld.iter().map(|member| member.member.clone()).collect();
+                    prop_assert_eq!(&withheld, &holding);
+                    prop_assert_eq!(passed.members, kept.len());
+                    prop_assert_eq!(members_of(&passed.bytes), kept);
+                }
+                Err(said) => {
+                    // Nothing is written only where every member held an
+                    // identifier, or the rest's written bytes did.
+                    let mut rest = Archive::default();
+                    for (name, bytes) in kept {
+                        rest.put(name, bytes);
+                    }
+                    let rest_holds = rest
+                        .written()
+                        .is_ok_and(|bytes| holds(&identifiers, &bytes));
+                    prop_assert!(
+                        (rest.is_empty() && !holding.is_empty()) || rest_holds,
+                        "{said:?}"
+                    );
+                }
+            }
+        }
     }
 }

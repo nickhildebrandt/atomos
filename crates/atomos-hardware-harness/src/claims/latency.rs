@@ -75,6 +75,10 @@ pub const GAP: Duration = Duration::from_millis(50);
 /// The span a motion's random phase is drawn from: a refresh at 60 Hz.
 pub const PHASE_SPAN: Duration = Duration::from_micros(16_667);
 
+/// What the touchpad claim's record says it measures, and what it leaves
+/// outside.
+pub const TOUCHPAD_SCOPE: &str = "the virtual touchpad goes through libinput's touchpad path; the laptop's own touchpad's sampling and its I2C-HID transport are outside this measure";
+
 /// The claim's word for `device`.
 #[must_use]
 pub const fn claim(device: Device) -> &'static str {
@@ -255,9 +259,7 @@ pub fn measured(
         device.word()
     )];
     if device == Device::Touchpad {
-        evidence.push(
-            "the virtual touchpad goes through libinput's touchpad path; the laptop's own touchpad's sampling and its I2C-HID transport are outside this measure".to_owned(),
-        );
+        evidence.push(TOUCHPAD_SCOPE.to_owned());
     }
     judged(device, samples, idle.new_frames, &read, evidence)
 }
