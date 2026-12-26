@@ -37,6 +37,7 @@ use serde::de::{Deserializer, Error as _};
 
 use crate::error::{Error, Invalid};
 use crate::schema::at;
+use crate::schema::registry::{Absence, Block, Described, Field, Kind, Shape, Shaped, Value, Word};
 use crate::schema::removed::{Deduplication, Removed};
 use crate::schema::units::Size;
 use crate::warnings::{self, Warning};
@@ -95,6 +96,269 @@ pub struct Properties {
     /// none, it is refused where its value begins (Q-510).
     #[serde(default)]
     pub dedup: Removed<Deduplication>,
+}
+
+impl Described for Properties {
+    const BLOCK: &'static Block = {
+        let (
+            recordsize,
+            compression,
+            primarycache,
+            secondarycache,
+            logbias,
+            special_small_blocks,
+            quota,
+            refquota,
+            direct,
+            copies,
+            sync,
+            redundant_metadata,
+            dedup,
+        ) = match None::<&Self> {
+            Some(Self {
+                recordsize,
+                compression,
+                primarycache,
+                secondarycache,
+                logbias,
+                special_small_blocks,
+                quota,
+                refquota,
+                direct,
+                copies,
+                sync,
+                redundant_metadata,
+                dedup,
+            }) => (
+                Some(recordsize),
+                Some(compression),
+                Some(primarycache),
+                Some(secondarycache),
+                Some(logbias),
+                Some(special_small_blocks),
+                Some(quota),
+                Some(refquota),
+                Some(direct),
+                Some(copies),
+                Some(sync),
+                Some(redundant_metadata),
+                Some(dedup),
+            ),
+            None => (
+                None, None, None, None, None, None, None, None, None, None, None, None, None,
+            ),
+        };
+        &Block {
+            name: "Properties",
+            help: "A dataset's `zfs` block: ZFS's own properties, an allow-list (zfsprops(7)).",
+            closed: true,
+            fields: &[
+                Field::of(
+                    recordsize,
+                    "recordsize",
+                    Kind::Standard,
+                    Absence::Standard("ZFS's own, as the dataset's profile sets it"),
+                    "The largest block a file's data is written in: a power of two from 512 B to \
+                        16 MiB.",
+                ),
+                Field::of(
+                    compression,
+                    "compression",
+                    Kind::Standard,
+                    Absence::Standard("ZFS's own, as the dataset's profile sets it"),
+                    "How its blocks are compressed: lz4, zstd-1 to zstd-19, or off -- off a \
+                        weakening, acknowledged.",
+                ),
+                Field::of(
+                    primarycache,
+                    "primarycache",
+                    Kind::Standard,
+                    Absence::Standard("ZFS's own, as the dataset's profile sets it"),
+                    "What of it the ARC, the cache in memory, keeps.",
+                ),
+                Field::of(
+                    secondarycache,
+                    "secondarycache",
+                    Kind::Standard,
+                    Absence::Standard("ZFS's own, as the dataset's profile sets it"),
+                    "What of it the L2ARC, the cache on a disk, keeps.",
+                ),
+                Field::of(
+                    logbias,
+                    "logbias",
+                    Kind::Standard,
+                    Absence::Standard("ZFS's own, as the dataset's profile sets it"),
+                    "How its synchronous writes use a log device.",
+                ),
+                Field::of(
+                    special_small_blocks,
+                    "special_small_blocks",
+                    Kind::Standard,
+                    Absence::Standard("ZFS's own, as the dataset's profile sets it"),
+                    "The largest block that goes to the special vdev, up to 16 MiB.",
+                ),
+                Field::of(
+                    quota,
+                    "quota",
+                    Kind::Narrowing,
+                    Absence::Nothing("no limit: the pool's room"),
+                    "The most it and its descendants may hold.",
+                ),
+                Field::of(
+                    refquota,
+                    "refquota",
+                    Kind::Narrowing,
+                    Absence::Nothing("no limit: the pool's room"),
+                    "The most it may hold itself.",
+                ),
+                Field::of(
+                    direct,
+                    "direct",
+                    Kind::Standard,
+                    Absence::Standard("ZFS's own, as the dataset's profile sets it"),
+                    "Whether a program's direct I/O passes the ARC by.",
+                ),
+                Field::of(
+                    copies,
+                    "copies",
+                    Kind::Standard,
+                    Absence::Standard("one: the pool's own redundancy alone"),
+                    "How many copies of each block it keeps beyond the pool's own redundancy: two \
+                        or three.",
+                ),
+                Field::of(
+                    sync,
+                    "sync",
+                    Kind::Standard,
+                    Absence::Standard("when a program asks: ZFS's own"),
+                    "When its writes are committed: `always`, every write as it is made.",
+                ),
+                Field::of(
+                    redundant_metadata,
+                    "redundant_metadata",
+                    Kind::Standard,
+                    Absence::Standard("all of it: ZFS's own"),
+                    "Which of its metadata is kept twice.",
+                ),
+                Field::of(
+                    dedup,
+                    "dedup",
+                    Kind::Removed,
+                    Absence::Nothing(
+                        "none: refused wherever it is written, with any value -- atomos offers no \
+                            deduplication at all (Q-510)",
+                    ),
+                    "Refused: ZFS's deduplication, which atomos does not offer at all (Q-510).",
+                ),
+            ],
+        }
+    };
+}
+
+/// A compression is written as a word with a level: text, which its
+/// reader holds to [`Compression::EXPECTED`].
+impl Shaped for Compression {
+    const SHAPE: Shape = Shape::Value(Value::Text);
+}
+
+impl Shaped for Cached {
+    const SHAPE: Shape = {
+        let (Some(Self::All | Self::Metadata | Self::None) | None) = None::<Self>;
+        Shape::Value(Value::Word(&[
+            Word {
+                word: "all",
+                help: "Its data and its metadata.",
+            },
+            Word {
+                word: "metadata",
+                help: "Its metadata alone.",
+            },
+            Word {
+                word: "none",
+                help: "Nothing of it.",
+            },
+        ]))
+    };
+}
+
+impl Shaped for LogBias {
+    const SHAPE: Shape = {
+        let (Some(Self::Latency | Self::Throughput) | None) = None::<Self>;
+        Shape::Value(Value::Word(&[
+            Word {
+                word: "latency",
+                help: "On the log, at once.",
+            },
+            Word {
+                word: "throughput",
+                help: "Straight to the pool, in larger writes.",
+            },
+        ]))
+    };
+}
+
+impl Shaped for Direct {
+    const SHAPE: Shape = {
+        let (Some(Self::Standard | Self::Always | Self::Disabled) | None) = None::<Self>;
+        Shape::Value(Value::Word(&[
+            Word {
+                word: "standard",
+                help: "Where a program asks for it.",
+            },
+            Word {
+                word: "always",
+                help: "For every read and write.",
+            },
+            Word {
+                word: "disabled",
+                help: "Never.",
+            },
+        ]))
+    };
+}
+
+impl Shaped for Sync {
+    const SHAPE: Shape = {
+        let (Some(Self::Standard | Self::Always | Self::Disabled) | None) = None::<Self>;
+        Shape::Value(Value::Word(&[
+            Word {
+                word: "standard",
+                help: "When a program asks: ZFS's own, which needs no line.",
+            },
+            Word {
+                word: "always",
+                help: "Every write as it is made.",
+            },
+            Word {
+                word: "disabled",
+                help: "Never: refused, as a program told its write is kept loses it.",
+            },
+        ]))
+    };
+}
+
+impl Shaped for RedundantMetadata {
+    const SHAPE: Shape = {
+        let (Some(Self::All | Self::Most | Self::Some | Self::None) | None) = None::<Self>;
+        Shape::Value(Value::Word(&[
+            Word {
+                word: "all",
+                help: "All of it: ZFS's own, which needs no line.",
+            },
+            Word {
+                word: "most",
+                help: "All but the indirect blocks of files' data.",
+            },
+            Word {
+                word: "some",
+                help: "The most critical alone.",
+            },
+            Word {
+                word: "none",
+                help: "None: refused, as one bad block loses whatever it describes.",
+            },
+        ]))
+    };
 }
 
 /// How a dataset's blocks are compressed.
