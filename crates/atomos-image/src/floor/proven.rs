@@ -97,6 +97,14 @@ pub const NEXT: &str = "proven-next";
 /// was written under another Secure Boot state ([`Found::Unbound`]).
 pub const REPLACE: &str = "proven-replace";
 
+/// The mark under [`super::DIRECTORY`] that `atomos-update floor record`
+/// asked for [`NEXT`] to be written on this start, as [`written`] of the
+/// same day: the commands leave it, and `atomos-update floor recorded`, the
+/// unit's step right after them, reads the record back against it, says
+/// whether it was written, and takes it away -- so that the record is said
+/// to be written once the TPM holds it, never before.
+pub const ASKED: &str = "proven-asked";
+
 /// The Name the TPM gives the record written under `policy`, the digest
 /// of its write policy -- or, where `written` is false, defined and never
 /// written: the handle, the name algorithm, [`ATTRIBUTES`], the policy and
