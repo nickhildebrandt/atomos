@@ -379,19 +379,11 @@ fn a_cluster_of_one_server_lets_its_pods_reach_each_other_and_no_other_member() 
 fn a_pod_sends_only_from_its_own_members_subnet() {
     // A member's ruleset, loaded where a router is, with its own pods' set
     // as k3s's unit writes it for the subnet flannel gave it.
-    let member = common::built_assembled(common::cluster().swap_remove(0));
-    let written = member.text("/etc/nftables.conf");
-    let own = common::oracle::scratch("atomos-k3s-pods");
-    let laid = own.path().join("own.nft");
-    let subnet = atomos_node::pods::Network::read("10.42.0.0/24").expect("a subnet");
-    std::fs::write(&laid, atomos_node::pods::file(subnet)).expect("written");
-    let laid = laid.to_str().expect("a path in UTF-8");
-    let asked = |ruleset: &str, environment: &[(&str, &str)]| {
-        common::oracle::behaviour(&member.image, ruleset, "pods", environment)
-    };
+    let pods = PodsMember::new();
+    let (written, laid) = (&pods.written, pods.laid.as_str());
     // As itself it passes; as another member's pod, or as an address of
     // no pod's, it is dropped at its own interface.
-    let said = asked(&written, &[("PODS_OWN", laid)]);
+    let said = pods.asked(written, &[("PODS_OWN", laid)]);
     assert!(said.contains("from 10.42.0.7: dropped 0\n"), "{said}");
     assert!(said.contains("from 10.42.1.7: dropped 1\n"), "{said}");
     assert!(said.contains("from 5.1.0.99: dropped 2\n"), "{said}");
@@ -401,13 +393,120 @@ fn a_pod_sends_only_from_its_own_members_subnet() {
         &format!("ip saddr != @{}", atomos_node::pods::SET),
         &format!("ip saddr != {}", atomos_config::project::POD_RANGE),
     );
-    assert_ne!(ranged, written, "the check names the set");
-    let said = asked(&ranged, &[("PODS_OWN", laid)]);
+    assert_ne!(&ranged, written, "the check names the set");
+    let said = pods.asked(&ranged, &[("PODS_OWN", laid)]);
     assert!(said.contains("from 10.42.1.7: dropped 0\n"), "{said}");
     assert!(said.contains("from 5.1.0.99: dropped 1\n"), "{said}");
     // Before k3s says the subnet, nothing passes: the set is empty.
-    let said = asked(&written, &[]);
+    let said = pods.asked(written, &[]);
     assert!(said.contains("from 10.42.0.7: dropped 1\n"), "{said}");
+}
+
+#[test]
+#[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
+fn a_pod_whose_namespace_comes_late_is_given_its_card_once_it_is_there() {
+    // What a loaded machine did to the oracle by chance, done on purpose:
+    // every `unshare` it starts held back a second before it unshares
+    // anything. A card moved into the pod's namespace before it is there
+    // lands in the router's own, and the pod has none ("Cannot find device
+    // eth0"); the oracle waits for the namespace, and the pod is judged as
+    // above.
+    let said = pods_judged_with_a_stand_in("unshare", |unshare| {
+        format!("sleep 1\nexec '{unshare}' \"$@\"")
+    });
+    assert!(said.contains("from 10.42.0.7: dropped 0\n"), "{said}");
+    assert!(said.contains("from 10.42.1.7: dropped 1\n"), "{said}");
+    assert!(said.contains("from 5.1.0.99: dropped 2\n"), "{said}");
+}
+
+#[test]
+#[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
+fn a_pod_s_packet_is_counted_once_the_ruleset_has_judged_it_however_late() {
+    // The pod's sender returning a second before its packet is sent: as
+    // a packet waits, after its `sendto` returned, for the router's answer
+    // of the gateway's address or in a loaded CPU's queue. Each count is
+    // read once the ruleset has judged the packet, never a pause after it
+    // was handed over.
+    let said = pods_judged_with_a_stand_in("python3", |python| {
+        format!("(sleep 1; exec '{python}' \"$@\") &")
+    });
+    assert!(said.contains("from 10.42.0.7: dropped 0\n"), "{said}");
+    assert!(said.contains("from 10.42.1.7: dropped 1\n"), "{said}");
+    assert!(said.contains("from 5.1.0.99: dropped 2\n"), "{said}");
+}
+
+/// A member of the cluster, as the pods' oracle asks of it: its ruleset as
+/// written, and its own pods' set as k3s's unit writes it for the subnet
+/// flannel gave it, `10.42.0.0/24`.
+struct PodsMember {
+    /// The member, built.
+    member: common::Built,
+    /// The member's ruleset.
+    written: String,
+    /// The directory the set's file is laid in, kept while it is read.
+    _own: tempfile::TempDir,
+    /// The set's file.
+    laid: String,
+}
+
+impl PodsMember {
+    /// The cluster's founder, its set's file laid.
+    fn new() -> Self {
+        let member = common::built_assembled(common::cluster().swap_remove(0));
+        let written = member.text("/etc/nftables.conf");
+        let own = common::oracle::scratch("atomos-k3s-pods");
+        let laid = own.path().join("own.nft");
+        let subnet = atomos_node::pods::Network::read("10.42.0.0/24").expect("a subnet");
+        std::fs::write(&laid, atomos_node::pods::file(subnet)).expect("written");
+        let laid = laid.to_str().expect("a path in UTF-8").to_owned();
+        Self {
+            member,
+            written,
+            _own: own,
+            laid,
+        }
+    }
+
+    /// What the oracle's `pods` says of `ruleset`, loaded where a router
+    /// is, with `environment`.
+    fn asked(&self, ruleset: &str, environment: &[(&str, &str)]) -> String {
+        common::oracle::behaviour(&self.member.image, ruleset, "pods", environment)
+    }
+}
+
+/// What the oracle says of the member's pods, as
+/// [`a_pod_sends_only_from_its_own_members_subnet`] asks it first, with
+/// `program` found first on its `PATH` as a stand-in whose shell lines
+/// `run` makes of the program's own path: the program held back as a
+/// loaded machine may hold it back.
+fn pods_judged_with_a_stand_in(program: &str, run: impl FnOnce(&str) -> String) -> String {
+    let pods = PodsMember::new();
+    let searched = std::env::var_os("PATH").expect("a PATH");
+    let found = std::env::split_paths(&searched)
+        .map(|directory| directory.join(program))
+        .find(|at| at.is_file())
+        .unwrap_or_else(|| panic!("{program} is installed"));
+    let held = common::oracle::scratch("atomos-k3s-held");
+    // Written by a process of its own (§5d rule 36).
+    atomos_testkit::executable::write(
+        held.path().join(program),
+        format!(
+            "#!/bin/sh\n{}\n",
+            run(found.to_str().expect("a path in UTF-8"))
+        ),
+        0o755,
+    );
+    let path = std::env::join_paths(
+        std::iter::once(held.path().to_owned()).chain(std::env::split_paths(&searched)),
+    )
+    .expect("a PATH");
+    pods.asked(
+        &pods.written,
+        &[
+            ("PODS_OWN", &pods.laid),
+            ("PATH", path.to_str().expect("a PATH in UTF-8")),
+        ],
+    )
 }
 
 /// k3s's step for a founder of the cluster of `lab`, as the planner writes
