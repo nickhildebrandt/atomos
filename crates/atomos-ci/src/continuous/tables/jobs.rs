@@ -13,9 +13,7 @@
 
 use std::fmt;
 
-use jiff::Timestamp;
-
-use super::{Misread, revision, rows, time, written};
+use super::{Misread, Second, revision, rows, time};
 
 /// The table's path in the repository.
 pub const PATH: &str = "ci/continuous-jobs.tsv";
@@ -66,8 +64,8 @@ impl fmt::Display for Job {
 /// A job's last good run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Good {
-    /// When it ended.
-    pub ended: Timestamp,
+    /// The second it ended in.
+    pub ended: Second,
     /// The revision it tested.
     pub revision: String,
     /// What it did.
@@ -81,8 +79,8 @@ pub struct State {
     pub job: Job,
     /// Its last good run, where it had one.
     pub good: Option<Good>,
-    /// When its newest run ended, where it had one.
-    pub newest: Option<Timestamp>,
+    /// The second its newest run ended in, where it had one.
+    pub newest: Option<Second>,
     /// Why that run is or is not good.
     pub why: String,
 }
@@ -95,7 +93,7 @@ impl State {
             || ("-".to_owned(), "-", "-"),
             |good| {
                 (
-                    written(good.ended),
+                    good.ended.to_string(),
                     good.revision.as_str(),
                     good.done.as_str(),
                 )
@@ -104,7 +102,8 @@ impl State {
         format!(
             "{}\t{good}\t{run}\t{done}\t{}\t{}\n",
             self.job,
-            self.newest.map_or_else(|| "-".to_owned(), written),
+            self.newest
+                .map_or_else(|| "-".to_owned(), |newest| newest.to_string()),
             self.why
         )
     }
@@ -173,10 +172,19 @@ pub fn read(text: &str) -> Result<Vec<State>, Misread> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Good, HEADER, Job, State, read, write};
+    use std::fmt::Write as _;
 
-    fn at(text: &str) -> jiff::Timestamp {
-        text.parse().expect("a time")
+    use proptest::prelude::*;
+
+    use super::{Good, HEADER, Job, Second, State, read, write};
+
+    fn at(text: &str) -> Second {
+        Second::read(text).expect("a second")
+    }
+
+    /// The job's row a time's text stands in, the rest of it in form.
+    fn row(good: &str, newest: &str) -> String {
+        format!("mutation\t{good}\t669a2bc2\tshard 27\t{newest}\tits baseline failed\n")
     }
 
     /// Specification: each job's row, a good run or none, reads back.
@@ -253,5 +261,173 @@ mod tests {
         assert!(why("fuzzing\t2026-12-22\t73472ece\tx\t-\tw").contains("no time"));
         assert!(why("fuzzing\t2026-12-22T00:00:00Z\t7347\tx\t-\tw").contains("no revision"));
         assert!(why("fuzzing\t-\t-\t-\tsoon\tw").contains("no time"));
+    }
+
+    /// Verifies: REQ-CI-6082. Technique: partition. Oracle: specification.
+    /// A row whose time holds a fraction of a second, in either column and
+    /// in either of ISO 8601's forms, is refused at its line, its text
+    /// named: the table holds whole seconds, so that what reads is written
+    /// as it was read. The first input is a find of
+    /// `read_continuous_tables` (roadmap M0.439), kept among its seeds.
+    #[test]
+    fn a_row_with_a_fraction_of_a_second_is_refused_at_its_line() {
+        let found = "\u{2}fuzzing\t-\t-\t-\t-\tthe gckoroqwz-iki$\n\
+                     mutation\t2026-12-13T04:38:00Z\t258b5fd2\ts 27: 556f- 39 syvtsucb\t\
+                     2156-12-22T023142,1Z\tqzfwa 0: qos (Dergthe)\n";
+        // The first byte picks the table in the fuzz target; the second
+        // line is the row.
+        let table = found.strip_prefix('\u{2}').expect("the jobs' pick");
+        let misread = read(table).expect_err("a fraction");
+        assert_eq!(misread.line, 2);
+        assert_eq!(
+            misread.why,
+            "\"2156-12-22T023142,1Z\" is no time written YYYY-MM-DDTHH:MM:SSZ, \
+             a whole second of UTC"
+        );
+        for (good, newest, fraction) in [
+            (
+                "2026-12-13T04:38:00.5Z",
+                "2026-12-22T09:21:00Z",
+                "2026-12-13T04:38:00.5Z",
+            ),
+            (
+                "2026-12-13T04:38:00Z",
+                "2026-12-22T09:21:00,5Z",
+                "2026-12-22T09:21:00,5Z",
+            ),
+            (
+                "2026-12-13T043800.5Z",
+                "2026-12-22T09:21:00Z",
+                "2026-12-13T043800.5Z",
+            ),
+        ] {
+            let text = format!("{HEADER}{}", row(good, newest));
+            let misread = read(&text).expect_err(&text);
+            assert_eq!(
+                (misread.line, misread.why),
+                (
+                    HEADER.lines().count() + 1,
+                    format!(
+                        "{fraction:?} is no time written YYYY-MM-DDTHH:MM:SSZ, \
+                         a whole second of UTC"
+                    )
+                ),
+                "{text}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-CI-6082. Technique: partition. Oracle: specification.
+    /// A state whose times came to the nanosecond -- cargo-mutants' end of
+    /// a run -- holds the seconds they fell in, is written as those, and
+    /// reads back as the very state.
+    #[test]
+    fn a_state_from_times_finer_than_a_second_is_written_as_it_reads() {
+        let instant = |text: &str| Second::containing(text.parse().expect("a time"));
+        let state = State {
+            job: Job::Mutation,
+            good: Some(Good {
+                ended: instant("2026-12-09T06:06:29.139611141Z"),
+                revision: "669a2bc2".to_owned(),
+                done: "shard 27".to_owned(),
+            }),
+            newest: Some(instant("2026-12-22T09:21:00.999999999Z")),
+            why: "its baseline failed".to_owned(),
+        };
+        let text = write(std::slice::from_ref(&state));
+        assert!(text.ends_with(&row("2026-12-09T06:06:29Z", "2026-12-22T09:21:00Z")));
+        assert_eq!(read(&text), Ok(vec![state]));
+    }
+
+    /// A time's text for the property below: the second's own, or, where
+    /// `otherwise` is given, that second with a fraction, as cargo-mutants
+    /// writes it, in ISO 8601's extended form or, where it says so, in the
+    /// basic form of the time of day.
+    fn spelt(seconds: i64, otherwise: Option<&(bool, String)>) -> String {
+        let second = Second::containing(jiff::Timestamp::from_second(seconds).expect("in range"))
+            .to_string();
+        let Some((basic, fraction)) = otherwise else {
+            return second;
+        };
+        let whole = second.trim_end_matches('Z');
+        let (day, time) = whole.split_at("YYYY-MM-DDT".len());
+        let time = if *basic {
+            time.replace(':', "")
+        } else {
+            time.to_owned()
+        };
+        format!("{day}{time}{fraction}Z")
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Verifies: REQ-CI-6082. Technique: property. Oracle: relation
+        /// (read-write-read). A table of any rows -- a job a row at most, as
+        /// the table holds one a job -- a time of them spelt with a fraction
+        /// or not -- in ISO 8601's basic form too, as long as a whole
+        /// second's spelling where the fraction has one digit -- reads only
+        /// where none is; and what reads, written, reads as the same rows, in
+        /// the table's order.
+        #[test]
+        fn a_table_that_reads_is_written_as_it_reads(
+            rows in prop::collection::vec(
+                (
+                    prop::sample::select(vec!["fuzzing", "mutation"]),
+                    prop::option::of((
+                        0i64..4_102_444_800,
+                        prop::option::of((any::<bool>(), "[.,][0-9]{1,9}")),
+                        "[0-9a-f]{7,40}",
+                        "[a-z0-9:, ]{0,20}[a-z0-9]",
+                    )),
+                    prop::option::of((
+                        0i64..4_102_444_800,
+                        prop::option::of((any::<bool>(), "[.,][0-9]{1,9}")),
+                    )),
+                    "[a-z0-9:, ()]{0,30}[a-z)]",
+                ),
+                0..4,
+            ),
+        ) {
+            let mut text = HEADER.to_owned();
+            let mut fractions = false;
+            let mut written = std::collections::BTreeSet::new();
+            for (job, good, newest, why) in rows.iter().filter(|row| written.insert(row.0)) {
+                let (good, revision, done) = good.as_ref().map_or_else(
+                    || ("-".to_owned(), "-", "-"),
+                    |(seconds, otherwise, revision, done)| {
+                        fractions |= otherwise.is_some();
+                        (spelt(*seconds, otherwise.as_ref()), revision.as_str(), done.as_str())
+                    },
+                );
+                let newest = newest.as_ref().map_or_else(
+                    || "-".to_owned(),
+                    |(seconds, otherwise)| {
+                        fractions |= otherwise.is_some();
+                        spelt(*seconds, otherwise.as_ref())
+                    },
+                );
+                writeln!(text, "{job}\t{good}\t{revision}\t{done}\t{newest}\t{why}")
+                    .expect("a row written");
+            }
+            match read(&text) {
+                Ok(mut states) => {
+                    prop_assert!(!fractions, "a fraction read: {}", text);
+                    let again = read(&write(&states));
+                    states.sort_by_key(|state| state.job);
+                    prop_assert_eq!(again, Ok(states));
+                }
+                Err(misread) => {
+                    prop_assert!(
+                        fractions,
+                        "{} refused at line {}: {}",
+                        text,
+                        misread.line,
+                        misread.why
+                    );
+                    prop_assert!(misread.why.contains("a whole second of UTC"), "{}", misread.why);
+                }
+            }
+        }
     }
 }

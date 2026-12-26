@@ -32,8 +32,8 @@ use atomos_conformance::Class;
 use atomos_output::Output;
 use jiff::{SignedDuration, Timestamp};
 
+use super::tables;
 use super::tables::jobs::{self, Job, State};
-use super::tables::{self, written};
 use crate::snapshot;
 
 /// The rule the watch holds, beside its paragraph in CONTRIBUTING §10
@@ -186,28 +186,28 @@ pub fn standing(good: Option<Timestamp>, now: Timestamp) -> Standing {
 fn of_state(state: &State, now: Timestamp) -> Said {
     let newest = format!(
         "its newest run {}: {}",
-        state.newest.map_or_else(|| "none".to_owned(), written),
+        state
+            .newest
+            .map_or_else(|| "none".to_owned(), |newest| newest.to_string()),
         state.why
     );
-    let standing = standing(state.good.as_ref().map(|good| good.ended), now);
+    let standing = standing(state.good.as_ref().map(|good| good.ended.instant()), now);
     let bound = BOUND.as_hours();
     let text = match (&state.good, standing) {
         (Some(good), Standing::Ahead) => format!(
             "its last good run is said to have ended {}, more than {} hour ahead of this \
              machine's clock: the clock of the machine that recorded it or this one is wrong, \
              and its age says nothing; at {}: {}; {newest}",
-            written(good.ended),
+            good.ended,
             snapshot::SKEW.as_hours(),
             good.revision,
             good.done
         ),
         (Some(good), _) => {
-            let since = age(now.duration_since(good.ended));
+            let since = age(now.duration_since(good.ended.instant()));
             let last = format!(
                 "its last good run ended {} ({since} ago) at {}: {}",
-                written(good.ended),
-                good.revision,
-                good.done
+                good.ended, good.revision, good.done
             );
             if standing == Standing::Old {
                 format!(
@@ -334,6 +334,7 @@ mod tests {
         Asked, BOUND, CLASS, Failure, RULE, Said, Standing, WARNED, age, of_table, standing,
         status, watched,
     };
+    use crate::continuous::tables::Second;
     use crate::continuous::tables::jobs::{self, Good, Job, State};
     use crate::process::Program;
     use crate::snapshot;
@@ -359,11 +360,11 @@ mod tests {
             State {
                 job,
                 good: good.map(|ended| Good {
-                    ended,
+                    ended: Second::containing(ended),
                     revision: "669a2bc2".to_owned(),
                     done: "shard 27: 752 mutant(s) tested, 39 survived".to_owned(),
                 }),
-                newest: Some(before(60)),
+                newest: Some(Second::containing(before(60))),
                 why: "shard 0: its baseline passed, and it tested".to_owned(),
             },
             State {
@@ -441,7 +442,7 @@ mod tests {
                 .map(|(job, seconds)| State {
                     job,
                     good: seconds.map(|seconds| Good {
-                        ended: before(seconds),
+                        ended: Second::containing(before(seconds)),
                         revision: "73472ece".to_owned(),
                         done: "w".to_owned(),
                     }),

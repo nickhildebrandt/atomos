@@ -51,6 +51,7 @@ use jiff::Timestamp;
 use self::campaigns::{Campaign, Ended};
 use self::import::{Judge, Repository};
 use self::programs::Programs;
+use self::tables::Second;
 use crate::model::Stage;
 use crate::process::Program;
 use crate::tools;
@@ -237,7 +238,7 @@ pub fn main(arguments: &[String]) -> ExitCode {
         } => recorded(
             &results,
             &Campaign {
-                ended_at: Timestamp::now(),
+                ended_at: Second::containing(Timestamp::now()),
                 revision,
                 target,
                 ended,
@@ -530,7 +531,8 @@ esac
     fn a_campaign_is_appended_to_the_record_as_a_line_of_its_own() {
         let directory = tempfile::tempdir().expect("a directory");
         let campaign = |target: &str, ended: Ended| Campaign {
-            ended_at: "2026-12-22T09:00:00Z".parse().expect("a time"),
+            ended_at: crate::continuous::tables::Second::read("2026-12-22T09:00:00Z")
+                .expect("a second"),
             revision: "73472ece".to_owned(),
             target: target.to_owned(),
             ended,
