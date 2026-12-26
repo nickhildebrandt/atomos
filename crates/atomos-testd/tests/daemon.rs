@@ -46,7 +46,8 @@ fn no_claims_are_answered_by_a_summary_of_nothing_and_the_run_holds() {
     let said = String::from_utf8_lossy(&out.stdout);
     assert!(
         said.lines()
-            .any(|line| line == "TESTD summary 0 answered, 0 failed, 0 elsewhere, 0 unbuilt"),
+            .any(|line| line
+                == "TESTD summary 0 answered, 0 failed, 0 elsewhere, 0 unbuilt, 0 unjudged"),
         "{said}"
     );
     assert!(

@@ -372,8 +372,10 @@ pub(crate) fn every_pool_claim_holds(round: &str) {
     }
     super::booted::every_failure_read(round);
     assert!(
-        !answers.iter().any(|line| line.starts_with("TESTD failed ")),
-        "a claim failed once the pool was there:\n{round}"
+        !answers
+            .iter()
+            .any(|line| super::booted::not_passed(line).is_some()),
+        "a claim failed or was not judged once the pool was there:\n{round}"
     );
 }
 

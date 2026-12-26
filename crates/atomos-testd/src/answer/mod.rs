@@ -46,6 +46,10 @@ pub(crate) enum Answer {
     /// About something not built yet, which the claim says, and it does not
     /// hold: neither a pass nor a failure.
     Unbuilt(String),
+    /// Not judged, and why: what it is judged by was not there -- the
+    /// machine as an attack needs it, after one whose units outlived their
+    /// kill -- so that it neither holds nor fails. Never a pass.
+    Unjudged(String),
 }
 
 /// A value a claim expects, the one the machine was found to hold, and
@@ -82,6 +86,7 @@ impl Answer {
             Self::Failed(_) | Self::Compared(_) => "failed",
             Self::Elsewhere(_) => "elsewhere",
             Self::Unbuilt(_) => "unbuilt",
+            Self::Unjudged(_) => "unjudged",
         }
     }
 
@@ -90,7 +95,7 @@ impl Answer {
         match self {
             Self::Ok | Self::Measured(_) => true,
             Self::Compared(compared) => compared.holds,
-            Self::Failed(_) | Self::Elsewhere(_) | Self::Unbuilt(_) => false,
+            Self::Failed(_) | Self::Elsewhere(_) | Self::Unbuilt(_) | Self::Unjudged(_) => false,
         }
     }
 
@@ -103,7 +108,9 @@ impl Answer {
     pub(crate) fn detail(&self) -> &str {
         match self {
             Self::Ok => "",
-            Self::Failed(why) | Self::Unbuilt(why) | Self::Measured(why) => why,
+            Self::Failed(why) | Self::Unbuilt(why) | Self::Unjudged(why) | Self::Measured(why) => {
+                why
+            }
             Self::Compared(compared) => &compared.why,
             Self::Elsewhere(why) => why,
         }
@@ -117,7 +124,8 @@ impl Answer {
             | Self::Measured(_)
             | Self::Failed(_)
             | Self::Elsewhere(_)
-            | Self::Unbuilt(_) => None,
+            | Self::Unbuilt(_)
+            | Self::Unjudged(_) => None,
         }
     }
 
@@ -135,6 +143,7 @@ impl Answer {
             "ok" => answer::Verdict::Ok,
             "failed" => answer::Verdict::Failed,
             "elsewhere" => answer::Verdict::Elsewhere,
+            "unjudged" => answer::Verdict::Unjudged,
             _ => answer::Verdict::Unbuilt,
         };
         let (expected, found) = self.values().unzip();
@@ -1898,6 +1907,7 @@ mod tests {
         for (answer, verdict) in [
             (Answer::Elsewhere("the prober"), Verdict::Elsewhere),
             (Answer::Unbuilt("later".to_owned()), Verdict::Unbuilt),
+            (Answer::Unjudged("not made".to_owned()), Verdict::Unjudged),
             (Answer::Measured("3 ms".to_owned()), Verdict::Ok),
             (
                 Answer::compared(

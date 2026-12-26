@@ -848,11 +848,12 @@ fn machines<'a>(
     Ok((image, prober))
 }
 
-/// Whether a claim failed of those `said` answers, by `speaker`'s lines.
+/// Whether a claim failed of those `said` answers, by `speaker`'s lines, or
+/// was not judged: neither is a pass.
 fn failed(said: &str, speaker: Speaker) -> bool {
     said.lines()
         .filter_map(|line| report::answered(line, speaker))
-        .any(|claim| matches!(claim.answer, Answer::Failed(_)))
+        .any(|claim| matches!(claim.answer, Answer::Failed(_) | Answer::Unjudged(_)))
 }
 
 /// Whether the run disturbs the machine: where `disturbing` asks it to,
@@ -1738,6 +1739,10 @@ mod tests {
         assert!(!super::failed(held, Speaker::Machine));
         assert!(super::failed(held, Speaker::Prober));
         assert!(!super::failed("", Speaker::Machine));
+        // Not judged is no pass either: nothing is disturbed after it.
+        let unjudged = "TESTD ok system:hostname/live [hostname:4]\n\
+                        TESTD unjudged exhaustion:log_flood [exhaustion:-]\tnot made\n";
+        assert!(super::failed(unjudged, Speaker::Machine));
         let time = [super::Disturbance::Time];
         let all_held = "TESTD ok system:hostname/live [hostname:4]\n";
         assert!(super::disturbs(&time, (all_held, "")));

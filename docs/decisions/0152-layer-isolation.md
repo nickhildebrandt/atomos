@@ -24,7 +24,9 @@ the workload stands at its bound, a kill outside the workload its first
 failure · **Amended 2026-12-26** (block breakwaits, measurement 0432, the
 coordinator's ruling of that day): §4 -- the workload's tasks a number of
 the machine's, as many processes as half of its throttle holds, and the
-kernel's `pid_max` set on its command line ·
+kernel's `pid_max` set on its command line; the attack round -- an attack
+whose units outlive their kill fails by their names, and the attacks after
+it are not judged, never a pass ·
 **Amends:** [0031](0031-the-vault-opened-at-boot.md)'s halt (the part of
 roadmap M7.34 and Q-499 that replaced it: on every machine, not only one that
 serves networks), [0067](0067-atomos-writes-its-own-updates.md)'s trial for
@@ -339,6 +341,21 @@ brought to its bound within what the test's wait leaves it, and how long
 the machine would take at the slowest rates seen: a red of its own kind,
 never a pass, and never the test's wait running out instead. The 600
 seconds stay.
+*(Amended 2026-12-26, block breakwaits.)* **An attack whose units outlive
+their kill is its own failure, and nothing after it is judged.** The
+claim's cleanup kills every group of its attack and waits for systemd's
+stop of its units, which ends once their groups are empty, as long as a
+unit is given past its kill -- sixty seconds, twice the longest a bomb's
+processes were seen to take to be gone -- and fails naming each unit and
+group still there; the test daemon reads the groups once the claim
+answered and fails it, naming each unit whose group still holds a
+process, whatever the claim could still say -- a claim its own time ended
+among them. Every attack after it is not
+made, and its answer is `unjudged`: an attack beside the last one's
+leftovers proves nothing of either, and saying it failed would blame it
+for what it never met. Not judged is a verdict of its own on the daemon's
+line and in `atomos test`'s summary, and never a pass: a round with one,
+and a run, did not pass.
 Where the workload's memory holds the thread bomb or the files' attacker
 back before its own bound -- the kiosk's 104 MB, less than 5,900 threads or
 half a million files cost -- that is the bound met, named in the claim's

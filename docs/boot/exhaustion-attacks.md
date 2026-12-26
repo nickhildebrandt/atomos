@@ -187,7 +187,12 @@ asked all the same: the attackers are its workload. Each claim of the
 catalogue is of the kind `attack`, asked only in the attack round of a start
 that asks for it (decision 0152, amended 2026-12-25; [the test
 daemon](testd.md)): after every other claim, each attack once the machine is
-back as it was before the round, and waited for to be back again after it. Asked with every other claim at every
+back as it was before the round, and waited for to be back again after it.
+An attack whose units' groups still hold a process once its claim answered
+fails, naming each unit -- the test daemon reads their `cgroup.events` --
+and the attacks after it are not made and not judged
+(`unjudged`, never a pass): an attack beside the last one's leftovers judges
+neither (the coordinator's ruling of 2026-12-26). Asked with every other claim at every
 boot of a test, as until then, it took 17 to 50 seconds of each start and
 the memory the claims and tests beside it needed.
 

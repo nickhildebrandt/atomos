@@ -30,6 +30,10 @@ pub(crate) enum Answer {
     Unasked(String),
     /// It is about what is not built, and what.
     Unbuilt(String),
+    /// It was not judged, and why: an attack after one whose units outlived
+    /// their kill, not made (decision 0152). Never a pass: a run with one
+    /// did not pass.
+    Unjudged(String),
 }
 
 /// One claim the image carries, and its answer.
@@ -111,6 +115,7 @@ pub(crate) fn answers(
                 (Some(Verdict::Elsewhere) | None, true) | (Some(Verdict::Ok), _) => Answer::Held,
                 (Some(Verdict::Failed), _) => Answer::Failed(reason(said)),
                 (Some(Verdict::Unbuilt), _) => Answer::Unbuilt(reason(said)),
+                (Some(Verdict::Unjudged), _) => Answer::Unjudged(reason(said)),
                 (Some(Verdict::Elsewhere), false) => {
                     Answer::Unasked(format!("{}, and the prober did not ask it", reason(said)))
                 }
@@ -340,6 +345,7 @@ pub(crate) fn answered(line: &str, speaker: Speaker) -> Option<Claim> {
         Verdict::Ok => Answer::Held,
         Verdict::Failed => Answer::Failed(said.reason.clone()),
         Verdict::Unbuilt => Answer::Unbuilt(said.reason.clone()),
+        Verdict::Unjudged => Answer::Unjudged(said.reason.clone()),
         Verdict::Elsewhere => return None,
     };
     Some(Claim {
@@ -396,6 +402,27 @@ mod tests {
             .find(|claim| claim.id == id)
             .unwrap_or_else(|| panic!("{id} has an answer"))
             .answer
+    }
+
+    /// Verifies: REQ-BOOT-211. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_claim_said_not_judged_is_not_judged_with_why() {
+        // One partition of the verdicts, `unjudged`, read as the line
+        // arrives and from the whole round, as the daemon's line says it.
+        let line = "TESTD unjudged exhaustion:log_flood [exhaustion:-]\tnot made: an attack's \
+                    units outlived their kill";
+        let why = "not made: an attack's units outlived their kill".to_owned();
+        assert_eq!(
+            super::answered(line, Speaker::Machine).map(|claim| claim.answer),
+            Some(Answer::Unjudged(why.clone()))
+        );
+        let claims = "exhaustion:log_flood\t3\texhaustion:-\tattack\ttrue\n";
+        let said = format!("{line}\n");
+        let answered = super::answers(claims, (&said, ""), (&BTreeMap::new(), &BTreeMap::new()));
+        assert_eq!(
+            answer(&answered, "exhaustion:log_flood"),
+            &Answer::Unjudged(why)
+        );
     }
 
     #[test]

@@ -130,11 +130,22 @@ pub enum Verdict {
     Elsewhere,
     /// About something not built yet, and it does not hold: `unbuilt`.
     Unbuilt,
+    /// Not judged, and why: what it needs was not there to be judged by --
+    /// an attack after one whose units outlived their kill, not made -- so
+    /// that it neither held nor failed: `unjudged`. Never a pass: a run with
+    /// one is not passed (decision 0152).
+    Unjudged,
 }
 
 impl Verdict {
     /// Every verdict.
-    pub const ALL: [Self; 4] = [Self::Ok, Self::Failed, Self::Elsewhere, Self::Unbuilt];
+    pub const ALL: [Self; 5] = [
+        Self::Ok,
+        Self::Failed,
+        Self::Elsewhere,
+        Self::Unbuilt,
+        Self::Unjudged,
+    ];
 
     /// The word the line says it by.
     #[must_use]
@@ -144,6 +155,7 @@ impl Verdict {
             Self::Failed => "failed",
             Self::Elsewhere => "elsewhere",
             Self::Unbuilt => "unbuilt",
+            Self::Unjudged => "unjudged",
         }
     }
 
@@ -426,7 +438,7 @@ mod tests {
 
     #[test]
     fn each_speaker_and_verdict_is_read_from_wherever_a_console_puts_it() {
-        // Technique: partition -- the two speakers by the four verdicts --
+        // Technique: partition -- the two speakers by the five verdicts --
         // with what a console puts around a line: the kernel's time and the
         // journal's prefix before it, a carriage return after it.
         // Oracle: the specification's grammar.
