@@ -18,9 +18,9 @@ the period it does it by:
 
 | Mechanism | Where | Its period | Short |
 | --- | --- | --- | --- |
-| The servers' intermediate, issued at every start, renewed thirty days before it ends | `atomos-keyring` watch | a year; checked every day | an hour; checked every minute, renewed five minutes before |
-| A server certificate (`issue`), for as long as its intermediate | `atomos-keyring` | as the intermediate | as the intermediate |
-| The root's warning, sixty days before it ends | `atomos-keyring` watch | ten years | never reached: claimed apart (`trust:root_lasts`) |
+| A server certificate (`issue`), issued at every start from the machine's issuing intermediate, renewed thirty days before it ends | `atomos-keyring` watch | a year, never past the intermediate, which lasts ninety days; checked every day | an hour; checked every minute, renewed five minutes before |
+| The machine's issuing intermediate, issued by the root at the build, again sixty days before it ends; said thirty days before it ends, where no update brought another | the build; `atomos-keyring` watch | ninety days | never reached: the build's (Q-485) |
+| The root's warning, sixty days before it ends | `atomos validate` and `atomos build` (`ca-root-ending`) | ten years | never reached: claimed apart (`trust:root_lasts`) |
 | The journal's retention, by the clock as the time service set it (decision 0295) | `journal`, `atomos-time retain-journal` hourly | `retention.security_evidence` days | hours |
 | A lease the machine hands out | `kea` | twelve hours | two minutes |
 | A lease the machine takes | NetworkManager, its provider's | the provider's | as it is: the prober's is a minute |

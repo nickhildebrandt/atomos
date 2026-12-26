@@ -719,7 +719,7 @@ fn sources() -> String {
         "tests/common",
         "../atomos-settings/tests",
         // The cluster's authorities, held to OpenSSL where they are made.
-        "../atomos-vault/tests",
+        "../atomos-pki/tests",
         "../atomos-cli/tests",
         "../atomos-cli/tests/qemu",
     ] {

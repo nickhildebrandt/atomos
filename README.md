@@ -85,7 +85,7 @@ prove itself.
 | Cluster services: k3s, PostgreSQL through CloudNativePG, atomos's own S3 | In progress <!-- roadmap: M5.1 M5.9 M23.1 --> |
 | Virtual machines on KubeVirt | Planned <!-- roadmap: M11.1 M11.2 --> |
 | Identity management: atomos Identity, written new from the standards | Planned <!-- roadmap: M6.5 M6.6 --> |
-| Certificate authority and device identity | Planned <!-- roadmap: M18.2 M18.7 --> |
+| Certificate authority and device identity | In progress <!-- roadmap: M18.2 M18.7 --> |
 | Metrics, logs and dashboards | Planned <!-- roadmap: M7.2 M7.6 --> |
 | Modules of one's own: clone atomos and add one to its code, as the manual's page shows | Available <!-- roadmap: M3.199 --> |
 

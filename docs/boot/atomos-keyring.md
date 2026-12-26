@@ -24,28 +24,72 @@ the host key agent holds for `sshd`,
 something to keep ([decision 0033](../decisions/0033-the-runtime-vault.md)) —
 each as the tables the build wrote say, and nobody else.
 
-And it is the internal CA on the machine (Q-201). Where a table gives a unit one
-of the CA's names — `ca_root_certificate`, `ca_servers_certificate`,
-`ca_servers_key` — the keyring reads the root from the vault's `ca_root` when
-it starts and issues the servers' intermediate from it afresh: a year at most
-and never past the root, a new key at every start, nothing stored and nothing
-renewed by hand. A vault with no root is said in the journal, at error level,
-naming the build that makes it, and the unit asking for those names is given
-nothing; everything else is answered as ever. The code that issues is the
-vault crate's (`atomos_vault::authority`), which the build makes the root with
-too ([the CLI](../cli.md#atomos-build-config)).
+## The machine's issuing intermediate
 
-And where a table says `issue` — a unit, the credential its certificate is,
-the credential its key is, and the names it is for, apart by commas — the
-keyring issues that unit a server's certificate at every start, from the
-intermediate it issued with it: for those names, which the root lets be names
-under the instance's domain alone, until the intermediate ends, and with a
-key of its own. The certificate is the chain a client is handed, the server's
-first and the intermediate after it. The time service's server,
-`atomos-time-serve.service`, serves NTS's key exchange with one, `nts.pem`
-and `nts.key` (Q-263, [`time`](../modules/time.md#the-server)): it alone
-of the time service waits for the keyring, so a keyring that does not start
-leaves the networks unserved and the machine's own clock kept.
+It issues the certificates the machine's servers show, from the
+machine's own issuing intermediate (Q-485, roadmap M4.59,
+[decision 0392](../decisions/0392-a-machine-s-issuing-intermediate-held-in-its-vault-for-ninety-days.md)). The project's CA
+root is in no machine's vault: it is kept in the project's vault alone, in its
+compartment `signing/ca_root`, which no machine's vault is made from, and a
+build -- the root's ceremony, on the administrator's computer -- issues each
+machine that serves such a certificate an intermediate of its own, named for
+it, held to the instance's domain, lasting ninety days and never past the root,
+kept as `ca_issuing_<machine>` in the project's vault and carried in that
+machine's vault alone ([the CLI](../cli.md#atomos-build-config)). A build
+issues another in its last sixty days, so every monthly build issues
+another. Whoever is root on the machine can
+sign names of the domain with it until it ends, and nothing more: never for
+the root's ten years, never another machine's intermediate. Its key is a key
+of the machine's vault, which its TPM opens at boot -- not born in the TPM.
+That is a named debt against Q-343 and Q-489, no exception: it landed
+because it took the root's own key off the machines, and roadmap M4.207
+removes it, the key born in the machine's TPM and issued against its
+attestation, once blocks 04-hostkeytpm1 and 47-attestation have landed.
+Until then nothing new uses a vault-held intermediate: the time server's
+NTS key exchange is its one user, and the test
+`every_example_machine_s_vault_holds_intermediates_for_nts_alone_and_never_the_root`
+holds that list. And the issuing is the keyring's
+until atomos CA's host service takes it over where the project's plane runs
+(roadmap M18.7). The code that issues is `atomos_pki::authority`, which the
+build issues the intermediate with too. No unit is given an authority's
+certificate or key: a table's `give` line that names an entry of the CA's
+(`ca_`) is refused as malformed.
+
+Where a table says `issue` -- a unit, the credential its certificate is,
+the credential its key is, the vault entry of the machine's issuing
+intermediate, and the names it is for, apart by commas -- the keyring issues
+that unit a server's certificate at every start, from that intermediate: for
+those names, which the intermediate lets be names under the instance's domain
+alone, for its periods (a year as shipped) -- and never past the intermediate,
+so for what is left of its ninety days --
+and with a key of its own. The table takes as the intermediate only an entry
+whose name begins with `ca_issuing_`: a line naming a root, a pair's
+authority or any other entry is refused as malformed. A vault without the
+intermediate is said in the journal, at error level, naming the build that
+makes it, and the unit is given nothing; everything else is answered as ever.
+The certificate is the chain a client is handed, the server's first and the
+intermediate after it; a client that trusts the project's root verifies it
+(`a_unit_the_table_names_is_given_a_server_s_certificate_for_its_names`).
+The time service's server, `atomos-time-serve.service`, serves NTS's key
+exchange with one, `nts.pem` and `nts.key` (Q-263,
+[`time`](../modules/time.md#the-server)):
+
+```text
+issue\tatomos-time-serve.service\tnts.pem\tnts.key\tca_issuing_gw\tgw.office.example.com,gw.lan.office.example.com
+```
+
+It alone of the time service waits for the keyring, so a keyring that does
+not start leaves the networks unserved and the machine's own clock kept.
+
+**A machine not updated for ninety days** has an intermediate that has
+ended. The keyring issues the time server no certificate and says so every
+day as critical; the server says as critical that it has no certificate to
+serve NTS with, answers NTP plain and NTS with the negative acknowledgement
+alone, and closes each key exchange's connection at once, so that its
+clients fall back to plain NTP at once (Q-263's fallback). The time is
+served, without its authentication, until an image built since brings
+another intermediate
+(`a_server_whose_intermediate_ended_answers_ntp_plain_and_closes_key_exchanges_at_once`).
 
 And where a table says `peer` -- a unit, the credentials its certificate,
 its key and its authority's certificate are, the vault entry of a router
@@ -71,26 +115,26 @@ peer\tatomos-kea@lan.service\tfailover.pem\tfailover.key\tfailover-authority.pem
 The name is the member's own under the instance's domain; Kea checks no
 name, so the pair's authority is what counts. The table takes as the
 authority only an entry whose name begins with `pair_`: a line naming the
-internal CA's `ca_root`, or any other entry, is refused as malformed, so
-that no table can have a member's certificate issued from the project's
-root.
+machine's issuing intermediate, or any other entry, is refused as malformed,
+so that no table can have a member's certificate issued from the project's
+CA.
 
-No certificate of the internal CA is ever given as such a credential, and
-none of the pair's chains to the internal CA's root: Kea checks no name of
+No certificate of the project's CA is ever given as such a credential, and
+none of the pair's chains to the project's root: Kea checks no name of
 its partner's, so the anchor has to be one that nothing but the pair's two
 members hold a certificate of. The expiry watch below watches the pair's
-root and intermediate as it watches the CA's. Held by the table's unit test
+authority as it watches the machine's issuing intermediate. Held by the table's unit test
 `a_table_says_which_pair_member_s_certificate_a_unit_is_issued_and_from_where`;
 by `tests/runtime.rs`'s
 `a_pair_member_is_given_its_certificate_and_its_pair_s_authority_alone`,
 `what_is_issued_from_two_authorities_is_valid_within_both`,
 `a_pair_member_s_certificate_is_not_issued_from_an_authority_the_vault_has_not`,
 `a_pair_member_is_given_the_certificate_kept_from_its_last_issue_where_another_cannot_be`
-and `what_is_issued_names_the_root_that_ends_first`; by `tests/watch.rs`'s
+and `what_is_issued_names_the_authority_that_ends_first`; by `tests/watch.rs`'s
 `a_pair_member_given_a_kept_certificate_is_issued_another_at_the_next_look_and_restarted`
 and the watch's unit test
 `a_router_pair_s_authority_is_said_to_end_by_its_own_entry`;
-and by the vault crate's
+and by `atomos-pki`'s
 `a_pair_member_s_certificate_is_its_chain_from_the_peers_intermediate` and
 its oracle `openssl_verifies_a_pair_member_as_client_and_server_against_its_pair_alone`.
 `atomos` makes the authority once, beside the project's keys, for both
@@ -100,9 +144,10 @@ M5.5, so no image carries such a line yet.
 
 **Each part on its own, and a member's certificate kept** (F11,
 [decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md#decision)).
-The internal CA's part and each pair member's are issued independently
-(`issue::issued_or_kept`): a vault without `ca_root`, or one that does not
-issue from it, is said at error and its names are given to nobody, while a
+The servers' certificates and each pair member's are issued independently
+(`issue::issued_or_kept`): a vault without the machine's issuing
+intermediate, or one that does not issue, is said at error and the servers'
+certificates are given to nobody, while a
 member's certificate is issued all the same -- and the other way round. A
 member's certificate, its key and its authority's certificate are the one
 thing issued that is also kept: in the machine's runtime vault
@@ -136,31 +181,37 @@ that replaced decision 0031's halt).
 Where it issues, the keyring watches what it issued for as long as it runs
 (Q-162, Q-202): at start, and every day after.
 
-- **The root** lasts ten years and is renewed by hand: `atomos vault rotate
-  ca_root` where the configuration is, an image built with the vault it
-  changed, and the new root given to every device that trusts the old one.
-  From sixty days before it ends, the keyring says so every day as critical,
-  which its unit puts on the console as well as in the journal — the date it
-  ends, how many days are left, and what to do. It names the root that ends
-  first by its own entry: on a member of a router pair given nothing of the
-  internal CA's, or where the pair's ends first, "the router pair's
-  authority pair_<pair> ends on ...: `atomos vault rotate pair_<pair>` makes
-  another where the configuration is, and both members are to be built
-  with it", and once it has ended, that neither member takes the other's
-  certificate. The claim `trust:root_lasts`
-  fails from the same day on every machine that trusts the root
-  ([trust](../modules/trust.md)), one number held to by the keyring's tests.
-- **The intermediate** lasts a year from the start it was issued at. On a
-  machine up for longer, thirty days before it ends the keyring issues
-  another, gives it from then on, and asks systemd over the system bus
-  (`TryRestartUnit`) to restart the units given it, which take it as they
-  start: `atomos-time-serve.service`, whose certificate is issued from it
-  anew.
-  A unit systemd did not restart is
-  said as critical, with the date the intermediate it still serves ends, and
-  asked for again the next day. Not where the root ends first, as another
-  would end with it: the root's line is the one to heed then. Nothing is
-  renewed by hand.
+- **The authorities** -- the machine's issuing intermediate and a router
+  pair's authority -- are renewed where the project's vault is: a build
+  issues the machine another intermediate in its last sixty days, which an
+  update delivers, and `atomos vault rotate pair_<pair>` makes a pair's
+  anew. From thirty days before the intermediate ends -- a month after a
+  build issued another, which no update delivered -- and sixty days before
+  a pair's authority does, the keyring says so every day as
+  critical, which its unit puts on the console as well as in the journal --
+  the date it ends, how many days are left, and what to do: "this machine's
+  issuing intermediate ca_issuing_<machine> ends on ...: a build of the
+  machine where the project's vault is issues another, and an update
+  delivers it -- where the project's CA root ends with it, after `atomos
+  vault rotate ca_root`, before then" (Q-485: "the risk analysis when
+  devices lag"); for a pair's, "the router pair's authority pair_<pair> ends
+  on ...: `atomos vault rotate pair_<pair>` makes another where the
+  configuration is, and both members are to be built with it", and once it
+  has ended, that neither member takes the other's certificate. It names the
+  one that ends first by its own entry. The intermediate never outlives the
+  root, so the root's end is said with it; the claim `trust:root_lasts` fails
+  from the same day on every machine that trusts the root
+  ([trust](../modules/trust.md)), one number, the root's warning
+  (`atomos_config::project::Trust::WARNED_DAYS`, Q-162's sixty days).
+- **A server's certificate** lasts a year from the start it was issued at
+  and never past its intermediate. On a machine up for longer, thirty days
+  before it ends the keyring issues another, gives it from then on, and asks
+  systemd over the system bus (`TryRestartUnit`) to restart the units given
+  it, which take it as they start: `atomos-time-serve.service`. A unit
+  systemd did not restart is said as critical, with the date the certificate
+  it still serves ends, and asked for again the next day. Not where its
+  authority ends first, as another would end with it: the authority's line
+  is the one to heed then. Nothing is renewed by hand.
 - **Nor is a kept certificate given for longer than it must be.** While a
   pair member is given the certificate kept from before, the watch issues
   again at every look, keeps what it issued in the runtime vault in its
@@ -168,8 +219,8 @@ Where it issues, the keyring watches what it issued for as long as it runs
   before was the one kept, given as another could not be issued", and asks
   systemd to restart the member's Kea, which takes it as it starts. Where
   it still cannot issue, it says so as critical at every look.
-- **Nor is one served that has not begun.** The intermediate, and every
-  server's certificate issued from it, begins an hour before the clock it
+- **Nor is one served that has not begun.** Every certificate the keyring
+  issues begins an hour before the clock it
   was issued by, so that a client whose clock is a little behind takes it. A
   clock that ran further ahead -- the virtual clock of the long run between
   two starts of the clock's keeper
@@ -188,7 +239,7 @@ its own user, as the bus reports no capabilities: the unit asked then, a web
 server since removed, was restarted in about fifty milliseconds.
 
 **Short, in the long run** ([Q-266](../planning/the-long-run.md)): where its
-environment says `ATOMOS_PERIODS=short`, the intermediate it issues ends an
+environment says `ATOMOS_PERIODS=short`, every certificate it issues ends an
 hour after it is issued, another is issued five minutes before, and the watch
 looks every minute -- so that the eight or so hours of a machine's time on
 the virtual clock renew it several times. systemd gives every unit that

@@ -11,14 +11,12 @@ description = "Secrets, keys and TPM sealing"
 [dependencies]
 # The seal, the passphrase's derivation and its cost, the derivation of the
 # runtime vault's and the pools' keys, randomness and base64; the
-# administrators' keys, their key files and signatures, the vault's key
-# wrapped to them, and the internal CA's keys and certificates: the
-# policy's (decision 0074).
+# administrators' keys, their key files and signatures, and the vault's key
+# wrapped to them: the policy's (decision 0074).
 atomos-cryptography = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
-# What the internal CA's certificates and an administrator's admission
-# say: the profiles, by purpose (decision 0346).
+# What an administrator's admission says: its profile (decision 0346).
 atomos-pki = { workspace = true }
 # Every key and passphrase it holds, in the one box: wiped when it goes and
 # never printed (decision 0156).

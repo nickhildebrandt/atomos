@@ -54,8 +54,9 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             },
             breaker: set_aside(),
         },
-        // That the root lasts longer than the issuing machine's keyring
-        // begins to say it ends (Q-162): what fails from that day on every
+        // That the root lasts longer than Q-162's sixty days
+        // (`Trust::WARNED_DAYS`), from which `atomos validate` and `atomos
+        // build` say `ca-root-ending`: what fails from that day on every
         // machine that trusts it, while there is time to renew it and give
         // the new one to every device. Broken by laying a root that ends in
         // thirty days over it.

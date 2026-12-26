@@ -1792,6 +1792,7 @@ fn a_desk_keeps_its_clock_through_the_router_it_goes_out_by() {
         "time:router/lan",
         "time:router_reached/lan",
         "time:nts/lan",
+        "time:nts_given",
         "trust:root_installed",
         "trust:root_trusted",
         "trust:root_lasts",
@@ -1811,6 +1812,56 @@ fn a_desk_keeps_its_clock_through_the_router_it_goes_out_by() {
         1,
         "the desk's way out, the router's network:\n{said}"
     );
+    // What served the desk's NTS (`time:nts/lan`, trusting the root alone)
+    // was issued from the router's own intermediate: the booted router's
+    // keyring table issues the server's certificate from `ca_issuing_router`
+    // and no other (`time:nts_given`, read on its disk), and the keyring
+    // issues from the entry its line names alone. The vault the router
+    // booted with -- the one its machine's compartment keeps, which the
+    // build's witness binds the image's to (REQ-VAULT-235) -- holds that
+    // intermediate, the one the project's keys directory shows, issued by
+    // the root, and no root's key: the root is the administrators' vault's
+    // alone (Q-485).
+    let written = vault_secret(&project, "machines/router/vault");
+    let passphrase = vault_secret(&project, "machines/router/passphrase");
+    let opened = atomos_vault::Vault::open(
+        &written,
+        &atomos_secret::SecretBox::from(passphrase.into_boxed_str()),
+    )
+    .expect("the router's vault opens");
+    let root = std::fs::read_to_string(project.join("atomos.project.keys/ca-root.crt"))
+        .expect("the project's root");
+    let mut issuing = Vec::new();
+    for name in atomos_vault::Vault::names(&written).expect("its names") {
+        let entry = opened.get(&name).expect("held");
+        assert!(
+            atomos_pki::authority::Root::read(entry.expose_secret())
+                .ok()
+                .and_then(|read| read.certificate().ok())
+                .is_none_or(|certificate| certificate != root),
+            "the router's vault holds the project's root as {name}"
+        );
+        if let Ok(issued) = atomos_pki::authority::Issued::read(entry.expose_secret()) {
+            let shown =
+                std::fs::read_to_string(project.join("atomos.project.keys/ca-issuing-router.crt"))
+                    .expect("the intermediate's public part");
+            let read = atomos_cryptography::certificate::Certificate::read_pem;
+            let certificate = read(issued.certificate().as_bytes()).expect("its certificate");
+            assert_eq!(
+                certificate.der().expect("der"),
+                read(shown.as_bytes()).expect("shown").der().expect("der"),
+                "{name} is the intermediate the keys directory shows"
+            );
+            assert!(
+                certificate
+                    .signed_by(&read(root.as_bytes()).expect("the root"))
+                    .expect("their names and the root's key read"),
+                "{name} is issued by the project's root"
+            );
+            issuing.push(name);
+        }
+    }
+    assert_eq!(issuing, ["ca_issuing_router"]);
 }
 
 #[test]

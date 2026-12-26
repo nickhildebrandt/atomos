@@ -34,6 +34,10 @@ atomos-namespace = { workspace = true }
 # a socket named by its pidfd, its control group read, and the process
 # still there after (decision 0216, amended 2026-12-22).
 atomos-peer = { workspace = true }
+# The CA's authorities the vault holds: the machine's issuing intermediate
+# and a router pair's authority, issued from at every start (Q-485,
+# decision 0128).
+atomos-pki = { workspace = true }
 # Every secret it holds -- a passphrase, a sealed key, the hypervisor's
 # credential -- in the one box, wiped when it goes and never printed, and
 # read whole into a buffer made once at its bound (decision 0156).

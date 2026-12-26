@@ -421,7 +421,11 @@ fn ready(
         .into_iter()
         .chain([shared.as_path()])
         .collect();
-    reading::trusting(&mut read.config, &given)?;
+    // Said as it is found: a root that ends soon, which only an
+    // administrator makes anew (Q-485).
+    for warning in reading::trusting(&mut read.config, &given)? {
+        reading::warn(output, &warning);
+    }
     reading::linking(&display, &mut read.config, &given, reading::Absent::Refused)?;
     reading::backing_up(&display, &mut read.config, &given, reading::Absent::Refused)?;
     // What the operator already has, before anything is built: a second image

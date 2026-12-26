@@ -27,8 +27,9 @@ const DAY: i64 = 24 * 60 * 60;
 /// What the keyring times by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Periods {
-    /// How long the servers' intermediate lasts, in seconds from the hour
-    /// before it is issued.
+    /// How long a certificate the keyring issues lasts, in seconds from the
+    /// hour before it is issued, never past the authority it is issued
+    /// from.
     pub lasts: i64,
     /// How long before it ends another is issued, in seconds.
     pub renewed: i64,

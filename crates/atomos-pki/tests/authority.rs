@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The internal CA (Q-134, as Q-201 changed it), held to what OpenSSL makes of
-//! it: a root kept in the vault whole, a servers' intermediate issued from it
-//! that verifies against it, names under the instance's domain and no others,
-//! and the lifetimes Q-162 and Q-201 give them.
+//! The internal CA (Q-134, as Q-485 keeps it), held to what OpenSSL makes of
+//! it: a root kept in the administrators' vault whole, a machine's issuing
+//! intermediate issued from it that verifies against it and is read back as
+//! an intermediate alone, names under the instance's domain and no others,
+//! and the lifetimes Q-162 and the policy give them.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -14,14 +15,15 @@ use atomos_cryptography::certificate::{
 };
 use atomos_cryptography::key::{Kind, PrivateKey};
 use atomos_cryptography::policy::INTERNAL_CERTIFICATES;
+use atomos_pki::authority::{Cluster, ClusterFile, Issued, PairAuthority, Root, TOKEN_BYTES};
 use atomos_pki::profile::{self, BACKDATING};
-use atomos_vault::authority::{Cluster, ClusterFile, Issued, Root, TOKEN_BYTES};
 
 /// How many days a root lives at the most: the policy's (Q-162, Q-201).
 const ROOT_DAYS: i64 = INTERNAL_CERTIFICATES.root_days;
 
-/// How many days an intermediate lives at the most: the policy's.
-const INTERMEDIATE_DAYS: i64 = INTERNAL_CERTIFICATES.intermediate_days;
+/// How many days a machine's issuing intermediate lives: the policy's
+/// (Q-485, the monthly update rhythm).
+const ISSUING_DAYS: i64 = INTERNAL_CERTIFICATES.issuing_days;
 
 const DOMAIN: &str = "office.example.com";
 
@@ -45,7 +47,7 @@ fn the_root_is_kept_whole_and_read_back_as_it_was() {
     // Nothing printed of either key.
     for shown in [
         format!("{root:?}"),
-        format!("{:?}", read.servers(SystemTime::now()).expect("issued")),
+        format!("{:?}", read.issuing(SystemTime::now()).expect("issued")),
     ] {
         assert!(!shown.contains("PRIVATE KEY"), "{shown}");
     }
@@ -111,15 +113,67 @@ fn what_is_not_a_root_is_refused_with_what_is_wrong() {
 }
 
 #[test]
-fn two_roots_share_nothing_and_each_boot_issues_another_intermediate() {
+fn a_machine_s_intermediate_is_read_back_as_one_and_never_as_a_root() {
+    // Technique: equivalence classes over what an entry holds -- the
+    // intermediate a build wrote, and the root's own entry -- each read as
+    // the other. Oracle: the certificate a key signed itself is a root
+    // (RFC 5280 section 6.1: the trust anchor), any other an intermediate.
+    let root = made();
+    let now = SystemTime::now();
+    let issuing = root.issuing(now).expect("issued");
+    let read = Issued::read(issuing.entry().expose_secret()).expect("an intermediate");
+    assert_eq!(read.certificate(), issuing.certificate());
+    assert_eq!(read.key().expose_secret(), issuing.key().expose_secret());
+    assert_eq!(
+        (read.begins(), read.ends()),
+        (issuing.begins(), issuing.ends())
+    );
+    // What it reads back issues a server, whose chain ends with it.
+    let server = read
+        .server(&["gw.office.example.com"], now, i64::MAX)
+        .expect("issued");
+    assert!(server.certificate().ends_with(issuing.certificate()));
+    // The root's entry is no intermediate, and an intermediate's no root.
+    let refused = Issued::read(root.entry().expect("written").expose_secret()).expect_err("a root");
+    assert!(
+        atomos_error::said(&refused).contains("a root, never an intermediate"),
+        "{}",
+        atomos_error::said(&refused)
+    );
+    // Issued by its root, and by no other made under the same name.
+    let root_certificate = root.certificate().expect("its certificate");
+    assert!(
+        atomos_pki::authority::issued_by(
+            issuing.certificate().as_bytes(),
+            root_certificate.as_bytes()
+        )
+        .expect("read")
+    );
+    assert!(
+        !atomos_pki::authority::issued_by(
+            issuing.certificate().as_bytes(),
+            made().certificate().expect("another's").as_bytes()
+        )
+        .expect("read")
+    );
+    let refused = Root::read(issuing.entry().expose_secret()).expect_err("an intermediate");
+    assert!(
+        atomos_error::said(&refused).contains("an intermediate, never a root"),
+        "{}",
+        atomos_error::said(&refused)
+    );
+}
+
+#[test]
+fn two_roots_share_nothing_and_each_issuing_is_another_intermediate() {
     let (one, other) = (made(), made());
     assert_ne!(
         one.certificate().expect("one"),
         other.certificate().expect("other")
     );
     let (first, second) = (
-        one.servers(SystemTime::now()).expect("issued"),
-        one.servers(SystemTime::now()).expect("issued again"),
+        one.issuing(SystemTime::now()).expect("issued"),
+        one.issuing(SystemTime::now()).expect("issued again"),
     );
     assert_ne!(first.certificate(), second.certificate());
     assert_ne!(first.key().expose_secret(), second.key().expose_secret());
@@ -138,7 +192,7 @@ fn the_root_and_its_intermediate_say_when_they_begin_and_end_as_their_certificat
         ends(&root.certificate().expect("its certificate"))
     );
     let now = SystemTime::now();
-    let servers = root.servers(now).expect("issued");
+    let servers = root.issuing(now).expect("issued");
     assert_eq!(servers.ends(), ends(servers.certificate()));
     assert!(servers.ends() < root_ends);
     // Each begins an hour before the clock it was issued by: what a clock
@@ -152,25 +206,25 @@ fn the_root_and_its_intermediate_say_when_they_begin_and_end_as_their_certificat
     assert_eq!(servers.begins(), begins(servers.certificate()));
     assert_eq!(servers.begins(), issued_at - 3600);
     let server = servers
-        .server(&["gw.office.example.com"], now)
+        .server(&["gw.office.example.com"], now, i64::MAX)
         .expect("issued");
     assert_eq!(server.begins(), begins(server.certificate()));
     assert_eq!(server.begins(), issued_at - 3600);
-    // One issued in the root's last hundred days ends with it.
+    // One issued in the root's last fifty days ends with it.
     let near_its_end = SystemTime::UNIX_EPOCH
-        + Duration::from_secs(u64::try_from(root_ends - 100 * 86_400).expect("positive"));
+        + Duration::from_secs(u64::try_from(root_ends - 50 * 86_400).expect("positive"));
     assert_eq!(
-        root.servers(near_its_end).expect("issued").ends(),
+        root.issuing(near_its_end).expect("issued").ends(),
         root_ends
     );
     // Written as a certificate's times are, for the journal.
     assert_eq!(
-        atomos_vault::authority::written(2_118_132_000),
+        atomos_pki::authority::written(2_118_132_000),
         "Feb 13 10:00:00 2037 GMT"
     );
     // And a moment no certificate can hold, in seconds.
     assert_eq!(
-        atomos_vault::authority::written(i64::MAX),
+        atomos_pki::authority::written(i64::MAX),
         format!("{} seconds after 1970", i64::MAX)
     );
 }
@@ -265,10 +319,10 @@ fn leaf(by: &Issued, name: &str, address: Option<&str>, from: i64) -> String {
 #[test]
 #[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
 fn openssl_verifies_the_servers_against_the_root_read_back_from_the_vault() {
-    // What the keyring does at boot: the root read from its entry, the
-    // servers' intermediate issued from it.
+    // What a build does: the root read from its compartment, the machine's
+    // issuing intermediate issued from it.
     let root = Root::read(made().entry().expect("written").expose_secret()).expect("read");
-    let servers = root.servers(SystemTime::now()).expect("issued");
+    let servers = root.issuing(SystemTime::now()).expect("issued");
     let scratch = Scratch::new("chain");
     let root_file = scratch.file("root.pem", &root.certificate().expect("its certificate"));
     let intermediate = scratch.file("servers.pem", servers.certificate());
@@ -309,8 +363,8 @@ fn openssl_verifies_the_servers_against_the_root_read_back_from_the_vault() {
 fn openssl_holds_the_servers_to_the_domain() {
     let root = made();
     let now = SystemTime::now();
-    let at = seconds(now);
-    let servers = root.servers(now).expect("issued");
+    let at = since_1970(now);
+    let servers = root.issuing(now).expect("issued");
     let scratch = Scratch::new("names");
     let root_file = scratch.file("root.pem", &root.certificate().expect("its certificate"));
     let by = scratch.file("servers.pem", servers.certificate());
@@ -352,7 +406,7 @@ fn an_intermediate_issues_for_its_own_usage_alone_and_a_root_for_a_domain_alone(
     // intermediate; Q-365 -- the root's domain is a host's name.
     let root = made();
     let now = SystemTime::now();
-    let servers = root.servers(now).expect("issued");
+    let servers = root.issuing(now).expect("issued");
     let refused = servers
         .client("gw.office.example.com", now)
         .expect_err("a client's leaf of the servers' intermediate");
@@ -380,14 +434,14 @@ fn a_leaf_asked_for_an_address_is_refused_wherever_it_names_it() {
     let root = made();
     let now = SystemTime::now();
     let (servers, clients) = (
-        root.servers(now).expect("issued"),
+        root.issuing(now).expect("issued"),
         root.clients(now).expect("issued"),
     );
     let peers = pair_authority().peers_lasting(now, 86_400).expect("issued");
     for address in ["192.0.2.7", "2001:db8::7"] {
         for refused in [
-            servers.server(&[address], now),
-            servers.server(&["telemetry.office.example.com", address], now),
+            servers.server(&[address], now, i64::MAX),
+            servers.server(&["telemetry.office.example.com", address], now, i64::MAX),
             peers.peer(&["gw-a.lan.office.example.com", address], now),
             clients.client(address, now),
         ] {
@@ -403,7 +457,7 @@ fn a_leaf_asked_for_an_address_is_refused_wherever_it_names_it() {
     }
     // Names alone are certified, each a dNSName.
     let server = servers
-        .server(&["telemetry.office.example.com"], now)
+        .server(&["telemetry.office.example.com"], now, i64::MAX)
         .expect("issued");
     let leaf = Certificate::read_pem(server.certificate().as_bytes()).expect("the leaf");
     assert_eq!(leaf.dns_names(), ["telemetry.office.example.com"]);
@@ -416,7 +470,7 @@ fn a_root_alone_is_one_certificate_that_signed_itself_within_its_lifetime() {
     // a root, the oracle RFC 5280's self-issued, self-signed anchor -- and
     // boundary values of its lifetime, the clock a second inside either end
     // and a day past it.
-    use atomos_vault::authority::a_root_alone;
+    use atomos_pki::authority::a_root_alone;
 
     let now = SystemTime::now();
     let root = made();
@@ -426,9 +480,9 @@ fn a_root_alone_is_one_certificate_that_signed_itself_within_its_lifetime() {
         let error = a_root_alone(pem, at).expect_err("refused");
         atomos_error::said(&error)
     };
-    let servers = root.servers(now).expect("issued");
+    let servers = root.issuing(now).expect("issued");
     let server = servers
-        .server(&["logs.office.example.com"], now)
+        .server(&["logs.office.example.com"], now, i64::MAX)
         .expect("issued");
     let (leaf, _) = server.certificate().split_at(
         server
@@ -466,7 +520,7 @@ fn a_root_alone_is_one_certificate_that_signed_itself_within_its_lifetime() {
 const DAY: i64 = 86_400;
 
 /// `moment` in seconds since 1970, as certificates count it.
-fn seconds(moment: SystemTime) -> i64 {
+fn since_1970(moment: SystemTime) -> i64 {
     i64::try_from(
         moment
             .duration_since(SystemTime::UNIX_EPOCH)
@@ -496,8 +550,8 @@ fn an_address_an_intermediate_s_key_signs_verifies_nowhere() {
     // `time(2)` can still be (`leaf`), it has not yet begun.
     let root = made();
     let now = SystemTime::now();
-    let at = seconds(now);
-    let servers = root.servers(now).expect("issued");
+    let at = since_1970(now);
+    let servers = root.issuing(now).expect("issued");
     let anchor = Certificate::read_pem(root.certificate().expect("its certificate").as_bytes())
         .expect("the root");
     let intermediate =
@@ -538,19 +592,23 @@ fn an_address_an_intermediate_s_key_signs_verifies_nowhere() {
 #[test]
 fn a_server_s_certificate_is_its_chain_and_ends_with_its_intermediate() {
     // Q-263: what the keyring gives the time server to serve NTS with -- the
-    // leaf and the intermediate after it, issued anew at every start.
-    let servers = made().servers(SystemTime::now()).expect("issued");
+    // leaf and the machine's intermediate after it, the leaf issued anew at
+    // every start.
+    let servers = made().issuing(SystemTime::now()).expect("issued");
     let server = servers
         .server(
             &["gw.office.example.com", "gw.lan.office.example.com"],
             SystemTime::now(),
+            i64::MAX,
         )
         .expect("issued");
     assert_eq!(server.certificate().matches("BEGIN CERTIFICATE").count(), 2);
     assert!(server.certificate().ends_with(servers.certificate()));
     assert_eq!(server.ends(), servers.ends());
     assert!(server.key().expose_secret().contains("BEGIN PRIVATE KEY"));
-    let nobody = servers.server(&[], SystemTime::now()).expect_err("no name");
+    let nobody = servers
+        .server(&[], SystemTime::now(), i64::MAX)
+        .expect_err("no name");
     assert!(
         nobody.to_string().contains("names no one"),
         "{}",
@@ -562,11 +620,13 @@ fn a_server_s_certificate_is_its_chain_and_ends_with_its_intermediate() {
 #[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
 fn openssl_verifies_a_server_for_each_of_its_names_and_none_outside_the_domain() {
     let root = made();
-    let servers = root.servers(SystemTime::now()).expect("issued");
+    let servers = root.issuing(SystemTime::now()).expect("issued");
     let scratch = Scratch::new("server");
     let root_file = scratch.file("root.pem", &root.certificate().expect("its certificate"));
     let names = ["gw.office.example.com", "gw.lan.office.example.com"];
-    let server = servers.server(&names, SystemTime::now()).expect("issued");
+    let server = servers
+        .server(&names, SystemTime::now(), i64::MAX)
+        .expect("issued");
     let chain = scratch.file("chain.pem", server.certificate());
     let (leaf, intermediate) = server.certificate().split_at(
         server
@@ -610,14 +670,14 @@ fn openssl_verifies_a_server_for_each_of_its_names_and_none_outside_the_domain()
     // and the one the intermediate's key signs past the profile the
     // verifier refuses.
     let refused = servers
-        .server(&["gw.example.net"], SystemTime::now())
+        .server(&["gw.example.net"], SystemTime::now(), i64::MAX)
         .expect_err("outside the domain");
     assert!(
         atomos_error::said(&refused).contains("gw.example.net is outside the project domain"),
         "{}",
         atomos_error::said(&refused)
     );
-    let at = seconds(SystemTime::now());
+    let at = since_1970(SystemTime::now());
     let outside_leaf = scratch.file(
         "outside.pem",
         &self::leaf(&servers, "gw.example.net", None, at),
@@ -646,7 +706,7 @@ fn openssl_verifies_a_server_for_each_of_its_names_and_none_outside_the_domain()
 
 #[test]
 #[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
-fn openssl_reads_the_lifetimes_q_162_and_q_201_give() {
+fn openssl_reads_the_lifetimes_q_162_and_the_policy_give() {
     let day = 86_400;
     let scratch = Scratch::new("lifetimes");
     // `-checkend n` succeeds when the certificate is still good n seconds
@@ -679,29 +739,29 @@ fn openssl_reads_the_lifetimes_q_162_and_q_201_give() {
     );
     good_for(
         "servers",
-        root.servers(SystemTime::now())
+        root.issuing(SystemTime::now())
             .expect("issued")
             .certificate(),
-        INTERMEDIATE_DAYS,
+        ISSUING_DAYS,
     );
-    // An intermediate never outlives its root: one made ten years less a
-    // hundred days ago ends in a hundred days, and so does what it issues.
+    // An intermediate never outlives its root: one made ten years less
+    // fifty days ago ends in fifty days, and so does what it issues.
     let made_long_ago = SystemTime::now()
-        - Duration::from_secs(u64::try_from((ROOT_DAYS - 100) * day).expect("positive"));
+        - Duration::from_secs(u64::try_from((ROOT_DAYS - 50) * day).expect("positive"));
     let old = Root::made("gateway", DOMAIN, made_long_ago).expect("an old root");
     good_for(
         "servers of an old root",
-        old.servers(SystemTime::now())
+        old.issuing(SystemTime::now())
             .expect("issued")
             .certificate(),
-        100,
+        50,
     );
 }
 
 /// A router pair's own authority (decision 0128), made as `atomos` makes it
 /// for the pair `gw`: a root of its own.
-fn pair_authority() -> Root {
-    Root::made("gateway pair gw", DOMAIN, SystemTime::now()).expect("a root")
+fn pair_authority() -> PairAuthority {
+    PairAuthority::made("gateway", "gw", DOMAIN, SystemTime::now()).expect("a root")
 }
 
 #[test]
@@ -731,7 +791,7 @@ fn a_client_s_certificate_is_its_chain_and_ends_with_the_clients_intermediate() 
     // after it, which is not the servers'.
     let root = made();
     let clients = root.clients(SystemTime::now()).expect("issued");
-    let servers = root.servers(SystemTime::now()).expect("issued");
+    let servers = root.issuing(SystemTime::now()).expect("issued");
     let client = clients
         .client("gw.office.example.com", SystemTime::now())
         .expect("issued");
@@ -784,9 +844,13 @@ fn openssl_verifies_a_pair_member_as_client_and_server_against_its_pair_alone() 
     assert!(text.contains("atomos gateway pair gw peers"), "{text}");
     // The project's own servers' chain: refused by the pair's anchor.
     let project = made();
-    let servers = project.servers(SystemTime::now()).expect("issued");
+    let servers = project.issuing(SystemTime::now()).expect("issued");
     let server = servers
-        .server(&["gw-a.lan.office.example.com"], SystemTime::now())
+        .server(
+            &["gw-a.lan.office.example.com"],
+            SystemTime::now(),
+            i64::MAX,
+        )
         .expect("issued");
     let (stranger, by) = split(server.certificate());
     let stranger = scratch.file("stranger.pem", &stranger);
@@ -850,7 +914,13 @@ fn a_certificate_s_end_is_read_from_the_first_of_its_chain() {
     // the project's keys, to issue it again before it ends.
     let root = made();
     let lasting = root
-        .servers_lasting(SystemTime::now(), 3 * 24 * 60 * 60)
+        .issuing(SystemTime::now())
+        .expect("issued")
+        .server(
+            &["gw.office.example.com"],
+            SystemTime::now(),
+            3 * 24 * 60 * 60,
+        )
         .expect("issued");
     let client = root
         .clients(SystemTime::now())
@@ -860,14 +930,14 @@ fn a_certificate_s_end_is_read_from_the_first_of_its_chain() {
     // The leaf first, its intermediate after it: the leaf's end.
     let chain = format!("{}{}", lasting.certificate(), client.certificate());
     assert_eq!(
-        atomos_vault::authority::ends_of(chain.as_bytes()).expect("read"),
+        atomos_pki::authority::ends_of(chain.as_bytes()).expect("read"),
         lasting.ends()
     );
     assert_eq!(
-        atomos_vault::authority::ends_of(client.certificate().as_bytes()).expect("read"),
+        atomos_pki::authority::ends_of(client.certificate().as_bytes()).expect("read"),
         client.ends()
     );
-    let refused = atomos_vault::authority::ends_of(b"not a certificate\n").expect_err("refused");
+    let refused = atomos_pki::authority::ends_of(b"not a certificate\n").expect_err("refused");
     assert!(
         refused
             .to_string()
@@ -985,7 +1055,7 @@ fn each_authority_is_a_root_of_its_own_over_p_384_for_ten_years_named_for_its_cl
             certificate.subject_common_name().as_deref(),
             Some(format!("atomos office {name}").as_str())
         );
-        let ends = atomos_vault::authority::ends_of(held(&made, file).as_bytes()).expect("read");
+        let ends = atomos_pki::authority::ends_of(held(&made, file).as_bytes()).expect("read");
         assert_eq!(ends, profile::root_until(since - BACKDATING));
         keys.push(public.der().expect("DER"));
     }
@@ -1006,7 +1076,7 @@ fn each_authority_is_a_root_of_its_own_over_p_384_for_ten_years_named_for_its_cl
     assert_eq!(distinct.len(), keys.len(), "no two share a key");
     for file in ClusterFile::ALL.into_iter().filter(|file| !file.secret()) {
         assert_eq!(
-            atomos_vault::authority::ends_of(held(&made, file).as_bytes()).expect("read"),
+            atomos_pki::authority::ends_of(held(&made, file).as_bytes()).expect("read"),
             profile::root_until(since - BACKDATING),
             "{}",
             file.word()
@@ -1021,10 +1091,7 @@ fn each_authority_is_a_root_of_its_own_over_p_384_for_ten_years_named_for_its_cl
 
 #[test]
 fn the_entry_is_named_for_the_site() {
-    assert_eq!(
-        atomos_vault::authority::cluster_entry("office"),
-        "k3s_office"
-    );
+    assert_eq!(atomos_pki::authority::cluster_entry("office"), "k3s_office");
 }
 
 #[test]
@@ -1132,7 +1199,7 @@ fn what_is_not_a_cluster_s_authorities_is_refused_with_what_is_wrong() {
 /// own key.
 fn made_root_s_intermediate() -> String {
     made()
-        .servers(SystemTime::now())
+        .issuing(SystemTime::now())
         .expect("issued")
         .certificate()
         .to_owned()

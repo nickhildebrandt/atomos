@@ -201,7 +201,7 @@ method	std::thread::park_timeout	-	everywhere	a test and a program wait for an e
 # breakers that sign what no profile would -- an admission past its hour,
 # a stolen intermediate's leaf, a chain outside the domain -- say why in
 # an expect.
-method	atomos_cryptography::certificate::issue	crates/atomos-cryptography/src/certificate.rs,crates/atomos-cryptography/src/tls/admission.rs,crates/atomos-cryptography/src/tls/server.rs,crates/atomos-pki/src/profile.rs,crates/atomos-pki/tests/verification.rs,crates/atomos-vault/tests/authority.rs	where-depended	a certificate is issued by its profile, atomos_pki::profile::issue, the one caller of the one encoder (decision 0346)
+method	atomos_cryptography::certificate::issue	crates/atomos-cryptography/src/certificate.rs,crates/atomos-cryptography/src/tls/admission.rs,crates/atomos-cryptography/src/tls/server.rs,crates/atomos-pki/src/profile.rs,crates/atomos-pki/tests/verification.rs,crates/atomos-pki/tests/authority.rs	where-depended	a certificate is issued by its profile, atomos_pki::profile::issue, the one caller of the one encoder (decision 0346)
 
 # A worker thread never holds a GObject, strong or weak: a SendWeakRef's
 # clone upgrades it for a moment, and where the object's other references

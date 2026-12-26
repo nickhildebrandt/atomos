@@ -143,9 +143,12 @@ impl Trust {
     /// `update-ca-certificates` would.
     pub const BUNDLE: &'static str = "/etc/ssl/certs/ca-certificates.crt";
 
-    /// How many days before the root ends `trust:root_lasts` fails: the day
-    /// the issuing machine's keyring begins to say it ends (Q-162), which
-    /// `atomos-keyring`'s tests hold to this.
+    /// How many days before the root ends it is said to: Q-162's sixty --
+    /// the day `trust:root_lasts` fails on every machine that trusts it, and
+    /// `atomos validate` and `atomos build` begin to say `ca-root-ending`
+    /// ([`crate::risk::ending_root`], Q-485: "the CLI warns well before
+    /// expiry"). Its own, apart from how long the machines' intermediates
+    /// last and when they are issued again.
     pub const WARNED_DAYS: i64 = 60;
 }
 

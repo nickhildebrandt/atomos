@@ -62,7 +62,9 @@ pub(crate) fn prepared(
             .collect();
         for entry in entries
             .iter()
-            .filter(|entry| *entry != atomos_config::schema::vault::CA_ROOT)
+            .filter(|entry| {
+                **entry != atomos_config::schema::vault::issuing_entry(&config.name.value)
+            })
             .filter(|entry| !entry.starts_with("wireguard_"))
         {
             crate::common::administrator::atomos_typed_as(

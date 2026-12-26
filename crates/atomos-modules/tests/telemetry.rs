@@ -100,7 +100,7 @@ fn a_receiver_outside_the_domain_is_taken_by_the_authority_the_project_names() {
     // the one the shipper takes the receiver by; one under the domain is
     // taken by the project's root, and no authority of its own is written.
     let authority =
-        atomos_vault::authority::Root::made("logs", "example.net", std::time::SystemTime::now())
+        atomos_pki::authority::Root::made("logs", "example.net", std::time::SystemTime::now())
             .and_then(|root| root.certificate())
             .expect("an authority");
     let indented = authority.replace('\n', "\n    ");
@@ -274,7 +274,7 @@ fn a_security_receiver_is_shipped_to_by_a_unit_of_its_own_beside_the_journal_s()
 #[test]
 fn a_security_receiver_outside_the_domain_is_taken_by_its_own_authority() {
     let authority =
-        atomos_vault::authority::Root::made("siem", "example.net", std::time::SystemTime::now())
+        atomos_pki::authority::Root::made("siem", "example.net", std::time::SystemTime::now())
             .and_then(|root| root.certificate())
             .expect("an authority");
     let indented = authority.replace('\n', "\n      ");

@@ -771,6 +771,19 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
   which says the root's end every day from then, and issues the intermediate
   again before it ends on a machine up for a year, restarting the units given
   it ([the keyring](../boot/atomos-keyring.md#the-expiry-watch)).
+  **Superseded 2026-12-25 by Q-485** (caroot, roadmap M4.59): the root's key
+  is on no machine any more -- it is kept in the administrators' vault alone,
+  in the compartment `signing/ca_root`, which no machine's vault is made of.
+  A machine that serves NTS has an issuing intermediate of its own,
+  `ca_issuing_<machine>`, which the root issues at the build and the image
+  carries; the keyring issues the servers' certificates from it at every
+  start, and its watch says the intermediate's end every day from thirty
+  days before it, a month after the build issued another. The code that makes and issues moved to atomos-pki.
+  The intermediate lasts ninety days and a build issues another with sixty
+  left; a machine not updated for ninety days serves the time plain, and
+  says so; its key held in the machine's vault is a named debt against
+  Q-343 and Q-489, NTS its one user, until roadmap M4.207
+  ([decision 0392](../decisions/0392-a-machine-s-issuing-intermediate-held-in-its-vault-for-ninety-days.md)).
 - **Key strength** (Q-202): Secure Boot RSA-2048 — UEFI obliges firmware to
   that size only, and a larger one can keep a machine from booting; the
   internal CA P-384 instead of P-256; TLS 1.3 only for Caddy and PostgreSQL;

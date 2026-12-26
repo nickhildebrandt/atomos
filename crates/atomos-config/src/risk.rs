@@ -442,11 +442,47 @@ pub fn lagging_host_certificates(certificates: &[(String, u64)], now: u64) -> Ve
         .collect()
 }
 
+/// What is said of the project's CA root, which ends at `ends`, at `now`
+/// -- both in seconds since 1970 (Q-485: "the CLI warns well before
+/// expiry"): a finding where it ends within
+/// [`crate::project::Trust::WARNED_DAYS`] days, or ended, saying
+/// the day and how long it holds; none further off. Every machine's issuing
+/// intermediate ends with it, and only an administrator makes another.
+#[must_use]
+pub fn ending_root(ends: i64, now: i64) -> Option<Warning> {
+    const DAY: i64 = 24 * 60 * 60;
+    if ends.saturating_sub(now) > crate::project::Trust::WARNED_DAYS * DAY {
+        return None;
+    }
+    let day = atomos_vault::administrator::Day::of(
+        std::time::UNIX_EPOCH + std::time::Duration::from_secs(ends.max(0).unsigned_abs()),
+    );
+    let said = if ends <= now {
+        format!(
+            "the project's CA root ended on {day}, and every machine's issuing intermediate \
+             with it: no device takes what the machines serve with what they issue -- \
+             `atomos vault rotate ca_root` makes another, then every machine is built again"
+        )
+    } else {
+        let when = match (ends - now) / DAY {
+            0 => "within a day".to_owned(),
+            1 => "in a day".to_owned(),
+            days => format!("in {days} days"),
+        };
+        format!(
+            "the project's CA root ends on {day} -- {when} -- and every machine's issuing \
+             intermediate with it: `atomos vault rotate ca_root` makes another, then every \
+             machine is built again"
+        )
+    };
+    Some(Warning::new(&crate::warnings::CA_ROOT_ENDING, said))
+}
+
 #[cfg(test)]
 mod tests {
     use atomos_catalogue::Severity;
 
-    use super::{assess, lagging_host_certificates};
+    use super::{assess, ending_root, lagging_host_certificates};
     use crate::warnings::Warning;
 
     #[test]
@@ -489,6 +525,58 @@ mod tests {
                  owner builds it, whose key opens the vault and issues the certificate again",
             ],
             "one finding for each machine that lags, by its day; none two months off"
+        );
+    }
+
+    #[test]
+    fn the_cli_says_the_root_ends_from_the_day_its_machines_claim_fails() {
+        // Technique: one boundary, two sayers. Oracle: Q-162's sixty days,
+        // the threshold of `trust:root_lasts` (`-checkend` of that many
+        // seconds) -- never the machines' intermediates' re-issue window.
+        const DAY: i64 = 86_400;
+        let now = 1_797_940_800;
+        let claimed = crate::project::Trust::WARNED_DAYS * DAY;
+        assert_eq!(claimed, 60 * DAY, "Q-162");
+        assert!(ending_root(now + claimed, now).is_some());
+        assert!(ending_root(now + claimed + 1, now).is_none());
+    }
+
+    #[test]
+    fn the_root_is_said_to_end_from_two_months_before_and_once_it_has() {
+        // Technique: boundary values around the sixty days, and the end
+        // itself. Oracle: Q-485, "the CLI warns well before expiry".
+        const DAY: i64 = 86_400;
+        // 2026-12-22, noon.
+        let now = 1_797_940_800;
+        let said = |ends: i64| {
+            ending_root(ends, now).map(|warning| format!("{}: {}", warning.id(), warning.text))
+        };
+        assert_eq!(said(now + 61 * DAY), None);
+        assert_eq!(said(now + 60 * DAY + 1), None);
+        assert_eq!(
+            said(now + 60 * DAY).as_deref(),
+            Some(
+                "ca-root-ending: the project's CA root ends on 2027-02-20 -- in 60 days -- and \
+                 every machine's issuing intermediate with it: `atomos vault rotate ca_root` \
+                 makes another, then every machine is built again"
+            )
+        );
+        assert_eq!(
+            said(now + 1).as_deref(),
+            Some(
+                "ca-root-ending: the project's CA root ends on 2026-12-22 -- within a day -- \
+                 and every machine's issuing intermediate with it: `atomos vault rotate \
+                 ca_root` makes another, then every machine is built again"
+            )
+        );
+        assert_eq!(
+            said(now).as_deref(),
+            Some(
+                "ca-root-ending: the project's CA root ended on 2026-12-22, and every machine's \
+                 issuing intermediate with it: no device takes what the machines serve with \
+                 what they issue -- `atomos vault rotate ca_root` makes another, then every \
+                 machine is built again"
+            )
         );
     }
 

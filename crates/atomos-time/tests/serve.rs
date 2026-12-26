@@ -826,22 +826,80 @@ fn a_server_handed_no_stream_socket_reads_no_credentials_and_answers_ntp() {
 }
 
 #[test]
-fn a_server_handed_a_stream_socket_and_no_credentials_ends_at_once() {
+fn a_server_whose_intermediate_ended_answers_ntp_plain_and_closes_key_exchanges_at_once() {
+    // Ninety days without an update: the machine's issuing intermediate
+    // has ended, the keyring issued no certificate, and systemd hands the
+    // server the empty credentials the keyring gave it (Q-485). It says
+    // so, as critical, and serves the time all the same: NTP plain, NTS
+    // with the negative acknowledgement alone, and each key exchange's
+    // connection closed at once, so that a client falls back at once.
+    let (_place, interface, _serving) = interfaced(&keeping(0));
+    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    std::fs::write(directory.path().join(CERTIFICATE), "").expect("written");
+    std::fs::write(directory.path().join(KEY), "").expect("written");
+    let socket = UdpSocket::bind(("127.0.0.1", 0)).expect("a port of the loopback");
+    let ntp = socket.local_addr().expect("its address");
+    let copy = socket.try_clone().expect("a copy");
     let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");
+    let nts_ke = listener.local_addr().expect("its address");
+    let listening = listener.try_clone().expect("a copy");
     let journal = Shared::default();
     let shared = Arc::new(Journal::new(Box::new(journal.clone())));
-    let code = serve::run(
-        Ok(vec![OwnedFd::from(listener)]),
-        None,
-        Path::new("/nonexistent"),
-        &shared,
+    let credentials = directory.path().to_owned();
+    let serving = std::thread::spawn(move || {
+        serve::run(
+            Ok(vec![OwnedFd::from(socket), OwnedFd::from(listener)]),
+            Some(&credentials),
+            &interface,
+            &shared,
+        )
+    });
+    assert!(
+        journal.said_within("following the time service at ", Timeout::Answer.duration()),
+        "{}",
+        journal.said()
     );
-    assert_eq!(code, ExitCode::FAILURE);
+    let mut plain = vec![0_u8; 48];
+    plain[0] = (4 << 3) | 3;
+    let answer = packet::read_unopened(&asked_at(ntp, &plain).0).expect("a packet");
+    assert_eq!(answer.mode(), AssociationMode::Server);
+    assert_eq!(answer.stratum(), 2);
+    let key = Key::new(Algorithm::SivCmac256, atomos_secret::bytes(&[7; 32])).expect("a key");
+    let (request, identifier) =
+        Packet::nts_request(vec![7; 104], 0, PollInterval::default()).expect("randomness");
+    let bytes = request.write(Some(&key)).expect("sealed");
+    let refusal = packet::read_unopened(&asked_at(ntp, &bytes).0).expect("a packet");
+    assert!(refusal.is_kiss_ntsn() && refusal.answers(&identifier));
+    // A key exchange: connected, and closed at once -- the client reads
+    // its end, not its timeout.
+    let client = TcpStream::connect(nts_ke).expect("connected");
+    let mut read = [0_u8; 1];
+    assert_eq!(
+        Uninterrupted::new(&client, Timeout::Answer.duration())
+            .read(&mut read)
+            .expect("its end"),
+        0
+    );
+    let _ = shutdown(&listening, Shutdown::Both);
+    let _ = shutdown(&copy, Shutdown::Read);
+    assert_eq!(serving.join().expect("it ended"), ExitCode::FAILURE);
     let said = journal.said();
     assert!(
-        said.starts_with("<3>atomos-time: its certificate and key are systemd's credentials"),
+        said.contains(
+            "<2>atomos-time: no certificate to serve NTS with (no NTS key exchange's server \
+             could be made of its certificate and key"
+        ) && said.contains(
+            "): answering NTP plain, and over NTS with the negative acknowledgement alone, \
+             until the keyring issues one -- an image built since the machine's issuing \
+             intermediate ended brings it another\n"
+        ),
         "{said}"
     );
+    assert!(
+        said.contains("<6>atomos-time: closing each NTS key exchange at 127.0.0.1:"),
+        "{said}"
+    );
+    assert!(!said.contains("agreeing NTS keys"), "{said}");
 }
 
 /// The child: what it is handed, served -- a file, which is no socket.
