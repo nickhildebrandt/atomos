@@ -278,6 +278,26 @@ pub(crate) fn every_attack_made(said: &str) {
     );
 }
 
+/// The start that `said` it asked no attack round (decision 0152): every
+/// attack of the catalogue said to be the round's, none made -- the start a
+/// machine's memory is read on (measurement 0240, amended 2026-12-26), which
+/// what a round leaves would be read in.
+pub(crate) fn every_attack_left_to_its_round(said: &str) {
+    let attacks: Vec<atomos_test_world::answer::Answer> = said
+        .lines()
+        .filter_map(atomos_test_world::answer::Answer::read)
+        .filter(|answer| answer.id.starts_with("exhaustion:"))
+        .collect();
+    assert!(
+        !attacks.is_empty()
+            && attacks.iter().all(|answer| {
+                answer.verdict == atomos_test_world::answer::Verdict::Elsewhere
+                    && answer.reason == atomos_test_world::answer::THE_ATTACK_ROUND
+            }),
+        "the start the memory is read on made attacks, or said none: {attacks:?}"
+    );
+}
+
 /// Each claim `failing` names failed on the boot that `said` it, as its
 /// daemon was told (`atomos.failing`): a claim named so is asked, said and
 /// never waited for, and one that held, or that the image no longer makes,

@@ -509,7 +509,7 @@ pub const INGRESS_CLIENTS: Measured = Measured {
 pub const ZED: Measured = Measured {
     name: "ZFS's event daemon",
     units: &[crate::schema::storage::ZED],
-    held: 4_558_848,
+    held: 5_640_192,
     counted: Counted::Once,
     exact: 0,
     uki: false,
