@@ -1620,7 +1620,12 @@ leaf of its own, `atomos-protobuf`, before a second reader of it was
 written, and made the KMS v2 plugin of etcd's encryption at rest a crate
 of its own, `atomos-kms`, so that the keyring stays a process that answers
 a local socket with no HTTP/2 stack (the cluster-secrets research, section
-4.4).
+4.4);
+and [decision 0388](docs/decisions/0388-atomos-identity-s-directory-model.md),
+which made atomos Identity's directory an engine of its own,
+`atomos-identity`, so that the server that runs it, the management API
+that previews an act and the publish that takes a configuration decide by
+one code that reads and writes nothing.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -1813,6 +1818,7 @@ can test.
 | `atomos-escl` | eSCL, the scan protocol of AirScan and Mopria, as a client speaks it (decision 0224): a scanner's capabilities and status read, a job's settings chosen and written, its pages fetched as a stream, retried, and cancelled as devices need, over the one HTTPS client |
 | `atomos-ipp` | IPP as atomos speaks it (decision 0249): one encoding of its messages for the client and the print service, a printer's description and a job read from its answers, a job held to what the printer supports, the printer asked over IPPS alone through the one HTTPS client, and the printers a DNS-SD browse found |
 | `atomos-printd` | The atomos print service (decision 0249): an IPP printer on one local socket, its caller named by the kernel and held to its print right, each job queued, retried and sent onward over IPPS alone to a printer of the device directory by the key confirmed for it, its outcome said on the journal |
+| `atomos-identity` | atomos Identity's engine, with no input or output (decision 0388): the directory's persons, groups, devices and assignments of roles, the role catalogue and the system accounts' names the published configuration gives it, and every act on them a decision that keeps the references whole or a refusal that names its rule |
 | `atomos-device-simulator` | A device of the local network simulated, as its one HTTP/1.1 server -- over TCP at an address it is given and may move from, its port kept refusing once it is gone, plainly or over TLS, or over IPP over USB's in-memory interfaces -- which the eSCL scanner and the IPP printer simulators answer through (decision 0224) -- test code, never shipped |
 | `atomos-escl-simulator` | An eSCL scanner simulated, as real devices answer and fail, on the one simulated device's server: the scan's tests' and the test daemon's scanners (decision 0224) -- test code, never shipped |
 | `atomos-scand` | The atomos scan service (decision 0224): the one owner of every scanner the machine reaches, found by DNS-SD, spoken to in eSCL over TLS held to a key a person confirmed, and served to the desktop's apps over Varlink as de.ts13.atomos.Scanner, each page a descriptor streamed in bounded pieces |
@@ -2650,6 +2656,15 @@ inherited from the workspace, each by the crate it is:
   store, and does no input or output (decision 0254), so that every crate
   of the PDF engine and the display list the drawing kit shares draw on
   one budget and inherit nothing through it.
+- `atomos-identity` depends on `atomos-brake` and `atomos-config` alone,
+  for the one grammar of names, kept with the entries named by it, and of
+  a mail address (docs/schema/rules.md), which a person's, a group's, a
+  device's and a role's name are held to as the configuration's are. It
+  decides every act on atomos Identity's directory and does no input or
+  output (decision 0388), so that the Identity server, the management
+  API's preview of an act and the publish of a configuration decide by
+  one code, and a store -- the one in memory, PostgreSQL's -- only keeps
+  what a decision made.
 - `atomos-pdf-syntax` depends on nothing of this project but
   `atomos-budget`, which every decode and table reserves its bytes from
   before it allocates. It reads a PDF file's syntax from bytes it is
