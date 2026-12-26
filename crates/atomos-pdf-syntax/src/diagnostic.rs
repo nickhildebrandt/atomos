@@ -152,9 +152,9 @@ pub enum Code {
     /// A row of PNG prediction names a filter type of none of 0 to 4; the
     /// row was left as it is stored.
     PredictorRowTypeUnknown,
-    /// An image filter's stream was found and handed on undecoded: its
-    /// codec is not built yet.
-    ImageCodecNotBuilt,
+    /// An image filter's stream was handed on as it is encoded, since the
+    /// reader asked for its bytes without a codec.
+    ImageLeftEncoded,
     /// A stream's data lives in an external file (`/F`), which is never
     /// read.
     ExternalStream,
@@ -221,7 +221,7 @@ impl Code {
         Self::PredictorBroken,
         Self::PredictorRowShort,
         Self::PredictorRowTypeUnknown,
-        Self::ImageCodecNotBuilt,
+        Self::ImageLeftEncoded,
         Self::ExternalStream,
         Self::StreamFileIgnored,
         Self::BudgetExhausted,
@@ -267,7 +267,7 @@ impl Code {
             Self::PredictorBroken => "pdf-predictor-broken",
             Self::PredictorRowShort => "pdf-predictor-row-short",
             Self::PredictorRowTypeUnknown => "pdf-predictor-row-type-unknown",
-            Self::ImageCodecNotBuilt => "pdf-image-codec-not-built",
+            Self::ImageLeftEncoded => "pdf-image-left-encoded",
             Self::ExternalStream => "pdf-external-stream",
             Self::StreamFileIgnored => "pdf-stream-file-ignored",
             Self::BudgetExhausted => "pdf-budget-exhausted",
@@ -322,7 +322,7 @@ impl Code {
             | Self::NestingTooDeep
             | Self::BudgetExhausted
             | Self::DecoderMemoryRefused => Class::Exhausted,
-            Self::FilterUnknown | Self::ImageCodecNotBuilt | Self::ExternalStream => {
+            Self::FilterUnknown | Self::ImageLeftEncoded | Self::ExternalStream => {
                 Class::Unsupported
             }
         }
@@ -395,8 +395,8 @@ impl Code {
             Self::PredictorRowTypeUnknown => {
                 "a PNG predictor's row names no filter type; the row was left as stored"
             }
-            Self::ImageCodecNotBuilt => {
-                "an image stream's codec is not built yet; the stream was handed on undecoded"
+            Self::ImageLeftEncoded => {
+                "an image stream was handed on encoded, as no codec was given"
             }
             Self::ExternalStream => "a stream's data lives in an external file, which is not read",
             Self::StreamFileIgnored => {
