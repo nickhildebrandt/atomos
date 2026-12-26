@@ -2,8 +2,9 @@
 
 //! The calls whose effect is the whole process's, each held in a process of
 //! its own (§5d rule 36): its signals' handlers, its mask of permissions,
-//! the orphans it takes in, the end of its parent it hears, and the user
-//! and network namespaces it enters, whose loopback it brings up. A test of
+//! the orphans it takes in, the end of its parent it hears, the user and
+//! network namespaces it enters, whose loopback it brings up, and the
+//! descriptors a program it becomes inherits. A test of
 //! a harness runs beside others on threads of one process; this is a
 //! program of its own, run once, that panics on the first claim that fails.
 
@@ -36,10 +37,15 @@ fn main() {
         namespaced();
         return;
     }
+    if std::env::var_os(ROLE).is_some_and(|role| role == "inheritor") {
+        inheritor();
+        return;
+    }
     a_noted_signal_is_kept_rather_than_ending_the_process();
     the_mask_is_set_and_the_one_before_handed_back();
     the_signal_a_parent_s_end_sends_is_set_and_taken_away();
     a_network_of_its_own_has_its_loopback_brought_up_by_its_flags();
+    a_program_it_becomes_inherits_the_standard_streams_alone();
     an_orphan_is_handed_to_its_reaper_and_hears_its_parent_s_end();
 }
 
@@ -119,6 +125,95 @@ fn namespaced() {
         !netdevice::interface_flags(&socket, "lo")
             .expect("its flags")
             .contains(InterfaceFlags::UP)
+    );
+}
+
+/// The descriptor a child in the role of the inheritor is started with,
+/// not closed on exec, as a jobserver's are handed down.
+const INHERITED: &str = "7";
+
+/// The flags of this process's descriptor `number`, as the kernel says them
+/// (`/proc/self/fdinfo`), octal as it writes them.
+fn flags_of(number: &str) -> u32 {
+    let info = std::fs::read_to_string(format!("/proc/self/fdinfo/{number}"))
+        .expect("the flags of a descriptor open");
+    let flags = info
+        .lines()
+        .find_map(|line| line.strip_prefix("flags:"))
+        .unwrap_or_else(|| panic!("descriptor {number} said no flags: {info}"));
+    u32::from_str_radix(flags.trim(), 8).expect("octal flags")
+}
+
+/// The role of a child started with [`INHERITED`] open and not closed on
+/// exec: every descriptor above the standard streams marked close-on-exec
+/// -- its own and the inherited one -- and none closed, the inherited one
+/// still open after; and a program it starts then lists the standard
+/// streams alone, and the directory it lists them by. It panics on the
+/// first claim that fails, and its status says so.
+fn inheritor() {
+    let close_on_exec = libc::O_CLOEXEC.cast_unsigned();
+    assert_eq!(
+        flags_of(INHERITED) & close_on_exec,
+        0,
+        "inherited open on exec"
+    );
+    let ours = std::fs::File::open("/proc/self/status").expect("opened");
+    process::close_range_on_exec(3).expect("marked");
+    let numbers: Vec<String> = std::fs::read_dir("/proc/self/fd")
+        .expect("listed")
+        .map(|entry| {
+            entry
+                .expect("an entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .filter(|number| number.parse::<u32>().is_ok_and(|number| number > 2))
+        .collect();
+    let ours_number = std::os::fd::AsRawFd::as_raw_fd(&ours).to_string();
+    for wanted in [INHERITED, ours_number.as_str()] {
+        assert!(
+            numbers.iter().any(|number| number == wanted),
+            "{wanted} of {numbers:?}"
+        );
+    }
+    for number in &numbers {
+        // The directory read for the list is closed by now: its number,
+        // where it is still listed, has no flags to read.
+        if std::path::Path::new(&format!("/proc/self/fdinfo/{number}")).exists() {
+            assert_eq!(
+                flags_of(number) & close_on_exec,
+                close_on_exec,
+                "descriptor {number}"
+            );
+        }
+    }
+    let listed = atomos_testkit::run::command("/bin/ls")
+        .arg("/proc/self/fd")
+        .stdin(Stdio::null())
+        .output()
+        .expect("ran");
+    assert!(listed.status.success(), "{listed:?}");
+    assert_eq!(String::from_utf8_lossy(&listed.stdout), "0\n1\n2\n3\n");
+}
+
+fn a_program_it_becomes_inherits_the_standard_streams_alone() {
+    // This program again, in the role of the inheritor, given a descriptor
+    // open on exec by the shell that becomes it, as the CI's job hands its
+    // test programs the run's jobserver (roadmap M0.438).
+    let program = std::env::current_exe().expect("this program");
+    let output = atomos_testkit::run::command("/bin/sh")
+        .args(["-c", "exec 7</dev/null; exec \"$0\""])
+        .arg(&program)
+        .env(ROLE, "inheritor")
+        .stdin(Stdio::null())
+        .output()
+        .expect("ran");
+    assert!(
+        output.status.success(),
+        "{}: {}",
+        output.status,
+        String::from_utf8_lossy(&output.stderr)
     );
 }
 

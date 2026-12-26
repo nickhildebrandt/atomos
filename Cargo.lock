@@ -3516,6 +3516,7 @@ dependencies = [
  "atomos-error",
  "atomos-frametrace",
  "atomos-testkit",
+ "jobserver",
  "serde_json",
  "tempfile",
 ]
