@@ -578,6 +578,7 @@ dependencies = [
  "atomos-cargo",
  "atomos-catalogue",
  "atomos-code-coverage",
+ "atomos-compositor-interface",
  "atomos-config",
  "atomos-cryptography",
  "atomos-cyclonedx",
@@ -809,6 +810,7 @@ name = "atomos-compositor"
 version = "0.1.0"
 dependencies = [
  "atomos-bus",
+ "atomos-compositor-interface",
  "atomos-dbus",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
@@ -1847,6 +1849,7 @@ dependencies = [
  "atomos-frametrace",
  "atomos-hardware",
  "atomos-journal",
+ "atomos-motion",
  "atomos-mounts",
  "atomos-namespace",
  "atomos-node",

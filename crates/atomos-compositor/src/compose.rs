@@ -23,8 +23,9 @@
 //! ([`Check::Differs`]), and the next frame is drawn whole; the frame
 //! shown is the one drawn whole. It costs a whole frame, two read-backs
 //! and a wait for each layer a frame, so it is for tests: the desktop's
-//! QEMU tests switch it on, by the signal
-//! [`crate::session::CHECK_SIGNAL`].
+//! QEMU tests ask for it at the compositor's start, by its first word
+//! `--check-every-frame`, which a test image's drop-in of its unit gives
+//! and the shipped unit never does.
 
 use atomos_graphics::{Error, Frame, Rect, Renderer, Size};
 

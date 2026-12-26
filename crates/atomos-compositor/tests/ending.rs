@@ -122,7 +122,17 @@ fn a_paired_client(serving: &mut Serving) -> UnixStream {
 /// `serving` ended on `bus`: what it said of its end -- the lines after
 /// the session's own, from the first of the graphical session on -- and how
 /// long it took.
-fn the_end_said(mut serving: Serving, bus: &Bus) -> (Vec<(Priority, String)>, std::time::Duration) {
+fn the_end_said(serving: Serving, bus: &Bus) -> (Vec<(Priority, String)>, std::time::Duration) {
+    the_end_said_beside(serving, bus, &mut Vec::new())
+}
+
+/// [`the_end_said`], the debug detail written to `journal` as the
+/// compositor's journal takes it.
+fn the_end_said_beside(
+    mut serving: Serving,
+    bus: &Bus,
+    journal: &mut Vec<u8>,
+) -> (Vec<(Priority, String)>, std::time::Duration) {
     let mut said = Vec::new();
     let started = Instant::now();
     ending::end(
@@ -131,6 +141,7 @@ fn the_end_said(mut serving: Serving, bus: &Bus) -> (Vec<(Priority, String)>, st
         Some(serving.listening),
         (Some(bus.address()), &starting::Interlock::new()),
         |priority, line| said.push((priority, line.to_owned())),
+        journal,
     )
     .expect("the end");
     let took = started.elapsed();
@@ -196,6 +207,45 @@ fn its_display_server_ends_the_graphical_session_once_its_socket_is_gone_and_wai
     assert_eq!(said[1].0, Priority::Info, "{said:?}");
     assert!(
         said[1].1.starts_with("its 1 client(s) left within ") && said[1].1.ends_with(" ms"),
+        "{said:?}"
+    );
+}
+
+/// Requirement: decision 0256 -- the journal's limit is a line of the
+/// source's, so the debug detail of a busy session, said at a line of its
+/// own, never spends the share of the end's steps a person and a test
+/// read. Technique: the end of a session with its debug detail on, whose
+/// client its manager stops. Oracle: the client's end in the journal at
+/// debug priority, and none among the lines `say` takes.
+#[test]
+fn the_debug_detail_of_the_end_goes_to_the_journal_and_its_steps_through_say() {
+    if !in_its_child("the_debug_detail_of_the_end_goes_to_the_journal_and_its_steps_through_say") {
+        return;
+    }
+    let mut serving = a_display_server();
+    serving.session.set_debug_detail(true);
+    let socket = serving.socket.clone();
+    let client = a_paired_client(&mut serving);
+    let bus = Bus::start("compositor-ending");
+    let asked = manager(&bus, socket, client);
+    let mut journal = Vec::new();
+    let (said, _took) = the_end_said_beside(serving, &bus, &mut journal);
+    first_asked(&asked);
+    let journal = String::from_utf8(journal).expect("the journal's text");
+    assert!(journal.contains("ended its connection"), "{journal}");
+    let debug = Priority::Debug.to_string();
+    assert!(
+        journal.lines().all(|line| line.starts_with(&debug)),
+        "{journal}"
+    );
+    assert!(
+        said.iter()
+            .all(|(priority, _)| *priority != Priority::Debug),
+        "{said:?}"
+    );
+    assert!(
+        said.iter()
+            .any(|(_, line)| line.starts_with("its 1 client(s) left within ")),
         "{said:?}"
     );
 }
