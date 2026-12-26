@@ -241,9 +241,10 @@ pub(crate) fn validate(
     route.plan();
 
     let (display, mut read) = reading::checked(place, &route, &reading)?;
-    reading::trusting(&mut read.config, &[&place.shared_keys()])?;
+    let ending = reading::trusting(&mut read.config, &[&place.shared_keys()])?;
     read.lagging =
         crate::ssh_hosts::bound(&mut read.config, &[&place.shared_keys()], &place.keys())?;
+    read.lagging.extend(ending);
     // Bound as the build binds it, by the one function -- what the
     // configuration binds itself, and the settings where they are named --
     // so that its claims and its plan are the build's, and what the build
