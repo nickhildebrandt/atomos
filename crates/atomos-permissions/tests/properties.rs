@@ -6,13 +6,14 @@
 //! asked, nothing by the project for what the person alone grants, no
 //! prompt for a service, and the person's word kept as said.
 
+use atomos_peer::unit;
 use atomos_permissions::decision::{
     Narrowing, Outcome, Reply, Source, Tables, Verdict, decide, narrowed, replied,
 };
 use atomos_permissions::history::{History, RECORDS, Record, WINDOW};
 use atomos_permissions::once::Once;
 use atomos_permissions::resource::{Access, Resource};
-use atomos_permissions::subject::{Kind, Subject};
+use atomos_permissions::subject::{Error, Kind, Subject};
 use atomos_permissions::table::{Answer, Coarsenable, Key, Machine, Origin, Refused, Table};
 use proptest::prelude::{Just, Strategy, prop_assert, prop_assert_eq, prop_oneof, proptest};
 
@@ -26,9 +27,155 @@ fn any_subject() -> impl Strategy<Value = Subject> {
         "[a-z][a-z0-9-]{0,8}\\.service".prop_map(|name| (Kind::Service, name)),
     ]
     .prop_map(|(kind, name)| Subject::new(kind, &name).expect("a subject"));
-    let unit = ("(run-)?[a-z][a-z0-9-]{0,8}\\.service", proptest::bool::ANY)
-        .prop_map(|(name, transient)| Subject::unit(&name, transient).expect("a unit"));
+    let unit = ("(run-)?[a-z][a-z0-9-]{0,8}\\.service", proptest::bool::ANY).prop_filter_map(
+        "a name read as an app's is no unit of the person's",
+        |(name, transient)| unit_of(&name, transient),
+    );
     prop_oneof![named, unit, any_executable()]
+}
+
+/// The unit of the person's own named `name`, transient or not; `None`
+/// where [`Subject::unit`] refuses the name as an app's or a terminal's
+/// ([`Error::AppUnit`], decision 0274 point 3), a refusal
+/// `a_unit_named_as_an_app_s_is_refused_as_a_unit_of_the_person_s` holds.
+/// Told by the constructor's answer alone, never by a copy of its rule, so
+/// that a generator of a unit's names draws only what the type takes,
+/// whatever forms of an app's unit the rule comes to hold; any other
+/// refusal fails the draw. That a name of no app's form is taken, `run-`
+/// among them, the example below and `subject.rs`'s own tests hold.
+fn unit_of(name: &str, transient: bool) -> Option<Subject> {
+    match Subject::unit(name, transient) {
+        Err(Error::AppUnit(_)) => None,
+        unit => Some(unit.expect("a unit")),
+    }
+}
+
+/// An app's ID of each form systemd takes (`xdg_app_id_is_valid`): a
+/// D-Bus well-known name, its elements holding `-` and `_`, and an
+/// executable's name without a dot, which may begin with a digit.
+fn any_app_id() -> impl Strategy<Value = String> {
+    prop_oneof![
+        "[A-Za-z_-][A-Za-z0-9_-]{0,8}(\\.[A-Za-z_-][A-Za-z0-9_-]{0,8}){1,3}",
+        "[A-Za-z0-9_-]{1,12}",
+    ]
+}
+
+/// How a unit's name of systemd's convention for an app ends after the
+/// app's ID: `.service`, an instance `@<RANDOM>.service`, or a scope's
+/// `-<RANDOM>.scope`.
+#[derive(Debug, Clone)]
+enum Ending {
+    /// `.service`.
+    Service,
+    /// `@<RANDOM>.service`.
+    Instance(String),
+    /// `-<RANDOM>.scope`.
+    Scope(String),
+}
+
+/// A name `atomos_peer::unit` reads as an app's unit or a terminal's
+/// shell's, of every form systemd's convention names an app's unit by
+/// (`app-[<launcher>-]<AppID>[@<RANDOM>].service`,
+/// `app-[<launcher>-]<AppID>-<RANDOM>.scope`; a launcher of no `-`, a
+/// scope's `<RANDOM>` of no `-` and no `@`) and a terminal's shell's
+/// unit, beside the app's ID the reader is to read from it (`None` for a
+/// terminal's shell). The image's own unit and a person's instance come
+/// from `atomos_peer::unit`'s own writers; every other form writes the ID
+/// as the writer escapes it, or with any of its bytes escaped in either
+/// case, as systemd's `unit_name_unescape` undoes them.
+fn any_app_unit_name() -> impl Strategy<Value = (String, Option<String>)> {
+    let ending = prop_oneof![
+        Just(Ending::Service),
+        "[A-Za-z0-9:_.@-]{1,8}".prop_map(Ending::Instance),
+        "[A-Za-z0-9:_.]{1,8}".prop_map(Ending::Scope),
+    ];
+    let written = proptest::option::of(proptest::collection::vec(0_u8..3, 0..48));
+    prop_oneof![
+        any_app_id().prop_map(|id| (unit::app_unit(&id), Some(id))),
+        (any_app_id(), proptest::num::u32::ANY)
+            .prop_map(|(id, uid)| (unit::app_unit_for(&id, uid), Some(id))),
+        (
+            any_app_id(),
+            written,
+            proptest::option::of("[A-Za-z0-9:_.]{1,6}"),
+            ending,
+        )
+            .prop_map(|(id, written, launcher, ending)| {
+                let name = conventional(&id, written.as_deref(), launcher.as_deref(), &ending);
+                (name, Some(id))
+            }),
+        "[0-9a-f]{32}"
+            .prop_map(|digits| (format!("{}{digits}.service", unit::TERMINAL_PREFIX), None)),
+    ]
+}
+
+/// The name systemd's convention gives the app `id`'s unit started by
+/// `launcher`, where one is, ending as `ending` says: `app-`, the
+/// launcher and a `-`, the ID as [`written_id`] writes it by `written`,
+/// and the ending.
+fn conventional(
+    id: &str,
+    written: Option<&[u8]>,
+    launcher: Option<&str>,
+    ending: &Ending,
+) -> String {
+    let launcher = launcher.map_or_else(String::new, |launcher| format!("{launcher}-"));
+    let id = written_id(id, written);
+    let ending = match ending {
+        Ending::Service => ".service".to_owned(),
+        Ending::Instance(random) => format!("@{random}.service"),
+        Ending::Scope(random) => format!("-{random}.scope"),
+    };
+    format!("app-{launcher}{id}{ending}")
+}
+
+/// The app's ID `id` as a part of a unit's name: as `atomos_peer::unit`
+/// writes it in the image's own unit's name (`app-<AppID>.service`) where
+/// `written` is `None`; else each byte as itself, as `\x` and two
+/// lowercase or two uppercase hexadecimal digits by `written`'s choice for
+/// it (0, 1, 2; itself past its end), every `-` escaped, which would else
+/// part the ID from a launcher.
+fn written_id(id: &str, written: Option<&[u8]>) -> String {
+    let Some(written) = written else {
+        let mut own = unit::app_unit(id);
+        own.truncate(own.len().saturating_sub(".service".len()));
+        return own.split_off("app-".len());
+    };
+    id.bytes()
+        .enumerate()
+        .map(
+            |(index, byte)| match written.get(index).copied().unwrap_or(0) {
+                0 if byte != b'-' => char::from(byte).to_string(),
+                2 => format!("\\x{byte:02X}"),
+                _ => format!("\\x{byte:02x}"),
+            },
+        )
+        .collect()
+}
+
+/// Verifies: R22.35. Technique: partition. Oracle: specification.
+///
+/// The case the narrowing property drew on 2026-12-26, kept as its
+/// regression case: proptest kept no seed of it, since the generator, not
+/// the property, panicked. `app-mc3.service` names the app `mc3` by
+/// systemd's convention (an executable's name for an ID), so it is refused
+/// as a unit of the person's, transient or not, and [`unit_of`], by which
+/// `any_subject` draws its units, leaves it out.
+#[test]
+fn the_app_s_unit_the_narrowing_property_drew_is_refused_and_left_out() {
+    let name = "app-mc3.service";
+    assert_eq!(unit::app_named(name).as_deref(), Some("mc3"));
+    for transient in [false, true] {
+        assert_eq!(
+            Subject::unit(name, transient),
+            Err(Error::AppUnit(name.to_owned()))
+        );
+        assert_eq!(unit_of(name, transient), None, "transient: {transient}");
+    }
+    assert_eq!(
+        unit_of("run-mc3.service", true).map(|unit| unit.to_string()),
+        Some("transient:run-mc3.service".to_owned())
+    );
 }
 
 /// A program at any path the kernel may name, linked or not: its parts of
@@ -375,6 +522,28 @@ proptest! {
         prop_assert!(held.iter().all(|record| record.at() <= now));
         prop_assert!(held.iter().all(|record| now - record.at() <= WINDOW));
         prop_assert_eq!(History::read(history.written().as_bytes()), Ok(history));
+    }
+
+    /// Verifies: R22.35. Technique: property. Oracle: specification.
+    ///
+    /// An app is told by its sandbox, never as a unit of the person's
+    /// (decision 0274, point 3): every name of systemd's convention for an
+    /// app's unit, written from the convention and read back to its app's
+    /// ID by `atomos_peer::unit` so that the generator is held to the
+    /// reader's forms, and every terminal's shell's unit, is refused as a
+    /// unit and as a transient unit, saying the name. The cases
+    /// `any_subject` leaves out ([`unit_of`]) are of these forms.
+    #[test]
+    fn a_unit_named_as_an_app_s_is_refused_as_a_unit_of_the_person_s(
+        (name, id) in any_app_unit_name(),
+    ) {
+        match id {
+            Some(id) => prop_assert_eq!(unit::app_named(&name), Some(id)),
+            None => prop_assert!(unit::is_terminal(&name), "{name}"),
+        }
+        for transient in [false, true] {
+            prop_assert_eq!(Subject::unit(&name, transient), Err(Error::AppUnit(name.clone())));
+        }
     }
 
     #[test]
