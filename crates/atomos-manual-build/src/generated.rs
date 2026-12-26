@@ -813,7 +813,7 @@ pub(crate) mod tests {
     /// The registry's rows for every generator, as a workspace of a test's
     /// own writes them.
     const ROWS: &str = "# kind: data\n\
-        docs/requirements.md\tcargo xtask build generated requirements\tcrates/atomos-config/src/requirements.rs\tpart: tail\tthe table\n\
+        docs/requirements.md\tcargo xtask build generated requirements\tcrates/atomos-config/src/requirements/mod.rs\tpart: tail\tthe table\n\
         docs/building.md\tcargo xtask build generated build-host\tcrates/atomos-engine/src/host.rs\tpart: tail\tthe machine's requirements\n\
         docs/cli/standard.md\tcargo xtask build generated outcomes\tcrates/atomos-output/src/outcome.rs\tpart: tail\tthe words of outcomes\n\
         manual/styles/config/vocabularies/atomos/accept.txt\tcargo xtask build generated vocabulary\tmanual/terminology.yaml\tthe vocabulary\n\
