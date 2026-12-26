@@ -1,0 +1,16 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Ported from Loupe 48.1's data/resources/style.css: the boxes of the controls */
+/* laid over the picture -- the previous and next buttons and the zoom and */
+/* rotation -- on a translucent ground of their own. Loupe's rules for its print */
+/* preview, its editing, its drag icon and its error dialog come with the slices */
+/* that bring those (docs/desktop/ports/image-viewer.md). */
+
+:root {
+  --osd-background-color: rgba(240, 240, 240, 0.75);
+}
+
+.osd-box {
+  border-radius: 12px;
+  background-color: var(--osd-background-color);
+  padding: 6px;
+}

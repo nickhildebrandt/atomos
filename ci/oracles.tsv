@@ -51,6 +51,7 @@ atomos-system-monitor	/usr/bin/glib-compile-schemas	The System Monitor's setting
 atomos-console	/usr/bin/glib-compile-schemas /usr/bin/glib-compile-resources /usr/bin/xmllint	The Console's settings schema and its bundle of status icons, likewise (decision 0109).
 atomos-camera	/usr/bin/glib-compile-schemas	The Camera's settings schema alike.
 atomos-document-scanner	/usr/bin/glib-compile-schemas	The Document Scanner's settings schema alike.
+atomos-image-viewer	/usr/bin/glib-compile-schemas	The Image Viewer's settings schema, compiled by GLib's compiler, held to the committed fixture its window tests open the window's size from.
 atomos-text-editor-model	pinned /usr/bin/python3 unshare	filter: every_character	Debian's GLib and Pango, called through python3's ctypes: every character placed in a word as Pango does it, and random texts and paths answered by them as by the Text Editor's model (its counts, its paths).
 atomos-text-editor-model	pinned /usr/bin/python3 unshare	filter: as_the_port	Python runs the upstream editor's code, which answers on random paths as the port does
 atomos-text-editor-model	git	filter: as_the_reader_does	Git's own check-ignore, which the Text Editor's gitignore(5) reader is held to on hard cases and generated folders; the product calls no Git.
