@@ -307,19 +307,27 @@ pub(crate) const BY_STICK: &[Acknowledged] = &[Acknowledged {
     because: "the test boots the first build and pushes no version to it",
 }];
 
-/// The office's range as QEMU's user network hands it out, which SSH is
-/// accepted from: a network the internet is behind names the subnet an
-/// inward service is accepted from.
-const OFFICE_RANGE: &str = "10.0.2.0/24";
-
 /// The kiosk example: an installed machine that shows one page, the one
 /// machine of the lobby's project.
 pub(crate) const KIOSK_CONFIGURATION: &str = "../../examples/lobby/kiosk01.atomos.yaml";
 
-/// root reaching a machine of the lobby over SSH from the office, by a key
-/// its build makes: what a kiosk's test reads it by.
+/// The network the kiosks' tests add to the lobby beside its office: its
+/// intranet, which the internet is not behind, where the test's host serves
+/// the pages a kiosk shows and root logs in from -- on QEMU's user network,
+/// while the office, the network the internet is behind, is a wire to the
+/// world the test serves (CONTRIBUTING §7, roadmap M0.118).
+pub(crate) const INTRANET: &str = "intranet";
+
+/// A kiosk's address on [`INTRANET`], written: QEMU's user network's first,
+/// which a port QEMU forwards reaches, with its network's prefix. Written
+/// rather than taken by DHCP, so that QEMU names the kiosk no resolver
+/// there, which would ask this host's.
+const ON_THE_INTRANET: &str = "10.0.2.15/24";
+
+/// root reaching a machine of the lobby over SSH from its intranet, by a
+/// key its build makes: what a kiosk's test reads it by.
 pub(crate) const ROOT_OVER_SSH: &str =
-    "ssh:\n  reachable_from: [office]\n  users:\n    - user: root\n      keys: [generate]\n";
+    "ssh:\n  reachable_from: [intranet]\n  users:\n    - user: root\n      keys: [generate]\n";
 
 /// What [`ROOT_OVER_SSH`] raises, and why the kiosks' tests build it anyway.
 const ROOT_READS_THE_KIOSK: &[Acknowledged] = &[Acknowledged {
@@ -327,11 +335,9 @@ const ROOT_READS_THE_KIOSK: &[Acknowledged] = &[Acknowledged {
     because: "the test reads the kiosk as root, with the key its build made",
 }];
 
-/// The lobby example's project in `at`, its office given QEMU's range
-/// ([`OFFICE_RANGE`]), and its kiosk's file `kiosk`, which root reaches
-/// over SSH ([`ROOT_OVER_SSH`]), acknowledged ([`ROOT_READS_THE_KIOSK`]):
-/// the kiosk a test reads as root. Answers the kiosk's file.
-pub(crate) fn lobby_kiosk_reached_as_root(at: &Path, kiosk: &str) -> PathBuf {
+/// The lobby example's project, written into `at` with its [`INTRANET`]
+/// beside its office.
+pub(crate) fn the_lobby_with_its_intranet(at: &Path) {
     let example = Path::new(env!("CARGO_MANIFEST_DIR")).join(KIOSK_CONFIGURATION);
     let project = std::fs::read_to_string(example.with_file_name(atomos_config::project::FILE))
         .expect("the example's project");
@@ -340,16 +346,35 @@ pub(crate) fn lobby_kiosk_reached_as_root(at: &Path, kiosk: &str) -> PathBuf {
         edited(
             &project,
             "    internet: outbound\n",
-            &format!("    internet: outbound\n    range: {OFFICE_RANGE}\n"),
+            &format!("    internet: outbound\n  - name: {INTRANET}\n    internet: none\n"),
         ),
     )
     .expect("the project");
+}
+
+/// `kiosk`, the file of a kiosk of the lobby that joins its office, joined
+/// to its [`INTRANET`] as well, at [`ON_THE_INTRANET`].
+pub(crate) fn on_the_intranet(kiosk: &str) -> String {
+    edited(
+        kiosk,
+        "  - network: office\n",
+        &format!("  - network: office\n  - network: {INTRANET}\n    address: {ON_THE_INTRANET}\n"),
+    )
+}
+
+/// The lobby example's project in `at` with its intranet
+/// ([`the_lobby_with_its_intranet`]), and its kiosk's file `kiosk`, joined
+/// to it ([`on_the_intranet`]), which root reaches over SSH from there
+/// ([`ROOT_OVER_SSH`]), acknowledged ([`ROOT_READS_THE_KIOSK`]): the kiosk
+/// a test reads as root. Answers the kiosk's file.
+pub(crate) fn lobby_kiosk_reached_as_root(at: &Path, kiosk: &str) -> PathBuf {
+    the_lobby_with_its_intranet(at);
     assert!(
         kiosk.contains(ROOT_OVER_SSH),
         "root reaches no kiosk:\n{kiosk}"
     );
     let file = at.join("kiosk01.atomos.yaml");
-    std::fs::write(&file, kiosk).expect("the kiosk");
+    std::fs::write(&file, on_the_intranet(kiosk)).expect("the kiosk");
     acknowledging(at, "kiosk01.atomos.yaml", ROOT_READS_THE_KIOSK);
     file
 }

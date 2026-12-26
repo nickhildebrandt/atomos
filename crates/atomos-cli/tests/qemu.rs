@@ -167,8 +167,8 @@ use std::path::Path;
 use atomos_hardware::level::BASELINE;
 use atomos_qemu::machine::{self, Card, Display, Handed, Processor};
 use atomos_testkit::qemu::{
-    self, Machine, NETWORK_CARD, booted_from, card, credential, described, enclosing, plain,
-    user_network, workspace,
+    self, Machine, booted_from, card, credential, described, enclosing, plain, user_network,
+    workspace,
 };
 use atomos_testkit::served::Served;
 use atomos_testkit::timeout::Timeout;
@@ -196,13 +196,16 @@ use acceptance::kiosk::{
     ELSEWHERE, IN_ITS_LANGUAGE, ON_ITS_KEYBOARD, PAGE, REFUSED_A_DEVICE, SECURE, Secure,
     it_goes_only_where_it_may, kiosk_configuration, nothing_of_it_is_an_x_server, on_the_screen,
 };
+use acceptance::kiosk_world::{
+    self, OfTheTest, built_beside_its_world, sent_to_the_host_alone, the_world_standing,
+};
 use acceptance::login::{
     a_machine_of_its_project_to_log_in_to, a_machine_to_log_in_to, logged_in, logged_in_as,
 };
 use acceptance::manual::every_page_followed;
 use acceptance::prober::{
-    GATEWAY_WIRES, PROBER_CONFIGURATION, gateway_with_wireguard, handed_to_the_prober,
-    the_prober_asked_every_one,
+    GATEWAY_WIRES, gateway_with_wireguard, handed_to_the_prober, standing,
+    the_prober_asked_every_one, the_prober_built,
 };
 use acceptance::projects::{
     APART, BEHIND, LINKED, LINKED_UPLINKS, NEIGHBOURS, SAMPLED, UPLINKS, UPLINKS_CLAIMS,
@@ -215,7 +218,7 @@ use acceptance::slots::on_the_esp;
 use acceptance::threats::refused_and_let_through;
 use acceptance::variants::{VARIANTS_AT_ONCE, booted, to_boot};
 use acceptance::vaulted::{PASSPHRASE, RADIO_CONFIGURATION, admitted, atomos_typed};
-use acceptance::vm::{alone_in_a_project, changed_in_its_project, root_logs_in};
+use acceptance::vm::{changed_in_its_project, root_logs_in};
 use common::fixtures::edited;
 
 #[test]
@@ -384,8 +387,13 @@ fn a_kiosk_starts_from_its_disk_into_the_page_it_shows() {
     // project's db key and its system in a slot, on a disk; a PC with a TPM
     // and a screen, on firmware that enrols the key, starts it under Secure
     // Boot, answers its own claims, and shows its page on its screen, in its
-    // language and typed on its keyboard (Q-109).
-    let at = workspace();
+    // language and typed on its keyboard (Q-109). What it asks of the world
+    // beyond its office -- its address, its names, its clock over NTS -- a
+    // world the test serves answers (`acceptance::kiosk_world`); the pages
+    // it shows are the test's host's, on its intranet, where it sends to
+    // nothing else.
+    let workspace = workspace();
+    let (at, world_at) = (workspace.directory("kiosk"), workspace.directory("world"));
     // Three origins: the page's, one it may go to, and one it may not (Q-113).
     let served_from = at.join("served");
     let allowed_from = at.join("allowed");
@@ -421,29 +429,26 @@ fn a_kiosk_starts_from_its_disk_into_the_page_it_shows() {
         &secure.origin(),
     );
 
-    // Bound to its one card, whose wiring is known when it is built (Q-052).
-    let image = build_for_with_its_compositor(
-        &at,
-        configuration.to_str().expect("a path that is text"),
-        &format!(
-            "hostname: kiosk01\nnetworks:\n  - network: office\n    socket: \
-             {NETWORK_CARD}\n    tagged: false\n"
-        ),
-    );
+    // Bound to its two cards, whose wiring is known when it is built
+    // (Q-052).
+    let image = built_beside_its_world(&world_at, || {
+        build_for_with_its_compositor(
+            &at,
+            configuration.to_str().expect("a path that is text"),
+            &kiosk_world::settings(),
+        )
+    });
     assert_eq!(&image[..2], b"MZ", "what came out is a PE image");
     nothing_of_it_is_an_x_server(&at);
 
     let disk = at.join("kiosk.qcow2");
     around(&disk, &image, &[], Starting::Built(&output(&at, "efi")));
-    let machine = Machine::start(
-        &enrolled_firmware(&at.join("keys"), &at),
-        &at,
-        &machine::Machine {
-            disks: vec![booted_from(&disk)],
-            cards: vec![card(NETWORK_CARD, None, user_network())],
-            display: Display::for_screen(true),
-            ..described(&at)
-        },
+    let _world = the_world_standing(&world_at, &configuration);
+    let machine = kiosk_world::the_kiosk_started(
+        (&at, &world_at),
+        &disk,
+        Display::for_screen(true),
+        user_network(),
     );
     let said = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],
@@ -493,6 +498,13 @@ fn a_kiosk_starts_from_its_disk_into_the_page_it_shows() {
         &said,
     );
     it_goes_only_where_it_may(&machine, &allowed, &refused, &said);
+    sent_to_the_host_alone(
+        &at,
+        OfTheTest {
+            served: &[served.port(), allowed.port(), refused.port(), secure.port()],
+            forwarded: &[],
+        },
+    );
 }
 
 #[test]
@@ -510,17 +522,20 @@ fn a_kiosk_shows_its_one_program_full_screen_and_lets_nobody_out() {
     // by systemd's watchdog; and the screen blanks when it is told to and
     // wakes to a key. How long
     // its first frame took, from the kernel's start and from power-on, and
-    // how large the image is, said for the report.
+    // how large the image is, said for the report. What it asks of the
+    // world beyond its office a world the test serves answers
+    // (`acceptance::kiosk_world`); root reads it on its intranet, where it
+    // sends to the test's host alone.
     use acceptance::kiosk_session::{
         a_compositor_killed_comes_back, a_kiosk_of_one_program, a_program_killed_comes_back,
-        a_stalled_compositor_comes_back, first_frame, it_came_up, no_key_leads_out,
-        nothing_but_the_program, reachable, running,
+        a_stalled_compositor_comes_back, first_frame, it_came_up, it_sent_to_the_host_alone,
+        no_key_leads_out, nothing_but_the_program, reachable, running,
         the_administrator_s_refused_key_leaves_the_screen_alone,
         the_program_cannot_reach_the_compositor, the_program_fills_the_screen,
         the_screen_blanks_and_wakes,
     };
-    let at = workspace();
-    let kiosk = a_kiosk_of_one_program(&at);
+    let workspace = workspace();
+    let kiosk = a_kiosk_of_one_program(&workspace);
     let (kernel, power) = first_frame(&kiosk);
     println!(
         "the program's first frame: {kernel:?} after the kernel started, {power:?} after \
@@ -540,6 +555,7 @@ fn a_kiosk_shows_its_one_program_full_screen_and_lets_nobody_out() {
     let now = a_compositor_killed_comes_back(&kiosk, &now);
     let now = a_stalled_compositor_comes_back(&kiosk, &now);
     the_screen_blanks_and_wakes(&kiosk, &now);
+    it_sent_to_the_host_alone(&kiosk);
 }
 
 #[test]
@@ -549,7 +565,8 @@ fn a_session_s_processes_live_in_logind_s_scope() {
     // in the cgroup tree, what logind records of the session, and whether
     // its own user may make a cgroup below the session's scope: read from
     // the booted kiosk and printed, logind's records and the scope's
-    // processes copied beside it.
+    // processes copied beside it. The kiosk in a world the test serves, on
+    // its intranet the test's own alone (`acceptance::kiosk_world`).
     let at = workspace();
     let readout = acceptance::session_scope::read_out(&at);
     assert!(
@@ -1068,8 +1085,7 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
         &[PASSPHRASE],
     );
     let prober_at = at.directory("prober");
-    let prober = alone_in_a_project(&prober_at, PROBER_CONFIGURATION);
-    built(&prober_at, &prober.display().to_string(), true, None);
+    the_prober_built(&prober_at);
     let (
         claims,
         [
@@ -1088,8 +1104,7 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
         .enumerate()
         .map(|(index, (_, _, _, mac))| card(mac, None, wire(&prober_at, index, true)))
         .collect();
-    let prober = Machine::start(
-        &enrolled_firmware(&prober_at.join("keys"), &prober_at),
+    let prober = standing(
         &prober_at,
         &machine::Machine {
             memory: atomos_qemu::machine::mebibytes(1536),
@@ -1117,12 +1132,6 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
             .collect(),
             ..described(&prober_at)
         },
-    );
-    let standing = prober.until(&["TESTD probing"], Timeout::Boot.duration());
-    assert!(
-        standing.contains("TESTD probing"),
-        "the prober did not stand on its wires:\n{}",
-        tail(&standing)
     );
 
     let gateway_cards: Vec<Card> = GATEWAY_WIRES

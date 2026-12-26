@@ -772,6 +772,11 @@ pub struct Capture {
     /// Each resolver a network named, with the card that named it: a DHCP
     /// server's reply, or a provider's IPCP agreeing to it.
     named: Vec<([u8; 6], Ipv4Addr)>,
+    /// Each IPv4 packet whose header was read and whose transport was not
+    /// -- shorter than its header says it carries --, by the card that sent
+    /// it and where it went: what the classification passes over, and
+    /// [`sent`] counts.
+    unread: Vec<([u8; 6], Ipv4Addr)>,
 }
 
 /// One frame, as far as it is read.
@@ -867,6 +872,7 @@ impl Capture {
         self.frames.extend(other.frames);
         self.claimed.extend(other.claimed);
         self.named.extend(other.named);
+        self.unread.extend(other.unread);
     }
 }
 
@@ -942,7 +948,11 @@ fn frame((at, at_byte): (f64, usize), bytes: &[u8], into: &mut Capture) -> Optio
         }
         0x8863 => Carries::Below(Below::PppoeDiscovery),
         0x8864 => match word16(bytes, at_payload + 6)? {
-            0x0021 => Carries::Ip(packet(bytes.get(at_payload + 8..)?, true)?),
+            0x0021 => Carries::Ip(read_or_noted(
+                bytes.get(at_payload + 8..)?,
+                (true, from_card),
+                into,
+            )?),
             ppp => {
                 if ppp == 0x8021 {
                     let named = handed_by_ipcp(bytes.get(at_payload + 8..)?);
@@ -952,7 +962,7 @@ fn frame((at, at_byte): (f64, usize), bytes: &[u8], into: &mut Capture) -> Optio
             }
         },
         0x0800 => {
-            let packet = packet(bytes.get(at_payload..)?, false)?;
+            let packet = read_or_noted(bytes.get(at_payload..)?, (false, from_card), into)?;
             let named = handed_by_dhcp(&packet);
             into.named.extend(named.map(|address| (from_card, address)));
             Carries::Ip(packet)
@@ -985,6 +995,24 @@ const LAYER2_UPDATE_LENGTH: u16 = 6;
 /// the IEEE 802.2 format (0x81), type 1 LLC (0x01) and a receive window of
 /// none.
 const LAYER2_UPDATE: [u8; 6] = [0x00, 0x01, 0xaf, 0x81, 0x01, 0x00];
+
+/// The IPv4 packet `ip` ([`packet`]), crossed in a PPPoE session or not,
+/// sent by the card `from_card`: where its header alone can be read, where
+/// it went is noted in `into` as that card's.
+fn read_or_noted(
+    ip: &[u8],
+    (in_session, from_card): (bool, [u8; 6]),
+    into: &mut Capture,
+) -> Option<Packet> {
+    let read = packet(ip, in_session);
+    if read.is_none()
+        && ip.first().is_some_and(|first| first >> 4 == 4)
+        && let Some(to) = ip.get(16..20).and_then(|to| <[u8; 4]>::try_from(to).ok())
+    {
+        into.unread.push((from_card, Ipv4Addr::from(to)));
+    }
+    read
+}
 
 /// One IPv4 packet.
 fn packet(ip: &[u8], in_session: bool) -> Option<Packet> {
@@ -1105,6 +1133,58 @@ pub fn taken(capture: &Capture, Card(card): Card, Card(prober): Card) -> Vec<Tak
                 vlan: frame.vlan,
                 port,
             });
+        }
+    }
+    out
+}
+
+/// A kind of IPv4 packet a card sent: where it went, and between which
+/// ports.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Sent {
+    /// Where it went.
+    pub to: Ipv4Addr,
+    /// Its transport, TCP or UDP, from the sender's port to the receiver's:
+    /// none for any other protocol, and for a packet whose transport could
+    /// not be read.
+    pub ports: Option<(Protocol, u16, u16)>,
+}
+
+/// Each kind of IPv4 packet the card `card` sent in `capture` -- plain,
+/// tagged or in a PPPoE session, its transport read or not -- once each:
+/// those read in the order first sent, then those whose header alone was
+/// read. Where a machine's own card sent, whatever it said there: what a
+/// test holds a network to that may carry the test's own and nothing else.
+#[must_use]
+pub fn sent(capture: &Capture, Card(card): Card) -> Vec<Sent> {
+    let read = capture
+        .frames
+        .iter()
+        .filter(|frame| frame.from_card == card)
+        .filter_map(|frame| match &frame.carries {
+            Carries::Ip(packet) => Some(Sent {
+                to: packet.destination,
+                ports: match &packet.transport {
+                    Transport::Ports(segment) => {
+                        Some((segment.protocol, segment.ports.0, segment.ports.1))
+                    }
+                    Transport::Icmp { .. } | Transport::Other(_) => None,
+                },
+            }),
+            Carries::Below(_) => None,
+        });
+    let unread = capture
+        .unread
+        .iter()
+        .filter(|(from, _)| *from == card)
+        .map(|(_, to)| Sent {
+            to: *to,
+            ports: None,
+        });
+    let mut out = Vec::new();
+    for one in read.chain(unread) {
+        if !out.contains(&one) {
+            out.push(one);
         }
     }
     out

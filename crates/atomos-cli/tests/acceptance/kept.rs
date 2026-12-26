@@ -66,6 +66,10 @@ pub(crate) const KEPT_CLAIMS: &[&str] = &[
     "ssh:host_key_withheld",
 ];
 
+/// The machine's port its sshd listens at, which [`with_ssh_forwarded`]
+/// forwards a port of the host's to.
+pub(crate) const SSHD: u16 = 22;
+
 /// A machine `boot` starts on the user network it is handed -- one whose
 /// port of the loopback the hypervisor forwards to the machine's sshd --
 /// and that port, once QEMU's own socket listens on it
@@ -78,7 +82,7 @@ pub(crate) fn with_ssh_forwarded(boot: impl Fn(Network) -> Machine) -> (Machine,
             Ok(boot(Network::User {
                 forwards: vec![Forward {
                     host: port,
-                    guest: 22,
+                    guest: SSHD,
                 }],
             }))
         },

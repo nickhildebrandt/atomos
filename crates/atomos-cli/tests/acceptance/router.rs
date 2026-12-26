@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use atomos_qemu::machine::{self, Handed, Network};
+use atomos_qemu::machine::{self, Network};
 use atomos_testkit::qemu::{
     Machine, asked, booted_from, card, credential, described, failing, plain,
 };
@@ -16,10 +16,9 @@ use atomos_testkit::timeout::Timeout;
 use super::booted::{every_claim_it_makes_about_itself, reported, tail};
 use super::building::{built, built_answering, on_its_floor, started_from, wire};
 use super::kept::vault_secret;
-use super::prober::{PROBER_CONFIGURATION, handed, the_world_handed};
+use super::prober::the_prober_built;
 use super::projects::with_its_vault;
 use super::vaulted::PASSPHRASE;
-use super::vm::{alone_in_a_project, assembled};
 
 /// The project of a router and a client (round 15): `router`, a virtual
 /// machine that joins its way out on one card and runs `private` on
@@ -35,7 +34,7 @@ pub(crate) const WIRED_FILES: [&str; 3] = [
 
 /// The network of [`WIRED`] the router goes out by, which the internet
 /// reaches into.
-const WAY_OUT: &str = "uplink";
+pub(crate) const WAY_OUT: &str = "uplink";
 
 /// The router's cards and the client's, by the addresses their settings bind:
 /// the router's way out, and two wires between the two machines, which each
@@ -53,7 +52,7 @@ pub(crate) const CLIENT_SLOTS: [u8; 2] = [0x10, 0x11];
 
 /// The prober's card, at the other end of the router's way out, where it
 /// stands as the world (Q-144).
-const WORLD_CARD: &str = "52:54:00:00:01:04";
+pub(crate) const WORLD_CARD: &str = "52:54:00:00:01:04";
 
 /// What the router does not make true when its daemon asks, and why: what
 /// needs the machine on the other end of its bond, which boots after it. A
@@ -121,10 +120,7 @@ pub(crate) fn router_client_and_world_built(
 ) -> (PathBuf, String) {
     let (project, settings) = the_router_s_project(router_at);
     let router = std::thread::scope(|all| {
-        let world = all.spawn(|| {
-            let prober = alone_in_a_project(world_at, PROBER_CONFIGURATION);
-            built(world_at, &prober.display().to_string(), true, None);
-        });
+        let world = all.spawn(|| the_prober_built(world_at));
         let router = all.spawn(|| router_building(router_at, &project, &settings));
         // The root is the router build's first step after reading: within
         // the time a program takes to start, or the build ended without it.
@@ -183,61 +179,6 @@ pub(crate) fn the_router(
             ..described(at)
         },
     )
-}
-
-/// The router's way out where the prober of `world_at` stands as the world:
-/// the wire the prober makes.
-pub(crate) fn the_world_s_wire(world_at: &Path) -> Network {
-    wire(world_at, 0, false)
-}
-
-/// The prober built in `world_at`, standing as the world on the router's
-/// way out and nowhere else (Q-144), the world `atomos test` stands behind a
-/// machine it tests: the network itself, which hands the router its
-/// address, and beyond it the resolvers the router forwards to, answering
-/// over TLS (RFC 7858) with a certificate for the name the router pins
-/// them by, its time servers over NTS and its threat feeds' pages -- the
-/// world's names signed for the run, which only a test image trusts. Unlike
-/// `atomos test`'s, it is handed no claim to ask, nor the instance's root
-/// that asking needs: what only a network can ask of the router, the
-/// gateway's prober test and `atomos test` ask of theirs, and here the
-/// router and the client answer for themselves. Started in its own
-/// directory, its wire made.
-pub(crate) fn the_world(world_at: &Path, router: &Path) -> machine::Machine {
-    use atomos_config::expectations::wire;
-    let config = assembled(router);
-    let ([world, zone, clock], _) = the_world_handed(world_at, &config);
-    let handed: Vec<Handed> = [
-        ("claims", handed(world_at, "claims", String::new())),
-        (
-            "networks",
-            handed(world_at, "networks", wire::networks(&config)),
-        ),
-        ("world", world),
-        (
-            "wires",
-            handed(
-                world_at,
-                "wires",
-                format!("{WAY_OUT}\t{WORLD_CARD}\tuntagged\n"),
-            ),
-        ),
-        ("zone", zone),
-        ("clock", clock),
-    ]
-    .into_iter()
-    .map(|(name, file)| Handed {
-        name: name.to_owned(),
-        file,
-    })
-    .collect();
-    machine::Machine {
-        memory: atomos_qemu::machine::mebibytes(1536),
-        disks: vec![booted_from(&started_from(world_at))],
-        cards: vec![card(WORLD_CARD, None, wire(world_at, 0, true))],
-        handed,
-        ..described(world_at)
-    }
 }
 
 /// That no card of `machines` is on QEMU's user network, the one way out of

@@ -15,7 +15,7 @@
 
 use std::fs::File;
 use std::io::{BufRead as _, BufReader, Write as _};
-use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -26,8 +26,11 @@ use atomos_cryptography::tls::Uninterrupted;
 
 use crate::timeout::Timeout;
 
-/// Where a guest on QEMU's user network finds the host.
-const THE_HOST: &str = "10.0.2.2";
+/// Where a guest on QEMU's user network finds the host: the address QEMU
+/// gives this host's loopback there. What a guest sends to the network's
+/// name server, `10.0.2.3`, QEMU asks this host's resolver, and what it
+/// sends outside the network QEMU sends on from this host.
+pub const THE_HOST: Ipv4Addr = Ipv4Addr::new(10, 0, 2, 2);
 
 /// A directory being served, until this is dropped.
 #[derive(Debug)]
@@ -81,7 +84,13 @@ impl Served {
     /// Where a guest on QEMU's user network fetches the file of this name.
     #[must_use]
     pub fn url(&self, name: &str) -> String {
-        format!("http://{THE_HOST}:{}/{name}", self.address.port())
+        format!("http://{THE_HOST}:{}/{name}", self.port())
+    }
+
+    /// The port it serves at, at [`THE_HOST`] as a guest reaches it.
+    #[must_use]
+    pub fn port(&self) -> u16 {
+        self.address.port()
     }
 
     /// How many times the file of this name was fetched whole: a `GET`
@@ -233,12 +242,11 @@ mod tests {
         std::fs::create_dir_all(directory.join("inner")).expect("a directory");
         std::fs::write(directory.join("inner/hidden"), b"no").expect("a file one level down");
         let served = Served::start(directory);
-        assert!(
-            served.url("data.bin").starts_with("http://10.0.2.2:"),
-            "{}",
-            served.url("data.bin")
+        // A guest reaches it at the host's address, at the port it listens at.
+        assert_eq!(
+            served.url("data.bin"),
+            format!("http://10.0.2.2:{}/data.bin", served.address().port())
         );
-        assert!(served.url("data.bin").ends_with("/data.bin"));
 
         // Put there after the server started, as a page whose address had to
         // be known first is.

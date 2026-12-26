@@ -11,8 +11,8 @@
 use std::net::Ipv4Addr;
 
 use atomos_config::expectations::traffic::{
-    Answered, CLAIM, Card, Clear, Declared, Error, NamesAsked, Speaks, Taken, Verdict, answered,
-    classified, declared_in, findings, read, taken,
+    Answered, CLAIM, Card, Clear, Declared, Error, NamesAsked, Sent, Speaks, Taken, Verdict,
+    answered, classified, declared_in, findings, read, sent, taken,
 };
 use atomos_config::expectations::{Breaker, Check, Expectation, Level, Origin, wire};
 use atomos_config::schema::firewall::{Port, Protocol};
@@ -1822,4 +1822,157 @@ fn a_port_took_a_connection_where_the_machine_answered_the_prober_from_its_own_a
     );
     // Seen from another card, the same frames took nothing of its.
     assert_eq!(taken(&read, Card(OTHER), Card(CLIENT)), []);
+}
+
+/// Where the machine's tagged packet goes, in the tests of what a card sent.
+const TAGGED_TO: [u8; 4] = [203, 0, 113, 81];
+
+/// Where its packet in a PPPoE session goes.
+const IN_SESSION_TO: [u8; 4] = [203, 0, 113, 82];
+
+/// Where its packets whose transport cannot be read go.
+const UNREAD_TO: [u8; 4] = [203, 0, 113, 83];
+
+/// An NTP request of the machine's to `destination`, from its uplink.
+fn ntp_to(destination: [u8; 4]) -> Vec<u8> {
+    frame(
+        MACHINE,
+        Protocol::Udp,
+        ((UPLINK, 41000), (destination, 123)),
+        false,
+        &ntp(None),
+    )
+}
+
+/// A TCP header of the machine's to [`UNREAD_TO`], cut short of its flags:
+/// its addresses read, its ports not.
+fn cut_short() -> Vec<u8> {
+    ethernet(
+        MACHINE,
+        0x0800,
+        &ip(6, UPLINK, UNREAD_TO, &[0x9c, 0x40, 0x00, 0x50]),
+    )
+}
+
+#[test]
+fn what_a_card_sent_is_each_kind_of_packet_once_in_the_order_it_first_sent_it() {
+    // Class: P.
+    // Technique: equivalence of what a frame carries -- TCP, UDP, ICMP and
+    // another IP protocol, in IPv4 plain, tagged and in a session, and ARP
+    // -- and of whose card sent it (oracle: RFC 791's header, RFC 793's
+    // and 768's ports, IEEE 802.1Q's tag and RFC 2516's session header, the
+    // frames made here).
+    let mut tagged = ntp_to(TAGGED_TO)[..12].to_vec();
+    tagged.extend([0x81, 0x00, 0x00, 0x0a]);
+    tagged.extend(&ntp_to(TAGGED_TO)[12..]);
+    let mut session = ntp_to(IN_SESSION_TO)[..12].to_vec();
+    session.extend([0x88, 0x64, 0x11, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x21]);
+    session.extend(&ntp_to(IN_SESSION_TO)[14..]);
+    let opened = ((OFFICE, 40000), (LAPTOP, 22));
+    let captured = read(&capture(&[
+        arp(MACHINE, OFFICE),
+        frame(MACHINE, Protocol::Tcp, opened, true, b""),
+        // What another card sent is its own.
+        frame(
+            CLIENT,
+            Protocol::Tcp,
+            ((LAPTOP, 22), (OFFICE, 40000)),
+            false,
+            b"SSH-2.0-OpenSSH_10.0\r\n",
+        ),
+        echo(MACHINE, 8, (UPLINK, PROJECT_ROUTER), 1),
+        ntp_to(WORLD),
+        tagged,
+        session,
+        frame(
+            MACHINE,
+            Protocol::Tcp,
+            opened,
+            false,
+            b"SSH-2.0-OpenSSH_10.0\r\n",
+        ),
+        // GRE, another IP protocol, which has no ports.
+        ethernet(MACHINE, 0x0800, &ip(47, UPLINK, WORLD, &[])),
+    ]))
+    .expect("read");
+    let udp = |destination: [u8; 4]| Sent {
+        to: Ipv4Addr::from(destination),
+        ports: Some((Protocol::Udp, 41000, 123)),
+    };
+    assert_eq!(
+        sent(&captured, Card(MACHINE)),
+        [
+            Sent {
+                to: Ipv4Addr::from(LAPTOP),
+                ports: Some((Protocol::Tcp, 40000, 22)),
+            },
+            Sent {
+                to: Ipv4Addr::from(PROJECT_ROUTER),
+                ports: None,
+            },
+            udp(WORLD),
+            udp(TAGGED_TO),
+            udp(IN_SESSION_TO),
+            Sent {
+                to: Ipv4Addr::from(WORLD),
+                ports: None,
+            },
+        ]
+    );
+    assert_eq!(
+        sent(&captured, Card(CLIENT)),
+        [Sent {
+            to: Ipv4Addr::from(OFFICE),
+            ports: Some((Protocol::Tcp, 22, 40000)),
+        }]
+    );
+    // A card that sent only ARP sent no packet.
+    let only_arp = read(&capture(&[arp(CLIENT, LAPTOP)])).expect("read");
+    assert_eq!(sent(&only_arp, Card(CLIENT)), Vec::<Sent>::new());
+}
+
+#[test]
+fn a_packet_whose_transport_cannot_be_read_is_counted_by_its_header() {
+    // Class: B.
+    // Technique: boundary of what of an IPv4 packet can be read -- its
+    // transport cut short, its header shorter than twenty bytes, a version
+    // that is not 4 -- in a capture read whole and card by card (oracle:
+    // RFC 791's header, the frames made here).
+    let mut not_ipv4 = ip(17, UPLINK, UNREAD_TO, &[0; 8]);
+    not_ipv4[0] = 0x65;
+    let short = ip(17, UPLINK, UNREAD_TO, &[])[..18].to_vec();
+    let unread = Sent {
+        to: Ipv4Addr::from(UNREAD_TO),
+        ports: None,
+    };
+    let captured = read(&capture(&[
+        cut_short(),
+        ethernet(MACHINE, 0x0800, &not_ipv4),
+        ethernet(MACHINE, 0x0800, &short),
+        ntp_to(WORLD),
+        cut_short(),
+    ]))
+    .expect("read");
+    // Read after what was read whole, once, and nothing of the two whose
+    // header is no IPv4 one.
+    assert_eq!(
+        sent(&captured, Card(MACHINE)),
+        [
+            Sent {
+                to: Ipv4Addr::from(WORLD),
+                ports: Some((Protocol::Udp, 41000, 123)),
+            },
+            unread,
+        ]
+    );
+    // Another card's alone.
+    assert_eq!(sent(&captured, Card(CLIENT)), Vec::<Sent>::new());
+    // In a session too, and read card by card and joined, as a run reads a
+    // machine's cards.
+    let mut in_session = cut_short()[..12].to_vec();
+    in_session.extend([0x88, 0x64, 0x11, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x21]);
+    in_session.extend(&cut_short()[14..]);
+    let mut joined = read(&capture(&[arp(MACHINE, OFFICE)])).expect("read");
+    joined.extend(read(&capture(&[in_session])).expect("read"));
+    assert_eq!(sent(&joined, Card(MACHINE)), [unread]);
 }

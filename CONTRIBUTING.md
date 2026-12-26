@@ -4714,8 +4714,17 @@ instead -- a test ignored as a measurement behind the `real-world` feature
 `measurements` stage runs and records without gating (§10): the real Quad9 over TLS is [measurement
 0176](docs/measurements/0176-dot-to-the-real-quad9.md). A user network
 that only carries a port forwarded for the test, on a machine with no
-network the internet is behind, asks no world; the tests that still claim
-the real world through one are roadmap M0.118's to move.
+network the internet is behind, asks no world. A machine that has a way out
+as well goes out by the prober's wire, and its user network carries only
+the test's own -- its host's pages, a port forwarded -- on a network the
+internet is not behind, at an address written, so that QEMU names it no
+resolver: its card there is captured, and the test holds that the machine
+sent there to the host alone (`acceptance::kiosk_world`, roadmap M0.458).
+The check reads IPv4 alone, which holds because QEMU's user network starts
+without IPv6 (`user,ipv6=off`); a test that turned IPv6 on there would need
+the check to read it too.
+The tests that still claim the real world through one are roadmap M0.118's
+to move.
 
 The things outside the image are simulated by **our own software, written in
 Rust**: PPPoE, a DNS provider, external DHCP, and the traffic that
