@@ -1,0 +1,4 @@
+commit: 901ef8a5428b830a86314b1a31bea94cfeec0538 (train G)
+test: desktop_session::a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory, its wait for the overview left (first_screen_that's never-shown-00 to -09, all one picture)
+run: QA's effect run of train G, its evidence foldtraing-901ef8a542-memory-overview
+date: 2026-12-25
