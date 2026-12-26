@@ -94,15 +94,21 @@ pub(crate) fn a_desktop_machine_showing(
 /// (decision 0152): the desktop's effect test of the attacks.
 pub(crate) fn a_desktop_machine_attacked(at: &Path) -> (Machine, u16, PathBuf) {
     let key = a_desktop_built(at);
-    let (machine, port) = a_desktop_started_showing(
+    let (machine, port) = a_desktop_started_attacked(at, at);
+    (machine, port, key)
+}
+
+/// [`a_desktop_started`], the start asking the attack round as well
+/// (decision 0152).
+pub(crate) fn a_desktop_started_attacked(at: &Path, workspace: &Path) -> (Machine, u16) {
+    a_desktop_started_showing(
         at,
-        at,
+        workspace,
         (
             machine::Display::Vga,
             vec![atomos_testkit::qemu::attacked()],
         ),
-    );
-    (machine, port, key)
+    )
 }
 
 /// The machine of [`a_desktop_machine`] built in `at` and not started: its
