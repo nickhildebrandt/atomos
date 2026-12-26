@@ -99,6 +99,10 @@ fn main() -> ExitCode {
             "the_main_window_opens_at_the_size_the_last_one_closed_at",
             reopened,
         ),
+        Test::new(
+            "the_window_at_its_narrowest_fits_in_every_shipped_language",
+            every_language,
+        ),
         Test::new("the_status_icons_are_in_the_resource", icons),
         Test::ignored(
             "the_compiled_schema_fixture_is_glib_s",
@@ -1344,6 +1348,21 @@ fn reopened() {
     fresh_settings();
     program::set_settings(&application, &gio::Settings::new(settings::SCHEMA.word()));
     closed();
+}
+
+/// Verifies: R23.7. Technique: partition. Oracle: specification.
+/// The window at 360 by 294 in every language the Console ships, its
+/// shell showing its prompt, fits and draws nothing GTK or libadwaita
+/// warns of (the test kit's `conformance::every_language`).
+fn every_language() {
+    let found = conformance::every_language(
+        &PROGRAM,
+        Path::new(env!("CARGO_MANIFEST_DIR")),
+        Path::new(env!("CARGO_TARGET_TMPDIR")),
+        &[("a shell", || window().0)],
+    );
+    closed();
+    assert_eq!(found, Vec::<String>::new());
 }
 
 /// The committed resource is what GLib's compiler makes of its list.
