@@ -221,21 +221,56 @@ struct StartedBeside {
     told: std::sync::Arc<std::sync::Mutex<Vec<&'static str>>>,
 }
 
+impl StartedBeside {
+    /// What its daemon said: its round's summary, and each of the asks
+    /// it was told answered, held.
+    fn said(&self) -> String {
+        let told = self.told.lock().expect("not poisoned");
+        let asked = told.iter().filter(|name| **name == self.name).count();
+        "TESTD summary 9 answered, 0 failed\n".to_owned()
+            + &"TESTD ok backup:pulled/files [pools.holds:20]\n".repeat(asked)
+    }
+}
+
 /// The line to a [`StartedBeside`]'s daemon: told as a daemon is, and
-/// watched as one whose patience is over at once -- each of the asks it
-/// was told answered, held.
-const TOLD_BESIDE: super::pulling::Line<StartedBeside> = (
-    |started, _| {
-        let mut told = started.told.lock().expect("not poisoned");
-        told.push(started.name);
+/// watched as one whose patience is over at once.
+impl super::pulling::Line for StartedBeside {
+    fn said(&mut self) -> Result<String, anyhow::Error> {
+        Ok(Self::said(self))
+    }
+
+    fn tell(&mut self, _: &str) -> Result<(), anyhow::Error> {
+        self.told.lock().expect("not poisoned").push(self.name);
         Ok(())
-    },
-    |started, _, _, _| {
-        let told = started.told.lock().expect("not poisoned");
-        let asked = told.iter().filter(|name| **name == started.name).count();
-        Ok("TESTD ok backup:pulled/files [pools.holds:20]\n".repeat(asked))
-    },
-);
+    }
+
+    fn watch(
+        &mut self,
+        _: &str,
+        _: std::time::Duration,
+        _: &[std::os::fd::BorrowedFd<'_>],
+        _: &mut dyn FnMut(&str) -> bool,
+    ) -> Result<String, anyhow::Error> {
+        Ok(Self::said(self))
+    }
+
+    fn until(
+        &mut self,
+        _: &str,
+        _: std::time::Duration,
+        _: &[std::os::fd::BorrowedFd<'_>],
+        _: &mut dyn FnMut(&str) -> bool,
+    ) -> Result<String, anyhow::Error> {
+        Ok(Self::said(self))
+    }
+}
+
+/// A [`StartedBeside`] has no line of its own to wait on for its round.
+impl super::pulling::Beside for StartedBeside {
+    fn daemon(&self) -> Option<std::sync::Arc<super::lending::DaemonLine>> {
+        None
+    }
+}
 
 #[test]
 fn a_member_of_the_cluster_beside_the_machine_is_set_apart_and_the_hub_alone_is_asked() {
@@ -283,7 +318,11 @@ fn a_member_of_the_cluster_beside_the_machine_is_set_apart_and_the_hub_alone_is_
         memory: None,
         capture: false,
         neighbours: &neighbours,
-        found: super::Found::default(),
+        // Found by its project's name, which its hub's line names.
+        found: super::Found {
+            named: Some("files"),
+            class: false,
+        },
         unbroken: &unbroken,
         recorder: &recorder,
     };
@@ -295,7 +334,7 @@ fn a_member_of_the_cluster_beside_the_machine_is_set_apart_and_the_hub_alone_is_
             told: std::sync::Arc::clone(&told),
         };
         let running = vec![started("db2"), started("keeper")];
-        boot.pulled_meanwhile(running, TOLD_BESIDE, |member| {
+        boot.pulled_meanwhile(running, None, |member| {
             let until =
                 std::time::Instant::now() + atomos_testkit::timeout::Timeout::Answer.duration();
             while told.lock().expect("not poisoned").is_empty() {
@@ -320,6 +359,29 @@ fn a_member_of_the_cluster_beside_the_machine_is_set_apart_and_the_hub_alone_is_
     assert_eq!(pulled(&boot), None);
     let asked = told.lock().expect("not poisoned").clone();
     assert!(asked.iter().all(|name| *name == "keeper"), "{asked:?}");
+    // No hub: the test comes to what it came to, its member set apart
+    // all the same, nothing asked, and the neighbours given up with it.
+    let mut unpulled = wired("", "", Vec::new());
+    unpulled.cluster = vec!["keeper".to_owned(), "db2".to_owned()];
+    let boot = super::Boot {
+        carried: &unpulled,
+        ..boot
+    };
+    told.lock().expect("not poisoned").clear();
+    let running = Vec::from(["db2", "keeper"].map(|name| StartedBeside {
+        name,
+        told: std::sync::Arc::clone(&told),
+    }));
+    let came = boot
+        .pulled_meanwhile(running, None, |member| Ok(member.map(|member| member.name)))
+        .expect("the test came to what it came to");
+    assert_eq!(came, Some("db2"));
+    assert!(told.lock().expect("not poisoned").is_empty());
+    assert_eq!(
+        std::sync::Arc::strong_count(&told),
+        1,
+        "the neighbours given up"
+    );
 }
 
 #[test]
