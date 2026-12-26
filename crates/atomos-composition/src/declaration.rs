@@ -756,6 +756,13 @@ impl Provenance {
     pub fn frames(&self) -> &[Frame] {
         &self.0
     }
+
+    /// Its canonical text, as a catalogue's line writes it:
+    /// `(module/instance ...)`, the outermost first.
+    #[must_use]
+    pub fn canonical(&self) -> String {
+        self.term().text()
+    }
 }
 
 impl Termed for Provenance {
@@ -787,7 +794,7 @@ impl Declared {
         format!(
             "{}\t{}",
             self.resource.canonical(),
-            self.provenance.term().text()
+            self.provenance.canonical()
         )
     }
 }

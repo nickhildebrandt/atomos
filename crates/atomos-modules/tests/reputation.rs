@@ -19,7 +19,7 @@ use atomos_feeds::networks::Network;
 use atomos_feeds::sets::{Filled, blocked, transaction};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::Module as _;
+use atomos_modulekit::module::Legacy as _;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox};
 use atomos_modulekit::step::Step;
@@ -404,7 +404,7 @@ fn a_service_narrowed_to_countries_answers_inside_them_alone() {
 #[test]
 fn a_forwarding_machine_with_no_resolver_to_protect_fetches_for_its_firewall_alone() {
     use atomos_modulekit::material::Generated;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
 
     // The resolver's protection gone -- no `dns` block -- and its routes
     // kept: the step is the firewall's, said where the routes are.

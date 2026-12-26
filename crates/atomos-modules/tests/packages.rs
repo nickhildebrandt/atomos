@@ -575,7 +575,7 @@ fn a_step_installs_what_it_declared_and_its_input_alone_installs_nothing() {
     // is never read back into a second list -- against a sandbox that
     // refuses everything, only a declaration reaches it.
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::sandbox::Refusing;
     use atomos_modulekit::step::Step;
 
@@ -613,7 +613,7 @@ fn the_base_module_refuses_a_step_that_is_not_its_root() {
     // Nothing produces one: the packages block asks for software, and that
     // module calls this one (§5a).
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::sandbox::Refusing;
     use atomos_modulekit::step::Step;
 

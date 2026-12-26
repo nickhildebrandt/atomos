@@ -239,7 +239,7 @@ fn kernel_with(mut modules: Vec<(&'static str, Vec<u8>)>) -> Result<Rootfs, Stri
 /// The kernel step run over a tree that holds `modules` and nothing more.
 fn kernel_exactly(modules: Vec<(&'static str, Vec<u8>)>) -> Result<Rootfs, String> {
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
 
     let sandbox = KernelPackaging::with_modules(modules);
     let config = common::projects::alone("").expect("the fixture parses");

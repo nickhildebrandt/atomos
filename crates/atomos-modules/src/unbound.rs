@@ -52,9 +52,7 @@
 use std::fmt::Write as _;
 
 use atomos_config::layers::Layer;
-use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
-use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
@@ -1138,7 +1136,9 @@ pub fn protect(build: &mut Build<'_>, protected: &Protected) -> Result<(), Error
 /// The module itself, for the registry.
 ///
 /// It contributes no steps: the `networks` block says which networks exist and
-/// what this machine is on them, and that module calls this one (§5a).
+/// what this machine is on them, and that module calls this one (§5a). A
+/// served network's names are asked for through [`serve`], by the module
+/// that knows which networks there are.
 #[derive(Debug)]
 pub struct Unbound;
 
@@ -1149,21 +1149,5 @@ impl Module for Unbound {
 
     fn after(&self) -> &'static [ModuleId] {
         &[systemfile::ID, systemd::ID, apt::ID]
-    }
-
-    fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
-        Ok(Vec::new())
-    }
-
-    fn run(&self, step: &Step, _: &mut Build<'_>) -> Result<(), Error> {
-        Err(Error::Unsupported {
-            module: ID,
-            problem: format!(
-                "a step arrived -- {:?} -- and this module contributes none. A served network's \
-                 names are asked for through `unbound::serve`, by the module that knows which \
-                 networks there are",
-                step.summary
-            ),
-        })
     }
 }

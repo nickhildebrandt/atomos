@@ -285,7 +285,7 @@ fn under_a_vault_a_tpm_opens_it_is_written_and_claimed_as_under_any_other() {
 #[test]
 fn a_step_that_does_not_say_where_the_address_comes_from_is_refused() {
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::step::Step;
     let sandbox = Recording::default();
     let mut image = common::image();

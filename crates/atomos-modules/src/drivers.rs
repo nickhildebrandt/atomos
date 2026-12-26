@@ -99,7 +99,7 @@ use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module, ModuleId};
+use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{AddressFamily, Capability};
 
@@ -816,6 +816,12 @@ impl Module for Drivers {
         UNITS
     }
 
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Drivers {
     fn steps(&self, config: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         let categories = chosen(&config.hardware);
         if categories.is_empty() {

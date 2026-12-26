@@ -38,7 +38,7 @@ use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module, ModuleId};
+use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::systemd::slices;
@@ -60,6 +60,12 @@ impl Module for Layers {
         &[systemfile::ID]
     }
 
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Layers {
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         // Not a field: the rule is the same on every machine (§11b, the
         // owner's of 2026-12-20).

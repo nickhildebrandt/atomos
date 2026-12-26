@@ -749,7 +749,7 @@ fn the_server_is_a_step_of_its_own_and_lets_nobody_in_by_itself() {
     // install the server again (Q-106): the step that installs names nobody,
     // and writes nothing that would let anybody in.
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::step::Step;
 
     let sandbox = OpensshPackaging::default();

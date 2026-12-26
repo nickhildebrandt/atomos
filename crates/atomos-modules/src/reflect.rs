@@ -55,7 +55,7 @@ use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
+use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
     Kind, Limits, Network, ProgramManifest, Recovery, Restart, SystemCalls,
@@ -321,6 +321,12 @@ impl Module for Reflect {
         !reflection::pairs(config).is_empty()
     }
 
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Reflect {
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         let Some(derived) = derived(config)? else {
             return Ok(Vec::new());

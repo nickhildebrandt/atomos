@@ -399,7 +399,7 @@ fn a_change_of_the_key_or_the_blanking_is_a_change_of_the_plan() {
 #[test]
 fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::step::Step;
 
     let sandbox = Recording::default();
@@ -429,7 +429,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
 
 /// The kiosk's step that `rest` leads to, with its `uid` set to `uid`.
 fn kiosk_step_with_its_id(rest: &str, uid: &str) -> atomos_modulekit::step::Step {
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
 
     let mut step = atomos_modules::kiosk::Kiosk
         .steps(
@@ -450,7 +450,7 @@ fn the_kiosk_s_account_holds_what_every_login_together_may_by_the_id_the_plan_ga
     // session, its account held as the desktop session's person's is -- a
     // step of its own, after the account is made, by the memory module's one
     // function for it; its program in the account's slice by the same id.
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
 
     let config = common::alone(&kiosk(""));
     let planned = atomos_config::accounts::planned(&config.users)["kiosk"];
@@ -491,7 +491,7 @@ fn a_kiosk_whose_account_the_plan_has_no_id_for_is_refused_rather_than_guessed_a
     // a configuration that reaches the planner without one has no slice to
     // name, and is refused there too.
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
 
     let mut config = common::alone(&kiosk(""));
     config.users.clear();

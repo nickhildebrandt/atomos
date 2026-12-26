@@ -11,7 +11,7 @@ use atomos_feeds::feed::Feed;
 use atomos_feeds::zone::{Action, Trigger};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::Module as _;
+use atomos_modulekit::module::Legacy as _;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 use atomos_modulekit::written::Written;

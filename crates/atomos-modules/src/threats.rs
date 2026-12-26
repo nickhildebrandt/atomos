@@ -59,7 +59,7 @@ use atomos_feeds::settings::{FILE, Needed, Settings};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::download::Wanted;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
+use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{Backoff, Capability, Kind, Network, ProgramManifest, Restart, User};
 
@@ -156,6 +156,12 @@ impl Module for Threats {
         atomos_config::threats::fetched(config).is_some()
     }
 
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Threats {
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         let Some(fetched) = atomos_config::threats::fetched(config) else {
             return Ok(Vec::new());

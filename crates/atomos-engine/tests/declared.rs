@@ -14,7 +14,7 @@ use atomos_engine::store::Cache;
 use atomos_engine::{plan, run};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
-use atomos_modulekit::module::Module;
+use atomos_modulekit::module::{Legacy, Module};
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::{Entry, Rootfs};
 use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox};
@@ -52,6 +52,13 @@ impl Module for Declares {
     fn id(&self) -> atomos_modulekit::module::ModuleId {
         atomos_modulekit::module::ModuleId::new("declares")
     }
+
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Declares {
     fn steps(
         &self,
         _: &atomos_config::schema::Config,
@@ -69,6 +76,7 @@ impl Module for Declares {
                 .writes(Place::path("/etc/deep/declared"))
         }])
     }
+
     fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::module::Error> {
         let tree = |source| {
             atomos_modulekit::module::Error::tree(

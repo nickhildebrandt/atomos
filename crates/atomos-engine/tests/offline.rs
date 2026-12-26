@@ -295,22 +295,6 @@ impl Module for Keyring {
     fn runs(&self, config: &atomos_config::schema::Config, _: &atomos_programs::Program) -> bool {
         config.vault.is_some()
     }
-
-    fn steps(
-        &self,
-        _: &atomos_config::schema::Config,
-        _: &atomos_modulekit::material::Generated,
-    ) -> Result<Vec<atomos_modulekit::step::Step>, atomos_modulekit::module::Error> {
-        Ok(Vec::new())
-    }
-
-    fn run(
-        &self,
-        _: &atomos_modulekit::step::Step,
-        _: &mut atomos_modulekit::build::Build<'_>,
-    ) -> Result<(), atomos_modulekit::module::Error> {
-        Ok(())
-    }
 }
 
 fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {

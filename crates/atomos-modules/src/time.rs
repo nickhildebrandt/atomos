@@ -98,7 +98,7 @@ use atomos_config::schema::time::{
 };
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
+use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::rootfs::{Owner, Rootfs};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
@@ -224,6 +224,12 @@ impl Module for Time {
         true
     }
 
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Time {
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         let time = config.time.as_ref().map(|time| &time.value);
         // The clock of the machine that runs a network this one is on, asked

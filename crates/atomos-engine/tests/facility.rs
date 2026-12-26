@@ -861,6 +861,13 @@ impl atomos_modulekit::module::Module for Recipe {
     fn signs_kernel_modules(&self) -> bool {
         true
     }
+
+    fn legacy(&self) -> Option<&dyn atomos_modulekit::module::Legacy> {
+        Some(self)
+    }
+}
+
+impl atomos_modulekit::module::Legacy for Recipe {
     fn steps(
         &self,
         _: &atomos_config::schema::Config,
@@ -875,6 +882,7 @@ impl atomos_modulekit::module::Module for Recipe {
             .writes_anything(),
         ])
     }
+
     fn run(
         &self,
         _: &atomos_modulekit::step::Step,
@@ -1345,6 +1353,13 @@ impl atomos_modulekit::module::Module for Marking {
     fn id(&self) -> atomos_modulekit::module::ModuleId {
         atomos_modulekit::module::ModuleId::new("marking")
     }
+
+    fn legacy(&self) -> Option<&dyn atomos_modulekit::module::Legacy> {
+        Some(self)
+    }
+}
+
+impl atomos_modulekit::module::Legacy for Marking {
     fn steps(
         &self,
         _: &atomos_config::schema::Config,
@@ -1360,6 +1375,7 @@ impl atomos_modulekit::module::Module for Marking {
             .writes(atomos_modulekit::effects::Place::path("/etc/marked")),
         ])
     }
+
     fn run(
         &self,
         _: &atomos_modulekit::step::Step,
@@ -1400,6 +1416,13 @@ impl atomos_modulekit::module::Module for Compiling {
     fn signs_kernel_modules(&self) -> bool {
         true
     }
+
+    fn legacy(&self) -> Option<&dyn atomos_modulekit::module::Legacy> {
+        Some(self)
+    }
+}
+
+impl atomos_modulekit::module::Legacy for Compiling {
     fn steps(
         &self,
         _: &atomos_config::schema::Config,
@@ -1417,6 +1440,7 @@ impl atomos_modulekit::module::Module for Compiling {
             .downloading(COUNTRIES),
         ])
     }
+
     fn run(
         &self,
         _: &atomos_modulekit::step::Step,
@@ -1465,6 +1489,13 @@ impl atomos_modulekit::module::Module for Sealing {
     fn id(&self) -> atomos_modulekit::module::ModuleId {
         atomos_modulekit::module::ModuleId::new("sealing")
     }
+
+    fn legacy(&self) -> Option<&dyn atomos_modulekit::module::Legacy> {
+        Some(self)
+    }
+}
+
+impl atomos_modulekit::module::Legacy for Sealing {
     fn steps(
         &self,
         _: &atomos_config::schema::Config,
@@ -1480,6 +1511,7 @@ impl atomos_modulekit::module::Module for Sealing {
             .writes(atomos_modulekit::effects::Place::path("/etc/sealed")),
         ])
     }
+
     fn run(
         &self,
         _: &atomos_modulekit::step::Step,

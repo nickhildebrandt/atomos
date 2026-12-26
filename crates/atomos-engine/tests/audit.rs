@@ -514,7 +514,7 @@ fn a_module_that_writes_a_packaged_unit_stops_the_build() {
     // asks which packaged unit a module wrote.
     use atomos_engine::{plan, run};
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module;
+    use atomos_modulekit::module::{Legacy, Module};
     use atomos_modulekit::registry::Registry;
     use atomos_modulekit::sources::Sources;
     use atomos_modulekit::step::Step;
@@ -526,6 +526,13 @@ fn a_module_that_writes_a_packaged_unit_stops_the_build() {
         fn id(&self) -> atomos_modulekit::module::ModuleId {
             atomos_modulekit::module::ModuleId::new("impatient")
         }
+
+        fn legacy(&self) -> Option<&dyn Legacy> {
+            Some(self)
+        }
+    }
+
+    impl Legacy for Impatient {
         fn steps(
             &self,
             _: &atomos_config::schema::Config,
@@ -543,6 +550,7 @@ fn a_module_that_writes_a_packaged_unit_stops_the_build() {
                 )),
             ])
         }
+
         fn run(
             &self,
             _: &Step,

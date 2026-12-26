@@ -11,7 +11,7 @@ use atomos_engine::store::Cache;
 use atomos_engine::{plan, run};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
-use atomos_modulekit::module::Module;
+use atomos_modulekit::module::{Legacy, Module};
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::{Entry, Rootfs};
 use atomos_modulekit::sources::Sources;
@@ -47,6 +47,13 @@ impl Module for Touches {
                 .collect(),
         )
     }
+
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Touches {
     fn steps(
         &self,
         _: &atomos_config::schema::Config,
@@ -71,6 +78,7 @@ impl Module for Touches {
             step
         }])
     }
+
     fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::module::Error> {
         let done = match self.does {
             Touch::Write | Touch::TakeOver => {
@@ -179,6 +187,13 @@ impl Module for Yields {
     fn replaceable(&self) -> &'static [&'static str] {
         &["etc/one"]
     }
+
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Yields {
     fn steps(
         &self,
         _: &atomos_config::schema::Config,
@@ -194,6 +209,7 @@ impl Module for Yields {
             .writes(Place::path("/etc/one")),
         ])
     }
+
     fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::module::Error> {
         build
             .image
@@ -250,6 +266,13 @@ impl Module for Twice {
     fn id(&self) -> atomos_modulekit::module::ModuleId {
         atomos_modulekit::module::ModuleId::new("twice")
     }
+
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Twice {
     fn steps(
         &self,
         _: &atomos_config::schema::Config,
@@ -272,6 +295,7 @@ impl Module for Twice {
             .with("round", "2"),
         ])
     }
+
     fn run(
         &self,
         step: &Step,
@@ -379,6 +403,13 @@ impl Module for InstallsAndWrites {
     fn id(&self) -> atomos_modulekit::module::ModuleId {
         atomos_modulekit::module::ModuleId::new("installs")
     }
+
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for InstallsAndWrites {
     fn steps(
         &self,
         _: &atomos_config::schema::Config,
@@ -395,6 +426,7 @@ impl Module for InstallsAndWrites {
             .writes(Place::path("/etc/ours")),
         ])
     }
+
     fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::module::Error> {
         let tree = |source| {
             atomos_modulekit::module::Error::tree(
@@ -547,6 +579,13 @@ impl Module for MakesItADirectory {
             &[atomos_modulekit::module::ModuleId::new("first")];
         FIRST
     }
+
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for MakesItADirectory {
     fn steps(
         &self,
         _: &atomos_config::schema::Config,
@@ -562,6 +601,7 @@ impl Module for MakesItADirectory {
             .writes(Place::path("/etc/one")),
         ])
     }
+
     fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::module::Error> {
         let tree = |source| {
             atomos_modulekit::module::Error::tree(

@@ -337,7 +337,7 @@ fn the_same_categories_in_a_different_order_are_the_same_step() {
 #[test]
 fn a_step_that_names_something_that_is_not_a_category_is_refused() {
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::step::Step;
 
     let mut image = common::image();
@@ -367,7 +367,7 @@ fn a_step_that_names_something_that_is_not_a_category_is_refused() {
 #[test]
 fn a_step_with_nothing_in_it_says_so() {
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::step::Step;
 
     let mut image = common::image();
@@ -548,7 +548,7 @@ fn a_step_that_lost_its_country_falls_back_to_the_world_domain() {
     // is refused nothing: the world domain is legal everywhere, which is the
     // one safe answer to "nobody said".
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::step::Step;
 
     let mut image = common::image();

@@ -9,7 +9,7 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::limit::Limit;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Legacy, Module};
 use atomos_modulekit::sources::Need;
 use atomos_modulekit::step::Step;
 
@@ -21,6 +21,13 @@ impl Module for Reads {
     fn id(&self) -> atomos_modulekit::module::ModuleId {
         atomos_modulekit::module::ModuleId::new("reads")
     }
+
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Reads {
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         Ok(vec![self.0.iter().cloned().fold(
             Step::new(
@@ -31,6 +38,7 @@ impl Module for Reads {
             Step::reading,
         )])
     }
+
     fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), Error> {
         Ok(())
     }
@@ -55,6 +63,13 @@ impl Module for Writes {
                 .collect(),
         )
     }
+
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Writes {
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         Ok(vec![
             Step::new(self.id(), format!("write {}", self.id), Limit::minutes(1))
@@ -62,6 +77,7 @@ impl Module for Writes {
                 .writes(Place::path(format!("/etc/{}", self.id))),
         ])
     }
+
     fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         build
             .image
@@ -96,6 +112,13 @@ impl Module for AddsAnAccount {
                 .collect(),
         )
     }
+
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for AddsAnAccount {
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         Ok(vec![
             Step::new(self.id(), "add an account", Limit::minutes(1))
@@ -105,6 +128,7 @@ impl Module for AddsAnAccount {
                 .taking_over("/etc/passwd"),
         ])
     }
+
     fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         let mut passwd = build
             .image

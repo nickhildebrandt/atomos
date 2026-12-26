@@ -258,7 +258,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     use atomos_modulekit::step::Step;
 
     let mut rootfs = common::image();
-    let modules: Vec<(&str, Box<dyn atomos_modulekit::module::Module>)> = vec![
+    let modules: Vec<(&str, Box<dyn atomos_modulekit::module::Legacy>)> = vec![
         ("timezone", Box::new(atomos_modules::timezone::Timezone)),
         ("keyboard", Box::new(atomos_modules::keyboard::Keyboard)),
         ("locale", Box::new(atomos_modules::locale::Locale)),
@@ -353,7 +353,7 @@ fn a_tree_that_refuses_the_hostname_says_which_file() {
     // else, and it is refused rather than followed -- with the file named, so
     // the failure says which of the machine's names could not be written.
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::step::Step;
 
     let mut image = Rootfs::new();

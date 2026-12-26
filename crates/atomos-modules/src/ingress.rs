@@ -100,7 +100,7 @@ use atomos_modulekit::facility::{
     BUILD_DIRECTORY, Facility, Made, OUTPUT_DIRECTORY, Package, Recipe, Source,
 };
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
+use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
@@ -203,6 +203,12 @@ impl Module for Ingress {
         !atomos_config::ingress::attachments(config).is_empty()
     }
 
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Ingress {
     /// One step, on a machine with an interface to attach to.
     fn steps(&self, config: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         let attachments = atomos_config::ingress::attachments(config);
@@ -712,7 +718,7 @@ mod tests {
     use atomos_ingress::xdp::layout::{OBJECT, OBJECT_SHA256};
     use atomos_modulekit::build::Build;
     use atomos_modulekit::facility::{Facility, Lay, Made, Package, Pinned, Recipe};
-    use atomos_modulekit::module::{Error, Module, ModuleId};
+    use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
     use atomos_modulekit::packages::{Chosen, Packages};
     use atomos_modulekit::rootfs::Rootfs;
     use atomos_modulekit::sandbox::{Grant, Holder, Refusal, Sandbox, Wanted};

@@ -360,7 +360,7 @@ fn without_a_seat_session_nothing_is_kept_for_the_services() {
 /// A build of `image` for the memory module's steps alone.
 fn memory_runs(image: &mut Rootfs, step: &atomos_modulekit::step::Step) -> Result<(), String> {
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
 
     let mut build = Build {
         image,

@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 
 use atomos_modulekit::build::Build;
 use atomos_modulekit::limit::Limit;
-use atomos_modulekit::module::Module as _;
+use atomos_modulekit::module::Legacy as _;
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox};
 use atomos_modulekit::step::Step;

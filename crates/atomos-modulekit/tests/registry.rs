@@ -10,16 +10,14 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use atomos_config::schema::Config;
-use atomos_modulekit::build::Build;
 use atomos_modulekit::instances::{Instances, Presence, Removal};
 use atomos_modulekit::migration::names::Name;
 use atomos_modulekit::migration::rules::Compatibility;
 use atomos_modulekit::migration::{Component, Migrations};
-use atomos_modulekit::module::{Error as ModuleError, Module, ModuleId};
+use atomos_modulekit::module::{Module, ModuleId};
 use atomos_modulekit::registry::{
     Cycle, Declaration, Derived, Error, Link, Registry, Unmet, Unplaced,
 };
-use atomos_modulekit::step::Step;
 use proptest::prelude::*;
 
 /// A module that does nothing, so the declarations are the only thing under
@@ -43,16 +41,6 @@ impl Module for Fixture {
     }
     fn in_project(&self) -> &'static [ModuleId] {
         self.in_project
-    }
-    fn steps(
-        &self,
-        _: &Config,
-        _: &atomos_modulekit::material::Generated,
-    ) -> Result<Vec<Step>, ModuleError> {
-        Ok(Vec::new())
-    }
-    fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), ModuleError> {
-        Ok(())
     }
 }
 
@@ -502,16 +490,6 @@ impl Module for Running {
     fn runs(&self, _: &Config, _: &atomos_programs::Program) -> bool {
         true
     }
-    fn steps(
-        &self,
-        _: &Config,
-        _: &atomos_modulekit::material::Generated,
-    ) -> Result<Vec<Step>, ModuleError> {
-        Ok(Vec::new())
-    }
-    fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), ModuleError> {
-        Ok(())
-    }
 }
 
 /// A module that names [`NAMED`] and says nothing of when it runs them:
@@ -524,16 +502,6 @@ impl Module for Naming {
     }
     fn programs(&self) -> &'static [atomos_modulekit::module::Runs] {
         NAMED
-    }
-    fn steps(
-        &self,
-        _: &Config,
-        _: &atomos_modulekit::material::Generated,
-    ) -> Result<Vec<Step>, ModuleError> {
-        Ok(Vec::new())
-    }
-    fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), ModuleError> {
-        Ok(())
     }
 }
 
@@ -596,16 +564,6 @@ impl Module for Keeper {
     }
     fn migrations(&self) -> Migrations {
         Migrations::new().component(Component::new(Name::new("store"), Compatibility::OWN))
-    }
-    fn steps(
-        &self,
-        _: &Config,
-        _: &atomos_modulekit::material::Generated,
-    ) -> Result<Vec<Step>, ModuleError> {
-        Ok(Vec::new())
-    }
-    fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), ModuleError> {
-        Ok(())
     }
 }
 

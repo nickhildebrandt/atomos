@@ -603,6 +603,13 @@ impl atomos_modulekit::module::Module for Says {
     fn id(&self) -> atomos_modulekit::module::ModuleId {
         atomos_modulekit::module::ModuleId::new("says")
     }
+
+    fn legacy(&self) -> Option<&dyn atomos_modulekit::module::Legacy> {
+        Some(self)
+    }
+}
+
+impl atomos_modulekit::module::Legacy for Says {
     fn steps(
         &self,
         config: &atomos_config::schema::Config,
@@ -623,6 +630,7 @@ impl atomos_modulekit::module::Module for Says {
             ),
         ])
     }
+
     fn run(
         &self,
         _: &atomos_modulekit::step::Step,

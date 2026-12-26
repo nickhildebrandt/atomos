@@ -73,11 +73,8 @@ use atomos_config::expectations::{
     NEVER_GIVEN, kea_configuration, kea_interfaces, kea_subnet_file, kea_unit, lease_names_file,
 };
 use atomos_config::layers::Layer;
-use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
-use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, ModuleId};
-use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
 use crate::systemd;
@@ -1032,7 +1029,9 @@ done
 /// The module itself, for the registry.
 ///
 /// It contributes no steps: the `networks` block says which networks exist and
-/// which hand addresses out, and that module calls this one (§5a).
+/// which hand addresses out, and that module calls this one (§5a). A
+/// network's addresses are asked for through [`hand_out`] and [`pool`], by
+/// the module that knows which networks there are.
 #[derive(Debug)]
 pub struct Kea;
 
@@ -1043,21 +1042,5 @@ impl Module for Kea {
 
     fn after(&self) -> &'static [ModuleId] {
         &[systemfile::ID, systemd::ID, apt::ID, unbound::ID]
-    }
-
-    fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
-        Ok(Vec::new())
-    }
-
-    fn run(&self, step: &Step, _: &mut Build<'_>) -> Result<(), Error> {
-        Err(Error::Unsupported {
-            module: ID,
-            problem: format!(
-                "a step arrived -- {:?} -- and this module contributes none. A network's \
-                 addresses are asked for through `kea::hand_out` and `kea::pool`, by the module \
-                 that knows which networks there are",
-                step.summary
-            ),
-        })
     }
 }

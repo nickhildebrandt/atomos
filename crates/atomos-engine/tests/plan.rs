@@ -15,7 +15,7 @@ use atomos_engine::keys::Key;
 use atomos_engine::plan::{self, Auxiliary, Error};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error as ModuleError, Module};
+use atomos_modulekit::module::{Error as ModuleError, Legacy, Module};
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::sources::Need;
 use atomos_modulekit::step::Step;
@@ -31,6 +31,13 @@ impl Module for Users {
     fn id(&self) -> atomos_modulekit::module::ModuleId {
         atomos_modulekit::module::ModuleId::new("users")
     }
+
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Users {
     fn steps(&self, config: &Config, generated: &Generated) -> Result<Vec<Step>, ModuleError> {
         Ok(config
             .users
@@ -51,6 +58,7 @@ impl Module for Users {
             })
             .collect())
     }
+
     fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), ModuleError> {
         Ok(())
     }
@@ -74,6 +82,13 @@ impl Module for Always {
                 .collect(),
         )
     }
+
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Always {
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, ModuleError> {
         Ok(vec![
             Step::new(
@@ -84,6 +99,7 @@ impl Module for Always {
             .with("id", self.id),
         ])
     }
+
     fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), ModuleError> {
         Ok(())
     }
@@ -359,6 +375,13 @@ fn a_module_asking_for_the_same_work_twice_is_refused() {
         fn id(&self) -> atomos_modulekit::module::ModuleId {
             atomos_modulekit::module::ModuleId::new("twice")
         }
+
+        fn legacy(&self) -> Option<&dyn Legacy> {
+            Some(self)
+        }
+    }
+
+    impl Legacy for Twice {
         fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, ModuleError> {
             Ok(vec![
                 Step::new(
@@ -375,6 +398,7 @@ fn a_module_asking_for_the_same_work_twice_is_refused() {
                 .with("to", "/etc/motd"),
             ])
         }
+
         fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), ModuleError> {
             Ok(())
         }
@@ -409,12 +433,20 @@ fn a_module_that_cannot_serve_the_configuration_says_so_by_name() {
         fn id(&self) -> atomos_modulekit::module::ModuleId {
             atomos_modulekit::module::ModuleId::new("refuses")
         }
+
+        fn legacy(&self) -> Option<&dyn Legacy> {
+            Some(self)
+        }
+    }
+
+    impl Legacy for Refuses {
         fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, ModuleError> {
             Err(ModuleError::Unsupported {
                 module: atomos_modulekit::module::ModuleId::new("refuses"),
                 problem: "this needs a thing that does not exist".to_owned(),
             })
         }
+
         fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), ModuleError> {
             Ok(())
         }
@@ -494,6 +526,13 @@ impl Module for Touching {
                 .collect(),
         )
     }
+
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Touching {
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, ModuleError> {
         let step = Step::new(
             self.id(),
@@ -508,6 +547,7 @@ impl Module for Touching {
             step.writes(atomos_modulekit::effects::Place::path(path))
         })])
     }
+
     fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), ModuleError> {
         Ok(())
     }

@@ -7,10 +7,8 @@
 
 use atomos_engine::store::Cache;
 use atomos_engine::upstream::{self, Asked};
-use atomos_modulekit::build::Build;
 use atomos_modulekit::module::Module;
 use atomos_modulekit::registry::Registry;
-use atomos_modulekit::step::Step;
 use atomos_modulekit::upstream::{Release, Upstream};
 
 /// Where the fixtures' release files are, in Debian's archives.
@@ -30,16 +28,6 @@ pub(crate) fn with_debian() -> Registry {
 impl Module for Debian {
     fn id(&self) -> atomos_modulekit::module::ModuleId {
         atomos_modulekit::module::ModuleId::new("debian")
-    }
-    fn steps(
-        &self,
-        _: &atomos_config::schema::Config,
-        _: &atomos_modulekit::material::Generated,
-    ) -> Result<Vec<Step>, atomos_modulekit::module::Error> {
-        Ok(Vec::new())
-    }
-    fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), atomos_modulekit::module::Error> {
-        Ok(())
     }
     fn upstream(&self) -> Option<Upstream> {
         let release = |url: &str| Release {

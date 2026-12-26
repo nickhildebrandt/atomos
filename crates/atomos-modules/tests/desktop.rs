@@ -752,7 +752,7 @@ fn a_desktop_session_installs_what_its_programs_link_and_load_and_its_person_s_b
 
 #[test]
 fn a_person_s_unit_whose_start_cannot_be_linked_is_refused_saying_so() {
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
 
     // Where the link that starts the Secret Service with the graphical
     // session goes, a directory: the step says what it could not do.
@@ -793,7 +793,7 @@ fn a_person_s_unit_whose_start_cannot_be_linked_is_refused_saying_so() {
 #[test]
 fn the_session_s_unit_waits_for_its_person_s_account_and_without_one_is_refused() {
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
 
     let config = common::alone(&desktop(""));
     let steps = atomos_modules::desktop::Desktop
@@ -1239,7 +1239,7 @@ Implements=org.gnome.Shell.SearchProvider2;\n";
 /// The step of the module's that holds ada's account to what every login
 /// together may, as the planner makes it, with its id set to `uid`.
 fn ada_s_bound(uid: &str) -> atomos_modulekit::step::Step {
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
 
     let config = common::alone(&desktop(""));
     let mut step = atomos_modules::desktop::Desktop
@@ -1261,7 +1261,7 @@ fn held_on(
     step: &atomos_modulekit::step::Step,
 ) -> Result<(), String> {
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
 
     atomos_modules::desktop::Desktop
         .run(

@@ -56,12 +56,9 @@
 //! [§5a]: ../../../CONTRIBUTING.md
 
 use atomos_config::layers::Layer;
-use atomos_config::schema::Config;
 use atomos_error::said;
 use atomos_modulekit::build::Build;
-use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, ModuleId};
-use atomos_modulekit::step::Step;
 use atomos_program_manifest::{AddressFamily, Capability};
 
 use crate::apt::{self, Request};
@@ -381,7 +378,9 @@ unmanaged-devices=type:wifi
 /// The module.
 ///
 /// It contributes no steps of its own: like the other base modules, it is
-/// called by the module that knows there are networks at all.
+/// called by the module that knows there are networks at all. The backend
+/// is asked for through [`own_the_interfaces`], by the module that knows
+/// which networks there are.
 #[derive(Debug)]
 pub struct NetworkManager;
 
@@ -392,22 +391,6 @@ impl Module for NetworkManager {
 
     fn after(&self) -> &'static [ModuleId] {
         &[systemfile::ID, systemd::ID, apt::ID]
-    }
-
-    fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
-        Ok(Vec::new())
-    }
-
-    fn run(&self, step: &Step, _: &mut Build<'_>) -> Result<(), Error> {
-        Err(Error::Unsupported {
-            module: ID,
-            problem: format!(
-                "a step arrived -- {:?} -- and this module contributes none. The backend is \
-                 asked for through `networkmanager::own_the_interfaces`, by the module that \
-                 knows which networks there are",
-                step.summary
-            ),
-        })
     }
 }
 

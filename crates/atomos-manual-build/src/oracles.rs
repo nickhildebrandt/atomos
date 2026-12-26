@@ -432,12 +432,9 @@ pub(crate) mod tests {
 
     use atomos_engine::lock::{Lock, Pinned};
     use atomos_engine::upstream::Unfetched;
-    use atomos_modulekit::build::Build;
-    use atomos_modulekit::material::Generated;
     use atomos_modulekit::module::Module;
     use atomos_modulekit::registry::Registry;
     use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
-    use atomos_modulekit::step::Step;
     use atomos_modulekit::upstream::{Archive, Release, Upstream};
 
     use super::{Error, IMAGE, LOCK, PACKAGES, alternatives, fetched, lay, names, pin, written};
@@ -494,16 +491,6 @@ pub(crate) mod tests {
                     }],
                 }),
             })
-        }
-        fn steps(
-            &self,
-            _: &atomos_config::schema::Config,
-            _: &Generated,
-        ) -> Result<Vec<Step>, atomos_modulekit::module::Error> {
-            Ok(Vec::new())
-        }
-        fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), atomos_modulekit::module::Error> {
-            Ok(())
         }
     }
 

@@ -2132,3 +2132,555 @@ proptest! {
         prop_assert_eq!(Catalogue::read(&catalogue.canonical()), Ok(catalogue));
     }
 }
+
+/// Realisation (roadmap M3.137): every kind's realisation reads the
+/// composition through one view, held to its resource's footprint.
+mod realisation {
+    use std::collections::BTreeSet;
+
+    use atomos_composition::realise::{
+        Body, Entry, Identifiers, Patch, Realised, Realiser, Realisers, Recording, Refusal,
+        TwoRealisers, View,
+    };
+    use atomos_composition::resource::{Directory, Mode};
+    use atomos_composition::{
+        Aggregate, Name, NormalPath, Object, ProjectPath, Read, Resource, ResourceKind,
+    };
+    use proptest::prelude::{prop_assert_eq, proptest};
+
+    use super::{drawn_resources, example, path, valid_name};
+
+    /// A composition's answers, each read counted.
+    #[derive(Default)]
+    struct World {
+        /// The reads made, each as often as it was made.
+        asked: usize,
+    }
+
+    impl View for World {
+        fn account(&mut self, name: &Name) -> Option<Identifiers> {
+            self.asked += 1;
+            (name.text() != "nobody-here").then_some(Identifiers { uid: 100, gid: 101 })
+        }
+
+        fn group(&mut self, name: &Name) -> Option<u32> {
+            self.asked += 1;
+            (name.text() != "nobody-here").then_some(102)
+        }
+
+        fn path(&mut self, _: &NormalPath) -> Option<[u8; 32]> {
+            self.asked += 1;
+            Some([1; 32])
+        }
+
+        fn listing(&mut self, _: &NormalPath) -> Option<Vec<String>> {
+            self.asked += 1;
+            Some(vec!["a".to_owned()])
+        }
+
+        fn absent(&mut self, _: &NormalPath) -> bool {
+            self.asked += 1;
+            true
+        }
+
+        fn project(&mut self, _: &ProjectPath) -> Option<Vec<u8>> {
+            self.asked += 1;
+            Some(b"project".to_vec())
+        }
+
+        fn contributions(&mut self, _: &Aggregate) -> Vec<Resource> {
+            self.asked += 1;
+            Vec::new()
+        }
+
+        fn pin(&mut self, _: &Name) -> Option<[u8; 32]> {
+            self.asked += 1;
+            Some([2; 32])
+        }
+
+        fn source_date(&mut self) -> u64 {
+            self.asked += 1;
+            1_700_000_000
+        }
+    }
+
+    /// Read `read` through `view`, where a view has a method for it: every
+    /// read but the whole tree, a closure and an object without a value of
+    /// its own, which program steps read in their sandbox.
+    fn through(view: &mut dyn View, read: &Read) -> bool {
+        match read {
+            Read::Object(Object::Account(name)) => {
+                let _ = view.account(name);
+            }
+            Read::Object(Object::Group(name)) => {
+                let _ = view.group(name);
+            }
+            Read::Path(at) => {
+                let _ = view.path(at);
+            }
+            Read::Listing(at) => {
+                let _ = view.listing(at);
+            }
+            Read::Absence(at) => {
+                let _ = view.absent(at);
+            }
+            Read::Project(at) => {
+                let _ = view.project(at);
+            }
+            Read::Contributions(aggregate) => {
+                let _ = view.contributions(aggregate);
+            }
+            Read::Pin(name) => {
+                let _ = view.pin(name);
+            }
+            Read::SourceDate => {
+                let _ = view.source_date();
+            }
+            Read::Object(_) | Read::Tree | Read::Closure(_) => return false,
+        }
+        true
+    }
+
+    /// A realiser of one kind that reads its resource's footprint through
+    /// its view, and `beyond` besides, and makes `made`.
+    struct Probe {
+        kind: ResourceKind,
+        beyond: Vec<Read>,
+        made: Result<Patch, Refusal>,
+    }
+
+    impl Realiser for Probe {
+        fn kind(&self) -> ResourceKind {
+            self.kind
+        }
+
+        fn realise(&self, resource: &Resource, view: &mut dyn View) -> Result<Patch, Refusal> {
+            for read in resource.footprint().reads.iter().chain(&self.beyond) {
+                through(view, read);
+            }
+            self.made.clone()
+        }
+    }
+
+    /// Every kind's probe, each reading `beyond` besides its footprint and
+    /// making nothing.
+    fn probes(beyond: &[Read]) -> Realisers {
+        Realisers::new(
+            ResourceKind::EVERY
+                .into_iter()
+                .map(|kind| {
+                    Box::new(Probe {
+                        kind,
+                        beyond: beyond.to_vec(),
+                        made: Ok(Patch::new()),
+                    }) as Box<dyn Realiser>
+                })
+                .collect(),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    }
+
+    /// Verifies: REQ-RESOURCE-39. Technique: exhaustive over every kind of
+    /// the closed set. Oracle: decision 0275 points 1 and 7: a realisation
+    /// that reads what its footprint declares is accepted, and what it read
+    /// is every read of the footprint a view can make, each once.
+    #[test]
+    fn every_kind_s_realisation_that_reads_its_footprint_is_accepted_with_its_reads() {
+        let realisers = probes(&[]);
+        assert_eq!(realisers.kinds().collect::<Vec<_>>(), ResourceKind::EVERY);
+        for kind in ResourceKind::EVERY {
+            let (resource, ..) = example(kind);
+            let mut world = World::default();
+            let realised = realisers
+                .realise(&resource, &mut world)
+                .unwrap_or_else(|error| panic!("{kind:?}: {}", atomos_error::said(&error)));
+            let readable: BTreeSet<Read> = resource
+                .footprint()
+                .reads
+                .into_iter()
+                .filter(|read| through(&mut World::default(), read))
+                .collect();
+            assert_eq!(realised.reads, readable, "{kind:?}");
+            assert_eq!(
+                world.asked,
+                readable.len(),
+                "{kind:?}: each read reached the world"
+            );
+            assert_eq!(realised.patch, Patch::new(), "{kind:?}");
+        }
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Verifies: REQ-RESOURCE-39. Technique: property over resources of
+        /// every kind, every field's variants reached. Oracle: decision 0275
+        /// point 7 and the primitivesplan study §2.4: a realisation that
+        /// reads its footprint is accepted with exactly those reads, and one
+        /// read beyond it is refused, naming it.
+        #[test]
+        fn any_resource_s_realisation_is_held_to_its_footprint(resource in drawn_resources()) {
+            let readable: BTreeSet<Read> = resource
+                .footprint()
+                .reads
+                .into_iter()
+                .filter(|read| through(&mut World::default(), read))
+                .collect();
+            prop_assert_eq!(
+                probes(&[]).realise(&resource, &mut World::default()).map(|realised| realised.reads),
+                Ok(readable)
+            );
+            let beyond = Read::Pin(valid_name("not-declared"));
+            prop_assert_eq!(
+                probes(std::slice::from_ref(&beyond)).realise(&resource, &mut World::default()),
+                Err(Refusal::Undeclared {
+                    kind: resource.kind(),
+                    reads: vec![beyond],
+                })
+            );
+        }
+    }
+
+    /// Verifies: REQ-RESOURCE-39. Technique: fault-injection, exhaustive over every
+    /// kind -- one read beyond the footprint, by a realiser that succeeds and
+    /// by one that fails. Oracle: decision 0275 point 7 (a read outside the
+    /// footprint is a read outside the key) and the primitivesplan study
+    /// §2.4: refused, naming the read, whatever the realiser made.
+    #[test]
+    fn a_read_beyond_the_footprint_is_refused_naming_it_whatever_was_made() {
+        let beyond = Read::Pin(valid_name("not-declared"));
+        for made in [Ok(Patch::new()), Err(Refusal::Unmet("no owner".to_owned()))] {
+            let realisers = Realisers::new(
+                ResourceKind::EVERY
+                    .into_iter()
+                    .map(|kind| {
+                        Box::new(Probe {
+                            kind,
+                            beyond: vec![beyond.clone()],
+                            made: made.clone(),
+                        }) as Box<dyn Realiser>
+                    })
+                    .collect(),
+            )
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            for kind in ResourceKind::EVERY {
+                let (resource, ..) = example(kind);
+                assert_eq!(
+                    realisers.realise(&resource, &mut World::default()),
+                    Err(Refusal::Undeclared {
+                        kind,
+                        reads: vec![beyond.clone()]
+                    }),
+                    "{kind:?}"
+                );
+            }
+        }
+        let (unit, ..) = example(ResourceKind::Unit);
+        let refused = probes(&[beyond, Read::SourceDate])
+            .realise(&unit, &mut World::default())
+            .map_err(|error| atomos_error::said(&error));
+        assert_eq!(
+            refused,
+            Err(
+                "the realiser of the kind unit read what its resource's footprint does not \
+                 declare: (pin not-declared), source-date"
+                    .to_owned()
+            )
+        );
+    }
+
+    /// Verifies: REQ-RESOURCE-39. Technique: scenario -- the class of the
+    /// study's first run, which failed three of 150 realisations: a home
+    /// reading its own account, and the accounts' owner reading each member.
+    /// Oracle: the study §2.4's fix in the vocabulary: an account with a
+    /// home reads its own identifiers, and the owner's read of the
+    /// contributions covers every account; another account read by a home
+    /// is refused.
+    #[test]
+    fn a_home_reads_its_own_account_and_the_accounts_owner_reads_each_member() {
+        let (account, ..) = example(ResourceKind::Account);
+        let (owner, ..) = example(ResourceKind::Owns);
+        let member = Read::Object(Object::Account(valid_name("any-member")));
+        let realisers = probes(std::slice::from_ref(&member));
+        let realised = realisers
+            .realise(&owner, &mut World::default())
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert!(realised.reads.contains(&member));
+        assert_eq!(
+            realisers.realise(&account, &mut World::default()),
+            Err(Refusal::Undeclared {
+                kind: ResourceKind::Account,
+                reads: vec![member]
+            })
+        );
+        let own = Read::Object(Object::Account(valid_name("kea")));
+        assert!(
+            probes(std::slice::from_ref(&own))
+                .realise(&account, &mut World::default())
+                .is_ok_and(|realised| realised.reads.contains(&own))
+        );
+    }
+
+    /// A realiser of directories that makes one, its owner read through
+    /// its view -- root's too where it does not know that root is 0, which
+    /// the vocabulary fixes and no footprint reads.
+    struct Directories {
+        /// Whether it takes root as 0 rather than asking.
+        root_known: bool,
+    }
+
+    impl Directories {
+        /// The identifier of `name` by `read`, root's 0 where it knows it.
+        fn identifier(&self, name: &Name, read: impl FnOnce() -> Option<u32>) -> Option<u32> {
+            if self.root_known && name.text() == "root" {
+                Some(0)
+            } else {
+                read()
+            }
+        }
+    }
+
+    impl Realiser for Directories {
+        fn kind(&self) -> ResourceKind {
+            ResourceKind::Directory
+        }
+
+        fn realise(&self, resource: &Resource, view: &mut dyn View) -> Result<Patch, Refusal> {
+            let Resource::Directory(directory) = resource else {
+                return Err(Refusal::Unmet("not a directory".to_owned()));
+            };
+            let owner = &directory.owner;
+            let uid = self
+                .identifier(&owner.user, || view.account(&owner.user).map(|ids| ids.uid))
+                .ok_or_else(|| Refusal::Unmet(format!("no account {}", owner.user)))?;
+            let gid = self
+                .identifier(&owner.group, || view.group(&owner.group))
+                .ok_or_else(|| Refusal::Unmet(format!("no group {}", owner.group)))?;
+            Patch::new().with(
+                directory.path.clone(),
+                Entry {
+                    body: Body::Directory,
+                    mode: directory.mode,
+                    uid,
+                    gid,
+                },
+            )
+        }
+    }
+
+    /// The example directory, owned by `user` and `group`.
+    fn owned(user: &str, group: &str) -> (Resource, Directory) {
+        let (directory, ..) = example(ResourceKind::Directory);
+        let Resource::Directory(mut declared) = directory else {
+            panic!("the example of a directory is one");
+        };
+        declared.owner.user = valid_name(user);
+        declared.owner.group = valid_name(group);
+        (Resource::Directory(declared.clone()), declared)
+    }
+
+    /// The realisers of directories alone, root's identifiers known.
+    fn directories() -> Realisers {
+        Realisers::new(vec![Box::new(Directories { root_known: true })])
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    }
+
+    /// Verifies: REQ-RESOURCE-39. Technique: scenario -- an honest realiser
+    /// of one kind, its answers from the world, and one that asks for what
+    /// the vocabulary fixes. Oracle: decision 0275 point 1 (a realisation
+    /// is a pure function of the resource and what it reads; the view the
+    /// recording wraps answers as the world does) and point 7 (root's
+    /// identifiers are fixed, so no footprint reads them, and a realiser
+    /// that asks anyway reads beyond its footprint).
+    #[test]
+    fn an_honest_realisation_makes_its_patch_from_what_the_view_answers() {
+        let (directory, declared) = owned("kea", "adm");
+        let realised = directories()
+            .realise(&directory, &mut World::default())
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let patch = |uid, gid| {
+            Patch::new()
+                .with(
+                    declared.path.clone(),
+                    Entry {
+                        body: Body::Directory,
+                        mode: declared.mode,
+                        uid,
+                        gid,
+                    },
+                )
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        };
+        assert_eq!(
+            realised,
+            Realised {
+                patch: patch(100, 102),
+                reads: [
+                    Read::Object(Object::Account(valid_name("kea"))),
+                    Read::Object(Object::Group(valid_name("adm"))),
+                ]
+                .into_iter()
+                .collect(),
+            }
+        );
+        assert_eq!(realised.patch.entries().len(), 1);
+        let (root, _) = owned("root", "root");
+        assert_eq!(
+            directories().realise(&root, &mut World::default()),
+            Ok(Realised {
+                patch: patch(0, 0),
+                reads: BTreeSet::new(),
+            })
+        );
+        let asking = Realisers::new(vec![Box::new(Directories { root_known: false })])
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(
+            asking
+                .realise(&root, &mut World::default())
+                .map_err(|error| atomos_error::said(&error)),
+            Err(
+                "the realiser of the kind directory read what its resource's footprint does \
+                 not declare: (object account:root), (object group:root)"
+                    .to_owned()
+            )
+        );
+    }
+
+    /// A realiser that says it makes files and makes directories.
+    struct Mislabelled;
+
+    impl Realiser for Mislabelled {
+        fn kind(&self) -> ResourceKind {
+            ResourceKind::File
+        }
+
+        fn realise(&self, resource: &Resource, view: &mut dyn View) -> Result<Patch, Refusal> {
+            Directories { root_known: true }.realise(resource, view)
+        }
+    }
+
+    /// Verifies: REQ-RESOURCE-39. Technique: partition -- a kind no
+    /// realiser makes, two realisers of one kind, two entries at one path,
+    /// a realiser handed a kind it does not make, and a realiser's own
+    /// refusal after honest reads. Oracle: §11c (one writer) and decision
+    /// 0275 point 1 (each kind realised by its base module's realiser):
+    /// each refused, saying why.
+    #[test]
+    fn a_kind_without_a_realiser_two_of_one_kind_and_two_entries_at_a_path_are_refused() {
+        let (file, ..) = example(ResourceKind::File);
+        let none = Realisers::new(Vec::new())
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(
+            none.realise(&file, &mut World::default())
+                .map_err(|error| atomos_error::said(&error)),
+            Err("no realiser makes a resource of the kind file".to_owned())
+        );
+        assert_eq!(
+            Realisers::new(vec![
+                Box::new(Directories { root_known: true }),
+                Box::new(Directories { root_known: true }),
+            ])
+            .map(|_| ())
+            .map_err(|error| (error, atomos_error::said(&error))),
+            Err((
+                TwoRealisers(ResourceKind::Directory),
+                "two realisers make the kind directory: one kind, one realiser".to_owned()
+            ))
+        );
+        let entry = Entry {
+            body: Body::Link(
+                atomos_composition::TreePath::read("/usr/lib/target")
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+            ),
+            mode: Mode::new(0o777).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+            uid: 0,
+            gid: 0,
+        };
+        let at = path("/etc/a");
+        assert_eq!(
+            Patch::new()
+                .with(at.clone(), entry.clone())
+                .and_then(|patch| patch.with(at, entry))
+                .map_err(|error| atomos_error::said(&error)),
+            Err("the realisation puts two entries at /etc/a".to_owned())
+        );
+        for (user, group, refusal) in [
+            ("nobody-here", "adm", "no account nobody-here"),
+            ("kea", "nobody-here", "no group nobody-here"),
+        ] {
+            let (directory, _) = owned(user, group);
+            assert_eq!(
+                directories()
+                    .realise(&directory, &mut World::default())
+                    .map_err(|error| atomos_error::said(&error)),
+                Err(refusal.to_owned()),
+                "{user}:{group}"
+            );
+        }
+        let mislabelled = Realisers::new(vec![Box::new(Mislabelled)])
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(
+            mislabelled
+                .realise(&file, &mut World::default())
+                .map_err(|error| atomos_error::said(&error)),
+            Err("not a directory".to_owned())
+        );
+        assert_eq!(
+            format!("{:?}", directories()),
+            "Realisers { kinds: [Directory] }"
+        );
+    }
+
+    /// Verifies: REQ-RESOURCE-39. Technique: scenario -- each method of the
+    /// view once through a recording. Oracle: the view's documentation:
+    /// each method is one read of the vocabulary, recorded once however
+    /// often it is made, and answered as the view it wraps answers.
+    #[test]
+    fn a_recording_records_each_method_as_its_read_and_answers_as_its_view() {
+        let mut world = World::default();
+        let mut recording = Recording::new(&mut world);
+        let name = valid_name("kea");
+        let at = path("/etc/kea");
+        let project =
+            ProjectPath::read("a").unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(
+            recording.account(&name),
+            Some(Identifiers { uid: 100, gid: 101 })
+        );
+        assert_eq!(recording.account(&name).map(|ids| ids.uid), Some(100));
+        assert_eq!(recording.group(&name), Some(102));
+        assert_eq!(recording.path(&at), Some([1; 32]));
+        assert_eq!(recording.listing(&at), Some(vec!["a".to_owned()]));
+        assert!(recording.absent(&at));
+        assert_eq!(recording.project(&project), Some(b"project".to_vec()));
+        assert_eq!(recording.contributions(&Aggregate::Accounts), Vec::new());
+        assert_eq!(recording.pin(&name), Some([2; 32]));
+        assert_eq!(recording.source_date(), 1_700_000_000);
+        let expected: BTreeSet<Read> = [
+            Read::Object(Object::Account(name.clone())),
+            Read::Object(Object::Group(name.clone())),
+            Read::Path(at.clone()),
+            Read::Listing(at.clone()),
+            Read::Absence(at),
+            Read::Project(project),
+            Read::Contributions(Aggregate::Accounts),
+            Read::Pin(name),
+            Read::SourceDate,
+        ]
+        .into_iter()
+        .collect();
+        assert_eq!(recording.reads(), &expected);
+        assert_eq!(
+            format!("{recording:?}")
+                .split_once('{')
+                .map(|(name, _)| name),
+            Some("Recording ")
+        );
+        assert_eq!(
+            recording.undeclared(&atomos_composition::Footprint::default()),
+            expected.iter().cloned().collect::<Vec<_>>()
+        );
+        drop(recording);
+        assert_eq!(world.asked, 10);
+    }
+}

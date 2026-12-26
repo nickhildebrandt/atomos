@@ -85,7 +85,7 @@ use atomos_config::schema::storage::{EARLY_KEY_UNIT, import_unit, key_unit};
 use atomos_config::schema::vault::{CREDENTIAL_TABLES, GIVE};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module, ModuleId};
+use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
     Capability, Device, Kind, Mounting, Network, ProgramManifest, Restart, Root, Succeeding,
@@ -160,6 +160,12 @@ impl Module for Backup {
         &[systemfile::ID, systemd::ID, apt::ID, account::ID]
     }
 
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Backup {
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         let Some(backup) = served(config) else {
             return Ok(Vec::new());

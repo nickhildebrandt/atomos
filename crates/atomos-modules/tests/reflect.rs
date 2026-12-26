@@ -217,7 +217,7 @@ fn a_step_that_carries_no_table_is_refused() {
     // the module's contract: it writes what its step carries, and says what
     // is missing rather than writing an empty table.
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::sources::Sources;
     use atomos_modulekit::step::Step;
     let sandbox = Nothing;

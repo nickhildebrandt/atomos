@@ -493,7 +493,7 @@ fn systemd_analyze_scores_the_table_s_unit_under_the_sizing_ceiling() {
 #[test]
 fn a_step_whose_table_is_neither_fixed_nor_a_share_is_refused() {
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::sources::Sources;
 
     let mut image = common::image();

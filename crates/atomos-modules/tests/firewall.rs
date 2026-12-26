@@ -355,7 +355,7 @@ fn a_build_that_cannot_install_the_firewall_fails_rather_than_shipping_without_o
 #[test]
 fn a_tree_that_refuses_the_rules_says_which_file() {
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
 
     // A directory where the rules go: a module that turned one into a file
     // would have misunderstood what is there, so it is refused -- and the
@@ -431,7 +431,7 @@ fn a_step_missing_a_slot_the_ruleset_needs_is_refused_by_name() {
     // the ruleset, and nftables would have read it as a rule. Now it stops the
     // build, and says which slot.
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::step::Step;
 
     let mut image = common::image();
@@ -464,7 +464,7 @@ fn a_step_that_does_not_say_what_brings_the_networks_up_is_refused() {
     // Every slot filled, and nothing said about the network: not even that
     // there is none, which is what the planner says for a machine without one.
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
 
     let mut image = common::image();
     let sandbox = Recording::default();
@@ -1465,7 +1465,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     // and closing everything because a step arrived empty would be a firewall
     // built on a misunderstanding.
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::step::Step;
 
     let sandbox = Recording::default();
@@ -2442,7 +2442,7 @@ fn six_networks() -> Config {
 #[ignore = "a measurement: run it with --ignored when measurement 0222 is taken again, alone, in a release build"]
 fn the_proof_s_run_time_on_a_router_of_six_networks() {
     use atomos_modulekit::material::Generated;
-    use atomos_modulekit::module::Module;
+    use atomos_modulekit::module::Legacy;
     let config = six_networks();
     let firewall = atomos_modules::firewall::Firewall;
     let steps = |config: &Config| {
