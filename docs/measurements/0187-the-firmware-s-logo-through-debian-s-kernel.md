@@ -156,6 +156,16 @@ rasteriser drawing one frame of the whole screen, with the session's apps
 open, in 0.69 to 1.02 s (decision 0294's stop bound).
 
 
+**Which compositor the test's line is of (desktopafterclaims,
+2026-12-26).** Where a claim at boot stops the workload and starts it again
+(`layers:lower_layers_serve`, decision 0152), the person's session and its
+compositor start a second time before the claims are told, and the test,
+which reads the cost only once they are, reads it of the compositor that
+serves then: started again, its libraries and caches warm from the first.
+Its line names which it is -- "the boot's first, cold, as measurement 0187
+records it", or "started again ...: warm, not measurement 0187's cold
+start" -- and only the first is the quantity of the figures below.
+
 Over the four runs that measured it, the compositor's first frame
 came 0.85 to 1.47 s after its process started, its EGL display's and
 context's creation, its renderer's shaders and the logo's read within it

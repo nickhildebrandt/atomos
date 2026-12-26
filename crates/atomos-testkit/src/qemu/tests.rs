@@ -18,9 +18,9 @@ use atomos_qemu::verdict::Verdict;
 
 use super::workspaces::named_for;
 use super::{
-    Firmware, Machine, Served, asked, bench, beside, booted_from, card, connected, credential,
-    deeper_than_an_address, described, emulated, enclosing, esp, failing, heard, manufactured,
-    plain, prepared, socket_opened, stopped, user_network, waited, whole_lines,
+    Firmware, Machine, PoweredOn, Served, asked, bench, beside, booted_from, card, connected,
+    credential, deeper_than_an_address, described, emulated, enclosing, esp, failing, heard,
+    manufactured, plain, prepared, socket_opened, stopped, user_network, waited, whole_lines,
 };
 
 /// A caller in a source file of its own, beside this one: the name of a
@@ -698,6 +698,131 @@ fn a_wait_that_ends_without_its_line_fails_saying_what_it_awaited_and_the_last_l
     let machine = running_having_said(halted.path(), "reboot: System halted\n");
     let told = failed_saying(|| machine.until(&["TESTD summary"], Duration::ZERO));
     assert!(told.contains("before it halted;"), "{told}");
+}
+
+/// Equivalence classes -- the claims told, the wait ended before them --
+/// with the session watched from power-on in each. Oracle: the serial log
+/// written beforehand, the layers claim's id in the failure, and whether
+/// the session was made.
+/// Verifies: M0.455
+#[test]
+fn a_session_is_handed_out_once_the_claims_are_told_or_fails_naming_the_layers_claim() {
+    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    // Every machine's kernel says what it found of Secure Boot first.
+    let said = "[    0.000000] Secure boot enabled\nTESTD ok layers:lower_layers_serve 12 ms\n\
+                TESTD summary 1 answered\n";
+    let machine = running_having_said(temporary.path(), said);
+    assert_eq!(machine.claims_told().said(), said);
+    let before = std::time::Instant::now();
+    let watched = PoweredOn::new(machine, |machine, told| (machine.pid(), told));
+    assert!(watched.powered_on() >= before);
+    let pid = watched.watched().pid();
+    let shown = format!("{watched:?}");
+    assert!(
+        shown.starts_with("PoweredOn { machine: Machine {"),
+        "{shown}"
+    );
+    assert!(shown.ends_with(", .. }"), "{shown}");
+    let (session_s, told) = watched.session();
+    assert_eq!((session_s, told.said()), (pid, said));
+
+    let ended = tempfile::tempdir().expect("a directory of the test's own");
+    let machine = ended_before_its_line(
+        ended.path(),
+        "[    0.000000] Secure boot enabled\nTESTD ok layers:lower_layers_serve\n",
+    );
+    let made = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let making = std::sync::Arc::clone(&made);
+    let watched = PoweredOn::new(machine, move |_, _| {
+        making.store(true, std::sync::atomic::Ordering::SeqCst);
+    });
+    let told = failed_saying(|| {
+        let () = watched.session();
+        String::new()
+    });
+    assert!(
+        told.starts_with(
+            "the machine did not say \"TESTD summary\", the end of the claims it runs at boot \
+             -- among them layers:lower_layers_serve, which stops the person's session and \
+             starts it anew, so that a test acting on the session now would race it before \
+             QEMU ended;"
+        ),
+        "{told}"
+    );
+    // A start measured to a moment of its boot: powered off by its button,
+    // its session never made.
+    let measured = tempfile::tempdir().expect("a directory of the test's own");
+    let serving = "[    0.000000] Secure boot enabled\nserving wayland-1\n";
+    let machine = ended_before_its_line(measured.path(), serving);
+    let qemu = answering(&machine.qmp, 1);
+    let making = std::sync::Arc::clone(&made);
+    let watched = PoweredOn::new(machine, move |_, _| {
+        making.store(true, std::sync::atomic::Ordering::SeqCst);
+    });
+    assert_eq!(
+        watched
+            .power_off(crate::timeout::Timeout::Answer.duration())
+            .expect("powered off"),
+        serving
+    );
+    assert_eq!(
+        qemu.join().expect("answered"),
+        [
+            r#"{"execute":"qmp_capabilities"}"#,
+            r#"{"execute":"system_powerdown"}"#
+        ]
+    );
+    assert!(
+        !made.load(std::sync::atomic::Ordering::SeqCst),
+        "the session is made only once the claims are told"
+    );
+}
+
+/// Example, oracle the serial log written beforehand and a QMP of the
+/// test's own that writes the picture it is asked for: a machine watched
+/// reads what it said, the picture its screen shows and QEMU's process,
+/// the same as the machine itself.
+/// Verifies: M0.455
+#[test]
+fn a_machine_watched_reads_what_it_said_its_screen_and_its_process() {
+    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let said = "[    0.000000] Secure boot enabled\nserving wayland-1\n";
+    let machine = running_having_said(temporary.path(), said);
+    let listener = std::os::unix::net::UnixListener::bind(&machine.qmp).expect("a socket");
+    let qemu = std::thread::spawn(move || {
+        let (stream, _) = listener.accept().expect("connected");
+        let mut writer = stream.try_clone().expect("cloned");
+        let mut reader = std::io::BufReader::new(stream);
+        writeln!(
+            writer,
+            r#"{{"QMP": {{"version": {{}}, "capabilities": []}}}}"#
+        )
+        .expect("greeted");
+        let mut asked = Vec::new();
+        for _ in 0..2 {
+            let mut line = String::new();
+            reader.read_line(&mut line).expect("asked");
+            let value: serde_json::Value = serde_json::from_str(&line).expect("JSON");
+            if let Some(file) = value["arguments"]["filename"].as_str() {
+                // Two pixels, red and blue, as QEMU's screendump writes them.
+                std::fs::write(file, b"P6\n2 1\n255\n\xff\x00\x00\x00\x00\xff")
+                    .expect("the picture");
+            }
+            asked.push(value["execute"].as_str().expect("a command").to_owned());
+            writeln!(writer, r#"{{"return": {{}}}}"#).expect("answered");
+        }
+        asked
+    });
+    let watched = machine.watched();
+    assert_eq!(watched.said(), said);
+    assert_eq!(watched.pid(), machine.pid());
+    let picture = watched.screen().expect("the screen");
+    assert_eq!((picture.width, picture.height), (2, 1));
+    assert!((picture.share_of([255, 0, 0], 0) - 0.5).abs() < f64::EPSILON);
+    assert_eq!(
+        qemu.join().expect("answered"),
+        ["qmp_capabilities", "screendump"]
+    );
 }
 
 #[test]
