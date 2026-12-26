@@ -107,3 +107,8 @@ protocols:
     sides: [server, client]
     path: atomos-clipboard-history-v1.xml
     sha256: b6bc68a6c2db6ec7146650a24a9807e9dcc8eae42dd6ff44b7c9a5b87ace8d40
+  - module: pointer_gestures
+    sides: [server, client]
+    upstream: wayland-protocols
+    path: unstable/pointer-gestures/pointer-gestures-unstable-v1.xml
+    sha256: 9f7b6ad542f444001312113395b8de6f24e59d6f0c57c9b44f6c3c498ef004d7
