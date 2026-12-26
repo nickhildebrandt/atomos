@@ -271,7 +271,14 @@ pub fn main(arguments: &[String]) -> ExitCode {
             becoming = becoming.env(name, value);
         }
     }
-    failed(&becoming.replace_this_process())
+    // The kernel's refusal names no file: the line names the program.
+    let refused = becoming.replace_this_process();
+    output.error(&format!(
+        "{UNENTERED}: {} could not be run: {}",
+        std::path::Path::new(&file).display(),
+        atomos_error::said(&refused)
+    ));
+    ExitCode::from(NOT_ENTERED)
 }
 
 /// The conditions set on this process, which has one thread: its group,

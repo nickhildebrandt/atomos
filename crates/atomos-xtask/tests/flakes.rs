@@ -312,6 +312,7 @@ fn each_fixture_is_named_as_it_fails_and_nothing_else() {
         starving: Some(&starving),
         processors: 4,
         kept: Vec::new(),
+        left_out: Vec::new(),
     };
     let mut said = Vec::new();
     let ran = rounds(&setting, &mut |line| said.push(line.to_owned())).expect("ran");
@@ -378,6 +379,7 @@ fn a_program_is_ended_by_the_bound_its_row_taught() {
         starving: None,
         processors: 4,
         kept: Vec::new(),
+        left_out: Vec::new(),
     };
     let mut said = Vec::new();
     let ran = rounds(&setting, &mut |line| said.push(line.to_owned())).expect("ran");
@@ -435,6 +437,7 @@ fn a_program_not_entered_or_never_measured_is_said_so() {
         starving: None,
         processors: 1,
         kept: Vec::new(),
+        left_out: Vec::new(),
     };
     let ran = rounds(&setting, &mut |_| {}).expect("ran");
     let why = |unit: usize| {
@@ -506,6 +509,7 @@ fn no_program_starts_once_the_budget_is_spent() {
             vec![3, 0, 0, 0, 0, 0, 0],
             vec![2, 2, 2, 2, 2, 2, 2],
         ],
+        left_out: Vec::new(),
     };
     let mut said = Vec::new();
     let ran = rounds(&setting, &mut |line| said.push(line.to_owned())).expect("ran");
@@ -579,6 +583,7 @@ fn a_log_that_cannot_be_kept_ends_the_rounds_naming_it() {
             starving: None,
             processors: 1,
             kept: Vec::new(),
+            left_out: Vec::new(),
         };
         match rounds(&setting, &mut |_| {}) {
             Err(atomos_ci::flakes::rounds::Error::Log { path, .. }) => path,

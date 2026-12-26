@@ -331,12 +331,14 @@ pub const LEAVING: [Stage; 6] = [
 ];
 
 /// The jobs of `plan` that leave out what a run leaves out: the script's
-/// stages of [`LEAVING`].
+/// stages of [`LEAVING`], and the driver's flakes rounds.
 #[must_use]
 pub fn leaving(plan: &Plan) -> Vec<&Job> {
     plan.jobs
         .iter()
-        .filter(|job| matches!(job.work, Work::Legacy { .. }) && LEAVING.contains(&job.stage))
+        .filter(|job| {
+            matches!(job.work, Work::Legacy { .. } | Work::Flakes) && LEAVING.contains(&job.stage)
+        })
         .collect()
 }
 
@@ -805,7 +807,7 @@ mod tests {
                 "docbuild/legacy",
                 "mechanism/legacy",
                 "coverage/legacy",
-                "flakes/legacy"
+                "flakes/rounds"
             ]
         );
         assert_eq!(leaving(&commit), Vec::<&crate::plan::Job>::new());
