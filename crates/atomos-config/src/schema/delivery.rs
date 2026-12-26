@@ -12,6 +12,8 @@
 
 use serde::Deserialize;
 
+use crate::schema::registry::{Shape, Shaped, Value, Word};
+
 /// The target atomos Setup, the installer every image carries, starts into
 /// (storage design §9.1, decision 0260): the second profile of every
 /// image's UKI names it on the kernel's line, `systemd.unit=`, and the
@@ -52,13 +54,40 @@ pub const TEST_WORLD_ALONE: &str = "a machine with `target: test_world` exists i
      test world alone (decision 0277 §5): `atomos test` builds and boots it, and nothing \
      publishes, installs or writes it, nor depends on it in the field";
 
+impl Shaped for Target {
+    const SHAPE: Shape = {
+        let (Some(Self::Installation | Self::Vm | Self::TestWorld) | None) = None::<Self>;
+        Shape::Value(Value::Word(&[
+            Word {
+                word: Self::Installation.word(),
+                help: "Installed to a local disk by the installer, which makes its pools there.",
+            },
+            Word {
+                word: Self::Vm.word(),
+                help: "A virtual machine: `virtio` hardware, the console on the serial line, its \
+                    pools partitions of its own disk (\u{a7}14a) -- which the installer writes as \
+                    the one sparse raw image every hypervisor imports (`atomos installer write \
+                    <file>.img <machine>`, decision 0141, Q-427).",
+            },
+            Word {
+                word: Self::TestWorld.word(),
+                help: "A machine of the project's test world alone (decision 0277 \u{a7}5): built \
+                    like every machine and booted by `atomos test` alone, a client that runs a \
+                    person's own suites against the machines under test. Never delivered: \
+                    `atomos publish`, `atomos installer write` and `atomos install` refuse it, \
+                    and `validate` refuses a machine that ships naming it.",
+            },
+        ]))
+    };
+}
+
 impl Target {
     /// Every target, in the order the configuration's words are listed.
     pub const ALL: [Self; 3] = [Self::Installation, Self::Vm, Self::TestWorld];
 
     /// The name as the configuration spells it.
     #[must_use]
-    pub fn word(self) -> &'static str {
+    pub const fn word(self) -> &'static str {
         match self {
             Self::Installation => "installation",
             Self::Vm => "vm",

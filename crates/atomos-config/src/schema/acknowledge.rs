@@ -17,6 +17,8 @@ use atomos_vault::administrator::Day;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
+use crate::schema::registry::{Absence, Block, Described, Field, Kind};
+
 /// One finding acknowledged.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -176,6 +178,95 @@ impl Acknowledgement {
             .as_ref()
             .and_then(|written| written.value.parse().ok())
     }
+}
+
+impl Described for Acknowledgement {
+    const BLOCK: &'static Block = {
+        let (warning, subject, digest, because, expires) = match None::<&Self> {
+            Some(Self {
+                warning,
+                subject,
+                digest,
+                because,
+                expires,
+                signers: _,
+                proposed_by: _,
+            }) => (
+                Some(warning),
+                Some(subject),
+                Some(digest),
+                Some(because),
+                Some(expires),
+            ),
+            None => (None, None, None, None, None),
+        };
+        &Block {
+            name: "Acknowledgement",
+            help: "One finding acknowledged.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    warning,
+                    "warning",
+                    Kind::Identity,
+                    Absence::Refused(
+                        "the warning acknowledged; an acknowledgement of nothing says nothing",
+                    ),
+                    "The finding's identifier, as its page is named.",
+                ),
+                Field::of(
+                    subject,
+                    "subject",
+                    Kind::Fact,
+                    Absence::Nothing(
+                        "none, where its warning is raised once at most, and refused there; \
+                            refused where its warning is raised once for each pool, network, \
+                            account, administrator, limit or thing the internet reaches: which of \
+                            its findings the acknowledgement answers, as the warning's page names \
+                            it (decision 0154)",
+                    ),
+                    "Which of the entry's findings it answers -- the pool, the network, the \
+                        account its entry names as its subject: required where the entry has one, \
+                        refused where it has none.",
+                ),
+                Field::of(
+                    digest,
+                    "digest",
+                    Kind::Fact,
+                    Absence::Nothing(
+                        "required of every finding of the configuration, as the refusal of the \
+                            finding says it to copy: it answers the facts of that digest \
+                            alone; without it the acknowledgement answers nothing, and the refusal \
+                            names the digest. A finding of the hardware takes none",
+                    ),
+                    "The digest of the facts it was given for, as the refusal of the finding says \
+                        it to copy: where written, it answers those facts alone, and lapses the \
+                        day they change.",
+                ),
+                Field::of(
+                    because,
+                    "because",
+                    Kind::Fact,
+                    Absence::Refused(
+                        "why the machine is right anyway; an acknowledgement without a reason is a \
+                            dismissal",
+                    ),
+                    "Why the configuration is right anyway: a sentence, required.",
+                ),
+                Field::of(
+                    expires,
+                    "expires",
+                    Kind::Fact,
+                    Absence::Nothing(
+                        "none: the acknowledgement answers until it is taken out; written, until \
+                            that day, YYYY-MM-DD",
+                    ),
+                    "The last day it answers, `YYYY-MM-DD`, where it is given for a while: from \
+                        the day after, the finding holds again.",
+                ),
+            ],
+        }
+    };
 }
 
 #[cfg(test)]
