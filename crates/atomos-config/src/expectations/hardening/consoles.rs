@@ -68,14 +68,68 @@ pub const CONSOLES_LOGIND: &str = "/etc/systemd/logind.conf.d/atomos-consoles.co
 /// one.
 pub const CONSOLES_LOGIND_SAYS: &str = "[Login]\nNAutoVTs=0\nReserveVT=0\n";
 
+/// What a login session on a console is for: the kind of each of
+/// [`CONSOLE_SESSIONS`], which the image's audit holds it to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionKind {
+    /// A kiosk's, on the console or as its compositor
+    /// (`atomos_config::schema::kiosk::UNIT`).
+    Kiosk,
+    /// The desktop's person's session.
+    Desktop,
+    /// The login screen's compositor's (roadmap M22.366), which logs nobody
+    /// in: held to [`GREETER_SESSION_CLASS`], [`GREETER_SESSION_RUNS`], an
+    /// account of its own without a shell and a PAM service that
+    /// authenticates nobody -- the login daemon alone authenticates.
+    Greeter,
+}
+
+/// A unit the unit builder writes a login session on a console for, and
+/// its kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ConsoleSession {
+    /// The unit, as systemd names it.
+    pub unit: &'static str,
+    /// What it is for.
+    pub kind: SessionKind,
+}
+
 /// The units the unit builder writes a login session on a console for, and
-/// no other: the kiosk's, on the console or as its compositor
-/// (`atomos_config::schema::kiosk::UNIT`), and the desktop's person's
-/// session. systemd opens each through PAM without asking anything. The
-/// builder refuses a session for any other unit, and the image's audit lets
-/// exactly these hold a virtual terminal as a session -- a unit of another
-/// name shaped like one is refused.
-pub const CONSOLE_SESSIONS: &[&str] = &["atomos-kiosk.service", "atomos-desktop.service"];
+/// no other, each with its kind. systemd opens each through PAM without
+/// asking anything. The builder refuses a session for any other unit, and
+/// the image's audit lets exactly these hold a virtual terminal as a
+/// session -- a unit of another name shaped like one is refused -- and
+/// holds the login screen's to what makes it log nobody in.
+pub const CONSOLE_SESSIONS: &[ConsoleSession] = &[
+    ConsoleSession {
+        unit: "atomos-kiosk.service",
+        kind: SessionKind::Kiosk,
+    },
+    ConsoleSession {
+        unit: "atomos-desktop.service",
+        kind: SessionKind::Desktop,
+    },
+    ConsoleSession {
+        unit: super::GREETER_SESSION_UNIT,
+        kind: SessionKind::Greeter,
+    },
+];
+
+/// The one of [`CONSOLE_SESSIONS`] named `unit`, if it is one.
+#[must_use]
+pub fn console_session(unit: &str) -> Option<&'static ConsoleSession> {
+    CONSOLE_SESSIONS.iter().find(|session| session.unit == unit)
+}
+
+/// The login session class (`XDG_SESSION_CLASS=`, `pam_systemd(8)`) the
+/// login screen's session is of: logind's greeter class, which no person's
+/// account is.
+pub const GREETER_SESSION_CLASS: &str = "greeter";
+
+/// What the login screen's session runs, and nothing else: the compositor,
+/// serving the login screen's unit alone (`--greeter`); the login screen
+/// itself is a unit of the system manager's bound to it.
+pub const GREETER_SESSION_RUNS: &[&str] = &["/usr/lib/atomos/atomos-compositor", "--greeter"];
 
 /// A unit of an image that holds a terminal -- its input, its output, or
 /// the console its own program opens -- and what it carries there.
@@ -139,6 +193,12 @@ pub const CONSOLES: &[Console] = &[
     },
     Console {
         unit: "atomos-desktop-console.service",
+        carries: HELD_FOR_ITS_SESSION,
+        runs: CONSOLE_HOLDER_RUNS,
+        every_image: false,
+    },
+    Console {
+        unit: "atomos-greeter-session-console.service",
         carries: HELD_FOR_ITS_SESSION,
         runs: CONSOLE_HOLDER_RUNS,
         every_image: false,

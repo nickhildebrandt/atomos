@@ -158,7 +158,11 @@ const LIST: &str = include_str!("../data/list.yaml");
 /// the list counted on develop: gmp and zstd are recipes of this line and
 /// ship `libgmp.so.10` and `libzstd.so.1`. jemalloc's recipe takes none
 /// off: no shipped program needs `libjemalloc.so.2` by its `DT_NEEDED`.
-pub const UNBUILT: usize = 23;
+/// One more since the login daemon, atomos-login, ships as a program of
+/// its own (the greeter's block, the coordinator's ruling of 2026-12-27):
+/// it needs PAM's `libpam.so.0`, never counted before, and the number falls
+/// again when atomos's own login replaces PAM (D-20261227-1044).
+pub const UNBUILT: usize = 24;
 
 /// Every key the recipes name, by its file's name.
 const KEYS: [(&str, &[u8]); 21] = [
