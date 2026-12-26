@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `trust` -- the instance's own root among a machine's authorities (round 15,
-//! the project's derivation).
+//! the project's derivation), and the organisation's own authorities its
+//! project names (D-20261223-0652-4, D-20261224-1413-11).
 //!
 //! Where a machine of a project serves a site with a certificate of the
 //! internal CA, every machine of the project is to reach it as a device that
@@ -18,6 +19,20 @@
 //! machine's to apply -- which server is asked how is what the machine
 //! trusts, as its authorities are. No file where the project declares none.
 //!
+//! An organisation's authority is laid among them as the anchor atomos made
+//! for it and its cross-certificate (`atomos_pki::organisation`): whatever
+//! it signed is trusted for the project's domain alone -- narrower where
+//! its own name constraints are -- by every program that reads the bundle
+//! or the directory, the self-signed authority itself never laid there.
+//! The machine's people trust them: their programs, and their browser,
+//! which is told each authority with the names it counts for by its
+//! managed policy ([`BROWSER_POLICY`], `CACertificatesWithConstraints`) --
+//! Chromium reads no bundle of the machine's. Containers do not yet
+//! (roadmap M18.53), nor ever Java's keystore, which ignores the
+//! constraints: an image with a hook of the package's program is refused.
+//! atomos's own programs do not: they read [`ATOMOS`], the bundle without
+//! them, written beside it on every image (Q-568).
+//!
 //! The distribution's roots are those Debian's `ca-certificates` ships,
 //! installed through the package module, until atomos reads Mozilla's own
 //! list; the bundle and its links are this module's, written as the
@@ -28,8 +43,10 @@ pub mod bundle;
 use std::collections::BTreeMap;
 
 use atomos_config::project::Trust;
+use atomos_config::project::authorities::{BROWSER_POLICY, browser_policy};
 use atomos_config::schema::Config;
-use atomos_cryptography::tls::trust::{Hashed, Unhashable, looked_up_by};
+use atomos_cryptography::certificate::Certificate;
+use atomos_cryptography::tls::trust::{ATOMOS, Hashed, Unhashable, looked_up_by};
 use atomos_cryptography::tls::{EXCEPTIONS, Exceptions};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -74,23 +91,56 @@ impl Legacy for TrustModule {
     fn steps(&self, config: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         let mut steps: Vec<Step> = excepted(config).into_iter().collect();
         // A root not made is a warning of the configuration's, and nothing to
-        // put in.
-        let Some(root) = config.trust.as_ref().and_then(|trust| trust.root.as_ref()) else {
-            return Ok(steps);
-        };
+        // put in; the bundle and atomos's own store are written on every
+        // image all the same, so that atomos's programs read the one store
+        // everywhere (Q-568).
+        let root = config.trust.as_ref().and_then(|trust| trust.root.as_ref());
+        let browsed = browser_policy(config).map_err(|refused| unsupported(&refused))?;
         // What the bundle is made of, the package's list of them and its
         // program's hooks, and the directory it is written in.
-        let step = [bundle::DISTRIBUTED, bundle::LOCAL, bundle::DIRECTORY, HOOKS]
+        let mut step = [bundle::DISTRIBUTED, bundle::LOCAL, bundle::DIRECTORY, HOOKS]
             .into_iter()
             .fold(
                 apt::installing(
-                    Step::new(ID, "Trust the instance's root", crate::limits::INSTALLS),
+                    Step::new(
+                        ID,
+                        "Trust the instance's root and the organisation's authorities",
+                        crate::limits::INSTALLS,
+                    ),
                     [PACKAGE],
                 ),
                 |step, directory| step.reads(Place::under(directory)),
             )
-            .reads(Place::path(LIST));
-        steps.push(step.with("root", root).declared("trust", None));
+            .reads(Place::path(LIST))
+            .writes(Place::path(ATOMOS));
+        if let Some(policy) = browsed {
+            step = step
+                .writes(Place::path(BROWSER_POLICY))
+                .with(BROWSER, policy);
+        }
+        if let Some(root) = root {
+            step = step.with(ROOT, root);
+        }
+        for authority in &config.authorities {
+            // Planned before the build binds the pair -- what the machines
+            // need of each other, and `validate`, which keeps nothing --
+            // the authority is named, and its step refused if it runs so.
+            let Some(constrained) = authority.constrained.as_ref() else {
+                step = step.with(
+                    format!("{UNBOUND}{}", authority.file_stem()),
+                    &authority.name,
+                );
+                continue;
+            };
+            for (path, certificate) in authority
+                .laid_in()
+                .into_iter()
+                .zip(laid_pair(&authority.name, constrained)?)
+            {
+                step = step.with(format!("{AUTHORITY}{path}"), certificate);
+            }
+        }
+        steps.push(step.declared("trust", None));
         Ok(steps)
     }
 
@@ -107,38 +157,66 @@ impl Legacy for TrustModule {
                 },
             );
         }
-        let root = step.inputs.get("root").ok_or_else(|| Error::Unsupported {
-            module: ID,
-            problem: "a step with no root in it, which the planner does not produce".to_owned(),
-        })?;
-        // A certificate is a value: a comment before it is text in front of
-        // the authority every client reads, and its claim asks it whole.
-        // Ended by a line break, as the bundle holds it: the root's member
-        // of the bundle is its file, byte for byte.
-        let mut contents = root.clone();
-        if !contents.ends_with('\n') {
-            contents.push('\n');
+        if let Some((_, name)) = step.inputs.iter().find(|(key, _)| key.starts_with(UNBOUND)) {
+            return Err(Error::Unsupported {
+                module: ID,
+                problem: format!(
+                    "the organisation's authority {name} has no anchor to hold it to the project's \
+                     domain: the build makes it beside the project's keys before the image is \
+                     built, and this one did not"
+                ),
+            });
         }
-        systemfile::install_value(
-            build.image,
-            &SystemFile {
-                path: Trust::FILE.to_owned(),
-                contents,
-                because: "the instance's root, which every machine of the project trusts \
-                          (round 15)"
-                    .to_owned(),
-            },
-        )?;
+        if let Some(root) = step.inputs.get(ROOT) {
+            // A certificate is a value: a comment before it is text in front
+            // of the authority every client reads, and its claim asks it
+            // whole. Ended by a line break, as the bundle holds it: the
+            // root's member of the bundle is its file, byte for byte.
+            install_root(
+                build,
+                Trust::FILE,
+                root,
+                "the instance's root, which every machine of \
+                 the project trusts (round 15)",
+            )?;
+        }
+        let mut theirs = Vec::new();
+        for (path, certificate) in step
+            .inputs
+            .iter()
+            .filter_map(|(key, certificate)| Some((key.strip_prefix(AUTHORITY)?, certificate)))
+        {
+            install_root(
+                build,
+                path,
+                certificate,
+                "an organisation's authority the project names, held to its domain \
+                 (D-20261224-1413-11)",
+            )?;
+            theirs.push(path.to_owned());
+        }
         apt::install(build, &Request::of([PACKAGE])?)?;
         // Installed before this step or by it, the bundle is written again
-        // with the root in it -- where what the package's program would have
+        // with the roots in it -- where what the package's program would have
         // read besides the roots is what the bundle is written as.
         unhooked(build.image)?;
         unhashed(build.image)?;
         let roots = roots(build.image)?;
         listed(build.image, &roots)?;
         let written = bundle::written(&roots).map_err(|unbundled| unsupported(&unbundled))?;
-        laid(build.image, &written)
+        laid(build.image, &written)?;
+        // atomos's own on every image: the same roots but an
+        // organisation's, where the machine's people trust one (Q-568).
+        let roots: BTreeMap<String, Vec<u8>> = roots
+            .into_iter()
+            .filter(|(path, _)| !theirs.contains(path))
+            .collect();
+        let atomos = bundle::written(&roots).map_err(|unbundled| unsupported(&unbundled))?;
+        write_file(build.image, ATOMOS, &atomos.contents)?;
+        if let Some(policy) = step.inputs.get(BROWSER) {
+            write_file(build.image, BROWSER_POLICY, policy.as_bytes())?;
+        }
+        Ok(())
     }
 }
 
@@ -160,6 +238,80 @@ fn excepted(config: &Config) -> Option<Step> {
         .writes(Place::path(EXCEPTIONS))
         .with(EXCEPTED, Exceptions::of(&declared).written())
         .declared("cryptographic_exceptions", None),
+    )
+}
+
+/// The input that holds the instance's root, in PEM.
+const ROOT: &str = "root";
+
+/// What the input of a certificate of an organisation's authority's begins
+/// with, before the file it is laid in.
+const AUTHORITY: &str = "authority:";
+
+/// What the input of an organisation's authority whose pair is not bound
+/// yet begins with, before its file stem: its name, which a run refuses.
+const UNBOUND: &str = "unbound:";
+
+/// The input that holds the browser's policy, where the image carries
+/// the browser.
+const BROWSER: &str = "browser";
+
+/// The anchor and the cross-certificate of the organisation's authority
+/// `name`, in that order, each in PEM, from `pair`, as the build bound it:
+/// each a root's file of the bundle's, one certificate each.
+///
+/// # Errors
+///
+/// A pair that is not two certificates, which the build that bound it
+/// read as two.
+fn laid_pair(name: &str, pair: &str) -> Result<[String; 2], Error> {
+    let certificates =
+        Certificate::read_pem_chain(pair.as_bytes()).map_err(|refused| unsupported(&refused))?;
+    let [anchor, cross] = certificates.as_slice() else {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "the anchor of the authority {name} is {} certificate(s), where the build binds \
+                 two",
+                certificates.len()
+            ),
+        });
+    };
+    let pem =
+        |certificate: &Certificate| certificate.pem().map_err(|refused| unsupported(&refused));
+    Ok([pem(anchor)?, pem(cross)?])
+}
+
+/// `contents` written at `path`, a file every reader may read.
+///
+/// # Errors
+///
+/// What the tree refuses, naming the path.
+fn write_file(image: &mut Rootfs, path: &str, contents: &[u8]) -> Result<(), Error> {
+    image
+        .write(path, contents, 0o644)
+        .map_err(|source| Error::tree(ID, format!("writing {path}"), source))
+}
+
+/// `certificate` installed at `path`, a root's file of the bundle's, ended
+/// by a line break as the bundle holds it, for the reason `because`.
+fn install_root(
+    build: &mut Build<'_>,
+    path: &str,
+    certificate: &str,
+    because: &str,
+) -> Result<(), Error> {
+    let mut contents = certificate.to_owned();
+    if !contents.ends_with('\n') {
+        contents.push('\n');
+    }
+    systemfile::install_value(
+        build.image,
+        &SystemFile {
+            path: path.to_owned(),
+            contents,
+            because: because.to_owned(),
+        },
     )
 }
 
@@ -453,7 +605,9 @@ mod tests {
     use atomos_modulekit::rootfs::{Content, Owner, Rootfs};
 
     use super::bundle::{self, Bundle};
-    use super::{HOOKS, LIST, laid, listed, resolved, roots, unhashed, unhooked};
+    use super::{
+        HOOKS, LIST, laid, laid_pair, listed, resolved, roots, unhashed, unhooked, write_file,
+    };
 
     /// What the image holds under `directory`, a path and what lies there
     /// a line each: a file's contents, a link's target.
@@ -771,6 +925,43 @@ mod tests {
         let mut image = image_of(&[("/etc/ssl/certs/Kept.pem", "a file")], &[]);
         let why = said(laid(&mut image, &written));
         assert!(why.contains("linking /etc/ssl/certs/Kept.pem"), "{why}");
+    }
+
+    /// Verifies: a file the module writes beside the bundle -- atomos's own
+    /// store, the browser's policy -- that the tree cannot take is refused,
+    /// naming its path. Technique: error guessing -- a directory where the
+    /// file goes. Oracle: the tree's own refusal.
+    #[test]
+    fn a_file_beside_the_bundle_that_cannot_be_written_is_refused_by_its_path() {
+        let mut image = Rootfs::new();
+        image
+            .directory("/etc/atomos/roots.pem", 0o755, Owner::ROOT)
+            .expect("made");
+        let Err(error) = write_file(&mut image, "/etc/atomos/roots.pem", b"the roots") else {
+            panic!("written over a directory");
+        };
+        let why = atomos_error::said(&error);
+        assert!(why.contains("writing /etc/atomos/roots.pem"), "{why}");
+    }
+
+    /// Verifies: an authority's pair as the build bound it is two
+    /// certificates, the anchor then the cross-certificate, and anything
+    /// else is refused, naming the authority and how many it holds.
+    /// Technique: boundary values -- one certificate, two. Oracle: the
+    /// certificates as written.
+    #[test]
+    fn an_authority_s_pair_is_its_two_certificates_or_is_refused() {
+        let pair = include_str!("../../tests/fixtures/trust/organisation-pair.pem");
+        let [anchor, cross] = laid_pair("Example Office Root", pair).expect("its two");
+        assert_eq!(format!("{anchor}{cross}"), pair);
+        let Err(error) = laid_pair("Example Office Root", &anchor) else {
+            panic!("one certificate taken for a pair");
+        };
+        let why = atomos_error::said(&error);
+        assert!(
+            why.contains("the anchor of the authority Example Office Root is 1 certificate(s)"),
+            "{why}"
+        );
     }
 
     /// Verifies: what the module leaves in the directory is the bundle and

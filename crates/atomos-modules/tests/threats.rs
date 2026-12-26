@@ -818,8 +818,13 @@ fn unbound_refuses_what_a_feed_lists_and_lets_through_what_is_allowed() {
     // The breaker tells the resolver's view through the test daemon, as on
     // the machine.
     program_laid(at, &atomos_programs::TESTD);
+    // atomos's own store, which Unbound reads (Q-568), laid where the build
+    // writes it, and the distribution's roots in it, as a machine's are.
+    let store = scratch("atomos-store-");
+    laid_out(&image, &["etc/atomos/roots.pem"], store.path());
     let script = format!(
-        "mount --bind {at}/etc/unbound /etc/unbound && mount --bind {at}/var/lib /var/lib\n\
+        "mount --bind /etc/ssl/certs/ca-certificates.crt /etc/atomos/roots.pem\n\
+         mount --bind {at}/etc/unbound /etc/unbound && mount --bind {at}/var/lib /var/lib\n\
          echo checked=$(unbound-checkconf 2>&1 | grep -c ' error: ')\n{ASKED}\
          asked evil.example.net 192.168.10.5 192.168.10.1 evil\n\
          asked c2.example.net 192.168.10.5 192.168.10.1 command\n\
@@ -858,7 +863,7 @@ fn unbound_refuses_what_a_feed_lists_and_lets_through_what_is_allowed() {
          unbound-control stop >/dev/null",
         at = at.display()
     );
-    let (ran, said) = contained(&[at], &script);
+    let (ran, said) = contained(&[at, store.path()], &script);
     let answers: Vec<&str> = said.lines().filter(|line| line.contains('=')).collect();
     assert!(ran, "{said}");
     assert_eq!(

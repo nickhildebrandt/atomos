@@ -450,7 +450,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "cryptography",
         "reference.atomos.yaml cryptography:excepted/server/s3.storage.example.net",
-        "atomos.project.yaml: cryptographic_exceptions.server:124:13",
+        "atomos.project.yaml: cryptographic_exceptions.server:138:13",
     ),
     (
         "desktop",
@@ -495,7 +495,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "identity",
         "reference.atomos.yaml identity:image_id",
-        "atomos.project.yaml: machines.name:336:11",
+        "atomos.project.yaml: machines.name:350:11",
     ),
     (
         "image",
@@ -515,12 +515,12 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "journal",
         "reference.atomos.yaml journal:keep",
-        "atomos.project.yaml: retention.security_evidence:317:22",
+        "atomos.project.yaml: retention.security_evidence:331:22",
     ),
     (
         "k3s",
         "node.atomos.yaml k3s:release",
-        "atomos.project.yaml: sites.cluster:209:7",
+        "atomos.project.yaml: sites.cluster:223:7",
     ),
     (
         "kiosk",
@@ -530,7 +530,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "links",
         "reference.atomos.yaml links:listens/berlin-vaduz",
-        "atomos.project.yaml: links.port:393:11",
+        "atomos.project.yaml: links.port:407:11",
     ),
     (
         "media",
@@ -565,12 +565,12 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "reflect",
         "reference.atomos.yaml reflect:same_network/lan",
-        "atomos.project.yaml: machines.name:364:11",
+        "atomos.project.yaml: machines.name:378:11",
     ),
     (
         "services",
         "reference.atomos.yaml services:dhcp/lan",
-        "atomos.project.yaml: networks.dhcp:234:11",
+        "atomos.project.yaml: networks.dhcp:248:11",
     ),
     (
         "sockets",
@@ -595,7 +595,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "system",
         "reference.atomos.yaml system:hostname/file",
-        "atomos.project.yaml: machines.name:336:11",
+        "atomos.project.yaml: machines.name:350:11",
     ),
     (
         "target",
@@ -605,7 +605,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "telemetry",
         "reference.atomos.yaml telemetry:reads/to",
-        "atomos.project.yaml: telemetry.to:529:7",
+        "atomos.project.yaml: telemetry.to:543:7",
     ),
     (
         "tests",
@@ -615,12 +615,17 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "time",
         "reference.atomos.yaml time:synchronised",
-        "atomos.project.yaml: time.servers:108:13",
+        "atomos.project.yaml: time.servers:122:13",
     ),
     (
         "traffic",
         "reference.atomos.yaml traffic:encrypted",
         "networks.network:124:14",
+    ),
+    (
+        "trust",
+        "reference.atomos.yaml trust:authority_trusted/4721bdb758f3a7b35bf03de336b3c25b9c2646a9ebf85c20f5d332e6ba19708f",
+        "atomos.project.yaml: authorities:90:5",
     ),
     (
         "updates",
@@ -640,6 +645,6 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "wireguard",
         "reference.atomos.yaml wireguard:listens/vpn",
-        "atomos.project.yaml: networks.wireguard.port:285:13",
+        "atomos.project.yaml: networks.wireguard.port:299:13",
     ),
 ];

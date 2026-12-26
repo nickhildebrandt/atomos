@@ -277,6 +277,7 @@ GEN_DNS
 GEN_EMAIL
 GEN_IPADD
 GEN_URI
+KU_KEY_CERT_SIGN
 MBSTRING_UTF8
 NID_X9_62_prime256v1
 NID_authority_key_identifier
@@ -552,12 +553,15 @@ X509_digest
 X509_extension_st
 X509_free
 X509_get0_signature
+X509_get0_subject_key_id
 X509_get_ext
 X509_get_ext_by_OBJ
 X509_get_ext_d2i
 X509_get_extended_key_usage
 X509_get_extension_flags
 X509_get_issuer_name
+X509_get_key_usage
+X509_get_pathlen
 X509_get_pubkey
 X509_get_serialNumber
 X509_get_subject_name

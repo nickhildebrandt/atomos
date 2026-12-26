@@ -218,7 +218,11 @@ Changed throughout:
   `X509Ref::tls_key_usage` is upstream's `extended_key_usage` over
   `X509_get_extended_key_usage`, renamed (this crate's `extended_key_usage`
   reads the extension's stack of purposes), its bits narrowed to TLS's
-  (`X509ExtendedKeyUsage`) and `None` for the extension's absence.
+  (`X509ExtendedKeyUsage`) and `None` for the extension's absence;
+  `X509Ref::path_length` over `X509_get_pathlen`, `None` for no bound,
+  `X509Ref::signs_certificates` over `X509_get_key_usage`, an absent
+  `keyUsage` allowing it, and `X509Ref::subject_key_id` over
+  `X509_get0_subject_key_id` (21-projectroots).
 - **The error queue of a TLS call.** The thread's queue of OpenSSL's
   errors is emptied before every `SSL_connect`, `SSL_accept`,
   `SSL_read_ex`, `SSL_write_ex` and `SSL_shutdown`, as `SSL_get_error(3)`

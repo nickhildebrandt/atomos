@@ -70,10 +70,24 @@ variables:
     # `yaml`: the output read as YAML, a table or a list -- here the list a
     # machine's service writes as `countries: ${countries}`. Default: text.
     parse: yaml
+  - name: office-root
+    file: office-root.pem
 
 # The one name the instance answers to, inside and out; required wherever a
 # machine serves a network (Q-278). Default: none.
 domain: reference.example.com
+
+# The organisation's own certificate authorities, each its certificate in
+# PEM, one certificate and nothing else: every machine of the project trusts
+# each for the domain above and every name below it alone, by an anchor
+# atomos makes and keeps beside the project's keys -- the people's
+# programs and their browser, not yet their containers (roadmap M18.53),
+# never atomos's own fetches (D-20261224-1413-11, Q-568). Refused: no domain, a private key in
+# it, no authority, ended, or a key below 128 bits of security. An
+# organisation that holds its key can read the encrypted traffic of these
+# names on the machines. Default: none.
+authorities:
+  - ${office-root}
 
 # The threat feeds the project's machines take: a resolver that asks
 # upstream refuses the names they list, a machine a route crosses drops the

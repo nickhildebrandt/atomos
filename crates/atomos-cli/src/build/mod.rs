@@ -99,6 +99,8 @@ fn built_from(
 /// project's workloads (roadmap M5.37).
 struct ForTheProject {
     derived: Vec<crate::derived::Made>,
+    /// The anchors this build made for the organisation's authorities.
+    held: Vec<PathBuf>,
     generated: Vec<(String, crate::generations::Step)>,
 }
 
@@ -377,6 +379,23 @@ fn ending_root_said(output: &Output, lagging: &[Warning]) {
     }
 }
 
+/// What the build binds beside the project before it binds the rest: the
+/// anchors that hold the organisation's authorities to the project's
+/// domain, made by the first build that needs them and kept beside the
+/// project (D-20261224-1413-11) -- the files it said, returned -- then the
+/// links and the backups by the keys `given`.
+fn held_and_linked(
+    place: &Place,
+    display: &str,
+    config: &mut atomos_config::schema::Config,
+    given: &[&Path],
+) -> Result<Vec<PathBuf>, Error> {
+    let held = crate::authorities::kept(config, &place.shared_keys())?;
+    reading::linking(display, config, given, reading::Absent::Refused)?;
+    reading::backing_up(display, config, given, reading::Absent::Refused)?;
+    Ok(held)
+}
+
 /// The steps before the route is known.
 fn ready(
     machine: Assigned<'_>,
@@ -428,8 +447,7 @@ fn ready(
     }
     let binding = binding_of(place, asked, &kept_in, machine.settings());
     let given: Vec<&Path> = binding.keys.iter().map(PathBuf::as_path).collect();
-    reading::linking(&display, &mut read.config, &given, reading::Absent::Refused)?;
-    reading::backing_up(&display, &mut read.config, &given, reading::Absent::Refused)?;
+    let held = held_and_linked(place, &display, &mut read.config, &given)?;
     // Bound as `validate` and `protection show` bind it, by the one
     // function, so that what the image claims, and the build report's
     // matrix, are what they say of the same files. Between the SSH host
@@ -517,7 +535,11 @@ fn ready(
         programs,
         vaulted,
         crates,
-        for_the_project: ForTheProject { derived, generated },
+        for_the_project: ForTheProject {
+            derived,
+            held,
+            generated,
+        },
         named,
         registry,
         cache,
@@ -1190,6 +1212,11 @@ fn tables(done: &Done<'_>, route: &Route) -> Vec<Summary> {
     } = done;
     let mut said = summary(display, named, *read, built, signed_in, route);
     crate::derived::told(&for_the_project.derived, &mut said);
+    crate::authorities::told(
+        &for_the_project.held,
+        !for_the_project.derived.is_empty(),
+        &mut said,
+    );
     crate::generations::told(&for_the_project.generated, &mut said);
     let mut tables = vec![said];
     tables.extend([why, lock].into_iter().flatten().cloned());
