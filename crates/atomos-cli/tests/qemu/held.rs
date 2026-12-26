@@ -99,7 +99,7 @@ fn a_unit_a_breaker_stops_stays_stopped_when_a_unit_that_wants_it_starts() {
     );
 
     // Broken by the daemon: held, and the same start skipped.
-    let broke = machine.told_of_one(&format!("break {CLAIM}"), patience);
+    let broke = machine.broke(CLAIM, patience);
     assert_eq!(broke.trim_end(), format!("TESTD broke {CLAIM}"));
     let held = as_root(&format!(
         "{} && systemctl start {UNIT} && systemctl show --property=ActiveState {UNIT} && \
@@ -133,20 +133,20 @@ fn a_unit_a_breaker_stops_stays_stopped_when_a_unit_that_wants_it_starts() {
             >= 2,
         "the starts were not skipped for the hold:\n{journal}"
     );
-    let asked = machine.told_of_one(&format!("ask {CLAIM}"), patience);
+    let asked = machine.asked_once(CLAIM, patience);
     assert!(
         asked.starts_with(&format!("TESTD failed {CLAIM} [")),
         "it did not fail while held:\n{asked}"
     );
 
     // Mended: started, the claim holding, and no hold left.
-    let mended = machine.told_of_one(&format!("mend {CLAIM}"), patience);
+    let mended = machine.mended(CLAIM, patience);
     assert_eq!(mended.trim_end(), format!("TESTD mended {CLAIM}"));
     // Asked until the service has written its record again, as the
     // breaking run asks a mended claim.
     let until = std::time::Instant::now() + patience;
     let asked = loop {
-        let asked = machine.told_of_one(&format!("ask {CLAIM}"), patience);
+        let asked = machine.asked_once(CLAIM, patience);
         if asked.starts_with(&format!("TESTD ok {CLAIM} [")) || std::time::Instant::now() > until {
             break asked;
         }
@@ -183,7 +183,7 @@ fn the_swap_is_held_as_a_unit_of_atomos_s_is(
     as_root: &dyn Fn(&str) -> String,
 ) {
     let patience = Timeout::Answer.duration();
-    let broke = machine.told_of_one(&format!("break {SWAP_CLAIM}"), patience);
+    let broke = machine.broke(SWAP_CLAIM, patience);
     assert_eq!(broke.trim_end(), format!("TESTD broke {SWAP_CLAIM}"));
     let held = as_root(&format!(
         "systemd-run --wait --quiet --property=Wants={SWAP} --property=After={SWAP} true && \
@@ -212,14 +212,14 @@ fn the_swap_is_held_as_a_unit_of_atomos_s_is(
         !held.lines().any(|line| line == "/dev/zram0"),
         "the kernel swaps to the device:\n{held}"
     );
-    let asked = machine.told_of_one(&format!("ask {SWAP_CLAIM}"), patience);
+    let asked = machine.asked_once(SWAP_CLAIM, patience);
     assert!(
         asked.starts_with(&format!("TESTD failed {SWAP_CLAIM} [")),
         "it did not fail while held:\n{asked}"
     );
-    let mended = machine.told_of_one(&format!("mend {SWAP_CLAIM}"), patience);
+    let mended = machine.mended(SWAP_CLAIM, patience);
     assert_eq!(mended.trim_end(), format!("TESTD mended {SWAP_CLAIM}"));
-    let asked = machine.told_of_one(&format!("ask {SWAP_CLAIM}"), patience);
+    let asked = machine.asked_once(SWAP_CLAIM, patience);
     assert!(
         asked.starts_with(&format!("TESTD ok {SWAP_CLAIM} [")),
         "it did not hold once mended:\n{asked}"

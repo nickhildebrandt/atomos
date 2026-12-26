@@ -2114,7 +2114,9 @@ inherited from the workspace, each by the crate it is:
   so that what the build writes and what the program reads are one format.
   `atomos-testd` links none of it, as a program's library is no other
   program's dependency (§5d rule 4): it reads the hypervisor's clock and
-  sets and marks the prober's through `atomos-syscall`, and writes the
+  sets and marks the prober's through `atomos-syscall`, marks a machine's
+  unsynchronised for a claim by the one write of a mark the steerer makes
+  too (`atomos_syscall::time::Timex::marking`), and writes the
   record the world's time servers -- `atomos-time serve` itself -- answer
   from through `atomos-time-record` (decision 0132); the oracle of its own
   NTS client runs the server's function, a development dependency alone.

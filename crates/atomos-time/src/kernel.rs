@@ -31,11 +31,6 @@ const DISCIPLINE: TimexStatus = TimexStatus::PLL
     .union(TimexStatus::PPSFREQ)
     .union(TimexStatus::PPSTIME);
 
-/// The status bits a [`Leap`] says.
-const LEAP: TimexStatus = TimexStatus::UNSYNC
-    .union(TimexStatus::INS)
-    .union(TimexStatus::DEL);
-
 /// The machine's wall clock.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Clock;
@@ -132,16 +127,15 @@ pub fn timex(change: Change, status: TimexStatus) -> Vec<Timex> {
             maxerror: maximum,
             ..Timex::READ
         },
-        Change::Status(leap) => Timex {
-            modes: TimexModes::STATUS,
-            status: status.difference(LEAP).union(match leap {
+        Change::Status(leap) => Timex::marking(
+            status,
+            match leap {
                 Leap::None => TimexStatus::empty(),
                 Leap::Insert => TimexStatus::INS,
                 Leap::Delete => TimexStatus::DEL,
                 Leap::Unsynchronised => TimexStatus::UNSYNC,
-            }),
-            ..Timex::READ
-        },
+            },
+        ),
         // The kernel slews what its phase-locked loop still has to correct
         // whether the loop runs or not, and drops it only while the loop
         // runs (`ntp_update_offset`): the loop is run for the one call that

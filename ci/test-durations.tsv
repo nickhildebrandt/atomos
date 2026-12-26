@@ -817,3 +817,5 @@ crates/atomos-xtask/tests/flakes.rs	Duration::from_secs(2)	the bound of a progra
 crates/atomos-xtask/tests/flakes.rs	Duration::from_secs(1)	the floor of a bound a first pass teaches, below the three times its first pass that the hanging fixtures run past forever: a setting
 crates/atomos-xtask/tests/flakes.rs	Duration::from_hours(1)	the bound of a program and the budget of the rounds that no fixture meets however loaded the machine is, a setting
 crates/atomos-xtask/tests/flakes.rs	Duration::from_secs(3)	the budget of the rounds that a fixture of five seconds spends: the subject of the test
+crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_millis(1)	the pause between two asks of a model status by the wait for the time service to settle, which its own sleep makes
+crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_millis(20)	the bound a model wait for the time service to settle is run out against: its end, the wait failing with what was said last, is the test's subject
