@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 
 use atomos_palette::BACKGROUND;
 use atomos_qemu::machine;
+use atomos_test_image::fitting::Laid;
 use atomos_testkit::qemu::{
     ClaimsTold, Machine, PoweredOn, Watched, asked, booted_from, card, described, plain,
 };
@@ -28,7 +29,7 @@ use atomos_testkit::timeout::Timeout;
 use super::alarms::CALL;
 use super::booted::tail;
 use super::building::{
-    built_with_its_desktop, enrolled_firmware, its_raw_disk, signing_keys, started_from,
+    built_with_its_desktop, enrolled_firmware, its_raw_disk, laying, signing_keys, started_from,
 };
 use super::desktop_apps::{no_app_runs, opened};
 use super::desktop_memory::{KernelFiles, readout};
@@ -155,6 +156,48 @@ pub(crate) fn a_desktop_machine_on(
     )
 }
 
+/// The compositor's word of a test that asks it to check every frame drawn
+/// by its damage against it drawn whole (`atomos_compositor`'s `Tested`).
+pub(crate) const CHECK_EVERY_FRAME: &str = "--check-every-frame";
+
+/// The compositor's word of a test that asks it to say each frame's record
+/// and each client's end at debug priority, until systemd's
+/// `DEBUG_INVOCATION` takes its place (roadmap M7.73).
+pub(crate) const FRAME_RECORDS: &str = "--frame-records";
+
+/// [`a_desktop_machine`], its session's compositor asked `asked` -- of
+/// [`CHECK_EVERY_FRAME`] and [`FRAME_RECORDS`] -- at every start, by a
+/// drop-in its test image lays ([`asked_of_the_compositor`]): never by a
+/// signal while it runs, and never by the shipped unit (the coordinator's
+/// ruling of 2026-12-27, D-20261224-1421).
+pub(crate) fn a_desktop_machine_asking(at: &Path, asked: &[&str]) -> PoweredOn<DesktopMachine> {
+    let key = a_desktop_built_laying(at, "", &[asked_of_the_compositor(asked)]);
+    a_desktop_started_showing(at, at, (machine::Display::Vga, Vec::new()), None, key)
+}
+
+/// The words the shipped session's unit gives its compositor after its
+/// program: her bus by its address, and the session's target it starts
+/// there (M12.1, M0.203) -- the line crates/atomos-modules' contract test
+/// holds the unit to, and [`the_compositor_is_told_its_session_by_systemd`]
+/// the booted machine's unit file.
+const SESSION_S_WORDS: &str =
+    "--bus unix:path=/run/atomos-desktop/bus --session-target atomos-desktop.target";
+
+/// The drop-in over the session's unit that starts its compositor with
+/// `asked` as its first words, which it reads there alone, then the
+/// shipped unit's [`SESSION_S_WORDS`], written again here since a drop-in
+/// replaces a command line whole (systemd.service(5), `ExecStart=` emptied
+/// first).
+fn asked_of_the_compositor(asked: &[&str]) -> Laid {
+    let path = "/etc/systemd/system/atomos-desktop.service.d/96-atomos-test-asks.conf";
+    let text = format!(
+        "[Service]\nExecStart=\nExecStart={} {} {SESSION_S_WORDS}\n",
+        atomos_programs::COMPOSITOR.path,
+        asked.join(" "),
+    );
+    Laid::file(path, 0o644, text.into_bytes()).unwrap_or_else(|why| panic!("{path}: {why}"))
+}
+
 /// The machine of [`a_desktop_machine`] built in `at` and not started: its
 /// disk there, the one every start of it begins from, its first boot to
 /// come. Answers the key `ada` is logged in with.
@@ -166,6 +209,12 @@ pub(crate) fn a_desktop_built(at: &Path) -> PathBuf {
 /// applications beside its person: `"  applications: [calculator]\n"`, or
 /// nothing for every application.
 pub(crate) fn a_desktop_built_choosing(at: &Path, choice: &str) -> PathBuf {
+    a_desktop_built_laying(at, choice, &[])
+}
+
+/// [`a_desktop_built_choosing`], its test image laying `laid` over its root
+/// at boot where there is anything to lay ([`laying`]).
+fn a_desktop_built_laying(at: &Path, choice: &str, laid: &[Laid]) -> PathBuf {
     let key = at.join("key");
     let made = atomos_testkit::run::command("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "desktop@test", "-f"])
@@ -178,6 +227,9 @@ pub(crate) fn a_desktop_built_choosing(at: &Path, choice: &str) -> PathBuf {
     signing_keys(&at.join("keys"));
     built_with_its_desktop(at, &configuration.display().to_string());
     its_raw_disk(at);
+    if !laid.is_empty() {
+        laying(at, &configuration, laid);
+    }
     key
 }
 
@@ -1492,26 +1544,36 @@ pub(crate) fn a_session_that_cannot_start_gives_the_screen_to_the_consoles(
 }
 
 /// The compositor as ada's session's unit starts it (M12.1), read from the
-/// process itself through `port` with `root`'s key: its own program, told
-/// her bus by its address on its command line, and the session's target it
-/// starts there once it serves and its first frame is shown (M0.203); its
+/// unit's own file and from the process itself through `port` with
+/// `root`'s key: its own program, told her bus by its address on its
+/// command line, and the session's target it starts there once it serves
+/// and its first frame is shown (M0.203) -- the process asked `asked` before
+/// them by the test image's drop-in ([`a_desktop_machine_asking`]), the
+/// unit's file never; its
 /// runtime directory the
 /// one systemd names for the unit, and of the session's variables PAM set
 /// none it could not reach; and its socket in that directory, hers.
-pub(crate) fn the_compositor_is_told_its_session_by_systemd(port: u16, root: &Path) {
+pub(crate) fn the_compositor_is_told_its_session_by_systemd(
+    port: u16,
+    root: &Path,
+    asked: &[&str],
+) {
     use super::SESSION_VARIABLES;
 
     let as_root = |script: &str| super::pooled::as_root(port, root, script).trim().to_owned();
+    let unit = as_root("systemctl show -p FragmentPath --value atomos-desktop.service");
+    let shipped = as_root(&format!("grep '^ExecStart=' {unit}"));
+    println!("the session's unit {unit} starts: {shipped}");
+    let program = atomos_programs::COMPOSITOR.path;
+    assert_eq!(shipped, format!("ExecStart={program} {SESSION_S_WORDS}"));
     let process = as_root("systemctl show -p MainPID --value atomos-desktop.service");
     let words = as_root(&format!("tr '\\0' ' ' < /proc/{process}/cmdline"));
     println!("the compositor's command line: {words}");
-    assert_eq!(
-        words,
-        format!(
-            "{} --bus unix:path=/run/atomos-desktop/bus --session-target atomos-desktop.target",
-            atomos_programs::COMPOSITOR.path
-        )
-    );
+    let expected: Vec<&str> = std::iter::once(program)
+        .chain(asked.iter().copied())
+        .chain(std::iter::once(SESSION_S_WORDS))
+        .collect();
+    assert_eq!(words, expected.join(" "));
     let told = as_root(&format!(
         "tr '\\0' '\\n' < /proc/{process}/environ | grep -E '^{SESSION_VARIABLES}=' | sort"
     ));
