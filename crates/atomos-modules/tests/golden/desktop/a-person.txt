@@ -571,7 +571,7 @@ StartLimitIntervalSec=0
 
 [Service]
 Type=notify
-Slice=workload.slice
+Slice=base-agent.slice
 OOMScoreAdjust=500
 ExecStart=/usr/lib/atomos/atomos-realtime
 Restart=on-failure
