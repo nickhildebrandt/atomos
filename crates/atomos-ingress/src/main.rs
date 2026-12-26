@@ -11,11 +11,6 @@ use atomos_ingress::program::{self, Context};
 use atomos_ingress::xdp::loader::Pinned;
 
 fn main() -> std::process::ExitCode {
-    // It ends when its work is done, often right after its last line:
-    // journald learns a datagram's unit from its sender's /proc, which an
-    // ended process no longer has, and a stream's as it is opened (decision
-    // 0256).
-    let _ = atomos_journal::keep_the_stream();
     // Which atomos made it, its one argument `--version` (decision 0068).
     let words: Vec<String> = std::env::args().skip(1).collect();
     if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
