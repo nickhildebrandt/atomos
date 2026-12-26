@@ -41,6 +41,7 @@ fn every_image_is_claimed_to_keep_its_base_and_the_pool_s_room_only_where_it_has
     let inside = [
         "layers:floor",
         "layers:workload_bounded",
+        "layers:tasks_from_the_start",
         "layers:lower_layers_serve",
         "exhaustion:fork_bomb",
         "exhaustion:thread_bomb",
@@ -1778,4 +1779,141 @@ fn at_rest(
     atomos_testkit::executable::write(at.join("getconf"), "#!/bin/sh\necho 100\n", 0o755);
     atomos_testkit::executable::write(at.join("atomos-testd"), "#!/bin/sh\necho s=claim\n", 0o755);
     stood
+}
+
+/// What the claim `layers:tasks_from_the_start`'s own words say of a
+/// machine whose files under `at` read `figures` -- the kernel's command
+/// line's `pid_max`, systemd's file's, the journal's group's `pids.max`,
+/// when the journal's run began and when `systemd-sysctl`'s, and the
+/// kernel's lines of this boot -- with systemd and the test daemon's reader
+/// of the journal stood in for: whether they held, and why not.
+fn tasks_asked(at: &std::path::Path, figures: [&str; 6]) -> (bool, String) {
+    let claims = layered("");
+    let script = script_in(&claims, "layers:tasks_from_the_start");
+    let own = script
+        .split_once(PRELUDE_ENDS)
+        .map(|(_, own)| own)
+        .expect("the prelude's words");
+    let [line, conf, early, began, sysctl, kernel] = figures;
+    let files = [
+        ("cmdline", format!("quiet {line} ro\n")),
+        (
+            "pid-max.conf",
+            format!("# systemd's\nkernel.pid_max = {conf}\n"),
+        ),
+        ("early", format!("{early}\n")),
+        ("kernel", kernel.to_owned()),
+        ("pid_max", "4194304\n".to_owned()),
+    ];
+    for (name, text) in &files {
+        std::fs::write(at.join(name), text).expect("a file");
+    }
+    let root = at.display().to_string();
+    let own = own
+        .replace("/proc/cmdline", &format!("{root}/cmdline"))
+        .replace(
+            "/usr/lib/sysctl.d/50-pid-max.conf",
+            &format!("{root}/pid-max.conf"),
+        )
+        .replace("/sys/fs/cgroup$group/pids.max", &format!("{root}$group"))
+        .replace("/proc/sys/kernel/pid_max", &format!("{root}/pid_max"))
+        .replace("/usr/lib/atomos/atomos-testd read-journal", "read_journal");
+    // systemd stood in for by a function of the shell's, its default
+    // 19,078 and the journal's group `/early`; the test daemon's reader by
+    // one that prints the kernel's lines, or fails where they are `-`.
+    let stood_in = format!(
+        "systemctl() {{ case \"$*\" in \
+         \"show -P DefaultTasksMax\") echo 19078 ;; \
+         \"show -P ControlGroup systemd-journald.service\") echo /early ;; \
+         \"show -P InactiveExitTimestampMonotonic systemd-journald.service\") echo {began} ;; \
+         \"show -P ExecMainStartTimestampMonotonic systemd-sysctl.service\") echo {sysctl} ;; \
+         *) return 1 ;; esac; }}; \
+         read_journal() {{ [ \"$*\" = \"-k -b -o cat --no-pager\" ] && \
+         [ \"$(cat {root}/kernel)\" != - ] && cat {root}/kernel; }}; "
+    );
+    let out = atomos_testkit::run::command("bash")
+        .args([
+            "-c",
+            &format!("fail() {{ echo \"$*\"; exit 1; }}; {stood_in}{own}"),
+        ])
+        .output()
+        .expect("bash runs");
+    (
+        out.status.success(),
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        ),
+    )
+}
+
+/// Verifies: REQ-BOOT-209. Technique: partition, fault-injection. Oracle:
+/// specification, the kernel's own words (`process_sysctl_arg`, 6.12).
+#[test]
+fn the_bounds_of_tasks_are_asked_of_one_figure_from_the_start() {
+    // Moves each figure of a 16 GiB kiosk that holds -- the breakwaits
+    // review's of 2026-12-26 -- off it alone, among them the journal's
+    // 4,915 that pid_max raised only by systemd-sysctl gave it from boot
+    // against systemd's later 19,078, and the kernel's every refusal of
+    // the word, and asks the claim's own words of each.
+    let held = [
+        "sysctl.kernel.pid_max=4194304",
+        "4194304",
+        "19078",
+        "1200000",
+        "1900000",
+        "Linux version 6.12\nCommand line: quiet sysctl.kernel.pid_max=4194304 ro\n\
+         Run /init as init process\n",
+    ];
+    let directory = tempfile::tempdir().expect("a directory");
+    let (ok, said) = tasks_asked(directory.path(), held);
+    assert!(ok, "{said}");
+    for (at, moved, why) in [
+        (0, "", "the kernel was started with pid_max '', not 4194304"),
+        (
+            0,
+            "sysctl.kernel.pid_max=32768",
+            "the kernel was started with pid_max '32768', not 4194304",
+        ),
+        (
+            1,
+            "32768",
+            "pid-max.conf sets pid_max to '32768', not the command line's",
+        ),
+        (2, "4915", "bounded at 4915 tasks, not the default 19078"),
+        (
+            3,
+            "2000000",
+            "run began at 2000000 us, after systemd-sysctl's at 1900000 us",
+        ),
+        (
+            5,
+            "Command line: sysctl.kernel.pid_max=4194304\nFailed to set sysctl parameter 'kernel.pid_max=4194304': invalid value\n",
+            "did not take the command line's pid_max: Failed to set",
+        ),
+        (
+            5,
+            "Command line: sysctl.kernel.pid_max=4194304\nError -ENOMEM opening proc file to set sysctl parameter 'kernel.pid_max=4194304'\n",
+            "did not take the command line's pid_max: Error -ENOMEM",
+        ),
+        (
+            5,
+            "Command line: sysctl.kernel.pid_max=4194304\nFailed to mount procfs to set sysctl from command line\n",
+            "did not take the command line's pid_max: Failed to mount",
+        ),
+        (
+            5,
+            "-",
+            "the kernel's lines of this boot could not be read whole",
+        ),
+        (4, "0", "systemd-sysctl has not run"),
+    ] {
+        let mut figures = held;
+        figures[at] = moved;
+        let directory = tempfile::tempdir().expect("a directory");
+        let (ok, said) = tasks_asked(directory.path(), figures);
+        assert!(!ok, "{moved}: {said}");
+        assert!(said.contains(why), "{moved}: {said}");
+    }
 }

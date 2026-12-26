@@ -140,7 +140,9 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
   through `/proc/<pid>/mem`, KFENCE sampling, devices through a strict IOMMU
   ([every word](../modules/hardening.md#the-kernels-command-line)); the
   firmware's variable store as where a kernel that panics writes its record,
-  `pstore.backend=efi_pstore` ([`health`](../modules/health.md)); and the
+  `pstore.backend=efi_pstore` ([`health`](../modules/health.md)); the most
+  process IDs, `sysctl.kernel.pid_max=4194304`, set before the first
+  program ([`layers`](../modules/layers.md)); and the
   serial console for a virtual machine or a test ([the UKI](../output/uki.md)).
 - **The initramfs**: `atomos-init`, the three modules it loads, early
   microcode for both vendors where the machine takes it, and Debian's static busybox as the rescue shell

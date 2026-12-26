@@ -618,12 +618,15 @@ const OPEN_FILE_COST: u64 = 2_200;
 /// The most files a service may open, systemd's `HIGH_RLIMIT_NOFILE`.
 const SERVICE_FILES: u64 = 512 << 10;
 
-/// The tasks a workload is bounded at on a machine of `total` bytes: four
-/// fifths (`TasksMax=80%`) of the kernel's `threads-max`, one thread to
-/// every 128 KiB of the memory, so that threads' stacks of 16 KiB take an
-/// eighth of it at most (`kernel/fork.c`, `set_max_threads`).
-fn workload_tasks(total: u64) -> u64 {
-    total / (128 << 10) * 4 / 5
+/// The tasks a workload is bounded at on a machine of `total` bytes whose
+/// slices keep `kept` percent of it: as many processes of
+/// `atomos_config::layers::PROCESS_COST` as half of its throttle holds, one
+/// at the least (decision 0152 §4, as `atomos_init::layers::of` lays it).
+fn workload_tasks(total: u64, kept: u8) -> u64 {
+    (workload_throttle(total, kept)
+        / atomos_config::layers::TASKS_OF_THE_THROTTLE
+        / atomos_config::layers::PROCESS_COST)
+        .max(1)
 }
 
 /// The workload's throttle on a machine of `total` bytes whose slices keep
@@ -643,26 +646,31 @@ fn the_effect_s_router_meets_the_tasks_and_the_files_own_bounds_before_its_memor
     // bound first, and the breaker of each turns red there. Requirement:
     // the effect's router, a machine of 16 GiB without a seat session
     // (QA's effect of 2026-12-25), meets them; the lobby's kiosk at its
-    // least memory, 1 GiB with one, meets its memory first. Technique:
+    // least memory, 1 GiB with one, meets its memory first for the files,
+    // and its bound of tasks first for the threads too, a thread costing a
+    // seventh of the process the bound is counted in (decision 0152 §4 as
+    // amended 2026-12-26). Technique:
     // worked on each machine's figures, its `MemTotal` taken a gibibyte
     // short of what it is given for what the firmware and the kernel keep.
     // Oracle: the kernel's `threads-max`, decision 0152's rule
     // (`workload_most`), the costs measured.
     use atomos_config::memory::Shares;
     let router = (16_u64 << 30) - (1 << 30);
-    let throttle = workload_throttle(router, Shares::WITHOUT_SEAT_SESSION.kept());
+    let kept = Shares::WITHOUT_SEAT_SESSION.kept();
+    let throttle = workload_throttle(router, kept);
     assert!(
-        workload_tasks(router) * THREAD_COST < throttle,
+        workload_tasks(router, kept) * THREAD_COST < throttle,
         "{} tasks of {THREAD_COST} bytes past the router's throttle of {throttle}",
-        workload_tasks(router)
+        workload_tasks(router, kept)
     );
     assert!(
         SERVICE_FILES * OPEN_FILE_COST < throttle,
         "{SERVICE_FILES} files past the router's throttle of {throttle}"
     );
     let kiosk = 972_488_704;
-    let throttle = workload_throttle(kiosk, Shares::WITH_SEAT_SESSION.kept());
-    assert!(workload_tasks(kiosk) * THREAD_COST > throttle);
+    let kept = Shares::WITH_SEAT_SESSION.kept();
+    let throttle = workload_throttle(kiosk, kept);
+    assert!(workload_tasks(kiosk, kept) * THREAD_COST < throttle);
     assert!(SERVICE_FILES * OPEN_FILE_COST > throttle);
 }
 

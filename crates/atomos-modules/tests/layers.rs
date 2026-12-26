@@ -236,6 +236,8 @@ fn what_atomos_init_lays_over_the_slices_is_what_the_claims_work_out() {
     assert_eq!(laid::HEADROOM_LEAST, claimed::HEADROOM_LEAST);
     assert_eq!(laid::SWAP_PARTS, claimed::SWAP_PARTS);
     assert_eq!(laid::THROTTLE_PARTS, claimed::THROTTLE_PARTS);
+    assert_eq!(laid::PROCESS_COST, claimed::PROCESS_COST);
+    assert_eq!(laid::TASKS_OF_THE_THROTTLE, claimed::TASKS_OF_THE_THROTTLE);
     assert_eq!(format!("/{}", laid::UNITS), claimed::UNITS);
     // The build's reckoning of the workload's bound, the requirements',
     // is the one atomos-init lays, to the byte.
@@ -380,7 +382,7 @@ fn the_claims_work_out_on_any_machine_what_atomos_init_lays_over_the_slices() {
                     "-c",
                     &format!(
                         "set -u; fail() {{ echo \"$1\" >&2; exit 1; }}; total={total} units={}; \
-                         {worked_out}echo $floor $most $high $swap",
+                         {worked_out}echo $floor $most $high $swap $tasks",
                         units.display()
                     ),
                 ])
@@ -390,8 +392,8 @@ fn the_claims_work_out_on_any_machine_what_atomos_init_lays_over_the_slices() {
             assert_eq!(
                 String::from_utf8_lossy(&said.stdout).trim(),
                 format!(
-                    "{} {} {} {}",
-                    memory.floor, memory.most, memory.high, memory.swap
+                    "{} {} {} {} {}",
+                    memory.floor, memory.most, memory.high, memory.swap, memory.tasks
                 ),
                 "{total}, {share}%: {}",
                 String::from_utf8_lossy(&said.stderr)
@@ -550,23 +552,12 @@ fn systemd_reads_the_layers_slices_and_the_bounds_atomos_init_lays_over_them() {
             property(&workload, "CPUWeight"),
             atomos_config::layers::WORKLOAD_CPU.to_string()
         );
-        // The share of the most tasks this machine's kernel allows, which
-        // systemd resolves as it reads the slice: the lesser of its
-        // `pid_max` and its `threads-max`.
-        let most = ["/proc/sys/kernel/pid_max", "/proc/sys/kernel/threads-max"]
-            .map(|path| {
-                std::fs::read_to_string(path)
-                    .expect("the kernel's limit")
-                    .trim()
-                    .parse::<u64>()
-                    .expect("a number")
-            })
-            .into_iter()
-            .min()
-            .expect("two");
+        // The workload's tasks, as many processes as half of its throttle
+        // holds: a number of this machine's, not a share systemd resolves
+        // against the kernel's limits as it reads the slice.
         assert_eq!(
             property(&workload, "TasksMax"),
-            (most * u64::from(atomos_modules::systemd::slices::WORKLOAD_TASKS) / 100).to_string(),
+            memory.tasks.to_string(),
             "{workload}"
         );
         // A unit placed in a base layer's slice is beneath the base: the

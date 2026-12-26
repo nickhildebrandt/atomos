@@ -53,13 +53,49 @@ that started them stands in.
 | `workload.slice` | `MemoryMax=` the memory less the floor, the room kept (a twentieth, at least a gibibyte or a quarter, whichever is less, and the workload's swap at its size, as an attacker's may not compress) and what the image's other top-level slices keep -- for each, the greater of its `MemoryMin=` and `MemoryLow=` as its own drop-ins say them, 38 % with a seat session's logins and services, nothing without | Where the kernel kills, it kills inside the workload. Half the room higher, a workload holding the kernel's memory in sockets ran the machine out of it in two runs of three; with no room for the logins' protection, a kiosk of 1.25 GiB whose workload filled its bound lost its browser to the kernel's killer in 18 boots of 24 ([measurement 0412](../measurements/0412-a-filled-workload-beside-a-kiosk-at-its-least-memory.md)) |
 | `workload.slice` | `MemoryHigh=` a twentieth of the memory below `MemoryMax=` | The decisive one: the workload is reclaimed and slowed before anything is killed -- in every measured cell with it, the base lost nothing, and the machine killed nothing outside the workload |
 | `workload.slice` | `MemorySwapMax=` an eighth of the memory, a quarter of the compressed swap | The kernel charges no slice for what the compressed swap holds; unbounded, the workload filled it every time, and its files in memory were bounded by nothing |
-| `workload.slice` | `TasksMax=80%` of the lesser of `kernel.pid_max` and `kernel.threads-max` | Without it, a thread bomb of ten units took every thread, and systemd failed 73 of 74 starts of a base unit; with it, none |
+| `workload.slice` | `TasksMax=` as many processes as half of `MemoryHigh=` holds, each at 280 KiB, what one process of a fork bomb was measured to hold ([measurement 0432](../measurements/0432-the-cost-of-a-process-and-the-workload-s-task-bound.md)); one at the least, as systemd reads 0 as no bound | Without a bound, a thread bomb of ten units took every thread, and systemd failed 73 of 74 starts of a base unit. At 80 % of the kernel's tasks -- 101,752 on 16 GiB -- a fork bomb's 21,000 processes sat above the throttle, did not die for minutes after they were killed, and PID 1, ending them one at a time with a line each on the console, let the watchdog reset the machine; within half the throttle they die at once |
 
-The memory is the machine's: `atomos-init` works the four numbers out of
-`MemTotal` at every start and lays them over the two slices for that boot,
+The memory is the machine's: `atomos-init` works the five numbers out of
+`MemTotal` at every start, in one function, and lays them over the two
+slices for that boot, saying them once in the journal,
 `/run/systemd/system/base.slice.d/50-atomos-memory.conf` and
 `workload.slice.d/50-atomos-memory.conf`
 ([atomos-init](../boot/atomos-init.md)).
+
+The workload's tasks on machines of each size, with no slice beside the
+base and the workload keeping memory, and with a seat session's 38 %
+(its logins' protection and its services' floor):
+
+| Memory | Throttle | Tasks | Throttle, seat | Tasks, seat |
+| --- | --- | --- | --- | --- |
+| 1 GiB | 0.48 GB | 842 | 0.08 GB | 131 |
+| 1.25 GiB | 0.60 GB | 1,053 | 0.09 GB | 163 |
+| 2 GiB | 0.97 GB | 1,685 | 0.15 GB | 262 |
+| 4 GiB | 1.93 GB | 3,370 | 0.30 GB | 524 |
+| 8 GiB | 4.94 GB | 8,613 | 1.68 GB | 2,921 |
+| 16 GiB | 12.03 GB | 20,971 | 5.50 GB | 9,586 |
+| 64 GiB | 52.18 GB | 91,001 | 26.07 GB | 45,463 |
+
+Tighter than the 80 % of the kernel's tasks it replaces, on every machine:
+on 16 GiB 20,971 against 101,752, on 1.25 GiB with a
+seat 163 against 7,146. A workload that reaches it is refused a fork
+(`EAGAIN`), and the slice's `pids.events` counts it.
+
+Every unit's `DefaultTasksMax=` 15 % and logind's 33 % of a person's slice
+stay systemd's shares, worked out as systemd makes each group, of the
+lesser of `kernel.threads-max` and `kernel.pid_max` less one. So every
+image's kernel command line sets `sysctl.kernel.pid_max=4194304`, which
+the kernel applies before it starts the first program: raised only by
+systemd's own `50-pid-max.conf`, as `systemd-sysctl` runs after the first
+groups are made, a kiosk of 16 GiB bounded its journal at 4,915 tasks from
+boot, against 19,078 once systemd made it again; set first, the later
+figure from the start, at boot, after a reload and after a group is made
+again alike (6 GiB: 6,997; at about 4 GiB and less, whose `threads-max` is
+below the kernel's first `pid_max`, unchanged, so that the groups prove
+nothing there and the command line is the claim). The value is that
+file's, which still sets it again; the kernel's own scaling of `pid_max`
+by processors (at least 1,024 a processor) stays below it, and what reads
+`pid_max` later -- the kubelet -- reads the same figure as before.
 
 What was measured and **not** kept: no control of a group's IO, as none
 acts on ZFS, which writes from its own threads, and atomos keeps its state on
@@ -93,7 +129,8 @@ Not a daemon: the slices are what the rest is bounded by.
 | Claim | Level | What is asked | Breaker |
 | --- | --- | --- | --- |
 | `layers:floor` | L2 | `base.slice`'s `memory.min` is the floor worked out of `MemTotal`, to the page, and its `cpu.weight` 1000 | A runtime drop-in read after `atomos-init`'s, `MemoryMin=0` |
-| `layers:workload_bounded` | L2 | `workload.slice`'s `memory.high`, `memory.max` and `memory.swap.max` are the ones worked out -- what the image's other slices keep read from their drop-ins under `/etc/systemd/system` as `atomos-init` reads them -- `pids.max` is below the machine's, and its `cpu.weight` 100 -- with a stand-in running there, as systemd makes a slice's group only while something does | A runtime drop-in read after `atomos-init`'s, `MemoryHigh=infinity` |
+| `layers:workload_bounded` | L2 | `workload.slice`'s `memory.high`, `memory.max` and `memory.swap.max` are the ones worked out -- what the image's other slices keep read from their drop-ins under `/etc/systemd/system` as `atomos-init` reads them -- `pids.max` the tasks half of its throttle holds, and its `cpu.weight` 100 -- with a stand-in running there, as systemd makes a slice's group only while something does | A runtime drop-in read after `atomos-init`'s, `MemoryHigh=infinity` |
+| `layers:tasks_from_the_start` | L2 | The kernel was started with `sysctl.kernel.pid_max=4194304`, the value systemd's own `/usr/lib/sysctl.d/50-pid-max.conf` sets, and its lines of this boot hold none of its refusals of the word (`process_sysctl_arg`'s); the journal's unit, its run begun before `systemd-sysctl`'s -- a run begun after it proves nothing, and fails saying so -- has the default every later unit has | The kernel's line bound over by a copy whose `sysctl.kernel.pid_max=` says 32768 |
 | `layers:lower_layers_serve` | L3 | The workload frozen, killed with `SIGKILL` and stopped, a stand-in started there so that an empty workload is asked too: each time a process started in the base within twenty seconds; every service running in the base before is the same run after, ended well; nothing outside the workload killed for want of memory (each top-level group's `memory.events` `oom_kill`), the failure naming each group; the base stalled for memory under its budget, said with each of its groups that stalled, the steal time and the machine's own reclaim beside it, and read back under 256 pages; what the base set of the network, named by the base itself, the same before and after: its table of the ruleset (`nft -s -t list table inet atomos`, the one table the firewall's file declares), the policy rules its NetworkManager profiles declare and the kernel's own, and of each link a profile names (`interface-name=`, or `parent=` for what a VLAN or a PPPoE session rides on) its state, addresses and routes of every table, of both families, a lifetime the kernel counts down left out -- never what is foreign: the workload's own tables, links and routes, such as those k3s's network policy controller and flannel take away and make again at each start, are the workload's; and the workload's services started again | The base's sentinel made `PartOf=workload.slice`, which stops it with the workload |
 
 and the [catalogue of exhaustion attacks](../boot/exhaustion-attacks.md),

@@ -106,15 +106,15 @@ roadmap M5.157.
   (CONTRIBUTING §15.17, 2026-12-21), and the unit says so.
 - **The workload's layer** (decision 0152's rule): `Slice=workload.slice`,
   said by the unit builder for a unit that names no layer -- the
-  workload's slice its weight (`CPUWeight=100`) and its share of the tasks
-  (`TasksMax=80%`), its memory's bounds laid by `atomos-init` at every
-  start; the module writes none of it itself; the
+  workload's slice its weight (`CPUWeight=100`), its memory's bounds and
+  its tasks -- as many processes as half of its throttle holds -- laid by
+  `atomos-init` at every start; the module writes none of it itself; the
   pods below it (`cgroup-root=/workload`, their slice
   `workload.slice/workload-kubepods.slice`), bounded by the kubelet to
   what is left once it keeps what is not the workload's -- the machine's
   memory less the `MemoryMax=` `atomos-init` lays over the workload's
-  slice, by the same code, less what it keeps free -- and a fifth of the
-  tasks (`system-reserved`), k3s's own memory (`kube-reserved`) and a twentieth
+  slice, by the same code, less what it keeps free -- and the kernel's
+  tasks less the workload's slice's (`system-reserved`), k3s's own memory (`kube-reserved`) and a twentieth
   of the memory free (`eviction-hard`) -- worked out per machine at every
   start by `atomos-node cluster-join`, which also enables the kubelet's
   controllers the kernel has -- `hugetlb` among them, which systemd does

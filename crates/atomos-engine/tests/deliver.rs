@@ -44,6 +44,14 @@ fn the_root_hash_on_the_command_line_is_the_system_image_s_own() {
     // A disk it may share with another system: none of that system's
     // partitions mounted for this one's (decision 0061).
     assert!(cmdline.contains("systemd.gpt_auto=0"), "{cmdline}");
+    // The most process IDs, set by the kernel before its first program, so
+    // that systemd works every share of tasks out against one figure.
+    assert!(
+        cmdline
+            .split(' ')
+            .any(|word| word == format!("sysctl.kernel.pid_max={}", atomos_config::layers::PID_MAX)),
+        "{cmdline}"
+    );
     assert_ne!(root, held(b"another system").verity.root_hash());
 }
 

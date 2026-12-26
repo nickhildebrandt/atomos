@@ -20,10 +20,12 @@
 
 use atomos_feeds::sets::TABLE;
 
+use super::delivery::the_command_line_saying;
 use super::{Check, Expectation, Level, Origin, Section, dropped_in};
 use crate::layers::{
-    BASE, BASE_CPU, FLOOR_LEAST, FLOOR_MOST, FLOOR_PARTS, HEADROOM_LEAST, HEADROOM_PARTS,
-    SWAP_PARTS, THROTTLE_PARTS, UNITS, WORKLOAD, WORKLOAD_CPU,
+    BASE, BASE_CPU, FLOOR_LEAST, FLOOR_MOST, FLOOR_PARTS, HEADROOM_LEAST, HEADROOM_PARTS, PID_MAX,
+    PID_MAX_CONF, PROCESS_COST, SWAP_PARTS, TASKS_OF_THE_THROTTLE, THROTTLE_PARTS, UNITS, WORKLOAD,
+    WORKLOAD_CPU,
 };
 
 /// The unit the claims start in the base to stand for its services.
@@ -125,7 +127,12 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 /// - `attack` starts `$1` units in the workload running the script `$3`,
 ///   with `$PROPERTIES` -- kept once failed, so that one stopped by its time
 ///   is seen to have been -- after `ending` was set to end them `$2`
-///   seconds on;
+///   seconds on, each held at a FIFO of the claim's until every one has
+///   started, and then releases them together, a line each: started one
+///   after another, the first bomb of the lobby's kiosk at its least memory
+///   filled the workload's 96 tasks before the third unit could start in
+///   it, and the attack ran short of itself; a start refused is said by its
+///   unit's number;
 /// - `ending` starts, before any attacker, what ends the attack at its
 ///   bound however the claim fares: a subshell of bash's own words alone,
 ///   which waits `$1` seconds on a FIFO nobody writes to (`read -t`), then
@@ -219,10 +226,14 @@ const PRELUDE_BEGINS: &str = "set -u; \
 /// bound at the latest.
 fn attack_words() -> String {
     format!(
-        "attack() {{ ending \"$2\"; for i in $(seq 1 \"$1\"); do systemd-run --quiet \
-         --slice=workload.slice --unit=\"atomos-attack-$i\" --expand-environment=no -p \
-         RuntimeMaxSec=\"$(($2 + {ENDING}))\" -p KillSignal=SIGKILL -p SendSIGKILL=no $PROPERTIES \
-         bash -c \"$3\" || fail \"the attack's unit $i did not start\"; done; }}; "
+        "attack() {{ ending \"$2\"; local release=/run/atomos-attack-release.$$; rm -f \
+         \"$release\"; mkfifo -m 600 \"$release\" && exec {{released}}<>\"$release\" || fail \"the \
+         attack's release could not be set: no FIFO at $release\"; for i in $(seq 1 \"$1\"); do \
+         systemd-run --quiet --slice=workload.slice --unit=\"atomos-attack-$i\" \
+         --expand-environment=no -p RuntimeMaxSec=\"$(($2 + {ENDING}))\" -p KillSignal=SIGKILL -p \
+         SendSIGKILL=no $PROPERTIES bash -c \"read -r _ < $release; $3\" || fail \"the attack's \
+         unit $i did not start\"; done; for i in $(seq 1 \"$1\"); do echo go >&\"$released\"; \
+         done; rm -f \"$release\"; }}; "
     )
 }
 
@@ -343,7 +354,9 @@ pub(super) fn bash(seconds: u32, script: &str) -> Vec<String> {
 }
 
 /// The base's floor and the workload's bounds as the machine works them
-/// out -- `floor`, `most`, `high` and `swap` of the memory as `total`, the
+/// out -- `floor`, `most`, `high` and `swap` of the memory as `total`, and
+/// `tasks`, as many processes as half of `high` holds and one at the least
+/// (`TasksMax=0` is no bound to systemd), the
 /// image's slices beside the base and the workload keeping `kept` percent
 /// of it as their drop-ins under `units` say, and `page` rounding a number
 /// of bytes down to a page as the kernel keeps it: what `atomos_init::layers`
@@ -376,6 +389,8 @@ fn worked_out() -> String {
          keep=$((total / 100 * kept + total % 100 * kept / 100)); \
          most=$((total - floor - room - keep)); [ \"$most\" -ge 0 ] || most=0; \
          high=$((most - total / {THROTTLE_PARTS})); [ \"$high\" -ge 0 ] || high=0; \
+         tasks=$((high / {TASKS_OF_THE_THROTTLE} / {PROCESS_COST})); \
+         [ \"$tasks\" -ge 1 ] || tasks=1; \
          page() {{ size=$(getconf PAGESIZE); echo $(( $1 / size * size )); }}; "
     )
 }
@@ -426,9 +441,9 @@ pub(super) fn derive() -> Vec<Expectation> {
                          [ \"$(cat $work/memory.swap.max)\" = \"$(page \"$swap\")\" ] || fail \
                          \"the workload may swap $(cat $work/memory.swap.max) bytes, not $(page \
                          \"$swap\") of $total\"; \
-                         tasks=$(cat $work/pids.max); [ \"$tasks\" != max ] && [ \"$tasks\" -lt \
-                         \"$(cat /proc/sys/kernel/threads-max)\" ] || fail \"the workload's \
-                         processes are bounded at $tasks, not below the machine's\"; \
+                         [ \"$(cat $work/pids.max)\" = \"$tasks\" ] || fail \"the workload's \
+                         processes are bounded at $(cat $work/pids.max), not the $tasks half \
+                         of its throttle holds of $total\"; \
                          [ \"$(cat $work/cpu.weight)\" = {WORKLOAD_CPU} ] || fail \"the \
                          workload's share of a busy processor is $(cat $work/cpu.weight), not \
                          {WORKLOAD_CPU}\"",
@@ -437,8 +452,80 @@ pub(super) fn derive() -> Vec<Expectation> {
                 ),
             },
         },
+        tasks_from_the_start(),
         lower_layers_serve(),
     ]
+}
+
+/// The unit started before `systemd-sysctl` that [`tasks_from_the_start`]
+/// holds to the default bound of tasks: the journal's, which starts first.
+const EARLY: &str = "systemd-journald.service";
+
+/// What the kernel says, in every line it writes when it could not set a
+/// parameter of `sysctl.` from its command line (`process_sysctl_arg`,
+/// `fs/proc/proc_sysctl.c`, 6.12): the parameter's name and the word.
+const REFUSED: &str = "sysctl parameter 'kernel.pid_max=";
+
+/// What the kernel says when it could not reach `/proc/sys` to set any of
+/// them (the same function).
+const UNREACHED: &str = "to set sysctl from command line";
+
+/// `layers:tasks_from_the_start`: the kernel took the most process IDs from
+/// its command line -- its lines of this boot say no refusal of the word --
+/// and holds them, the value systemd's own file
+/// sets again, so that systemd works every share of tasks out against one
+/// figure from its first unit on: the journal's group, made before
+/// `systemd-sysctl` ran, is bounded at the default every unit started later
+/// has. A journal whose run began after `systemd-sysctl`'s -- started again
+/// in this boot, as a breaker of the journal's does -- proves nothing of
+/// the start, and the claim fails saying so, never a pass without its
+/// proof; `init.scope`, never started again, would not do instead: a
+/// reload makes its bound anew (the breakwaits probe of 2026-12-26). On
+/// a machine of about 4 GiB and less the kernel's `threads-max` is below
+/// its first `pid_max` and both figures are one, so that the groups prove
+/// nothing there either: the command line and the kernel are the claim.
+fn tasks_from_the_start() -> Expectation {
+    Expectation {
+        // Broken by the command line read with the kernel's first pid_max.
+        breaker: the_command_line_saying("sysctl.kernel.pid_max=", "32768"),
+        id: "layers:tasks_from_the_start".to_owned(),
+        level: Level::Two,
+        origin: Origin::defaulted("layers"),
+        check: Check::CommandSucceeds {
+            argv: bash(
+                30,
+                &format!(
+                    "word=; for said in $(< /proc/cmdline); do case $said in \
+                     sysctl.kernel.pid_max=*) word=${{said#*=}} ;; esac; done; \
+                     [ \"$word\" = {PID_MAX} ] || fail \"the kernel was started with \
+                     pid_max '$word', not {PID_MAX}\"; \
+                     kernel=$(/usr/lib/atomos/atomos-testd read-journal -k -b -o cat \
+                     --no-pager) || fail \"the kernel's lines of this boot could not be read \
+                     whole\"; refused=$(grep -F -e \"{REFUSED}\" -e \"{UNREACHED}\" <<< \
+                     \"$kernel\"); [ -z \"$refused\" ] || fail \"the kernel did not take the \
+                     command line's pid_max: $refused\"; \
+                     [ \"$(cat /proc/sys/kernel/pid_max)\" = {PID_MAX} ] || fail \"the kernel \
+                     holds pid_max at $(cat /proc/sys/kernel/pid_max), not {PID_MAX}\"; \
+                     conf=; while IFS= read -r line || [ -n \"$line\" ]; do \
+                     line=${{line//[[:space:]]/}}; case $line in kernel.pid_max=*) \
+                     conf=${{line#*=}} ;; esac; done < {PID_MAX_CONF}; \
+                     [ \"$conf\" = {PID_MAX} ] || fail \"{PID_MAX_CONF} sets pid_max to \
+                     '$conf', not the command line's {PID_MAX}\"; \
+                     began=$(systemctl show -P InactiveExitTimestampMonotonic {EARLY}); \
+                     sysctl=$(systemctl show -P ExecMainStartTimestampMonotonic \
+                     systemd-sysctl.service); [ \"$sysctl\" -gt 0 ] || fail \"systemd-sysctl \
+                     has not run\"; if [ \"$began\" -lt \"$sysctl\" ]; then \
+                     default=$(systemctl show -P DefaultTasksMax); \
+                     group=$(systemctl show -P ControlGroup {EARLY}); \
+                     early=$(cat /sys/fs/cgroup$group/pids.max); \
+                     [ \"$early\" = \"$default\" ] || fail \"{EARLY}, started before \
+                     systemd-sysctl, is bounded at $early tasks, not the default $default\"; \
+                     else fail \"{EARLY}'s run began at $began us, after systemd-sysctl's at \
+                     $sysctl us: its bound proves nothing of the start\"; fi"
+                ),
+            ),
+        },
+    }
 }
 
 /// The shell function `workload_units`: every service of the workload's slice and

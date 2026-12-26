@@ -21,7 +21,10 @@ other slices keep, read from the image's own drop-ins, and the build's
 requirements hold a workload that declares what it needs to the least
 memory whose bound holds it; the attack round -- a memory attack judged once
 the workload stands at its bound, a kill outside the workload its first
-failure ·
+failure · **Amended 2026-12-26** (block breakwaits, measurement 0432, the
+coordinator's ruling of that day): §4 -- the workload's tasks a number of
+the machine's, as many processes as half of its throttle holds, and the
+kernel's `pid_max` set on its command line ·
 **Amends:** [0031](0031-the-vault-opened-at-boot.md)'s halt (the part of
 roadmap M7.34 and Q-499 that replaced it: on every machine, not only one that
 serves networks), [0067](0067-atomos-writes-its-own-updates.md)'s trial for
@@ -109,8 +112,24 @@ third of its pace beside a busy workload at equal shares and all of it at
    protection that decided every measured cell; `MemorySwapMax=` an eighth of
    the memory, a quarter of the compressed swap an image keeps in half of it
    -- the kernel charges no slice for what that holds, and unbounded the
-   workload filled it every time; `TasksMax=80%` of the lesser of
-   `kernel.pid_max` and `kernel.threads-max`. The bound half the room above
+   workload filled it every time; `TasksMax=` *(amended 2026-12-26, first
+   80 % of the kernel's tasks)* as many processes as half of `MemoryHigh=`
+   holds, each at 280 KiB, what one process of a fork bomb was measured to
+   hold, and one at the least, as systemd reads 0 as no bound
+   ([measurement 0432](../measurements/0432-the-cost-of-a-process-and-the-workload-s-task-bound.md)).
+   At 80 % -- 101,752 tasks on 16 GiB, as systemd made the slice again --
+   a fork bomb's processes sat above the throttle, did not die for minutes
+   once killed, and PID 1, ending them one at a time with a line on the
+   console each, let the watchdog reset the machine; half the throttle
+   leaves the other half for what runs beside the bomb. Tighter on every
+   machine: 20,971 on 16 GiB, 163 on a 1.25 GiB machine with a seat (7,146
+   before). The shares systemd keeps -- every unit's `DefaultTasksMax=`
+   15 %, a person's slice's 33 % -- are of one figure from the start:
+   every image's kernel command line sets `sysctl.kernel.pid_max=4194304`,
+   which the kernel applies before its first program, where systemd's own
+   `50-pid-max.conf` raised it only after systemd had made its first
+   groups, so that on 16 GiB a unit started early held 4,915 tasks against
+   a later one's 19,078 (the claim `layers:tasks_from_the_start`). The bound half the room above
    the throttle, as first set, let a workload holding the kernel's memory in
    sockets run the whole machine out of memory in two runs of three.
 5. **Derived per machine, at every start, with no field** -- and **one rule
@@ -226,8 +245,8 @@ third of its pace beside a busy workload at equal shares and all of it at
    (decision 0067) and does nothing on a version marked good. A person at
    the console may still take any time: only what needs a secret waits.
    The early key's halt stays (below).
-8. **Claims on every image**: `layers:floor` and `layers:workload_bounded`
-   (L2), and `layers:lower_layers_serve` (L3) -- the workload frozen, killed
+8. **Claims on every image**: `layers:floor`, `layers:workload_bounded`
+   and `layers:tasks_from_the_start` (L2), and `layers:lower_layers_serve` (L3) -- the workload frozen, killed
    and stopped, with a stand-in of the claim's own so that an empty workload
    is asked too, and the base serving throughout: the same runs of its
    services, a process started in it each time, its stall for memory and the

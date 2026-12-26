@@ -91,7 +91,7 @@ pub(super) const THE_COMMAND_LINE: &str = "line=$(cat /proc/cmdline); \
 /// The command line, bound over by a copy of itself with `word`'s value
 /// changed to `to`, and back (Q-230): the kernel's own line is never
 /// touched, and what reads it reads the copy for the moment.
-fn the_command_line_saying(word: &str, to: &str) -> Breaker {
+pub(super) fn the_command_line_saying(word: &str, to: &str) -> Breaker {
     Breaker::Commands {
         breaks: format!(
             "sed 's/{word}[^ ]*/{word}{to}/' /proc/cmdline > /run/atomos-broken-cmdline && \

@@ -1267,21 +1267,23 @@ pub struct Carried<'a> {
     /// How long the service it is laid over may run, as systemd says a span
     /// (`RuntimeMaxSec=`).
     pub runs_at_most: Option<&'a str>,
-    /// The settings of a slice's memory, each written with no value, which
-    /// `atomos-init` fills in at every start from the memory the machine has
-    /// (decision 0152): `MemoryMin` of the base's slice. Laid over a slice,
-    /// the drop-in says nothing else. Empty for none.
-    pub memory: &'a [&'a str],
+    /// The bounds of a slice, each written with no value, which
+    /// `atomos-init` fills in at every start from what the machine has
+    /// (decision 0152): `MemoryMin` of the base's slice, `TasksMax` of the
+    /// workload's. Laid over a slice, the drop-in says nothing else. Empty
+    /// for none.
+    pub bounds: &'a [&'a str],
 }
 
-/// The settings of a slice's memory a [`Carried`] leaves for `atomos-init`
-/// to fill in, as systemd.resource-control(5) names them.
-const MEMORY_SETTINGS: [&str; 5] = [
+/// The bounds of a slice a [`Carried`] leaves for `atomos-init` to fill
+/// in, as systemd.resource-control(5) names them.
+const SLICE_BOUNDS: [&str; 6] = [
     "MemoryMin",
     "MemoryLow",
     "MemoryHigh",
     "MemoryMax",
     "MemorySwapMax",
+    "TasksMax",
 ];
 
 /// Write a [`Carried`] drop-in.
@@ -1291,8 +1293,8 @@ const MEMORY_SETTINGS: [&str; 5] = [
 /// [`Error::Unsupported`] for a path not absolute, inside a directory
 /// systemd reads units from or under `/run` -- where the image keeps
 /// nothing -- or with a `..` in it; a line that is not one line; a span
-/// systemd does not read as it is written; a setting of memory that is no
-/// slice's, or one beside what a service does; [`Error::Tree`], naming it.
+/// systemd does not read as it is written; a bound that is no slice's, or
+/// one beside what a service does; [`Error::Tree`], naming it.
 pub fn carried(rootfs: &mut Rootfs, carried: &Carried<'_>) -> Result<(), Error> {
     if !carried.path.starts_with('/')
         || systemfile::in_a_unit_directory(carried.path)
@@ -1318,10 +1320,10 @@ pub fn carried(rootfs: &mut Rootfs, carried: &Carried<'_>) -> Result<(), Error> 
         });
     }
     if carried
-        .memory
+        .bounds
         .iter()
-        .any(|setting| !MEMORY_SETTINGS.contains(setting))
-        || (!carried.memory.is_empty()
+        .any(|setting| !SLICE_BOUNDS.contains(setting))
+        || (!carried.bounds.is_empty()
             && (carried.success_restarts
                 || carried.failure_restarts
                 || carried.runs_at_most.is_some()))
@@ -1329,10 +1331,10 @@ pub fn carried(rootfs: &mut Rootfs, carried: &Carried<'_>) -> Result<(), Error> 
         return Err(Error::Unsupported {
             module: ID,
             problem: format!(
-                "the drop-in carried at {:?}: settings of a slice's memory, {}, and nothing a \
-                 service does beside them",
+                "the drop-in carried at {:?}: bounds of a slice, {}, and nothing a service \
+                 does beside them",
                 carried.path,
-                MEMORY_SETTINGS.join(", ")
+                SLICE_BOUNDS.join(", ")
             ),
         });
     }
@@ -1340,9 +1342,9 @@ pub fn carried(rootfs: &mut Rootfs, carried: &Carried<'_>) -> Result<(), Error> 
     for line in carried.because {
         let _ = writeln!(out, "#{}{line}", if line.is_empty() { "" } else { " " });
     }
-    if !carried.memory.is_empty() {
+    if !carried.bounds.is_empty() {
         out.push_str("[Slice]\n");
-        for setting in carried.memory {
+        for setting in carried.bounds {
             let _ = writeln!(out, "{setting}=");
         }
         return super::write_unit(
@@ -1350,10 +1352,7 @@ pub fn carried(rootfs: &mut Rootfs, carried: &Carried<'_>) -> Result<(), Error> 
             &SystemFile {
                 path: carried.path.to_owned(),
                 contents: out,
-                because: format!(
-                    "a slice's bounds of memory atomos-init fills in, {}",
-                    carried.path
-                ),
+                because: format!("a slice's bounds atomos-init fills in, {}", carried.path),
             },
         );
     }
@@ -1577,7 +1576,7 @@ mod tests {
                 success_restarts: true,
                 failure_restarts: true,
                 runs_at_most: Some("15min"),
-                memory: &[],
+                bounds: &[],
             },
         )
         .expect("written");
@@ -1603,20 +1602,21 @@ mod tests {
                 success_restarts: false,
                 failure_restarts: false,
                 runs_at_most: None,
-                memory: &[],
+                bounds: &[],
             },
         )
         .expect("written");
         assert_eq!(body(&rootfs, path), "[Unit]\n");
     }
 
-    /// Requirement: decision 0152 §5 -- the bounds of a slice's memory are
-    /// the machine's, so the image carries each setting with its value left
-    /// out, under the slice's section, for `atomos-init` to fill in.
-    /// Technique: one case of two settings, the whole text compared.
-    /// Oracle: systemd.resource-control(5), `[Slice]` and its `Memory*=`.
+    /// Requirement: decision 0152 §5 -- the bounds of a slice's memory and
+    /// tasks are the machine's, so the image carries each setting with its
+    /// value left out, under the slice's section, for `atomos-init` to fill
+    /// in. Technique: one case of three settings, the whole text compared.
+    /// Oracle: systemd.resource-control(5), `[Slice]`, its `Memory*=` and
+    /// `TasksMax=`.
     #[test]
-    fn a_carried_drop_in_of_a_slice_s_memory_leaves_each_number_out() {
+    fn a_carried_drop_in_of_a_slice_s_bounds_leaves_each_number_out() {
         let path = "/usr/lib/atomos/layers/workload.conf";
         let mut rootfs = Rootfs::new();
         carried(
@@ -1627,13 +1627,13 @@ mod tests {
                 success_restarts: false,
                 failure_restarts: false,
                 runs_at_most: None,
-                memory: &["MemoryHigh", "MemoryMax"],
+                bounds: &["MemoryHigh", "MemoryMax", "TasksMax"],
             },
         )
         .expect("written");
         assert_eq!(
             body(&rootfs, path),
-            "# Its bounds.\n[Slice]\nMemoryHigh=\nMemoryMax=\n"
+            "# Its bounds.\n[Slice]\nMemoryHigh=\nMemoryMax=\nTasksMax=\n"
         );
     }
 
@@ -1654,7 +1654,7 @@ mod tests {
             success_restarts: true,
             failure_restarts: false,
             runs_at_most: None,
-            memory: &[],
+            bounds: &[],
         };
         for refused in [
             Carried {
@@ -1713,15 +1713,15 @@ mod tests {
                 runs_at_most: Some("0min"),
                 ..base
             },
-            // A slice's memory: a setting that is none of it, and one beside
-            // what a service does.
+            // A slice's bounds: a setting that is none of them, and one
+            // beside what a service does.
             Carried {
                 success_restarts: false,
-                memory: &["CPUWeight"],
+                bounds: &["CPUWeight"],
                 ..base
             },
             Carried {
-                memory: &["MemoryMin"],
+                bounds: &["MemoryMin"],
                 ..base
             },
         ] {

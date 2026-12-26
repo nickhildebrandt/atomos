@@ -1299,6 +1299,32 @@ size, the study's `size`, is not read yet: the word is the project cache's
 already, of another kind, which the one-kind rule refuses until the
 language decides it ([S-WORD-4](rules.md#words)).
 
+### What a machine gives its workloads
+
+Nothing of it is a field: every machine works it out of its own memory at
+every start ([decision 0152](../decisions/0152-layer-isolation.md)), and
+every workload of it -- k3s and its pods, a kiosk's or a desktop's
+services -- shares it. The workload's slice is throttled a twentieth of
+the memory below its bound, and holds as many tasks, processes and threads
+together, as half of that throttle holds processes of 280 KiB
+([measurement 0432](../measurements/0432-the-cost-of-a-process-and-the-workload-s-task-bound.md)).
+A program that asks for one more is refused it (`EAGAIN` from `fork` or
+`pthread_create`). A machine with a seat keeps 38 % of its memory for the
+person's session and its services, and gives its workloads that much less:
+
+| Memory | Throttle | Tasks | With a seat: throttle | With a seat: tasks |
+| --- | --- | --- | --- | --- |
+| 1 GiB | 0.48 GB | 842 | 0.08 GB | 131 |
+| 2 GiB | 0.97 GB | 1,685 | 0.15 GB | 262 |
+| 4 GiB | 1.93 GB | 3,370 | 0.30 GB | 524 |
+| 8 GiB | 4.94 GB | 8,613 | 1.68 GB | 2,921 |
+| 16 GiB | 12.03 GB | 20,971 | 5.50 GB | 9,586 |
+| 32 GiB | 25.56 GB | 44,564 | 12.50 GB | 21,795 |
+| 64 GiB | 52.18 GB | 91,001 | 26.07 GB | 45,463 |
+
+A workload that needs more tasks than its machine's row needs a machine of
+more memory.
+
 ## DynDNS keeps the domain pointing at the machine
 
 The instance has one `domain`, inside and out; where its public address is

@@ -155,6 +155,30 @@ pub const BASE_MEMORY_TEXT: &str = "/usr/lib/atomos/layers/base-memory.conf";
 /// left for `atomos-init` (`atomos_init::layers::WORKLOAD_MEMORY_TEXT`).
 pub const WORKLOAD_MEMORY_TEXT: &str = "/usr/lib/atomos/layers/workload-memory.conf";
 
+/// What one process of a fork bomb holds of the workload's memory, in
+/// bytes, held at 280 KiB (measurement 0432;
+/// `atomos_init::layers::PROCESS_COST`, held equal by a test).
+pub const PROCESS_COST: u64 = 280 << 10;
+
+/// The workload's bound of tasks holds as many processes as one part in
+/// this many of its throttle does, each at [`PROCESS_COST`]
+/// (`atomos_init::layers::TASKS_OF_THE_THROTTLE`).
+pub const TASKS_OF_THE_THROTTLE: u64 = 2;
+
+/// The most process IDs the kernel gives out, which every image's kernel
+/// command line sets before the first program starts
+/// (`atomos_engine::deliver`'s `sysctl.kernel.pid_max=`): the limit of a
+/// 64-bit kernel, 2^22, and the value systemd's own [`PID_MAX_CONF`] sets
+/// again once `systemd-sysctl` runs. Set only there, a share of tasks
+/// systemd worked out before that run was one of the kernel's first
+/// `pid_max`, 32,768, and one worked out after it one of
+/// `kernel.threads-max`: on a machine of more than about 4 GiB, two bounds
+/// of one slice (the breakwaits review, 2026-12-26).
+pub const PID_MAX: u64 = 1 << 22;
+
+/// systemd's own file of `sysctl.d` that sets [`PID_MAX`] again.
+pub const PID_MAX_CONF: &str = "/usr/lib/sysctl.d/50-pid-max.conf";
+
 /// Where the image declares its units and the drop-ins over them, whose
 /// top-level slices' floors and protections the workload's bound leaves
 /// room for (`atomos_init::layers::UNITS` and `atomos_init::layers::kept`).

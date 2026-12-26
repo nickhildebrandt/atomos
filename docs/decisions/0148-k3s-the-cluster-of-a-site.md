@@ -366,9 +366,10 @@ journal, the clock, the firewall or -- on a router member -- the routing.
   too.
 - **The unit's own bounds** *(amended 2026-12-23)*: none of its own --
   the workload's slice it stands in says the weight on the processors
-  (`CPUWeight=100`, the base's ten times it under decision 0152), four
-  fifths of the machine's tasks (`TasksMax=80%`) and, laid by
-  `atomos-init` at every start, its memory's bounds; k3s is held to its
+  (`CPUWeight=100`, the base's ten times it under decision 0152) and,
+  laid by `atomos-init` at every start, its memory's bounds and its tasks,
+  as many processes as half of its throttle holds (decision 0152 §4,
+  amended 2026-12-26); k3s is held to its
   measured share, 836 MiB (measurement 0136, amended 2026-12-25), by the
   requirements and `k3s:memory`.
 - **The kubelet's reservations, derived per machine at every start** by
@@ -379,7 +380,7 @@ journal, the clock, the firewall or -- on a router member -- the routing.
   2026-12-23, so that what the kubelet gives the pods and k3s together is
   what the slice they share holds; the slice's own throttle and bound hold
   them, the kubelet bounds the pods' slice a twentieth above, and its
-  eviction threshold is of the whole machine's free memory) -- and a fifth of the kernel's tasks; `kube-reserved` k3s's own measured memory, the same
+  eviction threshold is of the whole machine's free memory) -- and the kernel's tasks less the workload's slice's (`atomos_init::layers::of`; amended 2026-12-26, first a fifth of them); `kube-reserved` k3s's own measured memory, the same
   on every machine; `eviction-hard` a twentieth of the memory, never less
   than the kubelet's own 100 MiB, beside its own thresholds of the disks.
   The kubelet bounds the pods' slice to what is left

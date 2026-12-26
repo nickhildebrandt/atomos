@@ -39,7 +39,11 @@
 //!   keep nothing beside the base gives what it gave before;
 //! - **and its throttle**, `MemoryHigh=`: a twentieth of the memory below its
 //!   bound, so that a workload filling the memory is reclaimed and slowed
-//!   before anything is killed.
+//!   before anything is killed;
+//! - **the workload's tasks**, `TasksMax=`: as many processes as half of
+//!   its throttle holds, at what one process of a fork bomb was measured to
+//!   cost ([`PROCESS_COST`]), so that a bomb that fills it stays below the
+//!   throttle and its processes die when they are ended.
 //!
 //! Measurement 0140 placed them so: with the bound half the room above
 //! where the throttle is now, a workload holding the kernel's memory in
@@ -89,6 +93,28 @@ pub const SWAP_PARTS: u64 = 8;
 /// The workload is throttled one part of the memory in this many below its
 /// bound.
 pub const THROTTLE_PARTS: u64 = 20;
+
+/// What one process of a fork bomb holds of the workload's memory, in
+/// bytes: its kernel stack, page tables and private pages, and its part of
+/// the shared files' structures -- measured as the workload's
+/// `memory.current` over its tasks at a storm's height: 259 KiB on the base
+/// of 2026-12-26 (6.96 GB over 26,213 tasks) and 273 KiB on memorystall's
+/// (5.93 GB over 21,182), at 16 GiB and one processor (measurement 0432),
+/// held here at 280 KiB. A thread costs less, 41 kB
+/// (`exhaustion:thread_bomb`): processes are the bound's case. The machine
+/// test that fills the workload with a fork bomb measures it again and
+/// fails above it.
+pub const PROCESS_COST: u64 = 280 << 10;
+
+/// The workload's bound of tasks holds as many processes as one part in
+/// this many of its throttle does, each at [`PROCESS_COST`]: a fork bomb
+/// that fills the bound stays below `memory.high`, with the other half
+/// for what runs beside it, so that its processes die at once when they
+/// are ended. Above the throttle, 21,000 of them stayed for minutes after
+/// `cgroup.kill`, PID 1 ended them one at a time, a line on the console
+/// each, and the machine's watchdog ran out (16 GiB, the breakwaits
+/// review). No floor: the bound is the memory's.
+pub const TASKS_OF_THE_THROTTLE: u64 = 2;
 
 /// Where the image declares its units and the drop-ins over them, under its
 /// root: the slices' floors and protections [`kept`] reads among them.
@@ -226,6 +252,10 @@ pub struct Memory {
     pub most: u64,
     /// What the workload may swap.
     pub swap: u64,
+    /// The most tasks the workload may hold: as many processes as half of
+    /// its throttle holds, each at [`PROCESS_COST`], and one where that is
+    /// none, as systemd ignores a `TasksMax=` of 0 and bounds nothing.
+    pub tasks: u64,
 }
 
 /// Why the memory of the layers could not be worked out.
@@ -275,13 +305,16 @@ pub fn of(total: u64, kept: u8) -> Memory {
         .saturating_sub(floor)
         .saturating_sub(room)
         .saturating_sub(kept);
+    let high = most.saturating_sub(total / THROTTLE_PARTS);
     Memory {
         total,
         floor,
         kept,
-        high: most.saturating_sub(total / THROTTLE_PARTS),
+        high,
         most,
         swap,
+        // One at the least: systemd reads `TasksMax=0` as no bound at all.
+        tasks: (high / TASKS_OF_THE_THROTTLE / PROCESS_COST).max(1),
     }
 }
 
@@ -290,8 +323,9 @@ impl Memory {
     /// [`WORKLOAD_MEMORY_TEXT`]), with this machine's number given to each
     /// of its directives of memory that says none: `MemoryMin=` the floor,
     /// `MemoryHigh=` the throttle, `MemoryMax=` the bound, `MemorySwapMax=`
-    /// the swap. Every other line is as the image wrote it: the text is the
-    /// unit module's, and the numbers alone are this machine's.
+    /// the swap, and `TasksMax=` the workload's tasks. Every other line is
+    /// as the image wrote it: the text is the unit module's, and the numbers
+    /// alone are this machine's.
     ///
     /// # Errors
     ///
@@ -309,6 +343,7 @@ impl Memory {
                     "MemoryHigh" => self.high,
                     "MemoryMax" => self.most,
                     "MemorySwapMax" => self.swap,
+                    "TasksMax" => self.tasks,
                     _ => return Err(Unfilled(directive.to_owned())),
                 };
                 out.push_str(&value.to_string());
@@ -432,8 +467,9 @@ pub fn told(laid: &Result<Memory, Unlaid>) -> (bool, String) {
             false,
             format!(
                 "atomos-init: the base keeps {} bytes of memory, the slices beside it {}, and \
-                 the workload is throttled at {} and stopped at {} of {}\n",
-                memory.floor, memory.kept, memory.high, memory.most, memory.total
+                 the workload is throttled at {} and stopped at {} of {}, and holds at most {} \
+                 tasks\n",
+                memory.floor, memory.kept, memory.high, memory.most, memory.total, memory.tasks
             ),
         ),
         Err(why) => (
@@ -456,6 +492,45 @@ mod tests {
 
     const GIB: u64 = 1 << 30;
     const MIB: u64 = 1 << 20;
+
+    /// Verifies: REQ-BOOT-210. Technique: boundary. Oracle: specification,
+    /// the breakwaits review's figures.
+    ///
+    /// Moves the machine from 1.25 to 64 GiB, with and without a seat's
+    /// share, and to none: a 1.25 GiB seat machine holds 163 tasks, a
+    /// 16 GiB one 9,586, and one whose throttle is nothing one.
+    #[test]
+    fn the_workload_holds_the_processes_half_of_its_throttle_holds() {
+        for gibibytes in [5_u64, 8, 12, 16, 24, 32, 64, 256] {
+            let total = gibibytes * GIB / 4;
+            for kept in [0, 38] {
+                let laid = of(total, kept);
+                assert_eq!(
+                    laid.tasks,
+                    laid.high / super::TASKS_OF_THE_THROTTLE / super::PROCESS_COST,
+                    "{total}, {kept}%"
+                );
+                assert!(laid.tasks > 0, "{total}, {kept}%");
+                // A bomb that fills it stays below the throttle, with half
+                // of it left beside.
+                assert!(
+                    laid.tasks * super::PROCESS_COST <= laid.high / 2,
+                    "{total}, {kept}%"
+                );
+            }
+        }
+        assert_eq!(of(5 * GIB / 4, 38).tasks, 163);
+        assert_eq!(of(16 * GIB, 38).tasks, 9_586);
+        assert_eq!(of(16 * GIB, 0).tasks, 20_971);
+        // No floor but the one systemd needs to read a bound at all: a
+        // machine whose throttle is nothing holds one task there.
+        assert_eq!(of(0, 0).tasks, 1);
+        assert_eq!(of(16 * GIB, 100).tasks, 1);
+        let filled = of(16 * GIB, 0)
+            .filled("[Slice]\nTasksMax=\n")
+            .expect("filled");
+        assert_eq!(filled, "[Slice]\nTasksMax=20971\n");
+    }
 
     #[test]
     fn a_machine_of_one_gibibyte_keeps_its_least_floor_and_a_quarter_as_room() {
@@ -492,7 +567,8 @@ mod tests {
                 kept: 0,
                 high: 0,
                 most: 0,
-                swap: 0
+                swap: 0,
+                tasks: 1
             }
         );
     }
@@ -553,11 +629,15 @@ mod tests {
         assert_eq!(memory.filled("# a=\n"), Ok("# a=\n".to_owned()));
         assert_eq!(
             memory.filled("TasksMax=\n"),
-            Err(Unfilled("TasksMax".to_owned()))
+            Ok(format!("TasksMax={}\n", memory.tasks))
         );
         assert_eq!(
-            Unfilled("TasksMax".to_owned()).to_string(),
-            "TasksMax= says no value, and no number of the memory's is for it"
+            memory.filled("CPUQuota=\n"),
+            Err(Unfilled("CPUQuota".to_owned()))
+        );
+        assert_eq!(
+            Unfilled("CPUQuota".to_owned()).to_string(),
+            "CPUQuota= says no value, and no number of the memory's is for it"
         );
     }
 
@@ -622,8 +702,9 @@ mod tests {
                 false,
                 format!(
                     "atomos-init: the base keeps {} bytes of memory, the slices beside it {}, \
-                     and the workload is throttled at {} and stopped at {} of {}\n",
-                    memory.floor, memory.kept, memory.high, memory.most, memory.total
+                     and the workload is throttled at {} and stopped at {} of {}, and holds at \
+                     most {} tasks\n",
+                    memory.floor, memory.kept, memory.high, memory.most, memory.total, memory.tasks
                 )
             )
         );
@@ -647,7 +728,7 @@ mod tests {
             Err(std::io::Error::from(std::io::ErrorKind::NotFound)),
         );
         let unworked = lay(root(texts).path(), Ok("MemFree: 1 kB\n".to_owned()));
-        let unfilled = root(Some(("MemoryMin=\n", "TasksMax=\n")));
+        let unfilled = root(Some(("MemoryMin=\n", "CPUQuota=\n")));
         let missing = root(texts);
         std::fs::remove_file(missing.path().join(WORKLOAD_MEMORY_TEXT)).expect("removed");
         // `run/systemd/system/base.slice.d` a file: no drop-in goes in it.
@@ -666,7 +747,7 @@ mod tests {
             (unworked, "/proc/meminfo says no MemTotal in kB"),
             (
                 lay(unfilled.path(), Ok(MEMINFO.to_owned())),
-                "workload-memory.conf: TasksMax= says no value",
+                "workload-memory.conf: CPUQuota= says no value",
             ),
             (
                 lay(missing.path(), Ok(MEMINFO.to_owned())),

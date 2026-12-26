@@ -53,6 +53,7 @@
 use std::collections::BTreeMap;
 
 use atomos_config::expectations::{CRASH_STORE, KERNEL_COMMAND_LINE, SCREEN_COMMAND_LINE};
+use atomos_config::layers::PID_MAX;
 use atomos_config::schema::KEYGEN;
 use atomos_image::initramfs::{self, Content, Initramfs};
 use atomos_image::uki::{self, Payload, Profile, Section};
@@ -348,6 +349,19 @@ const UPPER_SIZE: &str = "atomos.upper_size=50%";
 /// one way its virtual machines are tested in.
 const CRASH_STORE_PARAMETER: &str = "pstore.backend=";
 
+/// The most process IDs the kernel gives out ([`PID_MAX`]), set by the
+/// kernel itself before it starts the first program -- a `sysctl.` word of
+/// its command line, which it applies then (`do_sysctl_args`, since Linux
+/// 5.8) -- rather than first by `systemd-sysctl`, after systemd made its
+/// first groups: systemd works a share of tasks out -- every unit's
+/// `DefaultTasksMax=15%`, a person's slice's 33 % -- against the lesser of
+/// `kernel.threads-max` and `kernel.pid_max` less one as it makes each
+/// group, so that on 16 GiB a unit started before `systemd-sysctl` held
+/// 4,915 tasks against 19,078 of one started after it; with it here, the
+/// later figure from the first unit on (the breakwaits review, 2026-12-26;
+/// 6 GiB alike, 1.25 GiB unchanged). Thirty bytes of the line.
+const PID_MAX_PARAMETER: &str = " sysctl.kernel.pid_max=";
+
 /// What a system in a slot is booted with beside its verity: systemd's
 /// generator of mounts from the partitions of the root's disk left off. The
 /// root's disk is the slot's (`/run/systemd/volatile-root`, which
@@ -395,6 +409,8 @@ fn cmdline(booted: Booted<'_>, measured: bool) -> String {
     line.push(' ');
     line.push_str(CRASH_STORE_PARAMETER);
     line.push_str(CRASH_STORE);
+    line.push_str(PID_MAX_PARAMETER);
+    line.push_str(&PID_MAX.to_string());
     line.push(' ');
     line.push_str(booted.verity);
     if measured {
@@ -1619,6 +1635,41 @@ mod tests {
             .filter(|said| !SCREEN_COMMAND_LINE.contains(&said.as_str()))
             .collect();
         assert_eq!(rest, unseen);
+    }
+
+    /// Verifies: REQ-BOOT-209. Technique: boundary. Oracle: specification,
+    /// the kernel's `COMMAND_LINE_SIZE` of x86, 2,048 bytes with its end.
+    ///
+    /// Moves every word the build may add to the line at once: a virtual
+    /// machine's with a screen, measured, its system's verity at its widest
+    /// and atomos Setup's word after it -- the longest line a UKI carries
+    /// -- and holds it below the kernel's bound, past which the kernel
+    /// cuts the line and `sysctl.kernel.pid_max=`, among the last, is lost.
+    #[test]
+    fn the_longest_line_the_build_writes_fits_the_kernel_s() {
+        let widest = atomos_image::verity::Verity {
+            root: [0xff; 32],
+            salt: [0xff; 32],
+            data_blocks: u64::MAX / 4096,
+            hash_blocks: u64::MAX / 4096 - 2,
+            parity_blocks: u64::MAX / 4096,
+        }
+        .cmdline();
+        let booted = Booted {
+            virtual_machine: true,
+            screen: true,
+            verity: &widest,
+        };
+        let line = super::setup_line(cmdline(booted, true).as_bytes());
+        assert!(line.len() < 2048, "{} bytes", line.len());
+        assert!(
+            String::from_utf8_lossy(&line).contains(&format!(
+                " sysctl.kernel.pid_max={} ",
+                atomos_config::layers::PID_MAX
+            )),
+            "{}",
+            String::from_utf8_lossy(&line)
+        );
     }
 
     #[test]
