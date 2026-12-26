@@ -11,9 +11,9 @@
 //! a [`List`] at least one item, a [`Listing`] its items or the reason
 //! there are none, an [`Applicability`] a part's content or the reason it
 //! does not apply. **Integers and strings only**: [`Element`] is
-//! implemented for [`Text`] and the model's own types, its integers each
-//! narrowed to what it counts, and for no floating-point number, so a
-//! model that holds one does not compile.
+//! implemented for [`Integer`] and [`Text`] and the model's own types, and
+//! for no floating-point number, so a model that holds one does not
+//! compile.
 
 use std::collections::BTreeMap;
 
@@ -239,15 +239,24 @@ pub(crate) fn word_of<T: Copy>(
     Err(wrong(at, &format!("one of {}", said.join(", "))))
 }
 
-/// `value` as an integer, which the model's integer types narrow.
-///
-/// # Errors
-///
-/// [`Malformed`] where `value` is no integer.
-pub(crate) fn integer(value: &Value, at: &str) -> Result<Integer, Malformed> {
-    match value {
-        Value::Integer(integer) => Ok(*integer),
-        _ => Err(wrong(at, "an integer")),
+impl Element for Integer {
+    fn encode(&self) -> Value {
+        Value::Integer(*self)
+    }
+
+    fn decode(value: &Value, at: &str) -> Result<Self, Malformed> {
+        match value {
+            Value::Integer(integer) => Ok(*integer),
+            _ => Err(wrong(at, "an integer")),
+        }
+    }
+
+    fn schema(_: &mut Definitions) -> Value {
+        object(vec![
+            ("type", Value::Text("integer".to_owned())),
+            ("minimum", Value::Integer(Integer::MIN)),
+            ("maximum", Value::Integer(Integer::MAX)),
+        ])
     }
 }
 
@@ -474,8 +483,8 @@ impl<T: Element> Element for Applicability<T> {
 #[cfg(test)]
 mod tests {
     use super::{
-        Applicability, Definitions, Element, Empty, List, Listing, Members, Text, below, integer,
-        object, variant, word_of,
+        Applicability, Definitions, Element, Empty, List, Listing, Members, Text, below, object,
+        variant, word_of,
     };
     use crate::json::{Integer, Value};
 
@@ -506,7 +515,7 @@ mod tests {
     #[test]
     fn a_value_of_another_kind_is_refused_at_its_place_naming_what_belongs_there() {
         let one = Value::Integer(Integer::from(1_u8));
-        let refused = integer(&Value::Text("1".to_owned()), "/a").expect_err("a text");
+        let refused = Integer::decode(&Value::Text("1".to_owned()), "/a").expect_err("a text");
         assert_eq!(
             (refused.at.as_str(), refused.problem.as_str()),
             ("/a", "expected an integer")
@@ -579,7 +588,7 @@ mod tests {
             Value::Integer(Integer::from(1_u8)),
         )]);
         let mut members = Members::of(&value, "").unwrap_or_else(|_| unreachable!("an object"));
-        let missing = members.take::<Text>("absent");
+        let missing = members.take::<Integer>("absent");
         assert_eq!(
             missing.map_err(|malformed| malformed.problem),
             Err("the member absent is missing".to_owned())

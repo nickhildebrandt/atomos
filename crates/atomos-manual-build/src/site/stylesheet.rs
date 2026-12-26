@@ -10,11 +10,11 @@
 //! The palettes are read as written: the custom properties of the first
 //! `:root` rule, the screen's, and of the `:root` within `@media print`
 //! over it, where the sheet sets one, every colour `#rrggbb`. The ratio is
-//! the manual's (WCAG's).
+//! WCAG's, by the one function of it, `atomos_contrast` (§5d rule 28).
 
 use std::collections::BTreeMap;
 
-use crate::manual::contrast::{colour, ratio, uncommented};
+use crate::manual::contrast::{colour, uncommented};
 
 /// The style sheet, beneath the site's assets.
 pub(super) const FILE: &str = "site.css";
@@ -83,7 +83,7 @@ fn held(
                 ));
                 continue;
             };
-            let ratio = ratio(one, two);
+            let ratio = atomos_contrast::of_bytes(one, two);
             if ratio < TEXT {
                 found.push(format!(
                     "{FILE}: the {named} palette has {text} on {ground} at {ratio:.2}:1, and \

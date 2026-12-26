@@ -53,6 +53,7 @@ members = [
     "crates/atomos-namespace",
     "crates/atomos-palette",
     "crates/atomos-label-colour",
+    "crates/atomos-contrast",
     "crates/atomos-xtask",
     "crates/atomos-ci",
     "crates/atomos-conformance",
@@ -205,6 +206,8 @@ members = [
     "crates/atomos-diff",
     "crates/atomos-acme",
     "crates/atomos-doc-model",
+    "crates/atomos-font",
+    "crates/atomos-doc-html",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay
@@ -361,6 +364,10 @@ serde = "1.0.228"
 # At least 1.0.157, which fixed the three advisories of 2026-12-06; the
 # requirement, not only the lock, keeps a build from an older one.
 serde_json = "1.0.157"
+# The fonts atomos reads -- the release document's faces, the PDF engine's
+# font programs -- read by one reader (decision 0254 section 5), without
+# its hinting interpreter's shaping.
+skrifa = { version = "0.50.0", default-features = false, features = ["std", "type1"] }
 # GtkSourceView, the Calculator's display (decision 0104): Debian 13's
 # 5.16.
 sourceview5 = { version = "0.11.3", features = ["v5_16"] }
@@ -474,6 +481,7 @@ atomos-unbound-control = { path = "crates/atomos-unbound-control", version = "0.
 atomos-dhcp = { path = "crates/atomos-dhcp", version = "0.1.0" }
 atomos-publicsuffix = { path = "crates/atomos-publicsuffix", version = "0.1.0" }
 atomos-feeds = { path = "crates/atomos-feeds", version = "0.1.0" }
+atomos-font = { path = "crates/atomos-font", version = "0.1.0" }
 atomos-frametrace = { path = "crates/atomos-frametrace", version = "0.1.0" }
 atomos-gettext = { path = "crates/atomos-gettext", version = "0.1.0" }
 atomos-greeter-model = { path = "crates/atomos-greeter-model", version = "0.1.0" }
@@ -575,6 +583,7 @@ atomos-version = { path = "crates/atomos-version", version = "0.1.0" }
 atomos-programs = { path = "crates/atomos-programs", version = "0.1.0" }
 atomos-motion = { path = "crates/atomos-motion", version = "0.1.0" }
 atomos-label-colour = { path = "crates/atomos-label-colour", version = "0.1.0" }
+atomos-contrast = { path = "crates/atomos-contrast", version = "0.1.0" }
 atomos-namespace = { path = "crates/atomos-namespace", version = "0.1.0" }
 atomos-notifications = { path = "crates/atomos-notifications", version = "0.1.0" }
 atomos-palette = { path = "crates/atomos-palette", version = "0.1.0" }

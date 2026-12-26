@@ -1,0 +1,49 @@
+[package]
+name = "atomos-doc-html"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The release document's page (decision 0314): one self-contained HTML file rendered from the model alone -- its style, script, figures and fonts inside, locked by a Content Security Policy of their digests, readable without scripts, the same bytes for the same model -- written by a writer whose types hold no inline style and no event handler"
+
+[dependencies]
+# The page's style and script named in its policy by their SHA-256, its
+# fonts and their digests in base64, and the model's SHA-512 the first
+# page shows (decision 0074, Q-363).
+atomos-cryptography = { workspace = true }
+# The model the page is rendered from, and nothing else (decision 0314 §5).
+atomos-doc-model = { workspace = true }
+# The faces the page carries, cut to the characters it sets.
+atomos-font = { workspace = true }
+# The first page in the organisation's language: German read from the
+# crate's catalogue, as every translation of atomos is (§1).
+atomos-gettext = { workspace = true }
+# Text and attributes escaped by atomos's one escaping.
+atomos-xml = { workspace = true }
+# A digest written as the page shows it.
+hex = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# WCAG's contrast ratio, by the one function of it (§5d rule 28): the
+# sheet's colours and the colours Chromium draws, measured.
+atomos-contrast = { workspace = true }
+# Chromium started with the DevTools protocol's pipe at its descriptors 3
+# and 4, and nothing else of the test's (decision 0139).
+atomos-syscall = { workspace = true }
+# The configuration every property test runs by (§5d rule 51), and the
+# goldens' one mode (§5d rule 32).
+atomos-testkit = { workspace = true }
+# The page parsed as a browser parses it: the oracle of "no parse error".
+html5ever = { workspace = true }
+# Models of every shape, rendered.
+proptest = { workspace = true }
+# The DevTools protocol's messages, JSON, read and written.
+serde_json = { workspace = true }
+# The page copied alone into an empty directory, and Chromium's profile.
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

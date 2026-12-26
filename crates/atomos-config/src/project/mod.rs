@@ -52,7 +52,7 @@ pub use introduce::{NamedBy, Neighbour, Reached, Trust};
 pub use links::{Link, LinkEnd, LinkPeer};
 pub use metadata::{
     EmergencyContact, LONGEST_METADATA, PHONE_DIGITS_FEWEST, PHONE_DIGITS_MOST,
-    contacts_named_like_people, is_phone, named_like_a_person,
+    contacts_named_like_people, is_language_tag, is_phone, named_like_a_person,
 };
 pub use network_plan::{AddressFromName, HeldBefore};
 pub use pair::{FAILOVER_PORT, Member, Membership, Pair, Shared, awaiting_vrrp};

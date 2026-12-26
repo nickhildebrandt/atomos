@@ -55,26 +55,13 @@ pub fn channels(colour: &gtk::gdk::RGBA) -> [f64; 3] {
         .map(|channel| f64::from(channel.clamp(0.0, 1.0)) * 255.0)
 }
 
-/// The relative luminance of a colour given in channels of 255 (WCAG 2.2,
-/// "relative luminance").
-fn luminance(colour: [f64; 3]) -> f64 {
-    let [red, green, blue] = colour.map(|channel| {
-        let channel = channel / 255.0;
-        if channel <= 0.040_45 {
-            channel / 12.92
-        } else {
-            ((channel + 0.055) / 1.055).powf(2.4)
-        }
-    });
-    0.2126 * red + 0.7152 * green + 0.0722 * blue
-}
-
 /// The contrast ratio of two colours given in channels of 255 (WCAG 2.2,
-/// "contrast ratio"): from 1 for two alike to 21 for black and white.
+/// "contrast ratio", by [`atomos_contrast::ratio`]): from 1 for two alike
+/// to 21 for black and white.
 #[must_use]
 pub fn contrast(one: [f64; 3], other: [f64; 3]) -> f64 {
-    let (one, other) = (luminance(one), luminance(other));
-    (one.max(other) + 0.05) / (one.min(other) + 0.05)
+    let scaled = |colour: [f64; 3]| colour.map(|channel| channel / 255.0);
+    atomos_contrast::ratio(scaled(one), scaled(other))
 }
 
 /// The colour drawn at the centre of `widget`, in channels of 255, and its

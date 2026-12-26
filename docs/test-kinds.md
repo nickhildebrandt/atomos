@@ -56,9 +56,11 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-doc-model | yes | yes | yes | yes |
 | atomos-document-scanner | no -- every module held through its public interface, by the window tests on a headless display and the tests of `tests/` | yes | no -- what the scan service and a draft hand it is the model's to read, held by the model's property tests and fuzz targets | no -- no target under fuzz/targets/ names its library; they fuzz atomos-document-scanner-model |
 | atomos-document-scanner-model | no -- every module held through its public interface, by the tests of `tests/`, as the app and the fuzz targets use it | yes | yes | yes |
+| atomos-doc-html | yes | yes | yes | no -- it reads no bytes: the page is written from the caller's typed model, and the one reader beneath it, of a face's tables, is skrifa's in atomos-font |
 | atomos-files | yes | yes | no -- what a person types and what a folder holds are the model's to read, held by the model's property tests and fuzz targets | no -- no target under fuzz/targets/ names its library; they fuzz atomos-files-model and atomos-files-thumbnailer |
 | atomos-files-model | yes | yes | yes | yes |
 | atomos-files-thumbnailer | no -- its work is the helper confined in a process of its own, run whole by its integration tests, the reference trace and the breakers | yes | no -- the protocol it speaks is the model's, held by the model's property tests and the read_thumbnail fuzz target | yes |
+| atomos-font | yes | yes | yes | no -- it reads only the three faces it carries, pinned by their digests, through skrifa; a fuzz target of a font's reading comes with the crate's own block (M14.52) |
 | atomos-conformance | yes | yes | yes | yes |
 | atomos-secret-patterns | yes | no -- each function reads a string or a file's bytes handed to it, held by its unit tests; the secrets stage and the test kit's records that read through it hold it in theirs | yes | yes |
 | atomos-manual-build | yes | yes | yes | no -- reads only the repository's own manual and the grammar compiled into it, never what a user hands it; its readers are held by property tests |
@@ -191,6 +193,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-vault | yes | yes | yes | yes |
 | atomos-version | yes | no -- three constants and a line, held by its unit tests and by every program's own test of what it says to `--version` | no -- reads nothing; the revision stated is read by `atomos-revision`, which has them | no -- reads nothing |
 | atomos-motion | yes | no -- two curves and three constants, pure functions held by its unit and property tests; the desktop kit's motion test holds both curves to libadwaita's own easings, and the compositor's tests its overview and flash | yes | no -- reads nothing; a curve is a function of a number, held by its property test over every number |
+| atomos-contrast | yes | no -- one pure function of two colours, held whole by its unit and property tests and used by the manual's build and the tests that measure by it | yes | no -- it reads no input: its callers hand it colours they parsed themselves |
 | atomos-label-colour | yes | yes | yes | no -- a word is looked up among nine, which its property test holds over any text; the untrusted word a provider sends is read through `atomos-shell-model`, whose target `read_provided_items` fuzzes it |
 | atomos-namespace | yes | yes | yes | no -- it reads no input from outside the repository: every name it checks is a constant of a program, checked as the program is compiled, or a file a crate ships, read by its test; its property tests hold the check over arbitrary text |
 | atomos-palette | yes | no -- constants alone: the compositor's window tests read its background back from the screen, the portal's settings tests the accents it serves, and the desktop's QEMU test the backdrop and the accent | no -- reads nothing | no -- reads nothing |

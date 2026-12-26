@@ -9,10 +9,13 @@
 //! ports or derives from them is licensed GPL-3.0-or-later from its first
 //! commit, and so is everything linked with it:
 //!
-//! 1. **A member's own licence** is one of three: `Apache-2.0`, atomos's;
-//!    `GPL-3.0-or-later`, a desktop crate's; or `Apache-2.0 AND
+//! 1. **A member's own licence** is one of four: `Apache-2.0`, atomos's;
+//!    `GPL-3.0-or-later`, a desktop crate's; `Apache-2.0 AND
 //!    GPL-3.0-or-later`, a package that holds files under each -- the fuzz
-//!    targets, of which one feeds a desktop crate's reader.
+//!    targets, of which one feeds a desktop crate's reader; or `Apache-2.0
+//!    AND OFL-1.1`, a crate that holds font files beside its code -- the
+//!    Liberation faces atomos-font cuts and writes, their licence's text
+//!    beside them.
 //! 2. **A copyleft package** is one whose licence §11's list cannot satisfy
 //!    and the desktop's grant can. Every such package is an exception of
 //!    `deny.toml`'s that names it, granting its licences and no more, and
@@ -41,8 +44,12 @@ pub const DESKTOP: &str = "GPL-3.0-or-later";
 /// The fuzz targets', which hold files under each.
 pub const BOTH: &str = "Apache-2.0 AND GPL-3.0-or-later";
 
+/// A crate's that holds font files under the SIL Open Font License beside
+/// its own code.
+pub const FONTS: &str = "Apache-2.0 AND OFL-1.1";
+
 /// The licences a member may be under.
-const OWN: [&str; 3] = [ATOMOS, DESKTOP, BOTH];
+const OWN: [&str; 4] = [ATOMOS, DESKTOP, BOTH, FONTS];
 
 /// An SPDX expression's tokens: parentheses, and each run of the
 /// characters an identifier or an operator is written in; cargo's old `/`
@@ -422,7 +429,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{ATOMOS, BOTH, DESKTOP, Policy, Unread, held, identifiers, satisfiable};
+    use super::{ATOMOS, BOTH, DESKTOP, FONTS, Policy, Unread, held, identifiers, satisfiable};
     use crate::deps::metadata::{Edge, Metadata, Node, Package, Resolve};
 
     /// A graph of `packages` (name and licence), `edges` (pairs of names)
@@ -584,8 +591,17 @@ mod tests {
             &[],
             &[],
             &[
-                "case: tool is licensed \"MIT\", none of Apache-2.0, GPL-3.0-or-later, Apache-2.0 AND GPL-3.0-or-later (CONTRIBUTING section 11)",
+                "case: tool is licensed \"MIT\", none of Apache-2.0, GPL-3.0-or-later, Apache-2.0 AND GPL-3.0-or-later, Apache-2.0 AND OFL-1.1 (CONTRIBUTING section 11)",
             ],
+        ),
+        (
+            "a crate that holds fonts beside its code",
+            &[("cli", ATOMOS), ("font", FONTS)],
+            &[("cli", "font")],
+            &["cli", "font"],
+            &[],
+            &[],
+            &[],
         ),
         (
             "a dual licence section 11 satisfies",
@@ -696,7 +712,7 @@ mod tests {
         assert_eq!(
             found,
             [
-                "case: tool is licensed \"MIT\", none of Apache-2.0, GPL-3.0-or-later, Apache-2.0 AND GPL-3.0-or-later (CONTRIBUTING section 11)"
+                "case: tool is licensed \"MIT\", none of Apache-2.0, GPL-3.0-or-later, Apache-2.0 AND GPL-3.0-or-later, Apache-2.0 AND OFL-1.1 (CONTRIBUTING section 11)"
             ]
         );
     }

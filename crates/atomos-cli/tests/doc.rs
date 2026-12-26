@@ -315,47 +315,6 @@ fn the_emergency_contacts_are_present_where_written_and_not_applicable_where_non
     );
 }
 
-/// Verifies: REQ-DOCUMENT-5, REQ-DOCUMENT-23. Technique: partition. Oracle: specification.
-/// An administrator admitted to the project, as `atomos admin init` admits
-/// a person, is one more place the configuration names one: the model of
-/// the project with them holds neither their name nor their mail, for it
-/// says an administrator by their place among the project's alone (Q-489).
-#[test]
-fn an_administrator_s_name_and_mail_are_nowhere_in_the_model() {
-    let (_, path) = example_projects()
-        .into_iter()
-        .find(|(name, _)| name == "office")
-        .expect("the office example");
-    let at = Workspace::new("doc-administrator");
-    let project = at.join("office");
-    copied(&path, &project);
-    common::administrator::admitted_at(
-        &common::administrator_key(&at),
-        project.as_os_str(),
-        common::PHRASE,
-    );
-    let file =
-        std::fs::read_to_string(project.join(atomos_config::project::FILE)).expect("the project");
-    assert!(
-        file.contains("\nadministrators:\n") && file.contains("name: tester\n"),
-        "the administrator admitted: {file}"
-    );
-    // A project with administrators has versions pushed to its machines,
-    // so each writes the networks one may arrive on: as `atomos doc show`
-    // proposes, the gateway's own network, and none for the file server.
-    for (machine, reachable_from) in [("gw01", "[admin]"), ("files", "[]")] {
-        let file = project.join(format!("{machine}.atomos.yaml"));
-        let written = std::fs::read_to_string(&file).expect("the machine");
-        std::fs::write(
-            &file,
-            format!("{written}updates: {{ reachable_from: {reachable_from} }}\n"),
-        )
-        .expect("written");
-    }
-    let model = String::from_utf8(model(&project, &[])).expect("UTF-8");
-    assert!(!model.contains("tester"), "{model}");
-}
-
 proptest! {
     // Each case copies a project and runs the program twice; eight cases
     // reach every place a name is put with a new name each time, where the

@@ -1,0 +1,129 @@
+# German translation of the release document's first page (decision 0314).
+# The chapters are English; the first page follows the organisation's
+# language.
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-doc-html\n"
+"Language: de\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Release document of the project"
+msgstr "Release-Dokument des Projekts"
+
+msgid "Rendered by atomos"
+msgstr "Erstellt von atomos"
+
+msgid "Overall verdict"
+msgstr "Gesamturteil"
+
+msgid "Sound"
+msgstr "In Ordnung"
+
+msgid "Sound with acknowledged weaknesses"
+msgstr "In Ordnung mit quittierten Schwächen"
+
+msgid "Attention needed"
+msgstr "Handlungsbedarf"
+
+msgid "Not verifiable"
+msgstr "Nicht prüfbar"
+
+msgid "The risk analysis raises no finding."
+msgstr "Die Risikoanalyse ergibt keinen Befund."
+
+msgid "Every finding of the risk analysis is acknowledged, each with its reason."
+msgstr "Jeder Befund der Risikoanalyse ist quittiert, jeder mit seiner Begründung in der Konfiguration."
+
+msgid "Findings of the risk analysis stand without an acknowledgement."
+msgstr "Befunde der Risikoanalyse stehen ohne Quittierung."
+
+msgid "This issue holds no risk analysis to judge the project by."
+msgstr "Diese Ausgabe enthält keine Risikoanalyse, nach der das Projekt beurteilt werden kann."
+
+msgid ""
+"The verdict is judged from the risk analysis; the other chapters state what "
+"the configuration and the build say."
+msgstr ""
+"Das Urteil stützt sich auf die Risikoanalyse; die übrigen Kapitel geben "
+"wieder, was Konfiguration und Build aussagen."
+
+msgid "Read the risk analysis"
+msgstr "Zur Risikoanalyse"
+
+msgid "Key figures"
+msgstr "Kennzahlen"
+
+msgid "Sites"
+msgstr "Standorte"
+
+msgid "Machines"
+msgstr "Maschinen"
+
+msgid "Findings without acknowledgement"
+msgstr "Unquittierte Befunde"
+
+msgid "Acknowledged findings"
+msgstr "Quittierte Befunde"
+
+msgid "Claims the build tests"
+msgstr "Zusicherungen, die der Build prüft"
+
+msgid "Components in the bills of materials"
+msgstr "Komponenten in den Stücklisten"
+
+msgid "Emergency contacts"
+msgstr "Notfallkontakte"
+
+msgid "Largest risks"
+msgstr "Größte Risiken"
+
+msgid "acknowledged"
+msgstr "quittiert"
+
+msgid "not acknowledged"
+msgstr "nicht quittiert"
+
+msgid "critical"
+msgstr "kritisch"
+
+msgid "high"
+msgstr "hoch"
+
+msgid "medium"
+msgstr "mittel"
+
+msgid "low"
+msgstr "niedrig"
+
+msgid "not weighed"
+msgstr "nicht gewichtet"
+
+msgid "In an emergency"
+msgstr "Im Notfall"
+
+msgid "Phone"
+msgstr "Telefon"
+
+msgid "Mail"
+msgstr "E-Mail"
+
+msgid "Is this document genuine?"
+msgstr "Ist dieses Dokument echt?"
+
+msgid ""
+"This page cannot vouch for itself: anyone can change a copy of it. Compare "
+"the values below with those you received by another way, such as a "
+"contract's annex or a call."
+msgstr ""
+"Diese Seite kann sich nicht selbst beglaubigen: Jede Kopie kann verändert "
+"werden. Vergleichen Sie die Werte unten mit denen, die Sie auf anderem Weg "
+"erhalten haben, etwa in einer Vertragsanlage oder telefonisch."
+
+msgid "The model's SHA-512"
+msgstr "SHA-512 des Modells"
+
+msgid "Short code, for looking the document up; never a proof by itself"
+msgstr "Kurzcode zum Nachschlagen des Dokuments; allein nie ein Beweis"

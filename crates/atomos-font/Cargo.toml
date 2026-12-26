@@ -1,0 +1,32 @@
+[package]
+name = "atomos-font"
+version.workspace = true
+edition.workspace = true
+# The code is atomos's; the Liberation faces in data/liberation are Red
+# Hat's under the SIL Open Font License, its text beside them (CONTRIBUTING
+# section 11).
+license = "Apache-2.0 AND OFL-1.1"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The release document's typefaces: Liberation Sans and Liberation Mono as the Liberation project released them, pinned by their digests, read by the one font reader; and a face cut to the characters a page sets, renamed as its licence asks, written as WOFF"
+
+[dependencies]
+# The one font reader (decision 0254 section 5): its `raw` tables, which a
+# subset is cut from.
+skrifa = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The faces held to the digests of their release.
+atomos-cryptography = { workspace = true }
+# A refusal said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The configuration every property test runs by (§5d rule 51).
+atomos-testkit = { workspace = true }
+hex = { workspace = true }
+# Subsets of every set of characters, read back.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

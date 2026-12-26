@@ -10,7 +10,10 @@
 //! ([`crate::workspace`]) -- one statement of a crate's licence rather than
 //! a list beside the manifests. A fuzz target takes the licence of a
 //! crate of another licence it names by its path, as it feeds that crate;
-//! every other file the workspace's. A file of a crate whose manifest
+//! every other file the workspace's. A crate that holds font files beside
+//! its code publishes both licences, `Apache-2.0 AND OFL-1.1`; its sources
+//! are under the first alone, the SIL Open Font License binding the font
+//! files and nothing else. A file of a crate whose manifest
 //! cannot be read is not judged: its licence is not known, and the `deps`
 //! stage says the manifest.
 
@@ -23,6 +26,16 @@ const ID: &str = "C-LICENCE-2";
 
 /// The notice, after its comment's opening and a space.
 const NOTICE: &str = "SPDX-License-Identifier:";
+
+/// The part of a manifest's licence that its font files alone are under,
+/// never a source (CONTRIBUTING §11).
+const FONTS: &str = " AND OFL-1.1";
+
+/// The licence a crate's sources are under: its manifest's `licence`, less
+/// the part its font files alone are under.
+fn of_sources(licence: &str) -> &str {
+    licence.strip_suffix(FONTS).unwrap_or(licence)
+}
 
 /// How many lines the notice is looked for in.
 const OPENING: usize = 5;
@@ -54,11 +67,11 @@ fn names(text: &str, name: &str) -> bool {
 fn licence_of<'a>(workspace: &'a Workspace, path: &str, text: &str) -> Option<&'a str> {
     let general = workspace.general_licence();
     if let Some(member) = workspace.holding(path) {
-        return workspace.licence(member);
+        return workspace.licence(member).map(of_sources);
     }
     if path.starts_with("fuzz/targets/") {
         for member in &workspace.members {
-            let licence = workspace.licence(member);
+            let licence = workspace.licence(member).map(of_sources);
             if licence == general {
                 continue;
             }
@@ -158,6 +171,19 @@ const GPL: (&str, &str) = (
     "[package]\nname = \"atomos-clocks\"\nlicense = \"GPL-3.0-or-later\"\n",
 );
 
+/// A workspace of an Apache-2.0 crate that holds fonts beside its code.
+const FONT_WORKSPACE: [(&str, &str); 2] = [
+    (
+        ROOT,
+        "[workspace]\nmembers = [\"crates/atomos-font\"]\n\n\
+         [workspace.package]\nlicense = \"Apache-2.0\"\n",
+    ),
+    (
+        "crates/atomos-font/Cargo.toml",
+        "[package]\nname = \"atomos-font\"\nlicense = \"Apache-2.0 AND OFL-1.1\"\n",
+    ),
+];
+
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
@@ -231,6 +257,18 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
+            name: "a source of a crate that holds fonts claiming the fonts' licence",
+            files: &[
+                FONT_WORKSPACE[0],
+                FONT_WORKSPACE[1],
+                (
+                    "crates/atomos-font/src/lib.rs",
+                    "// SPDX-License-Identifier: Apache-2.0 AND OFL-1.1\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
             name: "a workspace that gives no licence",
             files: &[
                 (ROOT, "[workspace]\nmembers = []\n"),
@@ -242,41 +280,60 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
     ],
-    passers: &[Case {
-        name: "each source with its crate's notice, a fuzz target of each licence, a script and \
+    passers: &[
+        Case {
+            name: "each source with its crate's notice, a fuzz target of each licence, a script and \
                a hook",
-        files: &[
-            WORKSPACE,
-            APACHE,
-            GPL,
-            (
-                "crates/atomos-a/src/lib.rs",
-                "// SPDX-License-Identifier: Apache-2.0\n\n//! A crate.\n",
-            ),
-            (
-                "crates/atomos-clocks/src/main.rs",
-                "// SPDX-License-Identifier: GPL-3.0-or-later\n",
-            ),
-            (
-                "fuzz/targets/read_alarm.rs",
-                "// SPDX-License-Identifier: GPL-3.0-or-later\nuse atomos_clocks::alarm;\n",
-            ),
-            (
-                "fuzz/targets/read_a.rs",
-                "// SPDX-License-Identifier: Apache-2.0\nuse atomos_a::b;\nuse other_atomos_clocks::c;\n",
-            ),
-            (
-                "ci/run.sh",
-                "#!/bin/bash\n# SPDX-License-Identifier: Apache-2.0\n",
-            ),
-            (
-                ".githooks/commit-msg",
-                "#!/bin/bash\n# SPDX-License-Identifier: Apache-2.0\n",
-            ),
-            ("docs/a.md", "No notice: no source.\n"),
-        ],
-        links: &[],
-    }],
+            files: &[
+                WORKSPACE,
+                APACHE,
+                GPL,
+                (
+                    "crates/atomos-a/src/lib.rs",
+                    "// SPDX-License-Identifier: Apache-2.0\n\n//! A crate.\n",
+                ),
+                (
+                    "crates/atomos-clocks/src/main.rs",
+                    "// SPDX-License-Identifier: GPL-3.0-or-later\n",
+                ),
+                (
+                    "fuzz/targets/read_alarm.rs",
+                    "// SPDX-License-Identifier: GPL-3.0-or-later\nuse atomos_clocks::alarm;\n",
+                ),
+                (
+                    "fuzz/targets/read_a.rs",
+                    "// SPDX-License-Identifier: Apache-2.0\nuse atomos_a::b;\nuse other_atomos_clocks::c;\n",
+                ),
+                (
+                    "ci/run.sh",
+                    "#!/bin/bash\n# SPDX-License-Identifier: Apache-2.0\n",
+                ),
+                (
+                    ".githooks/commit-msg",
+                    "#!/bin/bash\n# SPDX-License-Identifier: Apache-2.0\n",
+                ),
+                ("docs/a.md", "No notice: no source.\n"),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a crate that holds fonts, its sources under its code's licence and a fuzz target \
+               that feeds it",
+            files: &[
+                FONT_WORKSPACE[0],
+                FONT_WORKSPACE[1],
+                (
+                    "crates/atomos-font/src/lib.rs",
+                    "// SPDX-License-Identifier: Apache-2.0\n",
+                ),
+                (
+                    "fuzz/targets/subset.rs",
+                    "// SPDX-License-Identifier: Apache-2.0\nuse atomos_font::subset;\n",
+                ),
+            ],
+            links: &[],
+        },
+    ],
 };
 
 #[cfg(test)]
@@ -338,6 +395,14 @@ mod tests {
         assert_eq!(said(4).len(), 1);
         assert_eq!(
             said(5),
+            [
+                "crates/atomos-font/src/lib.rs:1:0: carries another licence than its crate's, \
+              Apache-2.0 (decision 0103): write // SPDX-License-Identifier: Apache-2.0 \
+              (C-LICENCE-2, §11 headers)"
+            ]
+        );
+        assert_eq!(
+            said(6),
             [
                 "Cargo.toml:0:0: gives no licence in [workspace.package], which every crate of the \
               workspace's licence takes (C-LICENCE-2, §11 headers)"

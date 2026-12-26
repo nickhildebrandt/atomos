@@ -1832,6 +1832,16 @@ mod tests {
         ),
         (
             "C-LICENCE-1",
+            "the fonts' grant to a crate other than atomos-font, unfenced",
+            "deny.toml: atomos-cli is excepted from the licence policy and not fenced in",
+        ),
+        (
+            "C-LICENCE-1",
+            "more than the fonts' licence granted to atomos-font, unfenced",
+            "deny.toml: atomos-font is excepted from the licence policy and not fenced in",
+        ),
+        (
+            "C-LICENCE-1",
             "no configuration to read",
             "deny.toml is not there",
         ),

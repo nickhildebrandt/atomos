@@ -1280,6 +1280,7 @@ can test.
 | `atomos-motion` | The desktop's one motion (decision 0257): the one duration, the pulse and the two curves -- what fades and what moves -- a leaf on nothing, which the kit gives libadwaita's animations and the compositor computes its frames by |
 | `atomos-palette` | The atomos Desktop's colours drawn without a stylesheet: libadwaita's accent colours, the overview's backdrop and the background where no window is, as sRGB bytes -- a leaf on nothing, which the compositor draws by, the portal tells apps, and the tests look for |
 | `atomos-label-colour` | The desktop's label colours (decision 0267, R23.16): libadwaita's nine accent colours by their words, the colour a person gives an item they name -- a leaf on nothing, which the kit draws, an app's model keeps and the shell's model reads from a provider's live item |
+| `atomos-contrast` | WCAG 2.2's contrast ratio of two sRGB colours, by their relative luminance -- a leaf on nothing, which the manual's build, the desktop's tests and the release document's tests measure by |
 | `atomos-namespace` | One namespace for every name atomos coins (Q-417, decision 0319): atomos.ts13.de and its reverse, de.ts13.atomos, spelled once, the text of a name built from them as the program is compiled, and a reverse-domain name typed -- atomos's own within the namespace, a standard's naming its standard -- which a Varlink service serves and a program asks a bus for; a leaf on nothing |
 | `atomos-desktop-testkit` | The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, a label colour measured as drawn and by its contrast, an app's translations compiled for a test and held to the template its sources make, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, and an app held to the rulebook's interaction patterns |
 | `atomos-multiprecision` | GNU GMP, MPFR and MPC, Debian's, behind a safe interface: exact integers and fractions, and floating-point and complex numbers of any precision, correctly rounded, as the Calculator counts with them (adopted from rug) |
@@ -1378,6 +1379,8 @@ can test.
 | `atomos-toolchain-file` | The workspace's one reader of rustup's toolchain file, `rust-toolchain.toml`: a release of Rust's by its whole version, and the components, targets and profile rustup installs from that release, every other line refused -- for the CI's deps stage and the image programs' build |
 | `atomos-security-documents` | What software's suppliers and tools say about it, read (decision 0281): the one reader of each format of security documents -- CycloneDX's bills and statements, OSV's records, package URLs -- pure, bounded and fuzzed, and the evidence model they are read into, where a document comes from, which bytes it is about and who wrote it kept apart |
 | `atomos-doc-model` | The release document's model, atomos.doc/1 (decision 0314): its parts each present or not applicable with the reason, its canonical JSON by RFC 8785 for integers and strings alone, read back exactly, its JSON Schema 2020-12 generated from the types, and the design part's SHA-512 -- pure |
+| `atomos-font` | The release document's typefaces: Liberation Sans and Liberation Mono as the Liberation project released them, pinned by their digests, read by the one font reader; and a face cut to the characters a page sets, renamed as its licence asks, written as WOFF |
+| `atomos-doc-html` | The release document's page (decision 0314): one self-contained HTML file rendered from the model alone -- its style, script, figures and fonts inside, locked by a Content Security Policy of their digests, readable without scripts, the same bytes for the same model -- written by a writer whose types hold no inline style and no event handler |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -1582,6 +1585,10 @@ inherited from the workspace, each by the crate it is:
 - `atomos-label-colour` depends on nothing: the desktop's one palette of
   label colours, which the kit, an app's model and the shell's model --
   none of which may depend on another -- all reach (decision 0267).
+- `atomos-contrast` depends on nothing: WCAG 2.2's contrast ratio, written
+  once (§5d rule 28) for the manual's build, which judges its themes by it,
+  and the desktop's and the release document's tests, none of which may
+  depend on another.
 - `atomos-namespace` depends on nothing: the one namespace, which every
   crate that coins a name, serves an interface or owns a bus name reaches,
   PID 1's side and the build's alike (decision 0319).
@@ -7716,6 +7723,19 @@ exception open and said nothing was published under it until Q-407 was
 answered. The owner answered it (a) by voice on 2026-12-13, as decision
 0070's amendment records.)*
 
+The release document's faces are fonts, not code (decision 0314):
+`atomos-font` holds Liberation Sans and Liberation Mono as Red Hat released
+them, under the SIL Open Font License 1.1, which binds the font files alone
+and lets them be bundled, embedded and redistributed with any program (its
+condition 2). So the crate's manifest says both, `Apache-2.0 AND OFL-1.1`:
+its code is Apache-2.0 and its sources carry that notice alone; the fonts in
+`data/liberation` are OFL-1.1, with the licence's text and Red Hat's and
+Google's notices in the `LICENSE` beside them, and the package's copyright
+file gives them a paragraph of their own with that text. `deny.toml` grants
+OFL-1.1 to `atomos-font` and to no other crate; the grant needs no fence,
+since a program that links the crate is under no obligation for its own
+code.
+
 Every source file — Rust, the scripts, the hooks — carries the licence header.
 Documents and data do not; the licence covers them as part of the repository.
 
@@ -7774,13 +7794,15 @@ boundary is no wider than the port.
 
 **Enforcement:** the `deps` stage's graph job (`atomos-ci`), on what
 `cargo metadata --all-features` resolved from the locks of both workspaces: a member licensed anything but `Apache-2.0`,
-`GPL-3.0-or-later` or both (the fuzz targets, one of which feeds a GPL
-reader); a copyleft package that `deny.toml` does not grant, or grants more
+`GPL-3.0-or-later`, both (the fuzz targets, one of which feeds a GPL
+reader) or `Apache-2.0 AND OFL-1.1` (a crate that holds fonts); a copyleft package that `deny.toml` does not grant, or grants more
 than its licence; an exception of the grant that names nothing; an
 Apache-2.0 member that reaches copyleft code by any edge; a GPL crate
 without its `ATTRIBUTION.md`. The deps stage's rule C-LICENCE-1 holds the fence
-around the manual's toolchain in `deny.toml`. The `contract` stage's header
-check holds every source file to its crate's licence.
+around the manual's toolchain in `deny.toml`, and lets the fonts' grant to
+`atomos-font` alone go unfenced. The `contract` stage's header
+check holds every source file to its crate's licence, a crate that holds
+fonts to its code's.
 
 ## §11a What ranks above what
 

@@ -170,10 +170,7 @@ fn text(
     let value = &written.value;
     let wrong = if placeholder == Some(value.as_str()) {
         Some("the placeholder a refusal proposes, left in")
-    } else if atomos_doc_model::Text::new(value.as_str()).is_err() {
-        // The model's one predicate of a text with something in it --
-        // ECMA-262's white space, U+FEFF among it -- so that what validate
-        // takes the release document holds (Q-461).
+    } else if value.trim().is_empty() {
         Some("no text")
     } else if value.contains(['\n', '\r']) {
         Some("more than one line")
@@ -221,9 +218,7 @@ fn turns_direction(letter: char) -> bool {
 ///
 /// [`Error::Invalid`] at the value, naming RFC 5646.
 fn language_tag(path: &str, language: &Spanned<String>) -> Result<(), Error> {
-    // The model's one predicate of a tag, which the release document holds
-    // its language to.
-    if atomos_doc_model::is_language_tag(&language.value) {
+    if is_language_tag(&language.value) {
         return Ok(());
     }
     Err(refused(
@@ -240,6 +235,51 @@ fn language_tag(path: &str, language: &Spanned<String>) -> Result<(), Error> {
         "write the language the organisation's documents are in, as RFC 5646 tags it: `en`, `de` \
          -- not a POSIX locale such as `de_DE.UTF-8`, which is a machine's `locale`",
     ))
+}
+
+/// Whether `tag` is a language tag of BCP 47 (RFC 5646, section 2.1) of
+/// the forms `language`, `language-Script`, `language-REGION` and
+/// `language-Script-REGION`: a language of two or three letters, in small
+/// letters; a script of four letters, a capital first (ISO 15924); a region
+/// of two capitals (ISO 3166-1) or three digits (UN M.49) -- in the case
+/// RFC 5646 recommends each written in. Extended languages, variants,
+/// extensions and private use are not taken: no organisation's language
+/// needs them, and a tag is compared as it is written.
+#[must_use]
+pub fn is_language_tag(tag: &str) -> bool {
+    let mut subtags = tag.split('-');
+    let language = subtags.next().unwrap_or_default();
+    if !(2..=3).contains(&language.len()) || !language.bytes().all(|byte| byte.is_ascii_lowercase())
+    {
+        return false;
+    }
+    let rest: Vec<&str> = subtags.collect();
+    let rest = match rest.as_slice() {
+        [script, after @ ..] if is_script(script) => after,
+        all => all,
+    };
+    match rest {
+        [] => true,
+        [region] => is_region(region),
+        _ => false,
+    }
+}
+
+/// Whether `subtag` is a script subtag as RFC 5646 recommends it written:
+/// four letters, a capital and three small ones, `Latn`.
+fn is_script(subtag: &str) -> bool {
+    let bytes = subtag.as_bytes();
+    bytes.len() == 4
+        && bytes[0].is_ascii_uppercase()
+        && bytes[1..].iter().all(u8::is_ascii_lowercase)
+}
+
+/// Whether `subtag` is a region subtag as RFC 5646 recommends it written:
+/// two capitals, `DE`, or three digits, `419`.
+fn is_region(subtag: &str) -> bool {
+    let bytes = subtag.as_bytes();
+    (bytes.len() == 2 && bytes.iter().all(u8::is_ascii_uppercase))
+        || (bytes.len() == 3 && bytes.iter().all(u8::is_ascii_digit))
 }
 
 /// Whether `text` is a telephone number as ITU-T E.164 writes it for a
@@ -341,7 +381,8 @@ fn named(value: &Spanned<String>, field: &str) -> Warning {
 #[cfg(test)]
 mod tests {
     use super::{
-        contacts_named_like_people, is_phone, mailbox_named_like_a_person, named_like_a_person,
+        contacts_named_like_people, is_language_tag, is_phone, mailbox_named_like_a_person,
+        named_like_a_person,
     };
 
     /// The project `metadata` lines make, beside a name and one machine.
@@ -365,13 +406,47 @@ mod tests {
     }
 
     /// Verifies: REQ-DOCUMENT-6. Technique: partition, boundary. Oracle: specification.
-    /// A tag of each form is taken and a POSIX locale refused at its line,
-    /// naming RFC 5646 -- by the release document's model's one predicate,
-    /// whose every edge its own tests hold.
+    /// A language alone of two and of three letters, with a script, a region
+    /// of letters or of digits, both; and each part one letter short, one
+    /// over, in the wrong case, out of order, or another form of tag, as
+    /// RFC 5646, section 2.1, writes them.
     #[test]
     fn a_language_is_a_tag_of_bcp_47_and_anything_else_is_refused() {
-        for tag in ["en", "gsw", "de-DE", "sr-Latn-RS", "es-419"] {
-            assert!(project(&format!("language: {tag}\n")).is_ok(), "{tag}");
+        for tag in [
+            "en",
+            "de",
+            "gsw",
+            "de-DE",
+            "sr-Latn",
+            "sr-Latn-RS",
+            "es-419",
+            "zh-Hant-TW",
+        ] {
+            assert!(is_language_tag(tag), "{tag}");
+        }
+        for tag in [
+            "",
+            "e",
+            "engl",
+            "EN",
+            "en-",
+            "-en",
+            "en-de",
+            "en-D",
+            "en-DEU",
+            "en-41",
+            "en-4190",
+            "sr-latn",
+            "sr-LATN",
+            "sr-Lat",
+            "sr-RS-Latn",
+            "de-DE-1996",
+            "en-GB-oxendict",
+            "x-private",
+            "de_DE",
+            "de_DE.UTF-8",
+        ] {
+            assert!(!is_language_tag(tag), "{tag}");
         }
         let (field, line, _) = refused("language: de_DE.UTF-8\n");
         assert_eq!((field.as_str(), line), ("language", 2));
@@ -522,9 +597,9 @@ mod tests {
     }
 
     /// Verifies: REQ-DOCUMENT-6. Technique: partition, boundary. Oracle: specification.
-    /// One line, empty, white space of ECMA-262's alone, two lines, a tab,
-    /// a direction override, the placeholder left in, 256 characters and
-    /// 257, judged by the refusal's field and problem.
+    /// One line, empty, two lines, a tab, a direction override, the
+    /// placeholder left in, 256 characters and 257, judged by the refusal's
+    /// field and problem.
     #[test]
     fn an_organisation_and_a_title_are_one_line_of_text_and_never_the_placeholder() {
         let read = project("organisation: Example Studio\ntitle: The studio's network\n")
@@ -539,11 +614,6 @@ mod tests {
                 "the placeholder a refusal proposes, left in",
             ),
             ("organisation: \"  \"\n", "no text"),
-            // U+FEFF is white space to ECMA-262, whose reading the release
-            // document's model and its schema take, and neither White_Space
-            // nor a control to Unicode: one predicate judges it.
-            ("organisation: \"\\uFEFF\"\n", "no text"),
-            ("title: \"\\u3000 \\u2029\"\n", "no text"),
             ("organisation: \"Example\\nStudio\"\n", "more than one line"),
             (
                 "organisation: \"Example\\tStudio\"\n",

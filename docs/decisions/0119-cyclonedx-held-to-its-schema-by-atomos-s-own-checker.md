@@ -101,19 +101,6 @@ pinned by their hashes), each case whose schema the checker reads held to
 the suite's verdict -- 289 tests, none of them otherwise -- and the 29 it
 refuses, for a keyword it does not hold, counted.
 
-**Amended 2026-12-26** (docsjson1, review 1; the coordinator's ruling,
-item 1 (a)): the amendment above stands, with the suite, pinned, as the
-oracle, and `const.json` joins it -- the schema's `schema` member is a
-`const`, which the first set left out -- so the suite holds 343 tests
-to their verdicts and counts 29 cases refused. One more guard stands
-against a misreading the schema's generator and this checker might
-share, both written in one block: `atomos-doc-model`'s tests hold, for
-every keyword its schema uses, a model wrong in that keyword alone, which
-the checker refuses by that keyword (or, where the keyword applies a
-schema, at the place it reaches) and the model's reader refuses too --
-each expectation written from JSON Schema 2020-12's own sentence for the
-keyword, not from either implementation.
-
 ## Measured against the crate it replaces
 
 Before `jsonschema` was taken out, both checked the same 18,090 documents:
