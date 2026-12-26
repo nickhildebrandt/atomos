@@ -24,6 +24,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use atomos_journal::Recording;
+use atomos_journal::message::Message;
 use atomos_settingsd::idle::Conditions;
 use atomos_testkit::timeout::Timeout;
 
@@ -69,48 +71,60 @@ pub(crate) fn backlight(root: &Path, name: &str, kind: &str, max: u32, level: u3
     place.join("brightness")
 }
 
-/// What the daemon says, kept for the test to read.
+/// What the daemon says, kept for the test to read by the messages of the
+/// journal's catalogue its entries are instances of (decision 0256).
 #[derive(Clone, Default)]
 pub(crate) struct Journal(Arc<Said>);
 
 /// What the daemon said, whether its thread has ended, and a wait told of
-/// each write and of the end.
+/// each entry and of the end.
 #[derive(Default)]
 struct Said {
-    text: Mutex<Spoken>,
-    written: Condvar,
+    spoken: Mutex<Spoken>,
+    entry: Condvar,
 }
 
 /// What the daemon said, and whether its thread has ended.
 #[derive(Default)]
 struct Spoken {
-    text: Vec<u8>,
+    recording: Recording,
     ended: bool,
 }
 
 impl Journal {
     /// Everything said so far.
+    pub(crate) fn said(&self) -> Recording {
+        self.spoken().recording.clone()
+    }
+
+    /// Everything said so far, an entry a line -- its message's name and
+    /// its text --, for the words of a test that failed.
     pub(crate) fn text(&self) -> String {
-        String::from_utf8_lossy(&self.spoken().text).into_owned()
+        self.spoken().text()
     }
 
-    /// Waits until `words` have been said.
-    pub(crate) fn awaited(&self, words: &str) {
-        self.heard(words, 1);
+    /// The entries of `message` said so far whose text holds `data`.
+    pub(crate) fn count(&self, message: &Message, data: &str) -> usize {
+        self.spoken().holding(message, data)
     }
 
-    /// How the daemon's thread answered a wait for `words`, within
-    /// [`Timeout::Answer`]: told by each write and by the end, never looked
-    /// at again after a while.
-    pub(crate) fn said_unless_ended(&self, words: &str) -> Outcome {
+    /// Waits until `message` has been said with a text that holds `data`.
+    pub(crate) fn awaited(&self, message: &Message, data: &str) {
+        self.heard(message, data, 1);
+    }
+
+    /// How the daemon's thread answered a wait for `message` said with a
+    /// text that holds `data`, within [`Timeout::Answer`]: told by each
+    /// entry and by the end, never looked at again after a while.
+    pub(crate) fn said_unless_ended(&self, message: &Message, data: &str) -> Outcome {
         let (spoken, _) = self
             .0
-            .written
+            .entry
             .wait_timeout_while(self.spoken(), Timeout::Answer.duration(), |spoken| {
-                !spoken.ended && !spoken.said(words, 1)
+                !spoken.ended && spoken.holding(message, data) == 0
             })
             .unwrap_or_else(PoisonError::into_inner);
-        if spoken.said(words, 1) {
+        if spoken.holding(message, data) > 0 {
             Outcome::Said
         } else if spoken.ended {
             Outcome::Ended
@@ -122,62 +136,78 @@ impl Journal {
     /// The daemon's thread ended: said to every wait.
     pub(crate) fn end(&self) {
         self.spoken().ended = true;
-        self.0.written.notify_all();
+        self.0.entry.notify_all();
     }
 
     /// What the journal holds, its lock taken; a test that failed holding
     /// it leaves it as it was, to be read and written on.
     fn spoken(&self) -> MutexGuard<'_, Spoken> {
-        self.0.text.lock().unwrap_or_else(PoisonError::into_inner)
+        self.0.spoken.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Waits until `words` have been said `times` times, within
-    /// [`Timeout::Answer`]: told by each write, an event waited for, never
-    /// a while.
-    pub(crate) fn heard(&self, words: &str, times: usize) {
+    /// Waits until `message` has been said `times` times with a text that
+    /// holds `data`, within [`Timeout::Answer`]: told by each entry, an
+    /// event waited for, never a while.
+    pub(crate) fn heard(&self, message: &Message, data: &str, times: usize) {
         let (spoken, _) = self
             .0
-            .written
+            .entry
             .wait_timeout_while(self.spoken(), Timeout::Answer.duration(), |spoken| {
-                !spoken.said(words, times)
+                spoken.holding(message, data) < times
             })
             .unwrap_or_else(PoisonError::into_inner);
-        let said = spoken.said(words, times);
-        let text = String::from_utf8_lossy(&spoken.text).into_owned();
+        let held = spoken.holding(message, data);
+        let text = spoken.text();
         drop(spoken);
         assert!(
-            said,
-            "waited in vain for {words:?} said {times} times: {text}"
+            held >= times,
+            "waited in vain for {} holding {data:?} said {times} times: {text}",
+            message.name
         );
     }
 }
 
-/// How a wait for the daemon's words ended.
+/// How a wait for the daemon's message ended.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Outcome {
-    /// The words were said.
+    /// The message was said.
     Said,
-    /// The daemon's thread ended before it said them.
+    /// The daemon's thread ended before it said it.
     Ended,
-    /// Neither, within the wait: the daemon runs and has not said them.
+    /// Neither, within the wait: the daemon runs and has not said it.
     Running,
 }
 
 impl Spoken {
-    /// Whether `words` have been said `times` times.
-    fn said(&self, words: &str, times: usize) -> bool {
-        String::from_utf8_lossy(&self.text).matches(words).count() >= times
+    /// How many entries of `message` have a text that holds `data`.
+    fn holding(&self, message: &Message, data: &str) -> usize {
+        self.recording
+            .of(message)
+            .iter()
+            .filter(|entry| entry.text.contains(data))
+            .count()
+    }
+
+    /// Every entry, a line each: its message's name -- `-` for none -- and
+    /// its text.
+    fn text(&self) -> String {
+        self.recording
+            .entries
+            .iter()
+            .map(|entry| {
+                format!(
+                    "{}: {}\n",
+                    entry.message.map_or("-", |message| message.name),
+                    entry.text
+                )
+            })
+            .collect()
     }
 }
 
-impl std::io::Write for Journal {
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        self.spoken().text.extend_from_slice(bytes);
-        self.0.written.notify_all();
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
+impl atomos_journal::Journal for Journal {
+    fn record(&mut self, entry: &atomos_journal::entry::Entry<'_>) {
+        atomos_journal::Journal::record(&mut self.spoken().recording, entry);
+        self.0.entry.notify_all();
     }
 }

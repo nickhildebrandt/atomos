@@ -24,8 +24,10 @@ use std::path::Path;
 
 use atomos_dbus::connection::Credentials;
 use atomos_desktop_kit::credentials;
-use atomos_desktop_kit::journal;
-use atomos_journal::Priority;
+use atomos_journal::message::shell::{
+    SHELL_LAUNCHER_SENDER_KNOWN, SHELL_LAUNCHER_SENDER_UNTOLD, SHELL_LAUNCHER_UPDATE_REFUSED,
+};
+use atomos_journal::{Journal, Priority};
 use atomos_peer::Refusal;
 use atomos_shell_model::launcher::{Heard, Identity, Refused, Value};
 
@@ -80,7 +82,15 @@ pub fn listen(connection: &gio::DBusConnection, state: &State) -> Listening {
             state,
             #[strong]
             connection,
-            move |signal| heard(&state, &connection, signal.sender_name, signal.parameters)
+            move |signal| {
+                heard(
+                    &state,
+                    &connection,
+                    signal.sender_name,
+                    signal.parameters,
+                    &mut atomos_journal::Process,
+                );
+            }
         ),
     );
     let owners = connection.subscribe_to_signal(
@@ -121,18 +131,23 @@ pub fn left(parameters: &glib::Variant) -> Option<String> {
 }
 
 /// One update's parameters, which the bus name `sender` sent, merged into
-/// `state`, or said and dropped; at a sender's first, who it is is asked
-/// on `connection`, and its updates wait for the answer.
+/// `state`, or said to `journal` and dropped; at a sender's first, who it
+/// is is asked on `connection`, and its updates wait for the answer, which
+/// is said to the process's journal.
 pub fn heard(
     state: &State,
     connection: &gio::DBusConnection,
     sender: &str,
     parameters: &glib::Variant,
+    journal: &mut dyn Journal,
 ) {
     let Some((uri, properties)) = read(parameters) else {
-        journal::say(
+        journal.say(
             Priority::Notice,
-            "a launcher entry's update was not (s a{sv}), and was dropped",
+            &SHELL_LAUNCHER_UPDATE_REFUSED,
+            format_args!(
+                "a launcher entry's update from {sender} was not (s a{{sv}}), and was dropped"
+            ),
         );
         return;
     };
@@ -149,44 +164,56 @@ pub fn heard(
                 #[strong]
                 connection,
                 async move {
-                    let identity = identified(&connection, &sender, &state.processes()).await;
+                    let journal = &mut atomos_journal::Process;
+                    let identity =
+                        identified(&connection, &sender, &state.processes(), journal).await;
                     for merged in state.launcher_told(&sender, identity) {
-                        said(merged);
+                        said(journal, &sender, merged);
                     }
                 }
             ));
         }
         Heard::Waiting => {}
-        Heard::Merged(merged) => said(merged),
+        Heard::Merged(merged) => said(journal, sender, merged),
     }
 }
 
-/// An update's refusal said to the journal.
-fn said(merged: Result<String, Refused>) {
+/// An update's refusal, of `sender`'s, said to `journal`.
+fn said(journal: &mut dyn Journal, sender: &str, merged: Result<String, Refused>) {
     if let Err(refused) = merged {
-        journal::failed(
+        journal.say(
             Priority::Notice,
-            "a launcher entry's update was refused",
-            &refused,
+            &SHELL_LAUNCHER_UPDATE_REFUSED,
+            format_args!(
+                "a launcher entry's update from {sender} was refused: {}",
+                atomos_error::said(&refused)
+            ),
         );
     }
 }
 
 /// Who the bus name `sender` is, as the bus on `connection` says and the
 /// process files under `processes` tell ([`judged`]), asked within GDBus's
-/// default wait, as the shell's other questions to the bus.
-async fn identified(connection: &gio::DBusConnection, sender: &str, processes: &Path) -> Identity {
+/// default wait, as the shell's other questions to the bus; said to
+/// `journal`.
+async fn identified(
+    connection: &gio::DBusConnection,
+    sender: &str,
+    processes: &Path,
+    journal: &mut dyn Journal,
+) -> Identity {
     judged(
         sender,
         credentials::of(connection, sender, -1).await,
         atomos_syscall::process::getuid().as_raw(),
         processes,
+        journal,
     )
 }
 
 /// Who `sender` is, as the bus `told` it, a process of the person `uid`,
 /// its files under `processes`: the app whose own unit it runs in -- said
-/// to the journal, as what a machine's dock is read by; no app for another
+/// to `journal`, as what a machine's dock is read by; no app for another
 /// user's process, one of no app's unit or one where apps run as no app;
 /// untold -- and said -- where the bus did not say, its unit could not be
 /// read or it ended.
@@ -196,32 +223,40 @@ pub fn judged(
     told: Result<Credentials, credentials::Error>,
     uid: u32,
     processes: &Path,
+    journal: &mut dyn Journal,
 ) -> Identity {
     let told = match told {
         Ok(told) => told,
         Err(error) => {
-            journal::failed(
+            journal.say(
                 Priority::Notice,
-                "who sent a launcher entry's update could not be told",
-                &error,
+                &SHELL_LAUNCHER_SENDER_UNTOLD,
+                format_args!(
+                    "who sent a launcher entry's update ({sender}) could not be told: {}",
+                    atomos_error::said(&error)
+                ),
             );
             return Identity::Untold;
         }
     };
     match atomos_peer::unit::app_of(&told.process, told.uid, uid, processes) {
         Ok(Some(app)) => {
-            journal::say(
+            journal.say(
                 Priority::Info,
-                &format!("a launcher entry's sender {sender} runs as the app {app}"),
+                &SHELL_LAUNCHER_SENDER_KNOWN,
+                format_args!("a launcher entry's sender {sender} runs as the app {app}"),
             );
             Identity::App(app.to_string())
         }
         Ok(None) | Err(Refusal::Stranger { .. } | Refusal::NoApp(_)) => Identity::NoApp,
         Err(refusal) => {
-            journal::failed(
+            journal.say(
                 Priority::Notice,
-                "where a launcher entry's sender runs could not be read",
-                &refusal,
+                &SHELL_LAUNCHER_SENDER_UNTOLD,
+                format_args!(
+                    "where a launcher entry's sender {sender} runs could not be read: {}",
+                    atomos_error::said(&refusal)
+                ),
             );
             Identity::Untold
         }
@@ -269,6 +304,10 @@ mod tests {
 
     use atomos_dbus::connection::Credentials;
     use atomos_desktop_kit::credentials;
+    use atomos_journal::message::shell::{
+        SHELL_LAUNCHER_SENDER_KNOWN, SHELL_LAUNCHER_SENDER_UNTOLD,
+    };
+    use atomos_journal::{Priority, Recording};
     use atomos_shell_model::launcher::{Identity, Value};
     use glib::prelude::*;
 
@@ -310,12 +349,13 @@ mod tests {
     /// and an instance of it, a unit of the session's, a unit where apps run
     /// that is no app's, another user, a bus that did not say, files that do
     /// not read. Oracle: specification -- the owner's Q-629 b and decision
-    /// 0227: the app is the sender's unit's; anything else sets no entry,
-    /// and what could not be told is asked again.
+    /// 0227: the app is the sender's unit's, which is said; anything else
+    /// sets no entry, and what could not be told is said and asked again.
     #[test]
     fn a_sender_is_the_app_its_unit_names_and_nothing_else_is_an_app() {
         let directory = tempfile::tempdir().expect("a directory");
         let at = |group: &str| running_in(directory.path(), group);
+        let mut journal = Recording::default();
         for (group, expected) in [
             (
                 "app.slice/app-org.gnome.Maps.service",
@@ -329,28 +369,60 @@ mod tests {
             ("app.slice/run-u7.scope", Identity::NoApp),
         ] {
             assert_eq!(
-                judged(":1.7", Ok(this_process()), uid(), &at(group)),
+                judged(":1.7", Ok(this_process()), uid(), &at(group), &mut journal),
                 expected,
                 "{group}"
             );
         }
+        // Each app said, and nothing of no app's.
+        assert_eq!(journal.said(), [SHELL_LAUNCHER_SENDER_KNOWN.name; 2]);
+        assert!(
+            journal
+                .entries
+                .iter()
+                .all(|entry| entry.priority == Priority::Info
+                    && entry.text.contains(":1.7")
+                    && entry.text.contains("org.gnome.Maps")),
+            "{journal:?}"
+        );
+        let mut journal = Recording::default();
         let maps = at("app.slice/app-org.gnome.Maps.service");
         assert_eq!(
-            judged(":1.7", Ok(this_process()), uid().wrapping_add(1), &maps),
+            judged(
+                ":1.7",
+                Ok(this_process()),
+                uid().wrapping_add(1),
+                &maps,
+                &mut journal
+            ),
             Identity::NoApp
         );
         let untold = credentials::Error::NoProcessFd {
             sender: ":1.7".to_owned(),
         };
-        assert_eq!(judged(":1.7", Err(untold), uid(), &maps), Identity::Untold);
+        assert_eq!(
+            judged(":1.7", Err(untold), uid(), &maps, &mut journal),
+            Identity::Untold
+        );
         assert_eq!(
             judged(
                 ":1.7",
                 Ok(this_process()),
                 uid(),
-                &directory.path().join("none")
+                &directory.path().join("none"),
+                &mut journal
             ),
             Identity::Untold
+        );
+        // Untold, each with its sender, at a notice; another user's is no
+        // app, and not said.
+        assert_eq!(journal.said(), [SHELL_LAUNCHER_SENDER_UNTOLD.name; 2]);
+        assert!(
+            journal
+                .entries
+                .iter()
+                .all(|entry| entry.priority == Priority::Notice && entry.text.contains(":1.7")),
+            "{journal:?}"
         );
     }
 

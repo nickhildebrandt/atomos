@@ -23,7 +23,7 @@
 //! most, and is failed then -- what follows is the login wiring's (DQ-18,
 //! `docs/desktop/login.md`); 70 (`EX_SOFTWARE`) where GTK cannot start.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::future::Future;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -35,9 +35,11 @@ use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_desktop_kit::program::LOCALE_DIRECTORY;
-use atomos_desktop_kit::{journal, translation};
+use atomos_desktop_kit::translation;
 use atomos_greeter_model::conversation::Finish;
 use atomos_journal::Priority;
+use atomos_journal::message::desktop::APP_TOOLKIT_NOT_STARTED;
+use atomos_journal::message::greeter::{GREETER_NOT_CONNECTED, GREETER_POWER_MENU_NOT_OFFERED};
 use atomos_login_client::connection::{self, REPLY_WITHIN};
 use atomos_syscall_process::process::Signal;
 
@@ -136,7 +138,7 @@ impl std::fmt::Debug for Settings {
 pub fn machine() -> Settings {
     Settings {
         within: REPLY_WITHIN,
-        journal: Rc::new(journal::say),
+        journal: Rc::new(RefCell::new(atomos_journal::Process)),
         now: clock::system(),
         bus: Box::pin(gio::bus_get_future(gio::BusType::System)),
         fullscreen: true,
@@ -156,10 +158,13 @@ pub fn run() -> ExitCode {
     match socket {
         Ok(socket) => serve(machine(), socket, ended_by_signal()),
         Err(error) => {
-            journal::failed(
+            atomos_journal::say(
                 Priority::Error,
-                "the greeter has no connection to the login daemon",
-                error.as_ref(),
+                &GREETER_NOT_CONNECTED,
+                format_args!(
+                    "no connection to the login daemon: {}",
+                    atomos_error::said(error.as_ref())
+                ),
             );
             ExitCode::from(UNAVAILABLE)
         }
@@ -206,7 +211,11 @@ pub fn serve(
     until: impl Future<Output = ()> + 'static,
 ) -> ExitCode {
     if let Err(error) = adw::init() {
-        journal::failed(Priority::Critical, "GTK could not start", &error);
+        atomos_journal::say(
+            Priority::Critical,
+            &APP_TOOLKIT_NOT_STARTED,
+            atomos_error::said(&error),
+        );
         return ExitCode::from(SOFTWARE);
     }
     styled();
@@ -241,13 +250,16 @@ pub fn serve(
         async move {
             match bus.await {
                 Ok(bus) => window.offer_power(&bus, &journal),
-                Err(error) => journal(
-                    Priority::Notice,
-                    &format!(
-                        "the power menu offers nothing: the system bus cannot be reached: {}",
-                        atomos_error::said(&error)
-                    ),
-                ),
+                Err(error) => {
+                    journal.borrow_mut().say(
+                        Priority::Notice,
+                        &GREETER_POWER_MENU_NOT_OFFERED,
+                        format_args!(
+                            "the power menu offers nothing: the system bus cannot be reached: {}",
+                            atomos_error::said(error.as_ref())
+                        ),
+                    );
+                }
             }
         }
     ));

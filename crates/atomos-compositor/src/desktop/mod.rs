@@ -90,7 +90,11 @@ use std::sync::Arc;
 
 use atomos_display_scale::Scale;
 use atomos_graphics::{Colour, DmabufPlane, Format, Importer, Rect, Renderer, Texture};
-use atomos_journal::Priority;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_BUFFER_REFUSED, COMPOSITOR_DMABUF_NOT_SERVED, COMPOSITOR_DMABUF_SERVED,
+    COMPOSITOR_IMAGE_NOT_DRAWN,
+};
+use atomos_journal::{Priority, Said};
 use atomos_wayland::access::{self, ClientAccess, Privilege};
 use atomos_wayland::activation::ActivationState;
 use atomos_wayland::clients::connections::Holder;
@@ -496,7 +500,7 @@ pub struct Desktop {
     /// them ([`Self::is_damaged`]), and their presentation feedback waits
     /// with them.
     reads_waiting: HashSet<ObjectId>,
-    said: Vec<(Priority, String)>,
+    said: Vec<Said>,
     /// The windows by their surfaces, most recently focused first: Mutter's
     /// MRU list.
     recent: Vec<ObjectId>,
@@ -696,6 +700,7 @@ impl Desktop {
             .map_err(|error| {
                 said.push((
                     Priority::Warning,
+                    &COMPOSITOR_IMAGE_NOT_DRAWN,
                     format!(
                         "the pointer has no image of its own: {}",
                         atomos_error::said(&error)
@@ -829,11 +834,12 @@ impl Desktop {
         &mut self,
         display: &DisplayHandle,
         importer: Result<Importer, atomos_graphics::Error>,
-    ) -> (Priority, String) {
+    ) -> Said {
         let served = self.dmabuf_served(display, importer);
         match served {
             Ok((version, rows, device)) => (
                 Priority::Info,
+                &COMPOSITOR_DMABUF_SERVED,
                 format!(
                     "DMA-BUF buffers are served (zwp_linux_dmabuf_v1 version {version}): {rows} formats and modifiers, {}",
                     sampled_on(device)
@@ -841,6 +847,7 @@ impl Desktop {
             ),
             Err(why) => (
                 Priority::Warning,
+                &COMPOSITOR_DMABUF_NOT_SERVED,
                 format!(
                     "DMA-BUF buffers are not served, so clients draw in software into shared memory: {}",
                     atomos_error::said(&why)
@@ -1323,7 +1330,7 @@ impl Desktop {
     }
 
     /// The lines said since the last call, taken.
-    pub fn take_said(&mut self) -> Vec<(Priority, String)> {
+    pub fn take_said(&mut self) -> Vec<Said> {
         let mut said = mem::take(&mut self.said);
         said.append(&mut self.lock.take_said());
         said
@@ -1457,7 +1464,11 @@ impl Desktop {
                     Err(why) => {
                         let line = format!("a surface's buffer was not shown: {why}");
                         if content.refused.as_ref() != Some(&line) {
-                            self.said.push((Priority::Warning, line.clone()));
+                            self.said.push((
+                                Priority::Warning,
+                                &COMPOSITOR_BUFFER_REFUSED,
+                                line.clone(),
+                            ));
                         }
                         content.refused = Some(line);
                         buffer.release();
@@ -2767,6 +2778,7 @@ impl DmabufHandler for Desktop {
                 {
                     self.said.push((
                         Priority::Warning,
+                        &COMPOSITOR_BUFFER_REFUSED,
                         format!(
                             "a client's DMA-BUF buffer was refused: {}",
                             atomos_error::said(&error)
@@ -2827,6 +2839,7 @@ atomos_wayland::delegate_shell!(Desktop);
 #[cfg(test)]
 mod tests {
     use atomos_journal::Priority;
+    use atomos_journal::message::compositor::COMPOSITOR_DMABUF_NOT_SERVED;
     use atomos_wayland::compositor::{Damage, SurfaceState};
     use atomos_wayland::geometry::{Point, Rectangle, Size, Transform};
     use atomos_wayland::output::{Identity, Mode, Output, State};
@@ -2881,13 +2894,15 @@ mod tests {
             }),
         );
         assert_eq!(
-            said,
-            (
-                Priority::Warning,
-                String::from(
-                    "DMA-BUF buffers are not served, so clients draw in software into shared memory: the EGL display lacks EGL_EXT_image_dma_buf_import_modifiers"
-                )
-            )
+            (said.0, said.1.name),
+            (Priority::Warning, COMPOSITOR_DMABUF_NOT_SERVED.name)
+        );
+        // Why, with its cause.
+        assert!(
+            said.2
+                .ends_with("the EGL display lacks EGL_EXT_image_dma_buf_import_modifiers"),
+            "{}",
+            said.2
         );
         assert!(desktop.dmabuf.is_none());
     }

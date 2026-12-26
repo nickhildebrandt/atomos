@@ -62,7 +62,11 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 use std::thread;
 use std::time::Duration;
 
-use atomos_journal::Priority;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_INPUT_DEVICE_NOT_GIVEN_BACK, COMPOSITOR_INPUT_DROPPED, COMPOSITOR_INPUT_NOT_LET_GO,
+    COMPOSITOR_INPUT_READER_FAILED_LATE,
+};
+use atomos_journal::{Priority, Said};
 use atomos_syscall::event::{EventfdFlags, PollFd, PollFlags, eventfd, poll};
 use atomos_syscall::io::retry_on_intr;
 
@@ -118,11 +122,7 @@ pub trait Source: AsFd {
     /// # Errors
     ///
     /// When the devices' events cannot be read.
-    fn read(
-        &mut self,
-        events: &mut Vec<Event>,
-        said: &mut Vec<(Priority, String)>,
-    ) -> Result<(), Error>;
+    fn read(&mut self, events: &mut Vec<Event>, said: &mut Vec<Said>) -> Result<(), Error>;
 
     /// Lets every device go; what that releases waits to be read.
     fn suspend(&mut self);
@@ -198,7 +198,7 @@ enum Command {
 #[derive(Debug, Default)]
 struct Shared {
     queue: Queue,
-    said: Vec<(Priority, String)>,
+    said: Vec<Said>,
     /// Why the thread stopped reading, where it failed.
     failed: Option<Error>,
 }
@@ -251,7 +251,7 @@ pub struct Reader<K: Keeper> {
     requests: mpsc::Receiver<Request>,
     ready: Doorbell,
     shared: Arc<Mutex<Shared>>,
-    said: Vec<(Priority, String)>,
+    said: Vec<Said>,
     /// The answers still to come to asks no wait took them for: the next
     /// as many answers are theirs, the thread answering in order.
     late: usize,
@@ -350,8 +350,7 @@ impl<K: Keeper> Reader<K> {
                     .keeper
                     .take(&path)
                     .map_err(|error| {
-                        self.said
-                            .push((Priority::Warning, super::libinput::refused(&path, &error)));
+                        self.said.push(super::libinput::refused(&path, &error));
                     })
                     .ok();
                 // A thread that stopped waiting takes no answer.
@@ -361,6 +360,7 @@ impl<K: Keeper> Reader<K> {
                 if let Err(error) = self.keeper.give_back(device) {
                     self.said.push((
                         Priority::Warning,
+                        &COMPOSITOR_INPUT_DEVICE_NOT_GIVEN_BACK,
                         format!(
                             "the input device {}:{} could not be given back: {}",
                             device.major,
@@ -375,6 +375,7 @@ impl<K: Keeper> Reader<K> {
                 if let Err(error) = answer {
                     self.said.push((
                         Priority::Warning,
+                        &COMPOSITOR_INPUT_READER_FAILED_LATE,
                         format!(
                             "the thread that reads the input devices failed in what it \
                              answered late: {}",
@@ -429,7 +430,8 @@ impl<K: Keeper> Devices for Reader<K> {
         };
         self.said.append(&mut said);
         if let Some(line) = overflow.said() {
-            self.said.push((Priority::Warning, line));
+            self.said
+                .push((Priority::Warning, &COMPOSITOR_INPUT_DROPPED, line));
         }
         if let Some(error) = failed {
             return Err(error);
@@ -453,6 +455,7 @@ impl<K: Keeper> Devices for Reader<K> {
         if let Err(error) = self.wait() {
             self.said.push((
                 Priority::Warning,
+                &COMPOSITOR_INPUT_NOT_LET_GO,
                 format!(
                     "the input devices could not be let go: {}",
                     atomos_error::said(&error)
@@ -474,7 +477,7 @@ impl<K: Keeper> Devices for Reader<K> {
         self.ready.0.as_fd().try_clone_to_owned()
     }
 
-    fn take_said(&mut self) -> Vec<(Priority, String)> {
+    fn take_said(&mut self) -> Vec<Said> {
         std::mem::take(&mut self.said)
     }
 }

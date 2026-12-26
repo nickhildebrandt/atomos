@@ -19,7 +19,21 @@ use atomos_compositor::starting;
 use atomos_dbus::connection::Connection;
 use atomos_dbus::message::Message;
 use atomos_dbus::specified::PEER;
+use atomos_journal::Priority;
 use atomos_journal::accepting::{FIRST_PAUSE, LONGEST_PAUSE};
+use atomos_journal::message::compositor::{
+    COMPOSITOR_BUS_NOT_HERS, COMPOSITOR_CLIENT_CHARGING, COMPOSITOR_CLIENT_DISCONNECTED,
+    COMPOSITOR_CLIENT_FAILURES_CONTAINED, COMPOSITOR_CLIENT_HELD,
+    COMPOSITOR_CONNECTION_CLOSED_UNREAD, COMPOSITOR_DAMAGE_CHECK, COMPOSITOR_DESCRIPTORS_NOT_TAKEN,
+    COMPOSITOR_DIAGNOSIS, COMPOSITOR_DRAWING_DECIDED, COMPOSITOR_DRAWING_DIFFERS,
+    COMPOSITOR_DRAWING_NOT_WRITTEN, COMPOSITOR_FAILED, COMPOSITOR_FRAME_ATTRIBUTION,
+    COMPOSITOR_FRAME_STATISTICS, COMPOSITOR_IMAGE_NOT_DRAWN, COMPOSITOR_INTERFACES_NOT_SERVED,
+    COMPOSITOR_INTERFACES_SERVED, COMPOSITOR_KEYBOARD_LAYOUT, COMPOSITOR_KIOSK_CLIENT_REFUSED,
+    COMPOSITOR_KIOSK_PROGRAM_CONNECTED, COMPOSITOR_KIOSK_PROGRAM_LEFT, COMPOSITOR_LAYOUTS_NOT_READ,
+    COMPOSITOR_NESTED, COMPOSITOR_SERVING, COMPOSITOR_STARTS_LOCKED, COMPOSITOR_STARTS_UNLOCKED,
+    COMPOSITOR_STATE_NOT_HERS, COMPOSITOR_STOPPING, COMPOSITOR_SYSTEMD_NOT_TOLD, FRAMES_PRESENTED,
+};
+use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
 use atomos_syscall::process::{Resource, Rlimit, getrlimit, prlimit};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
@@ -54,6 +68,22 @@ fn refused_on(bus: &str, arguments: &[&str]) -> (Option<i32>, String) {
             .env("DBUS_SYSTEM_BUS_ADDRESS", bus)
             .env("XDG_SESSION_ID", "31"),
     )
+}
+
+/// How the program's line of an entry of `message` at `priority` starts:
+/// its level, then the message's name, as `atomos_journal::Entry::text`
+/// writes it.
+fn opening(priority: Priority, message: &atomos_journal::message::Message) -> String {
+    format!("<{}>[{}] ", priority.level(), message.name)
+}
+
+/// The text of the program's `line`: what follows its level and the name
+/// of its entry's message.
+fn text_of(line: &str) -> &str {
+    let rest = line.get(3..).unwrap_or_default();
+    rest.strip_prefix('[')
+        .and_then(|named| named.split_once("] "))
+        .map_or(rest, |(_, text)| text)
 }
 
 /// `run` run to its end: its exit code and its line at error priority.
@@ -103,8 +133,11 @@ fn on_a_device_s_screen_a_compositor_refused_its_filter_does_not_serve() {
     assert_eq!(output.status.code(), Some(1), "{said}{log}");
     assert_eq!(
         said,
-        "<3>the kernel refused the filter against switching the consoles: Function not \
-         implemented (os error 38)\n"
+        format!(
+            "{}the kernel refused the filter against switching the consoles: Function not \
+             implemented (os error 38)\n",
+            opening(Priority::Error, &COMPOSITOR_FAILED)
+        )
     );
     // Read as memcheck's answers to the instrument are read: one way of
     // judging descriptors (`atomos_testkit::retained::descriptors::read`).
@@ -123,9 +156,12 @@ fn an_unknown_argument_is_refused_with_the_known_ones() {
     assert_eq!(code, Some(1));
     assert_eq!(
         said,
-        "<3>unknown argument \"--fullscreen\"; known: --check-every-frame, --frame-records, \
-         --headless, --device PATH, --bus ADDRESS, --session-target UNIT, --state DIRECTORY, \
-         --administrator-key CHORD, --blank-after SECONDS, --kiosk, --greeter, --drawing PATH\n"
+        format!(
+            "{}unknown argument \"--fullscreen\"; known: --check-every-frame, --frame-records, \
+             --headless, --device PATH, --bus ADDRESS, --session-target UNIT, --state DIRECTORY, \
+             --administrator-key CHORD, --blank-after SECONDS, --kiosk, --greeter, --drawing PATH\n",
+            opening(Priority::Error, &COMPOSITOR_FAILED)
+        )
     );
 }
 
@@ -133,10 +169,22 @@ fn an_unknown_argument_is_refused_with_the_known_ones() {
 fn a_device_needs_its_path_and_one_argument_only() {
     let (code, said) = refused(&["--device"]);
     assert_eq!(code, Some(1));
-    assert_eq!(said, "<3>--device needs the path of a DRM device\n");
+    assert_eq!(
+        said,
+        format!(
+            "{}--device needs the path of a DRM device\n",
+            opening(Priority::Error, &COMPOSITOR_FAILED)
+        )
+    );
     let (code, said) = refused(&["--headless", "--device"]);
     assert_eq!(code, Some(1));
-    assert_eq!(said, "<3>unexpected argument \"--device\"\n");
+    assert_eq!(
+        said,
+        format!(
+            "{}unexpected argument \"--device\"\n",
+            opening(Priority::Error, &COMPOSITOR_FAILED)
+        )
+    );
 }
 
 #[test]
@@ -144,7 +192,10 @@ fn a_device_without_a_system_bus_is_said() {
     let (code, said) = refused(&["--device", "/dev/dri/card0"]);
     assert_eq!(code, Some(1));
     assert!(
-        said.starts_with("<3>the system bus could not be reached"),
+        said.starts_with(&format!(
+            "{}the system bus could not be reached",
+            opening(Priority::Error, &COMPOSITOR_FAILED)
+        )),
         "{said}"
     );
 }
@@ -156,7 +207,11 @@ fn a_device_that_cannot_be_read_is_said() {
     let (code, said) = refused_on(bus.address(), &["--device", "/dev/dri/card9"]);
     assert_eq!(code, Some(1));
     assert!(
-        said.starts_with("<3>the device /dev/dri/card9 could not be read: no device of the kernel's has this name"),
+        said.starts_with(&format!(
+            "{}the device /dev/dri/card9 could not be read: no device of the kernel's has this \
+             name",
+            opening(Priority::Error, &COMPOSITOR_FAILED)
+        )),
         "{said}"
     );
     // The seat was taken, its input devices offered and refused, before
@@ -175,7 +230,13 @@ fn a_device_that_is_no_drm_device_is_said() {
     let logind = LogindStandIn::start(&bus, Keeping::default());
     let (code, said) = refused_on(bus.address(), &["--device", "/dev/null"]);
     assert_eq!(code, Some(1));
-    assert!(said.starts_with("<3>the DRM device refused to "), "{said}");
+    assert!(
+        said.starts_with(&format!(
+            "{}the DRM device refused to ",
+            opening(Priority::Error, &COMPOSITOR_FAILED)
+        )),
+        "{said}"
+    );
     let calls = logind.calls();
     assert!(calls.contains(&"TakeControl 0".to_owned()), "{calls:?}");
     assert!(calls.contains(&"TakeDevice 1 3".to_owned()), "{calls:?}");
@@ -211,10 +272,11 @@ fn a_compositor_drawing_as_its_units_were_started_for_says_nothing_of_it() {
         let said = String::from_utf8_lossy(&output.stderr);
         assert_eq!(output.status.code(), Some(1), "{said}");
         assert_eq!(
-            said.contains(
-                "<4>atomos-drawing.service found the machine drawing with the GPU, so the \
-                 desktop shell's parts started for it, but the compositor draws in software"
-            ),
+            said.contains(&format!(
+                "{}atomos-drawing.service found the machine drawing with the GPU, so the \
+                 desktop shell's parts started for it, but the compositor draws in software",
+                opening(Priority::Warning, &COMPOSITOR_DRAWING_DIFFERS)
+            )),
             warned,
             "{arguments:?} {told}: {said}"
         );
@@ -237,11 +299,12 @@ fn asked_what_the_machine_draws_with_it_writes_one_of_the_two_environments_and_s
     let said = String::from_utf8_lossy(&output.stderr);
     assert!(output.status.success(), "{said}");
     let written = std::fs::read_to_string(&path).expect("the environment written");
+    let decided = opening(Priority::Info, &COMPOSITOR_DRAWING_DECIDED);
     let line = said
         .lines()
-        .find(|line| line.starts_with("<6>the machine draws "))
+        .find_map(|line| line.strip_prefix(decided.as_str()))
         .unwrap_or_else(|| panic!("nothing said of the drawing: {said}"));
-    if line.starts_with("<6>the machine draws in software, as ") {
+    if line.starts_with("the machine draws in software, as ") {
         assert_eq!(written, SOFTWARE);
         assert!(
             line.ends_with(
@@ -252,7 +315,7 @@ fn asked_what_the_machine_draws_with_it_writes_one_of_the_two_environments_and_s
     } else {
         assert_eq!(written, "");
         assert!(
-            line.starts_with("<6>the machine draws on the GPU, with "),
+            line.starts_with("the machine draws on the GPU, with "),
             "{line}"
         );
     }
@@ -272,8 +335,11 @@ fn an_environment_that_cannot_be_written_is_said_and_fails_the_drawing_unit() {
     assert_eq!(code, Some(1));
     assert_eq!(
         said,
-        "<3>/nonexistent/atomos-drawing/drawing.env could not be written: No such file or \
-         directory (os error 2)\n"
+        format!(
+            "{}/nonexistent/atomos-drawing/drawing.env could not be written: No such file or \
+             directory (os error 2)\n",
+            opening(Priority::Error, &COMPOSITOR_DRAWING_NOT_WRITTEN)
+        )
     );
 }
 
@@ -290,8 +356,11 @@ fn without_a_runtime_directory_from_systemd_it_does_not_start() {
     assert_eq!(code, Some(1));
     assert_eq!(
         said,
-        "<3>no runtime directory: RUNTIME_DIRECTORY, which systemd sets to the directory of the \
-         unit's RuntimeDirectory=, is unset\n"
+        format!(
+            "{}no runtime directory: RUNTIME_DIRECTORY, which systemd sets to the directory of \
+             the unit's RuntimeDirectory=, is unset\n",
+            opening(Priority::Error, &COMPOSITOR_FAILED)
+        )
     );
 }
 
@@ -304,8 +373,9 @@ fn a_runtime_directory_that_is_not_there_is_said_by_its_path() {
     assert_eq!(
         said,
         format!(
-            "<3>no Wayland socket could be bound: the lock file of a socket could not be made \
-             in {NO_RUNTIME}\n"
+            "{}no Wayland socket could be bound: the lock file of a socket could not be made \
+             in {NO_RUNTIME}\n",
+            opening(Priority::Error, &COMPOSITOR_FAILED)
         )
     );
 }
@@ -389,14 +459,12 @@ fn a_refused_connection_pauses_the_socket_and_is_served_once_descriptors_are_fre
     assert!(succeeded, "{said}");
     let of_the_socket: Vec<&str> = said
         .lines()
-        .filter(|line| {
-            line.get(3..)
-                .is_some_and(|line| line.starts_with(&format!("{name}: ")))
-        })
+        .filter(|line| text_of(line).starts_with(&format!("{name}: ")))
         .collect();
+    let again = opening(Priority::Info, &ACCEPTING_AGAIN);
     let resumed = of_the_socket
         .last()
-        .and_then(|line| line.strip_prefix(&format!("<6>{name}: accepting again, after ")))
+        .and_then(|line| line.strip_prefix(&format!("{again}{name}: accepting again, after ")))
         .and_then(|line| line.strip_suffix(" failure(s) in a row"))
         .and_then(|failed| failed.parse::<u32>().ok())
         .unwrap_or_else(|| panic!("the run's end said last: {said}"));
@@ -408,15 +476,16 @@ fn a_refused_connection_pauses_the_socket_and_is_served_once_descriptors_are_fre
         .take_while(|failed| *failed <= resumed)
         .map(|failed| {
             format!(
-                "<3>{name}: a connection could not be accepted, {failed} time(s) in a row: {}; \
+                "{}{name}: a connection could not be accepted, {failed} time(s) in a row: {}; \
                  asked again in {} ms",
+                opening(Priority::Error, &CONNECTION_NOT_ACCEPTED),
                 atomos_error::said(&std::io::Error::from(Errno::MFILE)),
                 pause_of(failed).as_millis()
             )
         })
         .collect();
     wanted.push(format!(
-        "<6>{name}: accepting again, after {resumed} failure(s) in a row"
+        "{again}{name}: accepting again, after {resumed} failure(s) in a row"
     ));
     assert!(resumed >= 2, "{said}");
     assert_eq!(of_the_socket, wanted, "{said}");
@@ -437,7 +506,10 @@ fn the_headless_program_serves_until_sigterm_and_removes_its_socket() {
     assert_eq!(program.name, "wayland-1");
     assert_eq!(
         program.serving,
-        "<6>serving wayland-1 on HEADLESS-1, 1920x1080 at 60.000 Hz"
+        format!(
+            "{}serving wayland-1 on HEADLESS-1, 1920x1080 at 60.000 Hz",
+            opening(Priority::Info, &COMPOSITOR_SERVING)
+        )
     );
     let socket = program.runtime.path().join(&program.name);
     // A client connects and is served: the display answers its sync.
@@ -452,15 +524,29 @@ fn the_headless_program_serves_until_sigterm_and_removes_its_socket() {
     // stopped before it was shown.
     let lines: Vec<&str> = said.lines().collect();
     assert_eq!(lines.len(), 3, "{said}");
-    assert_eq!(lines[0], "<5>stopping, as SIGTERM asked");
-    assert!(lines[1].starts_with("<6>frames: "), "{said}");
+    assert_eq!(
+        lines[0],
+        format!(
+            "{}stopping, as SIGTERM asked",
+            opening(Priority::Notice, &COMPOSITOR_STOPPING)
+        )
+    );
+    assert!(
+        lines[1].starts_with(&format!(
+            "{}frames: ",
+            opening(Priority::Info, &COMPOSITOR_FRAME_STATISTICS)
+        )),
+        "{said}"
+    );
     assert!(
         lines[1].contains(" late; 0 checked against them drawn whole, 0 differing; drawing p50 "),
         "{said}"
     );
     assert!(
-        lines[2].starts_with("<6>[frames-presented] HEADLESS-1 in ")
-            && lines[2].ends_with("; no drop"),
+        lines[2].starts_with(&format!(
+            "{}HEADLESS-1 in ",
+            opening(Priority::Info, &FRAMES_PRESENTED)
+        )) && lines[2].ends_with("; no drop"),
         "{said}"
     );
     assert!(runtime.path().exists());
@@ -505,7 +591,10 @@ fn it_binds_in_the_runtime_directory_systemd_names_not_in_the_session_s() {
     ]);
     assert_eq!(
         program.serving,
-        "<6>serving wayland-1 on HEADLESS-1, 1920x1080 at 60.000 Hz"
+        format!(
+            "{}serving wayland-1 on HEADLESS-1, 1920x1080 at 60.000 Hz",
+            opening(Priority::Info, &COMPOSITOR_SERVING)
+        )
     );
     let before = program.before.clone();
     let socket = program.runtime.path().join("wayland-1");
@@ -514,7 +603,10 @@ fn it_binds_in_the_runtime_directory_systemd_names_not_in_the_session_s() {
     let (succeeded, said, _runtime) = stopped(program);
     assert!(succeeded, "{said}");
     assert!(
-        before.contains("<5>no session bus (--bus): the privileged interfaces are not served\n"),
+        before.contains(&format!(
+            "{}no session bus (--bus): the privileged interfaces are not served\n",
+            opening(Priority::Notice, &COMPOSITOR_INTERFACES_NOT_SERVED)
+        )),
         "{before}"
     );
     // The session's directory holds nothing of the program's.
@@ -534,17 +626,23 @@ fn a_test_asks_the_check_and_the_records_at_the_start_and_no_signal_switches_the
     for (ask, said) in [
         (
             "--check-every-frame",
-            "<5>the check of every frame against it drawn whole is on",
+            format!(
+                "{}the check of every frame against it drawn whole is on",
+                opening(Priority::Notice, &COMPOSITOR_DAMAGE_CHECK)
+            ),
         ),
         (
             "--frame-records",
-            "<5>each frame's record and each client's end are said at debug priority",
+            format!(
+                "{}each frame's record and each client's end are said at debug priority",
+                opening(Priority::Notice, &COMPOSITOR_DIAGNOSIS)
+            ),
         ),
     ] {
         let mut command = atomos_testkit::run::command(PROGRAM);
         command.arg(ask);
         let mut program = started_by(command, &[], &[]);
-        assert_eq!(line_after(&mut program.lines, said), said);
+        assert_eq!(line_after(&mut program.lines, &said), said);
         let pid =
             Pid::from_raw(i32::try_from(program.child.0.id()).expect("a pid")).expect("a pid");
         // Every signal but the three that stop it is blocked: the kernel's
@@ -582,7 +680,13 @@ fn a_test_asks_the_check_and_the_records_at_the_start_and_no_signal_switches_the
         // word after the ask is its stop.
         assert_eq!(
             said.lines().next(),
-            Some("<5>stopping, as SIGTERM asked"),
+            Some(
+                format!(
+                    "{}stopping, as SIGTERM asked",
+                    opening(Priority::Notice, &COMPOSITOR_STOPPING)
+                )
+                .as_str()
+            ),
             "{said}"
         );
     }
@@ -599,12 +703,18 @@ fn the_frame_records_switch_the_attribution_on_and_the_stop_switches_it_off() {
     let mut command = atomos_testkit::run::command(PROGRAM);
     command.arg("--frame-records");
     let mut program = started_by(command, &[], &[]);
-    let on = "<5>the attribution of frames to whom they are for is on";
-    assert_eq!(line_after(&mut program.lines, on), on);
+    let on = format!(
+        "{}the attribution of frames to whom they are for is on",
+        opening(Priority::Notice, &COMPOSITOR_FRAME_ATTRIBUTION)
+    );
+    assert_eq!(line_after(&mut program.lines, &on), on);
     let (succeeded, said, _runtime) = stopped(program);
     assert!(succeeded, "{said}");
     assert!(
-        said.contains("<5>the attribution of frames to whom they are for is off\n"),
+        said.contains(&format!(
+            "{}the attribution of frames to whom they are for is off\n",
+            opening(Priority::Notice, &COMPOSITOR_FRAME_ATTRIBUTION)
+        )),
         "{said}"
     );
 }
@@ -621,10 +731,25 @@ fn a_hang_up_stops_it_cleanly_as_sigterm_does() {
     // statistics and its output's frame record.
     let lines: Vec<&str> = said.lines().collect();
     assert_eq!(lines.len(), 3, "{said}");
-    assert_eq!(lines[0], "<5>stopping, as SIGHUP asked");
-    assert!(lines[1].starts_with("<6>frames: "), "{said}");
+    assert_eq!(
+        lines[0],
+        format!(
+            "{}stopping, as SIGHUP asked",
+            opening(Priority::Notice, &COMPOSITOR_STOPPING)
+        )
+    );
     assert!(
-        lines[2].starts_with("<6>[frames-presented] HEADLESS-1 in "),
+        lines[1].starts_with(&format!(
+            "{}frames: ",
+            opening(Priority::Info, &COMPOSITOR_FRAME_STATISTICS)
+        )),
+        "{said}"
+    );
+    assert!(
+        lines[2].starts_with(&format!(
+            "{}HEADLESS-1 in ",
+            opening(Priority::Info, &FRAMES_PRESENTED)
+        )),
         "{said}"
     );
     assert!(
@@ -658,11 +783,17 @@ fn a_systemd_that_cannot_be_told_is_said_and_the_program_serves() {
     let (succeeded, said, _runtime) = stopped(program);
     assert!(succeeded, "{said}");
     assert!(
-        said.starts_with("<4>systemd could not be told the compositor is ready: "),
+        said.starts_with(&format!(
+            "{}systemd could not be told the compositor is ready: ",
+            opening(Priority::Warning, &COMPOSITOR_SYSTEMD_NOT_TOLD)
+        )),
         "{said}"
     );
     assert!(
-        said.contains("<4>systemd could not be told the compositor is stopping: "),
+        said.contains(&format!(
+            "{}systemd could not be told the compositor is stopping: ",
+            opening(Priority::Warning, &COMPOSITOR_SYSTEMD_NOT_TOLD)
+        )),
         "{said}"
     );
 }
@@ -698,7 +829,10 @@ fn the_state_directory_s_record_is_read_as_it_starts_and_one_unread_is_set_aside
     assert!(succeeded, "{said}");
     let all = format!("{before}{said}");
     assert!(
-        all.contains("<4>the windows open as new ones: the record of their layouts"),
+        all.contains(&format!(
+            "{}the windows open as new ones: the record of their layouts",
+            opening(Priority::Warning, &COMPOSITOR_LAYOUTS_NOT_READ)
+        )),
         "{all}"
     );
     assert_eq!(
@@ -724,7 +858,8 @@ fn a_state_that_is_no_directory_is_said_and_kept_no_window_s_place() {
     let all = format!("{before}{said}");
     assert!(
         all.contains(&format!(
-            "<3>the state handed at {} is not the person's own directory (",
+            "{}the state handed at {} is not the person's own directory (",
+            opening(Priority::Error, &COMPOSITOR_STATE_NOT_HERS),
             state.display()
         )),
         "{all}"
@@ -746,11 +881,19 @@ fn a_cursor_theme_without_the_pointer_s_image_is_said_and_the_program_serves() {
     let before = program.before.clone();
     let (succeeded, said, _runtime) = stopped(program);
     assert!(succeeded, "{said}");
-    assert!(before.contains("<6>the keyboard's layout is "), "{before}");
     assert!(
-        said.contains(
-            "<4>the pointer has no image of its own: the cursor theme Adwaita has no cursor default\n"
-        ),
+        before.contains(&format!(
+            "{}the keyboard's layout is ",
+            opening(Priority::Info, &COMPOSITOR_KEYBOARD_LAYOUT)
+        )),
+        "{before}"
+    );
+    assert!(
+        said.contains(&format!(
+            "{}the pointer has no image of its own: the cursor theme Adwaita has no cursor \
+             default\n",
+            opening(Priority::Warning, &COMPOSITOR_IMAGE_NOT_DRAWN)
+        )),
         "{said}"
     );
 }
@@ -762,9 +905,35 @@ fn without_a_session_bus_the_interfaces_are_not_served_and_that_is_said() {
     let (succeeded, said, _runtime) = stopped(program);
     assert!(succeeded, "{said}");
     assert!(
-        before.contains("<5>no session bus (--bus): the privileged interfaces are not served\n"),
+        before.contains(&format!(
+            "{}no session bus (--bus): the privileged interfaces are not served\n",
+            opening(Priority::Notice, &COMPOSITOR_INTERFACES_NOT_SERVED)
+        )),
         "{before}"
     );
+}
+
+/// The next line the program says of an entry of one of `messages`, each
+/// at its priority, the lines before it skipped, without its line end.
+fn entry_after(
+    lines: &mut BufReader<ChildStderr>,
+    messages: &[(Priority, &atomos_journal::message::Message)],
+) -> String {
+    let openings: Vec<String> = messages
+        .iter()
+        .map(|(priority, message)| opening(*priority, message))
+        .collect();
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    let mut said = String::new();
+    loop {
+        let line = next_line(lines, &mut said, deadline, &openings.join(" or "));
+        if openings
+            .iter()
+            .any(|opened| line.starts_with(opened.as_str()))
+        {
+            return line.trim_end().to_owned();
+        }
+    }
 }
 
 /// The next line the program says that starts with `prefix`, the lines
@@ -848,7 +1017,10 @@ fn a_session_bus_that_cannot_be_reached_is_said_and_the_program_serves() {
     let (succeeded, said, _runtime) = stopped(program);
     assert!(succeeded, "{said}");
     assert!(
-        line.starts_with("<4>the privileged interfaces are not served: the session's bus failed"),
+        line.starts_with(&format!(
+            "{}the privileged interfaces are not served: the session's bus failed",
+            opening(Priority::Warning, &COMPOSITOR_INTERFACES_NOT_SERVED)
+        )),
         "{line}"
     );
 }
@@ -873,14 +1045,18 @@ fn a_bus_handed_that_is_no_socket_of_hers_is_said_and_neither_served_nor_started
     let (succeeded, said, _runtime) = stopped(program);
     assert!(succeeded, "{said}");
     let line = format!(
-        "<3>the bus handed at {} is not the person's own socket, so the compositor serves its \
+        "{}the bus handed at {} is not the person's own socket, so the compositor serves its \
          privileged interfaces on no bus, and does not start graphical-session.target: the \
          graphical session does not start",
+        opening(Priority::Error, &COMPOSITOR_BUS_NOT_HERS),
         planted.display()
     );
     assert!(before.contains(&line), "{before}");
     assert!(
-        before.contains("<5>no session bus (--bus): the privileged interfaces are not served\n"),
+        before.contains(&format!(
+            "{}no session bus (--bus): the privileged interfaces are not served\n",
+            opening(Priority::Notice, &COMPOSITOR_INTERFACES_NOT_SERVED)
+        )),
         "{before}"
     );
 }
@@ -1018,7 +1194,8 @@ fn a_client_that_never_stops_writing_is_disconnected_and_the_others_go_on() {
     // line names the client, the budget, what of the time measured was its
     // own, and the kind of request its time went to most.
     let ended = format!(
-        "<4>the client of process {} was disconnected: ",
+        "{}the client of process {} was disconnected: ",
+        opening(Priority::Warning, &COMPOSITOR_CLIENT_DISCONNECTED),
         this_process()
     );
     assert!(
@@ -1034,7 +1211,8 @@ fn a_client_that_never_stops_writing_is_disconnected_and_the_others_go_on() {
     // A dispatch ended at its deadline held the compositor past its part
     // of the processor: said as a notice, with what its time went to.
     let held = format!(
-        "<5>a dispatch of the client of process {} held the compositor for ",
+        "{}a dispatch of the client of process {} held the compositor for ",
+        opening(Priority::Notice, &COMPOSITOR_CLIENT_HELD),
         this_process()
     );
     if said.contains("one dispatch of its requests kept the compositor for ") {
@@ -1110,8 +1288,9 @@ fn a_client_past_its_objects_is_told_no_memory_and_the_others_go_on() {
     assert!(succeeded, "{said}");
     assert!(
         said.contains(&format!(
-            "<4>the client of process {} was disconnected: it held {} objects, past the {} a \
+            "{}the client of process {} was disconnected: it held {} objects, past the {} a \
              client may\n",
+            opening(Priority::Warning, &COMPOSITOR_CLIENT_DISCONNECTED),
             this_process(),
             quota::OBJECTS + 1,
             quota::OBJECTS
@@ -1148,8 +1327,9 @@ fn a_client_the_protocol_ends_is_said_with_the_error_s_name_and_the_others_go_on
     let (succeeded, said, _runtime) = stopped(program);
     assert!(succeeded, "{said}");
     let line = format!(
-        "<4>the client of process {} was disconnected for a protocol error: \
+        "{}the client of process {} was disconnected for a protocol error: \
          wl_surface.invalid_scale (0); it was told \"the buffer scale must be 1 or more\"\n",
+        opening(Priority::Warning, &COMPOSITOR_CLIENT_DISCONNECTED),
         this_process()
     );
     assert_eq!(said.matches(&line).count(), 1, "{said}");
@@ -1159,10 +1339,14 @@ fn a_client_the_protocol_ends_is_said_with_the_error_s_name_and_the_others_go_on
 fn on_a_session_bus_the_program_holds_its_name_and_answers() {
     let bus = Bus::start("compositor-interfaces");
     let mut program = started_on(&["--bus".as_ref(), OsStr::new(bus.address())], &[]);
-    let line = line_after(&mut program.lines, "<6>the privileged interfaces");
+    let served = opening(Priority::Info, &COMPOSITOR_INTERFACES_SERVED);
+    let line = line_after(&mut program.lines, &served);
     assert_eq!(
         line,
-        "<6>the privileged interfaces are served as de.ts13.atomos.Compositor on the session's bus"
+        format!(
+            "{served}the privileged interfaces are served as de.ts13.atomos.Compositor on the \
+             session's bus"
+        )
     );
     // Its object answers: a ping, through the program's own loop.
     let mut client =
@@ -1186,12 +1370,13 @@ fn the_program_says_what_a_client_s_processor_budget_leaves_out() {
     // The machine the tests run on has its /proc; a control group with
     // memory.pressure where the kernel keeps pressure stall information.
     assert!(
-        before.lines().any(|line| line.starts_with(
-            "<6>a client is charged only the processor time its requests used: the \
+        before.lines().any(|line| line.starts_with(&format!(
+            "{}a client is charged only the processor time its requests used: the \
              hypervisor's time left out, the processors' steal from /proc/stat; memory stalls \
              left out as far as the thread spent them in the kernel, the control group's \
-             stalls "
-        )),
+             stalls ",
+            opening(Priority::Info, &COMPOSITOR_CLIENT_CHARGING)
+        ))),
         "{before}"
     );
 }
@@ -1204,9 +1389,10 @@ fn the_program_says_a_client_s_failure_ends_that_client_alone() {
     let (succeeded, said, _runtime) = stopped(program);
     assert!(succeeded, "{said}");
     assert!(
-        before.contains(
-            "<6>a failure in one client's request ends that client alone: built to unwind\n"
-        ),
+        before.contains(&format!(
+            "{}a failure in one client's request ends that client alone: built to unwind\n",
+            opening(Priority::Info, &COMPOSITOR_CLIENT_FAILURES_CONTAINED)
+        )),
         "{before}"
     );
 }
@@ -1292,7 +1478,8 @@ fn a_kiosk_tells_systemd_it_is_ready_and_serves_one_client_at_a_time_on_wayland_
     assert_eq!(
         program.serving,
         format!(
-            "<6>serving the kiosk on HEADLESS-1, 1920x1080 at 60.000 Hz, at {}",
+            "{}serving the kiosk on HEADLESS-1, 1920x1080 at 60.000 Hz, at {}",
+            opening(Priority::Info, &COMPOSITOR_SERVING),
             socket.display()
         )
     );
@@ -1301,27 +1488,57 @@ fn a_kiosk_tells_systemd_it_is_ready_and_serves_one_client_at_a_time_on_wayland_
     assert!(socket.exists(), "{}", socket.display());
     let first = connected_and_served(&socket);
     assert_eq!(
-        line_after(&mut program.lines, "<6>the kiosk's program "),
-        "<6>the kiosk's program connected"
+        entry_after(
+            &mut program.lines,
+            &[
+                (Priority::Info, &COMPOSITOR_KIOSK_PROGRAM_CONNECTED),
+                (Priority::Info, &COMPOSITOR_KIOSK_PROGRAM_LEFT),
+            ]
+        ),
+        format!(
+            "{}the kiosk's program connected",
+            opening(Priority::Info, &COMPOSITOR_KIOSK_PROGRAM_CONNECTED)
+        )
     );
     // A second while the first is connected: closed at once, and said.
     let mut second = UnixStream::connect(&socket).expect("a connection");
     assert_eq!(
         line_after(&mut program.lines, "<4>"),
-        "<4>refused a second client of the kiosk, while one is connected"
+        format!(
+            "{}refused a second client of the kiosk, while one is connected",
+            opening(Priority::Warning, &COMPOSITOR_KIOSK_CLIENT_REFUSED)
+        )
     );
     let mut byte = [0_u8; 1];
     assert_eq!(second.read(&mut byte).expect("its end"), 0);
     // The first leaves; the next is served.
     drop(first);
     assert_eq!(
-        line_after(&mut program.lines, "<6>the kiosk's program "),
-        "<6>the kiosk's program left; waiting for it to connect again"
+        entry_after(
+            &mut program.lines,
+            &[
+                (Priority::Info, &COMPOSITOR_KIOSK_PROGRAM_CONNECTED),
+                (Priority::Info, &COMPOSITOR_KIOSK_PROGRAM_LEFT),
+            ]
+        ),
+        format!(
+            "{}the kiosk's program left; waiting for it to connect again",
+            opening(Priority::Info, &COMPOSITOR_KIOSK_PROGRAM_LEFT)
+        )
     );
     let _third = connected_and_served(&socket);
     assert_eq!(
-        line_after(&mut program.lines, "<6>the kiosk's program "),
-        "<6>the kiosk's program connected"
+        entry_after(
+            &mut program.lines,
+            &[
+                (Priority::Info, &COMPOSITOR_KIOSK_PROGRAM_CONNECTED),
+                (Priority::Info, &COMPOSITOR_KIOSK_PROGRAM_LEFT),
+            ]
+        ),
+        format!(
+            "{}the kiosk's program connected",
+            opening(Priority::Info, &COMPOSITOR_KIOSK_PROGRAM_CONNECTED)
+        )
     );
     let (succeeded, said, runtime) = stopped(program);
     assert!(succeeded, "{said}");
@@ -1359,8 +1576,17 @@ fn a_watchdog_of_any_length_neither_spins_nor_overflows_the_loop() {
     assert_eq!(systemd_was_told(&systemd), "READY=1");
     let _client = connected_and_served(&program.runtime.path().join("wayland-0"));
     assert_eq!(
-        line_after(&mut program.lines, "<6>the kiosk's program "),
-        "<6>the kiosk's program connected"
+        entry_after(
+            &mut program.lines,
+            &[
+                (Priority::Info, &COMPOSITOR_KIOSK_PROGRAM_CONNECTED),
+                (Priority::Info, &COMPOSITOR_KIOSK_PROGRAM_LEFT),
+            ]
+        ),
+        format!(
+            "{}the kiosk's program connected",
+            opening(Priority::Info, &COMPOSITOR_KIOSK_PROGRAM_CONNECTED)
+        )
     );
     let (succeeded, said, _runtime) = stopped(program);
     assert!(succeeded, "{said}");
@@ -1408,11 +1634,17 @@ fn nested_in_a_person_s_session_ctrl_c_ends_it_and_leaves_her_graphical_session(
     let asked = manager(&bus, socket.clone(), ());
     // Not its session's display server: it starts nothing of her graphical
     // session, and says why, once it serves.
-    let served = said_to_the_line_with(&mut program.lines, "<6>the privileged interfaces");
+    let served = said_to_the_line_with(
+        &mut program.lines,
+        &opening(Priority::Info, &COMPOSITOR_INTERFACES_SERVED),
+    );
     assert!(
-        served
-            .lines()
-            .any(|line| line == format!("<6>{}", starting::NESTED)),
+        served.lines().any(|line| line
+            == format!(
+                "{}{}",
+                opening(Priority::Info, &COMPOSITOR_NESTED),
+                starting::NESTED
+            )),
         "{served}"
     );
     let _client = connected_and_served(&socket);
@@ -1425,13 +1657,35 @@ fn nested_in_a_person_s_session_ctrl_c_ends_it_and_leaves_her_graphical_session(
     assert!(stopping.elapsed() < ending::ENDING, "{said}");
     let lines: Vec<&str> = said.lines().collect();
     assert_eq!(lines.len(), 4, "{said}");
-    assert_eq!(lines[0], "<5>stopping, as SIGINT asked");
-    assert!(lines[1].starts_with("<6>frames: "), "{said}");
+    assert_eq!(
+        lines[0],
+        format!(
+            "{}stopping, as SIGINT asked",
+            opening(Priority::Notice, &COMPOSITOR_STOPPING)
+        )
+    );
     assert!(
-        lines[2].starts_with("<6>[frames-presented] HEADLESS-1 in "),
+        lines[1].starts_with(&format!(
+            "{}frames: ",
+            opening(Priority::Info, &COMPOSITOR_FRAME_STATISTICS)
+        )),
         "{said}"
     );
-    assert_eq!(lines[3], format!("<6>{}", ending::NESTED));
+    assert!(
+        lines[2].starts_with(&format!(
+            "{}HEADLESS-1 in ",
+            opening(Priority::Info, &FRAMES_PRESENTED)
+        )),
+        "{said}"
+    );
+    assert_eq!(
+        lines[3],
+        format!(
+            "{}{}",
+            opening(Priority::Info, &COMPOSITOR_NESTED),
+            ending::NESTED
+        )
+    );
     assert!(!socket.exists(), "the socket is still there");
     // Her manager was asked nothing by it: the first call it had is the
     // test's own, made once the program had ended.
@@ -1471,7 +1725,8 @@ fn a_greeter_s_compositor_binds_its_socket_and_closes_a_connection_of_no_login_s
     let mut program = greeting(&[]);
     assert!(
         program.serving.starts_with(&format!(
-            "<6>serving {} to the greeter alone on ",
+            "{}serving {} to the greeter alone on ",
+            opening(Priority::Info, &COMPOSITOR_SERVING),
             program.name
         )),
         "{}",
@@ -1496,11 +1751,14 @@ fn a_greeter_s_compositor_binds_its_socket_and_closes_a_connection_of_no_login_s
     let mut client = UnixStream::connect(&socket).expect("connected");
     client.write_all(b"unread").expect("written");
     atomos_syscall::process::pidfd_send_signal(&process, Signal::CONT).expect("continued");
-    let refused = line_after(&mut program.lines, "<5>a connection is closed unread");
+    let closed = opening(Priority::Notice, &COMPOSITOR_CONNECTION_CLOSED_UNREAD);
+    let refused = line_after(&mut program.lines, &closed);
     assert_eq!(
         refused,
-        "<5>a connection is closed unread: a greeter's compositor serves the login screen's \
-         unit alone"
+        format!(
+            "{closed}a connection is closed unread: a greeter's compositor serves the login \
+             screen's unit alone"
+        )
     );
     // Closed already, as its line said: the read ends at once.
     let mut heard = Vec::new();
@@ -1518,19 +1776,14 @@ fn a_greeter_s_compositor_binds_its_socket_and_closes_a_connection_of_no_login_s
 #[test]
 fn a_greeter_s_compositor_on_a_session_bus_holds_no_name_there() {
     // The breaker of the greeter's one client: a bus given, the privileged
-    // interfaces are still not served -- said, and the name not held, so
-    // that a ping to it finds nobody. Its twin, the desktop's, answers
+    // interfaces are still not served -- an entry says why, none says them
+    // served, and the name is not held, so that a ping to it finds nobody.
+    // Its twin, the
+    // desktop's, answers
     // (`on_a_session_bus_the_program_holds_its_name_and_answers`).
     let bus = Bus::start("compositor-greeter");
     let program = greeting(&["--bus".as_ref(), OsStr::new(bus.address())]);
-    assert!(
-        program.before.contains(
-            "<6>the privileged interfaces are not served: a greeter's compositor answers its \
-             greeter alone\n"
-        ),
-        "{}",
-        program.before
-    );
+    let before = program.before.clone();
     let mut client =
         Connection::open(bus.address(), Timeout::Answer.duration()).expect("a connection");
     let ping = Message::method_call("/de/ts13/atomos/Compositor", "Ping")
@@ -1541,6 +1794,19 @@ fn a_greeter_s_compositor_on_a_session_bus_holds_no_name_there() {
     let (succeeded, said, _runtime) = stopped(program);
     assert!(succeeded, "{said}");
     assert!(answered.is_err(), "{answered:?}");
+    let all = format!("{before}{said}");
+    assert!(
+        all.contains(&format!(
+            "{}the privileged interfaces are not served: a greeter's compositor answers its \
+             greeter alone\n",
+            opening(Priority::Info, &COMPOSITOR_INTERFACES_NOT_SERVED)
+        )),
+        "{all}"
+    );
+    assert!(
+        !all.contains(&opening(Priority::Info, &COMPOSITOR_INTERFACES_SERVED)),
+        "{all}"
+    );
 }
 
 // --- the lock kept across a restart ------------------------------------------------
@@ -1564,7 +1830,10 @@ fn a_restarted_desktop_compositor_takes_back_its_lock_s_record_and_starts_as_it_
     let (succeeded, said, _runtime) = stopped(first);
     assert!(succeeded, "{said}");
     assert!(
-        before.contains("<6>the session starts unlocked: no compositor ran in it before\n"),
+        before.contains(&format!(
+            "{}the session starts unlocked: no compositor ran in it before\n",
+            opening(Priority::Info, &COMPOSITOR_STARTS_UNLOCKED)
+        )),
         "{before}"
     );
     assert_eq!(told_to(&systemd), ["FDSTORE=1\nFDNAME=session-lock (1)"]);
@@ -1590,10 +1859,13 @@ fn a_restarted_desktop_compositor_takes_back_its_lock_s_record_and_starts_as_it_
     let mut lines = BufReader::new(child.stderr.take().expect("its lines"));
     let mut said = String::new();
     let deadline = Instant::now() + Timeout::Start.duration();
-    let locked = "<5>the session starts locked: its compositor before this one left it locked, \
-                  or not known to be unlocked\n";
-    while !said.contains(locked) {
-        next_line(&mut lines, &mut said, deadline, locked);
+    let locked = format!(
+        "{}the session starts locked: its compositor before this one left it locked, or not \
+         known to be unlocked\n",
+        opening(Priority::Notice, &COMPOSITOR_STARTS_LOCKED)
+    );
+    while !said.contains(&locked) {
+        next_line(&mut lines, &mut said, deadline, &locked);
     }
     let process = Pid::from_raw(i32::try_from(child.id()).expect("a pid")).expect("a pid");
     let mut child = Killed(child);
@@ -1675,8 +1947,9 @@ fn a_desktop_whose_lock_s_record_cannot_be_stored_is_not_served() {
     )
     .expect("a socket's file");
     let refused = format!(
-        "<3>the lock's record could not be kept at {}; the session is not served without it: \
+        "{}the lock's record could not be kept at {}; the session is not served without it: \
          Connection refused (os error 111)\n",
+        opening(Priority::Error, &COMPOSITOR_FAILED),
         path.display()
     );
     for screen in [&["--headless"][..], &["--device", "/nonexistent/card0"]] {
@@ -1703,7 +1976,10 @@ fn a_desktop_whose_lock_s_record_cannot_be_stored_is_not_served() {
             Some(refused.as_str()),
             "{screen:?}: {said}"
         );
-        assert!(!said.contains("<6>serving "), "{said}");
+        assert!(
+            !said.contains(&opening(Priority::Info, &COMPOSITOR_SERVING)),
+            "{said}"
+        );
         // Nothing made where it would serve: no socket of any name -- a
         // desktop's first is `wayland-1` -- nor its lock.
         let made: Vec<_> = std::fs::read_dir(runtime.path())
@@ -1736,14 +2012,18 @@ fn a_restart_whose_lock_s_record_cannot_be_taken_back_is_not_served() {
     let said = String::from_utf8_lossy(&output.stderr);
     assert_eq!(output.status.code(), Some(1), "{said}");
     assert!(
-        said.contains(
-            "<3>the lock's record systemd handed back could not be taken; the session is not \
+        said.contains(&format!(
+            "{}the lock's record systemd handed back could not be taken; the session is not \
              served without it: the descriptors systemd handed in could not be taken: Bad file \
-             descriptor (os error 9)\n"
-        ),
+             descriptor (os error 9)\n",
+            opening(Priority::Error, &COMPOSITOR_FAILED)
+        )),
         "{said}"
     );
-    assert!(!said.contains("<6>serving "), "{said}");
+    assert!(
+        !said.contains(&opening(Priority::Info, &COMPOSITOR_SERVING)),
+        "{said}"
+    );
 }
 
 #[test]
@@ -1772,14 +2052,20 @@ fn descriptors_a_greeter_was_handed_and_could_not_take_are_said() {
     let said = String::from_utf8_lossy(&output.stderr);
     assert_eq!(output.status.code(), Some(1), "{said}");
     let handed = said
-        .find(
-            "<4>the descriptors systemd handed in could not be taken: Bad file descriptor (os \
+        .find(&format!(
+            "{}the descriptors systemd handed in could not be taken: Bad file descriptor (os \
              error 9)\n",
-        )
+            opening(Priority::Warning, &COMPOSITOR_DESCRIPTORS_NOT_TAKEN)
+        ))
         .expect("the hand-over said");
-    let ended = said.find("<3>").expect("the end said");
+    let ended = said
+        .find(&opening(Priority::Error, &COMPOSITOR_FAILED))
+        .expect("the end said");
     assert!(handed < ended, "{said}");
-    assert!(!said.contains("<6>serving "), "{said}");
+    assert!(
+        !said.contains(&opening(Priority::Info, &COMPOSITOR_SERVING)),
+        "{said}"
+    );
 }
 
 /// What `systemd` was told of a record since the last call, each message

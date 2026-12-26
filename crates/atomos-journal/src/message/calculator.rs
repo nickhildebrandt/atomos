@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The messages of atomos-calculator, the Calculator of the atomos
+//! Desktop: the session of its windows, kept between runs, and the
+//! clipboard it pastes from. What it says as every app does -- its
+//! translations, its icons, a setting, a calculation's panic -- is said by
+//! [`super::desktop`]'s messages.
+
+use super::Message;
+use super::declaration::messages;
+
+messages! {
+    /// The windows of the last session could not be read.
+    CALCULATOR_SESSION_NOT_READ = Message {
+        id: 0x5d4d_40c5_67df_4dbb_8a5e_af5e_4ad4_6848,
+        name: "calculator-session-not-read",
+        subject: "The Calculator's last session could not be read",
+        explanation: "The Calculator keeps its windows, their worksheets \
+                      and their history between runs in one file, \
+                      ~/.local/share/atomos-calculator/windows. The file is \
+                      there but could not be read, or did not read as a \
+                      session, for the reason the entry says: the Calculator \
+                      starts with a new window, and sets the file aside \
+                      beside it as windows.unreadable rather than writing \
+                      over it.",
+        remedy: "Nothing, where the worksheets need not come back. A file of \
+                 another form is a defect of atomos: report it with the file \
+                 set aside.",
+        finding: None,
+    };
+
+    /// The unreadable session could not be set aside.
+    CALCULATOR_SESSION_NOT_SET_ASIDE = Message {
+        id: 0x15b1_820f_cad4_4901_9b5f_42a0_aab0_e193,
+        name: "calculator-session-not-set-aside",
+        subject: "The Calculator's unreadable session could not be set aside",
+        explanation: "The Calculator's session file could not be read, and \
+                      setting it aside beside it failed too, for the reason \
+                      the entry says -- every name from windows.unreadable \
+                      to windows.unreadable.99 taken, or the folder not \
+                      writable. The file stays in its place, and no session \
+                      is written over it while the Calculator runs: its \
+                      windows are not kept for the next start.",
+        remedy: "Remove the files set aside before, or the session file \
+                 itself, from ~/.local/share/atomos-calculator, and start the \
+                 Calculator again.",
+        finding: None,
+    };
+
+    /// The windows could not be kept for the next start.
+    CALCULATOR_SESSION_NOT_WRITTEN = Message {
+        id: 0x695b_2a0f_a0cb_424d_98bd_03bf_6537_44c4,
+        name: "calculator-session-not-written",
+        subject: "The Calculator's windows could not be kept",
+        explanation: "The Calculator writes its windows, their worksheets and \
+                      their history to ~/.local/share/atomos-calculator/windows \
+                      as they change. A write failed, for the reason the \
+                      entry says -- the file could not be written, or the \
+                      thread writing it panicked -- and a toast said so: the \
+                      file keeps the session written before.",
+        remedy: "See whether ~/.local/share/atomos-calculator may be written \
+                 and its disk has room. A panic is a defect of atomos: report \
+                 the entry.",
+        finding: None,
+    };
+
+    /// The clipboard could not be read for a paste.
+    CALCULATOR_CLIPBOARD_NOT_READ = Message {
+        id: 0x45ba_0aa1_b6c2_4969_b909_64f4_4e22_2ac0,
+        name: "calculator-clipboard-not-read",
+        subject: "The Calculator could not read the clipboard",
+        explanation: "The person pasted into the Calculator, and the \
+                      clipboard's content could not be read as text, for \
+                      the reason the entry says: it holds no text, or the \
+                      program that holds it did not hand it over. The \
+                      Calculator said that the clipboard holds no text to \
+                      paste, and nothing was pasted.",
+        remedy: "Copy the text again, and paste. Where the program it was \
+                 copied from has ended, the clipboard may be empty.",
+        finding: None,
+    };
+}

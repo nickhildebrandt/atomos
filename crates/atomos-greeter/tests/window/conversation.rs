@@ -447,7 +447,7 @@ fn escape_cancels_a_prompt() {
     rig.peer.expect("Cancel", &json!({}));
     rig.peer.refuse("NotAuthenticating", &json!({}));
     rig.until_page("people");
-    assert!(rig.said.lines().is_empty(), "nothing went wrong");
+    assert!(rig.said.entries().is_empty(), "nothing went wrong");
 }
 
 fn going_back_while_judged_cancels_what_follows() {
