@@ -156,7 +156,7 @@ fn file_of(path: &Path) -> &'static str {
     {
         "project"
     } else {
-        "machine"
+        "image"
     }
 }
 
@@ -218,7 +218,7 @@ fn every_example_writes_every_choice_that_applies() {
 #[test]
 fn no_example_writes_the_standard() {
     let defaults = defaults();
-    let machine = of_file(&defaults, "machine");
+    let machine = of_file(&defaults, "image");
     // The table names one value for the fields a file most often repeats.
     for (path, value) in [("networks.role", "consumer"), ("pools.mirrored", "true")] {
         assert_eq!(machine.get(path).map(String::as_str), Some(value), "{path}");
@@ -306,7 +306,7 @@ fn of_either_file(out: &mut Defaults) {
     use atomos_config::schema;
     let test: schema::operator_tests::Test = block("name: t\nresolves: example.com\n");
     let placed: schema::operator_tests::TestFile = block("from: a\nto: /srv/b\n");
-    for file in ["machine", "project"] {
+    for file in ["image", "project"] {
         default_of(
             out,
             file,
@@ -350,7 +350,7 @@ fn of_either_file(out: &mut Defaults) {
 /// What the fields of a machine's blocks default to.
 fn of_a_machine_s_blocks(out: &mut Defaults) {
     use atomos_config::schema::{self, dns};
-    let m = "machine";
+    let m = "image";
     let file: schema::FileCopy = block("from: a\nto: /b\n");
     let resolvers: dns::Dns = block("upstream: [9.9.9.9, 149.112.112.112]\n");
     default_of(out, m, "dns.dnssec", resolvers.validates().to_string());
@@ -367,7 +367,7 @@ fn of_a_machine_s_blocks(out: &mut Defaults) {
 /// What a machine's own top-level fields and attachments default to.
 fn of_a_machine_s_own(out: &mut Defaults) {
     use atomos_config::project::Attachment;
-    let m = "machine";
+    let m = "image";
     let attachment: Attachment = block("network: lan\n");
     default_of(out, m, "networks.role", word(attachment.role().value));
 }
@@ -492,7 +492,7 @@ fn a_network_s_subdomain_is_derived_as_its_row_says() {
     assert_eq!(own(""), None);
     let row = table_row("networks.subdomain");
     assert!(
-        row.contains("| derived | the network's name, where its provider hands addresses out")
+        row.contains("| consequence | the network's name, where its provider hands addresses out")
             && row.contains("none where it hands none out"),
         "{row}"
     );
