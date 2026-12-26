@@ -79,9 +79,9 @@
 //! - `image:receiver_only_on_named_networks` (roadmap M9.61; project-core
 //!   §4.6.1, Q-511): the receiver listens on the interfaces of the networks
 //!   `updates.reachable_from` names alone
-//!   ([`crate::openings::received_on`]) -- exactly those, as the kernel
-//!   lists its listening sockets on the receiver's port, each bound to its
-//!   interface -- and so never on a network a person joins, a hotel's or a
+//!   ([`crate::openings::received_on`]) -- exactly those that are there, as
+//!   the kernel lists its listening sockets on the receiver's port, each
+//!   bound to its interface -- and so never on a network a person joins, a hotel's or a
 //!   cafe's, whatever the firewall says. Asked of the kernel, not of the
 //!   units: `ss` lists each socket with the interface it is bound to --
 //!   that the kernel took the binding (level 2); that it refuses what
@@ -341,22 +341,40 @@ fn sees_its_sockets(sockets: &[String]) -> String {
 
 /// What `image:receiver_only_on_named_networks` asks: the interfaces the
 /// sockets listening on the receiver's port are bound to, as `ss` lists
-/// them (`0.0.0.0%lan:7443`, `*%lan:7443`), are `listened` -- each once,
-/// in the C locale's order, which is Rust's for these names -- and none
-/// listens on every interface (`0.0.0.0:7443`, `*:7443`), which is said as
-/// such.
+/// them (`0.0.0.0%lan:7443`, `*%lan:7443`), are those of `listened` that
+/// are there (`/sys/class/net/<name>`) -- each once, in the C locale's
+/// order -- and none listens on every interface (`0.0.0.0:7443`,
+/// `*:7443`), which is said as such. A socket is bound only while its
+/// interface is there (its device's unit, which `BindToDevice=` makes it
+/// depend on): on a machine where no profile brings a named network up,
+/// nothing listens for it, as REQ-UPDATE-223 asks -- listening "whenever
+/// its interface is there" -- and the claim reads that as holding, never
+/// as a receiver missing. That a named interface is missing on a machine
+/// that should have it is told by the claim that it is up, not here:
+/// `networks:up/<network>` of the wire, `networks:pppoe_session/<network>`
+/// of a PPPoE network's session, whose device bears the network's name,
+/// and `wireguard:up/<network>` of the tunnel beside a wire
+/// (`every_interface_the_receiver_is_bound_to_is_claimed_up` in the
+/// configuration's tests); without them, a receiver that never listens
+/// would pass here as one none of whose interfaces is there.
 fn on_named_interfaces(listened: &[String]) -> String {
-    let mut wanted = listened.to_vec();
-    wanted.sort();
+    let named: Vec<String> = listened
+        .iter()
+        .map(String::as_str)
+        .map(crate::expectations::quoted)
+        .collect();
     format!(
         "said=$(ss -Hltn 'sport = :{RECEIVE_PORT}') || exit 1; \
          found=$(printf '%s\\n' \"$said\" | while read -r _ _ _ at _; do \
          [ -n \"$at\" ] || continue; case $at in \
          *%*) on=${{at#*%}}; echo \"${{on%:*}}\";; \
          *) echo \"$at,every-interface\";; esac; done | LC_ALL=C sort | tr '\\n' ' '); \
-         [ \"$found\" = \"{} \" ] || \
-         {{ echo \"the receiver listens on $found\" >&2; exit 1; }}",
-        wanted.join(" ")
+         wanted=$(for on in {}; do [ ! -e \"/sys/class/net/$on\" ] || echo \"$on\"; done \
+         | LC_ALL=C sort | tr '\\n' ' '); \
+         [ \"$found\" = \"$wanted\" ] || \
+         {{ echo \"the receiver listens on $found; of its interfaces these are there: $wanted\" \
+         >&2; exit 1; }}",
+        named.join(" ")
     )
 }
 
@@ -867,9 +885,10 @@ mod tests {
 
     /// What `image:receiver_only_on_named_networks` decides where `ss`
     /// lists `listening` -- its lines as `ss -Hltn` writes them, or its
-    /// failure where none -- for the interfaces `named`: whether it holds,
-    /// and what it said.
-    fn listening_asked(listening: Option<&str>, named: &[&str]) -> (bool, String) {
+    /// failure where none -- for the interfaces `named`, of which `there`
+    /// are on the machine (a directory each under a stand-in of
+    /// `/sys/class/net`): whether it holds, and what it said.
+    fn listening_asked(listening: Option<&str>, named: &[&str], there: &[&str]) -> (bool, String) {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let at = directory.path();
         let said = match listening {
@@ -886,9 +905,15 @@ exit 1
             .to_owned(),
         };
         atomos_testkit::executable::write(at.join("ss"), said, 0o755);
+        let net = at.join("net");
+        for interface in there {
+            std::fs::create_dir_all(net.join(interface)).expect("an interface of the test's own");
+        }
         let named: Vec<String> = named.iter().map(|name| (*name).to_owned()).collect();
+        let script = super::on_named_interfaces(&named)
+            .replace("/sys/class/net", &net.display().to_string());
         let out = atomos_testkit::run::command("bash")
-            .args(["-c", &super::on_named_interfaces(&named)])
+            .args(["-c", &script])
             .env(
                 "PATH",
                 format!(
@@ -908,52 +933,88 @@ exit 1
     /// Verifies: REQ-UPDATE-223.
     ///
     /// Requirement: the receiver listens on the interfaces of the networks
-    /// `updates.reachable_from` names alone -- each once, none on every
-    /// interface, none on another (roadmap M9.61). Technique: equivalence
-    /// partitioning of what the kernel lists -- exactly the named, in
-    /// either family's spelling and either order; one on every interface;
-    /// one on an interface nobody named; one named not listening; one
-    /// listened on twice; nothing; `ss` failing. Oracle: the row's text
-    /// and ss(8)'s spelling of a socket bound to an interface,
+    /// `updates.reachable_from` names alone, whenever each is there -- each
+    /// once, none on every interface, none on another -- and nowhere for a
+    /// named network whose interface is not there (roadmap M9.61).
+    /// Technique: equivalence partitioning of what the kernel lists --
+    /// exactly the named, in either family's spelling and either order; one
+    /// on every interface; one on an interface nobody named; one named not
+    /// listening; one listened on twice; nothing; `ss` failing -- and of
+    /// which named interfaces are there: all, some, none. Oracle: the row's
+    /// text and ss(8)'s spelling of a socket bound to an interface,
     /// `<address>%<interface>:<port>` (measured on atomos-build10,
-    /// 2026-12-25: `0.0.0.0%eth0:47443`, `*%eth0:47444`, `0.0.0.0:47445`).
+    /// 2026-12-25: `0.0.0.0%eth0:47443`, `*%eth0:47444`, `0.0.0.0:47445`),
+    /// and the effect run of 2026-12-26: a machine none of whose profiles
+    /// brings `admin` up had no socket on 7443.
     #[test]
     #[ignore = "an oracle: needs bash, sh, sort and tr, and the mechanism stage runs it"]
     fn the_receiver_is_claimed_on_the_named_networks_interfaces_alone() {
         let line = |at: &str| format!("LISTEN 0      4096   {at} *:*\n");
         let both = format!("{}{}", line("*%lan-wg:7443"), line("0.0.0.0%lan:7443"));
+        let all = ["lan", "lan-wg"];
         assert_eq!(
-            listening_asked(Some(&both), &["lan", "lan-wg"]),
+            listening_asked(Some(&both), &["lan", "lan-wg"], &all),
             (true, String::new())
         );
         for (listening, said) in [
             (
                 format!("{}{}", line("*:7443"), line("0.0.0.0%lan-wg:7443")),
-                "the receiver listens on *:7443,every-interface lan-wg \n",
+                "*:7443,every-interface lan-wg ",
             ),
             (
                 format!("{}{}", line("0.0.0.0:7443"), line("*%lan:7443")),
-                "the receiver listens on 0.0.0.0:7443,every-interface lan \n",
+                "0.0.0.0:7443,every-interface lan ",
             ),
             (
                 format!("{both}{}", line("*%hotel:7443")),
-                "the receiver listens on hotel lan lan-wg \n",
+                "hotel lan lan-wg ",
             ),
-            (line("*%lan:7443"), "the receiver listens on lan \n"),
-            (
-                format!("{both}{}", line("*%lan:7443")),
-                "the receiver listens on lan lan lan-wg \n",
-            ),
-            (String::new(), "the receiver listens on \n"),
+            (line("*%lan:7443"), "lan "),
+            (format!("{both}{}", line("*%lan:7443")), "lan lan lan-wg "),
+            (String::new(), ""),
         ] {
             assert_eq!(
-                listening_asked(Some(&listening), &["lan-wg", "lan"]),
-                (false, said.to_owned()),
+                listening_asked(Some(&listening), &["lan-wg", "lan"], &all),
+                (
+                    false,
+                    format!(
+                        "the receiver listens on {said}; of its interfaces these are there: \
+                         lan lan-wg \n"
+                    )
+                ),
                 "{listening}"
             );
         }
+        // A named interface not there: nothing listens for it, which holds;
+        // one listening for it all the same, or on every interface, does
+        // not.
         assert_eq!(
-            listening_asked(None, &["lan"]),
+            listening_asked(Some(&line("*%lan:7443")), &["lan", "lan-wg"], &["lan"]),
+            (true, String::new())
+        );
+        assert_eq!(
+            listening_asked(Some(""), &["admin"], &[]),
+            (true, String::new())
+        );
+        assert_eq!(
+            listening_asked(Some(&line("*:7443")), &["admin"], &[]),
+            (
+                false,
+                "the receiver listens on *:7443,every-interface ; of its interfaces these are \
+                 there: \n"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            listening_asked(Some(&both), &["lan", "lan-wg"], &["lan"]),
+            (
+                false,
+                "the receiver listens on lan lan-wg ; of its interfaces these are there: lan \n"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            listening_asked(None, &["lan"], &["lan"]),
             (false, "Cannot open netlink socket\n".to_owned())
         );
     }
@@ -980,10 +1041,7 @@ exit 1
         };
         assert_eq!(claim.level, Level::Two);
         assert!(
-            argv[2].ends_with(
-                "[ \"$found\" = \"lan \" ] || { echo \"the receiver listens \
-                                   on $found\" >&2; exit 1; }"
-            ),
+            argv[2].contains("wanted=$(for on in 'lan'; do [ ! -e \"/sys/class/net/$on\" ]"),
             "{}",
             argv[2]
         );

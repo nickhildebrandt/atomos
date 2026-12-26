@@ -478,7 +478,15 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
             tail(said)
         );
     }
-    nothing_failed_to_start_but(&started, &UNSET_WITHOUT_ITS_NETWORKS);
+    // The networks no profile brings up have no card on this machine: what
+    // is bound to one is not started with it ([`NO_DEVICE`]).
+    let lacking: Vec<&str> = UNBOUND
+        .iter()
+        .filter(|(_, why)| *why == NO_DEVICE)
+        .filter_map(|(claim, _)| claim.strip_prefix("networks:up/"))
+        .collect();
+    assert_eq!(lacking, ["private", "admin"]);
+    nothing_failed_to_start_but(&started, &UNSET_WITHOUT_ITS_NETWORKS, &lacking);
 }
 
 /// What the gateway built without its settings claims untrue: no network
