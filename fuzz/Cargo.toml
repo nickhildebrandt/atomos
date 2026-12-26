@@ -476,6 +476,9 @@ atomos-vault = { path = "../crates/atomos-vault" }
 # (`read_ledger_checkpoint`), and its tiles' paths, hashes and entry
 # bundles (`read_ledger_tile`, decision 0307).
 atomos-ledger = { path = "../crates/atomos-ledger" }
+# The admission register's acts, its log's entries and its checkpoints
+# (`read_register_act`, `read_register_checkpoint`, decision 0379).
+atomos-register = { path = "../crates/atomos-register" }
 # The release index and its timestamp, each note's text read
 # (`read_release_index`, roadmap M24.7).
 atomos-release-index = { path = "../crates/atomos-release-index" }
@@ -2061,3 +2064,11 @@ path = "targets/read_nl80211_message.rs"
 [[bin]]
 name = "read_nftables_table"
 path = "targets/read_nftables_table.rs"
+
+[[bin]]
+name = "read_register_act"
+path = "targets/read_register_act.rs"
+
+[[bin]]
+name = "read_register_checkpoint"
+path = "targets/read_register_checkpoint.rs"

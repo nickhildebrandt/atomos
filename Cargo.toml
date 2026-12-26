@@ -70,6 +70,7 @@ members = [
     "crates/atomos-hardware",
     "crates/atomos-brake",
     "crates/atomos-ledger",
+    "crates/atomos-register",
     "crates/atomos-replication",
     "crates/atomos-pgwire",
     "crates/atomos-pooler",
@@ -510,6 +511,7 @@ atomos-mounts = { path = "crates/atomos-mounts", version = "0.1.0" }
 atomos-kernel-modules = { path = "crates/atomos-kernel-modules", version = "0.1.0" }
 atomos-recipe = { path = "crates/atomos-recipe", version = "0.1.0" }
 atomos-release-index = { path = "crates/atomos-release-index", version = "0.1.0" }
+atomos-register = { path = "crates/atomos-register", version = "0.1.0" }
 atomos-network-plan = { path = "crates/atomos-network-plan", version = "0.1.0" }
 atomos-netlink = { path = "crates/atomos-netlink", version = "0.1.0" }
 atomos-network-manager = { path = "crates/atomos-network-manager", version = "0.1.0" }

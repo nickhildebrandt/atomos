@@ -601,6 +601,9 @@ pub(crate) fn add(
     vault::asked_for_opening(project, asking)?;
     let own = vault::administrator_key(asking)?;
     let admitter = acting(project, &own)?;
+    // Judged before anything is written: the register of a project without
+    // a plane refuses a grant to another person, and admits nobody.
+    crate::register::admissible(project, &entry.key)?;
     let signature = entry.admitted_by(&own, &appointment)?.to_string();
     let changed = admitted_in(
         &source,
@@ -856,6 +859,21 @@ pub(crate) fn acting(project: &Path, own: &PrivateKey) -> Result<Administrator, 
 /// what their admission appoints them to.
 type Listing = (String, Administrator, Option<String>, Option<Appointment>);
 
+/// Every administrator the project `read`, whose file is `display`, lists,
+/// as `atomos admin remove` reads them.
+fn listings(display: &str, read: &atomos_config::project::Project) -> Vec<Listing> {
+    read.administrators
+        .iter()
+        .filter_map(|entry| {
+            // Each reads: the project was read, and its list checked, then.
+            let record = atomos_config::schema::administrators::read(display, entry).ok()?;
+            let by = entry.admitted.as_ref().map(|by| by.by.value.clone());
+            let appointment = read.appointment(display, entry).ok();
+            Some((entry.name.value.clone(), record, by, appointment))
+        })
+        .collect()
+}
+
 /// `atomos admin remove <name>`: the administrator `name` taken out of the
 /// list by an owner, who admits again those they admitted -- or by
 /// themselves, where they admitted nobody: revoking one's own key is never
@@ -879,17 +897,7 @@ pub(crate) fn remove(
 ) -> Result<(), Error> {
     let display = project.display().to_string();
     let read_before = read(project)?;
-    let entries: Vec<Listing> = read_before
-        .administrators
-        .iter()
-        .filter_map(|entry| {
-            // Each reads: the project was read, and its list checked, above.
-            let record = atomos_config::schema::administrators::read(&display, entry).ok()?;
-            let by = entry.admitted.as_ref().map(|by| by.by.value.clone());
-            let appointment = read_before.appointment(&display, entry).ok();
-            Some((entry.name.value.clone(), record, by, appointment))
-        })
-        .collect();
+    let entries = listings(&display, &read_before);
     let Some((_, leaving, leaving_admitter, _)) = entries.iter().find(|(each, ..)| each == name)
     else {
         anyhow::bail!("{display} lists nobody called {name:?}");
@@ -915,9 +923,20 @@ pub(crate) fn remove(
     asking.ready(&vault::opening_asks(project))?;
     vault::asked_for_opening(project, asking)?;
     let own = vault::administrator_key(asking)?;
+    // The register's removal judged before anything is written: one it
+    // refuses removes nobody.
+    let removal = crate::register::Change::Removal(&leaving.key);
+    let mut logging = crate::register::listing(project, &own, &removal, output)?;
     if own.public()? == leaving.key {
         themselves_alone(&entries, name, read_before.recovery.as_ref())?;
-        return removed_by_themselves(project, (name, leaving), held_the_vault, asking, output);
+        removed_by_themselves(
+            project,
+            (name, leaving),
+            (held_the_vault, logging.as_ref()),
+            asking,
+            output,
+        )?;
+        return crate::register::listed(project, logging, output);
     }
     let remover = acting(project, &own)?;
     // Those `name` admitted, admitted again by the remover; the first
@@ -935,6 +954,9 @@ pub(crate) fn remove(
     );
     if rotate_recovery {
         recovery::rotated_with(project, &own, recovery_key_file, output)?;
+        // The recovery key named anew is an act of the register's: the
+        // removal judged again, after it.
+        logging = crate::register::listing(project, &own, &removal, output)?;
     }
     let before = read(project)?;
     let original = crate::reading::hand_written(project)?;
@@ -960,7 +982,9 @@ pub(crate) fn remove(
         // Encrypted to the same owners still; its anchor without them, so
         // that their admission put back differs from it.
         opened.anchored(&vault::anchor_for(project, &source)?)?;
+        crate::register::pended(logging.as_ref())?;
         together(project, (&original, source), (&path, &opened), REMOVING)?;
+        crate::register::listed(project, logging, output)?;
         removal_said((name, leaving), None, (false, rotate_recovery), output);
         return Ok(());
     }
@@ -974,7 +998,9 @@ pub(crate) fn remove(
         .collect();
     let mut rekeyed = opened.rekeyed(&staying)?;
     rekeyed.anchored(&vault::anchor_for(project, &source)?)?;
+    crate::register::pended(logging.as_ref())?;
     together(project, (&original, source), (&path, &rekeyed), REMOVING)?;
+    crate::register::listed(project, logging, output)?;
     removal_said(
         (name, leaving),
         Some((&path, &rekeyed, staying.len())),
@@ -1038,11 +1064,12 @@ fn entry_held_the_vault(entry: &atomos_config::schema::administrators::Administr
 /// project has (decision 0096). Where they held the vault, it is encrypted
 /// anew without them; their key opens it for that, once more. Where they did
 /// not, its anchor keeps them until an owner next writes it, which a list
-/// without them is no difference from.
+/// without them is no difference from. The register's removal, `logging`,
+/// is kept pending right before the file is written.
 fn removed_by_themselves(
     project: &Path,
     (name, leaving): (&str, &Administrator),
-    held_the_vault: bool,
+    (held_the_vault, logging): (bool, Option<&crate::register::Pending>),
     asking: &Asking,
     output: &Output,
 ) -> Result<(), Error> {
@@ -1050,6 +1077,7 @@ fn removed_by_themselves(
     let original = crate::reading::hand_written(project)?;
     let source = removed_from(&original, name)?;
     if !held_the_vault {
+        crate::register::pended(logging)?;
         checked_write(project, &original, &source)?;
         removal_said((name, leaving), None, (false, false), output);
         return Ok(());
@@ -1066,6 +1094,7 @@ fn removed_by_themselves(
         .collect();
     let mut rekeyed = opened.rekeyed(&staying)?;
     rekeyed.anchored(&vault::anchor_for(project, &source)?)?;
+    crate::register::pended(logging)?;
     together(project, (&original, source), (&path, &rekeyed), REMOVING)?;
     removal_said(
         (name, leaving),

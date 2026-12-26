@@ -132,6 +132,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-mounts | yes | no -- one parser and the file it reads, held by its unit tests and its callers' | yes | yes |
 | atomos-recipe | yes | yes | yes | yes |
 | atomos-release-index | yes | yes | yes | yes |
+| atomos-register | yes | yes | yes | yes |
 | atomos-oci | yes | yes | yes | yes |
 | atomos-openraster | yes | yes | yes | yes |
 | atomos-output | yes | no -- what it prints is read in the command line's transcripts | yes | no -- reads nothing |

@@ -16,13 +16,13 @@ use atomos_modulekit::sources::Sources;
 use atomos_output::{Output, say};
 
 use crate::command_line::arguments::{
-    Administrators, Cli, Command, InitArguments, Machine, Modules, Refusals, Secrets, ShellName,
-    SshHosts, TestArguments,
+    Administrators, Admitted, Cli, Command, Devices, InitArguments, Machine, Modules, Refusals,
+    Secrets, Serving, ShellName, SshHosts, TestArguments,
 };
 use crate::{
     admin, approve, brake, build, cache, derived, dns, doctor, init, install, installer, journal,
-    lock, machine, module, publish, reading, recipes, restore, scan, ssh_hosts, testing, validate,
-    vault,
+    lock, machine, module, publish, reading, recipes, register, restore, scan, ssh_hosts, testing,
+    validate, vault,
 };
 
 /// The command `cli` names, run, every word said through `output`: the
@@ -139,6 +139,7 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
         Command::Vault { what } => secrets(what, yes, output),
         Command::Admin { what } => administrators(what, yes, output),
         Command::Ssh { what } => ssh_hosts(what, output),
+        Command::Device { what } => devices(what, (yes, cli.yes_to()), output),
         Command::Init(arguments) => founded(arguments, yes, output),
         Command::Settings { what } => match what {
             Machine::Check { settings } => machine::check(settings, output),
@@ -168,15 +169,22 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
 }
 
 /// Refused where `--yes` is given a name and the command writes over no
-/// device it would confirm by one: a name nothing reads is a confirmation
-/// nobody checked.
+/// device -- nor locks an infrastructure machine -- it would confirm by
+/// one: a name nothing reads is a confirmation nobody checked.
 fn named_only_where_a_device_is_written(cli: &Cli) -> Result<(), Error> {
     match (cli.yes_to(), &cli.command) {
-        (Some(name), command) if !matches!(command, Command::Installer { .. }) => anyhow::bail!(
+        (
+            Some(_),
+            Command::Installer { .. }
+            | Command::Device {
+                what: Devices::Lock { .. },
+            },
+        )
+        | (None, _) => Ok(()),
+        (Some(name), _) => anyhow::bail!(
             "--yes={name} names a device to write over, and this command writes over none: \
              --yes alone says nobody is there"
         ),
-        _ => Ok(()),
     }
 }
 
@@ -208,6 +216,59 @@ fn ssh_hosts(what: &SshHosts, output: &Output) -> Result<(), Error> {
             ssh_hosts::retire(&reading::found(config.as_deref())?, output)
         }
     }
+}
+
+/// `atomos device <verb>`: each act, of the machine named in the project
+/// named or the one in the working directory; a lock confirmed by
+/// `confirming`, `--yes` and the name it was given.
+fn devices(what: &Devices, confirming: (bool, Option<&str>), output: &Output) -> Result<(), Error> {
+    let asking = vault::Asking::new(confirming.0);
+    let (act, kind) = match what {
+        Devices::Admit {
+            act,
+            identity,
+            subject,
+            role,
+            site,
+            keys,
+        } => {
+            let admitting = register::Admitting {
+                identity,
+                subject: match subject {
+                    Admitted::Device => atomos_register::identity::Subject::Device,
+                    Admitted::Guest => atomos_register::identity::Subject::Guest,
+                    Admitted::Foreign => atomos_register::identity::Subject::Foreign,
+                },
+                role: match role {
+                    Serving::Infrastructure => atomos_register::act::Role::Infrastructure,
+                    Serving::Endpoint => atomos_register::act::Role::Endpoint,
+                },
+                site: site.as_deref(),
+                keys,
+            };
+            let project = reading::found(act.project.as_deref())?;
+            return register::admit(
+                &project,
+                (&act.machine, &admitting),
+                act.dry_run,
+                &asking,
+                output,
+            );
+        }
+        Devices::Lock { act } => (act, atomos_register::act::Kind::Lock),
+        Devices::Unlock { act } => (act, atomos_register::act::Kind::Unlock),
+        Devices::Revoke { act } => (act, atomos_register::act::Kind::Revoke),
+        Devices::Lift { act } => (act, atomos_register::act::Kind::Lift),
+        Devices::Wipe { act } => (act, atomos_register::act::Kind::Wipe),
+    };
+    let project = reading::found(act.project.as_deref())?;
+    register::decide(
+        &project,
+        (&act.machine, kind),
+        (confirming, act.dry_run),
+        &asking,
+        output,
+    )
 }
 
 /// `atomos admin <verb>`: each verb, with the project it names or the one in

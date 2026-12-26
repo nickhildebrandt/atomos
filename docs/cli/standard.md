@@ -104,6 +104,7 @@ generated from the API (M6.19) one mechanical step.
 | `backup` | A machine's backups on its hub | Q-501 |
 | `coverage` | How much of the surface a project declares its own tests reach | decision 0277 §9 |
 | `module` | The modules atomos builds images from, and what each needs | Q-464 (roadmap M3.60) |
+| `device` | A machine's standing in the admission register: admitted, locked, revoked, wiped | decision 0379 item 15 (roadmap M18.8) |
 
 `image`, in the review's noun list for `image write`, is not a noun: decision
 0133 named the medium's noun `installer`, as what is written is no image as
@@ -118,7 +119,7 @@ a unit.
 | --- | --- |
 | abbreviation | `admin` |
 | acronym | `dns`, `json`, `pcr`, `sha256`, `ssh` |
-| word | `accept`, `acknowledge`, `add`, `administrator`, `admit`, `against`, `another`, `approve`, `at`, `backup`, `because`, `beside`, `bill`, `brake`, `build`, `cache`, `check`, `clean`, `collect`, `commits`, `completion`, `completions`, `confirm`, `coverage`, `create`, `delete`, `desktop`, `directory`, `disk`, `doctor`, `dry`, `escrow`, `expectations`, `external`, `feeds`, `file`, `fingerprint`, `for`, `forget`, `fresh`, `from`, `generate`, `image`, `images`, `ingress`, `init`, `install`, `installer`, `journal`, `keep`, `key`, `keyring`, `keys`, `leave`, `length`, `list`, `lock`, `locked`, `machine`, `mail`, `manual`, `materials`, `memory`, `module`, `new`, `node`, `of`, `once`, `only`, `out`, `output`, `peer`, `people`, `plan`, `planned`, `policy`, `pool`, `pools`, `port`, `previous`, `program`, `project`, `proprietary`, `prune`, `publish`, `recipes`, `record`, `recovery`, `reflect`, `remove`, `rename`, `render`, `renew`, `report`, `restore`, `retire`, `reveal`, `revoke`, `right`, `rights`, `rotate`, `run`, `sandbox`, `scan`, `sector`, `set`, `settings`, `show`, `sign`, `size`, `staff`, `test`, `threats`, `trust`, `unbroken`, `update`, `validate`, `vault`, `verbose`, `verify`, `why`, `write`, `yes`
+| word | `accept`, `acknowledge`, `add`, `administrator`, `admit`, `against`, `another`, `approve`, `at`, `backup`, `because`, `beside`, `bill`, `brake`, `build`, `cache`, `check`, `clean`, `collect`, `commits`, `completion`, `completions`, `confirm`, `coverage`, `create`, `delete`, `desktop`, `device`, `directory`, `disk`, `doctor`, `dry`, `escrow`, `expectations`, `external`, `feeds`, `file`, `fingerprint`, `for`, `forget`, `fresh`, `from`, `generate`, `identity`, `image`, `images`, `ingress`, `init`, `install`, `installer`, `journal`, `keep`, `key`, `keyring`, `keys`, `leave`, `length`, `lift`, `list`, `lock`, `locked`, `machine`, `mail`, `manual`, `materials`, `memory`, `module`, `new`, `node`, `of`, `once`, `only`, `out`, `output`, `peer`, `people`, `plan`, `planned`, `policy`, `pool`, `pools`, `port`, `previous`, `program`, `project`, `proprietary`, `prune`, `publish`, `recipes`, `record`, `recovery`, `reflect`, `remove`, `rename`, `render`, `renew`, `report`, `restore`, `retire`, `reveal`, `revoke`, `right`, `rights`, `role`, `rotate`, `run`, `sandbox`, `scan`, `sector`, `set`, `settings`, `show`, `sign`, `site`, `size`, `staff`, `subject`, `test`, `threats`, `trust`, `unbroken`, `unlock`, `update`, `validate`, `vault`, `verbose`, `verify`, `why`, `wipe`, `write`, `yes`
 
 ## Verbs
 
@@ -145,11 +146,32 @@ a unit.
 | `keep` | yes | Register a root that keeps what it reaches | -- |
 | `restore` | yes | Put a backup's data in place of a machine's | -- |
 | `accept` | yes | Make a restore final, destroying what it replaced | -- |
+| `admit` | yes | Record a thing as admitted, by its public identity, in a signed act | -- |
+| `lock` | yes | Hold a thing back from everything it is given, until `unlock` | -- |
+| `unlock` | yes | End a `lock` | -- |
+| `revoke` | yes | Withdraw a thing's admission: refused everywhere until `lift` | -- |
+| `lift` | yes | End a `revoke`, the admission standing again | -- |
+| `wipe` | yes | Order a locked machine to destroy what it holds | -- |
 
 The words the roadmap plans beyond these -- `promote` and `replace` for
 sites and machines (M5.30), the nouns `site` and `machine` -- become rows
 of these tables with the block that builds their commands, argued there; a
 row without a command is a word nobody can check.
+
+The noun `device` and the verbs `admit`, `lock`, `unlock`, `revoke`, `lift`
+and `wipe` came with the block that built `atomos device` (roadmap M18.8,
+decision 0379 item 15), argued there: they are the admission register's own
+acts, each signed and logged as its kind, and none of the list's verbs says
+one of them -- `add` and `remove` change a membership, which a register of
+acts never deletes; `delete` destroys, where a lock and a revocation are
+ended by their inverses and the act stays logged. `admit` and `revoke` say
+of an SSH host key (`atomos ssh admit`, `atomos ssh revoke`) what they say
+of a machine, so those two commands depart from the list no longer. The
+noun is decision 0379's word for what is admitted -- an atomos device, a
+guest, a foreign device -- while `<MACHINE>` stays the object, a machine
+by its name. The flags' words came with them: `--identity`, the file of
+the public identity an admission names; `--subject`, what kind of thing it
+is; `--role`, what it serves; `--site`, where it stands.
 
 `check` is not a verb: `validate` checks a project, `verify` holds an
 existing thing to what it must be, and a third word for the one idea is the

@@ -15,6 +15,13 @@
 //! `test` until another administrator acknowledges it, signing the use and
 //! the reason.
 //!
+//! Where the project keeps an admission register, the register names its
+//! recovery key by an act of its own at every making and replacement --
+//! judged before the files are written, logged once the key is said
+//! ([`crate::register::recovering`]) -- and refuses the admission by the
+//! recovery key, as the register of a project without a plane has exactly
+//! one administrator (D-20261225-0852).
+//!
 //! The block is changed by the configuration editor, as the
 //! administrators' list is ([`super`]): what is written around it stays as
 //! it was.
@@ -101,6 +108,8 @@ pub(crate) fn made_with(
         created: today(),
     };
     let signature = record.made_by(own)?.to_string();
+    // The register's act naming it judged before anything is written.
+    let logging = crate::register::recovering(project, own, &record.key, output)?;
     let original = crate::reading::hand_written(project)?;
     let changed = with_block(&original, &record, &admin.name, &signature)?;
     let path = vault::beside(project);
@@ -112,6 +121,7 @@ pub(crate) fn made_with(
     opened.anchored(&vault::anchor_for(project, &changed)?)?;
     let sealed = opened.written().context("sealing the vault")?;
     project::Vault::open(&sealed, key.key()).context("opening the vault with the new key")?;
+    crate::register::pended(logging.as_ref())?;
     let kept = put_in_place(project, (&original, changed), (&path, sealed), (file, &key))?;
 
     let mut summary = Summary::new("Recovery key made");
@@ -124,7 +134,9 @@ pub(crate) fn made_with(
     ]);
     kept_safe(&mut summary, kept.is_some());
     output.summary(&summary);
-    Ok(())
+    // Logged once the key is said: a register that is not written now
+    // logs it at its next write, and the key is never lost to it.
+    crate::register::listed(project, logging, output)
 }
 
 /// `atomos admin recovery-key --rotate`: the project's recovery key replaced
@@ -203,6 +215,8 @@ pub(crate) fn rotated_with(
         created: today(),
     };
     let signature = record.made_by(own)?.to_string();
+    // The register's act naming it judged before anything is written.
+    let logging = crate::register::recovering(project, own, &record.key, output)?;
     // The replacement linked to what the old key made: the uses that stand,
     // which nothing it signs after is taken for.
     let read_uses = atomos_config::schema::recovery::uses(&display, recovery)?;
@@ -249,6 +263,7 @@ pub(crate) fn rotated_with(
         .names()
         .map(|entry| (entry.to_owned(), rekeyed.is_generated(entry)))
         .collect();
+    crate::register::pended(logging.as_ref())?;
     let kept = put_in_place(project, (&original, changed), (&path, sealed), (file, &key))?;
 
     let mut summary = Summary::new("Recovery key replaced");
@@ -279,7 +294,9 @@ pub(crate) fn rotated_with(
         summary.row([entry.clone(), rotation(&entry, generated)]);
     }
     output.summary(&summary);
-    Ok(())
+    // Logged once the key is said: a register that is not written now
+    // logs it at its next write, and the key is never lost to it.
+    crate::register::listed(project, logging, output)
 }
 
 /// `atomos admin add --recovery <name>`: the person `name`, who asked or
@@ -329,6 +346,10 @@ pub(crate) fn admitted(
         given.fingerprint(),
         theirs.key.fingerprint()
     );
+    // Judged before anything is written: the register of a project without
+    // a plane refuses a grant to another person, by the recovery key too, as
+    // it has exactly one administrator (D-20261225-0852).
+    crate::register::admissible(project, &entry.key)?;
     let admission = entry.admitted_by(recovery_key.key(), &appointment)?;
     let mut changed = admitted_in(
         &source,
