@@ -42,7 +42,10 @@ use crate::geometry::{Point, Size, Transform};
 use crate::output::{Identity, Mode, Output, State};
 use crate::primary_selection::PrimarySelectionState;
 use crate::retained::{Retained, RetainedHandler};
-use crate::seat::{CursorImage, KeymapFile, Repeat, SeatHandler, SeatState};
+use crate::seat::{
+    CursorImage, Gesture, GestureUpdate, KeymapFile, PointerGesturesState, Repeat, SeatHandler,
+    SeatState,
+};
 use crate::security_context::{SecurityContext, SecurityContextState};
 use crate::selection::SelectionHandler;
 use crate::serial::{Serial, SerialCounter};
@@ -81,11 +84,16 @@ pub enum Act {
     /// selection set while it is sensitive is marked, as one copied from a
     /// password's field is (decision 0303, item 7).
     Sensitive,
+    /// A touchpad's gesture moves on a step: a swipe, a pinch and a hold
+    /// in turn begin, are updated where they have updates, and end --
+    /// cancelled every other time --, one step each time, to the surface
+    /// with the pointer's focus, if one has it.
+    Gesture,
 }
 
 impl Act {
     /// Every act, in the order the input's byte picks them by.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Configure,
         Self::Present,
         Self::Dismiss,
@@ -95,6 +103,7 @@ impl Act {
         Self::Drop,
         Self::CancelDrag,
         Self::Sensitive,
+        Self::Gesture,
     ];
 }
 
@@ -150,6 +159,9 @@ pub struct Harness {
     /// Whether the field with the focus is sensitive: what
     /// [`Act::Sensitive`] turns.
     pub sensitive_field: bool,
+    /// How many steps of gestures were made: which the next
+    /// [`Act::Gesture`] makes.
+    pub gesture_steps: u32,
 }
 
 /// The keymap of the harness's seat: a text no client compiles.
@@ -187,6 +199,17 @@ impl Harness {
         let _ = crate::presentation::PresentationState::new::<Self>(handle);
         let _ = crate::viewporter::ViewporterState::new::<Self>(handle);
         let _ = crate::fractional_scale::FractionalScaleState::new::<Self>(handle);
+        let seat = SeatState::new::<Self>(
+            handle,
+            const { WireString::literal("seat0") },
+            KeymapFile::new(KEYMAP)?,
+            Repeat {
+                rate: 33,
+                delay: 500,
+            },
+            serials.clone(),
+        );
+        let _ = PointerGesturesState::new::<Self>(handle, &seat);
         Ok(Self {
             compositor: CompositorState::new::<Self>(handle),
             shm: ShmState::new::<Self>(handle),
@@ -198,16 +221,7 @@ impl Harness {
             session_lock: SessionLockState::new::<Self>(handle, serials.clone()),
             security_context: SecurityContextState::new::<Self>(handle),
             contexts: Vec::new(),
-            seat: SeatState::new::<Self>(
-                handle,
-                const { WireString::literal("seat0") },
-                KeymapFile::new(KEYMAP)?,
-                Repeat {
-                    rate: 33,
-                    delay: 500,
-                },
-                serials.clone(),
-            ),
+            seat,
             output,
             serials,
             surfaces: Vec::new(),
@@ -217,6 +231,7 @@ impl Harness {
             now_us: 0,
             drag_moves: 0,
             sensitive_field: false,
+            gesture_steps: 0,
             // Made last, so that the names of the globals before them stay.
             data_control: DataControlState::new::<Self>(handle),
             clipboard_history: ClipboardHistoryState::new::<Self>(handle),
@@ -265,6 +280,40 @@ impl Harness {
             }
             Act::CancelDrag => self.seat.cancel_drag(),
             Act::Sensitive => self.sensitive_field = !self.sensitive_field,
+            Act::Gesture => self.gesture_step(),
+        }
+    }
+
+    /// The next step of the gestures [`Act::Gesture`] makes: of every
+    /// eight, a swipe's begin, update and end, a pinch's begin, update and
+    /// end, and a hold's begin and end, each end cancelled every other
+    /// round.
+    fn gesture_step(&mut self) {
+        let step = self.gesture_steps;
+        self.gesture_steps = step.wrapping_add(1);
+        let cancelled = (step / 8) % 2 == 1;
+        let update = f64::from(step % 64);
+        match step % 8 {
+            0 => self.seat.gesture_begin(Gesture::Swipe, step, 3),
+            1 => self.seat.gesture_update(
+                step,
+                GestureUpdate::Swipe {
+                    dx: update,
+                    dy: -update,
+                },
+            ),
+            3 => self.seat.gesture_begin(Gesture::Pinch, step, 2),
+            4 => self.seat.gesture_update(
+                step,
+                GestureUpdate::Pinch {
+                    dx: update,
+                    dy: update,
+                    scale: 1.0 + update / 32.0,
+                    rotation: -update,
+                },
+            ),
+            6 => self.seat.gesture_begin(Gesture::Hold, step, 2),
+            _ => self.seat.gesture_end(step, cancelled),
         }
     }
 
@@ -445,6 +494,7 @@ crate::delegate_primary_selection!(Harness);
 crate::delegate_data_control!(Harness);
 crate::delegate_clipboard_history!(Harness);
 crate::delegate_seat!(Harness);
+crate::delegate_pointer_gestures!(Harness);
 crate::delegate_activation!(Harness);
 crate::delegate_presentation!(Harness);
 crate::delegate_viewporter!(Harness);
