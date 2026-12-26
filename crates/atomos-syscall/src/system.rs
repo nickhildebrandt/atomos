@@ -111,6 +111,20 @@ pub fn total_memory() -> Result<u64, Errno> {
         .ok_or(Errno::RANGE)
 }
 
+/// Whether the kernel holds its clock synchronised: `adjtimex(2)`, asked
+/// and setting nothing, answers `TIME_ERROR` where it does not -- its
+/// `STA_UNSYNC` set, as it is from boot until a time daemon (chrony,
+/// systemd-timesyncd, ntpd) has disciplined the clock and said so.
+///
+/// # Errors
+///
+/// What the kernel answered, which for a `struct timex` of its own that
+/// sets nothing is nothing.
+pub fn clock_synchronised() -> Result<bool, Errno> {
+    let (state, _) = raw::system::adjtimex()?;
+    Ok(state != libc::TIME_ERROR)
+}
+
 /// `finit_module(2)`: a kernel module loaded from an open file, with
 /// `parameters` as `modprobe` would pass them, empty for none.
 ///
@@ -207,6 +221,31 @@ mod tests {
             super::nodename().expect("a name"),
             kept.strip_suffix(b"\n").expect("a line")
         );
+    }
+
+    /// Requirement: the build host's clock is judged by the kernel's own
+    /// state (M15.54, `build.clock`). Technique: equivalence -- the answer
+    /// and the status the same call wrote. Oracle: adjtimex(2): the state
+    /// is `TIME_ERROR` exactly where `STA_UNSYNC` (or a PPS error, which no
+    /// machine without a PPS source has) is set; and a call that sets
+    /// nothing changes nothing, so asking twice answers the same.
+    ///
+    /// Verifies: SC-4
+    #[test]
+    fn the_clock_is_synchronised_exactly_where_the_kernel_s_status_says_so() {
+        let (state, clock) = crate::raw::system::adjtimex().expect("asked");
+        assert_eq!(
+            state == libc::TIME_ERROR,
+            clock.status & libc::STA_UNSYNC != 0,
+            "state {state}, status {:#x}",
+            clock.status
+        );
+        assert_eq!(
+            super::clock_synchronised(),
+            Ok(clock.status & libc::STA_UNSYNC == 0)
+        );
+        // Nothing set: `modes` read back as the zero it was.
+        assert_eq!(clock.modes, 0);
     }
 
     /// The `struct utsname` `uname` writes is the kernel's layout: six names of

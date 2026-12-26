@@ -731,7 +731,8 @@ mod tests {
     }
 
     /// What came back that makes no tree -- a file below a file -- is
-    /// refused as unreadable, as every read-back of the sandbox is.
+    /// refused as unreadable, as every read-back of the sandbox is: a
+    /// failure of the read-back step, naming what was read.
     #[test]
     fn what_came_back_that_makes_no_tree_is_unreadable() {
         let work = std::path::Path::new("/sandbox");
@@ -747,9 +748,13 @@ mod tests {
             ),
         ];
         match kept_of(work, &[], left) {
-            Err(crate::sandbox::Error::Io { path, source }) => {
-                assert_eq!(path, "/sandbox/result");
-                assert_eq!(source.kind(), std::io::ErrorKind::InvalidData);
+            Err(crate::sandbox::Error::SetUp {
+                step: crate::sandbox::Step::ReadBack,
+                errno: None,
+                why,
+            }) => {
+                assert!(why.starts_with("/sandbox/result: "), "{why}");
+                assert!(why.contains("which is not a directory"), "{why}");
             }
             other => panic!("{other:?}"),
         }

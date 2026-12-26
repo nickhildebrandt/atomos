@@ -52,6 +52,10 @@ mod kept;
 #[path = "sandbox/rooms.rs"]
 mod rooms;
 
+/// The probe of the host's sandbox, its steps each refused in turn.
+#[path = "sandbox/probes.rs"]
+mod probes;
+
 /// What this binary answers to when it is the inside rather than the test.
 const SENTINEL: &str = "__sandbox";
 
@@ -72,6 +76,15 @@ const KILLED: &str = "__build_killed";
 /// What this binary answers to when it watches such a build to the end of
 /// everything it started, given the same: [`witness`].
 const WITNESS: &str = "__witness";
+
+/// What this binary answers to when it probes a sandbox from a user
+/// namespace of its own that maps only its user, given the directory of
+/// its sandboxes: [`probes::unmapped_probe`].
+const UNMAPPED: &str = "__probe_unmapped";
+
+/// After [`UNMAPPED`]'s directory: the namespace's limit of user namespaces
+/// set to none before the probe.
+const LIMITED: &str = "limited";
 
 /// What a program of systemd-networkd's package leaves in an image, made
 /// as the package makes it: a directory of its account's, which the tree
@@ -243,6 +256,18 @@ const TESTS: &[(&str, Test)] = &[
         not_there,
     ),
     ("a machine that can run it says it is ready", ready),
+    (
+        "the probe reaches every step of a run and leaves nothing behind",
+        probes::probed,
+    ),
+    (
+        "every run measures the change times first, and one that cannot is refused there",
+        probes::timestamps_every_run,
+    ),
+    (
+        "the probe in a namespace that maps only its user names the mapping refused",
+        probes::probed_unmapped,
+    ),
     ("two builds at once keep their trees apart", side_by_side),
     (
         "what a killed build left is cleared, and a live one is not",
@@ -385,6 +410,12 @@ fn main() -> ExitCode {
     }
     if arguments.get(1).map(String::as_str) == Some(WITNESS) {
         return witness(Path::new(&arguments[2]));
+    }
+    if arguments.get(1).map(String::as_str) == Some(UNMAPPED) {
+        return probes::unmapped_probe(
+            Path::new(&arguments[2]),
+            arguments.get(3).map(String::as_str) == Some(LIMITED),
+        );
     }
     if arguments.get(1).map(String::as_str) == Some(REPLACED) {
         // The outermost part alone, which has the work directory and no mark
@@ -1006,12 +1037,12 @@ fn past_the_range(work: &Path) {
 /// Where `no_new_privs` is set -- an agent's session, a container run with
 /// `no-new-privileges` -- the set-user-ID `newuidmap` cannot map the
 /// sandbox's ids. A run there is refused before the tree is written out,
-/// naming the cause and what to do; the sandbox is still ready, since a
-/// build whose package steps are in the cache runs none, and says so.
+/// naming the cause and what to do; and the sandbox is not ready, saying
+/// the same with the requirement it is short of -- which a build holds
+/// against its first package step the cache does not hold.
 fn under_no_new_privs(work: &Path) {
     use atomos_modulekit::sandbox::Sandbox as _;
 
-    let log = atomos_testkit::heard::listen();
     let sandbox = sandbox_in(work);
     let (ran, ready) = std::thread::scope(|scope| {
         scope
@@ -1027,7 +1058,14 @@ fn under_no_new_privs(work: &Path) {
             .join()
             .expect("a thread")
     });
-    ready.unwrap_or_else(|refusal| panic!("{}", atomos_error::said(&refusal)));
+    let refusal = ready.expect_err("not ready");
+    assert!(
+        refusal.0.starts_with(
+            "build.subordinate-ids: step `ids` failed: the sandbox cannot run here: no_new_privs"
+        ),
+        "{}",
+        atomos_error::said(&refusal)
+    );
     let error = ran.expect_err("refused");
     assert!(
         matches!(
@@ -1046,14 +1084,6 @@ fn under_no_new_privs(work: &Path) {
         panic!("one sandbox, one directory");
     };
     assert!(!kept.join("root").exists(), "nothing was written out");
-    let heard = log.heard();
-    assert!(
-        heard
-            .iter()
-            .any(|(level, line)| *level == tracing::Level::INFO
-                && line.starts_with("a package step runs here only from the cache: no_new_privs")),
-        "{heard:?}"
-    );
 }
 
 /// A program that changed its root gives owners to paths in it -- an
