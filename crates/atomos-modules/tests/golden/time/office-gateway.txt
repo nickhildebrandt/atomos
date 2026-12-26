@@ -210,6 +210,23 @@ Accept=no
 
 [Install]
 WantedBy=sockets.target
+== /etc/systemd/system/atomos-time-synchronised.path  file, 0644, 0:0
+# Written by atomos: what reaches atomos-time-synchronised.target.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The clock synchronised by the time service, as /run/atomos-time/synchronised is there
+
+[Path]
+PathExists=/run/atomos-time/synchronised
+Unit=atomos-time-synchronised.target
+
+[Install]
+WantedBy=paths.target
+== /etc/systemd/system/atomos-time-synchronised.target  file, 0644, 0:0
+# Written by atomos: what is reached once /run/atomos-time/synchronised is there.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The clock synchronised by the time service
 == /etc/systemd/system/atomos-time-wait.service  file, 0644, 0:0
 # Written by atomos: the atomos-time-wait service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -329,6 +346,7 @@ RestartMode=direct
 == /etc/systemd/system/multi-user.target.wants/atomos-time-serve.service  link to ../atomos-time-serve.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-time-wait.service  link to ../atomos-time-wait.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-time.service  link to ../atomos-time.service, 0777, 0:0
+== /etc/systemd/system/paths.target.wants/atomos-time-synchronised.path  link to ../atomos-time-synchronised.path, 0777, 0:0
 == /etc/systemd/system/sockets.target.wants/atomos-time-serve.socket  link to ../atomos-time-serve.socket, 0777, 0:0
 == /etc/systemd/system/sockets.target.wants/atomos-time-steer.socket  link to ../atomos-time-steer.socket, 0777, 0:0
 == /usr/lib/clock-epoch  file, 0644, 0:0
@@ -419,6 +437,7 @@ enable atomos-feeds.timer
 enable atomos-time-serve.service
 enable atomos-time-serve.socket
 enable atomos-time-steer.socket
+enable atomos-time-synchronised.path
 enable atomos-time-wait.service
 enable atomos-time.service
 

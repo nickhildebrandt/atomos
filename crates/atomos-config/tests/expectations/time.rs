@@ -546,6 +546,151 @@ fn time_sync_target_is_reached_by_the_waiter_once_the_clock_is_set() {
 }
 
 #[test]
+fn the_target_of_the_clock_synchronised_is_reached_by_its_path_unit_where_anything_can_set_it() {
+    // Requirement: the brief raiseunsaid -- what is to happen once the
+    // clock is set, whenever it is set, is started by a target the time
+    // service's mark of the clock synchronised reaches; claimed where
+    // anything can set the clock, and nowhere else. Technique: equivalence
+    // classes of the machine, and of each property the script reads.
+    // Oracle: systemd.path(5) -- a path unit that started what it watches
+    // for is `running` -- and systemd.target(5). And the review of
+    // 2026-12-26 (4): its mend waits, bounded, until what the target starts
+    // again has settled, so that no TPM-touching breaker after it races the
+    // raise it starts; boundary values of the target's, the job's and the
+    // run's ends, and the bound.
+    assert!(
+        !claims("")
+            .iter()
+            .any(|claim| claim.id == "time:synchronised_target")
+    );
+    let out_there = claims_on(OUTSIDE, OUT_THERE);
+    let target = out_there
+        .iter()
+        .find(|claim| claim.id == "time:synchronised_target")
+        .expect("claimed");
+    assert_eq!(target.level, Level::Three);
+    let Check::CommandSucceeds { argv } = &target.check else {
+        panic!("a script");
+    };
+    let reached = [
+        ("ActiveState", "atomos-time-synchronised.target", "active"),
+        ("SubState", "atomos-time-synchronised.path", "running"),
+    ];
+    let run = |shown: &[(&str, &str, &str)]| with_the_time_service(argv, None, shown, "", "none");
+    assert!(run(&reached).0);
+    // The breaker's state: the target stopped, the path unit watching a
+    // file nobody makes.
+    let mut unreached = reached;
+    unreached[0].2 = "inactive";
+    unreached[1].2 = "waiting";
+    assert_eq!(
+        run(&unreached),
+        (
+            false,
+            "ActiveState of atomos-time-synchronised.target is inactive\n".to_owned()
+        )
+    );
+    let mut watching = reached;
+    watching[1].2 = "waiting";
+    assert_eq!(
+        run(&watching),
+        (
+            false,
+            "SubState of atomos-time-synchronised.path is waiting\n".to_owned()
+        )
+    );
+    let Breaker::Commands { breaks, mends } = &target.breaker else {
+        panic!("commands");
+    };
+    assert!(
+        breaks.contains("[Path]\nPathExists=\nPathExists=/run/atomos-time/never-made\n"),
+        "{breaks}"
+    );
+    assert!(
+        breaks.ends_with(
+            "systemctl stop atomos-time-synchronised.target && systemctl restart \
+             atomos-time-synchronised.path"
+        ),
+        "{breaks}"
+    );
+    let (_, waited) = mends
+        .split_once("systemctl restart atomos-time-synchronised.path && ")
+        .expect("the path unit started again, then the wait");
+    // Mended and waited for: what the target wants started again, settled.
+    let settled = mended_after(waited, (0, 3, 3));
+    assert_eq!(settled, (true, String::new(), 3), "{waited}");
+    // The target reached a second late, and the raise's job queued a
+    // second longer than it runs: waited for each.
+    assert_eq!(mended_after(waited, (1, 4, 2)).2, 4);
+    // A raise that never ends: the mend fails at its bound, said.
+    assert_eq!(
+        mended_after(waited, (0, u32::MAX, u32::MAX)),
+        (
+            false,
+            "atomos-update-raise.service still starting after 60 s\n".to_owned(),
+            60
+        )
+    );
+}
+
+/// The wait of `time:synchronised_target`'s mend, `waited`, run against a
+/// stand-in `systemctl` and `sleep`: the target active from the
+/// `reached`th second, the raise it wants with a job queued until the
+/// `queued`th and `activating` until the `ran`th, another unit it wants
+/// active throughout; each `sleep` a second passed, counted. Whether it
+/// ended well, what it said, and how many seconds it waited.
+fn mended_after(waited: &str, (reached, queued, ran): (u32, u32, u32)) -> (bool, String, u32) {
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-time-mend-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the call's own");
+    let at = temporary.path();
+    let seconds = at.join("seconds");
+    std::fs::write(&seconds, "0").expect("written");
+    let now = format!("t=$(cat '{}')", seconds.display());
+    atomos_testkit::executable::write(
+        at.join("systemctl"),
+        format!(
+            "#!/bin/sh\n{now}\n[ \"$1 $2\" = 'show -P' ] || exit 2\ncase \"$3 $4\" in\n\
+             'ActiveState atomos-time-synchronised.target') \
+             [ \"$t\" -ge {reached} ] && echo active || echo inactive;;\n\
+             'Wants atomos-time-synchronised.target') \
+             echo atomos-update-raise.service atomos-other.service;;\n\
+             'Job atomos-update-raise.service') [ \"$t\" -ge {queued} ] || echo 7;;\n\
+             'ActiveState atomos-update-raise.service') \
+             [ \"$t\" -ge {ran} ] && echo inactive || echo activating;;\n\
+             'Job atomos-other.service') ;;\n\
+             'ActiveState atomos-other.service') echo active;;\n\
+             *) exit 3;;\nesac\n"
+        ),
+        0o755,
+    );
+    atomos_testkit::executable::write(
+        at.join("sleep"),
+        format!(
+            "#!/bin/sh\n{now}\necho $((t + 1)) > '{}'\n",
+            seconds.display()
+        ),
+        0o755,
+    );
+    let ran = atomos_testkit::run::command("sh")
+        .args(["-c", waited])
+        .env("PATH", format!("{}:/usr/bin:/bin", at.display()))
+        .output()
+        .expect("sh runs");
+    let counted = std::fs::read_to_string(&seconds)
+        .expect("read")
+        .trim()
+        .parse()
+        .expect("a count");
+    (
+        ran.status.success(),
+        String::from_utf8_lossy(&ran.stdout).into_owned(),
+        counted,
+    )
+}
+
+#[test]
 fn the_time_service_of_a_virtual_machine_reads_its_hypervisor_s_clock_on_kvm() {
     assert!(
         !claims("")

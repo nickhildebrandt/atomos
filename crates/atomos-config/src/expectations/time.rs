@@ -34,7 +34,7 @@ use crate::schema::Config;
 use crate::schema::networks::{Fixed, Role};
 use crate::schema::time::{
     CONFIGURATION, PROGRAM, SERVER_SOCKET, SERVER_TABLE, SERVER_UNIT, STATUS, STEERER_UNIT,
-    SYNCHRONISER_UNIT, WAITER_UNIT,
+    SYNCHRONISED_TARGET, SYNCHRONISER_UNIT, WAITER_UNIT,
 };
 
 /// That the clock is kept, and answers where it is served.
@@ -352,7 +352,81 @@ fn synchronised_by_the_time_service(config: &Config) -> Vec<Expectation> {
              {{ echo '{WAITER_UNIT} is not before time-sync.target'; exit 1; }}"
         )),
     });
+    out.push(synchronised_target());
     out
+}
+
+/// The path unit that reaches [`SYNCHRONISED_TARGET`] as the time service
+/// marks the clock synchronised.
+const SYNCHRONISED_PATH: &str = "atomos-time-synchronised.path";
+
+/// How long the mend of `time:synchronised_target` waits, in seconds, for
+/// what the target it reaches again starts: the raise of the minimum, done
+/// at the boot, runs again -- the TPM read, its counter at the day already
+/// -- in seconds where the clock is set and the TPM answers.
+const SETTLED: u32 = 60;
+
+/// What the mend of `time:synchronised_target` waits for after the path
+/// unit is started again: [`SYNCHRONISED_TARGET`] active, and none of the
+/// units it wants with a job queued or still `activating` -- each second
+/// asked again, [`SETTLED`] seconds at most, then the unit still starting
+/// said and the mend failed. So that nothing the target starts again -- the
+/// raise of the minimum and its TPM's reads among it -- still runs as the
+/// next claim, or its breaker, begins.
+fn settled() -> String {
+    format!(
+        "i=0; busy=-; while [ -n \"$busy\" ]; do busy=; \
+         [ \"$(systemctl show -P ActiveState {SYNCHRONISED_TARGET})\" = active ] || \
+         busy={SYNCHRONISED_TARGET}; \
+         for unit in $(systemctl show -P Wants {SYNCHRONISED_TARGET}); do \
+         [ -z \"$(systemctl show -P Job \"$unit\")\" ] && \
+         [ \"$(systemctl show -P ActiveState \"$unit\")\" != activating ] || busy=$unit; \
+         done; [ -z \"$busy\" ] || [ $i -lt {SETTLED} ] || break; \
+         [ -z \"$busy\" ] || sleep 1; i=$((i + 1)); done; \
+         [ -z \"$busy\" ] || {{ echo \"$busy still starting after {SETTLED} s\"; false; }}"
+    )
+}
+
+/// Where anything can set the clock: the target of the clock synchronised
+/// reached -- by its path unit, as the time service marked the clock
+/// synchronised -- and its path unit done with its watch; what is to happen
+/// once the clock is set, the minimum's raise among it, is started by it.
+/// Broken by the path unit watching a file nobody makes, the target stopped
+/// and the path unit started again; mended by the drop-in taken away and the
+/// path unit started again, which finds the mark there and reaches the
+/// target at once -- starting again what it wants that is not active: not
+/// the raise of the minimum, which stays active once it ran, but a raise
+/// its condition skipped, which then reads the TPM. The mend waits until
+/// what it started settled ([`settled`]), so that a breaker after it that
+/// touches the TPM never races it.
+fn synchronised_target() -> Expectation {
+    let restarted =
+        format!("systemctl stop {SYNCHRONISED_TARGET} && systemctl restart {SYNCHRONISED_PATH}");
+    Expectation {
+        breaker: dropped_in_sections(
+            SYNCHRONISED_PATH,
+            &[(
+                Section::Path,
+                "PathExists=\nPathExists=/run/atomos-time/never-made\n",
+            )],
+            Some((
+                &restarted,
+                &format!(
+                    "systemctl restart {SYNCHRONISED_PATH} && {{ {}; }}",
+                    settled()
+                ),
+            )),
+        ),
+        id: "time:synchronised_target".to_owned(),
+        level: Level::Three,
+        origin: Origin::defaulted("time"),
+        check: sh(format!(
+            "for property in 'ActiveState {SYNCHRONISED_TARGET} active' \
+             'SubState {SYNCHRONISED_PATH} running'; do set -- $property; \
+             said=$(systemctl show -P \"$1\" \"$2\"); [ \"$said\" = \"$3\" ] || \
+             {{ echo \"$1 of $2 is $said\"; exit 1; }}; done"
+        )),
+    }
 }
 
 /// On a virtual machine (from `target`), the time service reads the
