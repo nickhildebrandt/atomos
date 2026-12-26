@@ -49,6 +49,9 @@ thiserror = { workspace = true }
 # An error said with every cause under it, as the tests hold the server's
 # reasons to (§5d rule 39).
 atomos-error = { workspace = true }
+# The workspace's one seeded stream, which a simulated world of servers and
+# their paths is drawn from (CONTRIBUTING.md §5d rule 28).
+atomos-syscall-process = { workspace = true }
 # A float drawn from a range in a property test the one way, an integer
 # scaled onto it (CONTRIBUTING §5d rule 34).
 # The configuration every property test runs by, its failing cases kept
