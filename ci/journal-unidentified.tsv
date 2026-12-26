@@ -15,13 +15,10 @@
 # columns:	path	why
 crates/atomos-dyndns/src/main.rs	until: 2027-02-28	row: M7.86	the dynamic DNS client says its lines as free text through its say
 crates/atomos-feeds/src/program/mod.rs	until: 2027-02-28	row: M7.86	the feeds' fetcher says its lines as free text through its say
-crates/atomos-keyring/src/lib.rs	until: 2027-02-28	row: M7.85	the keyring says its lines and its audit records as free text through its say and audit
-crates/atomos-login/src/lib.rs	until: 2027-02-28	row: M7.85	the login daemon says its lines as free text through its say
 crates/atomos-network-manager/src/engine/serve.rs	until: 2027-02-28	row: M7.86	the network manager's link engines say their lines as free text through their say
 crates/atomos-network-manager/src/program.rs	until: 2027-02-28	row: M7.86	the network manager says its lines as free text through its say
 crates/atomos-node/src/program.rs	until: 2027-02-28	row: M7.86	the node agent says its lines as free text through its say
 crates/atomos-power/src/program.rs	until: 2027-02-28	row: M7.86	the power service says its lines as free text through its say
 crates/atomos-scand/src/serving.rs	until: 2027-02-28	row: M7.86	the scanner daemon says its lines as free text through its say
-crates/atomos-secret-service/src/program.rs	until: 2027-02-28	row: M7.85	the Secret Service says its lines and its audit records as free text through its say
 crates/atomos-testd/src/main.rs	until: 2027-02-28	row: M7.86	the test daemon says its lines as free text through its say
 crates/atomos-wake/src/serving.rs	until: 2027-02-28	row: M7.86	the wake service says its lines as free text through its say
