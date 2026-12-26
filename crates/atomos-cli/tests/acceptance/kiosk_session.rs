@@ -728,12 +728,13 @@ pub(crate) fn a_stalled_compositor_comes_back(kiosk: &OneProgram, before: &Runni
 const HOLDER_UNIT: &str = "atomos-kiosk-console.service";
 
 /// The workload killed whole, as the layers' claim kills it
-/// (`layers:lower_layers_serve`, decision 0152): the session comes back, a
-/// new program filling the screen on the first console -- the compositor
-/// runs in its login session's scope, out of the workload's slice
-/// (Q-154), and is claimed neither killed nor kept -- and the console's
-/// holder, which stands in the agent's layer, is the same run of its unit
-/// and the same process before and after.
+/// (`layers:lower_layers_serve`, decision 0152): the kiosk goes on as it
+/// was, nothing of it the workload's processes -- the compositor runs in
+/// its login session's scope (Q-154), the program in its seat account's
+/// slice (`user-<uid>.slice`) -- the same compositor and program filling
+/// the screen on the first console; and the console's holder, which stands
+/// in the agent's layer, is the same run of its unit and the same process
+/// before and after.
 pub(crate) fn the_workload_killed_leaves_the_holder(
     kiosk: &OneProgram,
     before: &Running,
@@ -749,16 +750,18 @@ pub(crate) fn the_workload_killed_leaves_the_holder(
         "the holder does not run: {held}"
     );
     kiosk.as_root("systemctl kill --signal=SIGKILL workload.slice");
-    let again = both_anew(kiosk, before, "session killed with the workload", |now| {
-        now.program != before.program
-    });
+    the_program_fills_the_screen(kiosk, "the kiosk after the workload was killed");
+    let after = running(kiosk);
+    assert_eq!(
+        &after, before,
+        "the compositor or the program ended with the workload"
+    );
     assert_eq!(
         holder(),
         held,
         "the console's holder, its run and its process, the same after the workload was killed"
     );
-    the_program_fills_the_screen(kiosk, "the session back after the workload was killed");
-    again
+    after
 }
 
 /// The longest the units wait before they start the compositor or its
