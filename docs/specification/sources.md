@@ -203,7 +203,7 @@ entered by the block that adds it.
 | [0244](../decisions/0244-the-polkit-agent-asks-polkit-s-socket-activated-helper.md) | amended 2026-12-22 | in force | REQ-LOGIN-51, REQ-LOGIN-75, REQ-LOGIN-76, REQ-LOGIN-77, REQ-LOGIN-78, REQ-LOGIN-79, REQ-LOGIN-80, REQ-LOGIN-81, REQ-LOGIN-82, REQ-LOGIN-83, REQ-LOGIN-84, REQ-LOGIN-85, REQ-LOGIN-86, REQ-PERM-47, REQ-PERM-117, REQ-PERM-118, REQ-PERM-119 |
 | [0245](../decisions/0245-a-person-s-network-profiles.md) | - | in force | owed: NET |
 | [0246](../decisions/0246-the-document-scanner-s-pages-decoded-in-process-encoded-by-gdkpixbuf.md) | - | in force | owed: DESKTOP, PDF |
-| [0247](../decisions/0247-the-decode-helper.md) | amended 2026-12-25 | in force | REQ-PAINT-8, REQ-PAINT-9, REQ-PAINT-10, REQ-PERM-122, REQ-PERM-123, REQ-PERM-124, REQ-PERM-125, REQ-PERM-126; owed: DESKTOP, SEC |
+| [0247](../decisions/0247-the-decode-helper.md) | amended 2026-12-26 | in force | REQ-FORMAT-255, REQ-FORMAT-256, REQ-FORMAT-258, REQ-FORMAT-259, REQ-FORMAT-260, REQ-PAINT-8, REQ-PAINT-9, REQ-PAINT-10, REQ-PERM-122, REQ-PERM-123, REQ-PERM-124, REQ-PERM-125, REQ-PERM-126; owed: DESKTOP, SEC |
 | [0248](../decisions/0248-the-project-file-is-openraster-with-atomos-s-namespace.md) | - | in force | owed: FORMAT, DESKTOP |
 | [0250](../decisions/0250-crash-evidence-in-the-firmware-s-store-read-into-the-journal.md) | - | in force | owed: OBSERVE |
 | [0251](../decisions/0251-one-reader-of-a-png-s-framing.md) | - | in force | owed: FORMAT |
