@@ -20,8 +20,8 @@ use atomos_http_agent::policy;
 use atomos_kubernetes::object::{Name, Namespace};
 use atomos_kubernetes::secret::{self, Applied, Key};
 use atomos_kubernetes::{Client, Error, FIELD_MANAGER, MOST_ANSWERED, MOST_WIPED};
+use atomos_pki::authority::{Cluster, ClusterFile, Issued, Root};
 use atomos_testkit::timeout::Timeout;
-use atomos_vault::authority::{Cluster, ClusterFile, Issued, Root};
 
 /// A request as the test's server heard it: its head and its body.
 #[derive(Debug)]
@@ -52,8 +52,8 @@ fn authorities() -> Authorities {
     Authorities {
         servers: root.certificate().expect("its certificate"),
         server: root
-            .servers(now)
-            .and_then(|servers| servers.server(&["localhost"], now))
+            .issuing(now)
+            .and_then(|issuing| issuing.server(&["localhost"], now, i64::MAX))
             .expect("the server's"),
         clients,
         client: certified(&cluster),

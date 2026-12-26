@@ -364,7 +364,7 @@ pub(crate) fn validate(path: &str, block: &Spanned<Telemetry>) -> Result<(), Err
 /// Check the receiver against the project's `domain`: one under the domain
 /// is the project's CA's, and names no authority of its own; one outside it
 /// names the authority it is certified by, a root the shipper can take it
-/// by alone (`atomos_vault::authority::a_root_alone`). An address is
+/// by alone (`atomos_pki::authority::a_root_alone`). An address is
 /// refused before, by [`validate`].
 ///
 /// # Errors
@@ -431,7 +431,7 @@ pub(crate) fn validate_receiver(
         )),
         (false, Some(authority)) => {
             let pem = &authority.value;
-            atomos_vault::authority::a_root_alone(pem, std::time::SystemTime::now()).map_err(
+            atomos_pki::authority::a_root_alone(pem, std::time::SystemTime::now()).map_err(
                 |error| {
                     invalid(
                         at(authority),
