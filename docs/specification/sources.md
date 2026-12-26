@@ -251,6 +251,7 @@ entered by the block that adds it.
 | [0377](../decisions/0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md) | amended 2026-12-26 | in force | owed: VM, CLUSTER, IDENTITY |
 | [0378](../decisions/0378-a-workload-keeps-durable-state-only-in-a-platform-service-or-an-acknowledged-volume.md) | amended 2026-12-26 | in force | owed: CLUSTER, CONFIG, STORAGE |
 | [0388](../decisions/0388-atomos-identity-s-directory-model.md) | - | in force | REQ-BUILD-716, REQ-IDENTITY-312, REQ-IDENTITY-313, REQ-IDENTITY-314, REQ-IDENTITY-315, REQ-IDENTITY-316, REQ-IDENTITY-317, REQ-IDENTITY-318, REQ-IDENTITY-319, REQ-IDENTITY-320, REQ-IDENTITY-321 |
+| [0392](../decisions/0392-a-machine-s-issuing-intermediate-held-in-its-vault-for-ninety-days.md) | - | in force | REQ-VAULT-336, REQ-VAULT-339 |
 
 ## Settled questions
 
@@ -417,7 +418,7 @@ entered by the block that adds it.
 | Q-159 | - | in force | owed: TEST, NET |
 | Q-160 | - | in force | owed: NET |
 | Q-161 | amended 2026-12-16 | superseded by M5.3 | REQ-FIREWALL-167; owed: NET, CLUSTER |
-| Q-162 | - | in force | REQ-VAULT-139, REQ-VAULT-143, REQ-VAULT-144, REQ-VAULT-145; owed: IDENTITY |
+| Q-162 | - | in force | REQ-VAULT-139, REQ-VAULT-143, REQ-VAULT-144, REQ-VAULT-145, REQ-VAULT-337, REQ-VAULT-338; owed: IDENTITY |
 | Q-163 | - | in force | REQ-SIGN-61; owed: CRYPTO |
 | Q-164 | - | superseded by Q-405 | REQ-SIGN-48 |
 | Q-165 | - | in force | owed: BUS, IMAGE |
@@ -518,7 +519,7 @@ entered by the block that adds it.
 | Q-260 | - | in force | owed: CONTAINER, BUILD |
 | Q-261 | amended 2026-12-20 | superseded by Q-314 | owed: CONTAINER, SEC |
 | Q-262 | - | in force | REQ-PERM-148; owed: CONTAINER, DATABASE |
-| Q-263 | - | in force | REQ-VAULT-149; owed: NET, CRYPTO |
+| Q-263 | - | in force | REQ-VAULT-149, REQ-VAULT-339; owed: NET, CRYPTO |
 | Q-264 | amended 2026-12-16 | superseded by M5.29 | owed: DATABASE, IDENTITY, CRYPTO |
 | Q-265 | - | in force | owed: TEST, STORAGE |
 | Q-266 | amended 2026-12-20 | in force | REQ-TESTIMAGE-2; owed: TEST |
@@ -740,11 +741,11 @@ entered by the block that adds it.
 | Q-482 | - | in force | REQ-PERM-127, REQ-PERM-129, REQ-PERM-134, REQ-SEC-26, REQ-VAULT-186; owed: IDENTITY |
 | Q-483 | - | in force | REQ-PERM-14, REQ-PERM-127, REQ-PERM-142, REQ-PERM-163; owed: IDENTITY |
 | Q-484 | amended by [0377](../decisions/0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md) | in force | REQ-ACME-18, REQ-BOOT-130, REQ-BOOT-131, REQ-BOOT-133, REQ-VAULT-125, REQ-VAULT-126; owed: INSTALL, IDENTITY |
-| Q-485 | amended by [0268](../decisions/0268-ssh-host-certificates-from-the-project-s-vault.md) | in force in part; superseded in part by Q-511 | REQ-LOGIN-107, REQ-LOGIN-109, REQ-LOGIN-114, REQ-LOGIN-140, REQ-VAULT-153, REQ-VAULT-219, REQ-VAULT-221, REQ-VAULT-222, REQ-VAULT-223; owed: IDENTITY |
+| Q-485 | amended by [0268](../decisions/0268-ssh-host-certificates-from-the-project-s-vault.md) | in force in part; superseded in part by Q-511 | REQ-LOGIN-107, REQ-LOGIN-109, REQ-LOGIN-114, REQ-LOGIN-140, REQ-VAULT-141, REQ-VAULT-145, REQ-VAULT-148, REQ-VAULT-149, REQ-VAULT-153, REQ-VAULT-219, REQ-VAULT-221, REQ-VAULT-222, REQ-VAULT-223, REQ-VAULT-335, REQ-VAULT-336, REQ-VAULT-337, REQ-VAULT-338, REQ-VAULT-339; owed: IDENTITY |
 | Q-486 | amended 2026-12-20 | in force in part; superseded in part by Q-511, Q-512 | owed: IDENTITY, FLEET |
 | Q-487 | - | in force | REQ-FIREWALL-48, REQ-FIREWALL-64, REQ-FIREWALL-67, REQ-FIREWALL-190, REQ-FIREWALL-191, REQ-RISK-2; owed: IDENTITY, CONFIG, NET |
 | Q-488 | amended 2026-12-20 | in force | owed: CLUSTER, CONFIG |
-| Q-489 | amended 2026-12-20 | in force | REQ-DOCUMENT-5, REQ-DOCUMENT-7, REQ-DOCUMENT-23, REQ-SIGN-76, REQ-VAULT-107, REQ-VAULT-123, REQ-VAULT-153, REQ-VAULT-187, REQ-VAULT-232, REQ-VAULT-235; owed: IDENTITY |
+| Q-489 | amended 2026-12-20 | in force | REQ-DOCUMENT-5, REQ-DOCUMENT-7, REQ-DOCUMENT-23, REQ-SIGN-76, REQ-VAULT-107, REQ-VAULT-123, REQ-VAULT-153, REQ-VAULT-187, REQ-VAULT-232, REQ-VAULT-235, REQ-VAULT-335; owed: IDENTITY  |
 | Q-490 | - | in force | REQ-BOOT-124, REQ-VAULT-113; owed: DEP |
 | Q-491 | amended 2026-12-20 | in force | REQ-DEP-22, REQ-SIGN-125, REQ-VAULT-184; owed: CONFIG, FLEET |
 | Q-492 | amended 2026-12-20 | in force | REQ-FIREWALL-68, REQ-FIREWALL-70, REQ-FIREWALL-71; owed: NET |
@@ -1310,7 +1311,7 @@ entered by the block that adds it.
 | M4.56 | 2026-12-22 | in force | REQ-UPDATE-93, REQ-UPDATE-94, REQ-UPDATE-95, REQ-UPDATE-104, REQ-UPDATE-107, REQ-UPDATE-113; owed: FLEET |
 | M4.57 | - | in force | REQ-VAULT-190; owed: CRYPTO |
 | M4.58 | 2026-12-24 | in force | REQ-VAULT-187, REQ-VAULT-232, REQ-VAULT-235 |
-| M4.59 | 2026-12-22 | in force | REQ-VAULT-153; owed: IDENTITY |
+| M4.59 | 2026-12-25 | in force | REQ-VAULT-153, REQ-VAULT-335, REQ-VAULT-336; owed: IDENTITY |
 | M4.60 | - | in force | REQ-BOOT-124, REQ-VAULT-113; owed: STORAGE |
 | M4.61 | 2026-12-22 | superseded by M9.6 | owed: FLEET |
 | M4.62 | - | in force | owed: CRYPTO |
@@ -1351,6 +1352,7 @@ entered by the block that adds it.
 | M4.165 | 2026-12-25 | in force | REQ-IMAGE-341, REQ-IMAGE-342 |
 | M4.199 | - | in force | owed: SCAN, CONTAINER |
 | M4.205 | - | in force | REQ-FIREWALL-215 |
+| M4.207 | - | in force | owed: VAULT, TPM |
 | M4.228 | - | in force | REQ-IMAGE-346, REQ-SEC-243 |
 | M4.233 | - | in force | REQ-LOGIN-169 |
 | M4.202 | - | in force | owed: SEC, PERIPHERAL |
