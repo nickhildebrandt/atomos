@@ -345,8 +345,13 @@ its first-boot questions, which would ask for root's password were their
 condition ever met, and its storage target mode, which exports every disk
 over NVMe-TCP without authentication once anything reaches its target.
 Beside them stand the sessions the unit builder writes, exactly the units
-`atomos_config::expectations::CONSOLE_SESSIONS` names -- a kiosk's and
-the desktop's; the builder writes a session for no other unit, and a unit
+`atomos_config::expectations::CONSOLE_SESSIONS` names, each with its kind
+-- a kiosk's, the desktop's, and the login screen's compositor's, which
+logs nobody in and is held to it: a session of logind's greeter class,
+running the compositor in greeter mode alone, as an account of its own
+without a shell, through a PAM service with no `auth` line and nothing
+included, so that the login daemon alone authenticates (the coordinator's
+ruling of 2026-12-27); the builder writes a session for no other unit, and a unit
 of another name shaped like one is refused: systemd opens those through PAM without
 asking anything. The build refuses an image that holds any other unit
 that holds a terminal -- by `TTYPath=`, a terminal as its input or output,
