@@ -515,6 +515,7 @@ BREAKERS=(
     "check_test_steps|breaker_test_steps_hang_passes|-|a step whose test hung passed"
     "check_test_steps|breaker_test_steps_silence_passes|-|a step the runner said nothing of passed"
     "check_test_steps|breaker_test_steps_bound_misnamed|-|a step the bound ended was not named by the program that had run longest"
+    "check_test_steps|breaker_test_steps_bound_unsaid|-|a step whose test hung did not say its deadline, what it was drawn from"
     "check_test_steps|breaker_test_steps_left_out_dropped|-|did not hand its programs the words ci/obsolete.tsv leaves out"
     "check_left_out_handed|breaker_left_out_coverage_dropped|-|coverage's measurement runs a test ci/obsolete.tsv leaves out"
     "check_left_out_handed|breaker_left_out_rows_merged|-|coverage's passes of the tests ci/obsolete.tsv leaves out are not one a row"
@@ -2854,8 +2855,10 @@ test_step_said() {
 # test_programs_jobs says, the slowest first by the times the machine kept
 # (machine_program_times), as many at once as the cores each kept busy leave
 # room for. Each program runs to a deadline of its own from its own start,
-# the rule above over its own runs in this tree (PROGRAM_TIMES) -- its
-# step's where it has none -- and the steps
+# the rule above over its own runs in this tree (PROGRAM_TIMES) -- where it
+# has none, STEP_UNMEASURED, or three times the most the machine's runs of
+# it took where that is more, never past its step's (roadmap M0.465) --
+# and its DEADLINE line says what it was drawn from; the steps
 # together to the sum of theirs; a step's time is its programs' together,
 # what they took one after another, as cargo ran them, so that the times
 # kept before still measure it.
@@ -2928,8 +2931,9 @@ test_steps_end() {
 # VM or for a lane's own user there, each is given its share of the machine
 # (atomos_ci::programs::schedule::shared_out), not the whole of it, so that such a
 # run is side by side too (measurement 0133's addendum of 2026-12-23). A
-# program's deadline, a verdict, is its own tree's
-# (PROGRAM_TIMES), which no other tree's runs move.
+# program's deadline, a verdict, is drawn from its own tree's runs
+# (PROGRAM_TIMES), which no other tree's runs shorten; the machine's only
+# lengthen the half hour of a program the tree never ran (roadmap M0.465).
 machine_program_times() {
     printf '%s/programs.tsv' "$TIMES"
 }
@@ -3392,6 +3396,10 @@ planted_test_steps() {
     if planted_case failing; then
         test_steps_begin
         STEP_FLOOR=1 STEP_UNMEASURED=2
+        # The steps measured at ten seconds, so that their bound together, a
+        # minute, ends no program on a loaded machine before the hung one's
+        # own deadline, the two seconds of a program its tree never ran.
+        printf '1\t%s\tplanted\t10.0\tok\t%s\n' "$KEPT" failing "$KEPT" hanging >>"$STEP_TIMES"
         test_step_record 0 "failing" - cargo test plain "$root/failing"
         test_step_record 0 "hanging" - cargo test plain "$root/hanging"
         test_steps_run
@@ -3401,6 +3409,11 @@ planted_test_steps() {
         fi
         if [ "$(cat -- "$TEST_STEPS/1.status")" -eq 0 ] || ! grep -q '^DEADLINE: hanging ' "$TEST_STEPS/1.log"; then
             printf 'FAIL\ta step whose test hung passed, or was not named past its deadline: %s\n' \
+                "$(tr '\n' ' ' <"$TEST_STEPS/1.log")"
+            wrong=1
+        elif ! grep -qxF 'DEADLINE: hanging ran past its deadline of 2 s (never measured here), still running planted::hangs' \
+            "$TEST_STEPS/1.log"; then
+            printf 'FAIL\ta step whose test hung did not say its deadline, what it was drawn from and the test still running: %s\n' \
                 "$(tr '\n' ' ' <"$TEST_STEPS/1.log")"
             wrong=1
         fi
@@ -3667,6 +3680,14 @@ breaker_test_steps_bound_misnamed() {
     }
     check_test_steps
 }
+breaker_test_steps_bound_unsaid() {
+    TEST_STEPS_CASES=failing
+    late_step_deadline() {
+        printf '\nDEADLINE: %s ran past its deadline of %s s, %s\n' "${TEST_STEP_NAMES[$1]}" "$2" \
+            "$(still_running "$4")"
+    }
+    check_test_steps
+}
 breaker_test_steps_interrupt_unpassed() {
     TEST_STEPS_CASES=interrupt
     interrupts_end_group() { :; }
@@ -3811,7 +3832,7 @@ test_steps_run() {
         trap - INT TERM HUP
         cat -- "$TEST_STEPS/runner.said" >&2
     fi
-    local outcome took slowest programs ran unstarted late result
+    local outcome took slowest programs ran unstarted late basis result
     for step in "${running[@]}"; do
         if ! read -r outcome took slowest programs deadline ran unstarted late 2>/dev/null \
             <"$TEST_STEPS/$step.done"; then
@@ -3828,6 +3849,9 @@ test_steps_run() {
             step_status_of unreported >"$TEST_STEPS/$step.status"
             continue
         fi
+        # Its second line, where a program of it ran past its deadline: what
+        # that deadline was drawn from.
+        basis="$(sed -n 2p -- "$TEST_STEPS/$step.done")"
         cat -- "$TEST_STEPS/$step.ran" >>"$TEST_STEPS/$step.log"
         step_status_of "$outcome" >"$TEST_STEPS/$step.status"
         result=failed
@@ -3838,8 +3862,7 @@ test_steps_run() {
                 # On a line of its own: a test's line may still wait for its
                 # result.
                 if [ "$outcome" = hung ]; then
-                    printf '\nDEADLINE: %s ran past its deadline of %s s, %s\n' "${TEST_STEP_NAMES[step]}" \
-                        "$deadline" "$(still_running "$late")" >>"$TEST_STEPS/$step.log"
+                    late_step_deadline "$step" "$deadline" "$basis" "$late" >>"$TEST_STEPS/$step.log"
                 else
                     ended_step_deadline "$step" "$backstop" "$ran" "$late" "$unstarted" "$programs" \
                         >>"$TEST_STEPS/$step.log"
@@ -3849,6 +3872,15 @@ test_steps_run() {
         printf 'in %s program(s), %s s together, the slowest %s s\n' "$programs" "$took" "$slowest" \
             >"$TEST_STEPS/$step.said"
     done
+}
+
+# The DEADLINE line of step $1, a program of which ran past its deadline of
+# $2 s, which was drawn from what $3 says, as the driver's runner's `.done`
+# says it on its second line, its log $4: the bound that ended it, where
+# the bound came from (roadmap M0.465), and the test still running.
+late_step_deadline() {
+    printf '\nDEADLINE: %s ran past its deadline of %s s (%s), %s\n' "${TEST_STEP_NAMES[$1]}" "$2" "$3" \
+        "$(still_running "$4")"
 }
 
 # The DEADLINE line of step $1, which a signal ended with the steps run
@@ -3919,7 +3951,9 @@ bounded_test_run() {
 
 # What a run cut off at its deadline was still running, from what libtest
 # said in the log $1 -- in its full form, which the steps keep: where it
-# runs one test at a time, the test whose line has no result; where it runs
+# runs one test at a time, the test whose line has no result but the word
+# the driver's stage ends it with, `the program was ended by <signal>`
+# (atomos_ci::programs::stage); where it runs
 # more, those it said had run for over a minute and never said the end of;
 # or else the test binary cargo started last.
 still_running() {
@@ -3932,7 +3966,7 @@ still_running() {
         { last = $0 }
         END {
             for (i = 1; i <= n; i++) if (order[i] in long) { said = said sep order[i]; sep = ", " }
-            if (last ~ /^test .* \.\.\. ?$/) { split(last, word, " "); print "still running " word[2] }
+            if (last ~ /^test .* \.\.\. ?(the program was ended by SIG[A-Z0-9]+)?$/) { split(last, word, " "); print "still running " word[2] }
             else if (said != "") print "still running " said
             else if (binary != "") print "still in " binary
             else print "still building or starting"
