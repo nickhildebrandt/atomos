@@ -32,6 +32,7 @@ use serde::Deserialize;
 use super::{Entry, Instances, Project, refused};
 use crate::error::Error;
 use crate::schema::at;
+use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 
 /// A single machine's SSH host key, as the project records it.
 #[derive(Debug, Deserialize)]
@@ -42,6 +43,41 @@ pub struct HostKey {
     pub machine: Spanned<String>,
     /// Its public half, as OpenSSH writes it: `ssh-ed25519 <base64>`.
     pub key: Spanned<String>,
+}
+
+impl Described for HostKey {
+    const BLOCK: &'static Block = {
+        let (machine, key) = match None::<&Self> {
+            Some(Self { machine, key }) => (Some(machine), Some(key)),
+            None => (None, None),
+        };
+        &Block {
+            name: "HostKey",
+            help: "A single machine's SSH host key, as the project records it.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    machine,
+                    "machine",
+                    Kind::Fact,
+                    Absence::Refused("the single machine, or the pair's member, whose key it is"),
+                    "The machine whose key it is: a single machine of the project, or a member of \
+                        a router pair by its own name.",
+                ),
+                Field::of(
+                    key,
+                    "key",
+                    Kind::Fact,
+                    Absence::Refused(
+                        "the machine's Ed25519 host key, as the machine made it; `atomos ssh \
+                            admit` writes it, vouched for by its fingerprint on the machine's \
+                            console (decision 0268)",
+                    ),
+                    "Its public half, as OpenSSH writes it: `ssh-ed25519 <base64>`.",
+                ),
+            ],
+        }
+    };
 }
 
 /// What a machine of the project is told of the project's SSH host

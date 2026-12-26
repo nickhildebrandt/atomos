@@ -44,6 +44,7 @@ use serde::Deserialize;
 use super::at;
 use super::vault_ref::VaultRef;
 use crate::error::{Error, Location};
+use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 
 /// One feed the project takes.
 #[derive(Debug, Clone, Deserialize)]
@@ -62,6 +63,62 @@ pub struct Threat {
     /// entry. Refused beside a free feed.
     #[serde(default)]
     pub key: Option<Spanned<VaultRef>>,
+}
+
+impl Described for Threat {
+    const BLOCK: &'static Block = {
+        let (feed, collection, key) = match None::<&Self> {
+            Some(Self {
+                feed,
+                collection,
+                key,
+            }) => (Some(feed), Some(collection), Some(key)),
+            None => (None, None, None),
+        };
+        &Block {
+            name: "Threat",
+            help: "One feed the project takes.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    feed,
+                    "feed",
+                    Kind::Fact,
+                    Absence::Nothing(
+                        "none; one of `feed` and `collection` is written: a feed of the catalogue, \
+                            by its word",
+                    ),
+                    "A feed of the catalogue, by its word: `feodo`, `urlhaus`, `threatfox`, \
+                        `drop`.",
+                ),
+                Field::of(
+                    collection,
+                    "collection",
+                    Kind::Fact,
+                    Absence::Nothing(
+                        "none; one of `feed` and `collection` is written: the organisation's own \
+                            TAXII 2.1 collection, taken only where declared, by its URL, \
+                            `https://<host>/<api root>/collections/<UUID>/`, one a project \
+                            (roadmap M5.175)",
+                    ),
+                    "The organisation's own TAXII 2.1 collection, by its URL.",
+                ),
+                Field::of(
+                    key,
+                    "key",
+                    Kind::Fact,
+                    Absence::Nothing(
+                        "none, for a free feed, where it is refused; refused where not written \
+                            beside a feed published under a key, or a collection, whose key is its \
+                            credentials, `<user>:<password>`",
+                    ),
+                    "The account's key a feed that needs one is fetched with -- for the \
+                        collection, the credentials of an account of its server: a vault entry. \
+                        Refused beside a free feed.",
+                ),
+            ],
+        }
+    };
 }
 
 impl Threat {
