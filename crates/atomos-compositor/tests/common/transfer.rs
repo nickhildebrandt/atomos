@@ -9,6 +9,10 @@
 use std::io::{PipeReader, Read as _, Write as _};
 use std::os::fd::OwnedFd;
 
+use atomos_wayland_protocols::ext_data_control::client::{
+    ext_data_control_device_v1, ext_data_control_manager_v1, ext_data_control_offer_v1,
+    ext_data_control_source_v1,
+};
 use atomos_wayland_protocols::primary_selection::client::{
     zwp_primary_selection_device_manager_v1, zwp_primary_selection_device_v1,
     zwp_primary_selection_offer_v1, zwp_primary_selection_source_v1,
@@ -198,6 +202,77 @@ impl Dispatch<zwp_primary_selection_source_v1::ZwpPrimarySelectionSourceV1, ()> 
                 line
             }
             zwp_primary_selection_source_v1::Event::Cancelled => "primary cancelled".to_owned(),
+        };
+        told.heard.push(line);
+    }
+}
+
+delegate_noop!(Told: ext_data_control_manager_v1::ExtDataControlManagerV1);
+
+impl Dispatch<ext_data_control_device_v1::ExtDataControlDeviceV1, ()> for Told {
+    fn event(
+        told: &mut Self,
+        _device: &ext_data_control_device_v1::ExtDataControlDeviceV1,
+        event: ext_data_control_device_v1::Event,
+        (): &(),
+        _connection: &Connection,
+        _handle: &QueueHandle<Self>,
+    ) {
+        let line = match event {
+            ext_data_control_device_v1::Event::DataOffer { id: offer } => {
+                format!("control data_offer {}", offer.id().protocol_id())
+            }
+            ext_data_control_device_v1::Event::Selection { id: offer } => {
+                let line = format!("control selection {}", named(offer.as_ref()));
+                told.controlled.push(offer);
+                line
+            }
+            ext_data_control_device_v1::Event::PrimarySelection { id: offer } => {
+                format!("control primary {}", named(offer.as_ref()))
+            }
+            ext_data_control_device_v1::Event::Finished => "control finished".to_owned(),
+        };
+        told.heard.push(line);
+    }
+
+    wayland_client::event_created_child!(Told, ext_data_control_device_v1::ExtDataControlDeviceV1, [
+        ext_data_control_device_v1::EVENT_DATA_OFFER_OPCODE => (ext_data_control_offer_v1::ExtDataControlOfferV1, ()),
+    ]);
+}
+
+impl Dispatch<ext_data_control_offer_v1::ExtDataControlOfferV1, ()> for Told {
+    fn event(
+        told: &mut Self,
+        offer: &ext_data_control_offer_v1::ExtDataControlOfferV1,
+        event: ext_data_control_offer_v1::Event,
+        (): &(),
+        _connection: &Connection,
+        _handle: &QueueHandle<Self>,
+    ) {
+        let ext_data_control_offer_v1::Event::Offer { mime_type } = event;
+        told.heard.push(format!(
+            "control offer {} {mime_type}",
+            offer.id().protocol_id()
+        ));
+    }
+}
+
+impl Dispatch<ext_data_control_source_v1::ExtDataControlSourceV1, ()> for Told {
+    fn event(
+        told: &mut Self,
+        _source: &ext_data_control_source_v1::ExtDataControlSourceV1,
+        event: ext_data_control_source_v1::Event,
+        (): &(),
+        _connection: &Connection,
+        _handle: &QueueHandle<Self>,
+    ) {
+        let line = match event {
+            ext_data_control_source_v1::Event::Send { mime_type, fd } => {
+                let line = format!("control send {mime_type}");
+                told.sends.push((String::from(mime_type), fd));
+                line
+            }
+            ext_data_control_source_v1::Event::Cancelled => "control cancelled".to_owned(),
         };
         told.heard.push(line);
     }

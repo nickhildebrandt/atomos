@@ -50,3 +50,6 @@ pub mod security_context;
 
 /// The protocol `wp_primary_selection_unstable_v1`.
 pub mod primary_selection;
+
+/// The protocol `ext_data_control_v1`.
+pub mod ext_data_control;

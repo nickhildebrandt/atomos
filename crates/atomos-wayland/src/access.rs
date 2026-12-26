@@ -71,6 +71,10 @@ pub enum Privilege {
     /// workspace, the focus, the overview and the switcher, and asking for
     /// windows to be raised, closed and moved (`crate::shell`).
     Shell,
+    /// `ext_data_control_manager_v1`: being told whatever any program
+    /// copies, whoever has the focus, and setting either selection
+    /// (`crate::data_control`): the clipboard history's.
+    DataControl,
 }
 
 /// Each role and the privileges it has: the one table every privileged
@@ -80,6 +84,7 @@ pub const ROLES: &[(ShellRole, &[Privilege])] = &[
     (ShellRole::Overview, &[Privilege::Shell]),
     (ShellRole::Switcher, &[Privilege::Shell]),
     (ShellRole::CloseDialog, &[Privilege::Shell]),
+    (ShellRole::ClipboardHistory, &[Privilege::DataControl]),
     (ShellRole::Notifications, &[]),
     (ShellRole::Lock, &[Privilege::SessionLock]),
     (ShellRole::Greeter, &[]),
