@@ -20,8 +20,12 @@ end; the owner's rule of 2026-12-22 for C libraries,
 binding); the coordinator's ruling of 2026-12-25 on the reactor's review:
 TLS 1.3 tickets for the servers of the edge; and the coordinator's ruling
 of 2026-12-26 on train M's finding: the tickets taken out again -- see the
-two amendments after it; and the owner's ruling D-20261224-1413-3, carried
-by block trustedlistport: a fourth class of the binding's algorithms,
+two amendments after it; block tlscontext, 2026-12-26 (adoptedoptimise, the
+owner's rule of 2026-12-26 12:00): a context starts from no store and takes
+no compressed certificate, and the machine's roots are looked up by their
+hashed names -- see the amendment before the last; and the owner's ruling
+D-20261224-1413-3, carried by block trustedlistport: a fourth class of the
+binding's algorithms,
 `Verified` -- see the last amendment
 
 ## Context
@@ -140,7 +144,9 @@ algorithm, the digest and the padding and hands no OpenSSL type on.
    module, no reader of DH parameters and no `SSL_CTX_set_tmp_dh`, and
    Mozilla's "intermediate" acceptor, which loaded `ffdhe2048`, is left
    out with them: a server that must speak TLS 1.2 narrows the modern one
-   to it and to ECDHE; and the TLS knobs of renegotiation and compression.
+   to it and to ECDHE; and the TLS knobs of renegotiation and compression,
+   of records and of certificates (RFC 8879) -- *amended 2026-12-26,
+   block tlscontext: certificates added; see the amendment at the end*.
    The one Diffie-Hellman group the binding knows is the Secret Service's
    (decision 0242, EX-5), RFC 2409's 1024-bit group, with AES-128-CBC:
    both are reached only through `atomos_openssl::secret_service`, whose
@@ -701,6 +707,80 @@ This list is the grant of CONTRIBUTING's line for the HPKE layer (a
 construction OpenSSL lacks, above its primitives in
 `atomos-cryptography`), which goes when OpenSSL's own HPKE offers the
 suite.
+
+## Amendment (2026-12-26, block tlscontext): what a context starts from
+
+**Why.** The owner, in writing, 2026-12-26 12:00: adopted packages are
+optimised for speed, security and stability, those adopted already too.
+The adoptedoptimise study's strand on `atomos-openssl` measured two
+defects of the adopted binding on develop 9a4eb681d9 (its §2.3).
+
+**No default store.** rust-openssl's `SslConnector::builder` loaded
+OpenSSL's default store (`SSL_CTX_set_default_verify_paths`), parsing the
+whole bundle where OpenSSL's build looks -- on trixie 148 roots, 222 KB --
+at every client's construction: 3.37 ms, 39,196 of OpenSSL's allocations
+and 771,776 bytes kept a client, for a store no caller of atomos's uses
+(the machine's client replaced it and parsed the bundle a second time, the
+device's, the pinned and the checker's clients replaced it with an empty
+one, and the clients trusting only their own roots set a verify store
+beside it). The binding loads it no more, and has no call that does:
+every context starts with an empty store, and a caller gives it the roots
+it trusts.
+
+**The machine's roots by their hashed names.** `tls::trust` leaves
+Debian's bundle, `/etc/ssl/certs/ca-certificates.crt`, unread where its own
+directory, `/etc/ssl/certs`, is among the directories the store looks in:
+`update-ca-certificates` (Debian's and Alpine's, and atomos's `trust`
+module, which writes as it) writes the bundle and the directory's hashed
+names from one list in one run, so the directory finds every root the
+bundle holds, one root at a time as a server's chain asks for it. Every
+atomos image has both, and a test image's units name the directory beside
+the world's authority. Any other bundle is read as before, its directory
+hashed or not, since another program writes it than the names a person may
+have made beside it; so is a file `SSL_CERT_FILE` names, and the bundle
+where the directory is not hashed (the static command line on a
+distribution without the names, decision 0045) or `SSL_CERT_DIR` names
+other directories alone. A directory yields a root only where OpenSSL
+would find one: one certificate, in a regular file under the first name of
+its subject's hash. Where the bundle and the names were written together,
+this changes no root a client trusts, only when it is read; a root put into
+Debian's bundle by hand and never linked is no longer found, and
+`update-ca-certificates` or `openssl rehash` links it.
+
+**No certificate compression.** Debian's libssl is built with zlib and
+zstd, and OpenSSL 3.5 offers certificate compression (RFC 8879) unless told
+not to: every client of atomos's offered the `compress_certificate`
+extension in its hello, and every server of atomos's that asks for a
+client's certificate offered it in its request, so a peer's certificate was
+inflated before anything of it was authenticated (CVE-2025-66199 was in
+that path). Measured with OpenSSL's own client and server on Debian 13: a
+client compresses its certificate for any request that offers it, and a
+server compresses its own only where it was compressed beforehand
+(`SSL_CTX_compress_certs`, which the binding does not have), so atomos's
+servers never sent one compressed, while its clients that present a
+certificate would have. `SslContextBuilder::new`, the one constructor of
+every context, sets `SSL_OP_NO_RX_CERTIFICATE_COMPRESSION` and
+`SSL_OP_NO_TX_CERTIFICATE_COMPRESSION` after `SSL_CTX_new` has read the
+machine's configuration, so that none turns them on again; no caller is
+offered either. atomos's P-384 chains are one to two kilobytes, which
+compression would not shorten enough to be worth its decoder. Item 5 says
+so. The image's own `openssl.cnf` (block opensslpolicy) is to say the same
+for every other user of OpenSSL on the machine (`Options =
+NoRxCertificateCompression, NoTxCertificateCompression` in its
+`system_default`).
+
+**Tests.** The binding: a connector's, an acceptor's and a hand-made
+context hold no root and both bits; a client's `ClientHello`, read off the
+wire, offers no extension 27, where a context with the bits cleared again
+offers it (the control; oracle RFC 8879 section 3). `atomos-cryptography`:
+a server of the policy's that asks for a client's certificate is sent it
+whole by OpenSSL's own client, which sends it compressed to `openssl
+s_server -verify 1` (the control), and sends its own whole; a client of
+hashed directories alone verifies a server one of their roots certifies,
+refuses another, and holds no root whole; a directory without a root
+OpenSSL would find is refused naming it; Debian's bundle alone is left
+unread beside its directory. Measured in [measurement
+0420](../measurements/0420-a-tls-context-from-no-store.md).
 
 ## Amendment (2026-12-28, block trustedlistport): what is verified and never made
 
