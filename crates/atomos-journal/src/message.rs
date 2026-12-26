@@ -82,12 +82,15 @@ pub static APP_DID_NOT_ANSWER: Message = Message {
                   application hang (the thresholds Apple measures hangs by). \
                   The compositor says it of any client, atomos's or \
                   another's, that it pinged -- as it sent it a press of a \
-                  key or a button, asked it to close a window, or, a part \
-                  of the shell, asked it to show -- and that answered late \
-                  or not at all: ATOMOS_AWAITED names what it was asked for \
-                  meanwhile (input, close, show) and ATOMOS_VISIBLE whether \
-                  a window of it was shown. An app of atomos's own says it \
-                  of its main loop, from a thread of its own: \
+                  key or a button or a frame of scrolling, configured a \
+                  window of it the person laid out anew (maximised, \
+                  restored, tiled or resized), asked it to close a window, \
+                  or, a part of the shell, asked it to show -- and that \
+                  answered late or not at all: ATOMOS_AWAITED names what \
+                  it was asked for meanwhile (press, scroll, configure, \
+                  close, show) and ATOMOS_VISIBLE whether a window of it \
+                  was shown. An app of atomos's own says it of its main \
+                  loop, from a thread of its own: \
                   ATOMOS_HANDLER names the work the loop was doing (key, \
                   button, scroll, touch, frame or worker-report), \
                   ATOMOS_SYSTEM_CALL the system call its main thread waited \
@@ -133,7 +136,8 @@ pub const UNANSWERED_MS: FieldName = FieldName::new("ATOMOS_UNANSWERED_MS");
 pub const ANSWERED: FieldName = FieldName::new("ATOMOS_ANSWERED");
 
 /// What the compositor asked an application's answer for while it waited
-/// for it: `input`, `close` and `show`, those asked for, in that order.
+/// for it: `press`, `scroll`, `configure`, `close` and `show`, those asked
+/// for, in that order.
 pub const AWAITED: FieldName = FieldName::new("ATOMOS_AWAITED");
 
 /// Whether a window of the application was shown while the compositor
