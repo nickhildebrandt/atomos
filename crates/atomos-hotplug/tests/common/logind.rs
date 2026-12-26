@@ -6,8 +6,6 @@
 //! the signals the test hands it, and lets its name go when the test stops
 //! it.
 
-use std::os::fd::OwnedFd;
-use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
@@ -42,17 +40,8 @@ pub(crate) struct Seat {
     pub(crate) opening: Arc<AtomicBool>,
     /// The manager's `PreparingForSleep`.
     pub(crate) sleeping: Arc<AtomicBool>,
-    /// logind's end of each `delay` inhibitor handed out -- kept once the
-    /// answer that hands it out is sent, so that a test that sees one finds
-    /// nothing of logind's in flight: it reads its end of the file once the
-    /// holder let go.
-    pub(crate) inhibitors: Arc<Mutex<Vec<UnixStream>>>,
-    /// The property answered in a shape logind never gives; `Inhibit`
-    /// refused, or `Inhibit's answer` given in a shape logind never gives.
+    /// The property answered in a shape logind never gives.
     pub(crate) garbled: Arc<Mutex<Option<&'static str>>>,
-    /// Whether the machine goes to sleep -- `PrepareForSleep` sent -- just
-    /// before the next `Inhibit` is answered, as the call waits.
-    pub(crate) sleep_at_inhibit: Arc<AtomicBool>,
 }
 
 impl Seat {
@@ -110,26 +99,9 @@ impl Logind {
                     }
                 };
                 if call.kind() == Kind::MethodCall {
-                    let inhibit = call
-                        .member()
-                        .is_some_and(|member| member.as_ref() == "Inhibit");
-                    if inhibit && seat.sleep_at_inhibit.swap(false, Ordering::SeqCst) {
-                        seat.sleeping.store(true, Ordering::SeqCst);
-                        connection
-                            .send(&sleep(true), Timeout::Answer.duration())
-                            .expect("a signal sent");
-                    }
-                    let (answer, kept) = if inhibit {
-                        inhibited(&call, &seat)
-                    } else {
-                        (answered(&call, &seat), None)
-                    };
                     connection
-                        .send(&answer, Timeout::Answer.duration())
+                        .send(&answered(&call, &seat), Timeout::Answer.duration())
                         .expect("an answer sent");
-                    if let Some(kept) = kept {
-                        seat.inhibitors.lock().expect("the seat").push(kept);
-                    }
                 }
             }
         });
@@ -151,46 +123,6 @@ impl Logind {
         if let Some(thread) = self.thread.take() {
             thread.join().expect("its thread");
         }
-    }
-}
-
-/// The answer to `call`, an `Inhibit`: a descriptor, and its other end for
-/// `seat` to keep once the answer is sent -- or logind's refusal where the
-/// test garbles it, and nothing to keep.
-fn inhibited(call: &Message, seat: &Seat) -> (Message, Option<UnixStream>) {
-    let garbled = *seat.garbled.lock().expect("the seat");
-    if garbled == Some("Inhibit") {
-        let refusal = Message::error(call, "org.freedesktop.DBus.Error.AccessDenied", "no");
-        return (refusal.expect("an error"), None);
-    }
-    if garbled == Some("Inhibit's answer") {
-        let answer = Message::method_return(call);
-        return (answer.expect("an answer without a descriptor"), None);
-    }
-    let (held, kept) = UnixStream::pair().expect("a pair");
-    let answer = Message::method_return(call)
-        .and_then(|answer| answer.with_body(vec![Value::UnixFd(0)]))
-        .map(|answer| answer.with_fds(vec![OwnedFd::from(held)]))
-        .expect("an answer");
-    (answer, Some(kept))
-}
-
-impl Seat {
-    /// How many inhibitors logind handed out.
-    pub(crate) fn inhibited(&self) -> usize {
-        self.inhibitors.lock().expect("the seat").len()
-    }
-
-    /// Whether the inhibitor handed out last was let go by its holder.
-    pub(crate) fn let_go(&self) -> bool {
-        self.inhibitors
-            .lock()
-            .expect("the seat")
-            .last()
-            .is_some_and(|kept| {
-                kept.set_nonblocking(true).expect("not blocking");
-                matches!(std::io::Read::read(&mut &*kept, &mut [0_u8; 1]), Ok(0))
-            })
     }
 }
 
