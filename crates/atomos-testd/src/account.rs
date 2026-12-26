@@ -6,8 +6,9 @@
 //! atomos's that names an account (decision 0317) -- and whether the
 //! database's list of every user, which the login daemon and the network
 //! manager read, holds it: on a line, `<name> <disposition> listed` or
-//! `... unlisted`; a failure where the database names no such user or does
-//! not answer.
+//! `... unlisted`; a failure where the database names no such user, lists
+//! another user of the same ID -- which the kernel cannot tell from it --
+//! or does not answer.
 
 use std::io::Write;
 
@@ -19,7 +20,8 @@ use atomos_user_database::Database;
 /// # Errors
 ///
 /// How it is called, where `arguments` are not one user ID; that the
-/// database names nobody of it; and why the database did not answer.
+/// database names nobody of it, or lists others of it beside the one it
+/// names; and why the database did not answer.
 pub(crate) fn named(
     arguments: &[String],
     accounts: &Database,
@@ -29,16 +31,32 @@ pub(crate) fn named(
         return Err("usage: atomos-testd account UID".to_owned());
     };
     let uid: u32 = uid.parse().map_err(|_| format!("{uid:?} is no user ID"))?;
-    let (user, listed) = accounts
+    let (user, listing) = accounts
         .user_by_uid(uid)
         .and_then(|user| {
             let Some(user) = user else { return Ok(None) };
-            let listing = accounts.users()?;
-            Ok(Some((listing.users.contains(&user), user)))
+            Ok(Some((user, accounts.users()?)))
         })
         .map_err(|error| said(&error))?
-        .map(|(listed, user)| (user, if listed { "listed" } else { "unlisted" }))
         .ok_or_else(|| format!("the user database names no user {uid}"))?;
+    let others: Vec<&str> = listing
+        .users
+        .iter()
+        .filter(|other| other.uid == uid && other.name != user.name)
+        .map(|other| other.name.as_str())
+        .collect();
+    if !others.is_empty() {
+        return Err(format!(
+            "the user database gives the user ID {uid} to {} and to {}",
+            user.name,
+            others.join(", ")
+        ));
+    }
+    let listed = if listing.users.contains(&user) {
+        "listed"
+    } else {
+        "unlisted"
+    };
     writeln!(out, "{} {} {listed}", user.name, user.disposition.word())
         .map_err(|error| said(&error))
 }
@@ -107,6 +125,20 @@ mod tests {
             asked(&["4242"], &multiplexer),
             Err("the user database names no user 4242".to_owned())
         );
+        // A user ID the list gives a second name too: the kernel tells
+        // their processes apart by the ID alone, so that it is no one's.
+        multiplexer.answer(Records {
+            users: vec![user("ada", 1000), user("eve", 1000)],
+            ..Records::default()
+        });
+        assert_eq!(
+            asked(&["1000"], &multiplexer),
+            Err("the user database gives the user ID 1000 to ada and to eve".to_owned())
+        );
+        multiplexer.answer(Records {
+            users: vec![user("ada", 1000)],
+            ..Records::default()
+        });
         assert_eq!(
             asked(&["ada"], &multiplexer),
             Err("\"ada\" is no user ID".to_owned())

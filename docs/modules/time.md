@@ -399,9 +399,10 @@ a virtual machine's step is not a real machine's.
   moment (`DynamicUser=yes`). The steerer's account keeps the number its
   name leads to, 469, on every image and every update: the journal's
   reader takes a record as the steerer's by that number, in older boots'
-  journals too, so an image on which another account holds it is refused,
-  and a reader that finds the account at another number judges nothing
-  (decision 0295, amended 2026-12-26). The program itself reaches the
+  journals too, so an image on which another account holds it, or that
+  would give the steerer another, is refused; the reader takes it from the
+  image and asks nobody, and `time:steerer_numbered` holds the running
+  machine to it (decision 0295, amended 2026-12-26). The program itself reaches the
   image as every program of atomos's does, built by the engine. Where its
   step runs among the others is worked out from what each reads and writes
   (Q-106).
@@ -564,6 +565,7 @@ raise, the saved time and the synchroniser's stop on `SIGTERM` are
 | --- | --- | --- |
 | `time:kept` | L3 | `atomos-time status` prints what the service says over its interface. Broken by the synchronising process stopped with its socket, which would start it again at the next question |
 | `time:steerer_alone` | L3 | Every capability set of the steerer's process, as `/proc/<pid>/status` says it, is `CAP_SYS_TIME` alone (`capabilities`, read by the daemon). Broken by a drop-in that gives it `CAP_NET_RAW` besides, the steerer started again once its start limit is forgotten |
+| `time:steerer_numbered` | L3 | systemd's user database names the user ID 469 `atomos-time-steer`, of a system disposition, and lists no other name at it (`atomos-testd account 469`): the number the journal's retention takes the clock's records by, part of the image (decision 0295). Broken by the account's line in `/etc/passwd` moved to 470, the account files put back after |
 | `time:synchroniser_unprivileged` | L3 | Every capability set of the synchronising process's is empty (`capabilities`). Broken by a drop-in that gives it `CAP_NET_RAW` |
 | `time:synchronised` | L4 | Where anything can set the clock (`settable`): the status says `clock synchronised` -- set from sources that met the quorum, the kernel's mark set too -- and, where it does not, the status is printed, which says why. Broken by a drop-in that takes every source out of reach: `IPAddressDeny=any`, and on a virtual machine no device |
 | `time:sync_target` | L3 | Where anything can set the clock: `time-sync.target` and `atomos-time-wait.service` active, the waiter's result `success`, and the waiter ordered before the target. Broken by the waiter's command replaced with `/bin/false` |

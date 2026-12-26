@@ -33,9 +33,9 @@ use super::{
 use crate::schema::Config;
 use crate::schema::networks::{Fixed, Role};
 use crate::schema::time::{
-    CONFIGURATION, PROGRAM, SERVER_SOCKET, SERVER_TABLE, SERVER_UNIT, STEERER_UNIT,
-    SYNCHRONISED_TARGET, SYNCHRONISED_WAITER_UNIT, SYNCHRONISER_SOCKET, SYNCHRONISER_UNIT,
-    WAITER_UNIT,
+    CONFIGURATION, PROGRAM, SERVER_SOCKET, SERVER_TABLE, SERVER_UNIT, STEERER_ACCOUNT,
+    STEERER_UNIT, SYNCHRONISED_TARGET, SYNCHRONISED_WAITER_UNIT, SYNCHRONISER_SOCKET,
+    SYNCHRONISER_UNIT, WAITER_UNIT,
 };
 
 /// That the clock is kept, and answers where it is served.
@@ -249,8 +249,39 @@ const STEERER_AGAIN: &str = "systemctl reset-failed atomos-time-steer.service &&
 /// The synchronising process started again, over a drop-in or without.
 const SYNCHRONISER_AGAIN: &str = "systemctl restart atomos-time.service";
 
+/// The steerer's account, as the running machine's user database names it
+/// (decision 0317) -- the number the journal's retention takes the clock's
+/// records by, part of the image and asked of nobody (decision 0295): the
+/// test daemon names the user ID the account's name leads to, and fails
+/// where the database names nobody of it or lists another name beside
+/// (`atomos-testd account`). Broken by the account's line in `/etc/passwd`
+/// moved to the number beside it, the account's files put back after.
+fn steerer_numbered() -> Expectation {
+    let number = crate::accounts::derived(STEERER_ACCOUNT, crate::accounts::SERVICES);
+    Expectation {
+        // By sed, which the image carries, as the users' breakers remove
+        // an account.
+        breaker: super::users::accounts(&format!(
+            "sed -i 's/^{STEERER_ACCOUNT}:x:{number}:/{STEERER_ACCOUNT}:x:{}:/' /etc/passwd",
+            number + 1
+        )),
+        id: "time:steerer_numbered".to_owned(),
+        level: Level::Three,
+        origin: Origin::defaulted("time"),
+        check: Check::CommandOutputContains {
+            argv: vec![
+                super::reading::TESTD.to_owned(),
+                "account".to_owned(),
+                number.to_string(),
+            ],
+            needle: format!("{STEERER_ACCOUNT} system listed\n"),
+        },
+    }
+}
+
 /// The claims of every machine, whose clock the time service keeps
-/// (decision 0207): what it says, its two processes' privileges, and --
+/// (decision 0207): what it says, its two processes' privileges, the
+/// steerer's account at its number, and --
 /// where anything can set the clock -- the clock synchronised and
 /// `time-sync.target` reached by the waiter; a router of its networks asked
 /// first and answering, and a virtual machine's hypervisor clock read.
@@ -300,6 +331,7 @@ fn kept_by_the_time_service(config: &Config) -> Vec<Expectation> {
             },
         },
     ];
+    out.push(steerer_numbered());
     out.extend(synchronised_by_the_time_service(config));
     out.extend(hypervisor_read_by_the_time_service(config));
     out.extend(routers_asked_first(config));

@@ -67,30 +67,6 @@ pub enum Error {
         /// The file.
         path: PathBuf,
     },
-    /// The machine's accounts name no steerer, whose number the time
-    /// service's records are taken by (decision 0295).
-    #[error(
-        "{path} has no account {}, whose number the time service's records are taken by",
-        retention::STEERER_ACCOUNT
-    )]
-    NoSteerer {
-        /// The accounts' file.
-        path: PathBuf,
-    },
-    /// The machine's accounts give the steerer another number than the one
-    /// older boots' records were taken by (decision 0295).
-    #[error(
-        "{path} gives the account {} the number {id}, not {}, the number its name leads to and \
-         older boots' records were taken by",
-        retention::STEERER_ACCOUNT,
-        retention::STEERER_NUMBER
-    )]
-    RenumberedSteerer {
-        /// The accounts' file.
-        path: PathBuf,
-        /// The number it gives.
-        id: u32,
-    },
 }
 
 /// The synchronising process's runtime directory on the machine, where its
@@ -366,9 +342,6 @@ pub struct Retained {
     pub directories: Vec<Directory>,
     /// Where the machine's ID is: `/etc/machine-id` on the machine.
     pub machine: PathBuf,
-    /// Where the machine's accounts are, which number the steerer's
-    /// ([`retention::Steerer`]): `/etc/passwd` on the machine.
-    pub accounts: PathBuf,
 }
 
 /// The share of the filesystem journald lets its files take, as its
@@ -684,8 +657,10 @@ fn read_journals(
 }
 
 /// Whose journal [`retain_journal`] judges: the machine's ID, which names
-/// its directory, and the steerer whose records date it where the keeper is
-/// the steerer -- or none, either said, where it cannot be read.
+/// its directory -- or none, said, where it cannot be read -- and the
+/// steerer whose records date it where the keeper is the steerer: its
+/// account at the number the image gives it ([`retention::STEERER`]),
+/// asked of nobody.
 fn whose_journal(
     retained: &Retained,
     journal: &mut dyn Write,
@@ -710,46 +685,9 @@ fn whose_journal(
     };
     let steerer = match retained.keeper {
         Keeper::Nothing => None,
-        Keeper::Steerer => match steerer(&retained.accounts) {
-            Ok(steerer) => Some(steerer),
-            Err(error) => {
-                say(
-                    journal,
-                    Priority::Error,
-                    format_args!(
-                        "the steerer, whose records date the journal: {}; nothing is judged",
-                        said(&error)
-                    ),
-                );
-                return None;
-            }
-        },
+        Keeper::Steerer => Some(retention::STEERER),
     };
     Some((machine, steerer))
-}
-
-/// The steerer as the machine's accounts at `accounts` number it: a
-/// record is the steerer's by its number alone (decision 0295).
-///
-/// # Errors
-///
-/// [`Error::Unread`] where the accounts cannot be read,
-/// [`Error::NoSteerer`] where they name no steerer, and
-/// [`Error::RenumberedSteerer`] where they give it another number.
-fn steerer(accounts: &Path) -> Result<retention::Steerer, Error> {
-    let passwd = std::fs::read_to_string(accounts).map_err(|source| Error::Unread {
-        path: accounts.to_owned(),
-        source,
-    })?;
-    retention::Steerer::in_passwd(&passwd).map_err(|unnumbered| match unnumbered {
-        retention::Unnumbered::Absent => Error::NoSteerer {
-            path: accounts.to_owned(),
-        },
-        retention::Unnumbered::Renumbered(id) => Error::RenumberedSteerer {
-            path: accounts.to_owned(),
-            id,
-        },
-    })
 }
 
 /// How the clock of the boot that writes the journal, `running`, was set,
