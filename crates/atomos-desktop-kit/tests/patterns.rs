@@ -6,7 +6,8 @@
 //! label colours, drawn in libadwaita's standalone form of each accent
 //! colour in the light and the dark style, a title at a contrast of 4.5:1
 //! at least and a swatch at 3:1 against the backgrounds they are drawn on;
-//! and a search, whose Enter and match keys act on what is typed.
+//! a search, whose Enter and match keys act on what is typed; and the
+//! context menu, held where it opens and drawn whole as its content grows.
 
 #[path = "common/app.rs"]
 mod app;
@@ -18,12 +19,13 @@ use std::process::ExitCode;
 use std::rc::Rc;
 
 use adw::prelude::*;
-use atomos_desktop_kit::colour;
 use atomos_desktop_kit::empty_state::EmptyState;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_desktop_kit::search::Search;
+use atomos_desktop_kit::{colour, menu};
 use atomos_desktop_testkit::colour as measured;
 use atomos_desktop_testkit::harness::{Harness, Test};
+use atomos_desktop_testkit::menu::context_violations;
 use atomos_desktop_testkit::{accessibility, layout, picture, typing};
 use atomos_error::said;
 use atomos_label_colour::Colour;
@@ -102,6 +104,20 @@ fn main() -> ExitCode {
         Test::new(
             "a_match_s_key_in_a_search_finds_in_what_is_typed",
             search_matched,
+        ),
+        Test::new(
+            "a_context_menu_points_where_it_opens_and_goes_once_closed",
+            context_menu_placed,
+        ),
+        Test::new(
+            "a_context_menu_gives_the_focus_back_as_it_closes",
+            context_menu_refocused,
+        ),
+        // Last: GTK draws text a little differently after its text was
+        // scaled, even once it is scaled back.
+        Test::new(
+            "a_context_menu_ends_as_far_below_its_last_item_as_above_its_first",
+            context_menu_whole,
         ),
     ];
     Harness::new(tests)
@@ -454,4 +470,234 @@ fn search_matched() {
         ]
     );
     assert!(format!("{search:?}").starts_with("Search { searched: Some(\"gamma\"), entry: "));
+}
+
+/// GTK's dots per inch, in 1024ths, of text scaled by one and a half, as
+/// the desktop's large text sets it.
+const LARGE_TEXT_DPI: i32 = 96 * 1024 * 3 / 2;
+
+/// A context menu of four groups, as Files's menu of a selection: keys
+/// beside some items, and two items shown only while their actions are
+/// enabled -- one is, one is not.
+fn context_model() -> gio::Menu {
+    let model = gio::Menu::new();
+    let group = |items: &[(&str, &str, Option<&str>)]| {
+        let group = gio::Menu::new();
+        for &(label, action, key) in items {
+            let item = gio::MenuItem::new(Some(label), Some(action));
+            if let Some(key) = key {
+                item.set_attribute_value("accel", Some(&key.to_variant()));
+            }
+            if action == "menu.disabled" || label == "Mo_ve to Trash" {
+                item.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
+            }
+            group.append_item(&item);
+        }
+        model.append_section(None, &group);
+    };
+    group(&[("_Open", "menu.enabled", Some("<Control>o"))]);
+    group(&[("Open in _Console", "menu.enabled", None)]);
+    group(&[
+        ("Cu_t", "menu.enabled", Some("<Control>x")),
+        ("_Copy", "menu.enabled", Some("<Control>c")),
+    ]);
+    group(&[
+        ("Rena_me\u{2026}", "menu.enabled", Some("F2")),
+        ("Mo_ve to Trash", "menu.enabled", Some("Delete")),
+        ("_Restore From Trash", "menu.disabled", None),
+    ]);
+    model
+}
+
+/// A window holding a list in a host, the actions of [`context_model`]
+/// on it: the window, the host and the list.
+fn context_window() -> (adw::ApplicationWindow, adw::Bin, gtk::ListView) {
+    let rows = gtk::StringList::new(&["first", "second"]);
+    let list = gtk::ListView::new(
+        Some(gtk::NoSelection::new(Some(rows))),
+        Some(gtk::SignalListItemFactory::new()),
+    );
+    list.set_margin_start(30);
+    list.set_margin_top(20);
+    let host = adw::Bin::builder().child(&list).build();
+    let window = in_window(&PROGRAM, &host, 480, 400);
+    let actions = gio::SimpleActionGroup::new();
+    actions.add_action(&gio::SimpleAction::new("enabled", None));
+    let disabled = gio::SimpleAction::new("disabled", None);
+    disabled.set_enabled(false);
+    actions.add_action(&disabled);
+    window.insert_action_group("menu", Some(&actions));
+    (window, host, list)
+}
+
+/// The kit's context menu points at the pixel of the point it opens at,
+/// or at the whole of the widget it is for, in its host's space; a widget
+/// in no window leaves it pointing at the host. It has no arrow, opens at
+/// the point's start, and is taken away from its host once closed, or
+/// with its host as its window goes, open or closing; one taken away
+/// before it opens is not opened, and one asked for while another is open
+/// is closed and taken away.
+///
+/// Verifies: R23.18. Technique: equivalence classes of where a menu points
+/// and of how it ends. Oracle: the pointed rectangle, the host's children
+/// and GTK's silence.
+fn context_menu_placed() {
+    let (window, host, list) = context_window();
+    let model = context_model();
+    let at = menu::context(&host, &list, &model, Some((5.6, 7.2)));
+    assert_eq!(at.parent().as_ref(), Some(host.upcast_ref::<gtk::Widget>()));
+    assert!(!at.has_arrow());
+    assert_eq!(at.halign(), gtk::Align::Start);
+    assert_eq!(
+        at.pointing_to(),
+        (true, gtk::gdk::Rectangle::new(35, 27, 1, 1))
+    );
+    let whole = menu::context(&host, &list, &model, None);
+    assert_eq!(
+        whole.pointing_to(),
+        (
+            true,
+            gtk::gdk::Rectangle::new(30, 20, list.width(), list.height())
+        )
+    );
+    let elsewhere = menu::context(&host, &gtk::Label::new(None), &model, Some((1.0, 1.0)));
+    assert!(!elsewhere.pointing_to().0);
+    // Weston grants no grab a press did not ask for; the menu is shown
+    // without one.
+    at.set_autohide(false);
+    menu::open(&at);
+    // Taken away before it opens, a menu is not opened.
+    menu::open(&whole);
+    whole.unparent();
+    assert!(eventually(|| at.is_mapped()));
+    assert!(!whole.is_visible());
+    // Asked for again before the first opened, a second menu is closed
+    // and taken away; the first stays open.
+    let again = menu::context(&host, &list, &model, None);
+    again.set_autohide(false);
+    menu::open(&again);
+    assert!(eventually(|| again.parent().is_none()));
+    assert!(!again.is_visible());
+    assert!(at.is_mapped());
+    // Never shown, the other is never closed: taken away here.
+    elsewhere.unparent();
+    at.popdown();
+    let list: gtk::Widget = list.upcast();
+    assert!(eventually(|| host.last_child().as_ref() == Some(&list)));
+    assert_eq!(host.first_child().as_ref(), Some(&list));
+    window.destroy();
+    // A menu open, or closed and not yet taken away, as its window goes
+    // goes with its host, which GTK would otherwise finalize holding it.
+    for closing in [false, true] {
+        let (window, host, list) = context_window();
+        let open = menu::context(&host, &list, &model, None);
+        open.set_autohide(false);
+        menu::open(&open);
+        assert!(eventually(|| open.is_mapped()));
+        if closing {
+            open.popdown();
+        }
+        window.destroy();
+        // Nothing here holds the window or the host: finalized, the host
+        // took its handlers.
+        drop((window, host, list));
+        drained();
+        assert_eq!(open.parent(), None);
+    }
+    unwarned();
+}
+
+/// The kit's context menu gives the focus back as it closes: to the
+/// widget that had it before the menu was made, or to the widget the menu
+/// is for where none had it -- not to the window's first widget, where GTK
+/// puts it when no ancestor of the menu takes it. A focus moved out of the
+/// open menu stays where it went. The focus going into the menu does not
+/// leave the host.
+///
+/// Verifies: R23.18. Technique: state transition, each way the focus can
+/// stand as the menu closes. Oracle: the window's focus widget.
+fn context_menu_refocused() {
+    let first = gtk::Button::with_label("first");
+    let second = gtk::Button::with_label("second");
+    let host = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    host.append(&first);
+    host.append(&second);
+    let left = Rc::new(Cell::new(0));
+    let leaving = gtk::EventControllerFocus::new();
+    leaving.connect_leave({
+        let left = left.clone();
+        move |_| left.set(left.get() + 1)
+    });
+    host.add_controller(leaving);
+    let window = in_window(&PROGRAM, &host, 320, 240);
+    let model = context_model();
+    let focused = || gtk::prelude::GtkWindowExt::focus(&window);
+    let closed = |before: Option<&gtk::Button>, owner: &gtk::Button, away: Option<&gtk::Button>| {
+        gtk::prelude::GtkWindowExt::set_focus(&window, before);
+        let leaves = left.get();
+        let menu = menu::context(&host, owner, &model, None);
+        menu.set_autohide(false);
+        menu::open(&menu);
+        assert!(eventually(|| menu.is_mapped()));
+        assert!(menu.child_focus(gtk::DirectionType::TabForward));
+        assert!(focused().is_some_and(|focus| focus.is_ancestor(&menu)));
+        if let Some(away) = away {
+            assert!(away.grab_focus());
+        }
+        menu.popdown();
+        drained();
+        // The focus went into the menu and back, and never left the host,
+        // which holds the menu: a focus controller there is not told.
+        assert_eq!(left.get(), leaves);
+        focused()
+    };
+    let widget = |button: &gtk::Button| Some(button.clone().upcast::<gtk::Widget>());
+    assert_eq!(closed(Some(&second), &first, None), widget(&second));
+    assert_eq!(closed(None, &second, None), widget(&second));
+    assert_eq!(closed(Some(&second), &second, Some(&first)), widget(&first));
+    window.destroy();
+    unwarned();
+}
+
+/// The kit's context menu, opened as soon as it is made -- GTK adds the
+/// separators between its groups after it is made --, is shown once its
+/// content is built, and drawn whole: as high as its content, its last item as far above its
+/// lower edge as its first is below its upper one; at the text's own size
+/// and at large text.
+///
+/// Verifies: R23.18. Technique: boundary values of the text's size, with a
+/// content that grows after the menu is made. Oracle:
+/// `context_violations`, the testkit's measurement of the drawn menu.
+fn context_menu_whole() {
+    let settings = gtk::Settings::default().unwrap_or_else(|| panic!("no GTK settings"));
+    for dpi in [-1, LARGE_TEXT_DPI] {
+        settings.set_gtk_xft_dpi(dpi);
+        drained();
+        let (window, host, list) = context_window();
+        let opened = menu::context(&host, &list, &context_model(), Some((10.0, 10.0)));
+        opened.set_autohide(false);
+        let made = opened.measure(gtk::Orientation::Vertical, -1).1;
+        let at_showing = Rc::new(Cell::new(0));
+        opened.connect_map({
+            let at_showing = at_showing.clone();
+            move |menu| at_showing.set(menu.measure(gtk::Orientation::Vertical, -1).1)
+        });
+        menu::open(&opened);
+        assert!(eventually(|| opened.is_mapped()), "at {dpi}");
+        assert!(
+            eventually(|| context_violations(&opened).is_empty()),
+            "at {dpi}: {:?}",
+            context_violations(&opened)
+        );
+        // The content grew after the menu was made -- the case --, and the
+        // menu was shown with it grown.
+        let content = opened.measure(gtk::Orientation::Vertical, -1).1;
+        assert!(content > made, "at {dpi}");
+        assert_eq!(at_showing.get(), content, "at {dpi}");
+        opened.popdown();
+        window.destroy();
+    }
+    settings.set_gtk_xft_dpi(-1);
+    drained();
+    unwarned();
 }

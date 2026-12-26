@@ -16,6 +16,7 @@ use std::process::ExitCode;
 use std::rc::Rc;
 
 use adw::prelude::*;
+use atomos_desktop_kit::menu;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_desktop_kit::sidebar::{Sidebar, SidebarItem, SidebarMode, SidebarSection};
 use atomos_desktop_testkit::harness::{Harness, Test};
@@ -78,6 +79,10 @@ fn main() -> ExitCode {
             placeholders,
         ),
         Test::new("a_context_menu_is_set_up_before_it_shows", menus_by_pointer),
+        Test::new(
+            "a_context_menu_is_shown_with_its_content_built",
+            menu_built_before_shown,
+        ),
         Test::new(
             "the_menu_key_opens_the_selected_or_focused_item_s_menu",
             menus_by_key,
@@ -209,13 +214,10 @@ fn row_text(row: &gtk::ListBoxRow, class: &str) -> Option<String> {
         .map(|label| label.label().to_string())
 }
 
-/// The sidebar's context menu.
-fn popover_menu(sidebar: &Sidebar) -> gtk::PopoverMenu {
-    widgets_named(sidebar.upcast_ref(), "GtkPopoverMenu")
-        .into_iter()
-        .next()
-        .and_downcast()
-        .unwrap_or_else(|| panic!("the sidebar has no context menu"))
+/// The context menu the sidebar shows: the kit's, which the sidebar holds.
+#[track_caller]
+fn shown_menu(sidebar: &Sidebar) -> gtk::PopoverMenu {
+    menu::shown(sidebar).unwrap_or_else(|| panic!("the sidebar shows no context menu"))
 }
 
 /// Presses `key` with `modifiers` on `widget` as GTK hands a key to the
@@ -906,13 +908,13 @@ type MenuSetUps = Vec<(Option<String>, bool)>;
 /// What `setup-menu` tells, recorded.
 fn asked_of(sidebar: &Sidebar) -> Rc<RefCell<MenuSetUps>> {
     let asked = Rc::new(RefCell::new(MenuSetUps::new()));
-    let menu = popover_menu(sidebar);
     sidebar.connect_setup_menu({
         let asked = asked.clone();
-        move |_, item| {
-            asked
-                .borrow_mut()
-                .push((item.and_then(SidebarItem::title), menu.is_visible()));
+        move |sidebar, item| {
+            asked.borrow_mut().push((
+                item.and_then(SidebarItem::title),
+                menu::shown(sidebar).is_some(),
+            ));
         }
     });
     asked
@@ -976,7 +978,8 @@ fn secondary_click(row: &impl IsA<gtk::Widget>) {
     drained();
 }
 
-/// Closes `menu`, and waits until `setup-menu` is told so.
+/// Closes `menu`, and waits until `setup-menu` is told so and the menu
+/// is taken away.
 #[track_caller]
 fn menu_closed_for(menu: &gtk::PopoverMenu, asked: &RefCell<MenuSetUps>) {
     menu.popdown();
@@ -984,6 +987,7 @@ fn menu_closed_for(menu: &gtk::PopoverMenu, asked: &RefCell<MenuSetUps>) {
         .borrow()
         .last()
         .is_some_and(|last| last.0.is_none())));
+    assert!(eventually(|| menu.parent().is_none()));
     asked.take();
 }
 
@@ -991,7 +995,6 @@ fn menus_by_pointer() {
     let sidebar = places();
     let window = in_window(&PROGRAM, &sidebar, 400, 400);
     let asked = asked_of(&sidebar);
-    let menu = popover_menu(&sidebar);
     // Without a menu model, nothing opens, and no key is taken.
     let rows = navigation_rows(&sidebar);
     assert!(!gtk::test_accessible_has_property(
@@ -1018,7 +1021,7 @@ fn menus_by_pointer() {
         asked.borrow().as_slice(),
         [(Some("Documents".to_owned()), false)]
     );
-    assert!(menu.is_visible());
+    let menu = shown_menu(&sidebar);
     assert!(rows[1].has_css_class("has-open-popup"));
     assert_eq!(menu.menu_model().as_ref(), Some(model.upcast_ref()));
     let (_, pointed) = menu.pointing_to();
@@ -1027,15 +1030,20 @@ fn menus_by_pointer() {
         .unwrap_or_else(|| panic!("the row is not in the sidebar"));
     assert_eq!(
         (f64::from(pointed.x()), f64::from(pointed.y())),
-        (f64::from(below.x()).round(), f64::from(below.y()).round())
+        (f64::from(below.x()).floor(), f64::from(below.y()).floor())
     );
+    // While it is open, another row's menu is not asked for.
+    secondary_click(&rows[2]);
+    assert_eq!(asked.borrow().len(), 1);
+    assert_eq!(shown_menu(&sidebar), menu);
     menu_closed_for(&menu, &asked);
     assert!(!rows[1].has_css_class("has-open-popup"));
     // A long press does the same.
     let (x, y) = in_list(&rows[3]);
     gesture_on(&list_of(&rows[3]), true).emit_by_name::<()>("pressed", &[&x, &y]);
     assert_eq!(first_asked(&asked).as_deref(), Some("Trash"));
-    menu_closed_for(&menu, &asked);
+    assert!(eventually(|| menu::shown(&sidebar).is_some()));
+    menu_closed_for(&shown_menu(&sidebar), &asked);
     // Below the last row, no row's menu opens.
     let list = navigation_list(&sidebar);
     gesture_on(&list, false).emit_by_name::<()>(
@@ -1050,15 +1058,29 @@ fn menus_by_pointer() {
     devices.set_menu_model(Some(section_menu.upcast_ref::<gio::MenuModel>()));
     devices.set_menu_model(Some(section_menu.upcast_ref::<gio::MenuModel>()));
     secondary_click(&navigation_rows(&sidebar)[4]);
+    let menu = shown_menu(&sidebar);
     assert_eq!(menu.menu_model().as_ref(), Some(section_menu.upcast_ref()));
     // A rebuild closes an open menu.
     sidebar.set_mode(SidebarMode::Page);
     assert!(!menu.is_visible());
     menu_closed_for(&menu, &asked);
+    // A rebuild takes away a menu asked for and not yet open, said closed.
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let (x, y) = in_list(&page_rows(&sidebar)[0]);
+    gesture_on(&list_of(&page_rows(&sidebar)[0]), false)
+        .emit_by_name::<()>("pressed", &[&1_i32, &x, &y]);
+    sidebar.set_mode(SidebarMode::Sidebar);
+    assert!(eventually(|| asked
+        .borrow()
+        .last()
+        .is_some_and(|last| last.0.is_none())));
+    asked.take();
+    assert!(menu::shown(&sidebar).is_none());
+    sidebar.set_mode(SidebarMode::Page);
     // An item taken out while its menu is open, its row laid out first.
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     secondary_click(&page_rows(&sidebar)[0]);
-    assert!(menu.is_visible());
+    let menu = shown_menu(&sidebar);
     let home = sidebar.item(0).unwrap_or_else(|| panic!("no home"));
     if let Some(places) = home.section() {
         places.remove(&home);
@@ -1068,16 +1090,83 @@ fn menus_by_pointer() {
     unwarned();
 }
 
+/// The heights of the menu the sidebar opens next: as GTK made it, read
+/// before the main loop's default-priority callbacks, in which GTK adds a
+/// sectioned menu's separators (none if it was popped up by then); and as
+/// it was first shown.
+type Heights = (Option<i32>, Option<i32>);
+
+/// Records the heights of the menu the sidebar opens next, shown without
+/// a grab.
+fn heights_of_next_menu(sidebar: &Sidebar) -> Rc<Cell<Heights>> {
+    let heights = Rc::new(Cell::new((None, None)));
+    let asked = Cell::new(false);
+    sidebar.connect_setup_menu({
+        let heights = heights.clone();
+        move |sidebar, item| {
+            if item.is_none() || asked.replace(true) {
+                return;
+            }
+            let (sidebar, heights) = (sidebar.clone(), heights.clone());
+            glib::idle_add_local_full(glib::Priority::HIGH, move || {
+                let held = sidebar
+                    .observe_children()
+                    .iter::<glib::Object>()
+                    .flatten()
+                    .find_map(|child| child.downcast::<gtk::PopoverMenu>().ok());
+                if let Some(menu) = held.filter(|menu| !menu.is_visible()) {
+                    // Weston grants no grab a press did not ask for; the
+                    // menu is shown without one.
+                    menu.set_autohide(false);
+                    heights.set((Some(menu.measure(gtk::Orientation::Vertical, -1).1), None));
+                    let heights = heights.clone();
+                    menu.connect_map(move |menu| {
+                        let (made, _) = heights.get();
+                        heights.set((made, Some(menu.measure(gtk::Orientation::Vertical, -1).1)));
+                    });
+                }
+                glib::ControlFlow::Break
+            });
+        }
+    });
+    heights
+}
+
+fn menu_built_before_shown() {
+    let (window, sidebar, model) = with_menu();
+    let more = gio::Menu::new();
+    more.append(Some("_Rename"), Some("app.rename"));
+    model.append_section(None, &more);
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let heights = heights_of_next_menu(&sidebar);
+    secondary_click(&navigation_rows(&sidebar)[1]);
+    let menu = shown_menu(&sidebar);
+    let made = heights
+        .get()
+        .0
+        .unwrap_or_else(|| panic!("the menu was popped up before GTK built it"));
+    assert!(eventually(|| heights.get().1.is_some()));
+    // Its separator was added after it was made -- the case --, and it was
+    // shown with it added.
+    let content = menu.measure(gtk::Orientation::Vertical, -1).1;
+    assert!(made < content, "{made} {content}");
+    assert_eq!(heights.get().1, Some(content));
+    menu.popdown();
+    window.destroy();
+    unwarned();
+}
+
 fn menus_by_key() {
     let (window, sidebar, _model) = with_menu();
     let asked = asked_of(&sidebar);
-    let menu = popover_menu(&sidebar);
     let rows = navigation_rows(&sidebar);
     // The Menu key and Shift+F10: the selected item's, under its row's
     // start.
     sidebar.set_selected(2);
     assert!(press(&sidebar, gdk::Key::Menu, gdk::ModifierType::empty()));
     assert_eq!(first_asked(&asked).as_deref(), Some("Music"));
+    drained();
+    let menu = shown_menu(&sidebar);
     let (_, pointed) = menu.pointing_to();
     let origin = rows[2]
         .compute_point(&sidebar, &gtk::graphene::Point::zero())
@@ -1085,8 +1174,8 @@ fn menus_by_key() {
     assert_eq!(
         (f64::from(pointed.x()), f64::from(pointed.y())),
         (
-            f64::from(origin.x()).round(),
-            (f64::from(origin.y()) + f64::from(rows[2].height())).round()
+            f64::from(origin.x()).floor(),
+            (f64::from(origin.y()) + f64::from(rows[2].height())).floor()
         )
     );
     menu_closed_for(&menu, &asked);
@@ -1096,13 +1185,15 @@ fn menus_by_key() {
         gdk::Key::F10,
         gdk::ModifierType::SHIFT_MASK
     ));
+    drained();
+    let menu = shown_menu(&sidebar);
     let (_, pointed) = menu.pointing_to();
     let origin = rows[2]
         .compute_point(&sidebar, &gtk::graphene::Point::zero())
         .unwrap_or_else(|| panic!("the row is not in the sidebar"));
     assert_eq!(
         f64::from(pointed.x()),
-        (f64::from(origin.x()) + f64::from(rows[2].width())).round()
+        (f64::from(origin.x()) + f64::from(rows[2].width())).floor()
     );
     menu_closed_for(&menu, &asked);
     sidebar.set_direction(gtk::TextDirection::Ltr);
@@ -1117,14 +1208,16 @@ fn menus_by_key() {
     assert!(press(&sidebar, gdk::Key::Menu, gdk::ModifierType::empty()));
     sidebar.set_filter(None::<&gtk::Filter>);
     assert_eq!(asked.take(), MenuSetUps::new());
-    assert!(!menu.is_visible());
+    drained();
+    assert!(menu::shown(&sidebar).is_none());
     // In page mode, the keys open the focused row's menu, and none where
     // the focus is elsewhere.
     sidebar.set_mode(SidebarMode::Page);
     assert!(page_rows(&sidebar)[1].grab_focus());
     assert!(press(&sidebar, gdk::Key::Menu, gdk::ModifierType::empty()));
     assert_eq!(first_asked(&asked).as_deref(), Some("Documents"));
-    menu_closed_for(&menu, &asked);
+    drained();
+    menu_closed_for(&shown_menu(&sidebar), &asked);
     let outside = gtk::Button::with_label("Outside");
     let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
     window.set_content(Some(&column));

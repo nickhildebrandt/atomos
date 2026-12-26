@@ -27,6 +27,9 @@ pub struct ProcessesPage {
     /// The list.
     #[template_child]
     pub(super) column_view: TemplateChild<gtk::ColumnView>,
+    /// The host of the rows' context menu, around the list.
+    #[template_child]
+    pub(super) menu_host: TemplateChild<adw::Bin>,
     /// The menu of the selection's actions.
     #[template_child]
     pub(super) signals_button: TemplateChild<gtk::MenuButton>,
@@ -70,8 +73,6 @@ pub struct ProcessesPage {
     pub(super) tree: gtk::TreeListModel,
     /// The columns, kept as the person leaves them.
     pub(super) kept: OnceCell<Kept>,
-    /// The rows' context menu.
-    pub(super) context: gtk::PopoverMenu,
     /// Whose processes are shown, as `show-whose-processes` words it.
     #[property(get, set = Self::set_whose)]
     pub(super) whose: RefCell<String>,
@@ -96,6 +97,7 @@ impl Default for ProcessesPage {
             search_bar: TemplateChild::default(),
             search_entry: TemplateChild::default(),
             column_view: TemplateChild::default(),
+            menu_host: TemplateChild::default(),
             signals_button: TemplateChild::default(),
             process_menu: TemplateChild::default(),
             action_bar: TemplateChild::default(),
@@ -111,7 +113,6 @@ impl Default for ProcessesPage {
             selection: gtk::MultiSelection::new(None::<gio::ListModel>),
             tree,
             kept: OnceCell::default(),
-            context: gtk::PopoverMenu::from_model(None::<&gio::MenuModel>),
             whose: RefCell::default(),
             shown: Cell::default(),
             own_uid: Cell::default(),
@@ -178,10 +179,6 @@ impl ObjectImpl for ProcessesPage {
     fn constructed(&self) {
         self.parent_constructed();
         self.obj().build();
-    }
-
-    fn dispose(&self) {
-        self.context.unparent();
     }
 }
 

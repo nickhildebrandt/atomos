@@ -1991,7 +1991,9 @@ pub(crate) fn an_alarm_opens_the_clocks(machine: &Machine, port: u16, key: &Path
 /// Editor by its own unit, as its file of the session bus names it -- the
 /// name's owner runs in that unit, without the loader's variable -- within
 /// the 25 s a launcher waits, and the Text Editor shows the file: its
-/// session names it, and its window is held to its reference picture.
+/// session names it, and its window is held to its reference picture, as
+/// is the text's own context menu at its first showing, opened by
+/// Shift+F10 (R23.18).
 pub(crate) fn a_file_opened_in_files_opens_in_its_app(machine: &Machine, port: u16, key: &Path) {
     const EDITOR: &str = "de.ts13.atomos.TextEditor";
     const FILES: &str = "de.ts13.atomos.Files";
@@ -2066,6 +2068,18 @@ pub(crate) fn a_file_opened_in_files_opens_in_its_app(machine: &Machine, port: u
         |kept| kept.contains(uri),
     );
     held_to_reference(machine, "text-editor-opened", &[]);
+    // The text's own context menu, GTK's, opened by Shift+F10 where the
+    // text has the focus: its first showing, which GTK pops up as soon as
+    // it makes it, held to its reference picture -- whole, its last item
+    // as far above its lower edge as its first below its upper one
+    // (R23.18) -- and closed by Escape.
+    machine
+        .press_together(&["shift", "f10"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    held_to_reference(machine, "text-editor-menu", &[]);
+    machine
+        .press_together(&["esc"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     as_ada(
         port,
         key,
