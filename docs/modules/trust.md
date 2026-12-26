@@ -12,7 +12,11 @@ among the machine's own authorities,
 `/usr/local/share/ca-certificates/atomos-instance.crt`, and writes the bundle
 every client reads, `/etc/ssl/certs/ca-certificates.crt`, and the directory
 OpenSSL looks a root up in by the hash of its subject, `/etc/ssl/certs`: curl,
-OpenSSL, GnuTLS and the Rust programs alike.
+OpenSSL, GnuTLS and the Rust programs alike. atomos's own clients
+(`atomos_cryptography::tls::trust`) look the root up in the directory, and
+leave the bundle beside it unread: both are written from one list, and a
+client looks up the roots its servers' chains ask for rather than parsing all
+of them (decision 0261, amended 2026-12-26).
 
 **The bundle is written as Debian's `update-ca-certificates` writes it**, byte
 for byte, for the same roots, by the module's own code
