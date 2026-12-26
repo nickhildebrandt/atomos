@@ -116,6 +116,21 @@ roadmap M5.157.
   cgroups, mounts and network devices; `Delegate=cpu cpuset memory pids`
   (the kubelet's controllers, below), `KillMode=process`,
   `TimeoutStartSec=infinity` (a start waits for its cluster's quorum).
+  Its control groups have one writer, k3s
+  ([measurement 0408](../measurements/0408-a-granted-device-across-systemd-s-reapplying.md),
+  roadmap M11.22): `UnsetEnvironment=INVOCATION_ID`, so that k3s runs
+  runc and the kubelet with the control-group file system's driver, not
+  systemd's; `DelegateSubgroup=supervisor` for k3s's own processes; the
+  pods beside it in `kubepods`, bounded by the workload's slice's tasks
+  rather than systemd's default for a service (`TasksMax=infinity`). Under systemd's driver every container is
+  a scope of systemd's, whose devices systemd applies again over those
+  KubeVirt's `virt-handler` grants a virtual machine's hotplugged volume
+  -- measured when runc updates the container's resources, when a
+  property of the scope is set, and at one of two restarts of k3s -- and
+  the volume is refused from then on (kubevirt#14825). Decision 0148,
+  amended 2026-12-26 by the coordinator's ruling on Q-706; its cost: an
+  explicit kill of k3s's unit, or an out-of-memory kill of the whole unit,
+  ends its containers, and upstream k3s's own unit uses systemd's driver.
   `NoNewPrivileges` lifted too: every container inherits it, and
   KubeVirt's privileged handler and file-capability launcher need it gone;
   each container is held to it by the restricted standard instead. No
@@ -126,14 +141,19 @@ roadmap M5.157.
   workload's slice its weight (`CPUWeight=100`), its memory's bounds and
   its tasks -- as many processes as half of its throttle holds -- laid by
   `atomos-init` at every start; the module writes none of it itself; the
-  pods below it (`cgroup-root=/workload`, their slice
-  `workload.slice/workload-kubepods.slice`), bounded by the kubelet to
+  pods below it, in k3s's own control group
+  (`cgroup-root=/workload.slice/k3s.service`, their group
+  `workload.slice/k3s.service/kubepods`), bounded by the kubelet to
   what is left once it keeps what is not the workload's -- the machine's
   memory less the `MemoryMax=` `atomos-init` lays over the workload's
   slice, by the same code, less what it keeps free -- and the kernel's
   tasks less the workload's slice's (`system-reserved`), k3s's own memory (`kube-reserved`) and a twentieth
   of the memory free (`eviction-hard`) -- worked out per machine at every
-  start by `atomos-node cluster-join`.
+  start by `atomos-node cluster-join`, which also enables every
+  controller k3s's group has for its own children, k3s's subgroup
+  `supervisor` among them, before k3s starts (`atomos_node::supervised`),
+  a write inside the unit's delegated group, so that `k3s:memory` reads
+  k3s's own peak from its start.
   The layers' slices and floor are decision 0152's, built beside this
   module; the names are `atomos_config::layers`'s.
 - **The kubelet's controllers, from systemd alone** (roadmap M5.180,
@@ -150,8 +170,8 @@ roadmap M5.157.
   broken by reserving a page), and no configuration can reserve one. A
   workload backed by huge pages does not run on a member until systemd
   delegates `hugetlb` or k3s's own cgroup namespace works (M11.22).
-  atomos writes no control group. `k3s:controllers` asks four things,
-  on the running k3s, which it never stops: that the kubelet requires
+  atomos writes no control group systemd made. `k3s:controllers` asks
+  four things, on the running k3s, which it never stops: that the kubelet requires
   exactly what k3s is delegated; that systemd, after a `daemon-reload`,
   reads the unit's delegation as those controllers; that the kubelet's
   root has each of them; and that the kubelet answers Ready. Each
@@ -237,10 +257,11 @@ Claims of every member (`atomos_config::expectations::k3s`):
 | `k3s:workload_objects` | 3 | In a namespace of the member's own the applier makes (as by impersonation) and takes away however the claim ends: refused, each naming `system:admin`, the object and the policy's reason -- an administrator's namespace labelled as a workload's, an administrator's Deployment into one, the applier's Deployment deleted by an administrator, the label taken away by a label and through `status`, the namespace's delete, a workload's own service account's ConfigMap; admitted -- the applier's namespace and Deployment of no copies, the ReplicaSet its controller makes, an administrator's scale of it, a `kube-system` controller's ConfigMap, and an administrator's Deployment into `default`, no workload's. Every request but the applier's asked with `--dry-run=server`. Broken by binding the policy to warn alone, k3s kept from applying it again (`.skip`) and started again first |
 | `k3s:pods_resolver` | 3 | The kubelet reads atomos's resolver file, as it says its configuration (`configz`, through the API server), and the file names the member's own resolver alone, which answers there an asker the member is -- or no name server, where the member runs none. Broken by taking `resolv-conf` out of k3s's configuration and starting k3s again: the kubelet then reads the machine's own `/etc/resolv.conf` where that names a resolver other than the loopback, and otherwise a file k3s's agent writes, naming Google's resolvers. Mended by putting the configuration back, taking the agent's file away where it wrote one, and starting k3s again |
 | `k3s:pod_sources` | 3 | The firewall's set `pods_own`, which a frame from a pod's interface is held to, holds this member's subnet alone, as the cluster gave it to its node (`.spec.podCIDR`). Broken by emptying the set, mended by loading the unit's file again |
-| `k3s:below_the_base` | 3 | k3s and its pods in the workload's slice, the pods bounded, and the base serving while k3s is frozen and after it is killed (the journal's and the network's daemons, atomos's own table of the ruleset); k3s ready again, its kubelet listening |
+| `k3s:granted_devices` | 3 | A device granted to a running container as KubeVirt's `virt-handler` grants a virtual machine's hotplugged volume -- a zvol of the member's pool, its node made in the container's `/dev`, the container's device program replaced by one that allows it (`atomos-testd grant-device`) -- is refused before the grant and opened after it, after a reload of systemd, a property set on the container's own unit where it is one, its resources updated by runc (`runc update`, as containerd's shim does for a resize), a property of the workload's slice set again, a unit run in that slice and a restart of k3s; the container placed where the kubelet places a best-effort pod's, by the driver and root it says. Broken by putting k3s back on systemd's driver (its unit handed `INVOCATION_ID` again, its kubelet's root a slice), under which the container is a scope of systemd's and a property set on it loses the grant -- the cluster's test holds it to failing there, by what the claim prints; mended by taking that away ([measurement 0408](../measurements/0408-a-granted-device-across-systemd-s-reapplying.md)) |
+| `k3s:below_the_base` | 3 | k3s and its pods in the workload's slice -- k3s's own processes in its unit's subgroup `supervisor`, the pods beside it -- the pods bounded, and the base serving while k3s is frozen and after its own processes are killed -- k3s, containerd and the containers' shims, not the pods' groups (the journal's and the network's daemons, atomos's own table of the ruleset); k3s ready again, its kubelet listening |
 | `k3s:controllers` | 3 | What the kubelet requires on the member's kernel is exactly what k3s's unit is delegated (`hugetlb` off). After a `daemon-reload`, systemd reads the unit's delegation (`DelegateControllers`) as exactly those controllers, each one missing named. The kubelet's root has each of them, the kubelet answers through the API server's proxy, and its node is `Ready`; k3s is never stopped. Broken by a drop-in of `Delegate=no`, mended by taking it away, k3s running throughout |
 | `k3s:started` | 3 | How k3s started at this boot, read back from the journal: the authorities laid down, and how it joined |
-| `k3s:memory` | 3 | k3s's unit -- every process of it, containerd and etcd among them -- took no more memory at its peak than the image's requirements say it needs at the least, the peak said ([measurement 0136](../measurements/0136-a-k3s-server-s-memory.md)) |
+| `k3s:memory` | 3 | k3s's own processes -- its unit's subgroup `supervisor`, containerd and etcd among them, whose controllers `atomos-node cluster-join` enables before k3s starts; the pods beside it not counted -- took no more memory at its peak than the image's requirements say it needs at the least, the peak said ([measurement 0136](../measurements/0136-a-k3s-server-s-memory.md)) |
 | `hardening:<key>` | 3 | Each kernel setting the kubelet requires, and both counts of huge pages 0 (`vm.nr_hugepages`, `vm.nr_overcommit_hugepages`), each value the whole of what `sysctl` answers |
 
 The breaker stops k3s and starts it again. **A voter is taken only while
