@@ -26,9 +26,7 @@
 //! `ntske/1` agreed by ALPN, which judges a certificate's dates by the
 //! image's [`Dates`] while the clock is not set, and the exporter its keys
 //! come from ([`Stream::exported`]); and its server ([`NtsServer`]), which
-//! requires `ntske/1`. And the keys a server of the edge seals its TLS
-//! 1.3 session tickets under ([`Tickets`], decision 0261 as amended on
-//! 2026-12-25), which only [`nonblocking::Acceptor`] takes.
+//! requires `ntske/1`.
 //!
 //! Moved here from `atomos-https` (decision 0074), call for call: every
 //! handshake offers what it offered. `atomos-https` keeps HTTP. The
@@ -45,7 +43,6 @@ mod mutual;
 pub mod nonblocking;
 mod nts;
 mod server;
-mod tickets;
 pub mod trust;
 mod uninterrupted;
 
@@ -65,7 +62,6 @@ pub use device::{Device, Fingerprint, Presented, Unfingerprinted};
 pub use mutual::{Identity, Pin, Pinned, Receiver};
 pub use nts::{Dates, NTS_PROTOCOL, NtsClient, NtsServer, Validity, Window};
 pub use server::Server;
-pub use tickets::{LONGEST, Tickets};
 pub use uninterrupted::{Socket, Uninterrupted};
 
 /// The groups a client of atomos's agrees a key in, as OpenSSL's list says
