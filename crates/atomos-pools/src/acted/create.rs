@@ -142,15 +142,20 @@ pub(super) fn created(
             said(&why)
         )
     })?;
-    let made = zfs.pool(name).map_err(|why| said(&why))?;
     // Committed -- `zpool_create()` returns once the pool's first sync is
-    // on its disks -- so the members' markers go before the GUID is kept.
-    let guid = || made.state().map(|state| state.guid);
+    // on its disks -- so the members' markers go before the GUID is kept,
+    // which the look at the pool made reads: a look that fails is a GUID
+    // not read, and the pool let go as for every other cause.
+    let guid = || zfs.state_of(name).map(|state| state.guid);
     if let Err(error) = atomos_pools_model::committed(machine, name, &tree, guid) {
         // The pool just created may be held a moment by zed, which looks
-        // at it after its events: asked again, the first refusal said.
+        // at it after its events: asked again, the first refusal said. Let
+        // go by its name, opened anew, so that a look that failed leaves
+        // nothing imported either.
         let mut asked = atomos_pools_model::AskedAgain::in_(told);
-        let let_go = made.export_waiting(BUSY_WHOLE, |step, why| asked.waited(step, why, napped));
+        let let_go = zfs.let_go(name, BUSY_WHOLE, |step, why| {
+            asked.waited(step, why, napped);
+        });
         return Err(atomos_pools_model::uncommitted(name, &error, let_go));
     }
     if held.asked() {

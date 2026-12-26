@@ -377,7 +377,7 @@ maker's). It runs one program, **`atomos-pools create <pool> <disks>
 word the pool's `external`, each word after it one of the pool's own
 properties as `<name>=<value>`, its block shift the act's own: the larger of
 12 and the base-2 logarithm, rounded up, of the largest physical block of its members'
-disks (decision 0054 as amended 2026-12-24)
+disks, at most 16, OpenZFS's `ASHIFT_MAX` (decision 0054 as amended 2026-12-24)
 ([atomos-pools](../boot/atomos-pools.md)) — which asks ZFS's own libraries
 (`atomos-zfs`, [decision 0054](../decisions/0054-zfs-the-one-filesystem.md)
 as amended 2026-12-23) and runs no shell, `zpool` or `zfs`, as every unit of
@@ -427,17 +427,24 @@ a pool does:
    start before it makes any dataset, so nothing is ever written to the root
    before they hold;
 4. the pool's GUID, read from its state, is kept on the ESP, synced before
-   the import runs; a GUID not kept lets the pool go again
-   (`zpool_export()`, never forced) and fails the unit — `the pool <pool> is
+   the import runs; a GUID not kept -- or not read, the look at the pool
+   made failing -- lets the pool go again by its name (`zpool_export()`,
+   never forced) and fails the unit — `the pool <pool> is
    created, and let go: its GUID is not kept, which the next start keeps
    (<why>)` — and the next start finds it made, and keeps it.
 
 `TimeoutStartSec=3min` bounds the whole. The unit may write the ESP's
 `EFI/atomos` alone (`ReadWritePaths=-/efi/EFI/atomos`), and the ESP is
 unmounted only once it has ended (`RequiresMountsFor=`). A shutdown that
-comes while it runs ends it, as it ends every early unit (`Conflicts=` and
-`Before=shutdown.target`); the next start finds the pool as a crash leaves
-it, below.
+comes while it runs stops it, as it stops every early unit (`Conflicts=`
+and `Before=shutdown.target`), and the act holds that stop off where it
+may not end (M19.58): while a member is waited for it ends with nothing
+written, said at the info level; while labels are cleared or the pool is
+created it ends once the pool is created and its GUID kept, said there
+too -- within systemd's stop timeout of the unit, after which systemd
+kills it. Where systemd 257 follows the stop with `SIGKILL` at once
+(roadmap M24.79), and wherever the power goes, the next start finds the
+pool as a crash leaves it, below.
 
 **Safe against a crash anywhere** — checked at the next start: a creation
 writes the pool's labels and then commits its first transaction, so a
@@ -1017,7 +1024,7 @@ drop-in under 2.5 and OpenZFS's unit alone over it.
 | `storage:imported/<pool>` | the pool of its name imported has the GUID kept for it in `/efi/EFI/atomos/pools.id` — the one this machine created, never another of its name | not broken: everything mounted from it stands on it |
 | `storage:disks/<pool>` | at least as many disks by their paths as declared | not broken: shown failing on a machine of its own, a mirror started with a member absent, whose member ZFS names by its GUID |
 | `storage:integrity/<pool>` | where it survives any disk: `numchildren` of its `mirror-0` as many as its members, or `numchildren` and `parity` of its `raidz<n>-0` its members and the number it survives (vdevprops(7)) | not broken |
-| `storage:aligned/<pool>` | each top-level device's `ashift` (vdevprops(7)) — a mirror, a RAIDZ or a disk on its own — at least 12 and at least the base-2 logarithm, rounded up, of the largest physical block sysfs says of its leaves' disks, at least one leaf read | a block of 64 KiB bound over what sysfs says of its first leaf's disk, the pool untouched; mended by unmounting it |
+| `storage:aligned/<pool>` | each top-level device's `ashift` (vdevprops(7)) — a mirror, a RAIDZ or a disk on its own — at least 12 and at least the base-2 logarithm, rounded up, of the largest physical block sysfs says of its leaves' disks, as far as 16 (OpenZFS's `ASHIFT_MAX`, the most the creating act makes), at least one leaf read | a block of 64 KiB bound over what sysfs says of its first leaf's disk, the pool untouched; mended by unmounting it |
 | `storage:encrypted/<pool>` | each dataset atomos mounts from it: `aes-256-gcm`, its key available, `raw` — or `off` | not broken |
 | `storage:key_not_on_disk/<pool>` | each encrypted dataset's `keylocation=prompt`, and no credentials of the key's unit left | a `keylocation` of a file, set and taken back |
 | `storage:early_encrypted/<pool>` | an encrypted first pool's journal and device vault datasets: `aes-256-gcm`, their key available, `raw`, each its own encryption root | not broken |

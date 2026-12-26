@@ -138,10 +138,12 @@ pub fn kept(machine: &Machine, pool: &str, guid: u64) -> Result<(), Unanswered> 
 
 /// The block shift a pool laid out as `tree` on `machine` is created with
 /// (`ashift`): the largest physical block of its members' disks, as sysfs
-/// says each, as a power of two, and [`LEAST_ASHIFT`] at the least -- so
-/// that no write of the pool is a part of a disk's block, which the disk
-/// would read and write again whole, and a pool's block size, fixed once
-/// it is made, fits every disk it is made on.
+/// says each, as a power of two, [`LEAST_ASHIFT`] at the least and
+/// [`MOST_ASHIFT`] at the most -- so that no write of the pool is a part of
+/// a disk's block, which the disk would read and write again whole, and a
+/// pool's block size, fixed once it is made, fits every disk it is made on,
+/// as far as OpenZFS makes a pool's blocks large: a disk that says a larger
+/// block is written in parts of it, as OpenZFS's own choice writes it.
 ///
 /// # Errors
 ///
@@ -175,7 +177,7 @@ pub fn ashift(machine: &Machine, tree: &Tree) -> Result<u64, Unread> {
             })?;
         shift = shift.max(u64::from(whole.trailing_zeros()));
     }
-    Ok(shift)
+    Ok(shift.min(MOST_ASHIFT))
 }
 
 /// The least block shift a pool is created with (decision 0054): blocks of
@@ -183,6 +185,12 @@ pub fn ashift(machine: &Machine, tree: &Tree) -> Result<u64, Unread> {
 /// smaller ones on such a disk writes each twice, and a pool's block size is
 /// fixed once it is made.
 pub const LEAST_ASHIFT: u64 = 12;
+
+/// The largest block shift a pool is created with: OpenZFS's `ASHIFT_MAX`
+/// (`include/sys/vdev_impl.h`), blocks of 64 KiB -- a larger one
+/// `zpool_create()` refuses, so a disk that says a larger physical block
+/// would leave the machine with no pool at all.
+pub const MOST_ASHIFT: u64 = 16;
 
 /// The markers taken off each member of `tree` on `machine`
 /// (the labels' unmarking), once the pool `zpool_create()` made on
@@ -327,7 +335,7 @@ impl<'t> AskedAgain<'t> {
 mod tests {
     use atomos_zfs_model::vdev::{Top, Tree};
 
-    use super::{AskedAgain, Uncommitted, ashift, committed, uncommitted};
+    use super::{AskedAgain, MOST_ASHIFT, Uncommitted, ashift, committed, uncommitted};
     use crate::tests::{Faked, MIB};
 
     /// Verifies: REQ-ZFS-10. Technique: decision table of a pool just
@@ -427,6 +435,17 @@ mod tests {
         };
         physical("vdd", "16384\n");
         assert_eq!(ashift(&faked.machine(), &beside).expect("read"), 14);
+        // The largest OpenZFS makes, and no larger for a disk that says
+        // more: 64 KiB, then 128 KiB and 1 MiB, each held to 16.
+        physical("vdd", "65536\n");
+        assert_eq!(ashift(&faked.machine(), &beside).expect("read"), 16);
+        physical("vdd", "131072\n");
+        assert_eq!(
+            ashift(&faked.machine(), &beside).expect("read"),
+            MOST_ASHIFT
+        );
+        physical("vdd", "1048576\n");
+        assert_eq!(ashift(&faked.machine(), &beside).expect("read"), 16);
         physical("vdb", "0\n");
         let none = ashift(&faked.machine(), &tree).expect_err("none");
         assert!(

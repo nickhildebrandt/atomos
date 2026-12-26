@@ -111,10 +111,12 @@ fn taken(
         let (_, devices) =
             atomos_pools_model::importable(machine, (pool, external)).map_err(|why| said(&why))?;
         let devices: Vec<&str> = devices.iter().map(String::as_str).collect();
+        // A search that fails saw nothing, and is asked again within the
+        // patience: the model keeps its reason for the refusal.
         let found = if devices.is_empty() {
             Vec::new()
         } else {
-            zfs.search(&devices, 0).map_err(|why| said(&why))?
+            watch.searched(zfs.search(&devices, 0))
         };
         let states: Vec<PoolState> = found.iter().map(|one| one.state.clone()).collect();
         match watch.next(&states, Instant::now()) {

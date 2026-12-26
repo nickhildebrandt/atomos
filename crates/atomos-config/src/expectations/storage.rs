@@ -208,11 +208,14 @@ fn integrity(pool: &Pool) -> Option<Expectation> {
 /// OpenZFS's own vdev property (vdevprops(7)), of each device `zpool list
 /// -v` shows one level below the pool, a mirror, a RAIDZ or a partition on
 /// its own -- at least 12, 4 KiB, and at least the largest physical block
-/// sysfs says of the disk of any of its leaves, at least one leaf read; as
-/// the creating act makes it. Broken by what sysfs says of the disk of its
-/// first leaf: a block of 64 KiB, more than any block shift a pool is made
-/// with here, read from a file bound over the disk's own for a moment --
-/// the pool is not touched -- and mended by taking the file away.
+/// sysfs says of the disk of any of its leaves, as far as 64 KiB, the most
+/// OpenZFS makes a pool's blocks (`ASHIFT_MAX`, 16), at least one leaf
+/// read; as the creating act makes it (`atomos_pools_model::ashift`).
+/// Broken by what sysfs says of the disk of its first leaf: a block of
+/// 64 KiB, more than the block shift of a pool made on disks of smaller
+/// blocks -- every disk of today's but a few -- read from a file bound
+/// over the disk's own for a moment -- the pool is not touched -- and
+/// mended by taking the file away.
 fn aligned(pool: &Pool) -> Expectation {
     let name = quoted(&pool.name.value);
     Expectation {
@@ -247,6 +250,7 @@ fn aligned(pool: &Pool) -> Expectation {
                      physical=$(cat \"$block/queue/physical_block_size\") || exit 1; \
                      [ \"$physical\" -le \"$need\" ] || need=$physical; leaves=$((leaves + 1)); \
                      done; [ \"$leaves\" -gt 0 ] || exit 1; \
+                     [ \"$need\" -le 65536 ] || need=65536; \
                      tops=\" $(zpool list -v -o name {name} | sed -n 's/^  \\([^ ][^ ]*\\).*/\\1/p' | \
                      tr '\\n' ' ')\"; \
                      zpool get -H -p -o name,value ashift {name} all-vdevs | {{ checked=0; \
