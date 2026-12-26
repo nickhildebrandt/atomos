@@ -1608,7 +1608,7 @@ can test.
 | `atomos-escl` | eSCL, the scan protocol of AirScan and Mopria, as a client speaks it (decision 0224): a scanner's capabilities and status read, a job's settings chosen and written, its pages fetched as a stream, retried, and cancelled as devices need, over the one HTTPS client |
 | `atomos-ipp` | IPP as atomos speaks it (decision 0249): one encoding of its messages for the client and the print service, a printer's description and a job read from its answers, a job held to what the printer supports, the printer asked over IPPS alone through the one HTTPS client, and the printers a DNS-SD browse found |
 | `atomos-printd` | The atomos print service (decision 0249): an IPP printer on one local socket, its caller named by the kernel and held to its print right, each job queued, retried and sent onward over IPPS alone to a printer of the device directory by the key confirmed for it, its outcome said on the journal |
-| `atomos-device-simulator` | A device of the local network simulated, as its one HTTP/1.1 server -- over TCP at an address it is given and may move from, plainly or over TLS, or over IPP over USB's in-memory interfaces -- which the eSCL scanner and the IPP printer simulators answer through (decision 0224) -- test code, never shipped |
+| `atomos-device-simulator` | A device of the local network simulated, as its one HTTP/1.1 server -- over TCP at an address it is given and may move from, its port kept refusing once it is gone, plainly or over TLS, or over IPP over USB's in-memory interfaces -- which the eSCL scanner and the IPP printer simulators answer through (decision 0224) -- test code, never shipped |
 | `atomos-escl-simulator` | An eSCL scanner simulated, as real devices answer and fail, on the one simulated device's server: the scan's tests' and the test daemon's scanners (decision 0224) -- test code, never shipped |
 | `atomos-scand` | The atomos scan service (decision 0224): the one owner of every scanner the machine reaches, found by DNS-SD, spoken to in eSCL over TLS held to a key a person confirmed, and served to the desktop's apps over Varlink as de.ts13.atomos.Scanner, each page a descriptor streamed in bounded pieces |
 | `atomos-reflect` | mDNS and SSDP reflected one way along the firewall's allowances (decision 0284): a router's announcements heard on one network it provides re-sent into another only where that network's clients may reach what is announced, its questions passed the other way, from a table the build computes, rate-limited, by a service with no capability |
@@ -4150,7 +4150,26 @@ again to write it (`atomos_syscall_process::file::openat2`,
     `listening::refusing_datagrams`, held bound and connected to the
     discard port, so that the kernel answers anybody else's datagram with
     port unreachable; code under test in the test's own process that binds by
-    number and says when it cannot takes `listening::candidate`.
+    number and says when it cannot takes `listening::candidate`. A port that
+    had a server and is to refuse once the server is gone -- a device
+    switched off, an archive or a receiver away -- is kept, never given up,
+    and by one way only: `atomos_device_simulator::port`, by whose
+    listeners the device simulator's servers (`gone`) and the harness's
+    HTTP server (`away`, `back`) listen, binds a socket beside the listener
+    before it goes and holds the port, refusing, until the test lets it go
+    or a listener takes it back; a port the kernel picked can be kept so,
+    one a server was told cannot. It lives in the device simulator, not in
+    atomos-testkit beside `listening`, because testkit depends on the
+    device simulator for its IPP printer and the device simulator's servers
+    keep their ports by it: a module of testkit's would make a cycle. The
+    kept socket sets no `SO_REUSEADDR`, so that no listener that sets it --
+    the standard library's does -- shares the port while it is kept. A port given up may be given to the next socket that binds port
+    0 -- a scanner gone was answered by another test's in 5 of 735 runs
+    (2026-12-26) -- and a server that binds it again by number may find it
+    taken. A listener whose port is to refuse once it goes is shut
+    (`port::shut`), not only closed: a closed one takes connections while a
+    copy of its descriptor is open, as a fork carries one until its program
+    executes.
 38. **A socket given a timeout is read through
     `atomos_cryptography::tls::Uninterrupted`** -- the product's, a
     test's and the harness's alike, a stream's or a datagram socket's,

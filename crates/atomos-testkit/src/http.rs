@@ -39,16 +39,19 @@
 //! refuses before its origin sees it -- a body past its bound (`413`) or
 //! sent in chunks (`411`) -- is not. The server stops when it is dropped,
 //! every connection it holds ended; it can go away and come back on the
-//! same port ([`Server::away`], [`Server::back`]).
+//! same port ([`Server::away`], [`Server::back`]), which it keeps while it
+//! is away -- nobody answers there, the kernel refuses a connection, and
+//! no other server is given it (`atomos_device_simulator::port`).
 
 use std::io::{BufReader, Read, Write};
-use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::{JoinHandle, ScopedJoinHandle};
 use std::time::Duration;
 
 use atomos_cryptography::tls::{self, Uninterrupted};
+use atomos_device_simulator::port::{self, Kept};
 use atomos_http::{Body, Head as _, Limits, Request, Response, StatusLine, Version};
 
 use crate::timeout::Timeout;
@@ -356,12 +359,15 @@ pub struct Server<O: Origin> {
     address: SocketAddr,
     serving: Arc<Serving<O>>,
     listening: Option<Listening>,
+    /// Its port while it is away.
+    kept: Option<Kept>,
 }
 
 /// A server's accepting thread, and what stops it.
 #[derive(Debug)]
 struct Listening {
     stop: Arc<AtomicBool>,
+    listener: Arc<TcpListener>,
     thread: JoinHandle<()>,
 }
 
@@ -374,13 +380,15 @@ impl<O: Origin> Server<O> {
     #[must_use]
     pub fn start(origin: O, settings: Settings) -> Self {
         // A port of the server's own bind: proven by construction (§5d rule
-        // 37), and held until the server is dropped.
-        let listener = TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
+        // 37), and held until the server is dropped, kept while it is away.
+        let listener = port::listener(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
+            .expect("a port on the loopback");
         let address = listener.local_addr().expect("the port it was given");
         let mut server = Self {
             address,
             serving: Arc::new(Serving::new(origin, settings)),
             listening: None,
+            kept: None,
         };
         server.listen(listener);
         server
@@ -390,8 +398,13 @@ impl<O: Origin> Server<O> {
     /// [`Server::away`].
     fn listen(&mut self, listener: TcpListener) {
         let stop = Arc::new(AtomicBool::new(false));
+        let listener = Arc::new(listener);
         let thread = std::thread::spawn({
-            let (serving, stop) = (Arc::clone(&self.serving), Arc::clone(&stop));
+            let (serving, stop, listener) = (
+                Arc::clone(&self.serving),
+                Arc::clone(&stop),
+                Arc::clone(&listener),
+            );
             move || {
                 #[expect(
                     clippy::disallowed_methods,
@@ -406,7 +419,11 @@ impl<O: Origin> Server<O> {
                 );
             }
         });
-        self.listening = Some(Listening { stop, thread });
+        self.listening = Some(Listening {
+            stop,
+            listener,
+            thread,
+        });
     }
 
     /// Where it is on the host.
@@ -441,34 +458,59 @@ impl<O: Origin> Server<O> {
     }
 
     /// Gone: nothing listens on its port until [`Server::back`], and every
-    /// connection it held is ended. What it heard it keeps.
-    pub fn away(&mut self) {
-        if let Some(Listening { stop, thread }) = self.listening.take() {
-            stop.store(true, Ordering::SeqCst);
-            shut(&self.serving.open);
-            // The listener is waiting for a connection; this is the one it
-            // gets, and it is not served.
-            let _ = TcpStream::connect(self.address);
-            let _ = thread.join();
-        }
-    }
-
-    /// Back on the port it had, where it is away.
+    /// connection it held is ended. What it heard it keeps, and its port:
+    /// kept beside its listener before that goes, so that the kernel
+    /// refuses a connection there and gives the port to no other server
+    /// meanwhile.
     ///
     /// # Panics
     ///
-    /// If the port was taken meanwhile.
+    /// If its port could not be kept: the process out of descriptors, or
+    /// the kernel out of memory for a socket.
+    pub fn away(&mut self) {
+        if self.listening.is_some() {
+            self.kept = Some(Kept::beside(self.address).expect("its port kept"));
+            self.stopped();
+        }
+    }
+
+    /// Back on the port it had, where it is away: listened on again before
+    /// the port is let go of, so that it is never free in between.
+    ///
+    /// # Panics
+    ///
+    /// If the port could not be listened on again: the process out of
+    /// descriptors, or the kernel out of memory for a socket.
     pub fn back(&mut self) {
-        if self.listening.is_none() {
-            let listener = TcpListener::bind(self.address).expect("the port it had");
-            self.listen(listener);
+        if let Some(kept) = self.kept.take() {
+            self.listen(kept.listener().expect("the port it kept"));
+        }
+    }
+
+    /// Listening no more, where it listens: its listener shut
+    /// ([`port::shut`]), so that no copy of it a fork carries takes a
+    /// connection either -- the accept its thread waits in ends -- every
+    /// connection it held ended, and its thread waited for.
+    fn stopped(&mut self) {
+        if let Some(Listening {
+            stop,
+            listener,
+            thread,
+        }) = self.listening.take()
+        {
+            stop.store(true, Ordering::SeqCst);
+            // A listener of `port::listener`'s making listens, and the
+            // kernel shuts a listening socket without fail.
+            let _ = port::shut(&listener);
+            shut(&self.serving.open);
+            let _ = thread.join();
         }
     }
 }
 
 impl<O: Origin> Drop for Server<O> {
     fn drop(&mut self) {
-        self.away();
+        self.stopped();
     }
 }
 
@@ -979,6 +1021,57 @@ mod tests {
                 .collect::<Vec<_>>()
         });
         assert_eq!(written, [(200, true)]);
+    }
+
+    /// Verifies: M0.454 (a server away is answered by nobody at its port -- not
+    /// by its own listener while a fork's copy of it is open -- and no other
+    /// server is given the port, until it is back there, where it answers
+    /// again: the receivers that go away and come back (atomos-node's shipped
+    /// and sampled tests)). Technique: state transition -- answering, away,
+    /// back, away again. Oracle: tcp(7): a port bound and listened on by nobody
+    /// is answered with a reset (`ECONNREFUSED`); a bind of it is refused
+    /// (`EADDRINUSE`); the answers heard are the server's own, its record
+    /// counting them.
+    #[test]
+    fn a_server_away_keeps_its_port_refusing_and_comes_back_on_it() {
+        let mut server = Server::start(Measuring, Settings::closing("the measuring server"));
+        let at = server.address();
+        let asked = || {
+            let mut stream = TcpStream::connect(at)?;
+            stream.write_all(b"POST / HTTP/1.1\r\nContent-Length: 2\r\n\r\nab")?;
+            let mut answer = String::new();
+            stream.read_to_string(&mut answer)?;
+            Ok::<_, std::io::Error>(answer)
+        };
+        assert!(asked().expect("answered").ends_with("\r\n\r\n2"));
+        for round in 1..=2 {
+            // A copy of its listener's descriptor, as a program another
+            // thread starts carries one from its fork until it executes.
+            let forked = server
+                .listening
+                .as_ref()
+                .map(|listening| listening.listener.try_clone().expect("a copy"));
+            server.away();
+            server.away();
+            assert_eq!(
+                asked().map_err(|error| error.kind()),
+                Err(ErrorKind::ConnectionRefused),
+                "round {round}"
+            );
+            assert_eq!(
+                std::net::TcpListener::bind(at)
+                    .map(drop)
+                    .map_err(|error| error.kind()),
+                Err(ErrorKind::AddrInUse),
+                "round {round}"
+            );
+            drop(forked);
+            server.back();
+            server.back();
+            assert_eq!(server.address(), at);
+            assert!(asked().expect("answered").ends_with("\r\n\r\n2"));
+        }
+        assert_eq!(server.record(|record| record.exchanges.len()), 3);
     }
 
     #[test]
