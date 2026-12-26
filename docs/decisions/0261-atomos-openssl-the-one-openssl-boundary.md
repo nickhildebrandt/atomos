@@ -17,9 +17,10 @@ key was agreed in read through OpenSSL -- see the two amendments at the
 end; the owner's rule of 2026-12-22 for C libraries,
 [below, 2026-12-24](#amended-2026-12-24-one-generator-for-every-c-librarys-binding)
 (the generator in Rust, `cargo xtask binding`, for every C library's
-binding); and the coordinator's ruling of 2026-12-25 on the reactor's
-review: TLS 1.3 tickets for the servers of the edge -- see the amendment
-after it
+binding); the coordinator's ruling of 2026-12-25 on the reactor's review:
+TLS 1.3 tickets for the servers of the edge; and the coordinator's ruling
+of 2026-12-26 on train M's finding: the tickets taken out again -- see the
+two amendments after it
 
 ## Context
 
@@ -634,3 +635,22 @@ key opens what it sealed until the next rotation, a ticket is forgotten
 once it can no longer be resumed (atomos-cryptography); and OpenSSL's own
 `s_client` resumes once by a ticket of a server given them, and not
 again by the same ticket.
+
+## Amendment (2026-12-26, train M): the tickets taken out again
+
+The coordinator's ruling on train M's finding of 2026-12-26: the code of
+the amendment before, which no server called, is taken out of the tree,
+and every server of atomos's again issues no session ticket and resumes
+no session, as the consequences above say. The finding: a ticket's IV was
+remembered as opened before the ticket's HMAC was checked, so that any
+client that had once been issued a ticket, and so knew a live key's name,
+could fill the remembered IVs with forged ones and pass every genuine
+resumption over for a full handshake until they expired -- a denial of
+resumption, no key and no session given away. Code nobody runs is no
+place to keep a flaw: `tls::Tickets`, the acceptor's `Option<&Tickets>`
+and its tests went from atomos-cryptography.
+
+Session tickets for the servers of the edge stay the owner's question
+(tk-1). Their last state is kept as `refs/lanes/foldtrainm-tickets-e329e0a384`:
+if the owner wants them, that ref is the start, and a ticket's IV is then
+remembered only after the ticket's HMAC holds.
