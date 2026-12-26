@@ -655,6 +655,43 @@ mod tests {
             }
         }
 
+        /// Verifies: the porting record's W2-3. Technique: equivalence
+        /// partitioning of the buffer's transform, every one of the eight,
+        /// and an empty rectangle. Oracle: wlroots' `wlr_region_transform`
+        /// by the transform's inverse, worked by hand for the surface's
+        /// first pixel of a buffer 4 pixels wide and 2 high: the buffer's
+        /// pixel that shows there.
+        #[test]
+        fn a_surface_s_first_pixel_is_the_buffer_s_pixel_each_transform_shows_there() {
+            let buffer = Size::<Buffer>::new(4, 2);
+            let first = Rectangle::<Logical>::new(Point::new(0, 0), Size::new(1, 1));
+            for (transform, (x, y)) in [
+                (Transform::Normal, (0, 0)),
+                (Transform::Rotated90, (0, 1)),
+                (Transform::Rotated180, (3, 1)),
+                (Transform::Rotated270, (3, 0)),
+                (Transform::Flipped, (3, 0)),
+                (Transform::Flipped90, (0, 0)),
+                (Transform::Flipped180, (0, 1)),
+                (Transform::Flipped270, (3, 1)),
+            ] {
+                let state = SurfaceState {
+                    buffer_transform: transform,
+                    ..SurfaceState::default()
+                };
+                assert_eq!(
+                    surface_to_buffer(first, &state, buffer),
+                    Some(Rectangle::<Buffer>::new(Point::new(x, y), Size::new(1, 1))),
+                    "{transform:?}"
+                );
+            }
+            let empty = Rectangle::<Logical>::new(Point::new(0, 0), Size::new(0, 0));
+            assert_eq!(
+                surface_to_buffer(empty, &SurfaceState::default(), buffer),
+                None
+            );
+        }
+
         /// The point of the buffer, in its pixels, that the surface's point
         /// `(x, y)` shows, by the reference mapping: the viewport's
         /// destination to its source, the source at the scale, then Weston's

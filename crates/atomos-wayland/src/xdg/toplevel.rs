@@ -187,30 +187,28 @@ fn would_loop(window: &WlSurface, parent: &WlSurface) -> bool {
 /// the two hold counted again against its client's
 /// [`quota::RETAINED_BYTES`]: past it, the client is ended with
 /// `wl_display.no_memory`. The count is taken with the role's lock let go,
-/// as ending a client takes others.
+/// as ending a client takes others. None where the role is no window's.
 fn named<D: RetainedHandler>(
     state: &D,
     client: &Client,
     handle: &DisplayHandle,
     data: &ToplevelData,
     change: impl FnOnce(&mut ToplevelState),
-) {
+) -> Option<()> {
     // Each as it is kept: its text and the string that holds it.
     let length = |text: &Option<WireString>| {
         text.as_ref()
             .map_or(0, |text| size_of::<WireString>() + text.as_str().len())
     };
-    let Some((bytes, mut kept)) = data.with_state(|held| {
+    let (bytes, mut kept) = data.with_state(|held| {
         change(held);
         (
             length(&held.title) + length(&held.app_id),
             held.retained.take(),
         )
-    }) else {
-        return;
-    };
+    })?;
     let _held = hold(state.retained(), &mut kept, client, handle, bytes);
-    data.with_state(|held| held.retained = kept);
+    data.with_state(|held| held.retained = kept)
 }
 
 #[cfg(test)]
