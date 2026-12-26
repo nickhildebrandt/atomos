@@ -267,6 +267,7 @@ fn record() -> atomos_engine::manifest::Manifest {
             archive: None,
             variables: Vec::new(),
             steps: Vec::new(),
+            durations: Vec::new(),
             packages,
             tooling: atomos_engine::manifest::Tooling::default(),
             initramfs: vec![atomos_engine::manifest::Package {

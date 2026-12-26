@@ -106,6 +106,33 @@ pub enum Ended {
     Cached,
 }
 
+/// A step of a route that ended, as its line says it: what
+/// [`Route::timings`] answers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Timing {
+    /// What it is called, as it was given: not escaped for a terminal.
+    pub name: String,
+    /// Its phase and module, as the timeline names them.
+    pub timed: Timed,
+    /// How long it took: the time its line says, measured once, from its
+    /// beginning to its end.
+    pub took: Duration,
+    /// How it ended.
+    pub how: Ended,
+}
+
+impl Timing {
+    /// How it ended, in the timeline's word: `ran`, or `cached`.
+    #[must_use]
+    pub fn outcome(&self) -> &'static str {
+        match self.how {
+            Ended::Done => timeline::Outcome::Ran,
+            Ended::Cached => timeline::Outcome::Cached,
+        }
+        .word()
+    }
+}
+
 impl Shared {
     fn state(&self) -> MutexGuard<'_, State> {
         // Nothing that holds it can panic; a poisoned lock is still the state.
@@ -378,6 +405,29 @@ impl Route {
     pub fn elapsed(&self) -> Duration {
         self.shared.state().started.elapsed()
     }
+
+    /// Every step that has ended so far and did not fail, in the route's
+    /// order, each by its name as it was given -- a record's JSON holds any
+    /// text, as the timeline's does -- with the time its line says: what a
+    /// build lays into its record, so that a step grown slower is seen by name from one record
+    /// to the next. A step still waiting or running is not among them.
+    #[must_use]
+    pub fn timings(&self) -> Vec<Timing> {
+        self.shared
+            .state()
+            .steps
+            .iter()
+            .filter_map(|step| match step.phase {
+                Phase::Done { took, cached } => Some(Timing {
+                    name: step.given.clone(),
+                    timed: step.timed,
+                    took,
+                    how: if cached { Ended::Cached } else { Ended::Done },
+                }),
+                Phase::Waiting | Phase::Running { .. } | Phase::Failed { .. } => None,
+            })
+            .collect()
+    }
 }
 
 impl Drop for Route {
@@ -443,10 +493,63 @@ mod tests {
 
     use tracing::Level;
 
-    use super::{Ended, Phase};
+    use super::{Ended, Phase, Timing};
     use crate::board::Line;
     use crate::board::tests::screen;
-    use crate::{Output, Sink};
+    use crate::{Output, Sink, Timed};
+
+    #[test]
+    fn the_steps_finished_are_those_that_ended_in_the_route_s_order_with_their_times() {
+        let kept = Arc::new(Mutex::new(Vec::new()));
+        let output = Output::with(false, false, false, &Sink::Kept(Arc::clone(&kept)));
+        let route = output.route("Build gw");
+        let step = Timed {
+            phase: "step",
+            module: Some("packages"),
+        };
+        // A tab its line shows escaped; the record, JSON, holds it as given.
+        let ran = route.add_timed("Install packages: chromium\tvim", step);
+        let cached = route.add_timed("Compress root filesystem", Timed::phase("pack"));
+        let failed = route.add("Write unified kernel image");
+        let running = route.add("Write the record");
+        let waiting = route.add("Place the files");
+        route.plan();
+        // Ended out of their order: the answer keeps the route's.
+        route.begin(cached);
+        route.end(cached, Ended::Cached);
+        route.begin(ran);
+        route.end(ran, Ended::Done);
+        route.begin(failed);
+        route.fail(failed);
+        route.begin(running);
+
+        let finished = route.timings();
+        assert_eq!(
+            finished
+                .iter()
+                .map(|done| (done.name.as_str(), done.timed, done.how, done.outcome()))
+                .collect::<Vec<_>>(),
+            [
+                ("Install packages: chromium\tvim", step, Ended::Done, "ran"),
+                (
+                    "Compress root filesystem",
+                    Timed::phase("pack"),
+                    Ended::Cached,
+                    "cached"
+                ),
+            ],
+            "neither the failed step, the running one nor {waiting}, still waiting"
+        );
+        // Each its own time, the one its line was said with, within the
+        // route's.
+        let state = route.shared.state();
+        for (Timing { took, .. }, index) in finished.iter().zip([ran, cached]) {
+            assert!(
+                matches!(state.steps[index].phase, Phase::Done { took: said, .. } if said == *took)
+            );
+            assert!(*took <= state.started.elapsed());
+        }
+    }
 
     #[test]
     fn what_a_step_does_now_is_a_line_of_its_own_under_it() {

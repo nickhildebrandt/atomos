@@ -84,7 +84,9 @@ pub enum Outcome {
 }
 
 impl Outcome {
-    fn word(self) -> &'static str {
+    /// The word the timeline writes for it: the route says the same word into
+    /// the build record, so the two never name one ending twice.
+    pub(crate) fn word(self) -> &'static str {
         match self {
             Self::Ran => "ran",
             Self::Cached => "cached",

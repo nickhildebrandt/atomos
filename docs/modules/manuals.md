@@ -58,6 +58,22 @@ pay for:
   empties the directory after every install, so the index never reaches the
   image; the directory itself is `man-db`'s and stays
   ([§12a](../../CONTRIBUTING.md#12a-debians-packages-stay-debians)).
+- **No index built during the build at all.** `man-db`'s trigger rebuilds the
+  index after every later install that brings a manual page, and the package
+  module empties it again each time: thirteen runs of `mandb`, a third to two
+  thirds of a second each, in a desktop's build. Debian's switch for package
+  builds is the debconf answer `man-db/auto-update` (Debian bug #554914), which
+  `man-db` keeps as the file `/var/lib/man-db/auto-update` its trigger reads.
+  The step takes that file out once the reader is installed, so every later
+  trigger says `Not building database; man-db/auto-update is not 'true'.`; no
+  package ships it, and nothing on the machine reads it. §12a keeps what a
+  package installs; this file is none of that, but the debconf answer its
+  script records, configuration state of the package tooling, which leaves
+  the finished image whole with debconf's own database
+  ([Q-402](../QUESTIONS.md#settled)). This rests on two facts of Debian's
+  `man-db`, and the package tests' real install holds both: its script writes
+  the file, and with the file taken out, the trigger a later install sets off
+  says `Not building database` and builds nothing.
 
 ## Tests
 
@@ -72,7 +88,8 @@ The claim is made about every image, from no field ("from manuals (default)").
 The module's own tests (`crates/atomos-modules/tests/manuals.rs`) are L1,
 against a sandbox that leaves behind what `man-db` leaves behind: the reader is
 asked for, dpkg is told to leave the timer and its service out, the index in `/var/cache/man`
-does not reach the image while the directory does, and the step says what it is
+does not reach the image while the directory does, the record that has every
+later install build it again is taken out, and the step says what it is
 for.
 
 ## Pitfalls

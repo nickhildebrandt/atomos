@@ -92,6 +92,8 @@ struct Whole {
     _version: IgnoredAny,
     #[serde(rename = "declaration")]
     _declaration: IgnoredAny,
+    #[serde(rename = "durations")]
+    _durations: IgnoredAny,
     #[serde(rename = "image")]
     _image: IgnoredAny,
     #[serde(rename = "outputs")]
@@ -877,6 +879,15 @@ mod tests {
                 summary: "Install packages: vim".to_owned(),
                 key,
                 outcome: crate::miss::Outcome::Ran(crate::miss::Miss::Absent),
+            }],
+            // What the step took, which a build from the record does not
+            // read: held only to be there.
+            durations: vec![crate::manifest::Timing {
+                step: "Install packages: vim".to_owned(),
+                phase: "step",
+                module: Some("packages"),
+                outcome: "ran",
+                microseconds: 1_250_000,
             }],
             packages: record.packages,
             initramfs: record.initramfs,
