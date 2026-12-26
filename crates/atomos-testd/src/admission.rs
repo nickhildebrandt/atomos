@@ -48,14 +48,13 @@ use atomos_syscall_process::Errno;
 const RUNTIME: &str = "atomos-hotplug";
 
 /// The sockets of the unit's `/run`, below it, where a person sits at the
-/// machine: the relay's, which the service binds in its runtime directory;
-/// systemd's readiness socket (decision 0310, "The unit"; roadmap
-/// M4.176); and systemd's user database's, read-only, which names the
-/// relay's account at the service's start (decision 0317).
-const SOCKETS: [&str; 3] = [
+/// machine: the relay's, which the service binds in its runtime directory,
+/// and systemd's readiness socket (decision 0310, "The unit"; roadmap
+/// M4.176) -- no user database's: the service runs in the relay's group
+/// and asks nobody for an account.
+const SOCKETS: [&str; 2] = [
     atomos_hotplug::presence::interface::SOCKET,
     "systemd/notify",
-    "systemd/userdb/io.systemd.Multiplexer",
 ];
 
 /// The system bus's socket below `/run`, which the unit does not show.
@@ -269,8 +268,7 @@ fn shown_sockets(run: &Path) -> Tried {
     };
     Tried::of(
         format!(
-            "the sockets of its /run, the relay's, the readiness's and the user database's \
-             alone: {}",
+            "the sockets of its /run, the relay's and the readiness's alone: {}",
             found.join(" ")
         ),
         came,
@@ -440,7 +438,7 @@ mod tests {
                 // systemd's private socket and the system bus's.
                 (true, Some(Errno::NOENT)),
                 (true, Some(Errno::NOENT)),
-                // The three sockets of its /run.
+                // The two sockets of its /run.
                 (true, None),
                 (true, None),
                 (true, None),
@@ -554,17 +552,14 @@ mod tests {
     }
 
     #[test]
-    fn the_sockets_of_its_run_are_the_relay_s_the_readiness_s_and_the_user_database_s_alone() {
+    fn the_sockets_of_its_run_are_the_relay_s_and_the_readiness_s_alone() {
         // Verifies: REQ-PERIPHERAL-20, REQ-PERIPHERAL-132, decision 0310
-        // ("The unit"), archreview-r46 R46-6, roadmap M4.176, decision
-        // 0317. Technique: equivalence partitioning -- the three sockets
-        // alone, one more (the system bus's, a session's bus), one missing.
-        // Oracle: the decision's list of what the unit's /run holds, and
-        // the user database's socket where systemd binds it.
-        assert_eq!(
-            Some(super::SOCKETS[2]),
-            atomos_user_database::MULTIPLEXER.strip_prefix("/run/")
-        );
+        // ("The unit"), archreview-r46 R46-6, roadmap M4.176. Technique:
+        // equivalence partitioning -- the two sockets alone, one more (the
+        // system bus's, a session's bus, systemd's user database's), one
+        // missing. Oracle: the decision's list of what the unit's /run
+        // holds: the service runs in the relay's group and asks no user
+        // database for an account.
         let said = |sockets: &[&str]| {
             let temporary = tempfile::tempdir().expect("a directory of the test's own");
             let run = temporary.path().join("run");
@@ -579,27 +574,27 @@ mod tests {
                 true,
                 None,
                 format!(
-                    "the sockets of its /run, the relay's, the readiness's and the user \
-                     database's alone: {} systemd/notify systemd/userdb/io.systemd.Multiplexer",
+                    "the sockets of its /run, the relay's and the readiness's alone: {} \
+                     systemd/notify",
                     atomos_hotplug::presence::interface::SOCKET
                 )
             )
         );
-        for more in [super::SYSTEM_BUS, "user/1000/bus"] {
+        for more in [
+            super::SYSTEM_BUS,
+            "user/1000/bus",
+            "systemd/userdb/io.systemd.Multiplexer",
+        ] {
             let (held, came, _) = said(&[
                 atomos_hotplug::presence::interface::SOCKET,
                 "systemd/notify",
-                "systemd/userdb/io.systemd.Multiplexer",
                 more,
             ]);
             assert_eq!((held, came), (false, Some(Errno::EXIST)), "{more}");
         }
         for fewer in [
             &["systemd/notify"][..],
-            &[
-                atomos_hotplug::presence::interface::SOCKET,
-                "systemd/notify",
-            ],
+            &[atomos_hotplug::presence::interface::SOCKET],
         ] {
             let (held, came, _) = said(fewer);
             assert_eq!((held, came), (false, Some(Errno::NOENT)), "{fewer:?}");
