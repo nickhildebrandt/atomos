@@ -197,8 +197,9 @@ impl ObjectImpl for Document {
         // Upstream's default where no settings provider says otherwise.
         document.set_implicit_trailing_newline(true);
         document.connect_cursor_moved(super::Document::cursor_moved);
-        // A person's edit of a text read in part is stopped before any
-        // handler sees it: the view stays editable, for an uneditable view
+        // A person's edit while the text is read, or after its read failed,
+        // is stopped before any handler sees it (`Document::is_locked`):
+        // the view stays editable, for an uneditable view
         // breaks input methods (upstream's #454).
         document.connect_insert_text(|document, _, _| {
             if document.is_locked() {
@@ -254,6 +255,22 @@ impl TextBufferImpl for Document {
         }
         if !self.busy.get() && line == 0 && new_text.contains('\n') {
             document.guess_language_from_content();
+        }
+    }
+
+    // An undo or a redo is no user action, and goes past the lock of a
+    // person's edits (`Document::is_locked`): it is stopped where the
+    // document holds them -- the history kept while a read runs, and after
+    // it failed.
+    fn undo(&self) {
+        if !self.obj().holds_edits() {
+            self.parent_undo();
+        }
+    }
+
+    fn redo(&self) {
+        if !self.obj().holds_edits() {
+            self.parent_redo();
         }
     }
 
