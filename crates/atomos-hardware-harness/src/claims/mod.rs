@@ -15,6 +15,7 @@ pub mod latency;
 pub mod lid;
 pub mod power;
 pub mod renderer;
+pub mod resize;
 pub mod rollback;
 pub mod sound;
 pub mod suspend;
@@ -50,6 +51,8 @@ fn asked(claim: Claim, machine: &Machine, settings: &Settings) -> Record {
         Claim::WindowSwitcher => {
             animation::run(animation::Animation::WindowSwitcher, machine, settings)
         }
+        Claim::FilesResize => resize::run(resize::Resize::Files, machine, settings),
+        Claim::FilesResizeReference => resize::run(resize::Resize::Reference, machine, settings),
         Claim::Lid => lid::run(machine, settings),
         Claim::Camera => camera::run(machine, settings),
         Claim::Sound => sound::run(machine, settings),
@@ -81,6 +84,8 @@ mod tests {
             (Claim::TouchpadLatency, include_str!("latency.rs")),
             (Claim::Overview, include_str!("animation.rs")),
             (Claim::WindowSwitcher, include_str!("animation.rs")),
+            (Claim::FilesResize, include_str!("resize.rs")),
+            (Claim::FilesResizeReference, include_str!("resize.rs")),
             (Claim::Lid, include_str!("lid.rs")),
             (Claim::Camera, include_str!("camera.rs")),
             (Claim::Sound, include_str!("sound.rs")),
