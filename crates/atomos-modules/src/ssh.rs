@@ -169,6 +169,10 @@ const SEALING: &str = "/efi/EFI/atomos/ssh/host.new";
 /// eight-and-three name as the others.
 const REPLACED: &str = "/efi/EFI/atomos/ssh/host.old";
 
+/// Where the sealed key is copied before it takes [`REPLACED`]'s name: a
+/// copy cut short is never taken for the key set aside.
+const SETTING_ASIDE: &str = "/efi/EFI/atomos/ssh/aside.new";
+
 /// The unit that makes the sealed key's directory ([`directory_of_the_sealed_key`]).
 const SSH_HOST_KEY_DIRECTORY_UNIT: &str = "atomos-ssh-host-key-directory";
 
@@ -868,13 +872,20 @@ fn sealing(name: &str) -> Service {
     seal.start_before = vec![
         vec!["/bin/sh".to_owned(), "-c".to_owned(), unconfigured()],
         // What a sealing cut short left, which `systemd-creds` would not
-        // write over.
+        // write over, and a copy set aside cut short.
         vec![
             "/usr/bin/rm".to_owned(),
             "-f".to_owned(),
             SEALING.to_owned(),
+            SETTING_ASIDE.to_owned(),
         ],
     ];
+    // A stop's `SIGKILL` -- every command here runs the first process of a
+    // PID namespace of its own (measurement 0358) -- or a power cut may end
+    // it after any step: the sealed key is only ever replaced by the one
+    // rename of the new key over it, so that it is the old key or the new
+    // one after each, never none. `sync -f` syncs the ESP's whole file
+    // system, the directory's entries with the file.
     seal.start_after = vec![
         // On the disk before it takes the sealed key's name: FAT renames
         // nothing atomically, and a rename cut short must find the new key
@@ -889,7 +900,8 @@ fn sealing(name: &str) -> Service {
         // administrator moves it back. Only the first: a key set aside is
         // never written over, so that opens that fail again and again keep
         // the machine's first identity; the administrator takes it away
-        // where the change was real.
+        // where the change was real. Copied, never moved: the sealed key
+        // stays in place until the new one is renamed over it.
         vec!["/bin/sh".to_owned(), "-c".to_owned(), set_aside()],
         vec![
             "/usr/bin/mv".to_owned(),
@@ -941,10 +953,14 @@ fn directory_of_the_sealed_key() -> Service {
 /// How the sealing unit sets aside the sealed key a new one replaces: into
 /// [`REPLACED`], where nothing is there yet -- the first key replaced is
 /// kept, and the sealed key every later sealing replaces is written over.
+/// A copy, written whole and synced under [`SETTING_ASIDE`] before it takes
+/// that name, and the sealed key left where it is: a cut after any step
+/// leaves the sealed key in place, and never a part of it set aside.
 fn set_aside() -> String {
     format!(
-        "test ! -e {SSH_HOST_KEY_SEALED} || test -e {REPLACED} || /usr/bin/mv -T \
-         {SSH_HOST_KEY_SEALED} {REPLACED}"
+        "test ! -e {SSH_HOST_KEY_SEALED} || test -e {REPLACED} || {{ /usr/bin/cp \
+         {SSH_HOST_KEY_SEALED} {SETTING_ASIDE} && /usr/bin/sync -f {SETTING_ASIDE} && \
+         /usr/bin/mv -T {SETTING_ASIDE} {REPLACED}; }}"
     )
 }
 
