@@ -10,15 +10,15 @@
 //! every compile, a linker, a source or a `[patch]` that replaces crates.io,
 //! a `paths` override, an `include` of another file that says any of these,
 //! variables for every build script. So the repository's configuration may
-//! hold what it uses and nothing else, and both of its readers read it here:
-//!
-//! - the `deps` stage of the CI's driver holds every configuration of
-//!   Cargo's the index holds to it, wherever it stands, since any cargo run
-//!   below it would take it (`atomos-ci`, decision 0149);
-//! - the build of the image programs passes what it says to the compile,
-//!   which runs from `/` where cargo never reads the workspace's file, by
-//!   writing it into the one file cargo does read, its home's `config.toml`
-//!   ([`Settings::written`]; `atomos-engine`, decision 0045).
+//! hold what it uses and nothing else, and its readers read it here: the
+//! `deps` stage of the CI's driver holds every configuration of Cargo's the
+//! index holds to it, wherever it stands, since any cargo run below it would
+//! take it (`atomos-ci`, decision 0149), and the repository's rules hold its
+//! processor (`atomos-conformance`). What a build that runs cargo from `/`
+//! hands the compile is written into the one file cargo then reads, its
+//! home's `config.toml` ([`Settings::written`]); decision 0045's builder of
+//! the image programs, its one caller, is gone (2026-12-26), and the recipe
+//! form that replaces it (roadmap M2.2) takes it up.
 //!
 //! What it reads is an allow-list, line by line -- every line one this
 //! reader knows, in the one spelling the repository writes it -- never a

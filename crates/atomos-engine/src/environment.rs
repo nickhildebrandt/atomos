@@ -6,7 +6,7 @@
 //! owner, 2026-12-24, D-20261224-0205; [decision 0055]).
 //!
 //! What a build of atomos's own runs in is one of these: the image programs
-//! are compiled in one ([`crate::programs`], [decision 0045]), and Debian
+//! are to be compiled in one ([decision 0045], roadmap M2.2), and Debian
 //! stable is the build environment of the base's GNU part and the start of
 //! a person's development environment. Every image's root is laid by the
 //! same code, the package module's, as its first step; this is that root

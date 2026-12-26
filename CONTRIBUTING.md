@@ -113,8 +113,7 @@ toolchain file: no `rust-toolchain`, and none below the root, which rustup
 would take before it. The `deps` stage holds the index's pin to it before
 any job starts a program, and runs every job's cargo under the release it
 names (`RUSTUP_TOOLCHAIN`, never installed on the way), over whatever
-toolchain started the driver; the image programs' build reads the release
-with it. The `contract` stage's job of the driver's own, `contract/toolchain`
+toolchain started the driver. The `contract` stage's job of the driver's own, `contract/toolchain`
 (`atomos_ci::toolchain`), reads the same pin by the same reader and fails
 if that version is not the current stable release, as the machine's
 toolchain snapshot says it -- never asked of the network (decision 0200,
@@ -1568,12 +1567,12 @@ can test.
 | `atomos-polkit-agent` | The polkit authentication agent of the atomos Desktop: a person's session's agent on the system bus, GNOME Shell's authentication dialog on GTK 4 and libadwaita, and polkit's socket-activated helper asked |
 | `atomos-microphones` | The microphones of the apps that record sound, the Sound Recorder and the Camera: one reader of what a source of the sound server is, one follower of the sources a device provider lists, and one choice of what a recording captures from -- the chosen source where it is connected, else the default |
 | `atomos-qr` | QR codes read from a greyscale image: each symbol's finder patterns found, its grid sampled through the perspective it is seen in, its codewords corrected by Reed-Solomon and its segments decoded, every input bounded (adopted from rqrr) |
-| `atomos-cargo-configuration` | The workspace's one reader of Cargo's configuration, `.cargo/config.toml`: the keys the repository's configuration may hold, each read strictly and every other line refused, for the CI's deps stage and the image programs' build |
+| `atomos-cargo-configuration` | The workspace's one reader of Cargo's configuration, `.cargo/config.toml`: the keys the repository's configuration may hold, each read strictly and every other line refused, for the CI's deps stage and the repository's rules |
 | `atomos-greeter-model` | The greeter's model, without a screen: GNOME's login screen as one state machine, the login daemon's replies read and bounded for the call they answer, the people's order and the messages |
 | `atomos-greeter` | The greeter of the atomos Desktop: GNOME's login screen on GTK 4 and libadwaita, speaking to the login daemon over the connection the compositor hands it, with the top bar's clock, accessibility and power menus |
 | `atomos-login-client` | The login daemon's client of the atomos Desktop: the connection a session's leader hands on, watched on GLib's main loop, and GNOME Shell's prompt of a login conversation, which the greeter and the lock screen show |
 | `atomos-realtime` | The one process that holds CAP_SYS_NICE (decision 0253): realtime scheduling granted, as RealtimeKit's interface asks for it, to a thread of the compositor of the session at a seat's screen and of that person's sound server, within bounds, and to nobody else |
-| `atomos-toolchain-file` | The workspace's one reader of rustup's toolchain file, `rust-toolchain.toml`: a release of Rust's by its whole version, and the components, targets and profile rustup installs from that release, every other line refused -- for the CI's deps stage and the image programs' build |
+| `atomos-toolchain-file` | The workspace's one reader of rustup's toolchain file, `rust-toolchain.toml`: a release of Rust's by its whole version, and the components, targets and profile rustup installs from that release, every other line refused -- for the CI's deps stage |
 | `atomos-security-documents` | What software's suppliers and tools say about it, read (decision 0281): the one reader of each format of security documents -- CycloneDX's bills and statements, OSV's records, package URLs -- pure, bounded and fuzzed, and the evidence model they are read into, where a document comes from, which bytes it is about and who wrote it kept apart |
 | `atomos-s3` | The S3 protocol as atomos serves it, adopted from s3s (decision 0348): a request read and verified without input or output -- SigV4 in its header or its query, an aws-chunked body pushed through a bounded decoder, every header and body read by a fuzzed parser -- and the operations generated from AWS's model, each one atomos does not serve refused |
 | `atomos-s3-generator` | Rust code generated from AWS's Smithy model of S3, the model held to its pin: the operations atomos serves and refuses, each served one's members as a request carries them, read or refused, and the errors and enumerations, adopted from s3s's generator and run by cargo xtask, never at build time |
@@ -1632,9 +1631,8 @@ inherited from the workspace, each by the crate it is:
   library; with `atomos-zfs` beneath that library, whose build script links
   ZFS's libraries from the sysroot, the sysroot could not be laid before it
   existed. The package name `atomos-pools` stays the program's:
-  `atomos_engine::programs::PROGRAMS` names each program a release ships
-  by its crate, each its crate's one program, and builds it by
-  `--package <name>`.
+  `atomos_programs` names each program a release ships by its crate, each
+  its crate's one program, built by `--package <name>`.
 - `atomos-connection-table` depends on `atomos-hardware`, whose share of
   the memory the table is sized by, as the ARC's most is, and on
   `atomos-syscall` for the memory the kernel counts, with
@@ -2595,14 +2593,13 @@ inherited from the workspace, each by the crate it is:
   serves ([decision 0149](docs/decisions/0149-the-event-loop-adopted-from-calloop.md)).
 - `atomos-cargo-configuration` depends on nothing of this project: the
   one reader of Cargo's configuration, an allow-list of the keys the
-  repository uses, which `atomos-engine` reads the workspace's
-  `.cargo/config.toml` with for the image programs' compile, and
-  `atomos-ci`'s deps stage holds every such file of the index to
-  (decision 0149) -- a leaf, so that both may link it and the driver
-  still links nothing of the product. The processor baseline the build
-  holds the file to (decision 0301) is handed to it by `atomos-engine`,
-  never linked: `atomos-hardware` is a dev-dependency alone, which its
-  tests hold the reader to.
+  repository uses, which `atomos-ci`'s deps stage holds every such file
+  of the index to (decision 0149) and `atomos-conformance` reads the
+  processor with -- a leaf, so that both may link it and the driver
+  still links nothing of the product. The processor baseline a reader
+  holds the file to (decision 0301) is handed to it, never linked:
+  `atomos-hardware` is a dev-dependency alone, which its tests hold the
+  reader to.
 - `atomos-program-manifest` depends on nothing of this project: the one
   manifest per program and the compiler of its walls ([decision
   0323](docs/decisions/0323-one-description-per-program-on-systemd.md)),
@@ -2615,10 +2612,8 @@ inherited from the workspace, each by the crate it is:
   whose reading of TOML's basic string and of an array of them it takes:
   the one reader of the toolchain's pin, an allow-list of what the
   repository's says, by which `atomos-ci`'s deps stage holds the index's
-  pin before any job starts a program rustup chooses by it, and
-  `atomos-engine` reads the release the image programs' toolchain is
-  fetched as -- a leaf, so that both may link it and the driver still
-  links nothing of the product.
+  pin before any job starts a program rustup chooses by it -- a leaf, so
+  that the driver links nothing of the product through it.
 - `atomos-ipp` depends on `atomos-mdns` and `atomos-dns` alone: the
   browse's instances it reads as printers, at the address `atomos-mdns`'s
   admission takes for the scan and the print services alike (roadmap
@@ -10574,18 +10569,11 @@ and the fifth narrowed to dpkg when apt left:
       names the compiler (`CC`, `CXX`, the kernel's `LLVM=1`), so the key
       holds it; the reason is in neither.
 
-    And for atomos's own image programs (decision 0045, M2.2,
-    `atomos_engine::programs`), the clean build decision 0056 names: the
-    same environment, at the environment's own lock list's state; the
-    source the workspace itself, its crates each held to the checksum
-    `Cargo.lock` pins and Rust's toolchain to the release manifest its
-    project signs, under the key atomos carries and pins by the SHA-256 of
-    its key packet (Q-283);
-    cargo run once with fixed arguments, `--locked --offline`, under
-    the package path's subordinate ids (a recipe from M24.4 on) and never
-    as the machine's root; and the programs alone
-    leaving it, each held to what the environment holds for every library
-    it links ([the image programs](docs/build/programs.md)).
+    atomos's own image programs come under it as the base line's Cargo
+    recipe (roadmap M2.2, [decision 0045](docs/decisions/0045-a-static-cli-and-image-programs-built-on-trixie.md)
+    as amended 2026-12-26): decision 0045's own builder, which no command
+    ran, is removed, and until the recipe is built the effect stage builds
+    them on the build machine ([the image programs](docs/build/programs.md)).
 
 12. **A machine creates its ZFS pools at its first start** (Q-370, [decision
     0054](docs/decisions/0054-zfs-the-one-filesystem.md)), the one

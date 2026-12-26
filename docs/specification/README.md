@@ -965,8 +965,6 @@ at the rates that measurement assumes.
 | crates/atomos-engine/src/peers.rs | critical | Q-158 | writes a generated WireGuard peer's file with its private key; a fault exposes the key or joins the wrong network |
 | crates/atomos-engine/src/plan.rs | major | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md) | the plan derived purely from the configuration and the modules; a fault refuses the build |
 | crates/atomos-engine/src/pool.rs | critical | Q-084 | every fetched package kept under the SHA-256 the signed index gives it; a file served under another's name installs an unsigned package |
-| crates/atomos-engine/src/programs/ | critical | [0045](../decisions/0045-a-static-cli-and-image-programs-built-on-trixie.md); Q-283 | builds the image programs in a clean locked tree from the signed toolchain and vendored crates held to Cargo.lock's checksums; a fault ships programs from other sources |
-| crates/atomos-engine/src/programs/toolchain.rs | critical | REQ-SIGN-34 | Rust's toolchain believed only through its anchored key |
 | crates/atomos-engine/src/progress.rs | major | [0023](../decisions/0023-the-command-line-shows-and-says.md) | what a build says while it runs |
 | crates/atomos-engine/src/recorded.rs | major | Q-328; M2.7 | a build from an earlier record; a fault refuses or changes the rebuild, found by the comparison |
 | crates/atomos-engine/src/release.rs | critical | [0024](../decisions/0024-a-verifier-of-our-own.md); M24.2 | the one verification of a release: a recipe's source held to its project's detached signature, signed checksums or signed tag, or to atomos's own checksum where the project signs none; a fault builds a release other than the one its project vouches for |

@@ -4,8 +4,9 @@
 the host command line and its release superseded by
 [0069](0069-a-debian-package-for-debian-13.md) (2026-12-13): no static
 program, no vendored libraries, no archive or installer, but a `.deb` for
-Debian 13; what it says of the image programs stands, and their clean build
-is built (M2.2, [the image programs](../build/programs.md)) ·
+Debian 13; what it says of the image programs stands, their clean build
+the base line's Cargo recipe (M2.2) -- the builder of "As built" removed
+2026-12-26, see the amendment ·
 **Paragraphs:** §3, §4, §5 · [round 16](../planning/round-16.md#releases)
 for the host command line · **Amends:**
 [0039](0039-linked-against-debian.md) (its host command line, built static;
@@ -68,6 +69,24 @@ read; what of `.cargo/config.toml` reaches the compile is the processor's flags
 and nothing else; and every path is the one scheme a release is built at
 (`data/release-paths`), the same that `ci/release-flags.sh` remaps a build
 machine's places to. [The image programs](../build/programs.md) says how.
-`atomos_engine::programs::build` is the entry point; with `cargo xtask
+`atomos_engine::programs::build` was the entry point; with `cargo xtask
 dist` superseded ([0069](0069-a-debian-package-for-debian-13.md)), nothing
-calls it yet.
+called it.
+
+## Amendment 2026-12-26: the builder removed, the recipe its successor
+
+The builder of "As built" is removed, with its offline test, the network
+test that built the programs twice, the fuzz targets of Rust's release
+manifest and of `Cargo.lock`, and the Rust project's release key atomos
+carried for it (block folds2; the coordinator's ruling, after the plan's
+briefs 03-buildpath and 06-onerelease). No command ran it since this
+decision was made; it was built on Debian's root, which the exit from
+Debian ([0300](0300-the-exit-from-debian.md)) removes; its environment held
+no sysroot, so a program that links OpenZFS's libraries could not be built
+in it; and its successor is the base line's Cargo recipe on the toolchain
+recipe (roadmap M2.2, M24.2, M24.5), one way, not this module. What this
+decision says of the image programs stands -- built in a clean
+environment, never against the build machine's libraries, Rust's toolchain
+held to its release key (Q-283, REQ-SIGN-34) -- and is that recipe's to
+meet; until it is built, the effect stage builds the image programs on the
+build machine ([the image programs](../build/programs.md)).

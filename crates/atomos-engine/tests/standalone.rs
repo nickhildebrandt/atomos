@@ -16,8 +16,8 @@
 //!   is refused by the build, a laying's refusal stays the laying's own, and
 //!   the facility's door asks in the build sandbox.
 //!
-//! This test binary is both halves of the sandbox, as `tests/programs.rs`
-//! is: run with the sentinel it is the inside, and without it the test.
+//! This test binary is both halves of the sandbox: run with the sentinel it
+//! is the inside, and without it the test.
 
 mod common;
 
