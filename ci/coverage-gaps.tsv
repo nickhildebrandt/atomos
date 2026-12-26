@@ -36,7 +36,7 @@ crates/atomos-cli/src/vault.rs	20
 crates/atomos-config/src/expectations/wire/mod.rs	4
 crates/atomos-config/src/project/links.rs	4
 crates/atomos-config/src/project/mod.rs	4
-crates/atomos-config/src/schema/units.rs	23
+crates/atomos-config/src/schema/units.rs	20
 crates/atomos-cryptography/src/tls/mod.rs	1
 crates/atomos-dyndns/src/address.rs	4
 crates/atomos-dyndns/src/main.rs	35

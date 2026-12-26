@@ -49,7 +49,8 @@ vault:
 ";
 
 /// The project of a club: it takes every feed, abuse.ch's keyed ones too,
-/// and lets a name through on every machine of it.
+/// and lets names through: two for the printers' network, one for `lan`,
+/// two for every client.
 const CLUB: &str = "\
 name: club
 domain: club.example.org
@@ -60,10 +61,20 @@ threats:
     key: vault:feeds-key
   - feed: threatfox
     key: vault:feeds-key
-dns:
-  allowances:
-    - name: partner.example.net
-      because: the partner club's results, on every machine
+allowances:
+  - name: files.example.net
+    because: the printers' firmware is fetched from there
+    networks: [printers]
+  - name: tools.example.net
+    because: the lab's tools, which a feed listed once by mistake
+    networks: [lan]
+  - name: shared.example.net
+    because: the club's calendar
+  - name: c2.example.net
+    because: the printers' vendor, whose address a feed lists
+    networks: [printers]
+  - name: partner.example.net
+    because: the partner club's results, on every machine
 sites:
   - name: berlin
     timezone: Europe/Berlin
@@ -84,8 +95,8 @@ machines:
     instances: one
 ";
 
-/// Its router, which fetches with abuse.ch's key and lets names through:
-/// two for the printers' network, one for `lan`, one for every client.
+/// Its router, which fetches with abuse.ch's key and serves every network
+/// the project's allowances name.
 const CLUB_ROUTER: &str = "\
 networks:
   - network: lan
@@ -99,18 +110,6 @@ networks:
     address: dhcp
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
-  allowances:
-    - name: files.example.net
-      because: the printers' firmware is fetched from there
-      networks: [printers]
-    - name: tools.example.net
-      because: the lab's tools, which a feed listed once by mistake
-      networks: [lan]
-    - name: shared.example.net
-      because: the club's calendar
-    - name: c2.example.net
-      because: the printers' vendor, whose address a feed lists
-      networks: [printers]
 vault:
   unlock: passphrase
 ";
@@ -332,8 +331,10 @@ fn a_project_that_declares_its_collection_fetches_it_with_its_credentials() {
     let url = "https://cti.partner.example.net/taxii2/api1/collections/\
                91a7b528-80eb-42ed-a74d-c6fbd5a26116/";
     let project = CLUB.replace(
-        "    key: vault:feeds-key\ndns:",
-        &format!("    key: vault:feeds-key\n  - collection: {url}\n    key: vault:cti\ndns:"),
+        "    key: vault:feeds-key\nallowances:",
+        &format!(
+            "    key: vault:feeds-key\n  - collection: {url}\n    key: vault:cti\nallowances:"
+        ),
     );
     let image = build_config(&of_a_project(&project, CLUB_ROUTER), &Nothing);
     let settings = text(&image, SETTINGS);
@@ -393,8 +394,8 @@ fn an_allowance_is_let_through_for_the_clients_it_names() {
     let allowed = text(&image, "/etc/unbound/policies/allow-2.atomos.ts13.de.rpz");
     assert!(
         allowed.contains(
-            "; Let through by dns.allowances: tools.example.net: the lab's tools, which a \
-             feed listed once by mistake\n"
+            "; Let through by the project's allowances: tools.example.net: the lab's tools, \
+             which a feed listed once by mistake\n"
         ),
         "{allowed}"
     );
@@ -433,8 +434,8 @@ fn the_clients_are_tagged_for_the_allowances_that_name_them_alone() {
     // lan is named by no allowance here: it carries no tag, and guests and
     // the printers, which one names each, their own.
     let config = of_a_project(
-        CLUB,
-        &CLUB_ROUTER.replace("networks: [lan]", "networks: [guests]"),
+        &CLUB.replace("networks: [lan]", "networks: [guests]"),
+        CLUB_ROUTER,
     );
     let step = step_of(&config);
     assert_eq!(

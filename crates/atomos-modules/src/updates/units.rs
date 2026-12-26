@@ -618,7 +618,7 @@ mod tests {
             brake: atomos_brake::limits::Limits::default(),
             entries: atomos_brake::kept::Kept::default(),
         });
-        let written = atomos_config::project::machine(
+        let written = atomos_config::project::image(
             "gw.atomos.yaml",
             "vault:\n  unlock: passphrase\nupdates: { reachable_from: [lan] }\n",
         )

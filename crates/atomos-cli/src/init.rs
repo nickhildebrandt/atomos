@@ -87,7 +87,7 @@ pub(crate) fn init(
     };
     edit::replaced(&[
         made(&project, project_file(&name, proprietary, people)),
-        made(&machine, machine_file(&name)),
+        made(&machine, image_file(&name)),
     ])
     .with_context(|| format!("writing {} and {}", project.display(), machine.display()))?;
     // The first administrator, and the vault encrypted to their key; then
@@ -611,10 +611,10 @@ fn project_file(name: &str, proprietary: bool, people: Option<u32>) -> String {
     )
 }
 
-/// The machine's file `atomos init` writes: its choices as atomos
+/// The image file `atomos init` writes: its choices as atomos
 /// recommends them (decision 0100) -- until the assistant asks them (M3.61)
 /// -- and every other block commented out, as the schema's page writes it.
-fn machine_file(name: &str) -> String {
+fn image_file(name: &str) -> String {
     format!(
         "# {name} -- one machine of the project. Its choices are written as atomos\n\
          # recommends them, and every other block is commented out: take the `#` off\n\
@@ -672,7 +672,7 @@ mod tests {
 
     use super::{
         AGENTS, Agents, administrator_named, agents_after, agents_planned, agents_written, held,
-        ignored, keys_directory, machine_file, named, policy_key, project_file, secure_boot_keys,
+        ignored, image_file, keys_directory, named, policy_key, project_file, secure_boot_keys,
     };
 
     /// A directory of the test's own.
@@ -1052,9 +1052,8 @@ mod tests {
         .expect("the project reads");
         let entry = &project.machines[0];
         assert_eq!(entry.file(), "office.atomos.yaml");
-        let machine =
-            atomos_config::project::machine("office.atomos.yaml", &machine_file("office"))
-                .expect("the machine reads");
+        let machine = atomos_config::project::image("office.atomos.yaml", &image_file("office"))
+            .expect("the machine reads");
         let (_, _, config) = atomos_config::project::assemble_every(
             &project,
             "atomos.project.yaml",
@@ -1072,9 +1071,8 @@ mod tests {
             &project_file("office", false, Some(3)),
         )
         .expect("the project reads");
-        let machine =
-            atomos_config::project::machine("office.atomos.yaml", &machine_file("office"))
-                .expect("the machine reads");
+        let machine = atomos_config::project::image("office.atomos.yaml", &image_file("office"))
+            .expect("the machine reads");
         let (_, _, config) = atomos_config::project::assemble_every(
             &project,
             "atomos.project.yaml",
@@ -1106,9 +1104,8 @@ mod tests {
         );
         let project = atomos_config::project::read("atomos.project.yaml", &unwritten)
             .expect("the project reads");
-        let machine =
-            atomos_config::project::machine("office.atomos.yaml", &machine_file("office"))
-                .expect("the machine reads");
+        let machine = atomos_config::project::image("office.atomos.yaml", &image_file("office"))
+            .expect("the machine reads");
         let refused = atomos_config::project::assemble_every(
             &project,
             "atomos.project.yaml",

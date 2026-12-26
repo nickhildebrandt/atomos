@@ -300,7 +300,7 @@ rpz:
 $ORIGIN allow-1.atomos.ts13.de.
 $TTL 300
 ; Written by atomos; changes here are replaced on the next build: change the configuration instead.
-; Let through by dns.allowances: files.example.net: the printers' firmware is fetched from there
+; Let through by the project's allowances: files.example.net: the printers' firmware is fetched from there
 @ SOA localhost. nobody.invalid. 3777032266 3600 600 86400 300
 @ NS localhost.
 files.example.net CNAME rpz-passthru.
@@ -309,7 +309,7 @@ files.example.net CNAME rpz-passthru.
 $ORIGIN allow-2.atomos.ts13.de.
 $TTL 300
 ; Written by atomos; changes here are replaced on the next build: change the configuration instead.
-; Let through by dns.allowances: tools.example.net: the lab's tools, which a feed listed once by mistake
+; Let through by the project's allowances: tools.example.net: the lab's tools, which a feed listed once by mistake
 @ SOA localhost. nobody.invalid. 2759526932 3600 600 86400 300
 @ NS localhost.
 tools.example.net CNAME rpz-passthru.
@@ -318,7 +318,7 @@ tools.example.net CNAME rpz-passthru.
 $ORIGIN allow-3.atomos.ts13.de.
 $TTL 300
 ; Written by atomos; changes here are replaced on the next build: change the configuration instead.
-; Let through by dns.allowances: shared.example.net: the club's calendar
+; Let through by the project's allowances: shared.example.net: the club's calendar
 @ SOA localhost. nobody.invalid. 3660362237 3600 600 86400 300
 @ NS localhost.
 shared.example.net CNAME rpz-passthru.
@@ -327,7 +327,7 @@ shared.example.net CNAME rpz-passthru.
 $ORIGIN allow-4.atomos.ts13.de.
 $TTL 300
 ; Written by atomos; changes here are replaced on the next build: change the configuration instead.
-; Let through by dns.allowances: c2.example.net: the printers' vendor, whose address a feed lists
+; Let through by the project's allowances: c2.example.net: the printers' vendor, whose address a feed lists
 @ SOA localhost. nobody.invalid. 4229386237 3600 600 86400 300
 @ NS localhost.
 c2.example.net CNAME rpz-passthru.
@@ -336,7 +336,7 @@ c2.example.net CNAME rpz-passthru.
 $ORIGIN allow-5.atomos.ts13.de.
 $TTL 300
 ; Written by atomos; changes here are replaced on the next build: change the configuration instead.
-; Let through by dns.allowances: partner.example.net: the partner club's results, on every machine
+; Let through by the project's allowances: partner.example.net: the partner club's results, on every machine
 @ SOA localhost. nobody.invalid. 4008322527 3600 600 86400 300
 @ NS localhost.
 partner.example.net CNAME rpz-passthru.

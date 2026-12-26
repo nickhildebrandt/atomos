@@ -19,7 +19,7 @@ use super::placement::Placement;
 use super::reference::{self, Scope};
 use super::{Context, Copies, Declared, Platform, findings};
 use crate::error::{Error, Location};
-use crate::project::{MachineFile, Project};
+use crate::project::{ImageFile, Project};
 use crate::schema::at;
 use crate::warnings::Warning;
 
@@ -80,7 +80,7 @@ fn line(subject: &str, aspect: &str, said: impl fmt::Display, from: Option<Locat
 pub fn of(
     project: &Project,
     path: &str,
-    files: &[(&crate::project::Entry, &str, &MachineFile)],
+    files: &[(&crate::project::Entry, &str, &ImageFile)],
 ) -> Result<Shown, Error> {
     let declared = [Declared::by_the_project(project, path)];
     if declared[0].is_empty() {

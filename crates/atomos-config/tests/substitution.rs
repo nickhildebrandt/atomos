@@ -433,7 +433,7 @@ fn project_and_machine(
     )?;
     let machine_source =
         format!("target: installation\nkeyboard: us\nlocale: C.UTF-8\nsleep: allowed\n{machine}");
-    let file = project::machine_with(
+    let file = project::image_with(
         FILE,
         &machine_source,
         &Scope {
@@ -572,7 +572,7 @@ fn a_project_s_variable_is_unused_only_once_every_machine_is_read() {
     let none = Values::new();
     let machine = |name: &str, rest: &str| {
         let at = format!("{name}.atomos.yaml");
-        let file = project::machine_with(
+        let file = project::image_with(
             &at,
             &format!("target: installation\nkeyboard: us\nlocale: C.UTF-8\nsleep: allowed\n{rest}"),
             &Scope {

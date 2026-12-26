@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A project: what several machines share, and each machine's own file
+//! A project: what several machines share, and each image's own file
 //! (round 15, [projects](../../../../docs/planning/projects.md)).
 //!
-//! The project file, `atomos.project.yaml`, holds the domain, the sites, the
-//! networks and the list of machines; each machine's file holds that machine
-//! alone. Everything after the check reads one machine at a time, so a
-//! machine's configuration is **assembled** here from its entry, its file and
-//! the project's blocks it is on -- [`assemble_every`] -- and the rest of atomos
-//! reads it as it always read one.
+//! The project file, `atomos.project.yaml`, holds what is global, once --
+//! the domain, the sites, the networks, the list of machines, the policies
+//! every image follows; each image file holds what one build is and does.
+//! Every key has one home ([`crate::layout`], decision 0282's layout).
+//! Everything after the check reads one machine at a time, so a machine's
+//! configuration is **assembled** here from its entry, its image file and
+//! the project's blocks it is on -- [`assemble_every`] -- and the rest of
+//! atomos reads it as it always read one.
 
 mod backups;
 mod cluster;
@@ -72,7 +74,7 @@ pub struct Project {
     #[serde(default)]
     pub variables: Vec<Spanned<Variable>>,
     /// The names of the variables this file uses: its own, each of which
-    /// is used here or in a machine's file ([`assemble_every`]).
+    /// is used here or in an image file ([`assemble_every`]).
     #[serde(skip)]
     pub used: BTreeSet<String>,
     /// The one name the instance answers to, inside and out.
@@ -140,10 +142,12 @@ pub struct Project {
     /// where written ([`crate::schema::removed::UseOfFeeds`]).
     #[serde(default, rename = "use")]
     pub usage: crate::schema::removed::Removed<crate::schema::removed::UseOfFeeds>,
-    /// What holds for the resolver of every machine of the project: the
-    /// names the threat feeds never block (decision 0089).
+    /// The names the threat feeds never block, each with why it is safe:
+    /// on every machine of the project, for every client or the clients of
+    /// the networks each names -- their one home (decision 0089; decision
+    /// 0282's layout, L4).
     #[serde(default)]
-    pub dns: Option<crate::schema::dns::ProjectDns>,
+    pub allowances: Vec<crate::schema::dns::Allowance>,
     /// Whose clocks the project trusts: the servers every machine of it
     /// that takes time from the internet keeps time from, over NTS -- a
     /// choice written where one does (Q-150, Q-518).
@@ -395,18 +399,21 @@ impl Entry {
     }
 }
 
-/// A machine's file, `<name>.atomos.yaml`, as a person writes it: what the
-/// machine is and does. Its name, its site and how many there are are its
-/// entry's in the project file, and the networks it is on, the domain, the
-/// clock and the country the project's; none of them is a field here, so a
-/// file that writes one is refused at it, with the keys it takes.
+/// An image file, `<name>.atomos.yaml`, as a person writes it: what one
+/// build is and does -- one image, which one machine or many devices
+/// install (decision 0282's layout, the owner's word). Its name, its site
+/// and how many there are are its entry's in the project file, and the
+/// networks it is on, the domain, the clock and the country the project's;
+/// none of them is a field here, so a file that writes one is refused at
+/// it, with the keys it takes and the home that takes it
+/// ([`crate::layout`]).
 ///
 /// What everything after the check reads is the [`Config`] [`assemble_every`]
 /// makes of this, its entry and the project's blocks: nothing reads a
 /// machine from any other text.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct MachineFile {
+pub struct ImageFile {
     /// Free text for a human reader, on one line: it becomes
     /// `PRETTY_HOSTNAME` in `/etc/machine-info`, the machine's name for a
     /// person (`os-release` names the system, atomos, M24.56).
@@ -507,7 +514,7 @@ pub struct MachineFile {
     #[serde(default)]
     pub acknowledge: Vec<Acknowledgement>,
     /// A field the file writes with nothing in it: found as it is read
-    /// ([`machine`]) and said once the assembled machine's own fields are
+    /// ([`image`]) and said once the assembled machine's own fields are
     /// checked -- a field's own check says more of an empty list it
     /// requires. Never in the file.
     #[serde(skip)]
@@ -518,7 +525,7 @@ pub struct MachineFile {
     pub ends: u64,
 }
 
-impl MachineFile {
+impl ImageFile {
     /// What the file's fields settle once it is read, before anything is
     /// checked: how a `dyndns` block keeps its record, from the one field of
     /// two it writes.
@@ -739,14 +746,13 @@ impl Project {
         if let Some(passwords) = &self.passwords {
             crate::schema::passwords::validate(path, passwords)?;
         }
-        if let Some(dns) = &self.dns {
-            let networks: Vec<&str> = self
-                .networks
-                .iter()
-                .map(|network| network.name.value.as_str())
-                .collect();
-            crate::schema::dns::validate_project(path, dns, &networks)?;
-        }
+        let networks: Vec<&str> = self
+            .networks
+            .iter()
+            .map(|network| network.name.value.as_str())
+            .collect();
+        let machines: Vec<&str> = self.machines.iter().map(Entry::known_as).collect();
+        crate::schema::dns::validate_allowances(path, &self.allowances, &networks, &machines)?;
         self.check_tests(path)
     }
 
@@ -1299,7 +1305,7 @@ impl Project {
     }
 }
 
-/// Read a machine's file ([`MachineFile`]): what the machine is and does,
+/// Read an image file ([`ImageFile`]): what the machine is and does,
 /// with each network it is on an [`Attachment`].
 ///
 /// # Errors
@@ -1307,21 +1313,21 @@ impl Project {
 /// [`Error`] naming the file, the line and the column -- for a field the
 /// file does not take, among them what is its entry's or the project's to
 /// say, with the keys it takes.
-pub fn machine(path: &str, source: &str) -> Result<MachineFile, Error> {
-    machine_with(path, source, &Scope::default())
+pub fn image(path: &str, source: &str) -> Result<ImageFile, Error> {
+    image_with(path, source, &Scope::default())
 }
 
-/// Read a machine's file as [`machine`] does, each `${name}` in it the value
+/// Read an image file as [`image`] does, each `${name}` in it the value
 /// `scope` gives its variable -- the file's own, or its project's (decision
 /// 0282, T1-T5).
 ///
 /// # Errors
 ///
-/// As [`machine`], and where a `${` names no variable known in the file, or
+/// As [`image`], and where a `${` names no variable known in the file, or
 /// one whose value `scope` does not give, and where the file declares a
 /// variable of a name its project's has.
-pub fn machine_with(path: &str, source: &str, scope: &Scope<'_>) -> Result<MachineFile, Error> {
-    let (mut machine, used): (MachineFile, _) = crate::substitution::read(path, source, scope)?;
+pub fn image_with(path: &str, source: &str, scope: &Scope<'_>) -> Result<ImageFile, Error> {
+    let (mut machine, used): (ImageFile, _) = crate::substitution::read(path, source, scope)?;
     machine.used = used;
     machine.settle(path)?;
     crate::schema::storage::lay_out_holds(source, &mut machine.pools);
@@ -1350,18 +1356,18 @@ fn last_line(source: &str) -> u64 {
 ///
 /// # Errors
 ///
-/// As [`machine`] and [`assemble_every`].
+/// As [`image`] and [`assemble_every`].
 pub fn alone(path: &str, name: &str, source: &str) -> Result<Config, Error> {
     alone_with(path, name, source, &Scope::default())
 }
 
-/// Read a machine's file as [`alone`] does, each `${name}` in it the value
+/// Read an image file as [`alone`] does, each `${name}` in it the value
 /// `scope` gives its own variable (decision 0282, T1-T5): a lone file has
 /// no project whose variables it knows.
 ///
 /// # Errors
 ///
-/// As [`alone`], and as [`machine_with`].
+/// As [`alone`], and as [`image_with`].
 pub fn alone_with(
     path: &str,
     name: &str,
@@ -1373,7 +1379,7 @@ pub fn alone_with(
     let mut assembled = assemble_every(
         &project,
         FILE,
-        vec![(entry, path.to_owned(), machine_with(path, source, scope)?)],
+        vec![(entry, path.to_owned(), image_with(path, source, scope)?)],
     )?;
     let (_, _, config) = assembled.remove(0);
     Ok(config)
@@ -1513,7 +1519,7 @@ fn check_room(path: &str, site: Option<&Site>, machine: &Entry) -> Result<(), Er
 fn assemble_one(
     project: &Project,
     project_path: &str,
-    (entry, machine, chosen): (&Entry, MachineFile, crate::choices::Chosen),
+    (entry, machine, chosen): (&Entry, ImageFile, crate::choices::Chosen),
     path: &str,
     (named, management): (Vec<network_plan::FromAName>, plane::Management),
 ) -> Result<Config, Error> {
@@ -1572,7 +1578,7 @@ fn assemble_one(
         location: project.location.clone(),
         proprietary: chosen.proprietary,
         telemetry: project.telemetry.clone(),
-        project_dns: project.dns.clone(),
+        allowances: project.allowances.clone(),
         administrators: crate::schema::administrators::appointed(&project.administrators),
         brake: project.brake.clone(),
         passwords: project.passwords.clone(),
@@ -2418,7 +2424,7 @@ fn dialled(
 /// Every machine of a project, assembled, and each that runs a network told
 /// of the others on it ([`Neighbour`]): what `atomos` reads a project as.
 /// `read` is each machine's entry, its file's path as it is said, and the
-/// file read ([`machine`]).
+/// file read ([`image`]).
 ///
 /// # Errors
 ///
@@ -2432,7 +2438,7 @@ fn dialled(
 pub fn assemble_every<'p>(
     project: &'p Project,
     project_path: &str,
-    read: Vec<(&'p Entry, String, MachineFile)>,
+    read: Vec<(&'p Entry, String, ImageFile)>,
 ) -> Result<Vec<(&'p Entry, String, Config)>, Error> {
     one_provider_each(&read)?;
     every_variable_used(project, project_path, &read)?;
@@ -2443,7 +2449,8 @@ pub fn assemble_every<'p>(
     // tunnel -- is asked where every machine of the project is read.
     if read.len() == project.machines.len() {
         the_internet_said_where_nobody_provides(project, project_path, &read)?;
-        let all: Vec<(&str, &MachineFile)> = read
+        allowances_reach_their_clients(project, project_path, &read)?;
+        let all: Vec<(&str, &ImageFile)> = read
             .iter()
             .map(|(_, path, machine)| (path.as_str(), machine))
             .collect();
@@ -2454,7 +2461,7 @@ pub fn assemble_every<'p>(
     let named = network_plan::addresses_from_names(project, project_path, &read)?;
     network_plan::handed_where_handed_out(project, &read)?;
     let management = {
-        let files: Vec<(&Entry, &str, &MachineFile)> = read
+        let files: Vec<(&Entry, &str, &ImageFile)> = read
             .iter()
             .map(|(entry, path, machine)| (*entry, path.as_str(), machine))
             .collect();
@@ -2483,6 +2490,9 @@ pub fn assemble_every<'p>(
         &mut assembled,
     )?;
     introduce::told_what_they_open(&mut assembled)?;
+    if assembled.len() == project.machines.len() {
+        allowances_held_by_a_resolver(project, project_path, &assembled)?;
+    }
     for (_, path, config) in &assembled {
         crate::coherence::told_a_resolver(path, config)?;
         crate::coherence::a_network_s_ceilings_have_connections_to_hold(path, config)?;
@@ -2497,7 +2507,7 @@ pub fn assemble_every<'p>(
 fn every_variable_used(
     project: &Project,
     project_path: &str,
-    read: &[(&Entry, String, MachineFile)],
+    read: &[(&Entry, String, ImageFile)],
 ) -> Result<(), Error> {
     for (_, path, machine) in read {
         if let Some(unused) = machine
@@ -2544,6 +2554,98 @@ fn unused_variable(path: &str, variable: &Spanned<Variable>, place: &str) -> Err
     .at()
 }
 
+/// Each machine an allowance of the project names one whose resolver asks
+/// upstream, where the threat feeds refuse and the allowance lets a name
+/// through (decision 0089, as amended 2026-12-25): on a machine that asks
+/// nobody upstream -- one that runs no resolver of its own, or answers only
+/// the project's names -- nothing is refused, so an allowance that names
+/// only it lifts nothing, a line that reads as a protection lifted.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] at the first machine so named, in the project file.
+fn allowances_held_by_a_resolver(
+    project: &Project,
+    project_path: &str,
+    assembled: &[(&Entry, String, Config)],
+) -> Result<(), Error> {
+    for machine in project
+        .allowances
+        .iter()
+        .flat_map(|allowance| &allowance.machines)
+    {
+        let asks_upstream = assembled.iter().any(|(_, _, config)| {
+            config.known_as() == machine.value && config.forwards_to().is_some()
+        });
+        if !asks_upstream {
+            return Err(refused(
+                project_path,
+                at(machine),
+                "allowances.machines",
+                (
+                    "a machine whose resolver asks no resolver upstream: no threat feed \
+                     refuses a name there, so the allowance lets nothing through on it",
+                    "a machine that serves a network and names its resolvers in `dns.upstream`",
+                ),
+                format!("{:?}", machine.value),
+                "name the machine whose resolver the clients ask -- the router of their \
+                 network -- or leave `machines` out to let the name through on every \
+                 machine that asks upstream",
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Each network an allowance of the project names served by a machine
+/// the allowance holds on (decision 0089, as amended 2026-12-25): one
+/// whose clients no resolver of its machines serves is let through
+/// nowhere, a line that reads as a protection lifted and lifts none.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] at the first network so named, in the project file.
+fn allowances_reach_their_clients(
+    project: &Project,
+    project_path: &str,
+    machines: &[(&Entry, String, ImageFile)],
+) -> Result<(), Error> {
+    for allowance in &project.allowances {
+        let held_on = |entry: &Entry| {
+            allowance.machines.is_empty()
+                || allowance
+                    .machines
+                    .iter()
+                    .any(|machine| machine.value == entry.known_as())
+        };
+        let unserved = allowance.networks.iter().find(|network| {
+            !machines.iter().any(|(entry, _, machine)| {
+                held_on(entry)
+                    && machine.networks.iter().any(|attachment| {
+                        attachment.network.value == network.value && attachment.provides()
+                    })
+            })
+        });
+        if let Some(network) = unserved {
+            return Err(refused(
+                project_path,
+                at(network),
+                "allowances.networks",
+                (
+                    "a network no machine the allowance holds on serves: its clients ask \
+                     no resolver it lets the name through on",
+                    "a network one of the allowance's machines provides",
+                ),
+                format!("{:?}", network.value),
+                "name the networks whose provider is among the allowance's `machines`, or \
+                 name that provider under `machines`; where the network's resolver is \
+                 somebody else's, the allowance is theirs to make",
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// A network no machine of the project provides says what only its
 /// provider can know, and nothing only its provider acts on.
 ///
@@ -2569,7 +2671,7 @@ fn unused_variable(path: &str, variable: &Spanned<Variable>, place: &str) -> Err
 fn the_internet_said_where_nobody_provides(
     project: &Project,
     project_path: &str,
-    machines: &[(&Entry, String, MachineFile)],
+    machines: &[(&Entry, String, ImageFile)],
 ) -> Result<(), Error> {
     for network in &project.networks {
         let provided = machines.iter().any(|(_, _, machine)| {
@@ -2635,7 +2737,7 @@ fn the_internet_said_where_nobody_provides(
 /// # Errors
 ///
 /// [`Error::Contradiction`] naming both machines' lines.
-pub fn one_provider_each(machines: &[(&Entry, String, MachineFile)]) -> Result<(), Error> {
+pub fn one_provider_each(machines: &[(&Entry, String, ImageFile)]) -> Result<(), Error> {
     let mut providers: BTreeMap<&str, (&str, &Attachment)> = BTreeMap::new();
     for (entry, path, machine) in machines {
         // The members of a pair provide its networks together: one provider,

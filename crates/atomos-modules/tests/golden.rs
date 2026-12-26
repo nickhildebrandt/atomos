@@ -12,6 +12,8 @@
 
 mod common;
 
+use std::fmt::Write as _;
+
 use atomos_config::project::Trust;
 
 use common::{built, built_assembled, built_example, built_on};
@@ -225,7 +227,7 @@ fn pushed_to() -> atomos_config::schema::Config {
     });
     // The network versions are pushed from, as the machine's file writes it.
     config.updates =
-        atomos_config::project::machine("gw.atomos.yaml", "updates: { reachable_from: [lan] }\n")
+        atomos_config::project::image("gw.atomos.yaml", "updates: { reachable_from: [lan] }\n")
             .expect("it reads")
             .updates;
     config
@@ -697,4 +699,43 @@ fn the_modules_run_in_levels_each_after_what_it_names() {
         written.push('\n');
     }
     common::golden_text("registry/levels", &written);
+}
+
+/// The plan each machine of the examples the project's layout was tried on
+/// builds (decision 0282, amended 2026-12-25, L7): the studio, the office,
+/// the lobby and the company, each step's module and summary in the order
+/// it runs, held to its golden copy `plans/<project>-<machine>.txt` -- one
+/// directory deep, as every case is -- a step a change of layout adds,
+/// drops or moves is a reviewed diff. The keys are left out: they hang on
+/// the modules' epochs, which every module's change moves.
+///
+/// Verifies: S-FILE-1. Technique: scenario. Oracle: approved.
+#[test]
+fn the_examples_plans_are_held_to_their_goldens() {
+    for project in ["company", "lobby", "office", "studio"] {
+        let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples")
+            .join(project);
+        let mut machines: Vec<String> = std::fs::read_dir(&directory)
+            .expect("the example")
+            .map(|entry| {
+                entry
+                    .expect("a file")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .filter_map(|name| name.strip_suffix(".atomos.yaml").map(str::to_owned))
+            .collect();
+        machines.sort();
+        assert_ne!(machines, Vec::<String>::new(), "{project}");
+        for machine in machines {
+            let plan = common::plan_of(&format!("{project}/{machine}.atomos.yaml"));
+            let mut steps = String::new();
+            for planned in &plan.steps {
+                let _ = writeln!(steps, "{}\t{}", planned.module, planned.step.summary);
+            }
+            common::golden_text(&format!("plans/{project}-{machine}"), &steps);
+        }
+    }
 }

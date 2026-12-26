@@ -30,6 +30,7 @@ pub mod filtering;
 pub mod ingress;
 pub mod inputs;
 pub mod layers;
+pub mod layout;
 pub mod machine;
 pub mod makeshift;
 pub mod media;
@@ -64,7 +65,9 @@ use crate::error::{Error, Location};
 /// refused, and offered nowhere, and a near miss of one its block refuses
 /// says why it went (`schema::removed`); a key of the `files` block written
 /// in a test's `files` says why a test's file has none
-/// (`schema::operator_tests::not_a_test_s`).
+/// (`schema::operator_tests::not_a_test_s`); and a key of the language
+/// written in a block of the project's files that is not its home says
+/// where its home is (`layout::elsewhere`, decision 0282's layout).
 ///
 /// The reader quotes no line around a mistake: any of them can be a secret
 /// written where a reference belongs, and a parse error goes to a terminal,
@@ -79,9 +82,14 @@ pub(crate) fn parser_said(error: &atomos_yaml::Error) -> String {
         .copied()
         .collect::<Vec<_>>()
         .join(", ");
-    match crate::schema::removed::meant(field, expected)
-        .or_else(|| crate::schema::operator_tests::not_a_test_s(field, expected))
-    {
+    // A key of another home is that key, written in the wrong place: said
+    // before any near miss is guessed at.
+    let why = crate::layout::elsewhere(field)
+        .or_else(|| crate::schema::removed::meant(field, expected).map(str::to_owned))
+        .or_else(|| {
+            crate::schema::operator_tests::not_a_test_s(field, expected).map(str::to_owned)
+        });
+    match why {
         Some(why) => format!("unknown field `{field}`, expected one of {offered}; {why}"),
         None => format!("unknown field `{field}`, expected one of {offered}"),
     }

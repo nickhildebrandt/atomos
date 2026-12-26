@@ -405,7 +405,7 @@ fn a_placement_prints_as_what_it_is() {
 
 /// The machine files of [`MACHINES`]' first `count`: the first provides the
 /// network `lan`, a router; the others are on it.
-fn routed_files(count: usize) -> Vec<(String, atomos_config::project::MachineFile)> {
+fn routed_files(count: usize) -> Vec<(String, atomos_config::project::ImageFile)> {
     MACHINES
         .iter()
         .take(count)
@@ -417,7 +417,7 @@ fn routed_files(count: usize) -> Vec<(String, atomos_config::project::MachineFil
                 "networks:\n  - network: lan\n"
             };
             let path = format!("{name}.atomos.yaml");
-            let file = atomos_config::project::machine(&path, text)
+            let file = atomos_config::project::image(&path, text)
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             (path, file)
         })
@@ -487,11 +487,11 @@ fn a_machine_that_provides_a_network_holds_no_data() {
 /// entry of `project`.
 fn read_of<'p>(
     project: &'p atomos_config::project::Project,
-    files: &'p [(String, atomos_config::project::MachineFile)],
+    files: &'p [(String, atomos_config::project::ImageFile)],
 ) -> Vec<(
     &'p atomos_config::project::Entry,
     &'p str,
-    &'p atomos_config::project::MachineFile,
+    &'p atomos_config::project::ImageFile,
 )> {
     project
         .machines

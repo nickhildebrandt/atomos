@@ -125,7 +125,7 @@ keys:
     not: [allowlist, whitelist]
 
   - word: allowances
-    sense: The names the threat feeds never block, each with why it is safe and for which networks' clients, on one machine's resolver or on the resolver of every machine of the project.
+    sense: The project's names the threat feeds never block, each with why it is safe and for which networks' clients -- every client where it names none -- on the resolver of every machine of the project.
     form: plural
     shape: entries
     source: english
@@ -474,7 +474,7 @@ keys:
     not: [compositor, screen, output]
 
   - word: dns
-    sense: The settings of a machine's DNS resolver, where it forwards the names it does not serve, whether it checks DNSSEC, and the names the threat feeds never block, for one machine or for every machine of the project.
+    sense: The settings of a machine's DNS resolver, in its image file -- where it forwards the names it does not serve, whether it checks DNSSEC, and the name its resolvers prove over TLS.
     form: singular
     shape: block
     source: standard
@@ -904,7 +904,7 @@ keys:
     not: [host, node]
 
   - word: machines
-    sense: The machines of the project, each declared once with its name, file, site and instances, and named elsewhere by those names, as the machines an administrator's right is held on and those that hold an entry of workloads' data.
+    sense: The machines of the project, each declared once with its name, file, site and instances, and named elsewhere by those names, as the machines an administrator's right is held on, those that hold an entry of workloads' data, and those a DNS allowance holds on.
     form: plural
     shape: entries
     variations: [list_reference]
