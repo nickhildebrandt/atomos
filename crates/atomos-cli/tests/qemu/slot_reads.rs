@@ -452,7 +452,7 @@ fn boot_once(told: &Told, at: &Path, pristine: &Path, round: u32) {
     let hardware = machine::Machine {
         memory: machine::mebibytes(3072),
         processors: std::num::NonZeroU32::new(2).expect("two"),
-        disks: beside_its_own(&disk, &members),
+        disks: beside_its_own(&disk, (&members, atomos_qemu::machine::BLOCK)),
         credentials: std::iter::once(machine::Credential::File(left_out(at)))
             .chain(told.reference.sealed(at))
             .collect(),

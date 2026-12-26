@@ -95,11 +95,11 @@ pub(crate) fn shown(machine: &Machine) -> Result<Vec<Shown>, Unread> {
     Ok(out)
 }
 
-/// The logical block of a disk, in bytes, as sysfs says it at `path` and
-/// the machine's hardware reader reads it ([`atomos_hardware::sysfs::sector_size`]):
-/// what its table is laid out in, and never assumed where it does not say
-/// it.
-fn sectors_of(path: &Path) -> Result<u64, Unread> {
+/// A block of a disk, in bytes, as sysfs says it at `path` and the machine's
+/// hardware reader reads it ([`atomos_hardware::sysfs::sector_size`]) -- its
+/// logical one, what its table is laid out in, or its physical one -- and
+/// never assumed where it does not say it.
+pub(crate) fn sectors_of(path: &Path) -> Result<u64, Unread> {
     let text = std::fs::read_to_string(path).map_err(at(path))?;
     atomos_hardware::sysfs::sector_size(&text)
         .map(u64::from)

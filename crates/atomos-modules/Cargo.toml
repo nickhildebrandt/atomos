@@ -234,6 +234,9 @@ atomos-wayland = { workspace = true }
 # Where a value of the configuration was written, which a step's refusal
 # names (decision 0126).
 atomos-yaml = { workspace = true }
+# The OpenZFS release the `zfs` module builds: the one pin the binding is
+# generated from and links against as well.
+atomos-zfs-model = { workspace = true }
 # Bytes written as hexadecimal -- a digest, a key (decision 0053).
 hex = { workspace = true }
 # A signed kernel module compressed as Debian's are, by Debian's liblzma
@@ -288,12 +291,12 @@ atomos-network-manager = { workspace = true }
 # The network test fetches what a build gives its package steps (§15.5) the
 # way a build does: through the archive client.
 atomos-oci = { workspace = true }
-# The program that writes the ARC's most of the share the storage module
-# carries, whose own reader and parameter are what the module writes: the
-# two held together, as the dyndns module's are; and how the machine finds
-# a pool's member by its partition's name, held to the image crate's and
-# the configuration's names for it.
-atomos-pools = { workspace = true }
+# What the program that writes the ARC's most decides, of the share the
+# storage module carries, whose own reader and parameter are what the module
+# writes: the two held together, as the dyndns module's are; and how the
+# machine finds a pool's member by its partition's name, held to the image
+# crate's and the configuration's names for it.
+atomos-pools-model = { workspace = true }
 # The power service, whose socket and knobs the sleep module's units
 # of it name: held together with the program's own places without the build
 # linking it, as the dyndns module's are -- linked, its Varlink would turn

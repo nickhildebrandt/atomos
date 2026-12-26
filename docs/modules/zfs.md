@@ -136,17 +136,15 @@ is. Today no stack names the module (the profile is left out, below).
 
 ## What it ships, and what it leaves out
 
-**Everything OpenZFS has but the Python diagnostics** (the owner,
-2026-12-20): the programs and libraries, the units, their presets, the
+**Everything OpenZFS has but the Python diagnostics and its test suite**
+(the owner, 2026-12-20): the programs and libraries, the units, their presets, the
 mount generator and `modules-load.d/zfs.conf`, the `udev` rules, `zed`'s
 scripts, the manual pages -- `man zpool` and `man zfsprops` answer on every
 pool machine (Q-055: manual pages stay) -- the `zpool status -c` and
 `zpool iostat -c` scripts of `zpool.d`, which `zpool` runs from
 `/etc/zfs/zpool.d`, links into `/usr/libexec/zfs/zpool.d`, the feature sets
 `zpool create -o compatibility=` reads from
-`/usr/share/zfs/compatibility.d`, `zpool_influxdb`, `zhack`, OpenZFS's own
-test suite with `ztest` and `raidz_test`, the headers, `/usr/src` and the
-libraries a compiler reads, the PAM module `pam_zfs_key`, the shell's
+`/usr/share/zfs/compatibility.d`, `zpool_influxdb`, `zhack`, the headers, `/usr/src` and the libraries a compiler reads, the PAM module `pam_zfs_key`, the shell's
 completions, `/etc/default/zfs` and the example configurations.
 
 The pages, the feature sets and the scripts are each claimed on the running
@@ -162,6 +160,12 @@ reads `/etc/zfs/zfs-list.cache`, which no machine has, and makes nothing;
 and the module `modules-load.d` names is the one the
 [`storage`](storage.md) module loads already.
 
+atomos destroys none of the pools a machine keeps: its acts create,
+import, export and look after them, and `zpool destroy` of one is a
+person's alone (roadmap M0.358). The only pools it destroys are the two
+its claims `storage:compatibility` and `storage:status_scripts` make on a
+file in `/run` for the check alone.
+
 What it leaves out is a list with a reason each, never a list of what goes
 in, so that a file a new release adds is shipped unless a reason says
 otherwise; the build's log (`-v`) says each path left out and why:
@@ -172,6 +176,7 @@ otherwise; the build's log (`-v`) says each path left out and why:
 | The modules as `make install` puts them under `/lib/modules` | Unsigned: the package carries the ones the build signed |
 | The hooks of initramfs-tools and dracut, and dracut's page | An image's initramfs is atomos's own, in the UKI; no generator runs (`INITRD=No`) |
 | The PAM module's `pam-auth-update` profile, not the module | The profile says `Default: yes`, and the `pam-auth-update` that Debian's packages run while the image is built would put `pam_zfs_key` into every login's stack; a dataset's key is the vault's (the coordinator, 2026-12-20) |
+| OpenZFS's own test suite: `/usr/share/zfs/zfs-tests`, `test-runner` and `runfiles`, the scripts beside them (`zfs-tests.sh`, `zfs.sh`, `zimport.sh`, `zloop.sh`, `zfs-helpers.sh`, `common.sh`) and `test-runner(1)`, `ztest` and `raidz_test` with their pages -- what OpenZFS's own packages put in their test package | No part of the suite is in an image (the owner, 2026-12-20, Q-598 amending Q-519; D-20261220-2110-2). `zhack` stays: OpenZFS ships it with its utilities |
 
 The modules and programs carry no debugging information (`strip
 --strip-debug`, `make install-strip`; [measurement
@@ -236,6 +241,11 @@ is `atomos-init`'s ([its host ID](../boot/atomos-init.md#the-machines-host-id)).
 | `atomos-engine` `tests/facility.rs` | L1 | The environment's packages closed over what they need from the verified indexes, and held to; OpenZFS's own signed list of checksums believed under its key and nothing else; a source from the store or fetched and held to its hash; a result kept and found whole, and one whole result of builds that keep it at once; a step's result kept apart by the key that signed it |
 | `tests/zfs_built.rs` (`--features network`) | L3 | A real build against Debian's headers: the signature believed by `openssl cms -verify` with the db certificate alone and refused over a changed module; dpkg installs the package and `depmod` lists `zfs` with `spl`; every library the programs need, by `readelf`, is the package's or a dependency's; no compiler in the image; `zed`, its script and its manual page name `/run/zfs-zed`; a second build in a store of its own makes the same modules byte for byte; a third with another db key builds nothing and signs anew |
 | `a_machine_with_a_pool_loads_the_openzfs_its_build_signed` (QEMU) | L4 | Under Secure Boot with only the firmware's keys, `modprobe zfs` loads it, its signer is the db certificate, nothing is tainted as unsigned, and `zpool version` names the same release for the programs and the module |
+| `a_machine_whose_power_is_cut_imports_its_own_pool_at_the_next_start_without_force` (QEMU, `crates/atomos-cli/tests/qemu/pools.rs`) | L4 | A machine whose pool was imported and never exported -- its power cut while it ran -- starts again and imports its own pool through ZFS's libraries, without a question and without force, its host ID that of the machine ID on its ESP (roadmap M19.51); and the binding's own tests run on the machine as root where `/dev/zfs` opens -- its library tests, and `crates/atomos-zfs/tests/pooled.rs` on six scratch disks it is started with, five of 4 GiB and one of 32 MiB: each call and each refusal held to what OpenZFS 2.4.5 answers -- a member too small, held or another pool's, a device the search may not open, a scrub cut by an export, a trim waited for while one runs -- and a RAIDZ1 to RAIDZ3 laid out as `zpool create` lays it out (roadmap M0.358) |
+| `a_pool_another_host_left_imported_is_refused_and_nothing_of_it_mounted` (QEMU, `crates/atomos-cli/tests/qemu/pools.rs`) | L4 | A pool another host left imported and never exported is refused at the start, never forced: the import unit fails, the pool, its GUID and the other host ID said at the journal's error level, and nothing of it mounted, as the machine's mount table says (roadmap M19.52); each upkeep act and the reserve started without the pool, each failing with OpenZFS's reason, a namesake pool refused as not the machine's, a pool imported read-only refused its room by that reason; the creation without a descriptor for its stop, the import without a watch over `/dev` (root's inotify instances lowered), the pool on a disk made read-only refused by ZFS, and a dataset the import makes refused for want of room (roadmap M0.358) |
+| `a_shutdown_while_the_pool_is_created_waits_for_it_and_the_next_start_imports_it` (QEMU, `crates/atomos-cli/tests/qemu/pools.rs`) | L4 | Ctrl-Alt-Del at the console as the first start creates the pool, the reboot it asks for: the stop, which comes while the pool is created since the act's lines reach the journal as they are said, waits for the creation and is said at the info level, nothing is said at the error level and no unit fails, and the next start imports the pool that start made, never creating it again (roadmap M19.58) |
+| `a_pool_whose_guid_cannot_be_kept_is_let_go_and_the_next_start_keeps_it` (QEMU, `crates/atomos-cli/tests/qemu/pools.rs`) | L4 | The record on the ESP made read-only: the first start creates the pool and lets it go, said at the error level; asked again under a name a person took, ZFS refuses it for the name, and on a disk saying a physical block of none it is refused naming the file; the record writable again, the next start keeps the pool made as this machine's and never creates it again (roadmap M0.358) |
+| `a_raidz_is_refused_short_of_a_disk_imported_without_two_refused_without_all_and_heals` (QEMU, `crates/atomos-cli/tests/qemu/pools.rs`) | L4 | Four disks of 8 KiB physical blocks, one RAIDZ2: a disk short and stopped by Ctrl-Alt-Del while the creation waits, it ends writing nothing and says so; started so again, the creation says at the notice level the member it waits for, refuses the pool, writing nothing; created whole, of blocks of 8 KiB (`ashift` 13, `storage:aligned/<pool>` holding); two disks absent, imported degraded and never forced; every disk absent, refused after a minute, and its wait refused by the kernel said at once; all back, resilvered and every claim holding (roadmap M0.358) |
 
 ## Pitfalls
 

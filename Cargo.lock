@@ -620,7 +620,7 @@ dependencies = [
  "atomos-palette",
  "atomos-password-policy",
  "atomos-peer",
- "atomos-pools",
+ "atomos-pools-model",
  "atomos-programs",
  "atomos-provider-simulator",
  "atomos-qemu",
@@ -1984,7 +1984,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-error",
  "atomos-init",
- "atomos-pools",
+ "atomos-pools-model",
  "atomos-syscall",
  "atomos-testkit",
  "hex",
@@ -2075,7 +2075,7 @@ dependencies = [
  "atomos-init",
  "atomos-mounts",
  "atomos-output",
- "atomos-pools",
+ "atomos-pools-model",
  "atomos-settings",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -2548,7 +2548,7 @@ dependencies = [
  "atomos-node",
  "atomos-oci",
  "atomos-peer",
- "atomos-pools",
+ "atomos-pools-model",
  "atomos-power",
  "atomos-program-manifest",
  "atomos-programs",
@@ -2573,6 +2573,7 @@ dependencies = [
  "atomos-wake-interface",
  "atomos-wayland",
  "atomos-yaml",
+ "atomos-zfs-model",
  "hex",
  "liblzma",
  "proptest",
@@ -3149,6 +3150,22 @@ dependencies = [
 name = "atomos-pools"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
+ "atomos-journal",
+ "atomos-pools-model",
+ "atomos-secret",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-version",
+ "atomos-zfs",
+ "atomos-zfs-model",
+]
+
+[[package]]
+name = "atomos-pools-model"
+version = "0.1.0"
+dependencies = [
  "atomos-cryptography",
  "atomos-error",
  "atomos-hardware",
@@ -3157,7 +3174,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
- "atomos-version",
+ "atomos-zfs-model",
  "proptest",
  "tempfile",
  "thiserror",
@@ -4863,6 +4880,28 @@ dependencies = [
  "proptest",
  "serde",
  "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-zfs"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-syscall",
+ "atomos-sysroot",
+ "atomos-testkit",
+ "atomos-zfs-model",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-zfs-model"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "proptest",
  "thiserror",
 ]
 
