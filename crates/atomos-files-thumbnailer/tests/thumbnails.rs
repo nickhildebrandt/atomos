@@ -130,6 +130,38 @@ fn a_png_and_a_jpeg_are_made_into_thumbnails_of_every_size_files_asks_for() {
     }
 }
 
+/// Verifies: M22.23. Technique: fault injection (descriptors in flight).
+/// Oracle: specification (`unix(7)`, `ETOOMANYREFS`: the kernel refuses a
+/// descriptor's send while the sending user holds more in flight than the
+/// sender's `RLIMIT_NOFILE`, the thumbnailer's eight).
+///
+/// The test's user holds 64 descriptors in flight on a channel nobody
+/// reads -- more than the thumbnailer may hold, as a busy desktop does --
+/// and the thumbnail is still made: the thumbnailer answers in bytes and
+/// sends no descriptor, so the kernel's bound on descriptors in flight
+/// never meets it.
+#[test]
+fn a_thumbnail_is_made_while_the_user_holds_many_descriptors_in_flight() {
+    let directory = directory();
+    let image = written(&directory, "image", &images::png(64, 48));
+    let held = std::fs::File::open(&image).expect("opened");
+    let (unread, sender) = std::os::unix::net::UnixDatagram::pair().expect("a channel");
+    let descriptors = vec![held.as_fd(); 64];
+    atomos_syscall::net::sendmsg(
+        &sender,
+        b"held",
+        &descriptors,
+        atomos_syscall::net::SendFlags::NOSIGNAL,
+    )
+    .expect("64 descriptors in flight");
+    let made = make(Path::new(HELPER), &image, 32, Timeout::Answer.duration());
+    drop(unread);
+    let Ok(thumbnail) = &made else {
+        panic!("the thumbnail: {}", summary(&made))
+    };
+    assert_eq!((thumbnail.width, thumbnail.height), (32, 24));
+}
+
 #[test]
 fn an_image_no_larger_than_the_size_keeps_its_own_and_a_line_keeps_a_pixel() {
     let made = made_of(&images::png(40, 30), 256);

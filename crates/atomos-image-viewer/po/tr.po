@@ -1,0 +1,339 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Loupe main\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/loupe/-/issues\n"
+"POT-Creation-Date: 2025-03-05 23:37+0000\n"
+"PO-Revision-Date: 2025-03-07 12:19+0300\n"
+"Last-Translator: Sabri Ünal <yakushabb@gmail.com>\n"
+"Language-Team: Turkish <takim@gnome.org.tr>\n"
+"Language: tr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Generator: Poedit 3.5\n"
+
+msgid "_Open"
+msgstr "_Aç"
+
+msgid "Rotate _Left"
+msgstr ""
+
+msgid "Rotate _Right"
+msgstr ""
+
+msgid "Image Viewer"
+msgstr "Resim Görüntüleyici"
+
+msgid "Main Menu"
+msgstr "Ana Menü"
+
+msgid "Toggle Fullscreen"
+msgstr "Tam Ekranı Aç/Kapat"
+
+msgid "View Images"
+msgstr "Resimleri Göster"
+
+msgid "Drag and drop images here"
+msgstr "Resimleri sürükleyip buraya bırakın"
+
+msgid "_Open Files"
+msgstr "Dosya _Aç"
+
+msgid "Previous Image"
+msgstr "Önceki Resim"
+
+msgid "Next Image"
+msgstr "Sonraki Resim"
+
+msgid "Zoom Out"
+msgstr "Uzaklaştır"
+
+msgid "Toggle Zoom"
+msgstr "Yakınlığı Değiştir"
+
+msgid "Zoom In"
+msgstr "Yakınlaştır"
+
+msgid "Could not Load Image"
+msgstr "Resim Yüklenemedi"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Sabri Ünal <yakushabb@gmail.com>\n"
+"Emin Tufan Çetin <etcetin@gmail.com>"
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Pencereyi Kapat"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Çık"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Klavye Kısayolları"
+
+msgid "_Help"
+msgstr "_Yardım"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "İptal"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+
+msgid "_Back"
+msgstr "_Geri"
+
+msgid "Search"
+msgstr ""
+
+msgid "Location"
+msgstr "Konum"
+
+msgid "View Options"
+msgstr ""
+
+msgid "View images"
+msgstr "Resimleri göster"
+
+msgid "_About Image Viewer"
+msgstr "Resim Görüntüleyici _Hakkında"
+
+msgid "Open Image"
+msgstr "Resim Aç"
+
+msgid "Supported image formats"
+msgstr "Desteklenen resim biçimleri"
+
+msgid "All files"
+msgstr "Tüm dosyalar"
+
+msgid "Image copied to clipboard"
+msgstr "Resim panoya kopyalandı"
+
+#. Translators: The zoom level of the image shown; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
+msgid "%d %%"
+msgstr ""
+
+msgid "The image format is not supported."
+msgstr ""
+
+msgid "The image is damaged."
+msgstr ""
+
+msgid "The image is too large to be shown."
+msgstr ""
+
+msgid "The image could not be read."
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Navigate Images"
+msgstr "Resimlerde Gezin"
+
+msgctxt "shortcut window"
+msgid "Rotate Image"
+msgstr "Resmi Döndür"
+
+msgctxt "shortcut window"
+msgid "Zoom Image"
+msgstr "Resim Yakınlaştırma"
+
+msgctxt "shortcut window"
+msgid "View"
+msgstr "Görünüm"
+
+msgctxt "shortcut window"
+msgid "Open Files"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Copy Image to Clipboard"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Next Image"
+msgstr "Sonraki Resim"
+
+msgctxt "shortcut window"
+msgid "Previous Image"
+msgstr "Önceki Resim"
+
+msgctxt "shortcut window"
+msgid "First Image"
+msgstr "İlk Resim"
+
+msgctxt "shortcut window"
+msgid "Last Image"
+msgstr "Son Resim"
+
+msgctxt "shortcut window"
+msgid "Rotate Clockwise"
+msgstr "Saat Yönünde Döndür"
+
+msgctxt "shortcut window"
+msgid "Rotate Counterclockwise"
+msgstr "Saat Yönünün Tersine Döndür"
+
+msgctxt "shortcut window"
+msgid "Zoom In"
+msgstr "Yakınlaştır"
+
+msgctxt "shortcut window"
+msgid "Zoom Out"
+msgstr "Uzaklaştır"
+
+msgctxt "shortcut window"
+msgid "Best Fit"
+msgstr "En Uygun"
+
+msgctxt "shortcut window"
+msgid "Original Scale"
+msgstr "Özgün Ölçekleme"
+
+msgctxt "shortcut window"
+msgid "200% Scale"
+msgstr "%200 Ölçekleme"
+
+msgctxt "shortcut window"
+msgid "Toggle Fullscreen"
+msgstr "Tam Ekranı Aç/Kapat"
+
+msgctxt "shortcut window"
+msgid "Leave Fullscreen"
+msgstr "Tam Ekrandan Çık"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Picture;Graphics;Loupe;"
+msgstr "Image Viewer;Picture;Graphics;Loupe;Resim;Fotoğraf;Grafikler;Görseller;Görüntüleyici;"
+
+msgid "Browse through your images and inspect their metadata with:"
+msgstr "Resimlerinize göz atın ve üst verilerini şunlarla inceleyin:"
+
+msgid "Extendable and sandboxed image decoding"
+msgstr "Genişletilebilir ve yalıtılmış resim çözme"
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width the main window had when it was last closed, not maximized; -1 leaves the window its own."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height the main window had when it was last closed, not maximized; -1 leaves the window its own."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximized when it was last closed."
+msgstr ""

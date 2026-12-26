@@ -1,0 +1,346 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Loupe main\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/loupe/-/issues\n"
+"POT-Creation-Date: 2024-08-25 11:14+0000\n"
+"PO-Revision-Date: 2024-09-01 23:18+0300\n"
+"Last-Translator: Efstathios Iosifidis <eiosifidis@gnome.org>\n"
+"Language-Team: Greek <gnome-el-list@gnome.org>\n"
+"Language: el\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"X-Generator: Poedit 3.4.4\n"
+
+msgid "_Open"
+msgstr "Ά_νοιγμα"
+
+msgid "Rotate _Left"
+msgstr ""
+
+msgid "Rotate _Right"
+msgstr ""
+
+msgid "Image Viewer"
+msgstr "Πρόγραμμα προβολής εικόνων"
+
+msgid "Main Menu"
+msgstr "Κυρίως μενού"
+
+msgid "Toggle Fullscreen"
+msgstr "Εναλλαγή πλήρους οθόνης"
+
+msgid "View Images"
+msgstr "Προβολή εικόνων"
+
+msgid "Drag and drop images here"
+msgstr "Μεταφορά και απόθεση εικόνων εδώ"
+
+msgid "_Open Files"
+msgstr "_Άνοιγμα αρχείων"
+
+msgid "Previous Image"
+msgstr "Προηγούμενη εικόνα"
+
+msgid "Next Image"
+msgstr "Επόμενη εικόνα"
+
+msgid "Zoom Out"
+msgstr "Σμίκρυνση"
+
+msgid "Toggle Zoom"
+msgstr ""
+
+msgid "Zoom In"
+msgstr "Μεγέθυνση"
+
+msgid "Could not Load Image"
+msgstr "Αδυναμία φόρτωσης της εικόνας"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Ελληνική μεταφραστική ομάδα GNOME\n"
+" Ευστάθιος Ιωσηφίδης <iosifidis@opensuse.org>\n"
+"\n"
+"Για περισσότερες πληροφορίες, επισκεφθείτε τη σελίδα\n"
+"http://gnome.gr/"
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Κλείσιμο παραθύρου"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Έξοδος"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "Συντομεύσεις _πληκτρολογίου"
+
+msgid "_Help"
+msgstr "_Βοήθεια"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Ακύρωση"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Back"
+msgstr "_Πίσω"
+
+msgid "Search"
+msgstr ""
+
+msgid "Location"
+msgstr "Τοποθεσία"
+
+msgid "View Options"
+msgstr ""
+
+msgid "View images"
+msgstr "Προβολή εικόνων"
+
+msgid "_About Image Viewer"
+msgstr "_Περί του Προβολή εικόνων"
+
+msgid "Open Image"
+msgstr "Άνοιγμα εικόνας"
+
+msgid "Supported image formats"
+msgstr "Υποστηριζόμενες μορφές εικόνας"
+
+msgid "All files"
+msgstr "Όλα τα αρχεία"
+
+msgid "Image copied to clipboard"
+msgstr "Η εικόνα αντιγράφηκε στο πρόχειρο"
+
+#. Translators: The zoom level of the image shown; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
+msgid "%d %%"
+msgstr ""
+
+msgid "The image format is not supported."
+msgstr ""
+
+msgid "The image is damaged."
+msgstr ""
+
+msgid "The image is too large to be shown."
+msgstr ""
+
+msgid "The image could not be read."
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Navigate Images"
+msgstr "Πλοήγηση στις εικόνες"
+
+msgctxt "shortcut window"
+msgid "Rotate Image"
+msgstr "Περιστροφή εικόνας"
+
+msgctxt "shortcut window"
+msgid "Zoom Image"
+msgstr "Εστίαση εικόνας"
+
+msgctxt "shortcut window"
+msgid "View"
+msgstr "Προβολή"
+
+msgctxt "shortcut window"
+msgid "Open Files"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Copy Image to Clipboard"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Next Image"
+msgstr "Επόμενη εικόνα"
+
+msgctxt "shortcut window"
+msgid "Previous Image"
+msgstr "Προηγούμενη εικόνα"
+
+msgctxt "shortcut window"
+msgid "First Image"
+msgstr "Πρώτη εικόνα"
+
+msgctxt "shortcut window"
+msgid "Last Image"
+msgstr "Τελευταία εικόνα"
+
+msgctxt "shortcut window"
+msgid "Rotate Clockwise"
+msgstr "Περιστροφή εικόνας δεξιόστροφα"
+
+msgctxt "shortcut window"
+msgid "Rotate Counterclockwise"
+msgstr "Περιστροφή εικόνας αριστερόστροφα"
+
+msgctxt "shortcut window"
+msgid "Zoom In"
+msgstr "Μεγέθυνση"
+
+msgctxt "shortcut window"
+msgid "Zoom Out"
+msgstr "Σμίκρυνση"
+
+msgctxt "shortcut window"
+msgid "Best Fit"
+msgstr "Καλύτερο ταίριασμα"
+
+msgctxt "shortcut window"
+msgid "Original Scale"
+msgstr "Αρχική κλίμακα"
+
+msgctxt "shortcut window"
+msgid "200% Scale"
+msgstr "Κλίμακα 200%"
+
+msgctxt "shortcut window"
+msgid "Toggle Fullscreen"
+msgstr "Εναλλαγή πλήρους οθόνης"
+
+msgctxt "shortcut window"
+msgid "Leave Fullscreen"
+msgstr "Έξοδος από την πλήρη οθόνη"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Picture;Graphics;Loupe;"
+msgstr "Εικόνα;Γραφικά;Loupe;"
+
+msgid "Browse through your images and inspect their metadata with:"
+msgstr "Περιηγηθείτε στις εικόνες σας και επιθεωρήστε τα μεταδεδομένα τους με:"
+
+msgid "Extendable and sandboxed image decoding"
+msgstr "Επεκτάσιμη και sandboxed αποκωδικοποίηση εικόνας"
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width the main window had when it was last closed, not maximized; -1 leaves the window its own."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height the main window had when it was last closed, not maximized; -1 leaves the window its own."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximized when it was last closed."
+msgstr ""
