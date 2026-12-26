@@ -42,6 +42,17 @@ impl Peer {
     pub const fn on_the_bus(&self) -> bool {
         matches!(self, Self::Bus(_))
     }
+
+    /// What a record's field names it by: its unique name on the session
+    /// bus, `:1.40`, which begins with a colon, or its number on the
+    /// provider's socket, `1`.
+    #[must_use]
+    pub fn field(&self) -> String {
+        match self {
+            Self::Bus(name) => name.clone(),
+            Self::Direct(number) => number.to_string(),
+        }
+    }
 }
 
 impl std::fmt::Display for Peer {

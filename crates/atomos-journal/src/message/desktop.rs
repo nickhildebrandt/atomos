@@ -54,6 +54,27 @@ messages! {
         finding: None,
     };
 
+    /// The locale's conventions could not be read, and the app writes
+    /// numbers and dates as the C locale does.
+    APP_CONVENTIONS_NOT_READ = Message {
+        id: 0x9b92_2b20_02d7_47f1_80e5_8270_999e_0bdc,
+        name: "app-conventions-not-read",
+        subject: "An app writes numbers and dates as the C locale does",
+        explanation: "An app reads once, at its first number or date, how \
+                      the locale its environment names writes them -- the \
+                      decimal mark, the grouping, the first day of the \
+                      week. The C library has no such locale, or could not \
+                      read it, for the reason the entry says, and GTK runs \
+                      the app in the C locale: the app writes numbers and \
+                      dates as the C locale does, consistently with the rest \
+                      of its window. Nothing else is lost.",
+        remedy: "Where the locale is the person's choice, check that the \
+                 image carries it (`locale -a`); a locale the image ships \
+                 and the C library cannot read is a defect of atomos -- \
+                 report the entry.",
+        finding: None,
+    };
+
     /// An app's own resources -- its icons, its sounds, its data -- could
     /// not be registered, and it goes on without them.
     APP_RESOURCES_NOT_REGISTERED = Message {

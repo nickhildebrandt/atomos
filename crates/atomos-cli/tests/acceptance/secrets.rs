@@ -14,6 +14,11 @@
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 
+use atomos_journal::message::Message;
+use atomos_journal::message::secret_service::{
+    COLLECTION, CONNECTION, LABEL as LABEL_FIELD, PROGRAM, SECRET_SERVICE_SECRET_GIVEN,
+    SECRET_SERVICE_SECRET_KEPT,
+};
 use atomos_testkit::timeout::Timeout;
 
 use super::alarms::Desktop;
@@ -27,9 +32,9 @@ const CONTROL: &str = "qemu-control-77e25b10c9a4";
 /// The label the person reads it as.
 const LABEL: &str = "QEMU secret";
 
-/// How the provider tells a process of the person's login session, which
-/// runs outside her service manager.
-const OUTSIDE: &str = "a process outside the person's service manager";
+/// How the provider's records name a process of the person's login
+/// session, which runs outside her service manager.
+const OUTSIDE: &str = "outside";
 
 /// What the capture of `ada`'s session bus and her store hold of the
 /// secret and of its attribute, while she keeps it and reads it back: the
@@ -47,6 +52,23 @@ fn kept_and_read(desktop: &Desktop) -> String {
          echo \"sealed=$(grep -c -a {SECRET} ~/.local/share/atomos-secret-service/secrets)\"\n\
          rm -f /tmp/secrets.pcap\n"
     ))
+}
+
+/// The journal's selection of the provider's records of `message` of the
+/// secret this test keeps, given to or kept for a process of ada's login
+/// session: by the message's identifier and the records' fields, each
+/// quoted for the shell the selection is read by -- each record shown as
+/// the connection it names, its field alone.
+fn selection_of(message: &Message) -> String {
+    format!(
+        "_SYSTEMD_USER_UNIT=atomos-secret-service.service MESSAGE_ID={} \
+         \"{}=login\" \"{}={LABEL}\" \"{}={OUTSIDE}\" -o cat --output-fields={}",
+        message.id(),
+        COLLECTION.word(),
+        LABEL_FIELD.word(),
+        PROGRAM.word(),
+        CONNECTION.word(),
+    )
 }
 
 /// The value of the line `name=` of `said`.
@@ -80,28 +102,18 @@ pub(crate) fn a_secret_is_kept_and_read_and_never_seen_on_the_bus(desktop: &Desk
 
     // `secret-tool` runs in ada's login session, not under her service
     // manager: the provider tells it so, by the cgroup of its process,
-    // and never as a process it could not tell.
-    let selected = "_SYSTEMD_USER_UNIT=atomos-secret-service.service";
-    let gave = desktop.line_of(
-        selected,
-        |line| {
-            line.contains(&format!(
-                "gave the secret of \"{LABEL}\" in login to {OUTSIDE} as :1."
-            ))
-        },
-        Timeout::Answer.duration(),
-    );
-    println!("{gave}");
-    let kept = desktop.line_of(
-        selected,
-        |line| {
-            line.contains(&format!(
-                "kept the secret of \"{LABEL}\" in login for {OUTSIDE} as :1."
-            ))
-        },
-        Timeout::Answer.duration(),
-    );
-    println!("{kept}");
+    // and never as a process it could not tell. Each record is found by
+    // its message and its fields (decision 0256): the item, and the
+    // program it was given to or kept for, and the connection on the
+    // session bus it asked on: a unique name, which begins with `:1.`.
+    for message in [&SECRET_SERVICE_SECRET_GIVEN, &SECRET_SERVICE_SECRET_KEPT] {
+        let said = desktop.line_of(
+            &selection_of(message),
+            |line| line.starts_with(":1."),
+            Timeout::Answer.duration(),
+        );
+        println!("{said}");
+    }
 
     // The breaker's other half: asked for on the bus, `plain` is refused.
     let plain = desktop.as_ada(

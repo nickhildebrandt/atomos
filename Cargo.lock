@@ -789,9 +789,11 @@ dependencies = [
  "atomos-wayland",
  "atomos-wayland-protocols",
  "gtk4",
+ "hex",
  "input",
  "libadwaita",
  "proptest",
+ "serde",
  "serde_json",
  "tempfile",
  "thiserror",
@@ -2144,7 +2146,6 @@ dependencies = [
 name = "atomos-microphones"
 version = "0.1.0"
 dependencies = [
- "atomos-desktop-kit",
  "atomos-error",
  "atomos-gstreamer",
  "atomos-journal",
@@ -4244,6 +4245,7 @@ dependencies = [
  "atomos-conformance",
  "atomos-error",
  "atomos-frametrace",
+ "atomos-journal",
  "atomos-syscall-process",
  "atomos-testkit",
  "serde_json",

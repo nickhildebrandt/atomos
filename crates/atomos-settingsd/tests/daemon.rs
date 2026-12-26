@@ -963,9 +963,13 @@ fn logind_saying_its_name_changed_hands_is_not_heard() {
     machine
         .logind
         .send(manager_changed("LidClosed", true.into()));
-    machine.journal.awaited("the lid closed");
-    let said = machine.journal.text();
-    assert!(!said.contains("logind's name is held by"), "{said}");
+    machine.journal.awaited(&SETTINGSD_LID_MOVED, "closed");
+    assert_eq!(
+        machine.journal.count(&SETTINGSD_LOGIND_MOVED, ""),
+        0,
+        "{:?}",
+        machine.journal.said()
+    );
 }
 
 #[test]

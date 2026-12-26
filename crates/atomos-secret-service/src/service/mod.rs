@@ -43,6 +43,12 @@ use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_error::said;
+use atomos_journal::entry::FieldName;
+use atomos_journal::message::Message as JournalMessage;
+use atomos_journal::message::secret_service::{
+    COLLECTION as COLLECTION_FIELD, CONNECTION, LABEL, PROGRAM, SECRET_SERVICE_SECRET_GIVEN,
+    SECRET_SERVICE_SECRET_KEPT,
+};
 use atomos_peer::unit::Placement;
 use atomos_secret::{Bytes, SecretBox};
 
@@ -128,6 +134,31 @@ impl Caller {
             if placement.slices == [portal::FRONT_END.slice]
                 && placement.unit == portal::FRONT_END.name)
     }
+
+    /// Its fields of an audit record: the program and the connection, each
+    /// as data a reader selects by ([`Program::field`], [`Peer::field`]).
+    #[must_use]
+    pub fn fields(&self) -> Vec<(FieldName, String)> {
+        vec![
+            (PROGRAM, self.program.field()),
+            (CONNECTION, self.peer.field()),
+        ]
+    }
+}
+
+impl Program {
+    /// What a record's field names it by: its unit's path below the
+    /// person's service manager, `app.slice/app-org.example.App.service`;
+    /// `outside` for a process outside that manager; `untold` for one that
+    /// could not be told -- why stays in the record's text.
+    #[must_use]
+    pub fn field(&self) -> String {
+        match self {
+            Self::Unit(_) => self.to_string(),
+            Self::Outside => "outside".to_owned(),
+            Self::Untold(_) => "untold".to_owned(),
+        }
+    }
 }
 
 impl std::fmt::Display for Program {
@@ -163,12 +194,42 @@ pub struct Outcome {
     /// Whether the store changed -- and was kept, as its answer is made
     /// only then.
     pub changed: bool,
-    /// What it says to the journal: never a secret, only what was handed
-    /// out or kept, and to whom.
-    pub said: Vec<String>,
+    /// What it says to the journal, each an audit record: never a secret,
+    /// only what was handed out or kept, and to whom.
+    pub said: Vec<Audit>,
     /// What could not be done, said to the journal as an error: a change
     /// that could not be kept, and was undone.
     pub failed: Option<String>,
+}
+
+/// An audit record a call says (decision 0256 §3): an instance of a
+/// message of the journal's catalogue, its text, and its fields -- who
+/// asked, and which item or app, never a secret -- said whole however many
+/// there are.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Audit {
+    /// The catalogue's message it is an instance of.
+    pub message: &'static JournalMessage,
+    /// What it says, for a person.
+    pub text: String,
+    /// Its fields, each a name and its value.
+    pub fields: Vec<(FieldName, String)>,
+}
+
+impl Audit {
+    /// A record of `message` saying `text`, with `fields`.
+    #[must_use]
+    pub fn new(
+        message: &'static JournalMessage,
+        text: String,
+        fields: Vec<(FieldName, String)>,
+    ) -> Self {
+        Self {
+            message,
+            text,
+            fields,
+        }
+    }
 }
 
 /// Where the store is kept: handed the store's bytes ([`Store::bytes`])
@@ -593,7 +654,7 @@ impl Service {
                 let carried = self.carried(id, number, session)?;
                 outcome
                     .said
-                    .push(gave(&self.store, &[(id.to_owned(), number)], caller));
+                    .extend(gave(&self.store, &[(id.to_owned(), number)], caller));
                 Ok(vec![carried])
             }
             "SetSecret" => {
@@ -849,7 +910,7 @@ impl Service {
             given.push((id, number));
         }
         if !given.is_empty() {
-            outcome.said.push(gave(&self.store, &given, caller));
+            outcome.said.extend(gave(&self.store, &given, caller));
         }
         let element = Type::Struct(vec![
             Type::ObjectPath,
@@ -1016,9 +1077,10 @@ impl Service {
             number,
         }
         .path();
-        outcome.said.push(format!(
-            "kept the secret of {:?} in {id} for {caller}",
-            self.store.collections[id].items[&number].label
+        outcome.said.push(kept(
+            id,
+            &self.store.collections[id].items[&number].label,
+            caller,
         ));
         let member = if replaced.is_some() {
             "ItemChanged"
@@ -1113,10 +1175,7 @@ impl Service {
         item.secret = taken;
         item.content_type = content_type;
         item.modified = now;
-        outcome.said.push(format!(
-            "kept the secret of {:?} in {id} for {caller}",
-            item.label
-        ));
+        outcome.said.push(kept(id, &item.label, caller));
         self.item_changed(id, number, now, outcome);
         Ok(Vec::new())
     }
@@ -1499,18 +1558,39 @@ fn properties_changed(path: &str, interface: &str, changed: Vec<(&str, Value)>) 
     )
 }
 
-/// What handing out the secrets of `items` to `peer` says: their labels,
-/// never their secrets.
-fn gave(store: &Store, items: &[(String, u32)], caller: &Caller) -> String {
-    let labels: Vec<String> = items
+/// What handing out the secrets of `items` to `caller` says: an audit
+/// record of each, by its label, never its secret.
+fn gave(store: &Store, items: &[(String, u32)], caller: &Caller) -> Vec<Audit> {
+    items
         .iter()
-        .map(|(id, number)| format!("{:?} in {id}", store.collections[id].items[number].label))
-        .collect();
-    format!(
-        "gave the secret{} of {} to {caller}",
-        if labels.len() == 1 { "" } else { "s" },
-        labels.join(", ")
+        .map(|(id, number)| {
+            let label = &store.collections[id].items[number].label;
+            Audit::new(
+                &SECRET_SERVICE_SECRET_GIVEN,
+                format!("gave the secret of {label:?} in {id} to {caller}"),
+                item_fields(id, label, caller),
+            )
+        })
+        .collect()
+}
+
+/// The audit record of the secret of the item `label` in the collection
+/// `id` kept for `caller`.
+fn kept(id: &str, label: &str, caller: &Caller) -> Audit {
+    Audit::new(
+        &SECRET_SERVICE_SECRET_KEPT,
+        format!("kept the secret of {label:?} in {id} for {caller}"),
+        item_fields(id, label, caller),
     )
+}
+
+/// The fields of a record of the item `label` in the collection `id`:
+/// the caller's, its collection and its label.
+fn item_fields(id: &str, label: &str, caller: &Caller) -> Vec<(FieldName, String)> {
+    let mut fields = caller.fields();
+    fields.push((COLLECTION_FIELD, id.to_owned()));
+    fields.push((LABEL, label.to_owned()));
+    fields
 }
 
 #[cfg(test)]

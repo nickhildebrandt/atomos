@@ -30,7 +30,7 @@ use atomos_journal::message::Message;
 use atomos_journal::message::session_manager::{
     SESSION_INHIBITION_HELD, SESSION_INHIBITION_RELEASED,
 };
-use atomos_testkit::qemu::{Machine, plain};
+use atomos_testkit::qemu::Machine;
 use atomos_testkit::screen::Picture;
 use atomos_testkit::timeout::Timeout;
 
@@ -373,29 +373,35 @@ const MENU_AREA: [usize; 4] = [800, 40, 1280, 400];
 /// What the session manager says as it holds the shell's keeping awake.
 const KEPT_AWAKE_HELD: &str = "(0xc, \"Keep awake turned on in the quick settings\"): held";
 
-/// How many times the session manager has said, in `said`, that it holds
-/// the shell's keeping awake.
-fn kept_awake_held(said: &str) -> usize {
+/// How many of the session manager's entries of
+/// [`SESSION_INHIBITION_HELD`], their `texts`, say that it holds the
+/// shell's keeping awake.
+fn kept_awake_held(texts: &[String]) -> usize {
     let held = format!("of {SHELL} {KEPT_AWAKE_HELD}");
-    whole_lines(said)
-        .lines()
-        .filter(|line| line.contains(&held))
-        .count()
+    texts.iter().filter(|text| text.contains(&held)).count()
+}
+
+/// How many times the session manager has said this boot that it holds
+/// the shell's keeping awake, by its entries of
+/// [`SESSION_INHIBITION_HELD`].
+fn kept_awake_said(port: u16, root: &Path) -> usize {
+    kept_awake_held(&manager_entries(port, root, &SESSION_INHIBITION_HELD))
 }
 
 /// Space pressed on the focused keep-awake toggle, the session manager
 /// having said `count` times that it holds the shell's keeping awake:
-/// waited until it says so once more, on the console, where the journal
-/// forwards each line.
+/// waited until it says so once more, in its journal.
 fn kept_awake_by_space(machine: &Machine, port: u16, root: &Path, count: usize) {
     machine
         .press(&["spc"])
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let on = machine
-        .try_waiting_for(Timeout::Answer.duration(), |said| {
-            kept_awake_held(&plain(said)) > count
-        })
-        .is_ok();
+    let on = manager_said(
+        port,
+        root,
+        &SESSION_INHIBITION_HELD,
+        Timeout::Answer.duration(),
+        |texts| kept_awake_held(texts) > count,
+    );
     assert!(
         on,
         "the toggle held nothing:\n{}",
@@ -496,7 +502,7 @@ pub(crate) fn keep_awake_is_held_while_it_is_on(
         differing_in(&open, &gone, SYSTEM_STRIP).0
     );
     // On again, then the top bar's unit restarted: the shell's restart.
-    kept_awake_by_space(machine, port, root, kept_awake_held(&machine.said()));
+    kept_awake_by_space(machine, port, root, kept_awake_said(port, root));
     machine
         .press(&["esc"])
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -534,7 +540,7 @@ fn kept_awake_by_keyboard(machine: &Machine, port: u16, root: &Path, bar: &Pictu
     // The menu drawn whole and still: a frame of its opening is no focus
     // ring.
     let open = settled(machine, "the quick settings drawn whole");
-    let before = kept_awake_held(&machine.said());
+    let before = kept_awake_said(port, root);
     machine
         .press_together(&["shift", "tab"])
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
