@@ -20,6 +20,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Error};
 use atomos_config::inputs;
 use atomos_config::warnings::{Said, Warning};
+use atomos_cryptography::policy::keys::KeyKind;
 use atomos_output::{Output, Route, Summary};
 
 /// The four steps of reading a configuration, put on a route before they run.
@@ -1158,8 +1159,10 @@ pub(crate) fn linking(
             }
         }
         if found.is_none() && matches!(absent, Absent::MadeForTheRun(_)) {
-            let made = atomos_engine::material::WireGuardPair::made()
-                .context("making a link's key for the run")?;
+            let made = atomos_engine::material::WireGuardPair::made(
+                atomos_cryptography::policy::keys::KeyKind::WireGuardLink,
+            )
+            .context("making a link's key for the run")?;
             link.peer.key = Some(made.public().to_owned());
             continue;
         }
@@ -1213,18 +1216,21 @@ pub(crate) fn backing_up(
             display,
             keys,
             &backup::pull_entry(&hub.name),
+            KeyKind::BackupPull,
             absent,
         )?);
         hub.host_key = Some(public_half(
             display,
             keys,
             &backup::host_entry(&hub.name),
+            KeyKind::BackupHost,
             absent,
         )?);
         backed.signer = Some(public_half(
             display,
             keys,
             &backup::signer_entry(&config.name.value),
+            KeyKind::BackupSigner,
             absent,
         )?);
     }
@@ -1234,12 +1240,14 @@ pub(crate) fn backing_up(
                 display,
                 keys,
                 &backup::host_entry(&source.name),
+                KeyKind::BackupHost,
                 absent,
             )?);
             source.key = Some(public_half(
                 display,
                 keys,
                 &backup::restore_entry(&source.name),
+                KeyKind::BackupRestore,
                 absent,
             )?);
         }
@@ -1306,12 +1314,14 @@ pub(crate) fn restoring(
     }
 }
 
-/// The public half of the backup's key `entry`, as `authorized_keys` and
-/// `known_hosts` take it: its type and key, without the comment.
+/// The public half of the backup's key `entry`, of the register's `kind`,
+/// as `authorized_keys` and `known_hosts` take it: its type and key,
+/// without the comment.
 fn public_half(
     display: &str,
     keys: &[&Path],
     entry: &str,
+    kind: KeyKind,
     absent: Absent,
 ) -> Result<String, Error> {
     let name = atomos_config::schema::backup::public_file(entry);
@@ -1336,7 +1346,7 @@ fn public_half(
         }
     }
     if matches!(absent, Absent::MadeForTheRun(_)) {
-        let made = atomos_engine::material::made("made for the run")
+        let made = atomos_engine::material::made(kind, "made for the run")
             .context("making a backup's key for the run")?;
         let mut words = made.public().split_whitespace();
         return Ok(format!(

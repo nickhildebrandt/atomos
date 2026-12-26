@@ -41,6 +41,8 @@ use atomos_cryptography::certificate::{
 };
 use atomos_cryptography::key::{PrivateKey, PublicKey};
 use atomos_cryptography::policy;
+use atomos_cryptography::policy::Purpose;
+use atomos_cryptography::policy::keys::{Algorithm, KeyKind};
 use atomos_cryptography::tls::admission::{self, Asked, Credential};
 
 use crate::domain::{HostName, ProjectDomain, Unnamed};
@@ -230,6 +232,13 @@ pub enum Unissued {
         /// The leaf's usage's group.
         group: &'static str,
     },
+    /// A key is asked for of a kind whose purpose is not the project's
+    /// certificates.
+    #[error("a key of the kind {kind} is no key of the project's chain")]
+    Chain {
+        /// The kind, as the register names it.
+        kind: &'static str,
+    },
     /// A leaf names nothing.
     #[error("{profile} names no one")]
     Nameless {
@@ -299,14 +308,23 @@ impl Profile<'_> {
     }
 }
 
-/// A key for a certificate of the project's chain, of the policy's kind,
-/// from the machine's randomness.
+/// A key for a certificate of the project's chain, of the kind of the
+/// register `kind` is, from the machine's randomness: of the policy's kind
+/// of key for the project's certificates, which every kind of the chain's
+/// purpose is, and a test's probe of that algorithm ([`KeyKind::probe`]).
 ///
 /// # Errors
 ///
+/// [`Unissued::Chain`] for a kind whose purpose is not the project's
+/// certificates and that is no probe of their algorithm;
 /// [`Unissued::Cryptography`] where OpenSSL would not make one.
-pub fn key() -> Result<PrivateKey, Unissued> {
-    Ok(PrivateKey::generate(policy::INTERNAL_CERTIFICATES.key)?)
+pub fn key(kind: KeyKind) -> Result<PrivateKey, Unissued> {
+    let chain = Some(Algorithm::Key(policy::INTERNAL_CERTIFICATES.key));
+    let probe = matches!(kind, KeyKind::Probe(_)) && kind.algorithm() == chain;
+    if kind.row().purpose != Purpose::InternalCertificates && !probe {
+        return Err(Unissued::Chain { kind: kind.word() });
+    }
+    Ok(PrivateKey::made(kind)?)
 }
 
 /// When a root made at `from` ends: its days after `from`, and never past
@@ -463,7 +481,7 @@ pub fn pinned(name: &str, key: &[u8], now: i64) -> Result<Certificate, Unissued>
 /// [`Unissued`] where the lifetime is longer than a receiver takes, the
 /// principal is empty, or the key or the certificate cannot be made.
 pub fn admitted(issuer: &PrivateKey, asked: &Asked<'_>) -> Result<Credential, Unissued> {
-    let key = key()?;
+    let key = key(KeyKind::Admission)?;
     let certificate = issue(
         &Profile::Admission {
             principal: asked.principal,

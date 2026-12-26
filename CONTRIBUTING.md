@@ -748,7 +748,21 @@ a key, a client; a crate that still names an algorithm itself is a row of
 `ci/cryptography-dependents.tsv` with the item of the standard's phase-2
 plan or the standing exception that ends it. None of OpenSSL's types
 leaves the crate -- a refusal is its `Refused`, words and nothing to
-call. Secrets it makes or decodes live in its `secret` types, wiped and
+call. **A key is made by its kind:** `policy::keys::KeyKind` is the
+register of every kind of key atomos makes or keeps (Q-489, roadmap
+M4.62) -- each row its class, holder, home, purpose, lifetime, rotation,
+revocation and loss -- and the generators take a kind, never an
+algorithm: `key::PrivateKey::made`, `key::x25519_made`, `random::key`,
+each refusing a kind of another algorithm and one the register derives
+from another or has a program make; `random::private` is for a
+secret no row names (a check value, a salt's secret). A new kind of key is
+a row of the register first. A test that runs a function over an
+algorithm makes `KeyKind::probe(kind)`, which only the feature `probe`
+compiles, turned on by a dev-dependency alone (C-CRYPTO-3). The
+register's module documentation names what still makes key material
+without a kind -- keys derived from a seed everybody has, a key the TPM
+makes under a template -- so that none is taken for covered.
+Secrets it makes or decodes live in its `secret` types, wiped and
 never printed, and are compared there in constant time; randomness for what
 stays secret is drawn from OpenSSL's private generator. It is the one
 crate that depends on `atomos-openssl`, OpenSSL's binding ([decision
@@ -787,7 +801,7 @@ however it is renamed, and through whatever crate pulls it in:
    crate: a secret is `atomos-secret`'s, which is built on `zeroize`
    (decision 0156), and `atomos-cryptography` names it without
    re-exporting it (rule 11).
-5. A row's end is a phase-2 item, a standing exception `policy.rs`
+5. A row's end is a phase-2 item, a standing exception `policy/mod.rs`
    defines, `test`, `audit` or `non-security`; `test` admits test code
    alone. A row of atomos's own code -- a member's edge, or a file -- that
    a phase-2 item ends is a debt, its `until:` and `row:` before its why,
@@ -810,7 +824,7 @@ no crate but `atomos-cryptography` reaches OpenSSL (C-CRYPTO-1), so a name
 elsewhere reaches only an outside program's configuration, which the one
 machine-wide OpenSSL configuration is to hold (roadmap M4.34, item 6).
 
-The two fences around the policy are the `deps` stage's rules of
+The three fences around the policy are the `deps` stage's rules of
 `atomos-conformance` (`crates/atomos-conformance/src/cryptography.rs`),
 read from the manifests and the Rust the index holds, each with its
 breakers:
@@ -832,6 +846,14 @@ breakers:
   absence is the security property itself: the handshake offers what the
   policy refuses, and a second crate that reaches it could speak below the
   policy.
+- **C-CRYPTO-3** (class S): `atomos-cryptography`'s feature `probe`, which
+  compiles `KeyKind::probe` -- a test's key of an algorithm it names, of no
+  row of the register of keys (roadmap M4.62) -- is turned on by a
+  dev-dependency alone: no entry of `[dependencies]` or
+  `[build-dependencies]`, a target's or the workspace's entry included,
+  names it, no feature of a package's turns it on under its dependency's
+  key, and no feature of the policy's but `probe` itself. A program that
+  could name a probe could make a key the register does not hold.
 
 **Status:** `rcgen`, `x25519-dalek`, `ssh-key`, the vault's `argon2`, `hkdf`,
 `sha2` and `base64ct`, and `rustls` with `ring` are gone: HTTPS is OpenSSL's,
@@ -4369,6 +4391,7 @@ rule C-DATA-1 admits such files under `src/` and `tests/`.
 | Concept | The word | Not |
 | --- | --- | --- |
 | A variant's spelling in a file | `word()` | `as_str()`, `name()` |
+| A kind of key in the register: its role, holder and home (Q-489) | `KeyKind` (`policy::keys`) | `key::Kind`, which is a key's algorithm and signature scheme |
 | A value's one text for a person | its `Display` | `name()`, `described()` |
 | A value's sentence for the log | `said()` | `shown()`, `described()`, `describe()` |
 | Another's text made safe for a terminal | `escaped()` | `shown()` |
@@ -6723,7 +6746,7 @@ than after a QEMU boot, and the tiers that run each:
 | `format` | rustfmt | commit, feature, release |
 | `lint` | the order rules -- derive order (C-FORM-3), import groups (C-FORM-4) --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (C-OWNERS-1, §7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), one file asking the service manager for a transient unit, no starter's system-call number and no starter declared again (C-PROCESS-2, §3 starters), every YAML file beneath a place of the YAML differential (C-YAML-1, §5d.32), no secret printed (C-SECRET-1, §5d.48), the desktop's one motion (C-MOTION-1, §5d.49), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (C-SPEC-1 to C-SPEC-3, §7a.1, §7a.2, §7a.10) --, no conflict's marker (C-COMMIT-1, §9), each located reader of a text format refusing at its place (C-REFUSALS-1, §6, `ci/text-readers.tsv`), the records level with one another, an index's id naming one row among them (C-RECORDS-1, §8 records), the program behaviour catalogue held to the lock and to its controls (C-BEHAVIOUR-1, §13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (C-BENCH-1, §10); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (C-LANGUAGE-1, §1), the processor level (C-PROCESSOR-1, §5), the data's places (C-DATA-1, §5d rules 7 and 32), the licence notices (C-LICENCE-2, §11), the apps' conformance call and the manual's directory (the desktop's rulebook's R15.3, §23), the languages an app ships (R9.5), every search entry joined through the kit's `search::Search`, so that Enter acts on what is typed (R23.4), and the module contract's test (C-MODULES-1, Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (C-PANIC-1, §6); an error's form: no binding `e` or `err` and its name (C-ERROR-2 and C-ERROR-3, §5d rule 16), its derive (C-ERROR-4, §5d rule 22), a library's error typed (C-ERROR-5, §5d rule 22), its cause said once (C-ERROR-6, §6), said whole where reported (C-ERROR-7, §5d rule 39) and no error a secret passes through holding a cause that could echo it (C-ERROR-8, §6); how a test is written: its name a sentence (C-TESTCODE-1, §5d rule 21), its one module (C-TESTCODE-2, §5d rules 20 and 29), a helper written once (C-TESTCODE-3, §5d rule 30), an ignored test an oracle a group runs or a measurement (C-TESTCODE-4, §5d rule 33); the names of §5d rules 14 to 19 (C-NAMES-1 to C-NAMES-4), a suppression's reason (C-LINTS-1, §5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (C-FORM-5, §5d rule 26), every source file's `//!` and every item's doc beyond its module (C-RUSTDOC-1 and C-RUSTDOC-2, §5d rules 5 and 13), one public path an item (C-SURFACE-1, §5d rule 11), no file over 3,000 lines but those listed (C-LENGTH-1, §5d rule 10) and no path of the test build's directory in a source but those listed (C-BINARIES-1, §10), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (C-MACROS-1, §5d rule 46) and generated code in the protocols' crate alone (C-GENERATED-2, M22.74), a helper two places need written once (C-HELPERS-1 to C-HELPERS-5, §5d rules 8, 27, 28 and 32, §7), a name made by the one framed digest (C-DIGEST-1, §13) and the hardening of the units atomos writes (C-HARDENING-1 to C-HARDENING-3, §12); and the tests' inventory: every module's golden cases (C-MODULES-2, Q-230), every module named by a test (C-INVENTORY-1, §7), the core paths (C-INVENTORY-2, §7), and the test kinds' table (C-INVENTORY-3, §7); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44), and no deadline on the clock in a window test (C-WAITS-1, §5d rule 44 deadlines); a float drawn in a property test by `atomos_testkit::floats::within`, never by proptest's range of floats (C-TESTCODE-6, §5d rule 34); every rounded result's accuracy stated and an unbounded one listed (C-ACCURACY-1, §7 accuracy statement); and every property test's failing cases kept beside it (C-TESTCODE-5, §5d rule 51): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment (C-UNSAFE-1), only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), and every precondition of an exception crate held by a running test (C-UNSAFE-2), read from the tokens of every Rust file the index holds | commit, feature, release |
-| `deps` | the dependency rules of `atomos-conformance` over the index (C-DEPS-1, §4; C-CRATES-1, §5; C-DEPS-2 and C-MANIFEST-1, §5d; C-LICENCE-1, §11's fence; and §4's two fences around the cryptography crate, C-CRYPTO-1 and C-CRYPTO-2), and since CI-5c (M0.86) the crates' direction by `ci/dependency-direction.tsv` (C-CRATES-2, §5); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence boundary, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; adopted code (`ci/adopted.py`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
+| `deps` | the dependency rules of `atomos-conformance` over the index (C-DEPS-1, §4; C-CRATES-1, §5; C-DEPS-2 and C-MANIFEST-1, §5d; C-LICENCE-1, §11's fence; and §4's three fences around the cryptography crate, C-CRYPTO-1, C-CRYPTO-2 and C-CRYPTO-3), and since CI-5c (M0.86) the crates' direction by `ci/dependency-direction.tsv` (C-CRATES-2, §5); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence boundary, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; adopted code (`ci/adopted.py`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-secret-patterns`' scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
 | `docs` | the documentation's structure: links, references and heading jumps (C-DOCS-6), every module's page (C-DOCS-3) and its cut to atomos (C-DOCS-7, §12e), the warnings catalogue (C-WARNINGS-1), the API and database standards' tables (C-API-1, C-DATABASE-1), `atomos-conformance`'s rules read from the files the index holds; and the manual's style by Vale over the working tree (§8a) | commit, feature, release |
 | `contract` | the contracts between configuration, modules, plan and documentation; every test target in the stages of its suite (below, "Every test target is run") | feature, release |

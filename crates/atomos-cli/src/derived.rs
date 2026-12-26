@@ -29,6 +29,7 @@ use atomos_config::schema::Config;
 use atomos_config::schema::backup;
 use atomos_config::schema::telemetry;
 use atomos_config::schema::vault::{self, CA_ROOT};
+use atomos_cryptography::policy::keys::KeyKind;
 use atomos_node::settings::RENEWED_WITHIN;
 use atomos_output::{Route, Summary};
 use atomos_secret::SecretBox;
@@ -51,34 +52,6 @@ pub(crate) const SSH_HOST_AUTHORITY_FILE: &str = "ssh-host-authority.pub";
 /// (decision 0268).
 pub(crate) const SSH_HOST_AUTHORITY_PREVIOUS_FILE: &str = "ssh-host-authority.previous.pub";
 
-/// What a key the project derives is, and so how it is made.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Form {
-    /// The internal CA's root: a certificate and its key.
-    Root,
-    /// A `WireGuard` pair.
-    WireGuard,
-    /// An SSH pair of the backup's: an endpoint's host key, or a key that
-    /// logs in at one.
-    Ssh,
-    /// A TLS server's key, P-384: the one a machine's receiver answers
-    /// with.
-    Tls,
-    /// A router pair's authority (decision 0128): a root of its own, which
-    /// its members' certificates for their DHCP failover are issued from.
-    PairAuthority,
-    /// A machine's certificate as a client, issued by the root through its
-    /// clients' intermediate, and its key: the one it ships its journal
-    /// with.
-    Client,
-    /// The project's SSH host authority (decision 0268): an Ed25519 key that
-    /// certifies the machines' host keys, and never leaves the vault.
-    SshHostAuthority,
-    /// A site's cluster's token and authorities (roadmap M5.1, decision
-    /// 0148): roots of the cluster's own, never the internal CA's.
-    Cluster,
-}
-
 /// One key the project derives: its entry in the vault, the file its public
 /// part is kept in, and the name a person rotates it by.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -93,8 +66,8 @@ pub(crate) struct Key {
     pub(crate) by: String,
     /// What it is, as a person reads it.
     pub(crate) what: String,
-    /// How it is made.
-    form: Form,
+    /// Its kind in the register of keys, and so how it is made.
+    kind: KeyKind,
 }
 
 impl Key {
@@ -105,7 +78,7 @@ impl Key {
             file: CA_ROOT_FILE.to_owned(),
             by: CA_ROOT.to_owned(),
             what: "the internal CA's root".to_owned(),
-            form: Form::Root,
+            kind: KeyKind::InternalRoot,
         }
     }
 
@@ -116,7 +89,7 @@ impl Key {
             file: format!("wireguard-{network}.pub"),
             by: network.to_owned(),
             what: format!("the server key of the access to {network}"),
-            form: Form::WireGuard,
+            kind: KeyKind::WireGuardAccess,
         }
     }
 
@@ -127,19 +100,20 @@ impl Key {
             file: LinkEnd::public_file(link, end),
             by: link.to_owned(),
             what: format!("{end}'s key of the link {link}"),
-            form: Form::WireGuard,
+            kind: KeyKind::WireGuardLink,
         }
     }
 
-    /// An SSH key of the backup's, kept under `entry`: an endpoint's host
-    /// key, or a key that logs in at one, as `what` says.
-    fn backup(entry: String, what: String) -> Self {
+    /// An SSH key of the backup's of `kind`, kept under `entry`: an
+    /// endpoint's host key, a key that logs in at one, or one that signs
+    /// snapshots, as `what` says.
+    fn backup(kind: KeyKind, entry: String, what: String) -> Self {
         Self {
             file: backup::public_file(&entry),
             by: entry.clone(),
             entry,
             what,
-            form: Form::Ssh,
+            kind,
         }
     }
 
@@ -152,7 +126,7 @@ impl Key {
             by: entry.clone(),
             entry,
             what: format!("the key {machine}'s receiver of pushed versions answers with"),
-            form: Form::Tls,
+            kind: KeyKind::Receiver,
         }
     }
 
@@ -163,7 +137,7 @@ impl Key {
             file: vault::pair_authority_file(pair),
             by: pair.to_owned(),
             what: format!("the authority of the router pair {pair}'s DHCP failover"),
-            form: Form::PairAuthority,
+            kind: KeyKind::PairAuthority,
         }
     }
 
@@ -177,7 +151,7 @@ impl Key {
             what: format!(
                 "the authorities of {site}'s cluster and the token its members join with"
             ),
-            form: Form::Cluster,
+            kind: KeyKind::ClusterAuthority,
         }
     }
 
@@ -192,7 +166,7 @@ impl Key {
             // certificate a receiver trusting the new root refuses.
             by: CA_ROOT.to_owned(),
             what: format!("the certificate {machine} ships its journal with"),
-            form: Form::Client,
+            kind: KeyKind::TelemetryClient,
         }
     }
 
@@ -204,7 +178,7 @@ impl Key {
             by: atomos_vault::ssh::ENTRY.to_owned(),
             what: "the project's SSH host authority, which certifies its machines' host keys"
                 .to_owned(),
-            form: Form::SshHostAuthority,
+            kind: KeyKind::SshHostAuthority,
         }
     }
 
@@ -219,7 +193,10 @@ impl Key {
     ///
     /// Where one of `keys` is a cluster's authorities.
     pub(crate) fn rotatable(keys: &[Self]) -> Result<(), Error> {
-        match keys.iter().find(|key| key.form == Form::Cluster) {
+        match keys
+            .iter()
+            .find(|key| key.kind == KeyKind::ClusterAuthority)
+        {
             Some(key) => anyhow::bail!(
                 "{} is {}: kept for the cluster's life. Made anew, every member would refuse it \
                  and the cluster stop; rotating a cluster's authorities is not built yet \
@@ -233,7 +210,7 @@ impl Key {
 
     /// Whether it is the internal CA's root.
     fn is_root(&self) -> bool {
-        self.form == Form::Root
+        self.kind == KeyKind::InternalRoot
     }
 
     /// A new one for the project whose file is `project`, whose vault --
@@ -244,8 +221,8 @@ impl Key {
         project: &Path,
         vault: &atomos_vault::project::Vault,
     ) -> Result<(SecretBox<Vec<u8>>, String), Error> {
-        match self.form {
-            Form::Root => {
+        match self.kind {
+            KeyKind::InternalRoot => {
                 let (instance, domain) = instance(project)?;
                 let root = atomos_vault::authority::Root::made(
                     &instance,
@@ -254,16 +231,16 @@ impl Key {
                 )?;
                 Ok((root.entry()?, root.certificate()?))
             }
-            Form::PairAuthority => {
+            KeyKind::PairAuthority => {
                 let (instance, domain) = instance(project)?;
-                let authority = atomos_vault::authority::Root::made(
+                let authority = atomos_vault::authority::Root::made_for_a_pair(
                     &format!("{instance} pair {}", self.by),
                     &domain,
                     std::time::SystemTime::now(),
                 )?;
                 Ok((authority.entry()?, authority.certificate()?))
             }
-            Form::Cluster => {
+            KeyKind::ClusterAuthority => {
                 let site = self
                     .entry
                     .strip_prefix(atomos_vault::authority::CLUSTER_ENTRY)
@@ -272,22 +249,26 @@ impl Key {
                     atomos_vault::authority::Cluster::made(site, std::time::SystemTime::now())?;
                 Ok((cluster.entry(), cluster.servers().to_owned()))
             }
-            Form::WireGuard => {
-                let pair =
-                    atomos_engine::material::WireGuardPair::made().context("making the key")?;
+            KeyKind::WireGuardAccess | KeyKind::WireGuardLink => {
+                let pair = atomos_engine::material::WireGuardPair::made(self.kind)
+                    .context("making the key")?;
                 Ok((
                     SecretBox::new(Box::new(pair.private().as_bytes().to_vec())),
                     format!("{}\n", pair.public()),
                 ))
             }
-            Form::Ssh => {
-                let pair = atomos_engine::material::made(&self.entry).context("making the key")?;
+            KeyKind::BackupHost
+            | KeyKind::BackupPull
+            | KeyKind::BackupRestore
+            | KeyKind::BackupSigner => {
+                let pair = atomos_engine::material::made(self.kind, &self.entry)
+                    .context("making the key")?;
                 Ok((
                     SecretBox::new(Box::new(pair.private().as_bytes().to_vec())),
                     format!("{}\n", pair.public()),
                 ))
             }
-            Form::Tls => {
+            KeyKind::Receiver => {
                 let (private, public) =
                     atomos_cryptography::tls::Identity::generated().context("making the key")?;
                 Ok((
@@ -295,11 +276,11 @@ impl Key {
                     public,
                 ))
             }
-            Form::SshHostAuthority => {
+            KeyKind::SshHostAuthority => {
                 let authority = atomos_vault::ssh::HostAuthority::made()?;
                 Ok((authority.entry()?, format!("{}\n", authority.public()?)))
             }
-            Form::Client => {
+            KeyKind::TelemetryClient => {
                 let root = vault
                     .get(CA_ROOT)
                     .context("the internal CA's root, which issues it, is not in the vault")?;
@@ -318,6 +299,11 @@ impl Key {
                     client.certificate().to_owned(),
                 ))
             }
+            other => anyhow::bail!(
+                "{} is {}, which the project does not derive: no build makes it into the vault",
+                self.entry,
+                other
+            ),
         }
     }
 }
@@ -386,18 +372,21 @@ pub(crate) fn needed(config: &Config) -> Vec<Key> {
         let machine = config.name.value.as_str();
         let host = |name: &str| {
             Key::backup(
+                KeyKind::BackupHost,
                 backup::host_entry(name),
                 format!("the host key {name}'s backup endpoint answers with"),
             )
         };
         let pull = |hub: &str| {
             Key::backup(
+                KeyKind::BackupPull,
                 backup::pull_entry(hub),
                 format!("the key {hub} pulls its site's backups with"),
             )
         };
         let restore = |name: &str| {
             Key::backup(
+                KeyKind::BackupRestore,
                 backup::restore_entry(name),
                 format!("the key {name} fetches its backups back with"),
             )
@@ -407,6 +396,7 @@ pub(crate) fn needed(config: &Config) -> Vec<Key> {
             out.extend([
                 restore(machine),
                 Key::backup(
+                    KeyKind::BackupSigner,
                     backup::signer_entry(machine),
                     format!("the key {machine} signs its snapshots with"),
                 ),
@@ -467,7 +457,7 @@ fn missing(vault: &Path, keys: &Path, needed: Vec<Key>) -> Result<Vec<Key>, Erro
         }
         if held.contains(&key.entry) {
             // A certificate in its last days is issued again (M7.5).
-            if key.form == Form::Client && lapsing(&file)? {
+            if key.kind == KeyKind::TelemetryClient && lapsing(&file)? {
                 out.push(key);
             }
             continue;
@@ -740,6 +730,7 @@ pub(crate) fn told(made: &[Made], summary: &mut Summary) {
 mod tests {
     use std::path::Path;
 
+    use atomos_cryptography::policy::keys::KeyKind;
     use atomos_output::Summary;
     use atomos_vault::administrator::PrivateKey;
     use atomos_vault::project;
@@ -782,6 +773,61 @@ mod tests {
     }
 
     #[test]
+    fn every_key_the_project_derives_is_of_a_kind_its_vault_keeps() {
+        // Verifies: Q-489 and M4.62: what a build derives into the
+        // project's vault is of a kind the register keeps there, and its
+        // vault is where the register says the kind is today.
+        // Class: C.
+        // Technique: property over every constructor of a derived key
+        // (oracle: the register's places of each kind).
+        for key in [
+            Key::root(),
+            Key::access("vpn"),
+            Key::end("tunnel", "gw"),
+            Key::receiver("gw"),
+            Key::pair_authority("edge"),
+            Key::cluster("berlin"),
+            Key::telemetry("gw"),
+            Key::ssh_host_authority(),
+            Key::backup(KeyKind::BackupHost, "e".to_owned(), "w".to_owned()),
+            Key::backup(KeyKind::BackupPull, "e".to_owned(), "w".to_owned()),
+            Key::backup(KeyKind::BackupRestore, "e".to_owned(), "w".to_owned()),
+            Key::backup(KeyKind::BackupSigner, "e".to_owned(), "w".to_owned()),
+        ] {
+            assert!(
+                key.kind
+                    .row()
+                    .kept
+                    .contains(&atomos_cryptography::policy::keys::Place::ProjectVault),
+                "{key:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_kind_the_project_does_not_derive_is_refused_by_name() {
+        // Verifies: a build derives only the kinds whose keys its vault
+        // keeps (M4.62).
+        // Technique: partition of the kinds (oracle: the register's words
+        // of the kind).
+        let (_at, project, _, key) = a_project();
+        let vault = opened(&crate::vault::beside(&project), &key);
+        let administrator = Key {
+            entry: "someone".to_owned(),
+            file: "someone.pub".to_owned(),
+            by: "someone".to_owned(),
+            what: "an administrator's key".to_owned(),
+            kind: KeyKind::Administrator,
+        };
+        let refused = administrator.made(&project, &vault).map(|_| ());
+        assert_eq!(
+            format!("{:#}", refused.expect_err("refused")),
+            "someone is an administrator's own key, which the project does not derive: no build \
+             makes it into the vault"
+        );
+    }
+
+    #[test]
     fn what_the_vault_lacks_is_made_into_it_and_beside_the_keys_once() {
         let (_at, project, _, key) = a_project();
         let vault = crate::vault::beside(&project);
@@ -815,8 +861,16 @@ mod tests {
         let (_at, project, _, key) = a_project();
         let keys = crate::material::beside(&project);
         let wanted = vec![
-            Key::backup("backup_host_files".to_owned(), "a host key".to_owned()),
-            Key::backup("backup_pull_keeper".to_owned(), "a pulling key".to_owned()),
+            Key::backup(
+                KeyKind::BackupHost,
+                "backup_host_files".to_owned(),
+                "a host key".to_owned(),
+            ),
+            Key::backup(
+                KeyKind::BackupPull,
+                "backup_pull_keeper".to_owned(),
+                "a pulling key".to_owned(),
+            ),
         ];
         assert_eq!(
             missing(&crate::vault::beside(&project), &keys, wanted.clone()).expect("read"),

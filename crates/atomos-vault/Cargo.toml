@@ -29,6 +29,9 @@ hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# A test's key of an algorithm it names, KeyKind::probe (C-CRYPTO-3: a
+# dev-dependency's alone).
+atomos-cryptography = { features = ["probe"], workspace = true }
 # The program Git asks for a passphrase, written so that starting it is never
 # refused as busy (§5d rule 36).
 atomos-testkit = { workspace = true }

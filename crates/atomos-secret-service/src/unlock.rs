@@ -26,6 +26,7 @@ use std::io::{Read as _, Write as _};
 use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 
+use atomos_cryptography::policy::keys::KeyKind;
 use atomos_cryptography::random;
 use atomos_secret::{KEY, Key, SecretBox};
 
@@ -71,9 +72,12 @@ pub enum Error {
         /// Its permissions.
         mode: u32,
     },
-    /// No key could be made.
+    /// No randomness for the key's file's name.
     #[error(transparent)]
     Unrandom(#[from] random::Unavailable),
+    /// No key could be made.
+    #[error(transparent)]
+    Unmade(#[from] random::Unmade),
 }
 
 /// The key kept in `directory`, made there at the first start: the
@@ -143,8 +147,7 @@ fn read(mut file: std::fs::File, path: PathBuf) -> Result<Key, Error> {
 /// A key made in `directory` and linked as `path`, or the key another
 /// start linked there meanwhile.
 fn made(directory: &Path, path: PathBuf) -> Result<Key, Error> {
-    let mut key = Key::default();
-    random::private(key.expose_secret_mut())?;
+    let key = random::key(KeyKind::SecretService)?;
     let own = hex::encode(random::public_array::<8>()?);
     let writing = directory.join(format!("{WRITING}-{own}"));
     // A file of this start's own, made new: never one an earlier start, or

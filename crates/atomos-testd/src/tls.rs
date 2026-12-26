@@ -44,7 +44,7 @@ use std::time::Duration;
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_cryptography::tls::audit::{
-    KeyKind, Met, Offer, Shown, SignedDigest, Version, handshake,
+    Algorithm, Met, Offer, Shown, SignedDigest, Version, handshake,
 };
 use atomos_error::said;
 
@@ -385,13 +385,13 @@ fn end_of(
 fn strength(certificate: &Shown) -> Option<String> {
     let key = certificate.key.as_ref()?;
     let bits = key.bits;
-    match &key.kind {
-        KeyKind::Ec if bits >= 256 => None,
-        KeyKind::Rsa if bits >= 3072 => None,
-        KeyKind::Ed25519 | KeyKind::Ed448 => None,
-        KeyKind::Ec => Some(format!("the certificate's key is EC of {bits} bits")),
-        KeyKind::Rsa => Some(format!("the certificate's key is RSA of {bits} bits")),
-        KeyKind::Other(other) => Some(format!(
+    match &key.algorithm {
+        Algorithm::Ec if bits >= 256 => None,
+        Algorithm::Rsa if bits >= 3072 => None,
+        Algorithm::Ed25519 | Algorithm::Ed448 => None,
+        Algorithm::Ec => Some(format!("the certificate's key is EC of {bits} bits")),
+        Algorithm::Rsa => Some(format!("the certificate's key is RSA of {bits} bits")),
+        Algorithm::Other(other) => Some(format!(
             "the certificate's key is of a kind not asked for: {other}"
         )),
     }
@@ -1033,7 +1033,7 @@ mod tests {
     /// has nothing to say.
     fn sound() -> atomos_cryptography::tls::audit::Shown {
         use atomos_cryptography::tls::audit::{
-            Key, KeyKind, Lifetime, Shown, Signature, SignedDigest,
+            Algorithm, Key, Lifetime, Shown, Signature, SignedDigest,
         };
 
         Shown {
@@ -1047,7 +1047,7 @@ mod tests {
                 over: false,
             },
             key: Some(Key {
-                kind: KeyKind::Ec,
+                algorithm: Algorithm::Ec,
                 bits: 384,
             }),
             signature: Signature {
@@ -1059,7 +1059,7 @@ mod tests {
 
     #[test]
     fn each_kind_of_key_is_judged_by_its_size() {
-        use atomos_cryptography::tls::audit::{Key, KeyKind, Shown};
+        use atomos_cryptography::tls::audit::{Algorithm, Key, Shown};
 
         use super::{lifetime, signed_weakly, strength, subject};
 
@@ -1071,28 +1071,31 @@ mod tests {
         assert_eq!(subject(&good), "the certificate of site.test");
         // Each kind of key at its bound, and under it.
         for (kind, bits, said) in [
-            (KeyKind::Ec, 256, None),
+            (Algorithm::Ec, 256, None),
             (
-                KeyKind::Ec,
+                Algorithm::Ec,
                 224,
                 Some("the certificate's key is EC of 224 bits"),
             ),
-            (KeyKind::Rsa, 3072, None),
+            (Algorithm::Rsa, 3072, None),
             (
-                KeyKind::Rsa,
+                Algorithm::Rsa,
                 2048,
                 Some("the certificate's key is RSA of 2048 bits"),
             ),
-            (KeyKind::Ed25519, 256, None),
-            (KeyKind::Ed448, 456, None),
+            (Algorithm::Ed25519, 256, None),
+            (Algorithm::Ed448, 456, None),
             (
-                KeyKind::Other("RSASSA-PSS".to_owned()),
+                Algorithm::Other("RSASSA-PSS".to_owned()),
                 4096,
                 Some("the certificate's key is of a kind not asked for: RSASSA-PSS"),
             ),
         ] {
             let shown = Shown {
-                key: Some(Key { kind, bits }),
+                key: Some(Key {
+                    algorithm: kind,
+                    bits,
+                }),
                 ..good.clone()
             };
             assert_eq!(strength(&shown).as_deref(), said, "{:?}", shown.key);

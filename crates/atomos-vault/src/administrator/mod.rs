@@ -57,8 +57,8 @@ pub const ADMISSION: &str = "atomos-administrator";
 pub const RENEWAL: &str = "atomos-administrator-renewal";
 
 /// How long a key is good for unless the configuration says otherwise: a
-/// year (Q-389).
-pub const YEARS: i64 = 1;
+/// year (Q-389), the register's lifetime of an administrator's key.
+pub const YEARS: i64 = atomos_cryptography::policy::keys::ADMINISTRATOR_YEARS;
 
 /// The days after a key expired in which it still signs its own renewal,
 /// and nothing else (Q-389): a month, the longest absence a person's year

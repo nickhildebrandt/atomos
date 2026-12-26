@@ -29,7 +29,7 @@ fn an_ssh_key() -> Vec<Want> {
     vec![Want {
         name: "ssh-ada".to_owned(),
         comment: "ada@gw".to_owned(),
-        kind: atomos_engine::material::Kind::Ssh,
+        kind: atomos_cryptography::policy::keys::KeyKind::AccountSsh,
     }]
 }
 

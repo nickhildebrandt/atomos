@@ -192,6 +192,9 @@ atomos-config = { features = ["recommended"], workspace = true }
 # module carries, whose own reader and places are what the module writes:
 # the two held together, as the dyndns module's are.
 atomos-connection-table = { workspace = true }
+# A test's key of an algorithm it names, KeyKind::probe (C-CRYPTO-3: a
+# dev-dependency's alone).
+atomos-cryptography = { features = ["probe"], workspace = true }
 # The program the dyndns module writes for, whose own reader reads what the
 # module writes: the two are held together without the build linking it.
 atomos-dyndns = { workspace = true }

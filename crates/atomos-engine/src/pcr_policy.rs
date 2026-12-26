@@ -25,7 +25,8 @@
 //!   signature is made only over an image that names this key.
 
 use atomos_cryptography::Refused;
-use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
+use atomos_cryptography::key::PrivateKey;
+use atomos_cryptography::policy::keys::KeyKind;
 use atomos_image::pcr;
 use atomos_image::uki::{self, Section};
 
@@ -139,7 +140,7 @@ impl PolicyKey {
     ///
     /// [`Error::Unmade`] where OpenSSL cannot make one.
     pub fn generate() -> Result<Self, Error> {
-        Self::checked(PrivateKey::generate(Kind::Rsa(RsaBits::B2048))?)
+        Self::checked(PrivateKey::made(KeyKind::PcrPolicy)?)
     }
 
     /// The key as PKCS #8 in PEM: what is kept, and [`Self::new`] reads.
@@ -198,6 +199,7 @@ impl PolicyKey {
 #[cfg(test)]
 mod tests {
     use atomos_cryptography::key::{Kind, PrivateKey, PublicKey, RsaBits};
+    use atomos_cryptography::policy::keys::KeyKind;
 
     use super::{EXPONENT, Error, KEY_BITS, PolicyKey};
 
@@ -293,7 +295,7 @@ mod tests {
             other => panic!("taken: {other:?}"),
         };
         assert!(refused(b"not a key").contains("not a private key"));
-        let pem = PrivateKey::generate(Kind::Rsa(RsaBits::B3072))
+        let pem = PrivateKey::made(KeyKind::probe(Kind::Rsa(RsaBits::B3072)))
             .expect("a key")
             .pem()
             .expect("written");

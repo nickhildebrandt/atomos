@@ -762,7 +762,10 @@ mod tests {
         // Q-251: the camera's own file, its key the one the lab lets in. The
         // prober then joins as it as it joins as a device whose pair the build
         // made -- the same line -- and the test's own device is not needed.
-        let camera = atomos_engine::material::WireGuardPair::made().expect("a pair");
+        let camera = atomos_engine::material::WireGuardPair::made(
+            atomos_cryptography::policy::keys::KeyKind::WireGuardPeer,
+        )
+        .expect("a pair");
         let (config, claims) = a_lab(camera.public());
         let world = atomos_config::expectations::wire::world_read(
             &atomos_config::expectations::wire::world(&config),
@@ -807,7 +810,10 @@ mod tests {
             )
         );
         // Another key the lab does not let in, said before anything boots.
-        let other = atomos_engine::material::WireGuardPair::made().expect("a pair");
+        let other = atomos_engine::material::WireGuardPair::made(
+            atomos_cryptography::policy::keys::KeyKind::WireGuardPeer,
+        )
+        .expect("a pair");
         let stranger = written("stranger.conf", other.private(), 0);
         let refused = format!("{:#}", lent(&stranger).expect_err("refused"));
         assert!(

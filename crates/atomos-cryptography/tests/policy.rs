@@ -134,7 +134,7 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
     for (profile, said) in [
         (&P384, "ECDSA P-384 with SHA-384"),
         (&ED25519, "Ed25519"),
-        (&RSA, "RSA, PKCS #1 v1.5 with SHA-256"),
+        (&RSA, "RSA-4096, PKCS#1 v1.5 over SHA-256"),
     ] {
         assert_eq!(Profile::Certificates(profile).primary(), said);
     }

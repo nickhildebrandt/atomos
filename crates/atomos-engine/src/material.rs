@@ -30,7 +30,8 @@
 use std::collections::BTreeMap;
 
 use atomos_config::schema::Config;
-use atomos_cryptography::key::{self, PrivateKey, x25519_public};
+use atomos_cryptography::key::{self, PrivateKey, x25519_clamped, x25519_made, x25519_public};
+use atomos_cryptography::policy::keys::{Algorithm, KeyKind};
 use atomos_cryptography::random;
 use atomos_modulekit::material::Generated;
 use atomos_secret::SecretString;
@@ -60,17 +61,10 @@ pub struct Want {
     /// key carries a comment, and a directory of keys with no comments is a
     /// directory nobody can sort out a year later.
     pub comment: String,
-    /// What kind of key it is.
-    pub kind: Kind,
-}
-
-/// The two kinds of key a build makes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Kind {
-    /// An account's SSH key: Ed25519, in OpenSSH's own files.
-    Ssh,
-    /// A `WireGuard` peer's: X25519, each half as `wg` writes it.
-    WireGuard,
+    /// What kind of key it is: the register's [`KeyKind::AccountSsh`], an
+    /// account's SSH key, Ed25519 in OpenSSH's own files, or its
+    /// [`KeyKind::WireGuardPeer`], X25519, each half as `wg` writes it.
+    pub kind: KeyKind,
 }
 
 /// A key pair: the half that goes into the image, and the half that does not.
@@ -140,7 +134,7 @@ impl Material {
                 .map(|granted| Want {
                     name: named_for_an_account(&granted.user.value),
                     comment: format!("{}@{}", granted.user.value, config.name.value),
-                    kind: Kind::Ssh,
+                    kind: KeyKind::AccountSsh,
                 })
         });
         let peers = config.wireguard.iter().flat_map(|access| {
@@ -155,7 +149,7 @@ impl Material {
                         "{} on {} of {}",
                         peer.name.value, access.network.value, config.name.value
                     ),
-                    kind: Kind::WireGuard,
+                    kind: KeyKind::WireGuardPeer,
                 })
         });
         accounts.chain(peers).collect()
@@ -173,16 +167,18 @@ impl Material {
         let mut pairs = BTreeMap::new();
         let mut fresh = Vec::new();
         for want in wanted {
-            let pair = match (given.get(&want.name), want.kind) {
-                (Some(private), Kind::Ssh) => kept(&want.name, private)?,
-                (Some(private), Kind::WireGuard) => {
+            let agreeing = want.kind.algorithm() == Some(Algorithm::X25519);
+            let pair = match given.get(&want.name) {
+                Some(private) if agreeing => {
                     WireGuardPair::kept(&want.name, private.expose_secret())?.into()
                 }
-                (None, kind) => {
+                Some(private) => kept(&want.name, private)?,
+                None => {
                     fresh.push(want.name.clone());
-                    match kind {
-                        Kind::Ssh => made(&want.comment)?,
-                        Kind::WireGuard => WireGuardPair::made()?.into(),
+                    if agreeing {
+                        WireGuardPair::made(want.kind)?.into()
+                    } else {
+                        made(want.kind, &want.comment)?
                     }
                 }
             };
@@ -248,8 +244,8 @@ pub fn public_half(name: &str, private: &str) -> Result<String, Error> {
     Ok(kept(name, &SecretString::from(private))?.public)
 }
 
-/// A pair nobody has seen before: an account's (Q-250), or the key a
-/// machine is let in at its backup target with, where its file names none.
+/// A pair nobody has seen before, of the register's `kind`: an account's
+/// (Q-250), or a key of the backup's, where its file names none.
 ///
 /// ed25519, and no choice of algorithm: it is what OpenSSH recommends, what
 /// the `ssh` module accepts, and one key type is one thing that can be wrong.
@@ -258,16 +254,22 @@ pub fn public_half(name: &str, private: &str) -> Result<String, Error> {
 ///
 /// # Errors
 ///
+/// [`Error::Unkinded`] where `kind`'s keys are not Ed25519;
 /// [`Error::Unusable`] if the machine cannot produce the key or randomness.
-pub fn made(comment: &str) -> Result<Pair, Error> {
+pub fn made(kind: KeyKind, comment: &str) -> Result<Pair, Error> {
     fn unusable<E: std::fmt::Display>(what: &'static str) -> impl FnOnce(E) -> Error {
         move |error| Error::Unusable {
             what,
             errno: error.to_string(),
         }
     }
-    let key =
-        PrivateKey::generate(key::Kind::Ed25519).map_err(unusable("making an ed25519 key"))?;
+    if kind.algorithm() != Some(Algorithm::Key(key::Kind::Ed25519)) {
+        return Err(Error::Unkinded {
+            kind,
+            asked: "an OpenSSH Ed25519 key",
+        });
+    }
+    let key = PrivateKey::made(kind).map_err(unusable("making an ed25519 key"))?;
     let seed = key
         .ed25519_seed()
         .map_err(unusable("reading an ed25519 key's seed"))?;
@@ -511,6 +513,16 @@ pub enum Error {
         why: String,
     },
 
+    /// A key of a kind the register makes of another algorithm than the
+    /// one asked for.
+    #[error("{kind} is not made as {asked}: the register makes its keys of another algorithm")]
+    Unkinded {
+        /// The kind.
+        kind: KeyKind,
+        /// What was asked for.
+        asked: &'static str,
+    },
+
     /// The machine could not do something a build cannot do without.
     #[error("{what} failed: {errno}")]
     Unusable {
@@ -541,21 +553,26 @@ impl std::fmt::Debug for WireGuardPair {
 }
 
 impl WireGuardPair {
-    /// A pair nobody has seen before ([decision 0035](../../../docs/decisions/0035-x25519-dalek.md)):
+    /// A pair nobody has seen before, of the register's `kind` ([decision 0035](../../../docs/decisions/0035-x25519-dalek.md)):
     /// 32 bytes of OpenSSL's randomness, clamped as `wg genkey` clamps them
     /// (RFC 7748), and the curve's base point multiplied by them, by OpenSSL
     /// (decision 0040).
     ///
     /// # Errors
     ///
+    /// [`Error::Unkinded`] where `kind`'s keys are no X25519 keys;
     /// [`Error::Unusable`] if the machine cannot produce randomness.
-    pub fn made() -> Result<Self, Error> {
-        let mut secret = atomos_secret::Key::default();
-        random::private(secret.expose_secret_mut()).map_err(|error| Error::Unusable {
+    pub fn made(kind: KeyKind) -> Result<Self, Error> {
+        if kind.algorithm() != Some(Algorithm::X25519) {
+            return Err(Error::Unkinded {
+                kind,
+                asked: "a WireGuard key",
+            });
+        }
+        let secret = x25519_made(kind).map_err(|error| Error::Unusable {
             what: "randomness for a WireGuard key",
-            errno: error.why.to_string(),
+            errno: atomos_error::said(&error),
         })?;
-        clamped(secret.expose_secret_mut());
         let public = x25519_public(secret.expose_secret()).map_err(|error| Error::Unusable {
             what: "the public half of a WireGuard key",
             errno: atomos_error::said(&error),
@@ -582,7 +599,7 @@ impl WireGuardPair {
             "atomos test device",
             &[network.as_bytes()],
         )));
-        clamped(secret.expose_secret_mut());
+        x25519_clamped(secret.expose_secret_mut());
         let public = x25519_public(secret.expose_secret()).map_err(|error| Error::Unusable {
             what: "the public half of the test's own WireGuard key",
             errno: atomos_error::said(&error),
@@ -646,23 +663,16 @@ impl From<WireGuardPair> for Pair {
     }
 }
 
-/// A private key as RFC 7748 decodes a scalar: the three low bits cleared,
-/// the top bit cleared and the one below it set.
-fn clamped(key: &mut [u8; 32]) {
-    key[0] &= 0b1111_1000;
-    key[31] &= 0b0111_1111;
-    key[31] |= 0b0100_0000;
-}
-
 #[cfg(test)]
 mod tests {
-    use atomos_cryptography::key::x25519_public;
+    use atomos_cryptography::key::{x25519_clamped, x25519_public};
+    use atomos_cryptography::policy::keys::KeyKind;
 
-    use super::{WireGuardPair, clamped, openssh, public_half};
+    use super::{WireGuardPair, openssh, public_half};
 
     #[test]
     fn the_public_half_of_a_key_file_is_the_one_made_with_it() {
-        let pair = super::made("backup_pull_keeper").expect("made");
+        let pair = super::made(KeyKind::BackupPull, "backup_pull_keeper").expect("made");
         assert_eq!(
             public_half("backup_pull_keeper", pair.private()).expect("read"),
             pair.public()
@@ -698,7 +708,7 @@ mod tests {
 
     #[test]
     fn a_made_pair_is_clamped_and_its_halves_belong_together() {
-        let pair = WireGuardPair::made().expect("randomness");
+        let pair = WireGuardPair::made(KeyKind::WireGuardPeer).expect("randomness");
         assert_eq!(pair.private().len(), 44);
         assert_eq!(pair.public().len(), 44);
         let decoded = |text: &str| -> [u8; 32] {
@@ -722,7 +732,7 @@ mod tests {
         };
         let private = decoded(pair.private());
         let mut again = private;
-        clamped(&mut again);
+        x25519_clamped(&mut again);
         assert_eq!(private, again, "clamped as wg genkey clamps");
         assert_eq!(
             atomos_cryptography::base64::encode(&x25519_public(&private).expect("derived")),
@@ -733,7 +743,9 @@ mod tests {
             "and never shown"
         );
         assert_ne!(
-            WireGuardPair::made().expect("randomness").private(),
+            WireGuardPair::made(KeyKind::WireGuardPeer)
+                .expect("randomness")
+                .private(),
             pair.private(),
             "fresh every time"
         );
@@ -756,7 +768,7 @@ mod tests {
         // Its secret is the framed digest of the network (§13), never a
         // digest of a sentence built around the name.
         let mut sentence = atomos_cryptography::digest::sha256(b"atomos test device: vpn");
-        clamped(&mut sentence);
+        x25519_clamped(&mut sentence);
         assert_ne!(
             vpn.private(),
             atomos_cryptography::base64::encode(&sentence)
@@ -770,13 +782,13 @@ mod tests {
             .try_into()
             .expect("32 bytes");
         let mut again = private;
-        clamped(&mut again);
+        x25519_clamped(&mut again);
         assert_eq!(private, again);
     }
 
     #[test]
     fn a_pair_shown_for_debugging_shows_its_public_half_and_never_its_private_one() {
-        let pair = super::made("nick@gw01").expect("a pair");
+        let pair = super::made(KeyKind::AccountSsh, "nick@gw01").expect("a pair");
         let shown = format!("{pair:?}");
         assert_eq!(shown, format!("Pair {{ public: {:?}, .. }}", pair.public));
         assert!(!shown.contains("PRIVATE"), "{shown}");
@@ -875,5 +887,38 @@ mod tests {
             openssh::public_of(&two).map_err(|error| error.to_string()),
             Err("it holds other than one key".to_owned())
         );
+    }
+
+    #[test]
+    fn a_pair_is_made_of_a_kind_of_its_own_algorithm_alone() {
+        // Verifies: the build's material is made by its register kinds
+        // (M4.62): an OpenSSH pair of an Ed25519 kind, a WireGuard pair of
+        // an X25519 kind, and neither of another.
+        // Technique: partition of the kinds by algorithm (oracle: the
+        // register's algorithm of each).
+        assert!(super::made(KeyKind::AccountSsh, "nick@gw01").is_ok());
+        assert!(WireGuardPair::made(KeyKind::WireGuardPeer).is_ok());
+        for (refused, asked) in [
+            (
+                super::made(KeyKind::Receiver, "receiver").map(|_| ()),
+                (KeyKind::Receiver, "an OpenSSH Ed25519 key"),
+            ),
+            (
+                super::made(KeyKind::WireGuardLink, "link").map(|_| ()),
+                (KeyKind::WireGuardLink, "an OpenSSH Ed25519 key"),
+            ),
+            (
+                WireGuardPair::made(KeyKind::AccountSsh).map(|_| ()),
+                (KeyKind::AccountSsh, "a WireGuard key"),
+            ),
+        ] {
+            let error = refused.expect_err("a kind of another algorithm");
+            assert!(
+                matches!(&error, super::Error::Unkinded { kind, asked: said }
+                    if (*kind, *said) == asked),
+                "{}",
+                atomos_error::said(&error)
+            );
+        }
     }
 }

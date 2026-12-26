@@ -238,7 +238,8 @@ pub(crate) mod tests {
     pub(crate) fn a_db_key(keys: &Path) -> Vec<u8> {
         use atomos_cryptography::certificate::Issuer;
         use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
-        let key = PrivateKey::generate(Kind::Rsa(RsaBits::B2048)).expect("a key");
+        use atomos_cryptography::policy::keys::KeyKind;
+        let key = PrivateKey::made(KeyKind::probe(Kind::Rsa(RsaBits::B2048))).expect("a key");
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .expect("after 1970")

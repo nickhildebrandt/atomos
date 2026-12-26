@@ -37,7 +37,7 @@
 //! names nothing more by calling itself where its commands are written out
 //! (a fork bomb's); one that names a command by its arguments and calls
 //! itself, a `shift` or a `set --` in one, which move its arguments, and
-//! more calls than [`CALLS`] are refused, by name.
+//! more calls than `CALLS` are refused, by name.
 //!
 //! What the grammar does not let it follow -- a program named by an
 //! expansion, a call through one, a here-document, a file sourced or run as

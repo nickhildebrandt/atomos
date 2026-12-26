@@ -53,6 +53,11 @@ tempfile = { workspace = true }
 # decision 0074): the test daemon's alone, which the `deps` stage's rule
 # C-CRYPTO-2 holds (no other package enables it or names the module).
 audit = []
+# A test's key of an algorithm it names (`KeyKind::probe`), kept nowhere
+# and trusted by nothing: a dev-dependency's alone, which the `deps`
+# stage's rule C-CRYPTO-3 holds, so that no program makes a key of no row
+# of the register (roadmap M4.62).
+probe = []
 # The TPM (module `tpm`): asked by atomos-tpm and atomos-device-signer.
 tpm = ["dep:tss-esapi"]
 

@@ -37,6 +37,7 @@ use atomos_secret::{SecretBox, SecretString};
 
 use crate::Refused;
 use crate::digest::{Revoking, Sha2};
+use crate::policy::keys::{Algorithm, KeyKind};
 
 pub use passphrase::Unopened;
 
@@ -54,7 +55,7 @@ pub struct PublicKey {
 }
 
 /// What a key is, and so which scheme it signs with.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Kind {
     /// Ed25519, pure (RFC 8032): signs the message itself.
     Ed25519,
@@ -68,7 +69,7 @@ pub enum Kind {
 }
 
 /// The sizes of RSA key a [`Kind`] names, in bits of the modulus.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum RsaBits {
     /// 2048 bits: what the PC Client TPM profile has every TPM load, and
     /// what every firmware verifies.
@@ -136,14 +137,43 @@ pub(crate) fn certificate_digest(kind: Kind) -> MessageDigest {
     digest_of(kind).unwrap_or_else(MessageDigest::null)
 }
 
+/// What a generator says of a kind whose keys are derived from another's or
+/// made by a program that holds them ([`KeyKind::is_made`]).
+pub(crate) const UNMADE: &str = "a kind of key derived from another, or made by a program that holds it, is not made by \
+     atomos's generators";
+
 impl PrivateKey {
+    /// A key nobody has seen, of the kind of the register `kind` is
+    /// ([`crate::policy::keys`]): of the algorithm its purpose's row of the
+    /// standard says, from the machine's randomness. The one way to a new
+    /// private key of a [`Kind`] outside this crate, so that no key is made
+    /// that the register does not name.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`] for a kind whose keys are derived from another's or made
+    /// by a program that holds them ([`KeyKind::is_made`]), for one whose
+    /// keys are of no [`Kind`] -- an X25519 key, a symmetric one -- and
+    /// where OpenSSL would not make one.
+    pub fn made(kind: KeyKind) -> Result<Self, Refused> {
+        if !kind.is_made() {
+            return Err(Refused::policy(UNMADE));
+        }
+        match kind.algorithm() {
+            Some(Algorithm::Key(algorithm)) => Self::generated(algorithm),
+            _ => Err(Refused::policy(
+                "a kind of key of no signing algorithm is not made as a private key",
+            )),
+        }
+    }
+
     /// A key nobody has seen, of `kind`, from the machine's randomness; an
     /// RSA key with the exponent 65537.
     ///
     /// # Errors
     ///
     /// [`Refused`] where OpenSSL would not make one.
-    pub fn generate(kind: Kind) -> Result<Self, Refused> {
+    pub(crate) fn generated(kind: Kind) -> Result<Self, Refused> {
         let key = match kind {
             Kind::Ed25519 => PKey::generate_ed25519()?,
             Kind::EcdsaP384 => PKey::from_ec_key(EcKey::generate(&*EcGroup::from_curve_name(
@@ -455,6 +485,30 @@ impl PublicKey {
     }
 }
 
+/// An X25519 private key nobody has seen, of the kind of the register
+/// `kind` is: 32 bytes of the private generator's, clamped as RFC 7748
+/// (section 5) decodes a scalar and `wg genkey` writes one.
+///
+/// # Errors
+///
+/// [`crate::random::Unmade::Origin`] for a kind whose keys are derived or
+/// a program's, [`crate::random::Unmade::Kind`] for a kind whose keys are
+/// no X25519 keys, [`crate::random::Unmade::Unavailable`] where the machine
+/// produced no randomness.
+pub fn x25519_made(kind: KeyKind) -> Result<atomos_secret::Key, crate::random::Unmade> {
+    let mut key = crate::random::drawn(kind, Algorithm::X25519, "an X25519 key")?;
+    x25519_clamped(key.expose_secret_mut());
+    Ok(key)
+}
+
+/// `scalar` clamped as RFC 7748 (section 5) decodes an X25519 scalar: the
+/// three low bits cleared, the high bit cleared and the next set.
+pub fn x25519_clamped(scalar: &mut [u8; 32]) {
+    scalar[0] &= 0b1111_1000;
+    scalar[31] &= 0b0111_1111;
+    scalar[31] |= 0b0100_0000;
+}
+
 /// The X25519 public key of a raw private scalar (RFC 7748, 6.1):
 /// the keys of a `WireGuard` tunnel.
 ///
@@ -514,7 +568,7 @@ pub(crate) mod tests {
     #[test]
     fn a_key_of_each_kind_is_made_signs_in_its_scheme_and_is_read_back() {
         for kind in KINDS {
-            let key = PrivateKey::generate(kind).expect("made");
+            let key = PrivateKey::generated(kind).expect("made");
             assert_eq!(key.kind(), Some(kind));
             let public = key.public().expect("its public half");
             assert_eq!(public.kind(), Some(kind));
@@ -523,7 +577,7 @@ pub(crate) mod tests {
             assert!(public.verify(b"a message", &signature), "{kind:?}");
             assert!(!public.verify(b"another message", &signature), "{kind:?}");
             assert!(!public.verify(b"a message", b"no signature"), "{kind:?}");
-            let other = PrivateKey::generate(kind).expect("made");
+            let other = PrivateKey::generated(kind).expect("made");
             assert!(
                 !other
                     .public()
@@ -558,7 +612,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_p384_key_alone_is_written_in_sec_1_s_form_and_read_back() {
-        let key = PrivateKey::generate(Kind::EcdsaP384).expect("made");
+        let key = PrivateKey::generated(Kind::EcdsaP384).expect("made");
         let pem = key.sec1_pem().expect("written");
         assert!(
             pem.expose_secret()
@@ -568,7 +622,7 @@ pub(crate) mod tests {
         assert_eq!(read.kind(), Some(Kind::EcdsaP384));
         assert!(key.public().expect("public").is_public_half_of(&read));
         for kind in [Kind::Ed25519, Kind::Rsa(RsaBits::B2048)] {
-            let other = PrivateKey::generate(kind).expect("made");
+            let other = PrivateKey::generated(kind).expect("made");
             let refused = other.sec1_pem().map(|_| ()).expect_err("refused");
             assert_eq!(
                 refused.to_string(),
@@ -586,7 +640,7 @@ pub(crate) mod tests {
         ] {
             assert_eq!(size.bits(), bits);
         }
-        let key = PrivateKey::generate(Kind::Rsa(RsaBits::B2048)).expect("made");
+        let key = PrivateKey::generated(Kind::Rsa(RsaBits::B2048)).expect("made");
         let public = key.public().expect("public");
         assert_eq!(public.bits(), 2048);
         let (modulus, exponent) = public.rsa_components().expect("RSA");
@@ -594,7 +648,7 @@ pub(crate) mod tests {
         let rebuilt = PublicKey::rsa(&modulus, &exponent).expect("rebuilt");
         assert!(rebuilt.is_public_half_of(&key));
         assert_eq!(rebuilt.kind(), Some(Kind::Rsa(RsaBits::B2048)));
-        let ed25519 = PrivateKey::generate(Kind::Ed25519).expect("made");
+        let ed25519 = PrivateKey::generated(Kind::Ed25519).expect("made");
         assert_eq!(ed25519.public().expect("public").rsa_components(), None);
     }
 
@@ -633,7 +687,7 @@ pub(crate) mod tests {
 
     #[test]
     fn what_a_kind_has_not_is_refused_in_the_policy_s_words_or_openssl_s() {
-        let p384 = PrivateKey::generate(Kind::EcdsaP384).expect("made");
+        let p384 = PrivateKey::generated(Kind::EcdsaP384).expect("made");
         let refused = p384.ed25519_seed().map(|_| ()).expect_err("no seed");
         assert_eq!(refused.to_string(), "only an Ed25519 key has a seed");
         // OpenSSL has no raw form of a P-384 key, and says so.
@@ -758,7 +812,7 @@ pub(crate) mod tests {
                 ],
             ),
         ] {
-            let key = PrivateKey::generate(kind).expect("made");
+            let key = PrivateKey::generated(kind).expect("made");
             let public = key.public().expect("public");
             std::fs::write(path.join("public.pem"), public.pem().expect("PEM")).expect("written");
             std::fs::write(
@@ -778,7 +832,7 @@ pub(crate) mod tests {
     fn rsa_over_a_digest_a_format_names_verifies_with_that_digest_alone() {
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path();
-        let key = PrivateKey::generate(Kind::Rsa(RsaBits::B3072)).expect("made");
+        let key = PrivateKey::generated(Kind::Rsa(RsaBits::B3072)).expect("made");
         std::fs::write(
             path.join("key.pem"),
             key.pem().expect("PEM").expose_secret(),
@@ -801,7 +855,7 @@ pub(crate) mod tests {
             std::fs::read(path.join("signature")).expect("signed")
         };
         let public = key.public().expect("public");
-        let ed25519 = PrivateKey::generate(Kind::Ed25519)
+        let ed25519 = PrivateKey::generated(Kind::Ed25519)
             .expect("made")
             .public()
             .expect("public");

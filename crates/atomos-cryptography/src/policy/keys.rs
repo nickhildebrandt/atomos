@@ -1,0 +1,1334 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The register of every kind of key atomos makes or keeps (Q-489: "a
+//! register of every key kind"; roadmap M4.62): one [`KeyKind`] each, and
+//! as data beside it its class, its holder, its home, what it is kept in
+//! today, its purpose in the standard, how it comes to be, its lifetime,
+//! how it is rotated, revoked and recovered when lost.
+//!
+//! A kind names its [`Purpose`], never an algorithm of its own: the
+//! algorithm is the purpose's row's, the profile the code reads where the
+//! row is held and what the code does today where it is planned
+//! ([`KeyKind::algorithm`]), so that the standard and the register cannot
+//! say two things.
+//!
+//! The register is a type, not a list checked against the code: each
+//! generator of a new key takes a kind -- [`crate::key::PrivateKey::made`]
+//! for a signing or authenticating key, [`crate::key::x25519_made`] for an
+//! X25519 key, [`crate::random::key`] for a symmetric one -- and refuses
+//! one whose purpose's algorithm is another; no crate but this one reaches
+//! OpenSSL (decision 0261), so outside it a new key is made by its kind.
+//!
+//! What still makes key material without a kind, named so that it is not
+//! taken for covered: a key derived from a seed or a phrase everybody has
+//! -- the test world's authority and zone
+//! ([`crate::key::PrivateKey::ed25519_from_seed`]), the test device's
+//! `WireGuard` key ([`crate::key::x25519_clamped`]); a key the TPM makes
+//! under a template, the journal's anchor; a secret drawn by
+//! [`crate::random::private`], which is for secrets no row names -- NTS's
+//! cookie keys and the Secret portal's secrets among them, whose purposes
+//! the standard has no row for yet. [`KeyKind::Probe`], a test's key of an
+//! algorithm it names, is made only where the feature `probe` is on, which
+//! a dev-dependency alone turns on (C-CRYPTO-3).
+//!
+//! Q-489 puts private keys in three homes alone -- people, the project's
+//! vault, a machine's TPM. A key made at every start and kept nowhere at
+//! rest has no home to be kept in ([`Home::Memory`]). A kind outside the
+//! three is so by a recorded decision alone ([`Home::Excepted`]), or is
+//! an open question of the owner's ([`Home::Undecided`]): the register
+//! says either, and decides neither.
+//!
+//! Keys a protocol makes and forgets inside one exchange -- the age
+//! wrapping's ephemeral X25519 key, the Secret Service's Diffie-Hellman
+//! of its transfer, TLS's key shares -- are the protocol's, not kinds of
+//! the register.
+
+use super::{Profile, Purpose, Status};
+use crate::key::Kind;
+
+/// The register's one list: each kind with its word and its row, so that
+/// no kind is without either, no row stands for none, and
+/// [`KeyKind::ALL`] holds each once, by construction.
+macro_rules! register {
+    ($($(#[$doc:meta])* $kind:ident = $word:literal => $row:expr,)*) => {
+        /// A kind of key atomos makes or keeps: one row of the register each.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+        pub enum KeyKind {
+            $($(#[$doc])* $kind,)*
+            /// A key a test makes of an algorithm it names, to run a
+            /// function over every algorithm it takes: kept nowhere, and
+            /// trusted by nothing a machine runs. Made only by
+            /// [`KeyKind::probe`], which the feature `probe` alone
+            /// compiles -- a test's dev-dependency's, C-CRYPTO-3 -- so that
+            /// no program makes a key of no row.
+            Probe(Probed),
+        }
+
+        impl KeyKind {
+            /// Every kind but [`KeyKind::Probe`], in the register's order.
+            pub const ALL: [Self; [$(stringify!($kind)),*].len()] = [$(Self::$kind),*];
+
+            /// Its word, as the register's table and the tests name it.
+            #[must_use]
+            pub fn word(self) -> &'static str {
+                match self {
+                    $(Self::$kind => $word,)*
+                    Self::Probe(_) => "probe",
+                }
+            }
+
+            /// Its row.
+            #[must_use]
+            pub fn row(self) -> &'static KeyRow {
+                match self {
+                    $(Self::$kind => {
+                        const ROW: KeyRow = $row;
+                        &ROW
+                    })*
+                    Self::Probe(_) => &PROBE,
+                }
+            }
+        }
+    };
+}
+
+/// What a key does (NIST SP 800-57 Part 1 Rev. 5, section 5.1.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Class {
+    /// A private signature key: signs data.
+    Signature,
+    /// A certification authority's private key: signs certificates.
+    Certification,
+    /// A private authentication key: proves its holder in a protocol.
+    Authentication,
+    /// A private static key-agreement key.
+    KeyAgreement,
+    /// A symmetric key that wraps other keys.
+    KeyWrapping,
+    /// A symmetric key that encrypts data.
+    DataEncryption,
+    /// A shared secret its holders present to each other.
+    SharedSecret,
+}
+
+/// Whose key it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Holder {
+    /// The project.
+    Project,
+    /// One machine of the project.
+    Machine,
+    /// A router pair of the project.
+    RouterPair,
+    /// A site's cluster.
+    Cluster,
+    /// A person: an administrator, or one who logs in.
+    Person,
+    /// A device of a person's that is no machine of the project.
+    Device,
+    /// A test.
+    Test,
+}
+
+/// Where a kind of key lives (Q-489).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Home {
+    /// A person: their own key file under their passphrase, a file of
+    /// theirs in their home, or paper they keep.
+    Person,
+    /// The project's vault: an entry of it, or a compartment.
+    Vault,
+    /// A machine's TPM: made in it, or sealed to it.
+    Tpm,
+    /// Nowhere at rest: made or derived at every start, or for one run,
+    /// and held in memory alone.
+    Memory,
+    /// Outside the three, by a recorded decision, until it ends.
+    Excepted {
+        /// The decision.
+        decision: &'static str,
+        /// What ends it.
+        until: &'static str,
+    },
+    /// Outside the three, and not decided: the owner's question.
+    Undecided {
+        /// The question, and where it stands.
+        question: &'static str,
+    },
+}
+
+impl Home {
+    /// Whether it is one of Q-489's three, or memory alone.
+    #[must_use]
+    pub fn is_one_of_the_three_or_none(self) -> bool {
+        matches!(self, Self::Person | Self::Vault | Self::Tpm | Self::Memory)
+    }
+
+    /// Whether a key kept in `place` is at this home.
+    #[must_use]
+    pub fn holds(self, place: Place) -> bool {
+        match self {
+            Self::Person => matches!(
+                place,
+                Place::AdministratorFile | Place::Paper | Place::PersonHome
+            ),
+            Self::Vault => matches!(place, Place::ProjectVault | Place::Compartment),
+            Self::Tpm => matches!(place, Place::TpmSealed | Place::TpmWrapped),
+            Self::Memory => place == Place::Memory,
+            Self::Excepted { .. } | Self::Undecided { .. } => false,
+        }
+    }
+}
+
+impl std::fmt::Display for Home {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Person => formatter.write_str("a person"),
+            Self::Vault => formatter.write_str("the project's vault"),
+            Self::Tpm => formatter.write_str("the machine's TPM"),
+            Self::Memory => formatter.write_str("none at rest"),
+            Self::Excepted { decision, until } => {
+                write!(formatter, "excepted by {decision}, until {until}")
+            }
+            Self::Undecided { question } => write!(formatter, "not decided: {question}"),
+        }
+    }
+}
+
+/// Where a key is kept today.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Place {
+    /// An entry of the project's vault.
+    ProjectVault,
+    /// The machine's compartment of the project's vault,
+    /// `machines/<machine>`.
+    Compartment,
+    /// The machine's vault, which its image carries.
+    MachineVault,
+    /// The machine's runtime vault, on its pool.
+    RuntimeVault,
+    /// A property of the machine's pool, sealed under its vault's
+    /// passphrase.
+    PoolProperty,
+    /// The keys directory beside the project, `atomos.project.keys`.
+    KeysDirectory,
+    /// The administrator's key file, under their passphrase.
+    AdministratorFile,
+    /// Paper, printed once.
+    Paper,
+    /// A file in the person's home, theirs alone.
+    PersonHome,
+    /// Sealed to the machine's TPM, on its EFI System Partition.
+    TpmSealed,
+    /// Wrapped by the machine's TPM: a blob only it loads, kept beside
+    /// what it serves.
+    TpmWrapped,
+    /// Memory alone.
+    Memory,
+}
+
+impl std::fmt::Display for Place {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::ProjectVault => "the project's vault",
+            Self::Compartment => "the machine's compartment of the project's vault",
+            Self::MachineVault => "the machine's vault",
+            Self::RuntimeVault => "the machine's runtime vault",
+            Self::PoolProperty => "a property of the machine's pool",
+            Self::KeysDirectory => "the keys directory",
+            Self::AdministratorFile => "the administrator's key file",
+            Self::Paper => "paper",
+            Self::PersonHome => "the person's home",
+            Self::TpmSealed => "sealed to the TPM",
+            Self::TpmWrapped => "wrapped by the TPM",
+            Self::Memory => "memory",
+        })
+    }
+}
+
+impl Place {
+    /// The decision that keeps a copy of a key here besides its home, where
+    /// one does: the TPM's seal of a machine's passphrase (decision 0258),
+    /// and the machine's vault its image carries, rebuilt from the
+    /// project's vault at every build (roadmap M4.58).
+    #[must_use]
+    pub fn copied_by(self) -> Option<&'static str> {
+        match self {
+            Self::TpmSealed => Some("decision 0258"),
+            Self::MachineVault => Some("roadmap M4.58"),
+            Self::ProjectVault
+            | Self::Compartment
+            | Self::RuntimeVault
+            | Self::PoolProperty
+            | Self::KeysDirectory
+            | Self::AdministratorFile
+            | Self::Paper
+            | Self::PersonHome
+            | Self::TpmWrapped
+            | Self::Memory => None,
+        }
+    }
+}
+
+/// How a key comes to be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Origin {
+    /// Made from the private generator, by this crate's generator of its
+    /// algorithm.
+    Made,
+    /// Derived from a key of another kind, under a label of its own.
+    Derived(KeyKind),
+    /// Made by a program atomos starts, or a device, that holds it.
+    Program(&'static str),
+}
+
+/// The algorithm a kind's keys are, as the standard's row for its purpose
+/// says it today.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Algorithm {
+    /// A private key of a [`Kind`]: [`crate::key::PrivateKey::made`]'s.
+    Key(Kind),
+    /// An X25519 private key: [`crate::key::x25519_made`]'s.
+    X25519,
+    /// A symmetric key of so many bytes: [`crate::random::key`]'s.
+    Symmetric(usize),
+    /// Chosen by what makes it -- the TPM, or software atomos configures --
+    /// as the standard's row says it, in its words.
+    Delegated(&'static str),
+}
+
+impl std::fmt::Display for Algorithm {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Key(kind) => formatter.write_str(&Profile::Key(*kind).primary()),
+            Self::X25519 => formatter.write_str("X25519"),
+            Self::Symmetric(bytes) => write!(formatter, "{} random bits", bytes * 8),
+            Self::Delegated(primary) => formatter.write_str(primary),
+        }
+    }
+}
+
+/// How long a key lives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lifetime {
+    /// Until a person rotates it.
+    Rotated,
+    /// So many days at the most.
+    Days(i64),
+    /// So many years, unless the configuration says otherwise.
+    Years(i64),
+    /// One start of the machine.
+    Start,
+    /// Its holder's life.
+    Life,
+    /// One run of what makes it: a test, a start, a build.
+    Run,
+    /// One connection.
+    Connection,
+}
+
+impl std::fmt::Display for Lifetime {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Rotated => formatter.write_str("until rotated"),
+            Self::Days(days) => write!(formatter, "{days} days at the most"),
+            Self::Years(years) => write!(formatter, "{years} year{}", plural(*years)),
+            Self::Start => formatter.write_str("one start"),
+            Self::Life => formatter.write_str("its holder's life"),
+            Self::Run => formatter.write_str("one run of what makes it"),
+            Self::Connection => formatter.write_str("one connection"),
+        }
+    }
+}
+
+/// How a key is made anew.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rotation {
+    /// By a command of atomos's: its words after `atomos`, and what it is
+    /// given.
+    Command {
+        /// The command's words, as `atomos <words>` runs it.
+        words: &'static str,
+        /// What it is given, as a person reads it.
+        given: &'static str,
+    },
+    /// By itself: made or derived anew as it says.
+    Itself(&'static str),
+    /// Never while what it keeps lives: why.
+    Never(&'static str),
+    /// Not yet: why, and the roadmap row that brings it.
+    Planned(&'static str),
+}
+
+impl std::fmt::Display for Rotation {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Command { words, given } => write!(formatter, "`atomos {words}` {given}"),
+            Self::Itself(how) | Self::Never(how) | Self::Planned(how) => formatter.write_str(how),
+        }
+    }
+}
+
+/// The ending of `count` things: none for one.
+fn plural(count: i64) -> &'static str {
+    if count == 1 { "" } else { "s" }
+}
+
+impl std::fmt::Display for Class {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::Signature => "signature",
+            Self::Certification => "certification",
+            Self::Authentication => "authentication",
+            Self::KeyAgreement => "key agreement",
+            Self::KeyWrapping => "key wrapping",
+            Self::DataEncryption => "data encryption",
+            Self::SharedSecret => "shared secret",
+        })
+    }
+}
+
+impl std::fmt::Display for Holder {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::Project => "the project",
+            Self::Machine => "a machine",
+            Self::RouterPair => "a router pair",
+            Self::Cluster => "a site's cluster",
+            Self::Person => "a person",
+            Self::Device => "a person's device",
+            Self::Test => "a test",
+        })
+    }
+}
+
+impl std::fmt::Display for Origin {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Made => formatter.write_str("made by atomos"),
+            Self::Derived(from) => write!(formatter, "derived from {from}"),
+            Self::Program(by) => write!(formatter, "made by {by}"),
+        }
+    }
+}
+
+/// One row of the register.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeyRow {
+    /// What it is, as a person reads it.
+    pub what: &'static str,
+    /// What it does.
+    pub class: Class,
+    /// Whose it is.
+    pub holder: Holder,
+    /// Where it lives (Q-489).
+    pub home: Home,
+    /// Where it is kept today.
+    pub kept: &'static [Place],
+    /// Where a copy of it is kept besides its home, by a decision of its
+    /// own ([`Place::copied_by`]).
+    pub copies: &'static [Place],
+    /// What brings it home where it is kept elsewhere today: the decision
+    /// and the block or roadmap row that carry it.
+    pub moving: Option<&'static str>,
+    /// Its row of the standard.
+    pub purpose: Purpose,
+    /// How it comes to be.
+    pub origin: Origin,
+    /// How long it lives.
+    pub lifetime: Lifetime,
+    /// How it is made anew.
+    pub rotation: Rotation,
+    /// How it is revoked: what stops it being trusted.
+    pub revocation: &'static str,
+    /// What is done where it is lost.
+    pub loss: &'static str,
+}
+
+/// The algorithm of a [`KeyKind::Probe`]: a test's alone to choose, by
+/// [`KeyKind::probe`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Probed(Kind);
+
+impl Probed {
+    /// The algorithm the test chose.
+    #[must_use]
+    pub fn kind(self) -> Kind {
+        self.0
+    }
+}
+
+impl KeyKind {
+    /// A test's key of `kind`, an algorithm it names: compiled for this
+    /// crate's own tests and where the feature `probe` is on, which only a
+    /// dev-dependency turns on (C-CRYPTO-3).
+    #[cfg(any(test, feature = "probe"))]
+    #[must_use]
+    pub fn probe(kind: Kind) -> Self {
+        Self::Probe(Probed(kind))
+    }
+
+    /// Whether atomos's generators make its keys: a kind derived from
+    /// another, or made by a program or a device that holds it, is never
+    /// made by them.
+    #[must_use]
+    pub fn is_made(self) -> bool {
+        self.row().origin == Origin::Made
+    }
+}
+
+impl KeyKind {
+    /// The algorithm its keys are: its purpose's ([`Purpose::algorithm`]),
+    /// and a probe's own.
+    #[must_use]
+    pub fn algorithm(self) -> Option<Algorithm> {
+        match self {
+            Self::Probe(probed) => Some(Algorithm::Key(probed.0)),
+            kind => kind.row().purpose.algorithm(),
+        }
+    }
+}
+
+impl Purpose {
+    /// The algorithm of the keys made for it, as the profile the code reads
+    /// says it -- the row's where the row is held, what the code does today
+    /// where it is planned -- or the TPM's or a program's where it is
+    /// delegated. `None` for a purpose of no key a generator makes: one
+    /// nothing of atomos does yet, or whose profile is no key's.
+    #[must_use]
+    pub fn algorithm(self) -> Option<Algorithm> {
+        match self.row().status {
+            Status::Held(profile)
+            | Status::Planned {
+                today: Some(profile),
+                ..
+            } => profile.algorithm(),
+            Status::Delegated { .. } => Some(Algorithm::Delegated(self.row().primary)),
+            Status::Planned { today: None, .. } | Status::Unbuilt => None,
+        }
+    }
+}
+
+impl Profile {
+    /// The algorithm of a key this profile makes, where it makes one.
+    #[must_use]
+    pub fn algorithm(self) -> Option<Algorithm> {
+        match self {
+            Self::Key(kind) => Some(Algorithm::Key(kind)),
+            Self::Certificates(certificates) => Some(Algorithm::Key(certificates.key)),
+            Self::X25519 => Some(Algorithm::X25519),
+            Self::Seal(seal) => Some(Algorithm::Symmetric(seal.aead.key())),
+            Self::RawKey(bytes) => Some(Algorithm::Symmetric(bytes)),
+            Self::Password(_)
+            | Self::KeyDerivation(_)
+            | Self::Mac(_)
+            | Self::Digest(_)
+            | Self::Randomness
+            | Self::TlsClient(_)
+            | Self::TlsServer(_)
+            | Self::Chap => None,
+        }
+    }
+}
+
+impl std::fmt::Display for KeyKind {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(self.row().what)
+    }
+}
+
+/// What a person does where an administrator's own key is lost.
+const ADMINISTRATOR_LOST: &str = "another administrator removes it with `atomos admin remove` and \
+                                  admits a new one; where none is left, the recovery key admits \
+                                  one";
+
+/// What a build does where a key of the project's vault it needs is lost.
+const VAULT_ENTRY_LOST: &str = "kept by the project's vault, whose loss is the recovery key's to \
+                                mend";
+
+/// What a key made at every start needs where it is lost: nothing.
+const MADE_AT_START: &str = "made again at the next start";
+
+/// The test's own: nothing outlives its run.
+const PROBE: KeyRow = KeyRow {
+    what: "a key a test makes of an algorithm no kind is made with",
+    class: Class::Signature,
+    holder: Holder::Test,
+    home: Home::Memory,
+    kept: &[Place::Memory],
+    copies: &[],
+    moving: None,
+    purpose: Purpose::Signature,
+    origin: Origin::Made,
+    lifetime: Lifetime::Run,
+    rotation: Rotation::Itself("made for each run"),
+    revocation: "trusted by nothing a machine runs",
+    loss: "nothing: it ends with its run",
+};
+
+// The register: each kind, its word and its row, in its order.
+register! {
+    /// An administrator's own key (decision 0057): signs their acts and
+    /// opens the project's vault.
+    Administrator = "administrator" => KeyRow {
+        what: "an administrator's own key",
+        class: Class::Signature,
+        holder: Holder::Person,
+        home: Home::Person,
+        kept: &[Place::AdministratorFile],
+        copies: &[],
+        moving: None,
+        purpose: Purpose::Signature,
+        origin: Origin::Made,
+        lifetime: Lifetime::Years(ADMINISTRATOR_YEARS),
+        rotation: Rotation::Command {
+            words: "admin renew",
+            given: "by its holder, signed by the old key",
+        },
+        revocation: "`atomos admin remove`, which seals the vault under a new key",
+        loss: ADMINISTRATOR_LOST,
+    },
+    /// The project's recovery key: opens the vault and admits an
+    /// administrator where none is left.
+    Recovery = "recovery" => KeyRow {
+        what: "the project's recovery key",
+        class: Class::Signature,
+        holder: Holder::Project,
+        home: Home::Person,
+        kept: &[Place::Paper],
+        copies: &[],
+        moving: None,
+        purpose: Purpose::Signature,
+        origin: Origin::Made,
+        lifetime: Lifetime::Rotated,
+        rotation: Rotation::Command {
+            words: "admin remove",
+            given: "with `--rotate-recovery`, as one who held its paper leaves",
+        },
+        revocation: "rotated: the vault is no longer sealed to it",
+        loss: "made anew by an administrator, the vault sealed to the new one",
+    },
+    /// The key of an administrator's credential for one connection to a
+    /// machine's receiver (decision 0098).
+    Admission = "admission" => KeyRow {
+        what: "the key of an administrator's credential for one connection",
+        class: Class::Authentication,
+        holder: Holder::Person,
+        home: Home::Memory,
+        kept: &[Place::Memory],
+        copies: &[],
+        moving: None,
+        purpose: Purpose::InternalCertificates,
+        origin: Origin::Made,
+        lifetime: Lifetime::Connection,
+        rotation: Rotation::Itself("made for each connection"),
+        revocation: "its certificate's minutes run out",
+        loss: "nothing: it ends with its connection",
+    },
+    /// The project vault's key, which seals every entry and is wrapped to
+    /// each administrator and the recovery key.
+    ProjectVault = "project-vault" => KeyRow {
+        what: "the project vault's key",
+        class: Class::KeyWrapping,
+        holder: Holder::Project,
+        home: Home::Vault,
+        kept: &[Place::ProjectVault],
+        copies: &[],
+        moving: None,
+        purpose: Purpose::LongLivedAead,
+        origin: Origin::Made,
+        lifetime: Lifetime::Rotated,
+        rotation: Rotation::Command {
+            words: "admin remove",
+            given: "as an administrator leaves",
+        },
+        revocation: "made anew as an administrator is removed",
+        loss: "wrapped to every administrator and the recovery key: lost only with all of them",
+    },
+    /// A machine vault's key, which seals what the machine's image
+    /// carries.
+    MachineVault = "machine-vault" => KeyRow {
+        what: "a machine vault's key",
+        class: Class::KeyWrapping,
+        holder: Holder::Machine,
+        home: Home::Vault,
+        kept: &[Place::Compartment],
+        copies: &[Place::MachineVault],
+        moving: None,
+        purpose: Purpose::LongLivedAead,
+        origin: Origin::Made,
+        lifetime: Lifetime::Life,
+        rotation: Rotation::Command {
+            words: "vault remove",
+            given: "with the machine's compartment, for a machine installed anew",
+        },
+        revocation: "the machine installed anew from a vault made anew",
+        loss: VAULT_ENTRY_LOST,
+    },
+    /// The passphrase a machine's vault is opened with, sealed to its TPM
+    /// at installation.
+    MachinePassphrase = "machine-passphrase" => KeyRow {
+        what: "the passphrase a machine's vault opens with",
+        class: Class::KeyWrapping,
+        holder: Holder::Machine,
+        home: Home::Vault,
+        kept: &[Place::Compartment],
+        copies: &[Place::TpmSealed],
+        moving: None,
+        purpose: Purpose::Passphrases,
+        origin: Origin::Made,
+        lifetime: Lifetime::Life,
+        rotation: Rotation::Command {
+            words: "vault remove",
+            given: "with the machine's compartment, for a machine installed anew",
+        },
+        revocation: "the machine installed anew from a vault made anew",
+        loss: "kept by the project's vault; a machine whose TPM no longer opens it is \
+               recovered through atomos Setup (decision 0258)",
+    },
+    /// The key a machine's runtime vault seals what the machine makes for
+    /// itself under.
+    RuntimeVault = "runtime-vault" => KeyRow {
+        what: "a machine's runtime vault's key",
+        class: Class::KeyWrapping,
+        holder: Holder::Machine,
+        home: Home::Undecided {
+            question: "a store on the machine's pool sealed under a key derived from its \
+                       vault, which Q-489's three homes do not name",
+        },
+        kept: &[Place::RuntimeVault],
+        copies: &[],
+        moving: None,
+        purpose: Purpose::LongLivedAead,
+        origin: Origin::Made,
+        lifetime: Lifetime::Life,
+        rotation: Rotation::Never("it lives as long as the machine's pool"),
+        revocation: "the pool made anew",
+        loss: "what the machine made for itself is made again",
+    },
+    /// The key a machine's runtime vault is opened with, derived from its
+    /// vault's key at every start.
+    RuntimeVaultOpening = "runtime-vault-opening" => KeyRow {
+        what: "the key a machine's runtime vault opens with",
+        class: Class::KeyWrapping,
+        holder: Holder::Machine,
+        home: Home::Memory,
+        kept: &[Place::Memory],
+        copies: &[],
+        moving: None,
+        purpose: Purpose::LongLivedAead,
+        origin: Origin::Derived(KeyKind::MachineVault),
+        lifetime: Lifetime::Start,
+        rotation: Rotation::Itself("derived again at every start"),
+        revocation: "with the machine vault's key",
+        loss: MADE_AT_START,
+    },
+    /// The key of a pool's encryption, derived from the machine vault's
+    /// key at every start.
+    Pool = "pool" => KeyRow {
+        what: "a pool's encryption key",
+        class: Class::DataEncryption,
+        holder: Holder::Machine,
+        home: Home::Memory,
+        kept: &[Place::Memory],
+        copies: &[],
+        moving: None,
+        purpose: Purpose::DiskEncryption,
+        origin: Origin::Derived(KeyKind::MachineVault),
+        lifetime: Lifetime::Start,
+        rotation: Rotation::Itself("derived again at every start"),
+        revocation: "with the machine vault's key",
+        loss: "derived again from the machine's vault, which the project's vault keeps",
+    },
+    /// The key of the early datasets, which hold the runtime vault and the
+    /// journal before the pool's own key is had.
+    EarlyDatasets = "early-datasets" => KeyRow {
+        what: "the early datasets' key",
+        class: Class::DataEncryption,
+        holder: Holder::Machine,
+        home: Home::Tpm,
+        kept: &[Place::PoolProperty],
+        copies: &[],
+        moving: Some(
+            "Q-490: sealed to the TPM, its blob on the EFI System Partition (roadmap M4.60)",
+        ),
+        purpose: Purpose::DiskEncryption,
+        origin: Origin::Made,
+        lifetime: Lifetime::Life,
+        rotation: Rotation::Never("it lives as long as the machine's pool"),
+        revocation: "the pool made anew",
+        loss: "opened with the machine vault's passphrase, which the project's vault keeps",
+    },
+    /// The internal CA's root (Q-134, Q-485).
+    InternalRoot = "internal-root" => KeyRow {
+        what: "the internal CA's root",
+        class: Class::Certification,
+        holder: Holder::Project,
+        home: Home::Vault,
+        kept: &[Place::ProjectVault, Place::MachineVault],
+        copies: &[],
+        moving: Some(
+            "Q-485 and roadmap M4.59: the root offline, out of machines' vaults, the \
+             issuers TPM-born (15-caroot)",
+        ),
+        purpose: Purpose::InternalCertificates,
+        origin: Origin::Made,
+        lifetime: Lifetime::Days(super::INTERNAL_CERTIFICATES.root_days),
+        rotation: Rotation::Command {
+            words: "vault rotate",
+            given: "`ca_root`, and the machines it names built again",
+        },
+        revocation: "rotated, and the machines built again",
+        loss: VAULT_ENTRY_LOST,
+    },
+    /// An intermediate of the internal CA: issued at a machine's start,
+    /// and by the build for its clients' certificates, its key forgotten
+    /// once it has signed.
+    Intermediate = "intermediate" => KeyRow {
+        what: "an intermediate of the internal CA",
+        class: Class::Certification,
+        holder: Holder::Project,
+        home: Home::Memory,
+        kept: &[Place::Memory],
+        copies: &[],
+        moving: None,
+        purpose: Purpose::InternalCertificates,
+        origin: Origin::Made,
+        lifetime: Lifetime::Run,
+        rotation: Rotation::Itself(
+            "issued anew at every start of a machine, and by every build for its clients",
+        ),
+        revocation: "the root rotated",
+        loss: "issued again at the next start or build",
+    },
+    /// A machine's TLS server certificate's key, issued at its start.
+    ServerCertificate = "server-certificate" => KeyRow {
+        what: "a machine's TLS server certificate's key",
+        class: Class::Authentication,
+        holder: Holder::Machine,
+        home: Home::Memory,
+        kept: &[Place::Memory],
+        copies: &[],
+        moving: None,
+        purpose: Purpose::InternalCertificates,
+        origin: Origin::Made,
+        lifetime: Lifetime::Start,
+        rotation: Rotation::Itself("issued anew at every start"),
+        revocation: "the root rotated",
+        loss: MADE_AT_START,
+    },
+    /// The authority of a router pair's DHCP failover (decision 0128).
+    PairAuthority = "pair-authority" => KeyRow {
+        what: "a router pair's authority",
+        class: Class::Certification,
+        holder: Holder::RouterPair,
+        home: Home::Tpm,
+        kept: &[Place::ProjectVault, Place::MachineVault],
+        copies: &[],
+        moving: Some(
+            "roadmap M4.59 as changed 2026-12-22 (10.2 (b)): a name-constrained \
+             intermediate for the pair, its issuers TPM-born (15-caroot)",
+        ),
+        purpose: Purpose::InternalCertificates,
+        origin: Origin::Made,
+        lifetime: Lifetime::Days(super::INTERNAL_CERTIFICATES.root_days),
+        rotation: Rotation::Command {
+            words: "vault rotate",
+            given: "the pair's name, and both members built again",
+        },
+        revocation: "rotated, and both members built again",
+        loss: VAULT_ENTRY_LOST,
+    },
+    /// A router pair member's certificate's key, issued by its pair's
+    /// authority.
+    PairMember = "pair-member" => KeyRow {
+        what: "a router pair member's certificate's key",
+        class: Class::Authentication,
+        holder: Holder::Machine,
+        home: Home::Undecided {
+            question: "kept in the runtime vault, which Q-489's three homes do not name",
+        },
+        kept: &[Place::RuntimeVault],
+        copies: &[],
+        moving: None,
+        purpose: Purpose::InternalCertificates,
+        origin: Origin::Made,
+        lifetime: Lifetime::Rotated,
+        rotation: Rotation::Command {
+            words: "vault rotate",
+            given: "the pair's name: its authority made anew, the member's issued again",
+        },
+        revocation: "the pair's authority rotated",
+        loss: "issued again by the pair's authority",
+    },
+    /// The authorities of a site's cluster (decision 0148).
+    ClusterAuthority = "cluster-authority" => KeyRow {
+        what: "a site's cluster's authorities",
+        class: Class::Certification,
+        holder: Holder::Cluster,
+        home: Home::Vault,
+        kept: &[Place::ProjectVault],
+        copies: &[Place::MachineVault],
+        moving: None,
+        purpose: Purpose::InternalCertificates,
+        origin: Origin::Made,
+        lifetime: Lifetime::Life,
+        rotation: Rotation::Planned(
+            "kept for the cluster's life: a rotation of its own is roadmap M18.13",
+        ),
+        revocation: "the cluster made anew",
+        loss: VAULT_ENTRY_LOST,
+    },
+    /// The key a site's cluster signs its service accounts' tokens with.
+    ClusterServiceAccount = "cluster-service-account" => KeyRow {
+        what: "the key a cluster signs its service accounts' tokens with",
+        class: Class::Signature,
+        holder: Holder::Cluster,
+        home: Home::Vault,
+        kept: &[Place::ProjectVault],
+        copies: &[Place::MachineVault],
+        moving: None,
+        purpose: Purpose::InternalCertificates,
+        origin: Origin::Made,
+        lifetime: Lifetime::Life,
+        rotation: Rotation::Planned(
+            "kept for the cluster's life: a rotation of its own is roadmap M18.13",
+        ),
+        revocation: "the cluster made anew",
+        loss: VAULT_ENTRY_LOST,
+    },
+    /// The token a member joins a site's cluster with.
+    ClusterToken = "cluster-token" => KeyRow {
+        what: "the token a member joins a cluster with",
+        class: Class::SharedSecret,
+        holder: Holder::Cluster,
+        home: Home::Vault,
+        kept: &[Place::ProjectVault],
+        copies: &[Place::MachineVault],
+        moving: None,
+        purpose: Purpose::Passphrases,
+        origin: Origin::Made,
+        lifetime: Lifetime::Life,
+        rotation: Rotation::Planned(
+            "kept for the cluster's life: a rotation of its own is roadmap M18.13",
+        ),
+        revocation: "the cluster made anew",
+        loss: VAULT_ENTRY_LOST,
+    },
+    /// The key of the certificate a machine ships its journal with
+    /// (roadmap M7.5).
+    TelemetryClient = "telemetry-client" => KeyRow {
+        what: "the key a machine ships its journal with",
+        class: Class::Authentication,
+        holder: Holder::Machine,
+        home: Home::Tpm,
+        kept: &[Place::ProjectVault, Place::MachineVault],
+        copies: &[],
+        moving: Some(
+            "Q-489: every machine and service identity a TPM-born key (roadmap M4.209)",
+        ),
+        purpose: Purpose::InternalCertificates,
+        origin: Origin::Made,
+        lifetime: Lifetime::Days(super::INTERNAL_CERTIFICATES.intermediate_days),
+        rotation: Rotation::Itself("issued again by the build in its last days"),
+        revocation: "the root rotated",
+        loss: VAULT_ENTRY_LOST,
+    },
+    /// The key a machine's receiver of pushed versions answers with
+    /// (decision 0098).
+    Receiver = "receiver" => KeyRow {
+        what: "the key a machine's receiver of pushed versions answers with",
+        class: Class::Authentication,
+        holder: Holder::Machine,
+        home: Home::Tpm,
+        kept: &[Place::ProjectVault, Place::MachineVault],
+        copies: &[],
+        moving: Some(
+            "Q-489: every machine and service identity a TPM-born key (roadmap M4.209)",
+        ),
+        purpose: Purpose::InternalCertificates,
+        origin: Origin::Made,
+        lifetime: Lifetime::Rotated,
+        rotation: Rotation::Command {
+            words: "vault rotate",
+            given: "its entry, and the machine built again",
+        },
+        revocation: "rotated: `atomos publish` takes the machine by the new key alone",
+        loss: VAULT_ENTRY_LOST,
+    },
+    /// The project's SSH host authority (decision 0268).
+    SshHostAuthority = "ssh-host-authority" => KeyRow {
+        what: "the project's SSH host authority",
+        class: Class::Certification,
+        holder: Holder::Project,
+        home: Home::Vault,
+        kept: &[Place::ProjectVault],
+        copies: &[],
+        moving: None,
+        purpose: Purpose::SshSignatures,
+        origin: Origin::Made,
+        lifetime: Lifetime::Rotated,
+        rotation: Rotation::Command {
+            words: "vault rotate",
+            given: "`ssh_host_authority`; `atomos ssh retire` ends the transition",
+        },
+        revocation: "`atomos ssh retire` after a rotation",
+        loss: VAULT_ENTRY_LOST,
+    },
+    /// A machine's SSH host key.
+    SshHost = "ssh-host" => KeyRow {
+        what: "a machine's SSH host key",
+        class: Class::Authentication,
+        holder: Holder::Machine,
+        home: Home::Tpm,
+        kept: &[Place::RuntimeVault, Place::TpmSealed],
+        copies: &[],
+        moving: Some("Q-489: born in the TPM (roadmap M4.54, 04-hostkeytpm)"),
+        purpose: Purpose::SshSignatures,
+        origin: Origin::Program("ssh-keygen, on the machine's first start"),
+        lifetime: Lifetime::Life,
+        rotation: Rotation::Itself("made anew by the machine where the kept one does not open"),
+        revocation: "`atomos ssh revoke`",
+        loss: "made anew by the machine; recorded again with `atomos ssh admit`",
+    },
+    /// The server key of a `WireGuard` access to a network (Q-132).
+    WireGuardAccess = "wireguard-access" => KeyRow {
+        what: "the server key of a WireGuard access",
+        class: Class::KeyAgreement,
+        holder: Holder::Machine,
+        home: Home::Undecided {
+            question: "D-20261222-2218: made on the device, never in the vault; where the \
+                       device keeps it at rest no decision says",
+        },
+        kept: &[Place::ProjectVault, Place::MachineVault],
+        copies: &[],
+        moving: None,
+        purpose: Purpose::WireGuard,
+        origin: Origin::Made,
+        lifetime: Lifetime::Rotated,
+        rotation: Rotation::Command {
+            words: "vault rotate",
+            given: "the network's name, and its peers given the new key",
+        },
+        revocation: "rotated",
+        loss: VAULT_ENTRY_LOST,
+    },
+    /// The key of one end of a `WireGuard` link between two machines
+    /// (Q-274).
+    WireGuardLink = "wireguard-link" => KeyRow {
+        what: "one end's key of a WireGuard link",
+        class: Class::KeyAgreement,
+        holder: Holder::Machine,
+        home: Home::Memory,
+        kept: &[Place::ProjectVault, Place::MachineVault],
+        copies: &[],
+        moving: Some(
+            "D-20261222-2218 and D-20261224-1337: made at every start, kept in memory and \
+             the kernel alone (roadmap M4.58, 04-hostkeytpm)",
+        ),
+        purpose: Purpose::WireGuard,
+        origin: Origin::Made,
+        lifetime: Lifetime::Rotated,
+        rotation: Rotation::Command {
+            words: "vault rotate",
+            given: "the link's name, and both ends built again",
+        },
+        revocation: "rotated",
+        loss: VAULT_ENTRY_LOST,
+    },
+    /// A foreign device's `WireGuard` key, made by the build where its
+    /// peer says `generate`.
+    WireGuardPeer = "wireguard-peer" => KeyRow {
+        what: "a foreign device's WireGuard key",
+        class: Class::KeyAgreement,
+        holder: Holder::Device,
+        home: Home::Person,
+        kept: &[Place::KeysDirectory],
+        copies: &[],
+        moving: Some(
+            "Q-487: shown to the device's person once, never stored (roadmap M18.39, \
+             01-wireguardpeers)",
+        ),
+        purpose: Purpose::WireGuard,
+        origin: Origin::Made,
+        lifetime: Lifetime::Rotated,
+        rotation: Rotation::Command {
+            words: "build",
+            given: "after its file is taken out of the keys directory",
+        },
+        revocation: "the peer removed from the configuration",
+        loss: "a new one made, and the device given it",
+    },
+    /// An account's SSH key, made by the build where its `keys` say
+    /// `generate`.
+    AccountSsh = "account-ssh" => KeyRow {
+        what: "an account's SSH key the build makes",
+        class: Class::Authentication,
+        holder: Holder::Person,
+        home: Home::Undecided {
+            question: "never in the project's vault (the coordinator, 2026-12-24 13:00); its \
+                       home stays the question of archreview-r11 and the personal secrets",
+        },
+        kept: &[Place::KeysDirectory],
+        copies: &[],
+        moving: None,
+        purpose: Purpose::SshSignatures,
+        origin: Origin::Made,
+        lifetime: Lifetime::Rotated,
+        rotation: Rotation::Command {
+            words: "build",
+            given: "after its file is taken out of the keys directory",
+        },
+        revocation: "`keys: [generate]` taken out of the account",
+        loss: "a new one made by the next build",
+    },
+    /// The host key a backup endpoint answers with (Q-454).
+    BackupHost = "backup-host" => KeyRow {
+        what: "the host key a backup endpoint answers with",
+        class: Class::Authentication,
+        holder: Holder::Machine,
+        home: Home::Tpm,
+        kept: &[Place::ProjectVault, Place::MachineVault],
+        copies: &[],
+        moving: Some(
+            "Q-489: every machine and service identity a TPM-born key (roadmap M4.209)",
+        ),
+        purpose: Purpose::SshSignatures,
+        origin: Origin::Made,
+        lifetime: Lifetime::Rotated,
+        rotation: Rotation::Command {
+            words: "vault rotate",
+            given: "its entry, and both ends built again",
+        },
+        revocation: "rotated",
+        loss: VAULT_ENTRY_LOST,
+    },
+    /// The key a hub pulls its site's backups with (Q-454).
+    BackupPull = "backup-pull" => KeyRow {
+        what: "the key a hub pulls its site's backups with",
+        class: Class::Authentication,
+        holder: Holder::Machine,
+        home: Home::Tpm,
+        kept: &[Place::ProjectVault, Place::MachineVault],
+        copies: &[],
+        moving: Some(
+            "Q-489: every machine and service identity a TPM-born key (roadmap M4.209)",
+        ),
+        purpose: Purpose::SshSignatures,
+        origin: Origin::Made,
+        lifetime: Lifetime::Rotated,
+        rotation: Rotation::Command {
+            words: "vault rotate",
+            given: "its entry, and both ends built again",
+        },
+        revocation: "rotated",
+        loss: VAULT_ENTRY_LOST,
+    },
+    /// The key a machine fetches its backups back with (Q-454).
+    BackupRestore = "backup-restore" => KeyRow {
+        what: "the key a machine fetches its backups back with",
+        class: Class::Authentication,
+        holder: Holder::Machine,
+        home: Home::Tpm,
+        kept: &[Place::ProjectVault, Place::MachineVault],
+        copies: &[],
+        moving: Some(
+            "Q-489: every machine and service identity a TPM-born key (roadmap M4.209)",
+        ),
+        purpose: Purpose::SshSignatures,
+        origin: Origin::Made,
+        lifetime: Lifetime::Rotated,
+        rotation: Rotation::Command {
+            words: "vault rotate",
+            given: "its entry, and both ends built again",
+        },
+        revocation: "rotated",
+        loss: VAULT_ENTRY_LOST,
+    },
+    /// The key a machine signs its snapshots with (Q-454).
+    BackupSigner = "backup-signer" => KeyRow {
+        what: "the key a machine signs its snapshots with",
+        class: Class::Signature,
+        holder: Holder::Machine,
+        home: Home::Tpm,
+        kept: &[Place::ProjectVault, Place::MachineVault],
+        copies: &[],
+        moving: Some(
+            "Q-489: every machine and service identity a TPM-born key (roadmap M4.209)",
+        ),
+        purpose: Purpose::SshSignatures,
+        origin: Origin::Made,
+        lifetime: Lifetime::Rotated,
+        rotation: Rotation::Command {
+            words: "vault rotate",
+            given: "its entry, and both ends built again",
+        },
+        revocation: "rotated",
+        loss: VAULT_ENTRY_LOST,
+    },
+    /// The Secure Boot db key the build signs a project's images with
+    /// (Q-405).
+    SecureBootDb = "secure-boot-db" => KeyRow {
+        what: "the Secure Boot db key",
+        class: Class::Signature,
+        holder: Holder::Project,
+        home: Home::Excepted {
+            decision: "Q-489 as amended 2026-12-20 (R-23)",
+            until: "L2 holds on real firmware",
+        },
+        kept: &[Place::KeysDirectory],
+        copies: &[],
+        moving: None,
+        purpose: Purpose::SecureBoot,
+        origin: Origin::Made,
+        lifetime: Lifetime::Life,
+        rotation: Rotation::Planned("the key sets of roadmap M4.26"),
+        revocation: "its certificate taken out of every machine's db",
+        loss: "a machine is enrolled anew with a new key",
+    },
+    /// The key a machine's images sign their PCR policy with (decision
+    /// 0065).
+    PcrPolicy = "pcr-policy" => KeyRow {
+        what: "a machine's PCR policy key",
+        class: Class::Signature,
+        holder: Holder::Machine,
+        home: Home::Excepted {
+            decision: "Q-489 as amended 2026-12-20 (R-23)",
+            until: "L2 holds on real firmware",
+        },
+        kept: &[Place::KeysDirectory],
+        copies: &[],
+        moving: None,
+        purpose: Purpose::PcrPolicyKey,
+        origin: Origin::Made,
+        lifetime: Lifetime::Life,
+        rotation: Rotation::Planned(
+            "never replaced today; rotated at every update by roadmap M4.27",
+        ),
+        revocation: "the machine's secrets sealed again under a new key",
+        loss: "the machine's sealed secrets opened by its recovery path once and sealed again \
+               under a key `atomos build --new-pcr-policy-key` makes",
+    },
+    /// The key in a machine's TPM that anchors its journal.
+    JournalAnchor = "journal-anchor" => KeyRow {
+        what: "the key in a machine's TPM that anchors its journal",
+        class: Class::Signature,
+        holder: Holder::Machine,
+        home: Home::Tpm,
+        kept: &[Place::TpmWrapped],
+        copies: &[],
+        moving: None,
+        purpose: Purpose::Tpm,
+        origin: Origin::Program("the machine's TPM"),
+        lifetime: Lifetime::Life,
+        rotation: Rotation::Itself("made anew in the TPM where its blob is lost"),
+        revocation: "the TPM cleared",
+        loss: "made anew in the TPM",
+    },
+    /// The key the editor seals what it writes for a person with
+    /// (decision 0101).
+    EditorJournal = "editor-journal" => KeyRow {
+        what: "the key the editor seals what it writes for a person with",
+        class: Class::DataEncryption,
+        holder: Holder::Person,
+        home: Home::Person,
+        kept: &[Place::PersonHome],
+        copies: &[],
+        moving: None,
+        purpose: Purpose::LongLivedAead,
+        origin: Origin::Made,
+        lifetime: Lifetime::Life,
+        rotation: Rotation::Itself("made anew where its file is removed"),
+        revocation: "its file removed",
+        loss: "made anew; what it sealed is no longer taken as atomos's",
+    },
+    /// The key a person's secrets are sealed under by atomos's Secret
+    /// Service (decision 0242).
+    SecretService = "secret-service" => KeyRow {
+        what: "the key a person's secrets are sealed under by the Secret Service",
+        class: Class::KeyWrapping,
+        holder: Holder::Person,
+        home: Home::Person,
+        kept: &[Place::PersonHome],
+        copies: &[],
+        moving: None,
+        purpose: Purpose::LongLivedAead,
+        origin: Origin::Made,
+        lifetime: Lifetime::Life,
+        rotation: Rotation::Planned(
+            "not rotated; wrapped by the person's password and their TPM by roadmap M6.27",
+        ),
+        revocation: "its file removed, with the secrets sealed under it",
+        loss: "the person's secrets lost with it",
+    },
+    /// A key of the test world's, made for a run: its clock's, under the
+    /// world's authority, Ed25519 as the world's zone is (RFC 8080), and
+    /// trusted by a test image alone.
+    TestWorld = "test-world" => KeyRow {
+        what: "a key of the test world, whose zone and clock a test image alone trusts",
+        class: Class::Authentication,
+        holder: Holder::Test,
+        home: Home::Memory,
+        kept: &[Place::Memory],
+        copies: &[],
+        moving: None,
+        purpose: Purpose::Signature,
+        origin: Origin::Made,
+        lifetime: Lifetime::Run,
+        rotation: Rotation::Itself("made for each run"),
+        revocation: "trusted by a test image alone",
+        loss: "nothing: it ends with its run",
+    },
+    /// A key of a server a test stands for one run -- a TLS server, a time
+    /// server -- whose certificate the test alone trusts.
+    TestServer = "test-server" => KeyRow {
+        what: "a key of a server a test stands for one run",
+        class: Class::Authentication,
+        holder: Holder::Test,
+        home: Home::Memory,
+        kept: &[Place::Memory],
+        copies: &[],
+        moving: None,
+        purpose: Purpose::InternalCertificates,
+        origin: Origin::Made,
+        lifetime: Lifetime::Run,
+        rotation: Rotation::Itself("made for each run"),
+        revocation: "trusted by the test that stands it alone",
+        loss: "nothing: it ends with its run",
+    },
+}
+
+/// How many years an administrator's own key is good for from the day it
+/// was made, unless the configuration says otherwise (Q-389): what
+/// `atomos_vault::administrator::YEARS` is, and `atomos admin renew` renews.
+pub const ADMINISTRATOR_YEARS: i64 = 1;
+
+#[cfg(test)]
+mod tests {
+    use super::{Algorithm, Home, KeyKind, Place};
+    use crate::key::{Kind, PrivateKey, RsaBits};
+
+    #[test]
+    fn a_probe_is_a_test_s_key_of_the_algorithm_it_names_kept_nowhere() {
+        // Verifies: M4.62 (a key is made by its kind) and the review's
+        // finding 3: a test's key of an algorithm it names is made by
+        // `KeyKind::probe`, of that algorithm, and lives nowhere at rest.
+        // Class: P.
+        // Technique: partition of the algorithms (oracle: the algorithm
+        // named).
+        for kind in [Kind::Ed25519, Kind::EcdsaP384, Kind::Rsa(RsaBits::B2048)] {
+            let probe = KeyKind::probe(kind);
+            assert_eq!(probe.algorithm(), Some(Algorithm::Key(kind)));
+            assert_eq!(probe.word(), "probe");
+            assert_eq!(probe.row().home, Home::Memory);
+            assert_eq!(probe.row().kept, [Place::Memory]);
+            assert!(probe.is_made());
+            let KeyKind::Probe(probed) = probe else {
+                panic!("{probe:?}");
+            };
+            assert_eq!(probed.kind(), kind);
+            let made = PrivateKey::made(probe).expect("made");
+            assert_eq!(made.kind(), Some(kind));
+        }
+    }
+}
